@@ -10,7 +10,7 @@ import { askUnread } from './unread'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
 const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus'), watch = () => import('./Watch')
-const learn = () => import('./LearnLap')
+const learn = () => import('./LearnLap'), club = () => import('./Clubs'), clubs = () => club().then((m) => ({ default: m.Clubs })), challenge = () => import('./Challenges'), challenges = () => challenge().then((m) => ({ default: m.Challenges }))
 const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
 
 function page(r: Route) {
@@ -24,6 +24,10 @@ function page(r: Route) {
     case 'learn': return <Later key={`learn ${r.id}`} load={learn} with={{ id: r.id, vs: r.vs, q: r.q }} />
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'explore': return <Later key="explore" load={explore} with={{}} />
+    case 'clubs': return <Later key="clubs" load={clubs} with={{}} />
+    case 'club': return <Later key={`club ${r.id}`} load={club} with={{ id: r.id, q: r.q }} />
+    case 'challenges': return <Later key="challenges" load={challenges} with={{}} />
+    case 'challenge': return <Later key={`challenge ${r.id}`} load={challenge} with={{ id: r.id, q: r.q }} />
     case 'watch': return <Later key={`watch ${r.id}`} load={watch} with={{ id: r.id }} />
     case 'vs': return <Later key="vs" load={versus} with={{ a: r.a, b: r.b }} />
     case 'tracks': return <Later key="tracks" load={tracks} with={{}} />

@@ -2,7 +2,7 @@
 // holds it. The reference for a backend, in a chunk of its own. The laps given are those the reader may see (localApi.ts), so
 // nothing here names a lap of somebody blocked, or one that is not theirs to see; whom they muted is offered nowhere.
 
-import type { Comment, LapPost, LapRef, LapStanding, LearnFrom } from './contracts'
+import type { Comment, LapPost, LapRef, LapPlace, LearnFrom } from './contracts'
 import { ranked } from './maths'
 
 const ms = (s: number): number => Math.round(s * 1000)
@@ -30,7 +30,7 @@ export function learnFromOf(me: string, posts: readonly LapPost[], comments: rea
   return { track: at.track, vehicleClass: at.vehicleClass, mine: refOf(mine), laps: [...all.slice(0, 1), ...more].sort((a, b) => a.byS - b.byS) }
 }
 
-export function standingOf(p: LapPost, posts: readonly LapPost[]): Omit<LapStanding, 'goals'> {
+export function standingOf(p: LapPost, posts: readonly LapPost[]): Omit<LapPlace, 'goals'> {
   const there = posts.filter(beside(p)), open = there.filter(ranked), who = (l: readonly LapPost[]) => new Set(l.map((q) => q.author.id)).size
   const best = there.filter((q) => own(p.author.id)(q) && inTime(q, p) < 0).sort(byTime)[0], record = [...open].sort(byTime)[0]
   return { rank: ranked(p) ? 1 + who(open.filter((q) => q.author.id !== p.author.id && ms(q.lapTimeS) < ms(p.lapTimeS))) : null, drivers: who(open),

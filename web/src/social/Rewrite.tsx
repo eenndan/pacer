@@ -36,7 +36,7 @@ export function Rewrite(props: { c: Comment; done: (now: Comment | null) => void
 export interface Gone { id: string; line: string }
 /** Says so, with the keyboard on "Undo"; when the time is up, the focus goes to `back`. */
 export function Undo(props: { gone: Gone | null; onUndo: () => void; onEnd: () => void; back: RefObject<HTMLElement> }) {
-  const { gone } = props, undo = useRef<HTMLButtonElement>(null)
+  const { gone } = props, undo = useRef<HTMLButtonElement>(null), asked = useRef<Gone | null>(null)   // pressed twice is once (WEB-132)
   useEffect(() => {
     if (!gone) return
     undo.current?.focus({ preventScroll: true })
@@ -47,5 +47,5 @@ export function Undo(props: { gone: Gone | null; onUndo: () => void; onEnd: () =
     }, 250), until = performance.now() + OFFER_MS
     return () => clearInterval(t)
   }, [gone])
-  return <div class="soc-toast" role="status">{gone ? <p><span>{gone.line}</span>{gone.id ? <button type="button" ref={undo} onClick={props.onUndo}>Undo</button> : null}</p> : null}</div>
+  return <div class="soc-toast" role="status">{gone ? <p><span>{gone.line}</span>{gone.id ? <button type="button" ref={undo} onClick={() => { if (asked.current !== gone) { asked.current = gone; props.onUndo() } }}>Undo</button> : null}</p> : null}</div>
 }

@@ -6,7 +6,7 @@ import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
 import { api } from './api'
 import { askCorners } from './askCorners'
-import type { LapPost, LapRef, LapStanding, LearnFrom } from './contracts'
+import type { LapPost, LapRef, LapPlace, LearnFrom } from './contracts'
 import { lossOf } from './learn'
 import { LEARNER, stepsOf } from './lesson'
 import { to } from './routes'
@@ -30,7 +30,7 @@ async function mostIn(post: LapPost, from: LearnFrom): Promise<Most | null> {
 
 export default function SaysPanel(props: { post: LapPost; close: () => void }) {
   const { post, close } = props, cls = post.vehicleClass
-  const said = useAsync<[LapStanding, LearnFrom | null]>(() => Promise.all([api.standing(post.id), api.learnFrom(post.id)]), [post.id])
+  const said = useAsync<[LapPlace, LearnFrom | null]>(() => Promise.all([api.standing(post.id), api.learnFrom(post.id)]), [post.id])
   const from = said.data?.[1], first = from?.laps[0]
   const corner = useAsync(async () => ({ of: from, most: from && first ? await mostIn(post, from) : null }), [from])
   const told = corner.data?.of === from ? corner.data : null   // until its effect has run, the answer is to the question before

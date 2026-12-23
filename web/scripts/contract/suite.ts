@@ -3,7 +3,7 @@
 // defect there would otherwise be its own witness. web/docs/social/BACKEND.md says the same in words.
 
 import {
-  CAPTION_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, RIVALS_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
+  ABOUT_MAX, CAPTION_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, RIVALS_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, TITLE_MAX, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type ChallengeDraft, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
   type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
 } from '../../src/social/contracts'
 import { FILM, film, still } from './film'
@@ -13,8 +13,10 @@ import type { Target } from './targets'
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
   user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, lesson: true, tryCorner: true, lessons: true, share: true, setMedia: true, myLaps: true,
-  setVisibility: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, learnFrom: true, standing: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
+  setVisibility: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, learnFrom: true, standing: true, clubs: true, club: true, makeClub: true, joinClub: true, challenges: true, challenge: true, makeChallenge: true, dropChallenge: true, challengesOf: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
+
+const DAY = 864e5
 
 // ---- the tools ----------------------------------------------------------------------------------------------------
 
@@ -755,6 +757,216 @@ const suite: Record<string, Run> = {
     return `pinned, at most ${RIVALS_MAX}, ahead told once, muted, blocked; the rival knows nothing`
   },
 
+  /** Who is in is what was said; the laps, the leaderboards and the counts of a club are those of its people (WEB-126). */
+  async clubs(api, target) {
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, home = like.track
+    const holds = async (r: SocialApi, id: string, what: string) => {
+      const c = await r.club(id), who = new Set(ids(c.people)), all = (await lapsOf(r)).filter((p) => who.has(p.author.id)), { people, boards, ...rest } = c
+      same(rest, (await r.clubs()).find((x) => x.id === id), `${what}: club() against clubs()`)
+      same([c.members, c.member], [people.length, who.has((await r.me())?.id ?? '')], `${what}: how many are in it`)
+      same(sorted(ids(await lapsOf(r, { clubId: id }))), sorted(ids(all)), `${what}: its laps`)
+      newest(await lapsOf(r, { clubId: id }), `${what}: its laps`)
+      const at = [...new Map(open(all).map((p) => [p.track.id, p.track])).values()].sort((a, b) => a.name.localeCompare(b.name))
+      same(boards, at.map((track) => ({ track, classes: VEHICLE_CLASSES.filter((v) => open(all).some((p) => p.track.id === track.id && p.vehicleClass === v)) })), `${what}: its boards`)
+      for (const b of boards) for (const vehicleClass of b.classes) {
+        same((await r.leaderboard(b.track.id, { vehicleClass, clubId: id })).map((x) => [x.rank, ms(x.gapS), x.post.id]), ranked(all.filter((p) => p.track.id === b.track.id && p.vehicleClass === vehicleClass)), `${what}: its ${vehicleClass} leaderboard at ${b.track.id}`)
+      }
+      return c
+    }
+    const were = await api.clubs()
+    for (const c of were) await holds(api, c.id, c.name)
+    const draft = { name: '  Kerb   Club ', about: ' Hello ', homeTrackId: home.id, key: 'club-key-1' }, made = await Promise.all([api.makeClub(draft), api.makeClub(draft)]), { id } = made[0]!
+    same(made[0], { id, name: 'Kerb Club', about: 'Hello', homeTrack: { id: home.id, name: home.name }, members: 1, member: true }, 'makeClub()')
+    same([made[1]!.id, (await api.makeClub(draft)).id, (await api.clubs()).length, (await api.clubs())[0]!.id], [id, id, were.length + 1, id], 'the same request again, and mine first')
+    same((await target.open().club(id)).people, [me], 'the club, reloaded')
+    for (const [what, d, code] of [['its name again', { name: 'KERB club' }, 'taken'], ['no name', { name: ' ' }, 'invalid'], ['a long name', { name: 'x'.repeat(CLUB_NAME_MAX + 1) }, 'invalid'], ['a long text', { name: 'Other', about: 'x'.repeat(ABOUT_MAX + 1) }, 'invalid'], ['a home there is not', { name: 'Other', homeTrackId: 'nowhere' }, 'not-found']] as const) await refused(api.makeClub(d), code, what)
+    for (const [what, f] of [['club()', () => api.club('none')], ['joinClub()', () => api.joinClub('none')], ['feed()', () => api.feed(null, { clubId: 'none' })], ['leaderboard()', () => api.leaderboard(home.id, { clubId: 'none' })], ['challenges()', () => api.challenges('none')]] as const) await refused(f(), 'not-found', `${what} of no club`)
+    await sharing(api, like, secs(like.lapTimeS + 30))
+    await sharing(api, like, secs(like.lapTimeS + 1), { visibility: 'private' })
+    await holds(api, id, 'mine')
+    if (target.as) {
+      const u = like.author, there = target.as(u.handle), third = target.as(laps.find((p) => ![me.id, u.id].includes(p.author.id))!.author.handle)
+      same((await there.club(id)).member, false, 'the club, to another')
+      for (let i = 0; i < 2; i++) same([(await there.joinClub(id))!.members, (await there.joinClub(id))!.member], [2, true], 'joinClub()')
+      same(ids((await holds(api, id, 'two of us')).people), [me.id, u.id], 'who joined first is first')
+      await holds(there, id, 'two of us, to the other')
+      await holds(third, id, 'two of us, to a third')
+      const theirs = await sharing(there, like, secs(like.lapTimeS + 2), { visibility: 'followers' })
+      ok(!ids(await lapsOf(third, { clubId: id })).includes(theirs.id) && !ids(await lapsOf(api, { clubId: id })).includes(theirs.id), 'a lap for followers, in the club')
+      await api.mute(u.handle)
+      ok(!(await lapsOf(api, { clubId: id })).some((p) => p.author.id === u.id) && (await api.leaderboard(home.id, { clubId: id })).some((r) => r.post.author.id === u.id) && (await api.club(id)).members === 2, 'a member muted: out of the feed, and of nothing else')
+      await api.mute(u.handle, false)
+      await api.block(u.handle)
+      same([(await holds(api, id, 'one blocked')).members, (await holds(there, id, 'by one blocked')).members, (await third.club(id)).members], [1, 1, 2], 'a member blocked, to each, and to a third')
+      await api.block(u.handle, false)
+      same((await there.joinClub(id, false))!.members, 1, 'one left')
+    }
+    same([await api.joinClub(id, false), (await api.clubs()).length], [null, were.length], 'the last one left')
+    await refused(api.club(id), 'not-found', 'a club nobody is in')
+    ok((await api.makeClub({ name: 'Kerb Club' })).id !== id, 'the name, after the club is gone')
+    await api.signOut()
+    same((await api.clubs()).map((c) => c.member).includes(true), false, 'the clubs, signed out')
+    await refused(api.joinClub(id), 'signed-out', 'joining, signed out')
+    await refused(api.makeClub({ name: 'Nobody' }), 'signed-out', 'making a club, signed out')
+    return `${were.length} there and one of mine: people, laps, boards as counted here; joined, left, muted, blocked, closed with the last`
+  },
+
+  /** What counts, held to the laps: the class, the condition, the window's edges, whoever may see them, one lap a driver (WEB-126). */
+  async challenges(api, target) {
+    if (!target.as || !target.later) return 'SKIP: nobody else can act, or no time can pass'
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, [a, b] = await twoOthers(target, laps, me), T = 60, HOUR = 3600e3
+    // A track of its own: whoever answers a record on the sample's does it elsewhere.
+    const { track } = await sharing(api, like, secs(T - 9), { track: { name: 'Challenge Ring' }, conditions: 'Dry' }), at = { track: { id: track.id }, conditions: 'Dry' as const }, cls = like.vehicleClass, other = VEHICLE_CLASSES.find((c) => c !== cls)!
+    const draft = { title: ' Winter  Cup ', trackId: track.id, vehicleClass: cls, conditions: 'Dry' as const }
+    const lists = async (r: SocialApi, what: string) => {
+      const l = await r.challenges(), now = Date.now(), order = ['running', 'upcoming', 'finished']
+      for (const [i, c] of l.entries()) {
+        const { standings, ...rest } = await r.challenge(c.id), p = l[i - 1], k = c.state
+        same(rest, c, `${what}: challenge() against challenges()`)
+        same([k, c.drivers, c.leader?.id, c.me?.postId], [now < c.startsAt ? 'upcoming' : now < c.endsAt ? 'running' : 'finished', standings.length, standings[0]?.post.id, standings.find((x) => x.post.author.id === me.id && r === api)?.post.id ?? (r === api ? undefined : c.me?.postId)], `${what}: ${c.title}`)
+        ok(!p || order.indexOf(p.state) < order.indexOf(k) || (p.state === k && (k === 'running' ? p.endsAt <= c.endsAt : k === 'upcoming' ? p.startsAt <= c.startsAt : p.endsAt >= c.endsAt)), `${what}: ${c.title} is out of its order`)
+        // The sample's too: counted here from the laps, but for who is in the club.
+        const club = c.club && ids((await r.club(c.club.id)).people)
+        same(standings.map((x) => [x.rank, ms(x.gapS), x.post.id]), ranked((await lapsOf(r)).filter((q) => q.track.id === c.track.id && q.vehicleClass === c.vehicleClass && (!c.conditions || q.conditions === c.conditions) && q.createdAt >= c.startsAt && q.createdAt < c.endsAt && (!club || club.includes(q.author.id)))), `${what}: the standings of ${c.title}`)
+      }
+      return l
+    }
+    await lists(api, 'as it is')
+    const now = Date.now()
+    for (const [what, d, code] of [['no title', { title: ' ' }, 'invalid'], ['a long title', { title: 'x'.repeat(TITLE_MAX + 1) }, 'invalid'], ['no such track', { trackId: 'nowhere' }, 'not-found'], ['no such class', { vehicleClass: 'Rocket' }, 'invalid'], ['no such condition', { conditions: 'Snow' }, 'invalid'], ['a start in the past', { startsAt: now - HOUR }, 'invalid'], ['a start in two years', { startsAt: now + 2 * CHALLENGE_MAX_MS, endsAt: now + 2 * CHALLENGE_MAX_MS + DAY }, 'invalid'],
+      ['an end before the start', { startsAt: now + 2 * DAY }, 'invalid'], ['minutes', { endsAt: now + CHALLENGE_MIN_MS / 2 }, 'invalid'], ['years', { endsAt: now + 2 * CHALLENGE_MAX_MS }, 'invalid'], ['an end that is none', { endsAt: NaN }, 'invalid'], ['no such club', { clubId: 'none' }, 'not-found']] as [string, object, SocialErrorCode][]) await refused(api.makeChallenge({ ...draft, endsAt: now + DAY, ...d } as ChallengeDraft), code, what)
+    // `early` is shared before the start.
+    const early = await sharing(a.api, like, secs(T - 5), at)
+    const x = await api.makeChallenge({ ...draft, startsAt: Date.now() + HOUR, endsAt: Date.now() + 3 * DAY, key: 'challenge-1' }), y = await api.makeChallenge({ ...draft, endsAt: Date.now() + DAY, key: 'challenge-2' })
+    same([x.title, x.state, x.mine, x.standings, x.leader, x.me, x.club], ['Winter Cup', 'upcoming', true, [], null, undefined, undefined], 'makeChallenge()')
+    same([(await api.makeChallenge({ ...draft, startsAt: x.startsAt, endsAt: x.endsAt, key: 'challenge-1' })).id, (await a.api.challenge(x.id)).mine], [x.id, undefined], 'the same request again; whose it is, to another')
+    const rows = async (r = api, id = x.id) => (await r.challenge(id)).standings.map((s) => [s.rank, ms(s.gapS), s.post.id])
+    const soon = await sharing(b.api, like, secs(T - 4), at)
+    same([await rows(), await rows(api, y.id), await api.challengesOf(soon.id)], [[], [[1, 0, soon.id]], [{ challenge: { id: y.id, title: 'Winter Cup', state: 'running', endsAt: y.endsAt }, rank: 1, of: 1 }]], 'before the start of one, after that of the other')
+    same(await api.challengesOf(early.id), [], 'a lap shared before the start')
+    target.later(HOUR + 1000)
+    const mine_ = await sharing(api, like, T, at), slow = await sharing(api, like, T + 2, at), level = await sharing(a.api, like, T, at), third = await sharing(b.api, like, T + 1, at)
+    const wrong = [await sharing(b.api, like, T - 1, { ...at, vehicleClass: other }), await sharing(b.api, like, T - 1, { ...at, conditions: 'Wet' }), await sharing(b.api, like, T - 1, { ...at, visibility: 'private' }), await sharing(b.api, like, T - 1, { ...at, visibility: 'followers' })]
+    const all = [[1, 0, mine_.id], [1, 0, level.id], [3, 1000, third.id]]
+    for (const r of [api, a.api, b.api]) same(await rows(r), all, 'level, and the rank after')
+    for (const p of wrong) same(await b.api.challengesOf(p.id), [], 'a lap of another class, condition or audience')
+    same([(await api.challengesOf(slow.id)).map((c) => [c.challenge.id, c.rank, c.of]), (await api.challengesOf(level.id)).map((c) => c.rank)], [[[y.id, null, 3], [x.id, null, 3]], [2, 1]], 'a slower lap of the same driver')
+    await lists(api, 'running')
+    // Gone at once: deleted, hidden, edited, blocked. And back.
+    await api.setVisibility(mine_.id, 'followers')
+    same([await rows(), await rows(a.api)], [[[1, 0, level.id], [2, 1000, third.id], [3, 2000, slow.id]], [[1, 0, level.id], [2, 1000, third.id], [3, 2000, slow.id]]], 'a lap hidden')
+    await api.setVisibility(mine_.id, 'public')
+    await a.api.editPost(level.id, { vehicleClass: other })
+    same(await rows(), [[1, 0, mine_.id], [2, 1000, third.id]], 'a lap edited to another class')
+    await a.api.editPost(level.id, { vehicleClass: cls })
+    await b.api.editPost(third.id, { conditions: 'Damp' })
+    same(await rows(), all.slice(0, 2), 'a lap edited to another condition')
+    await b.api.editPost(third.id, { conditions: 'Dry' })
+    await api.mute(a.user.handle)
+    same(await rows(), all, 'a driver muted')
+    await api.mute(a.user.handle, false)
+    await api.block(a.user.handle)
+    same([await rows(), await rows(a.api).catch((e: SocialError) => e.code), await rows(b.api)], [[all[0], [2, 1000, third.id]], 'not-found', all], 'a driver blocked: out of mine, my challenge out of theirs, a third sees both')
+    await api.block(a.user.handle, false)
+    // A copy out of a file.
+    const { lap: given, ...files } = await b.api.exportPost(third.id), copy = await api.importPost({ ...given, lapTimeS: given.lapTimeS, caption: 'another', author: { ...given.author, handle: 'from_a_file' }, sharedAt: Date.now() - 1 }, files)
+    same([await rows(), await api.challengesOf(copy.post.id)], [all, []], 'a lap out of a file')
+    // The end: a lap at its last moment, and one after it.
+    await refused(api.dropChallenge(x.id), 'forbidden', 'taking back a challenge others are in')
+    await refused(a.api.dropChallenge(x.id), 'forbidden', 'taking back another\'s challenge')
+    const hidden = await sharing(a.api, like, T - 3, { ...at, visibility: 'private' }), late = await sharing(b.api, like, T - 3, { ...at, vehicleClass: other })
+    target.later(x.endsAt - Date.now() - 1500)
+    same((await api.challenge(x.id)).state, 'running', 'just before the end')
+    const last = await sharing(b.api, like, T - 1, at)
+    ok(last.createdAt < x.endsAt, 'the machine was too slow for the last moment')
+    target.later(x.endsAt - Date.now())
+    const over = await sharing(a.api, like, T - 2, at), end = [[1, 0, last.id], [2, 1000, mine_.id], [2, 1000, level.id]]
+    ok(over.createdAt >= x.endsAt, 'the end has not come')
+    same([(await api.challenge(x.id)).state, await rows(), await a.api.challengesOf(over.id)], ['finished', end, []], 'after the end')
+    // Nothing comes in after it, and what goes, goes.
+    await a.api.setVisibility(hidden.id, 'public')
+    await b.api.editPost(late.id, { vehicleClass: cls })
+    same(await rows(), end, 'a lap opened, and one put into the class, after the end')
+    await b.api.editPost(last.id, { caption: 'only words' })
+    same(await rows(), end, 'a caption changed after the end')
+    await b.api.editPost(last.id, { vehicleClass: other })
+    same(await rows(), [[1, 0, mine_.id], [1, 0, level.id], [3, 1000, third.id]], 'a lap edited after the end')
+    await b.api.editPost(last.id, { vehicleClass: cls })
+    same(await rows(), end, 'and edited back')
+    await b.api.remove(last.id)
+    same(await rows(), all, 'a lap deleted after the end')
+    await refused(api.dropChallenge(x.id), 'forbidden', 'taking back a challenge that ended')
+    // The laps that came too late are not told from the others by what a lap says of itself.
+    await a.api.remove(hidden.id)
+    await b.api.remove(late.id)
+    await lists(api, 'finished')
+    // One of my own that nobody is in.
+    const z = await api.makeChallenge({ ...draft, endsAt: Date.now() + DAY })
+    await sharing(api, like, T, at)
+    await api.dropChallenge(z.id)
+    await refused(api.challenge(z.id), 'not-found', 'a challenge taken back')
+    await refused(api.dropChallenge(z.id), 'not-found', 'taking it back twice')
+    await api.signOut()
+    same((await api.challenge(x.id)).me, undefined, 'my place, signed out')
+    await refused(api.makeChallenge({ ...draft, endsAt: Date.now() + DAY }), 'signed-out', 'making one, signed out')
+    return 'class, condition, both edges by the share, level times, hidden, edited, deleted, blocked, out of a file; nothing comes in after the end'
+  },
+
+  /** Of a club's challenge, who was in the club; and what of a challenge is told (WEB-126). */
+  async 'challenge news'(api, target) {
+    if (!target.as || !target.later) return 'SKIP: nobody else can act, or no time can pass'
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, [a, b] = await twoOthers(target, laps, me), T = 60
+    const { track } = await sharing(api, like, T - 9, { track: { name: 'News Ring' } }), at = { track: { id: track.id } }
+    const club = await api.makeClub({ name: 'News Club' }), draft = { trackId: track.id, vehicleClass: like.vehicleClass }
+    await refused(a.api.makeChallenge({ ...draft, title: 'Not mine', clubId: club.id, endsAt: Date.now() + DAY }), 'forbidden', 'a challenge for a club one is not in')
+    const c = await api.makeChallenge({ ...draft, title: 'Of the club', clubId: club.id, endsAt: Date.now() + 3 * DAY }), one = await api.makeChallenge({ ...draft, title: 'Of everyone', endsAt: Date.now() + 5 * DAY }), short = await api.makeChallenge({ ...draft, title: 'Short', endsAt: Date.now() + DAY / 2 })
+    same([c.club, (await a.api.challenge(c.id)).club?.member, ids(await api.challenges(club.id))], [{ id: club.id, name: 'News Club', member: true }, false, [c.id]], 'a challenge of a club')
+    const news = async (r = api) => (await every((n) => r.activity(n), 'activity')).filter((i) => i.challenge).map((i) => [i.kind, i.challenge!.title, i.kind === 'passed' ? i.by!.id : i.rank]), rows = async (r = api) => ids((await r.challenge(c.id)).standings.map((s) => s.post))
+    const mine_ = await sharing(api, like, T, at), behind = await sharing(a.api, like, T + 1, at), level = await sharing(a.api, like, T, at)
+    same([await rows(), await news()], [[mine_.id], []], 'laps of who is not in the club; behind, and level')
+    await a.api.joinClub(club.id)
+    await b.api.joinClub(club.id)
+    same(await rows(), [mine_.id, level.id], 'whoever joins, with the lap they had')
+    const was = await api.unread(), by = await sharing(a.api, like, T - 1, at)
+    await sharing(a.api, like, T - 2, at)      // ahead already
+    const passed = [['passed', 'Of everyone', by.id], ['passed', 'Of the club', by.id], ['passed', 'Short', by.id]]
+    const said = async () => [...await news()].sort((p, q) => (String(p) < String(q) ? -1 : 1))
+    same(await said(), passed, 'passed, once')
+    // It took a record of mine there? No: the first lap there is quicker. So these three are all there is.
+    same(await api.unread(), was + 3, 'unread')
+    const item = (await api.activity()).items.find((i) => i.kind === 'passed')!
+    same([item.who, item.at, item.lap?.id, item.by], [a.user, by.createdAt, mine_.id, { id: by.id, lapTimeS: by.lapTimeS }], 'who passed, and what')
+    same((await news(a.api)).length, 0, 'to who passed me')
+    await api.mute(a.user.handle)
+    same(await news(), [], 'passed by somebody muted')
+    await api.mute(a.user.handle, false)
+    await a.api.joinClub(club.id, false)
+    same([await rows(), (await news()).length], [[mine_.id], 2], 'one who left while it ran')
+    await a.api.joinClub(club.id)
+    target.later(2 * DAY - 60e3)
+    same((await said()).filter((i) => i[0] !== 'passed'), [['ended', 'Short', 2]], 'an hour of a day and more to go; one shorter than a day, over')
+    target.later(120e3)
+    same((await said()).filter((i) => i[0] !== 'passed'), [['ended', 'Short', 2], ['ending', 'Of the club', 2]], 'its last day began')
+    const late = await sharing(b.api, like, T + 5, at)
+    target.later(DAY)
+    same((await said()).filter((i) => i[0] !== 'passed'), [['ended', 'Of the club', 2], ['ended', 'Short', 2], ['ending', 'Of the club', 2]], 'ended')
+    const ended = (await api.activity()).items.find((i) => i.kind === 'ended')!
+    same([ended.at, ended.who, ended.lap?.id, ended.of], [c.endsAt, me, mine_.id, 3], 'the end, told')
+    same((await news(b.api)).filter((i) => i[1] === 'Of the club'), [['ended', 'Of the club', 3]], 'to one who came in on the last day')
+    // Whoever leaves or joins after the end changes nothing of it.
+    const end = await rows()
+    ok(end.includes(late.id), 'the last to come in is not in it')
+    await a.api.joinClub(club.id, false)
+    same(await rows(), end, 'one who left after the end')
+    await api.remove(mine_.id)
+    same(await news(), [], 'my lap deleted')
+    for (const r of [b.api, api]) await r.joinClub(club.id, false)
+    await refused(api.challenge(c.id), 'not-found', 'the challenge of a club that is gone')
+    same((await api.challenge(one.id)).title, 'Of everyone', 'the one for everyone stays')
+    void [short, behind]
+    return 'the club at the end decides who is in; passed once and not by who is muted, the last day, the end; gone with my lap'
+  },
+
   async 'mute and block'(api, target) {
     const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id && p.commentCount)!, u = like.author, was = await api.user(u.handle)
     const without = (l: LapPost[]) => ids(l.filter((p) => p.author.id !== u.id)), about = async () => [ids(await every((c) => api.trackLaps(like.track.id, c), 'trackLaps')), ids(await every((c) => api.userLaps(u.handle, c), 'userLaps')), await api.recordBook()]
@@ -1146,6 +1358,74 @@ const suite: Record<string, Run> = {
     for (const f of [() => x.api.editComment(theirs.id, 'x'), () => x.api.deleteComment(theirs.id), () => x.api.likeComment(theirs.id), () => y.api.restoreComment(under.id)]) await refused(f(), 'not-found', 'a comment on a lap they may not see')
     await agree(api, 'after')
     return `one level; edited by its writer alone, deleted by its writer or the lap's author, with its answers; undone within ${UNDO_S} s by who did it, ${late}; a hidden comment hides its answers`
+  },
+
+  // WEB-132. What was deleted comes back where it was, or is not brought back at all: a refused undo changes nothing.
+  async 'an undo too late'(api, target) {
+    if (!target.as) return 'SKIP: the target cannot sign in as another'
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, [x, y] = await twoOthers(target, laps, me)
+    const theirs = await sharing(x.api, like, secs(like.lapTimeS + 9)), there = async () => ids(await x.api.comments(theirs.id))
+    // The lap was closed meanwhile.
+    const mine = await api.comment(theirs.id, 'taken back')
+    await api.deleteComment(mine.id)
+    await x.api.setVisibility(theirs.id, 'private')
+    await refused(api.restoreComment(mine.id), 'not-found', 'an undo on a lap they may not see')
+    same(await there(), [], 'the lap, to its author, after an undo that was refused')
+    await x.api.setVisibility(theirs.id, 'public')
+    same(await there(), [], 'the lap, opened again')
+    same((await api.restoreComment(mine.id)).id, mine.id, 'an undo, the lap open again')
+    // What it answers was deleted meanwhile, by somebody else.
+    const top = await y.api.comment(theirs.id, 'the top'), under = await api.comment(theirs.id, 'under it', undefined, undefined, top.id)
+    await api.deleteComment(under.id)
+    await y.api.deleteComment(top.id)
+    await refused(api.restoreComment(under.id), 'not-found', 'an answer brought back to nothing')
+    await y.api.restoreComment(top.id)
+    same(await there(), [mine.id, top.id], 'after an undo that was refused, and one that was not')
+    // Its lap's author blocked its writer meanwhile.
+    await api.deleteComment(mine.id)
+    await x.api.block(me.handle)
+    await refused(api.restoreComment(mine.id), 'not-found', 'an undo on a lap of somebody who blocked me')
+    await x.api.block(me.handle, false)
+    same(await there(), [top.id], 'the lap, the block taken back')
+    return 'refused when its lap was closed, its writer blocked or what it answers deleted meanwhile, and nothing changed by that'
+  },
+
+  // WEB-132. An answer to what an invented driver said goes for good with it (WEB-117: its words leave the store too).
+  async 'words under a deleted sample comment'(api, target) {
+    if (!target.othersReact || !target.later || !target.holds) return 'SKIP: the target has no other people, cannot let time pass or cannot show what it holds'
+    const like = (await lapsOf(api)).find((p) => !p.media)!, own = [await sharing(api, like, secs(like.lapTimeS + 5)), ...(await shareMany(api, 6))]
+    await target.othersReact()
+    for (const p of own) {
+      const c = (await api.comments(p.id))[0]
+      if (!c) continue
+      await api.comment(p.id, 'words under theirs', undefined, undefined, c.id)
+      await api.deleteComment(c.id)
+      target.later(1000 * (UNDO_S + 1))
+      for (let i = 0; i < 40 && (await target.holds('words under theirs')); i++) { await api.comments(p.id); await new Promise((r) => setTimeout(r, 50)) }
+      ok(!(await target.holds('words under theirs')), 'the answer is in storage a minute after what it answered was deleted')
+      ok(!(await api.comments(p.id)).some((x) => x.id === c.id), 'the deleted comment came back')
+      return 'gone from storage, and what was deleted stays so'
+    }
+    throw new Error('nobody commented on any of the laps')
+  },
+
+  // WEB-132. A lap a sample driver answers mine with goes when mine does, and what was done about it goes from the store too.
+  async 'a lap answered and deleted'(api, target) {
+    if (!target.othersReact || !target.holds) return 'SKIP: the target has no other people, or cannot show what it holds'
+    const before = new Set(ids(await lapsOf(api))), own = await shareMany(api, 8)
+    for (const p of own) before.add(p.id)
+    // At the record's pace somebody answers.
+    for (const b of (await api.recordBook()).slice(0, 4)) before.add((await sharing(api, await api.post(b.classes[0]!.lap.id), secs(b.classes[0]!.lap.lapTimeS - 0.2))).id)
+    await target.othersReact()
+    const answer = (await lapsOf(api)).find((p) => !before.has(p.id))
+    ok(answer, 'nobody answered with a lap of their own')
+    await api.comment(answer.id, 'said of the answer')
+    await api.like(answer.id)
+    await api.save(answer.id)
+    for (const p of (await mine(api))) await api.remove(p.id)
+    await refused(api.post(answer.id), 'not-found', 'an answer to a lap that is gone')
+    same(await target.holds('said of the answer') || (await target.holds(answer.id)), false, 'what was done about it, in storage')
+    return 'a comment, a like and a place on the shelf go from storage with it'
   },
 
   // WEB-117. `@handle`: whom it names, to whom, and who is told. A lap somebody may not see is not told them by a mention.

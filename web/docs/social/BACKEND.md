@@ -1,4 +1,4 @@
-# What a backend must provide (WEB-110, WEB-111, WEB-117)
+# What a backend must provide (WEB-110, WEB-111, WEB-117, WEB-126)
 
 What it takes to put something real behind the social pages in place of `src/social/localApi.ts`: the
 guarantees each method owes, what a post holds and does not, what the interface lacks, and what only
@@ -46,7 +46,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 |---|---|---|---|
 | `feed` | `FeedQuery` → page of laps | newest first; by `pace`, nearest its class record first, then newest | **All filters apply together. `video` means ready, not preparing. `since` is inclusive. `offRecord` is there by pace only, measured from the record of all public laps, not of the filtered ones; below zero for a quicker lap that is not public, absent where the class has no record. `toRecordS` (WEB-114) is on every lap that ranks, here and wherever a lap is answered, and on any other while it is behind the public record. Without the laps of those I muted, in either scope. 'following' has the laps of those I follow, without mine; signed out it is empty** |
 | `search` | text → drivers, tracks | a word that begins so, then inside a word; then by name | **Capitals, accents and outer spaces do not count. Name or handle; name or country. An empty text finds everyone. Each row equals `user()` or `track()`** |
-| `activity` | → page of items, `seenAt` | newest first | **Per lap of mine: an item for each like and comment of others; a `reply` to a comment of mine and a `mention` of me on anybody's lap, as long as I may see that lap and the words, and not by somebody I muted (WEB-117; one comment is one item: `comment` on my lap, else `reply`, else `mention`; a mention is dated when it was written, also by an edit); one `beaten` for a record lost to someone else, naming the lap that took it. One `follow` per follower. A `goal` per goal of mine reached, about my lap that did it, and a `rival` per public lap with which one I pinned, and did not mute, first gets ahead of my best public lap since the pin, unless it is a `beaten` (WEB-119). But for `goal`, never my own doing. A deleted lap's items go. Signed out: none** |
+| `activity` | → page of items, `seenAt` | newest first | **Per lap of mine: an item for each like and comment of others; a `reply` to a comment of mine and a `mention` of me on anybody's lap, as long as I may see that lap and the words, and not by somebody I muted (WEB-117; one comment is one item: `comment` on my lap, else `reply`, else `mention`; a mention is dated when it was written, also by an edit); one `beaten` for a record lost to someone else, naming the lap that took it. One `follow` per follower. A `goal` per goal of mine reached, about my lap that did it, and a `rival` per public lap with which one I pinned, and did not mute, first gets ahead of my best public lap since the pin, unless it is a `beaten` (WEB-119). But for `goal`, never my own doing. A deleted lap's items go. Signed out: none For a challenge one has a lap in: `ending` when its last day begins, `ended` at its end, `passed` when a driver first gets ahead of one's best there, but by nobody I muted (WEB-126).** |
 | `unread` | → number | | **Items newer than `seenAt`; 0 signed out** |
 | `seen` | time → | | **Only moves forward** |
 | `records` | → laps | by track name | **The quickest lap of each track that has one** |
@@ -66,7 +66,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `comments` | id → all of them | oldest first | **As many as the lap's `commentCount`. The answers are in the same list (`replyTo`); one whose top the reader does not see is not there, nor counted** |
 | `comment` | id, text, `atM`, `key`, `replyTo` → comment | | **`forbidden` for a reader the author's setting leaves out. The same `key` again: the first answer. Trimmed, 1 to 500 characters. `atM` from 0 to the lap's length, kept to 0.1 m; else `invalid`. `replyTo` (WEB-117): a comment of the same lap, or `invalid`; none the reader sees, `not-found`; with an `atM`, `invalid`; an answer to an answer goes under the same top** |
 | `editComment` | id, text → comment | | **Its writer alone: else `forbidden`, and so where they may comment no more. `editedAt`, unless the words are the same. Place, date and answers stay** |
-| `deleteComment`, `restoreComment` | id →; id → comment | | **By its writer or the author of the lap: else `forbidden`. Gone for everyone at once, its answers with it. For `UNDO_S` (60) seconds whoever deleted it, and nobody else, brings it back as it was; then `not-found`, and the words are nowhere in storage** |
+| `deleteComment`, `restoreComment` | id →; id → comment | | **By its writer or the author of the lap: else `forbidden`. Gone for everyone at once, its answers with it. For `UNDO_S` (60) seconds whoever deleted it, and nobody else, brings it back as it was; then `not-found`, and the words are nowhere in storage. `not-found` too, with nothing changed, while they may not see its lap or what it answers is deleted** (WEB-132) |
 | `likeComment` | id, on → state, count | | **Sets a state, as `like`. Nobody is told in Activity** |
 | `mentionable` | text → up to 5 drivers | whom I follow, then the best match, then by name | **By handle or name, as `search`. Not me, nobody blocked either way, nobody I muted. Signed out: none** |
 | `save`, `saved` | id, on → state; → page of laps | last saved first | **Sets a state: said again, a lap keeps its place. Off and on again, it is the last. Changes no count others see but `explore()`'s, told from three savers up. Signed out: empty** |
@@ -92,6 +92,13 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `dropGoal` | id → | | **Its entry in the activity goes with it. One that is not there is no error** (WEB-119) |
 | `learnFrom` | id or none → track, class, my best, laps | nearest first | **At the track and in the class of the lap, or of my last one. One lap a driver, their slowest that is strictly quicker than my best (mine counts whoever may see it); public, not a copy from a file, not that lap itself, nobody I muted or blocked. The nearest of all, then up to two within 2 % of my time: a ready clip and a comment its driver pinned to a place count one each, then the nearer. No lap of mine there, or signed out: null** (WEB-131) |
 | `standing` | id of my lap → place, drivers, my best before, record, goals | | **Place: 1 and the other drivers with a strictly quicker public lap; null if mine is not public. My best before: of the laps shared earlier. Another's lap: `forbidden`** (WEB-131) |
+| `clubs`, `club` | (id) → clubs; people, boards | mine first, then most drivers; people as they joined | **Who the reader may not see is not in it, nor counted. A club with nobody left to see: `not-found`. `boards` are the tracks and classes with a ranked lap of its people** (WEB-126) |
+| `makeClub` | name, about, home, key → club | | **Its maker is in it. A name some club has, whatever its capitals: `taken`. Safe to repeat with the key** (WEB-126) |
+| `joinClub` | id, on → club or null | | **Sets a state. When the last one leaves, the club and its challenges are gone: null** (WEB-126) |
+| `feed`, `leaderboard` with `clubId` | | as without | **The laps of who is in it now. The feed leaves out whom I muted, the leaderboard does not** (WEB-126) |
+| `challenges`, `challenge` | (club) → challenges; id → with standings | running, first to end first; upcoming, first to start first; finished, last ended first | **Each driver's best ranked lap that the reader may see, of the track, the class and the condition, shared from `startsAt` on and before `endsAt`; ties and gaps as in `leaderboard`. Of a club's: by its people, now, or at the end once it has ended. Deleted, hidden, edited or blocked is out at once; after the end nothing comes in, by an edit, a visibility or a joining. A muted driver stays. A lap out of a file never counts** (WEB-126) |
+| `makeChallenge`, `dropChallenge` | draft → challenge; id → | | **An hour to a year, not from the past: `invalid`. For a club one is not in: `forbidden`. Taken back by its maker alone, before its end, while nobody else has a lap in it: else `forbidden`** (WEB-126) |
+| `challengesOf` | lap → where it counts | as `challenges` | **`rank` is null where a quicker lap of the same driver stands. A lap that counts nowhere: empty** (WEB-126) |
 | `report`, `reports`, `unreport` | kind, id, reason → report; → all of mine; id → | last first | **A driver, a lap or a comment, one of five reasons. The same thing again changes the reason. It outlives what it is about. One's own: `invalid`. Changes nothing anybody sees. No one else reads it here: see "Moderation"** |
 | `privacy`, `setPrivacy` | (some of) visibility, comments → both | | **Who sees a new lap (the share sheet starts there; `share` takes what the draft says) and who may comment: `everyone`, `followers`, `nobody`, the author always. What was said before stays** |
 | `me` | → user or null | | **Null signed out. A like, comment, follow, save, share or delete is then `signed-out`, and so is every other change; everything public can still be read** |
@@ -180,6 +187,11 @@ into the browser alone, as today, or into an upload.
 **Trust**
 - A time is whatever the browser says. `share` holds it to the samples it came with (WEB-111), not to what a kart could drive.
 
+**Clubs and challenges** (WEB-126)
+- A club has no owner, no roles, no invitations and no private side: whoever wants to is in. Its name and text cannot be changed, and a club or a challenge
+  cannot be reported; its drivers and laps can.
+- A challenge goes by the time of sharing. A lap driven long before it counts once it is shared in it, and nothing in a post can tell.
+
 **The network**
 - `share` and `comment` are safe to repeat with a `key`, 8 to 64 of `A-Z a-z 0-9 - _` made by the client for each thing said (WEB-111). It is
   optional: without one, a retry still makes a second. `localApi` keeps the keys for good; for how long a server does is its own to say.
@@ -210,3 +222,5 @@ None of these is answered here, and no default is applied. An agent may not take
 8. Who owns a track's name and outline, and whether real circuits are named.
 9. What becomes of the sample content once there are real people.
 10. Who answers for the personal data this would hold, and what it may cost.
+11. Who may run or moderate a club: who may name it, close it, let people in or put them out; who may make a challenge, who settles one, and
+    whether there may be anything to win. Today nobody runs a club, and whoever is in it may do what any other may (WEB-126.1).

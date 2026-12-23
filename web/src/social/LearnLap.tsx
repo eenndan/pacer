@@ -145,6 +145,8 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
     const [refs, said, lesson] = await Promise.all([loadRefs(props.id), api.comments(props.id).catch(() => [] as Comment[]), api.lesson(props.id)])
     return { refs, lesson, notes: said.filter((c) => c.atM !== undefined && c.author.id === refs.post.author.id).sort((a, b) => a.atM! - b.atM!) }
   }, [props.id])
+  const latest = useRef<Comment[]>([])
+  latest.current = page.data?.notes ?? []
   const d = page.data, refs = d?.refs ?? null, post = refs?.post, mine = refs && mineOf(refs, props.vs)
   const walk = useAsync(async () => {
     if (!refs) return null
@@ -207,8 +209,10 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
     setTried(on ? [...was, row!.n] : was.filter((k) => k !== row!.n))   // shown at the click; put back if it fails
     api.tryCorner(post.id, row!.n, rows.length, on).then((l) => setTried(l.tried), (e) => { setTried(was); say(failed(e)) })
   }
-  const noted = (notes: Comment[]) => {
-    page.set({ ...d, notes: notes.sort((a, b) => a.atM! - b.atM!) })
+  // From the notes as they are when an answer comes (WEB-132): another may have come while it was on its way.
+  const noted = (id: string, now: Comment[]) => {
+    latest.current = [...latest.current.filter((k) => k.id !== id), ...now].sort((a, b) => a.atM! - b.atM!)
+    page.set({ ...d, notes: latest.current })
     void api.post(post.id).then((p) => patchFeed(p.id, { commentCount: p.commentCount }), () => {})
   }
   const here = d.notes.filter((c) => cornerAt(w.corners, c.atM! / w.a.lengthM, w.a.lengthM)?.n === row?.n)
@@ -277,7 +281,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
           </section>
           <section class="soc-panel soc-facts" aria-label={`What was measured in C${row.n}`}>
             {blind ? null : <dl>{factsOf(row, timeS, me).map((f) => <div key={f.what}><dt>{f.what}</dt><dd>{f.text}</dd></div>)}</dl>}
-            <Notes key={row.n} post={post} isMine={refs.isMine} row={row} notes={here} onSaid={(c) => noted(d.notes.filter((k) => k.id !== c.id).concat(c))} onGone={(id) => noted(d.notes.filter((k) => k.id !== id))} />
+            <Notes key={row.n} post={post} isMine={refs.isMine} row={row} notes={here} onSaid={(c) => noted(c.id, [c])} onGone={(id) => noted(id, [])} />
             <p class="note">Shaded: the corner, entry to exit; a tick: where a lap starts to brake. {held ? 'Both lines are as GPS has them, true to a few metres: do not read their gap as one. ' : ''}{away ? `${plural(away, 'more note')} away from the corners on the lap's page.` : ''}</p>
           </section>
         </>

@@ -314,6 +314,8 @@ export interface LeaderboardFilters {
   conditions?: Conditions
   /** Shared at this time or later, epoch milliseconds. */
   since?: number
+  /** Of a club's members alone (WEB-126). An unknown club: 'not-found'. */
+  clubId?: string
 }
 
 /** A lap where only its facts are wanted: no trace, no counts. */
@@ -407,7 +409,7 @@ export interface LearnFrom {
   laps: Teacher[]
 }
 /** One of the user's own laps among those of its class at its track, as they are now. */
-export interface LapStanding {
+export interface LapPlace {
   /** 1 and the other drivers with a strictly quicker public lap; null: the lap is not public, so it has no place. */
   rank: number | null
   /** The drivers with a public lap there. */
@@ -456,15 +458,104 @@ export interface FeedQuery {
   /** Shared at this time or later, epoch milliseconds. */
   since?: number
   sort?: FeedSort
+  /** The laps of a club's members, the reader's own among them (WEB-126). An unknown club: 'not-found'. */
+  clubId?: string
 }
+
+// ---- WEB-126: clubs and challenges ---------------------------------------------------------------------
+
+/** Drivers who race together. Nobody runs one: whoever wants to is in, and out again. */
+export interface Club {
+  id: string
+  name: string
+  about: string
+  /** Null: none, or one the reader does not know of (as UserProfile.homeTrack). */
+  homeTrack: Pick<Track, 'id' | 'name'> | null
+  /** How many are in it, of those the reader may know of. */
+  members: number
+  /** The reader is in it. */
+  member: boolean
+  /** Of the sample content. A backend never says so. */
+  sample?: boolean
+}
+export interface ClubPage extends Club {
+  /** Who joined first is first. */
+  people: User[]
+  /** Where the members have a public lap, by track name, and in which classes: what a leaderboard can be asked for. */
+  boards: { track: LapPost['track']; classes: VehicleClass[] }[]
+}
+export const CLUB_NAME_MAX = 40
+export const ABOUT_MAX = 160
+export interface ClubDraft {
+  name: string
+  about?: string
+  homeTrackId?: string | null
+  /** As ShareDraft.key. */
+  key?: string
+}
+
+/** A track, a class, perhaps a condition, and a time. `startsAt` is in it, `endsAt` is not. */
+export interface ChallengeDraft {
+  title: string
+  trackId: string
+  vehicleClass: VehicleClass
+  conditions?: Conditions
+  /** For this club's members; its maker is one of them. Absent: for everyone. */
+  clubId?: string
+  /** Epoch milliseconds; absent: from now on. Never in the past, or it would be known who leads. */
+  startsAt?: number
+  /** At least CHALLENGE_MIN_MS and at most CHALLENGE_MAX_MS after the start. */
+  endsAt: number
+  /** As ShareDraft.key. */
+  key?: string
+}
+export const TITLE_MAX = 60
+export const CHALLENGE_MIN_MS = 3600e3
+export const CHALLENGE_MAX_MS = 366 * 864e5
+
+/** By the clock of whoever answers. */
+export type ChallengeState = 'upcoming' | 'running' | 'finished'
+/** Derived from the laps there are, but for what its maker said. A lap counts that ranks (public, not out of a file), of the track, the
+ *  class and the condition, *shared* from `startsAt` to before `endsAt`: a lap does not say when it was driven. Of a club's, by whoever is in
+ *  the club, or was when it ended. Once it has ended a lap can leave it (deleted, hidden, edited), and none can come in: not one first made
+ *  public, nor one put into the class, after the end. */
+export interface Challenge {
+  id: string
+  title: string
+  track: LapPost['track']
+  vehicleClass: VehicleClass
+  conditions?: Conditions
+  club?: { id: string; name: string; member: boolean }
+  startsAt: number
+  endsAt: number
+  state: ChallengeState
+  /** How many have a lap in it. */
+  drivers: number
+  /** The quickest lap in it; of equal ones the earliest. */
+  leader: LapRef | null
+  /** Where the reader is; absent: no lap of theirs counts. */
+  me?: { rank: number; gapS: number; postId: string }
+  /** The reader made it. */
+  mine?: boolean
+  /** Of the sample content. A backend never says so. */
+  sample?: boolean
+}
+/** `standings`: each driver's best lap that counts, ranked as a leaderboard is. */
+export interface ChallengePage extends Challenge { standings: LeaderboardEntry[] }
+/** One lap in one challenge it counts in. `rank`: null when a quicker lap of the same driver stands there. */
+export interface LapStanding { challenge: Pick<Challenge, 'id' | 'title' | 'state' | 'endsAt'>; rank: number | null; of: number }
+/** So long before its end a challenge is said to end soon. */
+export const ENDING_MS = 864e5
 
 /** Something another driver did about the user (WEB-105). `lap` is the user's own; `by` is the lap that beat it. Of a 'reply' to the
  *  user's comment and of a 'mention' (WEB-117) `lap` is the one it was said on or of, whoever's it is: always one the user may see. */
 export interface ActivityItem {
   id: string
   /** Since WEB-119 also 'goal', the user's own `lap` that reached a goal of theirs (`who` is the user), and 'rival', the lap (`by`)
-   *  with which a pinned rival got ahead of the user's best (`lap`), unless it is a 'beaten' already. */
-  kind: 'like' | 'comment' | 'follow' | 'beaten' | 'goal' | 'rival' | 'reply' | 'mention'
+   *  with which a pinned rival got ahead of the user's best (`lap`), unless it is a 'beaten' already.
+   *  Since WEB-126, of a challenge with a lap of the user's in it: 'ending', ENDING_MS before its end, if they were in it by then; 'ended'; both
+   *  with `who` the user and `rank` of `of` as it stands now; and 'passed', the lap (`by`) with which `who` got ahead of the user's best there (`lap`). */
+  kind: 'like' | 'comment' | 'follow' | 'beaten' | 'goal' | 'rival' | 'reply' | 'mention' | 'ending' | 'ended' | 'passed'
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }
@@ -472,6 +563,9 @@ export interface ActivityItem {
   by?: { id: string; lapTimeS: number }
   /** With 'goal': the time that was to beat. */
   targetS?: number
+  challenge?: Pick<Challenge, 'id' | 'title'>
+  rank?: number
+  of?: number
   /** Done by an invented driver of the sample content. A backend never says so. */
   sample?: boolean
 }
@@ -657,7 +751,23 @@ export interface SocialApi {
    *  user has no lap there, or is signed out. */
   learnFrom(postId?: string): Promise<LearnFrom | null>
   /** Where one of the user's own laps stands (WEB-131); another's: 'forbidden'. */
-  standing(postId: string): Promise<LapStanding>
+  standing(postId: string): Promise<LapPlace>
+  /** Every club with somebody in it the reader may know of (WEB-126): the reader's own first, then the most members, then by name. */
+  clubs(): Promise<Club[]>
+  club(id: string): Promise<ClubPage>
+  /** With whoever made it in it. 'taken': a club has the name. */
+  makeClub(draft: ClubDraft): Promise<Club>
+  /** Joins, or leaves. Sets, as `follow` does. A club nobody is in any more is gone, with its challenges: then the answer is null. */
+  joinClub(id: string, on?: boolean): Promise<Club | null>
+  /** Of everyone, or of one club: the running ones, the first to end first; the upcoming, the first to start first; the finished, the last first. */
+  challenges(clubId?: string): Promise<Challenge[]>
+  challenge(id: string): Promise<ChallengePage>
+  /** 'forbidden' for a club the user is not in. */
+  makeChallenge(draft: ChallengeDraft): Promise<ChallengePage>
+  /** Only by its maker, and only until it ends or somebody else has a lap in it: else 'forbidden'. */
+  dropChallenge(id: string): Promise<void>
+  /** The challenges a lap counts in, in the order of `challenges()`; none for a lap that ranks nowhere. */
+  challengesOf(postId: string): Promise<LapStanding[]>
   /** Whom the user muted and blocked, the last first. */
   hidden(): Promise<Hidden>
   /** `id`: a handle, a lap's id or a comment's. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
