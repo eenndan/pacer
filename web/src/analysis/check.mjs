@@ -3098,7 +3098,7 @@ if (docFx) {
 // bitrate; the save panel's default name.
 if (!realFiles.length) {
   const P = await import(pathToFileURL(join(web, 'src', 'export', 'comparePlan.ts')).href)
-  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'protocol.ts')).href)
+  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'saveTo.ts')).href)
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'compare_export.json'), 'utf8'))
   let pairs = 0, rows = 0, strings = 0, dT = 0, dF = 0
   const tones = {}
@@ -3151,6 +3151,94 @@ if (!realFiles.length) {
   same('single-lap codecs', [30000 / 1001, 60000 / 1001].map((r) => P.avcCodec(1920, 1080, r)).join(), 'avc1.640028,avc1.64002a')
   for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
   console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.boxes.length} layouts' boxes |Δ| ${dBox.toExponential(1)} px, the choices, ${fx.names.length} names`)
+}
+
+// WEB-170: the export's scopes, the comparison at one pass and the lap channels file (dump_export_scopes.py, the real desktop code).
+// Windows within 1 µs; strings equal; the channels file's header, rows and text cells equal, each number within TOL of its column.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'export_scopes.json'), 'utf8'))
+  const load = (...p) => import(pathToFileURL(join(web, 'src', ...p)).href)
+  const X = await load('export', 'scopes.ts'), P = await load('export', 'comparePlan.ts'), O = await load('export', 'compareOptions.ts')
+  const { makeTelemetry } = await load('export', 'telemetry.ts'), { fmtLapTime, fmtDelta } = await load('export', 'overlay.ts')
+  const { overlayName } = await load('export', 'saveTo.ts'), { channelsCsv } = await load('analysis', 'channelsCsv.ts')
+  const FPS = 30000 / 1001, plain = { bar: true, g: false }
+  // seconds, degrees (1e-9° is 0.1 mm), metres, m/s, km/h, g
+  const TOL = { t_telemetry_s: 1e-9, t_video_s: 1e-6, elapsed_s: 1e-9, lat_deg: 1e-9, lon_deg: 1e-9, x_m: 1e-6, y_m: 1e-6, dist_m: 1e-6, speed_mps: 1e-9, speed_kmh: 1e-9, g_long: 1e-6, g_lat: 1e-6 }
+  const worst = {}
+  let win = 0, frames = 0, cells = 0, pairs = 0, passes = 0, files = 0
+  const near = (at, got, want) => { const d = Math.max(...want.map((v, k) => Math.abs(v - got[k]))); win = Math.max(win, d); if (!(d < 1e-6)) fail(`export ${at}: ${got} ≠ desktop ${want}`) }
+  /** The desktop's strip of a web frame: label, tail, tone. */
+  const strip = (f) => {
+    if (f.lapN === null) return null
+    const text = f.pass ? f.pass.text : fmtLapTime(f.lapElapsedS), d = f.deltaS == null ? null : Math.round(f.deltaS * 100) / 100
+    return [`LAP ${f.lapN}${f.tag ? ' · ⚠ not counted' : ''}   ${text}`, f.isBest ? '★ BEST' : d === null ? '' : `Δbest ${fmtDelta(f.deltaS)}`, f.isBest || d === null ? '' : f.flagged || Math.abs(d) < 0.07 ? 'level' : d < 0 ? 'ahead' : 'behind']
+  }
+  // The Δ is read between the lap's samples here and at the frame there: within 3 ms, so a printed hundredth may round the other way.
+  let dD = 0, turned = 0
+  const hold = (at, tel, rows) => { for (const [t, want, d] of rows) { const f = tel(t), got = strip(f); frames++
+    if (d !== null) { const off = Math.abs(f.deltaS - d); dD = Math.max(dD, off); if (!(off < 0.003)) fail(`export ${at} at ${t}: Δ ${f.deltaS} ≠ desktop ${d}`); else if (got[1] !== want[1]) { turned++; got[1] = want[1]; got[2] = want[2] } }
+    if (JSON.stringify(got) !== JSON.stringify(want)) fail(`export ${at} at ${t}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`)
+  } }
+  for (const [name, c] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name), [, input] = htmlSeen.get(name) ?? []
+    if (!s) { fail(`export scopes: no session for ${name}`); continue }
+    const job = X.telemetryOf(s, null, plain)
+    near(`${name} session`, [job.cut.from, job.cut.to], c.session.window)
+    hold(`${name} session`, makeTelemetry(job, FPS), c.session.rows)
+    const tel = makeTelemetry(job, FPS)
+    for (const l of job.laps) { const f = tel((l.startMediaT + l.endMediaT) / 2); if (!l.isBest) same(`export ${name} lap ${l.n} Δ bar's scale`, f.bar, c.session.scales[l.n]) }
+    same(`export ${name} all laps`, X.lapsOf(s, 'laps', null).map((l) => l.n).join(), c.laps.map((l) => l[0]).join())
+    for (const [n, t0, t1, rows] of c.laps) {
+      const lap = s.laps.find((l) => l.n === n)
+      near(`${name} lap ${n}`, [lap.startMediaT, lap.endMediaT], [t0, t1])
+      hold(`${name} lap ${n}`, makeTelemetry(X.telemetryOf(s, lap, plain), FPS), rows)
+    }
+    for (const [lapN, key, want, says] of c.passes) {
+      const p = X.passOf(s, { lapN, key })
+      passes++
+      if (!p !== !want) { fail(`export ${name} lap ${lapN} C${key}: ${p ? 'a pass' : 'none'}, the desktop ${want ? 'has one' : 'none'}`); continue }
+      if (!p) continue
+      near(`${name} lap ${lapN} C${key}`, [p.cut.from, p.pass.entry, p.pass.exit, p.cut.to], want)
+      const say = makeTelemetry(X.telemetryOf(s, { lapN, key }, plain), FPS)
+      same(`export ${name} lap ${lapN} C${key} strip`, [p.cut.from, p.pass.exit - 0.01, p.pass.exit].map((t) => strip(say(t))[0]).join('|'), says.join('|'))
+    }
+    for (const w of c.compare) {
+      const pair = O.passPair(s, w), at = `${name} ${w.a} vs ${w.b} at C${w.key}`
+      if (!pair) { fail(`export ${at}: no pair`); continue }
+      near(at, pair.clips.flat(), w.clips.flat())
+      const plan = P.passPlan(s, w.a, w.b, pair, FPS)
+      pairs++
+      same(`export ${at} frames`, plan.frames.length, w.n)
+      for (const [i, kB, ...text] of w.rows) {
+        const f = plan.frames[i]
+        frames++
+        same(`export ${at} frame ${i}`, [plan.kB[i], f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), [kB, ...text].join('|'))
+      }
+    }
+    for (const w of c.channels) {
+      const at = `lap channels, ${name} lap ${w.lap}`, lines = (channelsCsv(s, input?.demo ?? false, w.lap) ?? '').split('\r\n')
+      files++
+      same(`${at}: rows`, lines.length - 1, w.lines)
+      const head = w.rows[0][1].split(',')
+      for (const [i, want] of w.rows) {
+        if (!i) { same(`${at}: header`, lines[0], want); continue }
+        const g = (lines[i] ?? '').split(','), d = want.split(',')
+        same(`${at} row ${i} text`, g.slice(-3).join(), d.slice(-3).join())
+        for (let k = 0; k < head.length - 3; k++) {
+          const off = Math.abs(Number(g[k]) - Number(d[k]))
+          cells++
+          worst[head[k]] = Math.max(worst[head[k]] ?? 0, off)
+          if (!(off <= TOL[head[k]])) fail(`${at} row ${i} ${head[k]}: web ${g[k]} ≠ desktop ${d[k]}`)
+          if (!/^-?\d+\.\d+(e-\d\d+)?$/.test(g[k])) fail(`${at} row ${i} ${head[k]}: ${g[k]} is not how the desktop writes a number`)
+        }
+      }
+    }
+  }
+  for (const [n, corner, want] of fx.names) same('export name', overlayName('GX010067.MP4', n, corner ?? undefined), want)
+  same('export scopes', X.SCOPES.map((x) => x[1]).join('|'), fx.words.join('|'))
+  for (const [kept, want] of [['3 1 0', '3,1,0'], ['9 1 1', '0,1,1'], [null, '0,0,0'], ['x', '0,0,0']]) same(`export kept "${kept}"`, X.parseKept(kept).join(), want)
+  if (pairs < 4 || files < 4 || passes < 20) fail(`export scopes: only ${pairs} pairs, ${files} files, ${passes} passes`)
+  console.log(`export scopes (WEB-170): ${passes} passes, ${frames} frames' strings and every lap's Δ bar scale equal (the Δ within ${(dD * 1000).toFixed(1)} ms: ${turned} hundredths round the other way), windows within ${win.toExponential(1)} s, ${pairs} pairs at a pass; ${files} lap channels files: header, rows and text equal, ${cells} numbers within ${Object.entries(worst).map(([k, v]) => `${k} ${v.toExponential(0)}`).join(', ')}`)
 }
 
 // ---- WEB-113.17: the lap card's "NEW PB" (store/pbMark.ts) against LibraryController._decide_card and
