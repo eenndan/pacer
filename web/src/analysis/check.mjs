@@ -2158,6 +2158,51 @@ if (slowFx) {
     `${clips} pass clips within ${worst.toExponential(1)} s`)
 }
 
+// WEB-155: a compare at one pass (fixtures/typical.json, dump_typical.py: the real desktop code). Per session: every coaching
+// row's Compare (its hover, caption and status); every counted pass, corner and sector, set beside the typical one or
+// refused, in words; and per stretch compared, the edges and clips both videos are read through, and each badge through the clip.
+if (oi < 0) {
+  const T = await import(pathToFileURL(join(here, 'typical.ts')).href)
+  const { badge } = await import(pathToFileURL(join(here, 'badge.ts')).href)
+  let rows = 0, reads = 0, pairs = 0, worst = 0
+  const same = (at, got, want) => { rows++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(`typical ${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  for (const [name, fx] of Object.entries(JSON.parse(readFileSync(join(here, 'fixtures', 'typical.json'), 'utf8')).sessions)) {
+    const s0 = statsSeen.get(name), a = analysisSeen.get(name)
+    if (!s0 || !a) { fail(`typical: no session for ${name}`); continue }
+    const page = new Map((s0.coaching?.page?.rows ?? []).map((r) => [r[0], r]))
+    for (const [cid, tip, caption, say] of fx.coach) {
+      const r = page.get(cid), p = r?.[4] ? T.coachPass(s0, cid) : null
+      same(`${name} C${cid} Compare`, [T.coachTip(cid, p, !!r?.[4]), p && T.coachCaption(p), p && T.coachStatus(p, r[1], T.toSecond(r[3]))], [tip, caption, say])
+    }
+    for (const st of fx.states) {
+      const t = st.lines.length ? a.sectors(st.lines) : null
+      const s = { ...s0, stats: { ...s0.stats, sectorGuides: t?.guides ?? undefined, splits: t?.splits ?? undefined, lapS: t?.lapS ?? undefined, quickestS: t?.quickest ?? undefined } }
+      for (const [n, key, no, caption, say, tip] of st.passes) {
+        const at = `${name} lap ${n} ${key}`, v = T.versus(s, n, key)
+        same(at, T.refusal(s, n, key), no)
+        if (no === null) same(at, v && [T.versusCaption(v), T.versusStatus(v), T.versusTip(v)], [caption, say, tip])
+      }
+      for (const w of st.reads) {
+        const at = `${name} ${w.pair} ${w.key}`, t0 = w.pair.map((n) => s.laps.find((l) => l.n === n).startT)
+        const e = w.pair.map((n) => T.stretchOf(s, n, w.key)), of = T.counted(s, w.key)
+        pairs++
+        const off = Math.max(...e.flatMap((x, i) => x.map((v, k) => Math.abs(v - t0[i] - w.sides[i][k]))))
+        worst = Math.max(worst, off)
+        if (!(off < 1e-6)) fail(`typical ${at}: edges and clips ${off} s off`)
+        const A = new T.Anchor(s, w.pair, w.key, e[0], e[1], of.get(w.pair[0]), of.get(w.pair[1]), w.key > 0 ? 0.07 : T.levelOf(s, w.key))
+        same(at, T.anchorTip(A), w.tip)
+        for (const [i, tIn, text, coloured] of w.at) {
+          const [d, neutral] = A.value(i, t0[i] + tIn), b = badge(d, neutral)
+          reads++
+          if (b.text !== text || !!b.cls !== coloured) fail(`typical ${at} pane ${i} at ${tIn}: web ${JSON.stringify(b)} ≠ desktop ${JSON.stringify([text, coloured])}`)
+        }
+      }
+    }
+  }
+  if (pairs < 8 || rows < 200) fail(`typical: only ${pairs} pairs and ${rows} lines compared`)
+  console.log(`  compare at one pass (WEB-155): ${rows} refusals, captions and status lines string-equal to the desktop's; ${reads} badges through ${pairs} pairs' clips, their edges within ${worst.toExponential(1)} s`)
+}
+
 // WEB-113: a played pass (fixtures/pass.json, dump_pass.py: the real desktop code). Per session, with no
 // sector line and with two sets of them: every Quickest passes row's clips (withClips, seconds from the
 // lap's start), its window on the best lap and the chart's framing of it, the map's square and the

@@ -24,6 +24,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { comparable, deltaBetween, pairFlagged, refElapsedAt } from '../analysis/compare'
+import { badge } from '../analysis/badge'
 import { interpAt } from '../analysis/lag'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { formatLapTime } from '../video/mediaClock'
@@ -66,21 +67,9 @@ export interface ComparePaneProps {
   cross?: CrossPane | null
 }
 
-/** theme.DELTA_EVEN_EPS_S: a Δ inside it prints 0.00, uncoloured, with no arrow. */
-const EVEN_S = 0.005
 /** Dropped frames over 3 s of dual play past which pane B stops playing the original. */
 const DUAL_DROP_MAX = 0.05
 const STILL_LINE = 'This pane shows still frames only: two videos at once drop frames here.'
-
-/** theme.format_delta_run: "Δ +0.31 s ▼", "Δ −0.12 s ▲", "Δ 0.00 s", "Δ —"; the class colours it
- *  (none for a flagged pair, whose gap is no verdict: then no arrow either). */
-export function badge(d: number | null, flagged: boolean): { text: string; cls: string } {
-  if (d === null || !Number.isFinite(d)) return { text: 'Δ —', cls: '' }
-  if (Math.abs(d) < EVEN_S) return { text: 'Δ 0.00 s', cls: '' }
-  const v = `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`
-  if (flagged) return { text: `Δ ${v} s`, cls: '' }
-  return d < 0 ? { text: `Δ ${v} s ▲`, cls: 'ahead' } : { text: `Δ ${v} s ▼`, cls: 'behind' }
-}
 
 /** Chained media time → GPS-clock time, through the fixes' own pairs. */
 const telAt = (s: Session, tMedia: number): number => interpAt(tMedia, s.mediaT, s.t, { j: 0 })
