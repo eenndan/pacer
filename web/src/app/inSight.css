@@ -1,0 +1,16 @@
+/* WEB-191 (app/inSight.ts): the video as a small picture in the window's corner, while a press below plays it. Its place in the page keeps
+   its size (the grid's tracks do not follow it), so nothing moves. The pass's words stay on the picture, its buttons go under the bar. */
+.aside-x { display: none; } .aside-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (min-width: 701px) {
+  .slot-video.aside:not(.fs) { --w: clamp(330px, 28vw, 400px); position: fixed; z-index: 12; right: var(--s3); bottom: var(--s3); box-sizing: border-box; width: var(--w); height: calc(var(--w) * 9 / 16 + 107px);
+    padding-bottom: 54px; background: var(--panel); border-color: var(--line-2); box-shadow: 0 8px 28px #000c; }
+  .slot-video.aside.high:not(.fs) { bottom: auto; top: var(--s3); }
+  .aside:not(.fs) > .aside-x { display: block; position: absolute; z-index: 4; top: var(--s2); right: var(--s2); min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 22px; line-height: 1; background: #15181ed9; }
+  .slot-video.aside:not(.fs) .fs-btn { top: var(--s2); right: calc(var(--tap) + 2 * var(--s2)); bottom: auto; background: #15181ed9; }
+  .slot-video.aside:not(.fs) .player-row { padding-right: var(--s2); }
+  .aside:not(.fs) .pass { bottom: -50px; } .aside:not(.fs) .pass-say { margin-bottom: 57px; } .aside:not(.fs) .pass-ctl { flex-wrap: nowrap; } .aside:not(.fs) .pass-ctl > :first-child { display: none; }
+  /* Two pictures, and the gap's row under them. */
+  .slot-video.aside:not(.fs):has(> .cmp-pane) { --w: clamp(540px, 46vw, 620px); height: calc(var(--w) * 9 / 32 + 155px); }
+  .aside:not(.fs):has(> .cmp-pane) .pass { bottom: -98px; } .aside:not(.fs):has(> .cmp-pane) .pass-say { margin-bottom: 105px; } .slot-video.aside:not(.fs):has(> .cmp-pane) .fs-btn { top: var(--s2); right: var(--s2); } .aside:not(.fs) :is(.cmp-badge, .cmp-at) { display: none; }   /* the gap's row says both */
+  .slot-video.aside:not(.fs):has(> .cmp-pane) .player-row { gap: 0; } .slot-video.aside:not(.fs):has(> .cmp-pane) .player-clock { display: inline-grid; font-size: var(--t-m); padding-right: 0; }
+}
