@@ -52,8 +52,8 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> 
 }
 
 export function Failed(props: { line: string; retry?: () => void; label?: string }) {
-  // In place of a whole page: its title is not the last page's.
-  useEffect(() => { if (!props.retry) document.title = `${props.line.replace(/\.$/, '')} — Pacer` }, [props.line])
+  // In place of a whole page: its title is not the last page's, from its first frame on.
+  useLayoutEffect(() => { if (!props.retry) document.title = `${props.line.replace(/\.$/, '')} — Pacer` }, [props.line])
   return (
     <p class="soc-failed" role="alert">
       <span>{props.line}</span>
@@ -115,10 +115,11 @@ addEventListener('hashchange', () => (turned = true), { once: true })
  *  `title` is Home's. */
 export function Heading(props: { title: string; class?: string; children?: ComponentChildren }) {
   const ref = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
+  // With the page, not a frame after it: by then the reader may have put the focus elsewhere (WEB-135).
+  useLayoutEffect(() => {
     document.title = props.title ? `${props.title} — Pacer` : TITLE
   }, [props.title])
-  useEffect(() => { if (props.title || turned) ref.current?.focus({ preventScroll: true }) }, [])
+  useLayoutEffect(() => { if (props.title || turned) ref.current?.focus({ preventScroll: true }) }, [])
   return <h1 class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</h1>
 }
 
