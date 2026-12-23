@@ -2895,6 +2895,164 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `"${pb}" and a ★ from the start; the line moved 20 m and back to the track's, verified by its place; 0 foreign requests`
   },
 
+  // WEB-162. The start line belongs to its recording. In one page, one after the other: the same files dropped again get their moved line back;
+  // another card's recording of the same number is timed on its own GPS; one left while its line was still being put back takes nothing along.
+  async 'timing-line-next-recording'(page) {
+    const out = foreign(page)
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const nudge = async (e = 0) => {
+      const was = (await lineState(page)).line.join()
+      await page.focus(`.sector-h.start[data-end="${e}"]`)
+      for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+      await page.waitForFunction((l) => window.__pacerProxy.sync().session.track.line.join() !== l, was, { timeout: 5000 })
+      await lineSettled(page)
+    }
+    const next = async (files) => {
+      await page.evaluate(() => { window.__was = window.__pacerProxy.sync()?.session })
+      await drop(page, files)
+      await page.waitForFunction(() => { const s = window.__pacerProxy?.sync()?.session; return s && s !== window.__was && document.querySelector('section.laps tbody tr') }, null, { timeout: 30000 })
+    }
+    await nudge()
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await step('the same files again', async () => {
+      await next(gp3())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('section.laps .star'), null, { timeout: 8000 })
+      await lineSettled(page)
+      const b = await lineState(page)
+      expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    })
+    await step('another recording of its number', async () => {
+      const key = await page.evaluate(() => window.__pacerProxy.sync().session.key)
+      await next(gp())
+      expect(await page.evaluate(() => window.__pacerProxy.sync().session.key) === key, 'the two recordings have two numbers: this proves nothing')
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await lineSettled(page)
+      const was = await lineState(page), n = was.times.split(' ').length
+      await nudge()
+      const b = await lineState(page)
+      expect(b.confirmed && b.times.split(' ').length === n, `${n} laps before, now ${b.times}`)
+    })
+    await step('left while its line was put back', async () => {
+      // its late message is held back: the line waits for it
+      await page.evaluate(() => {
+        const W = window.Worker, set = Object.getOwnPropertyDescriptor(W.prototype, 'onmessage').set
+        Object.defineProperty(W.prototype, 'onmessage', { configurable: true, get() { return null }, set(f) { set.call(this, (e) => { if (e.data?.type === 'late' && window.__hold) return; f.call(this, e) }) } })
+        window.__hold = true
+      })
+      await next(gp3())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.fitted && document.querySelector('.sector-hs'), null, { timeout: 8000 })
+      await page.evaluate(() => { window.__hold = false })
+      await next(slower())
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.trust)
+      await nudge()
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'the same files again have their line and laps; another recording of the same number keeps its own laps; a recording left half-way leaves the next one free; 0 foreign requests'
+  },
+
+  // WEB-162. A line is kept with the frame it was placed in: a recording opened once without its first chapter has another one,
+  // is timed on its own line meanwhile, and leaves the whole recording's where it was.
+  async 'timing-line-missing-chapter'(page) {
+    const out = foreign(page), all = gp3()
+    const ready = async (files) => {
+      expect((await open(page, files)) === 'laps', 'no laps')
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await lineSettled(page)
+      await page.waitForTimeout(500)
+    }
+    await ready(all)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await step('one chapter fewer', async () => {
+      await ready(all.slice(0, 2))
+      const b = await lineState(page)
+      expect(b.times.split(' ').length < a.times.split(' ').length, `as many laps: ${b.times}`)
+    })
+    await step('all of them again', async () => {
+      await ready(all)
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed, null, { timeout: 5000 })
+      await lineSettled(page)
+      const b = await lineState(page)
+      expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'opened with a chapter missing in between, the whole recording still has its moved line and its laps; 0 foreign requests'
+  },
+
+  // WEB-162. A line moved as soon as it is reached: the recording is still being read for the first of the requests, and every one after it is answered too.
+  async 'timing-line-at-once'(page) {
+    const out = foreign(page)
+    // The analysis core takes its time: every key is in before the recording is read.
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage, held = new WeakMap()
+      Worker.prototype.postMessage = function (m, ...r) {
+        if (!m?.sectors) return post.call(this, m, ...r)
+        const q = held.get(this) ?? []
+        held.set(this, q)
+        if (!q.push([m, ...r]) || q.length > 1) return
+        setTimeout(() => { for (const x of held.get(this)) post.apply(this, x); held.delete(this) }, 600)
+      }
+    })
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const was = await lineState(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await page.waitForFunction(() => document.querySelector('.sector-hs').dataset.cutting === undefined, null, { timeout: 8000 })
+    const now = await lineState(page)
+    expect(now.times !== was.times && now.stars === 1, `the laps are the old line's: ${now.times}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'three moves sent while the recording was still being read: the laps are the last one\'s; 0 foreign requests'
+  },
+
+  // WEB-162. The video of a shared lap is of that lap: with the start line moved since, "Try again" makes none of another lap under
+  // the same number, and says what to do.
+  async 'timing-line-shared-lap'(page) {
+    const out = foreign(page)
+    expect((await open(page, marked())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+    await page.click('#nav >> text=Share lap')
+    await sheetReady(page)
+    await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('Moved Loop')
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    const id = await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')
+    await page.goto(page.base + '?x' + id)            // before its video is done
+    await page.waitForSelector('.soc-wait button')
+    await open(page, marked())
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const was = await lineState(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    const now = await lineState(page)
+    expect(now.times.split(' ')[2] !== was.times.split(' ')[2], `the third lap is the same one: ${now.times}`)
+    await hash(page, id)
+    await page.click('.soc-wait button')
+    await page.waitForSelector('.soc-wait [role=alert]', { timeout: 5000 })
+    expect(/^The start\/finish line was moved since/.test(await text(page, '.soc-wait [role=alert]')), await text(page, '.soc-wait [role=alert]'))
+    await fits(page, 'the line in the video')
+    await page.setViewportSize({ width: 360, height: 760 })
+    await page.waitForTimeout(100)
+    await fits(page, 'the line in the video at 360 px')
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'no video of another lap after the start line moved: a line says to put it back; whole at 360 px; 0 foreign requests'
+  },
+
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
   // says so in one line.
   async 'gmeter-gps-without-accl'(page) {

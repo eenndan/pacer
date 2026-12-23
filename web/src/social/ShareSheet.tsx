@@ -262,6 +262,7 @@ export function openShareSheet(from: HTMLElement, whole = false): void {
     if (from.isConnected) from.focus()
   })
   document.body.append(box)
-  render(<Sheet session={session} files={files} lapN={(valid.find((l) => l.n === selectedLapN) ?? best).n} bestN={best.n} whole={whole && valid.length > 1} close={() => box.close()} />, box)
+  // As its laps are cut now: a start line still being put back would change them under the sheet (WEB-162).
+  render(<Sheet session={{ ...session }} files={files} lapN={(valid.find((l) => l.n === selectedLapN) ?? best).n} bestN={best.n} whole={whole && valid.length > 1} close={() => box.close()} />, box)
   box.showModal()
 }
