@@ -6362,6 +6362,23 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
           expect(await other.$('.slot-video .pass-ctl') && await other.$('.fs-btn'), 'no pass controls or full screen on the new player')
         } finally { come(); await other.close() }
       })
+      await step('an earlier lap clicked before the picture of a later one', async () => {
+        const seen = await page.evaluate(async () => {
+          const row = (n) => [...document.querySelectorAll('section.laps tbody tr')].find((r) => r.cells[0].firstChild.textContent.trim() === n), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), y = window.__pacerProxy.sync(), seen = []
+          const off = y.onFrame(() => seen.push(document.querySelector('section.laps tr.sel td').firstChild.textContent.trim()))
+          for (let k = 0; k < 24; k++) {
+            row('7').click()
+            await wait(4 * k)
+            row('2').click()
+            seen.length = 0
+            await wait(250)
+            if (!seen.length || seen.some((n) => n !== '2')) return `${4 * k} ms after lap 7: ${seen}`
+          }
+          off()
+          return ''
+        })
+        expect(!seen, `lap 2 clicked ${seen}`)
+      })
       const near = await step('in step on every lap', async () => {
         // The simulated kart is on one line on every lap: at one place of the lap every lap has one picture, and ten metres on another.
         const [got, lines] = await page.evaluate(async () => {
@@ -6486,6 +6503,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.keys-hint', { timeout: 15000 })
     await page.waitForSelector('.slot-video .pass-ctl select', { timeout: 15000 })
     await page.waitForSelector('.stats-quickest button', { state: 'attached' })
+    await page.waitForSelector('.lap-foot button')
     const chosen = () => page.$eval(sheet, (d) => { const i = d.querySelector('input'), o = document.getElementById(i.getAttribute('aria-activedescendant')); return o && o.getAttribute('aria-selected') === 'true' ? o.querySelector('span').textContent : null })
     const shows = async () => { await page.keyboard.press(cmd); await page.waitForSelector(`${sheet}[open]`, { timeout: 10000 }) }
     const gone = () => page.waitForSelector(sheet, { state: 'detached', timeout: 5000 })
