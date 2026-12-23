@@ -218,7 +218,7 @@ function show(p: Pass, text: string): void {
     dropRing = pin('corner-ring', (el) => {
       const q = mapSectors.current?.toPx(at.x, at.y)
       el.dataset.corner = label(p.key)
-      if (q) el.style.translate = `${q[0]}px ${q[1]}px`
+      if (q) el.style.translate = `${q[0]}px ${q[1] + document.querySelector<HTMLElement>('.slot-map canvas')!.offsetTop}px`   // on a phone the map starts lower in its box
     })
   }
   tell(text)

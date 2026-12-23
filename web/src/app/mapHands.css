@@ -4,3 +4,5 @@
 .slot-map.held > canvas:first-of-type { cursor: grab; } .slot-map.held > canvas:first-of-type:active { cursor: grabbing; }
 .slot-map > canvas:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 @media (pointer: coarse) { .map-all { height: 44px; } }
+/* beside the sector buttons where the map is wide enough for both, over them where it is not (under 340 px, and no row under it as on a phone) */
+@media (min-width: 701px) and (max-width: 1240px) { .map-all { bottom: 56px; } }
