@@ -165,6 +165,7 @@ const still = () => need('still', () => gen('still', 2, 1, true))  // every fix 
 const long = () => need('long', () => gen('long', 13, 2))     // WEB-84: past 10 minutes (the clock's digit)
 const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
+const joined = () => need('joined', () => gen('joined', 16, 2, false, 0, { EDGE_SLOW: '8:7:0.45' }))  // WEB-174: a slow pass, on over the join of its two chapters
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
@@ -4948,6 +4949,95 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${own.c}: lap ${own.a} beside the best, ${own.b}, each at its entry; each stopped at its own end with ${gap} s held; both looped and slowed together; lap 14's C7 beside the typical one; Esc, C, a seek, a lap pick and a moved line each did their part; 0 foreign requests`
+  },
+
+  // WEB-174: on a slow machine a lighter copy of the video comes in the middle of what is being watched, and the player moves on to it.
+  // The first pictures of the new file (its start, before the seek lands) are nowhere anyone went: a pass stays framed, two laps compared at
+  // one pass stay that comparison, each stops at its own end. And a pass over the join of two chapters goes on over it in a comparison.
+  // The copies are the recording's own files again, handed over by a stand-in worker at the moment the case picks.
+  async 'pass-lighter-copy'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const W = window.Worker
+      window.Worker = class extends W {
+        constructor(u, o) { super(u, o); this.copies = /proxy\.worker/.test(u) }
+        postMessage(m, t) {
+          if (!this.copies || m.type !== 'make') return super.postMessage(m, t)
+          window.__copy = (chapter, lapEnd) => {
+            const c = m.chapters[chapter], source = { file: new File([c.file], `copy-${chapter}.mp4`, { type: 'video/mp4' }), kind: lapEnd ? 'lap' : 'chapter', chapter, startLocal: 0, endLocal: lapEnd ?? c.durationS }
+            this.onmessage({ data: { type: 'ready', source, reused: true, wallS: 0, mediaS: 0 } })
+          }
+        }
+      }
+      // Slow hardware puts a new file's first picture on screen before the seek it was given is under way: so does every file here.
+      const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+      addEventListener('loadedmetadata', (e) => { e.target.__first = true }, true)
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { ...own, set(t) {
+        if (!this.__first) return own.set.call(this, t)
+        this.__first = false
+        this.requestVideoFrameCallback(() => setTimeout(() => own.set.call(this, t)))
+      } })
+    })
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.click('#stats-tab-bylap')
+    const look = () => page.evaluate(() => {
+      const A = window.__pacerProxy.sync(), C = window.__pacerCompare
+      return { a: A.currentT, b: C?.bT(), pa: A.playing, pb: C?.bPlaying(), kinds: [A.sourceKind, C?.bKind()], cap: document.querySelector('.cmp-cap')?.textContent, say: document.querySelector('.pass-say').textContent, win: document.querySelector('.slot-chart canvas').__view.win }
+    })
+    const till = (what, f, arg, ms = 20000) => page.waitForFunction(f, arg, { timeout: ms * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const cell = (lap, c) => page.evaluate(([lap, c]) => [...document.querySelectorAll('table.stats-bylap tbody tr')].find((r) => r.cells[0].textContent.trim() === String(lap)).cells[c + 1].click(), [lap, c])
+    const clip = (lap, c) => page.evaluate(([lap, c]) => { const l = window.__pacerProxy.sync().session.laps.find((l) => l.n === lap); return { from: l.startMediaT, to: l.endMediaT, c } }, [lap, c])
+    const alone = async (lap, c) => {
+      await cell(lap, c)
+      await till(`lap ${lap}'s C${c} does not play`, (t) => document.querySelector('.pass-say').textContent.startsWith(t) && window.__pacerProxy.sync().playing && !window.__pacerProxy.sync().firstFrameAim && window.__pacerProxy.sync().stopAtT, `Playing lap ${lap} through C${c} `)
+      return page.evaluate(() => window.__pacerProxy.sync().stopAtT)
+    }
+    const both = async () => {
+      await till('no "vs typical"', () => document.querySelector('[aria-label="Compare with my typical pass"]').getAttribute('aria-disabled') === 'false')
+      await page.click('[aria-label="Compare with my typical pass"]')
+      await till('the two do not play', () => window.__pacerCompare && window.__pacerProxy.sync().playing && window.__pacerCompare.bPlaying() && / · C\d+$/.test(document.querySelector('.cmp-cap').textContent) && window.__pacerProxy.sync().stopAtT)
+      return page.evaluate(() => window.__pacerProxy.sync().stopAtT)
+    }
+    /** Both at rest at the end of the pass, still that comparison. */
+    const ended = async (end, what) => {
+      await till(`${what}: it did not stop`, () => { const A = window.__pacerProxy.sync(); return !A.playWanted && !A.firstFrameAim && !window.__pacerCompare?.bPlaying() })
+      const st = await look()
+      expect(st.cap && / · C\d+$/.test(st.cap) && st.win && st.say.startsWith('Comparing lap ') && Math.abs(st.a - end) < (throttle > 1 ? 0.6 : 0.2), `${what}: ended ${(st.a - end).toFixed(3)} s off its end: ${JSON.stringify(st)}`)
+    }
+    await step('one pass', async () => {
+      const end = await alone(3, 5)
+      await page.evaluate(() => window.__pacerProxy.sync().onRough(30, 90))   // what the player says of itself where it drops frames
+      await page.waitForFunction(() => window.__copy)
+      await page.evaluate((e) => window.__copy(0, e), (await clip(3)).to)
+      await till('not on the copy', () => { const A = window.__pacerProxy.sync(); return A.sourceKind === 'lap' && A.playing && !A.firstFrameAim })
+      expect((await look()).win, 'the pass is no longer framed')
+      await till('it did not stop', () => !window.__pacerProxy.sync().playWanted)
+      const st = await look()
+      expect(st.win && st.say.startsWith('Playing lap 3 through C5') && Math.abs(st.a - end) < (throttle > 1 ? 0.6 : 0.2), `at the end: ${JSON.stringify(st)}, its end ${end}`)
+    })
+    await step('two laps at one pass', async () => {
+      await alone(14, 7)
+      const end = await both()
+      expect(String((await look()).kinds) === 'original,original', `on ${(await look()).kinds}`)
+      await page.evaluate(() => { window.__copy(1); window.__copy(0) })
+      await till('not on the copies', () => window.__pacerProxy.sync().sourceKind === 'chapter' && window.__pacerCompare.bKind() === 'chapter')
+      await ended(end, 'on the copies')
+    })
+    await step('over the join of two chapters', async () => {
+      expect((await open(page, joined())) === 'laps', 'no laps')
+      await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-bylap')
+      const [join, lap] = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, j = s.raw.chapterMediaStartS[1], l = s.laps.find((l) => l.startMediaT < j && l.endMediaT > j); return [j, l.n] })
+      const end = await alone(lap, 7), a = await page.evaluate(() => window.__pacerProxy.sync().aimT)
+      expect(a < join - 1 && end > join + 1, `the pass ${a}–${end} is not over the join at ${join}`)
+      await ended(await both(), 'over the join')
+    })
+    expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a lighter copy in the middle of a pass, and of two laps at one: each still framed and stopped at its own end; a pass over the join of two chapters went on over it in a comparison; 0 foreign requests'
   },
 
   // WEB-161: the driver's own marks (the desktop's B, its Marks page and its band; the values: check.mjs): written at the

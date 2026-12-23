@@ -139,7 +139,8 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
           if (Math.abs(now - wait.to[i]!) < 2.5 * frame) wait.ok[i] = true
           if (wait.ok[0] && wait.ok[1]) land()
         } else if (run[i]) {
-          if (!S[i]!.playing) { // its clip's end is on screen
+          // its clip's end is on screen; a chapter's end before that is not one: the next chapter goes on (WEB-174)
+          if (!S[i]!.playing && !(S[i]!.video.ended && now < to - PARK_S)) {
             run[i] = false
             parked[i] = now >= to - PARK_S
             if (still) parked[1] = parked[0]!
@@ -164,7 +165,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
         read()
       }
       // paused by something else (the system's keys, another tab): the pair
-      const paused = (): void => { if (run[0] && !wait && A.video.paused && !A.playWanted) halt() }
+      const paused = (): void => { if (run[0] && !wait && A.video.paused && !A.video.ended && !A.playWanted) halt() }
       const rate = (): void => void (B.video.playbackRate = A.video.playbackRate)
       const offs = [A.onFrame((_i, x) => seen(0, x)), B.onFrame((_i, x) => seen(1, x)), A.onPlayLap(() => store.set({ refLapN: null }))]
       A.video.addEventListener('pause', paused)
