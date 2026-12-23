@@ -35,6 +35,10 @@ for (const f of readdirSync(join(dist, 'assets')).sort()) {
   const name = f.replace(/-[\w-]{8}(\.\w+)$/, '$1') // boot-DvKoCDMl.css → boot.css
   row(`assets/${f}`, b.length, gz(b), budgets.chunks[name], name)
 }
+// The client of the developers' reference server (WEB-146, scripts/reference/) and its address are in no build that ships.
+for (const f of readdirSync(dist, { recursive: true })) {
+  if (/\.(js|html|css|json|webmanifest)$|_headers$/.test(f) && readFileSync(join(dist, f)).includes('pacer-reference')) failures.push(`${f}: the reference server's client is in it`)
+}
 console.log(`critical path: ${kb(total)} gz (limit ${kb(budgets.critical)})`)
 if (total > budgets.critical) failures.push(`critical path ${kb(total)} gz > ${kb(budgets.critical)}`)
 if (failures.length) {
