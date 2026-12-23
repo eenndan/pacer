@@ -612,6 +612,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-173.5 | How one's own lap is told among the others' | "You ·" before the handle; "You" for the name in tiles and in rows of records | default applied 2026-12-23 | A tag more on every card, or a colour alone, would cost the row its height or say nothing to a screen reader. |
 | WEB-173.6 | The class a track's leaderboard opens on | the class of my lap there; "All" is a choice, `class=all` in the address | default applied 2026-12-23 | A rental kart's place among gearbox karts says nothing. Without a lap there it is everyone, as before. |
 | WEB-173.7 | Explore's busiest tracks | taken out; the drivers to follow stand right after the records | default applied 2026-12-23 | The Tracks page lists the same tracks. On a phone the drivers were the last thing on a page of 4,760 px. |
+| WEB-174.1 | When a new version of the web app takes over | after a second in which the open page asked for nothing, looked for at most 10 times | default applied 2026-12-23 | Changed under a page that was loading, Chrome held its requests for about 39 s, and the page's later ones went past the service worker. |
+| WEB-174.2 | The first pictures of a lighter copy that comes in the middle of a pass | not told as the video's position until they reach the place it was at | default applied 2026-12-23 | They are of the file's start: a pass took them for a seek, ended, and the videos played on. |
+| WEB-174.3 | One picture more after a pass has stopped at its end | the pass is at its end still, and ▶ plays it again | default applied 2026-12-23 | Nobody moved the video: a slow machine shows the last picture late. A seek, a step or a scrub leaves the end as before. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

@@ -1332,9 +1332,9 @@ const cases = {
       await page.close()
       page = await context.newPage()
       await page.goto(own.url)
-      // A tab closed this very moment can still be among the worker's clients, and then it is the next page opened that tidies (WEB-174).
+      // Once in ten runs this page did not tidy (WEB-174; not known why: the closed tab may still have counted as open). Then the next page opened has to.
       const tidied = () => until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 5000)
-      await tidied().catch(async (e) => { console.log('RELOADED', e.message); await page.reload(); await tidied() })
+      await tidied().catch(async () => { await page.reload(); await tidied() })
       return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; closed, 4 versions become 2`
     } finally {
       await context.close()
