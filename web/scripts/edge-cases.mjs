@@ -7644,10 +7644,10 @@ print(json.dumps({
     await page.waitForSelector('.soc-track-page')
 
     await page.click('#nav >> text="Me"')
-    await page.click('.soc-empty a.soc-btn')
-    await page.waitForSelector('#drop', { timeout: 5000 })
+    await page.evaluate(() => { window.showOpenFilePicker = undefined })
+    await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.click('.soc-empty >> text="Share a lap…"')])   // WEB-131
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `nobody followed: ${who} suggested; followed: ${laps} laps, all theirs, kept over a reload; unfollowed: none; 4 tracks, searched; Me empty leads to the drop screen; 0 foreign requests`
+    return `nobody followed: ${who} suggested; followed: ${laps} laps, all theirs, kept over a reload; unfollowed: none; 4 tracks, searched; Me empty asks for a recording; 0 foreign requests`
   },
 
   // WEB-114. A feed of 500 laps: every one of them reached, in order, with a dozen cards in the page at most and never a
