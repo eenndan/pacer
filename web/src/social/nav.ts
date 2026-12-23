@@ -39,7 +39,7 @@ const analyse = link('#/analyse', 'Analyse')
 const me = link('#/me', 'Me')
 // WEB-127: my recordings, from the open one; the drop screen's Recent list has its own way there.
 const library = link('#/library', 'Library')
-library.className = 'others'
+library.className = 'library'
 const share = document.createElement('button')
 share.type = 'button'
 share.textContent = 'Share lap…'
