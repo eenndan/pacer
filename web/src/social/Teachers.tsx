@@ -1,4 +1,4 @@
-// "Whose lap to learn from" (WEB-131), on Me and at the end of a lap's page: up to three laps a little quicker than the reader's
+// "Whose lap to learn from" (WEB-131), on Me and at the end of a lap's page: up to three laps, the nearest quicker than the reader's
 // own, each a way into "Learn this lap" beside it; or one plain line, where there is none.
 
 import { lapTime } from '../app/format'
@@ -14,7 +14,7 @@ export function Teachers(props: { found: LearnFrom }) {
       <h2 id="soc-teach">Whose lap to learn from</h2>
       {laps.length ? (
         <>
-          <p class="note">A little quicker than my {lapTime(mine.lapTimeS)}, {vehicleClass} at <a href={to.track(track.id)}>{track.name}</a>.</p>
+          <p class="note">The nearest quicker than my {lapTime(mine.lapTimeS)}, {vehicleClass} at <a href={to.track(track.id)}>{track.name}</a>.</p>
           <ul>
             {laps.map(({ post, byS, notes }) => (
               <li key={post.id}>

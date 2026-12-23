@@ -32,7 +32,8 @@ export default function SaysPanel(props: { post: LapPost; close: () => void }) {
   const { post, close } = props, cls = post.vehicleClass
   const said = useAsync<[LapStanding, LearnFrom | null]>(() => Promise.all([api.standing(post.id), api.learnFrom(post.id)]), [post.id])
   const from = said.data?.[1], first = from?.laps[0]
-  const corner = useAsync(async () => ({ most: from && first ? await mostIn(post, from) : null }), [from])
+  const corner = useAsync(async () => ({ of: from, most: from && first ? await mostIn(post, from) : null }), [from])
+  const told = corner.data?.of === from ? corner.data : null   // until its effect has run, the answer is to the question before
   const row = (name: string, what: ComponentChildren) => <div><dt>{name}</dt><dd>{said.data ? what : '…'}</dd></div>
   const s = said.data?.[0]
   const learn = (t: NonNullable<typeof first>, c?: number) => <a class="soc-link" href={`${to.learn(t.post.id, post.id)}${c ? `?c=${c}` : ''}`} onClick={close}>Learn this lap{c ? `, from C${c}` : ''}</a>
@@ -40,12 +41,12 @@ export default function SaysPanel(props: { post: LapPost; close: () => void }) {
     <section class="soc-says" aria-labelledby="soc-says">
       <h3 id="soc-says">What this lap says</h3>
       {said.error ? <Failed line={said.error} retry={said.retry} /> : (
-        <dl aria-busy={!said.data || (!!first && !corner.data && !corner.error)}>
+        <dl aria-busy={!said.data || (!!first && !told && !corner.error)}>
           {row(`In ${cls}`, s?.rank ? `${s.rank} of ${plural(s.drivers, 'driver')} at ${post.track.name}` : 'No place: only public laps have one')}
           {row('My best before', s?.best ? <>{against(post, s.best)} <a class="soc-link" href={to.lap(s.best.id)} onClick={close}>{lapTime(s.best.lapTimeS)}</a></> : `None: my first ${cls} lap here`)}
           {row('Class record', !s?.record ? 'None yet' : s.record.id === post.id ? 'This lap' : <>{against(post, s.record)} <a class="soc-link" href={to.lap(s.record.id)} onClick={close}>{lapTime(s.record.lapTimeS)}</a>, {s.record.author.name}</>)}
           {row('Most time lost', !first ? `No quicker public ${cls} lap here to learn from` : (
-            <><span>{corner.data ? (corner.data.most ? <>C{corner.data.most.n}: {(corner.data.most.ms / 1000).toFixed(2)} s</> : 'No one corner stands out') : corner.error ? 'The corners could not be compared' : 'Comparing the corners…'} beside {first.post.author.name}'s {lapTime(first.post.lapTimeS)}, the nearest quicker lap.</span> {learn(first, corner.data?.most?.n)}</>
+            <><span>{told ? (told.most ? <>C{told.most.n}: {(Math.round(told.most.ms / 10) / 100).toFixed(2)} s</> : 'No one corner stands out') : corner.error ? 'The corners could not be compared' : 'Comparing the corners…'} beside {first.post.author.name}'s {lapTime(first.post.lapTimeS)}, the nearest quicker lap.</span> {learn(first, told?.most?.n)}</>
           ))}
           {s?.goals.length ? row(s.goals.length > 1 ? 'Goals reached' : 'Goal reached', s.goals.map((g) => `under ${lapTime(g.targetS)}`).join(', ')) : null}
         </dl>

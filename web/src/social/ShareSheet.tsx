@@ -175,7 +175,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
           <a class="soc-btn primary" ref={done} href={post.session ? to.session(post.id) : to.lap(post.id)} onClick={close}>See it</a>
           <button type="button" onClick={close}>Done</button>
         </div>
-        <Later load={says} with={{ post, close }} />
+        <div class="soc-room"><Later load={says} with={{ post, close }} /></div>
       </div>
     )
   }
@@ -187,7 +187,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
     </label>
   )
   return (
-    <form class="soc-sheet" onSubmit={submit}>
+    <form class="soc-sheet soc-share" onSubmit={submit}>
       <h2 id="soc-share">{whole ? 'Share the session' : 'Share a lap'}</h2>
       {laps.length > 1 ? (
         <div class="soc-filter" role="group" aria-label="What to share">

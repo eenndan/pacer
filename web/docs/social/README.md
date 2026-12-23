@@ -28,6 +28,8 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/me?goals` | my goals: a time or a lap to beat, the gap left and the corners with the most of it; my rivals, track by track | [1280](goals-1280.png) · [390](goals-390.png) |
 | "⋯" on a lap, a comment or a driver's page | mute, block, report | [1280](moderate-1280.png) · [390](moderate-390.png) |
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
+| after Share, in the same sheet | what the lap says: its place, my best before, the record, the corner with the most time in it (WEB-131) | [1280](share-says-1280.png) · [390](share-says-390.png) |
+| "Whose lap to learn from", on `#/me` and at the end of a lap's page | up to three laps a little quicker than mine | [1280](teachers-1280.png) · [390](teachers-390.png) |
 
 | "Save as file…" on a lap or session of one's own; a `.pacerlap` dropped anywhere, or "Open a lap file…" on Home | the lap as a file, and a friend's, which opens on its own page | the save sheet: [1280](savefile-1280.png) · [390](savefile-390.png); a friend's lap: [1280](lapfile-1280.png) · [390](lapfile-390.png) |
 
@@ -142,6 +144,17 @@ alone, as before. The median, the spread and σ are counted on the page, as `ana
 
 **The share sheet waits** (WEB-109). Every field has an answer, so Share is never refused: pressed before `tracks()` has answered, it waits for it, and says
 so after 250 ms. An unknown track is called "My track", "My track 2"… and renamed on its page. See the edge case `social-share-early`.
+
+**One press** (WEB-131). `prefill.ts` is what the sheet starts from: the user's own laps and nothing else. The track is known by this recording, by its name or
+by its line (`sameTrack.ts`); class and conditions are those of the last lap there; the audience is the last one, never wider than the setting on Me. The caption
+is offered under its line with "Use it", and is taken out again when a changed field makes it untrue. The edge case `social-share-one-press` holds all of it.
+
+**What a lap says** (`SharedSays.tsx`, its own chunk, fetched once a lap was shared) and **whose lap to learn from** (`Teachers.tsx`, on Me and, through
+`TeachersLater.tsx`, on a lap's page). `standing.ts` is the reference for a backend. The corner is counted on the page, by the worker and the order of
+steps that "Learn this lap" has (`lesson.ts` `stepsOf`), so the link opens on the corner it names. Differences of two laps, no advice and no forecast.
+
+**The first lap** (`shareFirst.ts`). "Share a lap…" presses the drop screen's own button and opens the sheet when that file's laps are there. From Home: that, the
+file, Share. Before WEB-131 it was Choose files, the file, "Share lap…", Share. The edge case `social-first-lap` counts them.
 
 **A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
 friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in
@@ -264,6 +277,7 @@ each method's guarantees, what the interface still lacks and what only the owner
 - **`goals()`, `setGoal(draft)`, `dropGoal(id)`, `LapPost.goal`** (WEB-119): kept are the track, the class, the time, when, and the lap if it was one; the rest is derived at
   read time by `strive.ts` `goalsOf`. The target's time stays when its lap goes.
 - **`rival(handle, on)`, `rivals()`, `UserProfile.rival`** (WEB-119): a private list of at most `RIVALS_MAX` (five). The rival is not told, by anything.
+- **`learnFrom(postId)`, `standing(postId)`** (WEB-131): laps a little quicker than one's own, and where one's own lap stands. Both derived at read time, nothing is kept.
 - **`exportPost`, `importPost`, `LapPost.source`** (WEB-115): a lap out to a file and in from one. How a file relates to what a server would accept: [BACKEND.md](BACKEND.md).
 - **`ClipVideo.fps`**: the clip's frame rate, for the single-frame buttons; absent, 29.97.
 
