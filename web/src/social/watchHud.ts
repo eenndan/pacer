@@ -23,18 +23,21 @@ export const saidAt = (lap: LapTrace, rec: Record_, f: number): string =>
 export class Live {
   private size: CanvasSize | null = null
   private ground: HTMLCanvasElement | null = null
-  private over: ((ctx: CanvasRenderingContext2D, f: number) => void) | null = null
+  private over: ((ctx: CanvasRenderingContext2D, f: number, seen: number) => void) | null = null
   private f = 0
+  private seen = 0
   readonly close: () => void
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly make: (ctx: CanvasRenderingContext2D, size: CanvasSize) => (ctx: CanvasRenderingContext2D, f: number) => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly make: (ctx: CanvasRenderingContext2D, size: CanvasSize) => (ctx: CanvasRenderingContext2D, f: number, seen: number) => void) {
     this.close = observeCanvasSize(canvas, (s) => {
       this.size = s
       this.ground = null
-      this.at(this.f)
+      this.at(this.f, this.seen)
     })
   }
-  at(f: number): void {
+  /** The dot is at `f`; the figures are those of `seen`, the place whose picture is under them (WEB-141). */
+  at(f: number, seen = f): void {
     this.f = f
+    this.seen = seen
     const s = this.size
     if (!s?.w || !s.h) return
     if (!this.ground) {
@@ -43,7 +46,7 @@ export class Live {
     }
     const ctx = begin(this.canvas, s)
     ctx.drawImage(this.ground, 0, 0, s.w, s.h)
-    this.over!(ctx, f)
+    this.over!(ctx, f, seen)
   }
 }
 
@@ -94,7 +97,7 @@ export function hud(canvas: HTMLCanvasElement, lap: LapTrace, rec: Record_, film
       g.fillStyle = THEME.accent
       g.fillText('Record', w - PAD, 32)
     }
-    return (ctx, f) => {
+    return (ctx, f, seen) => {
       if (room) {
         const [x, y] = on ? on(f) : [X(f), Y(atFraction(lap.speed, f))]
         dot(ctx, x, on ? y + FIGURES : y)
@@ -102,11 +105,11 @@ export function hud(canvas: HTMLCanvasElement, lap: LapTrace, rec: Record_, film
       ctx.textBaseline = 'alphabetic'
       ctx.fillStyle = THEME.fg
       ctx.font = face(26)
-      figure(ctx, kmh(atFraction(lap.speed, f)), PAD, 32, 0)
+      figure(ctx, kmh(atFraction(lap.speed, seen)), PAD, 32, 0)
       ctx.font = face(20)
-      figure(ctx, lapTime(atFraction(lap.t, f)), w * 0.46, 32, 0.5)
+      figure(ctx, lapTime(atFraction(lap.t, seen)), w * 0.46, 32, 0.5)
       if (!rec || rec === 'own') return
-      const d = gapAt(lap, rec, f)
+      const d = gapAt(lap, rec, seen)
       ctx.fillStyle = Math.abs(d) < 0.0005 ? THEME.fg : d > 0 ? THEME.behind : THEME.ahead
       figure(ctx, gap(d), w - PAD, 32, 1)
     }

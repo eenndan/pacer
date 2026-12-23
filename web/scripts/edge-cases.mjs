@@ -5198,6 +5198,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       for (let i = 0; i <= 200; i++) {
         const want = String(Math.round((i / 200) * chart.ariaValueMax))
         while (chart.ariaValueNow !== want) await frame()
+        // Each clock is its picture's (WEB-141): it is here once the seek is.
+        const until = performance.now() + 5000, here = () => window.__clocks().every((v, k) => (i ? v > all[i - 1][k] : v === 0))
+        while (!here() && performance.now() < until) await frame()
         all.push(window.__clocks())
         press('ArrowRight')
       }
@@ -10113,6 +10116,100 @@ print(json.dumps({
       expect(!out.flat().length, `requests beyond the origin: ${out.flat().join(' ')}`)
       return `a film ready after its lap was driven for 2 s: on from ${from} ms, clock and frame agree at every frame; so round its end, and at rest; 0 foreign requests`
     } finally { await page.context().close() }
+  },
+
+  // WEB-141. The clock beside a picture is that picture's at every frame, also while a seek is on its way: moved by hand on the
+  // chart, the map and the bar, with one film, two side by side and in Watch, and as a lap in Watch comes back before its film
+  // was let go. Here every seek takes 250 ms to begin, as on a slow decoder. The cursor does not wait for it: it is there in the very next frame.
+  async 'clock-on-picture'(page) {
+    const out = foreign(page)
+    await page.addInitScript(WATCHED)
+    await page.addInitScript(() => {
+      const M = HTMLMediaElement.prototype, time = Object.getOwnPropertyDescriptor(M, 'currentTime'), seeking = Object.getOwnPropertyDescriptor(M, 'seeking').get, held = new WeakSet()
+      Object.defineProperty(M, 'currentTime', { ...time, set(t) { if (!window.__slow) return time.set.call(this, t); held.add(this); setTimeout(() => { held.delete(this); time.set.call(this, t) }, 250) } })
+      Object.defineProperty(M, 'seeking', { get() { return held.has(this) || seeking.call(this) } })
+      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+      const frame = (v) => { g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) }
+      const ms = (t) => { const m = /(\d):(\d\d\.\d{3})/.exec(t); return 60000 * m[1] + 1000 * m[2] }
+      /** [the frame on the screen, the clock beside it] of each picture in sight. */
+      const pictures = () => {
+        const w = document.querySelector('.w-lap:not([inert])')
+        if (w) return w.querySelector('.w-pic:not(.map) video') ? [[window.__frame(), window.__clock()]] : []
+        const p = [...document.querySelectorAll('.soc-pane')]
+        return p.length ? p.map((x) => [frame(x.querySelector('video')), ms(x.querySelector('.now').textContent)]) : [[frame(document.querySelector('.soc-video video')), ms(document.querySelector('.soc-controls .tnum').textContent)]]
+      }
+      /** Does `act`, and looks at every frame painted until `ms` have passed: [cursor, pictures]; the first look is from before. */
+      window.__looks = (act, cursor, ms) => new Promise((ok) => {
+        const at = () => (cursor === 'bar' ? document.querySelector('.w-bar input').value : document.querySelector('.soc-chart').ariaValueNow), all = [[at(), pictures()]], t0 = performance.now()
+        const look = () => requestAnimationFrame(() => setTimeout(() => { all.push([at(), pictures()]); performance.now() - t0 < ms ? look() : ok(all) }))
+        act()
+        look()
+      })
+      window.__at = (sel, type, x, y) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: r.x + x * r.width, clientY: r.y + y * r.height })) }
+      window.__put = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })) }
+    })
+    let looks = 0, waited = 0
+    /** A browser may tell of a frame a refresh after it shows it: a clock is wrong if it is over a frame that was there a look before too. (A film that
+     *  plays has a new one at every other look, and the clock is then a frame behind at most.) */
+    const judge = (all, what, { moves = true, still = true } = {}) => {
+      const off = ([k, ms]) => { const x = ms * 0.03; return x < k ? k - x : Math.max(0, x - k - 1) }
+      const bad = all.findIndex((l, n) => l[1].some((p, i) => off(p) > 1.05 && (!n || all[n - 1][1][i]?.[0] === p[0])))
+      expect(bad < 0, `${what}: look ${bad} of ${all.length}: ${all[bad]?.[1].map(([k, ms]) => `frame ${k} under ${ms} ms (${(ms * 0.03).toFixed(1)})`).join(' and ')}`)
+      if (still) expect(all.at(-1)[1].every((p) => off(p) < 0.05), `${what}: at rest ${JSON.stringify(all.at(-1)[1])}`)
+      if (moves) {
+        expect(all[1][0] !== all[0][0], `${what}: the cursor is still at ${all[1][0]} a frame later`)
+        const n = all.findIndex((l) => l[1].some((p, i) => p[0] !== all[0][1][i][0]))
+        expect(n > 2 && all.at(-1)[1].every((p, i) => Math.abs(p[0] - all[0][1][i][0]) > 10), `${what}: the picture did not take its time (look ${n}): ${JSON.stringify([all[0], all.at(-1)])}`)
+        waited += n
+      }
+      looks += all.length
+    }
+    const go = async (what, act, cursor = 'chart', o) => step(what, async () => judge(await page.evaluate(`window.__looks(() => { ${act} }, '${cursor}', ${900 * Math.min(2, throttle)})`), what, o))
+    const settled = (n, sel) => page.waitForFunction(([n, sel]) => { const v = [...document.querySelectorAll(sel)]; return v.length === n && v.every((x) => x.readyState >= 2 && !x.seeking) }, [n, sel], { timeout: 60000 })
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const lap = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a[1].hash)
+    await hash(page, lap)
+    await step('one film', () => settled(1, '.soc-lap video'))
+    await page.waitForTimeout(300)
+    await page.evaluate(() => { window.__slow = true })
+    await go('the chart, by the pointer', "window.__at('.soc-chart', 'pointermove', 0.4, 0.5)")
+    await go('the chart, by a key', "document.querySelector('.soc-chart').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }))")
+    await go('the map', "window.__at('.soc-map-hit', 'pointermove', 0.2, 0.75); window.__at('.soc-map-hit', 'pointerdown', 0.2, 0.75)")
+    // A drag: the cursor is with the finger throughout, the clock with whatever picture has come.
+    await go('a drag', "for (let i = 0; i < 30; i++) setTimeout(() => window.__at('.soc-chart', 'pointermove', 0.1 + 0.025 * i, 0.5), 16 * i)")
+    await page.evaluate(() => { window.__slow = false })
+    await page.click('.soc-pair-on')
+    await step('two films', () => settled(2, '.soc-pane video'))
+    await page.waitForTimeout(300)
+    await page.evaluate(() => { window.__slow = true })
+    await go('the bar under two', "window.__put('.soc-scrub', 250)")   // 2 ms before the end of a frame of the second: Chrome shows the next one, now and then
+    await go('the chart beside two', "window.__at('.soc-chart', 'pointermove', 0.8, 0.5)")
+    await page.evaluate(() => { window.__slow = false })
+    // One film again: it is new, at its first frame, and the cursor is where it was.
+    await page.click('.soc-pair-off')
+    await step('one film again', async () => {
+      await settled(1, '.soc-lap video')
+      await page.waitForTimeout(500)
+      judge(await page.evaluate(() => window.__looks(() => {}, 'chart', 100)), 'one film again', { moves: false })
+    })
+
+    await page.goto(`${page.base}?w#/watch/${lap.slice(6)}`)
+    const plays = (s) => page.waitForFunction((s) => { const v = document.querySelector('.w-lap:not([inert]) .w-pic:not(.map) video'); return v && !v.paused && !v.seeking && v.currentTime > s }, s, { timeout: 60000 })
+    await step('Watch', () => plays(1.5))
+    await page.evaluate(() => { window.__slow = true })
+    // Away and back within the glide: it starts at its line again, and until it does its clock is the old frame's.
+    await go('back before it was let go', "const press = (key) => document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); press('ArrowDown'); setTimeout(() => press('ArrowUp'), 60)", 'bar', { moves: false, still: false })
+    expect(await page.evaluate(() => document.querySelector('.w-lap:not([inert]) video').currentTime < 1.4 * 1.5), 'the lap did not start again')
+    await plays(0.3)
+    await go('Watch, playing', "window.__put('.w-bar input', 600)", 'bar', { moves: false, still: false })
+    await page.keyboard.press(' ')
+    await page.waitForFunction(() => document.querySelector('.w-lap:not([inert]) video').paused)
+    await page.waitForTimeout(300)
+    await go('Watch, at rest', "window.__put('.w-bar input', 200)", 'bar')
+    expect(!page.errors.length, page.errors.join(' | '))
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `each seek held for 250 ms: in ${looks} frames looked at, every clock its own picture's, ${waited} of them with the cursor there already; 0 foreign requests`
   },
 
   // WEB-118. Whom the reader does not see is not in Watch: muted from Home's laps, muted or blocked from Watch itself, and a
