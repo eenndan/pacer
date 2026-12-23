@@ -26,6 +26,9 @@ export function span(ms: number): string {
 }
 export const when = (c: Challenge, now: number): string => { const s = stateAt(c, now); return s === 'upcoming' ? `starts in ${span(c.startsAt - now)}` : s === 'running' ? `${span(c.endsAt - now)} left` : `ended ${day(c.endsAt)}` }
 
+/** Those with a lap in them before those without, each in the order they came in (WEB-145): there is something to see. */
+export const seen = (list: Challenge[]): Challenge[] => [...list].sort((a, b) => Number(!a.drivers) - Number(!b.drivers))
+
 export function StateTag(props: { state: ChallengeState }) {
   return <span class={props.state === 'running' ? 'soc-tag own' : 'soc-tag'}>{STATE[props.state]}</span>
 }

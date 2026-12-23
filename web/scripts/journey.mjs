@@ -3077,6 +3077,7 @@ async function shareFeature(page, open, url) {
     const f2 = (a) => a.map((x) => x.toFixed(2)).join(' ')
     verdict(`${at} cursor ↔ picture`, hand.every((x) => x > -1 && x < 1.05) && pairs.length > 100 && pairs.every((x) => Math.abs(x) <= 1.05), `clip frames between them: by hand ${f2(hand)}; playing ${f2(five)} (worst of ${pairs.length}: ${Math.max(...pairs.map(Math.abs)).toFixed(2)}); 10 s of play: ${q1[1] - q0[1]} frames, ${q1[0] - q0[0]} dropped`)
 
+    await page.click('.soc-fold')   // "More" (WEB-145)
     await page.click('.soc-acts >> text=Delete')
     await page.click('text=Delete for good?')
     await page.waitForFunction(() => location.hash === '#/me')

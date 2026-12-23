@@ -634,6 +634,12 @@ const shareLap = async (page, n, { track, name, who = null, caption = '' }) => {
   await page.click('.soc-sheet >> text="Done"')
   return { id: to.slice('#/lap/'.length), was }
 }
+/** What is behind "More" on one's own lap or session, and behind "Settings" on Me (WEB-145), in sight. */
+const more = async (page) => {
+  const b = page.locator('.soc-fold')
+  if (await b.getAttribute('aria-expanded') === 'false') await b.click()
+  await page.waitForSelector('.soc-own')
+}
 /** The page as `handle` reads it, in the same browser (WEB-111: `?social-as`). */
 const reader = async (page, handle, more = '', at = '#/', there = '.soc-card') => {
   const p = await page.context().newPage()
@@ -649,6 +655,8 @@ const reader = async (page, handle, more = '', at = '#/', there = '.soc-card') =
 /** Its author changes, on its own page, who sees lap `id`. */
 const seenBy = async (page, id, v) => {
   await hash(page, `#/lap/${id}`)
+  await page.waitForSelector('.soc-lap-head .soc-fold')
+  await more(page)
   const pick = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
   await pick.waitFor()
   await pick.selectOption(v)
@@ -826,6 +834,7 @@ async function lapToSave(page, files, { session = false, video = false, caption 
   return { id, film: video ? await page.waitForFunction(() => document.querySelector('.soc-lap video')?.duration || 0).then((h) => h.jsonValue()) : 0 }
 }
 async function openSaving(page) {
+  await more(page)
   await page.click('.soc-acts >> text=Save as file…')
   await page.waitForSelector('.soc-sheet button.primary')
 }
@@ -4813,7 +4822,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.click('.soc-sheet >> text="See it"')
     await page.waitForSelector('.soc-lap h1')
     expect((await text(page, '.soc-lap h1')) === lap && /Edge Case Oval.*Only me/.test(await text(page, '.soc-lap-what')) && !/Track record/.test(await text(page, '.soc-lap-what')), `the post: ${await text(page, '.soc-lap-head')}`)
-    await page.click('.soc-lap >> text=Compare with my lap')   // WEB-100: with the open recording's laps
+    await page.click('.soc-lap >> text=Compare with my other lap')   // WEB-100: with the open recording's laps
     await page.waitForSelector('.soc-acts select')
     expect(!(await page.$('.soc-acts option[value=open-2]')), 'comparing with itself is offered')
     await page.click('#nav >> text=Analyse')
@@ -4834,7 +4843,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(top[0].includes('And one to compare') && top[1].includes('From the edge run') && top.every((t) => t.includes(lap) && t.includes('@you')), `Home after a reload: ${JSON.stringify(top)}`)
     await page.click('#nav >> text="Me"')
     await page.waitForSelector('.soc-tile')
-    expect((await text(page, '.soc-stats')).startsWith('Laps2Tracks2') && /not connected yet/.test(await text(page, '.soc-local')), `Me: ${await text(page, '.soc-profile-head')}`)
+    expect((await text(page, '.soc-stats')).startsWith('Laps2Tracks2') && /only in this browser/.test(await text(page, '.soc-profile-id')), `Me: ${await text(page, '.soc-profile-head')}`)
 
     // the profile, edited: a taken handle refused in one line, a free one everywhere at once
     await page.click('text=Edit profile')
@@ -4858,11 +4867,13 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     // delete, asked twice
     await page.click('#nav >> text="Me"')
     await page.click('.soc-tile >> text=Edge Case Oval')
+    await more(page)
     await page.click('.soc-acts >> text=Delete')
     await page.click('text=Delete for good?')
     await page.waitForFunction(() => location.hash === '#/me' && document.querySelectorAll('.soc-tile').length === 1)
 
     // signed out: a like asks for the profile, in one step
+    await more(page)
     await page.click('text=Sign out')
     await page.waitForSelector('.soc-signin')
     await hash(page, '#/lap/s1')
@@ -5046,6 +5057,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       // The clip's own file is there, and its job held: the delete falls inside the making.
       for (let i = 0; i < 200 && (await files()).length !== 3; i++) await page.waitForTimeout(50)
       expect((await files()).length === 3, `no clip begun: ${JSON.stringify(await files())}`)
+      await more(page)
       await page.click('.soc-acts >> text=Delete')
       await page.click('text=Delete for good?')
       await page.waitForFunction(() => location.hash === '#/me')
@@ -5085,6 +5097,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await step('the delete', async () => {
       await hash(page, id)
       await page.waitForSelector('.soc-lap video')
+      await more(page)
       await page.click('.soc-acts >> text=Delete')
       await page.click('text=Delete for good?')
       await page.waitForFunction(() => location.hash === '#/me')
@@ -5568,6 +5581,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await lane.close()
     const board = async (p, q) => { await linksTo(p, `${track}?${q}`, '.soc-board, .soc-panel .soc-empty', id); return p.evaluate((l) => !!document.querySelector(`.soc-board a[href="${l}"]`), at) }
     await hash(page, at)
+    await more(page)
     const edit = page.locator('.soc-lap-head .soc-acts >> text=Edit…')
     await edit.waitFor()
     const was = await text(page, '.soc-tags .soc-tag'), time = await text(page, '.soc-hero')
@@ -5602,10 +5616,11 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     }
     await other.goto(other.base + at)
     await other.waitForSelector('.soc-lap h1')
-    expect(!/Edit…/.test(await text(other, '.soc-lap-head')) && /edited/.test(await text(other, '.soc-by')), "another reader is offered an edit, or not told of one")
+    expect(!(await other.$('.soc-lap-head .soc-fold')) && /edited/.test(await text(other, '.soc-by')), "another reader is offered an edit, or not told of one")
     // Only the words, then: Home stays where it was, with the new ones on the card.
     await page.goto(page.base + at)
     await page.waitForSelector('.soc-lap h1:focus')   // the page gives its heading the focus once: not between the button's and the key (WEB-136)
+    await more(page)
     await edit.press('Enter')
     await page.waitForSelector('.soc-dialog input')
     await page.fill('.soc-dialog input', 'Again')
@@ -5731,6 +5746,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.soc-comments li')
     expect(await text(page, '.soc-comments li p') === 'mail me@ke, or ask @kerb_heron <b>now</b>' && await page.$$eval('.soc-comments li p a', (a) => a.map((x) => x.textContent).join()) === '@kerb_heron' && !(await page.$('.soc-comments li p b')), `the comment: ${await page.innerHTML('.soc-comments li p')}`)
     // In the sheet Esc closes the names, not the sheet; the pointer takes one.
+    await more(page)
     await page.click('.soc-lap-head .soc-acts >> text=Edit…')
     await page.fill('.soc-dialog input', '')
     await page.locator('.soc-dialog input').pressSequentially('To @kerb')
@@ -5747,6 +5763,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const other = await reader(page, 'kerb_heron')
     const told = async () => { await other.goto(other.base + '#/activity'); await other.reload(); await other.waitForSelector('.soc-activity ol, .soc-activity .soc-empty'); return other.$$eval('.soc-activity li p', (l) => l.map((x) => x.textContent).filter((t) => /mentioned you/.test(t))) }
     expect((await told()).length === 0, `told of a private lap: ${await told()}`)
+    await more(page)
     await page.selectOption('.soc-lap-head select[aria-label="Who can see it"]', 'public')
     await page.waitForFunction(() => !/Only me/.test(document.querySelector('.soc-lap-what').textContent))
     const items = await told()
@@ -6187,6 +6204,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       }
     }
     await hash(page, '#/me')
+    await more(page)
     await page.click('text=Sign out')
     await page.waitForSelector('.soc-signin')
     await hash(page, '#/lap/s9')
@@ -6372,7 +6390,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       CanvasRenderingContext2D.prototype.fillText = function (s, ...a) { window.__said.push(String(s)); return f.call(this, s, ...a) }
     })
     const heard = async (f) => { await page.evaluate(() => void (window.__said = [])); await f(); await page.waitForTimeout(200); return page.evaluate(() => window.__said) }
-    const pick = async (t) => { await hash(page, '#/me'); await page.click(`.soc-units >> text=${t}`); await page.waitForSelector(`.soc-units button[aria-pressed=true] >> text=${t}`) }
+    const pick = async (t) => { await hash(page, '#/me'); await more(page); await page.click(`.soc-units >> text=${t}`); await page.waitForSelector(`.soc-units button[aria-pressed=true] >> text=${t}`) }
     const legend = () => page.getAttribute('.line-key', 'data-line-legend')
     const ends = (s) => s.match(/(\d+)\|(\d+) (km\/h|mph)/)?.slice(1)
     expect(await open(page, short(), '?u') === 'laps', 'no laps')
@@ -6494,6 +6512,7 @@ print(json.dumps({
     }
     const pick = async (t) => {
       await hash(page, '#/me')
+      await more(page)
       await page.click(`.soc-units >> text=${t}`)
       await page.waitForSelector(`.soc-units button[aria-pressed=true] >> text=${t}`)
       await page.click('#nav >> text=Analyse')
@@ -6803,6 +6822,7 @@ print(json.dumps({
     // Changed on its own page, by the keyboard; the page stays.
     const change = async (lap, who) => {
       await hash(page, `#/lap/${lap}`)
+      await more(page)
       const pick = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
       await pick.waitFor()
       await pick.selectOption(who)
@@ -6839,6 +6859,7 @@ print(json.dumps({
       await page.setViewportSize({ width: w, height: 800 })
       for (const l of [id, solo.id]) {
         await hash(page, `#/lap/${l}`)
+        await more(page)
         await page.waitForSelector('.soc-lap-head select[aria-label="Who can see it"]')
         await page.waitForTimeout(100)
         await fits(page, `#/lap/${l} at ${w}`)
@@ -7016,6 +7037,7 @@ print(json.dumps({
       await mine.waitForSelector(card)
       await watch(mine, true)
       await hash(page, '#/me')
+      await more(page)
       await page.click('text="Sign out"')
       await never(mine, 'Home, signed out in another tab')
       await mine.close()
@@ -7031,6 +7053,7 @@ print(json.dumps({
       await page.goto(page.base + '?social-latency=400#/')
       await page.waitForSelector(card)
       await hash(page, '#/me')
+      await more(page)
       await page.click('text="Sign out"')
       await page.waitForSelector('.soc-signin')
       await watch(page)
@@ -7043,6 +7066,7 @@ print(json.dumps({
       await last.reload()
       await home(last)
       await watch(last, true)
+      await more(page)
       await page.click('.soc-lap >> text="Delete"')
       await page.click('text=Delete for good?')
       await never(last, 'Home, the lap deleted in another tab')
@@ -7130,7 +7154,7 @@ print(json.dumps({
         const p = await newt(h)
         tabs.push([name, p])
         if (name === 'side by side') await p.click('.soc-pair-on')
-        if (name === 'a picture of the two') await p.click('.soc-lap >> text="Save a picture…"')
+        if (name === 'a picture of the two') { await more(p); await p.click('.soc-lap >> text="Save a picture…"') }
         for (let i = 0; !(await shows(p, only, t)); i++) {
           expect(i < 300, `${name}: the lap is not on it to begin with`)
           await p.waitForTimeout(100)
@@ -7204,6 +7228,7 @@ print(json.dumps({
       expect(await shows(mine), 'my lap is not on Learn')
       await listen(mine)
       await hash(page, '#/me')
+      await more(page)
       await page.click('text="Sign out"')
       await settle('Learn, against my own', mine)
       expect(!bad.length, `the lap stayed: ${bad.join('; ')}`)
@@ -7791,7 +7816,7 @@ print(json.dumps({
       expect(await page.evaluate(() => location.hash) === `#/lap/${id}` && secs(await text(page, '.soc-lap h1')) === quick, await text(page, '.soc-lap h1'))
       await page.waitForSelector('.soc-lap video', { timeout: 60000 })
       // against another lap of the day, with its corners; then back
-      await page.click('.soc-acts >> text=Compare with my lap')
+      await page.click('.soc-acts >> text=Compare with my other lap')
       await page.waitForFunction(() => /\/vs\//.test(location.hash) && document.querySelector('.soc-corners[aria-busy=false] tbody tr'))
       await page.click('.soc-acts >> text=The whole session')
       await page.waitForSelector('.soc-session')
@@ -7833,6 +7858,7 @@ print(json.dumps({
       expect(secs(await text(page, '.soc-lap h1')) === quick && !(await page.$('text=The whole session')), 'the lap alone')
     })
     await step('deleted', async () => {
+      await more(page)
       await page.click('.soc-acts >> text=Delete')
       await page.click('text=Delete for good?')
       await page.waitForFunction(() => location.hash === '#/me')
@@ -8278,6 +8304,7 @@ print(json.dumps({
       expect(JSON.stringify(p.laps.map((l) => secs(l.t))) === JSON.stringify([quick, mid, slow]) && p.cls === 'Senior', `mine: ${JSON.stringify(p.laps)}`)
       await hash(page, p.laps[1].id)
       await page.waitForSelector('.soc-lap h1')
+      await more(page)
       await page.selectOption('.soc-lap [aria-label="Who can see it"]', 'private')
       await page.waitForTimeout(200)
       const them = await reader(page, 'turbo_turnip')
@@ -8386,8 +8413,9 @@ print(json.dumps({
     })
     await step('a lap to beat, on its page', async () => {
       await at(board, '.soc-board tr.mine')
+      await page.click('.soc-board tr.mine .soc-goal')      // not offered on one's own lap's page (WEB-145), but dropped there
+      await page.waitForSelector('.soc-board tr.mine .soc-goal[aria-pressed=true]')
       await page.click('.soc-board tr.mine td:nth-child(3) a')
-      await page.click('.soc-acts >> text=Beat this lap')
       await page.waitForSelector('.soc-acts [aria-pressed=true]:has-text("Goal set")')
       expect((await goals(3))[0].left === 'Level', 'my own best is not level with itself')
       for (const width of [360, 768, 1280]) { await sized(page, width); await goals(3); await fits(page, `the goals at ${width}`); await at(board, '.soc-board tr.mine'); await fits(page, `the leaderboard at ${width}`) }
@@ -8527,11 +8555,15 @@ print(json.dumps({
     await step('hidden', async () => {
       const who = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
       await hash(page, lap.id)
+      await page.waitForSelector('.soc-lap-head .soc-fold')
+      await more(page)
       await who.selectOption('private')
       await page.waitForFunction(() => document.querySelector('.soc-lap-what').textContent.includes('Only me') && !document.querySelector('.soc-lap .soc-counts'))
       await at('x-month-0', '.soc-stand tbody tr')
       expect((await rows()).join() === was.join(), `with mine hidden: ${(await rows()).join(' | ')}`)
       await hash(page, lap.id)
+      await page.waitForSelector('.soc-lap-head .soc-fold')
+      await more(page)
       await who.selectOption('public')
       await page.waitForSelector('.soc-lap .soc-counts')
       await at('x-month-0', '.soc-stand tr.mine')
@@ -8771,6 +8803,7 @@ print(json.dumps({
     await step('deleted: the record goes back', async () => {
       await hash(page, second)
       expect(/Class record/.test(await page.waitForSelector('.soc-lap-what .soc-tags').then((e) => e.textContent())), 'no badge on the lap')
+      await more(page)
       await page.click('.soc-acts >> text=Delete')
       await page.click('text=Delete for good?')
       await page.waitForFunction(() => location.hash === '#/me')
@@ -9363,7 +9396,7 @@ print(json.dumps({
       await friend.click('.soc-best >> text=Open lap')
       const theirs = await step('its page there', () => lapSays(friend))
       expect(JSON.stringify(theirs) === JSON.stringify(mine), `the page says something else: ${firstUnlike(mine, theirs)}`)
-      expect(/From a file/.test(await text(friend, '.soc-lap-what')) && !(await friend.$('text=Save as file…')), 'no mark, or a lap that is not theirs to save')
+      expect(/From a file/.test(await text(friend, '.soc-lap-what')) && !(await friend.$('.soc-fold')) && !(await friend.$('text=Save as file…')), 'no mark, or a lap that is not theirs to save')
       for (const w of [360, 768, 1280]) { await friend.setViewportSize({ width: w, height: 900 }); await friend.waitForTimeout(60); await fits(friend, `a lap from a file at ${w}`) }
       await step('saved to study, and in the analysis', async () => {
         await friend.click('.soc-acts >> text=Save to study')
@@ -10284,6 +10317,7 @@ print(json.dumps({
     // The second tab has the pair's choice before it; the first deletes that lap.
     await two.reload()
     await two.waitForSelector('.soc-lap video')
+    await more(page)
     await page.click('.soc-lap .soc-acts >> text=Delete')
     await page.click('.soc-lap .soc-acts >> text=Delete for good?')
     await page.waitForFunction((h) => location.hash !== h, b, { timeout: 10000 })
@@ -10544,6 +10578,7 @@ print(json.dumps({
       await page.tap('.soc-sheet button.primary')
       await page.waitForSelector('text=Shared on this browser')
       await page.tap('.soc-sheet >> text="See it"')
+      await more(page)
       for (const what of ['Save a picture…', 'Save a vertical clip…']) await step(what, async () => {
         await page.tap(`.soc-acts >> text=${what}`)
         await page.waitForSelector('.card-dialog canvas')
@@ -10702,7 +10737,7 @@ print(json.dumps({
     if (browserName === 'chrome') await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.addInitScript(() => { window.__shared = []; navigator.canShare = undefined })
     const { id } = await lapToSave(page, marked(), { session: true, kart: 'Shifter', caption: 'not for the picture' })
-    const opened = async (sel = '.soc-acts >> text=Save a picture…') => { await page.locator(sel).first().click(); await page.waitForSelector('.card-dialog canvas') }
+    const opened = async (sel) => { if (!sel) await more(page); await page.locator(sel ?? '.soc-acts >> text=Save a picture…').first().click(); await page.waitForSelector('.card-dialog canvas') }
     const saved = async () => {
       await page.click('.card-dialog button.primary')
       const said = await page.waitForFunction(() => document.querySelector('.card-said').textContent.trim()).then((h) => h.jsonValue())
@@ -10820,7 +10855,7 @@ print(json.dumps({
       await page.waitForSelector('.soc-card .soc-thumb')
       await hash(page, await page.evaluate((id) => [...document.querySelectorAll('.soc-card .soc-thumb')].map((a) => a.hash).find((h) => !h.includes(id)), id))
       await page.waitForSelector('.soc-lap h1')
-      expect(!(await page.$('text=Save a picture…')) && !(await page.$('text=Save a vertical clip…')), 'offered')
+      expect(!(await page.$('.soc-fold')) && !(await page.$('text=Save a picture…')) && !(await page.$('text=Save a vertical clip…')), 'offered')
     })
     await step('a lap never shared', async () => {
       await hash(page, '#/analyse')
@@ -10949,6 +10984,7 @@ print(json.dumps({
       await page.keyboard.press('Escape')
       await page.waitForSelector('.card-dialog', { state: 'detached' })
       await hash(page, `#/lap/${id}`)
+      await more(page)
       await page.click('.soc-acts >> text=Save a vertical clip…')
       await page.waitForSelector('.card-dialog canvas')
       await readable(page, 'the clip')
@@ -10978,6 +11014,7 @@ print(json.dumps({
       expect(bare !== id, 'the same lap')
       await page.waitForFunction((x) => location.hash.includes(x) && document.querySelector('.soc-lap h1'), bare)
       const ms = secs(await text(page, '.soc-lap h1'))
+      await more(page)
       await page.click('.soc-acts >> text=Save a vertical clip…')
       await page.waitForSelector('.card-set >> text=no video')
       map = await make(1390)
@@ -11342,6 +11379,7 @@ print(json.dumps({
     })
     await step('the entry on Me', async () => {
       await hash(page, '#/me')
+      await more(page)
       const b = '.soc-install button'
       await page.waitForSelector(b)
       await page.click(b)
@@ -11419,6 +11457,7 @@ print(json.dumps({
       await page.waitForFunction((x) => location.hash === `#/watch/${x}`, id)
       const other = await page.context().newPage(), cls = /Shifter/.test(await text(page, `${facts} .soc-tags`)) ? 'Junior' : 'Shifter'
       await other.goto(`${page.base}#/lap/${id}`)
+      await more(other)
       await other.click('.soc-lap-head .soc-acts >> text=Edit…')
       await other.waitForSelector('.soc-dialog input')
       await other.fill('.soc-dialog input', 'Said anew')
@@ -11579,6 +11618,7 @@ print(json.dumps({
     await page.click('.soc-goal-new button')
     await page.waitForSelector('.soc-goals > li')
     await hash(page, `#/lap/${id}`)
+    await more(page)
     await page.click('.soc-lap-head .soc-acts >> text=Edit…')
     await page.waitForSelector('.soc-dialog input')
     await page.locator('.soc-dialog select').nth(0).selectOption(cls)
@@ -11707,6 +11747,7 @@ print(json.dumps({
       expect(await page.evaluate(() => window.__forms) === 0, 'the form to sign in was shown to one who is, and taken away')
     })
     await step('signed out: a comment, the way to sign in, and back', async () => {
+      await more(page)
       await page.click('text=Sign out')
       await page.waitForSelector('.soc-signin')
       await page.waitForTimeout(300)   // past the frame a heading once took the focus in
@@ -11750,6 +11791,7 @@ print(json.dumps({
     await step('a club and a challenge, signed out', async () => {
       const forms = [['#/club/new', 'input[name=name]', 'Night Owls'], ['#/challenge/new', '.soc-group-form label.full input', 'Night Cup']]
       await hash(page, '#/me')
+      await more(page)
       await page.click('text=Sign out')
       await page.waitForSelector('.soc-signin')
       for (const [h, field, said] of forms) {
@@ -11931,6 +11973,95 @@ print(json.dumps({
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `text twice as large cuts nothing on the cards at 360 and 1280; corner names ≥ ${off} px off the line; no time in two; three empty places say where next; a video not made yet says so; 0 foreign requests`
+  },
+
+  // WEB-145. A phone, 360 × 740: a lap with no video says so on its page and in Watch, a filmed one does not; on Me the tabs and the first
+  // lap are on the first screen; one's own lap offers its owner's things, the rest behind "More", which stays where it was pressed; the
+  // records and the library are two presses away with six things in the bar; laps come before empty challenges; the choice of the map's
+  // line lies on no part of the map; a driver's "⋯" has no line of its own; enlarged letters stay in their circle.
+  async 'social-phone-pass'() {
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 360, height: 740 } }), out = foreign(page)
+    try {
+      const top = () => page.$eval('#nav', (n) => n.getBoundingClientRect().top)
+      await step('no video', async () => {
+        await page.goto(page.base)
+        for (const [id, none] of [['s1', true], ['s4', false]]) {
+          await hash(page, `#/lap/${id}`)
+          await page.waitForSelector('.soc-lap .soc-key')
+          expect(/No video/.test(await text(page, '.soc-key')) === none, `${id}'s page: ${await text(page, '.soc-key')}`)
+          await hash(page, `#/watch/${id}`)
+          await page.waitForSelector(`.w-lap[data-id="${id}"]:not([inert]) .w-what`)
+          expect(/No video/.test(await text(page, '.w-lap:not([inert]) .w-what')) === none, `${id} in Watch: ${await text(page, '.w-lap:not([inert]) .w-what')}`)
+        }
+      })
+      await step('two presses', async () => {
+        await hash(page, '#/')
+        await page.waitForSelector('#nav.dock')
+        expect((await page.$$eval('#nav > *', (a) => a.filter((e) => e.offsetWidth).length)) === 6, 'not six in the bar')
+        await page.tap('#nav >> text=Explore')
+        await page.tap('.soc-explore a[href="#/records"]')
+        await page.waitForSelector('.soc-record')
+        const held = await page.$$eval('.soc-held', (h) => h.map((e) => e.textContent))
+        expect(held.every((t) => /^(Never broken|Broken (once|\d+ times))$/.test(t)) && held.includes('Never broken'), `${held}`)
+        await page.tap('#nav >> text="Me"')
+        await page.tap('.soc-profile-head a[href="#/library"]')
+        await page.waitForSelector('.soc-library')
+      })
+      await step('challenges', async () => {
+        for (const h of ['#/explore', '#/challenges']) {
+          await hash(page, h)
+          await page.waitForSelector('.soc-chals li')
+          const lists = await page.$$eval('.soc-chals', (u) => u.map((l) => [...l.children].map((li) => /No lap in it yet|Nobody had/.test(li.textContent))))
+          expect(!lists[0][0] && lists.every((l) => l.every((empty, i) => !i || empty >= l[i - 1])), `${h}: ${JSON.stringify(lists)}`)
+        }
+      })
+      await step('a driver', async () => {
+        await hash(page, '#/u/oversteer_owl')
+        await page.waitForSelector('.soc-profile-head .soc-more-act')
+        const [head, more, name] = await page.evaluate(() => ['.soc-profile-head', '.soc-more-act', '.soc-profile-head h1'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom] }))
+        expect(more[0] - head[0] < 8 && more[1] > name[0], `"⋯" at ${more}, the head at ${head}, the name at ${name}`)
+        await enlarge(page, 2)
+        await page.waitForFunction(() => getComputedStyle(document.body).fontSize === '30px')
+        const past = await page.$$eval('.soc-av', (a) => a.filter((e) => { const r = document.createRange(), b = e.getBoundingClientRect(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return t.width > b.width || t.height > b.height }).length)
+        expect(!past, `${past} circles with their letters outside`)
+      })
+      await step('the analysis', async () => {
+        await page.goto(`${page.base}?p`)
+        expect(await open(page, gp()) === 'laps', 'no laps')
+        await page.waitForSelector('.line-key')
+        await page.waitForSelector('.sector-hs', { state: 'attached' })
+        const [ctl, map, ends] = await page.evaluate(() => ['.line-ctl', '.slot-map canvas', '.sector-hs'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom] }))
+        expect(ctl[1] <= map[0] && Math.abs(ends[0] - map[0]) < 1 && Math.abs(ends[1] - map[1]) < 1, `the choice at ${ctl}, the map at ${map}, the lines' ends in ${ends}`)
+      })
+      const { id } = await step('my lap', async () => {
+        const mine = await shareLap(page, 2, { track: 'Tinder Hollow' })
+        await page.goto(`${page.base}?q#/lap/${mine.id}`)      // no recording open
+        await page.waitForSelector('.soc-lap-head .soc-fold')
+        const shown = () => page.$$eval('.soc-lap-head .soc-acts :is(a, button, select)', (b) => b.map((e) => e.getAttribute('aria-label') ?? e.textContent))
+        const few = await shown()
+        expect(few.join() === `Notes by corner,Open in analysis,${few[2]},More` && /like/i.test(few[2]), `it offers ${few}`)
+        const at = await page.locator('.soc-fold').boundingBox()
+        await more(page)
+        const all = await shown(), now = await page.locator('.soc-fold').boundingBox()
+        for (const t of ['Edit…', 'Save a picture…', 'Save a vertical clip…', 'Save as file…', 'Who can see it', 'Delete']) expect(all.includes(t), `no ${t} behind More: ${all}`)
+        expect(now.x === at.x && now.y === at.y, `More went from ${at.x}, ${at.y} to ${now.x}, ${now.y}`)
+        await fitsAll(page, (w) => `my lap, More open, at ${w}`)
+        await page.setViewportSize({ width: 360, height: 740 })
+        return mine
+      })
+      await step('Me', async () => {
+        await hash(page, '#/me')
+        await page.waitForSelector(`.soc-tile a[href="#/lap/${id}"], a.soc-tile[href="#/lap/${id}"]`)
+        const bar = await top(), [tabs, tile] = await page.evaluate(() => [document.querySelector('.soc-profile .soc-filter').getBoundingClientRect().bottom, document.querySelector('.soc-tile').getBoundingClientRect().top])
+        expect(tabs < bar / 2 && tile + 60 < bar, `the tabs end at ${tabs}, the first lap starts at ${tile}, the bar is at ${bar}`)
+        await more(page)
+        await fitsAll(page, (w) => `Me with its settings at ${w}`)
+        await readable(page, 'Me with its settings')
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      expect(!page.errors.length, page.errors.join(' | '))
+      return 'no video said on its page and in Watch; six in the bar, records and library two presses away; laps before empty challenges; the line\'s choice off the map; four things on my lap, the rest behind More; my tabs and first lap on the first screen; 0 foreign requests'
+    } finally { await page.context().close() }
   },
 }
 

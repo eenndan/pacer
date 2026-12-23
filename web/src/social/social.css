@@ -24,7 +24,7 @@
 .soc-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: var(--s4) 0; color: var(--err); }
 
 /* ---- people, tags, actions --------------------------------------------------------------- */
-.soc-av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
+.soc-av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 2em; min-height: 2em; white-space: nowrap; border-radius: 50%;
   color: #fff; font-size: var(--t-xs); font-weight: 650; text-decoration: none; }
 .soc-av.big { width: 72px; height: 72px; font-size: 26px; }
 .soc-by { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: 14px; }
@@ -40,6 +40,8 @@
 .soc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .soc-act { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--r2);
   background: none; color: var(--dim); font-size: 14px; }
+/* What an owner can do, behind one word (WEB-145). */
+.soc .soc-acts > .soc-own { flex: 1 0 100%; margin: 0; } .soc-own .soc-units { margin-bottom: var(--s3); } .soc-fold::after { content: "▾"; margin-left: 4px; }
 .soc-act[aria-disabled="true"] { opacity: .5; cursor: default; }
 a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); background: var(--raise); text-decoration: none; }
 .soc a.soc-act:hover, .soc a.note:hover { color: var(--fg); }
@@ -295,7 +297,7 @@ body.home .soc { padding-top: var(--s5); }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-sheet-lap { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
   .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); }
-  :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: calc(-1 * var(--s2)); } :is(.soc-lap-head, .soc-session-head) .soc-act, .soc-profile-head .soc-acts > * { padding: 0 var(--s2); font-size: var(--t-s); } }
+  :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: calc(-1 * var(--s2)); } :is(.soc-lap-head, .soc-session-head) .soc-act, .soc-profile-head .soc-acts > :not(.soc-own) { padding: 0 var(--s2); font-size: var(--t-s); } .soc-profile-head .soc-more-act { position: absolute; top: 0; right: 0; } }
 
 /* Home's cards where the browser enlarges the text alone (WEB-143): it goes under the picture, and past half as much again on a
    phone each row is as high as its words. By em of the card, which grow with the text; at its own size no window is as narrow. */
