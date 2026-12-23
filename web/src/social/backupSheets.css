@@ -1,0 +1,4 @@
+/* Back up… and Restore… (WEB-157). */
+.bak-name { overflow-wrap: anywhere; } .bak-what { min-height: 1.5em; }
+.bak-work { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .bak-work progress { flex: 1 1 160px; min-width: 0; accent-color: var(--acc); }
+.bak-differ { min-width: 0; margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line-2); border-radius: 8px; } .bak-differ legend { padding: 0 var(--s1); overflow-wrap: anywhere; }
