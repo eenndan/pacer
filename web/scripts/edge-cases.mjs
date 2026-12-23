@@ -2618,6 +2618,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await page.locator('.where-cmp:not([aria-disabled=true])').first().tap()
         await page.waitForSelector('.cmp-pane')
         await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 }, null, { timeout: 5000 })   // both pictures, gone to
+        await page.waitForSelector('.corner-ring')
+        const [ring, map] = [await box('.corner-ring'), await box('.slot-map canvas')]
+        const off = await page.evaluate(() => { const m = document.querySelector('.slot-map canvas'), r = document.querySelector('.corner-ring'), c = window.__pacerProxy.sync().session.corners.list.find((x) => `C${x.n}` === r.dataset.corner), p = m.__map.toPx(c.x, c.y), a = r.getBoundingClientRect(), b = m.getBoundingClientRect(); return Math.hypot(a.x + 10 - b.x - p[0], a.y + 10 - b.y - p[1]) })
+        const play = await box('.pass-ctl'), pics = await box('.slot-video > .player:not(.cmp-pane) .player-pic')
+        expect(ring.y > map.y - 12 && ring.b < map.b + 12 && off < 1.5 && play.y >= pics.b, `the ring at ${ring.y} of the map ${map.y} to ${map.b}, ${off} px off; the pass's controls at ${play.y} on pictures to ${pics.b}`)
         await page.evaluate(() => document.querySelector('.vs-chip').click())
         await page.waitForSelector('.cmp-pane', { state: 'detached' })
         await page.locator('.stats > summary').tap()
@@ -2638,9 +2643,42 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await step('two laps', async () => {
         await page.locator('.laps .vs:not(:disabled)').first().tap()
         await page.waitForSelector('.cmp-pane')
-        expect(await page.$eval('.slot-video', (e) => getComputedStyle(e).position) === 'static', 'two pictures keep to the top')
+        await page.waitForSelector('.slot-video > .cmp-seam')
+        await drawn()
+        const [a, b, clock, bar] = [await box('.slot-video > .player:not(.cmp-pane) .player-pic'), await box('.cmp-pane .player-pic, .cmp-pane video, .cmp-pane canvas'), await box('.cmp-pane .player-clock'), await box('.slot-video .seek')]
+        expect(await seen() && a.y > -2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.h - b.h) < 2 && b.x >= a.r && a.w > 170, `the two pictures: ${JSON.stringify([a, b])}`)
+        const slot = await box('.slot-video'), full = await box('.slot-video .fs-btn')
+        expect(slot.h < 215 && full.y - a.y < 10, `both take ${slot.h} px, the full screen's button is ${full.y - a.y} px down the picture`)
+        expect(bar.w >= 60 && clock.b <= 791, `the seek bar ${bar.w} px, pane B's clock at ${clock.b}`)
+        await fits(page, 'two videos on a phone')
         await page.evaluate(() => document.querySelector('.vs-chip').click())
         await page.waitForSelector('.cmp-pane', { state: 'detached' })
+      })
+      // WEB-188
+      await step('a short window', async () => {
+        await page.setViewportSize({ width: 393, height: 659 })
+        for (const q of ['.slot-chart', '.slot-map', `${LAPS}:last-child`]) {
+          await page.$eval(q, (e) => e.scrollIntoView({ block: 'end' }))
+          await drawn()
+          await page.waitForFunction(() => { const p = document.querySelector('.slot-video .player').getBoundingClientRect(); return Math.abs(p.top) < 2 && p.bottom < innerHeight * 0.4 - 52 }, null, { timeout: 5000 })
+            .catch(async () => { throw new Error(`at ${q} the video is ${JSON.stringify(await box('.slot-video .player'))} of 659 px`) })
+          expect(await seen(), `its controls are out of reach at ${q}`)
+        }
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('the map and its buttons', async () => {
+        const map = await box('.slot-map canvas'), ctl = await box('.map-ctl')
+        expect(ctl.y >= map.b - 1, `the buttons from ${ctl.y}, the map to ${map.b}`)
+      })
+      await step('More', async () => {
+        await page.evaluate(() => scrollTo(0, 0))
+        await page.locator('.more > summary').tap()
+        await page.waitForSelector('[data-scopes]')
+        await drawn()
+        const [menu, v, strip, up] = [await box('.more-body'), await box('.slot-video'), await box('.strip'), await box('.strip .primary')]
+        expect(menu.b <= strip.b && strip.b <= v.y && menu.x >= strip.x && menu.r <= strip.r && up.h < 50, `the menu ${JSON.stringify(menu)} in ${JSON.stringify(strip)}, the video from ${v.y}`)
+        await fits(page, 'More, open on a phone')
+        await page.locator('.more > summary').tap()
       })
       await step('an export', async () => {
         await page.evaluate(() => { scrollTo(0, 0); const e = document.querySelector('.strip'); window.__tall = new Set(); new ResizeObserver(() => window.__tall.add(e.offsetHeight)).observe(e) })
@@ -5667,7 +5705,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         const bad = await page.evaluate((wide) => ['', wide].flatMap((f) => {
           document.documentElement.style.setProperty('--font', f)
           const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r('.slot-video'), foot = r('.slot-video .player-row'), cap = document.querySelector('.cmp-cap')
-          const out = ['.pass-say', '.pass-ctl'].filter((q) => { const b = r(q); return b.left < p.left || b.right > p.right || b.bottom > foot.top || b.top < p.top })
+          const out = ['.pass-say', '.pass-ctl'].filter((q) => { const b = r(q); return b.left < p.left || b.right > p.right || (innerWidth <= 700 ? b.top < r('[data-seam]').bottom || b.bottom > p.bottom : b.bottom > foot.top || b.top < p.top) })
             .concat([...document.querySelectorAll('.pass-ctl > *, .where-cmp')].filter((e) => !e.hidden && !(innerWidth <= 700 && e.ariaDisabled === 'true' && e.matches('.where-cmp')) && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => e.className || e.textContent), cap.scrollWidth > cap.clientWidth + 1 ? ['the caption'] : [])
           document.documentElement.style.removeProperty('--font')
           return out.map((x) => `${x}${f ? ' (wide)' : ''}`)
@@ -5797,6 +5835,138 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'a lighter copy in the middle of a pass, and of two laps at one: each still framed and stopped at its own end; a pass over the join of two chapters went on over it in a comparison; one picture after the pause and ▶ still plays the pass again; 0 foreign requests'
+  },
+
+  // WEB-185. What a press does whose part of the app comes late: held back here until the press is made, one part at a time.
+  // Each is tried, and all that is lost, doubled or out of place is named together.
+  async 'press-before-chunk'() {
+    const bad = [], out = [], errors = [], say = (is, what) => { if (!is) bad.push(what) }
+    let page
+    const hold = async (re) => { const h = { asked: 0 }; const p = new Promise((ok) => { h.go = ok }); await page.route(re, async (r) => { h.asked++; await p; await r.continue().catch(() => {}) }); return h }
+    const fresh = async () => { await page?.context().close(); page = await newPage(site.url, { serviceWorkers: 'block' }); out.push(foreign(page)); errors.push(page.errors) }
+    const asked = (h, what) => page.waitForFunction(() => true).then(async () => { for (let k = 0; k < 150 && !h.asked; k++) await page.waitForTimeout(100); expect(h.asked, `${what}: its part was never asked for`) })
+    const plays = (n) => page.waitForFunction((n) => { const S = window.__pacerProxy?.sync?.(); return S ? S.playing && S.lapN === n : document.querySelector('.slot-video [aria-label=Pause]') }, n, { timeout: 8000 }).then(() => true, () => false)
+    const picked = () => page.$eval('section.laps tr.sel td', (d) => parseInt(d.textContent, 10))
+    const dialogs = () => page.$$eval('dialog[open]', (all) => all.map((d) => d.getAttribute('aria-label') ?? d.querySelector('h2')?.textContent).join())
+    try {
+      // the player: a lap row, and Space
+      for (const press of ['a row', 'Space']) {
+        await fresh()
+        const v = await hold(/assets\/VideoPanel-.*\.js/)
+        expect((await open(page, gp())) === 'laps', 'no laps')
+        await asked(v, 'the player')
+        if (press === 'Space') await page.keyboard.press(' ')
+        else await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+        const n = await picked()
+        v.go()
+        say(await plays(n), `${press} pressed before the player: lap ${n} does not play`)
+      }
+      // the demo's drawn player, a part of its own
+      await fresh()
+      await page.route(/\.mp4$/, (r) => r.abort().catch(() => {}))
+      const d = await hold(/assets\/DemoPlayer-.*\.js/)
+      await page.goto(page.base + '?r')
+      await page.click('#demo')
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await asked(d, "the demo's player")
+      await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+      d.go()
+      say(await plays(await picked()), "a row pressed before the demo's player: its lap does not play")
+      errors.pop()   // the film refused above is said in the console
+      out.pop()
+      // on the same page: a row pressed, then another lap picked by a key: that one is shown, not played
+      await fresh()
+      const v = await hold(/assets\/VideoPanel-.*\.js/)
+      expect((await open(page, gp())) === 'laps', 'no laps')
+      await asked(v, 'the player')
+      await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+      await page.keyboard.press('ArrowDown')
+      const n = await picked()
+      v.go()
+      await page.waitForFunction((n) => { const S = window.__pacerProxy?.sync?.(); return S?.lapN === n && !S.firstFrameAim && !S.seekBusy && !S.loading }, n, { timeout: 15000 })
+      say(!(await page.evaluate(() => window.__pacerProxy.sync().playing)), 'a row left by a key plays')
+
+      // the sheets: pressed twice there is one; the page left, none
+      const cmd = process.platform === 'darwin' ? 'Meta+k' : 'Control+k'
+      const sheets = [['Share', /assets\/ShareSheet-.*\.js/, () => page.click('#nav button:has-text("Share lap")')], ['the shortcut card', /assets\/ShortcutCard-.*\.js/, () => page.keyboard.press('?')],
+        ['the session record', /assets\/diaryDialog-.*\.js/, () => page.click('.lap-out.diary button')], ['the commands', /assets\/Palette-.*\.js/, () => page.keyboard.press(cmd)]]
+      for (const [name, re, press] of sheets) {
+        const h = await hold(re)
+        await page.waitForSelector('.lap-out.diary button', { timeout: 15000 })
+        await press()
+        await asked(h, name)
+        await page.evaluate(() => { location.hash = '#/records' })
+        await page.waitForSelector('.soc-record')
+        say(await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }))), `${name}, its page left: it takes the next page's keys`)
+        const came = page.waitForResponse(re)
+        h.go()
+        await came
+        await page.waitForTimeout(400)
+        say(!(await dialogs()), `${name}, its page left: over the next page there is "${await dialogs()}"`)
+        await page.evaluate(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = '#/analyse' })
+        await page.waitForFunction(() => document.querySelector('section.laps')?.getClientRects().length && !document.querySelector('dialog[open]'))
+      }
+      // "…" on a lap's page
+      const more = await hold(/assets\/Moderate-.*\.js/)
+      await page.evaluate(() => { location.hash = '#/lap/s83' })
+      await page.click('.soc-more-act')
+      await asked(more, '"…"')
+      await page.evaluate(() => { location.hash = '#/tracks' })
+      await page.waitForSelector('.soc-more-act', { state: 'detached' })
+      const came = page.waitForResponse(/assets\/Moderate-/)
+      more.go()
+      await came
+      await page.waitForTimeout(400)
+      say(!(await dialogs()), `"…", its page left: over the next page there is "${await dialogs()}"`)
+
+      // what is typed after ⌘K is the palette's from the press on; then the export, its click run out
+      await fresh()
+      const pal = await hold(/assets\/Palette-.*\.js/), ex = await hold(/assets\/ExportPanel-.*\.js/)
+      expect((await open(page, slow())) === 'laps', 'no laps')
+      await page.waitForSelector('.lap-out.diary button', { timeout: 30000 })
+      await page.waitForSelector('.gmeter', { timeout: 15000 })
+      const gOpen = () => page.$eval('.gmeter', (d) => d.open), was = await gOpen(), at = await picked()
+      await page.keyboard.press(cmd)
+      await asked(pal, 'the commands')
+      await page.keyboard.type('gxmx')
+      await page.keyboard.press('Backspace')
+      say((await gOpen()) === was && (await picked()) === at, 'letters typed after ⌘K went to the page')
+      pal.go()
+      await page.waitForSelector('dialog.palette input')
+      const typed = await page.$eval('dialog.palette input', (i) => i.value)
+      say(typed === 'gxm', `typed after ⌘K: "gxm", in the box: "${typed}"`)
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('dialog.palette', { state: 'detached' })
+
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'userActivation', { get: () => ({ isActive: false, hasBeenActive: true }) })
+        window.showSaveFilePicker = () => Promise.reject(new DOMException("Failed to execute 'showSaveFilePicker' on 'Window': Must be handling a user gesture to show a file picker.", 'SecurityError'))
+      })
+      await page.click('.export button.primary')
+      await asked(ex, 'the export')
+      ex.go()
+      const line = await page.waitForSelector('.export .err', { timeout: 15000 }).then((e) => e.textContent())
+      say(line === 'It is ready now — press it again.', `an export whose click had run out says "${line}"`)
+
+      // a corner's quickest pass asked for, then another lap picked: the later choice stands
+      await fresh()
+      const pass = await hold(/assets\/pass-.*\.js/)
+      expect((await open(page, slow())) === 'laps', 'no laps')
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      await page.click('table.stats-quickest tbody tr button')
+      await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+      const later = await picked()
+      pass.go()
+      await page.waitForSelector('.slot-video .pass-ctl select', { timeout: 15000 })
+      await page.waitForTimeout(300)
+      say((await picked()) === later && !(await page.$eval('.pass-say', (e) => e.textContent)), `a pass asked for before lap ${later} was picked took its place: lap ${await picked()}`)
+
+      expect(!bad.length, bad.join('; '))
+      expect(!errors.flat().length, errors.flat().join(' | '))
+      expect(!out.flat().length, `requests beyond the origin: ${out.flat().join(' ')}`)
+      return 'pressed before its part is there: a row and Space play once the player comes, a lap picked since is left alone; five sheets stay off a page gone to since; ⌘K keeps what is typed; an export too late asks again; a pass gives way to a later pick; 0 foreign requests'
+    } finally { await page.context().close() }
   },
 
   // WEB-177. Marks made before the recording's own record is there (it is written once its figures' chunk has come): they wait for it, are said
@@ -7193,8 +7363,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
           bT: window.__pacerCompare.bT(), bN: window.__pacerCompare.bN, gA: document.querySelector('.gmeter-readout')?.textContent, gB: document.querySelector('[data-pane-g=b] .gmeter-text p')?.textContent ?? null, sel: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), slot: r('.slot-video') } })
     }
     /** The gap printed once more, coloured by the timing step alone, in its own place clear of both pictures. */
-    const between = (x, what, stacked) => {
-      const d = num(x.big.slice(2)), clear = stacked ? x.m[1] >= x.a[3] - 0.5 && x.m[3] <= x.b[1] + 0.5 : x.m[1] >= Math.max(x.a[3], x.b[3]) - 0.5 && x.m[3] <= x.slot[3] + 0.5 && Math.abs(x.a[3] - x.b[3]) < 1
+    const between = (x, what, phone) => {
+      const d = num(x.big.slice(2)), clear = phone ? x.m[1] >= x.a[3] - 0.5 && x.m[2] <= x.b[0] + 0.5 && x.m[3] <= x.slot[3] + 0.5 : x.m[1] >= Math.max(x.a[3], x.b[3]) - 0.5 && x.m[3] <= x.slot[3] + 0.5 && Math.abs(x.a[3] - x.b[3]) < 1
       expect(x.big.replace(/ [▲▼]$/, '') === x.badge.replace(/ [▲▼]$/, '') && x.cls === (Math.abs(d) < 0.07 ? '' : d < 0 ? 'ahead' : 'behind'), `${what}: "${x.big}" (${x.cls}) beside the badge's "${x.badge}"`)
       expect(clear && x.m[3] - x.m[1] >= 40 && x.b[3] - x.b[1] > 100, `${what}: the row ${x.m}, the panes ${x.a} and ${x.b}`)
     }
@@ -7367,7 +7537,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       const box = await page.$eval('.export .more-body', (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, Math.min(...[...e.querySelectorAll('select')].map((s) => s.getBoundingClientRect().height))] })
       expect(box[0] >= 0 && box[1] <= w && box[2] >= 44, `the box at ${w}: ${box}`)
       await page.click('.export summary')
-      expect((await strip()) === opened, `the strip is ${await strip()} px closed, ${opened} open at ${w}`)
+      expect(w === 360 ? (await strip()) === 44 && opened > 300 : (await strip()) === opened, `the strip is ${await strip()} px closed, ${opened} open at ${w}`)
       await page.click('.export summary')
     }
     await page.setViewportSize(size)

@@ -148,7 +148,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
 
 /** `onDone`: a backup was made, or the store is another. */
 function show(from: HTMLElement, label: string, sheet: (close: () => void, signal: AbortSignal) => ComponentChildren): void {
-  if (document.querySelector('.soc-dialog')) return
+  if (document.querySelector('.soc-dialog') || !from.getClientRects().length) return   // the page it was pressed on was left meanwhile (WEB-185)
   const box = document.createElement('dialog'), stop = new AbortController()
   box.className = 'soc-dialog'
   box.setAttribute('aria-label', label)

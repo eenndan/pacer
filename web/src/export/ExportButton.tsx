@@ -41,7 +41,10 @@ export function ExportButton({ session, files, autoStart, more }: {
   const selectedN = useStore((s) => s.selectedLapN)
   useEffect(() => {
     // `go` exists only past the early returns below; they hold for the button's whole life.
-    if (autoStart && canExport() && session.laps.some((l) => l.n === session.summary.fastestN)) go(autoStart)
+    // WEB-185: the chunk came after the click had run out: the picker would refuse it in the browser's own words.
+    const late = autoStart && window.showSaveFilePicker && navigator.userActivation?.isActive === false
+    if (late) setState({ kind: 'error', line: 'It is ready now — press it again.' })
+    if (autoStart && !late && canExport() && session.laps.some((l) => l.n === session.summary.fastestN)) go(autoStart)
     else if (autoStart) setExporting(false) // the stand-in's click set it; nothing to start
   }, [])
 

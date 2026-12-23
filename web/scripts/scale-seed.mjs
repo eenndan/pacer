@@ -63,6 +63,20 @@ export async function seedSocial({ mine, others, comments, reactions, recordings
   return { posts: ids.length, comments, reactions, recordings }
 }
 
+/** The logbook of the recordings that are there (WEB-185): what the driver wrote of three days in four, the ideal lap and the day of each, and two
+ *  recordings in three at one home track, where the chart of best laps and the ranking of the rows have the most to go through. */
+export async function seedLogbook() {
+  const db = await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result) }), t = db.transaction('sessions', 'readwrite'), s = t.objectStore('sessions')
+  const recs = await new Promise((ok) => { const g = s.getAll(); g.onsuccess = () => ok(g.result) }), of = (l, k) => l[k % l.length]
+  recs.sort((a, b) => a.date - b.date).forEach((rec, k) => s.put({ ...rec, ...(k % 3 ? { track: 'Circuit 1', fastestS: 46 - 2 * (k / recs.length) + ((k * 37) % 100) / 60 } : {}), wall: rec.date,
+    sum: { idealS: 43.5, trust: k % 23 ? '' : 'dropout', way: k % 5 ? 1 : -1 },
+    ...(k % 4 ? { diary: { conditions: of(['dry', 'dry', 'damp', 'wet', 'mixed'], k), kart_no: String(k % 40), air_temp_c: 8 + (k % 22), track_temp_c: 12 + (k % 30), tyre_set: `Set ${1 + (k % 9)}`, tyre_laps: 17 * (k % 9), pressure_unit: 'bar', cold_front: 0.8, cold_rear: 0.82,
+      sprocket_front: 10, sprocket_rear: 76 + (k % 8), axle: of(['Medium', 'Hard'], k), notes: `Heat ${1 + (k % 6)}. ${of(['Understeer in the hairpin until lap six.', 'Rear came in late, then it was quick.', 'Carb a touch lean.'], k)} ${'Front width back to 8 mm for the next one. '.repeat(k % 7)}`, updated: rec.date } } : {}) }))
+  await new Promise((ok, no) => { t.oncomplete = ok; t.onabort = () => no(t.error) })
+  db.close()
+  return recs.length
+}
+
 /** A clip of `bytes` on each of the laps `ids`, beside their records; the files hold nothing but their size. */
 export async function seedClips({ ids, bytes }) {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })

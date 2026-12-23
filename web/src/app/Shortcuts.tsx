@@ -34,7 +34,31 @@ function page(way: number): void {
 }
 
 const openCard = (from: HTMLElement): Promise<void> => open(async () => (await import('./ShortcutCard')).openCard(from))
-const openPalette = (): Promise<void> => open(async () => (await import('./Palette')).openPalette())
+/** WEB-185: the keys after ⌘K are the palette's from the press on, though its chunk may be late: they went to the page, and G and 1–5 moved it. */
+let typed: string | null = null, at: Element | null = null
+const taken = (e: KeyboardEvent): void => {
+  // gone to another field or page since: what is typed there is theirs
+  if (document.activeElement !== at || !$('section.laps')?.getClientRects().length) typed = null
+  if (typed === null || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key === 'Escape') typed = null
+  else if (e.key === 'Backspace') typed = typed.slice(0, -1)
+  else if (e.key.length === 1) typed += e.key
+  else if (e.key !== 'Enter') return   // not run unseen: the list is looked at first
+  e.preventDefault()
+  e.stopImmediatePropagation()
+}
+const openPalette = async (): Promise<void> => {
+  if (typed !== null) return
+  typed = ''
+  at = document.activeElement
+  addEventListener('keydown', taken, true)
+  await open(async () => {
+    const m = await import('./Palette')
+    if (typed !== null) m.openPalette(typed)
+  })
+  typed = null
+  removeEventListener('keydown', taken, true)
+}
 const race = (): Promise<void> => open(async () => (await import('./Race')).toggleRace())
 async function open(it: () => Promise<void>): Promise<void> {
   try {
@@ -77,6 +101,14 @@ function onKey(e: KeyboardEvent): void {
   e.preventDefault()
 }
 
+/** WEB-188: what of the video is past the top of a short window, while it stays there: its picture is that much lower (app.css). */
+function shrink(): void {
+  const v = $('.slot-video')
+  if (!v) return
+  const past = -v.getBoundingClientRect().top, most = past > 0 ? -parseFloat(getComputedStyle(v).top) || 0 : 0   // `auto`, wide or at a pass
+  const cut = `${Math.max(0, Math.min(past, most))}px`
+  if (v.style.getPropertyValue('--cut') !== cut) v.style.setProperty('--cut', cut)
+}
 const toPair = (until: number): void => {
   if ($('.cmp-pane')) $('.slot-video')!.scrollIntoView({ block: 'start' })
   else if (performance.now() < until) requestAnimationFrame(() => toPair(until))
@@ -87,7 +119,7 @@ function follow(e: MouseEvent): void {
   const t = e.target as Element, page = t.closest?.<HTMLElement>('.session'), row = t.closest?.<HTMLElement>('.where-rows li, tr:has(.stats-go)')
   if (!page || !t.closest('.secondary')) return
   if (t.closest('.where-cmp:not([aria-disabled=true])')) {
-    // Two pictures scroll with the page: they are gone to, as soon as the second is there.
+    // Two pictures at a pass scroll with the page: they are gone to, as soon as the second is there.
     if (matchMedia('(max-width: 700px)').matches) toPair(performance.now() + 3000)
   } else if (row) {
     page.dataset.follow = ''
@@ -99,7 +131,8 @@ export function Shortcuts() {
   useEffect(() => {
     addEventListener('keydown', onKey)
     addEventListener('click', follow, true)
-    return () => { removeEventListener('keydown', onKey); removeEventListener('click', follow, true) }
+    for (const e of ['scroll', 'resize']) addEventListener(e, shrink, { passive: true })
+    return () => { for (const e of ['scroll', 'resize']) removeEventListener(e, shrink); removeEventListener('keydown', onKey); removeEventListener('click', follow, true) }
   }, [])
   return <div class="keys-hints">
     <button type="button" class="keys-hint" aria-keyshortcuts="?" onClick={(e) => void openCard(e.currentTarget)}>Keyboard shortcuts <kbd>?</kbd></button>
