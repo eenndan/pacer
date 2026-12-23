@@ -7428,6 +7428,89 @@ print(json.dumps({
     return `the whole recording (${KEPT.session[1]} frames, 2 chapters), ${laps.length} laps in a folder and lap ${studied}'s C1 hold the desktop's own frames${desk ? '' : ' (the desktop not importable here: its kept answer)'}, by the number in each; ${ratio}x real time; stopped: whole laps stay, no partial file`
   },
 
+  // WEB-180. The room for an export runs out part way (Chrome's own quota, set while it runs): one clear line, no file and no swap
+  // file, for a picked file, for a folder of laps (the whole ones stay) and for the browser's own storage; with room again it is made.
+  // Before it starts, the browser's own storage says when it has too little.
+  async 'export-no-room'(page) {
+    const files = marked(), out = foreign(page), stem = basename(files[0]).replace(/\.[^.]*$/, ''), origin = new URL(page.base).origin
+    await page.addInitScript(() => {
+      window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('laps', { create: true })
+    })
+    expect((await open(page, files)) === 'laps', 'no laps')
+    const cdp = await page.context().newCDPSession(page)
+    // The quota goes to nothing while an export runs: every write from then on is one too many. (What a removal freed is counted
+    // late, so a quota set beforehand from the usage is sometimes too wide, sometimes too narrow for the empty file.)
+    const quota = (quotaSize) => cdp.send('Storage.overrideQuotaForOrigin', quotaSize === null ? { origin } : { origin, quotaSize })
+    const left = () => page.evaluate(async () => {
+      const k = [], walk = async (d, at) => { for await (const [n, h] of d.entries()) { if (h.kind === 'directory') await walk(h, `${at}${n}/`); else if (/mp4|crswap/.test(n)) k.push([at + n, (await h.getFile()).size]) } }
+      await walk(await navigator.storage.getDirectory(), '')
+      return k.sort()
+    })
+    const more = async () => {
+      await page.waitForSelector('.export[data-export]')
+      if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+      await page.waitForSelector('[data-scopes]')
+    }
+    const go = async (what) => { await more(); await page.selectOption('[data-scope=what]', what); await page.click('[data-scope=go]'); await page.waitForSelector('[data-export=running]') } // (or the last run's end is read as this one's)
+    const fails = async (want) => {
+      await page.waitForSelector('.export[data-export=saved], .export[data-export=error]', { timeout: 240000 })
+      const said = (await page.$('[data-export=error]')) ? await text(page, '[data-export=error] [role=alert]') : 'saved'
+      expect(said === want, `it says ${said}`)
+    }
+    const DISK = 'The disk is full, was taken out, or takes no file this big: the video was not finished, and nothing of it is left there. Free some room, or pick another disk, and export again.'
+    const HERE = 'This browser has no more room for the video, so it was not finished and nothing of it is left. Free some room, or export one lap at a time.'
+    // (Chrome's swap file goes a moment after the writer lets go of it.)
+    const holdsOnly = async (n) => { let k; for (let i = 0; (k = await left()).length > n && i < 40; i++) await page.waitForTimeout(50); expect(k.length === n, `left ${JSON.stringify(k)}`); return k }
+    const partWay = async (what, from, want) => {
+      await quota(null)
+      await go(what)
+      await page.waitForFunction((n) => Number(document.querySelector('.export-run')?.getAttribute('aria-valuenow') ?? 0) >= n, from, { timeout: 240000 })
+      await quota(1000)
+      await fails(want)
+    }
+    // A lap is less than one of the writer's 4 MB blocks: all of it is written at the end. The whole recording is several.
+    await step('a picked file, all of it at the end', async () => {
+      await partWay('lap', 1, DISK)
+      await holdsOnly(0)
+      await fitsAll(page, (w) => `the line at ${w}`)
+      await sized(page, 1280)
+    })
+    await step('a picked file, part way', async () => { await partWay('session', 40, DISK); await holdsOnly(0) })
+    await step('a folder of laps', async () => {
+      await quota(null)
+      await go('laps')
+      await page.waitForFunction(() => /Lap 2, file 2/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 120000 })
+      await quota(1000)
+      // from here on a browser with no save dialog, and little room: the box is made anew as this ends
+      await page.evaluate(() => {
+        window.showSaveFilePicker = undefined
+        navigator.storage.estimate = async () => ({ quota: 3e6, usage: 1e6 })
+      })
+      await fails(`${DISK} (1 of 6 laps is saved)`)
+      const now = await holdsOnly(1)
+      expect(now[0][0] === `laps/${stem}_lap1_overlay.mp4` && now[0][1] > 1e5, `the folder has ${JSON.stringify(now)}`)
+    })
+    await step('its own storage, told before and found out part way', async () => {
+      await more()
+      await page.selectOption('[data-scope=what]', 'session')
+      await page.waitForFunction(() => / This browser has room for about 2 MB more, so it may not fit: free some, or export fewer laps\.$/.test(document.querySelector('[data-scope=cost]').textContent))
+      await fitsAll(page, (w) => `the warning at ${w}`)
+      await sized(page, 1280)
+      await partWay('session', 40, HERE)
+      await holdsOnly(1)
+      await quota(null)
+      await more()
+      await page.selectOption('[data-scope=what]', 'lap')
+      const [d] = await Promise.all([page.waitForEvent('download', { timeout: 240000 }), page.click('[data-scope=go]')])
+      // one ordinary file, its index in front
+      const b = readFileSync(await d.path()), kinds = []
+      for (let p = 0; p + 8 <= b.length; p += b.readUInt32BE(p) === 1 ? Number(b.readBigUInt64BE(p + 8)) : b.readUInt32BE(p)) kinds.push(b.toString('latin1', p + 4, p + 8))
+      expect(kinds.join(' ') === 'ftyp moov free mdat' && b.length > 1e6, `with room again the file is ${kinds.join(' ')}, ${b.length} bytes`)
+    })
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `a lap and the whole recording, the room gone while they were made: one line, nothing left; a folder keeps lap 1; the browser's own storage says so before and part way, and with room again the file is an ordinary one`
+  },
+
   // WEB-170. The comparison's video at one pass (Where the time is ▸ Compare): "This pass" is offered first and never kept; each pane
   // plays its own clip from its lead-in, the shorter one holding its last frame, by the number in each frame (the clips: KEPT of
   // export-scopes, the desktop's; the strings: check.mjs). Then the lap channels file, for the lap that is selected.
