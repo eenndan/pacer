@@ -44,7 +44,7 @@ export default function LapNotes({ session: s }: { session: Session }) {
     const b = box()
     const click = (e: MouseEvent): void => {
       const t = e.target as Element, td = t.closest('td')
-      if (!td || t.closest('button')) return
+      if (!td || t.closest('button, .lay')) return
       const note = td.cellIndex === 0 ? noteOf(td.parentElement) : undefined
       clearRing() // a lap pick takes the owned ring down, and the cue then pins its own
       // Shift is the table's compare gesture, ⌘ / ⌃ a selection one: the row's own click.
