@@ -205,6 +205,7 @@ export function attach(sync: PassSync): () => void {
     return at && !moved.has(s0)
   }
   rests(sync.currentT)
+  let shown = sync.currentT // the picture's own time: a seek's words wait for its picture (WEB-141.1)
 
   /** Where both fit side by side, the desktop's corners; on a narrow picture the dial goes under the readout. */
   const place = (): void => {
@@ -226,7 +227,7 @@ export function attach(sync: PassSync): () => void {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
   const put = (el: HTMLElement, text: string): void => { if (el.textContent !== text) el.textContent = text }
-  const paint = (t = sync.currentT): void => {
+  const paint = (t = shown): void => {
     const s = store.get().session
     if (!full || !s) return
     const two = pickedRef(store.get()) !== null
@@ -298,6 +299,7 @@ export function attach(sync: PassSync): () => void {
   btn.onclick = toggle
   const me = (ui = { paint, draw })
   const off = sync.onFrame((_i, t) => {
+    shown = t
     rests(t)
     paint(t)
   })
