@@ -21,7 +21,7 @@ import {
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
   type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
-import { tellGone } from './gone'
+import { type Gone, type Where, tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
 import { POSTS, SEED, type World, worldInSteps } from './synthetic'
@@ -219,6 +219,8 @@ export class LocalApi implements SocialApi {
     this.count = count
     this.as = as
     tabs?.addEventListener('message', (e: MessageEvent<string[]>) => this.took(e.data, false))
+    // A page brought back, from behind another or from the history, may have been told nothing meanwhile: it looks (WEB-156). Not on a server.
+    for (const back of ['visibilitychange', 'pageshow']) globalThis.addEventListener?.(back, () => { if (this.made && !document.hidden) void this.state().catch(() => {}) })
   }
   /** The id of the reader, also while signed out. */
   get reader(): string {
@@ -263,7 +265,21 @@ export class LocalApi implements SocialApi {
     if (recs && s && s.rev === recs.rev && Date.now() < s.until) return s
     const made = await inSlices(this.derive(recs?.recs ?? new Map(), recs?.rev))
     // What was made without the store does not stand once the store answers again.
-    return recs ? (this.made = made) : made
+    if (!recs) return made
+    this.made = made
+    if (s) this.missed(s, made)
+    return made
+  }
+  /** What took laps from the reader since the last look, as the pages were told it. */
+  private toldOf: Gone[] = []
+  /** Laps went between two looks and no message said so, however far apart the two are (WEB-156): the pages are told now. */
+  private missed(was: State, now: State): void {
+    const said = this.toldOf.splice(0), there = new Set(now.posts.map((p) => p.id)), id = this.reader, out = !!was.me && !now.me
+    const gone: Gone = (lap, from) => {
+      const p = this.known.get(lap.id.replace(/^s-/, '')), a = p?.author.id ?? ''
+      return !!p && (!there.has(p.id) || (!!from && (out || (has(now.acts.mute, id, a) && !has(was.acts.mute, id, a)))) || (from === 'following' && has(was.acts.follow, id, a) && !has(now.acts.follow, id, a)))
+    }
+    if (was.posts.some((p) => ([undefined, 'feed', 'following'] as (Where | undefined)[]).some((from) => gone(p, from) && !said.some((g) => g(p, from))))) tellGone(gone, false)
   }
   /** The store's records as they are now: those that changed since the last look, or else all of them. */
   private async stored(): Promise<{ recs: Map<string, Rec>; rev: string | undefined }> {
@@ -532,7 +548,7 @@ export class LocalApi implements SocialApi {
     const me = this.reader, all = ids.flatMap((id) => { const m = TAKES.exec(id); return m ? [m] : [] })   // a newer tab may know a kind this one does not
     // Another tab deleted its files; the same lap taken in again there has the same id and others (WEB-144).
     if (!here) for (const [, , kind, what] of all) if (kind === 'post') { this.forget(what!, 'jpg'); this.forget(what!, 'mp4') }
-    tellGone(({ id }, from) => all.some(([, by = ME, kind, what]) => {
+    const gone: Gone = ({ id }, from) => all.some(([, by = ME, kind, what]) => {
       if (kind === 'post') return id === what || id === `s-${what}`
       const p = this.known.get(id), a = p?.author.id
       if (!p) return false
@@ -541,7 +557,9 @@ export class LocalApi implements SocialApi {
       if (kind === 'shut') return p.id === what && a !== me
       if (by !== me) return kind === 'block' && what === me && a === by
       return a === what && (kind === 'block' || (kind === 'mute' ? !!from : from === 'following' || p.visibility === 'followers'))
-    }), here)
+    })
+    this.toldOf.push(gone)
+    tellGone(gone, here)
   }
   async keep(ops: Op[], s?: State): Promise<void> {
     await this.commit(ops, s).catch((e) => this.notKept(e))
@@ -1024,8 +1042,9 @@ export class LocalApi implements SocialApi {
     return s.me ? (await words()).mentionable(s as State & { me: User }, text) : []
   }
 
+  // WEB-162: a name typed is cleaned as one out of a file is (plainText): a name of nothing but signs nobody sees is none.
   async renameTrack(id: string, to: string): Promise<Track> {
-    const s = await this.signedIn(), track = s.tracks.find((t) => t.id === id), name = to.trim().slice(0, TRACK_NAME_MAX)
+    const { typed } = await words(), s = await this.signedIn(), track = s.tracks.find((t) => t.id === id), name = typed(to, TRACK_NAME_MAX)
     if (!track) throw new SocialError('not-found', "That track isn't here.")
     if (!s.added.has(id)) throw new SocialError('forbidden', 'Only a track you added can be renamed.')
     if (!name) throw new SocialError('invalid', 'Give the track a name.')
@@ -1036,7 +1055,7 @@ export class LocalApi implements SocialApi {
   }
 
   async share(d: ShareDraft): Promise<LapPost> {
-    const s = await this.signedIn(), whole = d.telemetry, by = this.reader === ME ? {} : { by: this.reader }
+    const { names, typed } = await words(), s = await this.signedIn(), whole = d.telemetry, by = this.reader === ME ? {} : { by: this.reader }
     this.checked(d.key)
     if (!(d.lapTimeS > 0) || !traceHolds(d.trace, d.lapTimeS) || (whole && !traceHolds(whole, d.lapTimeS, true)) ||
       !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
@@ -1051,7 +1070,7 @@ export class LocalApi implements SocialApi {
       track = s.tracks.find((t) => t.id === id)
       if (!track) throw new SocialError('not-found', "That track isn't here.")
     } else {
-      const name = d.track.name.trim().slice(0, TRACK_NAME_MAX)
+      const name = typed(d.track.name, TRACK_NAME_MAX)
       if (!name) throw new SocialError('invalid', 'Give the new track a name.')
       // The same name again is the same track.
       track = s.tracks.find((t) => t.name.toLowerCase() === name.toLowerCase())
@@ -1061,10 +1080,10 @@ export class LocalApi implements SocialApi {
         ops.push({ put: { id: `track:${track.id}`, track, ...by } })
       }
     }
-    const caption = d.caption.trim().slice(0, CAPTION_MAX)
+    const caption = typed(d.caption, CAPTION_MAX)
     const post: KeptPost = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: ms(d.lapTimeS) / 1000, createdAt: Date.now(), ...by,
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption, visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), ...(await words()).names(s, caption), ...(session ? { session } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } }, { put: { id: `~trace:${post.id}`, trace: d.trace } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read
@@ -1148,14 +1167,14 @@ export class LocalApi implements SocialApi {
 
   private async keepProfile(d: ProfileDraft, s: State): Promise<User> {
     if (this.reader !== ME) throw new SocialError('forbidden', "A sample driver's profile stays as it is.")
-    const handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = d.name.trim().slice(0, 40)
+    const { typed } = await words(), handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = typed(d.name, 40)
     if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A handle is 2 to 20 letters, digits or underscores.')
     if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
     if ([...this.world!.users, ...s.friends].some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)
     const was = s.me ?? GUEST, { avatarSeed = was.avatarSeed, homeTrackId = was.homeTrackId, vehicleClass = was.vehicleClass ?? null } = d
     if (homeTrackId !== was.homeTrackId && homeTrackId !== null && !s.tracks.some((t) => t.id === homeTrackId)) throw new SocialError('not-found', "That track isn't here.")
     if (!Number.isFinite(avatarSeed) || (vehicleClass !== null && !VEHICLE_CLASSES.includes(vehicleClass))) throw new SocialError('invalid', "That profile can't be kept.")
-    const user: User = { ...was, handle, name, avatarSeed, homeTrackId, vehicleClass, bio: (d.bio ?? was.bio).trim().slice(0, 160), kart: (d.kart ?? was.kart ?? '').trim().slice(0, KART_MAX) }
+    const user: User = { ...was, handle, name, avatarSeed, homeTrackId, vehicleClass, bio: typed(d.bio ?? was.bio, 160), kart: typed(d.kart ?? was.kart ?? '', KART_MAX) }
     await this.keep([{ put: { id: 'profile', user } }], s)
     return user
   }

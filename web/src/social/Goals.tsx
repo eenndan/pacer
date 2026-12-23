@@ -7,6 +7,7 @@ import { gap, lapTime } from '../app/format'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import { VEHICLE_CLASSES, type Goal, type Track, type User, type VehicleClass, type Versus } from './contracts'
+import { standing } from './gone'
 import { takeaway } from './learn'
 import { to } from './routes'
 import { cornersLost, readTime } from './strive'
@@ -94,7 +95,7 @@ function Rival(props: { v: Versus; onUnpin: () => Promise<void> }) {
 export default function Goals(props: { me: User }) {
   const goals = useAsync(() => api.goals(), []), rivals = useAsync(() => api.rivals(), []), [tracks, setTracks] = useState<Track[]>([])
   useEffect(() => { api.tracks().then(setTracks, () => {}) }, [])     // without them the goals there are still read
-  const again = async () => goals.set(await api.goals())
+  const again = async () => goals.set(await standing(() => api.goals()))
   return (
     <div class="soc-strive">
       <p class="note">Only you see these: they are kept in this browser.</p>
@@ -110,7 +111,7 @@ export default function Goals(props: { me: User }) {
         {rivals.error ? <Failed line={rivals.error} retry={rivals.retry} /> : !rivals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the rivals" />
           : rivals.data.length ? (
             <>
-              <ul class="soc-rivals">{rivals.data.map((v) => <Rival key={v.b.user.id} v={v} onUnpin={async () => { await api.rival(v.b.user.handle, false); rivals.set(await api.rivals()) }} />)}</ul>
+              <ul class="soc-rivals">{rivals.data.map((v) => <Rival key={v.b.user.id} v={v} onUnpin={async () => { await api.rival(v.b.user.handle, false); rivals.set(await standing(() => api.rivals())) }} />)}</ul>
               <p class="note">Each one's best public lap. The gap is yours minus theirs: below zero, you are quicker.</p>
             </>
           ) : <div class="soc-empty"><p>No rival yet. Pin a driver on their page, and Activity says when they beat you. <a href="#/explore">Find a driver</a></p></div>}

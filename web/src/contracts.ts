@@ -147,9 +147,9 @@ export interface Session {
   alt?: Float64Array
   laps: Lap[]
   /** `line`: the start/finish line in local metres. WEB-154: once it was moved (or a moved one was restored),
-   *  `fitted` is the loader's own and `confirmed` says that the user placed the one in use. */
+   *  `fitted` is the loader's own and `confirmed` says that the user placed the one in use. `due`: the laps are not cut by it yet. */
   track: { name: string | null; provisional: boolean; line: [number, number, number, number]
-    fitted?: [number, number, number, number]; confirmed?: boolean }
+    fitted?: [number, number, number, number]; confirmed?: boolean; due?: true }
   summary: Summary
   raw: RawTelemetry
   /** The GPS stamps' latency behind the picture (s), measured from the gyro and already folded

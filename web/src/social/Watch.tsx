@@ -7,8 +7,9 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './watch.css'
 import { lapTime } from '../app/format'
+import { frameAt } from '../video/shownFrame'
 import { api } from './api'
-import { ClipSync } from './clipSync'
+import { ClipSync, FPS } from './clipSync'
 import type { LapPost, User, UserProfile } from './contracts'
 import { onGone, standing } from './gone'
 import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, whereOf, without, type Watching } from './kept'
@@ -80,7 +81,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
       if (inSight.current) bar.at(f)
       come(true)
     }
-    const next = (_: number, m: VideoFrameCallbackMetadata) => { told = m.mediaTime; look(); if (!off) v.requestVideoFrameCallback(next) }
+    const next = (_: number, m: VideoFrameCallbackMetadata) => { told = frameAt(v, m.mediaTime, 1 / (video!.fps ?? FPS)) ?? told; look(); if (!off) v.requestVideoFrameCallback(next) }
     const frames = 'requestVideoFrameCallback' in v
     if (!off && frames) v.requestVideoFrameCallback(next)
     // The frame may be told of before the seek is; and at rest Chrome does not always tell of it, though it is there: two frames on, it is taken so.
@@ -236,7 +237,7 @@ export default function Watch(props: { id: string | null }) {
     busy.current = true
     say(null)
     try {
-      const first = !k.items.length && props.id ? await api.post(props.id).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
+      const first = !k.items.length && props.id ? await standing(() => api.post(props.id!)).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
       if (first && live.current) { k.items = [first]; again() }
       const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return
