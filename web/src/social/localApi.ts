@@ -19,13 +19,14 @@ import {
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
+  type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding,
 } from './contracts'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
 import { POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
-const ME = 'me'
+export const ME = 'me'
 
 // The records of the `social` store; the id's prefix is the kind. What the profile of this browser did is kept as it was
 // before WEB-111; a sample driver's doing (`as`) has `by:<their id>:` before it, or their id in `by`.
@@ -43,6 +44,9 @@ type Rec =
   | { id: string; savedAt: number }
   | Mark
   | { id: string; goal: KeptGoal }
+  | { id: string; club: KeptClub }                            // `club:<id>` (WEB-126)
+  | { id: string; spans: Span[] }                             // `member:<club>`: when they were in it
+  | { id: string; challenge: KeptChallenge }
   | Act
 /** `like:<lap>`, `cheer:<comment>`, `follow:<driver>`, `block:<driver>`, `mute:<driver>`, and `saved:<lap>`. Without `at`: an older one.
  *  `on: false`: taken back, though the sample drivers' own doing (reactions.ts) says otherwise. */
@@ -51,6 +55,10 @@ interface Act { id: string; at?: number; savedAt?: number; on?: false }
 interface Mark { id: string; at: number; of: number }
 /** What a goal is beside what is derived from the laps (WEB-119). `lap`: the id of the lap to beat. */
 export interface KeptGoal { id: string; trackId: string; vehicleClass: VehicleClass; targetS: number; setAt: number; lap?: string }
+export interface KeptClub { name: string; about: string; homeTrackId: string | null; createdAt: number }
+export type Span = [from: number, to?: number]
+/** `by`: the id of whoever made it. */
+export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string }
 /** `~` sorts after every other kind: a lap's telemetry (~30 KB) is read by its own id, never with the rest. */
 const BUT_TELEMETRY = '~'
 
@@ -60,7 +68,9 @@ export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'l
 /** What an invented driver said is not in the store: that it was deleted has to stay there. */
 export const invented = (commentId: string): boolean => /^(sc\d|~)/.test(commentId)
 /** `first`: the class it was shared in, once that was changed; what the sample drivers did about it then stays done. */
-export type KeptPost = Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media' | 'mentions'> & { trackId: string; media?: KeptMedia; mentions?: Named[]; first?: VehicleClass; by?: string | User; holder?: string; open?: Open }   // by: whose it is; a User, when it came in a file (WEB-115), which only `holder` has
+export type KeptPost = Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media' | 'mentions'> & { trackId: string; media?: KeptMedia; mentions?: Named[]; first?: VehicleClass; tags?: Tagged[]; by?: string | User; holder?: string; open?: Open }   // by: whose it is; a User, when it came in a file (WEB-115), which only `holder` has
+/** What a lap was tagged as before a change, and until when (WEB-126): a challenge that has ended goes by what stood at its end. */
+export type Tagged = [until: number, vehicleClass: VehicleClass, conditions: KeptPost['conditions']]
 /** While others could see it (WEB-111): since when, and until when. The sample drivers react in that time only. */
 type Open = [from: number, to?: number]
 /** One change of the store. */
@@ -82,6 +92,8 @@ const discover = () => import('./discover')
 const words = () => import('./words')
 /** Progress, goals and rivals (WEB-119): not fetched for a reader who has none. */
 const strive = () => import('./strive')
+/** Clubs and challenges (WEB-126): not fetched for a reader with no lap that could be in one, until a page asks. */
+const groups = () => import('./groups')
 
 const STOPPED = "The video wasn't finished: the page was closed."
 
@@ -184,7 +196,7 @@ export class LocalApi implements SocialApi {
   private asked: Promise<State> | null = null
   /** What stands now. Calls of one task (Home asks for its laps and its records) are one question, so one answer (WEB-116);
    *  a later one reads the store afresh. */
-  private state(): Promise<State> {
+  state(): Promise<State> {
     if (!this.asked) queueMicrotask(() => (this.asked = null))
     return (this.asked ??= this.look())
   }
@@ -244,7 +256,7 @@ export class LocalApi implements SocialApi {
       const mentions = m.filter((n) => !cut(n.id, vid)).map(({ handle, id }): Mention => { const u = person(id); return { handle, user: { id: u.id, handle: u.handle, name: u.name } } })
       return mentions.length ? { mentions } : {}
     }
-    const shared = kept.flatMap(({ trackId, media: _, by, open: __, holder: ___, first: ____, mentions, ...p }): LapPost[] => {
+    const shared = kept.flatMap(({ trackId, media: _, by, open: __, holder: ___, first: ____, tags: _____, mentions, ...p }): LapPost[] => {
       const t = tracks.find((k) => k.id === trackId)
       return t ? [{ ...p, author: typeof by === 'object' ? by : person(by ?? ME), track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, likeCount: 0, commentCount: 0, likedByMe: false, ...told(mentions),
         ...(media.has(p.id) ? { media: media.get(p.id)! } : {}) }] : []
@@ -339,7 +351,7 @@ export class LocalApi implements SocialApi {
     if (u) delete u[ext]
   }
 
-  private async keep(ops: Op[]): Promise<void> {
+  async keep(ops: Op[]): Promise<void> {
     try {
       await write(ops.map((o) => ({ store: 'social' as const, ...o })))
     } catch (e) {
@@ -352,7 +364,7 @@ export class LocalApi implements SocialApi {
   }
 
   /** The id of a record of the reader's own. */
-  private mine(kind: string, what = ''): string {
+  mine(kind: string, what = ''): string {
     return `${this.reader === ME ? '' : `by:${this.reader}:`}${kind}${what && `:${what}`}`
   }
   /** Sets, or takes back, what `who` did. */
@@ -363,7 +375,7 @@ export class LocalApi implements SocialApi {
   }
 
   /** `or`: what may be done all the same. */
-  private async signedIn(or?: (s: State) => boolean): Promise<State & { me: User }> {
+  async signedIn(or?: (s: State) => boolean): Promise<State & { me: User }> {
     const s = await this.state()
     if (!s.me && !or?.(s)) throw new SocialError('signed-out', 'Set up your local profile first.')
     return s as State & { me: User }
@@ -373,7 +385,7 @@ export class LocalApi implements SocialApi {
     return pageOf(posts, cursor, PAGE)
   }
 
-  private find(s: State, id: string): LapPost {
+  find(s: State, id: string): LapPost {
     const p = s.posts.find((q) => q.id === id)
     if (!p) throw new SocialError('not-found', "That lap isn't here any more.")
     return p
@@ -400,14 +412,18 @@ export class LocalApi implements SocialApi {
   async feed(cursor?: string | null, q: FeedQuery = {}): Promise<FeedPage> {
     const s = await this.state()
     // The record a lap is measured by is everyone's, so the scope and the muted come last.
-    const me = s.me?.id ?? '', all = q.scope !== 'following'
-    const page = this.page(feedOf(s.posts, q).filter((p) => (all || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
+    const me = s.me?.id ?? '', all = q.scope !== 'following', club = await this.inClub(s, q.clubId)
+    const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
     // A sample lap's video that was made before is there to be previewed (WEB-114); a list makes none.
     await Promise.all(page.items.map(async (p) => {
       const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(p.id, 'mp4') : null
       if (url) p.media = this.sampleClip(p, url)
     }))
     return page
+  }
+
+  private async inClub(s: State, id: string | undefined): Promise<(p: LapPost) => boolean> {
+    return id === undefined ? () => true : (await groups()).isOf(s, id)
   }
 
   async search(text: string): Promise<SearchResults> {
@@ -423,7 +439,8 @@ export class LocalApi implements SocialApi {
   private async happened(s: State): Promise<ActivityItem[]> {
     if (!s.me) return []
     const sample = (u: User) => u.id !== ME, items = itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, sample, s.named, (id) => has(s.acts.mute, s.me!.id, id)), rivals = this.rivalsOf(s)
-    return s.goals.length || rivals.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, new Map([...rivals].filter(([id]) => !has(s.acts.mute, s.me!.id, id))), sample) : items
+    const own = s.goals.length || rivals.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, new Map([...rivals].filter(([id]) => !has(s.acts.mute, s.me!.id, id))), sample) : items
+    return s.own.some(ranked) ? (await groups()).withChallenges(s, own) : own
   }
   async activity(cursor?: string | null): Promise<ActivityPage> {
     const s = await this.state()
@@ -475,8 +492,8 @@ export class LocalApi implements SocialApi {
   }
 
   async leaderboard(trackId: string, filters: LeaderboardFilters = {}): Promise<LeaderboardEntry[]> {
-    const { vehicleClass, conditions, since } = filters
-    return rankLaps(feedOf((await this.state()).posts, { trackId, conditions, since }), vehicleClass)
+    const { vehicleClass, conditions, since, clubId } = filters, s = await this.state()
+    return rankLaps(feedOf(s.posts, { trackId, conditions, since }).filter(await this.inClub(s, clubId)), vehicleClass)
   }
 
   // WEB-112. How these are counted is in a chunk of its own (discover.ts): Home, which this one is of, has no use for it.
@@ -677,6 +694,17 @@ export class LocalApi implements SocialApi {
     await this.keep([{ del: this.mine('goal', id) }])
   }
 
+  // WEB-126. All of it is in groups.ts, with this store's own reading and writing (so what it uses is not private).
+  async clubs(): Promise<Club[]> { return (await groups()).clubs(this) }
+  async club(id: string): Promise<ClubPage> { return (await groups()).club(this, id) }
+  async makeClub(d: ClubDraft): Promise<Club> { return (await groups()).makeClub(this, d) }
+  async joinClub(id: string, on = true): Promise<Club | null> { return (await groups()).joinClub(this, id, on) }
+  async challenges(clubId?: string): Promise<Challenge[]> { return (await groups()).challenges(this, clubId) }
+  async challenge(id: string): Promise<ChallengePage> { return (await groups()).challenge(this, id) }
+  async makeChallenge(d: ChallengeDraft): Promise<ChallengePage> { return (await groups()).makeChallenge(this, d) }
+  async dropChallenge(id: string): Promise<void> { return (await groups()).dropChallenge(this, id) }
+  async challengesOf(postId: string): Promise<LapStanding[]> { return (await groups()).challengesOf(this, postId) }
+
   async report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report> {
     const s = await this.signedIn()
     if (!REPORT_REASONS.includes(reason)) throw new SocialError('invalid', 'Pick a reason from the list.')
@@ -727,7 +755,7 @@ export class LocalApi implements SocialApi {
 
   /** Keeps what a request made, once (WEB-111): the ids of what is answered. The key's record is added in the same
    *  transaction, so of two at once with one key the second undoes itself, and is answered with the first's. */
-  private async once(key: string | undefined, of: string, ops: { put?: Rec }[]): Promise<string> {
+  async once(key: string | undefined, of: string, ops: { put?: Rec }[]): Promise<string> {
     const id = key === undefined ? '' : this.mine('key', key)
     const made = () => (id ? get<{ of: string }>('social', id).then((r) => r?.of, () => undefined) : undefined)
     const was = await made()
@@ -739,7 +767,7 @@ export class LocalApi implements SocialApi {
       return (await made()) ?? this.notKept(e)
     }
   }
-  private checked(key: string | undefined): void {
+  checked(key: string | undefined): void {
     if (key !== undefined && !KEY_RE.test(key)) throw new SocialError('invalid', "That request can't be told from another.")
   }
 
@@ -967,7 +995,7 @@ export class LocalApi implements SocialApi {
     const said = s.recs.filter((r) => 'comment' in r && by(r) && !laps.has(r.comment.postId))
     const tracks = s.recs.filter((r) => 'track' in r && by(r) && !s.recs.some((q) => 'post' in q && q.post.trackId === r.track.id && (q.post.source || (q.post.by ?? ME) !== this.reader)))
     // mine.ts: the open recording's way to a track that goes.
-    const gone = new Set(tracks.map((r) => (r as { track: Track }).track.id)), ways = s.recs.filter((r) => r.id.startsWith('at:') && gone.has((r as unknown as { at: string }).at))
+    const gone = new Set(tracks.map((r) => (r as { track: Track }).track.id)), ways = s.recs.filter((r) => ('challenge' in r ? gone.has(r.challenge.trackId) : r.id.startsWith('at:') && gone.has((r as unknown as { at: string }).at)))
     const wrote = said.flatMap((r) => ('comment' in r ? r.comment.id : [])), mine = s.recs.filter((r) => 'comment' in r && by(r) && !s.gone.has(r.comment.id)).length
     await this.keep([...this.with(s, laps), ...this.without(s.recs, wrote), ...[...tracks, ...ways].map((r) => ({ del: r.id }))])
     for (const id of laps) await this.clear(id)
