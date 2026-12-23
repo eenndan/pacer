@@ -176,7 +176,9 @@ export function explain(e) {
   const plain = (s) => String(s ?? '').replace(/\x1b\[[0-9;]*m/g, '')
   const out = [plain(e.message).split('\n')[0]]
   const log = plain(root.message).split(/\nCall log:\n/)[1]
-  for (const l of (log ?? '').split('\n').filter((x) => x.trim()).slice(0, 5)) out.push(l.trim().slice(0, 240))
+  const lines = [...new Set((log ?? '').split('\n').map((x) => x.trim()).filter(Boolean))]
+  // A click that something covers says so further down.
+  for (const l of [...lines.slice(0, 5), ...lines.slice(5).filter((x) => /intercepts pointer|outside of the viewport/.test(x)).slice(0, 2)]) out.push(l.slice(0, 240))
   const src = readFileSync(new URL('./edge-cases.mjs', import.meta.url), 'utf8').split('\n')
   const seen = new Set()
   for (const f of plain(root.stack).split('\n')) {
