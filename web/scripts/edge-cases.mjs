@@ -1295,7 +1295,7 @@ const cases = {
 
   // WEB-158. Three deploys while a tab stays open: every file of its own build, each lazy chunk, style and worker, and the core.wasm
   // its code was made for, still comes, byte for byte, and a recording dropped then opens. Another tab opened beside it takes nothing
-  // away. Once both are closed, the next page opened leaves two versions kept, not four.
+  // away. With that one closed, the first reloaded leaves two versions kept, not four.
   async 'sw-old-tab-keeps-all'() {
     const own = await deployed()
     let page = await newPage(own.url)
@@ -1329,13 +1329,9 @@ const cases = {
       const versions = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length)
       expect(await versions() === 4, `${await versions()} versions kept while the tab is open`)
       await two.close()
-      await page.close()
-      page = await context.newPage()
-      await page.goto(own.url)
-      // Once in ten runs this page did not tidy (WEB-174; not known why: the closed tab may still have counted as open). Then the next page opened has to.
-      const tidied = () => until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 5000)
-      await tidied().catch(async () => { await page.reload(); await tidied() })
-      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; closed, 4 versions become 2`
+      await page.reload()   // the one page there is; as it is asked for, the page it replaces is still open (WEB-174)
+      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 10000)
+      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; reloaded alone, 4 versions become 2`
     } finally {
       await context.close()
       own.server.kill()
@@ -5070,6 +5066,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     await step('one picture after the pause', async () => {
       await page.evaluate(() => {
         const pause = HTMLMediaElement.prototype.pause, at = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+        window.__asWas = () => { HTMLMediaElement.prototype.pause = pause }
         HTMLMediaElement.prototype.pause = function () { const was = this.paused; pause.call(this); if (!was) at.set.call(this, at.get.call(this) + 1 / 30) }
       })
       const play = () => page.click('.slot-video .player:not(.cmp-pane) .player-btn')
@@ -5080,10 +5077,11 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         await ended(clip[0], `played ${k} times more`)
         await page.waitForTimeout(300)   // that picture has come
       }
+      await page.evaluate(() => window.__asWas())
     })
     await step('over the join of two chapters', async () => {
       expect((await open(page, joined())) === 'laps', 'no laps')
-      await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+      await page.waitForSelector('.slot-video .pass select', { timeout: 30000 }).catch(async () => expect(false, `no pass to choose: ${await text(page, '.slot-video')} | ${await text(page, '.error')} | ${await text(page, '.notice')}`))
       await page.click('details.stats > summary')
       await page.click('#stats-tab-bylap')
       const [join, lap] = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, j = s.raw.chapterMediaStartS[1], l = s.laps.find((l) => l.startMediaT < j && l.endMediaT > j); return [j, l.n] })

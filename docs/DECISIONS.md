@@ -615,6 +615,7 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-174.1 | When a new version of the web app takes over | after a second in which the open page asked for nothing, looked for at most 10 times | default applied 2026-12-23 | Changed under a page that was loading, Chrome held its requests for about 39 s, and the page's later ones went past the service worker. |
 | WEB-174.2 | The first pictures of a lighter copy that comes in the middle of a pass | not told as the video's position until they reach the place it was at | default applied 2026-12-23 | They are of the file's start: a pass took them for a seek, ended, and the videos played on. |
 | WEB-174.3 | One picture more after a pass has stopped at its end | the pass is at its end still, and ▶ plays it again | default applied 2026-12-23 | Nobody moved the video: a slow machine shows the last picture late. A seek, a step or a scrub leaves the end as before. |
+| WEB-174.4 | When the versions no open page needs are deleted | as the only page open is opened or reloaded: at once, or at a second look 2 s later | default applied 2026-12-23 | The page a reload replaces still counts as open at the first look, so whoever only reloaded kept every version. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

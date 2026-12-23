@@ -95,8 +95,12 @@ async function tidy(but) {
   const all = (await caches.keys()).filter((k) => k.startsWith(PREFIX)), here = all.indexOf(CACHE)   // in creation order
   const old = all.slice(0, Math.max(0, here)).slice(0, -1)
   if (!old.length) return
-  const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  if (open.every((c) => c.id === but)) await Promise.all(old.map((k) => caches.delete(k)))
+  // The page that `but` takes the place of is among those open until it has gone: reloaded alone, it never tidied. So a second look (WEB-174).
+  for (const later of but ? [0, 2000] : [0]) {
+    await new Promise((ok) => setTimeout(ok, later))
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    if (open.every((c) => c.id === but)) return void (await Promise.all(old.map((k) => caches.delete(k))))
+  }
 }
 
 self.addEventListener('activate', (event) => {
