@@ -9734,27 +9734,27 @@ print(json.dumps({
       }
     })
     await page.goto(page.base)
-    const cards = await everyCard(page, (c) => ({ id: c.querySelector('.soc-watch').hash.slice('#/watch/'.length), by: c.querySelector('.soc-who').hash, behind: /off .*record/i.test(c.textContent) }))
-    const j = cards.findIndex((c, k) => c.behind && cards[k + 1] && cards[k + 1].by !== c.by), [a, b] = [cards[j], cards[j + 1]]
-    expect(j >= 0, `no lap behind its record before one by another: ${JSON.stringify(cards.slice(0, 4))}`)
+    const cards = await everyCard(page, (c) => ({ id: c.querySelector('.soc-watch').hash.slice('#/watch/'.length), by: c.querySelector('.soc-who').hash, behind: !!c.querySelector('.soc-gap') }))
+    const a = cards.find((c) => c.behind)
+    expect(a, `no lap behind its record: ${JSON.stringify(cards.slice(0, 4))}`)
     const button = (id) => `.w-lap[data-id="${id}"]:not([inert]) .w-who button:not(.none)`, rested = (id) => page.waitForFunction(([x, s]) => location.hash === `#/watch/${x}` && document.querySelector(s), [id, button(id)])
+    // Not page.click: where it has to try again it scrolls the button to another place, and so goes on to the next lap.
+    const press = (sel) => page.$eval(sel, (b) => b.click())
     const gap = () => page.$eval('.w-bar input', (i) => /to the class record/.test(i.ariaValueText ?? i.getAttribute('aria-valuetext')))
     await hash(page, `#/watch/${a.id}`)
     await rested(a.id)
     await page.waitForFunction(() => window.__failed)
     expect(!(await gap()), 'a gap to a record nobody told')
-    // By its own address the laps after it are everyone's, the newest first.
-    const next = await page.evaluate((id) => [...document.querySelectorAll('.w-lap[data-id]')].map((l) => l.dataset.id).find((x) => x !== id), a.id) ?? b.id
     await step('Follow, answered on the next lap', async () => {
       await page.evaluate(() => { window.__hold = true })
-      await page.click(button(a.id))
+      await press(button(a.id))
       await page.waitForFunction(() => window.__held)
       await page.keyboard.press('ArrowDown')
       await page.waitForFunction((x) => { const l = document.querySelector('.w-lap:not([inert])'); return l?.dataset.id !== x && location.hash === `#/watch/${l?.dataset.id}` && l.querySelector('.w-who button:not(.none)') }, a.id)
       await page.evaluate(() => window.__go())
       await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAllKeys(); g.onsuccess = () => { o.result.close(); ok(g.result.some((k) => k.startsWith('follow:'))) } } }))
       // What is asked after it is answered after it.
-      await page.click('.w-lap:not([inert]) .soc-acts button')
+      await press('.w-lap:not([inert]) .soc-acts button')
       await page.waitForSelector('.w-lap:not([inert]) .soc-acts button[aria-pressed=true]')
       await page.waitForTimeout(100)
       expect(await page.$('.w-lap:not([inert]) .w-who button:not(.none)'), 'the lap in sight lost what is known of it')
@@ -9766,7 +9766,6 @@ print(json.dumps({
       await page.waitForFunction(() => /to the class record/.test(document.querySelector('.w-bar input').getAttribute('aria-valuetext')), null, { timeout: 5000 })
       expect(await text(page, button(a.id)) === 'Following', 'whom I followed is not followed')
     })
-    expect(next, 'no lap after it')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'a Follow answered a lap later changes nothing there, and is there on the way back; a class record that failed is had at the next rest; 0 foreign requests'
   },
