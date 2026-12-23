@@ -1098,6 +1098,74 @@ const suite: Record<string, Run> = {
     return `one level; edited by its writer alone, deleted by its writer or the lap's author, with its answers; undone within ${UNDO_S} s by who did it, ${late}; a hidden comment hides its answers`
   },
 
+  // WEB-132. What was deleted comes back where it was, or is not brought back at all: a refused undo changes nothing.
+  async 'an undo too late'(api, target) {
+    if (!target.as) return 'SKIP: the target cannot sign in as another'
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, [x, y] = await twoOthers(target, laps, me)
+    const theirs = await sharing(x.api, like, secs(like.lapTimeS + 9)), there = async () => ids(await x.api.comments(theirs.id))
+    // The lap was closed meanwhile.
+    const mine = await api.comment(theirs.id, 'taken back')
+    await api.deleteComment(mine.id)
+    await x.api.setVisibility(theirs.id, 'private')
+    await refused(api.restoreComment(mine.id), 'not-found', 'an undo on a lap they may not see')
+    same(await there(), [], 'the lap, to its author, after an undo that was refused')
+    await x.api.setVisibility(theirs.id, 'public')
+    same(await there(), [], 'the lap, opened again')
+    same((await api.restoreComment(mine.id)).id, mine.id, 'an undo, the lap open again')
+    // What it answers was deleted meanwhile, by somebody else.
+    const top = await y.api.comment(theirs.id, 'the top'), under = await api.comment(theirs.id, 'under it', undefined, undefined, top.id)
+    await api.deleteComment(under.id)
+    await y.api.deleteComment(top.id)
+    await refused(api.restoreComment(under.id), 'not-found', 'an answer brought back to nothing')
+    await y.api.restoreComment(top.id)
+    same(await there(), [mine.id, top.id], 'after an undo that was refused, and one that was not')
+    // Its lap's author blocked its writer meanwhile.
+    await api.deleteComment(mine.id)
+    await x.api.block(me.handle)
+    await refused(api.restoreComment(mine.id), 'not-found', 'an undo on a lap of somebody who blocked me')
+    await x.api.block(me.handle, false)
+    same(await there(), [top.id], 'the lap, the block taken back')
+    return 'refused when its lap was closed, its writer blocked or what it answers deleted meanwhile, and nothing changed by that'
+  },
+
+  // WEB-132. An answer to what an invented driver said goes for good with it (WEB-117: its words leave the store too).
+  async 'words under a deleted sample comment'(api, target) {
+    if (!target.othersReact || !target.later || !target.holds) return 'SKIP: the target has no other people, cannot let time pass or cannot show what it holds'
+    const like = (await lapsOf(api)).find((p) => !p.media)!, own = [await sharing(api, like, secs(like.lapTimeS + 5)), ...(await shareMany(api, 6))]
+    await target.othersReact()
+    for (const p of own) {
+      const c = (await api.comments(p.id))[0]
+      if (!c) continue
+      await api.comment(p.id, 'words under theirs', undefined, undefined, c.id)
+      await api.deleteComment(c.id)
+      target.later(1000 * (UNDO_S + 1))
+      for (let i = 0; i < 40 && (await target.holds('words under theirs')); i++) { await api.comments(p.id); await new Promise((r) => setTimeout(r, 50)) }
+      ok(!(await target.holds('words under theirs')), 'the answer is in storage a minute after what it answered was deleted')
+      ok(!(await api.comments(p.id)).some((x) => x.id === c.id), 'the deleted comment came back')
+      return 'gone from storage, and what was deleted stays so'
+    }
+    throw new Error('nobody commented on any of the laps')
+  },
+
+  // WEB-132. A lap a sample driver answers mine with goes when mine does, and what was done about it goes from the store too.
+  async 'a lap answered and deleted'(api, target) {
+    if (!target.othersReact || !target.holds) return 'SKIP: the target has no other people, or cannot show what it holds'
+    const before = new Set(ids(await lapsOf(api))), own = await shareMany(api, 8)
+    for (const p of own) before.add(p.id)
+    // At the record's pace somebody answers.
+    for (const b of (await api.recordBook()).slice(0, 4)) before.add((await sharing(api, await api.post(b.classes[0]!.lap.id), secs(b.classes[0]!.lap.lapTimeS - 0.2))).id)
+    await target.othersReact()
+    const answer = (await lapsOf(api)).find((p) => !before.has(p.id))
+    ok(answer, 'nobody answered with a lap of their own')
+    await api.comment(answer.id, 'said of the answer')
+    await api.like(answer.id)
+    await api.save(answer.id)
+    for (const p of (await mine(api))) await api.remove(p.id)
+    await refused(api.post(answer.id), 'not-found', 'an answer to a lap that is gone')
+    same(await target.holds('said of the answer') || (await target.holds(answer.id)), false, 'what was done about it, in storage')
+    return 'a comment, a like and a place on the shelf go from storage with it'
+  },
+
   // WEB-117. `@handle`: whom it names, to whom, and who is told. A lap somebody may not see is not told them by a mention.
   async mentions(api, target) {
     const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, [u, v] = [...new Map(laps.filter((p) => p.author.id !== me.id && p.author.id !== like.author.id).map((p) => [p.author.id, p.author])).values()] as [User, User]

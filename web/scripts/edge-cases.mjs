@@ -8268,6 +8268,167 @@ print(json.dumps({
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
   },
+
+  // WEB-132. Watch, and the world changing under it: the next lap's driver blocked in another tab takes the next lap away and not
+  // the one in sight; a lap edited elsewhere says so when it is come back to; a comment written there is counted at once.
+  async 'watch-meanwhile'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?w') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { track: 'Tinder Hollow', caption: 'As shared' })
+    await hash(page, '#/')
+    await page.waitForSelector(`.soc-watch[href="#/watch/${id}"]`)
+    const ids = (c) => ({ id: c.querySelector('.soc-watch').hash.slice('#/watch/'.length), by: c.querySelector('.soc-who').hash, go: c.querySelector('.soc-thumb').hash })
+    await hash(page, '#/?video=1')
+    await page.waitForFunction((x) => location.hash === '#/?video=1' && document.querySelector('.soc-card') && !document.querySelector(`.soc-watch[href="#/watch/${x}"]`), id)
+    const films = (await everyCard(page, ids)).map((c) => c.id)
+    await hash(page, '#/')
+    await page.waitForFunction((x) => { scrollTo(0, 0); return document.querySelector(`.soc-watch[href="#/watch/${x}"]`) }, id)
+    const cards = await everyCard(page, ids), film = (c) => films.includes(c.id)
+    const j = cards.findIndex((c, k) => film(c) && k > 2 && [1, 2].every((d) => cards[k - d].by !== c.by) && !film(cards[k - 1]) && cards[k + 1])
+    expect(films.length < cards.length && j > 0, `no lap with a video after two by others: ${films.length} of ${cards.length}`)
+    const sight = () => page.evaluate(() => document.querySelector('.w-lap:not([inert])')?.dataset.id), rested = (id) => page.waitForFunction((x) => location.hash === `#/watch/${x}` && document.querySelector(`.w-lap[data-id="${x}"]:not([inert]) .w-who button:not(.none)`), id)
+    await step('the next one gone', async () => {
+      await toCard(page, cards[j - 2].go)
+      await page.click(`.soc-watch[href="#/watch/${cards[j - 2].id}"]`)
+      await rested(cards[j - 2].id)
+      const other = await page.context().newPage()
+      await other.goto(`${page.base}#/${cards[j].by.slice(2)}`)
+      await other.waitForSelector('.soc-profile')
+      await moderate(other, '.soc-profile .soc-more-act')
+      await other.click('.soc-mod li button:has-text("Block")')
+      await other.click('.soc-mod li button:has-text("for sure?")')
+      await other.waitForSelector('.soc-profile >> text=Blocked')
+      await other.close()
+      await page.keyboard.press('ArrowDown')
+      await rested(cards[j - 1].id)
+      await page.waitForTimeout(700)
+      expect(await sight() === cards[j - 1].id, `the lap in sight went, not the one after it: ${await sight()}`)
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((x) => document.querySelector('.w-lap:not([inert])')?.dataset.id !== x, cards[j - 1].id)
+      expect(await sight() !== cards[j].id, 'a blocked driver\'s lap is still there')
+    })
+    await step('edited elsewhere', async () => {
+      await hash(page, `#/watch/${id}`)
+      const facts = `.w-lap[data-id="${id}"]:not([inert])`
+      await page.waitForSelector(`${facts} >> text=As shared`)
+      await page.waitForFunction((x) => location.hash === `#/watch/${x}`, id)
+      const other = await page.context().newPage(), cls = /Shifter/.test(await text(page, `${facts} .soc-tags`)) ? 'Junior' : 'Shifter'
+      await other.goto(`${page.base}#/lap/${id}`)
+      await other.click('.soc-lap-head .soc-acts >> text=Edit…')
+      await other.waitForSelector('.soc-dialog input')
+      await other.fill('.soc-dialog input', 'Said anew')
+      await other.locator('.soc-dialog select').nth(0).selectOption(cls)
+      await other.click('.soc-dialog >> text="Save"')
+      await other.waitForFunction(() => document.querySelector('.soc-lap .soc-caption')?.textContent === 'Said anew')
+      await other.close()
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((x) => location.hash !== `#/watch/${x}`, id)
+      await page.keyboard.press('ArrowUp')
+      await page.waitForSelector(`${facts} >> text=Said anew`, { timeout: 5000 })
+      expect((await text(page, `${facts} .soc-tags`)).includes(cls), `its class is still ${await text(page, `${facts} .soc-tags`)}`)
+    })
+    await step('a comment counted', async () => {
+      const n = `.w-lap[data-id="${id}"] .w-say`, had = +(await text(page, n))
+      await page.click(n)
+      await page.fill('.w-side input', 'counted')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.w-side .soc-comments >> text=counted')
+      await page.waitForFunction(([s, k]) => +document.querySelector(s).textContent === k, [n, had + 1], { timeout: 3000 })
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'the next lap\'s driver blocked in another tab: the lap in sight stays, theirs goes; another caption and class are there on the way back; a comment is counted; 0 foreign requests'
+  },
+
+  // WEB-132. Two things asked at once, with answers that take a while: a note added while another is deleted, and Undo pressed twice.
+  async 'social-slow-answers'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const [rec, by] = await page.$eval('.soc-board tbody tr', (r) => [r.querySelector('a[href^="#/lap/"]').hash.slice(6), r.querySelector('a[href^="#/u/"]').hash.slice(4)])
+    const notes = () => page.$$eval('.soc-notes [data-id] > p', (l) => l.map((x) => x.firstChild.data).join())
+    const said = (t) => page.waitForFunction((x) => [...document.querySelectorAll('.soc-notes [data-id] > p')].map((e) => e.firstChild.data).join() === x, t)
+    const at = async (latency) => { await page.goto(`${page.base}?social-as=${by}&social-latency=${latency}#/learn/${rec}`); await page.waitForSelector('.soc-notes input') }
+    const add = async (t) => { await page.fill('.soc-notes input', t); await page.press('.soc-notes input', 'Enter') }
+    await at(0)
+    await add('the first')
+    await said('the first')
+    await at(500)
+    await said('the first')
+    await step('one added while another goes', async () => {
+      await add('the second')
+      await page.click('.soc-notes >> text="Delete"')
+      await page.waitForFunction(() => [...document.querySelectorAll('.soc-notes [data-id] > p')].some((e) => e.firstChild.data === 'the second'))
+      await page.waitForTimeout(700)
+      expect(await notes() === 'the second', `on the page: ${await notes()}`)
+    })
+    await step('Undo, twice', async () => {
+      const told = await page.evaluate(async () => {
+        const said = new Set(), b = document.querySelector('.soc-notes .soc-toast button'), t0 = performance.now()
+        b.click()
+        for (let again = false; performance.now() - t0 < 2000; await new Promise((ok) => requestAnimationFrame(ok))) {
+          if (!again && performance.now() - t0 > 150) { again = true; b.click() }
+          said.add(document.querySelector('.soc-notes .soc-toast').textContent)
+        }
+        return [...said]
+      })
+      await page.waitForFunction(() => document.querySelectorAll('.soc-notes [data-id]').length === 2)
+      expect(told.join('|') === 'Note deleted.Undo|', `it is on its way back, and the page says ${JSON.stringify(told)}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a note added while another was being deleted: the one there, the other gone; Undo pressed twice brings back once and complains of nothing; 0 foreign requests'
+  },
+
+  // WEB-132. A goal that my best beats already (a lap shared before it, moved into its class since) is not said to be missed by less
+  // than nothing; and a home track that is gone leaves the form of a new goal on a track there is.
+  async 'social-goal-behind'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?b') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'Goal Oval' })
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap-head')
+    const was = await text(page, '.soc-tags .soc-tag'), cls = was === 'Shifter' ? 'Junior' : 'Shifter'
+    await hash(page, '#/me?goals')
+    await page.waitForSelector('.soc-goal-new select')
+    await page.selectOption('.soc-goal-new label:nth-child(1) select', { label: 'Goal Oval' })
+    await page.selectOption('.soc-goal-new label:nth-child(2) select', cls)
+    await page.fill('.soc-goal-new input', '9:59')
+    await page.click('.soc-goal-new button')
+    await page.waitForSelector('.soc-goals > li')
+    await hash(page, `#/lap/${id}`)
+    await page.click('.soc-lap-head .soc-acts >> text=Edit…')
+    await page.waitForSelector('.soc-dialog input')
+    await page.locator('.soc-dialog select').nth(0).selectOption(cls)
+    await page.click('.soc-dialog >> text="Save"')
+    await page.waitForFunction((c) => [...document.querySelectorAll('.soc-lap-what .soc-tag')].some((t) => t.textContent === c), cls)
+    await step('quicker already', async () => {
+      await hash(page, '#/me?goals')
+      await page.waitForFunction(() => document.querySelector('.soc-goals > li') && !document.querySelector('.soc-goals [aria-busy=true]'))
+      const said = await text(page, '.soc-goals > li')
+      expect(/quicker than that already/.test(said) && !/left from|−/.test(said), `the goal says: ${said}`)
+      await fitsAll(page, (w) => `the goal at ${w}`)
+    })
+    await step('a home track that is gone', async () => {
+      await hash(page, '#/me')
+      await page.click('.soc-profile-head >> text=Edit profile')
+      const home = page.locator('.soc-profile label', { hasText: 'Home track' }).locator('select')
+      await home.waitFor()
+      await home.selectOption({ label: 'Goal Oval' })
+      await page.click('.soc-profile >> text="Save"')
+      await page.waitForSelector('.soc-profile-head >> text=Goal Oval')
+      await hash(page, '#/me?privacy')
+      await page.click('.soc-privacy button >> text=Delete everything I shared')
+      await page.click('text=Delete it all for good?')
+      await page.waitForSelector('text=Deleted: 1 lap')
+      await hash(page, '#/me?goals')
+      await page.waitForSelector('.soc-goal-new select')
+      expect(await page.$eval('.soc-goal-new select', (s) => s.selectedIndex >= 0 && s.value), 'the form is on no track')
+      await page.fill('.soc-goal-new input', '9:59')
+      await page.click('.soc-goal-new button')
+      await page.waitForSelector('.soc-goals > li')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a goal my best beats already says so, with nothing left to look for; after the home track went, the form is on one there is; 0 foreign requests'
+  },
 }
 
 let failed = 0
