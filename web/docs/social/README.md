@@ -225,6 +225,10 @@ steps that "Learn this lap" has (`lesson.ts` `stepsOf`), so the link opens on th
 **The first lap** (`shareFirst.ts`). "Share a lap…" presses the drop screen's own button and opens the sheet when that file's laps are there. From Home: that, the
 file, Share. Before WEB-131 it was Choose files, the file, "Share lap…", Share. The edge case `social-first-lap` counts them.
 
+**Everything as a file** (`BackupSheets.tsx`, `backup.ts`, `backupCheck.ts`, `backupFile.ts`; WEB-157). "Back up…" and "Restore…" in the library.
+[BACKUP.md](BACKUP.md) has the format and what a restore does. **A new kind of record, or a new field in one, has to be added to `backupCheck.ts`**: it makes every
+record anew from the fields it knows, so another is left out of a restore without a word.
+
 **A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
 friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in
 about 0.2 s on the dev Mac, 1 MiB in memory at a time. `openFile.ts` listens for the drop ahead of `main.ts`, so the critical path has no code for it: a drop with an MP4
@@ -260,7 +264,9 @@ with a post; `Rewrite.tsx` one's own comment changed and the undo of a delete, a
 the element in the handler, not in an effect (`Watch.tsx` `onFilm`). `clipStore.ts` `NoFiles` is the reason no clip can be kept: a private window has no
 private file system, and Safari can write to it from a page since 26. In CSS, `pointer: coarse` holds the 44 px reach and the 16 px fields (iOS zooms into a
 smaller one), and `env(safe-area-inset-*)` is taken by `body`, and again by whatever is fixed. `npm run edge -- --browser webkit` uses a profile on disk: WebKit's
-other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll.
+other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll. `--browser firefox` (WEB-147) drives Playwright's
+Firefox: no `isMobile`, no CDP, whole pixels only. Two things to know of its videos: `mediaTime` of a paused seek is the time asked
+for, and with `loop` it runs on past the end instead of starting again.
 
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 

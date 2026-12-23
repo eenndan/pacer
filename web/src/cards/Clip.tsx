@@ -173,7 +173,7 @@ function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
           <button type="button" onClick={close}>Close</button>
         </>}
       </div>
-      <p class="card-said"><span role="status">{able ? state.is === 'saved' ? state.line : null : 'This browser cannot make a video. Chrome, Edge and Safari can.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
+      <p class="card-said"><span role="status">{able ? state.is === 'saved' ? state.line : null : 'This browser cannot make a video. Chrome, Edge, Safari and Firefox on a computer can.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
     </div>
   )
 }
