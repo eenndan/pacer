@@ -165,6 +165,7 @@ const still = () => need('still', () => gen('still', 2, 1, true))  // every fix 
 const long = () => need('long', () => gen('long', 13, 2))     // WEB-84: past 10 minutes (the clock's digit)
 const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
+const joined = () => need('joined', () => gen('joined', 16, 2, false, 0, { EDGE_SLOW: '8:7:0.45' }))  // WEB-174: a slow pass, on over the join of its two chapters
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
@@ -358,7 +359,7 @@ async function deployed() {
   const manifest = JSON.parse(sw.match(/const MANIFEST = (\[.*?\])\n/)[1]), assets = manifest.map((e) => e.url).filter((u) => u.startsWith('assets/'))
   const sha = (f) => createHash('sha256').update(readFileSync(join(copy, f))).digest('hex')
   const core = manifest.find((e) => e.url.startsWith('core.wasm')).url
-  const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.startsWith('core') ? 'wasm' : 'javascript'])
+  const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.endsWith('.bin') ? '' : u.startsWith('core') ? 'wasm' : 'javascript'])
   return { ...own, assets, files,
     /** The first version is kept whole: until then there is nothing of it but what the server has. */
     kept: (page) => until(page, async () => {
@@ -371,7 +372,15 @@ async function deployed() {
       writeFileSync(join(copy, 'core.wasm'), `core ${n}`)
       const next = manifest.filter((e) => !assets.includes(e.url)).map((e) => (e.url === core ? { ...e, url: `core.wasm?v=0000000${n}` } : e))
       writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(next)}\n`).replace(/"pacer-[0-9a-f]{12}"/, `"pacer-deploy0000${n}"`))
-      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => { window.__was = r.active; return r.update() }).then(() => {}))
+      // The page goes on asking for its files meanwhile, as one still at its later chunks does (WEB-174): after a change of versions in the
+      // middle of that, Chrome sent its requests past the service worker.
+      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => {
+        const mine = document.querySelector('script[src]').src, until = performance.now() + 1500
+        const ask = () => { if (performance.now() < until) { void fetch(mine).then((x) => x.text()).catch(() => {}); setTimeout(ask, 7) } }
+        window.__was = r.active
+        ask()
+        return r.update()
+      }).then(() => {}))
       await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`)
     } }
 }
@@ -1294,7 +1303,7 @@ const cases = {
 
   // WEB-158. Three deploys while a tab stays open: every file of its own build, each lazy chunk, style and worker, and the core.wasm
   // its code was made for, still comes, byte for byte, and a recording dropped then opens. Another tab opened beside it takes nothing
-  // away. Once both are closed, the next page opened leaves two versions kept, not four.
+  // away. With that one closed, the first reloaded leaves two versions kept, not four.
   async 'sw-old-tab-keeps-all'() {
     const own = await deployed()
     let page = await newPage(own.url)
@@ -1328,11 +1337,9 @@ const cases = {
       const versions = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length)
       expect(await versions() === 4, `${await versions()} versions kept while the tab is open`)
       await two.close()
-      await page.close()
-      page = await context.newPage()
-      await page.goto(own.url)
-      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away')
-      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; closed, 4 versions become 2`
+      await page.reload()   // the one page there is; as it is asked for, the page it replaces is still open (WEB-174)
+      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 10000)
+      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; reloaded alone, 4 versions become 2`
     } finally {
       await context.close()
       own.server.kill()
@@ -2988,16 +2995,16 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect((await open(page, gp())) === 'laps', 'no laps')
     const focused = await page.evaluate(() => document.activeElement?.matches('h1.track-name') ?? false)
     expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
-    // (the player, an export and the map say what they themselves did)
+    // (the player, an export, the map, the chart's keys and the reference recording say what they themselves did)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
-      (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say')).map((e) => e.className))
+      (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say, .ref-panel, .hands-note')).map((e) => e.className))
     expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
     await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
     await page.waitForTimeout(100)
     const n = await selected(page)
     const label = await page.$eval('.slot-chart canvas', (c) => c.getAttribute('aria-label'))
     const want = `Speed against distance, lap ${n}; Δ to best (lap `
-    expect(label?.startsWith(want) && /\) [+−]\d+\.\d{3} s at the line(; corners? C\d+(–C\d+)? marked)?$/.test(label), `chart label: ${label}`)
+    expect(label?.startsWith(want) && new RegExp(`\\) [+−]\\d+\\.\\d{3} s at the line(; corners? C\\d+(–C\\d+)? marked)?(; \\d+ brake points? of lap ${n} marked)?(; shaded where lap ${n} is quicker or slower than best lap)?$`).test(label), `chart label: ${label}`)
     await page.focus('.export summary')
     await page.keyboard.press('Enter')
     expect(await page.$eval('.export details', (d) => d.open), '"More" did not open on Enter')
@@ -3020,7 +3027,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   async 'a11y-analysis'(page) {
     const out = foreign(page), key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab', on = () => page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))
     expect(await open(page, gp(), '?r') === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length >= 3, null, { timeout: 30000 })   // the reference panel comes when the page is idle
+    // All four of them (where the time is, Stats, the g-meter, the reference recording). Three was the number for a moment only, once the
+    // fourth had come (WEB-155), and a slow machine was past it at the first look (WEB-174).
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 4, null, { timeout: 30000 })
     expect(await page.evaluate(() => document.querySelectorAll('main').length === 1 && document.querySelectorAll('h1').length && document.activeElement.matches('main h1')), 'no one main part whose h1 has the focus')
     for (const s of await page.$$('.secondary summary')) { await page.keyboard.press(key); await s.focus(); await page.keyboard.press('Enter') }
     await page.waitForSelector('.where-rows button')
@@ -5504,6 +5513,164 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     return `${own.c}: lap ${own.a} beside the best, ${own.b}, each at its entry; each stopped at its own end with ${gap} s held; both looped and slowed together; lap 14's C7 beside the typical one; Esc, C, a seek, a lap pick and a moved line each did their part; 0 foreign requests`
   },
 
+  // WEB-174: on a slow machine a lighter copy of the video comes in the middle of what is being watched, and the player moves on to it.
+  // The first pictures of the new file (its start, before the seek lands) are nowhere anyone went: a pass stays framed, two laps compared at
+  // one pass stay that comparison, each stops at its own end. And a pass over the join of two chapters goes on over it in a comparison.
+  // The copies are the recording's own files again, handed over by a stand-in worker at the moment the case picks.
+  async 'pass-lighter-copy'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const W = window.Worker
+      window.Worker = class extends W {
+        constructor(u, o) { super(u, o); this.copies = /proxy\.worker/.test(u) }
+        postMessage(m, t) {
+          if (!this.copies || m.type !== 'make') return super.postMessage(m, t)
+          window.__copy = (chapter, lapEnd) => {
+            const c = m.chapters[chapter], source = { file: new File([c.file], `copy-${chapter}.mp4`, { type: 'video/mp4' }), kind: lapEnd ? 'lap' : 'chapter', chapter, startLocal: 0, endLocal: lapEnd ?? c.durationS }
+            this.onmessage({ data: { type: 'ready', source, reused: true, wallS: 0, mediaS: 0 } })
+          }
+        }
+      }
+      // Slow hardware puts a new file's first picture on screen before the seek it was given is under way: so does every file here.
+      const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+      addEventListener('loadedmetadata', (e) => { e.target.__first = true }, true)
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { ...own, set(t) {
+        if (!this.__first) return own.set.call(this, t)
+        this.__first = false
+        // Once: at that picture, or in half a second where it was up before this was asked and is not told of again.
+        let held = true
+        const go = () => { if (held) { held = false; own.set.call(this, t) } }
+        this.requestVideoFrameCallback(() => setTimeout(go))
+        setTimeout(go, 500)
+      } })
+    })
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.click('#stats-tab-bylap')
+    const look = () => page.evaluate(() => {
+      const A = window.__pacerProxy.sync(), C = window.__pacerCompare
+      return { a: A.currentT, stop: A.stopAtT, aim: A.aimT, b: C?.bT(), pa: A.playing, pb: C?.bPlaying(), kinds: [A.sourceKind, C?.bKind()], cap: document.querySelector('.cmp-cap')?.textContent, say: document.querySelector('.pass-say').textContent, win: document.querySelector('.slot-chart canvas').__view.win }
+    })
+    const till = (what, f, arg, ms = 20000) => page.waitForFunction(f, arg, { timeout: ms * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const cell = (lap, c) => page.evaluate(([lap, c]) => [...document.querySelectorAll('table.stats-bylap tbody tr')].find((r) => r.cells[0].textContent.trim() === String(lap)).cells[c + 1].click(), [lap, c])
+    const clip = (lap, c) => page.evaluate(([lap, c]) => { const l = window.__pacerProxy.sync().session.laps.find((l) => l.n === lap); return { from: l.startMediaT, to: l.endMediaT, c } }, [lap, c])
+    const alone = async (lap, c) => {
+      await cell(lap, c)
+      await till(`lap ${lap}'s C${c} does not play`, (t) => document.querySelector('.pass-say').textContent.startsWith(t) && window.__pacerProxy.sync().playing && !window.__pacerProxy.sync().firstFrameAim && window.__pacerProxy.sync().stopAtT, `Playing lap ${lap} through C${c} `)
+      return page.evaluate(() => window.__pacerProxy.sync().stopAtT)
+    }
+    const both = async () => {
+      await till('no "vs typical"', () => document.querySelector('[aria-label="Compare with my typical pass"]').getAttribute('aria-disabled') === 'false')
+      await page.click('[aria-label="Compare with my typical pass"]')
+      await till('the two do not play', () => window.__pacerCompare && window.__pacerProxy.sync().playing && window.__pacerCompare.bPlaying() && / · C\d+$/.test(document.querySelector('.cmp-cap').textContent) && window.__pacerProxy.sync().stopAtT)
+      return page.evaluate(() => window.__pacerProxy.sync().stopAtT)
+    }
+    /** Both at rest at the end of the pass, still that comparison. */
+    const ended = async (end, what) => {
+      await till(`${what}: it did not stop`, () => { const A = window.__pacerProxy.sync(); return !A.playWanted && !A.firstFrameAim && !window.__pacerCompare?.bPlaying() })
+      const st = await look()
+      expect(st.cap && / · C\d+$/.test(st.cap) && st.win && st.say.startsWith('Comparing lap ') && Math.abs(st.a - end) < (throttle > 1 ? 0.6 : 0.2), `${what}: ended ${(st.a - end).toFixed(3)} s off its end: ${JSON.stringify(st)}`)
+    }
+    await step('one pass', async () => {
+      const end = await alone(3, 5)
+      await page.evaluate(() => window.__pacerProxy.sync().onRough(30, 90))   // what the player says of itself where it drops frames
+      await page.waitForFunction(() => window.__copy)
+      await page.evaluate((e) => window.__copy(0, e), (await clip(3)).to)
+      await till('not on the copy', () => { const A = window.__pacerProxy.sync(); return A.sourceKind === 'lap' && A.playing && !A.firstFrameAim })
+      expect((await look()).win, 'the pass is no longer framed')
+      await till('it did not stop', () => !window.__pacerProxy.sync().playWanted)
+      const st = await look()
+      expect(st.win && st.say.startsWith('Playing lap 3 through C5') && Math.abs(st.a - end) < (throttle > 1 ? 0.6 : 0.2), `at the end: ${JSON.stringify(st)}, its end ${end}`)
+    })
+    await step('two laps at one pass', async () => {
+      await alone(14, 7)
+      const end = await both()
+      expect(String((await look()).kinds) === 'original,original', `on ${(await look()).kinds}`)
+      await page.evaluate(() => { window.__copy(1); window.__copy(0) })
+      await till('not on the copies', () => window.__pacerProxy.sync().sourceKind === 'chapter' && window.__pacerCompare.bKind() === 'chapter')
+      await ended(end, 'on the copies')
+    })
+    // A video paused at the end of its pass shows one picture more, as it does where the picture comes late: it is at its end all the same, and
+    // ▶ plays the pass again from both starts. It went on past the end instead, and out of the pass.
+    await step('one picture after the pause', async () => {
+      await page.evaluate(() => {
+        const pause = HTMLMediaElement.prototype.pause, at = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+        window.__asWas = () => { HTMLMediaElement.prototype.pause = pause }
+        HTMLMediaElement.prototype.pause = function () { const was = this.paused; pause.call(this); if (!was) at.set.call(this, at.get.call(this) + 1 / 30) }
+      })
+      const play = () => page.click('.slot-video .player:not(.cmp-pane) .player-btn')
+      const clip = await page.evaluate(() => [window.__pacerProxy.sync().currentT, window.__pacerCompare.bT()])
+      for (const k of [1, 2]) {
+        await play()
+        await till(`${k}: ▶ did not begin again`, ([a, b]) => window.__pacerProxy.sync().playing && window.__pacerProxy.sync().currentT < a - 3 && window.__pacerCompare.bT() < b - 2, clip)
+        await ended(clip[0], `played ${k} times more`)
+        await page.waitForTimeout(300)   // that picture has come
+      }
+      await page.evaluate(() => window.__asWas())
+    })
+    await step('over the join of two chapters', async () => {
+      expect((await open(page, joined())) === 'laps', 'no laps')
+      await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-bylap')
+      const [join, lap] = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, j = s.raw.chapterMediaStartS[1], l = s.laps.find((l) => l.startMediaT < j && l.endMediaT > j); return [j, l.n] })
+      const end = await alone(lap, 7), a = await page.evaluate(() => window.__pacerProxy.sync().aimT)
+      expect(a < join - 1 && end > join + 1, `the pass ${a}–${end} is not over the join at ${join}`)
+      await ended(await both(), 'over the join')
+    })
+    expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a lighter copy in the middle of a pass, and of two laps at one: each still framed and stopped at its own end; a pass over the join of two chapters went on over it in a comparison; one picture after the pause and ▶ still plays the pass again; 0 foreign requests'
+  },
+
+  // WEB-177. Marks made before the recording's own record is there (it is written once its figures' chunk has come): they wait for it, are said
+  // to be added, not lost, and are there after a reload; one deleted meanwhile stays deleted.
+  async 'mark-before-record'() {
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
+    try {
+      let go, asked = false
+      const held = new Promise((ok) => { go = ok })
+      await page.route(/assets\/figures-.*\.js/, async (r) => { asked = true; await held; await r.continue().catch(() => {}) })
+      const up = () => page.waitForFunction(() => document.querySelector('.slot-video [data-mark-status]') && window.__pacerMarks, null, { timeout: 30000 })
+      const mine = () => page.evaluate(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3).map((m) => m[3].note).sort().join())
+      const add = async (note) => {
+        await page.evaluate(() => document.activeElement?.blur?.())
+        await page.keyboard.press('b')
+        await page.waitForSelector('.mark-dialog[open]')
+        await page.keyboard.type(note)
+        await page.keyboard.press('Enter')
+        await page.waitForSelector('.mark-dialog', { state: 'detached' })
+      }
+      expect((await open(page, gp())) === 'laps', 'no laps')
+      await up()
+      await page.evaluate(() => { window.__said = []; new MutationObserver(() => window.__said.push(document.querySelector('[data-mark-status]').textContent)).observe(document.querySelector('[data-mark-status]'), { childList: true, characterData: true, subtree: true }) })
+      await add('stays')
+      await add('goes')
+      await page.waitForSelector('details.stats')
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.click('#stats-tab-marks')
+      await page.click('.stats-marks tbody tr >> text=goes')
+      await page.locator('.mark-bar button', { hasText: /^Delete$/ }).click()
+      await page.waitForFunction(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3).length === 1)
+      expect(asked && !(await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').count(); g.onsuccess = () => { o.result.close(); ok(g.result) } } }))), 'the record is there already: this proves nothing')
+      await page.waitForTimeout(500)
+      const told = () => page.evaluate(() => window.__said.filter((t) => t.startsWith('mark ')))   // not the words of the mark gone to
+      expect(!(await told()).length, `said before it is kept: ${JSON.stringify(await told())}`)
+      go()
+      await page.waitForFunction(() => window.__said.includes('mark deleted'), null, { timeout: 15000 }).catch(() => {})
+      const said = await told()
+      expect(said.join() === 'mark added,mark added,mark deleted', `it says ${JSON.stringify(said)}`)
+      expect(await mine() === 'stays', `on the page: ${await mine()}`)
+      expect((await open(page, gp(), '?perf&again')) === 'laps', 'no laps again')
+      await up()
+      await page.waitForFunction(() => window.__pacerMarks.marks.list.some((m) => m[0] === 3), null, { timeout: 5000 }).catch(() => {})
+      expect(await mine() === 'stays', `after a reload: "${await mine()}"`)
+      expect(!out.length, `requests beyond the origin: ${out}`)
+      return 'two marks and a delete before the record: said once it is written, one mark there after a reload; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
   // WEB-161: the driver's own marks (the desktop's B, its Marks page and its band; the values: check.mjs): written at the
   // playhead by the keyboard alone, drawn over the seek bar, listed, extended, edited, deleted and brought back, walked by
   // , and ., there again after a reload and with one chapter of the recording alone, and in nothing that is shared.
@@ -5516,8 +5683,9 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
     const seek = async (t) => { await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t); await landed() }
     const own = () => page.evaluate(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3))
-    const says = (what) => page.waitForFunction((w) => document.querySelector('[data-mark-status]').textContent === w, what, { timeout: 10000 })
-      .catch(async () => expect(false, `it says "${await text(page, '[data-mark-status]')}", not "${what}"`))
+    // Told with all it said meanwhile: a line fades after 6 s, and what is read at the end is then empty whatever it was (WEB-177).
+    const says = (what) => page.waitForFunction((w) => { const t = document.querySelector('[data-mark-status]').textContent, a = window.__told ??= []; if (t !== a.at(-1)) a.push(t); return t === w }, what, { timeout: 10000 })
+      .catch(async () => expect(false, `it said ${await page.evaluate(() => JSON.stringify(window.__told))}, not "${what}"`))
     const rows = () => page.$$eval('.stats-marks tbody tr', (r) => r.map((x) => ({ key: x.dataset.mark, sel: x.classList.contains('sel'), tip: x.title, dot: x.querySelector('.mark-dot').dataset.c, cells: [...x.cells].map((c) => c.textContent) })))
     const mine = async () => (await rows()).filter((r) => r.tip.endsWith('You wrote this.'))
     const until = (f, arg, what) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(() => expect(false, what))
@@ -6502,6 +6670,55 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `a reference again after Clear is on the chart; "." from lap ${best} to the mark in lap ${n} ends the comparison, inside the lap it does not; C and 4 stay where they belong; 0 foreign requests`
+  },
+
+  // WEB-177. What an open recording keeps of another page. The mark editor goes with the page it was opened on, and adds nothing; a backup's
+  // colours and units, restored on the library's page, are on the analysis that was open behind it.
+  async 'open-behind'(page) {
+    const out = foreign(page)
+    expect((await open(page, known())) === 'laps', 'no laps')
+    await page.waitForSelector('[data-mark-status]', { state: 'attached', timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerMarks, null, { timeout: 30000 })
+    await page.click(`${LAPS}:not(.fastest):not(.invalid) td:nth-child(2)`)
+    const look = () => page.$eval('.slot-chart canvas', (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = { F0902B: 0, FF4D4D: 0 }
+      for (let i = 0; i < d.length; i += 4) { const h = ((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]).toString(16).toUpperCase(); if (h in n) n[h]++ }
+      return n
+    })
+    // the chart is drawn a frame or two later: read until it is as said
+    const shows = async (what, ok) => { for (let n, end = Date.now() + 5000; ; await page.waitForTimeout(100)) if (ok(n = await look()) || Date.now() > end) return expect(ok(n), `${what}: ${JSON.stringify(n)}`) }
+    await shows('the chart at first', (n) => n.FF4D4D > 20 && !n.F0902B)
+    await page.click('details.stats > summary')
+    const top = () => page.$eval('#stats-panel-perlap tbody tr', (r) => parseFloat(r.cells[2].textContent))   // the first lap's top speed
+    const said = async () => { await page.click('#stats-tab-bylap'); const note = await text(page, '#stats-note-bylap'); await page.click('#stats-tab-perlap'); return [note, await top()] }
+    const [note, kmh] = await said()
+    expect(/red slower than usual/.test(note) && kmh > 50, `Stats at first: ${kmh} km/h, ${note}`)
+    await step('the mark editor', async () => {
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.type('left behind')
+      await hash(page, '#/library')
+      await page.waitForSelector('.lib-keep')
+      await page.waitForSelector('.mark-dialog', { state: 'detached', timeout: 5000 }).catch(() => expect(false, 'the editor is over the library'))
+      const marks = await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(g.result.map((r) => r.marks?.length ?? 0)) } } }))
+      expect(marks.join() === '0', `marks kept, by recording: ${marks}`)
+    })
+    await step('a restore', async () => {
+      const path = join(mkdtempSync(join(tmp, 'behind-')), 'a.pacerbackup')
+      writeFileSync(path, pacerbackup([['RECS', '', [['made', Date.UTC(2026, 11, 2)], ['setting', ['pacer.cues', 'cb']], ['setting', ['pacer.units', 'mph']]]]]))
+      await openRestoring(page, path)
+      if (await page.$('.bak-differ label:nth-of-type(2)')) await page.click('.bak-differ label:nth-of-type(2)')
+      await restoring(page)
+      await hash(page, '#/analyse')
+      await page.waitForSelector('section.laps', { state: 'visible' })
+      await shows('the chart keeps its old colours', (n) => n.F0902B > 20 && !n.FF4D4D)
+      const mph = await top()   // as it was left, no tab pressed
+      expect(Math.abs(mph - kmh * 0.621371) < 0.11, `Stats, left open: ${mph} mph of ${kmh} km/h`)
+      expect(/orange slower than usual/.test((await said())[0]), `Stats: ${(await said())[0]}`)
+      expect(/mph/.test(await text(page, '.line-key')), `the map's key: ${await text(page, '.line-key')}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return "the mark editor goes with its page and adds nothing; a backup's blue and orange, and its mph, are on the analysis open behind; 0 foreign requests"
   },
 
   // WEB-175. The way out of the full screen by the page's address (Back on a phone): the page gone to is in reach, and at its own top; and Esc in the
