@@ -13,6 +13,16 @@ import { PARTS, type Part, SHAPES, type Shape, type Shown, W, paintCard, partsOf
 const PNG = 'image/png'
 const KIND = { lap: 'The lap', session: 'The session', pair: 'The two laps' } as const
 
+/** The file without Firefox's `deBG` block: a number made from the picture and this run of the browser. Nothing goes in but the picture. */
+async function bare(b: Blob): Promise<Blob> {
+  const d = new DataView(await b.arrayBuffer())
+  for (let p = 8, n; p < b.size; p += n) {
+    n = 12 + d.getUint32(p)
+    if (d.getUint32(p + 4) === 0x64654247) return new Blob([b.slice(0, p), b.slice(p + n)], { type: PNG })
+  }
+  return b
+}
+
 /** `laps`: the shared ones it is of. When one of them may be seen no more, there is no picture of it (WEB-142). */
 function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; close: () => void }) {
   const { all, close } = props, canvas = useRef<HTMLCanvasElement>(null)
@@ -26,7 +36,7 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; c
     say({})
   }, [f, h, show])
   useLayoutEffect(() => onGone((gone) => { if (props.laps.some((p) => gone(p))) close() }), [])
-  const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(b) : no(new Error("The picture couldn't be made."))), PNG))
+  const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(bare(b)) : no(new Error("The picture couldn't be made."))), PNG))
   const time = lapTime(f.a.lapTimeS).replace(':', '.')
   const name = `pacer-${f.kind === 'pair' ? `${time}-vs-${lapTime(f.b!.lapTimeS).replace(':', '.')}` : `${f.kind}-${time}`}-${shape.replace(':', 'x')}.png`
   const attempt = async (work: () => Promise<string>) => {

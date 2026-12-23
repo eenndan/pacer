@@ -265,7 +265,9 @@ with a post; `Rewrite.tsx` one's own comment changed and the undo of a delete, a
 the element in the handler, not in an effect (`Watch.tsx` `onFilm`). `clipStore.ts` `NoFiles` is the reason no clip can be kept: a private window has no
 private file system, and Safari can write to it from a page since 26. In CSS, `pointer: coarse` holds the 44 px reach and the 16 px fields (iOS zooms into a
 smaller one), and `env(safe-area-inset-*)` is taken by `body`, and again by whatever is fixed. `npm run edge -- --browser webkit` uses a profile on disk: WebKit's
-other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll.
+other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll. `--browser firefox` (WEB-147) drives Playwright's
+Firefox: no `isMobile`, no CDP, whole pixels only. Two things to know of its videos: `mediaTime` of a paused seek is the time asked
+for, and with `loop` it runs on past the end instead of starting again.
 
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 
