@@ -83,7 +83,7 @@ function Palette(props: { all: Entry[]; run: (e: Entry) => void }) {
         ))}
       </ul>
       <p id="pal-hint">{shown.length ? 'Arrows to move · Return to run · Esc to close' : `No command matches “${text}”`}</p>
-      <span role="status">{shown.length ? (text ? `${shown.length} commands` : '') : 'No command matches'}</span>
+      <span role="status">{shown.length ? (text ? `${shown.length} command${shown.length > 1 ? 's' : ''}` : '') : 'No command matches'}</span>
     </div>
   )
 }

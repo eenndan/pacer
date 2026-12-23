@@ -6302,19 +6302,20 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
   async 'demo-video'() {
     const page = await newPage(site.url, { serviceWorkers: 'block' })
     try {
-      const out = foreign(page), film = []
+      const out = foreign(page), film = [], laps = []
       let go
       const held = new Promise((ok) => { go = ok })
-      page.on('request', (r) => { if (/\.mp4$/.test(r.url())) film.push(r.url()) })
+      page.on('request', (r) => { (/\.mp4$/.test(r.url()) ? film : /\.bin$/.test(r.url()) ? laps : []).push(r.url()) })
       await page.route('**/*.mp4', async (r) => { await held; await r.continue() })
       await page.goto(page.base + '?perf')
-      await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => /\/demo-[\w-]{8}\.bin$/.test(r.name)), null, { timeout: 15000 })
+      await page.waitForLoadState('networkidle')
       const sw = await (await page.request.get(`${page.base}sw.js`)).text()
       expect(!film.length && !/\.mp4"/.test(sw) && /assets\/demo-[\w-]{8}\.bin"/.test(sw), `asked for before the demo: ${film}; or kept by the service worker, or its laps are not`)
       const note = '.slot-video .player-note'
       const at = await step('the drawn view while it loads', async () => {
         await page.click('#demo')
         await page.waitForSelector(LAPS, { timeout: 30000 })
+        expect(laps.length && laps.every((u) => /\/assets\/demo-[\w-]{8}\.bin$/.test(u)), `the demo's laps come from ${laps}`)
         await page.waitForSelector('.slot-video .pass-ctl select', { timeout: 15000 })
         expect(/loading/.test(await text(page, note)) && await page.$eval('.export .primary', (b) => b.disabled), `it says "${await text(page, note)}"`)
         await fitsAll(page, (w) => `the demo without its video at ${w}`)
@@ -6431,7 +6432,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       })
       await fitsAll(page, (w) => `the demo with its video at ${w}`)
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-      expect(!page.errors.length, page.errors.join(' | '))
+      const wrong = page.errors.filter((e) => browserName !== 'webkit' || !/ResizeObserver loop/.test(e))
+      expect(!wrong.length, wrong.join(' | '))
       return `nothing of it before the demo; it goes on playing where the drawn view was, nothing moves; 8 laps in step (worst ${near.toFixed(2)} of 12 m); two side by side, full screen; ${mb.toFixed(1)} MB exported; 0 foreign requests`
     } finally { await page.context().close() }
   },
@@ -6465,8 +6467,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         expect(!(await page.$('[data-compare-pane], .cmp-badge')), 'a second pane without a video')
         await fits(page, `the demo without a video, ${how}`)
         expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-        // The browser itself logs a request that failed.
-        const wrong = page.errors.filter((e) => !/Failed to load resource/.test(e))
+        // The browser itself logs a request that failed; WebKit also a page that laid itself out twice (full-screen-fallback).
+        const wrong = page.errors.filter((e) => !/Failed to load resource/.test(e) && (browserName !== 'webkit' || !/ResizeObserver loop/.test(e)))
         expect(!wrong.length, wrong.join(' | '))
         said.push(how)
       } finally { await page.context().close() }
