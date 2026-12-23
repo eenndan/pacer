@@ -2,13 +2,13 @@
 // and one async hook with one way to say that something failed.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, ComponentType } from 'preact'
 import './social.css'
 import { type CanvasSize, observeCanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
-import { SocialError, type FeedPage, type LapMedia, type LapPost, type LapTrace, type Track, type User } from './contracts'
+import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
 import { patchFeed, playOnOpen } from './kept'
 import type { Refs } from './refs'
@@ -55,6 +55,38 @@ export function Failed(props: { line: string; retry?: () => void }) {
       <span>{props.line}</span>
       {props.retry ? <button type="button" onClick={props.retry}>Try again</button> : <a href="#/">Back to Home</a>}
     </p>
+  )
+}
+
+/** A page, or a part of one, in a chunk of its own, fetched when it is opened. */
+export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P }) {
+  const [P, set] = useState<ComponentType<P> | null>(null)
+  const [error, say] = useState(false)
+  useEffect(() => { props.load().then((m) => set(() => m.default), (e) => { console.error(e); say(true) }) }, [])
+  if (error) return <Failed line="This page didn't load — check the connection and try again." />
+  return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
+}
+
+/** Who may see a lap, in words. */
+export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
+
+/** What is to be muted, blocked or reported: a driver, their lap, or what they said (WEB-111). */
+export interface About { user: User; post?: LapPost; comment?: Comment }
+export const aboutWhat = (a: About): string => (a.comment ? `${a.user.name}'s comment` : a.post ? `${a.user.name}'s ${a.post.session ? 'session' : 'lap'}` : a.user.name)
+/** The way to mute, block and report (Moderate.tsx, fetched at the click). `onHidden`: the driver was muted or blocked. */
+export function More(props: { about: About; onHidden: (blocked: boolean) => void }) {
+  const [error, say] = useState(false)
+  const open = (e: MouseEvent) => {
+    const from = e.currentTarget as HTMLElement
+    say(false)
+    import('./Moderate').then((m) => m.openModeration(from, props.about, props.onHidden), (err) => { console.error(err); say(true) })
+  }
+  const what = `Mute, block or report: ${aboutWhat(props.about)}`
+  return (
+    <>
+      <button type="button" class="soc-act soc-more-act" aria-haspopup="dialog" aria-label={what} title="Mute, block or report" onClick={open}>⋯</button>
+      {error ? <span class="soc-err" role="alert">That didn't load. Try again.</span> : null}
+    </>
   )
 }
 
@@ -117,8 +149,8 @@ export function Tags(props: { post: LapPost }) {
       <span class="soc-tag">{post.conditions}</span>
       <Honours post={post} />
       {post.media?.state === 'ready' ? <span class="soc-tag">Video</span> : null}
-      {!post.offRecord ? null : <span class="soc-tag tnum" title="Against the record of its class there">+{(100 * post.offRecord).toFixed(1)}%</span>}
-      {post.visibility === 'public' ? null : <span class="soc-tag own">{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
+      {!post.offRecord ? null : <span class="soc-tag tnum" title="Against the record of its class there">{post.offRecord > 0 ? '+' : '−'}{Math.abs(100 * post.offRecord).toFixed(1)}%</span>}
+      {post.visibility === 'public' || post.source ? null : <span class="soc-tag own">{WHO[post.visibility]}</span>}
     </span>
   )
 }

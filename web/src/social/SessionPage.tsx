@@ -6,14 +6,14 @@ import type { CanvasSize } from '../app/canvas'
 import { THEME, niceStep } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
-import { Comments, FromFile, Remove, ToFile } from './Comments'
+import { Audience, Comments, FromFile, Remove, ToFile } from './Comments'
 import type { LapPost, SessionLaps } from './contracts'
 import { drawDay } from './draw'
-import { patchFeed } from './kept'
+import { patchFeed, refreshFeed } from './kept'
 import { to } from './routes'
 import './session.css'
 import { countLaps, rangeOf } from './sessionLaps'
-import { Byline, Canvas, Failed, Heading, LikeButton, SaveButton, Tags, Thumb, plural, useAsync } from './ui'
+import { Byline, Canvas, Failed, Heading, LikeButton, More, SaveButton, Tags, Thumb, plural, useAsync } from './ui'
 
 const M = { l: 52, r: 8, t: 12, b: 26 }
 /** The lap times over the laps, the typical one dashed. */
@@ -76,10 +76,13 @@ function Laps(props: { post: LapPost; session: SessionLaps }) {
 }
 
 export default function SessionPage(props: { id: string }) {
-  const page = useAsync(() => Promise.all([api.post(props.id), api.me()]), [props.id])
+  const load = () => Promise.all([api.post(props.id), api.me()])
+  const page = useAsync(load, [props.id])
   const said = useAsync(() => api.comments(props.id), [props.id])
   const [pin, setPin] = useState<number | null>(null)
   const say = useRef<HTMLInputElement>(null)
+  const again = () => { load().then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
+  const onHidden = () => { refreshFeed(); again() }
   const [post, me] = page.data ?? [], session = post?.session
   // A lap shared alone has no session: its own page.
   useEffect(() => { if (post && !session) location.replace(to.lap(post.id)) }, [post])
@@ -97,8 +100,9 @@ export default function SessionPage(props: { id: string }) {
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
-          {me?.id === post.author.id ? <ToFile post={post} /> : null}
+          {me?.id === post.author.id ? <><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
           {me?.id === post.author.id || post.source ? <Remove post={post} /> : null}
+          {me?.id === post.author.id ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
       </header>
       <section class="soc-panel soc-trend" aria-labelledby="soc-tr">
@@ -115,7 +119,7 @@ export default function SessionPage(props: { id: string }) {
         <p class="note">Its corners, its video if it has one, and what to compare it with.</p>
       </section>
       <Laps post={post} session={session} />
-      <Comments post={post} list={said} corners={[]} pin={pin} setPin={setPin} say={say} />
+      <Comments post={post} me={me ?? null} onHidden={onHidden} list={said} corners={[]} pin={pin} setPin={setPin} say={say} />
     </article>
   )
 }

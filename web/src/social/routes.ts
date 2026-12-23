@@ -18,8 +18,10 @@ export type Route =
   | { page: 'explore' }
   | { page: 'vs'; a: string; b: string }   // two drivers, by handle (WEB-112)
   | { page: 'user'; handle: string }
-  | { page: 'me'; saved?: true }   // the laps saved to study (WEB-107)
+  | { page: 'me'; tab?: MeTab }   // the laps saved to study (WEB-107); who sees what (WEB-111)
   | { page: 'lost' }
+
+export type MeTab = 'saved' | 'privacy'
 
 export function parseRoute(hash: string): Route {
   if (hash === '') return { page: 'home', scope: 'everyone' }
@@ -41,7 +43,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'records' && p.length === 1) return { page: 'records' }
   if (a === 'explore' && p.length === 1) return { page: 'explore' }
   if (a === 'vs' && b && c && p.length === 3) return { page: 'vs', a: b, b: c }
-  if (a === 'me' && p.length === 1) return q === 'saved' ? { page: 'me', saved: true } : { page: 'me' }
+  if (a === 'me' && p.length === 1) return q === 'saved' || q === 'privacy' ? { page: 'me', tab: q } : { page: 'me' }
   if (a === 'session' && b && p.length === 2) return { page: 'session', id: b }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b, ...asked }
   if (a === 'u' && b && p.length === 2) return { page: 'user', handle: b }

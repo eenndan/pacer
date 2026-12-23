@@ -172,7 +172,7 @@ export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
     const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id), api.regulars(id), api.recordBook(id)])
-    return { page, me, mine: mine[0]?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
+    return { page, me, mine: mine.find((p) => p.visibility === 'public')?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
   }, [id])
   const [corners, setCorners] = useState<Corner[]>([])
   const marks = useMemo((): Marks => ({ corners, pins: [] }), [corners])
