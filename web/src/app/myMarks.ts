@@ -11,7 +11,7 @@ import { change, getAll } from '../store/db'
 import { homeOf, refsOf, sessionId, type SessionRecord } from '../store/sessions'
 import { fmtClock } from '../video/qualityTip'
 import type { PassSync } from './pass'
-import { pickedRef, setRef, store } from './store'
+import { pickedRef, store } from './store'
 
 type Sync = PassSync & { pause(): void }
 const DEMO = 'demo', STATUS_MS = 6000
@@ -132,18 +132,16 @@ export function select(key: string): void {
 /** To a mark at `t`, in its words (`StudioWindow._jump_to_mark`), which the Marks page selects. */
 export function goTo(t: number, words: string, key: string): void {
   if (!sync) return
-  const st = store.get(), { session, selectedLapN: a } = st, ref = pickedRef(st)
+  const st = store.get(), { session, selectedLapN: a, cross } = st, ref = pickedRef(st)
   let ended = ''
-  if (ref !== null && a !== null && ref !== a) {
+  if (a !== null && (cross || (ref !== null && ref !== a))) {
     // leave_compare_for_seek: inside lap A it is pane A's own seek; elsewhere the compare ends, on the
     // lap the mark is in where that is a valid one
     const lap = session?.laps.find((l) => l.valid && l.startMediaT <= t && t < l.endMediaT)
     if (!lap || lap.n !== a) {
       ended = 'compare ended; '
-      if (lap) {
-        sync.lapN = lap.n // the pick shows the mark, not the lap's first frame
-        store.set({ selectedLapN: lap.n, refLapN: null })
-      } else setRef(null)
+      if (lap) sync.lapN = lap.n // the pick shows the mark, not the lap's first frame
+      store.set({ refLapN: null, cross: false, ...(lap ? { selectedLapN: lap.n } : {}) })
     }
   }
   sync.seek(t)

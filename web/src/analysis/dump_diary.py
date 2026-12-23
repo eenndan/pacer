@@ -25,8 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dump_timing_line as tl  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 
-from studio import library, session_record as sr, track_db  # noqa: E402
+from studio import library, track_db  # noqa: E402
 from studio import library_dialog as ld  # noqa: E402
+from studio import session_record as sr
 from studio.session_record_dialog import carried_over_line  # noqa: E402
 
 

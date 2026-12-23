@@ -291,11 +291,12 @@ export class LocalApi implements SocialApi {
       const from = had ? (now?.log ?? []).findIndex(([was]) => was === (had.rev ?? '')) : -1
       if (had && from >= 0) {
         const ids = [...new Set(now!.log!.slice(from).flatMap(([, l]) => l))].filter(read), found = await gets<Rec>('social', ids)
-        ids.forEach((id, i) => { if (found[i]) had.recs.set(id, this.light(found[i])); else had.recs.delete(id) })
+        ids.forEach((id, i) => { this.lost.delete(id.slice(5)); if (found[i]) had.recs.set(id, this.light(found[i])); else had.recs.delete(id) })
         this.had = { recs: had.recs, rev: now!.rev }
         continue   // nothing changed meanwhile, or that too
       }
       const recs = new Map<string, Rec>()
+      this.lost.clear()
       let old = false
       // The ranges are read side by side: the store looks for the next part of one while another's is taken in.
       const all = await Promise.all(READ.map(async ([a, b]) => { const got: Rec[] = []; for await (const part of inParts<Rec>('social', a, b, AT_ONCE)) for (const r of part) { old ||= 'post' in r && !!r.post.trace; got.push(this.light(r)) } return got }))
@@ -470,6 +471,7 @@ export class LocalApi implements SocialApi {
   }
 
   private readonly traces = new Map<string, LapTrace>()
+  /** Those without one, until their record is written again: a backup may bring it back. */
   private readonly lost = new Set<string>()
   private async tracesOf(ids: string[]): Promise<Map<string, LapTrace>> {
     const out = new Map<string, LapTrace>()
