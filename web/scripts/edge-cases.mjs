@@ -3015,6 +3015,81 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return 'three moves sent while the recording was still being read: the laps are the last one\'s; 0 foreign requests'
   },
 
+  // WEB-162. The page closed while a recording's own line was still being put back: opened again from Recent, it has that line and its laps.
+  async 'timing-line-closed-early'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (m, ...r) { if (!(m?.sectors && sessionStorage.__hold)) return post.call(this, m, ...r) }
+    })
+    await page.goto(`${page.base}?perf`)
+    await keepIn(page, 'gp3', gp3())
+    await openFrom(page, 'gp3')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await page.evaluate(() => { sessionStorage.__hold = '1' })
+    await openFrom(page, 'gp3')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.trust)
+    await page.waitForTimeout(500)
+    await page.evaluate(() => { delete sessionStorage.__hold })
+    await page.goto(`${page.base}?perf`)
+    await page.click('#recent .recent-open')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed, null, { timeout: 8000 })
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const b = await lineState(page)
+    expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'closed while its line was being put back, opened from Recent: the line and its laps; 0 foreign requests'
+  },
+
+  // WEB-162. The share sheet open while the recording's own line is being put back under it: the lap that is shared is one lap, its time
+  // that of its trace.
+  async 'timing-line-under-sheet'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage, held = []
+      Worker.prototype.postMessage = function (m, ...r) { if (m?.sectors && window.__hold) held.push(() => post.call(this, m, ...r)); else post.call(this, m, ...r) }
+      window.__hold = /hold/.test(location.search)
+      window.__free = () => { window.__hold = false; for (const f of held.splice(0)) f() }
+    })
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    expect((await open(page, gp3(), '?perf&hold')) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
+    await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+    await page.click('#nav >> text=Share lap')
+    await sheetReady(page)
+    const was = (await lineState(page)).times
+    await page.evaluate(() => window.__free())
+    await lineSettled(page)
+    expect((await lineState(page)).times !== was, 'the same laps: this proves nothing')
+    await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('Under Loop')
+    await page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input').fill('one lap')
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    const id = (await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')).slice('#/lap/'.length)
+    const [t, end] = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const s = o.result.transaction('social').objectStore('social'), a = s.get(`post:${id}`), b = s.get(`~trace:${id}`)
+      b.onsuccess = () => { o.result.close(); ok([a.result.post.lapTimeS, b.result.trace.t.at(-1)]) } } }), id)
+    expect(Math.abs(t - end) < 0.00101, `a lap of ${t} s whose trace ends at ${end} s`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return `${t} s, and its trace ends there; 0 foreign requests`
+  },
+
   // WEB-162. The video of a shared lap is of that lap: with the start line moved since, "Try again" makes none of another lap under
   // the same number, and says what to do.
   async 'timing-line-shared-lap'(page) {

@@ -91,11 +91,14 @@ export async function listSessions(): Promise<SessionRecord[]> {
   }
 }
 
+/** Its laps are not yet those of the line that was kept for it. */
+const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due || (!!r?.startLine && !s.track.fitted && `${r.sectorFrame}` === `${frameOf(s)}`)
+
 /** The cached Session, or none. WEB-106: with mph chosen, one kept by an older build that has speeds in km/h only
  *  counts as none, so its files (a reopen has them) are scanned once more. WEB-162: so does one kept while its moved line was still
  *  cutting the laps, the page closed before they came. */
 export const loadCached = (id: string): Promise<CachedSession | undefined> =>
-  get<CachedSession>('cache', id).then((c) => (c?.session.track.due || (U.mph && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : c), () => undefined)
+  Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : c), () => undefined)
 
 export function setCount(n: number): void {
   try {
