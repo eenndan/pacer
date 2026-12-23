@@ -7,7 +7,7 @@
 import { clipFile } from '../../src/social/clipStore'
 import { SocialError, type LapPost, type SocialApi, type SocialErrorCode } from '../../src/social/contracts'
 import { LocalApi } from '../../src/social/localApi'
-import { write } from '../../src/store/db'
+import { getAll, write } from '../../src/store/db'
 
 export interface Target {
   /** A client of the same reader over the same content. Opened again, it is what a reload sees. */
@@ -23,6 +23,10 @@ export interface Target {
   /** Puts in storage what the first version wrote of a lap like `like`, a comment, a like and a follow (of the
    *  driver `followed`), and of a clip that no longer is there; answers with the ids of the two laps. */
   older?(like: LapPost, followed: string): Promise<{ plain: string; filmed: string }>
+  /** This much time passes, ms. */
+  later?(ms: number): void
+  /** Whether storage still holds a text anywhere (WEB-117). */
+  holds?(text: string): Promise<boolean>
   /** Storage refuses every write from here on. */
   breakStorage?(): void
 }
@@ -44,6 +48,11 @@ const local: Target = {
     const now = Date.now
     Date.now = () => now() + 3 * DAY
   },
+  later(ms) {
+    const now = Date.now
+    Date.now = () => now() + ms
+  },
+  holds: async (text) => JSON.stringify(await getAll('social')).includes(text),
   async filesOf(id) {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true }), out: string[] = []
     for await (const n of dir.keys()) if (n.includes(id)) out.push(n)

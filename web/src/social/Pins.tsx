@@ -4,14 +4,14 @@
 
 import { useEffect, useState, type MutableRef } from 'preact/hooks'
 import type { TrackMapView } from '../app/trackMapView'
-import { placeName } from './Comments'
+import { placeName } from './CornersLater'
 import type { Comment } from './contracts'
 import { M } from './draw'
 import type { Corner } from './learn'
 import { atFraction } from './maths'
 import './pins.css'
 import { to } from './routes'
-import { Avatar, day, plural } from './ui'
+import { Avatar, Edited, Words, day, plural } from './ui'
 
 /** `x`, `y`: the lap's line as the map has it. */
 export function OnMap(props: { view: MutableRef<TrackMapView | null>; x: Float64Array; y: Float64Array; n: number; places: number[] }) {
@@ -46,8 +46,8 @@ export function PinList(props: { id: string; pins: Comment[]; corners: readonly 
             <li key={c.id}>
               <Avatar user={c.author} />
               <div>
-                <a href={to.user(c.author.handle)}><b>{c.author.name}</b></a> <time class="note" dateTime={new Date(c.createdAt).toISOString()}>{day(c.createdAt)}</time>{c.sample ? <> <span class="soc-tag">Sample</span></> : null}
-                <p class="at" onClick={() => props.onGo(c.atM! / lengthM)}><button type="button" class="soc-pin" aria-label={`Go to ${place}`}>{place}</button> {c.text}</p>
+                <a href={to.user(c.author.handle)}><b>{c.author.name}</b></a> <time class="note" dateTime={new Date(c.createdAt).toISOString()}>{day(c.createdAt)}</time><Edited at={c.editedAt} />{c.sample ? <> <span class="soc-tag">Sample</span></> : null}
+                <p class="at" onClick={() => props.onGo(c.atM! / lengthM)}><button type="button" class="soc-pin" aria-label={`Go to ${place}`}>{place}</button> <Words {...c} /></p>
               </div>
             </li>
           )

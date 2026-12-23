@@ -2818,7 +2818,7 @@ if (!realFiles.length) {
   if (!(later.likes.length >= 3 && count(later).slice(1).join() === '1,3,1' && new Set(later.likes.map((l) => l.user.id)).size === later.likes.length)) fail(`social reactions: ${count(later)}`)
   eq('the same again', JSON.stringify(by(1e5)), JSON.stringify(later))
   for (const m of [3, 9, 13, 60]) if (!by(m).likes.every((l) => later.likes.some((k) => k.at === l.at && k.user.id === l.user.id && l.at <= t0 + m * 6e4))) fail(`social reactions at ${m} min`)
-  const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true)
+  const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true, [], () => false)
   const beat = acts.filter((i) => i.kind === 'beaten')
   if (!(beat.length === 1 && beat[0].by.id === later.laps[0].id && beat[0].by.lapTimeS < 20 && beat[0].lap.id === 'u-1' && acts.length === count(later).reduce((a, b) => a + b) && acts.every((a, i) => !i || a.at <= acts[i - 1].at))) fail(`social activity: ${JSON.stringify(beat)}, ${acts.length} items`)
   // WEB-111: closed after 9 minutes, it is answered by nobody later on
