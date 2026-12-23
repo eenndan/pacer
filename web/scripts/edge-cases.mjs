@@ -1954,6 +1954,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       `WEB-65 tab order: ${ids}`)
     expect(at('moments') > 0 && at('ideal') > 0, `the journey has Moments and Ideal lap tabs: ${ids}`)
     for (let k = 0; k < ids.length; k++) {
+      await page.waitForSelector('[role="tabpanel"] .stats-cap', { timeout: 15000 })   // WEB-150: Lap corners is a chunk of its own
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
         const panel = document.querySelector('[role="tabpanel"]')
@@ -3432,6 +3433,132 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     } finally {
       await page.context().close()
     }
+  },
+
+  // WEB-150: the desktop's Corners ▸ "Lap N" view, its corner walk, its lap times file and every coaching row
+  // (the cells, the sentences and the file themselves: check.mjs against the real desktop code).
+  async 'lap-corners'(page) {
+    const out = foreign(page), files = slow()
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.waitForSelector('[data-report="csv"]', { timeout: 30000 })
+    const rowsOf = () => page.$$eval('table.stats-lapcorners tbody tr', (r) => r.map((x) => [...x.cells].map((c) => c.textContent.trim())))
+    const say = () => text(page, '.pass-say')
+    const said = (re, what) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.pass-say').textContent), re.source, { timeout: 10000 })
+      .catch(async () => expect(false, `${what}: "${await say()}"`))
+    const sel = () => page.evaluate(() => Number(document.querySelector('section.laps tr.sel td').firstChild.textContent))
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForSelector('table.stats-lapcorners tbody tr')
+    const best = await sel(), own = await rowsOf()
+    expect(own.length >= 5 && own.every((r) => r.length === 8 && r[2] === '—' && r[4] === '—') && (await text(page, '#stats-cap-lapcorners')).startsWith('Lap '.concat(best, ' is the session best')) ||
+      own.every((r) => r[2] === '—') && /^The best lap, \d:\d\d\.\d{3}, is this lap/.test(await text(page, '#stats-cap-lapcorners')), `the best lap's table: ${JSON.stringify(own[0])}, "${await text(page, '#stats-cap-lapcorners')}"`)
+    // lap 3 lost its time at C3 (the fixture's own): its Δ is a loss, printed bold and in the loss colour
+    await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+    await page.waitForFunction(() => document.querySelector('#stats-panel-lapcorners h3')?.textContent === 'LAP 3 · CORNERS')
+    const three = await rowsOf(), lost = Math.max(...three.map((r) => parseFloat(r[2].replace('−', '-')))), k = three.findIndex((r) => parseFloat(r[2]) === lost)
+    const ink = await page.$eval(`table.stats-lapcorners tbody tr:nth-child(${k + 1}) td:nth-child(3)`, (c) => [getComputedStyle(c).fontWeight, c.style.color])
+    expect(lost > 0.2 && ink[0] === '650' && ink[1] === 'var(--slower)', `lap 3's biggest loss: ${lost} s at C${k + 1}, ${ink}`)
+    // its row plays its own pass, by keyboard too
+    await page.focus(`table.stats-lapcorners tbody tr:nth-child(${k + 1}) button`)
+    await page.keyboard.press('Enter')
+    await said(new RegExp(`^Playing lap 3 through C${k + 1} \\(${three[k][1].replace(' ★', '').replace('.', '\\.')}\\)`), 'a row')
+    // the corner walk: one pass a press, the same lap, to the end and what it says there
+    const walk = []
+    for (let i = k + 2; i <= three.length; i++) { await page.keyboard.press('Alt+ArrowRight'); await said(new RegExp(`^Playing lap 3 through C${i} `), `⌥→ to C${i}`); walk.push(i) }
+    await page.keyboard.press('Alt+ArrowRight')
+    await said(/^No later corner to play: this is the last one with a pass on lap 3$/, '⌥→ at the last corner')
+    await page.keyboard.press('Alt+ArrowLeft')
+    await said(new RegExp(`^Playing lap 3 through C${three.length - 1} `), '⌥← from the last corner')
+    // a time of CORNERS BY LAP plays that lap's pass; the lap's own cell only selects it
+    await page.click('#stats-tab-bylap')
+    const at = await page.$$eval('table.stats-bylap tbody tr', (r) => r.findIndex((x) => x.cells[0].textContent.trim().startsWith('5')))
+    await page.click(`table.stats-bylap tbody tr:nth-child(${at + 1}) td:nth-child(4)`)
+    await said(/^Playing lap 5 through C2 /, 'a time in the grid')
+    expect((await sel()) === 5, `the grid's time selected lap ${await sel()}`)
+    // the file: asked for by the desktop's name, one line a lap in km/h, the summary after a blank one
+    await page.click('[data-report="csv"]')
+    await page.waitForFunction(() => /^exported /.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 15000 })
+    const csv = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+    const lines = csv.split('\r\n'), blank = lines.indexOf(''), laps = await page.$$eval(`${LAPS}:not(.invalid)`, (r) => r.length)
+    expect((await text(page, '[data-report="said"]')) === `exported ${basename(files[0]).replace(/\.[^.]*$/, '')}_laps.csv`, `said "${await text(page, '[data-report="said"]')}"`)
+    expect(lines[0].startsWith('lap,time_s,dist_m,entry_kmh,flag,C1_time_s,C1_apex_kmh') && blank === laps + 1 && lines[blank + 1] === 'summary,time_s,over_laps,note', `the file: ${JSON.stringify(lines.slice(0, 2))}, ${blank} lines for ${laps} laps`)
+    // every corner under "Where the time is", the ones not ranked with their reason
+    await page.click('details.where:not(.stats) > summary')
+    const where = await page.$$eval('.where-rows li', (r) => r.map((x) => x.textContent))
+    expect(new Set(where.map((w) => /^C\d+/.exec(w)[0])).size === where.length && where.length > 3 && where.some((w) => w.includes('Not ranked: ')), `the coaching rows: ${JSON.stringify(where)}`)
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForSelector('table.stats-lapcorners')
+    await fitsAll(page, (w) => `Lap corners and the coaching rows at ${w} px`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `lap 3 lost ${lost.toFixed(2)} s at C${k + 1}; its row plays it, ⌥→ on to C${walk.join(', C')}, then says so; a grid time plays lap 5; ${laps} laps in the file; ${where.length} coaching rows; 0 foreign requests`
+  },
+
+  // WEB-150: playback that runs into the next lap takes the page with it, and moves nothing else; ← → step the video.
+  async 'follow-lap'(page) {
+    const out = foreign(page)
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    const look = () => page.evaluate(() => { const S = window.__pacerProxy.sync()
+      return { n: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), t: S.currentT, aim: S.aimT, playing: S.playing, clock: document.querySelector('.player-clock').textContent } })
+    const pick = async (n) => { await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`); await landed() }
+    const near = (n, off) => page.evaluate(([n, off]) => { const S = window.__pacerProxy.sync(), l = S.session.laps.find((x) => x.n === n); S.seek(l.endMediaT + off); return l.endMediaT }, [n, off])
+    const reach = (t) => page.waitForFunction((t) => window.__pacerProxy.sync().currentT >= t, t, { timeout: 30000 })
+    await pick(4)
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); window.__ts = []; S.onFrame((_i, t) => window.__ts.push(t)) })
+    let end = await near(4, -1)
+    await landed()
+    await page.evaluate(() => { window.__ts.length = 0 })
+    await reach(end + 0.5)
+    await page.waitForFunction(() => document.querySelector('section.laps tr.sel td').firstChild.textContent.trim() === '5', null, { timeout: 5000 }).catch(() => {})
+    let st = await look()
+    const ts = await page.evaluate(() => window.__ts)
+    expect(st.n === 5 && st.playing && /^0:0[0-9]\./.test(st.clock), `past the line: lap ${st.n}, playing ${st.playing}, the clock ${st.clock}`)
+    expect(ts.every((t, i) => !i || t >= ts[i - 1]), 'following the playhead moved the video back')
+    // Space pauses where it is: the lap followed into is the one playing
+    await page.evaluate(() => document.activeElement?.blur?.())
+    await page.keyboard.press('Space')
+    const was = (await look()).t
+    await page.waitForTimeout(200)
+    st = await look()
+    expect(!st.playing && Math.abs(st.t - was) < 0.3, `Space after the line: playing ${st.playing}, from ${was} to ${st.t}`)
+    // ← → a second, Shift five, from anywhere on the page; a tab keeps its own arrows
+    const from = st.aim
+    for (const [key, by] of [['ArrowRight', 1], ['Shift+ArrowRight', 6], ['ArrowLeft', 5], ['Shift+ArrowLeft', 0]]) {
+      await page.keyboard.press(key)
+      const { aim } = await look()
+      expect(Math.abs(aim - from - by) < 0.1, `${key}: ${(aim - from).toFixed(2)} s from the start, not ${by}`)
+      await landed()
+    }
+    await page.click('details.stats > summary')
+    await page.focus('#stats-tab-corners')
+    const still = (await look()).aim
+    await page.keyboard.press('ArrowRight')
+    expect((await look()).aim === still && (await page.$eval('#stats-tab-corners', (t) => t.getAttribute('aria-selected'))) === 'false', 'the tabs lost their arrow keys to the video')
+    // a pick while another lap plays is the pick's
+    await pick(8)
+    await page.waitForTimeout(400)
+    expect((await look()).n === 8, `picked lap 8 while playing: lap ${(await look()).n}`)
+    // the first corner's pass begins before the line, in lap 7: the page stays on the lap being studied
+    await page.evaluate(() => { window.__ts.length = 0 })
+    await page.click('#stats-tab-lapcorners')
+    await page.click('table.stats-lapcorners tbody tr:first-child button')
+    await page.waitForFunction(() => /^Playing lap 8/.test(document.querySelector('.pass-say').textContent), null, { timeout: 10000 })
+    const before = await page.waitForFunction(() => { const l = window.__pacerProxy.sync().session.laps.find((x) => x.n === 8), t = window.__ts.filter((v) => v < l.startMediaT - 0.2).length
+      return window.__ts.some((v) => v > l.startMediaT + 0.2) ? { t } : null }, null, { timeout: 30000 }).then((h) => h.jsonValue())
+    expect(before.t > 3 && (await look()).n === 8, `the pass from before the line (${before.t} pictures there) left the page on lap ${(await look()).n}`)
+    await page.waitForFunction(() => !window.__pacerProxy.sync().playing, null, { timeout: 30000 })
+    // a comparison keeps its two laps
+    await page.click(`${LAPS}:nth-child(4) td:nth-child(2)`)
+    await page.click(`${LAPS}:nth-child(6) button.vs`)
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    end = await near(4, 0.4)
+    await landed()
+    await page.waitForTimeout(300)
+    expect((await look()).n === 4 && (await page.$('.vs-chip')), `a comparison went on to lap ${(await look()).n}`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `lap 4 → 5 at the line with the video left alone, Space pauses there; ← → 1 s, Shift 5 s; a pick, a pass over the line and a comparison keep their lap; 0 foreign requests`
   },
 
   // WEB-113: the demo's drawn player takes the same pass: played, looped, slowed.
@@ -5831,7 +5958,7 @@ print(json.dumps({
   'speed': [[t.caption.text(), t.value.text()] for t in (v.t_vmax, v.t_vmin)],
   'bands': [v.speed_bands.getPlotItem().getAxis('bottom').labelText, [x for _p, x in v.speed_bands.getPlotItem().getAxis('bottom')._tickLevels[0]]],
   'hovers': [v.t_vmin.toolTip(), v.straights.table.toolTip()],
-  'coaching': [coaching.reason_sentence(r, 'mph', reach=False, one_off=False) for r in coaching.shortlist(s.coaching_opportunities())],
+  'coaching': [coaching.reason_sentence(r, 'mph', reach=False) for r in coaching.shortlist(s.coaching_opportunities())],
   'summary': export_data.stats_summary_text(s, 'mph', title=chapters.loaded_label(s.chapters, sys.argv[2:])),
   'report': d.page(s, d.dr.loaded_names(s), d.figures(s))[0]}, ensure_ascii=False))
 `, root, ...files], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
