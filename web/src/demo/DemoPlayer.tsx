@@ -146,17 +146,18 @@ export default function DemoPlayer(props: DemoPlayerProps) {
     const ro = new ResizeObserver(() => draw(c, propsRef.current.session, at[0], at[1]))
     ro.observe(c)
     sync.seek(props.session.mediaT[0] ?? 0)
-    let stop: (() => void) | null = null, gone = false
+    let stop: (() => boolean) | null = null, gone = false
     if (!props.noFilm) (window.requestIdleCallback ?? setTimeout)(() => {
       if (!gone) void film().then((f) => { if (gone) return; if (f) stop = change(sync, f, props.carry); else setNone(true) })
     })
     return () => {
       gone = true
-      stop?.()
+      const over = stop?.()
       ro.disconnect()
       off()
-      sync.destroy()
       syncRef.current = null
+      if (over) return   // the film's player ends the clock, and takes its place in apiRef
+      sync.destroy()
       if (props.apiRef && props.apiRef.current === sync) props.apiRef.current = null
     }
   }, [props.session])

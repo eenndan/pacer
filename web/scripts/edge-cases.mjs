@@ -6335,6 +6335,32 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         expect(await box() === was, 'the page moved')
         expect(film.length === 1, `asked for ${film.length} times`)
       })
+      await step('a lap clicked as it takes over', async () => {
+        const other = await page.context().newPage()
+        let come
+        const wait = new Promise((ok) => { come = ok })
+        await other.route('**/*.mp4', async (r) => { await wait; await r.continue() })
+        try {
+          await other.goto(page.base)
+          await other.click('#demo')
+          await other.waitForSelector(LAPS, { timeout: 30000 })
+          // The moment the player is on the page and nothing drives it yet.
+          await other.evaluate(() => new MutationObserver((_m, o) => {
+            if (!document.querySelector('.slot-video video')) return
+            o.disconnect()
+            ;[...document.querySelectorAll('section.laps tbody tr')].find((r) => r.cells[0].firstChild.textContent.trim() === '1').click()
+            // Every lap selected from here on.
+            window.__sel = []
+            new MutationObserver(() => window.__sel.push(document.querySelector('section.laps tr.sel td').firstChild.textContent.trim())).observe(document.querySelector('section.laps'), { attributes: true, subtree: true, childList: true })
+          }).observe(document.querySelector('.slot-video'), { childList: true, subtree: true }))
+          come()
+          await other.waitForFunction(() => window.__sel, null, { timeout: 10000 })
+          await other.waitForFunction(() => { const y = window.__pacerProxy.sync(), l = y?.session.laps[0]; return l && y.playing && y.currentT > l.startMediaT + 0.5 && y.currentT < l.endMediaT }, null, { timeout: 10000 })
+          const sel = await other.evaluate(() => window.__sel)
+          expect(sel.length && sel.every((n) => n === '1'), `lap 1 clicked, selected in turn: ${sel}`)
+          expect(await other.$('.slot-video .pass-ctl') && await other.$('.fs-btn'), 'no pass controls or full screen on the new player')
+        } finally { come(); await other.close() }
+      })
       const near = await step('in step on every lap', async () => {
         // The simulated kart is on one line on every lap: at one place of the lap every lap has one picture, and ten metres on another.
         const [got, lines] = await page.evaluate(async () => {

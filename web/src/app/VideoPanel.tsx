@@ -230,22 +230,26 @@ export default function VideoPanel() {
     }
   }, [session, files, video, demo])
 
+  // After every render, until the film's player is there: a lap clicked meanwhile renders this again, and then its effects come before
+  // the new player's own. What had been attached to the drawn view's clock by then is attached anew (`over`).
+  const [over, setOver] = useState(0)
   useEffect(() => {
-    if (!files.length || !api.current) return
-    carry.current?.(api.current)
+    if (!carry.current || !api.current || !('sourceKind' in api.current)) return
+    carry.current(api.current)
     carry.current = null
-  }, [files])
+    setOver(over + 1)
+  })
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
-  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo])
+  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo, over])
   const [full, setFull] = useState<FullMod | null>(null)
-  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo])
+  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo, over])
   const [refs, setRefs] = useState<RefMod | null>(null)
   const [cross, setCross] = useState<CrossPane | null>(null)
   useEffect(() => (refs && session && !demo && !session.videoOnly ? refs.attach(session, files, setCross) : undefined), [refs, session, files, demo])
   // WEB-161: B, and the driver's own marks.
   const [mine, setMine] = useState<typeof import('./myMarks') | null>(null)
-  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo])
+  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo, over])
   /** Once, when the page is idle after the first frame: compare's chunk (WEB-58), the passes' and the marks'. */
   const idle = (): void => {
     if (idled.current) return

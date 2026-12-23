@@ -25,23 +25,30 @@ export const film = (): Promise<File | null> => (got ??= fetched().catch((e) => 
 const free = (sync: VirtualClockSync): boolean => sync.stopAtT === null && !store.get().at &&
   !document.querySelector('.slot-video.fs, .slot-video :is(input, textarea, select):focus')
 
-/** Puts the film in the drawn view's place, as soon as that takes nothing away; `carry` gets what the player is to go on
- *  from. Returns its stop. */
-export function change(sync: VirtualClockSync, f: File, carry: (go: (to: SyncApi) => void) => void): () => void {
+/** Puts the film in the drawn view's place, as soon as that takes nothing away. `carry` gets what the player is to go on from: it is
+ *  read off the clock then, not now, as a lap can be clicked in between, before the player is there. Returns its stop, which is
+ *  true once the clock is handed over: it is then ended here. */
+export function change(sync: VirtualClockSync, f: File, carry: (go: (to: SyncApi) => void) => void): () => boolean {
+  let over = false
   const now = (): void => {
     if (!free(sync)) return
     clearInterval(timer)
-    const { currentT: t, playing, rate, lapN } = sync, held = document.activeElement?.closest('.slot-video .player')
+    over = true
+    const held = document.activeElement?.closest('.slot-video .player')
     carry((to) => {
+      const { currentT: t, playing, rate, lapN } = sync
+      sync.destroy()
       to.rate = rate
+      if (held) document.querySelector<HTMLElement>('.slot-video .player-btn')?.focus({ preventScroll: true })
+      if (lapN !== store.get().selectedLapN) return   // picked in between by a key: the player shows its start
       to.lapN = lapN
       to.seek(t)
       if (playing) to.play()
-      if (held) document.querySelector<HTMLElement>('.slot-video .player-btn')?.focus({ preventScroll: true })
     })
+    setTimeout(() => sync.destroy(), 2000)   // the demo left in between: nobody came for it
     store.set({ files: [{ file: f, name: NAME }], video: [VIDEO] })
   }
   const timer = setInterval(now, 200)
   now()
-  return () => clearInterval(timer)
+  return () => (clearInterval(timer), over)
 }
