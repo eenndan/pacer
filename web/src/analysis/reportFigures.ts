@@ -99,9 +99,8 @@ export function timingDegraded(i: Pick<ReportInput, 'timing'>): boolean {
   return q.media || q.droppedFraction >= 0.08 || (n > 0 && f > 0.5 * n)
 }
 
-/** share_card.card_data off the web Session; the report passes no PB standing (the web keeps no
- *  Library, WEB-92.2), so `pb` is always "". */
-export function cardData(s: Session, i: ReportInput): CardData {
+/** share_card.card_data off the web Session; `pb` is the mark store/pbMark.ts decided (WEB-113.17). */
+export function cardData(s: Session, i: ReportInput, pb = ''): CardData {
   const n = s.summary.fastestN, best = n === null ? undefined : s.laps.find((l) => l.n === n)
   const bestId = best ? best.n - 1 : null
   const verified = !s.track.provisional, degraded = timingDegraded(i)
@@ -115,7 +114,7 @@ export function cardData(s: Session, i: ReportInput): CardData {
     best_time: best ? fmtTime(best.timeS) : '—', best_lap_id: bestId,
     delta_to_ideal_s: ideal ? Math.max(ideal.gapMs, 0) / 1000 : null, ideal_laps: ideal ? ideal.laps : null,
     top_opp: top, no_opp: noOpp, blocked: !verified || bestId === null, stamp: degraded ? 'estimated timing' : '',
-    pb: '', provenance: verified && !degraded ? timingMeta(i) : '',
+    pb, provenance: verified && !degraded ? timingMeta(i) : '',
     best_warn: best?.excludedBy ? `⚠ ${WARN_REASON[best.excludedBy]} — not counted in your bests` : '', synthetic: i.demo,
   }
 }
@@ -554,15 +553,18 @@ const meet = (a: Rect, b: Rect): Rect => {
 const median = (a: number[]) => { const b = [...a].sort((p, q) => p - q), n = b.length; return n % 2 ? b[(n - 1) / 2]! : (b[n / 2 - 1]! + b[n / 2]!) / 2 }
 
 /** map_render.start_crossing: (x, y, ux, uy) or null. */
-function startCrossing(xs: ArrayLike<number>, ys: ArrayLike<number>, seg: readonly number[], last = false): [number, number, number, number] | null {
+export function startCrossing(xs: ArrayLike<number>, ys: ArrayLike<number>, seg: readonly number[], last = false): [number, number, number, number] | null {
   const n = xs.length
   if (n < 2) return null
   const [x1, y1, x2, y2] = seg as [number, number, number, number], ex = x2 - x1, ey = y2 - y1
+  // An auto-fitted line runs through one of the drive's own fixes: rounding alone may put that fix at the
+  // end of one step AND the start of the next, one crossing counted twice. It is the next step's.
+  const EPS = 1e-9
   const hits: [number, number, number, number][] = []   // i, sign, hx, hy
   for (let i = 0; i < n - 1; i++) {
     const px = xs[i]!, py = ys[i]!, dx = xs[i + 1]! - px, dy = ys[i + 1]! - py, den = dx * ey - dy * ex
     const t = ((x1 - px) * ey - (y1 - py) * ex) / den, u = ((x1 - px) * dy - (y1 - py) * dx) / den
-    if (Number.isFinite(t) && Number.isFinite(u) && t >= 0 && t < 1 && u >= 0 && u <= 1) hits.push([i, Math.sign(den), px + t * dx, py + t * dy])
+    if (Number.isFinite(t) && Number.isFinite(u) && t >= -EPS && t < 1 - EPS && u >= 0 && u <= 1) hits.push([i, Math.sign(den), px + t * dx, py + t * dy])
   }
   if (!hits.length) return null
   const pos = hits.filter((h) => h[1] > 0).length, neg = hits.filter((h) => h[1] < 0).length
@@ -580,7 +582,7 @@ function startCrossing(xs: ArrayLike<number>, ys: ArrayLike<number>, seg: readon
 }
 
 /** map_render.finish_mark_geometry, screen px about the crossing. */
-function finishGeometry(ux: number, uy: number) {
+export function finishGeometry(ux: number, uy: number) {
   const tx = ux, ty = -uy, nx = -ty, ny = tx
   const ha = (ROWS * SQ) / 2, hc = (COLS * SQ) / 2, base = ha + ARROW_GAP
   const pt = (al: number, ac: number): [number, number] => [al * tx + ac * nx, al * ty + ac * ny]

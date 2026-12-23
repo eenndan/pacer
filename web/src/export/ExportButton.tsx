@@ -12,7 +12,7 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { pickedRef, useStore } from '../app/store'
 import { comparable } from '../analysis/compare'
 import { setExporting } from '../exporting'
-import { canExport, startExport, type ExportHandle, type ExportMode, type ExportProgress } from './index'
+import { canExport, startExport, type ExportHandle, type ExportMode, type ExportOptions, type ExportProgress } from './index'
 
 type State =
   | { kind: 'idle' }
@@ -59,14 +59,19 @@ export function ExportButton({ session, files, autoStart, more }: {
   const pair = refN !== null && selectedN !== null && comparable(session, selectedN, refN)
     ? [selectedN, refN].map((n) => session.laps.find((l) => l.n === n)!) : null
 
-  const go = (mode: ExportMode, which: Lap = lap, vs?: Lap) => {
+  const [choices, setChoices] = useState<typeof import('./CompareChoices') | null>(null)
+  useEffect(() => {
+    if (pair) void import('./CompareChoices').then(setChoices)
+  }, [!pair])
+
+  const go = (mode: ExportMode, which: Lap = lap, vs?: ExportOptions['pair']) => {
     if (state.kind === 'running') return
     const sel = which !== lap && !vs
     // called straight from the click: startExport opens the save picker before anything awaits
     let h: ExportHandle
     setExporting(true)
     try {
-      h = startExport({ files, session, lap: which, mode, vs, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
+      h = startExport({ files, session, lap: which, mode, pair: vs, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
     } catch (e) {
       setExporting(false)
       setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
@@ -121,10 +126,9 @@ export function ExportButton({ session, files, autoStart, more }: {
                 {state.kind === 'saved' && state.sel ? 'Lap saved ✓' : `Export selected lap (${selLap.n})`}
               </button>
             )}
-            {pair && (
-              <button type="button" onClick={() => go('compare', pair[0], pair[1])}>
-                {state.kind === 'saved' && state.mode === 'compare' ? 'Comparison saved ✓' : `Export comparison video (lap ${pair[0]!.n} vs lap ${pair[1]!.n})`}
-              </button>
+            {pair && choices && (
+              <choices.CompareChoices session={session} files={files} a={pair[0]!.n} b={pair[1]!.n} saved={state.kind === 'saved' && state.mode === 'compare'}
+                onExport={(p) => go('compare', pair[0], p)} />
             )}
             {more}
           </div>

@@ -197,6 +197,7 @@ export default function StatsPanel(props: { session: Session }) {
     const k = was === null ? 0 : (was + 1) % r.laps.length
     setCyc({ key: r.key, k })
     const n = r.laps[k]!
+    if (r.clips) return void import('./pass').then((m) => m.playQuickest(s, r, k)) // WEB-113
     // a corner: its entry; a sector: its first boundary on the best lap (S1: the lap's start)
     const g = st?.sectorGuides
     const d = r.key > 0 ? s.corners?.list.find((c) => c.n === r.key)?.startDist ?? null
@@ -350,7 +351,7 @@ export default function StatsPanel(props: { session: Session }) {
                             <th scope="row">
                               <button type="button" class="stats-go" disabled={!r.laps.length}
                                 onClick={(e) => { e.stopPropagation(); playPass(r) }}
-                                aria-label={r.laps.length ? `${r.cells[0]}: show lap ${r.laps[k === null ? 0 : (k + 1) % r.laps.length]}'s pass` : `${r.cells[0]}: not timed`}>
+                                aria-label={r.laps.length ? `${r.cells[0]}: play lap ${r.laps[k === null ? 0 : (k + 1) % r.laps.length]}'s pass` : `${r.cells[0]}: not timed`}>
                                 {r.cells[0]}{r.direction ? <> <span class="stats-dir" aria-hidden="true">{r.direction === 'left' ? '↰' : '↱'}</span></> : null}
                               </button>
                             </th>

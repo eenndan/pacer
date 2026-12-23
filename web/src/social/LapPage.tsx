@@ -11,6 +11,7 @@ import { Audience, Comments, FromFile, Remove, ToFile } from './Comments'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
+import { GoalButton } from './GoalButton'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
@@ -146,6 +147,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
+          {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id} post={post} /> : null}
           {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
           {picked ? null : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
               : <button type="button" class="soc-act" disabled title={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare`}>Compare with my lap</button>}

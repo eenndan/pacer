@@ -22,6 +22,8 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/u/:handle` | a driver: class, kart, home track, follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
 | `#/me`, `#/me?saved` | my own page, its edit form, the units; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); its form: [1280](me-edit-1280.png) · [390](me-edit-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
 | `#/me?privacy` | who sees a new lap, who may comment, what a shared lap holds, whom I muted, blocked and reported, and the delete of everything I shared | [1280](privacy-1280.png) · [390](privacy-390.png) |
+| `#/me?progress`, `#/u/:handle?progress` | a driver's laps by date at each track and class, the best so far as a line that steps down, what the best lap has over the first, part by part, and every lap in a table | [1280](progress-1280.png) · [390](progress-390.png) |
+| `#/me?goals` | my goals: a time or a lap to beat, the gap left and the corners with the most of it; my rivals, track by track | [1280](goals-1280.png) · [390](goals-390.png) |
 | "⋯" on a lap, a comment or a driver's page | mute, block, report | [1280](moderate-1280.png) · [390](moderate-390.png) |
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
 
@@ -105,6 +107,12 @@ loses to their own best parts.
 
 **Head to head** (`Versus.tsx`, its own chunk) opens the page of a lap against *any* lap of the track: `/vs/:id` in a lap's address was one of mine only
 (`refs.ts` `useOther`). A lap of mine and another's is that of the other's lap, as before.
+
+**Progress, goals and rivals** (`Progress.tsx`, `Goals.tsx`, each its own chunk; counted in `strive.ts`, fetched with them or for a reader who has a goal or a
+rival; WEB-119). Facts of the laps there are, and no more: `studio/docs/refused-2026-09.md` §8, §10 and §38 measured that what a driver learned cannot be told
+from what the day gave, nor a corner's change from the scatter. So the parts of the best lap against the first are called the difference of two laps, a part
+nearer than 70 ms is not named but summed into "The rest", and nothing is forecast, scored or praised. The rows add up to the lap's Δ exactly. A lap keeps the day it was
+*shared*; when it was driven is not in a post. `GoalButton.tsx` is "Beat this lap", on a lap's page and in each leaderboard row not slower than one's own.
 
 **Explore** (`Explore.tsx`; counted in `discover.ts`, a chunk Home does not fetch). `discover.ts` is the reference for a backend. Its "now" is the clock's, and
 the sample laps end on 20 December 2026: a week later it shows the latest records and says that none is new.
@@ -201,7 +209,7 @@ each method's guarantees, what the interface still lacks and what only the owner
   read time.
 - **`search(text)`**: drivers by name or handle, tracks by name or country; without accents or capitals; a word that begins so before
   a match inside one (`maths.ts` `matches`). It is asked at every letter: answer the newest, and cap the lists (here they are whole).
-- **`activity(cursor)`, `unread()`, `seen(at)`**: four kinds, `like`, `comment`, `follow`, `beaten`; never one's own. A like taken back takes its item with it;
+- **`activity(cursor)`, `unread()`, `seen(at)`**: six kinds, `like`, `comment`, `follow`, `beaten` and, for one's own goals and rivals, `goal` and `rival` (WEB-119); but for `goal`, never one's own. A like taken back takes its item with it;
   one `beaten` per record of mine lost to someone else, naming the lap that took it. `seen` only moves forward, and is per account, not
   per browser. `unread()` is asked after each page and once a minute while one is open: keep it cheap, or push it. Leave out `sample`.
 - **`Comment.atM`** (WEB-107): the place a comment is about, metres from the line along that lap; absent, the whole lap (every comment
@@ -221,6 +229,10 @@ each method's guarantees, what the interface still lacks and what only the owner
   corners once, on `share`, and keep the least of each part; the page then needs those and the reader's own.
 - **`versus(a, b)`** (WEB-112): two drivers, and the best lap of each per shared track and class; with no class in common there, their best of any and `vehicleClass: null`.
 - **`explore()`** (WEB-112): one answer for the page. How many saved a lap is told from `SAVES_TOLD` (three) up, never who.
+- **`progress(handle)`** (WEB-119): every lap of a driver that the reader may see, by track and class, with only what a chart needs of each.
+- **`goals()`, `setGoal(draft)`, `dropGoal(id)`, `LapPost.goal`** (WEB-119): kept are the track, the class, the time, when, and the lap if it was one; the rest is derived at
+  read time by `strive.ts` `goalsOf`. The target's time stays when its lap goes.
+- **`rival(handle, on)`, `rivals()`, `UserProfile.rival`** (WEB-119): a private list of at most `RIVALS_MAX` (five). The rival is not told, by anything.
 - **`exportPost`, `importPost`, `LapPost.source`** (WEB-115): a lap out to a file and in from one. How a file relates to what a server would accept: [BACKEND.md](BACKEND.md).
 - **`ClipVideo.fps`**: the clip's frame rate, for the single-frame buttons; absent, 29.97.
 

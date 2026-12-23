@@ -343,6 +343,9 @@ oracle) unless noted:
 | the report's text: 19 cases, 151 blocks string-equal (7 and 59 when first built) | #1055, #1060 (WEB-91.x, WEB-95.x) |
 | the report's lap card, its map and the lap strip, call for call: 35 renders, 1,991 draw calls and 116 data fields equal synthetic; 11 renders, 755 calls and 29 fields on the real recording | #1056, #1059 (WEB-92.x, WEB-94.1) |
 | the report's track map and Speed · Δ chart: the web's own rendering, with their models compared, not their pixels; the Δ-to-ideal curve's 11,724 samples within 1e-6 of the desktop's, worst 3.1e-8 | #1057 (WEB-93.2, WEB-93.3) |
+| playing a pass: a Quickest passes row or a slow lap's cue plays it, the chart and the map framed on it, with Loop, Slow, the desktop's status lines, the speed ladder and the N walk over the Δ losses. 287 clips within 4.7e-11 s, 60 framings within 9.6e-10 m, 85 stops of the walk in order, 476 strings equal; the edge case `play-pass` measures the loop (back within a frame of the pass's end) and Slow (0.25× by the clock) | WEB-113.1 to .7 |
+| the marks band over the seek bar with the marks Pacer finds, its hover and the , / . jumps: 18 cases string- and pixel-equal | WEB-113.20 to .24 |
+| the comparison video's layouts, resolutions and qualities; the report map's chequered start/finish mark; NEW PB on the lap card | WEB-113.10 to .19 |
 | the analysis in mph: tables, tiles, hovers, coaching, the summary, the report and its pictures: 5 sessions and the seeded cases, 528 texts and 487 figures of the speed distribution equal to the desktop's mph mode, and no other text changes | WEB-106.x |
 
 **New, not ported: the social front end** (the desktop has none; what it does and its contract:
@@ -360,6 +363,7 @@ beyond the page's origin.
 | the contract as a test: `npm run contract` | WEB-110 |
 | who sees a lap, enforced in every list and address; mute, block, report; Privacy on Me; a retry makes no second lap | WEB-111 |
 | a track's leaderboard by class, conditions and period; the best of everyone, whose parts are its time to the millisecond in all 16 classes and tracks; two drivers head to head; Explore | WEB-112 |
+| a driver's progress by track and class, the parts of the best lap against the first adding up to it; goals, with the gap left and the corners with the most of it; up to five rivals, private | WEB-119 |
 
 **Deferred** (not built; each is a default applied or a "not done" in a PR, not an owner ruling,
 unless it says so):
@@ -371,13 +375,14 @@ unless it says so):
 | the CORNERS phase tile and so its hover (the tile is not on the web page) | WEB-80.4 |
 | Quickest passes' not-counted and legend hovers (not cells) | WEB-61.4; #1037, #1038 "Known, not fixed" |
 | the timing quality's `detail()` as the lap-table and footer hovers, the map banner's `summary()`. Since WEB-96 a noted slow lap's hover does carry `detail()` on a degraded clock | WEB-68.3, WEB-96.1 |
-| Quickest passes' "Every lap" strip, status line, ⌘K rows, right-click menu | WEB-61.4 |
-| the marks band above the seek bar (the web has no Marks store or page) | WEB-85.4 |
-| of the cue click: the map's zoom to the pass, the status line, the Loop and Slow toggles, the chart's emphasised corner label | WEB-96.3 |
+| Quickest passes' "Every lap" strip, ⌘K rows, right-click menu; "playing" and "looping" in its Level cell | WEB-61.4, WEB-61.3 |
+| the driver's own marks: B, the Marks page and its store | WEB-85.4, WEB-113.20 |
+| the chart's datum cursor (D) and window statistics, its ideal-Δ overlay, a time axis; panning and zooming the charts or the map by hand; dragging the marker on the map | WEB-113's inventory; WEB-113.6 |
+| the other passes the desktop plays: a Corners lap row, a CORNERS BY LAP cell, the corner walk (⌥←/→); compare at a corner and its loop in both videos | WEB-113.4 |
+| the video full screen (F) and its live readout (I); a lap race (R); several laps selected at once; ⌘K | WEB-113's inventory |
 | of the slow-lap finder: the ↓ key walking on from the landed row, the ⌘K command | WEB-96.2 |
-| of the comparison video: the "This pass" scope, laps from two recordings, the dialog's other layouts and qualities | #1058 (WEB-97.1, WEB-97.3) |
-| the "NEW PB" mark on the report's lap card (the web keeps no Library) | WEB-92.2 |
-| of the report's map and chart: the speed range widened for a legend inside the plot, the two panes' x axes up to ~11 m out of line, the chequered finish mark, the desktop's label placement | WEB-93.2 |
+| of the comparison video: the "This pass" scope, laps from two recordings, the size-and-time line | WEB-97.3, WEB-113.11 |
+| of the report's map and chart: the speed range widened for a legend inside the plot, the two panes' x axes up to ~11 m out of line, the desktop's label placement | WEB-93.2 |
 | the seek bar's wheel (on a page it would trap the page's scroll) | WEB-85.5 |
 | the colour-blind palette | WEB-59.5, WEB-61.5 |
 | "Snap to track" for sector handles; redo | WEB-55.4, WEB-54.8 |
@@ -532,7 +537,7 @@ origin. Its picture and cursor checks were seen to fail with a planted two-frame
   needed an axis. The orchestrator added the bar first: WEB-83.1, a default applied 2026-12-21, not
   an owner ruling. Its range, steps, the clock's width and what it leaves out (WEB-83.2 to WEB-83.4,
   WEB-84.1, WEB-85.1 to WEB-85.5) are defaults too.
-- **The defaults applied for him** (WEB-2 to WEB-8, WEB-54.1 to WEB-116.k). Each is a default
+- **The defaults applied for him** (WEB-2 to WEB-8, WEB-54.1 to WEB-119.k). Each is a default
   applied between 2026-12-19 and 2026-12-22, not a ruling, and is his to confirm or overturn.
 
 ## Next direction
