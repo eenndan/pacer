@@ -3,7 +3,7 @@
 //   the sort — a click on a column's head, or ← → Home End and Space on the head (one Tab stop after the table), up first,
 //     again the other way round; blanks last. Kept when the laps are cut anew, not from one recording to the next;
 //   the Δbest bar behind the figures, and the hovers;
-//   the foot — the slow-lap finder (LapNotes.tsx, a chunk of its own) and the strip of the laps left out, each with its reason.
+//   the foot — what the gaps are against while a lap of another recording is the reference (WEB-171: not that lap), the slow-lap finder (LapNotes.tsx, a chunk of its own) and the strip of the laps left out, each with its reason.
 
 import type { ComponentType } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -27,7 +27,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
   const [, again] = useState(0)
   const [open, setOpen] = useState(false)
   const rev = useStore((x) => x.sectorsRev), late = useStore((x) => x.late), selected = useStore((x) => x.selectedLapN)
-  const order = useStore((x) => x.lapOrder)
+  const order = useStore((x) => x.lapOrder), ref = useStore((x) => x.reference)
   const table = (): HTMLTableElement => foot.current!.closest('section.laps')!.querySelector('table')!
   const heads = (): HTMLTableCellElement[] => [...table().tHead!.rows[0]!.cells]
 
@@ -95,6 +95,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
   const words = x && <>{x.head ? <b>{x.head}</b> : null}{x.note ? <span>{x.note}</span> : null}</>
   return (
     <div class="lap-foot" ref={foot}>
+      {ref ? <p class="lap-ref">Δbest and its bars are against your own best lap, not the reference.</p> : null}
       {s.stats?.slow ? <SlowNotes session={s} /> : null}
       {x ? (
         <div class={x.warn ? 'lap-out warn' : 'lap-out'} title={x.tip}>

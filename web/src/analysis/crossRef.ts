@@ -17,7 +17,7 @@
 
 import type { Lap, Session } from '../contracts'
 import { bestLap, type Cols, cols, isReal, type Warp, warpToBest } from './compare'
-import { type Alignment, lapAlignment, type Trace } from './corners'
+import { type Alignment, type CornerStat, lapAlignment, lapCornerStats, type Trace } from './corners'
 import { DELTA_S_GRID } from './delta'
 import { printedMs, pyFixed } from './ideal'
 import { interp, interpAt } from './lag'
@@ -513,6 +513,15 @@ export function refElapsedAtPlace(x: CrossRef, a: number, b: number, tIn: number
   return at(isReal(own) ? at(f * last(own!.best), own!.best, own!.lap) : f * last(B.c.dist), B.c.dist, B.c.elapsed)
 }
 
+/** CornerModel.reference_corner_stats: the adopted lap through THIS recording's corners, each at its place on that lap; what a lap's
+ *  corners are then measured against. Null where this recording has none. */
+export function refCorners(x: CrossRef): CornerStat[] | null {
+  const k = x.primary.corners, c = cols(x.ref, x.adopted)!
+  if (!k?.list.length) return null
+  return lapCornerStats(k.list.map((q) => ({ enter: q.startDist, exit: q.endDist })), k.refDistM, { d: c.dist, v: c.speed, elapsed: c.elapsed },
+    x.toRef && [x.toRef.best, x.toRef.lap]).stats
+}
+
 /** Session.delta's curves with a reference loaded, on the ADOPTED lap's 400-point grid: metres along it,
  *  lap `a`'s Δ and speed at that place, and the reference's own speed (m/s). */
 export interface RefCurves { dist: Float64Array; deltaS: Float64Array; speed: Float64Array; refSpeed: Float64Array }
@@ -556,11 +565,12 @@ export const gapNeutral = (x: CrossRef, a: number, b: number = x.adopted.n): boo
 /** The chip: "▶ reference: 2026-11-15 16:00 · best lap 0:46.808", with `UNVERIFIED` on a match by place. */
 export const refChip = (x: CrossRef): string => `▶ reference: ${x.label}${x.geometric ? UNVERIFIED : ''}`
 
-/** Pane B's caption (CompareController._cross_caption_b). */
+/** Pane B's caption (CompareController._cross_caption_b, but for "the Δ charts and lap table": of that table's two views only the
+ *  corners follow a reference, there as here). */
 export function paneBCaption(x: CrossRef, b: number): string {
   const said = `${x.label} · lap ${b} · ${fmtTime(lapOf(x.ref, b)?.timeS ?? NaN)}`
   return b === x.adopted.n ? said
-    : `${said} — this pane only; the Δ charts and lap table still compare against lap ${x.adopted.n}, this reference's best`
+    : `${said} — this pane only; the Δ chart and the corners' Δ still compare against lap ${x.adopted.n}, this reference's best`
 }
 /** Pane B's picker item. */
 export const refChoiceLabel = (x: CrossRef, b: number): string => `lap ${b}  (${fmtTime(lapOf(x.ref, b)?.timeS ?? NaN)})`

@@ -4,12 +4,14 @@
 //
 //   * F, the ⤢ button at the end of the player bar, or a double-click on the picture fills the screen and gives it back;
 //     Esc gives it back too, before it ends a pass (app.escape's order). I takes the readout off and on, G the dial.
+//   * WEB-171: "vs ideal" in the readout changes its gap from the ideal lap to the best one and back (CentralView's
+//     ideal_readout_btn); with a lap of another recording for a reference, to that lap.
 //   * The whole video slot goes, so the bar, the pass controls and compare's second pane stay in reach. In a compare the
-//     panes' own Δ badges speak and the readout and dial step aside.
+//     gap between the two videos speaks and the readout and dial step aside.
 //   * Where the browser has no full screen for a page's part (iPhone), or refuses it, the slot fills the page instead.
 //   * The rest of the page is inert meanwhile, and the keyboard goes back to where it was.
 
-import { Dial, convexHull, dialGeom, dialSize, gAt, linesAt, onDial, passLine } from '../analysis/readout'
+import { Dial, convexHull, dialGeom, dialSize, gAt, hasIdeal, leadTip, linesAt, onDial, passLine } from '../analysis/readout'
 import type { Session } from '../contracts'
 import './fullscreen.css'
 import { U } from './format'
@@ -28,7 +30,7 @@ type Doc = Document & { webkitFullscreenElement?: Element | null; webkitExitFull
 const doc = document as Doc
 const fullEl = (): Element | null => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null
 
-let readout = true, dialOn = true // for the visit, as the desktop's for its run
+let readout = true, dialOn = true, vsIdeal = true // for the visit, as the desktop's for its run
 interface Full { slot: Slot; page: boolean; got: boolean; undo: (() => void)[]; refocus(): void }
 let full: Full | null = null
 let ui: { paint(): void; draw(): void } | null = null
@@ -184,11 +186,11 @@ export function attach(sync: PassSync): () => void {
   if (!slot || !player || !pic) return () => {}
   const host = document.createElement('div')
   host.className = 'fs-ui'
-  host.innerHTML = '<div class="fs-read" hidden><div></div><div class="fs-big"><b></b><span></span></div><div class="fs-of"></div></div>' +
+  host.innerHTML = '<div class="fs-read" hidden><div></div><div class="fs-big"><b></b><span></span></div><div class="fs-of"></div><button type="button" class="fs-lead">vs ideal</button></div>' +
     '<canvas class="fs-dial" role="img" aria-label="G-meter" hidden></canvas><div class="fs-hint" role="status"></div>' +
     '<button type="button" class="player-btn fs-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" /></svg></button>'
   const [plate, cv, hint, btn] = host.children as unknown as [HTMLElement, HTMLCanvasElement, HTMLElement, HTMLButtonElement]
-  const [lapEl, big, ofEl] = plate.children as unknown as [HTMLElement, HTMLElement, HTMLElement]
+  const [lapEl, big, ofEl, lead] = plate.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLButtonElement]
   const [run, tail] = big.children as unknown as [HTMLElement, HTMLElement]
   player.append(host)
   const ctx = cv.getContext('2d')!
@@ -236,7 +238,7 @@ export function attach(sync: PassSync): () => void {
     cv.hidden = !dialOn || two || !s.g?.t.length
     const p = subject()
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
-    const l = linesAt(s, t, U.mph, s === s0 && rests(t))
+    const ref = store.get().reference, l = linesAt(s, t, U.mph, s === s0 && rests(t), { best: !vsIdeal, ref })
     if (!plate.hidden) {
       put(lapEl, l.lap)
       lapEl.className = l.dim ? 'fs-dim' : ''
@@ -244,6 +246,10 @@ export function attach(sync: PassSync): () => void {
       run.className = l.tone
       put(tail, `  ${l.tail}`)
       put(ofEl, passLine(s, p))
+      const can = hasIdeal(s), tip = leadTip(s, !!ref)
+      lead.setAttribute('aria-pressed', String(can && vsIdeal))
+      lead.setAttribute('aria-disabled', String(!can))
+      if (lead.title !== tip) lead.title = tip
     }
     const now = `${plate.hidden}${cv.hidden}${[lapEl, run, tail, ofEl].map((e) => e.textContent!.length)}`
     if (now !== shape) { shape = now; place() }
@@ -296,7 +302,8 @@ export function attach(sync: PassSync): () => void {
   }
   const onDbl = (e: Event): void => { if ((e.target as Element).matches('.player-pic')) toggle() }
 
-  btn.onmousedown = (e) => e.preventDefault() // Space goes on playing, not leaving
+  lead.onmousedown = btn.onmousedown = (e) => e.preventDefault() // Space goes on playing, not leaving
+  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') vsIdeal = !vsIdeal } // painted by the slot's own click
   btn.onclick = toggle
   const me = (ui = { paint, draw })
   const off = sync.onFrame((_i, t) => {

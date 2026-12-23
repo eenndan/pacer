@@ -18,6 +18,13 @@ where pane B settles, pane A's time for pane B's place, the ghost; the Δ chart'
 real CompareController methods on a stand-in window. `rows`: library.reference_refusal;
 `drawable`: cross_reference.fit_is_drawable (the length guard leaves no pair whose fit is near and the wrong size).
 
+WEB-171, per accepted pair: `corners`, the real CornerTable of lap A's picks with the reference loaded, in km/h and mph, its
+heads and hovers; `hero`, what CentralView._update_diff_box hands to the full screen's readout with "vs ideal" on and off;
+`seamTip`; and `same`: which of the Laps table's cells, bars and hovers, the CORNERS / STRAIGHTS / BRAKING / COASTING reports and the
+coaching rows a loaded reference leaves as they are (every one: the web then reads no reference there).
+`seam`: CompareController._set_seam over seeded gaps; `own`: the seam's words for a pair of one recording; `atPass`: the big
+readout's words at a pass.
+
 Run from the repo root, jailed (UTC, as dump_report.py):
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python web/src/analysis/dump_cross.py [out.json]
 """
@@ -32,9 +39,12 @@ from types import MethodType, SimpleNamespace
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
+import dump_fullscreen as df  # noqa: E402
+import dump_parity as dp  # noqa: E402
 import dump_tiles as dt  # noqa: E402
 
-from studio import cross_reference, data_quality, ingest, library, load  # noqa: E402
+from studio import central_view, coaching, cross_reference, data_quality, ingest, library, load  # noqa: E402
+from studio.lap_table import DELTA_BAR_ROLE, CornerTable, LapTable  # noqa: E402
 from studio.session import REFERENCE_ID, Session  # noqa: E402
 
 os.environ["TZ"] = "UTC"
@@ -120,19 +130,101 @@ def loads(tmp):
     return out
 
 
-def captions(s, ref, a, b):
-    """CompareController's own words for lap `a` beside the reference's lap `b`."""
+def captions(s, ref, a, b, cross=True):
+    """CompareController's own words for lap `a` beside the reference's lap `b` (not `cross`: beside lap `b` of its own)."""
     from studio.compare_controller import CompareController as CC
     seam = {}
-    win = SimpleNamespace(session=s, _session_b=ref, _compare_a=a, _compare_b=b, _ref_lap_b=b, _cross=True, _anchor=None,
+    win = SimpleNamespace(session=s, _session_b=ref, _compare_a=a, _compare_b=b, _ref_lap_b=b if cross else None, _cross=cross, _anchor=None,
                           transport_sentence=lambda: "playing",
                           video=SimpleNamespace(set_seam_shown=lambda on: seam.update(on=on),
-                                                set_seam_pair=lambda caption, tip: seam.update(caption=caption)))
+                                                set_seam_pair=lambda caption, tip: seam.update(caption=caption, tip=tip)))
     for name in ("_cross_caption_b", "_ref_choice_label", "_sync_seam_pair", "_gap_flagged", "pair_is_flagged"):
         setattr(win, name, MethodType(getattr(CC, name), win))
     win._sync_seam_pair()
-    return {"b": win._cross_caption_b(ref, b), "item": win._ref_choice_label(ref, b), "seam": seam["caption"] if seam["on"] else None,
+    tip = seam["tip"].split("\n", 1)[1]   # the first line is the transport's
+    if not cross:
+        return [seam["caption"], tip, win.pair_is_flagged()]
+    return {"tip": tip, "b": win._cross_caption_b(ref, b), "item": win._ref_choice_label(ref, b), "seam": seam["caption"] if seam["on"] else None,
             "neutral": [win.pair_is_flagged(), win._gap_flagged(b)]}
+
+
+def corner_cells(s, laps):
+    """dump_parity.corner_tables' cells for `laps` alone, and the Δ column's head."""
+    class Some:
+        def __getattr__(self, name):
+            return getattr(s, name)
+
+        def valid_lap_ids(self):
+            return laps
+    view = CornerTable(s)
+    head = view.table.horizontalHeaderItem(2).text()
+    view.deleteLater()
+    return {"head": head, **dp.corner_tables(Some())}
+
+
+def laps_grid(s):
+    """Every cell of the Laps table as it is drawn: text, bar, hover; and its heads."""
+    view = LapTable(s)
+    view.refresh()
+    t = view.table
+    out = [[(i.text(), repr(i.data(DELTA_BAR_ROLE)), i.toolTip()) for i in (t.item(r, c) for c in range(t.columnCount())) if i]
+           for r in range(t.rowCount())]
+    heads = [(t.horizontalHeaderItem(c).text(), t.horizontalHeaderItem(c).toolTip()) for c in range(t.columnCount())]
+    view.deleteLater()
+    return out, heads
+
+
+def untouched(s):
+    """What the Laps table, Stats and the coaching page say, to be asked with and without a reference."""
+    return {"laps": repr(laps_grid(s)), "corners": repr(s.corner_report()), "phases": repr(s.phase_report()), "coasting": repr(s.coast_report()),
+            "braking": repr(s.brake_report()), "straights": repr(s.straights_report()),
+            "consistency": repr(s.corner_consistency()), "coaching": repr(coaching.shown_rows(s.coaching_opportunities()))}
+
+
+def hero(s, laps):
+    """[lap, s into it, [Δ run, tone] with "vs ideal" on, and with it off]"""
+    stand, _said = df.stand_for(s)
+    on = SimpleNamespace(v=True)
+    stand.ideal_readout_btn = SimpleNamespace(isChecked=lambda: on.v)
+    out = []
+    for lap in laps:
+        t0 = s.lap_window(lap)[0]
+        for t in [f * s.lap_time(lap) for f in (0.0031, 0.21, 0.5, 0.83, 0.97)] + [s.lap_time(lap) - 5e-7]:
+            both = []
+            for on.v in (True, False):
+                stand._update_diff_box(t0 + t, 0.0, lap)
+                text, colour, _tail = stand.video._live_delta
+                both.append([text, df.tone_of(colour)])
+            out.append([lap + 1, t, *both])
+    return out
+
+
+def seams():
+    """[Δ, neutral, the seam's text, its tone]"""
+    from studio.compare_controller import CompareController as CC
+    out = []
+    win = SimpleNamespace(_anchor=None, video=SimpleNamespace(set_seam_delta=lambda t, c: out[-1].extend([t, df.tone_of(c)])))
+    for d in (None, 0.0, 0.004, -0.0049, 0.0051, -0.03, 0.0649, -0.065, 0.0651, 0.0699, -0.07, 0.0751, -0.31, 1.205, -12.3449):
+        for neutral in (False, True):
+            out.append([d, neutral])
+            CC._set_seam(win, d, neutral=neutral)
+    return out
+
+
+def at_pass(s):
+    """[stretch, Δ, neutral, typical, the big readout's Δ, its tone, what follows it] (CentralView._corner_readout's answer given)"""
+    stand, _said = df.stand_for(s)
+    lap, out = s.best_lap_id(), []
+    stand.compare = SimpleNamespace(lap_b=0)
+    for label in ("C4", "S2"):
+        for d in (None, 0.0, 0.03, -0.0649, 0.0651, -0.07, 0.31, -10.14):
+            for neutral in (False, True):
+                for typical in (False, True):
+                    stand._corner_readout = lambda _t, r=(label, d, neutral, typical): r
+                    stand._update_diff_box(s.lap_window(lap)[0] + 5.0, 9.0, lap)
+                    text, colour, tail = stand.video._live_delta
+                    out.append([label, d, neutral, typical, text, df.tone_of(colour), tail])
+    return out
 
 
 def instants(lap_s):
@@ -172,6 +264,8 @@ def accepted(s, ref):
                 rows.append([t, run, float(s.reference_delta_shown(a, r0 + t, b))])
             out["b"].append([a + 1, b + 1, rows])
             out["says"].append([a + 1, b + 1, captions(s, ref, a, b)])
+    laps = [n - 1 for n, _rows in out["a"]]
+    out["corners"], out["hero"] = corner_cells(s, laps), hero(s, laps)
     out["refSpeed"] = do.b64(speed[REFERENCE_ID][1]) if out["curves"] else None
     out["ghosts"] = []
     for b in laps_b:
@@ -224,16 +318,23 @@ def main(out_path):
             if kept:
                 assert s.set_reference_session(got[kept]) is None, (mine, kept)
             label = s.reference_label()
+            before = untouched(s) if mine != "no GPS" else None
             why = s.set_reference_session(ref)
             case = {"primary": mine, "ref": theirs, "kept": label, "refused": why}
             if why is None:
                 case |= accepted(s, ref)
+                now = untouched(s)
+                case["same"] = {k: now[k] == before[k] for k in now}
             pairs.append(case)
             print(f"{mine} <- {theirs}: {why or (case['label'], case['choices'], case['rms'], case['scale'], case['drawn'], len((case['knots'] or [[]])[0]))}")
+        own = [[name, a + 1, b + 1, *captions(got[name], got[name], a, b, cross=False)]
+               for name in ("known", "damaged") for a, b in [picks(got[name], got[name].best_lap_id(), 3)[:2], picks(got[name], got[name].best_lap_id(), 3)[::2]]]
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump({"generator": "web/src/analysis/dump_cross.py",
                    "recordings": {k: {"base": b, "ops": ops} for k, (b, ops) in RECORDINGS.items()},
                    "noGps": data_quality.NO_GPS_NO_REFERENCE, "pairs": pairs, "rows": said,
+                   "seam": seams(), "leadTips": [central_view._IDEAL_CHIP_TIP, central_view._IDEAL_ONE_LAP_REASON, central_view._IDEAL_NONE_REASON],
+                   "atPass": at_pass(got["known"]), "own": own,
                    "drawable": [[r, k, cross_reference.fit_is_drawable(r, k)] for r in (0.0, 11.99, 12.0, 12.01) for k in FIT_SCALES]}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): {len(pairs)} pairs, {len(said)} rows")
