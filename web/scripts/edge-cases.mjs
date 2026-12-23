@@ -7813,7 +7813,7 @@ print(json.dumps({
     })
     await page.evaluate(() => scrollTo(0, 1e7))
     await page.click('.soc-end button')
-    await page.waitForFunction(() => scrollY === 0 && document.activeElement.tagName === 'H1' && document.querySelector('.soc-card')?.ariaPosInSet === '1')
+    await page.waitForFunction(() => scrollY === 0 && document.activeElement.matches('.soc-top') && document.querySelector('.soc-card')?.ariaPosInSet === '1')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${N} laps in order, at most ${seen.cards} in the page, none missing in any frame; Tab, Page Down and Page Up from card to card; the same card at the top at 768, 360 and 1280 px; 0 foreign requests`
   },
