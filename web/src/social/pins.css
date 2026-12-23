@@ -1,4 +1,4 @@
 /* The pinned comments over the analysis' map and chart (WEB-109). */
 .soc-study .soc-map-hit, .soc-study .soc-chart { position: relative; }
 .soc-ring { position: absolute; width: 13px; height: 13px; margin: -6.5px; border: 2.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px #080a0ccc, inset 0 0 0 1.5px #080a0ccc; pointer-events: none; }
-.soc-study .soc-comments + .note { margin-top: var(--s3); } .soc-study .soc-comments + .note a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.soc-study .soc-comments + .note { margin-top: var(--s3); } .soc-study .soc-comments + .note a { color: var(--fg); text-decoration: underline; }

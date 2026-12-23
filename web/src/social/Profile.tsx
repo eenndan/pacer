@@ -14,7 +14,7 @@ import { to, type MeTab } from './routes'
 import { shareALap } from './shareFirst'
 import { Avatar, Failed, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
 
-const NOT_CONNECTED = 'Accounts are not connected yet: this profile lives in this browser only, with no password, and nobody else can see it.'
+const NOT_CONNECTED = 'Accounts are not connected yet: this profile is in this browser only, and nobody else sees it.'
 
 /** The avatar's colours, as hues; one's own is among them whatever it is. */
 const HUES = [7, 35, 60, 95, 140, 170, 200, 225, 255, 285, 315, 340]
@@ -136,7 +136,7 @@ export function Units() {
     <div class="soc-units" role="group" aria-label="Units">
       <b>Units</b>
       {([[false, 'km/h, metres'], [true, 'mph, feet']] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={mph === on} onClick={() => pick(on)}>{t}</button>)}
-      <span class="note">Every speed: laps, charts, maps, the analysis tables, coaching, the report and exported videos. Lengths too, except in the tables and the report: those stay in metres.</span>
+      <span class="note">For every speed and length in the app. Lengths in the analysis tables and the report stay in metres.</span>
     </div>
   )
 }
