@@ -4,23 +4,26 @@ name: web
 
 # WEB-130: one run per head. A branch runs through its pull request only; main and web/main also on a
 # push. web/main is itself the head of a pull request, so its push and that run share a group with the
-# branch's name: the later of the two, or the next head's, cancels the one before it.
+# branch's name: the later of the two, or the next head's, cancels the one before it. A draft's jobs are
+# skipped until it is marked ready, and its run has a group of its own: it must not cancel one that works.
 on:
   push:
     branches: [main, web/main]
     paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  group: web-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -58,6 +61,7 @@ jobs:
   # this runner video decodes in software and timing is noisy: budgets.json says which budgets CI
   # enforces and which it only reports. Each part has a runner to itself, one page at a time (WEB-130).
   budgets:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -109,6 +113,7 @@ jobs:
   # WEB-41: one case per defect the independent verifier found. WEB-130: in three parts by the seconds of
   # scripts/edge-times.json, two cases at a time, the ones that measure time after them and alone.
   edge:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -138,6 +143,7 @@ jobs:
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
   core:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     env:
       EMSDK: ${{ github.workspace }}/.emsdk
