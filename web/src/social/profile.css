@@ -1,6 +1,6 @@
 /* A driver's page and its form (WEB-109: the avatar's colour, what they drive), with its chunk. */
 .soc-drives { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: var(--s2) 0 0; font-size: 14px; } .soc-drives div { display: flex; flex-wrap: wrap; gap: 0 var(--s2); min-width: 0; }
-.soc-drives dt { color: var(--dim); } .soc-drives dd { margin: 0; min-width: 0; overflow-wrap: anywhere; } .soc .soc-drives a { text-decoration: underline; text-underline-offset: 3px; }
+.soc-drives dt { color: var(--dim); } .soc-drives dd { margin: 0; min-width: 0; overflow-wrap: anywhere; } .soc .soc-drives a { text-decoration: underline; }
 .soc .soc-form select { width: 100%; color: var(--fg); }
 .soc-face { display: flex; align-items: center; gap: var(--s4); }
 .soc-face fieldset { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; margin: 0; padding: 0; border: 0; } .soc-face legend { padding: 0 0 var(--s1); font-size: var(--t-s); color: var(--dim); }

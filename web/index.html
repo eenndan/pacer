@@ -47,7 +47,7 @@
   .brand { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-l); font-weight: 700;
     letter-spacing: .01em; margin: 0; }
   .brand svg { width: 28px; height: 28px; }
-  .lede { margin: calc(-1 * var(--s3)) 0 0; color: var(--dim); max-width: 30em; }
+  .lede { margin: calc(-1 * var(--s3)) 0 0; color: var(--dim); }
   .target { width: min(640px, 100%); display: flex; flex-direction: column; align-items: center;
     gap: var(--s4); padding: var(--s6) var(--s5); border: 2px dashed var(--line-2); border-radius: var(--r3);
     background: var(--panel); }
@@ -67,12 +67,12 @@
   /* Home (WEB-102): the drop screen as a band; its laps come below it (social/nav.ts), moving nothing. */
   .home { overflow-y: scroll; }
   .home #app { min-height: 0; }
-  .home #drop { padding: 64px var(--s4) 0; gap: var(--s3); }
+  .home #drop { padding: 72px var(--s4) 0; gap: var(--s3); }
   .home .brand { position: absolute; top: 12px; left: var(--s4); }
   .home .target > svg { display: none; }
   .home .target, .home #recent { width: 100%; max-width: 1088px; }
   .home .target { flex-flow: row wrap; justify-content: center; padding: var(--s4); }
-  .home #msg { width: 100%; min-height: 0; margin-top: -12px; }
+  .home #msg { width: 100%; min-height: 0; margin-top: -16px; }
 
   /* The acknowledgement (journey step 2). */
   #ack { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;

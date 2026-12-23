@@ -5,7 +5,7 @@
 .soc-trend-c { display: block; width: 100%; height: 220px; } .soc-trend .soc-stats { gap: var(--s2) var(--s5); } .soc-trend dt { text-transform: none; font-size: var(--t-s); letter-spacing: 0; }
 .soc-trend > .note { margin-top: var(--s3); }
 .soc-best { display: flex; flex-direction: column; gap: var(--s3); } .soc-best h2 { margin: 0; } .soc-best .soc-btn { justify-content: center; }
-.soc-session-laps .best > * { font-weight: 650; } .soc .soc-session-laps .best a { color: var(--acc); text-decoration: underline; text-underline-offset: 3px; }
+.soc-session-laps .best > * { font-weight: 650; } .soc .soc-session-laps .best a { color: var(--acc); text-decoration: underline; }
 .soc-session-laps .off { color: var(--dim); } .soc-session-laps .note { margin-top: var(--s3); }
 @media (max-width: 700px) {
   .soc-session { grid-template-columns: minmax(0, 1fr); }
