@@ -140,7 +140,7 @@ export default function Library() {
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
-  useEffect(() => { if (gone) undo.current?.focus({ preventScroll: true }) }, [gone])
+  useEffect(() => { if (gone && !document.activeElement?.matches('input, select')) undo.current?.focus({ preventScroll: true }) }, [gone])
 
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''

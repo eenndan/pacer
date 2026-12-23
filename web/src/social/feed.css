@@ -1,6 +1,8 @@
 /* Home's laps (WEB-114). A card has one height at a given width, whatever is in it: every row's room is stated, so the
    skeleton is the card and the list (FeedList.tsx) can leave out what is out of sight. */
 /* Chrome's scroll anchoring off: held to the button under the list, it took the window to the end as each page came. */
+/* The size of an h1, which on Home is the drop screen's. */
+.soc h2.soc-top { margin: 0; font-size: clamp(20px, 3.4vw, 26px); line-height: 1.25; color: inherit; text-transform: none; letter-spacing: 0; }
 .soc-home { overflow-anchor: none; }
 .soc-list { position: relative; }
 .soc-slot { position: absolute; left: 0; right: 0; }

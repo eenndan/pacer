@@ -19,7 +19,7 @@ import { factsOf, leadOf, sliceOf, stepsOf } from './lesson'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
 import { MentionInput } from './MentionInput'
-import { Rewrite, Undo, type Gone } from './Rewrite'
+import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
 import { type Ref, type Refs, chosen, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
 import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, follows, plural, useAsync, Words } from './ui'
@@ -68,7 +68,7 @@ function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; part: Stretch;
 /** The driver's own words about a corner, and on their own lap the way to write them. */
 function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: Comment[]; onSaid: (c: Comment) => void; onGone: (id: string) => void }) {
   const { post, row, notes } = props
-  const [text, setText] = useState('')
+  const [text, setText, sent] = useDraft(`${post.id} ${row.n}`)
   const [error, say] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [rewriting, rewrite] = useState<string | null>(null), [gone, setGone] = useState<Gone | null>(null)
@@ -83,14 +83,14 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
       const atM = row.apex * post.trace.lengthM
       props.onSaid(await api.comment(post.id, text, atM, key.of([post.id, text, atM])))
       key.forget()
-      setText('')
+      sent(text)
     } catch (err) {
       say(failed(err))
     }
     setBusy(false)
   }
   /** Puts the focus on a note's own button, once it is drawn. */
-  const back = (id: string) => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-id="${id}"] button`)?.focus())
+  const back = (id: string) => requestAnimationFrame(() => typing() || box.current?.querySelector<HTMLElement>(`[data-id="${id}"] button`)?.focus())
   const remove = async (c: Comment) => {
     say(null)
     try {

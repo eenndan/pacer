@@ -57,7 +57,7 @@ function NewGoal(props: { me: User; tracks: Track[]; onSet: () => void }) {
     const timeS = readTime(text)
     if (timeS === null) return say('Give a lap time, as 47.2 or 1:02.5.')
     say(null)
-    api.setGoal({ trackId: track, vehicleClass: cls, timeS }).then(() => { setText(''); props.onSet() }, (err) => say(failed(err)))
+    api.setGoal({ trackId: track, vehicleClass: cls, timeS }).then(() => { setText((t) => (t === text ? '' : t)); props.onSet() }, (err) => say(failed(err)))
   }
   return (
     <form class="soc-panel soc-goal-new" onSubmit={save}>
