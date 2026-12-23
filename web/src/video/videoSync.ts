@@ -526,7 +526,7 @@ export class VideoSync {
       this.seen = { total: 0, dropped: 0 } // quality() counts from rVFC from the start, never mixed
       const cb = (_now: number, meta: FrameMeta): void => {
         if (this.destroyed) return
-        // WEB-147: Firefox, about once in 150 frames of play, names a frame it has only decoded, 9 or 10 ahead of the
+        // WEB-147: Firefox, 4 times in 929 frames of play, named a frame it had only decoded, 9 or 10 ahead of the
         // picture (measured against numbered frames): the marker jumped 0.3 s, and a pass ended early. No browser's clock
         // is behind the frame it shows, so one far ahead of the clock is not on the screen.
         if (v.paused || v.seeking || meta.mediaTime - v.currentTime < 4 * this.frameDt) {
