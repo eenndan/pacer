@@ -6735,7 +6735,7 @@ print(json.dumps({
           const look = () => { if (Math.abs(v.closest('.w-lap').getBoundingClientRect().top) < 1) { full = performance.now() - t0; done() } else requestAnimationFrame(look) }
           document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key: d > 0 ? 'ArrowDown' : 'ArrowUp', bubbles: true, cancelable: true }))
           look()
-        }))
+        }), d)
       }
       const ms = []
       for (const d of [-1, -1, -1, -1, 1, 1, 1, 1]) { const x = await step(`swipe ${ms.length + 1}`, async () => {
@@ -6749,7 +6749,7 @@ print(json.dumps({
           document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key: d > 0 ? 'ArrowDown' : 'ArrowUp', bubbles: true, cancelable: true }))
           const look = () => { const v = document.querySelector(`.w-lap[aria-posinset="${n}"] video`); v ? v.requestVideoFrameCallback(() => ok([performance.now() - t0, 0])) : requestAnimationFrame(look) }
           look()
-        }))
+        }), d)
       }); ms.push(x) }
       const film = ms.map((x) => Math.round(x[0])), full = ms.map((x) => Math.round(x[1])).filter(Boolean), limit = throttle > 1 ? 600 : 300
       expect(film.every((x) => x > 0 && x < limit), `from the press to the first frame: ${film} ms`)
