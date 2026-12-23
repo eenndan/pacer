@@ -7244,8 +7244,11 @@ print(json.dumps({
       const o = indexedDB.open('pacer')
       o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.lowerBound('~')); g.onsuccess = () => { o.result.close(); res(g.result) } }
     }))
-    const size = JSON.stringify(kept[0].telemetry).length
-    expect(kept.length === 1 && kept[0].telemetry.t.length === 801 && kept[0].telemetry.g.across.length === 801 && !/GX\d|\.mp4|"lat|"lon/i.test(JSON.stringify(kept)), 'the telemetry kept with the lap is not what the contract says')
+    // Beside it each lap's line has a record of its own (WEB-148). No file name and no coordinate may be in either.
+    const own = kept.filter((r) => r.telemetry), told = kept.flatMap((r) => JSON.stringify(r).match(/GX\d|\.mp4|"lat|"lon/gi) ?? []), size = JSON.stringify(own[0].telemetry).length
+    expect(!told.length, `kept with a lap: ${[...new Set(told)].join(' ')}`)
+    expect(kept.every((r) => r.telemetry || r.id.startsWith('~trace:')), `records of no known kind: ${kept.filter((r) => !r.telemetry && !r.id.startsWith('~trace:')).map((r) => `${r.id} (${Object.keys(r)})`).join(' ')}`)
+    expect(own.length === 1 && own[0].telemetry.t.length === 801 && own[0].telemetry.g.across.length === 801, 'the telemetry kept with the lap is not what the contract says')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${who}'s lap: map, chart and g-meter drawn and on one cursor; Δ equal at 11 places to the record and to the open recording's lap 2; that session unmoved; ${film}; ${(size / 1024).toFixed(1)} KB of telemetry kept; 0 foreign requests`
   },
