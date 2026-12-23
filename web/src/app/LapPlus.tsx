@@ -108,7 +108,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
       if (live) void import('./chartHands').then((m) => { if (live) hands.current = m.attach(s) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
     })
     return () => { live = false; hands.current?.stop(); hands.current = null }
-  }, [s])
+  }, [s, s.laps])   // WEB-184: laps cut anew (a start line moved) are put onto the same Session, and all it holds is of the ones before
   useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected])
 
   const x = excludedStrip(s)
