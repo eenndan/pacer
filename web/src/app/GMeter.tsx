@@ -13,8 +13,8 @@
 // WEB-171: with a second video beside the first (ComparePane.tsx) a second circle is under this one, that video's own: its recording,
 // its lap, its sample (CompareController.tick's set_pane_g).
 //
-// WEB-193: the grip used so far this lap, a shape under the dot: gmeter_overlay.DialFilter's envelope (the hull of the shaken-out
-// points, held to each side's steady peak), as over the full-screen video. It starts anew with a lap and grows while the panel is open.
+// WEB-193: the grip used, a shape under the dot: gmeter_overlay.DialFilter's envelope (the hull of its last 240 points, eight seconds of
+// playing, held to each side's steady peak), as over the full-screen video. It starts anew with a lap.
 //
 // Cost: nothing runs while the panel is closed; open, one draw per marker move — no allocation in
 // it (the lap's trace is a Path2D built once per lap and size). window.__pacerGDraw counts draws
@@ -22,7 +22,6 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
-import { Dial, convexHull } from '../analysis/readout'
 import { gMarker, markerIdx } from './marker'
 import { useStore } from './store'
 
@@ -84,17 +83,19 @@ function Circle(props: { s: Session; g: NonNullable<Session['g']>; lapN: number 
     }
     const trail = Math.max(1, Math.round(TRAIL_S * 50))
     const stats = (window.__pacerGDraw ??= { n: 0, ms: 0, lat: NaN, long: NaN })
-    const dial = new Dial()
+    // asked for here: the full-screen readout's chunk, which the first load need not know of
+    let shape: typeof import('../analysis/readout') | null = null, dial: import('../analysis/readout').Dial | null = null
+    void import('../analysis/readout').then((m) => { shape = m; dial = new m.Dial() }, () => {})
     let fedAt = -Infinity, fedT = NaN, hull = new Path2D()
     /** One sample of the drive into its lap's envelope; a seek or a scrub is no movement of the kart. */
     const feed = (idx: number, lat: number, long: number) => {
       const now = performance.now(), t = s.t[idx]!, jump = !(t >= fedT && t - fedT < JUMP_S)
-      if (t === fedT || (!jump && now - fedAt < TICK_MS)) return
+      if (!dial || !shape || t === fedT || (!jump && now - fedAt < TICK_MS)) return
       fedAt = now; fedT = t
       dial.setLap(s.laps.find((l) => idx >= l.startIdx && idx <= l.endIdx)?.n ?? null)
       dial.feed([lat, long], jump)
       hull = new Path2D()
-      const pts = convexHull(dial.hull)
+      const pts = shape.convexHull(dial.hull)
       if (pts.length > 2) { for (const [x, y] of pts) hull.lineTo(c + x * k, c + y * k); hull.closePath() }
       stats.hull = pts
     }
@@ -150,7 +151,7 @@ function Circle(props: { s: Session; g: NonNullable<Session['g']>; lapN: number 
         role="img" aria-label={`Friction circle${name ? `, ${name}` : ''}: the force felt at the marker, with a one-second trail and the selected lap's trace`} />
       <div class="gmeter-text">
         <p>{name ? `${name} · ` : ''}<span class="gmeter-readout" ref={readout}>—</span></p>
-        {summary ? <p class="note">The dot is the force you feel: braking pushes it up, accelerating down, and a right-hand corner throws it left. Rings every 0.5 g. The shaded shape is the grip used so far this lap.</p> : null}
+        {summary ? <p class="note">The dot is the force you feel: braking pushes it up, accelerating down, and a right-hand corner throws it left. Rings every 0.5 g. The shaded shape is the grip used in the last eight seconds or so.</p> : null}
         {g.note ? <p class="note gmeter-note">{g.note}</p> : null}
       </div>
     </>

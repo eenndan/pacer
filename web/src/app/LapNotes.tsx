@@ -82,8 +82,9 @@ export default function LapNotes({ session: s }: { session: Session }) {
       if (i < 0) return
       e.preventDefault()
       const n = lapOf(all[Math.min(all.length - 1, Math.max(0, i + way))]!)
-      if (n === store.get().selectedLapN) { landed.current?.ink.cancel(); from.current = null }
-      else store.set({ selectedLapN: n })
+      landed.current?.ink.cancel()
+      from.current = null
+      if (n !== store.get().selectedLapN) store.set({ selectedLapN: n })
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)

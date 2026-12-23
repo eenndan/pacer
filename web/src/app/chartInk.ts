@@ -289,7 +289,7 @@ function more(v: Chart): string {
   if (low) out.push(`the ideal lap dashed, ${end(low)}`)
   for (const { l } of whose(v, s)) { const n = brakesOf(s, l).length; if (n) out.push(`${n} brake point${n === 1 ? '' : 's'} of ${lapName(s, l.n)} marked`) }
   const q = other(v)
-  if (q && !v.unit && pairGain(s, p, q)?.sign.some((k) => k)) out.push(`shaded where ${lapName(s, p.n)} is quicker or slower than ${q.n > 0 ? lapName(s, q.n) : q.label}`)
+  if (q && pairGain(s, p, q)?.sign.some((k) => k)) out.push(v.unit ? GAIN_ON_TIME : `shaded where ${lapName(s, p.n)} is quicker or slower than ${q.n > 0 ? lapName(s, q.n) : q.label}`)
   return out.map((t) => `; ${t}`).join('')
 }
 const relabel = (v: Chart): void => v.canvas.setAttribute('aria-label', v.describe())

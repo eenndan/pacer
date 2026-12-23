@@ -427,7 +427,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   // CentralView._follow_current_lap: only a change of the lap the playhead is in moves the selection, so a
   // pick is never undone by a picture of the lap before; none between laps, in a compare or on a pass.
   followed = lapAt(store.get().session!, sync.currentT)
-  let aim = NaN, since = 0
+  let aim = NaN, since = 0, chosen = -Infinity
   const follow = (t: number): void => {
     const st = store.get(), s = st.session, n = s && lapAt(s, t)
     // nor on the way to a seek's place: a file just opened shows its own start first, a lap nobody went to
@@ -435,7 +435,8 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     // nor a frame the seek before it left behind, further on than playing from that place can have come (WEB-176)
     if (sync.aimT !== aim) { aim = sync.aimT; since = performance.now() }
     if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
-    if (!s || !n || n === followed) return
+    // nor the picture an earlier pick asked for, landing before this one's seek is on its way (WEB-193)
+    if (!s || !n || n === followed || performance.now() - chosen < 100) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
     if (sel && t < sel.startMediaT && t > sel.startMediaT - 0.1) return
@@ -465,7 +466,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     if (had || at) { had = at; draw() }
     const now = mark(st), moved = now.some((v, i) => v !== picked[i])
     picked = now
-    if (moved && !mine) { endZoom(); endPass(); clearRing() }
+    if (moved && !mine) { chosen = performance.now(); endZoom(); endPass(); clearRing() }
   })
   const down = (e: PointerEvent): void => { drag = !!(e.target as Element).closest?.('.slot-chart') }
   const up = (): void => { drag = false; look(sync.currentT) }

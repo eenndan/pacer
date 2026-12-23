@@ -96,7 +96,8 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
     kart.t = t
     let lo = l ? l.startIdx : 0, hi = l ? l.endIdx : s.t.length - 1
     while (lo < hi) { const m = (lo + hi) >> 1; if (s.t[m]! < t) lo = m + 1; else hi = m }
-    if (lo > (l ? l.startIdx : 0) && t - s.t[lo - 1]! < s.t[lo]! - t) lo--
+    // the nearer fix, and in a lap none past its line
+    if (lo > (l ? l.startIdx : 0) && (t - s.t[lo - 1]! < s.t[lo]! - t || (l && s.t[lo]! > l.endT))) lo--
     if (lo !== markerIdx()) scrubTo(lo)
   }
   const down = (e: PointerEvent): void => {

@@ -2681,7 +2681,7 @@ if (tableFx) {
   const cmds = JSON.parse(readFileSync(join(here, 'fixtures', 'commands.json'), 'utf8')), { matches } = await import('../app/paletteRank.ts'), { runs } = await import('../app/shortcutRows.ts')
   const named = cmds.entries.map(([title, group]) => ({ title, group }))
   for (const [q, want] of cmds.asked) eq(`⌘K "${q}"`, matches(named, q).map((e) => named.indexOf(e)), want)
-  eq('⌘K with no slow lap to walk to', (await import('./slowTips.ts')).FINDER_NONE, cmds.noSlow)
+  eq('⌘K with no slow lap to walk to', (await import('../app/paletteRank.ts')).FINDER_NONE, cmds.noSlow)
   const theirs = new Map(cmds.runs)
   for (const [, rows] of ROWS) for (const [keys, what, as] of rows) if (as !== '' && runs(keys) !== (theirs.get(as ?? what) || cmds.menu.includes(as ?? what))) fail(`⌘K ${runs(keys) ? 'runs' : 'does not run'} "${what}", the desktop's does otherwise`)
   console.log(`⌘K: ${cmds.asked.length} searches of ${named.length} commands in the desktop's order, and the same rows run`)
