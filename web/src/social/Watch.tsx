@@ -251,7 +251,7 @@ export default function Watch(props: { id: string | null }) {
     const key = `${p.track.id}|${p.vehicleClass}`, all = records.current
     if (!all.has(key)) {
       all.set(key, undefined)
-      api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass }).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => void unanswered.current.add(key))
+      standing(() => api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass })).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => void unanswered.current.add(key))
     }
     const r = all.get(key)
     return r && r.id === p.id ? 'own' : r

@@ -35,7 +35,9 @@ const toAnalysis = (): void => void (location.hash = '#/analyse')
 const asked = new URLSearchParams(location.search)
 /** The boot chunk: asked for in one place, so the import is written once. */
 const theApp = () => import('./app/boot')
-const isMp4 = (name: string) => /\.mp4$/i.test(name)
+/** The last file seen that is no .MP4: the one to name when nothing else came (WEB-151). */
+let other = ''
+const isMp4 = (name: string) => /\.mp4$/i.test(name) || !(other = ` (${name})`)
 let busy = false
 
 /** What a pick or drop gives: the files, and the folder's handle when one folder was chosen. */
@@ -43,16 +45,19 @@ type Collected = { files: ChapterFile[] } & BootOptions
 
 // ---- collecting files ------------------------------------------------------------------
 
+/** WEB-151: a file that cannot be had (deleted, the card pulled out) goes on by its name, for the scan to say so and
+ *  open the others: no bytes, and a date no file has (demux/mp4.ts refusalOf). */
+const lost = (name: string) => () => new File([], name, { lastModified: -1 })
+
 /** `dir`: the folder path the handle was found under ('' at the top of the pick or drop). */
 async function fromHandle(h: FileSystemHandle, out: ChapterFile[], dir = ''): Promise<void> {
   if (h.kind === 'file') {
     if (!isMp4(h.name)) return
     const fh = h as FileSystemFileHandle
-    out.push({ file: await fh.getFile(), name: h.name, handle: fh, ...(dir ? { dir } : {}) })
+    out.push({ file: await fh.getFile().catch(lost(h.name)), name: h.name, handle: fh, dir })
   } else {
     const jobs: Promise<void>[] = []
-    const sub = dir ? `${dir}/${h.name}` : h.name
-    for await (const child of (h as FileSystemDirectoryHandle).values()) jobs.push(fromHandle(child, out, sub))
+    for await (const child of (h as FileSystemDirectoryHandle).values()) jobs.push(fromHandle(child, out, `${dir}/${h.name}`))
     await Promise.all(jobs)
   }
 }
@@ -75,9 +80,8 @@ function readAllEntries(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[
 async function fromEntry(e: FileSystemEntry, out: ChapterFile[]): Promise<void> {
   if (e.isFile) {
     if (!isMp4(e.name)) return
-    const file = await new Promise<File>((res, rej) => (e as FileSystemFileEntry).file(res, rej))
-    const dir = e.fullPath.slice(1, Math.max(1, e.fullPath.lastIndexOf('/')))
-    out.push({ file, name: e.name, ...(dir ? { dir } : {}) })
+    const file = await new Promise<File>((res, rej) => (e as FileSystemFileEntry).file(res, rej)).catch(lost(e.name))
+    out.push({ file, name: e.name, dir: e.fullPath.slice(0, -e.name.length - 1) })
   } else if (e.isDirectory) {
     const kids = await readAllEntries(e as FileSystemDirectoryEntry)
     await Promise.all(kids.map((k) => fromEntry(k, out)))
@@ -108,18 +112,18 @@ function collectDrop(dt: DataTransfer): Promise<Collected> {
 }
 
 function fromFileList(list: FileList | null): ChapterFile[] {
-  return [...(list ?? [])].filter((f) => isMp4(f.name)).map((file) => {
-    const rel = file.webkitRelativePath ?? ''
-    const dir = rel.slice(0, Math.max(0, rel.lastIndexOf('/')))
-    return { file, name: file.name, ...(dir ? { dir } : {}) }
-  })
+  return [...(list ?? [])].filter((f) => isMp4(f.name)).map((file) => (
+    { file, name: file.name, dir: (file.webkitRelativePath ?? '').slice(0, -file.name.length - 1) }
+  ))
 }
 
-/** WEB-41: the folder is part of a recording's key only when the files came from two or more
- *  folders (two cards' GX010070); from one, the key stays what it always was. */
-function inOrder(files: ChapterFile[]): void {
-  if (new Set(files.map((f) => f.dir ?? '')).size < 2) for (const f of files) delete f.dir
-  files.sort((a, b) => a.name.localeCompare(b.name))
+/** What was picked or dropped, in the order of the names, and what to say if that is nothing. */
+async function gather(collect: Promise<Collected>): Promise<Collected & { none: string }> {
+  const c = await collect.catch((): Collected => ({ files: [] }))
+  c.files.sort((a, b) => a.name.localeCompare(b.name))
+  const none = `No .MP4 file in what you chose${other} — drop the GoPro video or its folder.`
+  other = ''
+  return { ...c, none }
 }
 
 // ---- the hand-off ----------------------------------------------------------------------
@@ -128,19 +132,12 @@ async function start(collect: Promise<Collected>): Promise<void> {
   if (busy) return
   busy = true
   msg.textContent = ''
-  let files: ChapterFile[]
-  let opts: BootOptions = {}
-  try {
-    ;({ files, ...opts } = await collect)
-  } catch {
-    files = []
-  }
+  const { files, none, ...opts } = await gather(collect)
   if (!files.length) {
     busy = false
-    msg.textContent = 'No .MP4 file in what you chose — drop the GoPro video or its folder.'
+    msg.textContent = none
     return
   }
-  inOrder(files)
   showAck(
     files.map((f) => f.name),
     files.reduce((s, f) => s + f.file.size, 0),
@@ -182,16 +179,9 @@ let held: Promise<Collected> | null = null
 function reopenWith(collect: Promise<Collected>): Promise<void> {
   return theApp().then(async (m) => {
     if (!m.booted()) return // still loading the first: that one wins, as before
-    let files: ChapterFile[] = []
-    let opts: BootOptions = {}
-    try {
-      ;({ files, ...opts } = await collect)
-    } catch {
-      files = []
-    }
+    const { files, none, ...opts } = await gather(collect)
     toAnalysis()
-    if (!files.length) return m.say('No .MP4 file in what you dropped — drop the GoPro video or its folder.')
-    inOrder(files)
+    if (!files.length) return m.say(none)
     mark('drop')
     await m.reboot(files, opts)
   })

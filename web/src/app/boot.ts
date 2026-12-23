@@ -113,9 +113,8 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
     }
     if (m.type === 'session') {
       // Keep only the opened recording's files, in chapter order (the video plays these).
-      const byName = new Map(files.map((f) => [f.name, f]))
-      const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
-      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
+      const chapters = m.chapters.map((k) => files[k]!)
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside })
       onSessionReady(m.session)
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
@@ -128,14 +127,14 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       showView()
     }
   }
-  w.onerror = (e) => {
+  w.onerror = () => {
     if (worker === w) worker = null
-    store.set({ error: `Couldn't read ${files[0]?.name ?? 'the file'}: ${e.message || 'the scan stopped'}`, scan: null })
+    store.set({ error: 'Something went wrong loading the app — reload the page and try again.', scan: null })
     showView()
   }
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
   const req: ScanRequest = {
-    files: files.map((f) => ({ file: f.file, name: f.name })),
+    files: files.map(({ file, name, dir }) => ({ file, name, dir })),
     coreUrl: coreUrl(),
     demo,
   }
@@ -167,7 +166,7 @@ export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<voi
   if (root && mounted) render(null, root)
   mounted = false
   store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
-    otherRecordings: undefined, pb: null, demo: false })
+    otherRecordings: undefined, aside: undefined, pb: null, demo: false })
   if (root) mount() // the view's own scanning state: the ack markup is gone
   await boot(files, root!, opts)
 }

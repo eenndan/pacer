@@ -21,7 +21,8 @@ export interface Segment {
 export interface BestOf {
   segments: Segment[]
   totalMs: number
-  record: LapClock
+  /** The record: not under that name, which gone.ts takes for one that may be null. */
+  held: LapClock
   /** The driver's best lap, the sum of their best parts, and how many laps those are of. */
   mine: { lap: LapClock; totalMs: number; laps: number } | null
 }
@@ -42,7 +43,7 @@ export function bestOf(laps: readonly LapClock[], corners: readonly Corner[], ms
       mineMs: my === null ? null : my - bestMs, hiddenMs: my === null ? null : at.get(mine!)![k]! - my, mineLap }
   })
   const sum = (f: (s: Segment) => number) => segments.reduce((t, s) => t + f(s), 0), totalMs = sum((s) => s.bestMs)
-  return { segments, totalMs, record, mine: mine && { lap: mine, totalMs: totalMs + sum((s) => s.mineMs!), laps: own.length } }
+  return { segments, totalMs, held: record, mine: mine && { lap: mine, totalMs: totalMs + sum((s) => s.mineMs!), laps: own.length } }
 }
 
 const s3 = (ms: number) => `${(ms / 1000).toFixed(3)} s`

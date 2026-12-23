@@ -12,7 +12,7 @@ type Reasons = ReadonlyMap<string, Skip>
 
 const MAX_NAMED = 3                    // _MAX_NAMED_SKIPS
 const SYNC_TOLERANCE_S = 1.001         // CHAPTER_SYNC_TOLERANCE_S
-const WHY_SHORT: Record<Skip, string> = {
+export const WHY_SHORT: Record<Skip, string> = {
   not_video: 'not video', incomplete: 'incomplete copy', no_telemetry: 'no GoPro telemetry',
   no_permission: 'no permission to read it', gone: 'not there any more', unreadable: 'unreadable',
 }
@@ -52,7 +52,7 @@ export function skipPlaces(skipped: readonly string[], loaded: readonly string[]
   return out
 }
 
-const shown = (names: string[]) => names.slice(0, MAX_NAMED).join(', ') + (names.length > MAX_NAMED ? `, +${names.length - MAX_NAMED} more` : '')
+export const shown = (names: string[]) => names.slice(0, MAX_NAMED).join(', ') + (names.length > MAX_NAMED ? `, +${names.length - MAX_NAMED} more` : '')
 const loadedNumbers = (loaded: readonly string[]) => loaded.flatMap((p) => chapterNumber(p)?.n ?? []).sort((a, b) => a - b)
 const unreadNumbers = (skipped: readonly string[]) => [...new Set(skipped.flatMap((p) => chapterNumber(p)?.n ?? []))].sort((a, b) => a - b)
 const which = (ns: number[]) => ns.length === 1 ? `chapter ${ns[0]}` : `chapters ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`
