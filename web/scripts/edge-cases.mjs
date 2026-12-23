@@ -6271,7 +6271,27 @@ print(json.dumps({
       await who('private')
       await never(other, 'Home, open')
       expect((await at()) === was, `the cards moved: ${was} → ${await at()}`)
-      // A neighbour on Watch, then the lap in sight.
+      // An answer read before the change that comes after it: held here until the change has been told.
+      await again()
+      await other.evaluate(() => {
+        const get = IDBObjectStore.prototype.getAll
+        window.__held = 0
+        const free = new Promise((ok) => (window.__free = () => { IDBObjectStore.prototype.getAll = get; ok() }))
+        IDBObjectStore.prototype.getAll = function (...a) {
+          const r = get.apply(this, a), late = {}
+          r.onsuccess = () => { window.__held++; free.then(() => { late.result = r.result; late.onsuccess() }) }
+          return late
+        }
+      })
+      await other.click('.soc-again')
+      await other.waitForFunction(() => window.__held > 0)
+      await watch(other, true)
+      await who('private')
+      await other.waitForFunction(() => window.__on > 3)
+      await other.evaluate(() => window.__free())
+      await other.waitForTimeout(600)
+      await never(other, 'Home, refreshed as it was closed')
+      // A neighbour on Watch: the lap in sight stays.
       await again()
       await other.click('.soc-watch-all')
       await other.waitForSelector(`.w-lap[data-id="${id}"]`)

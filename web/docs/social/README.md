@@ -82,6 +82,15 @@ pixels, 32 MB) and are copied when the lap comes back, by Back or by a scroll. W
 after a frame that came late, the rest once the scroll has stopped for 120 ms; the picture's box has its place meanwhile. Back begins with the cards in sight and
 adds those past the window's edges 150 ms later. A page opened before is there without "Loading", and a page asks its questions before its first frame, not after.
 
+**What was kept and may be seen no more** (WEB-138, `gone.ts`). Home's lists, the records beside them and Watch's laps are shown before the store is asked again.
+So `LocalApi` says at once which laps an unfollow, a mute, a block, a delete, a lap closed to followers or to its author, or a sign-out took from this reader; the
+other tabs hear it on a `BroadcastChannel` (`pacer.gone`: ids of records, nothing else). Those laps go from every kept and open list before the next frame, and
+the other cards stay where they are. An answer under way meanwhile is asked for again (`standing`). Another tab's page with nothing half written is made anew; a
+lap's own page only if it is that lap. Drawings need no such rule: one is shown only for a lap that a list or a page has.
+
+**The cold start** (WEB-138). The pages' code is read, Home is made, and the sample laps begin, each in a task of its own, the date format in one after that: in one
+task they were what Lighthouse's phone counted as blocking.
+
 **The library and the installed app** (WEB-127) are of this browser alone: neither asks `SocialApi` for anything, and a backend changes neither. `libraryWork.ts`
 reads the recordings' records (`store/sessions.ts`) and, once for each, its kept Session: its size, its day, the shape of its best lap (`SessionRecord.lib`, good for one
 `savedAt`). A record of an older build has none of it and is read the same way. `layouts.ts` says whether two laps are of one layout. `installed.ts`, fetched by
