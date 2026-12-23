@@ -6,3 +6,4 @@
 - Web app: one chapter opened alone no longer replaces the best that all chapters measured
 - Web app: a best lap of provisional timing is marked in Recent, the library, sharing and pictures
 - Web app: the Recent list is up to date when its page is brought back
+- Web app: Following, opened right after pressing Follow, has the new driver's laps

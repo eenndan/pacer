@@ -30,6 +30,7 @@
  "fixture-no-files": 0.9,
  "follow-lap": 13,
  "frame-stamps": 8.7,
+ "following-at-once": 2,
  "gmeter-gps-without-accl": 0.8,
  "gmeter-stats-follow-marker": 1.7,
  "home-drop-during-feed": 1.8,

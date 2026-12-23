@@ -3661,6 +3661,20 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return 'one removed in another tab is gone when the page is back, the focus where it was; 0 foreign requests'
   },
 
+  // WEB-165. Following, opened in the moment Follow is pressed, has the driver's laps: it waits for the answer.
+  async 'following-at-once'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '?social-latency=300#/following')
+    await page.click('.soc-people li:first-child a')
+    await page.waitForSelector('.soc-profile-head button[aria-pressed=false]')
+    const who = await text(page, '.soc-profile h1')
+    await page.evaluate(() => { document.querySelector('.soc-profile-head button[aria-pressed=false]').click(); location.hash = '#/following' })
+    await page.waitForSelector('.soc-card', { timeout: 10000 })
+    expect(await text(page, '.soc-card .soc-by b') === who, `laps of ${await text(page, '.soc-card .soc-by b')}, ${who} was followed`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "Follow pressed and Following opened at once, answers 300 ms late: the driver's laps are there; 0 foreign requests"
+  },
+
   // WEB-162. The video of a shared lap is of that lap: with the start line moved since, "Try again" makes none of another lap under
   // the same number, and says what to do.
   async 'timing-line-shared-lap'(page) {

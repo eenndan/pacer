@@ -11,7 +11,7 @@ import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
 import { InstallEntry } from './Install'
 import { standing } from './gone'
-import { refreshFeed, refreshFollowing } from './kept'
+import { follow, refreshFeed } from './kept'
 import { to, type MeTab } from './routes'
 import { shareALap } from './shareFirst'
 import { Avatar, Failed, Fold, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
@@ -79,7 +79,7 @@ function ProfileForm(props: { user: User | null; onDone: () => void; onCancel?: 
 function FollowButton(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
   const { profile } = props
   const [error, say] = useState<string | null>(null)
-  const click = () => api.follow(profile.user.handle, !profile.following).then((p) => { refreshFollowing(); props.set(p) }, (e) => say(failed(e)))
+  const click = () => follow(profile.user.handle, !profile.following).then((p) => props.set(p), (e) => say(failed(e)))
   return (
     <>
       <button type="button" class={profile.following ? undefined : 'primary'} aria-pressed={profile.following} onClick={click}>

@@ -8,7 +8,7 @@ import { api } from './api'
 import { CONDITIONS, VEHICLE_CLASSES, type FeedScope } from './contracts'
 import { WHEN, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
 import { FeedList, type FeedHandle } from './FeedList'
-import { beside, homeList, refreshFollowing } from './kept'
+import { beside, follow as followOne, followed, homeList } from './kept'
 import { onGone } from './gone'
 import { chooseLapFile } from './openFile'
 import { to } from './routes'
@@ -50,7 +50,7 @@ function WhoToFollow(props: { onFollow: () => void }) {
   const [error, say] = useState<string | null>(null)
   if (!r.data && !r.error) return null   // the lines under the list would move for it
   const people = [...new Map((r.data?.[0] ?? []).filter((p) => p.author.id !== r.data![1]?.id).map((p) => [p.author.id, p])).values()]
-  const follow = (handle: string) => api.follow(handle, true).then(() => { refreshFollowing(); props.onFollow() }, (e) => say(failed(e)))
+  const follow = (handle: string) => followOne(handle, true).then(() => props.onFollow(), (e) => say(failed(e)))
   return (
     <>
       <p>No laps here yet. Follow a driver and their laps show up here.</p>
@@ -151,7 +151,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
       <Records key={went} turn={turn} />
       <section class="soc-feed" aria-label="Laps">
         <FeedList key={`${here} ${follows}`} kept={kept} where={scope === 'following' ? scope : 'feed'} handle={list.current} newest={f.sort !== 'pace'} onRefresh={() => setTurn((n) => n + 1)}
-          load={(c) => api.feed(c, { ...queryOf(f, Date.now()), scope })}
+          load={async (c) => { if (scope === 'following') await followed(); return api.feed(c, { ...queryOf(f, Date.now()), scope }) }}
           empty={q ? <><p>No laps like that.</p><p class="soc-next"><a class="soc-btn" href={to.home(scope)}>Clear the filters</a></p></>
             : scope === 'following' ? <WhoToFollow key={went} onFollow={() => { setFollows(follows + 1); document.querySelector<HTMLElement>('.soc-head h2')?.focus({ preventScroll: true }) }} /> : <NoLaps />}
           end={<><p>{q ? 'Every lap like that.' : scope === 'following' ? 'Every lap of the drivers you follow.' : 'Every lap there is.'}</p>
