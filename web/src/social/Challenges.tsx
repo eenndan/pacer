@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import './groups.css'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
-import { ChallengeList, STATE, StateTag, span, stateAt, useNow } from './ChallengeList'
+import { ChallengeList, STATE, StateTag, seen, span, stateAt, useNow } from './ChallengeList'
 import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Challenge, type ChallengePage, type Club, type Conditions, type LeaderboardEntry, type Track, type User, type VehicleClass } from './contracts'
 import { standing as settled } from './gone'
 import { requestKey } from './kept'
@@ -142,7 +142,7 @@ export default function ChallengeView(props: { id: string; q?: string }) {
 export function Challenges() {
   const all = useAsync(() => api.challenges(), [])
   const part = (state: Challenge['state'], none: string) => {
-    const list = all.data!.filter((c) => c.state === state)
+    const list = seen(all.data!.filter((c) => c.state === state))
     return <section key={state} class="soc-panel" aria-labelledby={`ch-${state}`}><h2 id={`ch-${state}`}>{STATE[state]}</h2>{list.length ? <ChallengeList list={list} /> : <p class="note">{none}</p>}</section>
   }
   return (

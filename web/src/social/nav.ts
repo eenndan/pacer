@@ -168,3 +168,4 @@ sync()
 locate()
 // The app as something installed, and what the system opens with it (WEB-127).
 void import('./installed').catch(() => {})
+void import('./keepPlace').catch(() => {})

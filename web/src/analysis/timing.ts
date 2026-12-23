@@ -173,10 +173,10 @@ const NO_LAPS_LAYOUT_ACTION = 'If this is another layout of the same venue, drag
 
 /** no_laps_body_for(session): `crossings` = lap_count(), `why` = exclusion_summary of the excluded
  *  laps' reasons ('' for none), `open` = one of them does not end where it started. */
-export function noLapsBody(q: TimingQuality | undefined, verified: boolean, crossings: number, why: string, open: boolean): string {
+export function noLapsBody(q: TimingQuality | undefined, verified: boolean, crossings: number, why: string, open: boolean, placed = false): string {
   const plain = (n?: number) => `${n === 1 ? NO_LAPS_ONE_CROSSING_REASON : NO_LAPS_REASON} ${NO_LAPS_NEXT_ACTION} ${NO_LAPS_ALT_ACTION}`
   if (!q || lowGps(q)) return plain()          // _crossings_trusted: the GPS held
-  const movable = !verified
+  const movable = !verified || placed   // the user's own line is theirs to move
   const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1)
   let sentence: string, drag: boolean, action = NO_LAPS_NEXT_ACTION
   if (crossings === 0) {

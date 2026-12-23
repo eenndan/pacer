@@ -6,3 +6,4 @@
 .soc-face fieldset { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; margin: 0; padding: 0; border: 0; } .soc-face legend { padding: 0 0 var(--s1); font-size: var(--t-s); color: var(--dim); }
 .soc .soc-face input { appearance: none; width: 32px; min-height: 32px; height: 32px; margin: 0; padding: 0; border: 2px solid var(--panel); border-radius: 50%; cursor: pointer; }
 .soc .soc-face input:checked { border-color: var(--fg); }
+@media (max-width: 700px) { .soc-profile-head { position: relative; gap: var(--s3); } .soc-profile-head > .big { width: 56px; height: 56px; } }

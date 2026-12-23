@@ -49,6 +49,9 @@ What a newcomer needs is said where it is missed (WEB-143): an empty tab on Me a
 button to the next step, and a sample whose video this browser has not made says so on its card. The card's rows are as high as
 their text in em, so a browser that enlarges the text alone cuts nothing; `edge -- --only social-newcomer` holds all of it.
 
+One's own things are behind one button (WEB-145): "More" on one's lap or session (`OwnMenu.tsx`, fetched at the press), "Settings" on Me.
+A lap with no video says "No video", on its page and in Watch: its map is the picture. On a phone Records is on Explore and Library on Me.
+
 ## The code
 
 `boot.ts` fetches `social/nav.ts` on idle, once the drop screen is interactive. That adds the
@@ -59,6 +62,11 @@ from `api.ts` and types from `contracts.ts`, never an implementation.
 **For every reader** (WEB-124). The edge case `social-a11y` opens each page at 390 and 1280 px and holds every text to 4.5:1 (3:1 when large) and every control to
 a name (`scripts/a11y.mjs`): a new route belongs in its list. Faster and slower always have a sign beside the colour; two laps of one time have neither. In Windows' high
 contrast the maps and charts keep their own ground, because they are drawn in fixed greys.
+
+**By the keyboard** (WEB-149). `keepPlace.ts` puts the focus where a thing was that went at its own press; a part that sees to the focus itself does so in the same render,
+and is left alone. Do not add a second way for one button. `social-keyboard` walks every page with the Tab key (each stop shown, none under the navigation; `walk` in
+`scripts/a11y.mjs`), `a11y-analysis` the analysis: a new route belongs in the first. What sticks to the edge of a scroller needs a `scroll-padding` there. A message
+is a `role="status"` that was there before its text, or an `alert`, never one in the other.
 
 **What is typed stays** (WEB-137). A form is drawn once it is known that it is the page's (`useAsync` has no answer and "nobody" apart: an answer that may be null is put in an
 object). Words not sent are in `Rewrite.tsx` `useDraft`; an answer clears only what was sent, and takes the focus from no field (`typing`). `?social-latency=500` shows what a
@@ -183,7 +191,7 @@ loses to their own best parts.
 rival; WEB-119). Facts of the laps there are, and no more: `studio/docs/refused-2026-09.md` §8, §10 and §38 measured that what a driver learned cannot be told
 from what the day gave, nor a corner's change from the scatter. So the parts of the best lap against the first are called the difference of two laps, a part
 nearer than 70 ms is not named but summed into "The rest", and nothing is forecast, scored or praised. The rows add up to the lap's Δ exactly. A lap keeps the day it was
-*shared*; when it was driven is not in a post. `GoalButton.tsx` is "Beat this lap", on a lap's page and in each leaderboard row not slower than one's own.
+*shared*; when it was driven is not in a post. `GoalButton.tsx` is "Beat this lap", on the page of another's lap and in each leaderboard row not slower than one's own.
 
 **Explore** (`Explore.tsx`; counted in `discover.ts`, a chunk Home does not fetch). `discover.ts` is the reference for a backend. Its "now" is the clock's, and
 the sample laps end on 20 December 2026: a week later it shows the latest records and says that none is new.
