@@ -55,12 +55,14 @@ export function chooseLapFile(): void {
 }
 
 addEventListener('drop', (e) => {
-  const all = [...(e.dataTransfer?.files ?? [])], laps = all.filter(isLap)
-  if (!laps.length || all.some((f) => /\.mp4$/i.test(f.name))) return
+  const all = [...(e.dataTransfer?.files ?? [])], laps = all.filter(isLap), backup = all.find((f) => /\.pacerbackup$/i.test(f.name))
+  if (!(laps.length || backup) || all.some((f) => /\.mp4$/i.test(f.name))) return
   e.preventDefault()
   e.stopImmediatePropagation()
   dispatchEvent(new DragEvent('dragleave'))   // main.ts counts the drags over the window: this one is over
-  void openLapFiles(laps)
+  if (laps.length) return void openLapFiles(laps)
+  // WEB-164: Restore's first sheet, in the library. One that is open stays.
+  import('./BackupSheets').then((m) => go('#/library').then(() => m.restoreFrom(backup!, document.body, () => dispatchEvent(new Event('pacer-restored')))), (err) => { console.error(err); say("This didn't load — check the connection and try again.", true) })
 }, true)
 // Dropped before this chunk was there (WEB-116): main.ts kept them. Not over a recording dropped since.
 if (window.__laps && !document.body.classList.contains('acked') && !store.get().session) {
