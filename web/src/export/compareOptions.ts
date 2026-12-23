@@ -39,9 +39,10 @@ export interface Pair { session: Session; files: ChapterFile[]; a: number; b: nu
 const columns = ({ t, mediaT, dist, speed, laps, lapEdges, corners, summary }: Session): PlanSession => ({ t, mediaT, dist, speed, laps, lapEdges, corners, summary })
 const bytesOf = (files: ChapterFile[]): number => files.reduce((n, f) => n + f.file.size, 0)
 
-// Seconds to make a second of a comparison: both pictures are read and drawn, then one frame of two panes is coded, so it goes by the
-// frame's pixels. The first guess is below every speed measured; then what this visit's last comparison made.
-const USUAL_PX = 120e6
+// How long a comparison takes: both pictures are read and drawn for the one coded, so it goes by the frame's pixels. Measured in Chrome
+// on an M-series Mac: 440 million a second of two 1080p recordings, at 30 and at 60 frames a second. The first guess is below that
+// (4K pictures, which take longer to read, were not measured); then what this visit's last comparison made.
+const USUAL_PX = 300e6
 let pxPerS: number | null = null
 
 /** What the pair's film is before it is made: its frame, rate, length and bits a second. `video`: the recording's chapters, as opened. */

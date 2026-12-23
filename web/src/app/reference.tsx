@@ -250,8 +250,8 @@ async function enter(): Promise<void> {
   on = prefer = true
   bN = g.x.adopted.n // it opens on the lap every Δ is against
   tB = null
-  publish()
   store.set({ selectedLapN: a.n, refLapN: null, cross: true })
+  publish() // after: `on` without `cross` in the store is a comparison that was left
   setPane?.(pane(g))
   redraw()
   document.querySelector('.slot-video')?.scrollIntoView({ block: 'nearest' })

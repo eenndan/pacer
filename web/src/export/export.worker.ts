@@ -678,7 +678,9 @@ async function compare(job: CompareJob) {
   // each source reaches past its finish line for the finish frame, into the next chapter if need be
   const [ca, cb] = job.pass?.clips ?? [[A.startMediaT, A.endMediaT + REACH_S], [B.startMediaT, B.endMediaT + REACH_S]]
   const segsA = await openSegs(job.chapters, ca[0], ca[1])
-  const segsB = await openSegs(other?.chapters ?? job.chapters, cb[0], cb[1])
+  const segsB = await openSegs(other?.chapters ?? job.chapters, cb[0], cb[1]).catch((e) => {
+    throw other ? new Error("the reference recording's files can't be read — load it again") : e
+  })
   try {
     await checkJoinable(segsA, false)
     const vt = segsA[0].vt
