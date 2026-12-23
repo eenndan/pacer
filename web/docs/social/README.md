@@ -230,6 +230,10 @@ steps that "Learn this lap" has (`lesson.ts` `stepsOf`), so the link opens on th
 **The first lap** (`shareFirst.ts`). "Share a lap…" presses the drop screen's own button and opens the sheet when that file's laps are there. From Home: that, the
 file, Share. Before WEB-131 it was Choose files, the file, "Share lap…", Share. The edge case `social-first-lap` counts them.
 
+**Everything as a file** (`BackupSheets.tsx`, `backup.ts`, `backupCheck.ts`, `backupFile.ts`; WEB-157). "Back up…" and "Restore…" in the library.
+[BACKUP.md](BACKUP.md) has the format and what a restore does. **A new kind of record, or a new field in one, has to be added to `backupCheck.ts`**: it makes every
+record anew from the fields it knows, so another is left out of a restore without a word.
+
 **A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
 friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in
 about 0.2 s on the dev Mac, 1 MiB in memory at a time. `openFile.ts` listens for the drop ahead of `main.ts`, so the critical path has no code for it: a drop with an MP4
