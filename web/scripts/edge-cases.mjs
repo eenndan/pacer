@@ -152,6 +152,7 @@ const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: 
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
+const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -3548,15 +3549,6 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     await pick(8)
     await page.waitForTimeout(400)
     expect((await look()).n === 8, `picked lap 8 while playing: lap ${(await look()).n}`)
-    // the first corner's pass begins before the line, in lap 7: the page stays on the lap being studied
-    await page.evaluate(() => { window.__ts.length = 0 })
-    await page.click('#stats-tab-lapcorners')
-    await page.click('table.stats-lapcorners tbody tr:first-child button')
-    await page.waitForFunction(() => /^Playing lap 8/.test(document.querySelector('.pass-say').textContent), null, { timeout: 10000 })
-    const before = await page.waitForFunction(() => { const l = window.__pacerProxy.sync().session.laps.find((x) => x.n === 8), t = window.__ts.filter((v) => v < l.startMediaT - 0.2).length
-      return window.__ts.some((v) => v > l.startMediaT + 0.2) ? { t } : null }, null, { timeout: 30000 }).then((h) => h.jsonValue())
-    expect(before.t > 3 && (await look()).n === 8, `the pass from before the line (${before.t} pictures there) left the page on lap ${(await look()).n}`)
-    await page.waitForFunction(() => !window.__pacerProxy.sync().playing, null, { timeout: 30000 })
     // a comparison keeps its two laps
     await page.click(`${LAPS}:nth-child(4) td:nth-child(2)`)
     await page.click(`${LAPS}:nth-child(6) button.vs`)
@@ -3565,8 +3557,23 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     await landed()
     await page.waitForTimeout(300)
     expect((await look()).n === 4 && (await page.$('.vs-chip')), `a comparison went on to lap ${(await look()).n}`)
+    // a corner that ends at the line: its pass runs on into the next lap, and the page stays on the lap being studied
+    expect((await open(page, lineCornerLong())) === 'laps', 'no laps with a corner at the line')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await pick(2)
+    if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForFunction(() => document.querySelector('#stats-panel-lapcorners h3')?.textContent === 'LAP 2 · CORNERS').catch(async () => expect(false, `Lap corners shows ${await text(page, '#stats-panel-lapcorners')}`))
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); window.__ts = []; S.onFrame((_i, t) => window.__ts.push(t)) })
+    await page.click('table.stats-lapcorners tbody tr:last-child button')
+    await page.waitForFunction(() => document.querySelector('.pass-say').textContent, null, { timeout: 10000 }).catch(async () => expect(false, `the last corner of lap 2: "${await text(page, '.pass-say')}"`))
+    expect(/^Playing lap 2/.test(await text(page, '.pass-say')), `the last corner of lap 2: "${await text(page, '.pass-say')}"`)
+    const over = await page.waitForFunction(() => { const S = window.__pacerProxy.sync(), end = S.session.laps.find((l) => l.n === 2).endMediaT
+      const past = window.__ts.length ? Math.max(...window.__ts) - end : -9
+      return !S.playing && window.__ts.length ? { past } : null }, null, { timeout: 30000 }).then((h) => h.jsonValue())
+    expect(over.past > 0.3 && (await look()).n === 2, `the pass that ran ${over.past.toFixed(2)} s past the line left the page on lap ${(await look()).n}`)
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `lap 4 → 5 at the line with the video left alone, Space pauses there; ← → 1 s, Shift 5 s; a pick, a pass over the line and a comparison keep their lap; 0 foreign requests`
+    return `lap 4 → 5 at the line with the video left alone, Space pauses there; ← → 1 s, Shift 5 s; a pick, a pass ${over.past.toFixed(1)} s over the line and a comparison keep their lap; 0 foreign requests`
   },
 
   // WEB-113: the demo's drawn player takes the same pass: played, looped, slowed.
@@ -6010,7 +6017,7 @@ print(json.dumps({
       await page.click('#nav >> text=Analyse')
       await page.waitForSelector('section.laps', { state: 'visible' })
     }
-    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent))
+    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent).filter((t) => !t.startsWith('Not ranked: ')))
     // opened through its handles, so that the Recent list can open it again
     await page.goto(`${page.base}?perf`)
     await keepFiles(page, files)
