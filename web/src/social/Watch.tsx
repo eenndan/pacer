@@ -293,8 +293,9 @@ export default function Watch(props: { id: string | null }) {
   /** The finger, or whatever else scrolls the page itself. */
   const dragged = useRef(false)
   const onScroll = () => {
-    if (glide.current) return
-    const j = Math.min(n, Math.max(0, Math.round(laps.current!.scrollTop / height())))
+    // A scroll of the moment before Watch was closed is told after it has gone (WEB-125).
+    if (glide.current || !laps.current) return
+    const j = Math.min(n, Math.max(0, Math.round(laps.current.scrollTop / height())))
     rested()
     if (j === i) return
     dragged.current = true

@@ -96,6 +96,9 @@ if os.environ.get('EDGE_SLOW'):
             grip[int(lap), int(cid) - 1 if int(cid) else slice(None)] *= float(f)
         return nearest, grip, brake
     sg._driver = slowed
+if os.environ.get('EDGE_LINE_CORNER'):
+    # WEB-125: the lap's last corner ends at the line (a kink on the main straight, the line just past it)
+    kw['layout'] = [('S', 30.0), *sg.LAYOUT[1:-1], ('C', -45.0, 24.0), ('S', 330.0), ('C', -55.0, 52.0)]
 if os.environ.get('EDGE_DAY'):
     # WEB-113.17: recorded that many days later
     import datetime
@@ -143,6 +146,7 @@ const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE:
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
+const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -5275,6 +5279,53 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${whole.corners} corners as they are; a dropout in C2 has a line, no figures, and is last; a lap the other way round is not compared, or has its own corners; a straight has none; a comparison that is not there; 0 foreign requests`
   },
+  // WEB-125, met on a real recording: its last corner ends at the finish line, so the stretch to learn ends with the clip. Both
+  // videos then stop at their ends, and went on from the start of the lap instead of the corner's.
+  async 'social-learn-line-corner'(page) {
+    const out = foreign(page)
+    expect(await open(page, lineCorner(), '?lc') === 'laps', 'no laps')
+    const ids = []
+    for (const n of [2, 3]) {
+      const made = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 60000 })
+      ids.push((await shareLap(page, n, n === 2 ? { name: 'Kink at the Line' } : { track: 'Kink at the Line' })).id)
+      await made
+    }
+    const round = async (what, sel) => step(what, async () => {
+      await page.waitForFunction((q) => { const v = [...document.querySelectorAll(q)]; return document.querySelector('.soc-step h2') && v.length && v.every((x) => x.readyState >= 2 && !x.seeking) }, sel, { timeout: 60000 })
+      if (await page.$('.soc-steps >> text="Track order"')) await page.click('.soc-steps >> text="Track order"')
+      await page.click('.soc-steps nav button:last-child')
+      await page.waitForSelector('.soc-steps nav button:last-child[aria-current=step]')
+      await page.waitForFunction((q) => [...document.querySelectorAll(q)].every((x) => !x.seeking && x.currentTime > 1), sel)
+      await page.click('.soc-learn .soc-controls button[aria-label="Play"]')
+      return page.evaluate(async (q) => {
+        const v = [...document.querySelectorAll(q)], from = v.map((x) => x.currentTime), least = v.map(() => Infinity), until = performance.now() + 60000
+        let back = 0, was = v[0].currentTime, far = 0
+        while (back < 3) {
+          await new Promise((ok) => requestAnimationFrame(ok))
+          if (performance.now() > until) throw new Error(`${back} times round after 60 s, ${v[0].paused ? 'paused' : 'playing'} at ${v[0].currentTime}`)
+          const t = v[0].currentTime
+          far = Math.max(far, t)
+          if (t < was - 0.3) back++
+          was = t
+          if (back) v.forEach((x, i) => { least[i] = Math.min(least[i], x.currentTime) })
+        }
+        document.querySelector('.soc-learn .soc-controls button[aria-label="Pause"]').click()
+        return { from, least, left: v[0].duration - far }
+      }, sel)
+    })
+    const says = []
+    for (const [what, at, sel] of [['two videos', `#/learn/${ids[0]}/vs/${ids[1]}`, '.soc-pane video'], ['one video', `#/learn/${ids[0]}`, '.soc-learn video']]) {
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-profile')
+      await hash(page, at)
+      const r = await round(what, sel)
+      expect(r.left < 0.1, `${what}: the last corner's stretch stops ${r.left.toFixed(2)} s before the clip's end, so nothing was tried`)
+      expect(r.least.length === (what === 'one video' ? 1 : 2) && r.least.every((t, i) => t > r.from[i] - 0.25), `${what}: the stretch starts at ${r.from.map((t) => t.toFixed(2))} s, and round again the videos were at ${r.least.map((t) => t.toFixed(2))}`)
+      says.push(`${what} from ${r.from[0].toFixed(1)} s`)
+    }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `a corner that ends at the line, three times round to the clip's very end and back to its own start: ${says.join(', ')}; 0 foreign requests`
+  },
 
   // WEB-107. The shelf: a lap saved is on Me, the last first, after a reload and by its own address; taken off it is
   // gone; signed out, saving leads to the profile. (And what this browser keeps beside a recording is not taken for
@@ -8025,6 +8076,32 @@ print(json.dumps({
   // WEB-118. Whom the reader does not see is not in Watch: muted from Home's laps, muted or blocked from Watch itself, and a
   // lap that is gone. Nothing plays by itself with reduced motion. Comments beside the lap, a place of it named; following.
   // And it fits, upright and lying down.
+  // WEB-125, met on a real recording's walk: Watch closed while a swipe is on its way. The scroll of its last moment is told
+  // after the page has gone, and what listened asked the list that is no longer there where it stood.
+  async 'watch-closed-gliding'(page) {
+    const out = foreign(page)
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card canvas')
+    let cut = 0
+    for (let i = 0; i < 4; i++) await step(`round ${i + 1}`, async () => {
+      await page.click('text="Watch"')
+      await page.waitForSelector('.w-lap:not([inert])[aria-posinset="1"]')
+      await page.waitForFunction(() => document.querySelectorAll('.w-lap').length > 1)
+      cut += await page.evaluate(() => new Promise((ok) => {
+        const w = document.querySelector('.w'), laps = document.querySelector('.w-laps'), press = (key) => w.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+        press('ArrowDown')
+        // Closed once the glide has moved and before it is there.
+        const look = () => { if (laps.scrollTop > 0) { const far = laps.scrollTop < innerHeight * 0.95; press('Escape'); ok(far ? 1 : 0) } else requestAnimationFrame(look) }
+        look()
+      }))
+      await page.waitForSelector('.soc-list[role=feed]')
+      await page.waitForTimeout(300)
+      expect(!page.errors.length, page.errors.join(' | '))
+    })
+    expect(cut, 'no glide was cut short, so nothing was tried')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `closed ${cut} times of 4 in the middle of a glide: Home is back, no error; 0 foreign requests`
+  },
   async 'watch-reader'() {
     const page = await newPage(site.url, { viewport: { width: 1280, height: 800 } }), out = foreign(page)
     try {
