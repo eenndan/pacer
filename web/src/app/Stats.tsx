@@ -118,12 +118,15 @@ function CopySummary(props: { s: Session; raw: Session; demo: boolean }) {
   // WEB-93: export_controller.export_report. The picker opens before anything else awaits, while the
   // click still counts as a gesture; 'documents', never the footage's folder.
   // WEB-150: and export_laps_csv, the lap times for a spreadsheet, always in km/h (`raw`).
-  const save = async (csv: boolean) => {
-    const name = `${props.demo ? 'pacer-synthetic-demo' : (props.s.raw.chapterNames?.[0] ?? props.s.name).replace(/\.[^.]*$/, '')}${csv ? '_laps.csv' : '_report.html'}`
+  // WEB-170: and export_channels_csv, one lap's samples: the selected lap's, else the best's.
+  const lapN = useStore((x) => x.selectedLapN) ?? props.s.summary.fastestN
+  const save = async (csv: 0 | 1 | 2) => {
+    const name = `${props.demo ? 'pacer-synthetic-demo' : (props.s.raw.chapterNames?.[0] ?? props.s.name).replace(/\.[^.]*$/, '')}${['_report.html', '_laps.csv', `_lap${lapN}_channels.csv`][csv]}`
     try {
       const to = await window.showSaveFilePicker?.({
         suggestedName: name, startIn: 'documents', types: [csv ? { description: 'CSV files', accept: { 'text/csv': ['.csv'] } } : { description: 'HTML files', accept: { 'text/html': ['.html'] } }],
       }) ?? null
+      if (csv === 2) return setSaid(await (await import('../analysis/channelsCsv')).saveChannelsCsv(props.raw, props.demo, lapN!, name, to))
       if (csv) return setSaid(await (await import('../analysis/lapsCsv')).saveLapsCsv(props.raw, props.demo, name, to))
       setSaid('building the session report…')
       setSaid(await (await import('../analysis/reportPaint')).saveReport(props.s, props.demo, name, to))
@@ -136,12 +139,15 @@ function CopySummary(props: { s: Session; raw: Session; demo: boolean }) {
       <button type="button" data-report="copy" onClick={() => void copy()}
         title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
         Copy stats summary</button>
-      {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save(false)}
+      {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save(0)}
         title="A one-page self-contained report: session stats, lap table, map + chart snapshots — in the speed unit you're reading on screen">
         Save session report…</button> : null}
-      {props.s.stats?.idealSegs ? <button type="button" data-report="csv" onClick={() => void save(true)}
+      {props.s.stats?.idealSegs ? <button type="button" data-report="csv" onClick={() => void save(1)}
         title="One row per lap: time, distance, splits, each corner's time and apex speed, for a spreadsheet; always in km/h">
         Save lap times (CSV)…</button> : null}
+      {props.s.stats?.idealSegs && lapN !== null ? <button type="button" data-report="channels" onClick={() => void save(2)}
+        title="One row per sample of the lap: time, position, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
+        Save lap {lapN}'s channels (CSV)…</button> : null}
       {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
       <span data-report="said">{said}</span>
     </p>

@@ -1,13 +1,15 @@
 // The burned-in overlay of an exported lap: the desktop's Classic look (studio/export_video.py,
 // studio/export_palette.py) cut to what the fastest lap needs — lap strip with a running clock
 // and ★ BEST, speed, a mini-map inset with marker and comet tail, and a small honesty stamp. Any
-// other lap prints its Δ to the fastest where ★ BEST sits (WEB-31). No g-meter in the MVP (§3.5).
+// other lap prints its Δ to the fastest where ★ BEST sits (WEB-31). The Δ bar and the g-meter are options (WEB-170,
+// overlayMore.ts).
 //
 // Every size is a fraction of the frame's SHORT side u (k = u / 1080), so a portrait or 4K frame
 // reads the same. Legibility comes from a dark halo under every glyph, not from boxes. Runs in a
 // worker on an OffscreenCanvas and on the main thread alike: no DOM.
 
 import { HUE, U } from '../app/format'
+import { paintMore } from './overlayMore'
 
 export const HALO = '#0A0C10'
 export const TEXT = '#FFFFFF'
@@ -22,7 +24,8 @@ const LEVEL_S = 0.07
 const STACK = '-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
 
 export interface OverlayFrame {
-  lapN: number
+  /** null (WEB-170): the recording is between laps, so no lap is named. */
+  lapN: number | null
   lapElapsedS: number
   lapTimeS: number
   isBest: boolean
@@ -35,6 +38,15 @@ export interface OverlayFrame {
   markerY: number
   tailX?: Float32Array
   tailY?: Float32Array
+  /** WEB-170: a pass in place of the clock and the Δ: "C3", from its exit on "C3 · 2.32 s". */
+  pass?: { text: string; done: boolean }
+  /** WEB-170: a lap kept out of the bests: its Δ is white; `tag`: and it says so. */
+  flagged?: boolean
+  tag?: boolean
+  /** WEB-170: the Δ bar's half-range, s; absent draws none. */
+  bar?: number
+  /** WEB-170: the g-meter (analysis/readout.ts Dial), felt g; absent draws none. */
+  dial?: { x: number; y: number; have: boolean; trail: [number, number][]; hull: [number, number][]; text: string }
 }
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -148,6 +160,12 @@ function mapFor(trackX: Float32Array, trackY: Float32Array, size: number, k: num
   return out
 }
 
+/** The Δ's ink: white while level, and on a lap that is out of the bests. */
+export function deltaTone({ deltaS, flagged }: Pick<OverlayFrame, 'deltaS' | 'flagged'>): string {
+  const v = Math.round(deltaS! * 100) / 100
+  return flagged || Math.abs(v) < LEVEL_S ? TEXT : burnt()[v < 0 ? 0 : 1]
+}
+
 export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame): void {
   const u = Math.min(w, h)
   const k = u / 1080
@@ -156,24 +174,24 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
   ctx.save()
 
   // ---- lap strip, top-left: "LAP n" then the running clock; ★ BEST under it in amber ----------
-  const done = frame.lapElapsedS >= frame.lapTimeS
-  const clock = fmtLapTime(done ? frame.lapTimeS : Math.max(0, frame.lapElapsedS))
   const base = m + 68 * k
-  ctx.font = font(44 * k)
-  const label = `LAP ${frame.lapN}`
-  const lw = drawTabular(ctx, label, m, base, TEXT, halo)
-  ctx.font = font(72 * k)
-  drawTabular(ctx, clock, m + lw + 26 * k, base, done ? ACCENT : TEXT, halo)
-  if (frame.isBest) {
-    ctx.font = font(38 * k)
-    drawTabular(ctx, '★ BEST', m, base + 56 * k, ACCENT, halo)
-  } else if (frame.deltaS != null && Number.isFinite(frame.deltaS)) {
-    // the desktop's Classic strip tail, "Δbest +0.41": white while level, else ahead/behind
-    const v = Math.round(frame.deltaS * 100) / 100
-    ctx.font = font(38 * k)
-    drawTabular(ctx, `Δbest ${fmtDelta(frame.deltaS)}`, m, base + 56 * k,
-      Math.abs(v) < LEVEL_S ? TEXT : burnt()[v < 0 ? 0 : 1], halo)
+  if (frame.lapN !== null) {
+    const done = frame.pass ? frame.pass.done : frame.lapElapsedS >= frame.lapTimeS
+    const clock = frame.pass ? frame.pass.text : fmtLapTime(done ? frame.lapTimeS : Math.max(0, frame.lapElapsedS))
+    ctx.font = font(44 * k)
+    const label = `LAP ${frame.lapN}`
+    const lw = drawTabular(ctx, label, m, base, TEXT, halo)
+    ctx.font = font(72 * k)
+    drawTabular(ctx, clock, m + lw + 26 * k, base, done ? ACCENT : TEXT, halo)
   }
+  ctx.font = font(38 * k)
+  let x = m
+  if (frame.isBest) drawTabular(ctx, '★ BEST', m, base + 56 * k, ACCENT, halo)
+  // the desktop's Classic strip tail, "Δbest +0.41": white while level, else ahead/behind
+  else if (frame.deltaS != null && Number.isFinite(frame.deltaS))
+    x += drawTabular(ctx, `Δbest ${fmtDelta(frame.deltaS)}`, m, base + 56 * k, deltaTone(frame), halo) + 24 * k
+  if (frame.tag) drawTabular(ctx, '⚠ not counted', x, base + 56 * k, TEXT, halo)
+  if (frame.bar || frame.dial) paintMore(ctx, w, h, frame)
 
   // ---- speed, bottom-left: big number, small unit (the choice of unit is the page's) ---------------
   const kmh = Number.isFinite(frame.speedMs) ? Math.round(frame.speedMs * U.kmh) : NaN

@@ -219,6 +219,6 @@ export const best = (v: unknown): PbRecord | null => held(() => {
 })
 
 /** The settings of this browser, by their names in localStorage, and what each may say. */
-export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.own-kart': /^[01]$/, 'pacer.compare-export': /^\d( \d){0,9}$/ }
+export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.own-kart': /^[01]$/, 'pacer.compare-export': /^\d( \d){0,9}$/, 'pacer.export': /^\d [01] [01]$/ }
 export const setting = (v: unknown): [string, string] | null =>
   (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && Object.hasOwn(SETTINGS, v[0]) && typeof v[1] === 'string' && SETTINGS[v[0]]!.test(v[1]) ? [v[0], v[1]] : null)

@@ -16,6 +16,8 @@ import { pairFlagged, refElapsedAt } from '../analysis/compare'
 import { lapColumnsOf } from '../analysis/delta'
 import { msText, printedMs, pyFixed } from '../analysis/ideal'
 import { interpAt } from '../analysis/lag'
+import { label } from '../analysis/pass'
+import { Anchor } from '../analysis/typical'
 
 /** What the plan reads of a Session (plus lapEdges, which lapColumnsOf needs). */
 export type PlanSession = Pick<Session, 't' | 'mediaT' | 'dist' | 'speed' | 'laps' | 'lapEdges' | 'corners' | 'summary'>
@@ -98,7 +100,7 @@ export function avcCodec(w: number, h: number, fps: number): string {
 // ---- the frames -----------------------------------------------------------------------------------
 export type DeltaTone = 'level' | 'ahead' | 'behind'
 export interface CompareFrame {
-  /** Where on the lap both panes are, 0..1 of the best lap's odometer. */
+  /** Where on the lap both panes are, 0..1 of the best lap's odometer; NaN at a pass, which draws no bar. */
   fraction: number
   captionA: string; captionB: string
   speedA: string; speedB: string
@@ -111,6 +113,8 @@ export interface ComparePlan {
   fps: number
   /** Per output frame: which frame of pane B's fps grid from tB0 is shown (_PaneStream.index_for). */
   kB: Int32Array
+  /** How many of them have a picture of pane A's own; after those its last one holds (a pass, WEB-170). */
+  framesA: number
   frames: CompareFrame[]
   prefix: string
 }
@@ -186,5 +190,30 @@ export function comparePlan(ps: PlanSession, aN: number, bN: number, fps: number
     kB[i] = Math.max(0, pyRound((interpAt(tB, s.t, s.mediaT, g[3]!) - tB0) * fps))
     frames.push({ fraction, captionA: nameA + fmtTime(eA), captionB: nameB + fmtTime(eB), speedA: kmh(tA), speedB: kmh(tB), ...d })
   }
-  return { t0, tB0, fps, kB, frames, prefix: `LAP ${aN} vs LAP ${bN}` }
+  return { t0, tB0, fps, kB, framesA: n, frames, prefix: `LAP ${aN} vs LAP ${bN}` }
+}
+
+/** WEB-170: a comparison at one pass (export_compare.PassPair): what the page works out of the Session. `edges`: per lap the
+ *  entry, the exit and the clip's ends, telemetry seconds; `clips`: those ends on the media clock, inside the footage. */
+export interface PassPair { key: number; edges: [Edges, Edges]; clips: [[number, number], [number, number]]; times: [number, number]; levelS: number }
+type Edges = [number, number, number, number]
+
+/** export_compare.lock_to_clips and build_pass_frames: each pane plays its own pass from its lead-in, the shorter one holding
+ *  its last frame; no gap before the entry, the gap since it inside, the two printed times' gap held after the exit. */
+export function passPlan(ps: PlanSession, aN: number, bN: number, p: PassPair, fps: number): ComparePlan {
+  const s = ps as Session, name = label(p.key)
+  const rule = new Anchor(s, [aN, bN], p.key, p.edges[0], p.edges[1], ...p.times, p.levelS)
+  const count = ([from, to]: [number, number]) => Math.max(1, Math.ceil((to - from - ON_LINE_S) * fps))
+  const nA = count(p.clips[0]), nB = count(p.clips[1]), n = Math.max(nA, nB)
+  const kB = new Int32Array(n), frames: CompareFrame[] = [], g = [{ j: 0 }, { j: 0 }]
+  const say = (i: 0 | 1, t: number) => `LAP ${i ? bN : aN}   ${name}${t > p.edges[i][1] ? ` · ${pyFixed(p.times[i], 2)} s` : ''}`
+  const kmh = (t: number) => pyFixed(s.speed[nearest(s.t, t)]! * U.kmh, 0)
+  for (let i = 0; i < n; i++) {
+    kB[i] = Math.min(i, nB - 1)
+    const [tA, tB] = [p.clips[0][0] + Math.min(i, nA - 1) / fps, p.clips[1][0] + kB[i]! / fps].map((t, k) => interpAt(t, s.mediaT, s.t, g[k]!)) as [number, number]
+    const [d, neutral] = rule.value(0, tA)
+    const run = d === null ? { delta: 'Δ —', tone: 'level' as const } : deltaText(Math.abs(d) <= EVEN_S ? '0.00' : pyFixed(Math.abs(d), 2), d, neutral)
+    frames.push({ fraction: NaN, captionA: say(0, tA), captionB: say(1, tB), speedA: kmh(tA), speedB: kmh(tB), ...run })
+  }
+  return { t0: p.clips[0][0], tB0: p.clips[1][0], fps, kB, framesA: nA, frames, prefix: `LAP ${aN} vs LAP ${bN}` }
 }

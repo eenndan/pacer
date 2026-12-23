@@ -768,6 +768,8 @@ const moderate = async (page, sel) => {
 /** The page's day is the one after the newest sample lap, whenever this runs; `days` later. */
 const dayAfter = (page, days = 0) => page.addInitScript((d) => { const Real = Date, off = Date.UTC(2026, 11, 21 + d, 12) - Real.now(), now = () => Real.now() + off
   window.Date = new Proxy(Real, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }) }, days)
+/** WEB-170: marked()'s passes, "lap-corner": the clip's ends, media seconds: the desktop's (export-scopes asks it again). */
+const PASS_CLIPS = {"1-1":[52.5376,58.6207],"1-2":[57.6207,62.8287],"1-3":[64.8394,70.199],"1-4":[69.199,74.7702],"1-5":[75.7022,82.0992],"1-6":[81.9067,87.7913],"1-7":[86.7913,92.9539],"2-1":[98.0481,104.1423],"2-2":[103.1423,108.3242],"2-3":[110.3304,115.7022],"2-4":[114.7022,120.2825],"2-5":[121.2323,127.7323],"2-6":[127.5826,133.4644],"2-7":[132.4644,138.6164],"3-1":[143.6847,149.765],"3-2":[148.765,153.9373],"3-3":[155.941,161.207],"3-4":[160.207,165.7561],"3-5":[166.698,173.2086],"3-6":[173.0473,178.9009],"3-7":[177.9009,183.9968],"4-1":[189.0505,195.0695],"4-2":[194.0695,199.2301],"4-3":[201.224,206.5511],"4-4":[205.5511,211.1572],"4-5":[212.133,218.4894],"4-6":[218.2739,224.1711],"4-7":[223.1711,229.2763],"5-1":[234.3053,240.3644],"5-2":[239.3644,244.528],"5-3":[246.506,251.7801],"5-4":[250.7801,256.2555],"5-5":[257.1533,263.4142],"5-6":[263.1776,269.0168],"5-7":[268.0168,274.136],"6-1":[279.1752,285.234],"6-2":[284.234,289.3818],"6-3":[291.3658,296.6776],"6-4":[295.6776,301.2226],"6-5":[302.1949,311.4731],"6-6":[312.4124,319.1183],"6-7":[318.2893,324.7489]}
 /** Opens the synthetic recording and shares its `n` quickest laps at a sample track, slowest of them first. */
 /** Opens `files` again and the sheet, and says who would see the lap. */
 async function shareAgain(page, files) {
@@ -6467,6 +6469,266 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!out.length, `asked ${out.slice(0, 3)}`)
     return `lap ${A} (across the seam) over lap ${B}: ${name}, ${v.width}×${v.height}, ${KEPT.n} frames, ${v.duration} s, ${KEPT.at.length} sampled frames show the desktop's moment of both laps` +
       `${desk ? '' : ' (the desktop not importable here: its kept answer)'}; ${ratio}x real time; side by side ${wide.v.width}×${wide.v.height}, the same frames; cancelled: no file, the held drop opened`
+  },
+
+  // WEB-170. "Choose what to export": the whole recording (across the chapter seam, the overlay following the laps, with the Δ bar and
+  // the g-meter on), the pass being studied, and all laps into a folder. Every source frame carries its own number (marked()), so the
+  // files say which frames they hold; the windows are the desktop's own (export_video.build_scope_specs), asked where it can be imported.
+  async 'export-scopes'(page) {
+    const files = marked(), out = foreign(page), FPS = 30000 / 1001, stem = basename(files[0]).replace(/\.[^.]*$/, '')
+    const KEPT = {"session":[0,11220],"laps":[[1,1611,2974],[2,2974,4343],[3,4343,5702],[4,5702,7059],[5,7059,8404],[6,8404,9921]],"best":5,"names":["X_session_overlay.mp4","X_lap1_overlay.mp4","X_lap1_C1_overlay.mp4"],"passes":PASS_CLIPS}
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, math, sys
+sys.path[:0] = [sys.argv[1]]
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from studio import export_video as ev
+from studio.session import Session
+s, fps = Session.load(sys.argv[2:]), 30000 / 1001
+def cut(spec):   # the web's frames: those that begin inside the window
+    return [math.ceil(spec.t0 * fps - 1e-3), math.ceil(spec.t1 * fps - 1e-3)]
+name = lambda lap, corner=None: ev.overlay_output_name('X', lap, None, corner)
+def clip(i, cid):
+    x = ev.build_scope_specs(s, 'x.mp4', ev.SCOPE_PASS, i, cid=cid)[0]
+    return [round(x.t0, 4), round(x.t1, 4)]
+print(json.dumps({
+  'session': cut(ev.build_scope_specs(s, 'x.mp4', ev.SCOPE_SESSION)[0]),
+  'laps': [[x.lap_id + 1, *cut(x)] for x in ev.build_scope_specs(s, 'x.mp4', ev.SCOPE_ALL_LAPS)],
+  'best': s.best_lap_id() + 1,
+  'names': [name(None), name(0), name(0, 'C1')],
+  'passes': {f'{i + 1}-{c.cid}': clip(i, c.cid) for i in s.valid_lap_ids() for c in s.corners.corner_list()}}))
+`, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    if (desk) expect(JSON.stringify(desk) === JSON.stringify(KEPT), `the desktop's scopes are now ${JSON.stringify(desk)}: update KEPT`)
+    await page.addInitScript(() => {
+      window.showDirectoryPicker = async (o) => { window.__dirAsked = o; return (await navigator.storage.getDirectory()).getDirectoryHandle('laps', { create: true }) }
+    })
+    expect((await open(page, files)) === 'laps', 'no laps')
+    const more = async () => {
+      await page.waitForSelector('.export[data-export]')
+      if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+      await page.waitForSelector('[data-scopes]')
+    }
+    const pick = (v) => page.selectOption('[data-scope=what]', v)
+    const cost = () => text(page, '[data-scope=cost]')
+    const go = () => page.click('[data-scope=go]')
+    const ends = async (timeout = 240000) => {
+      await page.waitForFunction(() => document.querySelector('.export[data-export=saved], .export[data-export=error]'), null, { timeout })
+      expect(!(await page.$('[data-export=error]')), await text(page, '[data-export=error] [role=alert]'))
+      await page.waitForSelector('[data-scope=go]')
+    }
+    const read = async (path) => Buffer.from(await page.evaluate(async (p) => {
+      let d = await navigator.storage.getDirectory()
+      for (const n of p.slice(0, -1)) d = await d.getDirectoryHandle(n)
+      const f = await (await d.getFileHandle(p.at(-1))).getFile()
+      return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f) })
+    }, path), 'base64')
+    // The file against source frames [from, to): each picture's number, both tracks' lengths, and the pictures themselves.
+    const holds = async (path, [from, to], what) => {
+      const file = join(tmp, `scope-${Date.now()}.mp4`), n = to - from, W = 320, H = 180
+      writeFileSync(file, await read(path))
+      const streams = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' })).streams
+      const v = streams.find((x) => x.codec_type === 'video'), au = streams.find((x) => x.codec_type === 'audio')
+      expect(v.width === W && v.height === H && Number(v.nb_read_frames) === n, `${what}: ${v.width}×${v.height}, ${v.nb_read_frames} frames, not ${n}`)
+      expect(Math.abs(Number(v.duration) - n / FPS) < 1 / FPS && au && Math.abs(Number(au.duration) - n / FPS) < 0.06, `${what}: video ${v.duration} s, sound ${au?.duration} s, not ${(n / FPS).toFixed(3)}`)
+      const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 2 ** 31 - 1 })
+      const bad = []
+      for (let i = 0; i < n; i++) {
+        const got = Array.from({ length: 16 }, (_, k) => (px[i * W * H + 90 * W + 20 * k + 10] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
+        if (got !== from + i) bad.push(`frame ${i} shows ${got}, not ${from + i}`)
+      }
+      expect(!bad.length, `${what}: ${bad.length} of ${n} frames are others: ${bad.slice(0, 3).join('; ')}`)
+      rmSync(file)
+      return (i, x, y) => px[(i - from) * W * H + y * W + x]
+    }
+    await more()
+    await step('what it says', async () => {
+      const rows = await page.$$eval('[data-scope=what] option', (o) => o.map((x) => x.textContent))
+      expect(rows.join('|') === 'This lap|Best lap|All laps — one file per lap|Full session — the whole recording', `the rows: ${rows.join('|')}`)
+      expect(!(await page.isChecked('[data-scope=bar]')) && !(await page.isChecked('[data-scope=g]')), 'an option is on before it is asked for')
+      await pick('session')
+      expect(/^The whole recording; the overlay follows the laps\. \d+ min of video: about \d+ MB, about \d+ (s|min) to make\.$/.test(await cost()), `the cost: ${await cost()}`)
+      await fitsAll(page, (w) => `the choices at ${w}`)
+      await sized(page, 1280)
+    })
+    const { laps, best } = KEPT, frames = ([t0, t1]) => [Math.ceil(t0 * FPS - 1e-3), Math.ceil(t1 * FPS - 1e-3)]
+    // Mean grey of a box of the 320×180 frame: the Δ bar's plate (its lower corner) is dark on the grey picture; the dial has a white ring.
+    const mean = (at, i, [x0, y0, x1, y1]) => { let sum = 0, k = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++, k++) sum += at(i, x, y); return sum / k }
+    const PLATE = [131, 9, 150, 12], RING = [270, 5, 315, 50]
+    const ring = (at, i) => { let top = 0; for (let y = RING[1]; y < RING[3]; y++) for (let x = RING[0]; x < RING[2]; x++) top = Math.max(top, at(i, x, y)); return top }
+    const mid = (l) => (l[1] + l[2]) >> 1, other = laps.find((l) => l[0] !== best)
+    let ratio
+    await step('the whole recording, by keyboard, with both options', async () => {
+      await more()
+      await page.focus('[data-scope=bar]')
+      await page.keyboard.press('Space')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Space')
+      const kept = await page.evaluate(() => localStorage.getItem('pacer.export'))
+      expect(kept === '3 1 1', `kept ${kept}`)
+      const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[export]'), timeout: 240000 })
+      await go()
+      await ends()
+      ratio = Number(/([\d.]+)x real time/.exec((await said).text())?.[1])
+      const name = await page.evaluate(() => window.__savedAs)
+      expect(name === `${stem}_session_overlay.mp4`, `named ${name}`)
+      const at = await holds([name], KEPT.session, 'the whole recording')
+      const bar = [laps[0][1] - 60, mid(other), mid(laps.find((l) => l[0] === best))].map((i) => mean(at, i, PLATE))
+      expect(bar[0] > 75 && bar[1] < 50 && bar[2] > 75, `the Δ bar's plate before lap 1, in lap ${other[0]}, in the best lap: ${bar.map(Math.round)}`)
+      expect(ring(at, mid(other)) > 150, `no g-meter: ${ring(at, mid(other))}`)
+    })
+    if (throttle === 1 && !process.env.CI) expect(ratio > 1, `exported at ${ratio}x real time`)
+
+    await step('all laps into a folder, nothing there overwritten', async () => {
+      await page.evaluate(async (n) => {
+        const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('laps', { create: true }), w = await (await d.getFileHandle(n, { create: true })).createWritable()
+        await w.write('mine'); await w.close()
+      }, `${stem}_lap1_overlay.mp4`)
+      await more()
+      await pick('laps')
+      for (const k of ['bar', 'g']) await page.click(`[data-scope=${k}]`)
+      expect(new RegExp(`^${laps.length} laps, one file each\\.`).test(await cost()), `the cost: ${await cost()}`)
+      await go()
+      await page.waitForFunction(() => /Lap \d+, file \d+ of \d+/.test(document.querySelector('[data-export=running]')?.textContent ?? ''))
+      await ends()
+      expect(await page.evaluate(() => window.__dirAsked.mode) === 'readwrite', 'the folder was not asked for writing')
+      const said = await text(page, '[data-scope=ended]')
+      expect(said === `${laps.length} laps saved in laps.`, `it says ${said}`)
+      expect((await read(['laps', `${stem}_lap1_overlay.mp4`])).toString() === 'mine', 'a file in the folder was overwritten')
+      for (const [n, from, to] of laps) {
+        const at = await holds(['laps', n === 1 ? `${stem}_lap1_overlay (2).mp4` : `${stem}_lap${n}_overlay.mp4`], [from, to], `lap ${n}`)
+        if (n === other[0]) expect(mean(at, mid(other), PLATE) > 75 && ring(at, mid(other)) < 150, 'the plain overlay has an option in it')
+      }
+    })
+    await step('all laps, stopped in the second', async () => {
+      const inFolder = () => page.evaluate(async () => { const k = []; for await (const n of (await (await navigator.storage.getDirectory()).getDirectoryHandle('laps')).keys()) k.push(n); return k.sort() })
+      const was = await inFolder()
+      await more()
+      await go()
+      await page.waitForFunction(() => /Lap 2, file 2/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 120000 })
+      await page.click('[data-export=running] button')
+      await page.waitForSelector('[data-export=error]')
+      expect(new RegExp(`Stopped: 1 of ${laps.length} laps is saved`).test(await text(page, '[data-export=error]')), `it says ${await text(page, '[data-export=error]')}`)
+      const now = await inFolder()
+      expect(now.length === was.length + 1 && !now.some((n) => /crswap/.test(n)), `the folder has ${now.filter((n) => !was.includes(n))} more`)
+      await page.click('[data-export=error] button')
+    })
+
+    let studied
+    await step('the pass being studied', async () => {
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      await page.click('table.stats-quickest tbody tr:nth-child(1) th button')
+      await page.waitForFunction(() => !document.querySelector('.pass-ctl button:nth-child(2)').hidden)
+      await more()
+      await page.hover('.export .more-body')
+      await page.waitForFunction(() => document.querySelector('[data-scope=what]')?.value === 'pass')
+      const row = await page.$eval('[data-scope=what] option:checked', (o) => o.textContent), m = /^This pass — C1, lap (\d+)$/.exec(row)
+      expect(m, `the row: ${row}`)
+      studied = Number(m[1])
+      expect(new RegExp(`^Lap ${studied}'s pass through C1, from its lead-in to 1 s after the exit, with C1's time and no lap clock\\.`).test(await cost()) && await page.isDisabled('[data-scope=bar]'), `the cost: ${await cost()}`)
+      await go()
+      await ends()
+      const name = await page.evaluate(() => window.__savedAs)
+      expect(name === `${stem}_lap${studied}_C1_overlay.mp4`, `named ${name}`)
+      expect(await page.evaluate(() => localStorage.getItem('pacer.export')) === '2 0 0', 'the pass was remembered')
+      await holds([name], frames(KEPT.passes[`${studied}-1`]), 'the pass')
+    })
+    await step('no save dialog: through a file of its own, a cancel leaves none', async () => {
+      const temps = () => page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) k.push(n); return k.filter((n) => /^export-tmp-/.test(n)) })
+      await page.evaluate(() => { delete window.showSaveFilePicker })
+      await more()
+      await page.hover('.export .more-body')
+      const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), go()])
+      expect(d.suggestedFilename() === `${stem}_lap${studied}_C1_overlay.mp4`, `downloaded ${d.suggestedFilename()}`)
+      const [from, to] = frames(KEPT.passes[`${studied}-1`]), probe = execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', await d.path()], { encoding: 'utf8' }).trim()
+      expect(Number(probe.replace(/,.*/, '')) === to - from, `the download has ${probe} frames, not ${to - from}`)
+      await ends()
+      const was = await temps()
+      expect(was.length === 1, `written through ${was.length} files`)
+      await more()
+      await pick('session')
+      await go()
+      await page.waitForFunction(() => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 30000 })
+      expect((await temps()).length === 2, 'the whole recording is held in memory')
+      await page.click('[data-export=running] button')
+      await page.waitForSelector('[data-export=running]', { state: 'detached' })
+      const left = await temps()
+      expect(!(await page.$('[data-export=error]')) && left.length === 1 && left[0] === was[0], `a cancelled export left ${left.filter((n) => n !== was[0])}`)
+    })
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `the whole recording (${KEPT.session[1]} frames, 2 chapters), ${laps.length} laps in a folder and lap ${studied}'s C1 hold the desktop's own frames${desk ? '' : ' (the desktop not importable here: its kept answer)'}, by the number in each; ${ratio}x real time; stopped: whole laps stay, no partial file`
+  },
+
+  // WEB-170. The comparison's video at one pass (Where the time is ▸ Compare): "This pass" is offered first and never kept; each pane
+  // plays its own clip from its lead-in, the shorter one holding its last frame, by the number in each frame (the clips: KEPT of
+  // export-scopes, the desktop's; the strings: check.mjs). Then the lap channels file, for the lap that is selected.
+  async 'export-compare-pass'(page) {
+    const files = marked(), out = foreign(page), FPS = 30000 / 1001, stem = basename(files[0]).replace(/\.[^.]*$/, '')
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.click('details.where > summary')
+    await page.waitForSelector('.where-cmp', { timeout: 15000 })
+    await page.click('.where-cmp[aria-disabled=false]')
+    await page.waitForSelector('[data-compare-pane]', { timeout: 15000 })
+    await page.click('.export summary')
+    await page.waitForSelector('[data-compare=scope]')
+    const rows = await page.$$eval('[data-compare=scope] option', (o) => o.map((x) => x.textContent)), m = /^This pass — C(\d), lap (\d) against lap (\d)$/.exec(rows[0])
+    expect(m && rows[1] === `Both whole laps — lap ${m[2]} against lap ${m[3]}` && await page.$eval('[data-compare=scope]', (s) => s.value) === '0', `the rows: ${rows.join('|')}`)
+    const [, c, a, b] = m, clips = [a, b].map((n) => PASS_CLIPS[`${n}-${c}`])
+    await fitsAll(page, (w) => `the choices at ${w}`)
+    await sized(page, 1280)
+    if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+    const said = page.waitForEvent('console', { predicate: (x) => x.text().startsWith('[export]'), timeout: 120000 })
+    await page.click('.export .more-body button:has-text("Export comparison video")')
+    await said
+    await page.waitForSelector('.export .more-body button:has-text("Comparison saved ✓")')
+    const name = await page.evaluate(() => window.__savedAs)
+    expect(name === `${stem}_lap${a}_vs_lap${b}_C${c}_compare.mp4`, `named ${name}`)
+    const file = join(tmp, `pass-${Date.now()}.mp4`)
+    writeFileSync(file, Buffer.from(await page.evaluate(async (n) => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()
+      return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f) })
+    }, name), 'base64'))
+    const N = clips.map(([t0, t1]) => Math.ceil((t1 - t0) * FPS - 1e-3)), n = Math.max(...N)
+    const streams = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' })).streams
+    const v = streams.find((x) => x.codec_type === 'video'), au = streams.find((x) => x.codec_type === 'audio')
+    expect(v.width === 320 && v.height === 360 && Math.abs(Number(v.nb_read_frames) - n) <= 1, `${v.width}×${v.height}, ${v.nb_read_frames} frames, planned ${n}`)
+    expect(au && Math.abs(Number(au.duration) - N[0] / FPS) < 0.06, `the sound is ${au?.duration} s, lap ${a}'s pass ${(N[0] / FPS).toFixed(3)}`)
+    const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 29 })
+    const number = (i, k) => Array.from({ length: 16 }, (_, j) => (px[i * 320 * 360 + (k * 180 + 90) * 320 + 20 * j + 10] > 128 ? 1 << j : 0)).reduce((x, y) => x + y, 0)
+    const wrong = []
+    for (let i = 0; i < Number(v.nb_read_frames); i++) for (const k of [0, 1]) {
+      const t = clips[k][0] + Math.min(i, N[k] - 1) / FPS, want = Math.floor(t * FPS + 1e-3), got = number(i, k)
+      // the clip's length is kept to 0.1 ms, so its last frame may be one off
+      if (Math.abs(got - want) > (i >= N[k] - 1 ? 1 : 0)) wrong.push(`frame ${i}, pane ${'AB'[k]}: ${got}, not ${want}`)
+    }
+    expect(!wrong.length, `${wrong.length} pictures of another moment: ${wrong.slice(0, 3).join('; ')}`)
+    expect(await page.evaluate(() => localStorage.getItem('pacer.compare-export')) === null, 'the pass was remembered')
+
+    await step('the lap channels file', async () => {
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[data-compare-pane]', { state: 'detached' })
+      await page.click('details.stats > summary')
+      await page.waitForSelector('[data-report=channels]')
+      const n = Number(await page.$eval(`${LAPS}.sel td, section.laps tr.sel td`, (e) => e.firstChild.textContent))
+      expect(await text(page, '[data-report=channels]') === `Save lap ${n}'s channels (CSV)…`, `the button: ${await text(page, '[data-report=channels]')}`)
+      await page.click('[data-report=channels]')
+      await page.waitForFunction(() => /_channels\.csv$/.test(document.querySelector('[data-report=said]').textContent))
+      const [name, csv] = await page.evaluate(async () => [window.__savedAs, await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text()])
+      const rows = csv.trimEnd().split('\r\n'), last = rows.at(-1).split(',')
+      expect(name === `${stem}_lap${n}_channels.csv` && /^t_telemetry_s,t_video_s,elapsed_s,lat_deg,lon_deg,x_m,y_m,dist_m,speed_mps,speed_kmh,g_long,g_lat,lap,flag,quality$/.test(rows[0]), `${name}: ${rows[0]}`)
+      const shown = await page.$eval('section.laps tr.sel .t', (e) => e.textContent), [mm, ss] = shown.split(':')
+      expect(rows.length > 300 && Math.abs(Number(last[2]) - (60 * mm + +ss)) < 0.0006 && last[12] === String(n), `${rows.length} rows, the last ${last} for a lap of ${shown}`)
+    })
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `C${c}, lap ${a} (${N[0]} frames) over lap ${b} (${N[1]}): ${v.nb_read_frames} frames, each pane its own clip, the shorter held; the sound ends with lap ${a}'s`
   },
 
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.
