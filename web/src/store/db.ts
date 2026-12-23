@@ -13,7 +13,7 @@ export type StoreName = 'sessions' | 'cache' | 'pbs' | 'social'
 const NAME = 'pacer'
 /** Raised whenever a tab of an earlier build must write no more (WEB-142): what a record says changed, say, not only for a new store.
  *  The browser itself then closes the store to every such tab, in the middle of nothing: a write under way ends first. */
-const VERSION = 2
+const VERSION = 3   // WEB-148: a shared lap's trace is in a record of its own (social/localApi.ts), where an older tab would not look for it
 let opening: Promise<IDBDatabase> | null = null
 
 /** What a tab says once the store is a newer build's. It reads and writes nothing from then on; what is on the page, and typed there, stays. */
@@ -90,6 +90,24 @@ export async function get<T>(store: StoreName, key: IDBValidKey): Promise<T | un
 export async function getAll<T>(store: StoreName, range?: IDBKeyRange): Promise<T[]> {
   const db = await open()
   return done(db.transaction(store).objectStore(store).getAll(range)) as Promise<T[]>
+}
+
+/** WEB-148: what is there under each of `keys`, in one transaction; undefined where there is nothing. */
+export async function gets<T>(store: StoreName, keys: readonly IDBValidKey[]): Promise<(T | undefined)[]> {
+  if (!keys.length) return []
+  const s = (await open()).transaction(store).objectStore(store)
+  return Promise.all(keys.map((k) => done(s.get(k)) as Promise<T | undefined>))
+}
+
+/** WEB-148: all of `range`, `n` records to a task, so that a long list holds up no frame. Each part is a transaction of its own: whoever
+ *  needs them of one moment looks afterwards whether anything changed meanwhile. */
+export async function* inParts<T extends { id: string }>(store: StoreName, from: string, below: string, n: number): AsyncGenerator<T[]> {
+  for (let range = IDBKeyRange.bound(from, below, false, true); ;) {
+    const part = await (done((await open()).transaction(store).objectStore(store).getAll(range, n)) as Promise<T[]>)
+    if (part.length) yield part
+    if (part.length < n) return
+    range = IDBKeyRange.bound(part[part.length - 1]!.id, below, true, true)
+  }
 }
 
 /** WEB-134: reads, decides and writes in ONE transaction over `stores`, so nothing another tab does comes between the three.
