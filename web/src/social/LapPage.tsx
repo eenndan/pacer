@@ -21,6 +21,7 @@ import { Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, Mor
 
 /** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
 const thread = () => import('./Comments')
+const teachers = () => import('./TeachersLater')
 
 /** A mouse moves the cursor by hovering, anything else by a drag; under a playing video only a drag
  *  does, or the picture and the pointer would pull it two ways. */
@@ -186,6 +187,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
       <Later load={thread} with={{ post, me: d.me, onHidden, list: said, corners, pin, setPin, say, onGo: go }} />
+      <Later quiet load={teachers} with={{ post }} />
     </article>
   )
 }
