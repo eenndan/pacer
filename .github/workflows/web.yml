@@ -158,6 +158,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # The runner of the cases will not start without ffmpeg, and three of them open a recording (WEB-137).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: npm ci
       - uses: actions/cache@v4
         with:
@@ -166,6 +171,8 @@ jobs:
       - run: npx playwright install --with-deps webkit
       - run: npm run build
       - run: npm run edge -- --browser webkit --only chunk-again,social-mouse-at-rest,social-goals,social-mentions,social-progress,social-head-to-head,feed-scale
+        env:
+          PACER_PYTHON: python
 
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).

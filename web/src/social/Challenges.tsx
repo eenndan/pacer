@@ -94,11 +94,13 @@ function NewChallenge(props: { q?: string }) {
     </div>
   )
 }
+/** What the form said when it was sent, until it is made: signed out, the way leads by one's own page and back (WEB-137). */
+let unmade: { asked: string; title: string; club: string; track: string; cls: VehicleClass; cond: Conditions | ''; later: boolean; from: string; until: string } | null = null
 function Form(props: { tracks: Track[]; clubs: Club[]; me: User | null; club: string; track: string | null }) {
-  const { tracks, clubs, me } = props, key = useRef(requestKey()).current
-  const [title, setTitle] = useState(''), [club, setClub] = useState(clubs.some((c) => c.id === props.club) ? props.club : '')
-  const [track, setTrack] = useState(() => [props.track, clubs.find((c) => c.id === props.club)?.homeTrack?.id, me?.homeTrackId, tracks[0]?.id].find((t) => t && tracks.some((x) => x.id === t)) ?? '')
-  const [cls, setCls] = useState<VehicleClass>(me?.vehicleClass ?? 'Rental'), [cond, setCond] = useState<Conditions | ''>(''), [later, setLater] = useState(false), [from, setFrom] = useState(() => local(Date.now() + 864e5)), [until, setUntil] = useState(inAWeek)
+  const { tracks, clubs, me } = props, key = useRef(requestKey()).current, asked = `${props.club} ${props.track}`, was = unmade?.asked === asked ? unmade : null   // for another club, it is another form
+  const [title, setTitle] = useState(was?.title ?? ''), [club, setClub] = useState(was?.club ?? (clubs.some((c) => c.id === props.club) ? props.club : ''))
+  const [track, setTrack] = useState(() => [was?.track, props.track, clubs.find((c) => c.id === props.club)?.homeTrack?.id, me?.homeTrackId, tracks[0]?.id].find((t) => t && tracks.some((x) => x.id === t)) ?? '')
+  const [cls, setCls] = useState<VehicleClass>(was?.cls ?? me?.vehicleClass ?? 'Rental'), [cond, setCond] = useState<Conditions | ''>(was?.cond ?? ''), [later, setLater] = useState(!!was?.later), [from, setFrom] = useState(() => was?.from ?? local(Date.now() + 864e5)), [until, setUntil] = useState(() => was?.until ?? inAWeek())
   const [error, say] = useState<string | null>(null), [busy, wait] = useState(false)
   const save = async (e: SubmitEvent) => {
     e.preventDefault()
@@ -107,8 +109,9 @@ function Form(props: { tracks: Track[]; clubs: Club[]; me: User | null; club: st
     if (Number.isNaN(endsAt) || Number.isNaN(startsAt ?? 0)) return say('Give a day and a time for the start and the end.')
     wait(true)
     say(null)
+    unmade = { asked, title, club, track, cls, cond, later, from, until }
     const draft = { title, trackId: track, vehicleClass: cls, ...(cond ? { conditions: cond } : {}), ...(club ? { clubId: club } : {}), ...(startsAt === undefined ? {} : { startsAt }), endsAt }
-    await api.makeChallenge({ ...draft, key: key.of(draft) }).then((c) => location.replace(to.challenge(c.id)), (err) => say(failed(err)))
+    await api.makeChallenge({ ...draft, key: key.of(draft) }).then((c) => { unmade = null; location.replace(to.challenge(c.id)) }, (err) => say(failed(err)))
     wait(false)
   }
   return (

@@ -87,6 +87,8 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
   )
 }
 
+/** At its coming only: a function made anew at each drawing took the focus back as the corners came in. */
+const focused = (e: HTMLInputElement | null) => e?.focus()
 /** Another name for a track one added by sharing (WEB-109): a first share need not stop to ask for the right one. */
 function Rename(props: { track: Track; onDone: () => void }) {
   const [open, setOpen] = useState(false)
@@ -98,7 +100,7 @@ function Rename(props: { track: Track; onDone: () => void }) {
   if (!open) return <button type="button" class="link soc-rename" onClick={() => setOpen(true)}>Rename the track</button>
   return (
     <form class="soc-say" onSubmit={save}>
-      <input name="name" aria-label="Track name" maxLength={60} defaultValue={props.track.name} autocomplete="off" ref={(e) => e?.focus()} />
+      <input name="name" aria-label="Track name" maxLength={60} defaultValue={props.track.name} autocomplete="off" ref={focused} />
       <button type="submit">Save</button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </form>

@@ -123,16 +123,27 @@ const TITLE = document.title
 let turned = false
 addEventListener('hashchange', () => (turned = true), { once: true })
 /** A page's heading: focused when the page opens, so a keyboard or a screen reader starts there. An empty
- *  `title` is Home's. */
+ *  `title` is Home's, where the drop screen over it has the page's one h1 (WEB-137). */
 export function Heading(props: { title: string; class?: string; children?: ComponentChildren }) {
   const ref = useRef<HTMLHeadingElement>(null)
-  // With the page, not a frame after it: by then the reader may have put the focus elsewhere (WEB-135).
+  // With the page, not a frame after it: by then the reader may have put the focus elsewhere (WEB-135), and what they type goes nowhere (WEB-137).
   useLayoutEffect(() => {
     document.title = props.title ? `${props.title} — Pacer` : TITLE
   }, [props.title])
   useLayoutEffect(() => { if (props.title || turned) ref.current?.focus({ preventScroll: true }) }, [])
-  return <h1 class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</h1>
+  const H = props.title ? 'h1' : 'h2'
+  return <H class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</H>
 }
+
+/** The page is being left. A picture asked for from now on is sent as a ping, which the policy's connect-src refuses for a blob:, and
+ *  the picture stays broken if Back brings this very page again: so it is asked for then (WEB-137). */
+let leaving = false
+addEventListener('pagehide', () => (leaving = true))
+addEventListener('pageshow', () => (leaving = false))
+/** A video's still. */
+export const Poster = ({ url, lazy }: { url: string; lazy?: boolean }) => leaving
+  ? <img alt="" ref={(e) => { if (e) addEventListener('pageshow', () => (e.src = url), { once: true }) }} />
+  : <img src={url} alt="" loading={lazy ? 'lazy' : undefined} decoding={lazy ? 'async' : undefined} />
 
 export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: boolean }) {
   const { user } = props
@@ -390,7 +401,7 @@ export function Thumb(props: { post: LapPost; session?: boolean }) {
   const ready = media.state === 'ready' && !session
   return (
     <a class="soc-thumb film" href={href} aria-label={`${ready ? 'Play' : 'Open'} ${what}`} onClick={() => { if (ready) playOnOpen(post.id) }}>
-      <img src={media.posterUrl} alt="" loading="lazy" decoding="async" />
+      <Poster url={media.posterUrl} lazy />
       <LapMap trace={post.trace} class="soc-inset" width={2} />
       {ready ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={PLAY} /></svg>
         : media.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}

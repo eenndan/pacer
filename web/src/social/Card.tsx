@@ -9,7 +9,7 @@ import { drawDay, drawSpark } from './draw'
 import { playOnOpen } from './kept'
 import { to } from './routes'
 import { countLaps } from './sessionLaps'
-import { Byline, Canvas, LapMap, LikeButton, PLAY, SaveButton, Tags, Words, plural, preparing, useMedia } from './ui'
+import { Byline, Canvas, LapMap, LikeButton, PLAY, SaveButton, Tags, Words, Poster, plural, preparing, useMedia } from './ui'
 
 /** The lap's video, muted, over its picture from its first frame on. Its file is in this browser: nothing is fetched. */
 function Preview(props: { url: string; onLive: () => void; onFail: () => void }) {
@@ -40,7 +40,7 @@ function Picture(props: { post: LapPost; preview: Previewing; onPreview: (on: bo
     <div class="soc-media">
       <a class={media?.posterUrl ? 'soc-thumb film' : 'soc-thumb'} href={session ? to.session(post.id) : to.lap(post.id)} aria-label={`${ready && media.posterUrl ? 'Play' : 'Open'} ${what}`}
         onClick={() => { if (ready && media.posterUrl) playOnOpen(post.id) }}>
-        {media?.posterUrl ? <img src={media.posterUrl} alt="" loading="lazy" decoding="async" /> : <LapMap trace={post.trace} class="soc-map" />}
+        {media?.posterUrl ? <Poster url={media.posterUrl} lazy /> : <LapMap trace={post.trace} class="soc-map" />}
         {on && media?.video ? <Preview url={media.video.url} onLive={() => setLive(true)} onFail={props.onFail} /> : null}
         {media?.posterUrl || live ? <LapMap trace={post.trace} class="soc-inset" width={2} /> : null}
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span>

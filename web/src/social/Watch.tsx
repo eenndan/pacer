@@ -15,7 +15,7 @@ import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, where
 import { ICON, Icon } from './LapVideo'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
+import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
 import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
 
 /** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
@@ -100,7 +100,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   return (
     <article class="w-lap" data-id={post.id} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`} inert={!now}>
       <div class={filmed ? 'w-pic' : 'w-pic map'} onClick={props.onToggle}>
-        {filmed && media!.posterUrl ? <img src={media!.posterUrl} alt="" /> : null}
+        {filmed && media!.posterUrl ? <Poster url={media!.posterUrl} /> : null}
         {url ? <video key={url} ref={film} src={url} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
         {filmed ? null : <canvas ref={map} role="img" aria-label="The lap driven again on its map" />}
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
@@ -317,7 +317,8 @@ export default function Watch(props: { id: string | null }) {
 
   const latest = useRef({ go, i, items: k.items })
   latest.current = { go, i, items: k.items }
-  useEffect(() => {
+  // In the frame it opens in: a key pressed before it had the focus was lost (WEB-137).
+  useLayoutEffect(() => {
     live.current = true
     const el = laps.current!, nav = document.getElementById('nav'), title = 'Watch — Pacer'
     document.title = title

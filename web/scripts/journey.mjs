@@ -226,7 +226,13 @@ async function clickLaps(page) {
 
 async function steps5and6(page) {
   // Scan end selects the fastest lap and shows its first frame, paused (not played).
-  await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 }).catch(async (e) => {
+    // WebKit on CI's Linux gets this far and no further: the laps' time stands, and what the video says of itself is told (WEB-137).
+    const [perf, v] = await page.evaluate(() => { const v = document.querySelector('video'); return [window.__pacerPerf(), v && { src: v.currentSrc.slice(0, 5), readyState: v.readyState, networkState: v.networkState, error: v.error && `${v.error.code} ${v.error.message}`, plays: v.canPlayType('video/mp4; codecs="avc1.640028"') }] })
+    console.log('perf (ms from drop):', JSON.stringify(Object.fromEntries(Object.entries(perf).map(([k, x]) => [k, Math.round(x)]))))
+    console.log(`no first frame in 15 s: the video is ${JSON.stringify(v)}`)
+    throw e
+  })
   const shown = await page.evaluate(() => ({ paused: document.querySelector('video')?.paused, t: document.querySelector('video')?.currentTime }))
   console.log(`scan end:      fastest lap's first frame shown, paused=${shown.paused} at ${shown.t?.toFixed(3)} s`)
   if (shot && !demo) {

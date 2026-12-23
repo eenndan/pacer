@@ -131,7 +131,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
     <div class="soc-home">
       <header class="soc-head">
         <Open />
-        <Heading title="">Laps</Heading>
+        <Heading title="" class="soc-top">Laps</Heading>
         {/* Each sentence a block of its own: as one, they were the largest text of Home and, painted after the drop screen's, its LCP (WEB-136). */}
         <p class="note soc-what"><span>Open a lap to see where its time comes from.</span> <span>These are samples, by invented drivers, and the laps you share; all of it stays in this browser.</span> <button type="button" class="link soc-file" onClick={shareALap}>Share a lap…</button> <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></p>
         <div class="soc-bar1">
@@ -153,9 +153,9 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         <FeedList key={`${here} ${follows}`} kept={kept} where={scope === 'following' ? scope : 'feed'} handle={list.current} newest={f.sort !== 'pace'} onRefresh={() => setTurn((n) => n + 1)}
           load={(c) => api.feed(c, { ...queryOf(f, Date.now()), scope })}
           empty={q ? <><p>No laps like that.</p><p class="soc-next"><a class="soc-btn" href={to.home(scope)}>Clear the filters</a></p></>
-            : scope === 'following' ? <WhoToFollow key={went} onFollow={() => { setFollows(follows + 1); document.querySelector<HTMLElement>('.soc-head h1')?.focus({ preventScroll: true }) }} /> : <NoLaps />}
+            : scope === 'following' ? <WhoToFollow key={went} onFollow={() => { setFollows(follows + 1); document.querySelector<HTMLElement>('.soc-head h2')?.focus({ preventScroll: true }) }} /> : <NoLaps />}
           end={<><p>{q ? 'Every lap like that.' : scope === 'following' ? 'Every lap of the drivers you follow.' : 'Every lap there is.'}</p>
-            <button type="button" onClick={() => { scrollTo(0, 0); document.querySelector<HTMLElement>('.soc-head h1')?.focus({ preventScroll: true }) }}>Back to the top</button></>} />
+            <button type="button" onClick={() => { scrollTo(0, 0); document.querySelector<HTMLElement>('.soc-head h2')?.focus({ preventScroll: true }) }}>Back to the top</button></>} />
       </section>
     </div>
   )

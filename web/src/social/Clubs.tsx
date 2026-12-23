@@ -6,7 +6,7 @@ import './groups.css'
 import { api } from './api'
 import { ChallengeList, ClubList } from './ChallengeList'
 import { Standings } from './Standings'
-import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type ClubPage, type Track, type User } from './contracts'
+import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type ClubDraft, type ClubPage, type Track, type User } from './contracts'
 import { requestKey } from './kept'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapList, TrackOutline, failed, useAsync } from './ui'
@@ -99,6 +99,8 @@ function NewClub() {
     </div>
   )
 }
+/** What the form said when it was sent, until it is made: signed out, the way leads by one's own page and back (WEB-137). */
+let unmade: ClubDraft | null = null
 function Form(props: { tracks: Track[] }) {
   const key = useRef(requestKey()).current, [error, say] = useState<string | null>(null), [busy, wait] = useState(false)
   const save = async (e: SubmitEvent) => {
@@ -107,14 +109,15 @@ function Form(props: { tracks: Track[] }) {
     wait(true)
     say(null)
     const f = new FormData(e.currentTarget as HTMLFormElement), draft = { name: String(f.get('name')), about: String(f.get('about')), homeTrackId: String(f.get('home')) || null }
-    await api.makeClub({ ...draft, key: key.of(draft) }).then((c) => location.replace(to.club(c.id)), (err) => say(failed(err)))
+    unmade = draft
+    await api.makeClub({ ...draft, key: key.of(draft) }).then((c) => { unmade = null; location.replace(to.club(c.id)) }, (err) => say(failed(err)))
     wait(false)
   }
   return (
     <form class="soc-panel soc-group-form" onSubmit={(e) => void save(e)}>
-      <label>Name<input name="name" maxLength={CLUB_NAME_MAX} required autocomplete="off" /></label>
-      <label>Home track<select name="home"><option value="">None</option>{props.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-      <label class="full">What it is about<input name="about" maxLength={ABOUT_MAX} autocomplete="off" /></label>
+      <label>Name<input name="name" defaultValue={unmade?.name} maxLength={CLUB_NAME_MAX} required autocomplete="off" /></label>
+      <label>Home track<select name="home"><option value="">None</option>{props.tracks.map((t) => <option key={t.id} value={t.id} selected={t.id === unmade?.homeTrackId}>{t.name}</option>)}</select></label>
+      <label class="full">What it is about<input name="about" defaultValue={unmade?.about} maxLength={ABOUT_MAX} autocomplete="off" /></label>
       {error ? <p class="soc-err full" role="alert">{error}</p> : null}
       <div class="soc-acts full"><button type="submit" class="primary" disabled={busy}>Make the club</button><a class="soc-act" href="#/clubs">Cancel</a></div>
     </form>
