@@ -23,6 +23,9 @@
   .slot-video:not(.fs) > .cmp-seam { grid-area: 3 / 1 / 4 / 2; }
   .slot-video:not(.fs) > .player.cmp-pane { grid-area: 1 / 2 / 4 / 3; z-index: 0; background: none; }
   .slot-video:not(.fs) > .cmp-pane > .player-row { box-sizing: border-box; height: 46px; min-height: 0; margin-top: 55px; padding: 0 var(--s1); gap: var(--s1); } .slot-video:not(.fs) > .cmp-pane .player-clock { padding: 0; }
+  /* WEB-191: the reference's words in two lines, its lap and time over the whole row: they were cut at "0:45.6…". */
+  .slot-video:not(.fs) .player-row:has(> .cmp-cap:not(.cmp-at)) { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s1); align-content: center; line-height: 1.25; }
+  .slot-video:not(.fs) .cmp-cap:not(.cmp-at) { display: contents; } .slot-video:not(.fs) .cmp-cap > :first-child { grid-column: 1 / -1; } .slot-video:not(.fs) .cmp-dot { display: none; }
   .slot-video:not(.fs) .cmp-badge, .slot-video:not(.fs) .cmp-at { display: none; }   /* the gap's own row says both */
   .slot-video:not(.fs) .cmp-pick { width: 0; flex: 1; }
   .slot-video:not(.fs):has(.cmp-pane) > .player .fs-btn { top: var(--s1); right: var(--s1); }

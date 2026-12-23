@@ -81,7 +81,7 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
   let kart: { id: number; t: number; to: [number, number] | null } | null = null, step = 0
   let lands: { of: unknown; ask: ReturnType<typeof dragger> } | null = null
   const onMarker = (e: PointerEvent): boolean => {
-    const i = markerIdx(), p = i === null ? null : v.toPx(s.x[i]!, s.y[i]!), [x, y] = place(e)
+    const i = slot.classList.contains('racing') ? null : markerIdx(), p = i === null ? null : v.toPx(s.x[i]!, s.y[i]!), [x, y] = place(e)
     return !!p && Math.hypot(p[0] - x, p[1] - y) <= GRIP_PX
   }
   const drive = (): void => {

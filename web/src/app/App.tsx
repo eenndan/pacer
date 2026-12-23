@@ -3,7 +3,7 @@
 // slots, all of them filled (boot.ts).
 
 import type { VNode } from 'preact'
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import './app.css'
 import { installKeys } from './keys'
 import { LapTable } from './LapTable'
@@ -19,6 +19,7 @@ export interface AppProps {
   exportSlot: VNode
 }
 
+const phone = matchMedia('(max-width: 700px)')
 const Slot = (props: { area: string; child: VNode }) => <div class={`slot slot-${props.area}`}>{props.child}</div>
 
 function Scanning() {
@@ -45,6 +46,9 @@ export function App(props: AppProps) {
   useStore((s) => s.sectorsRev)   // WEB-54: the Sectors / Splits tabs come and go with the lines
 
   useEffect(() => installKeys(), [])
+  // WEB-191: on a phone the lost time comes right after the video, in the page's order too, so that the Tab key goes as the eye does.
+  const [narrow, setNarrow] = useState(phone.matches)
+  useEffect(() => { phone.onchange = () => setNarrow(phone.matches) }, [])
 
   // WEB-42: when a session view mounts, focus goes to its heading once — only if it was lost (on
   // the page body, or on a drop-screen control that is now hidden), never taken from a control.
@@ -119,13 +123,14 @@ export function App(props: AppProps) {
           <SummaryStrip session={session} exportSlot={props.exportSlot} />
           <div class="main">
             <Slot area="video" child={props.videoSlot} />
+            {narrow && <WhereTime session={session} />}
             <Slot area="map" child={props.mapSlot} />
             <Slot area="chart" child={props.chartSlot} />
             <LapTable session={session} />
           </div>
           {/* The secondary panels, collapsed (WEB-1); WEB-36 adds the g-meter and Stats. */}
           <div class="secondary">
-            <WhereTime session={session} />
+            {!narrow && <WhereTime session={session} />}
             <LazyStats session={session} />
             <LazyGMeter session={session} />
           </div>

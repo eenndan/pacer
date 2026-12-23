@@ -432,7 +432,7 @@ export default function ComparePane(props: ComparePaneProps) {
           <select class="cmp-pick" aria-label="The reference recording's lap" title={cross.caption} value={b.n} onChange={(e) => cross.pick(Number(e.currentTarget.value))}>
             {cross.choices.map((c) => <option key={c.n} value={c.n}>{c.label}</option>)}
           </select>
-        ) : at ? <span class="cmp-cap cmp-at" style={{ whiteSpace: 'normal' }} title={at.tip}>{at.caption}</span> : <span class="cmp-cap">lap {b.n} · {lapTime(b.timeS)} · reference</span>}
+        ) : at ? <span class="cmp-cap cmp-at" style={{ whiteSpace: 'normal' }} title={at.tip}>{at.caption}</span> : <span class="cmp-cap"><span>lap {b.n} · {lapTime(b.timeS)}</span><span class="cmp-dot"> · </span><span>reference</span></span>}
         <span ref={clockRef} class="player-clock" aria-label="reference lap time">
           0:00.000
         </span>
