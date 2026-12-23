@@ -7,11 +7,14 @@
 //     stay on for the next pass, and end with a seek, a lap pick, a compare or Esc;
 //   * a line over the foot of the picture says what plays, in the desktop's words.
 // And always: the speed (0.25× … 2×, [ and ]), M for the sound, N for the lap's next biggest Δ loss.
+// WEB-150: any lap's own pass (playLapPass: a CORNERS BY LAP cell, a Lap corners row), the corner walk
+// (⌥← ⌥→), the video a second back or on (← →, Shift: five), and the page following the playhead into
+// the next lap (CentralView._follow_current_lap): the selection moves, the video is left alone.
 //
 // VideoSync tells `onDrive` of every seek and play; `mine` marks the ones made here.
 
 import type { Session } from '../contracts'
-import { box, framed, label, lapRefusal, lapStatus, losses, lossStatus, mediaAt, niceLength, quickestStatus, window as stretch } from '../analysis/pass'
+import { box, clipOf, framed, label, lapAt, lapRefusal, lapStatus, losses, lossStatus, mediaAt, niceLength, passRefusal, quickestStatus, walk, window as stretch } from '../analysis/pass'
 import type { QuickestRow } from '../analysis/quickest'
 import type { VideoSync } from '../video/videoSync'
 import { THEME } from './canvas'
@@ -19,7 +22,7 @@ import { lapClicked } from './keys'
 import { mapSectors, scrubTo } from './marker'
 import './pass.css'
 import type { SpeedChartView } from './speedChartView'
-import { type AppState, store } from './store'
+import { type AppState, pickedRef, store } from './store'
 import { sampleAtLapDist } from './WhereTime'
 
 const RATES = [0.25, 0.5, 1, 2], SLOW = 0.25
@@ -28,9 +31,9 @@ const SCALE_BAR_MAX_PX = 96, HINT_MS = 6000
 const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Quickest passes"
 
 /** What is driven: VideoSync, or the demo's VirtualClockSync (no sound). */
-export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'onFrame'> & { toggleMute?(): boolean }
+export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'onFrame' | 'lapN'> & { toggleMute?(): boolean }
 
-interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean }
+interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean; quick: boolean }
 interface Ui { sync: PassSync; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
 
 let ui: Ui | null = null
@@ -43,6 +46,7 @@ let drag = false
 let hush = 0
 let tour: { of: unknown; k: number } | null = null
 let dropRing: (() => void) | null = null
+let followed: number | null = null // the lap the playhead was last in
 let dropScale: (() => void) | null = null
 let picked: [Session | null, number | null, number | null | undefined, number | undefined] = [null, null, null, 0]
 
@@ -200,7 +204,7 @@ function begin(): void {
 
 /** Play lap `lapN`'s pass through `key` (a corner, or a sector below 0). Called inside the click: the
  *  player starts before this returns. */
-function play(s: Session, key: number, lapN: number, clip: readonly [number, number], text: string): void {
+function play(s: Session, key: number, lapN: number, clip: readonly [number, number], text: string, quick = false): void {
   const lap = s.laps.find((l) => l.n === lapN), w = stretch(s, key), best = key > 0 ? s.corners?.refDistM : s.stats?.sectorGuides?.refDistM
   const { chapterMediaStartS: st, chapterDurationS: d } = s.raw
   if (!lap) return
@@ -210,7 +214,8 @@ function play(s: Session, key: number, lapN: number, clip: readonly [number, num
   const was = store.get()
   const f = lapM(s, lapN) / (best || 1)
   pass = { key, lapN, from, to, text, box: box(s, ...clip as [number, number]), fresh: was.selectedLapN !== lapN || was.refLapN != null,
-    win: w && framed([w[0] * f, w[1] * f], key) }
+    win: w && framed([w[0] * f, w[1] * f], key), quick }
+  followed = lapAt(s, from) // a lead-in from the lap before is not a way back into it
   own(() => {
     store.set({ selectedLapN: lapN, refLapN: null }) // one video, one lap: a comparison is left first
     lapClicked(lapN, [from, to])
@@ -218,7 +223,7 @@ function play(s: Session, key: number, lapN: number, clip: readonly [number, num
   begin()
 }
 /** Stats ▸ Corners ▸ Quickest passes: row `r`'s play-order step `k`. */
-export const playQuickest = (s: Session, r: QuickestRow, k: number): void => play(s, r.key, r.laps[k]!, r.clips![k]!, quickestStatus(r, k))
+export const playQuickest = (s: Session, r: QuickestRow, k: number): void => play(s, r.key, r.laps[k]!, r.clips![k]!, quickestStatus(r, k), true)
 /** A slow lap's cue: `media` is its note's clip. */
 export function playCue(s: Session, lapN: number, cid: number, media: readonly [number, number]): void {
   const no = lapRefusal(s, lapN, cid)
@@ -226,6 +231,31 @@ export function playCue(s: Session, lapN: number, cid: number, media: readonly [
   const i = s.corners?.list.findIndex((c) => c.n === cid) ?? -1, lap = s.laps.find((l) => l.n === lapN)
   const off = (t: number): number => lap!.startT + ((t - lap!.startMediaT) * (lap!.endT - lap!.startT)) / (lap!.endMediaT - lap!.startMediaT)
   if (lap) play(s, cid, lapN, [off(media[0]), off(media[1])], lapStatus(lapN, cid, lap.corners?.[i]?.timeS ?? NaN))
+}
+
+/** CentralView.play_lap_pass: lap `lapN`'s own pass through corner `cid`, or the line that says why not. */
+export function playLapPass(s: Session, lapN: number, cid: number): void {
+  const no = passRefusal(s, lapN, cid), i = s.corners?.list.findIndex((c) => c.n === cid) ?? -1
+  if (no) return tell(no, true)
+  play(s, cid, lapN, clipOf(s, lapN, cid)!, lapStatus(lapN, cid, s.laps.find((l) => l.n === lapN)!.corners![i]!.timeS))
+}
+/** ⌥← ⌥→: one pass a press, from the pass being studied, else from the playhead. */
+function stepCorner(step: 1 | -1): void {
+  const s = store.get().session
+  if (!ui || !s) return
+  const to = walk(s, step, pass, ui.sync.aimT)
+  if ('say' in to) tell(to.say, !zoom)
+  else if (to.row) playQuickest(s, to.row, 0)
+  else playLapPass(s, to.lapN, to.key)
+}
+
+/** The page's own tabs, sliders and handles answer ← → themselves; so does a box that scrolls sideways. */
+function ownsSideways(el: HTMLElement | null): boolean {
+  for (; el && el !== document.body; el = el.parentElement) {
+    if (/^(tab|slider|spinbutton|radio|menuitem|listbox|grid)$/.test(el.getAttribute('role') ?? '')) return true
+    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
+  }
+  return false
 }
 
 /** N: the next biggest Δ loss of the lap on the chart; after the last, the whole lap. */
@@ -255,9 +285,20 @@ function out(): void {
 
 function onKey(e: KeyboardEvent): void {
   const on = e.target as HTMLElement | null
-  if (!ui || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable ||
+  if (!ui || e.defaultPrevented || e.metaKey || e.ctrlKey || on?.isContentEditable ||
     /^(INPUT|TEXTAREA)$/.test(on?.tagName ?? '') || (on?.tagName === 'SELECT' && on !== ui.rate) || !ui.rate.getClientRects().length) return
-  const key = e.key.toLowerCase()
+  const key = e.key.toLowerCase(), way = key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0
+  if (way && !(e.altKey && e.shiftKey)) { // ⌥⇧ ← → is the focused player's frame step
+    if (e.altKey) stepCorner(way)
+    else if (on === ui.rate || ownsSideways(on)) return
+    else {
+      const st = store.get(), m = st.session!.mediaT, a = pickedRef(st) === null ? undefined : st.session!.laps.find((l) => l.n === st.selectedLapN)
+      // in a compare, within lap A, as the seek bar
+      ui.sync.seek(Math.min(a?.endMediaT ?? m[m.length - 1]!, Math.max(a?.startMediaT ?? m[0]!, ui.sync.aimT + way * (e.shiftKey ? 5 : 1))))
+    }
+    return e.preventDefault()
+  }
+  if (e.altKey) return
   if (key === '[' || key === ']') setRate(RATES[Math.min(3, Math.max(0, RATES.indexOf(ui.sync.rate) + (key === ']' ? 1 : -1)))]!)
   else if (key === 'l') setLoop(!loop)
   else if (key === 'm') ui.sync.toggleMute?.()
@@ -267,8 +308,9 @@ function onKey(e: KeyboardEvent): void {
   e.preventDefault()
 }
 
-/** The controls on the player that is up, driving `sync`; returns what takes them off. */
-export function attach(sync: PassSync): () => void {
+/** The controls on the player that is up, driving `sync`; returns what takes them off. `onLap` is told
+ *  the lap the page is about to follow the playhead into. */
+export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const host = document.createElement('div')
   host.className = 'pass'
   host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl"><button type="button" hidden title="Show the whole lap and the whole track (Esc)">Whole lap</button><button type="button" aria-label="Loop this pass" hidden ' +
@@ -299,7 +341,24 @@ export function attach(sync: PassSync): () => void {
       sync.stopAtT = Infinity
     }
     look(t)
+    follow(t)
   })
+  // CentralView._follow_current_lap: only a change of the lap the playhead is in moves the selection, so a
+  // pick is never undone by a picture of the lap before; none between laps, in a compare or on a pass.
+  followed = lapAt(store.get().session!, sync.currentT)
+  const follow = (t: number): void => {
+    const st = store.get(), s = st.session, n = s && lapAt(s, t)
+    if (!s || !n || n === followed) return
+    const sel = s.laps.find((l) => l.n === st.selectedLapN)
+    // a lap's first picture may be the one a frame before its line: still that lap
+    if (sel && t < sel.startMediaT && t > sel.startMediaT - 0.1) return
+    if (n !== st.selectedLapN && (pass || pickedRef(st) !== null)) return
+    followed = n
+    if (n === st.selectedLapN) return
+    endZoom()
+    clearRing()
+    own(() => { sync.lapN = n; onLap(n); store.set({ selectedLapN: n }) })
+  }
   /** CentralView._check_pass_zoom: the zoom lasts while the playhead is in the clip — and where the
    *  clip's own pause landed, however late. A drag on the chart is let finish first. */
   const look = (t: number): void => {

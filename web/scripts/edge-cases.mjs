@@ -24,7 +24,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, trun
 import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
-import { complaints } from './a11y.mjs'
+import { complaints, walk } from './a11y.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
 
 const args = process.argv.slice(2)
@@ -152,6 +152,7 @@ const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: 
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
+const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -536,6 +537,13 @@ const readable = async (page, what) => {
     expect(!bad.length, `${what} at ${width}: ${bad.slice(0, 4).join('; ')}`)
     const low = await page.evaluate(() => { const b = document.querySelector('dialog[open] .primary'); b?.closest('dialog').scrollTo(0, 0); return b ? b.getBoundingClientRect().bottom - innerHeight : 0 })
     expect(low <= 0, `${what} at ${width}: its main button is ${Math.round(low)} px under the window`)
+    if (width === 390 && await page.$('dialog[open]')) {   // WEB-149: the Tab key's way through the sheet
+      const size = page.viewportSize()
+      await page.setViewportSize({ width, height: 600 })   // so that it scrolls
+      const w = await walk(page, { key: browserName === 'webkit' ? 'Alt+Tab' : 'Tab' })
+      await page.setViewportSize(size)
+      expect(w.n > 1 && !w.bad.length, `${what}, by the keyboard: ${w.n} stops; ${w.bad.slice(0, 3).join('; ')}`)
+    }
   }
   await page.setViewportSize({ width: 1280, height: 800 })
 }
@@ -2019,7 +2027,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   //    and the Quick clip says it may start early and end late (WEB-48: both ends are keyframes).
   async 'a11y-session'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
-    const focused = await page.evaluate(() => document.activeElement?.matches('h2.track-name') ?? false)
+    const focused = await page.evaluate(() => document.activeElement?.matches('h1.track-name') ?? false)
     expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
       (l) => l.filter((e) => !e.closest('.slot-video, .export')).map((e) => e.className))
@@ -2044,6 +2052,66 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('#msg')?.textContent || document.querySelector('section.laps'), null, { timeout: 10000 })
     return `focus on the heading; one live region; "${label}"; More + Quick clip and Recent by keyboard (${tabs} Tabs)`
+  },
+
+  // WEB-149. The analysis by the keyboard alone, its panels open: every text and field readable, every control named, each stop of
+  // the Tab key shown; the lap table says the lap ↑/↓ reach, and it is played from its line with Space; the map says in words what it
+  // draws, and the seek bar what its strips show; what goes at its press leaves the focus near; the end of an export is announced.
+  async 'a11y-analysis'(page) {
+    const out = foreign(page), key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab', on = () => page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 3, null, { timeout: 30000 })
+    expect(await page.evaluate(() => document.querySelectorAll('main').length === 1 && document.querySelectorAll('h1').length && document.activeElement.matches('main h1')), 'no one main part whose h1 has the focus')
+    for (const s of await page.$$('.secondary summary')) { await page.keyboard.press(key); await s.focus(); await page.keyboard.press('Enter') }
+    await page.waitForSelector('.where-rows button')
+    await page.waitForSelector('.stats-tab')
+    for (const width of [390, 1400]) {
+      await sized(page, width)
+      const bad = await complaints(page, browserName === 'chrome')
+      expect(!bad.length, `at ${width}: ${bad.slice(0, 4).join('; ')}`)
+    }
+    const w = await walk(page, { max: 150, key })
+    expect(w.n > 30 && !w.bad.length, `${w.n} stops; ${w.bad.slice(0, 4).join('; ')}`)
+
+    // the lap table
+    await page.focus('.laps table')
+    const reached = () => page.$eval('.laps [role=grid]', (t) => { const r = document.getElementById(t.getAttribute('aria-activedescendant')); return r?.matches('tbody tr[aria-selected=true]') ? r.cells[0].firstChild.textContent : null })
+    const was = await reached()
+    await page.keyboard.press(was === '1' ? 'ArrowDown' : 'ArrowUp')
+    await page.waitForTimeout(100)
+    const n = await reached()
+    expect(was && n && n !== was && n === await selected(page), `the arrow went from lap ${was} to ${n}`)
+    await page.waitForFunction((n) => { const s = window.__pacerProxy.sync(); return Math.abs(s.currentT - s.session.laps.find((l) => l.n === n).startMediaT) < 0.1 }, +n, { timeout: 5000 })
+    await page.keyboard.press('Space')
+    await page.waitForSelector('.player-btn[aria-label=Pause]')
+    await page.keyboard.press('Space')
+
+    // in words
+    await page.waitForFunction((n) => new RegExp(`^Track map: lap ${n}'s line, coloured by Speed from \\d+ to \\d+ km/h; corners C1 to C\\d+, `).test(document.querySelector('.slot-map canvas').getAttribute('aria-label')), n, { timeout: 5000 })
+    const strips = await page.$eval('.seek', (e) => e.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id)?.getAttribute('aria-label')).filter(Boolean).join(' '))
+    expect(/GPS/.test(strips), `the seek bar's strips: "${strips}"`)
+
+    // the chip that goes at its press
+    await page.focus('.laps .vs:not(:disabled)')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.vs-chip')
+    await page.focus('.vs-chip')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.vs-chip', { state: 'detached' })
+    await page.waitForFunction(() => document.activeElement !== document.body, null, { timeout: 5000 })
+    const after = await on()
+
+    // an export that ends
+    await page.focus('.export summary')
+    await page.keyboard.press('Enter')
+    const said = page.locator('.export > [role=status]')
+    expect(await said.textContent() === '', `said before anything was saved: ${await said.textContent()}`)
+    await page.focus('.more-body button')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('.export > [role=status]')?.textContent === 'The video is saved', null, { timeout: 60000 })
+    await page.waitForFunction(() => document.activeElement !== document.body, null, { timeout: 5000 })
+    expect(!out.length, `foreign: ${out}`)
+    return `${w.n} stops, each shown; lap ${n} said and played from its line; the map and the strips in words; the chip's focus to ${after.slice(0, 40)}…; the export's end said; 0 foreign requests`
   },
 
   // 17. A click on the lap whose first frame is already on screen (WEB-42): it plays from there
@@ -2168,6 +2236,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       `WEB-65 tab order: ${ids}`)
     expect(at('moments') > 0 && at('ideal') > 0, `the journey has Moments and Ideal lap tabs: ${ids}`)
     for (let k = 0; k < ids.length; k++) {
+      await page.waitForSelector('[role="tabpanel"] .stats-cap', { timeout: 15000 })   // WEB-150: Lap corners is a chunk of its own
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
         const panel = document.querySelector('[role="tabpanel"]')
@@ -3646,6 +3715,138 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     } finally {
       await page.context().close()
     }
+  },
+
+  // WEB-150: the desktop's Corners ▸ "Lap N" view, its corner walk, its lap times file and every coaching row
+  // (the cells, the sentences and the file themselves: check.mjs against the real desktop code).
+  async 'lap-corners'(page) {
+    const out = foreign(page), files = slow()
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.waitForSelector('[data-report="csv"]', { timeout: 30000 })
+    const rowsOf = () => page.$$eval('table.stats-lapcorners tbody tr', (r) => r.map((x) => [...x.cells].map((c) => c.textContent.trim())))
+    const say = () => text(page, '.pass-say')
+    const said = (re, what) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.pass-say').textContent), re.source, { timeout: 10000 })
+      .catch(async () => expect(false, `${what}: "${await say()}"`))
+    const sel = () => page.evaluate(() => Number(document.querySelector('section.laps tr.sel td').firstChild.textContent))
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForSelector('table.stats-lapcorners tbody tr')
+    const best = await sel(), own = await rowsOf()
+    expect(own.length >= 5 && own.every((r) => r.length === 8 && r[2] === '—' && r[4] === '—') && (await text(page, '#stats-cap-lapcorners')).startsWith('Lap '.concat(best, ' is the session best')) ||
+      own.every((r) => r[2] === '—') && /^The best lap, \d:\d\d\.\d{3}, is this lap/.test(await text(page, '#stats-cap-lapcorners')), `the best lap's table: ${JSON.stringify(own[0])}, "${await text(page, '#stats-cap-lapcorners')}"`)
+    // lap 3 lost its time at C3 (the fixture's own): its Δ is a loss, printed bold and in the loss colour
+    await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+    await page.waitForFunction(() => document.querySelector('#stats-panel-lapcorners h3')?.textContent === 'LAP 3 · CORNERS')
+    const three = await rowsOf(), lost = Math.max(...three.map((r) => parseFloat(r[2].replace('−', '-')))), k = three.findIndex((r) => parseFloat(r[2]) === lost)
+    const ink = await page.$eval(`table.stats-lapcorners tbody tr:nth-child(${k + 1}) td:nth-child(3)`, (c) => [getComputedStyle(c).fontWeight, c.style.color])
+    expect(lost > 0.2 && ink[0] === '650' && ink[1] === 'var(--slower)', `lap 3's biggest loss: ${lost} s at C${k + 1}, ${ink}`)
+    // its row plays its own pass, by keyboard too
+    await page.focus(`table.stats-lapcorners tbody tr:nth-child(${k + 1}) button`)
+    await page.keyboard.press('Enter')
+    await said(new RegExp(`^Playing lap 3 through C${k + 1} \\(${three[k][1].replace(' ★', '').replace('.', '\\.')}\\)`), 'a row')
+    // the corner walk: one pass a press, the same lap, to the end and what it says there
+    const walk = []
+    for (let i = k + 2; i <= three.length; i++) { await page.keyboard.press('Alt+ArrowRight'); await said(new RegExp(`^Playing lap 3 through C${i} `), `⌥→ to C${i}`); walk.push(i) }
+    await page.keyboard.press('Alt+ArrowRight')
+    await said(/^No later corner to play: this is the last one with a pass on lap 3$/, '⌥→ at the last corner')
+    await page.keyboard.press('Alt+ArrowLeft')
+    await said(new RegExp(`^Playing lap 3 through C${three.length - 1} `), '⌥← from the last corner')
+    // a time of CORNERS BY LAP plays that lap's pass; the lap's own cell only selects it
+    await page.click('#stats-tab-bylap')
+    const at = await page.$$eval('table.stats-bylap tbody tr', (r) => r.findIndex((x) => x.cells[0].textContent.trim().startsWith('5')))
+    await page.click(`table.stats-bylap tbody tr:nth-child(${at + 1}) td:nth-child(4)`)
+    await said(/^Playing lap 5 through C2 /, 'a time in the grid')
+    expect((await sel()) === 5, `the grid's time selected lap ${await sel()}`)
+    // the file: asked for by the desktop's name, one line a lap in km/h, the summary after a blank one
+    await page.click('[data-report="csv"]')
+    await page.waitForFunction(() => /^exported /.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 15000 })
+    const csv = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+    const lines = csv.split('\r\n'), blank = lines.indexOf(''), laps = await page.$$eval(`${LAPS}:not(.invalid)`, (r) => r.length)
+    expect((await text(page, '[data-report="said"]')) === `exported ${basename(files[0]).replace(/\.[^.]*$/, '')}_laps.csv`, `said "${await text(page, '[data-report="said"]')}"`)
+    expect(lines[0].startsWith('lap,time_s,dist_m,entry_kmh,flag,C1_time_s,C1_apex_kmh') && blank === laps + 1 && lines[blank + 1] === 'summary,time_s,over_laps,note', `the file: ${JSON.stringify(lines.slice(0, 2))}, ${blank} lines for ${laps} laps`)
+    // every corner under "Where the time is", the ones not ranked with their reason
+    await page.click('details.where:not(.stats) > summary')
+    const where = await page.$$eval('.where-rows li', (r) => r.map((x) => x.textContent))
+    expect(new Set(where.map((w) => /^C\d+/.exec(w)[0])).size === where.length && where.length > 3 && where.some((w) => w.includes('Not ranked: ')), `the coaching rows: ${JSON.stringify(where)}`)
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForSelector('table.stats-lapcorners')
+    await fitsAll(page, (w) => `Lap corners and the coaching rows at ${w} px`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `lap 3 lost ${lost.toFixed(2)} s at C${k + 1}; its row plays it, ⌥→ on to C${walk.join(', C')}, then says so; a grid time plays lap 5; ${laps} laps in the file; ${where.length} coaching rows; 0 foreign requests`
+  },
+
+  // WEB-150: playback that runs into the next lap takes the page with it, and moves nothing else; ← → step the video.
+  async 'follow-lap'(page) {
+    const out = foreign(page)
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    const look = () => page.evaluate(() => { const S = window.__pacerProxy.sync()
+      return { n: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), t: S.currentT, aim: S.aimT, playing: S.playing, clock: document.querySelector('.player-clock').textContent } })
+    const pick = async (n) => { await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`); await landed() }
+    const near = (n, off) => page.evaluate(([n, off]) => { const S = window.__pacerProxy.sync(), l = S.session.laps.find((x) => x.n === n); S.seek(l.endMediaT + off); return l.endMediaT }, [n, off])
+    const reach = (t) => page.waitForFunction((t) => window.__pacerProxy.sync().currentT >= t, t, { timeout: 30000 })
+    await pick(4)
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); window.__ts = []; S.onFrame((_i, t) => window.__ts.push(t)) })
+    let end = await near(4, -1)
+    await landed()
+    await page.evaluate(() => { window.__ts.length = 0 })
+    await reach(end + 0.5)
+    await page.waitForFunction(() => document.querySelector('section.laps tr.sel td').firstChild.textContent.trim() === '5', null, { timeout: 5000 }).catch(() => {})
+    let st = await look()
+    const ts = await page.evaluate(() => window.__ts)
+    expect(st.n === 5 && st.playing && /^0:0[0-9]\./.test(st.clock), `past the line: lap ${st.n}, playing ${st.playing}, the clock ${st.clock}`)
+    expect(ts.every((t, i) => !i || t >= ts[i - 1]), 'following the playhead moved the video back')
+    // Space pauses where it is: the lap followed into is the one playing
+    await page.evaluate(() => document.activeElement?.blur?.())
+    await page.keyboard.press('Space')
+    const was = (await look()).t
+    await page.waitForTimeout(200)
+    st = await look()
+    expect(!st.playing && Math.abs(st.t - was) < 0.3, `Space after the line: playing ${st.playing}, from ${was} to ${st.t}`)
+    // ← → a second, Shift five, from anywhere on the page; a tab keeps its own arrows
+    const from = st.aim
+    for (const [key, by] of [['ArrowRight', 1], ['Shift+ArrowRight', 6], ['ArrowLeft', 5], ['Shift+ArrowLeft', 0]]) {
+      await page.keyboard.press(key)
+      const { aim } = await look()
+      expect(Math.abs(aim - from - by) < 0.1, `${key}: ${(aim - from).toFixed(2)} s from the start, not ${by}`)
+      await landed()
+    }
+    await page.click('details.stats > summary')
+    await page.focus('#stats-tab-corners')
+    const still = (await look()).aim
+    await page.keyboard.press('ArrowRight')
+    expect((await look()).aim === still && (await page.$eval('#stats-tab-corners', (t) => t.getAttribute('aria-selected'))) === 'false', 'the tabs lost their arrow keys to the video')
+    // a pick while another lap plays is the pick's
+    await pick(8)
+    await page.waitForTimeout(400)
+    expect((await look()).n === 8, `picked lap 8 while playing: lap ${(await look()).n}`)
+    // a comparison keeps its two laps
+    await page.click(`${LAPS}:nth-child(4) td:nth-child(2)`)
+    await page.click(`${LAPS}:nth-child(6) button.vs`)
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    end = await near(4, 0.4)
+    await landed()
+    await page.waitForTimeout(300)
+    expect((await look()).n === 4 && (await page.$('.vs-chip')), `a comparison went on to lap ${(await look()).n}`)
+    // a corner that ends at the line: its pass runs on into the next lap, and the page stays on the lap being studied
+    expect((await open(page, lineCornerLong())) === 'laps', 'no laps with a corner at the line')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await pick(2)
+    if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForFunction(() => document.querySelector('#stats-panel-lapcorners h3')?.textContent === 'LAP 2 · CORNERS').catch(async () => expect(false, `Lap corners shows ${await text(page, '#stats-panel-lapcorners')}`))
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); window.__ts = []; S.onFrame((_i, t) => window.__ts.push(t)) })
+    await page.click('table.stats-lapcorners tbody tr:last-child button')
+    await page.waitForFunction(() => document.querySelector('.pass-say').textContent, null, { timeout: 10000 }).catch(async () => expect(false, `the last corner of lap 2: "${await text(page, '.pass-say')}"`))
+    expect(/^Playing lap 2/.test(await text(page, '.pass-say')), `the last corner of lap 2: "${await text(page, '.pass-say')}"`)
+    const over = await page.waitForFunction(() => { const S = window.__pacerProxy.sync(), end = S.session.laps.find((l) => l.n === 2).endMediaT
+      const past = window.__ts.length ? Math.max(...window.__ts) - end : -9
+      return !S.playing && window.__ts.length ? { past } : null }, null, { timeout: 30000 }).then((h) => h.jsonValue())
+    expect(over.past > 0.3 && (await look()).n === 2, `the pass that ran ${over.past.toFixed(2)} s past the line left the page on lap ${(await look()).n}`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `lap 4 → 5 at the line with the video left alone, Space pauses there; ← → 1 s, Shift 5 s; a pick, a pass ${over.past.toFixed(1)} s over the line and a comparison keep their lap; 0 foreign requests`
   },
 
   // WEB-113: the demo's drawn player takes the same pass: played, looped, slowed.
@@ -6054,7 +6255,7 @@ print(json.dumps({
   'speed': [[t.caption.text(), t.value.text()] for t in (v.t_vmax, v.t_vmin)],
   'bands': [v.speed_bands.getPlotItem().getAxis('bottom').labelText, [x for _p, x in v.speed_bands.getPlotItem().getAxis('bottom')._tickLevels[0]]],
   'hovers': [v.t_vmin.toolTip(), v.straights.table.toolTip()],
-  'coaching': [coaching.reason_sentence(r, 'mph', reach=False, one_off=False) for r in coaching.shortlist(s.coaching_opportunities())],
+  'coaching': [coaching.reason_sentence(r, 'mph', reach=False) for r in coaching.shortlist(s.coaching_opportunities())],
   'summary': export_data.stats_summary_text(s, 'mph', title=chapters.loaded_label(s.chapters, sys.argv[2:])),
   'report': d.page(s, d.dr.loaded_names(s), d.figures(s))[0]}, ensure_ascii=False))
 `, root, ...files], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
@@ -6099,7 +6300,7 @@ print(json.dumps({
       await page.click('#nav >> text=Analyse')
       await page.waitForSelector('section.laps', { state: 'visible' })
     }
-    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent))
+    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent).filter((t) => !t.startsWith('Not ranked: ')))
     // opened through its handles, so that the Recent list can open it again
     await page.goto(`${page.base}?perf`)
     await keepFiles(page, files)
@@ -9934,6 +10135,79 @@ print(json.dumps({
     return `${pages.length} pages at 390 and 1280 px: every text at 4.5:1 or more (3:1 when large), every control named; the sheet keeps the Tab and gives the focus back; 0 foreign requests`
   },
 
+  // WEB-149. By the keyboard alone: on every page each stop of the Tab key shows that it has the focus and is clear of the
+  // navigation (down a phone's page, up a desk's); what goes at its own press leaves the focus where it was, not at the top of
+  // the page (keepPlace.ts); a page that is not there has a heading, with the focus.
+  async 'social-keyboard'(page) {
+    const out = foreign(page), bad = [], key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
+    let stops = 0
+    const pages = [['#/', '.soc-card canvas'], ['#/explore', '.soc-new li'], ['#/tracks', '.soc-tile'], ['#/track/tinder-hollow', '.soc-board tbody tr'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity'],
+      ['#/search?q=o', '.soc-search li'], ['#/lap/s1', '.soc-corners[aria-busy=false] tbody tr'], ['#/lap/s1/analysis', '.soc-study canvas'], ['#/learn/s1', '.soc-step h2'], ['#/session/s6', '.soc-session-laps tbody tr'],
+      ['#/watch/s1', '.w-lap:not([inert]) .w-facts'], ['#/vs/apex_otter/slipstream_newt', '.soc-duel'], ['#/u/oversteer_owl?progress', '.soc-climb'], ['#/me', '.soc-profile .soc-empty'], ['#/clubs', '.soc-clubs li'],
+      ['#/club/c-six-speed', '.soc-stand tbody tr'], ['#/challenges', '.soc-chals li'], ['#/challenge/new', '.soc-group-form'], ['#/library', '.soc-library .soc-empty']]
+    const there = async (h, sel) => {
+      await hash(page, h)
+      await page.waitForSelector(sel)
+      await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
+    }
+    const style = () => page.waitForFunction(() => { const s = getComputedStyle(document.documentElement); return parseFloat(s.scrollPaddingBottom) > 0 || parseFloat(s.scrollPaddingTop) > 0 })
+    await page.goto(page.base + '#/')
+    for (const [width, back] of [[390, false], [1280, true]]) {
+      await sized(page, width)
+      await style()   // keepPlace.ts comes on idle
+      for (const [h, sel] of pages) await step(`${h} at ${width}`, async () => {
+        await there(h, sel)
+        const w = await walk(page, { back, key })
+        expect(w.n > 4, `the Tab key stopped ${w.n} times`)
+        stops += w.n
+        bad.push(...w.bad.map((x) => `${h} at ${width}: ${x}`))
+      })
+    }
+    expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
+
+    // What goes at its press. `goes`: the thing pressed; `then`: what has the focus after it.
+    const goes = (h, sel, goes, then) => step(`${goes} on ${h}`, async () => {
+      await there(h, sel)
+      await page.keyboard.press(key)   // the last press is the keyboard's, whatever came before
+      await page.locator('#social').locator(goes).first().focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction((s) => document.activeElement.matches(s), then, { timeout: 5000 }).catch(async () => { throw new Error(`the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
+    })
+    await goes('#/lap/s1', '.soc-corners[aria-busy=false] tbody tr', '.soc-corners button.link >> text=/ more$/', '.soc-corners tr:nth-child(6) button.link')
+    await goes('#/track/tinder-hollow', '.soc-board tbody tr', 'tr button.link >> text=/ more$/', 'tr *')
+    await goes('#/track/tinder-hollow', '.soc-grid a', '.soc-more button', '.soc-grid a:nth-child(n + 5)')
+    await goes('#/me', '.soc-profile .soc-empty', 'button >> text="Edit profile"', '.soc-form input')
+    await goes('#/me', '.soc-profile .soc-form', 'button >> text="Cancel"', '.soc-profile *')
+
+    await step('a page that is not there', async () => {
+      await hash(page, '#/nope')
+      await page.waitForFunction(() => document.activeElement.matches('.soc-failed [role=heading]'), null, { timeout: 5000 })
+      expect(!(await page.$('.soc-failed[role=alert]')), 'it is said twice: by the focus and as an alert')
+    })
+    // A sheet whose "⋯" goes with what it was opened for: the driver of the first comment is blocked, and their comments with them.
+    await step('a sheet whose opener is gone', async () => {
+      await there('#/lap/s1', '.soc-comments li')
+      const by = await text(page, '.soc-comments li a b')
+      await page.keyboard.press(key)
+      await page.focus('.soc-comments li .soc-more-act')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.querySelector('.soc-mod li:nth-child(2) button')?.disabled === false)
+      await page.focus('.soc-mod li:nth-child(2) button')
+      for (const say of ['for sure?', null]) { await page.keyboard.press('Enter'); await page.waitForSelector(say ? `.soc-mod >> text=${say}` : '.soc-mod >> text=Done') }
+      await page.waitForFunction((by) => ![...document.querySelectorAll('.soc-comments li a b')].some((b) => b.textContent === by), by)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement.matches('.soc-comments *, .soc-say *'), null, { timeout: 5000 }).catch(async () => { throw new Error(`the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
+    })
+    // Under a mouse nothing is watched, and the focus is left alone.
+    await there('#/lap/s1', '.soc-corners[aria-busy=false] tbody tr')
+    await page.click('.soc-corners button.link >> text=/ more$/')
+    await page.waitForSelector('.soc-corners tbody tr:nth-child(8)')
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => !document.activeElement.matches('.soc-corners *')), 'a press of the mouse moved the focus')
+    expect(!out.length, `foreign: ${out}`)
+    return `${pages.length} pages, ${stops} stops: each shows its focus, none under the navigation; 5 buttons and a sheet's that go leave the focus in their place; a missing page has its heading; 0 foreign requests`
+  },
+
   // WEB-124. Two laps of one time: neither quicker nor slower, by colour or by word. And the map's key clear of its map.
   async 'social-even'(page) {
     const out = foreign(page)
@@ -10274,6 +10548,7 @@ print(json.dumps({
       await hash(page, `#/session/${id}`)
       await opened()
       expect(await page.$eval('.card-set select', (s) => s.selectedOptions[0].textContent) === 'The session', 'a session opens as another')
+      await readable(page, 'the picture, with Share')   // on a phone its buttons take two rows, and nothing may stop under them
       const p = await saved()
       expect(!(await page.evaluate(() => window.__shared.length)), 'shared without a press')
       await page.click('.card-dialog >> text="Share…"')

@@ -26,7 +26,7 @@
 /* ---- header: where this is, and the way out -------------------------------------------- */
 .track { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 28px;
   font-size: 14px; }
-.track-name { font-weight: 650; margin: 0; font-size: inherit; line-height: inherit; }
+.track-name { font-weight: 650; margin: 0; font-size: inherit; line-height: inherit; max-width: none; }
 .track-name:focus { outline: none; } /* focused once by script (App.tsx), not a control */
 /* The live region holds the error and notice lines in the column as if it were not there. */
 .live { display: contents; }
@@ -57,7 +57,7 @@
 .pb-badge { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--acc); color: var(--on-acc);
   font-size: 11px; font-weight: 750; line-height: 16px; vertical-align: 1px; }
 .pb .faster, .laps .faster { color: var(--faster); }
-.pb .slower, .laps .slower { color: var(--slower); }
+.pb .slower, .laps .slower { color: var(--slower); } .laps tr:is(.sel, :hover) .slower { color: #ff7070; }
 .strip-action { min-width: 0; align-self: center; }
 .ideal { color: var(--dim); } .ideal.muted { font-style: italic; }
 
@@ -80,7 +80,7 @@
 .where-rows button { width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: var(--s4);
   padding: 0 var(--s3); text-align: left; background: var(--raise); font-variant-numeric: tabular-nums; }
 .where-c { flex: none; width: 3em; font-weight: 650; }
-.where-lost { flex: none; width: 5em; color: var(--slower); }
+.where-lost { flex: none; width: 5em; color: #ff7070; }
 .where-done { min-width: 0; color: var(--dim); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 /* WEB-33: a row's measured reason wraps onto a second line under its numbers; the cause line sits
@@ -232,7 +232,7 @@
 .line-ctl { position: absolute; left: 6px; top: 6px; z-index: 2; max-width: calc(100% - 12px); }
 .line-ctl select { min-height: 44px; }
 /* WebKit draws its own menu at 22 px, whatever its height is said to be (WEB-123); iOS zooms into a field under 16 px. */
-.session select { appearance: none; max-width: 100%; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid var(--line-2); background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
+.session select { appearance: none; max-width: 100%; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid #747c8a; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 @media (pointer: coarse) { .session select { font-size: 16px; } .laps .vs { position: relative; } .vs-chip::after, .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; }
   /* In a narrow table "vs" wraps under the ▼ cue: the cue lies over its reach, and has one of its own (WEB-136). */
   .laps th { z-index: 2; } .laps .mark { position: relative; z-index: 1; } .laps .mark::after { content: ""; position: absolute; inset: -14px -4px 0; } }
@@ -257,7 +257,9 @@
 .vs-chip:hover, .vs-chip:focus-visible { border-color: var(--dim); }
 .vs-chip .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--acc); }
 .vs-chip .sw.dash { border-top: 2px dashed var(--dim); }
-.laps:focus-visible { outline-offset: -2px; }
+.laps:has(> table:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; } .laps > table { outline: none; }
+/* Not a scroll-padding of the box: its own footer would scroll it when pressed (WEB-149). */
+.laps .vs { scroll-margin: 36px 0 48px; }
 
 /* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */
 .scanning { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;

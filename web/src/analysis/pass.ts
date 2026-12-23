@@ -5,12 +5,16 @@
 //   framed()    PlotsView.frame_span: the window and its own width (a sector: a tenth) either side
 //   box()       MapView.zoom_to_pass: the square around the clip's stretch of the trace
 //   losses()    chart_stats.steepest_losses, the N walk's stops on the drawn Δ curve
+//   clipOf()    CornerModel.pass_clip for any lap, off the stored Session (WEB-150)
+//   walk()      CentralView.step_corner_pass, the corner walk (WEB-150)
 //   *Status()   lap_table.quickest_status, CentralView.play_lap_pass's line, the N readout's head
 
 import type { Session } from '../contracts'
+import { lapColumnsOf } from './delta'
 import { pyFixed } from './ideal'
 import { interpAt } from './lag'
 import type { QuickestRow } from './quickest'
+import { edgeAt, passClip } from './slowLaps'
 
 const PASS_MIN_SIDE_M = 60, PASS_MARGIN = 0.2 // map_view.MapView
 const SECTOR_CONTEXT = 0.1 // CentralView._SECTOR_FRAME_CONTEXT
@@ -104,3 +108,63 @@ export const lapStatus = (lapN: number, key: number, timeS: number): string => `
 
 /** plots_view's N readout, less its datum figures; a loss is always above zero. */
 export const lossStatus = (k: number, n: number, lapN: number, loss: number): string => `Δ loss ${k + 1} of ${n} · lap ${lapN} · +${pyFixed(loss, 3)} s`
+
+/** The Session as passClip reads it: laps by 0-based id, their columns on the telemetry clock. */
+function basis(s: Session): Parameters<typeof passClip> | null {
+  const c = s.corners
+  if (!c) return null
+  const cols = (id: number) => {
+    const lap = s.laps[id], k = lap && lapColumnsOf(s, lap)
+    return k ? { t: k.elapsed.map((v) => v + lap.startT), dist: k.dist } : { t: new Float64Array(0), dist: new Float64Array(0) }
+  }
+  return [{ list: c.list.map((x) => ({ cid: x.n, enter: x.startDist, exit: x.endDist })) as Parameters<typeof passClip>[0]['list'], totalRef: c.refDistM,
+    aligns: new Map(s.laps.flatMap((l, i) => (l.warpToBest ? [[i, [l.warpToBest.best, l.warpToBest.lap]] as const] : []))) }, cols, 0, 0]
+}
+/** Session.stretch_clip of a corner: lap `lapN`'s pass through `cid`, telemetry seconds; null when it has none. */
+export function clipOf(s: Session, lapN: number, cid: number): [number, number] | null {
+  const b = basis(s)
+  return b && passClip(b[0], b[1], s.laps.findIndex((l) => l.n === lapN), cid)
+}
+
+/** lapRefusal, and the pass that has no clip: what a page control that plays any lap's pass asks. */
+export const passRefusal = (s: Session, lapN: number, cid: number): string | null =>
+  lapRefusal(s, lapN, cid) ?? (clipOf(s, lapN, cid) ? null : `Lap ${lapN}'s pass through ${label(cid)} has no clip`)
+
+/** Session.lap_at_time on the media clock: the valid lap the playhead is in, or null between laps. */
+export const lapAt = (s: Session, media: number): number | null => s.laps.find((l) => l.valid && media >= l.startMediaT && media < l.endMediaT)?.n ?? null
+
+/** central_view.step_corner_pass, one step of the corner walk (⌥← −1, ⌥→ +1): the pass to play, or the
+ *  line that says why there is none. `from`: the pass being studied (`quick`: from Quickest passes, whose
+ *  walk crosses laps); null: the playhead, at `media` seconds. */
+export function walk(s: Session, step: 1 | -1, from: { lapN: number; key: number; quick?: boolean } | null, media: number):
+  { key: number; lapN: number; row?: QuickestRow } | { say: string } {
+  const sector = !!from && from.key < 0
+  const order = sector ? Array.from({ length: (s.stats?.sectorGuides?.d.length ?? 0) + 1 }, (_, i) => -i - 1) : (s.corners?.list ?? []).map((c) => c.n)
+  if (!order.length) return { say: s.laps.some((l) => l.valid) ? 'No corners on this track yet' : 'No complete laps in this recording.' }
+  let lapN: number | null, after: number[]
+  if (from) {
+    const k = order.indexOf(from.key) + step
+    lapN = from.lapN
+    after = k < 0 || k >= order.length ? [] : step > 0 ? order.slice(k) : order.slice(0, k + 1).reverse()
+  } else {
+    lapN = lapAt(s, media)
+    if (lapN === null) return { say: 'Pick a lap first: the corner walk steps through one lap' }
+    const b = basis(s)!, id = s.laps.findIndex((l) => l.n === lapN)
+    after = s.corners!.list.filter((c) => {
+      const t = edgeAt(b[0], b[1], id, c.startDist), e = t === null ? NaN : mediaAt(s, t)
+      return step > 0 ? e > media + 0.5 : e < media - 0.5
+    }).map((c) => c.n)
+    if (step < 0) after.reverse()
+  }
+  if (from?.quick) {
+    const rows = [...(s.stats?.quickest?.corners?.rows ?? []), ...(s.stats?.quickestS?.rows ?? [])]
+    for (const key of after) { const row = rows.find((r) => r.key === key); if (row?.clips) return { key, lapN: row.laps[0]!, row } }
+  } else {
+    const no = (key: number) => passRefusal(s, lapN!, key)
+    for (const key of after) if (no(key) === null) return { key, lapN: lapN! }
+    if (order.every((key) => no(key) !== null)) return { say: no(after[0] ?? order[0]!)! }
+  }
+  const [edge, way] = step < 0 ? ['first', 'earlier'] : ['last', 'later'], noun = sector ? 'sector' : 'corner'
+  return { say: `No ${way} ${noun} to play: ` + (!from?.quick ? `this is the ${edge} one with a pass on lap ${lapN}`
+    : `${label(from.key)} is the ${edge} ${noun}${after.length ? ' with a quickest pass to play' : ''}`) }
+}

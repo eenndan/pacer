@@ -419,7 +419,8 @@ export default function Watch(props: { id: string | null }) {
     if (k.home) history.back()
     else location.replace('#/')
   }
-  const closeTalk = () => { setTalk(false); root.current!.focus({ preventScroll: true }) }
+  // Back to the button that opened them for a keyboard, which would start again at the page's top (WEB-149).
+  const closeTalk = () => { setTalk(false); (document.activeElement?.matches(':focus-visible') && laps.current!.querySelector<HTMLElement>('.w-lap:not([inert]) .w-say') || root.current!).focus({ preventScroll: true }) }
   const key = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
