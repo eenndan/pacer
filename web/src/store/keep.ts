@@ -4,7 +4,7 @@
 
 import type { Session } from '../contracts'
 import { store } from '../app/store'
-import { loadCached, remember, type CachedSession } from './sessions'
+import { loadCached, remember, uncut, type CachedSession } from './sessions'
 
 export interface BootOptions {
   /** The folder the files came from, when the user picked or dropped one. */
@@ -25,7 +25,7 @@ function save(session: Session, opts: BootOptions): void {
   const s = store.get()
   void remember(session, s.files, { dir: opts.dir, video: s.video, otherRecordings: s.otherRecordings })
     .then(async (rec) => {
-      if (!rec) return
+      if (!rec || uncut(session, rec)) return   // the best comes with the laps of its own line (Sectors.tsx)
       const pb = await (await import('./pbs')).updatePb(session, rec.id, rec.date)
       if (store.get().session === session) store.set({ pb })
     })

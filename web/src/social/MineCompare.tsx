@@ -51,7 +51,7 @@ function Pick(props: { legend: string; all: Kept[]; same: Set<string> | null; si
         {same ? <>{near.length ? <optgroup label="Same layout">{near.map(option)}</optgroup> : null}{far.length ? <optgroup label="Other layouts and tracks">{far.map(option)}</optgroup> : null}</> : far.map(option)}
       </select>
       <select aria-label={`${props.legend}: lap`} value={side.lap.n} onChange={(e) => props.on(`${side.k.token}.${e.currentTarget.value}`)}>
-        {laps.map((l) => <option key={l.n} value={l.n}>Lap {l.n} · {lapTime(l.timeS)}{l.n === side.session.summary.fastestN ? ' ★' : l.clean ? '' : ` · ${WHY[l.excludedBy ?? 'dropout']}`}</option>)}
+        {laps.map((l) => <option key={l.n} value={l.n}>Lap {l.n} · {lapTime(l.timeS)}{l.n === side.session.summary.fastestN && !side.session.track.provisional ? ' ★' : l.clean ? '' : ` · ${WHY[l.excludedBy ?? 'dropout']}`}</option>)}
       </select>
       <p class="note">{side.k.rec.track ?? 'Unknown track'}, {metres(side.tele.lengthM)}</p>
     </fieldset>

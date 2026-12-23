@@ -7,7 +7,7 @@ import { lapTime } from '../app/format'
 import { api } from './api'
 import { ChallengeList, ClubList, seen } from './ChallengeList'
 import type { Challenge, UserProfile } from './contracts'
-import { refreshFollowing } from './kept'
+import { follow } from './kept'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapTile, TrackOutline, day, failed, plural, useAsync } from './ui'
 
@@ -19,7 +19,7 @@ function Driver(props: { profile: UserProfile; recent: number }) {
   return (
     <li>
       <a class="soc-who" href={to.user(user.handle)}><Avatar user={user} /><span><b>{user.name}</b> <span class="note">{[user.vehicleClass, stats.records ? plural(stats.records, 'record') : null, `${plural(props.recent, 'lap')} in 30 days`].filter(Boolean).join(' · ')}</span></span></a>
-      <button type="button" aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => api.follow(user.handle, !p.following).then((now) => { refreshFollowing(); set(now); say(null) }, (e) => say(failed(e)))}>{p.following ? 'Following' : 'Follow'}</button>
+      <button type="button" aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => follow(user.handle, !p.following).then((now) => { set(now); say(null) }, (e) => say(failed(e)))}>{p.following ? 'Following' : 'Follow'}</button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </li>
   )

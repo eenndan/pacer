@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './library.css'
 import { gap, lapTime } from '../app/format'
 import { store } from '../app/store'
-import { type SessionRecord, nameOf, sessionId } from '../store/sessions'
+import { type SessionRecord, nameOf, sessionId, unsure } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
 import { More } from './grow'
 import { dropHandles } from './installed'
@@ -84,7 +84,7 @@ function Row(props: RowProps) {
         <p class="note"><span class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : undefined} data-files={props.files} title={more}>{said}</span>
           {shared.length ? <> · Shared: {shared.map((s, i) => <>{i ? ', ' : ''}<a class="soc-link" href={s.href}>{s.label}</a></>)}</> : null}{props.open ? <> · <span class="accent">Open now</span></> : null}</p>
       </div>
-      <p class="lib-best tnum"><b>{lapTime(rec.fastestS)}</b>{props.behind ? <span class="note">{props.behind}</span> : null}</p>
+      <p class="lib-best tnum"><b class={unsure(rec) ? 'prov' : undefined}>{lapTime(rec.fastestS)}</b>{unsure(rec) ? <span class="note" title="Its start/finish line is not confirmed">provisional</span> : null}{props.behind ? <span class="note">{props.behind}</span> : null}</p>
       <div class="soc-acts">
         {rec.cached && rec.fastestN !== null && props.many ? <a class="soc-act" href={to.mine(`${token}.${rec.fastestN}`)} aria-label={`Compare laps of ${name}`}>Compare</a> : null}
         <button type="button" class="soc-act" data-do="name" aria-label={`Rename ${name}`} onClick={() => { say(''); set('name') }}>Rename</button>
@@ -164,10 +164,10 @@ export default function Library() {
   const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, trackOf(r), day(drivenAt(r)), ...r.chapters.map((c) => c.name), shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout; an unnamed track is many, so its laps are held to nothing.
-  const at = track && track !== UNKNOWN ? (all ?? []).filter((k) => trackOf(k.rec) === track && k.rec.fastestS !== null).sort(ORDERS.best[1]) : []
+  const at = track && track !== UNKNOWN ? (all ?? []).filter((k) => trackOf(k.rec) === track && k.rec.fastestS !== null && !unsure(k.rec)).sort(ORDERS.best[1]) : []
   const first = at[0]?.rec, form = first && known(first) ? first.lib!.shape : null
   const behind = ({ rec: r }: Kept): string => {
-    if (!first || r.fastestS === null || at.length < 2) return ''
+    if (!first || r.fastestS === null || unsure(r) || at.length < 2) return ''
     if (r.id === first.id) return 'best here'
     const s = known(r) ? r.lib!.shape : null
     return s && form ? (layouts(form, s) === 'same' ? gap(r.fastestS - first.fastestS!) : 'another layout') : ''

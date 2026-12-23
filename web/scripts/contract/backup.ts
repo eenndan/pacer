@@ -41,9 +41,9 @@ const SOCIAL = {
   saved: { id: 'saved:s1', savedAt: AT, on: false }, tried: { id: 'tried:2:f-1', at: AT, of: 9 }, from: { id: 'from:f-1', from: 'abc', lapN: 3 }, at: { id: 'at:abc', at: 'u-track' },
   like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'),
 } satisfies Record<string, object>
-const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
+const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], provisional: false, chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
   sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] } } }
-const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2 }] }
+const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2, files: ['GX010001.MP4'] }] }
 export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recording: drive, best: pb, ...SOCIAL }
 
 const OF_READER = 'made for whoever reads it, never kept', SAMPLE = "a sample driver's, of `?social-as=`", MINE = 'whose is not said in the file: the user\'s'

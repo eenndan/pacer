@@ -44,7 +44,7 @@ export async function openFacts(s: Session, lap: Lap): Promise<Facts> {
   if (!trace) throw new Error('This lap has no line to draw.')
   const at = await trackOf(s)
   const [me, shared] = await Promise.all([api.me().catch(() => null), at ? api.track(at).catch(() => null) : null])
-  return { kind: 'lap', track: shared?.track.name ?? s.track.name, tags: [], a: { name: nameOf(me), lapTimeS: Math.round(lap.timeS * 1000) / 1000, trace }, sectorsS: sectorsOf(trace) }
+  return { kind: 'lap', track: shared?.track.name ?? s.track.name, tags: s.track.provisional ? ['Provisional timing'] : [], a: { name: nameOf(me), lapTimeS: Math.round(lap.timeS * 1000) / 1000, trace }, sectorsS: sectorsOf(trace) }
 }
 /** A lap of the open recording, and its session when the lap is the best of it. */
 export async function openFactsOf(s: Session, lap: Lap): Promise<Facts[]> {

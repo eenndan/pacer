@@ -2492,11 +2492,10 @@ if (parityFx) {
   const { LAP_CORNER_COLUMNS, lapCorners } = await import(pathToFileURL(join(here, 'lapCorners.ts')).href)
   const { inMph } = await import(pathToFileURL(join(here, 'mph.ts')).href)
   const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
-  let files = 0, rows = 0, cells = 0, steps = 0
+  let files = 0, rows = 0, cells = 0, steps = 0, heads = 0
   const marks = new Set(), said = new Set()
-  for (const [name, want] of Object.entries(parityFx.sessions)) {
-    const [s, input] = htmlSeen.get(name) ?? []
-    if (!s) { fail(`parity: no session for ${name}`); continue }
+  // `w`: the session with the sector lines' guides and Quickest passes, which the walk reads
+  const hold = (name, want, s, input, w) => {
     const got = lapsCsv(s, input)
     if ((got ?? null) !== (want?.csv ?? null)) {
       const g = (got ?? '').split('\r\n'), w = (want?.csv ?? '').split('\r\n'), k = w.findIndex((l, i) => g[i] !== l)
@@ -2520,9 +2519,6 @@ if (parityFx) {
         }))
       }
     }
-    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
-    const t = lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null
-    const w = t ? { ...s, stats: { ...s.stats, sectorGuides: t.guides ?? undefined, quickestS: t.quickest } } : s
     for (const [[n, a, quick], step, answer] of want?.walk ?? []) {
       const lap = s.laps.find((l) => l.n === n)
       const to = quick === undefined ? P.walk(w, step, null, P.mediaAt(s, lap.startT + a)) : P.walk(w, step, { lapN: n, key: a, quick: !!quick }, 0)
@@ -2534,13 +2530,37 @@ if (parityFx) {
         fail(`corner walk, ${name} from ${JSON.stringify([n, a, quick])} ${step > 0 ? '⌥→' : '⌥←'}: web ${JSON.stringify(to.say ?? [to.lapN, to.key])} ≠ desktop ${JSON.stringify(wanted)}`)
     }
   }
+  const cutBy = (s, t) => (t ? { ...s, stats: { ...s.stats, sectorGuides: t.guides ?? undefined, quickestS: t.quickest } } : s)
+  for (const [name, want] of Object.entries(parityFx.sessions)) {
+    const [s, input] = htmlSeen.get(name) ?? []
+    if (!s) { fail(`parity: no session for ${name}`); continue }
+    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
+    hold(name, want, s, input, cutBy(s, lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null))
+  }
+  // WEB-165: all of it once more after the start/finish line was moved (fixtures/moved.json, dump_moved.py), on the STORED Session cut anew as the
+  // sectors worker does; and the lap a playhead beside each line is in, by which playing on follows into the next one.
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const movedFx = JSON.parse(readFileSync(join(here, 'fixtures', 'moved.json'), 'utf8'))
+  for (const [name, steps_] of Object.entries(movedFx.sessions)) {
+    const s0 = statsSeen.get(name)
+    if (!s0) { fail(`moved line: no session for ${name}`); continue }
+    const held = analyzeDetailed({ ...s0.raw, imu: undefined }, core, { key: s0.key, name: s0.name, bytes: s0.bytes }, { gpsLagS: s0.gpsLagS ?? 0, kept: { imu: s0.kept, g: s0.g, thetaB: s0.thetaB } })
+    statsSeen.set(name, s0)   // the scan's, for what is compared below
+    for (const { what, line, confirmed, sectors, want, playhead } of steps_) {
+      const { session: s, analysis } = held.analysis.recut(line, confirmed), at = `${name}, ${what}`
+      const t = sectors.length ? analysis.sectors(sectors) : null
+      const x = t ? { ...s, sectorLines: sectors, stats: { ...s.stats, lapS: t.lapS, sectors: t.sectors ?? undefined, splits: t.splits ?? undefined } } : s, input = R.reportInput(x, false)
+      hold(at, want, x, input && { ...input, chapters: htmlFx.sessions[name].chapters }, cutBy(x, t))
+      for (const [when, n] of playhead) { heads++; same(`playhead, ${at}, ${when} s`, P.lapAt(s, P.mediaAt(s, when)), n) }
+    }
+  }
   if (!realFiles.length) {
     const all = Object.values(parityFx.sessions).map((w) => w?.csv ?? '').join('')
     for (const what of ['Theoretical best,', 'excluded-stopped', 'excluded-band', 'excluded-open', 'S2_s', ',gps-dropout,', 'summary: quality [p]', 'quality [e]', 'quality [u]', 'quality [b]', 'break in series', 'summary: corners_interpolated'])
       if (!all.includes(what)) fail(`lap times file: no case writes "${what}"`)
     if (marks.size !== 5) fail(`lap corners: only the marks ${JSON.stringify([...marks])} are drawn by any case`)
   }
-  console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences`)
+  console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences; ${heads} places of the playhead in the desktop's lap`)
 }
 
 // WEB-161: the Laps table's sort, Δbest bar and hovers, tied ★ and the strip of the laps left out (fixtures/lap_table.json,
@@ -3022,6 +3042,24 @@ if (!realFiles.length) {
   same('PB mark, another chapter of this recording', said(was, { ...of(['GX0009', 44.5, noon(30) + 9e5, 1]), laps: 4 }), 'NEW PB · −0.10 s vs 2 Aug')
   same('PB mark, part of a fuller recording', said(was, { ...of(['GX0009', 44.5, noon(30) - 9e5, 1]), laps: 14 }), '')
   same('PB mark, the same number on another day', said(of(['GX0009', 44.2, noon(3), 1])), 'NEW PB · −0.20 s vs 3 Aug')
+  // WEB-165: the kept best is what the laps say now (library.upsert): cut anew without a clean lap the recording has none, one chapter alone does
+  // not displace all of them, and the others' best stands again.
+  const { decide } = await import(pathToFileURL(join(web, 'src', 'store', 'pbs.ts')).href)
+  const day = (key, times, files, startMs, timing = {}) => ({ key, track: { name: 'Loop', provisional: false }, timing: { media: false, droppedFraction: 0, lapDropouts: [0, 2], ...timing }, raw: { chapterNames: files }, stats: { report: { wall: startMs } }, corners: { list: [] },
+    laps: times.map((timeS, i) => ({ n: i + 1, timeS, valid: true, clean: timeS < 60 })) })
+  const bestOf = (r) => r && [r.timeS, r.sessionId, r.rows.map((x) => `${x.key} ${x.timeS}`).join()]
+  const both = ['GX010009.MP4', 'GX020009.MP4'], other = decide(day('GX0001', [45], ['GX010001.MP4'], noon(2)), 'other', 2, undefined, [], [])[1]
+  const [v1, first] = decide(day('GX0009', [44, 46], both, noon(3)), 'mine', 3, other, other.rows, [])
+  same('PB kept', JSON.stringify([v1.kind, ...bestOf(first)]), JSON.stringify(['pb', 44, 'mine', 'GX0001 45,GX0009 44']))
+  const [v2, slower] = decide(day('GX0009', [44.5, 46], both, noon(3)), 'mine', 3, first, first.rows, [])
+  same('PB kept, a slower cut', JSON.stringify([v2.kind, ...bestOf(slower)]), JSON.stringify(['pb', 44.5, 'mine', 'GX0001 45,GX0009 44.5']))
+  const [v3, none] = decide(day('GX0009', [70, 71], both, noon(3)), 'mine', 3, first, first.rows, [{ id: 'other', key: 'GX0001', track: 'Loop', fastestS: 45, date: 2 }])
+  same('PB kept, a cut without a clean lap', JSON.stringify([v3, ...bestOf(none)]), JSON.stringify([null, 45, 'other', 'GX0001 45']))
+  const [v5, guess] = decide(day('GX0009', [40], both, noon(3), { media: true }), 'mine', 3, first, first.rows, [])
+  same('PB kept, estimated timing', JSON.stringify([v5, ...bestOf(guess)]), JSON.stringify([null, 45, 'GX0001:', 'GX0001 45']))
+  same('PB kept, the only recording cut so', decide(day('GX0009', [70], both, noon(3)), 'mine', 3, { ...first, rows: [] }, [], [])[1], undefined)
+  const [v4, part] = decide(day('GX0009', [46], both.slice(0, 1), noon(3)), 'mine', 3, first, first.rows, [])
+  same('PB kept, one chapter alone', JSON.stringify([v4.kind, ...bestOf(part)]), JSON.stringify(['behind', 44, 'mine', 'GX0001 45,GX0009 44']))
   console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 

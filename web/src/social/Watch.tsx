@@ -12,7 +12,7 @@ import { api } from './api'
 import { ClipSync, FPS } from './clipSync'
 import type { LapPost, User, UserProfile } from './contracts'
 import { onGone, standing } from './gone'
-import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, whereOf, without, type Watching } from './kept'
+import { follow as followOne, keepWatching, patchFeed, refreshFeed, watching, whereOf, without, type Watching } from './kept'
 import { ICON, Icon } from './LapVideo'
 import { fractionAt } from './maths'
 import { type Refs, loadRefs } from './refs'
@@ -156,7 +156,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
   const mine = known?.refs.isMine, who = known?.who, own = known ? [...known.refs.mine, ...known.refs.open.laps] : []
   const follow = () => {
     say(null)
-    api.follow(author.handle, !who!.following).then((p) => { refreshFollowing(); props.onWho(p) }, (e) => say(failed(e)))
+    followOne(author.handle, !who!.following).then((p) => props.onWho(p), (e) => say(failed(e)))
   }
   return (
     <div class="w-facts">
