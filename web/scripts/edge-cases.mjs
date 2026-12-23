@@ -3054,7 +3054,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await page.keyboard.press('ControlOrMeta+z')
       return until(async () => (await segs()).join(' ') === want.join(' '), `undo of ${what}: ${await segs()}`)
     }
-    await page.click('section.laps thead th')   // focus off the handle, as a user would
+    await page.click('.strip .stat.hero')   // focus off the handle, as a user would
     await undo(keyed, 'the append')
     await undo(touched, 'the arrow keys')
     await undo(dragged, 'the touch drag')

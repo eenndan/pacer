@@ -24,7 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dump_report_html as rh  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 
-from studio import help_dialog as hd, lap_table as lt  # noqa: E402
+from studio import help_dialog as hd  # noqa: E402
+from studio import lap_table as lt  # noqa: E402
 
 
 def clicks(n_splits):
@@ -88,11 +89,12 @@ def seeded(base):
         rows = [{"idx": i, "time": t, "dist": 960.5 + k, "entry": 60.0} for k, (i, t) in enumerate(zip(ids, times, strict=True))]
         gone = [{"idx": 100 + k, "time": 20.0004 + k, "dist": 300.5 + 7 * k, "entry": 60.0, "why": "off the session median"} for k in range(left)]
         ok = [i for k, i in enumerate(ids) if k not in flagged] or ids
+        count = len(rows) + left + brief + 1
         best = min(ok, key=lambda i: times[ids.index(i)])
         warn = {ids[k]: "" for k in flagged}
         s = rh.dt._Proxy(base, lap_rows=lambda rows=rows: rows, excluded_lap_rows=lambda gone=gone: gone, best_lap_id=lambda best=best: best,
                          lap_warnings=lambda warn=warn: warn, slow_lap_notes=lambda: [], timing_verified=True,
-                         lap_count=lambda n=len(rows) + left + brief + 1: n)
+                         lap_count=lambda n=count: n)
         out.append([{"times": times, "flagged": flagged, "left": left, "brief": brief, "best": ids.index(best)}, read(s)])
     return out
 
