@@ -6597,7 +6597,7 @@ print(json.dumps({
     await step('Tab', async () => {
       await page.focus('.soc-card .soc-who')
       const way = []
-      for (let i = 0; i < 40; i++) { way.push(await at()); await page.keyboard.press('Tab') }
+      for (let i = 0; i < 48; i++) { way.push(await at()); await page.keyboard.press('Tab') }   // eight stops to a card
       expect(way.every((w, i) => w.seen && (!i || (w.i >= way[i - 1].i && w.i <= way[i - 1].i + 1))) && way.at(-1).i > 5, `Tab went by ${JSON.stringify(way)}`)
     })
     await step('Page Down', async () => {
@@ -7538,7 +7538,7 @@ print(json.dumps({
           await mine.waitForSelector('.soc-lap .soc-legend')
           expect(/Your lap/.test(await text(mine, '.soc-legend')), `it is compared with ${await text(mine, '.soc-legend')}`)
           expect(!mine.errors.length, mine.errors.join(' | '))
-          return mine.evaluate(() => location.hash)
+          return await mine.evaluate(() => location.hash)
         } finally { await mine.context().close() }
       })
       expect(/\/vs\//.test(versus), versus)
