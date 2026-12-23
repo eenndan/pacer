@@ -29,7 +29,7 @@ export function CompareChoices({ session, files, a, b, saved, onExport }: {
         <label key={k} class="note" style={{ display: 'grid', gap: '2px' }}>
           {CHOICES[k].label}
           <select data-compare={k} value={at[i]} onChange={(e) => pick(i, Number(e.currentTarget.value))}
-            style={{ minHeight: '44px', width: '100%', font: 'inherit', background: 'var(--panel)', color: 'var(--fg)', borderRadius: '6px' }}>
+            style={{ minHeight: '44px', width: '100%' }}>
             {CHOICES[k].options.map(([text], v) => <option key={v} value={v}>{text}</option>)}
           </select>
         </label>

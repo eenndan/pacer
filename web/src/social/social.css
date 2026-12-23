@@ -299,6 +299,7 @@ body.home .soc { padding-top: var(--s5); }
   :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a) { position: relative; }
   :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a)::after { content: ""; position: absolute; inset: -13px 0; }
   .soc .soc-card .soc-track { position: relative; height: var(--tap); margin: -8px 0 -14px; padding: 8px 0 14px; }
+  .soc .soc-scrub { min-height: var(--tap); }
   .soc-rail li { padding-block: 0; } .soc-rail li > .soc-rec-track, .soc-rail li > .soc-rec-time { line-height: var(--tap); } .soc-rail .soc-rec-who { min-height: var(--tap); }
   .soc-rail .soc-skel.rec { height: 88px; }
 }

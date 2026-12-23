@@ -230,10 +230,10 @@
 .sector-ctl button:disabled { opacity: .5; }
 /* WEB-59: the map line's mode (the desktop's "Line:" combo) and its legend, over the map's top left. */
 .line-ctl { position: absolute; left: 6px; top: 6px; z-index: 2; max-width: calc(100% - 12px); }
-.line-ctl select { min-height: 44px; font-size: var(--t-s); color: inherit; border-radius: 6px; }
+.line-ctl select { min-height: 44px; }
 /* WebKit draws its own menu at 22 px, whatever its height is said to be (WEB-123); iOS zooms into a field under 16 px. */
-.session select { appearance: none; padding: 0 26px 0 var(--s2); border: 1px solid var(--line-2); background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
-@media (pointer: coarse) { .session select { font-size: 16px; } .laps .vs { position: relative; } .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; } }
+.session select { appearance: none; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid var(--line-2); background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
+@media (pointer: coarse) { .session select { font-size: 16px; } .laps .vs { position: relative; } .vs-chip::after, .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; } }
 .line-key { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding: 2px 6px; font-size: var(--t-s);
   background: rgba(8, 10, 12, .7); border-radius: 4px; width: max-content; max-width: 100%; }
 .line-key i { width: 96px; height: 8px; flex: 0 1 auto; border-radius: 1px; }
