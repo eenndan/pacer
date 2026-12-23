@@ -9,7 +9,7 @@ export function showUnread(n: number): void {
   if (n) a?.setAttribute('aria-label', `Activity, ${n} new`)
   else a?.removeAttribute('aria-label')
 }
-const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200))
+export const idle: (f: () => void) => unknown = 'requestIdleCallback' in window ? (f) => requestIdleCallback(f, { timeout: 500 }) : (f) => setTimeout(f, 200)
 let asked = false
 export function askUnread(): void {
   if (asked || document.hidden) return

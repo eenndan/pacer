@@ -55,6 +55,10 @@ a name (`scripts/a11y.mjs`): a new route belongs in its list. Faster and slower 
 contrast the maps and charts keep their own ground, because they are drawn in fixed greys. Known limit: with the text alone enlarged, Home's cards, whose
 height is fixed, cut it off; the browser's own zoom is fine.
 
+**What is typed stays** (WEB-137). A form is drawn once it is known that it is the page's (`useAsync` has no answer and "nobody" apart: an answer that may be null is put in an
+object). Words not sent are in `Rewrite.tsx` `useDraft`; an answer clears only what was sent, and takes the focus from no field (`typing`). `?social-latency=500` shows what a
+late answer does; the edge case `social-typed-stays` holds it. A still is a `Poster` (`ui.tsx`), never a bare `<img>`: one drawn while the page is left is a ping to the browser, and refused.
+
 **Home is the first screen, and costs the first paint nothing** (WEB-102). `index.html` paints the drop screen as a
 band (`body.home`); the laps come below it once `nav.ts` is in, after first paint, and move nothing above them. A
 recording dropped at any moment moves the address to `#/analyse` (`main.ts`): Home's pages come down, or are never
@@ -71,6 +75,12 @@ width) the card at the top stays there. `kept.ts` holds the laps, the scroll and
 places in its first frame, with the focus on the card that was left. The list is an ARIA feed: a card says which it is of how many, Page Down and Page Up
 go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
 the cards that are there.
+
+**What is not done twice** (WEB-135). Every canvas of these pages takes its size from one `ResizeObserver` (`ui.tsx` `Canvas`), so none makes the page be laid
+out to ask for it, and is drawn before the frame that first shows it. A lap's map and trace that leave the page stay in memory (`drawings`, the last 8 million
+pixels, 32 MB) and are copied when the lap comes back, by Back or by a scroll. While the page is scrolled on, a new lap's drawing waits: two canvases a frame, none
+after a frame that came late, the rest once the scroll has stopped for 120 ms; the picture's box has its place meanwhile. Back begins with the cards in sight and
+adds those past the window's edges 150 ms later. A page opened before is there without "Loading", and a page asks its questions before its first frame, not after.
 
 **The library and the installed app** (WEB-127) are of this browser alone: neither asks `SocialApi` for anything, and a backend changes neither. `libraryWork.ts`
 reads the recordings' records (`store/sessions.ts`) and, once for each, its kept Session: its size, its day, the shape of its best lap (`SessionRecord.lib`, good for one

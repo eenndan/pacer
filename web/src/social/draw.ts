@@ -60,7 +60,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     const paths = RAMP.map(() => new Path2D())
     ids.forEach((b, i) => {
       if (b < 0) return
-      paths[b]!.moveTo(X(xs[i]!), Y(ys[i]!))
+      if (b !== ids[i - 1]) paths[b]!.moveTo(X(xs[i]!), Y(ys[i]!))
       paths[b]!.lineTo(X(xs[i + 1]!), Y(ys[i + 1]!))
     })
     ctx.lineWidth = width

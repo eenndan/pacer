@@ -65,11 +65,18 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
   const now = useRef({ tops, preview })
   now.current = { tops, preview }
 
+  /** Put back at its place, the list begins with the cards in sight; those past the window's edges come a moment later (WEB-135). */
+  const over = useRef(k.items.length && k.y ? 0 : OVER)
   const windowOf = (top: number): [number, number] => {
     const t = now.current.tops, n = k.items.length
-    return n ? [cardAt(t, -top - OVER), Math.min(n, cardAt(t, innerHeight + OVER - top) + 1)] : [0, 0]
+    return n ? [cardAt(t, -top - over.current), Math.min(n, cardAt(t, innerHeight + over.current - top) + 1)] : [0, 0]
   }
-  if (!list.current) range.current = windowOf(k.top - k.y)   // before the page is there to be asked
+  if (!list.current) {
+    range.current = windowOf(k.top - k.y)   // before the page is there to be asked
+    // The card to have the focus again may be out of sight: it is in the page all the same.
+    const left = k.left === null ? -1 : k.items.findIndex((p) => p.id === k.left)
+    if (left >= 0 && (left < range.current[0] || left >= range.current[1])) focus.current = k.left
+  }
 
   const load = async () => {
     if (busy.current || k.done) return
@@ -115,6 +122,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
     }
     setPreview(best)
   }
+  const widen = () => { over.current = OVER; look() }
   const look = () => {
     const el = list.current
     if (!el || !live.current || !/social|home/.test(document.body.className)) return
@@ -190,6 +198,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
 
   useEffect(() => {
     live.current = true
+    const wider = over.current ? 0 : setTimeout(widen, 150)
     if (!k.items.length) void load()
     else if (k.left) list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .soc-thumb`)?.focus({ preventScroll: true })
     k.left = null
@@ -201,6 +210,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
     const every = setInterval(() => void ask(), ASK_EVERY)
     return () => {
       live.current = false
+      clearTimeout(wider)
       clearTimeout(resting.current)
       clearInterval(every)
       removeEventListener('scroll', look)

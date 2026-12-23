@@ -61,7 +61,7 @@ function Day(props: { session: NonNullable<LapPost['session']> }) {
   const { laps, bestN } = props.session, { medianS } = countLaps(props.session)
   return (
     <>
-      <Canvas class="soc-spark" deps={[props.session]} draw={(c, s) => drawDay(c, s, props.session)} label={`The times of ${laps.length} laps, the best in lap ${bestN}`} />
+      <Canvas class="soc-spark" deps={[props.session]} of={props.session} draw={(c, s) => drawDay(c, s, props.session)} label={`The times of ${laps.length} laps, the best in lap ${bestN}`} />
       <span class="note tnum">Best in lap {bestN} · typical {lapTime(medianS)}</span>
     </>
   )
@@ -83,7 +83,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; preview: P
           <Tags post={post} />
           {session ? <Day session={session} /> : (
             <>
-              <Canvas class="soc-spark" deps={[post.trace]} draw={(c, s) => drawSpark(c, s, post.trace)}
+              <Canvas class="soc-spark" deps={[post.trace]} of={post.trace} draw={(c, s) => drawSpark(c, s, post.trace)}
                 label={`Speed over the lap, ${kmh(post.trace.minSpeed)} to ${kmh(post.trace.maxSpeed)} ${U.speed}`} />
               <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} {U.speed}</span>
             </>
