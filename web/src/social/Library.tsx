@@ -7,6 +7,7 @@ import { gap, lapTime } from '../app/format'
 import { store } from '../app/store'
 import { type SessionRecord, nameOf, sessionId } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
+import { More } from './grow'
 import { dropHandles } from './installed'
 import { layouts } from './layouts'
 import { type Files, type Kept, type Removed, TITLE_MAX, drivenAt, filesOf, kept, known, look, putBack, remove, rename } from './libraryWork'
@@ -35,7 +36,9 @@ const trackOf = (r: SessionRecord): string => r.track ?? UNKNOWN
 export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e6).toFixed(1)} MB`)
 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
-const view: { text: string; track: string; order: Order } = { text: '', track: '', order: 'newest' }
+// `rows`: so many are drawn (WEB-148).
+const ROWS = 40
+const view: { text: string; track: string; order: Order; rows: number } = { text: '', track: '', order: 'newest', rows: ROWS }
 
 /** Opens it as the drop screen's Recent list does; over an open session as a drop does. */
 async function openKept(rec: SessionRecord, say: (line: string) => void): Promise<void> {
@@ -116,18 +119,13 @@ export default function Library() {
   const [files, setFiles] = useState<Record<string, Files>>({}), [used, setUsed] = useState(0), [, draw] = useState(0)
   const [gone, setGone] = useState<Removed | null>(null), [line, say] = useState('')
   const [v, setView] = useState({ ...view })
-  const pick = (p: Partial<typeof view>) => { Object.assign(view, p); setView({ ...view }) }
+  const pick = (p: Partial<typeof view>) => { Object.assign(view, { rows: ROWS }, p); setView({ ...view }) }
   const undo = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!all) return
     let live = true
     void (async () => {
-      for (const { rec } of all) {
-        const f = await filesOf(rec)
-        if (!live) return
-        setFiles((was) => ({ ...was, [rec.id]: f }))
-      }
       for (const { rec } of all) { if (!live) return; await look(rec) }
       const n = await usage()
       if (live) { setUsed(n); draw((x) => x + 1) }
@@ -144,7 +142,6 @@ export default function Library() {
 
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
-  if (page.error) return <Failed line={page.error} retry={page.retry} />
   const words = v.text.toLowerCase().split(/\s+/).filter(Boolean)
   const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, trackOf(r), day(drivenAt(r)), ...r.chapters.map((c) => c.name), shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && has(k)).sort(ORDERS[v.order][1])
@@ -157,6 +154,15 @@ export default function Library() {
     const s = known(r) ? r.lib!.shape : null
     return s && form ? (layouts(form, s) === 'same' ? gap(r.fastestS - first.fastestS!) : 'another layout') : ''
   }
+  const drawn = rows.slice(0, v.rows)
+  // Whether its files are there is asked for the rows that are drawn, and told all at once (WEB-148).
+  const asked = drawn.map((k) => `${k.rec.id} ${k.rec.savedAt}`).join('|')
+  useEffect(() => {
+    let live = true
+    void Promise.all(drawn.map(async ({ rec }) => [rec.id, await filesOf(rec)] as const)).then((all) => { if (live) setFiles((was) => ({ ...was, ...Object.fromEntries(all) })) })
+    return () => void (live = false)
+  }, [asked, all])
+  if (page.error) return <Failed line={page.error} retry={page.retry} />
   const open = store.get(), openId = open.session && open.files[0] ? sessionId(open.session.key, open.files[0].file) : ''
   const bytes = (all ?? []).reduce((n, { rec: r }) => n + (r.cached && known(r) ? r.lib!.bytes : 0), 0)
   const again = () => kept().then(page.set, page.retry)
@@ -193,13 +199,14 @@ export default function Library() {
           )}
           {rows.length ? (
             <ul class="lib-list soc-panel" aria-label="Recordings">
-              {rows.map((k) => (
+              {drawn.map((k) => (
                 <Row key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} behind={behind(k)} many={all.length > 1}
                   onGone={(r) => { say(''); setGone(r); page.set(all.filter((x) => x.rec.id !== k.rec.id)); void kept() }}
                   onNamed={(title) => page.set(all.map((x) => { if (x !== k) return x; const { title: _t, ...rec } = x.rec; return { ...x, rec: title ? { ...rec, title } : rec } }))} />
               ))}
             </ul>
           ) : all.length ? <div class="soc-empty"><p>No recordings match{v.text.trim() ? ` “${v.text.trim()}”` : ''}{track ? ` at ${track}` : ''}.</p><p><button type="button" onClick={() => pick({ text: '', track: '' })}>Show all</button></p></div> : null}
+          {drawn.length < rows.length ? <More more={() => pick({ rows: v.rows + ROWS })} /> : null}
         </>
       )}
     </div>
