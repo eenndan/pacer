@@ -78,14 +78,14 @@ function Laps(props: { post: LapPost; session: SessionLaps }) {
 const thread = () => import('./Comments')
 
 export default function SessionPage(props: { id: string }) {
-  const load = () => Promise.all([api.post(props.id), api.me()])
+  const load = async () => { const [post, me] = await Promise.all([api.post(props.id), api.me()]); return { post, me } }
   const page = useAsync(load, [props.id])
   const said = useAsync(() => api.comments(props.id), [props.id])
   const [pin, setPin] = useState<number | null>(null)
   const say = useRef<HTMLInputElement>(null)
   const again = () => { load().then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
   const onHidden = () => { refreshFeed(); again() }
-  const [post, me] = page.data ?? [], session = post?.session
+  const { post, me } = page.data ?? {}, session = post?.session
   // A lap shared alone has no session: its own page.
   useEffect(() => { if (post && !session) location.replace(to.lap(post.id)) }, [post])
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />

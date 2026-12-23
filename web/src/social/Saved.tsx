@@ -4,19 +4,17 @@
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import type { StudiedLap } from './contracts'
 import './saved.css'
 import { to } from './routes'
 import { Avatar, Failed, LapList, lineOf, useAsync } from './ui'
 
 export default function Saved() {
   const first = useAsync(() => api.lessons(), [])
-  const [more, setMore] = useState<{ items: StudiedLap[]; next: string | null } | null>(null)
   const [error, say] = useState<string | null>(null)
-  const p = more ?? first.data
+  const p = first.data
   const load = () => {
     say(null)
-    api.lessons(p!.next).then((q) => { const had = new Set(p!.items.map((l) => l.post.id)); setMore({ items: [...p!.items, ...q.items.filter((l) => !had.has(l.post.id))], next: q.next }) }, (e) => say(lineOf(e)))
+    api.lessons(p!.next).then((q) => { const had = new Set(p!.items.map((l) => l.post.id)); first.set({ items: [...p!.items, ...q.items.filter((l) => !had.has(l.post.id))], next: q.next }) }, (e) => say(lineOf(e)))
   }
   if (first.error) return <Failed line={first.error} retry={first.retry} />
   if (!p) return <div class="soc-skel head" aria-busy="true" aria-label="Loading" />

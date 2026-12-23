@@ -9,7 +9,7 @@
 // `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
 // `?social-scale=N` makes the sample world N laps long (WEB-114): what a feed of 500 costs, or how an empty one looks.
 
-import { change, get, getAll } from '../store/db'
+import { OLD, change, get, getAll, isOld } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFrames } from './clipStore'
@@ -198,6 +198,8 @@ export class LocalApi implements SocialApi {
   /** The handle of the sample driver who reads; null: this browser's profile. */
   private readonly as: string | null
   private readonly count: number
+  /** The laps this reader was ever told of, as last seen: what a page has of one may be no more than its id and its time (WEB-142). */
+  private readonly known = new Map<string, LapPost>()
   constructor(latencyMs = 0, count = POSTS, as: string | null = null) {
     this.latencyMs = latencyMs
     this.count = count
@@ -227,6 +229,7 @@ export class LocalApi implements SocialApi {
       for (const e of rankLaps(w.posts.filter((p) => p.track.id === t.id)).slice(0, FILMED)) this.filmed.set(e.post.id, '')
     }
     const recs = await reading
+    if (isOld()) throw new SocialError('unavailable', OLD)   // not as if nothing had been kept (WEB-142)
     const reader = this.reader, now = Date.now(), users = w.users
     let profile: User | null = GUEST, seenAt = 0, rev: string | undefined
     const acts = { like: new Map(), cheer: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map(), rival: new Map() } as Record<Kind, Acts>, off = new Set<string>()
@@ -327,6 +330,7 @@ export class LocalApi implements SocialApi {
     const posts = full.filter((p) => { const c = copies.get(p.id); return c ? shown(c) : sees(p.author.id, p.visibility) })
     const { honours, book } = honoursOf(posts)
     for (const p of posts) {
+      this.known.set(p.id, p)
       if (honours.has(p.id)) p.honour = honours.get(p.id)!
       // A lap that ranks nowhere is told how far behind it is, and nothing once it is not: the record is not its.
       const held = book.get(`${p.track.id}|${p.vehicleClass}`)?.[0], off = held && (ms(p.lapTimeS) - ms(held.lap.lapTimeS)) / 1000
@@ -392,10 +396,12 @@ export class LocalApi implements SocialApi {
     if (!ids.length) return
     if (here) tabs?.postMessage(ids)
     const me = this.reader, all = ids.map((id) => TAKES.exec(id)!)
-    tellGone((p, from) => all.some(([, by = ME, kind, what]) => {
-      const a = p.author.id
-      if (kind === 'profile') return me === ME
-      if (kind === 'post') return p.id === what || p.id === `s-${what}`
+    tellGone(({ id }, from) => all.some(([, by = ME, kind, what]) => {
+      if (kind === 'post') return id === what || id === `s-${what}`
+      const p = this.known.get(id), a = p?.author.id
+      if (!p) return false
+      // Home starts over; elsewhere a stranger still sees what is public, and this browser's holder what came in a file.
+      if (kind === 'profile') return me === ME && (!!from || (p.visibility !== 'public' && !p.source))
       if (kind === 'shut') return p.id === what && a !== me
       if (by !== me) return kind === 'block' && what === me && a === by
       return a === what && (kind === 'block' || (kind === 'mute' ? !!from : from === 'following' || p.visibility === 'followers'))
@@ -406,6 +412,7 @@ export class LocalApi implements SocialApi {
   }
   notKept(e: unknown): never {
     if (e instanceof Stale) throw e
+    if (isOld()) throw new SocialError('unavailable', OLD)
     console.warn('[social] not saved:', e)
     throw new SocialError('unavailable', "This browser wouldn't save that — its storage is full or switched off.")
   }

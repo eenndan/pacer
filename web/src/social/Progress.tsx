@@ -96,7 +96,7 @@ function Between(props: { t: TrackProgress; c: Climb }) {
   const parts = useAsync(async () => {
     const [a, b, page] = await Promise.all([api.telemetry(c.best.id), api.telemetry(c.first.id), api.track(t.track.id)])
     return partsBetween((await askCorners({ a, b, outline: page.track.outline })).compared!)
-  }, [c.best.id, c.first.id])
+  }, [c.best.id, c.first.id], 'still')
   const most = Math.max(1, ...(parts.data ?? []).map((p) => Math.abs(p.ms)))
   const row = (name: string, ms: number, bar: boolean) => (
     <tr key={name}><th scope="row">{name}</th><td class={ms ? ms < 0 ? 'faster' : 'slower' : undefined}>{gap(ms / 1000)}</td>

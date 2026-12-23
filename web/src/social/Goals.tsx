@@ -19,7 +19,7 @@ function Where({ goal }: { goal: Goal }) {
     const [a, b, page] = await Promise.all([api.telemetry(best.id), api.telemetry(against.id), api.track(goal.track.id)])
     const compared = (await askCorners({ a, b, outline: page.track.outline })).compared!, most = cornersLost(compared)
     return { line: takeaway(compared, { is: 'a', name: 'your best', other: against.author.name }), corners: most.length ? `Corners with the most of it: ${most.map((c) => `C${c.n} ${gap(c.ms / 1000)} s`).join(', ')}.` : 'No single corner has much of it.' }
-  }, [best?.id, against?.id])
+  }, [best?.id, against?.id], 'still')
   if (!best) return null
   if (!against) return <p class="note">No lap you can see here is quicker than that, so there is none to look for the time in.</p>
   return (
