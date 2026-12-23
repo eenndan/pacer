@@ -199,6 +199,12 @@ public. `Moderate.tsx` (the sheet behind "⋯") and `Privacy.tsx` (the tab on Me
 with a post; `Rewrite.tsx` one's own comment changed and the undo of a delete, also beside a corner's notes (`LearnLap.tsx`: they are comments). `MentionInput.tsx` is the one line of text in which `@` offers names (the ARIA combobox pattern), `mention.ts` the one rule of what a name in a text is, and
 `Words` in `ui.tsx` shows a text with its names as links, as text nodes. The store's side of writing is `words.ts`, which Home does not fetch.
 
+**Safari and phones** (WEB-123). Safari lets a `<video>` sound, or start at all on a phone saving its battery, only while a press is being handled: act on
+the element in the handler, not in an effect (`Watch.tsx` `onFilm`). `clipStore.ts` `NoFiles` is the reason no clip can be kept: a private window has no
+private file system, and Safari can write to it from a page since 26. In CSS, `pointer: coarse` holds the 44 px reach and the 16 px fields (iOS zooms into a
+smaller one), and `env(safe-area-inset-*)` is taken by `body`, and again by whatever is fixed. `npm run edge -- --browser webkit` uses a profile on disk: WebKit's
+other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll.
+
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 
 ## The contract, for the backend

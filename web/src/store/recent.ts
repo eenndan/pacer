@@ -71,7 +71,8 @@ export async function reopen(rec: SessionRecord, say: (line: string) => void, op
   mark('reopen')
   say('')
   if (!hasHandles(rec)) {
-    say(`Drop ${rec.chapters[0]?.name ?? 'the file'} again to reopen — this browser keeps no link to it.`)
+    say(`Choose ${rec.chapters[0]?.name ?? 'the file'} again to reopen — this browser keeps no link to it.`)
+    document.getElementById('choose')!.click()   // while the press still counts: a phone has nothing to drop (WEB-123)
     return
   }
   busy = true

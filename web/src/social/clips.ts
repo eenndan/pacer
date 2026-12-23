@@ -26,6 +26,7 @@ const isQuota = (s: string) => /quota/i.test(s)
 
 let last: Promise<unknown> = Promise.resolve()
 
+export { whyNoFiles } from './clipStore'
 /** Never rejects: a failure is the post's own line. */
 export function makeClip(id: string, s: Session, files: ChapterFile[], lap: Lap): Promise<void> {
   const mine = claim(id), before = last
