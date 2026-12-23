@@ -260,7 +260,7 @@ const freePort = () =>
 
 async function preview(outDir) {
   const port = await freePort()
-  const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1',
+  const server = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1',
     ...(outDir ? ['--outDir', outDir] : [])], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
   await new Promise((res, rej) => {
     server.stdout.on('data', (d) => String(d).includes(String(port)) && res())
@@ -276,9 +276,9 @@ const browser = !worker ? null : browserName === 'webkit' ? await webkit.launch(
 const site = worker && { url: worker.url }
 
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
- *  OPFS, as journey.mjs does, and every CSP violation recorded. */
+ *  OPFS, as journey.mjs does, and every CSP violation recorded. Dates read the same on every machine (en-GB). */
 async function newPage(base = site.url, ctxOpts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, ...ctxOpts })
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, locale: 'en-GB', ...ctxOpts })
   const page = await ctx.newPage()
   if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
