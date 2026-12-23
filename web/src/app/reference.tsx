@@ -265,7 +265,7 @@ function read(files: ChapterFile[], my: number): Promise<Read | string> {
     let out: Read | null = null
     const end = (r: Read | string): void => { w.terminate(); ok(r) }
     const settle = async (): Promise<void> => {
-      const { session, files: chapters } = out!, kept = await storedSectors(session, chapters).catch(() => null)
+      const { session, files: chapters } = out!, kept = await storedSectors(session, chapters, true).catch(() => null)
       if (!kept?.start || !session.laps.length) return end(out!)
       const [x1, y1, x2, y2, confirmed] = kept.start
       post({ files: [], coreUrl: coreUrl(), sectors: { seq: 1, key: session.key, raw: session.raw, kept: { imu: session.kept, g: session.g, thetaB: session.thetaB, lagS: session.gpsLagS ?? 0 },

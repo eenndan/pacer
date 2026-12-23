@@ -44,6 +44,8 @@ export interface SectorsRequest {
   home?: AnalyzeOptions['home']
   /** WEB-172: answer with the start line and `lines` as a track to be saved. */
   asTrack?: boolean
+  /** WEB-179: answer with these lines on the Earth in the session's own metres. */
+  local?: TrackSeed['start'][]
   /** WEB-154: answer with the Session as that line cuts it, too. */
   retime?: boolean
   lines?: SectorLine[]
@@ -81,7 +83,7 @@ export type ScanWorkerMessage =
 export type Cut = Pick<Session, (typeof CUT)[number]>
 const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats'] as const
 export type SectorsWorkerMessage =
-  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'> }
+  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'>; local?: Line[] }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
 
 // The DOM lib's Worker has the same postMessage/onmessage shape as the worker scope (whose
@@ -239,6 +241,10 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
       { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home }) }
   }
   const at = r.start ? `${r.start} ${r.confirmed}` : ''
+  if (r.asTrack || r.local) {
+    postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: [], tables: null, ms: 0, ...(r.local ? { local: held.analysis.toLocal(r.local) } : { circuit: held.analysis.asTrack(r.start!, r.lines ?? []) }) })
+    return
+  }
   if (r.start && at !== held.at) held = { key: r.key, at, ...held.analysis.recut(r.start, !!r.confirmed) }
   const a = held.analysis
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
@@ -252,7 +258,6 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   }
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
     ...(r.retime ? { cut: Object.fromEntries(CUT.map((k) => [k, held!.session[k]])) as Cut } : {}),
-    ...(r.asTrack && r.start ? { circuit: a.asTrack(r.start, lines) } : {}),
     ms: performance.now() - t0 })
 }
 

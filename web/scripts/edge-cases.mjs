@@ -15496,6 +15496,73 @@ print(json.dumps({
     expect(!out.length, `requests elsewhere: ${out}`)
     return "either chapter of a two-chapter recording opened alone, its line moved: the fuller row, its Session and its best stay to the last field, and a note and a mark made then are the fuller one's; all of them opened after one take its place with its note; 0 foreign requests"
   },
+
+  // WEB-179. A start/finish and a sector line set while one chapter of a recording is open are the recording's (the desktop's one sidecar): the other
+  // chapter, the whole of it from the cache and its files read again are timed by them; one that leaves the whole no lap is refused, and said.
+  // And the ideal lap stays with the row when the computed Session is let go of.
+  async 'logbook-line-of-a-chapter'(page) {
+    const out = foreign(page), files = known(), OFF = ([a, b, c, d], [e, f, g, h]) => Math.hypot(a - e, b - f, c - g, d - h)
+    const state = () => page.evaluate(() => { const s = window.__pacerProxy.sync().session; return { line: s.track.line, sure: !!s.track.confirmed, sectors: s.sectorLines?.length ?? 0, best: s.summary.fastestS, laps: s.laps.filter((l) => l.valid).length } })
+    const row = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(g.result) } } }))
+    const until1 = async (f, what) => { let r; for (let k = 0; k < 100; k++) { r = await row(); if (f(r)) return r; await page.waitForTimeout(100) } expect(false, `${what}: ${JSON.stringify(r.map(({ earth, startLine, fastestS, sum }) => ({ earth, startLine, fastestS, sum })))}`) }
+    const start = async (f) => { expect(await open(page, f) === 'laps', 'no laps'); await lineSettled(page) }
+    const given = async () => { await page.waitForFunction(() => { const s = window.__pacerProxy?.sync?.()?.session; return s?.track.confirmed && s.sectorLines?.length === 1 && s.stats?.sectors && document.querySelector('.sector-hs')?.dataset.cutting === undefined }); return state() }
+    await start(files)
+    const was = await state(), [full] = await until1((r) => r.length === 1 && r[0].sum, 'kept')
+    expect(!was.sure && was.sectors === 0 && Math.abs(full.sum.idealS - (await page.evaluate(() => window.__pacerProxy.sync().session.ideal.totalS))) < 1e-9, JSON.stringify(full.sum))
+    let mine
+    await step('set on the first chapter', async () => {
+      await start([files[0]])
+      await page.click('.sector-ctl >> text=Add sector')
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+      await page.focus('.sector-h.start[data-end="0"]')
+      for (let k = 0; k < 2; k++) await page.keyboard.press('Shift+ArrowLeft')
+      await lineSettled(page)
+      mine = await state()
+      const [r, ...more] = await until1((r) => r[0].earth?.start && r[0].earth.sectors.length === 1, 'the lines on the Earth')
+      expect(!more.length && r.fastestS === full.fastestS && r.lapCount === full.lapCount, 'the row of the whole is the chapter\'s')
+    })
+    let whole
+    await step('the whole recording, from the cache', async () => {
+      await page.goto(`${page.base}?r#/library`)
+      await listed(page, 1)
+      await start(files)
+      whole = await given()
+      expect(whole.laps === was.laps && whole.best !== was.best && OFF(whole.line, was.line) > 5, `timed as before: ${JSON.stringify([was, whole])}`)
+      const [r] = await until1((r) => Math.abs(r[0].fastestS - whole.best) < 1e-9 && r[0].earth?.start && r[0].startLine, 'the row')
+      expect(r.sum && r.earth.sure === 1, JSON.stringify(r.sum))
+    })
+    await step('its files read again, and the other chapter', async () => {
+      await start(files)
+      const again = await given()
+      expect(OFF(again.line, whole.line) < 1e-6 && again.best === whole.best, `${JSON.stringify(again)} of ${JSON.stringify(whole)}`)
+      await start([files[1]])
+      const other = await given()
+      expect(Math.abs(Math.hypot(other.line[0] - other.line[2], other.line[1] - other.line[3]) - Math.hypot(mine.line[0] - mine.line[2], mine.line[1] - mine.line[3])) < 1e-3, JSON.stringify([other, mine]))
+      await start([files[0]])
+      const first = await given()
+      expect(OFF(first.line, mine.line) < 1e-3 && Math.abs(first.best - mine.best) < 1e-5, `${JSON.stringify(first)} of ${JSON.stringify(mine)}`)
+    })
+    await step('one that no lap of it crosses', async () => {
+      const edit = (f) => page.evaluate((f) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache'], 'readwrite'), s = t.objectStore('sessions'), g = s.getAll(); g.onsuccess = () => { const r = g.result[0]; new Function('r', 't', f)(r, t); s.put(r) }; t.oncomplete = () => { o.result.close(); ok() } } }), f)
+      await page.waitForTimeout(600)
+      await edit('r.earth.by = [1, 2, 3]; r.earth.start = r.earth.start.map(([a, b]) => [a + 0.01, b])')
+      await start(files)
+      await page.waitForSelector(".map-say >> text=Your saved timing lines don't match these files, so they were not used.")
+      expect((await state()).laps === was.laps, 'its laps went')
+      await edit("r.cached = false; delete r.lib; t.objectStore('cache').clear()")
+      await page.goto(`${page.base}?r2#/library`)
+      await listed(page, 1)
+      expect(/^ideal 0:\d\d\.\d{3}$/.test(await text(page, '.lib-ideal')), `its Session gone: ${await text(page, '.lib-ideal')}`)
+      await edit('delete r.sum')
+      await page.goto(`${page.base}?r3#/library`)
+      await listed(page, 1)
+      expect(await text(page, '.lib-ideal') === 'ideal: open it once', await text(page, '.lib-ideal'))
+      await fitsAll(page, (w) => `the library at ${w}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'a start and a sector line set on one chapter time the whole recording, cached or read again, and the other chapter; back on the first they are where they were; one that no lap crosses is refused in words; the ideal stays when the Session goes, and an older row says how to get it; 0 foreign requests'
+  },
 }
 
 /** Held to the desktop's texts, which are made in UTC. */
