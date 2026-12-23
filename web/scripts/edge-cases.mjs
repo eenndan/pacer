@@ -10145,6 +10145,7 @@ print(json.dumps({
         act()
         look()
       })
+      Element.prototype.setPointerCapture = () => {}   // a pointer of the case's own making: Firefox throws, as there is none
       window.__at = (sel, type, x, y) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: r.x + x * r.width, clientY: r.y + y * r.height })) }
       window.__put = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })) }
     })
@@ -10599,6 +10600,7 @@ print(json.dumps({
       await page.focus('.soc-mod li:nth-child(2) button')
       for (const say of ['for sure?', null]) { await page.keyboard.press('Enter'); await page.waitForSelector(say ? `.soc-mod >> text=${say}` : '.soc-mod >> text=Done') }
       await page.waitForFunction((by) => ![...document.querySelectorAll('.soc-comments li a b')].some((b) => b.textContent === by), by)
+      await page.waitForFunction(() => document.activeElement.textContent === 'Done')   // it has the focus a moment after it is there
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => document.activeElement.matches('.soc-comments *, .soc-say *'), null, { timeout: 5000 }).catch(async () => { throw new Error(`the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
     })
