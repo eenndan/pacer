@@ -361,7 +361,10 @@ export class LocalApi implements SocialApi {
   }
   forget(id: string, ext: 'jpg' | 'mp4'): void {
     const u = this.urls.get(id)
-    if (u?.[ext]) URL.revokeObjectURL(u[ext]!)
+    const url = u?.[ext]
+    // A <video> that still shows it lets go first: WebKit went on asking for the rest of a file that was gone (WEB-133).
+    if (url) for (const v of document.querySelectorAll('video')) if (v.src === url) { v.removeAttribute('src'); v.load() }
+    if (url) URL.revokeObjectURL(url)
     if (u) delete u[ext]
   }
 

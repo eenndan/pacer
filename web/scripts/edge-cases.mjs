@@ -14,14 +14,14 @@
 // shows only on a slow runner (CI's 3-core software decode) is reproduced with both, as WEB-46's.
 // --jobs runs N cases side by side, --shard one part of the suite, --list neither: edge-runner.mjs, which
 // also turns a failure into the line and the wait it happened on.
-// --browser webkit (WEB-49) drives Playwright's WebKit instead (no --throttle: that is CDP). A
-// local mode, not CI's: its Linux WebKit decodes through GStreamer, not the Mac's AVFoundation that
-// the WebKit-only checks (compare-video-pane's) were measured on.
+// --browser webkit (WEB-49) drives Playwright's WebKit instead (no --throttle: that is CDP). Its Linux
+// build decodes through GStreamer, not the Mac's AVFoundation: CI runs a few cases that need no film in it
+// and only reports them (WEB-133); the rest is a Mac's, where the WebKit-only checks (compare-video-pane's) were measured on.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
 import { complaints } from './a11y.mjs'
@@ -280,13 +280,39 @@ if (browserName === 'webkit' && throttle > 1) throw new Error('--throttle is Chr
 const browser = !worker ? null : browserName === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
 const site = worker && { url: worker.url }
 
+/** The same server at a port of its own. */
+function ownOrigin(base) {
+  const to = new URL(base), open = new Set()
+  return new Promise((ok, no) => {
+    const s = createServer((a) => {
+      const b = connect(to.port, to.hostname)
+      for (const [x, y] of [[a, b], [b, a]]) { open.add(x); x.on('error', () => y.destroy()); x.on('close', () => { open.delete(x); y.destroy() }); x.pipe(y) }
+    }).listen(0, '127.0.0.1', () => ok({ url: Object.assign(new URL(base), { port: s.address().port }).href, close: () => { s.close(); for (const x of open) x.destroy() } }))
+    s.on('error', no)
+  })
+}
+
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. Dates read the same on every machine (en-GB). */
 async function newPage(base = site.url, ctxOpts = {}) {
   const opts = { viewport: { width: 1400, height: 900 }, hasTouch: true, locale: 'en-GB', ...ctxOpts }
   // WebKit's own contexts are private windows, which have no private file system (WEB-123): a profile on disk is an ordinary one.
+  // But all its profiles share one private file system for an origin, kept under ~/Library: a case met the last one's videos, and
+  // hundreds of MB stayed behind. So there each context has an origin of its own (WEB-133), emptied as it closes.
+  const door = browserName === 'webkit' ? await ownOrigin(base) : null
+  base = door?.url ?? base
   const ctx = browserName === 'webkit' ? await webkit.launchPersistentContext(mkdtempSync(join(tmp, 'profile-')), { headless: true, ...opts }) : await browser.newContext(opts)
   const page = await ctx.newPage()
+  if (door) {
+    const close = ctx.close.bind(ctx)
+    ctx.close = async () => {
+      const last = await ctx.newPage().catch(() => null)
+      for (const p of ctx.pages()) if (p !== last) await p.close().catch(() => {})   // or a video still being made comes back
+      await last?.goto(`${base}manifest.webmanifest`).then(() => last.evaluate(async () => { const d = await navigator.storage.getDirectory(); for await (const n of d.keys()) await d.removeEntry(n, { recursive: true }).catch(() => {}) })).catch(() => {})
+      await close()
+      door.close()
+    }
+  }
   if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
   // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
@@ -456,7 +482,7 @@ const readable = async (page, what) => {
   for (const [width, height] of [[390, 700], [1280, 720]]) {
     await page.setViewportSize({ width, height })
     await page.waitForTimeout(100)
-    const bad = await complaints(page)
+    const bad = await complaints(page, browserName === 'chrome')
     expect(!bad.length, `${what} at ${width}: ${bad.slice(0, 4).join('; ')}`)
     const low = await page.evaluate(() => { const b = document.querySelector('dialog[open] .primary'); b?.closest('dialog').scrollTo(0, 0); return b ? b.getBoundingClientRect().bottom - innerHeight : 0 })
     expect(low <= 0, `${what} at ${width}: its main button is ${Math.round(low)} px under the window`)
@@ -638,7 +664,7 @@ const WATCHED = () => {
   const hud = () => document.querySelector('.w-lap:not([inert]) .w-hud')
   window.__hud = () => said.get(hud()) ?? ''
   window.__clock = () => { const m = window.__hud().match(/(\d):(\d\d\.\d{3})/); return m ? Math.round(60000 * m[1] + 1000 * m[2]) : null }
-  window.__laps = () => [location.hash, ...[...document.querySelectorAll('.w-lap')].map((l) => { const v = l.querySelector('video'); return `${l.inert ? '' : '*'}${l.ariaPosInSet}:${v ? [v.paused, v.currentTime.toFixed(2), v.readyState].join() : '-'}` })].join(' ')
+  window.__lapsNow = () => [location.hash, ...[...document.querySelectorAll('.w-lap')].map((l) => { const v = l.querySelector('video'); return `${l.inert ? '' : '*'}${l.ariaPosInSet}:${v ? [v.paused, v.currentTime.toFixed(2), v.readyState].join() : '-'}` })].join(' ')
   const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
   window.__frame = () => {
     const v = document.querySelector('.w-lap:not([inert]) video')
@@ -4238,7 +4264,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     }
     const files = () => page.evaluate(async () => {
       const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true }), k = []
-      for await (const [n, h] of d.entries()) k.push([n, (await h.getFile()).size])
+      // (a sample lap's own, drawn for Home's preview, is not this case's)
+      for await (const [n, h] of d.entries()) if (!/^s\d+\./.test(n)) k.push([n, (await h.getFile()).size])
       return k.sort()
     })
     const lap = await page.$eval(`${LAPS}:nth-child(3) .t`, (e) => e.textContent)
@@ -4703,6 +4730,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
 
     /** Clicks the first row and follows the video: the readout at once, each frame's rate, the readout at rest. */
     const watch = (videos) => page.evaluate(async (sel) => {
+      // Where a video rests is read off its picture, a sample's frames having their numbers: WebKit's currentTime was 3 frames behind it.
+      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+      const shown = (x) => { g.drawImage(x, 0, x.videoHeight - 11, x.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) * 1000 / 30 }
       const v = [...document.querySelectorAll(sel)], frame = () => new Promise((ok) => requestAnimationFrame(ok)), chart = document.querySelector('.soc-chart')
       document.querySelector('.soc-corners tr.go button').click()
       while (!document.querySelector('.soc-corners tr.go').classList.contains('now')) await frame()
@@ -4710,7 +4740,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       while (v[0].paused) { await frame(); if (performance.now() > until) throw new Error('the video never played') }
       while (!v[0].paused) { rates.add(v[0].playbackRate); await frame(); if (performance.now() > until) throw new Error('the video never stopped') }
       for (let still = 0; still < 6;) { await frame(); still = v.every((x) => x.paused && !x.seeking) ? still + 1 : 0; if (performance.now() > until) throw new Error('no rest') }
-      return { from, to: chart.getAttribute('aria-valuetext'), rates: [...rates], after: v[0].playbackRate, t: v.map((x) => x.currentTime * 1000) }
+      return { from, to: chart.getAttribute('aria-valuetext'), rates: [...rates], after: v[0].playbackRate, t: v.map(shown) }
     }, videos)
     const once = (got, row, what, after) => {
       const moved = delta(got.to) - delta(got.from)
@@ -7460,6 +7490,8 @@ print(json.dumps({
       await fitsAll(page, (w) => `a finished challenge at ${w}`)
     })
     await step('by another clock', async () => {
+      // Chrome's alone to change for an open page.
+      if (browserName !== 'chrome') return
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Kolkata' })
       await page.reload()
@@ -7473,7 +7505,7 @@ print(json.dumps({
     await hash(page, '#/challenge/none')
     await page.waitForSelector("text=That challenge isn't here any more.")
     expect(!out.length, `foreign: ${out}`)
-    return `one of each state, a podium; mine ${lap.rank} of 4 on the sheet, its page and the standings, gone while hidden; my own ended as it was looked at; the end told; in India's time; inside 360, 768 and 1280 px in both fonts; nothing on Home; 0 foreign requests`
+    return `one of each state, a podium; mine ${lap.rank} of 4 on the sheet, its page and the standings, gone while hidden; my own ended as it was looked at; the end told; ${browserName === 'chrome' ? "in India's time" : 'India\'s time not tried here'}; inside 360, 768 and 1280 px in both fonts; nothing on Home; 0 foreign requests`
   },
 
   // WEB-126. Clubs: joined by the keyboard, the count and the way back; the leaderboard is the address's track and class; the laps are its
@@ -7731,7 +7763,7 @@ print(json.dumps({
     await step('Tab', async () => {
       await page.focus('.soc-card .soc-who')
       const way = []
-      for (let i = 0; i < 48; i++) { way.push(await at()); await page.keyboard.press('Tab') }   // eight stops to a card
+      for (let i = 0; i < 48; i++) { way.push(await at()); await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab') }   // eight stops to a card; Safari's Tab leaves out links, Option+Tab does not
       expect(way.every((w, i) => w.seen && (!i || (w.i >= way[i - 1].i && w.i <= way[i - 1].i + 1))) && way.at(-1).i > 5, `Tab went by ${JSON.stringify(way)}`)
     })
     await step('Page Down', async () => {
@@ -7879,8 +7911,11 @@ print(json.dumps({
       await page.waitForFunction(() => document.querySelector('.soc-card .soc-caption')?.textContent === 'By the button' && /1 new lap/.test(document.querySelector('.soc-feed [role=status]').textContent))
       await add('u-new5', 'By a pull')
       const finger = (type, y) => page.evaluate(([type, y]) => {
-        const on = document.querySelector('.soc-head'), t = new Touch({ identifier: 1, target: on, clientX: 200, clientY: y })
-        on.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] }))
+        // WebKit lets no page make a Touch: an event with the fields that are read.
+        const on = document.querySelector('.soc-head'), t = { identifier: 1, target: on, clientX: 200, clientY: y }, all = { touches: type === 'touchend' ? [] : [t], changedTouches: [t] }
+        let e
+        try { e = new TouchEvent(type, { bubbles: true, touches: all.touches.map((x) => new Touch(x)), changedTouches: [new Touch(t)] }) } catch { e = Object.assign(new Event(type, { bubbles: true }), all) }
+        on.dispatchEvent(e)
       }, [type, y])
       for (const far of [60, 160]) {
         await page.evaluate(() => scrollTo(0, 0))
@@ -8040,6 +8075,7 @@ print(json.dumps({
     for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/session/s6', '.soc-session h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/explore', '.soc-explore h1'], ['#/vs/apex_otter/turbo_turnip', '.soc-versus li'], ['#/activity', '.soc-activity li'], ['#/search?q=t', '.soc-search li'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await step(h, () => page.waitForSelector(sel, { timeout: 20000 }))
+      await page.waitForFunction(() => window.__seen.length > 5)   // a busy machine draws the page within a few
       const seen = await page.evaluate(() => window.__seen)
       expect(seen.length > 5 && !seen.some(Boolean), `${h}: the drop screen in ${seen.filter(Boolean).length} of ${seen.length} frames`)
       said.push(seen.length)
@@ -8364,12 +8400,15 @@ print(json.dumps({
     await p.evaluate(() => { window.showSaveFilePicker = undefined })
     writeFileSync(path, await download(p))
     // No service worker: from the second page on it would answer for the chunk that is held back here.
-    const page = await newPage(undefined, { serviceWorkers: 'block' })
+    // And a new visitor each time: WebKit gives a page's second load the chunk out of its memory, unasked.
+    let page, come
+    const seen = [], msg = () => text(page, '#msg'), visitors = []
     try {
-      const out = foreign(page), msg = () => text(page, '#msg')
-      let come, held = new Promise((ok) => (come = ok))
-      await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await r.continue().catch(() => {}) })
       const early = async (query) => {
+        visitors.push(page = await newPage(undefined, { serviceWorkers: 'block' }))
+        seen.push(foreign(page))
+        const held = new Promise((ok) => (come = ok))
+        await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await r.continue().catch(() => {}) })
         await page.goto(page.base + query)
         await drop(page, [path])
         await page.waitForFunction(() => document.getElementById('msg').textContent)
@@ -8383,7 +8422,6 @@ print(json.dumps({
         expect(!(await msg()), `the drop screen still says ${await msg()}`)
       })
       await step('a recording after it', async () => {
-        held = new Promise((ok) => (come = ok))
         await early('?after')
         await drop(page, gp())
         await page.waitForSelector('body.acked #ack')
@@ -8393,9 +8431,9 @@ print(json.dumps({
         await page.waitForTimeout(300)
         expect(!(await page.$('#lapnote')) && await page.evaluate(() => location.hash) === '#/analyse', 'the lap file was opened over the recording')
       })
-      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      expect(!seen.flat().length && !visitors.some((v) => v.errors.length), `requests beyond the origin: ${seen.flat().join(' ')}; errors: ${visitors.flatMap((v) => v.errors).join(' | ')}`)
       return `said to be opening, then opened with the navigation; a recording dropped after it is what opens; 0 foreign requests`
-    } finally { await page.context().close() }
+    } finally { for (const v of visitors) await v.context().close() }
   },
 
   // WEB-115. What a lap file must not say, looked for in its bytes: where, when and on what the lap was filmed. The recording has all of it,
@@ -8552,15 +8590,22 @@ print(json.dumps({
       await step('playing', async () => {
         const all = await page.evaluate(() => new Promise((ok) => {
           const v = document.querySelector('.w-lap:not([inert]) video'), got = []
-          const next = (_, m) => setTimeout(() => {
-            got.push([Math.round(m.mediaTime * 30), window.__clock(), v.getVideoPlaybackQuality().droppedVideoFrames])
-            if (got.length < 60) v.requestVideoFrameCallback(next); else ok(got)
-          })
+          // Read once every callback of the frame has run, against the last frame told of by then: however slow the page, the two are the same frame.
+          let last = 0
+          const next = (_, m) => {
+            last = m.mediaTime * 30
+            v.requestVideoFrameCallback(next)
+            setTimeout(() => { got.push([last, window.__clock(), window.__frame(), v.getVideoPlaybackQuality().droppedVideoFrames]); if (got.length === 60) ok(got) })
+          }
           v.requestVideoFrameCallback(next)
         }))
-        // The clock may be of the next frame already where the page is slow; never behind.
-        expect(all.every(([k, ms]) => ms * 0.03 >= k - 0.04 && ms * 0.03 <= k + 1.1 * throttle), `frame and clock apart: ${JSON.stringify(all.find(([k, ms]) => !(ms * 0.03 >= k - 0.04 && ms * 0.03 <= k + 1.1 * throttle)))}`)
-        page.dropped = all.at(-1)[2] - all[0][2]
+        // Until the first frame played, the clock stands where the film was sought to: inside the frame shown, not at its start.
+        const apart = all.findIndex(([k, ms]) => Math.abs(ms * 0.03 - k) > 0.04 && !(ms === all[0][1] && ms * 0.03 > k && ms * 0.03 < k + 1))
+        expect(apart < 0, `look ${apart} of 60: the browser says frame ${all[apart]?.[0]}, the clock over it ${all[apart]?.[1]} ms (at first ${all[0]})`)
+        // The picture itself: on that frame, or already on the next.
+        const ahead = Math.max(...all.map(([k, , px]) => Math.abs(px - k)))
+        expect(ahead <= 1.1 * throttle, `the picture is ${ahead} frames from what the browser says`)
+        page.dropped = all.at(-1)[3] - all[0][3]
       })
       await step('at rest', async () => {
         await page.keyboard.press(' ')
@@ -8577,7 +8622,7 @@ print(json.dumps({
         await page.waitForFunction((d) => { const l = document.querySelector('.w-lap:not([inert])'), v = document.querySelector(`.w-lap[aria-posinset="${+l.ariaPosInSet + d}"] video`); return v?.readyState >= 2 }, d, { timeout: 60000 })
         await page.waitForTimeout(500)
         return page.evaluate((d) => new Promise((ok, no) => {
-          setTimeout(() => no(new Error(`no first frame in 20 s: ${window.__laps()}`)), 20000)
+          setTimeout(() => no(new Error(`no first frame in 20 s: ${window.__lapsNow()}`)), 20000)
           const l = document.querySelector('.w-lap:not([inert])'), v = document.querySelector(`.w-lap[aria-posinset="${+l.ariaPosInSet + d}"] video`), t0 = performance.now()
           let film = 0, full = 0
           const done = () => film && full && ok([film, full])
@@ -8594,7 +8639,7 @@ print(json.dumps({
         const ready = await page.evaluate((d) => { const l = document.querySelector('.w-lap:not([inert])'); return !!document.querySelector(`.w-lap[aria-posinset="${+l.ariaPosInSet + d}"] video`) }, d)
         if (ready) return swipe(d)
         return page.evaluate((d) => new Promise((ok, no) => {
-          setTimeout(() => no(new Error(`no first frame in 20 s: ${window.__laps()}`)), 20000)
+          setTimeout(() => no(new Error(`no first frame in 20 s: ${window.__lapsNow()}`)), 20000)
           const l = document.querySelector('.w-lap:not([inert])'), n = +l.ariaPosInSet + d, t0 = performance.now()
           document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key: d > 0 ? 'ArrowDown' : 'ArrowUp', bubbles: true, cancelable: true }))
           const look = () => { const v = document.querySelector(`.w-lap[aria-posinset="${n}"] video`); v ? v.requestVideoFrameCallback(() => ok([performance.now() - t0, 0])) : requestAnimationFrame(look) }
@@ -8860,13 +8905,15 @@ print(json.dumps({
     await two.waitForSelector('.soc-lap .soc-pair', { state: 'detached' })
     await hash(two, '#/lap/nope')
     await two.waitForSelector('.soc-failed')
-    expect((await two.title()) === "That lap isn't here any more — Pacer", `the title of a page that is not there: ${await two.title()}`)
+    await step('the title of a page that is not there', () => two.waitForFunction(() => document.title === "That lap isn't here any more — Pacer", null, { timeout: 5000 }))
     await two.close()
     // the site's data cleared under the page
     await page.goto(`${page.base}?cleared#/lap/s2`)
     await page.waitForSelector('.soc-lap .soc-comments li')
     await page.waitForFunction(() => !document.querySelector('[aria-busy=true]'))
-    await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: new URL(page.base).origin, storageTypes: 'indexeddb' })
+    if (browserName === 'chrome') await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: new URL(page.base).origin, storageTypes: 'indexeddb' })
+    // Elsewhere the page deletes it itself: its open connection is told, and lets go.
+    else await page.evaluate(() => new Promise((ok, no) => { const d = indexedDB.deleteDatabase('pacer'); d.onsuccess = ok; d.onerror = no; d.onblocked = () => no(new Error('the page keeps its database open')) }))
     await page.click('.soc-lap .soc-like')
     // The count is the store's answer once the button has settled; a refusal is a line beside it, and the like taken back.
     await page.waitForTimeout(500)
@@ -8918,7 +8965,7 @@ print(json.dumps({
           await page.waitForSelector(there)
           await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
         })
-        bad.push(...(await complaints(page)).map((x) => `${h} at ${width}: ${x}`))
+        bad.push(...(await complaints(page, browserName === 'chrome')).map((x) => `${h} at ${width}: ${x}`))
       }
     }
     expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
@@ -8929,12 +8976,12 @@ print(json.dumps({
     await page.focus(more)
     await page.keyboard.press('Enter')
     await page.waitForSelector('dialog[open]')
-    expect(!(await complaints(page)).length, `the sheet: ${(await complaints(page)).join('; ')}`)
+    expect(!(await complaints(page, browserName === 'chrome')).length, `the sheet: ${(await complaints(page, browserName === 'chrome')).join('; ')}`)
     // Past its last control the Tab goes to the browser's own, which here is the body: never to the page under it.
     for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await inside(), 'the Tab key left the sheet for the page under it') }
     await page.keyboard.press('Escape')
     await page.waitForSelector('dialog[open]', { state: 'detached' })
-    expect(await page.evaluate((s) => document.activeElement === document.querySelector(s), more), 'the focus did not come back to the button')
+    await step('the focus back on the button', () => page.waitForFunction((s) => document.activeElement === document.querySelector(s), more, { timeout: 5000 }))
 
     await hash(page, '#/track/tinder-hollow')
     await page.waitForSelector('.soc-board tbody tr')
@@ -9186,7 +9233,8 @@ print(json.dumps({
   // and only a press opens it. A session, two laps, a lap never shared; not another driver's.
   async 'card-picture'(page) {
     const out = foreign(page), BG = [0x15, 0x18, 0x1e]
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    // WebKit has no such permission to give: there a page reads back what it wrote itself, at a press.
+    if (browserName === 'chrome') await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.addInitScript(() => { window.__shared = []; navigator.canShare = undefined })
     const { id } = await lapToSave(page, marked(), { session: true, kart: 'Shifter', caption: 'not for the picture' })
     const opened = async (sel = '.soc-acts >> text=Save a picture…') => { await page.locator(sel).first().click(); await page.waitForSelector('.card-dialog canvas') }
@@ -9196,9 +9244,17 @@ print(json.dumps({
       expect(/^Saved: pacer-[\w.-]+\.png, [\d.]+ MB$/.test(said), said)
       const name = await page.evaluate(() => window.__savedAs), file = join(tmp, `${Date.now()}-${name}`), b = await fromStore(page, name)
       writeFileSync(file, b)
-      const kinds = []
-      for (let p = 8; p < b.length; p += 12 + b.readUInt32BE(p)) kinds.push(b.toString('latin1', p + 4, p + 8))
-      expect(kinds.every((k) => ['IHDR', 'sRGB', 'IDAT', 'IEND'].includes(k)), `the PNG also has ${[...new Set(kinds)]}`)
+      const kinds = [], tags = []
+      for (let p = 8; p < b.length; p += 12 + b.readUInt32BE(p)) {
+        kinds.push(b.toString('latin1', p + 4, p + 8))
+        // WebKit writes a block of its own: which way up, and how large. Read to its last tag.
+        if (kinds.at(-1) === 'eXIf') {
+          const x = b.subarray(p + 8, p + 8 + b.readUInt32BE(p)), le = x[0] === 0x49, u16 = (o) => (le ? x.readUInt16LE(o) : x.readUInt16BE(o)), u32 = (o) => (le ? x.readUInt32LE(o) : x.readUInt32BE(o))
+          const ifd = (o) => { for (let i = 0; i < u16(o); i++) { const t = u16(o + 2 + 12 * i); tags.push(t); if (t === 0x8769) ifd(u32(o + 10 + 12 * i)) } }
+          ifd(u32(4))
+        }
+      }
+      expect(kinds.every((k) => ['IHDR', 'sRGB', 'IDAT', 'IEND', ...(browserName === 'webkit' ? ['eXIf'] : [])].includes(k)) && tags.every((t) => [0x112, 0x11a, 0x11b, 0x128, 0x8769, 0xa001, 0xa002, 0xa003].includes(t)), `the PNG also has ${[...new Set(kinds)]}, ${tags.map((t) => t.toString(16))}`)
       const w = b.readUInt32BE(16), h = b.readUInt32BE(20)
       return { name, w, h, b, px: execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 26 }) }
     }
@@ -9236,15 +9292,20 @@ print(json.dumps({
       figures.push(`${shape} ${(p.b.length / 1024).toFixed(0)} KB, ${(100 * line.share).toFixed(0)}% of the line's places in their speed's colour`)
     })
     await step('copied', async () => {
+      // Playwright's WebKit lets no page read the clipboard: there, what the page hands to it is read, and that it is taken ("Copied").
+      if (browserName !== 'chrome') await page.evaluate(() => {
+        const c = navigator.clipboard, write = c.write.bind(c)
+        c.write = (items) => { window.__copied = items; return write(items) }
+      })
       await page.click('.card-dialog >> text="Copy"')
       await page.waitForSelector('.card-said >> text=Copied')
       const [w, h, same] = await page.evaluate(async () => {
-        const [it] = await navigator.clipboard.read(), b = await createImageBitmap(await it.getType('image/png')), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d')
+        const [it] = window.__copied ?? await navigator.clipboard.read(), b = await createImageBitmap(await it.getType('image/png')), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d')
         g.drawImage(b, 0, 0)
         const a = g.getImageData(0, 0, b.width, b.height).data, p = document.querySelector('.card-dialog canvas').getContext('2d').getImageData(0, 0, b.width, b.height).data
         return [b.width, b.height, a.every((v, i) => Math.abs(v - p[i]) <= 1)]
       })
-      expect(w === 1080 && h === 1920 && same, `on the clipboard: ${w} × ${h}, ${same ? '' : 'not '}the picture shown`)
+      expect(w === 1080 && h === 1920 && same === true, `on the clipboard: ${w} × ${h}, the picture shown: ${same}`)
     })
     await step('what is unticked', async () => {
       await box('Speed scale').check()
@@ -9336,7 +9397,7 @@ print(json.dumps({
       for (const w of ['GX01', 'GoPro', 'gpmd', 'udta', '\u00a9xyz']) expect(!raw.includes(w), `the clip says ${w}`)
       const { streams } = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' }))
       const v = streams.find((s) => s.codec_type === 'video'), a = streams.find((s) => s.codec_type === 'audio'), n = Number(v.nb_read_frames)
-      expect(v.codec_name === 'h264' && v.width === 1080 && v.height === 1920 && v.pix_fmt === 'yuv420p' && streams.length === (a ? 2 : 1), `${v.codec_name} ${v.width}×${v.height} ${v.pix_fmt}, ${streams.length} streams`)
+      expect(v.codec_name === 'h264' && v.width === 1080 && v.height === 1920 && v.pix_fmt === 'yuv420p' && v.color_space === 'bt709' && v.color_primaries === 'bt709' && v.color_range === 'tv' && streams.length === (a ? 2 : 1), `${v.codec_name} ${v.width}×${v.height} ${v.pix_fmt} (${v.color_space}, ${v.color_range}), ${streams.length} streams`)
       expect(raw.indexOf('moov') < raw.indexOf('mdat'), 'its index is at its end')
       const cut = (w, h, x, y) => { const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-vf', `crop=${w}:${h}:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 30 }); expect(px.length === n * w * h, `${px.length / w / h} frames, not ${n}`); return px }
       // the clock: M:SS.mmm from x 72 on the baseline clockY, each digit the glyph it is nearest to
@@ -9921,10 +9982,10 @@ print(json.dumps({
   async 'watch-late-answers'(page) {
     const out = foreign(page)
     await page.addInitScript(() => {
-      // The leaderboard fails, as a server's may: this browser's own does not, so its counting is made to.
+      // The leaderboard fails, as a server's may: this browser's own does not, so its counting is made to; not what it waits for, which WebKit names in the stack too.
       const real = Array.prototype.filter
       window.__fail = true
-      Array.prototype.filter = function (...a) { if (window.__fail && /\bleaderboard\b/.test(new Error().stack)) { window.__failed = true; throw new Error('no answer') } return real.apply(this, a) }
+      Array.prototype.filter = function (...a) { if (window.__fail && new Error().stack.split('\n').some((l) => /\bleaderboard\b/.test(l) && !/\basync\b/.test(l))) { window.__failed = true; throw new Error('no answer') } return real.apply(this, a) }
       // The next look into the social store waits for `__go`.
       const all = IDBObjectStore.prototype.getAll, gate = new Promise((ok) => (window.__go = ok))
       IDBObjectStore.prototype.getAll = function (...a) {
@@ -10084,6 +10145,108 @@ print(json.dumps({
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'a goal my best beats already says so, with nothing left to look for; after the home track went, the form is on one there is; 0 foreign requests'
+  },
+
+  // WEB-133. A chunk that does not come: once, and nothing is said, the page is there a moment later, with its style; twice, and
+  // one line says so. And a page left with chunks under way (WebKit refuses them all then) shows and logs no failure.
+  async 'chunk-again'() {
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
+    const failing = async (name, times) => {
+      const hits = { n: 0 }
+      await page.unrouteAll()
+      await page.route((u) => u.pathname.includes(`/assets/${name}`), (r) => (++hits.n <= times ? r.fulfill({ status: 503, body: '' }) : r.continue()))
+      return hits
+    }
+    /** Every line that said something did not load, however briefly. */
+    const watched = () => page.addInitScript(() => { window.__said = []; new MutationObserver(() => { const l = document.querySelector('.soc-failed, .error')?.textContent; if (l && window.__said.at(-1) !== l) window.__said.push(l) }).observe(document, { subtree: true, childList: true }) })
+    const said = () => page.evaluate(() => window.__said)
+    try {
+      await watched()
+      for (const [what, name] of [['its script', 'TrackPage-'], ['its style', 'TrackPage-']]) await step(`${what}, once`, async () => {
+        const kind = what === 'its script' ? '.js' : '.css', hits = { n: 0 }
+        await page.unrouteAll()
+        await page.route((u) => u.pathname.includes(`/assets/${name}`) && u.pathname.endsWith(kind), (r) => (++hits.n === 1 ? r.fulfill({ status: 503, body: '' }) : r.continue()))
+        await page.goto(`${page.base}?${kind.slice(1)}#/`)
+        await page.waitForSelector('.soc-card')
+        await hash(page, '#/track/tinder-hollow')
+        await page.waitForSelector('.soc-board tbody tr')
+        expect(hits.n >= 2 && !(await said()).length, `asked for ${hits.n} times; said: ${await said()}`)
+        expect(await page.evaluate((n) => [...document.styleSheets].some((s) => s.href?.includes(`/assets/${n}`) && s.cssRules.length), name), 'the page is there without its style')
+      })
+      await step('never', async () => {
+        const hits = await failing('Records-', Infinity)
+        await page.goto(`${page.base}?never#/records`)
+        await page.waitForSelector('.soc-failed')
+        await page.waitForTimeout(700)
+        expect(hits.n >= 2 && (await said()).length === 1 && await page.$$eval('.soc-failed', (l) => l.length) === 1 && /didn't load/.test((await said())[0]), `asked for ${hits.n} times; said: ${await said()}`)
+      })
+      await step('a part of the analysis, never', async () => {
+        await failing('Stats-', Infinity)
+        expect(await open(page, gp(), '?stats') === 'laps', 'no laps')
+        await page.waitForSelector('.live .error')
+        expect(await text(page, '.live .error') === "A part of this page didn't load — reload it." && await lapCount(page) > 3, `it says: ${await text(page, '.live .error')}`)
+      })
+      await step('left under way', async () => {
+        await page.unrouteAll()
+        await page.goto(`${page.base}?left#/`)
+        await page.waitForSelector('.soc-card')
+        await page.route((u) => /\/assets\/(Activity|Profile|Explore)-/.test(u.pathname), async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue().catch(() => {}) })
+        const told = []
+        page.on('console', (m) => told.push(m.text()))
+        // What the page says between the reload's start and its end is in no later document: the console has it.
+        await page.evaluate(() => { new MutationObserver(() => { const l = document.querySelector('.soc-failed')?.textContent; if (l) console.log(`shown: ${l}`) }).observe(document, { subtree: true, childList: true }); location.hash = '#/activity' })
+        await page.waitForTimeout(150)
+        await page.reload()
+        await page.waitForSelector('.soc-activity, .soc h1')
+        const bad = told.filter((t) => /^shown|module|preload|No http/i.test(t))
+        expect(!bad.length, `told on the way out: ${bad.join(' | ')}`)
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return 'a script and a style that failed once: nothing said, the page there with its style; one that never comes: one line; a part of the analysis: one line, the laps stay; a page left under way says nothing; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-133. A mouse at rest over the map is no pointing at it: WebKit tells of a move whenever the page under it is laid out
+  // anew, and a page just opened had a cursor nobody had put there, or an arrow key's was lost again. (Chrome is told so by hand.)
+  async 'social-mouse-at-rest'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const [a, b] = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (l) => [...new Set(l.map((x) => x.hash))])
+    const at = () => page.$eval('.soc-chart', (e) => +e.getAttribute('aria-valuenow'))
+    /** The page laid out anew under the mouse, and what WebKit says then. */
+    const stir = async ([x, y]) => {
+      await page.evaluate(([x, y]) => {
+        const d = document.querySelector('main').appendChild(document.createElement('div'))
+        d.style.height = '40px'
+        document.elementFromPoint(x, y).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y }))
+      }, [x, y])
+      await page.waitForTimeout(250)
+    }
+    for (const sel of ['.soc-map', '.soc-chart']) await step(sel, async () => {
+      await hash(page, a)
+      await page.waitForFunction((h) => location.hash === h && document.querySelector('.soc-lap h1') && document.querySelector('.soc-here'), a)
+      // on the lap's line, near the top of the map, or in the middle of the chart
+      const p = await page.$eval(sel, (e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] })
+      if (sel === '.soc-map') for (let y = p[1]; y > p[1] - 200 && !(await at()); y -= 8) { await page.mouse.move(p[0], y); p[1] = y }
+      else await page.mouse.move(...p)
+      await page.waitForFunction(() => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') > 0)
+      await hash(page, b)
+      await page.waitForFunction((h) => location.hash === h && document.querySelector('.soc-lap h1') && document.querySelector('.soc-here')?.disabled, b, { timeout: 5000 }).catch(async () => { throw new Error(`a page just opened: ${await page.evaluate(() => [location.hash, document.querySelector('.soc-lap h1')?.textContent, document.querySelector('.soc-here')?.disabled, document.querySelector('.soc-chart')?.ariaValueNow])}`) })
+      await page.$eval(sel, (e, y) => { const r = e.getBoundingClientRect(); scrollBy(0, r.y + r.height / 2 - y) }, p[1])   // under the mouse
+      await stir(p)
+      expect(await page.isDisabled('.soc-here') && await at() === 0, `a page just opened is at ${await at()} m`)
+      await page.press('.soc-chart', 'End')
+      const end = await at()
+      await stir(p)
+      expect(end > 0 && await at() === end, `the key's place, ${end} m, is now ${await at()}`)
+      const r = await page.locator(sel).boundingBox()
+      await page.mouse.move(r.x + r.width * 0.4, r.y + r.height * 0.5)
+      if (sel === '.soc-map') for (let y = 0; y < r.height && await at() === end; y += 8) await page.mouse.move(r.x + r.width * 0.4, r.y + y)
+      await page.waitForFunction((e) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') !== e, end)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'the map and the chart under a mouse at rest: no cursor on a page just opened, the arrow keys keep theirs; a move of it points again; 0 foreign requests'
   },
 }
 

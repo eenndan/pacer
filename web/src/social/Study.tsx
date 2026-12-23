@@ -20,7 +20,7 @@ import { atFraction } from './maths'
 import { type Refs, chosen, loadRefs, useOther, telemetryOf } from './refs'
 import { to } from './routes'
 import { toSession } from './toSession'
-import { Byline, Failed, Heading, MyLaps, useAsync } from './ui'
+import { Byline, Failed, Heading, MyLaps, follows, useAsync } from './ui'
 
 type GPanel = typeof import('../app/GMeter').default
 const REACH = 28   // px from the line within which a hovering mouse takes the map's cursor
@@ -78,7 +78,7 @@ export default function Study(props: { id: string; vs: string | null }) {
 
   const onMap = (e: PointerEvent) => {
     const v = view.current, held = (e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)
-    if (!v || !session || !(held || (e.pointerType === 'mouse' && !video.current?.playing))) return
+    if (!v || !session || !(e.type === 'pointerdown' || follows(e, video.current?.playing))) return
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     let best = held ? Infinity : REACH ** 2, k = -1
     for (let j = 0; j <= last; j++) {

@@ -58,4 +58,5 @@ async function unnamed(page) {
     await cdp.detach()
   }
 }
-export const complaints = async (page) => [...await page.evaluate(faint), ...await unnamed(page)]
+/** `tree` false: a browser that does not show its accessibility tree (all but Chrome), so contrast alone. */
+export const complaints = async (page, tree = true) => [...await page.evaluate(faint), ...tree ? await unnamed(page) : []]
