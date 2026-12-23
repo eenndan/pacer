@@ -76,8 +76,10 @@ export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: numb
   return (
     <div class="soc-screen soc-wait">
       {media.posterUrl ? <img src={media.posterUrl} alt="" /> : null}
-      <div role="status">
-        <span>{making ? preparing(fraction) : media.line}</span>
+      <div>
+        {/* What it is doing is said once; how far it is, the bar has. */}
+        <span role="status"><span>{making ? preparing(null) : media.line}</span></span>
+        {making && fraction !== null ? <span aria-hidden="true">{Math.round(fraction * 100)}%</span> : null}
         {making ? <span class="soc-bar" role="progressbar" aria-label="Preparing video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((fraction ?? 0) * 100)}><i style={{ width: `${(fraction ?? 0) * 100}%` }} /></span>
           : props.isMine ? <button type="button" onClick={retry}>Try again</button> : null}
         {error ? <span class="soc-err" role="alert">{error}</span> : null}

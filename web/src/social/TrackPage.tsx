@@ -73,7 +73,7 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
                   <td class="tnum">{rank}</td>
                   <th scope="row"><a class="soc-who" href={to.user(post.author.handle)}><Avatar user={post.author} /><span>{post.author.name}</span></a></th>
                   <td><a class="tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a></td>
-                  <td class={rank === 1 ? 'faster' : 'slower'}>{rank === 1 ? 'best' : gap(gapS)}</td>
+                  <td class={gapS ? 'slower' : 'faster'}>{gapS ? gap(gapS) : 'best'}</td>
                   <td class="wide">{post.vehicleClass}</td>
                   <td class="wide">{day(post.createdAt)}</td>
                   {mine ? <td class="wide">{i === at ? null : <a class="soc-link" href={to.versus(me!.handle, post.author.handle)} aria-label={`You and ${post.author.name}, head to head`}>vs you</a>}</td> : null}

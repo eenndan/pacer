@@ -8109,7 +8109,7 @@ print(json.dumps({
           await mine.waitForTimeout(900)
           expect(await mine.$$eval('.w-lap:not([inert]) .none', (e) => e.length) === 2, 'my own lap offers to follow, mute or block me')
           for (let i = 0; i < 40 && await text(mine, '.w-lap:not([inert]) .w-what .soc-track') !== 'Tinder Hollow' || !i; i++) { const p = +(await mine.getAttribute('.w-lap:not([inert])', 'aria-posinset')); await mine.keyboard.press('ArrowDown'); await mine.waitForSelector(`.w-lap:not([inert])[aria-posinset="${p + 1}"]`) }
-          await mine.click('.w-lap:not([inert]) >> a:has-text("Compare with mine")')
+          await mine.click('.w-lap:not([inert]) >> a:has-text("Compare with my lap")')
           await mine.waitForSelector('.soc-lap .soc-legend')
           expect(/Your lap/.test(await text(mine, '.soc-legend')), `it is compared with ${await text(mine, '.soc-legend')}`)
           expect(!mine.errors.length, mine.errors.join(' | '))

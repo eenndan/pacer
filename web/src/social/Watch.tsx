@@ -133,8 +133,8 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11.5h-8.5L7 20.5v-4H4z" /></svg><span class="tnum">{post.commentCount}</span>
         </button>
         <SaveButton post={post} small />
-        {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with mine</a>
-          : <button type="button" class="soc-act" disabled title={known ? `Open a recording under Analyse, or share a lap at ${post.track.name}, to compare` : undefined}>Compare with mine</button>}
+        {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
+          : <button type="button" class="soc-act" disabled title={known ? `Open a recording under Analyse, or share a lap at ${post.track.name}, to compare` : undefined}>Compare with my lap</button>}
         <a class="soc-act" href={to.lap(post.id)}>Open the lap</a>
         <span class={mine === false ? undefined : 'none'}><More about={{ user: author, post }} onHidden={props.onHidden} /></span>
       </div>

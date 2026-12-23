@@ -12,7 +12,7 @@ import { refreshFeed, refreshFollowing } from './kept'
 import { to, type MeTab } from './routes'
 import { Avatar, Failed, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
 
-const NOT_CONNECTED = 'Accounts are not connected yet: this profile lives in this browser only, with no password, and nobody else can see it.'
+const NOT_CONNECTED = 'Accounts are not connected yet: this profile is in this browser only, and nobody else sees it.'
 
 /** The avatar's colours, as hues; one's own is among them whatever it is. */
 const HUES = [7, 35, 60, 95, 140, 170, 200, 225, 255, 285, 315, 340]
@@ -134,7 +134,7 @@ export function Units() {
     <div class="soc-units" role="group" aria-label="Units">
       <b>Units</b>
       {([[false, 'km/h, metres'], [true, 'mph, feet']] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={mph === on} onClick={() => pick(on)}>{t}</button>)}
-      <span class="note">Every speed: laps, charts, maps, the analysis tables, coaching, the report and exported videos. Lengths too, except in the tables and the report: those stay in metres.</span>
+      <span class="note">For every speed and length in the app. Lengths in the analysis tables and the report stay in metres.</span>
     </div>
   )
 }
@@ -185,7 +185,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
         )}
         {tab === 'privacy' ? <Later key="privacy" load={privacy} with={{ onGone: again }} /> : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
           : tab === 'progress' && !blocked ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} /> : tab === 'saved' ? <Later key="saved" load={saved} with={{}} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
-          empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap… or Share session….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></>
+          empty={isMe ? <><p>Nothing shared yet. Open a recording and share a lap from it, or the whole session.</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
       </section>
     </div>

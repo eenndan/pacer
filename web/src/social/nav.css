@@ -8,6 +8,7 @@
 #nav a[aria-current] { color: var(--fg); font-weight: 650; }
 #nav .activity { position: relative; }
 #nav .activity.new::after { content: ""; position: absolute; top: 7px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
+@media (forced-colors: active) { #nav a[aria-current] { text-decoration: underline; } #nav .activity.new::after { forced-color-adjust: none; background: Highlight; } }
 #nav [hidden] { display: none; }
 /* A phone's bar has room for six: the records are a tap away on Explore and beside Home's laps (WEB-112). */
 #nav.dock .wide { display: none; }
