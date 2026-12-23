@@ -116,7 +116,7 @@ export default function Privacy(props: { onGone: () => void }) {
       <section class="soc-panel" aria-labelledby="soc-all">
         <h2 id="soc-all">Delete everything I shared</h2>
         <p class="note">Every lap and session with its video and what was said of it, every comment you wrote, and the tracks you added that nobody else has a lap on. Your profile, what you like, follow and saved, and your recordings stay.</p>
-        <div class="soc-acts"><button type="button" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete everything I shared'}</button><span class="note" role="status">{gone}</span></div>
+        <div class="soc-acts"><button type="button" onClick={() => void all()} tabIndex={0} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete everything I shared'}</button><span class="note" role="status">{gone}</span></div>
       </section>
     </div>
   )

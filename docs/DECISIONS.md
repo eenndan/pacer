@@ -656,6 +656,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-176.8 | What the commands list | the shortcut card's rows, the buttons the page shows now and the quickest passes; one that is off is greyed with its reason. The desktop's ranking | default applied 2026-12-23 | No second list to keep in step. |
 | WEB-176.9 | Finding the commands without the key | a "Commands" button beside "Keyboard shortcuts" | default applied 2026-12-23 | A phone has no ⌘K. |
 | WEB-176.10 | The lap race (R) | not built in this package | default applied 2026-12-23 | Left out for time. |
+| WEB-182.1 | Esc in the mark editor while the video is on the browser's full screen, in WebKit and Firefox | that Esc ends the full screen, the editor stays open with what was typed, and the next Esc closes it | default applied 2026-12-23 | The browser keeps the key for itself and the page is not told. In Chrome's headless build the page gets it first (WEB-175). |
+| WEB-182.2 | A question asked twice in place ("Block … for sure?", "Close it for everyone, for good?"), in Safari | dropped by a press anywhere else, as in the other browsers | default applied 2026-12-23 | Safari gives a pressed button no focus, so the question stayed armed until the page was left. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

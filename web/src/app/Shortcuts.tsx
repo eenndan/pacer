@@ -55,7 +55,7 @@ function onKey(e: KeyboardEvent): void {
     return
   }
   if (e.defaultPrevented || e.repeat && !k.startsWith('Page') || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable ||
-    /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') || document.fullscreenElement || !$('section.laps')?.getClientRects().length) return
+    /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') || $('.slot-video.fs') || !$('section.laps')?.getClientRects().length) return
   if (k === '?') void openCard(on && on !== document.body ? on : $('.keys-hint')!)
   else if (e.shiftKey) return
   else if (k === 'PageDown' || k === 'PageUp') {

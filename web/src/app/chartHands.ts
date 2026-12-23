@@ -391,7 +391,7 @@ export function attach(s: Session): Hands | null {
   const keys = (e: KeyboardEvent): void => {
     const on = e.target as HTMLElement | null, k = e.key.toLowerCase()
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') && !on?.closest('.lay')) ||
-      on?.closest('dialog') || document.fullscreenElement || !canvas.getClientRects().length) return
+      on?.closest('dialog') || document.querySelector('.slot-video.fs') || !canvas.getClientRects().length) return
     if (k === '+' || k === '=') step(STEP)
     else if (k === '-' || k === '_') step(1 / STEP)
     else if (k === '0' && v.win) set(null)
