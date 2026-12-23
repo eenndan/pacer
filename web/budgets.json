@@ -119,6 +119,7 @@
       "clips.js": 1900,
       "inOut.js": 2800,
       "lapFile.js": 5000,
+      "outside.js": 900,
       "SaveFile.js": 2100,
       "Corners.js": 1920,
       "corners.worker.js": 10300,

@@ -141,9 +141,7 @@ function scaledRows(dv: DataView, d: number, type: string, ssize: number, rep: n
   if (type === '?') {
     typ = c.typ ?? '';
     elements = typ.length;
-    let sz = 0;
-    for (const ch of typ) sz += TYPE_SIZE[ch] ?? 0;
-    if (!elements || sz !== ssize) return null;
+    if (!elements || weightOf(typ) !== ssize) return null;
     simple = false;
   } else {
     const ts = TYPE_SIZE[type];
@@ -281,10 +279,13 @@ function gpsuMs(dv: DataView, d: number): number {
     +s.slice(8, 10), +s.slice(10, 12)) + +s.slice(13, 16);
 }
 
-/** Expand a TYPE string ("lllllllSS", or with "[n]" repeats) to one char per element. */
+/** Expand a TYPE string ("lllllllSS", or with "[n]" repeats) to one char per element. A row's size is one byte, so no type has
+ *  more than 255: a longer one, or one that says so in a repeat, is none (WEB-152). */
 function expandType(t: string): string {
-  return t.replace(/(.)\[(\d+)\]/g, (_m, c: string, k: string) => c.repeat(+k));
+  return t.length > 255 ? '' : t.replace(/(.)\[(\d+)\]/g, (_m, c: string, k: string) => c.repeat(Math.min(+k, 256)));
 }
+/** What a row of `typ` weighs; NaN where it has an element of no known size, which would cost the file nothing (WEB-152). */
+const weightOf = (typ: string): number => { let n = 0; for (const c of typ) n += TYPE_SIZE[c] ?? NaN; return n };
 
 export type GpsKind = 'GPS9' | 'GPS5' | 'none';
 
@@ -324,7 +325,8 @@ export function decodePayload(dv: DataView, spanIn: number, spanOut: number, out
         let o = 0;
         for (const c of typ) { offs.push(o); o += TYPE_SIZE[c] ?? 0 }
         const ne = typ.length, scal = st.scal ?? [1];
-        if (rep === 0 || ne < (key === 'GPS9' ? 7 : 5)) return;
+        // A row no longer than its elements would be read out of the next, and one of no bytes 65 535 times (WEB-152).
+        if (rep === 0 || ne < (key === 'GPS9' ? 7 : 5) || !(weightOf(typ) <= ssize)) return;
         kind = key;
         const r: number[] = new Array(ne);
         for (let i = 0; i < rep; i++) {

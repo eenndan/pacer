@@ -31,6 +31,10 @@ export function contentSecurityPolicy(html) {
     `style-src 'self' ${hashes(html, 'style').join(' ')}`.trim(),
     "object-src 'none'",
     "base-uri 'self'",
+    // default-src says nothing of these two (WEB-152): no form is ever sent, and no other site may show the page in a frame of its
+    // own, where a press on it could be meant for something else.
+    "form-action 'none'",
+    "frame-ancestors 'none'",
   ].join('; ')
 }
 

@@ -12,6 +12,7 @@ import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, HANDLE_RE, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ClipFigures, type LapFiles, type LapPost, type LapTelemetry, type LapTrace, type SharedLap, type User } from './contracts'
 import { refreshFeed } from './kept'
 import { sectorsOf } from './maths'
+import { jpegSize, plainText } from './outside'
 import { to } from './routes'
 import { lineOf } from './ui'
 
@@ -19,7 +20,7 @@ const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 0
 const HEAD = 16, HASH = 32, BLOCK = 1 << 20
 /** A quarter of an hour of video at the clips' own rate; and far more than any lap's text. */
 export const FILE_MAX = 512e6
-const MANIFEST_MAX = 1 << 20, PARTS_MAX = 16, POSTER_MAX = 4e6
+const MANIFEST_MAX = 1 << 20, PARTS_MAX = 16, POSTER_MAX = 4e6, POSTER_PX = 2048
 const TYPE = { poster: 'image/jpeg', clip: 'video/mp4' } as const
 
 export const refuse = (what: string, lead = "This lap can't be opened"): never => { throw new SocialError('invalid', `${lead}: ${what}.`) }
@@ -90,31 +91,35 @@ const DAY_S = 86400, FAR_M = 1e5, FAST = 300, HUE_MAX = 2 ** 32
 const FIRST_MS = Date.UTC(2020, 0)
 /** Text is shown as text wherever it is, so a tag in it does nothing; nobody means one either. */
 const TAG = /<[a-z!/?][^>]*>/i
-/** What would turn the text around it, or hide in it. */
-const UNSEEN = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu
 
 /** `v` as a lap, with nothing in it but what the contract names; or the first thing that is wrong, in a line. */
 export function checkLap(v: unknown, lead?: string): SharedLap {
   const bad = (what: string): never => refuse(what, lead)
   const obj = (x: unknown, what: string): Record<string, unknown> => (isObject(x) ? x : bad(`${what} missing`))
   const text = (x: unknown, what: string, min: number, max: number): string => {
-    const s = typeof x === 'string' ? x.replace(UNSEEN, '').trim() : bad(`${what} missing`)
+    if (typeof x !== 'string') return bad(`${what} missing`)
+    if (x.length > 16 * max) return bad(`${what} too long`)   // before it is gone through
+    const s = plainText(x)
     if (TAG.test(s)) bad(`${what.replace(/ (is|are)$/, '')} has HTML in it`)
     return s.length < min || s.length > max ? bad(`${what} ${s.length ? 'too long' : 'empty'}`) : s
   }
   const list = (x: unknown, n: number, lo: number, hi: number, what: string): number[] =>
     Array.isArray(x) && x.length === n && x.every((k) => num(k, lo, hi)) ? x as number[] : bad(`${what} out of range`)
   const one = <T extends string>(x: unknown, all: readonly T[], what: string): T => (all.includes(x as T) ? x as T : bad(`${what} unknown`))
+  /** The line is about as long as it says. Its corners are looked for at every step of it, so one of 200 000 km took gigabytes (WEB-152). */
+  const goes = (x: number[], y: number[], lengthM: number) => x.reduce((d, v, i) => (i ? d + Math.hypot(v - x[i - 1]!, y[i]! - y[i - 1]!) : 0), 0) <= 3 * lengthM + 1000
   const rising = (t: number[]) => t.every((k, i) => !i || k >= t[i - 1]!)
 
   const o = obj(v, 'the lap is'), a = obj(o.author, 'its driver is'), k = obj(o.track, 'its track is')
   const lapTimeS = num(o.lapTimeS, 0.001, DAY_S) && isMs(o.lapTimeS) ? o.lapTimeS : bad('its lap time is out of range')
-  const columns = (x: unknown, max: number, what: string): LapTrace => {
-    const c = obj(x, `${what} is`), n = Array.isArray(c.t) ? c.t.length : 0, is = `${what} is`
+  const columns = (v: unknown, max: number, what: string): LapTrace => {
+    const c = obj(v, `${what} is`), n = Array.isArray(c.t) ? c.t.length : 0, is = `${what} is`
     if (n < 2 || n > max) bad(`${what} has ${n} samples`)
     const t = list(c.t, n, 0, DAY_S, is), speed = list(c.speed, n, 0, FAST, is)
     if (t[0] !== 0 || t[n - 1] !== lapTimeS || !rising(t)) bad(`${what} is not of its lap time`)
-    return { lengthM: num(c.lengthM, 1, FAR_M) ? c.lengthM : bad(`${what} is out of range`), t, speed, x: list(c.x, n, -FAR_M, FAR_M, is), y: list(c.y, n, -FAR_M, FAR_M, is), minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
+    const lengthM = num(c.lengthM, 1, FAR_M) ? c.lengthM : bad(`${what} is out of range`), x = list(c.x, n, -FAR_M, FAR_M, is), y = list(c.y, n, -FAR_M, FAR_M, is)
+    if (!goes(x, y, lengthM)) bad(`${what} is longer than its lap`)
+    return { lengthM, t, speed, x, y, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
   }
   const trace = columns(o.trace, TRACE_MAX, 'its line'), n = trace.t.length
   let telemetry: LapTelemetry | undefined
@@ -130,6 +135,8 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     }
   }
   const line = Array.isArray(k.outline) && k.outline.length > 1 && k.outline.length <= TRACE_MAX ? k.outline as unknown[] : bad("its track's outline is out of range")
+  const outline = line.map((p) => list(p, 2, -FAR_M, FAR_M, "its track's outline is") as [number, number]), lengthM = num(k.lengthM, 1, FAR_M) ? k.lengthM : bad("its track's length is out of range")
+  if (!goes(outline.map((p) => p[0]), outline.map((p) => p[1]), lengthM)) bad("its track's outline is longer than the track")
   let session: SharedLap['session'], clip: ClipFigures | undefined
   if (o.session !== undefined) {
     const s = obj(o.session, 'its session is'), laps = s.laps, what = "its session's laps are"
@@ -148,9 +155,8 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     clip = { bytes: is(c.bytes, 1, FILE_MAX), width: is(c.width, 2, 8192), height: is(c.height, 2, 8192), durationS, ...(c.fps === undefined ? {} : { fps: is(c.fps, 1, 480) }), t }
   }
   return {
-    author: { handle: typeof a.handle === 'string' && HANDLE_RE.test(a.handle) ? a.handle : bad("its driver's handle is not one"), name: text(a.name, "its driver's name is", 1, 40), avatarSeed: num(a.avatarSeed, -HUE_MAX, HUE_MAX) ? a.avatarSeed : bad("its driver's colour is out of range") },
-    track: { name: text(k.name, "its track's name is", 1, 60), country: text(k.country, "its track's country is", 0, 60), lengthM: num(k.lengthM, 1, FAR_M) ? k.lengthM : bad("its track's length is out of range"),
-      outline: line.map((p) => list(p, 2, -FAR_M, FAR_M, "its track's outline is") as [number, number]) },
+    author: { handle: typeof a.handle === 'string' && HANDLE_RE.test(a.handle) ? a.handle : bad("its driver's handle is not one"), name: text(a.name, "its driver's name is", 1, 40).replace(/\p{Zs}+/gu, ' '), avatarSeed: num(a.avatarSeed, -HUE_MAX, HUE_MAX) ? a.avatarSeed : bad("its driver's colour is out of range") },
+    track: { name: text(k.name, "its track's name is", 1, 60).replace(/\p{Zs}+/gu, ' '), country: text(k.country, "its track's country is", 0, 60), lengthM, outline },
     lapTimeS, sharedAt: num(o.sharedAt, FIRST_MS, 1e13) && Number.isInteger(o.sharedAt) ? o.sharedAt : bad('its date is out of range'),
     vehicleClass: one(o.vehicleClass, VEHICLE_CLASSES, 'its class is'), conditions: one(o.conditions, CONDITIONS, 'its conditions are'), visibility: one(o.visibility, VISIBILITIES, 'who may see it is'),
     caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(clip ? { clip } : {}),
@@ -192,8 +198,9 @@ export async function checkClip(clip: Blob, v: ClipFigures): Promise<void> {
   }
 }
 export async function checkPoster(b: Blob): Promise<void> {
-  const [x, y, z] = new Uint8Array(await b.slice(0, 3).arrayBuffer())
-  const i = b.size <= POSTER_MAX && x === 0xff && y === 0xd8 && z === 0xff ? await createImageBitmap(b).catch(() => null) : null
+  // 4 MB can say 65 535 points each way, which is 16 GB to draw, on every page that has the lap (WEB-152).
+  const px = b.size <= POSTER_MAX ? jpegSize(new Uint8Array(await b.arrayBuffer())) : null
+  const i = px?.every((v) => v > 0 && v <= POSTER_PX) ? await createImageBitmap(b).catch(() => null) : null
   if (!i) return refuse("its video's picture is not one")
   i.close()
 }
@@ -213,11 +220,12 @@ export function free(name: string, max: number, sep: string, taken: (n: string) 
 }
 
 /** The driver a file names, as somebody here. Nothing proves who wrote it, so it never touches who is here already: the same
- *  handle and name are the same friend, and anybody else's handle gets a number. Who has no name yet is "A friend". */
+ *  handle and name are the same friend, and anybody else's handle gets a number. Who has no name yet is "A friend", and so is
+ *  whoever calls themselves "You": on every page that is the reader. */
 export function driverOf(a: SharedLap['author'], friends: readonly User[], others: readonly User[]): User {
   const id = `f:${a.handle}:${a.name}`, nobody = a.handle === 'you', all = [...friends, ...others]
   return friends.find((u) => u.id === id) ?? { id, handle: free(nobody ? 'friend' : a.handle, 20, '_', (h) => all.some((u) => u.handle === h)),
-    name: nobody && a.name === 'You' ? 'A friend' : a.name, avatarSeed: a.avatarSeed, homeTrackId: null, bio: '' }
+    name: /^you$/i.test(a.name) ? 'A friend' : a.name, avatarSeed: a.avatarSeed, homeTrackId: null, bio: '' }
 }
 
 export { trackLike } from './sameTrack'

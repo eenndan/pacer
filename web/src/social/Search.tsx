@@ -6,7 +6,7 @@ import { api } from './api'
 import type { SearchResults } from './contracts'
 import { onGone, spared } from './gone'
 import { to } from './routes'
-import { Avatar, Failed, Heading, TrackOutline, lineOf, plural } from './ui'
+import { Country, Avatar, Failed, Heading, TrackOutline, lineOf, plural } from './ui'
 
 export default function Search(props: { q: string }) {
   const [text, setText] = useState(props.q)
@@ -48,7 +48,7 @@ export default function Search(props: { q: string }) {
             <ul class="soc-people">
               {found.tracks.map(({ track, record, laps }) => (
                 <li key={track.id}><a class="soc-who" href={to.track(track.id)}><TrackOutline track={track} class="soc-mini" />
-                  <span><b>{track.name}</b> <span class="note">{[track.country, metres(track.lengthM), plural(laps, 'lap')].filter(Boolean).join(' · ')}{record ? ` · record ${lapTime(record.lapTimeS)}` : ''}</span></span></a></li>
+                  <span><b>{track.name}</b> <span class="note"><Country of={track.country} />{metres(track.lengthM)} · {plural(laps, 'lap')}{record ? ` · record ${lapTime(record.lapTimeS)}` : ''}</span></span></a></li>
               ))}
             </ul>
           </section>

@@ -15,9 +15,10 @@
     "lighthouse": "node scripts/lighthouse.mjs",
     "check:core": "node core/check.mjs",
     "check:analysis": "node src/analysis/check.mjs",
-    "check:demux": "tsx src/demux/check.ts",
+    "check:demux": "tsx src/demux/check.ts && tsx src/demux/hostile.ts",
     "check:gmeter": "tsx src/analysis/gmeter_check.ts",
-    "check": "npm run check:core && npm run check:analysis && npm run check:demux && npm run check:gmeter",
+    "check": "npm run check:core && npm run check:analysis && npm run check:demux && npm run check:gmeter && npm run check:outside",
+    "check:outside": "tsx src/social/hostile.ts",
     "check:portable": "bash core/portable/build.sh \"${TMPDIR:-/tmp}/pacer-portable\" && node core/portable/check.mjs \"${TMPDIR:-/tmp}/pacer-portable/driver\""
   },
   "dependencies": {
