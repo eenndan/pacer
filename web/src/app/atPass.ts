@@ -10,7 +10,7 @@
 // Leaving (C, Esc, a lap pick, a moved line) is app/pass.ts's, which also frames the pass, rings it and has its keys.
 
 import { interpAt } from '../analysis/lag'
-import { mediaAt } from '../analysis/pass'
+import { label, mediaAt } from '../analysis/pass'
 import { LEVEL_S } from '../analysis/quickest'
 import { Anchor, anchorTip, coachCaption, coachPass, coachStatus, coachTip, refusal, toSecond, stretchOf, versus, versusCaption, versusStatus, versusTip } from '../analysis/typical'
 import type { Lap, Session } from '../contracts'
@@ -43,6 +43,9 @@ export interface AtPass {
   rev: number | undefined
   caption: string
   tip: string
+  /** WEB-171: what the big readout says beside the gap: "Δtyp" or "Δbest", and the stretch (central_view._HERO_BASE_NAMES). */
+  name: string
+  stretch: string
   /** Pane B is up: the pair has a transport. */
   driven: boolean
   looping: boolean
@@ -59,7 +62,7 @@ const mediaEnd = (s: Session): number => {
   return (st[st.length - 1] ?? 0) + (d[d.length - 1] ?? Infinity) - 0.1 // short of the last frame, as a played pass
 }
 
-function enter(s: Session, key: number, laps: [number, number], times: [number, number], levelS: number, caption: string, say: string, rolling: boolean): void {
+function enter(s: Session, key: number, laps: [number, number], times: [number, number], levelS: number, caption: string, say: string, rolling: boolean, name: string): void {
   const ea = stretchOf(s, laps[0], key), eb = stretchOf(s, laps[1], key)
   if (!ea || !eb) return tell(`Lap ${laps[ea ? 1 : 0]}'s pass has no clip`, true)
   const anchor = new Anchor(s, laps, key, ea, eb, ...times, levelS), end = mediaEnd(s)
@@ -69,7 +72,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
   let go: ((to: number[], playing: boolean) => void) | null = null
   let toggle: (() => void) | null = null, busy = (): boolean => false, jumped = false
   const at: AtPass = {
-    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), driven: false, looping: false,
+    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
     loop(on) {
       at.looping = on
       if (on && !busy()) toggle?.()
@@ -210,13 +213,13 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
 export function compareCorner(s: Session, cid: number, lost: string, why: string, ranked: boolean): void {
   const p = ranked ? coachPass(s, cid) : null
   if (!p) return tell(coachTip(cid, p, ranked), true)
-  enter(s, cid, [p.lapN, p.bestN], [p.passS, p.bestS], LEVEL_S, coachCaption(p), coachStatus(p, lost, toSecond(why)), false)
+  enter(s, cid, [p.lapN, p.bestN], [p.passS, p.bestS], LEVEL_S, coachCaption(p), coachStatus(p, lost, toSecond(why)), false, 'Δbest')
 }
 /** "Compare with my typical pass": lap `lapN`'s through `key`, a corner or (below 0) a sector. */
 export function compareTypical(s: Session, lapN: number, key: number): void {
   const no = refusal(s, lapN, key), v = versus(s, lapN, key)
   if (no || !v) return tell(no ?? '', true)
-  enter(s, key, [lapN, v.typicalN], [v.passS, v.typicalS], key > 0 ? LEVEL_S : v.levelS, versusCaption(v), versusStatus(v), true)
+  enter(s, key, [lapN, v.typicalN], [v.passS, v.typicalS], key > 0 ? LEVEL_S : v.levelS, versusCaption(v), versusStatus(v), true, 'Δtyp')
 }
 /** The button for the pass being studied: what a press shows, or why there is nothing to. */
 export function offer(b: HTMLElement, s: Session, lapN: number, key: number): void {
