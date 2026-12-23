@@ -14728,8 +14728,8 @@ print(json.dumps({
   async 'logbook-record'(page) {
     const out = foreign(page), field = (n) => page.locator(`.form-dialog [name=${n}]`), save = () => page.click('.form-dialog .primary'), closed = () => page.waitForSelector('.form-dialog', { state: 'detached' })
     const written = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(Object.fromEntries(g.result.map((r) => [r.key, r.diary ?? null]))) } } }))
-    const start = async (files) => { expect(await open(page, files) === 'laps', 'no laps'); await page.waitForSelector('.lap-out.diary button', { timeout: 15000 }); await keptN(page, 1) }
-    await start(gp())
+    const start = async (files, n) => { expect(await open(page, files) === 'laps', 'no laps'); await page.waitForSelector('.lap-out.diary button', { timeout: 15000 }); await keptN(page, n) }
+    await start(gp(), 1)
     const key = Object.keys(await written())[0]
     await step('written from the open recording', async () => {
       await page.click('.lap-out.diary button')
@@ -14778,8 +14778,7 @@ print(json.dumps({
       await page.click('.soc-sheet >> text="Done"')
     })
     await step('the next recording', async () => {
-      await start(later())
-      await keptN(page, 2)
+      await start(later(), 2)
       await page.click('.lap-out.diary button')
       await page.waitForSelector('.form-dialog details[open]')
       const was = await page.$$eval('.form-dialog [name]', (l) => Object.fromEntries(l.map((i) => [i.name, i.value]).filter(([, v]) => v)))
@@ -14898,7 +14897,6 @@ print(json.dumps({
       const now = await state()
       expect(!now.prov && now.sectors === 1 && now.laps.join() === placed.laps.join(), JSON.stringify(now))
       expect(!(await page.$('.line-edit >> text=Save as track…')), 'it is offered again')
-      await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('pbs').objectStore('pbs').get('Our field'); g.onsuccess = () => { o.result.close(); ok(true) } } }))
       for (let k = 0; k < 50 && !(await stored()).pbs.length; k++) await page.waitForTimeout(100)
       const s = await stored()
       expect(s.tracks.join() === 'Our field' && s.sure[0] && s.pbs.join() === 'Our field,1' && s.circuits.length === 1 && s.circuits[0].sectors.length === 1, JSON.stringify(s))
@@ -14964,10 +14962,11 @@ print(json.dumps({
   async 'logbook-one-chapter'(page) {
     const out = foreign(page), rows = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache', 'pbs']), s = t.objectStore('sessions').getAll(), c = t.objectStore('cache').getAll(), p = t.objectStore('pbs').getAll()
       t.oncomplete = () => { o.result.close(); ok({ rows: s.result.map((r) => ({ id: r.id, n: r.chapters.length, laps: r.lapCount, best: r.fastestS, line: r.startLine?.join(), note: r.diary?.notes, marks: r.marks?.length ?? 0, title: r.title, savedAt: r.savedAt })), cached: c.result.map((x) => [x.id, x.session.laps.length].join()), pbs: p.result.map((x) => [x.timeS, x.sessionId, x.rows.length].join()) }) } } }))
-    const start = async (files) => { const was = Math.max(0, ...(await rows().catch(() => ({ rows: [] }))).rows.map((r) => r.savedAt)); expect(await open(page, files) === 'laps', 'no laps'); await lineSettled(page); await page.waitForFunction((was) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(true) } } }), was); for (let k = 0; k < 80 && !(await rows()).rows.some((r) => r.savedAt > was); k++) await page.waitForTimeout(100); await page.waitForTimeout(500) }
+    const start = async (files) => { const was = Math.max(0, ...(await rows().catch(() => ({ rows: [] }))).rows.map((r) => r.savedAt)); expect(await open(page, files) === 'laps', 'no laps'); await lineSettled(page); for (let k = 0; k < 80 && !(await rows()).rows.some((r) => r.savedAt > was); k++) await page.waitForTimeout(100); await page.waitForTimeout(500) }
     const note = async (t) => { await page.click('.lap-out.diary button'); await page.fill('.form-dialog [name=notes]', t); await page.click('.form-dialog .primary'); await page.waitForSelector('.form-dialog', { state: 'detached' }) }
     const files = known(), plain = ({ rows: [r], ...x }) => JSON.stringify([{ ...r, savedAt: 0 }, x])
-    await page.goto(page.base)
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.soc-library .soc-empty')   // the store is made
     await start(files)
     await note('all of it')
     const full = await rows()
