@@ -18,7 +18,7 @@ import {
   CAPTION_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
-  type Explore, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus,
+  RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus,
 } from './contracts'
 import { itemsOf, trickle, type Followed, type Liked } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
@@ -40,10 +40,13 @@ type Rec =
   | { id: string; privacy: Privacy; since: number }
   | { id: string; at: number }                                // `seen`: how far Activity was read
   | { id: string; savedAt: number }
+  | { id: string; goal: KeptGoal }
   | Act
 /** `like:<lap>`, `follow:<driver>`, `block:<driver>`, `mute:<driver>`, and `saved:<lap>`. Without `at`: an older one.
  *  `on: false`: taken back, though the sample drivers' own doing (reactions.ts) says otherwise. */
 interface Act { id: string; at?: number; savedAt?: number; on?: false }
+/** What a goal is beside what is derived from the laps (WEB-119). `lap`: the id of the lap to beat. */
+export interface KeptGoal { id: string; trackId: string; vehicleClass: VehicleClass; targetS: number; setAt: number; lap?: string }
 /** `~` sorts after every other kind: a lap's telemetry (~30 KB) is read by its own id, never with the rest. */
 const BUT_TELEMETRY = '~'
 
@@ -63,6 +66,8 @@ const TRACK_NAME_MAX = 60
 const DEFAULTS: Privacy = { visibility: 'public', comments: 'everyone' }
 
 const discover = () => import('./discover')
+/** Progress, goals and rivals (WEB-119): not fetched for a reader who has none. */
+const strive = () => import('./strive')
 
 const STOPPED = "The video wasn't finished: the page was closed."
 
@@ -72,7 +77,7 @@ const GUEST: User = { id: ME, handle: 'you', name: 'You', avatarSeed: 7, homeTra
 /** For each driver, whom (or which laps) they did it to, and when. */
 type Acts = Map<string, Map<string, number>>
 const has = (a: Acts, who: string, what: string): boolean => !!a.get(who)?.has(what)
-const KINDS = ['like', 'follow', 'saved', 'block', 'mute'] as const
+const KINDS = ['like', 'follow', 'saved', 'block', 'mute', 'rival'] as const
 type Kind = (typeof KINDS)[number]
 
 interface State {
@@ -98,6 +103,8 @@ interface State {
   follows: Followed[]
   privacy: Privacy
   reports: Report[]
+  /** The reader's own, none signed out. */
+  goals: KeptGoal[]
   seenAt: number
   recs: Rec[]
 }
@@ -162,9 +169,9 @@ export class LocalApi implements SocialApi {
     const recs = await getAll<Rec>('social', IDBKeyRange.upperBound(BUT_TELEMETRY)).catch(() => [] as Rec[])
     const reader = this.reader, now = Date.now(), users = w.users
     let profile: User | null = GUEST, seenAt = 0
-    const acts = { like: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map() } as Record<Kind, Acts>, off = new Set<string>()
+    const acts = { like: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map(), rival: new Map() } as Record<Kind, Acts>, off = new Set<string>()
     const did = (kind: Kind, who: string, what: string, at: number) => { const m = acts[kind].get(who) ?? new Map<string, number>(); acts[kind].set(who, m.set(what, at)) }
-    const kept: KeptPost[] = [], added: { track: Track; by: string }[] = [], said: (Omit<Comment, 'author'> & { by: string })[] = [], reports: Report[] = []
+    const kept: KeptPost[] = [], added: { track: Track; by: string }[] = [], said: (Omit<Comment, 'author'> & { by: string })[] = [], reports: Report[] = [], goals: KeptGoal[] = []
     const rules = new Map<string, { privacy: Privacy; since: number }>()
     for (const r of recs) {
       const [, by = ME, kind = '', what = ''] = /^(?:by:([^:]+):)?([a-z]+):?(.*)$/.exec(r.id) ?? []
@@ -173,6 +180,7 @@ export class LocalApi implements SocialApi {
       else if ('track' in r) added.push({ track: r.track, by: r.by ?? ME })
       else if ('comment' in r) said.push({ ...r.comment, by: r.by ?? ME })
       else if ('report' in r) { if (by === reader) reports.push(r.report) }
+      else if ('goal' in r) { if (by === reader) goals.push(r.goal) }
       else if ('privacy' in r) rules.set(by, r)
       else if (kind === 'seen') { if (by === reader) seenAt = (r as { at: number }).at }
       else if ((KINDS as readonly string[]).includes(kind)) {
@@ -224,9 +232,10 @@ export class LocalApi implements SocialApi {
       followers.set(u, (followers.get(u) ?? 0) + 1)
       if (u === vid) follows.push({ user: person(who), at })
     }
+    const aims = new Map(me ? goals.flatMap((g) => (g.lap ? [[g.lap, g.id] as const] : [])) : [])
     const full = all.map((p): LapPost => {
       const who = p.author.id, to = rules.get(who)?.privacy.comments ?? 'everyone'
-      return { ...p, ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: has(acts.like, vid, p.id), savedByMe: has(acts.saved, vid, p.id),
+      return { ...p, ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: has(acts.like, vid, p.id), savedByMe: has(acts.saved, vid, p.id), ...(aims.has(p.id) ? { goal: aims.get(p.id)! } : {}),
         ...(!vid || heard(who, vid, to) ? {} : { commentsFor: to as Exclude<Commenters, 'everyone'> }),
         likeCount: p.likeCount + (liked.get(p.id) ?? 0), commentCount: talk.get(p.id) ?? 0 }
     }).sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
@@ -239,7 +248,7 @@ export class LocalApi implements SocialApi {
       if (off !== undefined && (off > 0 || ranked(p))) p.toRecordS = off
     }
     return { me: me && reader === ME ? author : me, friends, people: [author, ...friends, ...users], tracks: tracks.filter((t) => !hidden.has(t.id)), added: new Set(added.filter((a) => a.by === vid).map((a) => a.track.id)), posts,
-      own: full.filter((p) => p.author.id === reader && !p.source), comments, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, seenAt, recs }
+      own: full.filter((p) => p.author.id === reader && !p.source), comments, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], seenAt, recs }
   }
 
   private async mediaOf(posts: KeptPost[]): Promise<Map<string, LapMedia>> {
@@ -357,16 +366,18 @@ export class LocalApi implements SocialApi {
       tracks: find(s.tracks, (t) => [t.name, t.country], (t) => t.name).map((t) => this.trackPage(s, t)) }
   }
 
-  private happened(s: State): ActivityItem[] {
-    return s.me ? itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, (u) => u.id !== ME) : []
+  private async happened(s: State): Promise<ActivityItem[]> {
+    if (!s.me) return []
+    const sample = (u: User) => u.id !== ME, items = itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, sample), rivals = this.rivalsOf(s)
+    return s.goals.length || rivals.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, new Map([...rivals].filter(([id]) => !has(s.acts.mute, s.me!.id, id))), sample) : items
   }
   async activity(cursor?: string | null): Promise<ActivityPage> {
     const s = await this.state()
-    return { ...pageAfter(this.happened(s), (i) => i.at, cursor, 20), seenAt: s.seenAt }
+    return { ...pageAfter(await this.happened(s), (i) => i.at, cursor, 20), seenAt: s.seenAt }
   }
   async unread(): Promise<number> {
     const s = await this.state()
-    return this.happened(s).filter((i) => i.at > s.seenAt).length
+    return (await this.happened(s)).filter((i) => i.at > s.seenAt).length
   }
   async seen(at: number): Promise<void> {
     if (at > (await this.state()).seenAt) await this.keep([{ put: { id: this.mine('seen'), at } }])
@@ -445,12 +456,35 @@ export class LocalApi implements SocialApi {
     return { user, isMe: user.id === me, homeTrack: home ? { id: home.id, name: home.name } : null, following: did('follow'), followers: s.followers.get(user.id) ?? 0,
       stats: { laps: laps.length, tracks: tracks.length,
         records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length },
-      ...(did('mute') ? { muted: true } : {}), ...(did('block') ? { blocked: true } : {}) }
+      ...(did('mute') ? { muted: true } : {}), ...(did('block') ? { blocked: true } : {}), ...(did('rival') ? { rival: true } : {}) }
   }
 
   async user(handle: string): Promise<UserProfile> {
     const s = await this.state()
     return this.profile(s, this.userOf(s, handle))
+  }
+
+  async progress(handle: string): Promise<TrackProgress[]> {
+    const s = await this.state(), u = this.userOf(s, handle)
+    return (await strive()).progressOf(s.posts.filter((p) => p.author.id === u.id))
+  }
+
+  /** Whom the reader pinned, and when, the first first. */
+  private rivalsOf(s: State): Map<string, number> {
+    return new Map([...s.acts.rival.get(s.me?.id ?? '') ?? []].filter(([id]) => s.people.some((u) => u.id === id) && !has(s.acts.block, id, s.me!.id)).sort((a, b) => a[1] - b[1]))
+  }
+  async rivals(): Promise<Versus[]> {
+    const s = await this.state(), ids = [...this.rivalsOf(s).keys()]
+    if (!ids.length) return []
+    const { sharedTracks } = await discover(), me = s.me!
+    return ids.map((id) => ({ a: this.profile(s, me), b: this.profile(s, s.people.find((u) => u.id === id)!), tracks: sharedTracks(s.posts, me.id, id) }))
+  }
+
+  private async goalsOf(s: State): Promise<Goal[]> {
+    return s.goals.length ? (await strive()).goalsOf(s.goals, s.me!.id, s.posts, s.tracks, (id) => has(s.acts.mute, s.me!.id, id)) : []
+  }
+  async goals(): Promise<Goal[]> {
+    return this.goalsOf(await this.state())
   }
 
   async userLaps(handle: string, cursor?: string | null): Promise<FeedPage> {
@@ -531,9 +565,10 @@ export class LocalApi implements SocialApi {
   private async set(kind: Kind, handle: string, on: boolean, line: string): Promise<UserProfile> {
     const s = await this.signedIn(), u = this.userOf(s, handle), me = s.me.id
     if (u.id === me) throw new SocialError('invalid', line)
-    if (kind === 'follow' && on && has(s.acts.block, me, u.id)) throw new SocialError('forbidden', `You blocked ${u.name}: unblock them first.`)
+    if ((kind === 'follow' || kind === 'rival') && on && has(s.acts.block, me, u.id)) throw new SocialError('forbidden', `You blocked ${u.name}: unblock them first.`)
+    if (kind === 'rival' && on && !has(s.acts.rival, me, u.id) && this.rivalsOf(s).size >= RIVALS_MAX) throw new SocialError('invalid', `You have ${RIVALS_MAX} rivals: unpin one first.`)
     // Said again, it stays as it was, with its time.
-    if (on !== has(s.acts[kind], me, u.id)) await this.keep([this.act(me, kind, u.id, on), ...(kind === 'block' && on ? [this.act(me, 'follow', u.id, false), this.act(u.id, 'follow', me, false)] : [])])
+    if (on !== has(s.acts[kind], me, u.id)) await this.keep([this.act(me, kind, u.id, on), ...(kind === 'block' && on ? (['follow', 'rival'] as const).flatMap((k) => [this.act(me, k, u.id, false), this.act(u.id, k, me, false)]) : [])])
     return this.profile(await this.state(), u)
   }
   follow(handle: string, on = true): Promise<UserProfile> {
@@ -544,6 +579,33 @@ export class LocalApi implements SocialApi {
   }
   block(handle: string, on = true): Promise<UserProfile> {
     return this.set('block', handle, on, "You can't block yourself.")
+  }
+
+  rival(handle: string, on = true): Promise<UserProfile> {
+    return this.set('rival', handle, on, "You can't be your own rival.")
+  }
+
+  async setGoal(d: GoalDraft): Promise<Goal> {
+    const s = await this.signedIn(), lap = 'postId' in d ? this.find(s, d.postId) : null
+    const { trackId, vehicleClass, timeS } = 'postId' in d ? { trackId: lap!.track.id, vehicleClass: lap!.vehicleClass, timeS: lap!.lapTimeS } : d
+    if (!s.tracks.some((t) => t.id === trackId)) throw new SocialError('not-found', "That track isn't here.")
+    const targetS = ms(timeS) / 1000
+    if (!(targetS > 0) || !Number.isFinite(targetS) || !VEHICLE_CLASSES.includes(vehicleClass)) throw new SocialError('invalid', 'Give a lap time to beat, as 47.2 or 1:02.5.')
+    // Its id says what it is about, so the same one asked for twice, or at once, is one.
+    const id = lap ? `lap-${lap.id}` : `time-${trackId}-${vehicleClass}-${ms(targetS)}`
+    if (!s.goals.some((g) => g.id === id)) {
+      const best = s.posts.filter((p) => p.author.id === s.me.id && !p.source && p.track.id === trackId && p.vehicleClass === vehicleClass).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
+      if (best && best.lapTimeS < targetS) throw new SocialError('invalid', `Your best ${vehicleClass} lap there, ${best.lapTimeS.toFixed(3)} s, is quicker already.`)
+      const goal: KeptGoal = { id, trackId, vehicleClass, targetS, setAt: Date.now(), ...(lap ? { lap: lap.id } : {}) }
+      await this.keep([{ put: { id: this.mine('goal', id), goal } }])
+    }
+    const made = (await this.goals()).find((g) => g.id === id)
+    if (!made) throw new SocialError('not-found', "That goal isn't here any more.")
+    return made
+  }
+  async dropGoal(id: string): Promise<void> {
+    await this.signedIn()
+    await this.keep([{ del: this.mine('goal', id) }])
   }
 
   async report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report> {
@@ -767,7 +829,7 @@ export class LocalApi implements SocialApi {
 
   /** The records that go with these laps, whoever made them; a report outlives what it is about. */
   private with(s: State, laps: Set<string>): { del: string }[] {
-    const about = s.recs.filter((r) => !('report' in r) && ('comment' in r ? laps.has(r.comment.postId) : laps.has(r.id.slice(r.id.lastIndexOf(':') + 1))))
+    const about = s.recs.filter((r) => !('report' in r) && !('goal' in r) && ('comment' in r ? laps.has(r.comment.postId) : laps.has(r.id.slice(r.id.lastIndexOf(':') + 1))))
     return [...about.map((r) => ({ del: r.id })), ...[...laps].flatMap((id) => [{ del: `from:${id}` }, { del: `~tele:${id}` }])]
   }
   private async clear(id: string): Promise<void> {

@@ -323,6 +323,15 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-115.10 | An opened lap and signing in | opening and deleting one work signed out | default applied 2026-12-22 | It is a file on one's own machine, not something posted. |
 | WEB-115.11 | Limits of a file | 512 MB, 1 MiB of text, 500 laps; the clip must be a picture and a sound and nothing else | default applied 2026-12-22 | About a quarter of an hour of video. A camera's own file carries its GPS track. |
 | WEB-115.12 | A lap file dropped together with a recording | the recording opens, the lap file is left | default applied 2026-12-22 | A recording's drop must behave and be answered as before. |
+| WEB-119.1 | What progress is allowed to say | the best and first lap, their difference part by part, laps and days; no trend, forecast, score or praise | default applied 2026-12-23 | refused-2026-09.md §8, §10, §38: learning is not told from the day, nor a corner's change from the scatter. Two laps' difference is a fact. |
+| WEB-119.2 | A part of the best lap nearer to the first's than 0.07 s | not named; summed into "The rest" | default applied 2026-12-23 | The app's step under which two times are level; the rows still add up to the lap. |
+| WEB-119.3 | The date of a lap in the progress | the day it was shared, and the page says so | default applied 2026-12-23 | A post holds no time of driving (WEB-98.8). |
+| WEB-119.4 | What reaches a goal | one's first lap since it was set, strictly quicker, same track and class, private laps too; worked out, not kept | default applied 2026-12-23 | Level is not beaten. Goals are private, so a private lap counts; a deleted lap reaches nothing. |
+| WEB-119.5 | The lap to beat is changed, hidden or deleted | the goal keeps its time, and loses the lap | default applied 2026-12-23 | A goal of one's own should not vanish with another's lap, nor show a lap that may not be seen. |
+| WEB-119.6 | The lap a goal's missing time is looked for against | the lap to beat; for a typed time, the slowest public lap that is quicker than it | default applied 2026-12-23 | The nearest real lap that does it; a time has no corners. |
+| WEB-119.7 | How many rivals | five; pinned in private, never told | default applied 2026-12-23 | "Up to a few"; a list to read at a glance. |
+| WEB-119.8 | When a rival is news | when a public lap of theirs, shared after the pin, first gets ahead of one's best public one; not twice when it also took a record | default applied 2026-12-23 | Once per overtaking, by laps both sides may see. Muted, no news; blocked, the pin goes. |
+| WEB-119.9 | Goals and rivals under "Delete everything I shared" | stay | default applied 2026-12-23 | They were never shared; each has its own remove. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
