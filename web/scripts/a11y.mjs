@@ -91,7 +91,8 @@ export async function walk(page, { max = 40, back = false, key = 'Tab' } = {}) {
     const said = await page.evaluate(() => {
       const e = document.activeElement, seen = window.__stops
       if (e && e === window.__stop) return []   // a date has stops of its own inside
-      if (!e || e === document.body || seen.has(e)) return null
+      if (!e || e === document.body) return 'out'
+      if (seen.has(e)) return null
       seen.add(window.__stop = e)
       const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim(), c = document.createElement('i').style
       c.color = acc
@@ -104,7 +105,8 @@ export async function walk(page, { max = 40, back = false, key = 'Tab' } = {}) {
       return [ring ? '' : `${name} has the focus and nothing shows it`, under > 1 && a.height < innerHeight - b.height ? `${name} is ${Math.round(under)} px under the ${sheet ? "sheet's buttons" : 'navigation'}` : '',
         a.bottom <= 0 || a.top >= innerHeight ? `${name} has the focus out of sight` : ''].filter(Boolean)
     })
-    if (!said && !n && blank++ < 3) { n--; continue }   // from the browser's own controls into the page
+    if (said === 'out' && blank++ < 3) { n--; continue }   // the browser's own controls, past the end and before the start
+    if (said === 'out') break
     if (!said) break
     bad.push(...said)
   }

@@ -59,6 +59,11 @@ a name (`scripts/a11y.mjs`): a new route belongs in its list. Faster and slower 
 contrast the maps and charts keep their own ground, because they are drawn in fixed greys. Known limit: with the text alone enlarged, Home's cards, whose
 height is fixed, cut it off; the browser's own zoom is fine.
 
+**By the keyboard** (WEB-149). `keepPlace.ts` puts the focus where a thing was that went at its own press; a part that sees to the focus itself does so in the same render,
+and is left alone. Do not add a second way for one button. `social-keyboard` walks every page with the Tab key (each stop shown, none under the navigation; `walk` in
+`scripts/a11y.mjs`), `a11y-analysis` the analysis: a new route belongs in the first. What sticks to the edge of a scroller needs a `scroll-padding` there. A message
+is a `role="status"` that was there before its text, or an `alert`, never one in the other.
+
 **What is typed stays** (WEB-137). A form is drawn once it is known that it is the page's (`useAsync` has no answer and "nobody" apart: an answer that may be null is put in an
 object). Words not sent are in `Rewrite.tsx` `useDraft`; an answer clears only what was sent, and takes the focus from no field (`typing`). `?social-latency=500` shows what a
 late answer does; the edge case `social-typed-stays` holds it. A still is a `Poster` (`ui.tsx`), never a bare `<img>`: one drawn while the page is left is a ping to the browser, and refused.
