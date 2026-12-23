@@ -1,0 +1,9 @@
+/* What a shared lap says, and whose lap to learn from (WEB-131), with their chunks. */
+.soc-says { min-height: 262px; } .soc-says h3 { margin: 0 0 var(--s1); font-size: var(--t-m); }
+.soc-says dl { margin: 0; } .soc-says dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); font-size: 14px; }
+.soc-says dt { color: var(--dim); overflow-wrap: anywhere; } .soc-says dd { margin: 0; min-width: 0; min-height: 1.4em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; } .soc-says dl > div:nth-child(4) dd { min-height: 4.4em; }
+.soc-teachers { grid-column: 1 / -1; } .soc-profile .soc-teachers { margin-bottom: var(--s4); }
+.soc-teachers p { margin: 0; } .soc .soc-teachers p a { text-decoration: underline; text-underline-offset: 3px; }
+.soc-teachers ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--s2); margin: var(--s3) 0 0; padding: 0; list-style: none; }
+.soc-teachers li a { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); height: 100%; box-sizing: border-box; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r2); }
+.soc .soc-teachers li a:hover { text-decoration: none; background: var(--raise); } .soc-teachers li span:last-child { min-width: 0; overflow-wrap: anywhere; } .soc-teachers li .note { display: block; }

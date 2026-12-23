@@ -30,6 +30,10 @@ export async function remember(s: Session, lapN: number, postId: string, trackId
 export const trackOf = (s: Session): Promise<string | null> =>
   get<At>('social', `at:${tokenOf(s)}`).then((r) => r?.at ?? null, () => null)
 
+/** Which recording each of these posts was made from (WEB-131), by its token; one from elsewhere is not in it. */
+export const sourcesOf = (ids: readonly string[]): Promise<Map<string, string>> =>
+  Promise.all(ids.map((id) => get<From>('social', `from:${id}`).catch(() => undefined))).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
+
 /** The lap a post was made from, when its recording is `s`. */
 export async function lapOf(s: Session, postId: string): Promise<Lap | null> {
   const r = await get<From>('social', `from:${postId}`).catch(() => undefined)
