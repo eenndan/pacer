@@ -786,8 +786,10 @@ export class LocalApi implements SocialApi {
     const s = await this.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === this.reader
     const said = s.recs.filter((r) => 'comment' in r && by(r) && !laps.has(r.comment.postId))
     const tracks = s.recs.filter((r) => 'track' in r && by(r) && !s.recs.some((q) => 'post' in q && q.post.trackId === r.track.id && (q.post.source || (q.post.by ?? ME) !== this.reader)))
+    // mine.ts: the open recording's way to a track that goes.
+    const gone = new Set(tracks.map((r) => (r as { track: Track }).track.id)), ways = s.recs.filter((r) => r.id.startsWith('at:') && gone.has((r as unknown as { at: string }).at))
     const mine = s.recs.filter((r) => 'comment' in r && by(r)).length
-    await this.keep([...this.with(s, laps), ...[...said, ...tracks].map((r) => ({ del: r.id }))])
+    await this.keep([...this.with(s, laps), ...[...said, ...tracks, ...ways].map((r) => ({ del: r.id }))])
     for (const id of laps) await this.clear(id)
     return { laps: laps.size, comments: mine }
   }

@@ -4674,8 +4674,16 @@ print(json.dumps({
     await unit('kmh')
     await step('an older cache in km/h', reopen)
     expect(await scans() === 0 && JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session did not open as it was')
-    await step('an older cache, then mph', () => pick('mph, feet'))
-    expect(JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session, open: half in mph')
+    // WEB-121: chosen while it is open, it is read from its files once more (it kept km/h until reopened)
+    await step('an older cache, then mph', async () => {
+      await pick('mph, feet')
+      await page.waitForFunction(() => window.__scans === 1, null, { timeout: 20000 })
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await ready()
+    })
+    await all('an older cache, mph chosen while open')
+    await page.waitForTimeout(500)
+    expect(await scans() === 1 && await age() === 1, `${await scans()} scans, or not kept again`)
     await step('an older cache in mph', reopen)
     expect(await scans() === 1, `an older cached session with mph chosen: ${await scans()} scans`)
     await all('read again')
@@ -6555,6 +6563,149 @@ print(json.dumps({
     expect(Math.abs(m.lap.sharedAt - Date.now()) < 36e5, 'its date is not that of the share')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${b.length} bytes: no place, date of the recording, file or camera name, though what is kept was made to have them; ${names.size} names, all in the format; the clip a picture and a sound, its clocks of its making; 0 foreign requests`
+  },
+
+  // WEB-121. "The record" is one lap wherever it is named: the card's gap, the lap page's, the analysis's option and the
+  // Records page agree, class by class (the lap page compared a rental with the track's shifter: +14.8 s beside +1.5 s).
+  // A private lap on a track of one's own has no record to be or to be behind. And at 390 px the corners' names on the
+  // lap's map are inside its canvas.
+  async 'social-one-record'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => {
+      window.__cut = []
+      const f = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (s, x, y, ...a) {
+        const c = this.canvas
+        if (/^C\d+$/.test(s) && c.matches('.soc-lap-map canvas')) { window.__drawn = (window.__drawn ?? 0) + 1; if (x < 10 || y < 6 || x > c.clientWidth - 10 || y > c.clientHeight - 6) window.__cut.push(`${s} at ${Math.round(x)}, ${Math.round(y)} of ${c.clientWidth} × ${c.clientHeight}`) }
+        return f.call(this, s, x, y, ...a)
+      }
+    })
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { track: 'Tinder Hollow' }), said = []
+    await hash(page, '#/')
+    await page.waitForSelector(`.soc-card a[href="#/lap/${id}"]`)
+    const card = await page.evaluate((h) => [...document.querySelectorAll('.soc-card')].find((c) => c.querySelector(`a[href="${h}"]`)).textContent.match(/([+−][\d.]+) to the record/)?.[1], `#/lap/${id}`)
+    await hash(page, '#/records')
+    await page.waitForSelector('.soc-record')
+    const book = await page.evaluate(() => [...document.querySelectorAll('.soc-records section, .soc-records .soc-panel')].find((s) => /^Tinder Hollow/i.test(s.textContent)).textContent.match(/Rental(\d+:\d\d\.\d{3})/)?.[1])
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-legend b')
+    const legend = await text(page, '.soc-legend'), row = await page.$$eval('.soc-lap-sectors tbody tr:last-child td', (t) => t.map((x) => x.textContent))
+    expect(card && book && legend.includes(`Record ${book}`) && legend.includes(card), `the card says ${card}, Records ${book}, the lap page "${legend}"`)
+    expect(row[1] === String((Number(book.split(':')[0]) * 60 + Number(book.split(':')[1])).toFixed(3)) && row[2] === card, `the sectors' last row: ${row}`)
+    await page.waitForFunction(() => window.__drawn, null, { timeout: 20000 })
+    expect(!(await page.evaluate(() => window.__cut.length)), `corners past the map's edge: ${await page.evaluate(() => window.__cut)}`)
+    await hash(page, `#/lap/${id}/analysis`)
+    await page.waitForSelector('.soc-against select')
+    const opt = () => page.$eval('.soc-against option', (o) => o.textContent)
+    expect((await opt()).startsWith(`${book} · Record`), `the analysis: ${await opt()}`)
+    said.push(`${card} to ${book} on the card, the lap page, its sectors, the analysis and Records`)
+    const own = await shareLap(page, 3, { name: 'Own Oval', who: 'private' })
+    await hash(page, `#/lap/${own.id}/analysis`)
+    await page.waitForFunction(() => /Own Oval/.test(document.querySelector('.soc-study h1')?.textContent) && document.querySelector('.soc-against option'), null, { timeout: 10000 })
+    expect((await opt()) === 'Nothing: no record here yet', `a private lap with no record there: "${await opt()}"`)
+    expect(!out.length, `foreign: ${out}`)
+    return `${said.join('; ')}; 0 foreign requests`
+  },
+
+  // WEB-121. The longest name, handle and track the forms take, on every page at 360 px in both fonts.
+  async 'social-long-names'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`${page.base}#/me`)
+    await page.click('text=Edit profile')
+    const name = 'W'.repeat(40), handle = 'w'.repeat(20)
+    for (const [k, v] of [['name', name], ['handle', handle], ['bio', 'M'.repeat(160)], ['kart', 'M'.repeat(60)]]) await page.fill(`.soc-form [name=${k}]`, v)
+    await page.click('.soc-form >> text=Save')
+    await page.waitForFunction((n) => document.querySelector('.soc-profile h1')?.textContent === n, name, { timeout: 10000 })
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'T'.repeat(60), caption: 'C'.repeat(280) })
+    await hash(page, `#/lap/${id}`)
+    await page.fill('.soc-say input', 'Z'.repeat(400))
+    await page.click('.soc-say button[type=submit]')
+    await page.waitForSelector('.soc-comments li')
+    const track = await page.$eval('.soc-lap a.soc-track', (a) => a.getAttribute('href')), bad = []
+    const pages = [[`#/lap/${id}`, '.soc-comments li'], ['#/', '.soc-card'], ['#/me', '.soc-tile'], ['#/me?privacy', '.soc-privacy'], ['#/records', '.soc-record'], ['#/tracks', '.soc-tile'], ['#/explore', '.soc-new li'],
+      ['#/search?q=ww', '.soc-people li'], [`#/lap/${id}/analysis`, '.soc-against select'], [`#/vs/${handle}/apex_otter`, '.soc-versus select'], [track, '.soc-board tbody tr'], ['#/activity', '.soc-activity']]
+    for (const [h, there] of pages) {
+      await hash(page, h)
+      await step(h.slice(0, 12), () => page.waitForSelector(there, { timeout: 10000 }))
+      await fits(page, h.slice(0, 12)).catch((e) => bad.push(e.message))
+    }
+    expect(!bad.length, bad.join('; '))
+    expect(!out.length, `foreign: ${out}`)
+    return `${pages.length} pages inside 360 px in both fonts; 0 foreign requests`
+  },
+
+  // WEB-121. Two tabs of one browser: a video one tab makes arrives in the other (it said "Preparing video…" for good),
+  // a lap deleted in one is said to be gone in the other's side by side, a page that is not there has a title of its own,
+  // and a browser that cleared the site's data under an open page takes the next click.
+  async 'social-two-tabs'(page) {
+    const out = foreign(page)
+    expect(await open(page, marked()) === 'laps', 'no laps')
+    const share = async (n) => `#/lap/${(await shareLap(page, n, { track: 'Tinder Hollow' })).id}`
+    const a = await share(2), two = await page.context().newPage(), errors = []
+    two.on('pageerror', (e) => errors.push(e.message))
+    const out2 = foreign(Object.assign(two, { base: page.base }))
+    await two.goto(`${page.base}${a}`)
+    await two.waitForSelector('.soc-lap .soc-wait, .soc-lap video')
+    const waited = !!(await two.$('.soc-lap .soc-wait'))
+    await hash(page, a)
+    await step('made in the first tab', () => page.waitForSelector('.soc-lap video', { timeout: 60000 }))
+    await step('seen in the second', () => two.waitForSelector('.soc-lap video', { timeout: 10000 }))
+    const b = await share(3)
+    await hash(page, b)
+    await page.waitForSelector('.soc-lap video', { timeout: 60000 })
+    // The second tab has the pair's choice before it; the first deletes that lap.
+    await two.reload()
+    await two.waitForSelector('.soc-lap video')
+    await page.click('.soc-lap .soc-acts >> text=Delete')
+    await page.click('.soc-lap .soc-acts >> text=Delete for good?')
+    await page.waitForFunction((h) => location.hash !== h, b, { timeout: 10000 })
+    await hash(two, `${a}/vs/${b.slice(6)}`)
+    await step('the deleted lap, side by side', () => two.waitForFunction(() => /isn't here any more/.test(document.querySelector('.soc-pair')?.textContent), null, { timeout: 10000 }))
+    await two.click('.soc-pair >> text=One video')
+    await two.waitForSelector('.soc-lap .soc-pair', { state: 'detached' })
+    await hash(two, '#/lap/nope')
+    await two.waitForSelector('.soc-failed')
+    expect((await two.title()) === "That lap isn't here any more — Pacer", `the title of a page that is not there: ${await two.title()}`)
+    await two.close()
+    // the site's data cleared under the page
+    await hash(page, '#/lap/s2')
+    await page.waitForSelector('.soc-lap .soc-like')
+    await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: new URL(page.base).origin, storageTypes: 'indexeddb' })
+    await page.click('.soc-lap .soc-like')
+    await page.waitForFunction(() => document.querySelector('.soc-lap .soc-like').ariaPressed === 'true' || document.querySelector('.soc-acts .soc-err'), null, { timeout: 10000 })
+    await step('kept after the clearing', () => page.waitForFunction(async () => {
+      if (document.querySelector('.soc-acts .soc-err')) return false
+      const db = await new Promise((r) => { const q = indexedDB.open('pacer'); q.onsuccess = () => r(q.result) })
+      const k = await new Promise((r) => { const q = db.transaction('social').objectStore('social').getAllKeys(); q.onsuccess = () => r(q.result) })
+      db.close()
+      return k.includes('like:s2')
+    }, null, { timeout: 5000 }))
+    expect(!errors.length && !out.length && !out2.length, `errors ${errors}; foreign ${[...out, ...out2]}`)
+    return `the clip arrives in the other tab (${waited ? 'waited for' : 'ready at once'}), a lap deleted there is said to be gone, a like after the data was cleared is kept; 0 foreign requests`
+  },
+
+  // WEB-121. "Delete everything I shared" takes the added track, and with it the way there from the open recording.
+  async 'social-others-gone'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    await shareLap(page, 2, { name: 'Gone Oval' })
+    await hash(page, '#/analyse')
+    await page.waitForSelector('#nav a.others >> text=See others')
+    await hash(page, '#/me?privacy')
+    await page.click('.soc-privacy button >> text=Delete everything I shared')
+    await page.click('text=Delete it all for good?')
+    await page.waitForSelector('text=Deleted: 1 lap')
+    await hash(page, '#/analyse')
+    await page.waitForSelector('#nav button >> text=Share lap')
+    await step('no way to a track that is gone', () => page.waitForSelector('#nav a.others', { state: 'hidden', timeout: 3000 }))
+    const left = (await stored(page)).keys.filter((k) => /^(at|from|track|post):/.test(k))
+    expect(!left.length, `left behind: ${left}`)
+    expect(!out.length, `foreign: ${out}`)
+    return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
   },
 }
 

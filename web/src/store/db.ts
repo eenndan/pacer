@@ -33,6 +33,8 @@ function open(): Promise<IDBDatabase> {
         db.close()
         opening = null
       }
+      // Closed by the browser (its data for the site was cleared): opened anew by the next call.
+      db.onclose = () => (opening = null)
       resolve(db)
     }
     req.onerror = () => reject(req.error)

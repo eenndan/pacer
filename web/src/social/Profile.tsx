@@ -3,8 +3,10 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import './profile.css'
+import { hasMph } from '../analysis/mph'
 import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
+import { afterExport, exporting } from '../exporting'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
 import { refreshFeed, refreshFollowing } from './kept'
@@ -99,6 +101,16 @@ function WithMe(props: { handle: string }) {
 }
 
 /** km/h or mph (WEB-105): this browser's, whoever is signed in. */
+/** A session an older build cached has its speeds in km/h only (WEB-106.4): read again from its files (WEB-121), once
+ *  an export has ended. With the files out of reach it stays as it is. */
+function reread(): void {
+  const { session: s, files } = store.get()
+  if (!U.mph || !s?.stats?.perLap?.[0] || hasMph(s) || !files?.length) return
+  if (exporting()) return afterExport(reread)
+  Promise.all(files.map((f) => f.file.slice(0, 1).arrayBuffer())).then(() => import('../app/boot')).then((m) => { if (U.mph && store.get().session === s && !exporting()) void m.reboot(files) })
+    .catch((e) => console.warn('[units] not read again:', e))
+}
+
 export function Units() {
   const [mph, set] = useState(U.mph)
   const pick = (on: boolean) => {
@@ -107,6 +119,7 @@ export function Units() {
     try { localStorage.setItem('pacer.units', on ? 'mph' : 'kmh') } catch { /* not kept: until this page closes */ }
     dispatchEvent(new Event('pacer-units'))
     store.set({ late: (store.get().late ?? 0) + 1 })   // WEB-106: the open session's panels are drawn again
+    reread()
   }
   return (
     <div class="soc-units" role="group" aria-label="Units">
