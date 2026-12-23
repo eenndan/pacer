@@ -4507,6 +4507,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       for (let i = 0; i <= 200; i++) {
         const want = String(Math.round((i / 200) * chart.ariaValueMax))
         while (chart.ariaValueNow !== want) await frame()
+        // Each clock is its picture's (WEB-141): it is here once the seek is.
+        const until = performance.now() + 5000, here = () => window.__clocks().every((v, k) => (i ? v > all[i - 1][k] : v === 0))
+        while (!here() && performance.now() < until) await frame()
         all.push(window.__clocks())
         press('ArrowRight')
       }

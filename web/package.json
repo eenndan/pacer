@@ -17,7 +17,8 @@
     "check:analysis": "node src/analysis/check.mjs",
     "check:demux": "tsx src/demux/check.ts",
     "check:gmeter": "tsx src/analysis/gmeter_check.ts",
-    "check": "npm run check:core && npm run check:analysis && npm run check:demux && npm run check:gmeter",
+    "check:pair": "tsx src/social/pair_check.ts",
+    "check": "npm run check:core && npm run check:analysis && npm run check:demux && npm run check:gmeter && npm run check:pair",
     "check:portable": "bash core/portable/build.sh \"${TMPDIR:-/tmp}/pacer-portable\" && node core/portable/check.mjs \"${TMPDIR:-/tmp}/pacer-portable/driver\""
   },
   "dependencies": {
