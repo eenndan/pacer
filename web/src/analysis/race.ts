@@ -11,7 +11,6 @@
 import type { Lap, Session } from '../contracts'
 import { bestLap, cols, isReal, type Warp, warpToBest } from './compare'
 import { interpAt } from './lag'
-import { printedMs } from './lapTable'
 import { pyFixed } from './ideal'
 import { lapLine } from './mapLine'
 
@@ -94,6 +93,8 @@ export function rowsOf(f: Field, st: RaceState, selected: number | null, shown =
   }), st.packs.length - keep.length]
 }
 export const signed = (v: number, d: number): string => { const s = pyFixed(Math.abs(v), d); return Number(s) ? `${v < 0 ? '−' : '+'}${s}` : s }
+/** As lapTable.ts has it: imported from there it would be split off into a file of its own. */
+const printedMs = (s: number): number => Math.round(Number(pyFixed(s, 3)) * 1000)
 /** _signal.PrintedGap: the gap of two printed times, to the hundredth, a half away from zero. */
 export const printedGap = (a: number, b: number): number => { const ms = printedMs(a) - printedMs(b); return Math.sign(ms) * Math.round(Math.abs(ms) / 10) / 100 }
 /** race_ladder.interval_text: while it runs, the pack's gap to the leader; at the end the winner's time, and gaps of printed times. */

@@ -656,6 +656,14 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-176.8 | What the commands list | the shortcut card's rows, the buttons the page shows now and the quickest passes; one that is off is greyed with its reason. The desktop's ranking | default applied 2026-12-23 | No second list to keep in step. |
 | WEB-176.9 | Finding the commands without the key | a "Commands" button beside "Keyboard shortcuts" | default applied 2026-12-23 | A phone has no ⌘K. |
 | WEB-176.10 | The lap race (R) | not built in this package | default applied 2026-12-23 | Left out for time. |
+| WEB-181.1 | A shared lap of the demo | it carries `demo`, says "Demo" wherever it is shown, and takes no record, honour, place, best, goal, progress or lap to learn from; it stays among one's own laps and on Home | default applied 2026-12-23 | Nobody drove it: before, sharing one was told as a "New record". |
+| WEB-181.2 | The demo's tag in a picture and a vertical clip | "Synthetic demo" cannot be left out of them, and the film's own mark is not relied on | default applied 2026-12-23 | The film's mark is as wide as a vertical clip's crop, lies under its shade and is about 6 px high on a phone's card. |
+| WEB-181.3 | Sound of the demo's clip | not offered | default applied 2026-12-23 | Its film has none (WEB-176.2). |
+| WEB-181.4 | Where the race's card goes | docked under the map, inside its place, which keeps its size; the desktop floats it over the map | default applied 2026-12-23 | At the page's sizes a card over the map covers the laps it tells of. |
+| WEB-181.5 | A click on a lap during a race | picks that lap out in the race, against the best one; it does not play it | default applied 2026-12-23 | The race stays on the map. The video played by its own button ends the race, as do a comparison, another recording and leaving the page. |
+| WEB-181.6 | Follow (⇧R), the map zooming with the field | not built | default applied 2026-12-23 | Left out for time. |
+| WEB-181.7 | The race without a keyboard | one "Lap race" button beside "Keyboard shortcuts", the only one of them a phone shows | default applied 2026-12-23 | A phone has no R. |
+| WEB-181.8 | The demo in a tab left open over a deploy | its laps come from the version kept, like every file of that build; its film is not kept (WEB-176.5) and the drawn view says so | default applied 2026-12-23 | As without a connection. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

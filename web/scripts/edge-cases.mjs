@@ -358,8 +358,9 @@ async function deployed() {
   const manifest = JSON.parse(sw.match(/const MANIFEST = (\[.*?\])\n/)[1]), assets = manifest.map((e) => e.url).filter((u) => u.startsWith('assets/'))
   const sha = (f) => createHash('sha256').update(readFileSync(join(copy, f))).digest('hex')
   const core = manifest.find((e) => e.url.startsWith('core.wasm')).url
-  const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.startsWith('core') ? 'wasm' : 'javascript'])
-  return { ...own, assets, files,
+  const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.startsWith('core') ? 'wasm' : u.endsWith('.bin') ? 'octet-stream' : 'javascript'])
+  const film = readdirSync(join(copy, 'assets')).filter((f) => /^demo-.*\.mp4$/.test(f)).map((f) => `assets/${f}`)   // the one file that is not kept (WEB-176)
+  return { ...own, assets, files, film,
     /** The first version is kept whole: until then there is nothing of it but what the server has. */
     kept: (page) => until(page, async () => {
       if (!navigator.serviceWorker.controller) return false
@@ -367,7 +368,7 @@ async function deployed() {
       return (await (await caches.open((await caches.keys()).find((k) => k.startsWith('pacer-')))).keys()).length >= n
     }, 'the first version was not kept'),
     async deploy(page, n) {
-      for (const f of assets) rmSync(join(copy, f), { force: true })
+      for (const f of [...assets, ...film]) rmSync(join(copy, f), { force: true })
       writeFileSync(join(copy, 'core.wasm'), `core ${n}`)
       const next = manifest.filter((e) => !assets.includes(e.url)).map((e) => (e.url === core ? { ...e, url: `core.wasm?v=0000000${n}` } : e))
       writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(next)}\n`).replace(/"pacer-[0-9a-f]{12}"/, `"pacer-deploy0000${n}"`))
@@ -1302,6 +1303,8 @@ const cases = {
     try {
       await page.goto(own.url)
       await own.kept(page)
+      const three = await context.newPage()   // of the same build
+      await three.goto(own.url)
       for (const n of [1, 2, 3]) await own.deploy(page, n)
       const two = await context.newPage()
       await two.goto(own.url)
@@ -1322,6 +1325,14 @@ const cases = {
         setTimeout(() => end(null), 3000)
       }))), own.assets.filter((f) => /\.worker-/.test(f)))
       expect(!dead.filter(Boolean).length, `workers that did not start: ${dead.filter(Boolean)}`)
+      // WEB-181. The demo, first opened now: its laps were kept with the rest; its film was not, and is gone from the server: the drawn view.
+      expect(own.film.length === 1 && own.files.some(([u]) => /demo-.*\.bin$/.test(u)), `the demo's files: ${own.film}`)
+      await three.click('#demo')
+      await three.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
+      expect((await three.$$(LAPS)).length === 8, `the demo after the deploys: ${await three.$('.error') ? await text(three, '.error') : 'not eight laps'}`)
+      await three.waitForFunction(() => /^No video/.test(document.querySelector('.slot-video .player-note')?.textContent ?? ''), null, { timeout: 15000 }).catch(async () => expect(false, `the demo without its film says "${await text(three, '.slot-video .player-note')}"`))
+      expect(!await three.$('.slot-video video, .error'), 'a player without a film, or an error')
+      await three.close()
       await page.setInputFiles('#file', gp())
       await page.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
       expect(await page.$(LAPS), `a recording dropped after the deploys: ${await text(page, '.error')}`)
@@ -1332,7 +1343,7 @@ const cases = {
       page = await context.newPage()
       await page.goto(own.url)
       await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away')
-      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; closed, 4 versions become 2`
+      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, the demo opens without its film, a drop opens; closed, 4 versions become 2`
     } finally {
       await context.close()
       own.server.kill()
@@ -7619,6 +7630,7 @@ print(json.dumps({
   async 'lap-race'(page) {
     const out = foreign(page), card = '.race-card'
     await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(page.base)
     await page.click('#demo')
     await page.waitForSelector('.slot-video video', { timeout: 30000 })
     await page.waitForSelector('.race-hint', { timeout: 15000 })
@@ -7629,7 +7641,8 @@ print(json.dumps({
     const inks = () => page.$eval('.race-dots', (c) => { const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, x = 0; for (let i = 0; i < g.length; i += 4) if (g[i] > 240 && g[i + 1] > 160 && g[i + 1] < 195 && g[i + 2] < 60) { n++; x += (i / 4) % c.width } return n ? Math.round(x / n) : -1 })
     await page.focus('section.laps > table')
     const was = await lay(), drawn = await step('it runs', async () => {
-      const drawn = await map()
+      let drawn = ''
+      for (let last = null; last !== drawn; await page.waitForTimeout(300)) { last = drawn; drawn = await map() }   // the map at rest: its marker is drawn a frame after the player
       await page.keyboard.press('r')
       await page.waitForSelector(card)
       expect(await page.evaluate(() => document.activeElement.className) === 'race-card' && await lay() === was, 'the focus is not on it, or the page moved')

@@ -211,7 +211,7 @@ function Card({ s, f, ui, bind }: { s: Session; f: Field; ui: Ui; bind(redraw: (
         {button('End the race (Esc)', ICON.close, ui.end)}
       </div>
       <p>{CAPTION}</p>
-      <input type="range" min={0} max={dur} step={0.1} value={st.t} aria-label="Race time" aria-valuetext={`${st.t.toFixed(1)} of ${dur.toFixed(1)} s`} onInput={(e) => ui.scrub(Number(e.currentTarget.value))} />
+      <input type="range" min={0} max={Math.ceil(10 * dur) / 10} step={0.1} value={st.t} aria-label="Race time" aria-valuetext={`${st.t.toFixed(1)} of ${dur.toFixed(1)} s`} onInput={(e) => ui.scrub(Number(e.currentTarget.value))} />
       {f.ranked ? (
         <div class="race-rows" style={{ minHeight: `${(ui.rows + 2) * ROW_PX}px` }}>
           <table>
