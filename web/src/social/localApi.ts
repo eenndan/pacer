@@ -805,9 +805,9 @@ export class LocalApi implements SocialApi {
     return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
   }
 
-  async myLaps(trackId: string): Promise<LapPost[]> {
+  async myLaps(trackId: string, only: { open?: boolean; limit?: number } = {}): Promise<LapPost[]> {
     const s = await this.state()
-    return s.me ? s.posts.filter((p) => p.author.id === s.me!.id && p.track.id === trackId).sort((a, b) => a.lapTimeS - b.lapTimeS) : []
+    return s.me ? s.posts.filter((p) => p.author.id === s.me!.id && p.track.id === trackId && (!only.open || p.visibility === 'public')).sort((a, b) => a.lapTimeS - b.lapTimeS).slice(0, only.limit) : []
   }
 
   async saved(cursor?: string | null): Promise<FeedPage> {
