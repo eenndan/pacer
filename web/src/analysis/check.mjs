@@ -2718,6 +2718,17 @@ if (oi < 0) {
       }
     }
   }
+  const { FollowCam } = await import(pathToFileURL(join(here, 'follow.ts')).href)
+  let steps = 0, off = 0
+  for (const c of fx.follow) {
+    const cam = new FollowCam()
+    for (const [t, x, y, held, ...want] of c.steps) {
+      cam.step(t, x.map((v) => v ?? NaN), y, c.vw, c.vh, c.moves, held, c.sel)
+      steps++
+      want.forEach((v, k) => { const d = Math.abs([cam.cx, cam.cy, cam.w][k] - v); off = Math.max(off, d); if (!(d < 1e-6)) fail(`race follow at ${t}, ${c.steps[0][1].length} laps: ${[cam.cx, cam.cy, cam.w]} ≠ ${want}`) })
+    }
+  }
+  console.log(`lap race, Follow: ${steps} steps of ${fx.follow.length} fields, max|Δ| ${off.toExponential(1)} m`)
   // a lap's first and last point are laid on the chord between two fixes (mapLine.ts), so a few millimetres from the core's own
   if (!(place < 5e-3)) fail(`race: a dot is ${place} m from the desktop's`)
   console.log(`lap race: ${ticks} ticks of ${Object.keys(fx.sessions).length} sessions on 3 clocks, dots within ${(1000 * place).toFixed(2)} mm, max|Δ| ${worst.toExponential(1)} s; ${words} lists and lines equal`)

@@ -9,6 +9,7 @@
 .race-top h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-s); color: var(--fg); }
 .race-top h2 span { color: var(--dim); font-weight: 400; margin-left: var(--s1); }
 .race-top button { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--fg); font-size: var(--t-s); }
+.race-top [aria-pressed=true] { color: var(--acc); }
 .race-top button:hover { background: var(--raise); }
 .race-card p { margin: 0; overflow-wrap: anywhere; }
 .race-card input { display: block; width: 100%; min-height: 24px; margin: 0; accent-color: var(--acc); }

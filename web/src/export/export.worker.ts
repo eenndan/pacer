@@ -76,7 +76,7 @@ self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
   if (msg.type === 'cancel') { cancelled = true; poke(); return }
   const t0 = performance.now()
   run(msg).then(
-    (r) => post({ type: 'done', blob: r.blob, temp: r.temp, frames: r.frames, wallS: (performance.now() - t0) / 1000, encoder: r.encoder, clip: r.clip }),
+    (r) => post({ type: 'done', blob: r.blob, temp: r.temp, frames: r.frames, wallS: (performance.now() - t0) / 1000, bytes: r.bytes, encoder: r.encoder, clip: r.clip }),
     (e) => {
       if (e instanceof Cancelled) post({ type: 'cancelled' })
       else post({ type: 'error', line: oneLine(e) })
@@ -265,7 +265,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
 
   let base = NaN // media time of the first output frame
   let encErr: unknown = null
-  let muxPending = 0, encoded = 0, outIdx = 0
+  let muxPending = 0, encoded = 0, outIdx = 0, bytes = 0
   let muxChain: Promise<void> = Promise.resolve()
   let audioChain: Promise<void> = Promise.resolve()
   let firstEnc = true, aFirst = true
@@ -282,6 +282,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
       const { p, t } = aNext.value
       if (t - base > upTo) break
       aNext = null
+      bytes += p.byteLength
       await as!.add(p.clone({ timestamp: t - base }), aFirst ? { decoderConfig: aCfg! } : undefined)
       aFirst = false
     }
@@ -289,6 +290,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
   const enc = new VideoEncoder({
     output: (chunk, meta) => {
       const p = EncodedPacket.fromEncodedChunk(chunk)
+      bytes += chunk.byteLength
       const m = firstEnc ? meta : undefined
       firstEnc = false
       muxPending++
@@ -331,7 +333,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
       await output.finalize()
       if (enc.state !== 'closed') enc.close()
       progress(total, true)
-      return { blob: await tgt.blob(), temp: tgt.temp, frames: outIdx, encoder: encConf.hardwareAcceleration ?? '' }
+      return { blob: await tgt.blob(), temp: tgt.temp, frames: outIdx, bytes, encoder: encConf.hardwareAcceleration ?? '' }
     },
     async abort() {
       await tgt.abort()
@@ -357,7 +359,7 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
 }
 
 // ---- the job ------------------------------------------------------------------------------------
-async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; temp?: boolean; frames: number; encoder: string; clip?: ClipFacts }> {
+async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; temp?: boolean; frames: number; bytes?: number; encoder: string; clip?: ClipFacts }> {
   if (job.mode === 'sample') return sample(job)
   setUnits(!!job.mph)
   setCues(!!job.cb)

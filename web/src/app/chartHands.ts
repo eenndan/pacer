@@ -136,6 +136,7 @@ export function attach(s: Session): Hands | null {
     ]))
     canvas!.setAttribute('aria-label', v!.describe())
     marks()
+    document.dispatchEvent(new Event('pacer:laid')) // the map draws them too (mapHands.ts)
   }
   function marks(): void {
     const sel = store.get().selectedLapN

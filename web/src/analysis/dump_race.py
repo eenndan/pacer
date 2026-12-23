@@ -63,6 +63,27 @@ def states(session, tracks):
     return out
 
 
+def follow(mv):
+    """`map_view._FollowCam` over a made-up field of 9, 4 and 1 dots: run at 30 Hz and at 3, a scrub back, a jump ahead, a pause, the finish, one
+    lap alone far off, a dot that is nowhere; with motion and without, on a wide and a tall map."""
+    out = []
+    rng = np.random.default_rng(186)
+    for n, (vw, vh), moves, sel in [(9, (640.0, 420.0), True, 3), (9, (353.0, 341.0), False, 8), (4, (360.0, 300.0), True, -1), (1, (640.0, 420.0), True, 0)]:
+        cam, steps = mv._FollowCam(), []
+        pace = 1 + 0.12 * rng.random(n)
+        ts = [*np.arange(0, 5, 1 / 30), 3.0, *np.arange(3 + 1 / 30, 4, 1 / 30), 4.0, 4.0, 7.5, *np.arange(7.7, 25, 1 / 3), 25.0]
+        for k, t in enumerate(ts):
+            a = 0.14 * t * pace
+            x, y = np.round(210 * np.cos(a), 3), np.round(90 * np.sin(a) + 30 * np.sin(3 * a), 3)
+            if k % 50 == 7:
+                x[0] = np.nan
+            held = k == len(ts) - 1
+            cam.step(float(t), x, y, vw, vh, vw, moves, held=held, keep=(float(x[sel]), float(y[sel])) if sel >= 0 else None)
+            steps.append([float(t), [None if np.isnan(v) else float(v) for v in x], y.tolist(), held, cam.cx, cam.cy, cam.w])
+        out.append({"vw": vw, "vh": vh, "moves": moves, "sel": sel, "steps": steps})
+    return out
+
+
 def case(session):
     tracks = session.race_tracks()
     if tracks is None:
@@ -99,6 +120,7 @@ def main(out_path):
             ingest.read_recording = load.read_recording = read
             sessions[name] = case(Session.load(paths))
         ingest.read_recording = load.read_recording = do.READ
+    from studio import map_view
     halves = [(51.124, 45.239), (45.405, 45.28), (45.239, 45.244), (45.239, 45.243), (45.244, 45.239), (45.239, 45.264)]
     words = {"halves": [[a, b, _signal.fmt_signed(_signal.PrintedGap.of_ms(_signal.printed_gap_ms(a, b)), 2)] for a, b in halves], "caption": race_controller.CAPTION, "noRace": race_controller.NO_RACE_REASON, "unranked": lap_race.UNRANKED_PROVISIONAL,
              "excluded": race_controller.excluded_line({1: lap_race.EXCLUDED_DROPOUT, 2: lap_race.EXCLUDED_NOT_CLEAN, 3: lap_race.EXCLUDED_NOT_CLEAN,
@@ -106,7 +128,7 @@ def main(out_path):
                                                         8: lap_race.EXCLUDED_OFF_LINE, 9: lap_race.EXCLUDED_CHAPTER_GAP, 11: lap_race.EXCLUDED_NOT_CLEAN,
                                                         12: lap_race.EXCLUDED_NOT_CLEAN}, set(range(11)))}
     with open(out_path, "w") as f:
-        json.dump({"generator": "web/src/analysis/dump_race.py", "sessions": sessions, "words": words}, f, separators=(",", ":"), ensure_ascii=False)
+        json.dump({"generator": "web/src/analysis/dump_race.py", "sessions": sessions, "words": words, "follow": follow(map_view)}, f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v['ids']) if v else 0} laps, out {v and v['out']}" for k, v in sessions.items()))
 

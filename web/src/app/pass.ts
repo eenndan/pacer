@@ -85,9 +85,11 @@ function pin(cls: string, place: (el: HTMLElement) => void): () => void {
   // Its observer runs after the map view's own (made first), so the fit it reads is the new one.
   const ro = new ResizeObserver(() => place(el))
   ro.observe(canvas)
+  const moved = (): void => place(el)
+  canvas.addEventListener('fit', moved) // the map moved by hand (mapHands.ts)
   place(el)
   pins.set(el, place)
-  return () => { ro.disconnect(); el.remove(); pins.delete(el) }
+  return () => { ro.disconnect(); canvas.removeEventListener('fit', moved); el.remove(); pins.delete(el) }
 }
 const pins = new Map<HTMLElement, (el: HTMLElement) => void>()
 
@@ -103,6 +105,7 @@ function frame(win: [number, number] | null, sq: [number, number, number] | null
       m.ox = w / 2 - k * sq[0]
       m.oy = h / 2 + k * sq[1]
     }
+    else if (m.hand) m.fit = m.hand
     else if (had) delete (m as Partial<typeof m>).fit
     if (sq || had) m.rebuild()
   }
@@ -327,6 +330,16 @@ export function taken(whole: boolean): void {
     if (c) c.win = win
     tell('')
   }
+  draw()
+}
+
+/** WEB-186: the driver took the map by hand (MapView._on_manual_range): the view stays theirs, the pass's zoom ends and the chart goes back
+ *  to the lap (CentralView, passZoomTaken); what plays goes on. */
+export function mapTaken(): void {
+  if (!zoom) return
+  zoom = null
+  frame(null, null)
+  tell('')
   draw()
 }
 

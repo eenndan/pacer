@@ -1,0 +1,6 @@
+/* WEB-186: the track map by hand (app/mapHands.ts): one button, and only while the map is zoomed. */
+.map-all { position: absolute; left: var(--s2); bottom: var(--s2); z-index: 2; height: 28px; padding: 0 var(--s2); border: 1px solid var(--line); border-radius: var(--r1); background: #15181ed9; color: var(--fg); font-size: var(--t-xs); }
+.map-all[hidden], .slot-map:has(.map-scale) .map-all { display: none; }
+.slot-map.held > canvas:first-of-type { cursor: grab; } .slot-map.held > canvas:first-of-type:active { cursor: grabbing; }
+.slot-map > canvas:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+@media (pointer: coarse) { .map-all { height: 44px; } }

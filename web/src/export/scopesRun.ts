@@ -24,7 +24,7 @@ export function startScope(s: Session, files: ChapterFile[], scope: Scope, lap: 
     },
     said: (m: Done) => {
       const x = seconds / m.wallS
-      took(x)
+      took(x, s, m.bytes ? m.bytes / seconds : null)
       return `[export] ${name}: ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}), ${x.toFixed(2)}x real time`
     },
   })

@@ -33,6 +33,7 @@ function page(way: number): void {
   if (tr) moveSelection(way * Math.max(1, Math.floor(free / tr.offsetHeight) - 1))
 }
 
+const NO_FOLLOW = 'No Lap race is running — Follow zooms the map on the race\'s field: start one with R, then follow it.'
 const openCard = (from: HTMLElement): Promise<void> => open(async () => (await import('./ShortcutCard')).openCard(from))
 const openPalette = (): Promise<void> => open(async () => (await import('./Palette')).openPalette())
 const race = (): Promise<void> => open(async () => (await import('./Race')).toggleRace())
@@ -58,6 +59,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.repeat && !k.startsWith('Page') || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable ||
     /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') || document.fullscreenElement || !$('section.laps')?.getClientRects().length) return
   if (k === '?') void openCard(on && on !== document.body ? on : $('.keys-hint')!)
+  else if (e.shiftKey && k.toLowerCase() === 'r') void open(async () => (await import('./pass')).tell(NO_FOLLOW, true))   // while a race runs the key is its own
   else if (e.shiftKey) return
   else if (k === 'r' || k === 'R') { if (!$('.slot-video.fs')) void race() }
   else if (k === 'PageDown' || k === 'PageUp') {

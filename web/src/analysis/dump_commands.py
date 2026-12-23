@@ -2,7 +2,7 @@
 
 `entries` are named commands, the registry's own (help_dialog.COMMANDS) and some a menu or a session adds; `asked` is what is
 typed and which of them `matches` then lists, in its order. `runs` is, for each row of the registry, whether the palette runs it
-from there; `menu` the four rows of the web's card that the desktop's palette takes from its menus.
+from there; `menu` the five rows of the web's card that the desktop's palette takes from its menus.
 
     PACER_APP_SUPPORT_JAIL=1 QT_QPA_PLATFORM=offscreen python web/src/analysis/dump_commands.py web/src/analysis/fixtures/commands.json
 """
@@ -31,7 +31,8 @@ def main():
            "asked": [[q, [at[id(e)] for e in cp.matches(rows, q)]] for q in ASK],
            "runs": [[c.title, c.run is not None] for c in hd.COMMANDS],
            "menu": ["Corner walk: play the previous / next corner's pass, one per press",
-                    "Lap race: every clean lap leaves the start line together on the map (Esc ends it)", "Undo the last timing-line edit",
+                    "Lap race: every clean lap leaves the start line together on the map (Esc ends it)",
+                    "Lap race: follow the field — the map zooms in and moves with it (again to leave)", "Undo the last timing-line edit",
                     "Show this shortcut reference"]}
     with open(sys.argv[1], "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
