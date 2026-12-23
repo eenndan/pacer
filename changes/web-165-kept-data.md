@@ -1,6 +1,6 @@
 ### Fixed
 
-- Web app: an older Pacer tab that holds what is kept is named, with what to do; the page then goes on
+- Web app: an older Pacer tab that holds what is kept is named; the page goes on once it is closed
 - Web app: a shared lap that lost its trace is left out, instead of failing the whole list it is in
 - Web app: after a moved start/finish line the kept personal best is what the laps say now
 - Web app: one chapter opened alone no longer replaces the best that all chapters measured

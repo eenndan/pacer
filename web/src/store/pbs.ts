@@ -46,7 +46,7 @@ export function rowOf(s: Session): PbRow | null {
   const timeS = cleanBest(s)
   if (timeS === null || !s.track.name || s.track.provisional || !s.timing || degraded(s.timing)) return null
   const turn = (s.corners?.list ?? []).reduce((a, c) => a + (c.direction === 'left' ? c.turnDeg : -c.turnDeg), 0)
-  return { key: s.key, timeS, startMs: s.stats?.report?.wall ?? 0, way: Math.abs(turn) < 180 ? 0 : Math.sign(turn), laps: s.laps.filter((l) => l.valid).length, ...(s.raw.chapterNames ? { files: s.raw.chapterNames } : {}) }
+  return { key: s.key, timeS, startMs: s.stats?.report?.wall ?? 0, way: Math.abs(turn) < 180 ? 0 : Math.sign(turn), laps: s.laps.filter((l) => l.valid).length, ...(s.raw?.chapterNames ? { files: s.raw?.chapterNames } : {}) }
 }
 
 /** Two rows of one recording: the same GoPro number, started within 6 h (another chapter of it opened
@@ -76,7 +76,7 @@ export function decide(session: Session, sessionId: string, date: number, prior:
   // this open's row in place of the one an earlier open of the same files left
   const own = (r: PbRow) => r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall)
   // library.upsert (WEB-165): some of its chapters opened alone do not displace what all of them measured.
-  const files = session.raw.chapterNames, whole = files && was.find((r) => own(r) && r.files && r.files.length > files.length && files.every((f) => r.files!.includes(f)))
+  const files = session.raw?.chapterNames, whole = files && was.find((r) => own(r) && r.files && r.files.length > files.length && files.every((f) => r.files!.includes(f)))
   const rows = was.filter((r) => !own(r)), row = whole ?? mineRow
   // The best of the others: the standing one, unless it is this session's own from before; or a quicker recording it does not know.
   let best = prior && prior.sessionId !== sessionId ? { timeS: prior.timeS, date: prior.date, sessionId: prior.sessionId } : null

@@ -16,8 +16,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import dump_timing_line as tl  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 import dump_parity as dp  # noqa: E402
+import dump_timing_line as tl  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 
 BESIDE_S = 0.01
 
