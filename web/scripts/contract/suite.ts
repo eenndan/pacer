@@ -679,7 +679,9 @@ const suite: Record<string, Run> = {
       await api.rival(u.handle)
       same([await news(), (await there.user(me.handle)).rival, await there.rivals()], [[], undefined, []], 'behind, and what the rival knows of it')
       await sharing(there, like, secs(quick + 20), at)        // level
-      await sharing(there, like, secs(quick + 15), { ...at, visibility: 'followers' })
+      await api.follow(u.handle)
+      const fans = await sharing(there, like, secs(quick + 15), { ...at, visibility: 'followers' })
+      same((await api.post(fans.id)).id, fans.id, 'the lap for followers, seen')
       same(await news(), [], 'a rival level, and one quicker for followers alone')
       const by = await sharing(there, like, secs(quick + 19), at)
       await sharing(there, like, secs(quick + 18), at)        // ahead already

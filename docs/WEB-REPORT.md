@@ -360,6 +360,7 @@ beyond the page's origin.
 | the contract as a test: `npm run contract` | WEB-110 |
 | who sees a lap, enforced in every list and address; mute, block, report; Privacy on Me; a retry makes no second lap | WEB-111 |
 | a track's leaderboard by class, conditions and period; the best of everyone, whose parts are its time to the millisecond in all 16 classes and tracks; two drivers head to head; Explore | WEB-112 |
+| a driver's progress by track and class, the parts of the best lap against the first adding up to it; goals, with the gap left and the corners with the most of it; up to five rivals, private | WEB-119 |
 
 **Deferred** (not built; each is a default applied or a "not done" in a PR, not an owner ruling,
 unless it says so):
