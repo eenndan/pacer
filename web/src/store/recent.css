@@ -17,3 +17,5 @@
 .recent-x:hover { color: var(--fg); }
 @media (max-width: 560px) { .r-date, .r-track { display: none; } .recent-open { grid-template-columns: 1.6fr .7fr .9fr; } }
 .home .recent-list { max-height: 144px; }   /* the band over Home's laps: three rows, then it scrolls */
+.recent-all { float: right; color: var(--dim); font-weight: 400; text-transform: none; letter-spacing: 0; text-decoration: underline; text-underline-offset: 3px; }
+.recent-all:hover { color: var(--fg); }

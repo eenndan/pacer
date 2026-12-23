@@ -91,6 +91,12 @@ export function ExportButton({ session, files, autoStart, more }: {
     })
   }
 
+  // social/nav.ts opens the sheet; it is there from the first idle moment on.
+  const toPost = (clip: boolean) => (e: MouseEvent) => {
+    if (dispatchEvent(new CustomEvent('pacer:post', { cancelable: true, detail: { from: e.currentTarget, lap: selLap ?? lap, clip } })))
+      setState({ kind: 'error', line: 'Still loading — try again in a moment.' })
+  }
+
   if (state.kind === 'running') {
     const p = state.p
     const frac = p && p.total > 0 ? p.done / p.total : 0
@@ -126,6 +132,9 @@ export function ExportButton({ session, files, autoStart, more }: {
                 {state.kind === 'saved' && state.sel ? 'Lap saved ✓' : `Export selected lap (${selLap.n})`}
               </button>
             )}
+            {/* WEB-128: the selected lap, or the fastest, to post somewhere */}
+            <button type="button" onClick={toPost(false)}>Save a picture of lap {(selLap ?? lap).n}…</button>
+            <button type="button" onClick={toPost(true)}>Save a vertical clip of lap {(selLap ?? lap).n}…</button>
             {pair && choices && (
               <choices.CompareChoices session={session} files={files} a={pair[0]!.n} b={pair[1]!.n} saved={state.kind === 'saved' && state.mode === 'compare'}
                 onExport={(p) => go('compare', pair[0], p)} />

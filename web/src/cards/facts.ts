@@ -1,0 +1,53 @@
+// What a picture or a clip says of a lap (WEB-128), taken field by field from a shared lap or from a lap of the open recording:
+// never a place on the globe, a file's name, a date or an id.
+
+import type { Lap, Session } from '../contracts'
+import { api } from '../social/api'
+import type { LapPost, LapTrace, SessionLaps, User } from '../social/contracts'
+import { sectorsOf } from '../social/maths'
+import { trackOf } from '../social/mine'
+import { lapsOfSession, traceOfLap } from '../social/ui'
+
+export interface Side { name: string | null; lapTimeS: number; trace: LapTrace }
+export interface Facts {
+  kind: 'lap' | 'session' | 'pair'
+  track: string | null
+  /** Its class and the conditions, for a line of its own. */
+  tags: string[]
+  a: Side
+  b?: Side
+  /** The class, and seconds slower than its record at the track; 0: it is the record. */
+  record?: { of: string; byS: number }
+  sectorsS?: number[]
+  session?: SessionLaps
+}
+
+/** A profile nobody has named yet is not a name. */
+const nameOf = (u: User | null): string | null => (!u || u.handle === 'you' ? null : u.name)
+const sideOf = (p: LapPost): Side => ({ name: nameOf(p.author), lapTimeS: p.lapTimeS, trace: p.trace })
+
+export const lapFacts = (p: LapPost): Facts => ({
+  kind: 'lap', track: p.track.name, tags: [p.vehicleClass, p.conditions], a: sideOf(p), sectorsS: p.sectorsS,
+  ...(p.toRecordS === undefined ? {} : { record: { of: p.vehicleClass, byS: p.toRecordS } }),
+})
+export const sessionFacts = (p: LapPost): Facts => ({ ...lapFacts(p), kind: 'session', session: p.session! })
+/** Two laps of one track; the line drawn is the quicker one's. */
+export const pairFacts = (a: LapPost, b: LapPost): Facts => ({
+  kind: 'pair', track: a.track.name, a: sideOf(a), b: sideOf(b),
+  tags: a.vehicleClass === b.vehicleClass ? [a.vehicleClass] : [`${a.vehicleClass} and ${b.vehicleClass}`],
+})
+/** What the page of a shared lap offers: the lap; the day it is of; it and the lap it is compared with. */
+export const factsOf = (p: LapPost, vs?: LapPost): Facts[] => [lapFacts(p), ...(p.session ? [sessionFacts(p)] : []), ...(vs ? [pairFacts(p, vs)] : [])]
+
+export async function openFacts(s: Session, lap: Lap): Promise<Facts> {
+  const trace = traceOfLap(s, lap)
+  if (!trace) throw new Error('This lap has no line to draw.')
+  const at = await trackOf(s)
+  const [me, shared] = await Promise.all([api.me().catch(() => null), at ? api.track(at).catch(() => null) : null])
+  return { kind: 'lap', track: shared?.track.name ?? s.track.name, tags: [], a: { name: nameOf(me), lapTimeS: Math.round(lap.timeS * 1000) / 1000, trace }, sectorsS: sectorsOf(trace) }
+}
+/** A lap of the open recording, and its session when the lap is the best of it. */
+export async function openFactsOf(s: Session, lap: Lap): Promise<Facts[]> {
+  const f = await openFacts(s, lap), session = lap.n === s.summary.fastestN ? lapsOfSession(s, lap) : null
+  return session ? [f, { ...f, kind: 'session', session }] : [f]
+}

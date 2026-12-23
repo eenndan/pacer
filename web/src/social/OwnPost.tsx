@@ -29,6 +29,17 @@ export const Edit = (props: { post: LapPost; onChange: () => void }) => (
 /** The user's own lap or session, as a file to send. */
 export const ToFile = (props: { post: LapPost }) => <Opens label="Save as file…" load={() => import('./SaveFile').then((m) => (from) => m.openSave(from, props.post))} />
 
+/** One's own lap as a picture or an upright clip, to post somewhere else (WEB-128). `vs`: the lap it is compared with on the
+ *  page, if it may be on a picture beside it (`mayShow`). */
+export const ToPicture = (props: { post: LapPost; vs?: LapPost; first?: 'session' | 'pair' }) => (
+  <Opens label="Save a picture…" load={() => import('../cards/Picture').then((m) => (from) => m.pictureOf(from, props.post, props.vs, props.first))} />
+)
+export const ToClip = (props: { post: LapPost }) => (
+  <Opens label="Save a vertical clip…" load={() => import('../cards/Clip').then((m) => (from) => m.clipOf(from, props.post))} />
+)
+/** Another's lap goes on a picture of mine only when everyone may see it already. */
+export const mayShow = (p: LapPost, me: string | null): boolean => p.author.id === me || (p.visibility === 'public' && !p.source)
+
 /** Who sees one's own post, changed in place (WEB-111). `onChange`: what is ranked, and what it is compared with, may be others. */
 export function Audience(props: { post: LapPost; onChange: () => void }) {
   const { post } = props
