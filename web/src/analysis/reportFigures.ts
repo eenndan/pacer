@@ -14,6 +14,7 @@
  * Imported only by the report's lazy chunk: nothing here is on the boot path.
  */
 import type { Session } from '../contracts'
+import { HUE } from '../app/format'
 import { msText, printedMs, pyFixed } from './ideal'
 import { unitOf } from './mph'
 import { lapLine, rainbowColors, RAINBOW_N, speedColour } from './mapLine'
@@ -27,8 +28,9 @@ type W = typeof SEMI | typeof REG
 /** theme.C's dark tokens and the semantic hues the cards read (theme.best_lap_colour, …). */
 export const FIGURE_COLOURS = {
   canvas: '#15181E', surface: '#21252E', border: '#2D323C', text: '#DDE1E8', text_dim: '#9AA1AD',
-  text_muted: '#6B7280', accent: '#F5A623', best: '#5DD6A0', behind: '#E8746B', ahead: '#5DD6A0',
-} as const
+  text_muted: '#6B7280', accent: '#F5A623',
+  get best() { return HUE.ramp[2]! }, get behind() { return HUE.ramp[0]! }, get ahead() { return HUE.ramp[2]! },
+}
 
 export interface Metrics {
   adv(text: string, px: number, weight: W): number

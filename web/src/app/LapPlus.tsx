@@ -1,0 +1,113 @@
+// WEB-161: what the desktop's Laps table does beyond its cells (studio/lap_table.py; the figures and words are
+// analysis/lapTable.ts's), a lazy chunk mounted at the end of the table's box, which sets it on the cells LapTable.tsx draws:
+//   the sort — a click on a column's head, or ← → Home End and Space on the head (one Tab stop after the table), up first,
+//     again the other way round; blanks last. Kept when the laps are cut anew, not from one recording to the next;
+//   the Δbest bar behind the figures, and the hovers;
+//   the foot — the slow-lap finder (LapNotes.tsx, a chunk of its own) and the strip of the laps left out, each with its reason.
+
+import type { ComponentType } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import type { Session } from '../contracts'
+import { deltaCells, excludedStrip, HEAD_TIPS, LAP, sorted, splitTip, starTip } from '../analysis/lapTable'
+import './lapPlus.css'
+import { store, useStore } from './store'
+
+/** The sort now: the column, downwards, and the recording it was chosen on. */
+let by = { col: LAP, down: false, key: '' }
+
+type Notes = { default: ComponentType<{ session: Session }> }
+function SlowNotes({ session }: { session: Session }) {
+  const [P, set] = useState<Notes['default'] | null>(null)
+  useEffect(() => { void import('./LapNotes').then((m: Notes) => set(() => m.default)) }, [])
+  return P ? <P session={session} /> : null
+}
+
+export default function LapPlus({ session: s }: { session: Session }) {
+  const foot = useRef<HTMLDivElement>(null)
+  const [, again] = useState(0)
+  const [open, setOpen] = useState(false)
+  const rev = useStore((x) => x.sectorsRev), late = useStore((x) => x.late), selected = useStore((x) => x.selectedLapN)
+  const order = useStore((x) => x.lapOrder)
+  const table = (): HTMLTableElement => foot.current!.closest('section.laps')!.querySelector('table')!
+  const heads = (): HTMLTableCellElement[] => [...table().tHead!.rows[0]!.cells]
+
+  // The rows: laid in lap order, then by the sort kept (LapTable.refresh). A split column that is gone was no sort of anything.
+  useLayoutEffect(() => {
+    if (by.key !== s.key || by.col >= heads().length) by = { col: LAP, down: false, key: s.key }
+    store.set({ lapOrder: by.col || by.down ? sorted(s, s.laps.filter((l) => l.valid), by.col, by.down) : undefined })
+    again((n) => n + 1)
+  }, [s, rev])
+
+  // The heads: one Tab stop, on the column it is sorted by.
+  useLayoutEffect(() => {
+    const all = heads(), box = table().tHead!
+    const mark = (focus = by.col): void => all.forEach((th, i) => {
+      th.tabIndex = i === focus ? 0 : -1
+      th.title = HEAD_TIPS[i] ?? splitTip(i - 2)
+      if (i === by.col) th.setAttribute('aria-sort', by.down ? 'descending' : 'ascending')
+      else th.removeAttribute('aria-sort')
+    })
+    const sort = (col: number): void => {
+      by = { ...by, col, down: by.col === col && !by.down }
+      // from the rows as they are: equal ones keep the order of the sort before (a header click of Qt's)
+      store.set({ lapOrder: sorted(s, store.get().lapOrder ?? s.laps.filter((l) => l.valid), col, by.down) })
+      mark()
+    }
+    const at = (e: Event): number => all.indexOf((e.target as Element).closest('th') as HTMLTableCellElement)
+    const click = (e: Event): void => { const i = at(e); if (i >= 0) sort(i) }
+    const key = (e: KeyboardEvent): void => {
+      const i = at(e), k = e.key
+      if (i < 0 || e.metaKey || e.ctrlKey || e.altKey) return
+      const to = k === 'ArrowLeft' ? Math.max(0, i - 1) : k === 'ArrowRight' ? Math.min(all.length - 1, i + 1) : k === 'Home' ? 0 : k === 'End' ? all.length - 1 : -1
+      if (to >= 0) { mark(to); all[to]!.focus() } else if (k === ' ' || k === 'Enter') sort(i)
+      else return
+      e.preventDefault()
+    }
+    mark()
+    box.addEventListener('click', click)
+    box.addEventListener('keydown', key)
+    return () => {
+      box.removeEventListener('click', click)
+      box.removeEventListener('keydown', key)
+    }
+  }, [s, rev])
+
+  // The cells: LapTable never sets a title on them, nor these attributes.
+  useLayoutEffect(() => {
+    const cells = deltaCells(s)
+    for (const tr of table().tBodies[0]!.rows) {
+      const l = s.laps.find((x) => x.n === Number(tr.id.slice(3))), td = tr.cells[2]!, c = l && cells.get(l.n), star = tr.querySelector<HTMLElement>('.star')
+      if (star) star.title = starTip(s, l!)
+      if (!c) continue
+      td.title = c.tip
+      td.toggleAttribute('data-clipped', !!c.bar?.[1])
+      if (c.bar) { td.dataset.bar = c.bar[2]; td.style.setProperty('--share', String(c.bar[0])) } else delete td.dataset.bar
+    }
+  }, [s, rev, late, order])
+
+  // The selected row clears the foot, which lies over the box's last rows.
+  useEffect(() => {
+    const b = foot.current!.closest<HTMLElement>('section.laps')!, tr = b.querySelector('tr.sel'), f = foot.current!
+    if (tr && f.offsetHeight && b.scrollHeight > b.clientHeight) b.scrollTop += Math.max(0, tr.getBoundingClientRect().bottom - f.getBoundingClientRect().top)
+  }, [selected, order])
+
+  const x = excludedStrip(s)
+  const words = x && <>{x.head ? <b>{x.head}</b> : null}{x.note ? <span>{x.note}</span> : null}</>
+  return (
+    <div class="lap-foot" ref={foot}>
+      {s.stats?.slow ? <SlowNotes session={s} /> : null}
+      {x ? (
+        <div class={x.warn ? 'lap-out warn' : 'lap-out'} title={x.tip}>
+          {x.laps.length ? (
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M3.8 3.8l8.4 8.4" /></svg>
+              <span>{words}</span>
+              <svg viewBox="0 0 16 16" aria-hidden="true" class="caret"><path d="M6 3.5L10.5 8 6 12.5" /></svg>
+            </button>
+          ) : <p>{words}</p>}
+          {open && x.laps.length ? <ul tabIndex={0} aria-label="Laps left out">{x.laps.map((l) => <li key={l}>{l}</li>)}</ul> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}

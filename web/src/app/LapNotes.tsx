@@ -15,6 +15,8 @@ import { clearRing, playCue } from './pass'
 import { useStore } from './store'
 
 const OUTLINE_MS = 1200 // motion.FINDER_OUTLINE_MS
+/** A row's lap number (LapTable's id). */
+const lapOf = (tr: Element | null): number => Number(tr?.id.slice(3))
 const INK = { outline: '2px solid var(--fg)', outlineOffset: '-2px' }
 
 export default function LapNotes({ session: s }: { session: Session }) {
@@ -27,7 +29,7 @@ export default function LapNotes({ session: s }: { session: Session }) {
   const at = (): number => box().scrollTop + scrollY
   const rows = (): HTMLTableRowElement[] => [...box().querySelectorAll<HTMLTableRowElement>('tbody tr')]
   const noteOf = (tr: Element | null) => {
-    const n = tr && s.laps[rows().indexOf(tr as HTMLTableRowElement)]?.n
+    const n = lapOf(tr)
     return n ? slow.notes.find((x) => x[0] === n) : undefined
   }
   const text = finderText(slow)
@@ -65,19 +67,14 @@ export default function LapNotes({ session: s }: { session: Session }) {
     }
   }, [s, slow])
 
-  // Another lap selected: the outline goes, and the selected row clears the footer (the
-  // table scrolls it to the box's edge, which the footer now covers).
-  useEffect(() => {
-    landed.current?.ink.cancel()
-    const b = box(), tr = b.querySelector('tr.sel'), f = foot.current!
-    if (tr && b.scrollHeight > b.clientHeight)
-      b.scrollTop += Math.max(0, tr.getBoundingClientRect().bottom - f.getBoundingClientRect().top)
-  }, [selected])
+  // Another lap selected, or the rows in another order: the outline goes.
+  const order = useStore((x) => x.lapOrder)
+  useEffect(() => landed.current?.ink.cancel(), [selected, order])
 
   const next = (): void => {
     const b = box(), all = rows(), phone = matchMedia('(max-width: 700px)').matches
     const cues = all.flatMap((tr, i) => (noteOf(tr)?.[1] ? [i] : []))
-    const r = b.getBoundingClientRect(), h = foot.current!.offsetHeight
+    const r = b.getBoundingClientRect(), h = foot.current!.parentElement!.offsetHeight || foot.current!.offsetHeight
     // The rows' viewport: between the sticky head and the footer; a phone's table scrolls the page.
     const top = phone ? 0 : r.top + b.clientTop + b.querySelector('thead')!.offsetHeight
     const end = phone ? innerHeight - h : r.top + b.clientTop + b.clientHeight - h
@@ -85,7 +82,7 @@ export default function LapNotes({ session: s }: { session: Session }) {
       const q = tr?.getBoundingClientRect()
       return !!q && q.bottom > top + 1 && q.top < end - 1
     }
-    const last = landed.current ? all.findIndex((_, i) => s.laps[i]!.n === landed.current!.n) : -1
+    const last = landed.current ? all.findIndex((tr) => lapOf(tr) === landed.current!.n) : -1
     const tr = all[nextCue(cues, last >= 0 && seen(all[last]) ? last : null, Math.max(0, all.findIndex(seen)))]!
     landed.current?.ink.cancel()
     const q = tr.getBoundingClientRect(), by = (q.top + q.bottom - top - end) / 2

@@ -2,7 +2,7 @@
 // frame of the video, or of the replay, it is one blit, one dot and three figures: no layout, no component.
 
 import { type CanvasSize, THEME, makeLayer, observeCanvasSize, strokePolyline } from '../app/canvas'
-import { U, gap, kmh, lapTime } from '../app/format'
+import { HUE, U, gap, kmh, lapTime } from '../app/format'
 import type { Clip } from './clipSync'
 import type { LapPost, LapTrace } from './contracts'
 import { begin, dot, drawMap, placeOn } from './draw'
@@ -110,7 +110,7 @@ export function hud(canvas: HTMLCanvasElement, lap: LapTrace, rec: Record_, film
       figure(ctx, lapTime(atFraction(lap.t, seen)), w * 0.46, 32, 0.5)
       if (!rec || rec === 'own') return
       const d = gapAt(lap, rec, seen)
-      ctx.fillStyle = Math.abs(d) < 0.0005 ? THEME.fg : d > 0 ? THEME.behind : THEME.ahead
+      ctx.fillStyle = Math.abs(d) < 0.0005 ? THEME.fg : d > 0 ? HUE.behind : HUE.ahead
       figure(ctx, gap(d), w - PAD, 32, 1)
     }
   })

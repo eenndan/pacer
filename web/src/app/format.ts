@@ -19,6 +19,12 @@ export function gap(s: number | null | undefined): string {
   return `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(3)}`
 }
 
+/** A lap's Δbest: the difference of the two times as printed (_signal.printed_gap_ms), so the table adds up. */
+export function gapTo(s: number, best: number): string {
+  const ms = Math.round(s * 1000) - Math.round(best * 1000)
+  return ms ? gap(ms / 1000) : '0.000'
+}
+
 /** Seconds as a plain figure with 3 decimals: 0.4321 → "0.432 s". */
 export function seconds(s: number | null | undefined): string {
   if (s == null || !Number.isFinite(s)) return DASH
@@ -35,6 +41,23 @@ export function setUnits(mph: boolean): void {
 try {
   if (localStorage.getItem('pacer.units') === 'mph') setUnits(true)
 } catch { /* no storage: km/h */ }
+
+/** The hues that mean ahead and behind (WEB-161): the green and red, or the desktop's colour-blind blue and orange
+ *  (theme._PALETTES, View ▸ Colour-blind-safe cues). `ramp`: the data scale's three anchors, low to high; `best`: a
+ *  sector's session best. Chosen on Me or in Stats, kept in this browser; read at every paint, and on the page as the
+ *  CSS variables below. */
+const STANDARD = { cb: false, ahead: '#26e07a', behind: '#ff4d4d', best: '#b794f6', ramp: ['#E8746B', '#EFE45A', '#5DD6A0'] }
+export const HUE = { ...STANDARD }
+export function setCues(cb: boolean): void {
+  const a = '#4C9BFF', b = '#F0902B'
+  Object.assign(HUE, cb ? { cb, ahead: a, behind: b, best: '#38C7C7', ramp: [b, '#EDE7DC', a] } : STANDARD)
+  const page = globalThis.document?.documentElement.style, [lo, mid, hi] = HUE.ramp
+  // --behind-lit: the behind hue on a selected row; the rest are what the canvases draw with
+  for (const [k, v] of Object.entries({ faster: HUE.ahead, slower: HUE.behind, 'behind-lit': cb ? b : '#ff7070', best: HUE.best, lo, mid, hi })) page?.setProperty(`--${k}`, v!)
+}
+try {
+  if (localStorage.getItem('pacer.cues') === 'cb') setCues(true)
+} catch { /* no storage: green and red */ }
 
 /** A length on the ground, in the chosen unit: 697 → "697 m", "2287 ft". */
 export const metres = (m: number): string => `${Math.round(m * U.m)} ${U.dist}`
