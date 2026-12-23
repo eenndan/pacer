@@ -6241,14 +6241,16 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       for (const [name, press] of [['a pass played', async () => { await page.click('details.stats > summary'); await page.click('#stats-tab-corners'); await page.click('table.stats-quickest tbody tr button') }],
         ['a corner compared', async () => { await page.click('.where:not(.stats, .gmeter, .ref-panel) > summary'); await page.click('.where-rows li > button:first-child'); await page.click('.where-cmp:not([aria-disabled=true])'); await page.waitForSelector('.cmp-pane') }]]) {
         await fresh()
-        await page.addInitScript(() => { window.requestIdleCallback = () => 0 })
+        await page.addInitScript(() => { window.requestIdleCallback = (f, o) => (o?.timeout ? setTimeout(f, 4 * o.timeout) : 0) })   // none, and the latest moment far off
         const phone = name === 'a corner compared'
         if (phone) await page.setViewportSize({ width: 390, height: 844 })
         expect((await open(page, slow())) === 'laps', 'no laps')
         await page.waitForSelector('.slot-video .player-btn')
         await page.waitForFunction(() => window.__pacerProxy?.sync?.())
         await press()
-        say(await page.waitForSelector('.slot-video .pass-ctl [aria-label="Loop this pass"]:not([hidden])', { timeout: 8000 }).then(() => true, () => false), `${name} on a busy page has no controls`)
+        say(await page.waitForSelector('.slot-video .pass-ctl [aria-label="Loop this pass"]:not([hidden])', { timeout: 5000 }).then(() => true, () => false), `${name} on a busy page has no controls`)
+        // what waits for an idle moment comes without one
+        if (!phone) for (const q of ['.slot-video .fs-btn', '.hands']) say(await page.waitForSelector(q, { state: 'attached', timeout: 15000 }).then(() => true, () => false), `on a page never idle ${q} does not come`)
         // and there, where the controls end the video's staying in sight, it is gone to with them
         const top = () => page.$eval('.slot-video', (v) => v.getBoundingClientRect().top)
         if (phone) say(await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 && document.querySelector('.pass[data-pair]') }, null, { timeout: 5000 }).then(() => true, () => false), `${name} on a phone: its two videos are at ${await top()} px`)

@@ -10,7 +10,7 @@
 // over ends on the map too. All else hangs on the view's own rebuild() and on chartMarker: nothing here runs in boot.js.
 
 import { capNotice, capped, clockAt, type Curves, curveName, curves, DASH, DATUM_ALONE, datumBorn, datumLines, deltaOn, held, interval, MAX_LAPS, NO_DATUM, place, readoutTip, SERIES, type Stat, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
-import { DELTA_GRID_N, lapDelta } from '../analysis/delta'
+import { DELTA_GRID_N, lapDelta, type LapDelta } from '../analysis/delta'
 import { pyFixed } from '../analysis/ideal'
 import type { Lap, Session } from '../contracts'
 import { strokePolyline } from './canvas'
@@ -85,6 +85,7 @@ export function attach(s: Session): Hands | null {
     if (!deltas.has(n)) { const d = lapDelta(s, n, best); if (d) deltas.set(n, d.deltaS) }
     return deltas.get(n) ?? null
   }
+  let level: LapDelta | null = null
   let compared = false
   /** Why no lap is laid over it. A lap of another recording is drawn as the second of two (reference.tsx). */
   const full = (): string => (store.get().reference ? 'A lap of another recording is the reference: take it off, then laps can be laid over each other' : 'Two laps are compared: C leaves the comparison, then laps can be laid over each other')
@@ -93,10 +94,19 @@ export function attach(s: Session): Hands | null {
     const over = v!.primary && !v!.compare ? ticked.filter((n) => n !== v!.primary!.n).flatMap((n) => lapN(n) ?? []) : []
     compared = v!.compare
     // the best lap has no Δ of its own: with others beside it, it is their level line
-    if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = lapDelta(s, best, best)
+    if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = level ??= lapDelta(s, best, best)
     v!.more = over
     v!.inks = SERIES.slice(1)
     v!.moreD = v!.delta ? over.flatMap((l) => { const d = deltaOf(l.n); return d ? [d] : [] }) : []
+  }
+  /** WEB-190: of a line, the part in sight, and how long what comes before it is, for its dashes to lie as on the whole of it. Without a
+   *  graphics chip a zoomed lap's dashes, most of them out of sight, were most of a drawing's time. */
+  function seen(xy: Float32Array): [Float32Array, number] {
+    const x0 = v!.xPx(v!.xLo) - 4, x1 = v!.xPx(v!.xMax) + 4
+    let i = 0, run = 0, j = xy.length
+    while (i + 4 < j && xy[i + 2]! < x0) { run += Math.hypot(xy[i + 2]! - xy[i]!, xy[i + 3]! - xy[i + 1]!); i += 2 }
+    while (j - 4 > i && xy[j - 4]! > x1) j -= 2
+    return [xy.subarray(i, j), run]
   }
   /** After it: their lines on its layer, under what is there. */
   function paint(): void {
@@ -111,17 +121,18 @@ export function attach(s: Session): Hands | null {
     g.globalCompositeOperation = 'destination-over'
     g.lineWidth = 1.5
     g.lineJoin = 'round'
+    const draw = (xy: Float32Array): void => { const [part, run] = seen(xy); g.lineDashOffset = run; strokePolyline(g, part) }
     v!.more.forEach((l, k) => {
       // the fastest lap ticked: its own line, not hidden under the grey one it has anyway
       g.globalCompositeOperation = l.n === v!.secondary?.n ? 'source-over' : 'destination-over'
       g.strokeStyle = SERIES[k + 1]!
       g.setLineDash(DASH[k + 1]!.map((d) => d * 1.5))
-      strokePolyline(g, v!.polyline(v!.session!, l))
+      draw(proto.polyline.call(v!, v!.session!, l))
       const d = v!.moreD[k]
       if (!d) return
       const xy = new Float32Array(2 * DELTA_GRID_N)
       for (let i = 0; i < DELTA_GRID_N; i++) { xy[2 * i] = v!.xPx((i / (DELTA_GRID_N - 1)) * p.distanceM); xy[2 * i + 1] = v!.dPx(d[i]!) }
-      strokePolyline(g, xy)
+      draw(xy)
     })
     g.restore()
   }
@@ -263,7 +274,10 @@ export function attach(s: Session): Hands | null {
   let shown = ''
   v.rebuild = () => {
     fit()
-    proto.rebuild.call(v)
+    // The picture is put on the page once, when all is drawn (WEB-190), not after each part of it.
+    const own = Object.hasOwn(v, 'setMarker') && v.setMarker
+    v.setMarker = () => {}
+    try { proto.rebuild.call(v) } finally { if (own) v.setMarker = own; else Reflect.deleteProperty(v, 'setMarker') }
     paint()
     v.setMarker(v.marker)
     furniture()
@@ -271,6 +285,7 @@ export function attach(s: Session): Hands | null {
     if (k !== shown) { shown = k; legend() }
     read()
   }
+  v.polyline = (of, l) => { const xy = proto.polyline.call(v, of, l); return v.compare ? xy : seen(xy)[0] }   // the solid ones
   v.describe = () => proto.describe.call(v) + (v.more.length ? `; with ${v.more.map((l) => curveName(l, best, s.track.provisional)).join(', ')} laid over it` : '')
   chartMarker.current = (i) => { marker?.(i); read() }
   // Another lap is shown whole, as the desktop refits its charts, unless a pass has framed it; a tick is a tick until it is taken off.
@@ -447,6 +462,7 @@ export function attach(s: Session): Hands | null {
       if (v.win && v.win === mine) v.win = null
       Object.assign(v, { more: [], moreD: [] })
       Reflect.deleteProperty(v, 'rebuild')
+      Reflect.deleteProperty(v, 'polyline')
       Reflect.deleteProperty(v, 'describe')
       if (chartMarker.current) chartMarker.current = marker
       canvas.removeEventListener('pointerdown', down, true)
