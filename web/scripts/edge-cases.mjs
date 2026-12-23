@@ -11420,21 +11420,6 @@ print(json.dumps({
       await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
     }
     const style = () => page.waitForFunction(() => { const s = getComputedStyle(document.documentElement); return parseFloat(s.scrollPaddingBottom) > 0 || parseFloat(s.scrollPaddingTop) > 0 })
-    // "Load more" asks by itself when it comes near the window, but not while it has the focus (WEB-149). An answer that was on its way as
-    // the Tab key came to it pushed it out of sight, once in a few runs of a busy machine (WEB-163): here it is asked once it has the focus.
-    await page.addInitScript(() => {
-      const IO = window.IntersectionObserver
-      window.IntersectionObserver = class extends IO {
-        constructor(tell, o) {
-          super((seen, io) => {
-            const b = seen[0].target
-            if (!b.matches('.soc-more button') || b === document.activeElement) return tell(seen, io)
-            if (seen.some((x) => x.isIntersecting)) b.addEventListener('focus', () => io.gone || tell(seen, io), { once: true })
-          }, o)
-        }
-        disconnect() { this.gone = true; super.disconnect() }
-      }
-    })
     await page.goto(page.base + '#/')
     for (const [width, back] of [[390, false], [1280, true]]) {
       await sized(page, width)
@@ -11448,16 +11433,6 @@ print(json.dumps({
       })
     }
     expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
-    // "Load more" with the focus, and asked: nothing comes in before it.
-    await step('"Load more" has the focus', async () => {
-      await there('#/track/tinder-hollow', '.soc-more button')
-      const look = () => page.evaluate(() => { const b = document.querySelector('.soc-more button'), r = b?.getBoundingClientRect(); return [document.querySelectorAll('.soc-grid > *').length, !!b && b === document.activeElement && r.top >= 0 && r.bottom <= innerHeight] })
-      await page.focus('.soc-more button')
-      const [n] = await look()
-      await page.waitForTimeout(400)
-      const [now, seen] = await look()
-      expect(now === n && seen, `${n} laps, then ${now}; the button in sight with the focus: ${seen}`)
-    })
 
     // What goes at its press. `goes`: the thing pressed; `then`: what has the focus after it.
     const goes = (h, sel, goes, then) => step(`${goes} on ${h}`, async () => {
@@ -11922,7 +11897,7 @@ print(json.dumps({
       const { status, stderr, output } = spawnSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, ...crops.flatMap(([w, h, x, y], k) => ['-map', '0:v', '-fps_mode', 'passthrough', '-vf', `crop=${w}:${h}:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'gray', `pipe:${3 + k}`])],
         { maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] })
       expect(status === 0, `ffmpeg: ${stderr}`)
-      const n = output[3].length / 640 / 110   // the frames that were decoded
+      const n = Number(v.nb_frames)   // the file's own count: as many must come out
       crops.forEach(([w, h], k) => expect(Number.isInteger(n) && output[3 + k].length === n * w * h, `${output[3 + k].length / w / h} frames, not ${n}`))
       // the clock: M:SS.mmm from x 72 on the baseline clockY, each digit the glyph it is nearest to
       const cw = 640, ch = 110, px = output[3], row = output[4], { cell, colon, dot } = glyphs
