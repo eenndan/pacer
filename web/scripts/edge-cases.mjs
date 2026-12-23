@@ -10795,6 +10795,7 @@ print(json.dumps({
         await hash(friend, '#/u/anna_oz')
         await friend.waitForSelector('.soc-profile h1 >> text=Anna Öz')
         await friend.click('.soc-profile-head button')
+        await friend.waitForSelector('.soc-profile-head button >> text=Following')   // it is kept: on a slow machine WebKit was at the next page before that
         await hash(friend, '#/following')
         await friend.waitForSelector('.soc-card >> text=Anna Öz')
       })
@@ -12679,7 +12680,7 @@ print(json.dumps({
     const other = async (which, f) => { const p = await newPage(), beyond = foreign(p); try { await p.goto(`${p.base}#/library`); await openRestoring(p, paths[which]); const r = await f(p); expect(!p.errors.length && !beyond.length, [...p.errors, ...beyond].join(' | ')); return r } finally { await p.context().close() } }
     const sameAs = (now, what, but = (x) => x) => { const d = firstUnlike(but(mine), but(now)); expect(!d, `${what}: ${d}`) }
     await step('into an empty browser, twice', () => other(0, async (p) => {
-      expect(/It holds: 1 recording, .*1 video/.test(await text(p, '[data-holds]')) && /^Will be added: 1 recording/.test(await text(p, '[data-adds]')) && !(await p.$('.bak-differ')) && !(await p.$('[data-left]')), await text(p, '.soc-sheet'))
+      expect(/It holds: 1 recording, .*1 video/.test(await text(p, '[data-holds]')) && /^Will be added: 1 recording/.test(await text(p, '[data-adds]')) && !(await p.$('.bak-differ')) && !(await p.$('[data-left]')) && !(await p.$('[data-strange]')), await text(p, '.soc-sheet'))
       await fitsAll(p, (w) => `the restore sheet at ${w}`)
       expect(/^Added: 1 recording/.test(await restoring(p)), 'not restored')
       const all = await allKept(p)
@@ -12697,7 +12698,16 @@ print(json.dumps({
       expect(await text(p, '.soc-caption') === 'Late at C3 & <b>it</b>', await text(p, '.soc-caption'))
     }))
     await step('without the videos, and then with', () => other(1, async (p) => {
+      // The other way to Restore: dropped on any page (WEB-164). It is said what it holds, and nothing is changed by the drop.
+      await p.click('.soc-sheet >> text=Cancel')
+      await p.waitForSelector('.soc-dialog', { state: 'detached' })
+      await hash(p, '#/explore')
+      await p.waitForSelector('.soc-explore .soc-tile')
+      await drop(p, [paths[1]])
+      await p.waitForSelector('.soc-sheet [data-adds]')
+      expect(p.url().endsWith('#/library') && !(await allKept(p)).sessions.length && !(await p.$('.over')), `at ${p.url()}`)
       await restoring(p)
+      await p.waitForSelector('.lib-open >> text=Rainy Tuesday')
       const all = await allKept(p)
       expect(all.social[`post:${id}`].post.media.line === 'The video was left out of the backup.' && !all.files[`${id}.mp4`] && all.files[`${id}.jpg`] === mine.files[`${id}.jpg`], JSON.stringify(all.social[`post:${id}`].post.media))
       await openRestoring(p, paths[0])
@@ -12743,19 +12753,22 @@ print(json.dumps({
     const bad = [lapRow('s1'), lapRow('../../x'), lapRow('u-sample', { by: 's-3' }), lapRow('u-both', { source: 'file', by: 's-3' }), lapRow('u-far', { r: 3e6 }), lapRow('u-time', { timeS: 1e300 }), lapRow('u-class', { vehicleClass: '__proto__' }), lapRow('u-line', friend('Bo', { id: 'f:bo\u2028b' })), lapRow('u-nowhere', { trackId: 'u-gone' }), null, 7, { post: null }]
     const wrong = [['social', { id: 'rev', rev: 'x' }], ['social', { id: 'key:x', key: 'x', of: 'y' }], ['social', { id: '~tele:u-good', telemetry: {} }], ['social', { id: 'by:s-1:follow:me' }], ['social', { id: 'constructor:1' }], ['social', { id: 'comment:~u-1-2', comment: { id: '~u-1-2', postId: 's1', text: 'x', createdAt: 1 } }], ['social', { id: 'comment:00000000-0001', comment: { id: '00000000-0001', postId: 's1', text: '\u200b', createdAt: 1 } }],
       ['social', { id: 'track:marrow-bay', track: { id: 'marrow-bay', name: 'Mine now', country: '', lengthM: 900, outline: [[0, 0], [1, 1]] } }], ['social', { id: 'profile', user: { id: 's-1', handle: 'x', name: 'x', avatarSeed: 1, homeTrackId: null, bio: '' } }], ['social', { id: 'challenge:c1', challenge: { title: 'x', trackId: 'tinder-hollow', vehicleClass: 'Junior', startsAt: 5, endsAt: 1, by: 'me' } }],
-      ['setting', ['pacer.recent', '9']], ['setting', ['pacer.units', '<b>']], driveRow(4, { id: 'other' }), ['best', { track: 'x', timeS: -1, date: 0, sessionId: 'x' }], ['nothing', {}], 5]
-    const path = join(dir, 'mixed.pacerbackup')
-    writeFileSync(path, pacerbackup([['RECS', '', [...rows, ...wrong, ['social', { id: 'comment:00000000-0002', comment: { id: '00000000-0002', postId: 's1', text: `<img src=x onerror="window.__ran=1"> Z${'\u0300'.repeat(90)}\u202e`, createdAt: 9e12, evil: 1 } }]]], ['LATR', 'x', 'of a later version'],
+      ['setting', ['pacer.later', '9']], ['setting', ['pacer.units', '<b>']], driveRow(4, { id: 'other' }), ['best', { track: 'x', timeS: -1, date: 0, sessionId: 'x' }], ['nothing', {}], 5]
+    // Of `wrong`: a kind, a setting and a list nobody knows. With them the part of a later version, and two records and a kept lap with a field more.
+    const NEW = 3, path = join(dir, 'mixed.pacerbackup')
+    writeFileSync(path, pacerbackup([['RECS', '', [...rows, ...wrong, ['social', { id: 'comment:00000000-0002', comment: { id: '00000000-0002', postId: 's1', later: { deep: [{ more: 1 }] }, text: `<img src=x onerror="window.__ran=1"> Z${'\u0300'.repeat(90)}\u202e`, createdAt: 9e12, evil: 1 } }]]], ['LATR', 'x', 'of a later version'],
       ['LAPS', '', [...bad, lapRow('u-good', { ...video(film), evil: 1 }), lapRow('u-text', video(Buffer.from('x'.repeat(500)))), lapRow('u-gps', video(gopro)), lapRow('f-you', friend('You'))]],
       ['FILE', '../../library.json', '{}'], ['FILE', 's1.mp4', film], ['FILE', 'u-good.mp4', film], ['FILE', 'u-good.jpg', '<svg onload="window.__ran=1">'], ['FILE', 'u-text.mp4', 'x'.repeat(500)], ['FILE', 'u-gps.mp4', gopro]]))
     await step('a whole file with all sorts in it', async () => {
       await openRestoring(page, path)
       expect(/^Will be added: 1 recording, 3 shared laps, 1 lap from a file, 3 videos, 1 comment\./.test(await text(page, '[data-adds]')), await text(page, '.soc-sheet'))
-      expect(await text(page, '[data-left]') === `${bad.length + wrong.length + 2} things in it can't be read or belong to nothing here, and are left out.`, `${bad.length + wrong.length + 2}: ${await text(page, '[data-left]')}`)
+      expect(await text(page, '[data-left]') === `${bad.length + wrong.length + 2 - NEW} things in it can't be read or belong to nothing here, and are left out.`, `${bad.length + wrong.length + 2 - NEW}: ${await text(page, '[data-left]')}`)
+      expect((await text(page, '[data-strange]')).startsWith(`${NEW + 3} things in it are new to this version of Pacer, and are left out, or a part of them.`), `${NEW + 3}: ${await text(page, '[data-strange]')}`)
+      await fitsAll(page, (w) => `what is new to this version, at ${w}`)
       expect(/ 2 videos can't be played in this browser and were left out\.$/.test(await restoring(page)), 'the two videos that are none are not told')
       const k = await allKept(page), now = Date.now()
       expect(Object.keys(k.social).filter((x) => x.startsWith('post:')).join() === 'post:f-you,post:u-good,post:u-gps,post:u-text' && Object.keys(k.files).join() === 'u-good.mp4' && k.sessions.length === 1 && !k.pbs.length && k.settings['pacer.units'] === null, `kept: ${Object.keys(k.social)} ${Object.keys(k.files)}`)
-      expect(Object.keys(k.social).filter((x) => !x.startsWith('post:')).join() === 'comment:00000000-0002,like:s1' && !/evil/.test(JSON.stringify(k)), `kept: ${Object.keys(k.social)}`)
+      expect(Object.keys(k.social).filter((x) => !x.startsWith('post:')).join() === 'comment:00000000-0002,like:s1' && !/evil|later/.test(JSON.stringify(k)), `kept: ${Object.keys(k.social)}`)
       const c = k.social['comment:00000000-0002'].comment
       expect(c.createdAt <= now && c.text.endsWith(`Z${'\u0300'.repeat(4)}`) && k.social['post:f-you'].post.by.name === 'A friend' && k.social['post:u-gps'].post.media.state === 'failed' && !k.social['post:u-good'].post.media.poster, JSON.stringify([c, k.social['post:f-you'].post.by, k.social['post:u-gps'].post.media]))
       await page.goto(`${page.base}?seen#/lap/s1`)

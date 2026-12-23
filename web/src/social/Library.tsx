@@ -111,6 +111,8 @@ const MUCH = { recordings: 10, shared: 3 }
 const lastBackup = (): number => { try { return Number(localStorage.getItem('pacer.backup')) || 0 } catch { return 0 } }
 function Keep(props: { all: Kept[]; onDone: () => void }) {
   const last = lastBackup(), { all } = props, [line, say] = useState('')
+  // A backup that was dropped on the page (openFile.ts).
+  useEffect(() => { addEventListener('pacer-restored', props.onDone); return () => removeEventListener('pacer-restored', props.onDone) }, [props.onDone])
   const press = (what: 'openBackup' | 'openRestore') => (e: MouseEvent) => { const b = e.currentTarget as HTMLElement; say(''); import('./BackupSheets').then((m) => m[what](b, props.onDone)).catch((err) => { console.error(err); say("This didn't load — check the connection and try again.") }) }
   return (
     <div class="lib-keep">
