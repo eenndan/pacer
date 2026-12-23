@@ -23,13 +23,16 @@ export function CornersLater(props: CornersProps) {
   return props.vs ? <section class="soc-panel soc-corners" aria-label="Where the time goes" aria-busy={!error}>{error ? <Failed line="The corners didn't load — check the connection and open the lap again." /> : null}</section> : null
 }
 
-/** A place on the lap in words: "C4 · 412 m", or the distance alone. */
-export function placeName(corners: readonly Corner[], f: number, lengthM: number): string {
-  const c = corners.find((k) => k.enter <= f && f <= k.exit) ?? corners.find((k) => k.enter - LEAD_M / lengthM <= f && f < k.enter)
-  return `${c ? `C${c.n} · ` : ''}${metres(f * lengthM)}`
-}
 /** On the way into a corner is at it: as far ahead as the analysis looks for its braking. */
 const LEAD_M = 30
+/** The corner a place on the lap belongs to. */
+export const cornerAt = (corners: readonly Corner[], f: number, lengthM: number): Corner | undefined =>
+  corners.find((k) => k.enter <= f && f <= k.exit) ?? corners.find((k) => k.enter - LEAD_M / lengthM <= f && f < k.enter)
+/** A place on the lap in words: "C4 · 412 m", or the distance alone. */
+export function placeName(corners: readonly Corner[], f: number, lengthM: number): string {
+  const c = cornerAt(corners, f, lengthM)
+  return `${c ? `C${c.n} · ` : ''}${metres(f * lengthM)}`
+}
 
 /** Brings what a corner is shown in (the video, or else the trace) into the window, where it is out of it. */
 export function showStage(from: Element | null): void {

@@ -463,6 +463,17 @@ export interface ProfileDraft {
   kart?: string
 }
 
+/** How far the reader is with learning a lap, corner by corner (WEB-120). Their own notes to themselves: nobody else is told. */
+export interface Lesson {
+  /** The corners they marked as tried, by number (the track's, WEB-109), ascending. */
+  tried: number[]
+  /** How many the lap has, as the last mark said; 0: none is marked. */
+  of: number
+}
+export interface StudiedLap extends Lesson { post: LapPost }
+/** More corners than any circuit has. */
+export const CORNERS_MAX = 200
+
 /** What the analysis app hands over when a lap is shared. */
 export interface ShareDraft {
   /** Made by the client, KEY_RE, one for each lap it means to share (WEB-111): said again with the same one, `share`
@@ -560,6 +571,12 @@ export interface SocialApi {
   save(postId: string, on?: boolean): Promise<Pick<LapPost, 'savedByMe'>>
   /** The shelf, the last put there first; a lap deleted since is not on it. Signed out, it is empty. */
   saved(cursor?: string | null): Promise<FeedPage>
+  /** What the reader marked on a lap (WEB-120); nothing, signed out. */
+  lesson(postId: string): Promise<Lesson>
+  /** Marks a corner of a lap as tried, or takes the mark back. `of`: how many corners the lap has. Sets, as `like` does. */
+  tryCorner(postId: string, corner: number, of: number, on?: boolean): Promise<Lesson>
+  /** The laps with a corner marked, the last marked first; one the reader may not see any more is not among them. */
+  lessons(cursor?: string | null): Promise<Page<StudiedLap>>
   /** Answers with the post, its `honour` with it: what the sheet congratulates on. 'invalid' unless `lapTimeS` is the last
    *  time of the trace and of the telemetry, and for a trace with anything LapTrace does not name (WEB-111). */
   share(draft: ShareDraft): Promise<LapPost>

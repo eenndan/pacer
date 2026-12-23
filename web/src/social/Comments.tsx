@@ -4,17 +4,14 @@
 import { useEffect, useRef, useState, type MutableRef } from 'preact/hooks'
 import { metres } from '../app/format'
 import { api } from './api'
-import './comments.css'
 import { COMMENT_MAX, type Comment, type LapPost, type User } from './contracts'
 import { placeName } from './CornersLater'
 import { patchFeed, requestKey } from './kept'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
+import { Rewrite, Undo, type Gone } from './Rewrite'
 import { to } from './routes'
 import { Avatar, Edited, Failed, More, Words, type Loaded, day, failed, plural } from './ui'
-
-/** How long "Undo" is offered, ms; it waits while it is pointed at or has the keyboard. Well inside the contract's UNDO_S. */
-const OFFER_MS = 8000
 
 interface Props {
   post: LapPost
@@ -32,35 +29,14 @@ interface Props {
   onGo?: (f: number) => void
 }
 
-/** One's own comment, being written anew. */
-function Rewrite(props: { c: Comment; done: (now: Comment | null) => void }) {
-  const [text, setText] = useState(props.c.text), [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
-  useEffect(() => { const e = field.current!; e.focus(); e.setSelectionRange(e.value.length, e.value.length) }, [])
-  const save = (e: Event) => {
-    e.preventDefault()
-    if (busy || !text.trim()) return
-    setBusy(true)
-    say(null)
-    api.editComment(props.c.id, text).then(props.done, (err) => { say(failed(err)); setBusy(false) })
-  }
-  return (
-    <form class="soc-say soc-rewrite" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); props.done(null) } }}>
-      <MentionInput field={field} up label="Your comment" max={COMMENT_MAX} value={text} onValue={setText} />
-      <button type="submit" disabled={busy || !text.trim()}>Save</button><button type="button" onClick={() => props.done(null)}>Cancel</button>
-      {error ? <p class="soc-err" role="alert">{error}</p> : null}
-    </form>
-  )
-}
-
 export default function Comments(props: Props) {
   const { post, list, pin, corners, me } = props, len = post.trace.lengthM, all = list.data ?? []
   const [text, setText] = useState('')
   const [error, say] = useState<string | null>(null), [wrong, tell] = useState<{ id: string; line: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
-  const [gone, setGone] = useState<{ id: string; line: string } | null>(null)
-  const key = useRef(requestKey()).current, head = useRef<HTMLHeadingElement>(null), undo = useRef<HTMLButtonElement>(null), box = useRef<HTMLElement>(null)
+  const [gone, setGone] = useState<Gone | null>(null)
+  const key = useRef(requestKey()).current, head = useRef<HTMLHeadingElement>(null), box = useRef<HTMLElement>(null)
   const latest = useRef(all)
   latest.current = all
   const show = (l: Comment[]) => { latest.current = l; list.set(l); patchFeed(post.id, { commentCount: l.length }) }
@@ -124,17 +100,6 @@ export default function Comments(props: Props) {
       setGone({ id: '', line: failed(e) })
     }
   }
-  useEffect(() => {
-    if (!gone) return
-    undo.current?.focus({ preventScroll: true })
-    const t = setInterval(() => {
-      if (performance.now() < until || undo.current?.matches(':focus-visible') || undo.current?.parentElement?.matches(':hover')) return
-      if (document.activeElement === undo.current) head.current?.focus({ preventScroll: true })
-      setGone(null)
-    }, 250), until = performance.now() + OFFER_MS
-    return () => clearInterval(t)
-  }, [gone])
-
   const said = (c: Comment, under?: Comment[]) => {
     const own = c.author.id === me?.id, place = c.atM === undefined ? null : c.atM / len
     return (
@@ -172,7 +137,7 @@ export default function Comments(props: Props) {
         <button type="submit" disabled={busy || !text.trim()}>Post</button>
       </form>}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <div class="soc-toast" role="status">{gone ? <p><span>{gone.line}</span>{gone.id ? <button type="button" ref={undo} onClick={() => void restore()}>Undo</button> : null}</p> : null}</div>
+      <Undo gone={gone} onUndo={() => void restore()} onEnd={() => setGone(null)} back={head} />
     </section>
   )
 }
