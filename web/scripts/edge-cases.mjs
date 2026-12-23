@@ -6063,6 +6063,7 @@ print(json.dumps({
     const other = await reader(page, theirs.slice(4))
     await other.goto(other.base + '#/u/you')
     await other.waitForSelector('.soc-failed')
+    await other.close()   // left in front, it slows this page's frames to one a second on Linux (WEB-130)
 
     // Muted from the lap: off Home, still at the track and at its address.
     await hash(page, '#/lap/s9')
@@ -8088,7 +8089,8 @@ print(json.dumps({
       await page.waitForTimeout(300)
       await page.evaluate(async () => { const el = document.querySelector('.w-laps'); for (let d = 60; d > 1; d *= 0.93) { el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 16)) } })
       await on(++j, 'a glide of a trackpad')
-      const cdp = browserName === 'chrome' ? await page.context().newCDPSession(page) : null
+      // Not on Linux: Chrome there hands DevTools' touches to the page and makes no scroll of them (WEB-116.2).
+      const cdp = browserName === 'chrome' && process.platform !== 'linux' ? await page.context().newCDPSession(page) : null
       if (cdp) for (const d of [1, -1]) {
         await cdp.send('Input.synthesizeScrollGesture', { x: 640, y: 400, yDistance: -d * 420, speed: 2400, gestureSourceType: 'touch', preventFling: false })
         await on(j += d, `a finger ${d > 0 ? 'up' : 'down'}`)
@@ -8154,7 +8156,7 @@ print(json.dumps({
       await page.waitForSelector(".w-top >> text=That lap isn't here")
       await page.waitForSelector('.w-lap:not([inert])[data-id]')
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-      return `${order.length} laps in Home's order; key, button, wheel, a trackpad's glide and a finger each go one lap; the clock keeps time, the gap at the finish is the card's; Back finds the lap, then the same cards; 0 foreign requests${sight === again ? '' : ''}`
+      return `${order.length} laps in Home's order; key, button, wheel, a trackpad's glide${cdp ? ' and a finger' : ''} each go one lap${cdp ? '' : ' (a finger: not tried here)'}; the clock keeps time, the gap at the finish is the card's; Back finds the lap, then the same cards; 0 foreign requests${sight === again ? '' : ''}`
     } finally { await page.context().close() }
   },
 
