@@ -51,7 +51,7 @@ export type Counts = Partial<Record<keyof typeof COUNTED, number>>
 const SEVERAL: Partial<Record<keyof typeof COUNTED, string>> = { files: 'laps from files' }
 /** "12 recordings, 3 best times, 1 shared lap"; '' for nothing. */
 export const counted = (c: Counts): string => (Object.keys(COUNTED) as (keyof typeof COUNTED)[]).flatMap((k) => (c[k] ? [`${c[k].toLocaleString('en')} ${c[k] === 1 ? COUNTED[k] : SEVERAL[k] ?? `${COUNTED[k]}s`}`] : [])).join(', ')
-const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', circuit: 'circuits', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', saved: 'marks', tried: 'marks' }
+const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', circuit: 'circuits', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', hide: 'marks', saved: 'marks', tried: 'marks' }
 const add = (c: Counts, k: keyof typeof COUNTED | undefined, n = 1): void => { if (k && n) c[k] = (c[k] ?? 0) + n }
 
 /** What there is to save here. The sample's laps, tracks and drivers are in no record, and what one of its drivers did (`?social-as=`) stays here. */

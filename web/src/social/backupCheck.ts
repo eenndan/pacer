@@ -87,6 +87,8 @@ export const lap = (v: unknown): Lap | null => held(() => {
 
 const atLeast = <T,>(n: number, all: T[]): T[] => (all.length < n ? no() : all)
 const spans = (v: unknown): Span[] => atLeast(1, list(v, 1000, from))
+/** The club or the challenge a report is of. */
+const called = (v: unknown): { id: string; name: string } => { const g = obj(v); return { id: ids(g.id), name: name(g.name, TITLE_MAX) } }
 /** The kinds of record by the start of their id; `what`: the rest of it. */
 const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
   profile: (r, id) => ({ id, user: r.user === null ? null : user(r.user, /^me$/) }),
@@ -105,7 +107,8 @@ const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
   gone: (r, id, what) => ({ id: invented(what) ? id : no(), gone: ids(r.gone), by: one(r.by, [ME]), at: when(r.at) }),
   report: (r, id, what) => {
     const p = obj(r.report), l = p.lap === undefined ? null : obj(p.lap)
-    const report: Report = { id: what, kind: one(p.kind, ['driver', 'lap', 'comment']), reason: one(p.reason, REPORT_REASONS), at: when(p.at), who: user(p.who, ANY),
+    const kind = one(p.kind, ['driver', 'lap', 'comment', 'club', 'challenge'])
+    const report: Report = { id: what, kind, reason: one(p.reason, REPORT_REASONS), at: when(p.at), ...(kind === 'club' || kind === 'challenge' ? { ...maybe('who', p.who, (w) => user(w, ANY)), about: called(p.about) } : { who: user(p.who, ANY) }),
       ...(l ? { lap: { id: ids(l.id), trackName: text(l.trackName, TRACK_NAME_MAX), lapTimeS: num(l.lapTimeS, 0, DAY_S) } } : {}), ...maybe('text', p.text, (t) => text(t, COMMENT_MAX)) }
     return { id, report }
   },
@@ -113,11 +116,11 @@ const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
     const g = obj(r.goal), goal: KeptGoal = { id: key(what, /^(lap|time)-/), trackId: ids(g.trackId), vehicleClass: one(g.vehicleClass, VEHICLE_CLASSES), targetS: num(g.targetS, 0.001, DAY_S), setAt: when(g.setAt), ...maybe('lap', g.lap, ids) }
     return { id, goal }
   },
-  club: (r, id) => { const c = obj(r.club), club: KeptClub = { name: name(c.name, CLUB_NAME_MAX), about: text(c.about, ABOUT_MAX), homeTrackId: c.homeTrackId === null ? null : ids(c.homeTrackId), createdAt: when(c.createdAt) }; return { id, club } },
+  club: (r, id) => { const c = obj(r.club), club: KeptClub = { name: name(c.name, CLUB_NAME_MAX), about: text(c.about, ABOUT_MAX), homeTrackId: c.homeTrackId === null ? null : ids(c.homeTrackId), createdAt: when(c.createdAt), ...(c.by === ME ? { by: ME } : {}) }; return { id, club } },
   member: (r, id) => ({ id, spans: spans(r.spans) }),
   challenge: (r, id) => {
     const c = obj(r.challenge), startsAt = int(c.startsAt, 0, FAR_MS), challenge: KeptChallenge = { title: text(c.title, TITLE_MAX, 1), trackId: ids(c.trackId), vehicleClass: one(c.vehicleClass, VEHICLE_CLASSES), ...maybe('conditions', c.conditions, (d) => one(d, CONDITIONS)),
-      ...maybe('clubId', c.clubId, ids), startsAt, endsAt: int(c.endsAt, startsAt, FAR_MS), by: one(c.by, [ME]) }
+      ...maybe('clubId', c.clubId, ids), startsAt, endsAt: int(c.endsAt, startsAt, FAR_MS), by: one(c.by, [ME]), ...(c.closed === true ? { closed: true as const } : {}) }
     return { id, challenge }
   },
   saved: (r, id) => ({ id, savedAt: when(r.savedAt) }),
@@ -134,7 +137,7 @@ KINDS.circuit = (r, _id, what) => {
     ...maybe('bbox', c.bbox, (b) => { const [s, w, n, e] = list(b, 4, (x) => num(x, -180, 180)); return e === undefined ? no() : [s!, w!, n!, e] as [number, number, number, number] }) }
   return { id: `circuit:${what}`, circuit }
 }
-for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival']) KINDS[k] = (r, id) => ({ id, ...maybe('at', r.at, when) })
+for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) KINDS[k] = (r, id) => ({ id, ...maybe('at', r.at, when) })
 const ALONE = ['profile', 'privacy', 'seen']
 /** The names of all fields that a record of each kind may have, at any depth, those left out on purpose too: any other is of a newer build. Held to
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
@@ -148,18 +151,18 @@ export const FIELDS: Record<string, string> = {
   track: 'by country id lengthM name outline track',
   comment: 'at atM by comment createdAt editedAt handle id mentions postId replyTo sample text',
   gone: 'at by gone id',
-  report: 'at avatarSeed bio handle homeTrackId id kart kind lap lapTimeS name reason report text trackName vehicleClass who',
+  report: 'about at avatarSeed bio handle homeTrackId id kart kind lap lapTimeS name reason report text trackName vehicleClass who',
   goal: 'goal id lap setAt targetS trackId vehicleClass',
-  club: 'about club createdAt homeTrackId id name',
+  club: 'about by club createdAt homeTrackId id name',
   member: 'id spans',
-  challenge: 'by challenge clubId conditions endsAt id startsAt title trackId vehicleClass',
+  challenge: 'by challenge closed clubId conditions endsAt id startsAt title trackId vehicleClass',
   saved: 'id on savedAt',
   tried: 'at id of',
   from: 'from id lapN',
   at: 'at id',
   circuit: 'bbox centroid circuit id name savedAt sectors start',
 }
-for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival']) FIELDS[k] = 'at id on'
+for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) FIELDS[k] = 'at id on'
 /** Whether a record has a field, at any depth, that this build knows nothing of. */
 export function strange(kind: string, v: unknown): boolean {
   const known = new Set(FIELDS[kind]!.split(' '))

@@ -7,7 +7,7 @@
 
 import {
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, SocialError, TITLE_MAX, VEHICLE_CLASSES,
-  type ActivityItem, type Challenge, type ChallengeDraft, type ChallengePage, type ChallengeState, type Club, type ClubDraft, type ClubPage, type LapPost, type LapStanding, type LeaderboardEntry, type User,
+  type ActivityItem, type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengeState, type Club, type ClubDraft, type ClubEdit, type ClubPage, type HiddenGroups, type LapPost, type LapStanding, type LeaderboardEntry, type Report, type User,
 } from './contracts'
 import { ME, has, type LocalApi, type KeptChallenge, type KeptClub, type KeptPost, type Op, type Span, type State } from './localApi'
 import { rankLaps, ranked } from './maths'
@@ -60,7 +60,10 @@ function groupsOf(s: State): Map<string, Group> {
   for (const r of s.recs) if ('club' in r) { const id = r.id.slice('club:'.length); all.set(id, { ...r.club, id, sample: false, in: new Map() }) }
   for (const r of s.recs) if ('spans' in r) {
     const [, by = ME, id] = /^(?:by:([^:]+):)?member:(.*)$/.exec(r.id)!
-    all.get(id!)?.in.set(by, r.spans)
+    const g = all.get(id!)
+    g?.in.set(by, r.spans)
+    // Before WEB-173 a club did not say who made it: whoever was in it from its very start.
+    if (g && !g.sample && !g.by && r.spans[0]?.[0] === g.createdAt) g.by = by
   }
   return all
 }
@@ -74,6 +77,9 @@ function look(s: State): Look {
   const challenges = [...made, ...rounds(now)].filter((c) => s.tracks.some((t) => t.id === c.trackId) && (c.clubId ? groups.has(c.clubId) : !c.by || !cut(s, c.by)))
   return { s, now, groups, challenges, kept: new Map(s.recs.flatMap((r) => ('post' in r ? [[r.post.id, r.post]] : []))) }
 }
+/** What the reader hid (WEB-173): of no list of theirs, and no news. A club takes its challenges with it. */
+const hid = (s: State, kind: 'club' | 'challenge', id: string): boolean => !!s.me && has(s.acts.hide, s.me.id, `${kind}:${id}`)
+const kept = (s: State, c: Full): boolean => !hid(s, 'challenge', c.id) && !(c.clubId && hid(s, 'club', c.clubId))
 const stateOf = (c: Full, now: number): ChallengeState => (now < c.startsAt ? 'upcoming' : now < c.endsAt ? 'running' : 'finished')
 
 /** The laps that count in `c`. */
@@ -93,7 +99,7 @@ function told(l: Look, c: Full, rows: LeaderboardEntry[]): Challenge {
   return { id: c.id, title: c.title, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, vehicleClass: c.vehicleClass, ...(c.conditions ? { conditions: c.conditions } : {}),
     ...(club ? { club: { id: club.id, name: club.name, member: !!s.me && within(club.in.get(s.me.id), l.now) } } : {}), startsAt: c.startsAt, endsAt: c.endsAt, state: stateOf(c, l.now),
     drivers: rows.length, leader: first ? { id: first.id, author: first.author, lapTimeS: first.lapTimeS, createdAt: first.createdAt } : null,
-    ...(mine ? { me: { rank: mine.rank, gapS: mine.gapS, postId: mine.post.id } } : {}), ...(s.me && c.by === s.me.id ? { mine: true } : {}), ...(c.sample ? { sample: true } : {}) }
+    ...(mine ? { me: { rank: mine.rank, gapS: mine.gapS, postId: mine.post.id } } : {}), ...(s.me && c.by === s.me.id ? { mine: true } : {}), ...(hid(s, 'challenge', c.id) ? { hidden: true } : {}), ...(c.sample ? { sample: true } : {}) }
 }
 
 const ORDER = { running: 0, upcoming: 1, finished: 2 }
@@ -109,9 +115,9 @@ const noChallenge = (): never => { throw new SocialError('not-found', "That chal
 
 function clubOf(l: Look, g: Group): Club {
   const { s } = l, home = s.tracks.find((t) => t.id === g.homeTrackId)
-  return { id: g.id, name: g.name, about: g.about, homeTrack: home ? { id: home.id, name: home.name } : null, members: seenIn(s, g, l.now).length, member: !!s.me && within(g.in.get(s.me.id), l.now), ...(g.sample ? { sample: true } : {}) }
+  return { id: g.id, name: g.name, about: g.about, homeTrack: home ? { id: home.id, name: home.name } : null, members: seenIn(s, g, l.now).length, member: !!s.me && within(g.in.get(s.me.id), l.now), ...(s.me && g.by === s.me.id ? { mine: true } : {}), ...(hid(s, 'club', g.id) ? { hidden: true } : {}), ...(g.sample ? { sample: true } : {}) }
 }
-export const clubs = async (a: LocalApi): Promise<Club[]> => clubsOf(await a.state())
+export const clubs = async (a: LocalApi): Promise<Club[]> => clubsOf(await a.state()).filter((c) => !c.hidden)
 function clubsOf(s: State): Club[] {
   const l = look(s)
   return [...l.groups.values()].map((g) => clubOf(l, g)).sort((a, b) => +b.member - +a.member || b.members - a.members || a.name.localeCompare(b.name))
@@ -130,7 +136,7 @@ export function isOf(s: State, id: string): (p: LapPost) => boolean {
 export async function challenges(a: LocalApi, clubId?: string): Promise<Challenge[]> {
   const l = look(await a.state())
   if (clubId !== undefined && !l.groups.has(clubId)) noClub()
-  return l.challenges.filter((c) => clubId === undefined || c.clubId === clubId).sort(inOrder(l.now)).map((c) => told(l, c, rankLaps(counting(l, c))))
+  return l.challenges.filter((c) => (clubId === undefined ? kept(l.s, c) : c.clubId === clubId && !hid(l.s, 'challenge', c.id))).sort(inOrder(l.now)).map((c) => told(l, c, rankLaps(counting(l, c))))
     .filter((c) => !c.sample || c.state !== 'finished' || c.drivers)      // a round of the sample's nobody drove in
 }
 export async function challenge(a: LocalApi, id: string): Promise<ChallengePage> {
@@ -141,7 +147,7 @@ export async function challengesOf(a: LocalApi, postId: string): Promise<LapStan
   const s = await a.state(), p = a.find(s, postId)
   if (!ranked(p)) return []
   const l = look(s)
-  return l.challenges.sort(inOrder(l.now)).flatMap((c): LapStanding[] => {
+  return l.challenges.filter((c) => kept(s, c)).sort(inOrder(l.now)).flatMap((c): LapStanding[] => {
     const laps = counting(l, c)
     if (!laps.some((q) => q.id === p.id)) return []
     const rows = rankLaps(laps)
@@ -154,11 +160,12 @@ export function withChallenges(s: State, items: readonly ActivityItem[]): Activi
   const l = look(s), me = s.me!, out = [...items]
   const lap = (p: LapPost) => ({ id: p.id, trackName: p.track.name, vehicleClass: p.vehicleClass, lapTimeS: p.lapTimeS })
   for (const c of l.challenges) {
+    if (!kept(s, c)) continue
     const laps = counting(l, c).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)), first = laps.find((p) => p.author.id === me.id)
     if (!first) continue
     const rows = rankLaps(laps), mine = rows.find((r) => r.post.author.id === me.id)!, of = { challenge: { id: c.id, title: c.title } }, soon = c.endsAt - ENDING_MS
     const say = (kind: 'ending' | 'ended', at: number) => out.push({ id: `${kind}:${c.id}`, kind, at, who: me, lap: lap(mine.post), ...of, rank: mine.rank, of: rows.length })
-    if (first.createdAt <= soon && soon <= l.now) say('ending', soon)
+    if (!c.closed && first.createdAt <= soon && soon <= l.now) say('ending', soon)
     if (c.endsAt <= l.now) say('ended', c.endsAt)
     const best = new Map<string, LapPost>()      // of each driver, as the laps came
     for (const p of laps) {
@@ -185,7 +192,7 @@ async function make(a: LocalApi, key: string | undefined, f: (s: SignedIn) => Ma
   const { id, ops } = f(s)
   return a.once(key, id, ops, s)
 }
-const clubNow = async (a: LocalApi, id: string): Promise<Club | null> => (await clubs(a)).find((c) => c.id === id) ?? null
+const clubNow = async (a: LocalApi, id: string): Promise<Club | null> => clubsOf(await a.state()).find((c) => c.id === id) ?? null
 export const makeClub = async (a: LocalApi, d: ClubDraft): Promise<Club> => (await clubNow(a, await make(a, d.key, (s) => newClub(a, s, d)))) ?? noClub()
 export async function joinClub(a: LocalApi, id: string, on: boolean): Promise<Club | null> {
   const s = await a.signedIn()
@@ -195,13 +202,41 @@ export async function joinClub(a: LocalApi, id: string, on: boolean): Promise<Cl
 export const makeChallenge = async (a: LocalApi, d: ChallengeDraft): Promise<ChallengePage> => challenge(a, await make(a, d.key, (s) => newChallenge(s, d)))
 export const dropChallenge = async (a: LocalApi, id: string): Promise<void> => { const s = await a.signedIn(); await a.keep(drop(s, id), s) }
 
-function newClub(a: LocalApi, s: SignedIn, d: ClubDraft): Made {
-  const name = plainText(d.name).replace(/\s+/g, ' '), homeTrackId = d.homeTrackId ?? null, about = plainText(d.about ?? ''), id = crypto.randomUUID(), now = Date.now()
+/** The words of a club, held to the rules; `id`: the one that has them already. */
+function sayClub(s: SignedIn, d: ClubDraft, id?: string): Pick<KeptClub, 'name' | 'about' | 'homeTrackId'> {
+  const name = plainText(d.name).replace(/\s+/g, ' '), homeTrackId = d.homeTrackId ?? null, about = plainText(d.about ?? '')
   if (!name || name.length > CLUB_NAME_MAX) invalid(`Give the club a name, ${CLUB_NAME_MAX} letters at most.`)
   if (about.length > ABOUT_MAX) invalid(`Say it in ${ABOUT_MAX} letters at most.`)
   if (homeTrackId !== null && !s.tracks.some((t) => t.id === homeTrackId)) throw new SocialError('not-found', "That track isn't here.")
-  if (clubsOf(s).some((c) => c.name.toLowerCase() === name.toLowerCase())) throw new SocialError('taken', `There is a club called ${name} already.`)
-  return { id, ops: [{ put: { id: `club:${id}`, club: { name, about, homeTrackId, createdAt: now } } }, { put: { id: a.mine('member', id), spans: [[now]] } }] }
+  if (clubsOf(s).some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) throw new SocialError('taken', `There is a club called ${name} already.`)
+  return { name, about, homeTrackId }
+}
+function newClub(a: LocalApi, s: SignedIn, d: ClubDraft): Made {
+  const id = crypto.randomUUID(), now = Date.now()
+  return { id, ops: [{ put: { id: `club:${id}`, club: { ...sayClub(s, d), createdAt: now, by: s.me.id } } }, { put: { id: a.mine('member', id), spans: [[now]] } }] }
+}
+
+/** All that is kept of a club and its challenges. */
+const without = (s: State, id: string): Op[] =>
+  s.recs.filter((r) => ('challenge' in r ? r.challenge.clubId === id : 'club' in r ? r.id === `club:${id}` : 'spans' in r && r.id.endsWith(`member:${id}`))).map((r) => ({ del: r.id }))
+
+/** What is kept of a club of the user's own making (WEB-173). */
+function myClub(s: SignedIn, id: string): KeptClub {
+  const g = look(s).groups.get(id) ?? noClub(), r = s.recs.find((x) => x.id === `club:${id}`)
+  if (g.by !== s.me.id || !r || !('club' in r)) throw new SocialError('forbidden', 'Only who made a club can change or close it.')
+  return r.club
+}
+export async function editClub(a: LocalApi, id: string, { name, about, homeTrackId }: ClubEdit): Promise<Club> {
+  const s = await a.signedIn(), was = myClub(s, id), now = { name: name ?? was.name, about: about ?? was.about, homeTrackId: homeTrackId === undefined ? was.homeTrackId : homeTrackId }
+  // A home track that is not there any more is no reason to refuse the rest.
+  if (homeTrackId === undefined && !s.tracks.some((t) => t.id === now.homeTrackId)) now.homeTrackId = null
+  await a.keep([{ put: { id: `club:${id}`, club: { ...was, ...sayClub(s, now, id), by: s.me.id } } }], s)
+  return (await clubNow(a, id)) ?? noClub()
+}
+export async function closeClub(a: LocalApi, id: string): Promise<void> {
+  const s = await a.signedIn()
+  myClub(s, id)
+  await a.keep(without(s, id), s)
 }
 
 function join(a: LocalApi, s: SignedIn, id: string, on: boolean): Op[] {
@@ -210,33 +245,99 @@ function join(a: LocalApi, s: SignedIn, id: string, on: boolean): Op[] {
   if (on) return [{ put: { id: a.mine('member', id), spans: [...was, [now]] } }]
   // The last one out: what they made here goes. (Of the sample's clubs nothing is in the store but who came and went.)
   if (!g.sample && ![...g.in].some(([who, spans]) => who !== s.me.id && within(spans, now))) {
-    return s.recs.filter((r) => ('challenge' in r ? r.challenge.clubId === id : 'club' in r ? r.id === `club:${id}` : 'spans' in r && r.id.endsWith(`member:${id}`))).map((r) => ({ del: r.id }))
+    return without(s, id)
   }
   return [{ put: { id: a.mine('member', id), spans: was.map(([from, to]) => [from, to ?? now]) } }]
 }
 
 /** What a clock may be behind another by. */
 const SKEW_MS = 60_000
-function newChallenge(s: SignedIn, d: ChallengeDraft): Made {
-  const l = look(s), title = plainText(d.title).replace(/\s+/g, ' '), { trackId, vehicleClass, conditions, clubId } = d, id = crypto.randomUUID()
+const titleOf = (t: string): string => {
+  const title = plainText(t).replace(/\s+/g, ' ')
   if (!title || title.length > TITLE_MAX) invalid(`Give the challenge a name, ${TITLE_MAX} letters at most.`)
+  return title
+}
+function checkWhat(s: SignedIn, { trackId, vehicleClass, conditions }: Pick<ChallengeDraft, 'trackId' | 'vehicleClass' | 'conditions'>): void {
   if (!s.tracks.some((t) => t.id === trackId)) throw new SocialError('not-found', "That track isn't here.")
   if (!VEHICLE_CLASSES.includes(vehicleClass) || (conditions !== undefined && !CONDITIONS.includes(conditions))) invalid('Pick a class and conditions from the lists.')
+}
+/** `was`: the start it has already, which may be long past. */
+function times(now: number, asked: number, end: number, was?: number): Pick<KeptChallenge, 'startsAt' | 'endsAt'> {
+  if (!Number.isFinite(asked) || (asked !== was && asked < now - SKEW_MS)) invalid('A challenge starts now or later: a start in the past would count laps that are there already.')
+  if (asked > now + CHALLENGE_MAX_MS) invalid('A challenge starts within a year.')
+  const startsAt = asked === was ? was : Math.round(Math.max(asked, now)), endsAt = Math.round(end)
+  if (!(endsAt - startsAt >= CHALLENGE_MIN_MS && endsAt - startsAt <= CHALLENGE_MAX_MS)) invalid('A challenge runs for an hour at least, and a year at most.')
+  return { startsAt, endsAt }
+}
+function newChallenge(s: SignedIn, d: ChallengeDraft): Made {
+  const l = look(s), title = titleOf(d.title), { trackId, vehicleClass, conditions, clubId } = d, id = crypto.randomUUID()
+  checkWhat(s, d)
   if (clubId !== undefined) {
     const g = l.groups.get(clubId) ?? noClub()
     if (!within(g.in.get(s.me.id), l.now)) throw new SocialError('forbidden', `Only members of ${g.name} can make a challenge for it.`)
   }
-  const asked = d.startsAt ?? l.now
-  if (!Number.isFinite(asked) || asked < l.now - SKEW_MS) invalid('A challenge starts now or later: a start in the past would count laps that are there already.')
-  if (asked > l.now + CHALLENGE_MAX_MS) invalid('A challenge starts within a year.')
-  const startsAt = Math.round(Math.max(asked, l.now)), endsAt = Math.round(d.endsAt)
-  if (!(endsAt - startsAt >= CHALLENGE_MIN_MS && endsAt - startsAt <= CHALLENGE_MAX_MS)) invalid('A challenge runs for an hour at least, and a year at most.')
-  return { id, ops: [{ put: { id: `challenge:${id}`, challenge: { title, trackId, vehicleClass, ...(conditions ? { conditions } : {}), ...(clubId === undefined ? {} : { clubId }), startsAt, endsAt, by: s.me.id } } }] }
+  return { id, ops: [{ put: { id: `challenge:${id}`, challenge: { title, trackId, vehicleClass, ...(conditions ? { conditions } : {}), ...(clubId === undefined ? {} : { clubId }), ...times(l.now, d.startsAt ?? l.now, d.endsAt), by: s.me.id } } }] }
+}
+/** A challenge of the user's own making, and whether somebody else has a lap in it. */
+function myChallenge(s: SignedIn, id: string, line: string): { l: Look; c: Full; was: KeptChallenge; others: boolean } {
+  const l = look(s), c = l.challenges.find((x) => x.id === id) ?? noChallenge(), r = s.recs.find((x) => x.id === `challenge:${id}`)
+  if (c.by !== s.me.id || !r || !('challenge' in r)) throw new SocialError('forbidden', line)
+  return { l, c, was: r.challenge, others: counting(l, c).some((p) => p.author.id !== s.me.id) }
 }
 function drop(s: SignedIn, id: string): Op[] {
-  const l = look(s), c = l.challenges.find((x) => x.id === id) ?? noChallenge()
-  if (c.by !== s.me.id) throw new SocialError('forbidden', 'Only who made a challenge can delete it.')
+  const { l, c, others } = myChallenge(s, id, 'Only who made a challenge can delete it.')
   if (l.now >= c.endsAt) throw new SocialError('forbidden', 'It has ended: its result stays.')
-  if (counting(l, c).some((p) => p.author.id !== s.me.id)) throw new SocialError('forbidden', 'Somebody else has a lap in it: it stays until it ends.')
+  if (others) throw new SocialError('forbidden', 'Somebody else has a lap in it: it stays until it ends.')
   return [{ del: `challenge:${id}` }]
+}
+export async function editChallenge(a: LocalApi, id: string, d: ChallengeEdit): Promise<ChallengePage> {
+  const s = await a.signedIn(), { l, was, others } = myChallenge(s, id, 'Only who made a challenge can change it.')
+  if (l.now >= was.endsAt) throw new SocialError('forbidden', 'It has ended: its result stays.')
+  const { conditions: _, ...rest } = was, conditions = d.conditions === undefined ? was.conditions : d.conditions ?? undefined
+  const what = { trackId: d.trackId ?? was.trackId, vehicleClass: d.vehicleClass ?? was.vehicleClass, ...(conditions ? { conditions } : {}) }, startsAt = d.startsAt ?? was.startsAt, endsAt = d.endsAt ?? was.endsAt
+  const now: KeptChallenge = { ...rest, ...what, startsAt, endsAt, title: d.title === undefined ? was.title : titleOf(d.title) }
+  if (what.trackId !== was.trackId || what.vehicleClass !== was.vehicleClass || conditions !== was.conditions || startsAt !== was.startsAt || endsAt !== was.endsAt) {
+    if (others) throw new SocialError('forbidden', 'Somebody else has a lap in it: only its name can be changed now.')
+    checkWhat(s, what)
+    Object.assign(now, times(l.now, startsAt, endsAt, was.startsAt))
+    if (now.endsAt <= l.now) invalid('That end has passed. To end it now, close it.')
+  }
+  await a.keep([{ put: { id: `challenge:${id}`, challenge: now } }], s)
+  return a.challenge(id)
+}
+export async function closeChallenge(a: LocalApi, id: string): Promise<ChallengePage> {
+  const s = await a.signedIn(), { l, c, was } = myChallenge(s, id, 'Only who made a challenge can close it.')
+  if (l.now < was.startsAt) throw new SocialError('forbidden', 'It has not started: delete it instead.')
+  // Every lap that is in it now stays in it: the end is not in it, so it is after the last of them.
+  if (l.now < was.endsAt) await a.keep([{ put: { id: `challenge:${id}`, challenge: { ...was, closed: true, endsAt: Math.max(l.now, was.startsAt + 1, ...counting(l, c).map((p) => p.createdAt + 1)) } } }], s)
+  return a.challenge(id)
+}
+
+// ---- out of sight, and reported (WEB-173) ---------------------------------------------------------------------
+
+/** The club or the challenge, with what it is called and who made it. */
+function thing(s: State, kind: 'club' | 'challenge', id: string): { name: string; by?: string; text?: string } {
+  const l = look(s)
+  if (kind === 'club') { const g = l.groups.get(id) ?? noClub(); return { name: g.name, by: g.by, text: g.about } }
+  const c = l.challenges.find((x) => x.id === id) ?? noChallenge()
+  return { name: c.title, by: c.by }
+}
+export async function hideGroup(a: LocalApi, kind: 'club' | 'challenge', id: string, on: boolean): Promise<void> {
+  const s = await a.signedIn()
+  if (on && thing(s, kind, id).by === s.me.id) invalid(`This ${kind} is yours: close it instead.`)
+  if (on !== hid(s, kind, id)) await a.keep([a.act(s.me.id, 'hide', `${kind}:${id}`, on)], s)
+}
+export async function hiddenGroups(a: LocalApi): Promise<HiddenGroups> {
+  const s = await a.state(), l = look(s), out: HiddenGroups = { clubs: [], challenges: [] }
+  for (const [what] of [...s.acts.hide.get(s.me?.id ?? '') ?? []].sort((x, y) => y[1] - x[1])) {
+    const id = what.slice(what.indexOf(':') + 1), g = what.startsWith('club:') ? l.groups.get(id) : null, c = g === null ? l.challenges.find((x) => x.id === id) : null
+    if (g) out.clubs.push({ id, name: g.name })
+    if (c) out.challenges.push({ id, title: c.title })
+  }
+  return out
+}
+export function reported(s: SignedIn, kind: 'club' | 'challenge', id: string): Pick<Report, 'who' | 'about' | 'text'> {
+  const { name, by, text } = thing(s, kind, id), who = by && s.people.find((u) => u.id === by)
+  if (by === s.me.id) invalid(`You can't report a ${kind} of your own.`)
+  return { ...(who ? { who } : {}), about: { id, name }, ...(text ? { text } : {}) }
 }
