@@ -10,14 +10,14 @@ phone's profile; **not** in real Safari, on a real phone, or as an app really in
 
 | route | page | |
 |---|---|---|
-| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); with a video playing on a card: [1280](preview-1280.png) · [390](preview-390.png); new laps waiting: [1280](fresh-1280.png); nobody has shared: [1280](empty-1280.png) · [390](empty-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it (behind Filters): [1280](filters-1280.png) · [390](filters-390.png) |
+| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records (on a phone those are on Explore, so that the first lap is on the first screen; WEB-178) | [1280](home-1280.png) · [390](home-390.png); with a video playing on a card: [1280](preview-1280.png) · [390](preview-390.png); new laps waiting: [1280](fresh-1280.png); nobody has shared: [1280](empty-1280.png) · [390](empty-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it (behind Filters): [1280](filters-1280.png) · [390](filters-390.png) |
 | `#/search?q=` | drivers and tracks by name | [1280](search-1280.png) · [390](search-390.png) |
 | `#/activity` | what others did about my laps | [1280](activity-1280.png) · [390](activity-390.png) |
 | `#/analyse` | the analysis app: the bare drop screen, or the open session | [1280](drop-1280.png) · [390](drop-390.png) |
 | `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record of its class (or to a lap of mine; `open-3` is lap 3 of the open recording), where the time goes corner by corner, thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png); two videos side by side: [1280](pair-1280.png) · [390](pair-390.png); the corners: [1280](corners-1280.png) · [390](corners-390.png); comments pinned to a place: [1280](pinned-1280.png) · [390](pinned-390.png) |
 | `#/session/:id` | a shared session: its lap times as a chart and a table, how even they were, its best lap (which opens as any lap does), comments. The id is the best lap's; a lap shared alone leads to its own page | [1280](session-1280.png) · [390](session-390.png) |
 | `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only, with the comments pinned to a place | [1280](analysis-1280.png) · [390](analysis-390.png); with its video: [1280](analysis-video-1280.png) · [390](analysis-video-390.png) |
-| `#/learn/:lap`, `#/learn/:lap/vs/:mine` | learn from a lap: a step per corner, my biggest loss first or in the track's order, each with that stretch alone: both lines, both speeds, what was measured, the video round and round, the driver's notes; on my own lap, the notes to write. `?c=4` is the corner open | [1280](learn-1280.png) · [390](learn-390.png); one's own lap: [1280](learn-notes-1280.png) · [390](learn-notes-390.png); studied, under Saved: [1280](studied-1280.png) · [390](studied-390.png) |
+| `#/learn/:lap`, `#/learn/:lap/vs/:mine` | learn from a lap: a step per corner, my biggest loss first or in the track's order, each with that stretch alone (with no lap of mine there, beside the record of its class or, on the record, the next best; `refs.ts` `bestBeside`): both lines, both speeds, what was measured, the video round and round, the driver's notes; on my own lap, the notes to write. `?c=4` is the corner open | [1280](learn-1280.png) · [390](learn-390.png); one's own lap: [1280](learn-notes-1280.png) · [390](learn-notes-390.png); studied, under Saved: [1280](studied-1280.png) · [390](studied-390.png) |
 | `#/records` | the best lap of each class at every track: holder, date, margin, who held it before | [1280](records-1280.png) · [390](records-390.png) |
 | `#/track/:id?class=&cond=&when=` | the outline with its corners' numbers, facts; the leaderboard by class, conditions and period with my place in it; the best of everyone; the record's history; who drives there most; recent laps | [1280](track-1280.png) · [390](track-390.png); the best of everyone: [1280](best-of-1280.png) · [390](best-of-390.png) |
 | `#/vs/:a/:b` | two drivers: every track they share, their best laps there, who is quicker in how many corners, a link to compare the two laps | [1280](versus-1280.png) · [390](versus-390.png) |
@@ -27,8 +27,8 @@ phone's profile; **not** in real Safari, on a real phone, or as an app really in
 | `#/watch`, `#/watch/:id` | Watch: one lap to a screen, the next a swipe, a turn of the wheel or an arrow key away; its video with speed, clock, gap to the class record and the map over it, or the lap driven again on its map | [1280](watch-1280.png) · [390](watch-390.png); without a video: [1280](watch-map-1280.png) · [390](watch-map-390.png); its comments: [1280](watch-talk-1280.png) · [390](watch-talk-390.png) |
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
 | `#/u/:handle` | a driver: class, kart, home track, follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
-| `#/me`, `#/me?saved` | my own page, its edit form, the units; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); its form: [1280](me-edit-1280.png) · [390](me-edit-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
-| `#/me?privacy` | who sees a new lap, who may comment, what a shared lap holds, whom I muted, blocked and reported, and the delete of everything I shared | [1280](privacy-1280.png) · [390](privacy-390.png) |
+| `#/me`, `#/me?saved` | my own page, its edit form; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); its form: [1280](me-edit-1280.png) · [390](me-edit-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
+| `#/me?privacy` | Settings: units, colours, the app, signing out; who sees a new lap, who may comment, what a shared lap holds, whom I muted, blocked and reported, and the delete of everything I shared | [1280](privacy-1280.png) · [390](privacy-390.png) |
 | `#/me?progress`, `#/u/:handle?progress` | a driver's laps by date at each track and class, the best so far as a line that steps down, what the best lap has over the first, part by part, and every lap in a table | [1280](progress-1280.png) · [390](progress-390.png) |
 | `#/me?goals` | my goals: a time or a lap to beat, the gap left and the corners with the most of it; my rivals, track by track | [1280](goals-1280.png) · [390](goals-390.png) |
 | `#/library` | every recording opened in this browser: day, track, laps, best lap, whether its files are there, what was shared from it; search, order, rename, remove (WEB-127) | [1280](library-1280.png) · [390](library-390.png) |
@@ -36,7 +36,7 @@ phone's profile; **not** in real Safari, on a real phone, or as an app really in
 | "⋯" on a lap, a comment or a driver's page | mute, block, report | [1280](moderate-1280.png) · [390](moderate-390.png) |
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
 | after Share, in the same sheet | what the lap says: its place, my best before, the record, the corner with the most time in it (WEB-131) | [1280](share-says-1280.png) · [390](share-says-390.png) |
-| "Whose lap to learn from", on `#/me` and at the end of a lap's page | up to three laps a little quicker than mine | [1280](teachers-1280.png) · [390](teachers-390.png) |
+| "Whose lap to learn from", on `#/me` and at the end of a lap's page | up to three laps a little quicker than mine; where there is none, nothing | [1280](teachers-1280.png) · [390](teachers-390.png) |
 | "Save as file…" on a lap or session of one's own; a `.pacerlap` dropped anywhere, or "Open a lap file…" on Home | the lap as a file, and a friend's, which opens on its own page | the save sheet: [1280](savefile-1280.png) · [390](savefile-390.png); a friend's lap: [1280](lapfile-1280.png) · [390](lapfile-390.png) |
 | "Save a picture…" on a lap or session of one's own, and on two laps head to head | a PNG to post somewhere: 1:1, 4:5 or 9:16 ([code](../../src/cards)) | [1280](picture-1280.png) · [390](picture-390.png) |
 | "Save a vertical clip…" on a lap of one's own; both also in the export box of the open recording | an upright MP4 of the lap or one corner, by the export worker | [1280](vertical-1280.png) · [390](vertical-390.png) |
@@ -49,7 +49,7 @@ What a newcomer needs is said where it is missed (WEB-143): an empty tab on Me a
 button to the next step, and a sample whose video this browser has not made says so on its card. The card's rows are as high as
 their text in em, so a browser that enlarges the text alone cuts nothing; `edge -- --only social-newcomer` holds all of it.
 
-One's own things are behind one button (WEB-145): "More" on one's lap or session (`OwnMenu.tsx`, fetched at the press), "Settings" on Me.
+One's own things are behind one button (WEB-145): "More" on one's lap or session (`OwnMenu.tsx`, fetched at the press), in three rows: its words and who sees it, what to save it as, Delete. Me's settings are one tab (WEB-178).
 A lap with no video says "No video", on its page and in Watch: its map is the picture. On a phone Records is on Explore and Library on Me.
 
 ## The code
@@ -251,7 +251,7 @@ has four clubs and two rows of rounds without an end, a club's week and everyone
 The sample's laps end in December 2026: later rounds are empty until somebody shares, and one that ended empty is not listed.
 Whoever made one may edit it in place, end or close it (WEB-173). What others drove for stays: once somebody else has a lap in a challenge only its name can change, and it
 is ended, not deleted. A club kept before its maker was (`KeptClub.by`) is told by who was in it from its first moment. Everybody else has "⋯" (`GroupMore`, `Moderate.tsx`
-`openGroup`): hide it, or report it; both are listed on Me, under Privacy.
+`openGroup`): hide it, or report it; both are listed on Me, under Settings.
 
 **Whose lap it is** (WEB-173). `LapPost.mine` is the reader's own, and not a copy out of a file. Beside a name it says "You · @handle" (`ui.tsx` `Handle`), in a tile or a row
 "You" stands for the name (`whose`). A track's leaderboard opens on the class of the reader's lap there; `class=all` is a choice, and in the address.
@@ -269,7 +269,7 @@ is the sample drivers' part, and goes when there are real ones.
 **Who sees what** (WEB-111). `new LocalApi(latency, as?)` has a reader: this browser's profile, or a sample driver. `localApi` `state()` drops
 what the reader may not see before anything is counted, so every method agrees; `maths.ts` `ranks` keeps to public laps. What a sample driver does as
 a reader is stored beside mine, under `by:<their id>:`. The invented likes, comments and followers of a lap of mine come only for the time it was
-public. `Moderate.tsx` (the sheet behind "⋯") and `Privacy.tsx` (the tab on Me) are chunks of their own, fetched at the click.
+public. `Moderate.tsx` (the sheet behind "⋯") and `Privacy.tsx` (under Settings on Me) are chunks of their own, fetched at the click.
 
 **Words** (WEB-117). `Comments.tsx` is the thread, a chunk of its own at the end of a lap's page; `EditPost.tsx` the edit sheet; `OwnPost.tsx` what an author can do
 with a post; `Rewrite.tsx` one's own comment changed and the undo of a delete, also beside a corner's notes (`LearnLap.tsx`: they are comments). `MentionInput.tsx` is the one line of text in which `@` offers names (the ARIA combobox pattern), `mention.ts` the one rule of what a name in a text is, and

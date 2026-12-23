@@ -41,8 +41,7 @@
 .soc-act { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--r2);
   background: none; color: var(--dim); font-size: 14px; }
 /* What an owner can do, behind one word (WEB-145). */
-.soc .soc-acts > .soc-own { flex: 1 0 100%; margin: 0; } .soc-own .soc-units { margin-bottom: var(--s3); } .soc-fold::after { content: "▾"; margin-left: 4px; }
-.soc-act[aria-disabled="true"] { opacity: .5; cursor: default; }
+.soc .soc-acts > .soc-own { flex: 1 0 100%; } .soc .soc-own > .soc-acts { margin: 0; } .soc-own > .soc-acts + .soc-acts { border-top: 1px solid var(--line); } .soc-own .note { padding-left: 10px; } .soc-fold::after { content: "▾"; margin-left: 4px; }
 a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); background: var(--raise); text-decoration: none; }
 .soc a.soc-act:hover, .soc a.note:hover { color: var(--fg); }
 .soc a.soc-act.accent { color: var(--acc); }
@@ -54,6 +53,7 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 /* ---- Home -------------------------------------------------------------------------------- */
 .soc-home { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: "head head" "feed rail"; gap: var(--s4) var(--s5); align-items: start; }
 .soc-head { grid-area: head; } .soc-head .soc-filter { margin: var(--s3) 0 0; } .soc-head .note { margin-top: var(--s1); } .soc-what span { display: inline-block; }
+.soc-first { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); } .soc .soc-first > * { margin: 0; } .soc-first .note { margin-left: auto; }
 .soc-feed { grid-area: feed; min-width: 0; } .soc-rail { grid-area: rail; position: sticky; top: calc(52px + var(--s4)); min-width: 0; }
 .soc-rail ul { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r3); }
 .soc-rail li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s2); padding: var(--s2) var(--s4); }
@@ -116,7 +116,9 @@ body.home .soc { padding-top: var(--s5); }
 .soc-lap-head, .soc-lap > .soc-skel.head { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s2); }
 .soc h1.soc-hero { font-size: clamp(44px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -.01em; }
 .soc-lap-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-:is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: -10px; gap: 0; } :is(.soc-lap-head, .soc-session-head) .soc-act { padding: 0 10px; } :is(.soc-lap-head, .soc-session-head) .soc-acts select { margin: 0 10px; }
+:is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: -10px; gap: 0; } :is(.soc-lap-head, .soc-session-head) .soc-act { padding: 0 10px; } :is(.soc-lap-head, .soc-session-head) .soc-acts select { margin: 0 10px; } .soc-lap-head .soc-acts > .soc-btn { margin: 0 var(--s2) 0 10px; }
+.soc-does-all { display: flex; flex-wrap: wrap; align-items: start; gap: 0 var(--s4); flex-basis: 100%; } .soc-does-all > .soc-also { flex: 1 1 min(420px, 100%); align-content: start; }
+.soc-follows { color: var(--fg); } .soc-lap-head .soc-by { justify-content: flex-start; gap: 0 var(--s1); } .soc-lap-head .soc-by > .note { margin-left: auto; white-space: nowrap; }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
   background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); min-width: 0; }
 /* WebKit draws a menu of its own at 22 px, whatever its height is said to be: so every browser gets this one (WEB-123). */
@@ -130,7 +132,7 @@ body.home .soc { padding-top: var(--s5); }
   /* The picture and the trace that seeks it on one screen of a laptop: the head gives up its height. */
   .has-video > .soc-lap-head { flex-flow: row wrap; align-items: center; gap: 0 var(--s4); }
   .has-video > .soc-lap-head .soc-by, .has-video > .soc-lap-head .soc-caption { flex-basis: 100%; }
-  .soc .has-video h1.soc-hero { font-size: 40px; } .has-video > .soc-lap-head .soc-acts { flex-basis: 100%; }
+  .soc .has-video h1.soc-hero { font-size: 40px; } 
 } .soc-lap.has-video > .soc-video { grid-area: video; } .soc-lap.has-video > .soc-lap-map { grid-area: map; } .has-video > .soc-lap-map { height: 100%; min-height: 240px; }
 .soc-lap.has-video > .soc-lap-chart { grid-area: chart; } .has-video > .soc-lap-chart { height: 240px; }
 .soc-video { min-width: 0; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
@@ -294,6 +296,14 @@ body.home .soc { padding-top: var(--s5); }
   .soc-pane .soc-screen { max-height: 32vh; }
   .soc-corners { min-height: 720px; padding: var(--s3); } .soc-takeaway { min-height: 7.25em; } .soc-corners .soc-table th, .soc-corners .soc-table td:not(.say) { padding: 0 3px; }
   .soc-corners .say, .soc-corners .say button { width: 32px; } .soc-corners .say button { padding: 12px 6px; }
+}
+/* A phone's Home (WEB-178): the first lap on the first screen. The records are on Explore; the search is its glass until it is pressed, then lies over its row. */
+@media (max-width: 480px) {
+  .soc-lap-head .soc-acts > .soc-btn { margin-left: var(--s2); font-size: 14px; } .soc-lap-head .soc-also > :is(.soc-save, .soc-goal) { gap: 0; font-size: 0; }
+  .soc-home { grid-template-areas: "head" "feed"; } .soc-home > .soc-rail, .soc-what .wide { display: none; } body.home .soc { padding-top: var(--s3); }
+  .soc-bar1 { position: relative; gap: var(--s1); margin: var(--s2) 0 0; } .soc-bar1 > button { padding: 0 9px; font-size: var(--t-s); }
+  .soc .soc-bar1 form { flex: none; width: var(--tap); } .soc-bar1 form:focus-within { position: absolute; inset: 0 0 auto; width: 100%; }
+  .soc-bar1 form:not(:focus-within) input { padding: 0; text-indent: 60px; cursor: pointer; background: var(--raise) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dde1e8' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E") center / 20px no-repeat; }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-sheet-lap { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
   .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); }

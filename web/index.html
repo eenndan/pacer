@@ -63,7 +63,7 @@
     pointer-events: none; }
   @media (max-width: 480px) { .row { width: 100%; } .row button { flex: 1 1 0; } .target { padding: var(--s5) var(--s4); } }
 
-  /* Home (WEB-102): the drop screen as a band; its laps come below it (social/nav.ts), moving nothing. */
+  /* Home (WEB-102, WEB-178): the drop screen as a band; its laps come below it. */
   .home { overflow-y: scroll; }
   .home #app { min-height: 0; }
   .home #drop { padding: 72px var(--s4) 0; gap: var(--s3); }
@@ -72,6 +72,7 @@
   .home .target, .home #recent { width: 100%; max-width: 1088px; }
   .home .target { flex-flow: row wrap; justify-content: center; padding: var(--s4); }
   .home #msg { width: 100%; min-height: 0; margin-top: -16px; }
+  @media (max-width: 480px) { .home #drop { padding-top: 56px; } .home .lede, .home #choose-dir { display: none; } }
 
   /* The acknowledgement (journey step 2). */
   #ack { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -88,8 +89,7 @@
   @media (prefers-reduced-motion: reduce) {
     .bar > i { animation-duration: 4s; } *, ::after { transition: none !important; } }
 
-  /* The Recent list (WEB-20): filled by a lazy chunk with its rows' looks (store/recent.css);
-     their space is reserved before paint from a count in localStorage: 24 + 6 + 48n. */
+  /* The Recent list (WEB-20, store/recent.css): its space is reserved before paint: 24 + 6 + 48n. */
   #recent { width: min(640px, 100%); text-align: left; }
   #recent[hidden] { display: none; }
 </style>
@@ -113,7 +113,7 @@
     <p class="note privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Your video never leaves this device.</p>
     <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
     <section id="recent" aria-label="Recent sessions" hidden></section>
-    <script>document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,document.body.className=='home'?3:6)*48+'px'}}catch(e){}</script>
+    <script>document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,document.body.className=='home'?innerWidth<481?1:3:6)*48+'px'}}catch(e){}</script>
   </section>
   <section id="ack" aria-live="polite">
     <div id="ack-names"></div>
