@@ -59,7 +59,7 @@ export interface SectorTables {
   /** WEB-55, the lap table's S columns: one per line plus one (sector_count() + 1, collapsed lines
    *  included: their trailing column is blank on every lap), and per valid lap number (1-based)
    *  its cells as the desktop prints them — the split to the hundredth, " ★" on a session best. */
-  lapS: { cols: number; byN: Record<number, string[]> } | null
+  lapS: { cols: number; byN: Record<number, string[]>; raw?: Record<number, number[]> } | null
   /** WEB-55, the charts' boundary guides: the best lap's ascending boundary odometer metres
    *  (sector_boundary_distances(best), the desktop's 'distance' positions with no reference) and
    *  that lap's length; null with no line or no best lap. */
@@ -252,9 +252,9 @@ const fixed2 = (v: number) => pyFixed(v, 2)
  *  on a ⚠ lap while any lap is clean (`eligible`: the clean laps, or null for every lap). */
 function lapCells(valid: number[], byLap: Map<number, number[]>, bests: (number | null)[], cols: number,
   eligible: Set<number> | null, verified: boolean): SectorTables['lapS'] {
-  const byN: Record<number, string[]> = {}
+  const byN: Record<number, string[]> = {}, raw: Record<number, number[]> = {}
   for (const id of valid) {
-    const sp = byLap.get(id) ?? []
+    const sp = raw[id + 1] = byLap.get(id) ?? []
     byN[id + 1] = Array.from({ length: cols }, (_, i) => {
       if (i >= sp.length) return ''
       const v = sp[i]!, b = i < bests.length ? bests[i] : null
@@ -263,7 +263,7 @@ function lapCells(valid: number[], byLap: Map<number, number[]>, bests: (number 
       return fixed2(v) + (star ? BEST_SECTOR_MARK : '')
     })
   }
-  return { cols, byN }
+  return { cols, byN, raw }
 }
 
 const printedGap = (a: number, b: number) => pyRound(pyRound(a, 2) - pyRound(b, 2), 2)

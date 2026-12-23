@@ -34,18 +34,22 @@ export const trustLines = (provisional: boolean, degradedDetail: string): string
   [provisional ? PROVISIONAL_TOOLTIP : '', degradedDetail].filter(Boolean).join('\n\n')
 
 export const PASS_LEAD_S = 2, PASS_TAIL_S = 1
+/** CornerModel.corner_edge_media_time: when `lap` is at `d` metres of the best lap, read through its warp; null for a
+ *  lap with no length. */
+export function edgeAt(ca: Pick<CornerAnalysis, 'totalRef' | 'aligns'>, cols: (id: number) => { t: Float64Array; dist: Float64Array }, lap: number, d: number): number | null {
+  const { t, dist } = cols(lap), total = dist[dist.length - 1]!
+  if (dist.length < 2 || !(total > 0)) return null
+  const w = ca.aligns.get(lap)
+  return interp([w ? interp([d], w[0], w[1])[0]! : d * (total / ca.totalRef)], dist, t)[0]!
+}
+
 /** WEB-96: CornerModel.pass_clip — the telemetry-clock [start, end] showing lap `lap`'s pass through
  *  corner `cid`: PASS_LEAD_S before its entry, or the previous corner's exit when that is later (the
  *  first corner's previous is the last corner of the lap before), to PASS_TAIL_S after its exit.
  *  Both edges are read off the lap's one warp. null when the pass has no entry or exit. */
 export function passClip(ca: Pick<CornerAnalysis, 'list' | 'totalRef' | 'aligns'>,
   cols: (id: number) => { t: Float64Array; dist: Float64Array }, lap: number, cid: number): [number, number] | null {
-  const at = (id: number, d: number): number | null => {
-    const { t, dist } = cols(id), total = dist[dist.length - 1]!
-    if (dist.length < 2 || !(total > 0)) return null
-    const w = ca.aligns.get(id)
-    return interp([w ? interp([d], w[0], w[1])[0]! : d * (total / ca.totalRef)], dist, t)[0]!
-  }
+  const at = (id: number, d: number) => edgeAt(ca, cols, id, d)
   const k = ca.list.findIndex((c) => c.cid === cid)
   if (k < 0) return null
   const enter = at(lap, ca.list[k]!.enter), leave = at(lap, ca.list[k]!.exit)

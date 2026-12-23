@@ -386,12 +386,12 @@ function breakNote(s: Session, i: ReportInput): string | null {
   const p = breakInSeriesParts(i.skipped.map(([n]) => n), new Map(i.skipped), i.chapters, desynced)
   return p ? p[0] + p[1] : null
 }
-const MARK_MEANING: [string, string][] = [
+export const MARK_MEANING: [string, string][] = [
   ['[p]', 'provisional: the start/finish line was auto-fitted and not confirmed, so this time is measured from an arbitrary point and will change if it moves'],
   ['[e]', 'estimated: timing came from the video clock (an older camera with no GPS9), so a lap may read up to ~0.15 s off; not yet checked against official timing on such a camera'],
   ['[b]', 'break in series: the recording is not continuous, so times either side of the break are not on the same footing'],
   ['[u]', 'low reliability: a GPS dropout in this lap or at its line, or a recording whose quality gate rejected a concerning share of fixes or most of whose laps have such a dropout']]
-const FLAGS: [NonNullable<ReportHtmlInput['laps'][number]['kind']>, string, string][] = [
+export const FLAGS: [NonNullable<ReportHtmlInput['laps'][number]['kind']>, string, string][] = [
   ['dropout', 'gps-dropout', 'GPS dropout'], ['off-line', 'off-line', 'left the line the other laps drive'],
   ['missing-chapter', 'chapter-gap', 'timed across a missing chapter']]
 const INTERPOLATED_NOTE = 'Interpolated lists the corners this lap did not match on track: their time and apex cells ' +
@@ -400,6 +400,12 @@ const INTERPOLATED_NOTE = 'Interpolated lists the corners this lap did not match
   'matching and not re-measured since. Every value is still written; the column says which ones the app\'s own ' +
   'corner tables leave out.'
 
+/** data_quality.lap_marks: the Quality codes of a lap that is ⚠ for `kind`. */
+export function lapMarks(h: ReportHtmlInput, kind?: string): string[] {
+  const i = h.summary, q = i.timing
+  const lowGps = !!q && (q.droppedFraction >= 0.08 || (q.lapDropouts[1] > 0 && q.lapDropouts[0] > 0.5 * q.lapDropouts[1]))
+  return [...(!i.verified ? ['[p]'] : []), ...(q?.media ? ['[e]'] : []), ...(h.breakNote ? ['[b]'] : []), ...(lowGps || kind === 'dropout' ? ['[u]'] : [])]
+}
 /** export_data._laps_head over report_laps_header's groups. */
 function lapsHead(h: ReportHtmlInput): string {
   const top = ['Lap', 'Time (s)', 'Dist (m)', `Entry (${h.unit})`, 'Not counted'].map((l) => `<th rowspan="2">${esc(l)}</th>`)
@@ -418,12 +424,10 @@ function lapsHead(h: ReportHtmlInput): string {
  *  the ⊘ laps muted in lap order, the best lap green (verified timing, best_lap_mark_ids), and the
  *  notes that decode it: odometer, quality key, Not counted key, interpolated, break in series. */
 export function lapsBlock(h: ReportHtmlInput): string[] {
-  const i = h.summary, q = i.timing
-  const lowGps = !!q && (q.droppedFraction >= 0.08 || (q.lapDropouts[1] > 0 && q.lapDropouts[0] > 0.5 * q.lapDropouts[1]))
-  const session = [...(!i.verified ? ['[p]'] : []), ...(q?.media ? ['[e]'] : []), ...(h.breakNote ? ['[b]'] : []), ...(lowGps ? ['[u]'] : [])]
+  const i = h.summary
   const interp = new Map(h.interp)
   const rows = h.laps.map((l) => {
-    const marks = session.includes('[u]') || l.kind !== 'dropout' ? session : [...session, '[u]']
+    const marks = lapMarks(h, l.kind)
     const cells = [String(l.n), pyFixed(l.t, 3), pyFixed(l.dist, 0), pyFixed(l.entry, 1), FLAGS.find((f) => f[0] === l.kind)?.[1] ?? '']
     for (let k = 0; k < h.splitCols; k++) { const c = l.splits?.[k]?.replace(' ★', ''); cells.push(c ? c : DASH) }
     for (const c of l.corners) cells.push(...(c ? [pyFixed(c.t, 2), pyFixed(c.v, 1)] : [DASH, DASH]))

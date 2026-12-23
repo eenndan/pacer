@@ -15,6 +15,7 @@ import { rainbowColors } from './mapLine'
 import { pyFixed } from './ideal'
 import { reportInput, type ReportInput } from './report'
 import { reportHtmlInput } from './reportHtml'
+import { dropEmpty, saveFile } from './saveFile'
 import { pbMark } from '../store/pbMark'
 import { canvasMetrics, CARD_H, CARD_W, cardData, cardOps, finishGeometry, FIGURE_COLOURS as C, paintOps, stripData, stripOffered, stripOps, thumbOps } from './reportFigures'
 import { CHART_H, CHART_W, chartModel, FIGURE_FAILED_NOTE, MAP_H, MAP_W, mapModel, reportPage, type ChartModel, type Figure, type MapModel } from './reportDoc'
@@ -279,35 +280,16 @@ export async function buildReport(s: Session, demo: boolean): Promise<string | n
 /** Builds the page and writes it to `to` (or downloads it as `name`); the status line's words. */
 export async function saveReport(s: Session, demo: boolean, name: string, to: FileSystemFileHandle | null): Promise<string> {
   const t0 = performance.now()
-  // A picked new file exists, empty, before anything is written: a report that fails takes it away.
-  const undo = async () => {
-    const h = to as (FileSystemFileHandle & { remove?: () => Promise<void> }) | null
-    try { if (h?.remove && (await h.getFile()).size === 0) await h.remove() } catch { /* it stays, empty */ }
-  }
   let page: string | null = null
   try {
     page = await buildReport(s, demo)
     if (!page) throw new Error('no valid lap')
   } catch (e) {
     console.warn('the session report could not be built', e)
-    await undo()
+    await dropEmpty(to)
     return `export failed: ${(e as Error).name}`
   }
-  const blob = new Blob([page], { type: 'text/html' }), file = to?.name ?? name
-  if (to) {
-    try {
-      const w = await to.createWritable()
-      try { await w.write(blob); await w.close() } catch (e) { await w.abort().catch(() => {}); throw e }
-    } catch (e) {
-      await undo()
-      return `export failed: ${file} — ${(e as Error).message}`
-    }
-  } else {
-    const a = document.createElement('a'), url = URL.createObjectURL(blob)
-    a.href = url; a.download = name
-    document.body.append(a); a.click(); a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  }
-  ;(window as { __pacerReportDoc?: object }).__pacerReportDoc = { ms: performance.now() - t0, bytes: blob.size, pb: pbShown }
-  return `exported ${file}`
+  const blob = new Blob([page], { type: 'text/html' }), said = await saveFile(blob, name, to)
+  if (said.startsWith('exported')) (window as { __pacerReportDoc?: object }).__pacerReportDoc = { ms: performance.now() - t0, bytes: blob.size, pb: pbShown }
+  return said
 }
