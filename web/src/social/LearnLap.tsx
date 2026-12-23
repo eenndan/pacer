@@ -175,6 +175,13 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
   useEffect(() => { if (part) setAt(part[0]) }, [part])
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
 
+  // On a phone the corners are one row that scrolls (WEB-183): the open one is in its middle.
+  const corners = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const b = corners.current?.querySelector<HTMLElement>('[aria-current]')
+    if (b) corners.current!.scrollLeft += b.getBoundingClientRect().left - corners.current!.getBoundingClientRect().left - (corners.current!.clientWidth - b.offsetWidth) / 2
+  }, [row?.n, rows.length])
+
   const turn = useRef((_: number) => {})
   const open = (k: number) => {
     setN(k)
@@ -256,7 +263,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
                 {([[false, 'Biggest loss first'], [true, 'Track order']] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={byTrack === v} onClick={() => { open(row.n); setByTrack(v) }}>{t}</button>)}
               </div>
             ) : null}
-            <nav aria-label="Corners">
+            <nav aria-label="Corners" ref={corners}>
               {rows.map((r) => <button key={r.n} type="button" class={marked.includes(r.n) ? 'done' : undefined} aria-current={r === row ? 'step' : undefined} aria-label={`C${r.n}${marked.includes(r.n) ? ', tried' : ''}`} onClick={() => open(r.n)}>C{r.n}</button>)}
             </nav>
           </div>

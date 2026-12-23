@@ -14,6 +14,9 @@ canvas.soc-steps { display: block; width: 100%; height: 130px; }
 .soc-turns ol { list-style: none; margin: var(--s2) 0 0; padding: 0; font-size: 14px; } .soc-turns li { display: grid; grid-template-columns: 72px minmax(0, 1fr) 64px 100px; align-items: center; gap: var(--s2); min-height: var(--tap); border-top: 1px solid var(--line); }
 .soc-turns li a { display: flex; align-items: center; min-height: var(--tap); } .soc-turns .note { text-align: right; }
 @media (max-width: 700px) {
+  /* The outline beside the name, not half a screen over the leaderboard (WEB-183). */
+  .soc-track-head { grid-template-columns: 148px minmax(0, 1fr); gap: 0 var(--s4); } .soc-track-head > .soc-map { grid-row: 1 / 5; height: 148px; }
+  .soc-track-head > div { display: contents; } .soc-track-head > div > * { grid-column: 2; } .soc-track-head > div > .soc-stats { grid-column: 1 / -1; gap: var(--s2) var(--s5); margin-top: var(--s3); }
   .soc-bestof .rec { display: none; } .soc-two { grid-template-columns: minmax(0, 1fr); } .soc-bestof { min-height: 760px; }
   .soc-turns li { grid-template-columns: 68px minmax(0, 1fr) 60px; } .soc-turns li > :last-child { display: none; }
   .soc-bestof td, .soc-bestof tbody th { font-size: 13px; }

@@ -2619,6 +2619,54 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     } finally { await page.context().close() }
   },
 
+  // WEB-183. What the phone's second pass left: the leaderboard on a track's first screen, a driver to follow in two lines, one row of
+  // corners in Learn with the open one in sight, one circle in the profile's form; at 1280 all of it as it was.
+  async 'phone-social-rest'() {
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 390, height: 844 } }), out = foreign(page)
+    const lines = (q) => page.$$eval(q, (a) => Math.max(...a.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.bottom / 6))).size })))
+    try {
+      await page.goto(page.base)
+      await step('a track', async () => {
+        await hash(page, '#/track/tinder-hollow')
+        await page.waitForSelector('.soc-board tbody tr')
+        const y = await page.$eval('.soc-board tbody tr', (e) => e.getBoundingClientRect().bottom + scrollY)
+        expect(y < 640, `the record's row ends at ${y}`)
+        await fitsAll(page, (w) => `the track at ${w}`)
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('Explore', async () => {
+        await hash(page, '#/explore')
+        await page.waitForSelector('.soc-follow li')
+        expect(await lines('.soc-follow .note') === 1, 'what a driver has done takes more than a line')
+        await fitsAll(page, (w) => `Explore at ${w}`)
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('Learn', async () => {
+        await hash(page, '#/learn/s19')
+        await page.waitForSelector('.soc-steps nav button')
+        const row = () => page.$$eval('.soc-steps nav button', (b) => { const on = b.find((x) => x.hasAttribute('aria-current')).getBoundingClientRect(); return [new Set(b.map((x) => x.offsetTop)).size, on.left >= 0 && on.right <= innerWidth, b.length] })
+        const n = (await row())[2]
+        for (let i = 1; i < n; i++) await page.locator('.soc-turn button:has-text("Next")').tap()
+        await page.waitForSelector('.soc-steps nav button:last-child[aria-current]')
+        const [rows, seen] = await row()
+        expect(rows === 1 && seen, `${rows} rows of corners, the last one ${seen ? 'in' : 'out of'} sight`)
+        await fitsAll(page, (w) => `Learn at ${w}`)
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('my page', async () => {
+        await hash(page, '#/me')
+        await page.locator('button:has-text("Edit profile")').tap()
+        await page.waitForSelector('.soc-face')
+        const circles = () => page.$$eval('.soc-profile-head .soc-av', (a) => a.filter((e) => e.getClientRects().length).length)
+        expect(await circles() === 1, `${await circles()} circles`)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        expect(await circles() === 2, 'the header lost its circle at 1280')
+      })
+      expect(!out.length, `foreign: ${out}`)
+      return 'the first row by 640 px, a line for each driver, one row of corners, one circle; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
   // WEB-169 with WEB-168: the ▼ and the shading on a zoomed and moved chart are at the metres they had, and end with the plot; of several
   // laps each has its own ▼ by colour and shape, and a pair alone is shaded, as on the desktop.
   async 'chart-hands-marks'(page) {
