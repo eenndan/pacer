@@ -1,0 +1,11 @@
+/* WEB-172: the chart of best laps and the user's saved tracks (Logbook.tsx). */
+.pb-chart { margin: 0 0 var(--s3); padding: var(--s3) var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r3); font-size: var(--t-xs); }
+.pb-chart figcaption { font-size: var(--t-s); overflow-wrap: anywhere; } .pb-chart figcaption .note { display: block; }
+.pb-chart > div { min-height: 190px; overflow: hidden; } .pb-chart svg { display: block; font-variant-numeric: tabular-nums; }
+.pb-chart line { stroke: var(--line); } .pb-chart text { fill: var(--dim); } .pb-chart polyline { fill: none; stroke: var(--acc); stroke-width: 1.5; opacity: .5; }
+.pb-chart .hit { fill: #0000; } .pb-chart .dot { fill: var(--acc); stroke: var(--acc); stroke-width: 1.5; } .pb-chart .dot.wet { fill: var(--panel); } .pb-chart .ring { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+.pb-chart a:focus-visible { outline: none; } .pb-chart a:focus-visible .hit { stroke: var(--fg); stroke-width: 2; }
+.pb-none { margin: var(--s3) 0 0; }
+.your-tracks { margin: 0 0 var(--s3); padding: var(--s3) var(--s4); overflow-wrap: anywhere; } .your-tracks h2 { margin: 0; font-size: var(--t-l); } .your-tracks p { margin: var(--s1) 0; }
+.your-tracks ul { list-style: none; margin: 0; padding: 0; } .your-tracks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s4); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.your-tracks li p { flex: 1 1 200px; min-width: 0; } .your-tracks li p .note { display: block; } .your-tracks form { flex: 1; }

@@ -60,6 +60,9 @@ export const SHAPES: Shape[] = [
       { id: 'challenge:h126', challenge: { title: 'Old Challenge', trackId: g.like.track.id, vehicleClass: g.like.vehicleClass, clubId: 'o126', startsAt: g.now - 3e5, endsAt: g.now + 9e6, by: 'me' } }] }) },
   { name: 'WEB-148', commit: 'WEB-148', version: 3, records: (g) => ({ social: [
     post(g, 'u-148', 300, { trace: undefined }), { id: '~trace:u-148', trace: g.like.trace }, { id: '~tele:u-148', telemetry: g.like.trace }, { id: 'rev', rev: 'of-148', log: [['', ['post:u-148']]] }] }) },
+  { name: 'WEB-165', commit: 'a030cd31', version: 3, records: (g) => ({
+    sessions: [record('GX010165', [46.5, 46], g.now - 3e6, { track: 'Old Ring', provisional: false, wall: 9e11, marks: [{ id: 'm165', kind: 'manual', chapter: 'GX010165.MP4', t: 5, t_end: null, type: 'note', colour: 'cyan', note: 'Of old', created: null }] })],
+    cache: [{ id: 'GX010165:1000:5', session: session('GX010165', [46.5, 46], { timing, stats: { report: { wall: 9e11 } } }) }] }) },
 ]
 
 /** Writes what a profile holds that used every build up to `shape`, with the database of that version: the page's own code has not opened it yet. */

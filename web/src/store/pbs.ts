@@ -74,12 +74,15 @@ async function seed(prior: PbRecord, mineId: string): Promise<PbRow[]> {
 export function decide(session: Session, sessionId: string, date: number, prior: PbRecord | undefined, was: PbRow[], kept: SessionRecord[]): [PbView | null, PbRecord | undefined] {
   const track = session.track.name!, mineRow = rowOf(session), mine = mineRow?.timeS ?? null   // of an estimated clock it is no best
   // this open's row in place of the one an earlier open of the same files left
-  const own = (r: PbRow) => r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall)
-  // library.upsert (WEB-165): some of its chapters opened alone do not displace what all of them measured.
-  const files = session.raw?.chapterNames, whole = files && was.find((r) => own(r) && r.files && r.files.length > files.length && files.every((f) => r.files!.includes(f)))
+  // library.upsert (WEB-165): some of its chapters opened alone do not displace what all of them measured. WEB-172: whichever they are.
+  const files = session.raw?.chapterNames, wall = session.stats?.report?.wall ?? 0, within = (a?: string[], b?: string[]) => !!a && !!b && a.every((f) => b.includes(f))
+  const own = (r: PbRow) => r.key === session.key && (!r.startMs || r.startMs === wall || (sameRecording(r, { ...r, startMs: wall }) && (within(files, r.files) || within(r.files, files))))
+  const whole = files && was.find((r) => own(r) && r.files && r.files.length > files.length && files.every((f) => r.files!.includes(f)))
   const rows = was.filter((r) => !own(r)), row = whole ?? mineRow
   // The best of the others: the standing one, unless it is this session's own from before; or a quicker recording it does not know.
-  let best = prior && prior.sessionId !== sessionId ? { timeS: prior.timeS, date: prior.date, sessionId: prior.sessionId } : null
+  // WEB-172: or one that some of its chapters set, whose own row went when all of them were opened.
+  const mineBefore = prior && (prior.sessionId === sessionId || (was.some((r) => own(r) && r.timeS === prior.timeS) && !kept.some((k) => k.id === prior.sessionId)))
+  let best = prior && !mineBefore ? { timeS: prior.timeS, date: prior.date, sessionId: prior.sessionId } : null
   for (const r of rows) if (!best || r.timeS < best.timeS) {
     const rec = kept.find((k) => k.key === r.key && k.track === track && k.id !== sessionId && k.fastestS === r.timeS) ?? kept.find((k) => k.key === r.key && k.id !== sessionId)
     best = { timeS: r.timeS, date: rec?.date ?? r.startMs, sessionId: rec?.id ?? `${r.key}:` }
