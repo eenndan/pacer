@@ -1,0 +1,40 @@
+/* Watch (WEB-118), with its chunk: one lap to a screen. Lying down the picture is the whole of it with the rest over it;
+   upright the picture is on top, whole, and the figures, the map and the facts have the room under it. */
+.w { position: fixed; z-index: 12; inset: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #0c0e12; outline: none; } body:has(> #social .w) { overflow: hidden; }
+.w-laps { position: relative; overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; outline: none; } .w-laps > i { display: block; }
+.w-lap { position: absolute; left: 0; right: 0; height: 100%; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
+.w-pic { position: absolute; inset: 0; cursor: pointer; } .w-pic.map { inset: 52px 312px 232px var(--s4); }
+.w-pic > * { position: absolute; inset: 0; width: 100%; height: 100%; } .w-pic video, .w-pic img { object-fit: contain; }
+.w-pic .soc-play { inset: 50% auto auto 50%; width: 72px; height: 72px; margin: -36px; } .w-pic .soc-badge { inset: var(--s3) auto auto 64px; width: auto; height: auto; } .w-pic.map .soc-badge { left: 0; top: 0; }
+.w-hud { position: absolute; right: var(--s4); top: var(--s4); width: 280px; height: 216px; border-radius: var(--r3); background: #15181ed9; }
+.w-facts { position: absolute; left: var(--s4); bottom: var(--s4); max-width: min(560px, calc(100% - 2 * var(--s4))); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding: var(--s2) var(--s4) 0; border-radius: var(--r3); background: #15181ed9; }
+.w-facts > * { max-width: 100%; } .w-facts > .soc-acts { max-width: calc(100% + var(--s3)); } .w-facts p { margin: 0; }
+.w-who { display: flex; align-items: center; gap: var(--s3); } .w-who button { flex: none; min-width: 92px; min-height: 36px; padding: 0 var(--s3); font-size: 14px; }
+.w .none { visibility: hidden; }
+.w-what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); }
+.w .soc-caption { font-size: 14px; line-height: 20px; max-height: 40px; overflow: hidden; }
+.w-facts .soc-acts { margin-left: calc(-1 * var(--s3)); gap: 0; } .w-facts .soc-act:not(:disabled) { color: var(--fg); } .w-facts a.soc-act.accent { color: var(--acc); }
+.w-say svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.w-top { position: absolute; z-index: 2; left: 0; top: 0; display: flex; align-items: center; max-width: calc(100% - 312px); }
+.w-top a, .w-bar button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--fg); } .w-top a { margin: var(--s1); border-radius: 50%; background: #15181e99; }
+.w-bar { display: flex; align-items: center; padding: var(--s1) var(--s2) calc(var(--s1) + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.w-bar input { flex: 1; min-width: 0; height: var(--tap); margin: 0 var(--s2); accent-color: var(--acc); }
+.w-bar svg { fill: currentColor; } .w-bar svg, .w-top svg, .w-side-head svg { width: 24px; height: 24px; } .w-bar .line svg, .w-top svg, .w-side-head svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.w button[aria-disabled="true"] { opacity: .4; cursor: default; } .w-bar :focus-visible, .w-top :focus-visible { outline-offset: -3px; }
+.w-end { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--s4); color: var(--dim); } .w-end .soc-skel { width: min(100%, 640px); }
+.w-side { grid-area: 1 / 2 / 3 / 3; width: 380px; overflow: auto; overscroll-behavior: contain; background: var(--panel); border-left: 1px solid var(--line); } .w-side .soc-panel { border: 0; border-radius: 0; }
+.w-side-head { position: sticky; top: 0; z-index: 1; display: flex; background: var(--panel); } .w-side-head button:last-child { margin-left: auto; }
+@media (max-aspect-ratio: 1/1) {
+  .w-lap:not(.w-end) { display: grid; grid-template-rows: min(75vw, 40vh) minmax(0, 1fr) auto; padding-top: 52px; }
+  .w-pic, .w-pic.map, .w-hud, .w-facts { position: relative; inset: auto; width: auto; height: auto; }
+  .w-pic .soc-badge { left: var(--s2); top: var(--s2); }
+  .w-hud { width: 100%; height: 100%; min-height: 0; border-radius: 0; background: none; }
+  .w-facts { max-width: 100%; padding: 0 var(--s4) var(--s1); border-radius: 0; background: none; }
+  .w-top { max-width: 100%; }
+  .w-side { grid-area: 1 / 1 / 3 / 2; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; width: auto; height: 62%; border: 0; border-top: 1px solid var(--line-2); border-radius: var(--r3) var(--r3) 0 0; }
+}
+/* A short phone: the picture takes no more than it needs, so the map keeps its room. */
+@media (max-aspect-ratio: 1/1) and (max-height: 760px) { .w-lap:not(.w-end) { grid-template-rows: min(56.25vw, 40vh) minmax(0, 1fr) auto; padding-top: 0; } }
+/* A phone lying down: the lap's time and what can be done, no more. */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) { .w-hud { width: 264px; height: 150px; } .w-pic.map { inset: 8px 296px 120px 56px; } .w-facts .soc-tags, .w-facts .soc-caption, .w-who { display: none; } }
+@media (min-aspect-ratio: 1/1) and (max-width: 1000px) { .w-side { width: 320px; } }

@@ -7,7 +7,7 @@ import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { CardSkeleton, LapCard, type Previewing } from './Card'
 import type { FeedPage, LapPost } from './contracts'
-import type { Kept } from './kept'
+import { keepWatching, type Kept } from './kept'
 import { lineOf, plural } from './ui'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
@@ -23,7 +23,7 @@ const denied = (): boolean => still.matches || sparing.matches || !!(navigator a
 const unwanted = (): boolean => { try { return localStorage.getItem(OFF) === 'off' } catch { return false } }
 
 /** What Home's header asks of the list. */
-export interface FeedHandle { refresh?: () => void }
+export interface FeedHandle { refresh?: () => void; /** Hands these laps to the Watch page (WEB-118), before its link is followed. */ watch?: () => void }
 
 /** The top of each card in the list; the last is where the next one would be. */
 function placesOf(k: Kept): number[] {
@@ -277,6 +277,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
     }
   }
   props.handle.refresh = () => void refresh()
+  props.handle.watch = () => keepWatching({ items: [...k.items], next: k.next, done: k.done, load: props.load, home: location.hash || '#/' })
 
   useEffect(() => {
     // The key on its way up: on its way down it is the analysis app's, and stopped (nav.ts).
@@ -351,7 +352,12 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
       {error && !n ? <p class="soc-failed" role="alert"><span>{error}</span><button type="button" onClick={() => void load()}>Try again</button></p> : null}
       {n ? (
         <div class="soc-list" ref={list} role="feed" aria-busy={false} aria-label="Laps" style={{ height: `${tops[n]! - GAP}px` }} onKeyDown={key}
-          onClickCapture={(e) => { if ((e.target as Element).closest('a')) k.left = (e.target as Element).closest<HTMLElement>('.soc-slot')?.dataset.id ?? null }}
+          onClickCapture={(e) => {
+            const a = (e.target as Element).closest('a')
+            if (!a) return
+            k.left = a.closest<HTMLElement>('.soc-slot')?.dataset.id ?? null
+            if (a.classList.contains('soc-watch')) props.handle.watch!()
+          }}
           onFocusCapture={(e) => { const id = (e.target as Element).closest<HTMLElement>('.soc-slot')?.dataset.id ?? null; if (id !== focus.current) { focus.current = id; onwards.current = false; again() } }}
           onBlurCapture={(e) => { if (document.hasFocus() && !list.current?.contains(e.relatedTarget as Node | null)) focus.current = null }}>
           {places.map((i) => {

@@ -46,6 +46,7 @@ function Picture(props: { post: LapPost; preview: Previewing; onPreview: (on: bo
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span>
           : ready && media.posterUrl && !live ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={PLAY} /></svg> : null}
       </a>
+      <a class="soc-watch" href={to.watch(post.id)} aria-label={`Watch from this lap: ${lapTime(post.lapTimeS)} by ${post.author.name}`} title="Watch laps from this one"><span>Watch</span></a>
       {preview ? (
         <button type="button" class="soc-quiet" aria-label={on ? 'Stop video previews' : 'Play video previews'} title={on ? 'Stop video previews' : 'Play video previews'} onClick={() => props.onPreview(!on)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={on ? 'M7 5h4v14H7zM13 5h4v14h-4z' : PLAY} /></svg>

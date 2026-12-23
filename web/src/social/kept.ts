@@ -1,7 +1,7 @@
 // Home's lists, kept outside the views (WEB-98): Back finds it, and its scroll, as it was left; a
 // share, a delete or a rename starts it over; a like, a comment or a finished video changes one card in place.
 
-import type { LapPost } from './contracts'
+import type { FeedPage, LapPost } from './contracts'
 
 export interface Kept {
   items: LapPost[]
@@ -33,11 +33,17 @@ export function homeList(address: string): Kept {
 }
 /** What stands beside the laps on Home (the records), as last answered: shown at once while it is asked for again. */
 export const beside = new Map<string, unknown>()
-export const refreshFeed = (): void => { home.clear(); beside.clear() }
+/** The laps the Watch page goes through (WEB-118): those of the list it was opened from, and how to ask for more of them.
+ *  `home`: that list's address, one step back in the history; null: the page was opened by its own address. */
+export interface Watching { items: LapPost[]; next: string | null; done: boolean; load: (cursor: string | null) => Promise<FeedPage>; home: string | null }
+let watched: Watching | null = null
+export const watching = (): Watching | null => watched
+export const keepWatching = (w: Watching): void => void (watched = w)
+export const refreshFeed = (): void => { home.clear(); beside.clear(); watched = null }
 /** Someone was followed or unfollowed: the lists that change. */
 export const refreshFollowing = (): void => { for (const a of [...home.keys()]) if (a.startsWith('#/following')) home.delete(a) }
 export function patchFeed(id: string, p: Partial<LapPost>): void {
-  for (const k of home.values()) {
+  for (const k of [...home.values(), ...(watched ? [watched] : [])]) {
     const q = k.items.find((i) => i.id === id)
     if (q) Object.assign(q, p)
   }
