@@ -8,7 +8,7 @@ import { lapTime } from '../app/format'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import type { Clip, Stretch } from './clipSync'
-import { cornerAt } from './Comments'
+import { cornerAt } from './CornersLater'
 import { COMMENT_MAX, type Comment, type LapPost, type LapTelemetry } from './contracts'
 import { M, drawChart, readout } from './draw'
 import { patchFeed, requestKey } from './kept'
@@ -18,9 +18,11 @@ import { drawBrakes, drawStretch } from './learnDraw'
 import { blindIn, factsOf, leadOf, sliceOf, stretchOf } from './lesson'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
+import { MentionInput } from './MentionInput'
+import { Rewrite, Undo, type Gone } from './Rewrite'
 import { type Ref, type Refs, chosen, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Failed, Heading, MyLaps, day, failed, plural, useAsync } from './ui'
+import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, plural, useAsync, Words } from './ui'
 
 const LEARNER: Learner = { is: 'b', name: 'your lap', other: 'this lap' }   // the lap that learns is the reader's
 const SWIPE = 60   // px sideways, and twice as far as up or down
@@ -65,11 +67,13 @@ function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; part: Stretch;
 }
 
 /** The driver's own words about a corner, and on their own lap the way to write them. */
-function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: Comment[]; onSaid: (c: Comment) => void }) {
+function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: Comment[]; onSaid: (c: Comment) => void; onGone: (id: string) => void }) {
   const { post, row, notes } = props
   const [text, setText] = useState('')
   const [error, say] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [rewriting, rewrite] = useState<string | null>(null), [gone, setGone] = useState<Gone | null>(null)
+  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null)
   const key = useRef(requestKey()).current
   const send = async (e: Event) => {
     e.preventDefault()
@@ -86,19 +90,53 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
     }
     setBusy(false)
   }
+  /** Puts the focus on a note's own button, once it is drawn. */
+  const back = (id: string) => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-id="${id}"] button`)?.focus())
+  const remove = async (c: Comment) => {
+    say(null)
+    try {
+      await api.deleteComment(c.id)
+      props.onGone(c.id)
+      setGone({ id: c.id, line: 'Note deleted.' })
+    } catch (err) {
+      say(failed(err))
+    }
+  }
+  const restore = async () => {
+    try {
+      const c = await api.restoreComment(gone!.id)
+      props.onSaid(c)
+      setGone(null)
+      back(c.id)
+    } catch (err) {
+      setGone({ id: '', line: failed(err) })
+    }
+  }
   if (!notes.length && !props.isMine) return null
   return (
-    <div class="soc-notes">
-      <h3>{props.isMine ? `Your notes on C${row.n}` : `${post.author.name} on C${row.n}`}</h3>
-      {notes.map((c) => <p key={c.id}>{c.text} <time class="note" dateTime={new Date(c.createdAt).toISOString()}>{day(c.createdAt)}</time></p>)}
+    <div class="soc-notes" ref={box}>
+      <h3 ref={head} tabIndex={-1}>{props.isMine ? `Your notes on C${row.n}` : `${post.author.name} on C${row.n}`}</h3>
+      {notes.map((c) => (
+        <div key={c.id} data-id={c.id}>
+          {rewriting === c.id ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) props.onSaid(now); back(c.id) }} />
+            : <p><Words {...c} /> <time class="note" dateTime={new Date(c.createdAt).toISOString()}>{day(c.createdAt)}</time><Edited at={c.editedAt} /></p>}
+          {props.isMine && rewriting !== c.id ? (
+            <div class="soc-does">
+              <button type="button" aria-label="Edit your note" onClick={() => rewrite(c.id)}>Edit</button>
+              <button type="button" aria-label="Delete your note" onClick={() => void remove(c)}>Delete</button>
+            </div>
+          ) : null}
+        </div>
+      ))}
       {props.isMine ? (
         <form class="soc-say" onSubmit={send}>
-          <input type="text" aria-label={`A note on C${row.n}`} placeholder="Brake at the 50 board" maxLength={COMMENT_MAX} value={text} onInput={(e) => setText(e.currentTarget.value)} />
+          <MentionInput up label={`A note on C${row.n}`} placeholder="Brake at the 50 board" max={COMMENT_MAX} value={text} onValue={setText} />
           <button type="submit" disabled={busy || !text.trim()}>Add note</button>
           <p class="note">Whoever sees this lap can read it, here and among its comments.</p>
         </form>
       ) : null}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
+      <Undo gone={gone} onUndo={() => void restore()} onEnd={() => setGone(null)} back={head} />
     </div>
   )
 }
@@ -177,6 +215,10 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
     setTried(on ? [...was, row!.n] : was.filter((k) => k !== row!.n))   // shown at the click; put back if it fails
     api.tryCorner(post.id, row!.n, rows.length, on).then((l) => setTried(l.tried), (e) => { setTried(was); say(failed(e)) })
   }
+  const noted = (notes: Comment[]) => {
+    page.set({ ...d, notes: notes.sort((a, b) => a.atM! - b.atM!) })
+    void api.post(post.id).then((p) => patchFeed(p.id, { commentCount: p.commentCount }), () => {})
+  }
   const here = d.notes.filter((c) => cornerAt(w.corners, c.atM! / w.a.lengthM, w.a.lengthM)?.n === row?.n)
   const away = d.notes.filter((c) => !cornerAt(w.corners, c.atM! / w.a.lengthM, w.a.lengthM)).length
   const lines = [
@@ -243,10 +285,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
           </section>
           <section class="soc-panel soc-facts" aria-label={`What was measured in C${row.n}`}>
             {blind ? null : <dl>{factsOf(row, timeS, me).map((f) => <div key={f.what}><dt>{f.what}</dt><dd>{f.text}</dd></div>)}</dl>}
-            <Notes key={row.n} post={post} isMine={refs.isMine} row={row} notes={here} onSaid={(c) => {
-              page.set({ ...d, notes: [...d.notes.filter((k) => k.id !== c.id), c].sort((a, b) => a.atM! - b.atM!) })
-              void api.post(post.id).then((p) => patchFeed(p.id, { commentCount: p.commentCount }), () => {})
-            }} />
+            <Notes key={row.n} post={post} isMine={refs.isMine} row={row} notes={here} onSaid={(c) => noted(d.notes.filter((k) => k.id !== c.id).concat(c))} onGone={(id) => noted(d.notes.filter((k) => k.id !== id))} />
             <p class="note">Shaded: the corner, entry to exit; a tick: where a lap starts to brake. {held ? 'Both lines are as GPS has them, true to a few metres: do not read their gap as one. ' : ''}{away ? `${plural(away, 'more note')} away from the corners on the lap's page.` : ''}</p>
           </section>
         </>

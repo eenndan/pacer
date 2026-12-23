@@ -8,8 +8,9 @@ import { type CanvasSize, observeCanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
-import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Track, type User, type Visibility } from './contracts'
+import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
+import { piecesOf } from './mention'
 import { patchFeed, playOnOpen } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
@@ -157,15 +158,26 @@ export function Tags(props: { post: LapPost }) {
   )
 }
 
+/** What somebody wrote, as text, each `@handle` in it that is somebody (WEB-117) a link to them. */
+export function Words(props: { text: string; mentions?: Mention[] }) {
+  const { text, mentions } = props
+  if (!mentions) return <>{text}</>
+  return <>{piecesOf(text).map((p, i) => {
+    const m = p.handle && mentions.find((x) => x.handle === p.handle)
+    return m ? <a key={i} class="soc-named" href={to.user(m.user.handle)} title={m.user.name}>{p.text}</a> : p.text
+  })}</>
+}
+export const Edited = (props: { at?: number }) => (props.at ? <span class="note" title={`Edited ${day(props.at)}`}> · edited</span> : null)
+
 export function Byline(props: { post: LapPost }) {
-  const { author, createdAt } = props.post
+  const { author, createdAt, editedAt } = props.post
   return (
     <div class="soc-by">
       <a class="soc-who" href={to.user(author.handle)}>
         <Avatar user={author} />
         <span><b>{author.name}</b> <span class="note">@{author.handle}</span></span>
       </a>
-      <time class="note" dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time>
+      <span class="note"><time dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time><Edited at={editedAt} /></span>
     </div>
   )
 }

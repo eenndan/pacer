@@ -9,7 +9,7 @@ import { drawDay, drawSpark } from './draw'
 import { playOnOpen } from './kept'
 import { to } from './routes'
 import { countLaps } from './sessionLaps'
-import { Byline, Canvas, LapMap, LikeButton, PLAY, SaveButton, Tags, plural, preparing, useMedia } from './ui'
+import { Byline, Canvas, LapMap, LikeButton, PLAY, SaveButton, Tags, Words, plural, preparing, useMedia } from './ui'
 
 /** The lap's video, muted, over its picture from its first frame on. Its file is in this browser: nothing is fetched. */
 function Preview(props: { url: string; onLive: () => void; onFail: () => void }) {
@@ -87,7 +87,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; preview: P
               <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} {U.speed}</span>
             </>
           )}
-          {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
+          {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         </div>
       </div>
       <div class="soc-acts">

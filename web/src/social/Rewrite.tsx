@@ -1,0 +1,51 @@
+// One's own comment changed, and the moment to take a delete back (WEB-117): on a lap's page and beside its corners (LearnLap).
+
+import type { RefObject } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { api } from './api'
+import './comments.css'
+import { COMMENT_MAX, type Comment } from './contracts'
+import { MentionInput } from './MentionInput'
+import { failed } from './ui'
+
+/** How long "Undo" is offered, ms; it waits while it is pointed at or has the keyboard. Well inside the contract's UNDO_S. */
+const OFFER_MS = 8000
+
+/** One's own comment, being written anew. `done`: as it is now, or null: left as it was. */
+export function Rewrite(props: { c: Comment; done: (now: Comment | null) => void }) {
+  const [text, setText] = useState(props.c.text), [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => { const e = field.current!; e.focus(); e.setSelectionRange(e.value.length, e.value.length) }, [])
+  const save = (e: Event) => {
+    e.preventDefault()
+    if (busy || !text.trim()) return
+    setBusy(true)
+    say(null)
+    api.editComment(props.c.id, text).then(props.done, (err) => { say(failed(err)); setBusy(false) })
+  }
+  return (
+    <form class="soc-say soc-rewrite" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); props.done(null) } }}>
+      <MentionInput field={field} up label="Your comment" max={COMMENT_MAX} value={text} onValue={setText} />
+      <button type="submit" disabled={busy || !text.trim()}>Save</button><button type="button" onClick={() => props.done(null)}>Cancel</button>
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+    </form>
+  )
+}
+
+/** A comment just deleted; without an `id` there is nothing to bring back. */
+export interface Gone { id: string; line: string }
+/** Says so, with the keyboard on "Undo"; when the time is up, the focus goes to `back`. */
+export function Undo(props: { gone: Gone | null; onUndo: () => void; onEnd: () => void; back: RefObject<HTMLElement> }) {
+  const { gone } = props, undo = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!gone) return
+    undo.current?.focus({ preventScroll: true })
+    const t = setInterval(() => {
+      if (performance.now() < until || undo.current?.matches(':focus-visible') || undo.current?.parentElement?.matches(':hover')) return
+      if (document.activeElement === undo.current) props.back.current?.focus({ preventScroll: true })
+      props.onEnd()
+    }, 250), until = performance.now() + OFFER_MS
+    return () => clearInterval(t)
+  }, [gone])
+  return <div class="soc-toast" role="status">{gone ? <p><span>{gone.line}</span>{gone.id ? <button type="button" ref={undo} onClick={props.onUndo}>Undo</button> : null}</p> : null}</div>
+}
