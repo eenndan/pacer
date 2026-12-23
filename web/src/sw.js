@@ -66,7 +66,8 @@ async function quiet() {
       setTimeout(ok, QUIET_MS, QUIET_MS)
     })
     if (ms >= QUIET_MS) return
-    await new Promise((ok) => setTimeout(ok, QUIET_MS - ms))
+    // Never longer than that: with the clock put back meanwhile, `ms` is far below nought (WEB-187).
+    await new Promise((ok) => setTimeout(ok, Math.min(QUIET_MS, QUIET_MS - ms)))
   }
 }
 

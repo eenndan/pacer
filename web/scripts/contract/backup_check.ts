@@ -11,7 +11,7 @@ import { join } from 'node:path'
 // The modules bring their looks along.
 registerHooks({ load: (url, ctx, next) => (url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, ctx)) })
 Object.assign(globalThis, { self: globalThis, location: { search: '', hash: '' }, document: { title: '' }, ResizeObserver: class {}, devicePixelRatio: 1, matchMedia: () => ({ addEventListener: () => {} }), addEventListener: () => {} })   // what they ask a page for as they load
-const { LEFT, LEFT_SETTINGS, SAMPLES, lostIn, names, paths } = await import('./backup'), { FIELDS, SETTINGS } = await import('../../src/social/backupCheck')
+const { LEFT, LEFT_SETTINGS, SAMPLES, lostIn, names, paths } = await import('./backup'), { FIELDS, SETTINGS, record } = await import('../../src/social/backupCheck')
 let bad = 0
 const fail = (line: string) => { bad++; console.log(`FAIL ${line}`) }
 
@@ -21,6 +21,12 @@ for (const [kind, v] of Object.entries(SAMPLES)) {
   if (FIELDS[kind] !== names(v)) fail(`${kind}: FIELDS in backupCheck.ts has '${FIELDS[kind]}', and the records have '${names(v)}'`)
 }
 for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record of it in backup.ts`)
+
+// WEB-187: a track named before a name was cleaned comes back, under the clean one.
+{
+  const was = 'Our\u200b field', got = record({ id: `circuit:${was}`, circuit: { name: was, centroid: [50, 14], start: [[50, 14], [50, 14.0001]], savedAt: 5 } }) as { id: string; circuit: { name: string } } | null
+  if (got?.id !== 'circuit:Our field' || got.circuit.name !== 'Our field') fail(`a saved track with an unseen character in its name: ${JSON.stringify(got)}`)
+}
 
 const src = new URL('../../src', import.meta.url).pathname, kept = new Set<string>(), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(join(src, f), 'utf8')] as const)
 for (const [f, s] of files) {
