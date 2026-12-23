@@ -6538,7 +6538,7 @@ print(json.dumps({
         const p = await newt(h)
         tabs.push([name, p])
         if (name === 'side by side') await p.click('.soc-pair-on')
-        if (name === 'a picture of the two') await p.click('.soc-lap >> text="Save a picture…"')
+        if (name === 'a picture of the two') { await more(p); await p.click('.soc-lap >> text="Save a picture…"') }
         for (let i = 0; !(await shows(p, only, t)); i++) {
           expect(i < 300, `${name}: the lap is not on it to begin with`)
           await p.waitForTimeout(100)
