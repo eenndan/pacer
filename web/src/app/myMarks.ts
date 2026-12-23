@@ -172,11 +172,14 @@ function ask(m: OwnMark, title: string, t: number | null): Promise<OwnMark | nul
   colour.onchange = paint
   paint()
   d.addEventListener('keydown', (e) => e.stopPropagation())
-  q<HTMLButtonElement>('[type=button]').onclick = () => d.close('')
+  const cancel = (): void => d.close('')
+  q('[type=button]').onclick = cancel
+  addEventListener('hashchange', cancel) // Back, to another page: it is not that one's (WEB-177)
   document.body.append(d)
   d.showModal()
   note.focus()
   return new Promise((ok) => d.addEventListener('close', () => {
+    removeEventListener('hashchange', cancel)
     d.remove()
     if (from?.isConnected) from.focus()
     ok(d.returnValue === 'ok' ? { ...m, type: type.value, colour: colour.value, note: note.value.trim() } : null)

@@ -5967,6 +5967,55 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     return `a reference again after Clear is on the chart; "." from lap ${best} to the mark in lap ${n} ends the comparison, inside the lap it does not; C and 4 stay where they belong; 0 foreign requests`
   },
 
+  // WEB-177. What an open recording keeps of another page. The mark editor goes with the page it was opened on, and adds nothing; a backup's
+  // colours and units, restored on the library's page, are on the analysis that was open behind it.
+  async 'open-behind'(page) {
+    const out = foreign(page)
+    expect((await open(page, known())) === 'laps', 'no laps')
+    await page.waitForSelector('[data-mark-status]', { state: 'attached', timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerMarks, null, { timeout: 30000 })
+    await page.click(`${LAPS}:not(.fastest):not(.invalid) td:nth-child(2)`)
+    const look = () => page.$eval('.slot-chart canvas', (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = { F0902B: 0, FF4D4D: 0 }
+      for (let i = 0; i < d.length; i += 4) { const h = ((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]).toString(16).toUpperCase(); if (h in n) n[h]++ }
+      return n
+    })
+    // the chart is drawn a frame or two later: read until it is as said
+    const shows = async (what, ok) => { for (let n, end = Date.now() + 5000; ; await page.waitForTimeout(100)) if (ok(n = await look()) || Date.now() > end) return expect(ok(n), `${what}: ${JSON.stringify(n)}`) }
+    await shows('the chart at first', (n) => n.FF4D4D > 20 && !n.F0902B)
+    await page.click('details.stats > summary')
+    const top = () => page.$eval('#stats-panel-perlap tbody tr', (r) => parseFloat(r.cells[2].textContent))   // the first lap's top speed
+    const said = async () => { await page.click('#stats-tab-bylap'); const note = await text(page, '#stats-note-bylap'); await page.click('#stats-tab-perlap'); return [note, await top()] }
+    const [note, kmh] = await said()
+    expect(/red slower than usual/.test(note) && kmh > 50, `Stats at first: ${kmh} km/h, ${note}`)
+    await step('the mark editor', async () => {
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.type('left behind')
+      await hash(page, '#/library')
+      await page.waitForSelector('.lib-keep')
+      await page.waitForSelector('.mark-dialog', { state: 'detached', timeout: 5000 }).catch(() => expect(false, 'the editor is over the library'))
+      const marks = await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(g.result.map((r) => r.marks?.length ?? 0)) } } }))
+      expect(marks.join() === '0', `marks kept, by recording: ${marks}`)
+    })
+    await step('a restore', async () => {
+      const path = join(mkdtempSync(join(tmp, 'behind-')), 'a.pacerbackup')
+      writeFileSync(path, pacerbackup([['RECS', '', [['made', Date.UTC(2026, 11, 2)], ['setting', ['pacer.cues', 'cb']], ['setting', ['pacer.units', 'mph']]]]]))
+      await openRestoring(page, path)
+      if (await page.$('.bak-differ label:nth-of-type(2)')) await page.click('.bak-differ label:nth-of-type(2)')
+      await restoring(page)
+      await hash(page, '#/analyse')
+      await page.waitForSelector('section.laps', { state: 'visible' })
+      await shows('the chart keeps its old colours', (n) => n.F0902B > 20 && !n.FF4D4D)
+      const mph = await top()   // as it was left, no tab pressed
+      expect(Math.abs(mph - kmh * 0.621371) < 0.11, `Stats, left open: ${mph} mph of ${kmh} km/h`)
+      expect(/orange slower than usual/.test((await said())[0]), `Stats: ${(await said())[0]}`)
+      expect(/mph/.test(await text(page, '.line-key')), `the map's key: ${await text(page, '.line-key')}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return "the mark editor goes with its page and adds nothing; a backup's blue and orange, and its mph, are on the analysis open behind; 0 foreign requests"
+  },
+
   // WEB-175. The way out of the full screen by the page's address (Back on a phone): the page gone to is in reach, and at its own top; and Esc in the
   // mark editor is the editor's. Both where the browser has a full screen and where the video fills the page. A lap picked against itself has one
   // video, and its readout.

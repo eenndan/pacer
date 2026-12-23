@@ -3,6 +3,7 @@
 
 import { setCues, setUnits } from '../app/format'
 import type { OwnMark } from '../analysis/ownMarks'
+import { store as app } from '../app/store'
 import { change, get, getAll, write as put, type Write } from '../store/db'
 import { sameRecording, type PbRecord, type PbRow } from '../store/pbs'
 import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
@@ -374,7 +375,10 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
       return [...kept.writes, { store: 'social', del: STAGED }]
     })
     for (const [k, v] of kept.settings) { try { localStorage.setItem(k, v) } catch { /* for as long as the page is open */ } if (k === 'pacer.units') setUnits(v === 'mph'); else if (k === 'pacer.cues') setCues(v === 'cb') }
-    if (kept.settings.length) dispatchEvent(new Event('pacer-units'))
+    if (kept.settings.length) {
+      dispatchEvent(new Event('pacer-units'))
+      app.set({ late: (app.get().late ?? 0) + 1 })   // an open recording's panels are drawn again, as after a choice on Me (WEB-177)
+    }
     dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
