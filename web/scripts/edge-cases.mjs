@@ -10478,7 +10478,7 @@ print(json.dumps({
     expect(laps.length > 20, `${laps.length} laps at the track`)
     const table = (f) => {
       const since = f.when ? new Date(2026, f.when === 'month' ? 11 : 0, 1).getTime() : 0
-      const l = laps.filter((p) => (!f.class || p.tags.includes(f.class)) && (!f.cond || p.tags.includes(f.cond)) && p.at >= since).sort((a, b) => secs(a.time) - secs(b.time) || a.at - b.at)
+      const l = laps.filter((p) => (!f.class || f.class === 'all' || p.tags.includes(f.class)) && (!f.cond || p.tags.includes(f.cond)) && p.at >= since).sort((a, b) => secs(a.time) - secs(b.time) || a.at - b.at)
       return l.filter((p, i) => l.findIndex((q) => q.who === p.who) === i).map((p) => `${p.who} ${p.time}`)
     }
     const shown = () => page.$$eval('.soc-board tbody tr:not(.more)', (r) => r.map((x) => `${x.children[1].querySelector('.soc-who > span:last-child').textContent} ${x.children[2].textContent}`))
@@ -10502,6 +10502,15 @@ print(json.dumps({
     }
     await hash(page, '#/tracks')
     await page.click(`.soc-tile[href="#/track/${id}"]`)
+    // WEB-173: with a lap of mine there it opens on my class; "All" is a choice, and the address has it.
+    await step('my class first', async () => {
+      await page.waitForFunction(() => document.querySelector('.soc-board-by [aria-pressed=true]')?.textContent === 'Senior')
+      await holds({ class: 'Senior' }, 'as it opens')
+      expect(!(await page.$('text=Clear the filters')) && !(await page.evaluate(() => location.hash)).includes('?'), 'what it opens with is a filter')
+      await page.click('.soc-board-by >> text=All')
+      await page.waitForFunction((x) => location.hash === x, `#/track/${id}?class=all`)
+      await page.waitForSelector('.soc-board .more')   // the long table itself: the short one stands until it has come
+    })
     await step('a long table', async () => {
       await settled()
       const all = table({}), k = all.findIndex((w) => w.startsWith('You ')), got = await shown()
@@ -10510,10 +10519,10 @@ print(json.dumps({
       said.push(`${await holds({}, 'everybody')} rows, mine ${k + 1}th`)
     })
     let n = 1
-    for (const f of [{ class: 'Senior' }, { class: 'Senior', when: 'month' }, { class: 'Senior', when: 'year' }, { when: 'year' }, { when: 'month' }, { cond: 'Damp' }, { class: 'Rental', cond: 'Dry', when: 'year' }]) {
+    for (const f of [{ class: 'Senior' }, { class: 'Senior', when: 'month' }, { class: 'Senior', when: 'year' }, { class: 'all', when: 'year' }, { class: 'all', when: 'month' }, { class: 'all', cond: 'Damp' }, { class: 'Rental', cond: 'Dry', when: 'year' }]) {
       await hash(page, `#/track/${id}`)
-      await page.waitForFunction(() => !document.querySelector('.soc-board-by .on') && document.querySelector('.soc-board-by [aria-pressed=true]')?.textContent === 'All')
-      if (f.class) await page.click(`.soc-board-by >> text=${f.class}`)
+      await page.waitForFunction(() => !document.querySelector('.soc-board-by .on') && document.querySelector('.soc-board-by [aria-pressed=true]')?.textContent === 'Senior')
+      if (f.class) await page.click(`.soc-board-by >> text=${f.class === 'all' ? 'All' : f.class}`)
       if (f.cond) await page.selectOption('.soc-board-by [aria-label=Conditions]', f.cond)
       if (f.when) await page.selectOption('.soc-board-by [aria-label=Period]', f.when)
       const a = `#/track/${id}?${new URLSearchParams(f)}`
@@ -10878,11 +10887,12 @@ print(json.dumps({
     await open1()
     expect(await page.$eval('#nav [aria-current]', (a) => a.textContent) === 'Explore', 'the navigation does not say where this is')
     const read = () => page.evaluate(() => ({ title: document.querySelector('#ex-rec').textContent, recs: [...document.querySelectorAll('.soc-new li')].map((l) => l.children[0].hash), near: [...document.querySelectorAll('[aria-labelledby=ex-near] .soc-tile')].map((t) => [t.hash.replace('session', 'lap'), [...t.querySelectorAll('.soc-tag')].map((x) => x.textContent).find((x) => /^\+/.test(x)) ?? '']),
-      saves: [...document.querySelectorAll('.soc-studied > p')].map((p) => +p.textContent.match(/\d+/)[0]), busy: [...document.querySelectorAll('.soc-busy')].map((t) => [t.hash, +t.children[2].textContent.match(/\d+/)[0]]), who: [...document.querySelectorAll('.soc-follow b')].map((b) => b.textContent) }))
+      saves: [...document.querySelectorAll('.soc-studied > p')].map((p) => +p.textContent.match(/\d+/)[0]), parts: [...document.querySelectorAll('.soc-explore section')].map((s) => s.getAttribute('aria-labelledby')), who: [...document.querySelectorAll('.soc-follow b')].map((b) => b.textContent) }))
     const x = await read()
     const desc = (v) => v.every((n, i) => !i || n <= v[i - 1])
-    expect(x.title === 'New records this week' && x.near.length === 6 && x.saves.length === 6 && desc(x.saves) && x.saves.at(-1) >= 3 && x.busy.length === 4 && desc(x.busy.map((b) => b[1])) && x.who.length === 6, JSON.stringify(x))
-    await drawn(page, '.soc-busy canvas', 1, 'a track')
+    expect(x.title === 'New records this week' && x.near.length === 6 && x.saves.length === 6 && desc(x.saves) && x.saves.at(-1) >= 3 && x.who.length === 6, JSON.stringify(x))
+    // WEB-173: the drivers right after the records; the tracks have a page of their own.
+    expect(x.parts[0] === 'ex-rec' && x.parts[1] === 'ex-who' && !x.parts.includes('ex-tracks'), `in this order: ${x.parts}`)
     await hash(page, '#/records')
     await page.waitForSelector('.soc-record')
     const book = await page.$$eval('.soc-record', (r) => r.map((y) => [y.querySelector('.soc-rec-time').hash, Date.parse(y.querySelector('summary > .note').textContent)]))
@@ -10919,9 +10929,9 @@ print(json.dumps({
     await page.reload()
     await open1()
     const late = await read()
-    expect(late.title === 'The latest records' && late.recs.length === 6 && await page.isVisible('text=No record has fallen in the last seven days.') && late.busy.every((b) => b[1] === 0), `sixty days later: ${JSON.stringify(late)}`)
+    expect(late.title === 'The latest records' && late.recs.length === 6 && await page.isVisible('text=No record has fallen in the last seven days.'), `sixty days later: ${JSON.stringify(late)}`)
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `${x.recs.length} records this week as the Records page has them, 6 laps nearest one in Home's order, saved ${x.saves.join(', ')} times, ${x.busy.length} tracks; ${x.who[0]} followed and gone from it; sixty days later the latest instead; nothing of it fetched on Home; inside 360, 768 and 1280 px; 0 foreign requests`
+    return `${x.recs.length} records this week as the Records page has them, 6 laps nearest one in Home's order, saved ${x.saves.join(', ')} times; ${x.who[0]} followed and gone from it; sixty days later the latest instead; nothing of it fetched on Home; inside 360, 768 and 1280 px; 0 foreign requests`
   },
 
   // WEB-126. Challenges: one of each state whatever the day, nothing of it fetched on Home; a shared lap says where it counts, on the
@@ -11136,6 +11146,187 @@ print(json.dumps({
     expect(!left.length, `left in the store: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return `four of the sample; ${club.length} drivers, their laps and leaderboards alone; joined and left; mine closed with its challenge, nothing left; inside 360, 768 and 1280 px in both fonts; 0 foreign requests`
+  },
+
+  // WEB-173. A club and a challenge by whoever made them: edited in place, a club made before that was kept too; ended early once another is in it, its
+  // name alone to change then; closed after a second press. Anybody else gets "⋯": hidden, with its challenges, and reported; both undone on Me.
+  async 'social-group-owner'(page) {
+    const out = foreign(page), field = (l) => page.locator('.soc-group-form label', { hasText: l }), done = async (re) => { const t = await page.waitForSelector('.soc-mod [role=status]').then((e) => e.textContent()); await page.click('.soc-mod >> text="Done"'); await page.waitForSelector('.soc-dialog', { state: 'detached' }); expect(re.test(t), t) }
+    await page.goto(`${page.base}#/club/new`)
+    await page.waitForSelector('.soc-group-form')
+    await field(/^Name/).locator('input').fill('Before')
+    await page.click('text=Make the club')
+    await page.waitForSelector('.soc-group-head h1:has-text("Before")')
+    const club = await page.evaluate(() => location.hash), other = await reader(page, 'apex_otter', '', club, '.soc-group-head button')
+    await step('a club made before its maker was kept', async () => {
+      const had = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const s = o.result.transaction('social', 'readwrite').objectStore('social'), g = s.get(id); g.onsuccess = () => { const { by, ...c } = g.result.club; s.put({ ...g.result, club: c }).onsuccess = () => { o.result.close(); ok(!!by) } } } }), `club:${club.slice(7)}`)
+      expect(had, 'who made it is not kept')
+      await page.reload()
+      await page.waitForSelector('.soc-group-head .soc-tag.own')
+    })
+    await step('edited', async () => {
+      await page.click('.soc-group-head >> text="Edit"')
+      await page.waitForSelector('.soc-group-form')
+      expect(await field(/^Name/).locator('input').inputValue() === 'Before', 'the form does not have its name')
+      await field(/^Name/).locator('input').fill('long sundays')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('text=There is a club called long sundays already.')
+      await fitsAll(page, (w) => `the edit at ${w}`)
+      await field(/^Name/).locator('input').fill('After')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-group-head h1:has-text("After")')
+    })
+    await step('to another', async () => {
+      await other.reload()
+      await other.waitForSelector('.soc-group-head h1:has-text("After")')
+      expect(!(await other.$('.soc-group-head >> text="Edit"')) && !(await other.$('text=Close the club')) && await other.$('.soc-group-head .soc-more-act'), 'another may change it, or not hide it')
+    })
+    await step('a challenge', async () => {
+      await page.click('text=New challenge for the club')
+      await page.waitForSelector('.soc-group-form')
+      await field(/^Name/).locator('input').fill('Cup')
+      await field(/^Track/).locator('select').selectOption('marrow-bay')
+      await field('Class').locator('select').selectOption('Rental')
+      await page.click('text=Make the challenge')
+      await page.waitForSelector('.soc-group-head h1:has-text("Cup")')
+      const end = await text(page, '.soc-group-head .note')
+      await page.click('.soc-group-head >> text="Edit"')
+      await page.waitForSelector('.soc-group-form')
+      await fitsAll(page, (w) => `the edit of a challenge at ${w}`)
+      await field('Class').locator('select').selectOption('Junior')
+      await page.click('.soc-group-form >> text="Save"')
+      await page.waitForSelector('.soc-group-head >> text=Junior')
+      expect(await text(page, '.soc-group-head .note') === end, `its times: ${end}, then ${await text(page, '.soc-group-head .note')}`)
+    })
+    const cup = await page.evaluate(() => location.hash)
+    await step('another in it', async () => {
+      await hash(other, club)
+      await other.waitForSelector('.soc-group-head button:has-text("Join the club")')
+      await other.click('.soc-group-head button:has-text("Join the club")')
+      await other.waitForSelector('.soc-group-head button:has-text("Leave the club")')
+      expect(await open(other, gp(), '&r') === 'laps', 'no laps')
+      await other.click('#nav >> text=Share lap')
+      await sheetReady(other)
+      await other.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Marrow Bay Ring' })
+      await other.locator('.soc-sheet label', { hasText: 'Class' }).locator('select').selectOption('Junior')
+      if (await other.isChecked('.soc-check input')) await other.uncheck('.soc-check input')
+      await other.click('.soc-sheet button.primary')
+      await other.waitForSelector('text=Shared on this browser')
+      await other.close()
+      await page.reload()
+      await page.waitForSelector('.soc-stand tbody tr')
+      await page.click('.soc-group-head >> text="Edit"')
+      await page.waitForSelector('.soc-group-form')
+      expect(await page.locator('.soc-group-form label').count() === 1, 'more than its name may be changed')
+      await field(/^Name/).locator('input').fill('Winter Cup')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-group-head h1:has-text("Winter Cup")')
+      await page.click('text="End it now"')
+      expect(!(await page.$('.soc-podium')), 'one press ended it')
+      await page.click('text="End it now, for everyone?"')
+      await page.waitForSelector('.soc-podium li')
+      expect(!(await page.$('.soc-group-head >> text="Edit"')) && !(await page.$('text=Delete the challenge')), 'it ended, and may be changed')
+    })
+    await step('the club closed', async () => {
+      await hash(page, club)
+      await page.waitForSelector('text="Close the club"')
+      await page.click('text="Close the club"')
+      await page.waitForSelector('text="Close it for everyone, for good?"')
+      await fitsAll(page, (w) => `the question at ${w}`)
+      await page.click('text="Close it for everyone, for good?"')
+      await page.waitForSelector('.soc-clubs li')
+      const left = (await stored(page)).keys.filter((k) => /club:|challenge:|member:/.test(k))
+      expect(!left.length, `left in the store: ${left}`)
+      await hash(page, cup)
+      await page.waitForSelector("text=That challenge isn't here any more.")
+    })
+    await step('hidden and reported', async () => {
+      await hash(page, '#/club/c-six-speed')
+      await page.waitForSelector('.soc-group-head .soc-more-act')
+      const name = await text(page, '.soc-group-head h1'), dots = page.locator('.soc-group-head .soc-more-act')
+      await dots.press('Enter')
+      await page.waitForSelector('.soc-mod')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.soc-dialog', { state: 'detached' })
+      expect(await dots.evaluate((e) => e === document.activeElement), 'Esc lost the focus')
+      await dots.press('Enter')
+      await page.click('.soc-mod >> text=Report the club')
+      await page.waitForFunction(() => document.activeElement?.matches('.soc-mod input[type=radio]'))
+      await fitsAll(page, (w) => `the report of a club at ${w}`)
+      await page.keyboard.press('Space')
+      await page.keyboard.press('Enter')
+      await done(/Nothing was sent anywhere/)
+      await dots.click()
+      await page.click('.soc-mod >> text=Hide the club')
+      await done(/is hidden/)
+      await page.waitForSelector('.soc-group-head .soc-tag:has-text("Hidden")')
+      await hash(page, '#/clubs')
+      await page.waitForFunction((n) => { const l = document.querySelector('.soc-clubs'); return l && !l.textContent.includes(n) }, name)
+      await hash(page, '#/me?privacy')
+      const part = (n) => page.locator(`.soc-hidden section[aria-label="${n}"]`)
+      await part('Hidden').locator('li').waitFor()
+      expect((await part('Hidden').textContent()).includes(name) && (await part('Reported').textContent()).includes(`The club ${name}`), `on Me: ${await text(page, '.soc-hidden')}`)
+      await fitsAll(page, (w) => `what is hidden at ${w}`)
+      await part('Hidden').locator('button').press('Enter')
+      await part('Hidden').locator('text=None hidden').waitFor()
+      await hash(page, '#/clubs')
+      await page.waitForFunction((n) => document.querySelector('.soc-clubs')?.textContent.includes(n), name)
+    })
+    expect(!out.length && !other.out.length, `foreign: ${[...out, ...other.out]}`)
+    return 'a club edited, and one with no maker kept told by its first member; a challenge edited, only its name once another is in it, ended with its result; the club closed, nothing left; a club hidden and reported, both on Me; inside 360, 768 and 1280 px in both fonts; 0 foreign requests'
+  },
+
+  // WEB-173. A lap of one's own among the samples' says whose it is, by any name, on every list; and "Share a lap…" of a track, a club and a
+  // challenge asks for a file and ends on the share sheet.
+  async 'social-own-lap'(page) {
+    const out = foreign(page)
+    await page.goto(`${page.base}#/me`)
+    await page.evaluate(() => { window.showOpenFilePicker = undefined })
+    await step('from a challenge to the sheet', async () => {
+      const button = page.locator('.soc-group button', { hasText: 'Share a lap…' })
+      await hash(page, '#/challenges')
+      await page.waitForSelector('[aria-labelledby=ch-running] .soc-chals li')
+      expect(!(await page.$('.soc-chals .soc-tag:text-is("Running")')), 'the state under its own heading')
+      await page.click('[aria-labelledby=ch-running] .soc-chals a.name')
+      await button.waitFor()
+      const [ask] = await Promise.all([page.waitForEvent('filechooser'), button.click()])
+      await ask.setFiles(gp())
+      await sheetReady(page)
+      await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'New track…' })
+      await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('My own yard')
+      if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.click('.soc-sheet >> text="See it"')
+      await page.waitForSelector('.soc-lap-head .soc-who')
+      expect(await text(page, '.soc-lap-head .soc-who .note') === '@you', `before a name is given: ${await text(page, '.soc-lap-head .soc-who')}`)
+    })
+    const lap = await page.evaluate(() => location.hash)
+    await hash(page, '#/me')
+    await page.click('.soc-profile-head >> text=Edit profile')
+    const form = page.locator('.soc-profile form, .soc-sheet form').first()
+    await form.locator('label', { hasText: /^Name/ }).locator('input').fill('Robin Marsh')
+    await form.locator('button[type=submit]').click()
+    await page.waitForSelector('.soc-profile-head h1:has-text("Robin Marsh")')
+    await step('on its page, on Home, in Watch', async () => {
+      for (const [h, sel] of [[lap, '.soc-lap-head .soc-who'], ['#/', `.soc-card:has(a[href="${lap}"]) .soc-by .soc-who`], [lap.replace('lap', 'watch'), '.w-lap:not([inert]) .w-who .soc-who']]) {
+        await hash(page, h)
+        await page.waitForSelector(sel)
+        expect(/^Robin Marsh\s*You · @/.test((await page.$eval(`${sel} > span:last-child`, (e) => e.textContent))), `${h}: ${await text(page, sel)}`)
+      }
+      await hash(page, '#/')
+      await page.waitForSelector('.soc-card')
+      expect(await page.$$eval('.soc-card .soc-by .note', (n) => n.filter((e) => /You ·/.test(e.textContent)).length) === 1, 'a lap of somebody else says it is mine')
+      await fitsAll(page, (w) => `Home at ${w}`)
+    })
+    await step('on the records', async () => {
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      const mine = await page.$$eval('.soc-record', (r, h) => r.filter((x) => x.querySelector('.soc-rec-time').hash === h).map((x) => x.querySelector('.soc-who b').textContent), lap)
+      expect(mine.join() === 'You', `my record is ${mine}'s`)
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return 'from a challenge by a file to the sheet; the lap says it is mine once I have a name, on its page, Home, Watch and the records, and no other does; 0 foreign requests'
   },
 
   // WEB-102. The records: the page against the leaderboards, and what a share is told. The first lap of a class
@@ -12264,6 +12455,36 @@ print(json.dumps({
       expect(!seen.flat().length && !visitors.some((v) => v.errors.length), `requests beyond the origin: ${seen.flat().join(' ')}; errors: ${visitors.flatMap((v) => v.errors).join(' | ')}`)
       return `said to be opening, then opened with the navigation; a recording dropped after it is what opens; 0 foreign requests`
     } finally { for (const v of visitors) await v.context().close() }
+  },
+
+  // WEB-173 (#1089). The navigation never comes, and only it opens a lap file: the drop screen says so, for one dropped before that was known and for
+  // one after; a recording still opens.
+  async 'lapfile-no-nav'() {
+    const path = join(tmp, `no-nav-${Date.now()}.pacerlap`), page = await newPage(undefined, { serviceWorkers: 'block' }), out = foreign(page), LOST = /^A part of this page didn't load — reload it\.$/
+    writeFileSync(path, 'not looked at')
+    try {
+      let fail
+      const held = new Promise((ok) => (fail = ok))
+      await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await r.abort().catch(() => {}) })
+      await page.goto(page.base)
+      await drop(page, [path])
+      await page.waitForFunction(() => document.getElementById('msg').textContent === 'Opening the lap…')
+      fail()
+      await page.waitForFunction(() => document.getElementById('msg').textContent !== 'Opening the lap…')
+      expect(LOST.test(await text(page, '#msg')), `it says ${await text(page, '#msg')}`)
+      await page.evaluate(() => { document.getElementById('msg').textContent = '' })
+      await drop(page, [path])
+      await page.waitForFunction(() => document.getElementById('msg').textContent)
+      expect(LOST.test(await text(page, '#msg')), `the second says ${await text(page, '#msg')}`)
+      await drop(page, gp())
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      expect(!(await page.$('.live .error')), 'the recording opened with an error')
+      await drop(page, [path])
+      await page.waitForSelector('.live .error')
+      expect(LOST.test(await text(page, '.live .error span')) && await lapCount(page) > 3, `over a recording: ${await text(page, '.live .error')}`)
+      expect(!out.length, `requests beyond the origin: ${out}`)
+      return 'said for a lap dropped before the navigation failed and for one after it; a recording opens all the same, and says it of the next; 0 foreign requests'
+    } finally { await page.context().close() }
   },
 
   // WEB-115. What a lap file must not say, looked for in its bytes: where, when and on what the lap was filmed. The recording has all of it,
@@ -15006,7 +15227,7 @@ print(json.dumps({
     })
     await step('a week with no lap in it', async () => {
       await hash(page, '#/challenges')
-      const now = page.locator('.soc-chals li', { hasText: 'Running' }).filter({ hasText: 'No lap in it yet' }).first()
+      const now = page.locator('[aria-labelledby=ch-running] .soc-chals li', { hasText: 'No lap in it yet' }).first()
       await now.locator('a.name').click()
       const last = page.locator('.soc-group p', { hasText: 'The last one:' })
       await last.waitFor()
@@ -15186,7 +15407,7 @@ print(json.dumps({
         for (const h of ['#/explore', '#/challenges']) {
           await hash(page, h)
           await page.waitForSelector('.soc-chals li')
-          const lists = await page.$$eval('.soc-chals', (u) => u.map((l) => [...l.children].map((li) => /No lap in it yet|Nobody had/.test(li.textContent))))
+          const lists = await page.$$eval('.soc-chals', (u) => u.map((l) => [...l.children].map((li) => /No lap in it yet|Nobody had|Upcoming/.test(li.textContent))))
           expect(!lists[0][0] && lists.every((l) => l.every((empty, i) => !i || empty >= l[i - 1])), `${h}: ${JSON.stringify(lists)}`)
         }
       })

@@ -1,4 +1,4 @@
-// "Share a lap…" where no recording is open (WEB-131): the drop screen's own way to a file, and once its laps are there, the
+// "Share a lap…" where no recording is open (WEB-131; on a challenge, a club and a track too, WEB-173): the drop screen's own way to a file, and once its laps are there, the
 // share sheet, filled in. So from Home to one's first shared lap it is: this, the file, Share.
 
 import { store } from '../app/store'

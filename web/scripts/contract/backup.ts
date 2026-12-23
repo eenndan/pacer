@@ -28,18 +28,18 @@ const post: Full<KeptPost> = { id: 'f-1', trackId: 'u-track', lapTimeS: S, creat
   savedByMe: true, goal: 'x', honour: { kind: 'best', byS: 1, stands: true }, toRecordS: 1, commentsFor: 'nobody', offRecord: 1 }
 const comment: Full<KeptComment> = { id: '3f2b8c1e-aaaa', postId: 'f-1', text: 'Brake', createdAt: AT, atM: 5, replyTo: 'c', mentions, editedAt: AT, sample: true }
 const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-track', vehicleClass: 'Junior', targetS: 45, setAt: AT, lap: 'f-1' }
-const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT }, spans: Full<Span>[] = [[AT, AT]]
-const challenge: Full<KeptChallenge> = { title: 'June', trackId: 'u-track', vehicleClass: 'Junior', conditions: 'Dry', clubId: 'c', startsAt: AT, endsAt: AT + 9e6, by: ME }
+const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT, by: ME }, spans: Full<Span>[] = [[AT, AT]]
+const challenge: Full<KeptChallenge> = { title: 'June', trackId: 'u-track', vehicleClass: 'Junior', conditions: 'Dry', clubId: 'c', startsAt: AT, endsAt: AT + 9e6, by: ME, closed: true }
 const mark = (id: string) => ({ id, at: AT, on: false as const })
 
 const SOCIAL = {
   profile: { id: 'profile', user: user(ME) }, privacy: { id: 'privacy', privacy: { visibility: 'followers', comments: 'nobody' }, since: AT }, seen: { id: 'seen', at: AT },
   track: { id: 'track:u-track', track: { id: 'u-track', name: 'Bowl', country: 'Czechia', lengthM: line.lengthM, outline: line.x.map((x, i): [number, number] => [x, line.y[i]!]) }, by: ME },
   comment: { id: 'comment:3f2b8c1e-aaaa', comment, by: ME }, gone: { id: 'gone:~f-1-1', gone: 'f-1', by: ME, at: AT },
-  report: { id: 'report:lap:s1', report: { id: 'lap:s1', kind: 'lap', reason: 'Spam', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, text: 'Rude' } },
+  report: { id: 'report:club:c', report: { id: 'club:c', kind: 'club', reason: 'Spam', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, about: { id: 'c', name: 'Club' }, text: 'Rude' } },
   goal: { id: `goal:${goal.id}`, goal }, club: { id: 'club:c', club }, member: { id: 'member:c', spans }, challenge: { id: 'challenge:h', challenge },
   saved: { id: 'saved:s1', savedAt: AT, on: false }, tried: { id: 'tried:2:f-1', at: AT, of: 9 }, from: { id: 'from:f-1', from: 'abc', lapN: 3 }, at: { id: 'at:abc', at: 'u-track' },
-  like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'),
+  like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'), hide: mark('hide:club:c'),
 } satisfies Record<string, object>
 const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], provisional: false, chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
   sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] } } }
@@ -53,7 +53,7 @@ export const LEFT: Record<string, Record<string, string>> = {
     'post.by.vehicleClass': 'a lap file has none of its driver', 'post.by.kart': 'a lap file has none of its driver', 'post.by.homeTrackId': 'a lap file has none of its driver' },
   recording: { 'chapters.handle': 'no file can hold a way to another', dir: 'no file can hold a way to another' },
   comment: { 'comment.sample': OF_READER, by: MINE }, track: { by: MINE },
-  ...Object.fromEntries(['saved', 'like', 'cheer', 'follow', 'block', 'mute', 'rival'].map((k) => [k, { on: 'says that a sample driver took it back; the user\'s own record is deleted instead' }])),
+  ...Object.fromEntries(['saved', 'like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide'].map((k) => [k, { on: 'says that a sample driver took it back; the user\'s own record is deleted instead' }])),
 }
 /** The kinds that are in no backup, by the start of the id. */
 export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last change, of this browser alone', key: 'which request was answered already', by: SAMPLE, '~restoring': 'what a restore has put down so far', '~tele': 'with its lap', '~trace': 'with its lap' }
