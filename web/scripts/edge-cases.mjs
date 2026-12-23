@@ -9183,7 +9183,7 @@ print(json.dumps({
     await step('two films', () => settled(2, '.soc-pane video'))
     await page.waitForTimeout(300)
     await page.evaluate(() => { window.__slow = true })
-    await go('the bar under two', "window.__put('.soc-scrub', 250)")
+    await go('the bar under two', "window.__put('.soc-scrub', 250)")   // 2 ms before the end of a frame of the second: Chrome shows the next one, now and then
     await go('the chart beside two', "window.__at('.soc-chart', 'pointermove', 0.8, 0.5)")
     await page.evaluate(() => { window.__slow = false })
     // One film again: it is new, at its first frame, and the cursor is where it was.

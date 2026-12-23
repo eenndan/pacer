@@ -20,7 +20,7 @@ const SEEK_S = 0.2          // an error (at real time) past this is sought, not 
 const SEEK_AGAIN_MS = 600   // a seek takes a while to show; not another meanwhile
 const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decodes
 const HEARD = 0.1           // how much of what a clock is off by one frame puts right; more in slow motion, where they are few and told of as well
-const LOST_S = 0.1          // off by more, it has jumped or stood still: the frame is believed at once
+const LOST_S = 0.04         // off by more (at real time), it has jumped or stood still: the frame is believed at once
 
 /** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins; `n`: how many were told of. */
 interface Seen { t: number; at: number; frame: number; n: number }
@@ -31,7 +31,7 @@ const heard = (c: Seen | null, s: Seen, rate: number): Seen => {
   if (!c) return s
   // The first is the one it stood on, and says little: the second is believed, then their mean, until that is a tenth.
   const p = on(c, s.at, rate), off = s.t - p.t, by = Math.max(HEARD, HEARD / Math.max(rate, HEARD), 1 / c.n)
-  return Math.abs(off) > LOST_S ? s : { ...s, t: p.t + by * off, n: c.n + 1 }
+  return Math.abs(off) > LOST_S * Math.max(rate, 0.5) ? s : { ...s, t: p.t + by * off, n: c.n + 1 }
 }
 /** What a video runs at now. */
 const rateOf = (v: HTMLVideoElement): number => (v.paused ? 0 : v.playbackRate)

@@ -122,7 +122,8 @@ export class ClipSync implements Clip {
    *  Told of after the film has ended, it is the finish. */
   private tell(at: number): void {
     const a = this.aim, here = !!a && this.video.paused && a.t > at - INTO_FRAME_S && a.t < at + 1 / this.fps
-    if (here) a.told = true
+    // Within a few ms of a frame's end Chrome may show the next one: that is what the seek has brought, then.
+    if (here || (a && at > a.t && at - a.t < 0.005)) a.told = true
     this.shown(this.video.ended ? 1 : here ? a.f : fractionAt(this.t, at))
   }
 
