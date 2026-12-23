@@ -3034,7 +3034,7 @@ const freePort = () =>
 const port = await freePort()
 const web = new URL('..', import.meta.url).pathname
 // JOURNEY_DIST=DIR serves another build (WEB-81: an unminified one, for --late-profile's names)
-const server = spawn('npx', ['vite', ...(dev ? [] : ['preview']), ...(process.env.JOURNEY_DIST ? ['--outDir', process.env.JOURNEY_DIST] : []), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
+const server = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, ...(dev ? [] : ['preview']), ...(process.env.JOURNEY_DIST ? ['--outDir', process.env.JOURNEY_DIST] : []), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
   cwd: web,
   stdio: ['ignore', 'pipe', 'inherit'],
 })
@@ -3160,7 +3160,8 @@ try {
   console.error(e)
   code = 1
 } finally {
-  await browser.close()
+  // WEB-130: on CI's Linux, WebKit and Firefox do not always close after a failure; the exit below ends them.
+  await Promise.race([browser.close(), new Promise((ok) => setTimeout(ok, 10000))])
   server.kill()
 }
 process.exit(code)
