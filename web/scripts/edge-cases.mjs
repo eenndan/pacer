@@ -3265,6 +3265,239 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `"${pb}" and a ★ from the start; the line moved 20 m and back to the track's, verified by its place; 0 foreign requests`
   },
 
+  // WEB-162. The start line belongs to its recording. In one page, one after the other: the same files dropped again get their moved line back;
+  // another card's recording of the same number is timed on its own GPS; one left while its line was still being put back takes nothing along.
+  async 'timing-line-next-recording'(page) {
+    const out = foreign(page)
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const nudge = async (e = 0) => {
+      const was = (await lineState(page)).line.join()
+      await page.focus(`.sector-h.start[data-end="${e}"]`)
+      for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+      await page.waitForFunction((l) => window.__pacerProxy.sync().session.track.line.join() !== l, was, { timeout: 5000 })
+      await lineSettled(page)
+    }
+    const next = async (files) => {
+      await page.evaluate(() => { window.__was = window.__pacerProxy.sync()?.session })
+      await drop(page, files)
+      await page.waitForFunction(() => { const s = window.__pacerProxy?.sync()?.session; return s && s !== window.__was && document.querySelector('section.laps tbody tr') }, null, { timeout: 30000 })
+    }
+    await nudge()
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await step('the same files again', async () => {
+      await next(gp3())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('section.laps .star'), null, { timeout: 8000 })
+      await lineSettled(page)
+      const b = await lineState(page)
+      expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    })
+    await step('another recording of its number', async () => {
+      const key = await page.evaluate(() => window.__pacerProxy.sync().session.key)
+      await next(gp())
+      expect(await page.evaluate(() => window.__pacerProxy.sync().session.key) === key, 'the two recordings have two numbers: this proves nothing')
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await lineSettled(page)
+      const was = await lineState(page), n = was.times.split(' ').length
+      await nudge()
+      const b = await lineState(page)
+      expect(b.confirmed && b.times.split(' ').length === n, `${n} laps before, now ${b.times}`)
+    })
+    await step('left while its line was put back', async () => {
+      // its late message is held back: the line waits for it
+      await page.evaluate(() => {
+        const W = window.Worker, set = Object.getOwnPropertyDescriptor(W.prototype, 'onmessage').set
+        Object.defineProperty(W.prototype, 'onmessage', { configurable: true, get() { return null }, set(f) { set.call(this, (e) => { if (e.data?.type === 'late' && window.__hold) return; f.call(this, e) }) } })
+        window.__hold = true
+      })
+      await next(gp3())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.fitted && document.querySelector('.sector-hs'), null, { timeout: 8000 })
+      await page.evaluate(() => { window.__hold = false })
+      await next(slower())
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.trust)
+      await nudge()
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'the same files again have their line and laps; another recording of the same number keeps its own laps; a recording left half-way leaves the next one free; 0 foreign requests'
+  },
+
+  // WEB-162. A line is kept with the frame it was placed in: a recording opened once without its first chapter has another one,
+  // is timed on its own line meanwhile, and leaves the whole recording's where it was.
+  async 'timing-line-missing-chapter'(page) {
+    const out = foreign(page), all = gp3()
+    const ready = async (files) => {
+      expect((await open(page, files)) === 'laps', 'no laps')
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await lineSettled(page)
+      await page.waitForTimeout(500)
+    }
+    await ready(all)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await step('one chapter fewer', async () => {
+      await ready(all.slice(0, 2))
+      const b = await lineState(page)
+      expect(b.times.split(' ').length < a.times.split(' ').length, `as many laps: ${b.times}`)
+    })
+    await step('all of them again', async () => {
+      await ready(all)
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed, null, { timeout: 5000 })
+      await lineSettled(page)
+      const b = await lineState(page)
+      expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'opened with a chapter missing in between, the whole recording still has its moved line and its laps; 0 foreign requests'
+  },
+
+  // WEB-162. A line moved as soon as it is reached: the recording is still being read for the first of the requests, and every one after it is answered too.
+  async 'timing-line-at-once'(page) {
+    const out = foreign(page)
+    // The analysis core takes its time: every key is in before the recording is read.
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage, held = new WeakMap()
+      Worker.prototype.postMessage = function (m, ...r) {
+        if (!m?.sectors) return post.call(this, m, ...r)
+        const q = held.get(this) ?? []
+        held.set(this, q)
+        if (!q.push([m, ...r]) || q.length > 1) return
+        setTimeout(() => { for (const x of held.get(this)) post.apply(this, x); held.delete(this) }, 600)
+      }
+    })
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const was = await lineState(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await page.waitForFunction(() => document.querySelector('.sector-hs').dataset.cutting === undefined, null, { timeout: 8000 })
+    const now = await lineState(page)
+    expect(now.times !== was.times && now.stars === 1, `the laps are the old line's: ${now.times}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'three moves sent while the recording was still being read: the laps are the last one\'s; 0 foreign requests'
+  },
+
+  // WEB-162. The page closed while a recording's own line was still being put back: opened again from Recent, it has that line and its laps.
+  async 'timing-line-closed-early'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (m, ...r) { if (!(m?.sectors && sessionStorage.__hold)) return post.call(this, m, ...r) }
+    })
+    await page.goto(`${page.base}?perf`)
+    await keepIn(page, 'gp3', gp3())
+    await openFrom(page, 'gp3')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await page.evaluate(() => { sessionStorage.__hold = '1' })
+    await openFrom(page, 'gp3')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.trust)
+    await page.waitForTimeout(500)
+    await page.evaluate(() => { delete sessionStorage.__hold })
+    await page.goto(`${page.base}?perf`)
+    await page.click('#recent .recent-open')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed, null, { timeout: 8000 })
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const b = await lineState(page)
+    expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'closed while its line was being put back, opened from Recent: the line and its laps; 0 foreign requests'
+  },
+
+  // WEB-162. The share sheet open while the recording's own line is being put back under it: the lap that is shared is one lap, its time
+  // that of its trace.
+  async 'timing-line-under-sheet'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage, held = []
+      Worker.prototype.postMessage = function (m, ...r) { if (m?.sectors && window.__hold) held.push(() => post.call(this, m, ...r)); else post.call(this, m, ...r) }
+      window.__hold = /hold/.test(location.search)
+      window.__free = () => { window.__hold = false; for (const f of held.splice(0)) f() }
+    })
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    expect((await open(page, gp3(), '?perf&hold')) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
+    await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+    await page.click('#nav >> text=Share lap')
+    await sheetReady(page)
+    const was = (await lineState(page)).times
+    await page.evaluate(() => window.__free())
+    await lineSettled(page)
+    expect((await lineState(page)).times !== was, 'the same laps: this proves nothing')
+    await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('Under Loop')
+    await page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input').fill('one lap')
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    const id = (await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')).slice('#/lap/'.length)
+    const [t, end] = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const s = o.result.transaction('social').objectStore('social'), a = s.get(`post:${id}`), b = s.get(`~trace:${id}`)
+      b.onsuccess = () => { o.result.close(); ok([a.result.post.lapTimeS, b.result.trace.t.at(-1)]) } } }), id)
+    expect(Math.abs(t - end) < 0.00101, `a lap of ${t} s whose trace ends at ${end} s`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return `${t} s, and its trace ends there; 0 foreign requests`
+  },
+
+  // WEB-162. The video of a shared lap is of that lap: with the start line moved since, "Try again" makes none of another lap under
+  // the same number, and says what to do.
+  async 'timing-line-shared-lap'(page) {
+    const out = foreign(page)
+    expect((await open(page, marked())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+    await page.click('#nav >> text=Share lap')
+    await sheetReady(page)
+    await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('Moved Loop')
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    const id = await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')
+    await page.goto(page.base + '?x' + id)            // before its video is done
+    await page.waitForSelector('.soc-wait button')
+    await open(page, marked())
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const was = await lineState(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    const now = await lineState(page)
+    expect(now.times.split(' ')[2] !== was.times.split(' ')[2], `the third lap is the same one: ${now.times}`)
+    await hash(page, id)
+    await page.click('.soc-wait button')
+    await page.waitForSelector('.soc-wait [role=alert]', { timeout: 5000 })
+    expect(/^The start\/finish line was moved since/.test(await text(page, '.soc-wait [role=alert]')), await text(page, '.soc-wait [role=alert]'))
+    await fits(page, 'the line in the video')
+    await page.setViewportSize({ width: 360, height: 760 })
+    await page.waitForTimeout(100)
+    await fits(page, 'the line in the video at 360 px')
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'no video of another lap after the start line moved: a line says to put it back; whole at 360 px; 0 foreign requests'
+  },
+
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
   // says so in one line.
   async 'gmeter-gps-without-accl'(page) {
@@ -5720,9 +5953,11 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
   async 'social-side-by-side'(page) {
     const out = foreign(page)
     const READ = () => {
-      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+      const own = new WeakMap()   // a canvas to each: clock-on-picture says why
       const videos = () => [...document.querySelectorAll('.soc-pane video')]
       window.__two = () => videos().map((v) => {
+        if (!own.has(v)) own.set(v, new OffscreenCanvas(320, 6).getContext('2d', { willReadFrequently: true }))
+        const g = own.get(v)
         g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6)
         const px = g.getImageData(0, 3, 320, 1).data
         return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
@@ -7467,8 +7702,11 @@ print(json.dumps({
       const o = indexedDB.open('pacer')
       o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.lowerBound('~')); g.onsuccess = () => { o.result.close(); res(g.result) } }
     }))
-    const size = JSON.stringify(kept[0].telemetry).length
-    expect(kept.length === 1 && kept[0].telemetry.t.length === 801 && kept[0].telemetry.g.across.length === 801 && !/GX\d|\.mp4|"lat|"lon/i.test(JSON.stringify(kept)), 'the telemetry kept with the lap is not what the contract says')
+    // Beside it each lap's line has a record of its own (WEB-148). No file name and no coordinate may be in either.
+    const own = kept.filter((r) => r.telemetry), told = kept.flatMap((r) => JSON.stringify(r).match(/GX\d|\.mp4|"lat|"lon/gi) ?? []), size = JSON.stringify(own[0].telemetry).length
+    expect(!told.length, `kept with a lap: ${[...new Set(told)].join(' ')}`)
+    expect(kept.every((r) => r.telemetry || r.id.startsWith('~trace:')), `records of no known kind: ${kept.filter((r) => !r.telemetry && !r.id.startsWith('~trace:')).map((r) => `${r.id} (${Object.keys(r)})`).join(' ')}`)
+    expect(own.length === 1 && own[0].telemetry.t.length === 801 && own[0].telemetry.g.across.length === 801, 'the telemetry kept with the lap is not what the contract says')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${who}'s lap: map, chart and g-meter drawn and on one cursor; Δ equal at 11 places to the record and to the open recording's lap 2; that session unmoved; ${film}; ${(size / 1024).toFixed(1)} KB of telemetry kept; 0 foreign requests`
   },
@@ -10872,19 +11110,26 @@ print(json.dumps({
         const all = await page.evaluate(() => new Promise((ok) => {
           const v = document.querySelector('.w-lap:not([inert]) video'), got = []
           // Read once every callback of the frame has run, against the last frame told of by then: however slow the page, the two are the same frame.
-          let last = 0
+          let last = 0, early = false, from = 0
           const next = (_, m) => {
             last = m.mediaTime * 30
+            from = v.currentTime * 30
+            early = m.mediaTime - v.currentTime >= 6.5 / 30   // Firefox names one it has only decoded, now and then: not on the screen (WEB-147)
             v.requestVideoFrameCallback(next)
-            setTimeout(() => { got.push([last, window.__clock(), window.__frame(), v.getVideoPlaybackQuality().droppedVideoFrames]); if (got.length === 60) ok(got) })
+            setTimeout(() => { got.push([last, window.__clock(), window.__frame(), v.getVideoPlaybackQuality().droppedVideoFrames, early, v.currentTime * 30 - (early ? from : last) > 2]); if (got.length === 60) ok(got) })
           }
           v.requestVideoFrameCallback(next)
         }))
         // Until the first frame played, the clock stands where the film was sought to: inside the frame shown, not at its start.
-        const apart = all.findIndex(([k, ms]) => Math.abs(ms * 0.03 - k) > 0.04 && !(ms === all[0][1] && ms * 0.03 > k && ms * 0.03 < k + 1))
+        const apart = all.findIndex(([k, ms, , , early]) => !early && Math.abs(ms * 0.03 - k) > 0.04 && !(ms === all[0][1] && ms * 0.03 > k && ms * 0.03 < k + 1))
         expect(apart < 0, `look ${apart} of 60: the browser says frame ${all[apart]?.[0]}, the clock over it ${all[apart]?.[1]} ms (at first ${all[0]})`)
         // The picture itself: on that frame, or already on the next.
-        const ahead = Math.max(...all.map(([k, , px]) => Math.abs(px - k)))
+        // Where the page itself was held up, by two frames or more, the film has gone on without it: no look at its clock, then.
+        const slow = all.filter((l) => l[5]).length
+        expect(slow <= 20 * throttle, `the page was held up at ${slow} of 60 frames`)
+        const ahead = Math.max(...all.map(([k, , px, , early, slow]) => (early || slow ? 0 : Math.abs(px - k))))
+        const beside = all.findIndex(([, ms, px, , early, slow]) => early && !slow && Math.abs(px - ms * 0.03) > 2.1)
+        expect(beside < 0, `look ${beside}: the browser names a frame too early, ${all[beside]?.[0]}; the clock says ${all[beside]?.[1]} ms over frame ${all[beside]?.[2]}`)
         expect(ahead <= 1.1 * throttle, `the picture is ${ahead} frames from what the browser says`)
         page.dropped = all.at(-1)[3] - all[0][3]
       })
@@ -10983,7 +11228,8 @@ print(json.dumps({
           const next = (_, m) => { v.requestVideoFrameCallback(next); setTimeout(() => {
             late = false
             const lap = v.closest('.w-lap:not([inert])'), r = lap?.querySelector('.w-pic').getBoundingClientRect()
-            if (r) window.__looks.push([document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 3).find((e) => /^(VIDEO|CANVAS|IMG)$/.test(e.tagName))?.tagName, m.mediaTime * 30, window.__clock(), v.paused])
+            if (!v.paused && !v.seeking && m.mediaTime % v.duration - v.currentTime >= 6.5 / 30) return   // Firefox: decoded only, not on the screen (WEB-147)
+            if (r) window.__looks.push([document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 3).find((e) => /^(VIDEO|CANVAS|IMG)$/.test(e.tagName))?.tagName, (m.mediaTime >= v.duration ? m.mediaTime % v.duration : m.mediaTime) * 30, window.__clock(), v.paused])   // with `loop`, Firefox's runs on past the end
           }) }
           v.requestVideoFrameCallback(next)
         }
@@ -11016,7 +11262,7 @@ print(json.dumps({
         await page.waitForFunction(() => { const v = document.querySelector('.w-lap:not([inert]) video'); return !v.seeking && v.currentTime > v.duration * 0.97 })
         await page.waitForTimeout(200)
         await page.evaluate(() => { window.__looks.length = 0; window.__round = true })
-        await page.waitForFunction(() => window.__looks.some((l, i, a) => i && l[1] < a[i - 1][1]), null, { timeout: 20000 })
+        await page.waitForFunction(() => window.__looks.some((l, i, a) => i && l[1] < a[i - 1][1]), null, { timeout: 45000 })   // a slow page is round before it is looked at: the next time, then
         await agree('round the end', 10)
       })
       await step('as it comes, at rest', async () => {
@@ -11037,6 +11283,108 @@ print(json.dumps({
     } finally { await page.context().close() }
   },
 
+  // WEB-160. Any browser's frames told as Firefox tells them: now and then one it has only decoded, and with `loop` on past the film's end.
+  // Watch's clock stays with the picture, round the end and in the second time round.
+  async 'watch-stamps'() {
+    const page = await newPage(site.url, { viewport: { width: 1280, height: 800 } }), out = foreign(page)
+    try {
+      await page.addInitScript(WATCHED)
+      await page.addInitScript(() => {
+        const P = HTMLVideoElement.prototype, ask = P.requestVideoFrameCallback, seen = new WeakMap()
+        window.__early = window.__past = 0
+        P.requestVideoFrameCallback = function (f) {
+          return ask.call(this, (now, m) => {
+            const d = this.duration, raw = m.mediaTime % d, s = seen.get(this) ?? { last: 0, round: 0, n: 0 }
+            seen.set(this, s)
+            if (raw < 0.1 * d && s.last > 0.9 * d) s.round++
+            s.last = raw
+            const early = !this.paused && !this.seeking && ++s.n % 40 === 0
+            if (early) window.__early++
+            if (s.round) window.__past++
+            f(now, { mediaTime: raw + s.round * d + (early ? 0.3 : 0), expectedDisplayTime: m.expectedDisplayTime, presentedFrames: m.presentedFrames, presentationTime: m.presentationTime })
+          })
+        }
+      })
+      await page.goto(`${page.base}#/?video=1`)
+      await page.waitForSelector('.soc-card canvas')
+      await page.click('text="Watch"')
+      await page.waitForFunction(() => { const v = document.querySelector('.w-lap:not([inert]) .w-pic:not(.map) video'); return v && !v.paused && v.currentTime > 0.3 }, null, { timeout: 90000 })
+      const run = (what, past) => step(what, async () => {
+        const got = await page.evaluate((past) => new Promise((ok) => {
+          const t0 = performance.now(), looks = []
+          window.__early = window.__past = 0
+          const look = () => requestAnimationFrame(() => setTimeout(() => {
+            looks.push([window.__frame(), window.__clock()])
+            window.__early >= 3 && window.__past >= past || performance.now() - t0 > 20000 ? ok({ looks, early: window.__early, past: window.__past }) : look()
+          }))
+          look()
+        }), past)
+        expect(got.early >= 3 && got.past >= past, `${got.early} frames told early, ${got.past} past the end`)
+        // A clock a frame or two behind is the browser's telling; 9 ahead, or at the finish, is a time taken at its word. (Round the end: as near over the line.)
+        const N = await page.evaluate(() => document.querySelector('.w-lap:not([inert]) video').duration * 30)
+        const off = got.looks.map(([k, ms]) => { const x = Math.abs(Math.floor(ms * 0.03 + 0.01) - k); return Math.min(x, N - x) })
+        const worst = Math.max(...off), i = off.indexOf(worst)
+        expect(worst < 5, `look ${i} of ${off.length}: frame ${got.looks[i][0]} on the screen, the clock over it ${got.looks[i][1]} ms`)
+        return [off.length, worst]
+      })
+      const a = await run('playing', 0)
+      await page.$eval('.w-bar input', (e) => { e.value = 975; e.dispatchEvent(new Event('input', { bubbles: true })) })
+      await page.waitForFunction(() => window.__clock() > 25000)   // the seek is over: the clock was the old picture's until then
+      const b = await run('round its end', 60)
+      expect(!page.errors.length, page.errors.join(' | '))
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `frames told 0.3 s early, and past the film's end from its second time round: in ${a[0] + b[0]} looks the clock is ${Math.max(a[1], b[1])} frames from the picture at most; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-160. Laps on their way as the keyboard comes to "Load more" do not push it out of sight; pressed, it goes on to the first that came.
+  async 'load-more-stays'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      // The focus comes to the button once a page has been asked for, before it is there. Home asks as it is scrolled, a grid as the button nears the window.
+      const take = () => { const b = window.__grab && document.querySelector('.soc-more button'); if (!b) return; window.__grab = false; b.focus(); window.__was = [laps(), b.getBoundingClientRect().top] }
+      const laps = window.__count = () => { const l = document.querySelector('.soc-list[role=feed]'); return l ? Math.round(l.getBoundingClientRect().height) : document.querySelectorAll('.soc-grid > a').length }
+      const IO = window.IntersectionObserver
+      window.IntersectionObserver = class extends IO { constructor(f, o) { super((e, i) => { f(e, i); if (e.some((x) => x.isIntersecting && x.target.matches('.soc-more button'))) take() }, o) } }
+      window.__end = () => {
+        window.__was = null
+        window.__grab = true
+        if (document.querySelector('.soc-list[role=feed]')) addEventListener('scroll', take, { once: true })
+        scrollTo(0, 1e6)
+      }
+    })
+    await page.goto(page.base + '#/clubs')
+    await page.waitForSelector('.soc-clubs li')
+    const said = []
+    for (const [h, one] of [['#/', '.soc-card'], ['#/club/c-six-speed', '.soc-grid > a'], ['#/track/tinder-hollow', '.soc-grid > a']]) for (const width of [390, 1280]) await step(`${h} at ${width}`, async () => {
+      await hash(page, '#/clubs')
+      await page.waitForSelector('.soc-clubs li')
+      await sized(page, width)
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+      await hash(page, h)
+      await page.waitForSelector('.soc-more button')
+      await page.waitForTimeout(600)
+      await page.evaluate(() => window.__end())
+      await page.waitForFunction(() => window.__was && window.__count() > window.__was[0], null, { timeout: 15000 })
+      await page.waitForTimeout(400)
+      const [was, top, bottom, on, tall] = await page.evaluate(() => { const b = document.activeElement, r = b.getBoundingClientRect(); return [window.__was[1], r.top, r.bottom, b.matches('.soc-more button'), innerHeight] })
+      expect(on, 'the button lost the focus')
+      expect(top > 0 && bottom < tall && Math.abs(top - was) < 3, `the button was at ${was.toFixed(0)} px, and is at ${top.toFixed(0)} of ${tall} once more laps came`)
+      const n = await page.evaluate(() => window.__count())
+      await page.waitForTimeout(300)
+      expect(await page.evaluate(() => window.__count()) === n, 'laps came unasked while the button had the focus')
+      const last = await page.evaluate((one) => { const l = [...document.querySelectorAll(one)].at(-1); return l.ariaPosInSet ?? l.parentElement.children.length }, one)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction((one) => document.activeElement.matches(one), one, { timeout: 5000 }).catch(async () => { throw new Error(`pressed, the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
+      const [next, y] = await page.evaluate(() => { const e = document.activeElement; return [+(e.ariaPosInSet ?? [...e.parentElement.children].indexOf(e) + 1), e.getBoundingClientRect().top] })
+      expect(next === +last + 1 && y > -1 && y < tall, `pressed after lap ${last}, the focus went to lap ${next}, at ${y.toFixed(0)} px`)
+      said.push(`${Math.abs(top - was).toFixed(1)}`)
+    })
+    expect(!page.errors.length, page.errors.join(' | '))
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `Home, a club and a track at two widths: laps came above the focused button and it moved ${said.join(', ')} px; pressed, the focus is on the first that came; 0 foreign requests`
+  },
+
   // WEB-141. The clock beside a picture is that picture's at every frame, also while a seek is on its way: moved by hand on the
   // chart, the map and the bar, with one film, two side by side and in Watch, and as a lap in Watch comes back before its film
   // was let go. Here every seek takes 250 ms to begin, as on a slow decoder. The cursor does not wait for it: it is there in the very next frame.
@@ -11047,8 +11395,9 @@ print(json.dumps({
       const M = HTMLMediaElement.prototype, time = Object.getOwnPropertyDescriptor(M, 'currentTime'), seeking = Object.getOwnPropertyDescriptor(M, 'seeking').get, held = new WeakSet()
       Object.defineProperty(M, 'currentTime', { ...time, set(t) { if (!window.__slow) return time.set.call(this, t); held.add(this); setTimeout(() => { held.delete(this); time.set.call(this, t) }, 250) } })
       Object.defineProperty(M, 'seeking', { get() { return held.has(this) || seeking.call(this) } })
-      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
-      const frame = (v) => { g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) }
+      // A canvas to each video: Firefox draws nothing of one that is seeking, and on one canvas the other's frame was read in its place (WEB-160).
+      const own = new WeakMap()
+      const frame = (v) => { if (!own.has(v)) own.set(v, new OffscreenCanvas(320, 6).getContext('2d', { willReadFrequently: true })); const g = own.get(v); g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) }
       const ms = (t) => { const m = /(\d):(\d\d\.\d{3})/.exec(t); return 60000 * m[1] + 1000 * m[2] }
       /** [the frame on the screen, the clock beside it] of each picture in sight. */
       const pictures = () => {
@@ -11070,10 +11419,11 @@ print(json.dumps({
     })
     let looks = 0, waited = 0
     /** A browser may tell of a frame a refresh after it shows it: a clock is wrong if it is over a frame that was there a look before too. (A film that
-     *  plays has a new one at every other look, and the clock is then a frame behind at most.) */
+     *  plays has a new one at every other look, and the clock is then a frame behind at most; in Firefox, which tells later, two.) */
     const judge = (all, what, { moves = true, still = true } = {}) => {
+      const near = !still && browserName === 'firefox' ? 2.1 : 1.05
       const off = ([k, ms]) => { const x = ms * 0.03; return x < k ? k - x : Math.max(0, x - k - 1) }
-      const bad = all.findIndex((l, n) => l[1].some((p, i) => off(p) > 1.05 && (!n || all[n - 1][1][i]?.[0] === p[0])))
+      const bad = all.findIndex((l, n) => l[1].some((p, i) => off(p) > near && (!n || all[n - 1][1][i]?.[0] === p[0])))
       expect(bad < 0, `${what}: look ${bad} of ${all.length}: ${all[bad]?.[1].map(([k, ms]) => `frame ${k} under ${ms} ms (${(ms * 0.03).toFixed(1)})`).join(' and ')}`)
       if (still) expect(all.at(-1)[1].every((p) => off(p) < 0.05), `${what}: at rest ${JSON.stringify(all.at(-1)[1])}`)
       if (moves) {

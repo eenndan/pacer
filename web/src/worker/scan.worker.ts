@@ -249,14 +249,23 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
     ms: performance.now() - t0 })
 }
 
+/** One request for lines at a time: the first reads the whole recording, and one that came meanwhile found nothing held (WEB-162). */
+let before: Promise<void> = Promise.resolve()
+
 scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
   if (e.data.sectors) {
+    const turn = before
+    let next!: () => void
+    before = new Promise((ok) => (next = ok))
+    await turn
     try {
       await sectors(e.data.sectors, e.data.coreUrl)
     } catch (err) {
       // No tables: the lines stay drawn; the console says why.
       console.error(err)
       postSectors({ type: 'sectors', seq: e.data.sectors.seq, key: e.data.sectors.key, lines: [], tables: null, ms: 0 })
+    } finally {
+      next()
     }
     return
   }

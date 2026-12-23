@@ -9,7 +9,7 @@ import { CardSkeleton, LapCard, type Previewing } from './Card'
 import type { FeedPage, LapPost } from './contracts'
 import { onGone, standing, type Where } from './gone'
 import { keepWatching, without, type Kept } from './kept'
-import { lineOf, plural } from './ui'
+import { lineOf, onMore, plural } from './ui'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
 const GAP = 16, OVER = 600
@@ -57,7 +57,8 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   const range = useRef<[number, number]>([0, 0]), focus = useRef<string | null>(null)
   /** A card to be put back at this height of the window once the list has been measured anew. */
   const hold = useRef<{ id: string; y: number } | null>(null)
-  const rows = useRef(0)
+  const END = '', atEnd = () => ({ id: END, y: list.current!.getBoundingClientRect().top + now.current.tops.at(-1)! })
+  const rows = useRef(0), pressed = useRef(false)
   const bad = useRef(new Set<string>())
   const made = useRef(new Map<string, { of: unknown[]; card: VNode }>())
 
@@ -87,7 +88,12 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     try {
       const p = await standing(() => props.load(k.next))
       if (!live.current) return
-      const seen = new Set(k.items.map((q) => q.id))
+      const n = k.items.length, seen = new Set(k.items.map((q) => q.id))
+      if (onMore()) {
+        // Pressed, or gone with the last page: on to the first that came. Else the button stays where it is in the window (WEB-160).
+        if (pressed.current || p.next === null) { focus.current = k.items[n - 1]!.id; onwards.current = true }
+        else hold.current = atEnd()
+      }
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
       k.next = p.next
       k.done = p.next === null
@@ -98,7 +104,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       failed.current = true
       if (live.current) say(lineOf(e))
     } finally {
-      busy.current = false
+      busy.current = pressed.current = false
     }
   }
 
@@ -108,7 +114,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     const t = now.current.tops, a = top + t[i]!, b = top + t[i + 1]! - GAP
     return (Math.min(b, innerHeight) - Math.max(a, 52)) / (b - a)
   }
-  const placeOf = (id: string | null) => (id === null ? -1 : k.items.findIndex((p) => p.id === id))
+  const placeOf = (id: string | null) => (id === null ? -1 : id === END ? k.items.length : k.items.findIndex((p) => p.id === id))
   const resting = useRef(0)
   const pick = () => {
     const el = list.current
@@ -136,8 +142,8 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     if (now.current.preview !== null && (p < 0 || shown(p, top) < MOSTLY)) setPreview(null)
     clearTimeout(resting.current)
     resting.current = window.setTimeout(pick, REST)
-    // Two pages of the window ahead; a page that failed is asked for by its button.
-    if (!failed.current && top + now.current.tops[k.items.length]! < 2.5 * innerHeight + OVER) void load()
+    // Two pages of the window ahead; a page that failed is asked for by its button, and so is each while that has the focus.
+    if (!failed.current && !onMore() && top + now.current.tops[k.items.length]! < 2.5 * innerHeight + OVER) void load()
   }
 
   /** Takes the heights of the cards in the page; says whether any was another than thought. */
@@ -147,6 +153,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     let changed = false
     const keep = () => {
       changed = true
+      if (onMore() && !onwards.current) hold.current ??= atEnd()
       const t = now.current.tops, top = el.getBoundingClientRect().top, i = cardAt(t, 52 - top)
       // Only once the list has gone past the top: before that its first card is where it should be.
       if (!hold.current && top < 52 && k.items[i]) hold.current = { id: k.items[i].id, y: top + t[i]! }
@@ -392,7 +399,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       {!n ? null : k.done ? <div class="soc-end">{props.end}</div> : (
         <div class="soc-more" key={`more${rows.current}`}>
           {error ? <span class="soc-err" role="alert">{error}</span> : null}
-          <button type="button" onClick={() => void load()}>Load more</button>
+          <button type="button" onClick={() => { pressed.current = true; void load() }}>Load more</button>
         </div>
       )}
     </>

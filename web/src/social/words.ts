@@ -7,6 +7,9 @@ import { matches } from './maths'
 import { handlesIn } from './mention'
 import { plainText } from './outside'
 
+/** What was typed, as it is kept (WEB-162). */
+export const typed = (s: string, most: number): string => plainText(s.trim().slice(0, most))
+
 type SignedIn = State & { me: User }
 /** How many names are offered while one is typed. */
 const OFFERED = 5
@@ -65,7 +68,7 @@ export function editPost(s: SignedIn, id: string, { caption, vehicleClass, condi
     throw new SocialError('invalid', 'Only the caption, the class and the conditions of a lap can be changed.')
   }
   return [{ edit: [`post:${id}`, (r: { id: string; post: KeptPost }) => {
-    const { mentions, ...was } = r.post, now = { caption: caption === undefined ? was.caption : plainText(caption.trim().slice(0, CAPTION_MAX)), vehicleClass: vehicleClass ?? was.vehicleClass, conditions: conditions ?? was.conditions }
+    const { mentions, ...was } = r.post, now = { caption: caption === undefined ? was.caption : typed(caption, CAPTION_MAX), vehicleClass: vehicleClass ?? was.vehicleClass, conditions: conditions ?? was.conditions }
     if (now.caption === was.caption && now.vehicleClass === was.vehicleClass && now.conditions === was.conditions) return r
     const tagged = now.vehicleClass !== was.vehicleClass || now.conditions !== was.conditions
     return { ...r, post: { ...was, ...now, first: was.first ?? was.vehicleClass, ...(tagged ? { tags: [...was.tags ?? [], [Date.now(), was.vehicleClass, was.conditions]] } : {}), editedAt: Date.now(), ...names(s, now.caption, mentions) } }

@@ -93,10 +93,14 @@ export async function listSessions(): Promise<SessionRecord[]> {
   }
 }
 
+/** Its laps are not yet those of the line that was kept for it. */
+const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due || (!!r?.startLine && !s.track.fitted && `${r.sectorFrame}` === `${frameOf(s)}`)
+
 /** The cached Session, or none. WEB-106: with mph chosen, one kept by an older build that has speeds in km/h only
- *  counts as none, so its files (a reopen has them) are scanned once more. */
+ *  counts as none, so its files (a reopen has them) are scanned once more. WEB-162: so does one kept while its moved line was still
+ *  cutting the laps, the page closed before they came. */
 export const loadCached = (id: string): Promise<CachedSession | undefined> =>
-  get<CachedSession>('cache', id).then((c) => (U.mph && c?.session.stats?.perLap?.[0] && !hasMph(c.session) ? undefined : c), () => undefined)
+  Promise.all([get<CachedSession>('cache', id), get<SessionRecord>('sessions', id)]).then(([c, r]) => (c && uncut(c.session, r) || (U.mph && c?.session.stats?.perLap?.[0] && !hasMph(c.session)) ? undefined : c), () => undefined)
 
 export function setCount(n: number): void {
   try {
@@ -124,6 +128,13 @@ const lapsOf = ({ laps, summary: { lapCount, fastestS, fastestN } }: Session) =>
 const startOf = ({ track: { line, confirmed } }: Session): SessionRecord['startLine'] =>
   confirmed === undefined ? undefined : [...line, confirmed ? 1 : 0]
 
+/** WEB-162: the lines beside a record's own, each with the frame it is in. A chapter that is missing this time makes another one: the
+ *  record's lines wait there for the whole recording, unless this Session has some of its own. */
+const linesOver = (s: Session, prev?: SessionRecord): Partial<SessionRecord> => {
+  const now = frameOf(s), own = s.sectorLines || s.track.fitted, was = !own || `${prev?.sectorFrame}` === `${now}` ? prev : undefined
+  return { sectorLines: s.sectorLines ?? was?.sectorLines, sectorFrame: own ? now : was?.sectorFrame, startLine: startOf(s) ?? was?.startLine }
+}
+
 /** Saves (or refreshes) the record of a session that just became ready; returns its id. */
 export async function remember(
   session: Session,
@@ -150,8 +161,8 @@ export async function remember(
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
   // mode; WEB-127: and its name; WEB-161: and its marks. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
   const over = (r: SessionRecord, prev?: SessionRecord): SessionRecord => {
-    const lines = session.sectorLines ?? prev?.sectorLines, lineMode = session.lineMode ?? prev?.lineMode, startLine = startOf(session) ?? prev?.startLine
-    return { ...r, ...(lines || startLine ? { sectorLines: lines, sectorFrame: frameOf(session), startLine } : {}), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}) }
+    const lineMode = session.lineMode ?? prev?.lineMode
+    return { ...r, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}) }
   }
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
   const both: ['sessions', 'cache'] = ['sessions', 'cache']
@@ -189,12 +200,12 @@ export async function remember(
 
 /** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both
  *  with no work. Nothing for an unkept session, nor for one another tab took out meanwhile (WEB-134). */
-async function saveSet(session: Session, chapters: ChapterFile[], set: Partial<SessionRecord>): Promise<{ id: string; date: number } | void> {
+async function saveSet(session: Session, chapters: ChapterFile[], set: (was: SessionRecord) => Partial<SessionRecord>): Promise<{ id: string; date: number } | void> {
   const first = chapters[0]?.file
   if (!first) return
   const id = sessionId(session.key, first)
   await write([
-    { store: 'sessions', edit: [id, (was: SessionRecord) => ({ ...was, ...set })] },
+    { store: 'sessions', edit: [id, (was: SessionRecord) => ({ ...was, ...set(was) })] },
     { store: 'cache', edit: [id, (was: CachedSession) => ({ ...was, session })] },
   ])
   return { id, date: first.lastModified }
@@ -202,8 +213,7 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: Partial<S
 /** WEB-54: after an edit of a line: the lines, and all that came of them (WEB-154: the laps, where the start line moved; what
  *  the library read off the old ones goes). */
 export const saveLines = (session: Session, chapters: ChapterFile[]): ReturnType<typeof saveSet> =>
-  saveSet(session, chapters, { sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session),
-    ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), lib: undefined } : {}) })
+  saveSet(session, chapters, (was) => ({ ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), lib: undefined } : {}) }))
 
 export interface StoredLines { start: SessionRecord['startLine']; sectors: [number, number, number, number][] }
 /** WEB-54: the lines a fresh scan of these files should get back, or null. */
@@ -218,7 +228,7 @@ export async function storedSectors(session: Session, chapters: ChapterFile[]): 
 
 /** WEB-59: after a pick of the map line's mode. */
 export const saveLineMode = async (session: Session, chapters: ChapterFile[]): Promise<void> => {
-  if (session.lineMode) await saveSet(session, chapters, { lineMode: session.lineMode })
+  if (session.lineMode) await saveSet(session, chapters, () => ({ lineMode: session.lineMode }))
 }
 
 /** WEB-59: the mode a fresh scan of these files should open on, or null. */

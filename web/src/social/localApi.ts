@@ -1042,8 +1042,9 @@ export class LocalApi implements SocialApi {
     return s.me ? (await words()).mentionable(s as State & { me: User }, text) : []
   }
 
+  // WEB-162: a name typed is cleaned as one out of a file is (plainText): a name of nothing but signs nobody sees is none.
   async renameTrack(id: string, to: string): Promise<Track> {
-    const s = await this.signedIn(), track = s.tracks.find((t) => t.id === id), name = to.trim().slice(0, TRACK_NAME_MAX)
+    const { typed } = await words(), s = await this.signedIn(), track = s.tracks.find((t) => t.id === id), name = typed(to, TRACK_NAME_MAX)
     if (!track) throw new SocialError('not-found', "That track isn't here.")
     if (!s.added.has(id)) throw new SocialError('forbidden', 'Only a track you added can be renamed.')
     if (!name) throw new SocialError('invalid', 'Give the track a name.')
@@ -1054,7 +1055,7 @@ export class LocalApi implements SocialApi {
   }
 
   async share(d: ShareDraft): Promise<LapPost> {
-    const s = await this.signedIn(), whole = d.telemetry, by = this.reader === ME ? {} : { by: this.reader }
+    const { names, typed } = await words(), s = await this.signedIn(), whole = d.telemetry, by = this.reader === ME ? {} : { by: this.reader }
     this.checked(d.key)
     if (!(d.lapTimeS > 0) || !traceHolds(d.trace, d.lapTimeS) || (whole && !traceHolds(whole, d.lapTimeS, true)) ||
       !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
@@ -1069,7 +1070,7 @@ export class LocalApi implements SocialApi {
       track = s.tracks.find((t) => t.id === id)
       if (!track) throw new SocialError('not-found', "That track isn't here.")
     } else {
-      const name = d.track.name.trim().slice(0, TRACK_NAME_MAX)
+      const name = typed(d.track.name, TRACK_NAME_MAX)
       if (!name) throw new SocialError('invalid', 'Give the new track a name.')
       // The same name again is the same track.
       track = s.tracks.find((t) => t.name.toLowerCase() === name.toLowerCase())
@@ -1079,10 +1080,10 @@ export class LocalApi implements SocialApi {
         ops.push({ put: { id: `track:${track.id}`, track, ...by } })
       }
     }
-    const caption = d.caption.trim().slice(0, CAPTION_MAX)
+    const caption = typed(d.caption, CAPTION_MAX)
     const post: KeptPost = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: ms(d.lapTimeS) / 1000, createdAt: Date.now(), ...by,
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption, visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), ...(await words()).names(s, caption), ...(session ? { session } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } }, { put: { id: `~trace:${post.id}`, trace: d.trace } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read
@@ -1166,14 +1167,14 @@ export class LocalApi implements SocialApi {
 
   private async keepProfile(d: ProfileDraft, s: State): Promise<User> {
     if (this.reader !== ME) throw new SocialError('forbidden', "A sample driver's profile stays as it is.")
-    const handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = d.name.trim().slice(0, 40)
+    const { typed } = await words(), handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = typed(d.name, 40)
     if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A handle is 2 to 20 letters, digits or underscores.')
     if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
     if ([...this.world!.users, ...s.friends].some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)
     const was = s.me ?? GUEST, { avatarSeed = was.avatarSeed, homeTrackId = was.homeTrackId, vehicleClass = was.vehicleClass ?? null } = d
     if (homeTrackId !== was.homeTrackId && homeTrackId !== null && !s.tracks.some((t) => t.id === homeTrackId)) throw new SocialError('not-found', "That track isn't here.")
     if (!Number.isFinite(avatarSeed) || (vehicleClass !== null && !VEHICLE_CLASSES.includes(vehicleClass))) throw new SocialError('invalid', "That profile can't be kept.")
-    const user: User = { ...was, handle, name, avatarSeed, homeTrackId, vehicleClass, bio: (d.bio ?? was.bio).trim().slice(0, 160), kart: (d.kart ?? was.kart ?? '').trim().slice(0, KART_MAX) }
+    const user: User = { ...was, handle, name, avatarSeed, homeTrackId, vehicleClass, bio: typed(d.bio ?? was.bio, 160), kart: typed(d.kart ?? was.kart ?? '', KART_MAX) }
     await this.keep([{ put: { id: 'profile', user } }], s)
     return user
   }
