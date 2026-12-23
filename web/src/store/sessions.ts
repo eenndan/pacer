@@ -38,6 +38,8 @@ export interface SessionRecord {
   lapCount: number
   fastestS: number | null
   fastestN: number | null
+  /** WEB-165: these laps are of a start/finish line nobody confirmed; absent on an older build's record. */
+  provisional?: boolean
   lapTimes: number[]
   chapters: ChapterRef[]
   /** The folder the user picked or dropped; one permission covers every chapter in it. */
@@ -62,6 +64,10 @@ export interface SessionRecord {
   /** WEB-127: read off the cached Session by the library (social/libraryWork.ts), good for this `savedAt` alone. */
   lib?: { at: number; bytes: number; wall: number; shape: { lengthM: number; outline: [number, number][] } | null }
 }
+
+/** WEB-165: its lap times are provisional (library.trust_label): the line is the loader's guess at a circuit it does not know. An older build's
+ *  record says so by having neither a track nor a line that was confirmed. */
+export const unsure = (r: SessionRecord): boolean => r.fastestS !== null && (r.provisional ?? (!r.track && !r.startLine?.[4]))
 
 /** WEB-127: what a list calls the recording. */
 export const nameOf = (r: SessionRecord): string => r.title ?? r.name
@@ -92,7 +98,7 @@ export async function listSessions(): Promise<SessionRecord[]> {
 }
 
 /** Its laps are not yet those of the line that was kept for it. */
-const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due || (!!r?.startLine && !s.track.fitted && `${r.sectorFrame}` === `${frameOf(s)}`)
+export const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due || (!!r?.startLine && !s.track.fitted && `${r.sectorFrame}` === `${frameOf(s)}`)
 
 /** The cached Session, or none. WEB-106: with mph chosen, one kept by an older build that has speeds in km/h only
  *  counts as none, so its files (a reopen has them) are scanned once more. WEB-162: so does one kept while its moved line was still
@@ -121,8 +127,8 @@ const uncache = (all: SessionRecord[], keep: number, but: string): Write[] =>
   all.filter((r) => r.cached && r.id !== but).sort((a, b) => b.savedAt - a.savedAt).slice(keep)
     .flatMap((r) => [{ store: 'cache', del: r.id }, { store: 'sessions', put: { ...r, cached: false } }])
 
-const lapsOf = ({ laps, summary: { lapCount, fastestS, fastestN } }: Session) =>
-  ({ lapCount, fastestS, fastestN, lapTimes: laps.filter((l) => l.valid).map((l) => l.timeS) })
+const lapsOf = ({ laps, track: { provisional }, summary: { lapCount, fastestS, fastestN } }: Session) =>
+  ({ lapCount, fastestS, fastestN, provisional, lapTimes: laps.filter((l) => l.valid).map((l) => l.timeS) })
 const startOf = ({ track: { line, confirmed } }: Session): SessionRecord['startLine'] =>
   confirmed === undefined ? undefined : [...line, confirmed ? 1 : 0]
 
@@ -160,8 +166,11 @@ export async function remember(
   // mode; WEB-127: and its name. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
   const over = (r: SessionRecord, prev?: SessionRecord): SessionRecord => {
     const lineMode = session.lineMode ?? prev?.lineMode
-    return { ...r, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}) }
+    // WEB-165: until its own line has cut the laps again, the record has those it cut before.
+    const laps = prev && uncut(session, prev) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional }))(prev) : {}
+    return kept = { ...r, ...laps, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}) }
   }
+  let kept = rec
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
   const both: ['sessions', 'cache'] = ['sessions', 'cache']
   for (;;) {
@@ -193,7 +202,7 @@ export async function remember(
     }
   }
   setCount((await listSessions()).length)
-  return rec
+  return kept
 }
 
 /** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both

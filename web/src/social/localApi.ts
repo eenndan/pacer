@@ -323,7 +323,7 @@ export class LocalApi implements SocialApi {
       if (long()) yield
       const [, by = ME, kind = '', what = ''] = /^(?:by:([^:]+):)?([a-z]+):?(.*)$/.exec(r.id) ?? []
       if ('user' in r) profile = r.user
-      else if ('post' in r) kept.push(r.post)
+      else if ('post' in r) { if (!this.lost.has(r.post.id)) kept.push(r.post) }
       else if ('track' in r) added.push({ track: r.track, by: r.by ?? ME })
       else if ('comment' in r) said.push({ ...r.comment, by: r.by ?? ME })
       else if ('gone' in r) graves.set(what, r)
@@ -468,6 +468,7 @@ export class LocalApi implements SocialApi {
   }
 
   private readonly traces = new Map<string, LapTrace>()
+  private readonly lost = new Set<string>()
   private async tracesOf(ids: string[]): Promise<Map<string, LapTrace>> {
     const out = new Map<string, LapTrace>()
     for (const id of ids) { const t = this.traces.get(id); if (t) out.set(id, t) }
@@ -480,6 +481,15 @@ export class LocalApi implements SocialApi {
     const older = ids.filter((id) => !out.has(id))
     ;(await gets<{ post: KeptPost }>('social', older.map((id) => `post:${id}`))).forEach((r, i) => { if (r?.post.trace) out.set(older[i]!, r.post.trace) })
     if (out.size < ids.length) await apart()
+    // Still there and without one, seen in one moment: a damaged lap is left out from now on, and no list fails with it (WEB-165).
+    for (const id of ids) {
+      if (out.has(id)) continue
+      const [r, t] = await gets<{ post?: KeptPost }>('social', [`post:${id}`, `~trace:${id}`])
+      if (!r || r.post!.trace || t) continue
+      console.warn(`[social] lap ${id} has lost its trace: left out`)
+      this.lost.add(id)
+      this.made = null
+    }
     for (const [id, t] of out) { this.traces.delete(id); this.traces.set(id, t) }
     for (const id of this.traces.keys()) { if (this.traces.size <= TRACES) break; this.traces.delete(id) }
     return out

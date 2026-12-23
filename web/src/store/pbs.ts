@@ -18,6 +18,8 @@ export interface PbRow {
   /** Which way round the laps ran (focus.lap_rotation): 1 anticlockwise, −1 clockwise, 0 unknown. */
   way: number
   laps: number
+  /** WEB-165: the files it was timed from, where they are known. */
+  files?: string[]
 }
 
 export interface PbRecord {
@@ -44,7 +46,7 @@ export function rowOf(s: Session): PbRow | null {
   const timeS = cleanBest(s)
   if (timeS === null || !s.track.name || s.track.provisional || !s.timing || degraded(s.timing)) return null
   const turn = (s.corners?.list ?? []).reduce((a, c) => a + (c.direction === 'left' ? c.turnDeg : -c.turnDeg), 0)
-  return { key: s.key, timeS, startMs: s.stats?.report?.wall ?? 0, way: Math.abs(turn) < 180 ? 0 : Math.sign(turn), laps: s.laps.filter((l) => l.valid).length }
+  return { key: s.key, timeS, startMs: s.stats?.report?.wall ?? 0, way: Math.abs(turn) < 180 ? 0 : Math.sign(turn), laps: s.laps.filter((l) => l.valid).length, ...(s.raw.chapterNames ? { files: s.raw.chapterNames } : {}) }
 }
 
 /** Two rows of one recording: the same GoPro number, started within 6 h (another chapter of it opened
@@ -67,27 +69,39 @@ async function seed(prior: PbRecord, mineId: string): Promise<PbRow[]> {
   return rows
 }
 
+/** What a session changes at its track: what the strip says of it, and the record as it is then (undefined: nothing is left of it). `was`: the
+ *  rows there are; `kept`: the recordings, for the date of one whose best comes to stand. */
+export function decide(session: Session, sessionId: string, date: number, prior: PbRecord | undefined, was: PbRow[], kept: SessionRecord[]): [PbView | null, PbRecord | undefined] {
+  const track = session.track.name!, mine = cleanBest(session), mineRow = rowOf(session)
+  // this open's row in place of the one an earlier open of the same files left
+  const own = (r: PbRow) => r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall)
+  // library.upsert (WEB-165): some of its chapters opened alone do not displace what all of them measured.
+  const files = session.raw.chapterNames, whole = files && was.find((r) => own(r) && r.files && r.files.length > files.length && files.every((f) => r.files!.includes(f)))
+  const rows = was.filter((r) => !own(r)), row = whole ?? mineRow
+  // The best of the others: the standing one, unless it is this session's own from before; or a quicker recording it does not know.
+  let best = prior && prior.sessionId !== sessionId ? { timeS: prior.timeS, date: prior.date, sessionId: prior.sessionId } : null
+  for (const r of rows) if (!best || r.timeS < best.timeS) {
+    const rec = kept.find((k) => k.key === r.key && k.track === track && k.id !== sessionId && k.fastestS === r.timeS) ?? kept.find((k) => k.key === r.key && k.id !== sessionId)
+    best = { timeS: r.timeS, date: rec?.date ?? r.startMs, sessionId: rec?.id ?? `${r.key}:` }
+  }
+  const view: PbView | null = mine === null ? null : !best || mine < best.timeS ? { kind: 'pb' } : { kind: 'behind', bestS: best.timeS, gapS: mine - best.timeS }
+  // Cut anew it may have no clean lap: what it had is no best any more, and the next one of the others stands.
+  const timeS = whole?.timeS ?? mine, top = timeS !== null && (!best || timeS < best.timeS) ? { timeS, date, sessionId } : best
+  return [view, top ? { track, ...top, rows: [...rows, ...(row ? [row] : [])] } : undefined]
+}
+
 export async function updatePb(session: Session, sessionId: string, date: number): Promise<PbView | null> {
   const track = session.track.name
-  const mine = cleanBest(session)
-  if (!track || session.track.provisional || mine === null) return null
-  const mineRow = rowOf(session), before = await get<PbRecord>('pbs', track)
+  if (!track || session.track.provisional) return null
+  const before = await get<PbRecord>('pbs', track)
   // Off the cached Sessions, a few MB each: read before the change, which cannot wait for them.
   const seeded = before && !before.rows ? await seed(before, sessionId) : []
-  let view: PbView = { kind: 'pb' }
+  let view: PbView | null = null
   // WEB-134: read again with the change, so two tabs lose neither a row nor the best.
   await change(['pbs', 'sessions'], [['pbs', track], ['sessions', null]], (prior: PbRecord | undefined, kept: SessionRecord[]) => {
-    // this open's row in place of the one an earlier open of the same files left
-    const rows = (prior?.rows ?? seeded).filter((r) => !(r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall)))
-    // The best of the others: the standing one, unless it is this session's own from before; or a quicker recording it does not know.
-    let best = prior && prior.sessionId !== sessionId ? { timeS: prior.timeS, date: prior.date, sessionId: prior.sessionId } : null
-    for (const r of rows) if (!best || r.timeS < best.timeS) {
-      const rec = kept.find((k) => k.key === r.key && k.track === track && k.id !== sessionId && k.fastestS === r.timeS) ?? kept.find((k) => k.key === r.key && k.id !== sessionId)
-      best = { timeS: r.timeS, date: rec?.date ?? r.startMs, sessionId: rec?.id ?? `${r.key}:` }
-    }
-    const beats = !best || mine < best.timeS
-    view = beats ? { kind: 'pb' } : { kind: 'behind', bestS: best!.timeS, gapS: mine - best!.timeS }
-    return [{ store: 'pbs', put: { track, ...(beats ? { timeS: mine, date, sessionId } : best!), rows: [...rows, ...(mineRow ? [mineRow] : [])] } satisfies PbRecord }]
+    const [says, now] = decide(session, sessionId, date, prior, prior?.rows ?? seeded, kept)
+    view = says
+    return now ? [{ store: 'pbs', put: now }] : prior ? [{ store: 'pbs', del: track }] : []
   })
   return view
 }

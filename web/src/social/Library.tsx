@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './library.css'
 import { gap, lapTime } from '../app/format'
 import { store } from '../app/store'
-import { type SessionRecord, nameOf, sessionId } from '../store/sessions'
+import { type SessionRecord, nameOf, sessionId, unsure } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
 import { More } from './grow'
 import { dropHandles } from './installed'
@@ -84,7 +84,7 @@ function Row(props: RowProps) {
         <p class="note"><span class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : undefined} data-files={props.files} title={more}>{said}</span>
           {shared.length ? <> · Shared: {shared.map((s, i) => <>{i ? ', ' : ''}<a class="soc-link" href={s.href}>{s.label}</a></>)}</> : null}{props.open ? <> · <span class="accent">Open now</span></> : null}</p>
       </div>
-      <p class="lib-best tnum"><b>{lapTime(rec.fastestS)}</b>{props.behind ? <span class="note">{props.behind}</span> : null}</p>
+      <p class="lib-best tnum"><b class={unsure(rec) ? 'prov' : undefined}>{lapTime(rec.fastestS)}</b>{unsure(rec) ? <span class="note" title="Its start/finish line is not confirmed">provisional</span> : null}{props.behind ? <span class="note">{props.behind}</span> : null}</p>
       <div class="soc-acts">
         {rec.cached && rec.fastestN !== null && props.many ? <a class="soc-act" href={to.mine(`${token}.${rec.fastestN}`)} aria-label={`Compare laps of ${name}`}>Compare</a> : null}
         <button type="button" class="soc-act" data-do="name" aria-label={`Rename ${name}`} onClick={() => { say(''); set('name') }}>Rename</button>

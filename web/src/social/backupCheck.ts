@@ -134,13 +134,13 @@ export const recording = (v: unknown): SessionRecord | null => held(() => {
   return { id: sessionId(k, chapters[0] ?? no()) === r.id ? r.id : no(), key: k, name: text(r.name, 255, 1), date: num(r.date, -FAR_MS, FAR_MS), bytes: int(r.bytes, 0, 1e15), track: r.track === null ? null : text(r.track, 120, 1),
     lapCount: n(r.lapCount), fastestS: r.fastestS === null ? null : timeS(r.fastestS), fastestN: r.fastestN === null ? null : n(r.fastestN), lapTimes: list(r.lapTimes, 5000, timeS), chapters, savedAt, cached: false,
     ...(frame.length === 3 ? { sectorFrame: frame as [number, number, number], ...maybe('sectorLines', r.sectorLines, (l) => list(l, 50, line)), ...maybe('startLine', r.startLine, (l) => { const [a, b, c, d, sure] = list(l, 5, (y) => num(y, -1e7, 1e7)); return sure === 0 || sure === 1 ? [a!, b!, c!, d!, sure] as [number, number, number, number, 0 | 1] : no() }) } : {}),
-    ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)),
+    ...(typeof r.provisional === 'boolean' ? { provisional: r.provisional } : {}), ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)),
     // Its shape is laid over others point by point: as few as layouts.ts makes.
     ...(lib && lib.at === savedAt ? { lib: { at: savedAt, bytes: num(lib.bytes, 0, 1e12), wall: num(lib.wall, 0, FAR_MS), shape: shape && { lengthM: num(shape.lengthM, 1, FAR_M), outline: atLeast(2, list(shape.outline, 256, pair)) } } } : {}) } as SessionRecord
 })
 
 export const best = (v: unknown): PbRecord | null => held(() => {
-  const p = obj(v), row = (x: unknown): PbRow => { const r = obj(x); return { key: text(r.key, 200, 1), timeS: num(r.timeS, 0.001, DAY_S), startMs: num(r.startMs, 0, FAR_MS), way: int(r.way, -1, 1), laps: int(r.laps, 0, 1e6) } }
+  const p = obj(v), row = (x: unknown): PbRow => { const r = obj(x); return { key: text(r.key, 200, 1), timeS: num(r.timeS, 0.001, DAY_S), startMs: num(r.startMs, 0, FAR_MS), way: int(r.way, -1, 1), laps: int(r.laps, 0, 1e6), ...maybe('files', r.files, (l) => list(l, 1000, (f) => text(f, 255, 1))) } }
   return { track: text(p.track, 120, 1), timeS: num(p.timeS, 0.001, DAY_S), date: num(p.date, -FAR_MS, FAR_MS), sessionId: text(p.sessionId, 300, 1), ...maybe('rows', p.rows, (r) => list(r, 20_000, row)) }
 })
 

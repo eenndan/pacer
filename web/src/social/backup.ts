@@ -278,7 +278,7 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     // Only a new scan takes the lines: where the files are linked, the next opening is one. Elsewhere the computed Session is all there is, and
     // stays, and with it the laps the library shows, until the files are chosen again.
     const anew = moved && was.cached && hasHandles(was)
-    if (moved) Object.assign(set, { sectorLines: r.sectorLines, sectorFrame: r.sectorFrame, startLine: r.startLine }, anew || !was.cached ? { lapCount: r.lapCount, fastestS: r.fastestS, fastestN: r.fastestN, lapTimes: r.lapTimes, lib: r.lib } : {})
+    if (moved) Object.assign(set, { sectorLines: r.sectorLines, sectorFrame: r.sectorFrame, startLine: r.startLine }, anew || !was.cached ? { lapCount: r.lapCount, fastestS: r.fastestS, fastestN: r.fastestN, provisional: r.provisional, lapTimes: r.lapTimes, lib: r.lib } : {})
     if (Object.keys(set).length) p.writes.push({ store: 'sessions', put: { ...was, ...set, ...(anew ? { cached: false } : {}) } }, ...(anew ? [{ store: 'cache' as const, del: id }] : []))
   }
   const bests = new Map(here.best.map((b) => [b.track, b]))

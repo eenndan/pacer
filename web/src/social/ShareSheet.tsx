@@ -208,9 +208,10 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
           <span class="soc-time tnum">{lapTime(lap.timeS)}</span>
           {whole ? <span class="soc-whole"><b>{plural(laps.length, 'lap')}</b><span class="note">The best is lap {n}. The times of all go with it.</span></span> : <label>Lap
             <select value={n} onChange={(e) => setN(Number(e.currentTarget.value))}>
-              {laps.map((l) => <option key={l.n} value={l.n}>{l.n} · {lapTime(l.timeS)}{l.n === session.summary.fastestN ? ' ★' : ''}</option>)}
+              {laps.map((l) => <option key={l.n} value={l.n}>{l.n} · {lapTime(l.timeS)}{l.n === session.summary.fastestN && !session.track.provisional ? ' ★' : ''}</option>)}
             </select>
           </label>}
+          {session.track.provisional ? <span class="note">Provisional timing: the start/finish line isn't confirmed. Drag it into place under Analyse first.</span> : null}
         </div>
       </div>
       <div class="soc-fields">
