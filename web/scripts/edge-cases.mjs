@@ -5888,8 +5888,13 @@ print(json.dumps({
     expect(await open(page, marked(), '?a') === 'laps', 'no laps')
     await page.waitForSelector('details.gmeter', { state: 'attached', timeout: 20000 })   // the late message: Session.g
     await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
-    await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2)
+    // At rest on lap 2: read before the click's seek had landed, the marker was still the fastest lap's (WEB-130).
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return document.querySelector('video')?.readyState >= 2 && !S.firstFrameAim && !S.seekBusy && !S.loading })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
     const idx = () => page.evaluate(() => window.__pacerMarkerIdx())
+    const inLap2 = () => page.evaluate(() => { const l = window.__pacerProxy.sync().session.laps.find((x) => x.n === 2), i = window.__pacerMarkerIdx(); return i >= l.startIdx - 1 && i <= l.endIdx })
+    await page.waitForFunction(() => { const i = window.__pacerMarkerIdx(), same = i === window.__was; window.__was = i; return same && !document.querySelector('video').seeking }, null, { polling: 200 })
+    expect(await inLap2(), `the marker is at ${await idx()}, not on lap 2`)
     const mark = await idx()
     await hash(page, other + '/vs/open-2')
     await page.waitForSelector('.soc-legend >> text=Your lap')
