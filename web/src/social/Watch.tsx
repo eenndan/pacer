@@ -10,7 +10,8 @@ import { lapTime } from '../app/format'
 import { api } from './api'
 import { ClipSync } from './clipSync'
 import type { LapPost, User, UserProfile } from './contracts'
-import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, type Watching } from './kept'
+import { onGone, standing } from './gone'
+import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, whereOf, without, type Watching } from './kept'
 import { ICON, Icon } from './LapVideo'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
@@ -203,7 +204,7 @@ export default function Watch(props: { id: string | null }) {
     try {
       const first = !k.items.length && props.id ? await api.post(props.id).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
       if (first && live.current) { k.items = [first]; again() }
-      const p = await k.load(k.next), seen = new Set(k.items.map((q) => q.id))
+      const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
       k.next = p.next
@@ -255,11 +256,13 @@ export default function Watch(props: { id: string | null }) {
   /** Gone since the list was asked for, or not this reader's to see any more: that one alone goes from here. */
   const gone = (p: LapPost) => (e: unknown) => { if (live.current && k.items[latest.current.i]?.id === post?.id && (e as { code?: string }).code === 'not-found') drop((q) => q.id === p.id) }
   const drop = (gone: (p: LapPost) => boolean) => {
-    const at = k.items.slice(0, i).filter((p) => !gone(p)).length
+    const { i, items } = latest.current   // as last shown: some may have gone from the list by themselves
     k.items = k.items.filter((p) => !gone(p))
-    setI(at)
+    setI(items.slice(0, i).filter((p) => k.items.includes(p)).length)
     again()
   }
+  // Gone by what the reader did, here or in another tab: neither it nor a neighbour stays for a frame (WEB-138).
+  useLayoutEffect(() => onGone((gone) => { records.current.clear(); without(k, gone, whereOf(k.home)); drop(() => false) }), [])
   const onHidden = () => {
     const by = post?.author.id
     refreshFeed()
@@ -312,8 +315,8 @@ export default function Watch(props: { id: string | null }) {
   }
   useEffect(() => { if (settled) dragged.current = false }, [settled])
 
-  const latest = useRef({ go, i })
-  latest.current = { go, i }
+  const latest = useRef({ go, i, items: k.items })
+  latest.current = { go, i, items: k.items }
   useEffect(() => {
     live.current = true
     const el = laps.current!, nav = document.getElementById('nav'), title = 'Watch — Pacer'

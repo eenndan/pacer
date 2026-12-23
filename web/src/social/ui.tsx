@@ -11,7 +11,8 @@ import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
-import { patchFeed, playOnOpen } from './kept'
+import { onGone, standing } from './gone'
+import { patchFeed, playOnOpen, without } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
 
@@ -19,8 +20,9 @@ import { to } from './routes'
 export { telemetryOfLap, traceOfLap } from './fromSession'
 export { lapsOfSession } from './sessionLaps'
 
-const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-export const day = (ms: number): string => DAY.format(ms)
+let days: Intl.DateTimeFormat | null = null
+/** The first one takes the browser milliseconds, so SocialApp.tsx has it made between two tasks (WEB-138). */
+export const day = (ms: number): string => (days ??= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })).format(ms)
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
 /** What to print for a failed call: the contract's own line, or a plain one. */
@@ -424,7 +426,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     busy.current = true
     say(null)
     try {
-      const p = await props.load(k.next)
+      const p = await standing(() => props.load(k.next))
       if (!live.current) return
       const seen = new Set(k.items.map((q) => q.id))
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
@@ -440,7 +442,8 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   useEffect(() => {
     live.current = true
     void load()
-    return () => void (live.current = false)
+    const heard = onGone((gone) => { without(k, gone); draw((n) => n + 1); if (!k.items.length) void load() })
+    return () => { live.current = false; heard() }
   }, [])
   useEffect(() => {
     // Re-observed after every page: a button still in view then asks for the next at once.

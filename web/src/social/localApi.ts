@@ -21,6 +21,7 @@ import {
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
   type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
+import { tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
 import { POSTS, SEED, type World, worldInSteps } from './synthetic'
@@ -165,18 +166,23 @@ function pageAfter<T extends { id: string }>(all: T[], at: (x: T) => number, cur
  *  being read (WEB-102): the laps on Home can wait, the first lap time cannot. */
 const SLICE_MS = 5
 /** The next task: input and frames go first. Not a timer: nested ones wait 4 ms each, as long as the slice itself (WEB-116). */
-const breath = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok() }; c.port2.postMessage(0) })
+export const breath = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok() }; c.port2.postMessage(0) })
 async function inSlices<T>(g: Generator<void, T>): Promise<T> {
   for (;;) {
+    // Before the first slice too: whoever asks first is making a page (WEB-138).
+    await breath()
     while (document.body.classList.contains('acked')) await new Promise((r) => setTimeout(r, 100))
     const end = performance.now() + SLICE_MS
     do {
       const s = g.next()
       if (s.done) return s.value
     } while (performance.now() < end)
-    await breath()
   }
 }
+
+/** Records whose change may take laps from a reader: what the other tabs are told of it (WEB-138). `shut`: a lap that is not public any more. */
+const TAKES = /^(?:by:([^:]+):)?(follow|mute|block|post|shut|profile):?(.*)$/
+const tabs = 'BroadcastChannel' in self ? new BroadcastChannel('pacer.gone') : null
 
 export class LocalApi implements SocialApi {
   private readonly latencyMs: number
@@ -196,6 +202,7 @@ export class LocalApi implements SocialApi {
     this.latencyMs = latencyMs
     this.count = count
     this.as = as
+    tabs?.addEventListener('message', (e: MessageEvent<string[]>) => this.took(e.data, false))
   }
   /** The id of the reader, also while signed out. */
   get reader(): string {
@@ -375,6 +382,24 @@ export class LocalApi implements SocialApi {
       if (s && (now?.rev !== s.rev || n !== s.recs.length)) throw new Stale()
       return [...ops, { put: { id: 'rev', rev: crypto.randomUUID() } }].map((o) => ({ store: 'social', ...o }))
     })
+    this.took(ops.flatMap(({ put, del }) => {
+      const id = del ?? put?.id ?? '', kind = TAKES.exec(id)?.[2], off = !put || (put as Act).on === false
+      return kind && (kind === 'profile' || off === (kind === 'follow' || kind === 'post')) ? id : []
+    }))
+  }
+  /** These records took laps from somebody: what is kept of them for this reader goes, before the next frame. */
+  private took(ids: string[], here = true): void {
+    if (!ids.length) return
+    if (here) tabs?.postMessage(ids)
+    const me = this.reader, all = ids.map((id) => TAKES.exec(id)!)
+    tellGone((p, from) => all.some(([, by = ME, kind, what]) => {
+      const a = p.author.id
+      if (kind === 'profile') return me === ME
+      if (kind === 'post') return p.id === what || p.id === `s-${what}`
+      if (kind === 'shut') return p.id === what && a !== me
+      if (by !== me) return kind === 'block' && what === me && a === by
+      return a === what && (kind === 'block' || (kind === 'mute' ? !!from : from === 'following' || p.visibility === 'followers'))
+    }), here)
   }
   async keep(ops: Op[], s?: State): Promise<void> {
     await this.commit(ops, s).catch((e) => this.notKept(e))
@@ -959,6 +984,7 @@ export class LocalApi implements SocialApi {
       const open: Open | undefined = visibility === 'public' ? [was?.[0] ?? now] : was && [was[0], was[1] ?? now]
       return { ...r, post: { ...post, visibility, open } }
     }] }])
+    if (visibility !== 'public') this.took([`shut:${postId}`])
     return this.ownLap(await this.state(), postId, '')
   }
 
