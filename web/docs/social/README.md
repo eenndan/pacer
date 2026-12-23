@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-126, WEB-128): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-124, WEB-126, WEB-128): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -50,6 +50,15 @@ navigation and follows the hash; the pages (`SocialApp`) and the sheet (`ShareSh
 when asked for. The analysis app is hidden under a social page, not unmounted. Views import `api`
 from `api.ts` and types from `contracts.ts`, never an implementation.
 
+**For every reader** (WEB-124). The edge case `social-a11y` opens each page at 390 and 1280 px and holds every text to 4.5:1 (3:1 when large) and every control to
+a name (`scripts/a11y.mjs`): a new route belongs in its list. Faster and slower always have a sign beside the colour; two laps of one time have neither. In Windows' high
+contrast the maps and charts keep their own ground, because they are drawn in fixed greys. Known limit: with the text alone enlarged, Home's cards, whose
+height is fixed, cut it off; the browser's own zoom is fine.
+
+**What is typed stays** (WEB-137). A form is drawn once it is known that it is the page's (`useAsync` has no answer and "nobody" apart: an answer that may be null is put in an
+object). Words not sent are in `Rewrite.tsx` `useDraft`; an answer clears only what was sent, and takes the focus from no field (`typing`). `?social-latency=500` shows what a
+late answer does; the edge case `social-typed-stays` holds it. A still is a `Poster` (`ui.tsx`), never a bare `<img>`: one drawn while the page is left is a ping to the browser, and refused.
+
 **Home is the first screen, and costs the first paint nothing** (WEB-102). `index.html` paints the drop screen as a
 band (`body.home`); the laps come below it once `nav.ts` is in, after first paint, and move nothing above them. A
 recording dropped at any moment moves the address to `#/analyse` (`main.ts`): Home's pages come down, or are never
@@ -66,6 +75,21 @@ width) the card at the top stays there. `kept.ts` holds the laps, the scroll and
 places in its first frame, with the focus on the card that was left. The list is an ARIA feed: a card says which it is of how many, Page Down and Page Up
 go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
 the cards that are there.
+
+**What is not done twice** (WEB-135). Every canvas of these pages takes its size from one `ResizeObserver` (`ui.tsx` `Canvas`), so none makes the page be laid
+out to ask for it, and is drawn before the frame that first shows it. A lap's map and trace that leave the page stay in memory (`drawings`, the last 8 million
+pixels, 32 MB) and are copied when the lap comes back, by Back or by a scroll. While the page is scrolled on, a new lap's drawing waits: two canvases a frame, none
+after a frame that came late, the rest once the scroll has stopped for 120 ms; the picture's box has its place meanwhile. Back begins with the cards in sight and
+adds those past the window's edges 150 ms later. A page opened before is there without "Loading", and a page asks its questions before its first frame, not after.
+
+**What was kept and may be seen no more** (WEB-138, `gone.ts`). Home's lists, the records beside them and Watch's laps are shown before the store is asked again.
+So `LocalApi` says at once which laps an unfollow, a mute, a block, a delete, a lap closed to followers or to its author, or a sign-out took from this reader; the
+other tabs hear it on a `BroadcastChannel` (`pacer.gone`: ids of records, nothing else). Those laps go from every kept and open list before the next frame, and
+the other cards stay where they are. An answer under way meanwhile is asked for again (`standing`). Another tab's page with nothing half written is made anew; a
+lap's own page only if it is that lap. Drawings need no such rule: one is shown only for a lap that a list or a page has.
+
+**The cold start** (WEB-138). The pages' code is read, Home is made, and the sample laps begin, each in a task of its own, the date format in one after that: in one
+task they were what Lighthouse's phone counted as blocking.
 
 **The library and the installed app** (WEB-127) are of this browser alone: neither asks `SocialApi` for anything, and a backend changes neither. `libraryWork.ts`
 reads the recordings' records (`store/sessions.ts`) and, once for each, its kept Session: its size, its day, the shape of its best lap (`SessionRecord.lib`, good for one
@@ -206,6 +230,15 @@ smaller one), and `env(safe-area-inset-*)` is taken by `body`, and again by what
 other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll.
 
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
+
+**What is stored, and two tabs** (WEB-134). `store/db.ts` `change` reads, decides and writes in one transaction; nothing that belongs
+together is written any other way. What `localApi.ts` decides needs more than a transaction can wait for, so it looks first, and `keep(ops, s)`
+holds the write to that look `s`: every change puts another `rev` in the store, and a write whose `rev`, or number of records (an older
+build puts no `rev`), is not the look's comes to nothing and the method runs again. So a method that writes passes `s` and stands in the list at the
+end of the file; one that only edits a record by itself needs neither. An older build open in another tab can still overwrite a record that
+is there already. A lap's files are written under its lock (`clipState.ts` `LOCK`) before its record; `inOut.ts` `sweep` deletes what a page left that was closed
+between the two. A record whose file is gone says so. What each earlier build wrote is in `scripts/contract/shapes.ts`: a change
+of a record's shape adds a step there.
 
 ## The contract, for the backend
 

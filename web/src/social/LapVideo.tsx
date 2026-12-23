@@ -9,7 +9,7 @@ import type { ClipVideo, LapPost } from './contracts'
 import { shouldPlay } from './kept'
 import { atFraction } from './maths'
 import type { Ref } from './refs'
-import { lineOf, preparing, useMedia } from './ui'
+import { Poster, lineOf, preparing, useMedia } from './ui'
 
 export const ICON = {
   play: 'M8 5.5v13l11-6.5z', pause: 'M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z',
@@ -75,9 +75,11 @@ export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: numb
   const making = media.state === 'preparing'
   return (
     <div class="soc-screen soc-wait">
-      {media.posterUrl ? <img src={media.posterUrl} alt="" /> : null}
-      <div role="status">
-        <span>{making ? preparing(fraction) : media.line}</span>
+      {media.posterUrl ? <Poster url={media.posterUrl} /> : null}
+      <div>
+        {/* What it is doing is said once; how far it is, the bar has. Its line is there from the start: the text above it would move, and the page with it. */}
+        <span role="status"><span>{making ? preparing(null) : media.line}</span></span>
+        {making ? <span aria-hidden="true">{fraction === null ? '\u00a0' : `${Math.round(fraction * 100)}%`}</span> : null}
         {making ? <span class="soc-bar" role="progressbar" aria-label="Preparing video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((fraction ?? 0) * 100)}><i style={{ width: `${(fraction ?? 0) * 100}%` }} /></span>
           : props.isMine ? <button type="button" onClick={retry}>Try again</button> : null}
         {error ? <span class="soc-err" role="alert">{error}</span> : null}

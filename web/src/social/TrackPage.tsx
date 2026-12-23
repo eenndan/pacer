@@ -71,7 +71,7 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
                   <td class="tnum">{rank}</td>
                   <th scope="row"><a class="soc-who" href={to.user(post.author.handle)}><Avatar user={post.author} /><span>{post.author.name}</span></a></th>
                   <td><a class="tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a></td>
-                  <td class={rank === 1 ? 'faster' : 'slower'}>{rank === 1 ? 'best' : gap(gapS)}</td>
+                  <td class={gapS ? 'slower' : 'faster'}>{gapS ? gap(gapS) : 'best'}</td>
                   <td class="wide">{post.vehicleClass}</td>
                   <td class="wide">{day(post.createdAt)}</td>
                   {mine ? <td class="wide">{i === at ? null : <a class="soc-link" href={to.versus(me!.handle, post.author.handle)} aria-label={`You and ${post.author.name}, head to head`}>vs you</a>}</td> : null}
@@ -87,6 +87,8 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
   )
 }
 
+/** At its coming only: a function made anew at each drawing took the focus back as the corners came in. */
+const focused = (e: HTMLInputElement | null) => e?.focus()
 /** Another name for a track one added by sharing (WEB-109): a first share need not stop to ask for the right one. */
 function Rename(props: { track: Track; onDone: () => void }) {
   const [open, setOpen] = useState(false)
@@ -98,7 +100,7 @@ function Rename(props: { track: Track; onDone: () => void }) {
   if (!open) return <button type="button" class="link soc-rename" onClick={() => setOpen(true)}>Rename the track</button>
   return (
     <form class="soc-say" onSubmit={save}>
-      <input name="name" aria-label="Track name" maxLength={60} defaultValue={props.track.name} autocomplete="off" ref={(e) => e?.focus()} />
+      <input name="name" aria-label="Track name" maxLength={60} defaultValue={props.track.name} autocomplete="off" ref={focused} />
       <button type="submit">Save</button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </form>

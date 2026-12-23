@@ -2,6 +2,7 @@
 // share, a delete or a rename starts it over; a like, a comment or a finished video changes one card in place.
 
 import type { FeedPage, LapPost } from './contracts'
+import { onGone, type Gone, type Where } from './gone'
 
 export interface Kept {
   items: LapPost[]
@@ -42,6 +43,18 @@ export const keepWatching = (w: Watching): void => void (watched = w)
 export const refreshFeed = (): void => { home.clear(); beside.clear(); watched = null }
 /** Someone was followed or unfollowed: the lists that change. */
 export const refreshFollowing = (): void => { for (const a of [...home.keys()]) if (a.startsWith('#/following')) home.delete(a) }
+/** Takes the laps that are gone out of a list (WEB-138); one with none left is asked for from its start. */
+export function without(k: Pick<Kept, 'items' | 'next' | 'done'>, gone: Gone, from?: Where): void {
+  const n = k.items.length
+  k.items = k.items.filter((p) => !gone(p, from))
+  if (n && !k.items.length) Object.assign(k, { next: null, done: false })
+}
+export const whereOf = (address: string | null): Where => (address?.startsWith('#/following') ? 'following' : 'feed')
+onGone((gone) => {
+  beside.clear()
+  for (const [address, k] of home) without(k, gone, whereOf(address))
+  if (watched) without(watched, gone, whereOf(watched.home))
+})
 export function patchFeed(id: string, p: Partial<LapPost>): void {
   for (const k of [...home.values(), ...(watched ? [watched] : [])]) {
     const q = k.items.find((i) => i.id === id)

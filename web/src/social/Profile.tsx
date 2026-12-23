@@ -14,7 +14,7 @@ import { to, type MeTab } from './routes'
 import { shareALap } from './shareFirst'
 import { Avatar, Failed, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
 
-const NOT_CONNECTED = 'Accounts are not connected yet: this profile lives in this browser only, with no password, and nobody else can see it.'
+const NOT_CONNECTED = 'Accounts are not connected yet: this profile is in this browser only, and nobody else sees it.'
 
 /** The avatar's colours, as hues; one's own is among them whatever it is. */
 const HUES = [7, 35, 60, 95, 140, 170, 200, 225, 255, 285, 315, 340]
@@ -136,10 +136,12 @@ export function Units() {
     <div class="soc-units" role="group" aria-label="Units">
       <b>Units</b>
       {([[false, 'km/h, metres'], [true, 'mph, feet']] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={mph === on} onClick={() => pick(on)}>{t}</button>)}
-      <span class="note">Every speed: laps, charts, maps, the analysis tables, coaching, the report and exported videos. Lengths too, except in the tables and the report: those stay in metres.</span>
+      <span class="note">For every speed and length in the app. Lengths in the analysis tables and the report stay in metres.</span>
     </div>
   )
 }
+
+const Waiting = () => <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
 
 /** `tab`: on one's own page, in place of one's own laps: those saved to study (WEB-107), who sees what (WEB-111), goals and
  *  rivals; on anybody's, their progress (WEB-119). */
@@ -149,7 +151,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   // Whose lap to learn from (WEB-131), over my laps: waited for with the page, so it moves nothing; without it the page is whole.
   const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).catch(() => null) } : { of: null }), [props.handle])
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
-  if (!p.data || (!teach.data && !props.tab)) return <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
+  if (!p.data || (!teach.data && !props.tab && !editing)) return <Waiting />   // a form being filled in stays
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data
   const again = () => { refreshFeed(); api.user(props.handle).then(p.set, p.retry) }
   const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), [found, part] = teach.data?.of ?? []
@@ -198,9 +200,12 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
 }
 
 export function Me(props: { tab?: MeTab }) {
-  const me = useAsync(() => api.me(), [])
+  const me = useAsync(async () => ({ is: await api.me() }), [])
   if (me.error) return <Failed line={me.error} retry={me.retry} />
-  if (me.data) return <Profile key={me.data.handle} handle={me.data.handle} onMe={me.retry} tab={props.tab} />
+  // Nobody signed in is an answer; until there is one, a form would be taken away again with what was typed in it (WEB-137).
+  if (!me.data) return <Waiting />
+  const { is } = me.data
+  if (is) return <Profile key={is.handle} handle={is.handle} onMe={me.retry} tab={props.tab} />
   return <SignIn onDone={me.retry} />
 }
 

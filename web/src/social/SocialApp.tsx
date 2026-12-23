@@ -1,11 +1,14 @@
 // The social pages' root (WEB-98): the hash decides which one; under Analyse it renders nothing.
 
 import { render } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
+import { api } from './api'
 import { Feed } from './Feed'
+import { onGone } from './gone'
 import { LapPage } from './LapPage'
+import { breath } from './localApi'
 import { parseRoute, type Route } from './routes'
-import { Failed, Later } from './ui'
+import { Failed, Later, day } from './ui'
 import { askUnread } from './unread'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
@@ -42,9 +45,13 @@ function page(r: Route) {
   }
 }
 
+/** Pages with laps and nothing half written, made anew when another tab took one from the reader; Home and Watch see to their own. */
+const ANEW = /^(lap|study|learn|session|track|user|records|explore|search|activity|vs)$/
+
 function SocialApp() {
   const [hash, set] = useState(location.hash)
-  useEffect(() => {
+  // Before the page's own effects: an address it gives itself as it opens (Watch, by replaceState) is not another page (WEB-135).
+  useLayoutEffect(() => {
     const on = () => {
       if (location.hash === hash) return
       const a = parseRoute(location.hash), b = parseRoute(hash)
@@ -65,14 +72,28 @@ function SocialApp() {
     const t = setInterval(askUnread, 60_000)
     return () => clearInterval(t)
   }, [hash])
+  const [turn, anew] = useState(0)
+  useEffect(() => onGone(async (_, here) => {
+    const r = parseRoute(location.hash)
+    if (here || !(ANEW.test(r.page) || (r.page === 'me' && r.tab === 'saved'))) return
+    // A lap's own page, where a comment may be half written, only if it is that lap.
+    if ('id' in r && r.page !== 'track' && await api.post(r.id!).then(() => true, () => false)) return
+    anew((n) => n + 1)
+  }), [])
   const p = page(parseRoute(hash))
-  return p && <main class="soc">{p}</main>
+  return p && <main class="soc" key={turn}>{p}</main>
 }
 
 let mounted = false
 export function mountSocial(el: HTMLElement): void {
   if (mounted) return
   mounted = true
-  el.textContent = ''
-  render(<SocialApp />, el)
+  // Read, made and asked for in tasks of their own (WEB-138): in one, a slow phone's cold start was held for 60 ms and more.
+  void breath().then(() => {
+    el.textContent = ''
+    render(<SocialApp />, el)
+    return breath()
+  }).then(() => day(0))
+  // Once the page has long been there (WEB-134).
+  setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
 }

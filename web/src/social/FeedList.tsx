@@ -7,7 +7,8 @@ import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { CardSkeleton, LapCard, type Previewing } from './Card'
 import type { FeedPage, LapPost } from './contracts'
-import { keepWatching, type Kept } from './kept'
+import { onGone, standing, type Where } from './gone'
+import { keepWatching, without, type Kept } from './kept'
 import { lineOf, plural } from './ui'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
@@ -42,7 +43,7 @@ function cardAt(tops: number[], y: number): number {
   return lo
 }
 
-export function FeedList(props: { kept: Kept; load: (cursor: string | null) => Promise<FeedPage>; handle: FeedHandle; newest: boolean; onRefresh: () => void; empty: ComponentChildren; end: ComponentChildren }) {
+export function FeedList(props: { kept: Kept; where: Where; load: (cursor: string | null) => Promise<FeedPage>; handle: FeedHandle; newest: boolean; onRefresh: () => void; empty: ComponentChildren; end: ComponentChildren }) {
   const k = props.kept
   const [, draw] = useState(0)
   const again = () => draw((n) => n + 1)
@@ -61,15 +62,22 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
   const made = useRef(new Map<string, { of: unknown[]; card: VNode }>())
 
   const tops = placesOf(k)
-  /** The latest places and preview, for what runs between two renders. */
-  const now = useRef({ tops, preview })
-  now.current = { tops, preview }
+  /** The latest places, their cards and the preview, for what runs between two renders. */
+  const now = useRef({ tops, preview, items: k.items })
+  now.current = { tops, preview, items: k.items }
 
+  /** Put back at its place, the list begins with the cards in sight; those past the window's edges come a moment later (WEB-135). */
+  const over = useRef(k.items.length && k.y ? 0 : OVER)
   const windowOf = (top: number): [number, number] => {
     const t = now.current.tops, n = k.items.length
-    return n ? [cardAt(t, -top - OVER), Math.min(n, cardAt(t, innerHeight + OVER - top) + 1)] : [0, 0]
+    return n ? [cardAt(t, -top - over.current), Math.min(n, cardAt(t, innerHeight + over.current - top) + 1)] : [0, 0]
   }
-  if (!list.current) range.current = windowOf(k.top - k.y)   // before the page is there to be asked
+  if (!list.current) {
+    range.current = windowOf(k.top - k.y)   // before the page is there to be asked
+    // The card to have the focus again may be out of sight: it is in the page all the same.
+    const left = k.left === null ? -1 : k.items.findIndex((p) => p.id === k.left)
+    if (left >= 0 && (left < range.current[0] || left >= range.current[1])) focus.current = k.left
+  }
 
   const load = async () => {
     if (busy.current || k.done) return
@@ -77,7 +85,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
     failed.current = false
     say(null)
     try {
-      const p = await props.load(k.next)
+      const p = await standing(() => props.load(k.next))
       if (!live.current) return
       const seen = new Set(k.items.map((q) => q.id))
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
@@ -115,6 +123,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
     }
     setPreview(best)
   }
+  const widen = () => { over.current = OVER; look() }
   const look = () => {
     const el = list.current
     if (!el || !live.current || !/social|home/.test(document.body.className)) return
@@ -190,6 +199,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
 
   useEffect(() => {
     live.current = true
+    const wider = over.current ? 0 : setTimeout(widen, 150)
     if (!k.items.length) void load()
     else if (k.left) list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .soc-thumb`)?.focus({ preventScroll: true })
     k.left = null
@@ -201,6 +211,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
     const every = setInterval(() => void ask(), ASK_EVERY)
     return () => {
       live.current = false
+      clearTimeout(wider)
       clearTimeout(resting.current)
       clearInterval(every)
       removeEventListener('scroll', look)
@@ -223,12 +234,23 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
   /** Asks for the first page without showing it: laps shared since wait behind a button, nothing moves. */
   const ask = async () => {
     if (!props.newest || busy.current || document.hidden || !k.items.length) return
-    const page = await props.load(null).catch(() => null)
+    const page = await standing(() => props.load(null)).catch(() => null)
     if (!page || !live.current || busy.current) return
     const had = new Set(k.items.map((p) => p.id)), first = k.items[0]!.createdAt
     const news = page.items.filter((p) => !had.has(p.id) && p.createdAt >= first)
     setFresh(news.length ? { page, news } : null)
   }
+  // Laps the reader may see no more go from the list before the next frame; the rest stays where it is in the window (WEB-138).
+  useLayoutEffect(() => onGone((gone) => {
+    const { tops: t, items } = now.current, top = list.current?.getBoundingClientRect().top ?? 52
+    without(k, gone, props.where)
+    setFresh(null)
+    if (k.items.length === items.length) return
+    const at = cardAt(t, 52 - top), i = items.findIndex((p, j) => j >= at && k.items.includes(p))
+    if (top < 52 && i >= 0) hold.current = { id: items[i]!.id, y: top + t[i]! }
+    again()
+    if (!k.items.length) void load()
+  }), [])
   const toTop = () => {
     const top = list.current?.getBoundingClientRect().top ?? 0
     if (top < 52) scrollBy(0, top - 52 - GAP)
@@ -258,7 +280,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
     props.onRefresh()
     const had = new Set(k.items.map((p) => p.id)), inside = !!list.current?.contains(document.activeElement)
     try {
-      const p = await props.load(null)
+      const p = await standing(() => props.load(null))
       if (!live.current) return
       const n = p.items.filter((q) => !had.has(q.id)).length
       start(p)

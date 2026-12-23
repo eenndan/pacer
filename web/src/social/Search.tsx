@@ -32,7 +32,7 @@ export default function Search(props: { q: string }) {
       {error ? <Failed line={error} /> : null}
       {found ? (
         <>
-          <section class="soc-panel" aria-labelledby="soc-s-d">
+          <section class="soc-panel" aria-labelledby="soc-s-d" hidden={!found.drivers.length}>
             <h2 id="soc-s-d">{plural(found.drivers.length, 'driver')}</h2>
             <ul class="soc-people">
               {found.drivers.map(({ user, stats, followers, isMe }) => (
@@ -41,7 +41,7 @@ export default function Search(props: { q: string }) {
               ))}
             </ul>
           </section>
-          <section class="soc-panel" aria-labelledby="soc-s-t">
+          <section class="soc-panel" aria-labelledby="soc-s-t" hidden={!found.tracks.length}>
             <h2 id="soc-s-t">{plural(found.tracks.length, 'track')}</h2>
             <ul class="soc-people">
               {found.tracks.map(({ track, record, laps }) => (
@@ -50,7 +50,8 @@ export default function Search(props: { q: string }) {
               ))}
             </ul>
           </section>
-          {found.drivers.length + found.tracks.length ? null : <p class="note soc-empty" role="status">Nobody and no track is called “{text.trim()}”.</p>}
+          {found.drivers.length + found.tracks.length ? <p class="soc-sr" role="status">{plural(found.drivers.length, 'driver')}, {plural(found.tracks.length, 'track')}</p>
+            : <p class="note soc-empty" role="status">Nobody and no track is called “{text.trim()}”.</p>}
         </>
       ) : error ? null : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
     </div>

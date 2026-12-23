@@ -3,7 +3,7 @@
 // recording by a hash: no file name, no place.
 
 import type { Lap, Session } from '../contracts'
-import { get, write } from '../store/db'
+import { change, get } from '../store/db'
 
 /** One recording: its key and size, hashed (FNV-1a, 32 bit). */
 export function tokenOf(s: Pick<Session, 'key' | 'bytes'>): string {
@@ -21,8 +21,9 @@ export const told = (): void => { for (const f of heard) f() }
 
 export async function remember(s: Session, lapN: number, postId: string, trackId: string): Promise<void> {
   const from = tokenOf(s)
-  await write([{ store: 'social', put: { id: `from:${postId}`, from, lapN } satisfies From },
-    { store: 'social', put: { id: `at:${from}`, at: trackId } satisfies At }]).catch((e) => console.warn('[social] not kept:', e))
+  // Nothing of a lap that another tab deleted meanwhile (WEB-134): its records went, and these would stay for good.
+  await change(['social'], [['social', `post:${postId}`]], (post?: unknown) => (post ? [{ store: 'social', put: { id: `from:${postId}`, from, lapN } satisfies From },
+    { store: 'social', put: { id: `at:${from}`, at: trackId } satisfies At }] : [])).catch((e) => console.warn('[social] not kept:', e))
   told()
 }
 

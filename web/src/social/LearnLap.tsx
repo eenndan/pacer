@@ -19,10 +19,10 @@ import { factsOf, leadOf, sliceOf, stepsOf } from './lesson'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
 import { MentionInput } from './MentionInput'
-import { Rewrite, Undo, type Gone } from './Rewrite'
+import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
 import { type Ref, type Refs, chosen, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, plural, useAsync, Words } from './ui'
+import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, follows, plural, useAsync, Words } from './ui'
 
 const SWIPE = 60   // px sideways, and twice as far as up or down
 
@@ -56,7 +56,7 @@ function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; part: Stretch;
     <div class="soc-chart" role="slider" tabIndex={0} aria-label="Position in the corner" aria-valuemin={0} aria-valuemax={Math.round(lap.lengthM)}
       aria-valuenow={Math.round(f * lap.lengthM)} aria-valuetext={readout(lap, ref, f)} onKeyDown={key}
       onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); scrub(e) } }}
-      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId) || (e.pointerType === 'mouse' && !props.clip()?.playing)) scrub(e) }}>
+      onPointerMove={(e) => { if (follows(e, props.clip()?.playing)) scrub(e) }}>
       <Canvas class="soc-chart-c" deps={[lap, ref, f, pins]} label="Speed through the corner" draw={(c, s) => {
         drawBrakes(c, s, (row.enter - from) / len, (row.exit - from) / len, brakes)
         drawChart(c, s, lap, ref, f, pins)
@@ -68,7 +68,7 @@ function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; part: Stretch;
 /** The driver's own words about a corner, and on their own lap the way to write them. */
 function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: Comment[]; onSaid: (c: Comment) => void; onGone: (id: string) => void }) {
   const { post, row, notes } = props
-  const [text, setText] = useState('')
+  const [text, setText, sent] = useDraft(`${post.id} ${row.n}`)
   const [error, say] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [rewriting, rewrite] = useState<string | null>(null), [gone, setGone] = useState<Gone | null>(null)
@@ -83,14 +83,14 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
       const atM = row.apex * post.trace.lengthM
       props.onSaid(await api.comment(post.id, text, atM, key.of([post.id, text, atM])))
       key.forget()
-      setText('')
+      sent(text)
     } catch (err) {
       say(failed(err))
     }
     setBusy(false)
   }
   /** Puts the focus on a note's own button, once it is drawn. */
-  const back = (id: string) => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-id="${id}"] button`)?.focus())
+  const back = (id: string) => requestAnimationFrame(() => typing() || box.current?.querySelector<HTMLElement>(`[data-id="${id}"] button`)?.focus())
   const remove = async (c: Comment) => {
     say(null)
     try {

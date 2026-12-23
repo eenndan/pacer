@@ -2807,6 +2807,11 @@ if (!realFiles.length) {
     const l = [lap('a', 50, 1), lap('b', 51, 1), lap('c', 49, 3), lap('d', 49, 4), lap('e', 48.5, 9)], c = ST.climbOf(l)
     eq('the steps of a driver', [c.steps.map((s) => s.id), c.gainedMs, c.days, c.timed], [['a', 'c', 'e'], 1500, 4, 15])
     eq('a slower lap is no step', [ST.climbOf(l.slice(0, 2)).best.id, ST.climbOf(l.slice(0, 2)).gainedMs], ['a', 0])
+    eq('the best when each lap was shared', [...ST.bestThen(l, c)].map((r) => r.map((x) => x.id)), [['e', 'e'], ['d', 'c'], ['c', 'c'], ['b', 'a'], ['a', 'a']])
+    // WEB-134: once over the laps, however many: each is looked at a fixed number of times.
+    const many = Array.from({ length: 5000 }, (_, i) => lap(`l${i}`, 60 - i / 1000, 1 + i / 500)), at = { n: 0 }
+    const told = new Proxy(many, { get: (t, k) => { at.n++; return Reflect.get(t, k) } }), climb = ST.climbOf(many), seen = [...ST.bestThen(told, climb)]
+    eq('5000 laps, each a step', [seen.length, seen.every(([a, b]) => a === b), at.n <= 3 * many.length], [5000, true, true])
     const cmp = { rows: [100, -300, 69, -70, 5].map((dMs, i) => ({ n: i + 1, dMs })), straightsMs: -500, lapMs: -696 }
     eq('the parts of two laps', ST.partsBetween(cmp), [{ name: 'Straights', ms: -500 }, { name: 'C2', ms: -300 }, { name: 'C1', ms: 100 }, { name: 'C4', ms: -70 }, { name: 'The rest', ms: 74 }])
     eq('level laps name no part', ST.partsBetween({ rows: [{ n: 1, dMs: 40 }], straightsMs: -20, lapMs: 20 }), [{ name: 'All of the lap', ms: 20 }])

@@ -10,11 +10,12 @@ import { lapTime } from '../app/format'
 import { api } from './api'
 import { ClipSync } from './clipSync'
 import type { LapPost, User, UserProfile } from './contracts'
-import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, type Watching } from './kept'
+import { onGone, standing } from './gone'
+import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, whereOf, without, type Watching } from './kept'
 import { ICON, Icon } from './LapVideo'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
+import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
 import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
 
 /** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
@@ -43,9 +44,13 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   const moved = (f: number) => { if (inSight.current) { show(f); bar.at(f) } }
 
   useEffect(() => {
-    const all = drawn.current = [hud(figures.current!, lap, record, filmed), ...(filmed ? [] : [replayMap(map.current!, lap)])]
-    show(at.current)
-    return () => { for (const d of all) d.close(); drawn.current = [] }
+    const make = () => {
+      drawn.current = [hud(figures.current!, lap, record, filmed), ...(filmed ? [] : [replayMap(map.current!, lap)])]
+      show(at.current)
+    }
+    // The laps before and after are drawn once the one in sight is on the screen (WEB-135).
+    const later = inSight.current ? (make(), 0) : setTimeout(make, 60)
+    return () => { clearTimeout(later); for (const d of drawn.current) d.close(); drawn.current = [] }
   }, [lap, record, filmed])
 
   useEffect(() => {
@@ -95,7 +100,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   return (
     <article class="w-lap" data-id={post.id} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`} inert={!now}>
       <div class={filmed ? 'w-pic' : 'w-pic map'} onClick={props.onToggle}>
-        {filmed && media!.posterUrl ? <img src={media!.posterUrl} alt="" /> : null}
+        {filmed && media!.posterUrl ? <Poster url={media!.posterUrl} /> : null}
         {url ? <video key={url} ref={film} src={url} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
         {filmed ? null : <canvas ref={map} role="img" aria-label="The lap driven again on its map" />}
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
@@ -133,8 +138,8 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11.5h-8.5L7 20.5v-4H4z" /></svg><span class="tnum">{post.commentCount}</span>
         </button>
         <SaveButton post={post} small />
-        {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with mine</a>
-          : <NotYet label="Compare with mine" why={known ? `Open a recording under Analyse, or share a lap at ${post.track.name}, to compare.` : undefined} say={say} />}
+        {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
+          : <NotYet label="Compare with my lap" why={known ? `Open a recording under Analyse, or share a lap at ${post.track.name}, to compare.` : undefined} say={say} />}
         <a class="soc-act" href={to.lap(post.id)}>Open the lap</a>
         <span class={mine === false ? undefined : 'none'}><More about={{ user: author, post }} onHidden={props.onHidden} /></span>
       </div>
@@ -199,7 +204,7 @@ export default function Watch(props: { id: string | null }) {
     try {
       const first = !k.items.length && props.id ? await api.post(props.id).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
       if (first && live.current) { k.items = [first]; again() }
-      const p = await k.load(k.next), seen = new Set(k.items.map((q) => q.id))
+      const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
       k.next = p.next
@@ -214,12 +219,12 @@ export default function Watch(props: { id: string | null }) {
   useEffect(() => { if (i > n - 4 && !error) void load() }, [i, n])
 
   // The record of each class met, asked for once.
-  const records = useRef(new Map<string, LapPost | null | undefined>())
+  const records = useRef(new Map<string, LapPost | null | undefined>()), unanswered = useRef(new Set<string>())
   const recordOf = (p: LapPost): Record_ => {
     const key = `${p.track.id}|${p.vehicleClass}`, all = records.current
     if (!all.has(key)) {
       all.set(key, undefined)
-      api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass }).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => {})
+      api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass }).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => void unanswered.current.add(key))
     }
     const r = all.get(key)
     return r && r.id === p.id ? 'own' : r
@@ -229,6 +234,8 @@ export default function Watch(props: { id: string | null }) {
   useEffect(() => {
     if (!settled || !post) return
     history.replaceState(history.state, '', to.watch(post.id))
+    // A record that wasn't answered is asked for again at each rest, not at each frame (WEB-134).
+    if (unanswered.current.size) { for (const key of unanswered.current) records.current.delete(key); unanswered.current.clear(); again() }
     let on = true
     const film = (p: LapPost, media: LapPost['media']) => { if (media) { Object.assign(p, { media }); again() } }
     Promise.all([loadRefs(post.id), api.user(post.author.handle)]).then(async ([refs, who]) => {
@@ -240,7 +247,8 @@ export default function Watch(props: { id: string | null }) {
       Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor })
       again()
       const next = k.items[i + way.current.dir]
-      if (next?.media?.state === 'ready' && !next.media.video) await api.post(next.id).then((p) => film(next, p.media), gone(next))
+      // Asked for whatever it has: with its film in hand already (Home had played it), one blocked in another tab stayed (WEB-133).
+      if (next) await api.post(next.id).then((p) => { if (next.media?.state === 'ready' && !next.media.video) film(next, p.media) }, gone(next))
     }).catch(gone(post))
     return () => void (on = false)
   }, [settled, post?.id])
@@ -248,11 +256,13 @@ export default function Watch(props: { id: string | null }) {
   /** Gone since the list was asked for, or not this reader's to see any more: that one alone goes from here. */
   const gone = (p: LapPost) => (e: unknown) => { if (live.current && k.items[latest.current.i]?.id === post?.id && (e as { code?: string }).code === 'not-found') drop((q) => q.id === p.id) }
   const drop = (gone: (p: LapPost) => boolean) => {
-    const at = k.items.slice(0, i).filter((p) => !gone(p)).length
+    const { i, items } = latest.current   // as last shown: some may have gone from the list by themselves
     k.items = k.items.filter((p) => !gone(p))
-    setI(at)
+    setI(items.slice(0, i).filter((p) => k.items.includes(p)).length)
     again()
   }
+  // Gone by what the reader did, here or in another tab: neither it nor a neighbour stays for a frame (WEB-138).
+  useLayoutEffect(() => onGone((gone) => { records.current.clear(); without(k, gone, whereOf(k.home)); drop(() => false) }), [])
   const onHidden = () => {
     const by = post?.author.id
     refreshFeed()
@@ -305,9 +315,10 @@ export default function Watch(props: { id: string | null }) {
   }
   useEffect(() => { if (settled) dragged.current = false }, [settled])
 
-  const latest = useRef({ go, i })
-  latest.current = { go, i }
-  useEffect(() => {
+  const latest = useRef({ go, i, items: k.items })
+  latest.current = { go, i, items: k.items }
+  // In the frame it opens in: a key pressed before it had the focus was lost (WEB-137).
+  useLayoutEffect(() => {
     live.current = true
     const el = laps.current!, nav = document.getElementById('nav'), title = 'Watch — Pacer'
     document.title = title
@@ -426,7 +437,7 @@ export default function Watch(props: { id: string | null }) {
           )
           return (
             <Lap key={p.id} post={p} i={j} n={k.done ? n : -1} now={j === i} film={j === i || j === i + dir || (!settled && j === from)} play={play && !hidden} sound={sound} record={recordOf(p)} bar={bar} onToggle={toggle}>
-              <Facts post={p} known={j === i ? d : null} comments={talk && j === i} onComments={() => setTalk(!talk)} onWho={(who) => know({ ...known!, who })} onHidden={onHidden} />
+              <Facts post={p} known={j === i ? d : null} comments={talk && j === i} onComments={() => setTalk(!talk)} onWho={(who) => know((k) => (k?.who.user.id === who.user.id ? { ...k, who } : k))} onHidden={onHidden} />
             </Lap>
           )
         })}
