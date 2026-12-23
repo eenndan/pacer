@@ -707,8 +707,12 @@ const shareLap = async (page, n, { track, name, who = null, caption = '' }) => {
   await page.click('.soc-sheet >> text="Done"')
   return { id: to.slice('#/lap/'.length), was }
 }
-/** What is behind "More" on one's own lap or session, and behind "Settings" on Me (WEB-145), in sight. */
+/** What is behind "More" on one's own lap or session, and under "Settings" on Me (WEB-145, WEB-178), in sight. */
 const more = async (page) => {
+  if (await page.evaluate(() => location.hash.startsWith('#/me'))) {
+    await page.click('.soc-profile .soc-filter >> text=Settings')
+    return page.waitForSelector('.soc-set')
+  }
   const b = page.locator('.soc-fold')
   if (await b.getAttribute('aria-expanded') === 'false') await b.click()
   await page.waitForSelector('.soc-own')
@@ -7054,7 +7058,7 @@ print(json.dumps({
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`${page.base}?w=${width}`)
       expect(await page.isVisible('#choose'), 'the drop screen is not on the first screen')
-      await step(`the laps at ${width}`, async () => { await page.waitForSelector('.soc-card canvas'); await page.waitForSelector('.soc-rec-time'); await page.waitForTimeout(400) })
+      await step(`the laps at ${width}`, async () => { await page.waitForSelector('.soc-card canvas'); if (width > 480) await page.waitForSelector('.soc-rec-time'); await page.waitForTimeout(400) })
       const { cls, moved, bands, focus, title } = await page.evaluate(() => ({ cls: window.__cls, moved: window.__moved, bands: [...window.__bands], focus: document.activeElement.tagName, title: document.title }))
       expect(bands.length === 1 && cls === 0, `at ${width}: layout shift ${cls} (${moved}), the band at ${bands.join(' | ')}`)
       expect(focus === 'BODY' && /^Pacer — /.test(title), `the laps took the focus (${focus}) or the title (${title})`)
@@ -7240,14 +7244,14 @@ print(json.dumps({
       // From the first byte: in Firefox the page's `load` may come after the answers.
       await page.goto(`${page.base}?w=${width}&social-latency=600#/`, { waitUntil: 'commit' })
       // The skeleton is the card (WEB-114): every box of it as tall, where the first card then is.
-      const boxes = (sel) => page.$$eval(sel, (l) => [...l.slice(0, 2), document.querySelector('.soc-rail ul')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() }))
+      const boxes = (sel) => page.$$eval(sel, (l) => [...l.slice(0, 2), document.querySelector('.soc-rail ul')].filter(Boolean).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() }))
       // Seen and measured in one go: they are there for 600 ms, and a busy machine takes that long to ask a second time.
       const was = await page.waitForFunction(() => {
         const l = [...document.querySelectorAll('.soc-list[aria-busy=true] .soc-skel.card')].slice(0, 2), rail = document.querySelector('.soc-rail ul')
-        return l.length && rail && [...l, rail].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() })
+        return l.length && (rail || innerWidth <= 480) && [...l, rail].filter(Boolean).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() })
       }).then((h) => h.jsonValue())
       await page.waitForSelector('.soc-card')
-      await page.waitForSelector('.soc-rec-time')
+      if (width > 480) await page.waitForSelector('.soc-rec-time')   // on a phone they are on Explore (WEB-178)
       await page.waitForTimeout(100)
       const is = await boxes('.soc-card'), [cls, moved] = await page.evaluate(() => [window.__cls, window.__moved])
       expect(!(await page.$('.soc-skel')) && was.join(' ') === is.join(' ') && cls === 0, `at ${width}: ${was.join(' ')} became ${is.join(' ')}; layout shift ${cls} (${moved})`)
@@ -8287,14 +8291,14 @@ print(json.dumps({
     const on = (p, c) => p.waitForFunction((x) => document.querySelector('.soc-step h2')?.textContent.startsWith(`${x} `), c)
     const order = (p) => p.$$eval('.soc-steps nav button', (b) => b.map((x) => x.textContent))
 
-    await step('no lap of my own: theirs alone', async () => {
+    await step('no lap of my own: beside the next best', async () => {
       await hash(page, `#/lap/${rec}`)
       await page.click('.soc-acts >> text=Learn this lap')
       await page.waitForSelector('.soc-lead')
-      expect(/You have no lap here/.test(await text(page, '.soc-learn-head')) && !(await page.$('.soc-steps .soc-filter')) && !(await page.$('.soc-against')), 'nothing to compare with, and still it is offered')
+      expect(/You have no lap here yet, so it is beside .+'s \d:\d\d\.\d{3}, the next best\./.test(await text(page, '.soc-learn-head')) && !(await page.$('.soc-steps .soc-filter')) && !(await page.$('.soc-against')), await text(page, '.soc-learn-head'))
       const o = await order(page), said = await page.$$eval('.soc-facts dd', (d) => d.map((x) => x.textContent))
       expect(o.join() === o.map((_, i) => `C${i + 1}`).join() && o.length >= 8, `the order ${o}`)
-      expect(said.length === 5 && said.every((x) => !/you|undefined|NaN/.test(x)) && / s from entry to exit\.$/.test(await text(page, '.soc-lead')), `one lap's facts: ${said.join(' | ')}`)
+      expect(said.length === 5 && said.every((x) => !/\byour?\b|undefined|NaN/.test(x)) && !/\byou\b/i.test(await text(page, '.soc-lead')), `facts beside another's lap: ${said.join(' | ')}`)
       await drawn(page, '.soc-learn .soc-lap-map canvas', 8, 'the map of one line')
       await drawn(page, '.soc-learn .soc-chart canvas', 8, 'the chart of one lap')
     })
@@ -10257,7 +10261,7 @@ print(json.dumps({
     const part = (name) => page.locator(`.soc-hidden section[aria-label="${name}"]`)
     await part('Reported').locator('li').waitFor()
     expect((await part('Blocked').locator('li').count()) === 2 && (await part('Reported').textContent()).includes(`${them}'s comment`) && /Nothing is sent anywhere/.test(await part('Reported').textContent()), `on Me: ${await text(page, '.soc-hidden')}`)
-    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80); await fits(page, `#/me?privacy, with everything on it, at ${w}`) }
+    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80); await fits(page, `Settings, with everything on it, at ${w}`) }
     await part('Reported').locator('button').press('Enter')
     await part('Reported').locator('text=Nothing reported').waitFor()
     for (const n of [1, 0]) { await part('Blocked').locator('button').first().click(); await page.waitForFunction((k) => document.querySelectorAll('.soc-hidden section[aria-label=Blocked] li').length === k, n) }
@@ -10278,9 +10282,9 @@ print(json.dumps({
     const first = await shareLap(page, 2, { name: 'Mine Alone' })
     expect(first.was === 'public', `the sheet starts at ${first.was}`)
     await hash(page, '#/me')
-    await page.click('.soc-filter >> text=Privacy')
+    await page.click('.soc-filter >> text=Settings')
     await page.waitForSelector('.soc-privacy')
-    expect(await page.evaluate(() => location.hash) === '#/me?privacy' && await text(page, '.soc-filter [aria-current=page]') === 'Privacy', 'the tab')
+    expect(await page.evaluate(() => location.hash) === '#/me?privacy' && await text(page, '.soc-filter [aria-current=page]') === 'Settings', 'the tab')
     const says = await text(page, '.soc-privacy')
     expect(/Not in it: the place on Earth, the recording's file name, when it was recorded/.test(says) && /can recognise it/.test(says), 'what a shared lap holds')
     const set = async (label, v) => {
@@ -10496,7 +10500,7 @@ print(json.dumps({
       const id = near[0].to.split('/')[2], there = await teachers(`#/lap/${id}`)
       expect(!there.some((x) => x.to.includes(`/${id}/`)), 'the lap one is on is offered on its own page')
       await hash(page, '#/lap/s1')
-      await page.waitForFunction(() => location.hash === '#/lap/s1' && document.querySelector('.soc-lap h1') && document.querySelector('.soc-teachers'))
+      await page.waitForFunction(() => location.hash === '#/lap/s1' && document.querySelector('.soc-lap h1'))
     })
     await step('a driver I muted', async () => {
       await hash(page, rows.find((r) => r.who === near[0].who).link)
@@ -10517,7 +10521,9 @@ print(json.dumps({
       const c = await share(sn, 'New track…', 'public')
       expect(c['In Rental'] === '1 of 1 driver at My track' && c['Class record'] === 'This lap' && c['Most time lost'] === 'No quicker public Rental lap here to learn from', JSON.stringify(c))
       await page.click('.soc-sheet >> text=Done')
-      expect((await teachers('#/me')).length === 0 && await text(page, '.soc-teachers p') === `Nobody else has a public Rental lap at My track quicker than my ${slow}.`, await text(page, '.soc-teachers'))
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-tile')
+      expect(!(await page.$('.soc-teachers')), 'nobody to learn from, and still a panel says so')   // the tiles come after it
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${a['In Rental']}, ${a['Class record']}; ${a['Most time lost']}, the lesson's own first corner; ${near.length} laps to learn from on Me and on my lap, none by a driver I muted; a private lap has no place; alone, one line; 0 foreign requests`
@@ -11251,7 +11257,7 @@ print(json.dumps({
     const rows = await page.$$eval('.soc-board tbody tr', (r) => r.map((x) => ({ who: x.querySelector('.soc-who > span:last-child').textContent, link: x.querySelector('.soc-who').hash, t: x.children[2].textContent, aim: x.querySelector('.aim button')?.getAttribute('aria-label'), mine: x.classList.contains('mine') })))
     const me = rows.findIndex((r) => r.mine), top = rows[me - 1]
     expect(me > 0 && secs(rows[me].t) === slow && secs(top.t) > quick, `the laps do not fit the case: ${JSON.stringify(rows)}, quickest ${quick}`)
-    expect(rows.every((r, i) => (i <= me ? r.aim === `Goal: beat ${r.t}, ${r.who}` : !r.aim)), `the goals on offer: ${JSON.stringify(rows)}`)
+    expect(rows.every((r, i) => (i < me ? r.aim === `Goal: beat ${r.t}, ${r.who}` : !r.aim)), `the goals on offer: ${JSON.stringify(rows)}`)
     const theirs = top.link.slice('#/u/'.length)
     await step('from the leaderboard', async () => {
       await page.click(`.soc-board tbody tr:nth-child(${me}) .aim button`)
@@ -11309,11 +11315,10 @@ print(json.dumps({
     })
     await step('a lap to beat, on its page', async () => {
       await at(board, '.soc-board tr.mine')
-      await page.click('.soc-board tr.mine .soc-goal')      // not offered on one's own lap's page (WEB-145), but dropped there
-      await page.waitForSelector('.soc-board tr.mine .soc-goal[aria-pressed=true]')
-      await page.click('.soc-board tr.mine td:nth-child(3) a')
+      expect(!(await page.$('.soc-board tr.mine .soc-goal')), 'a goal against myself is offered')   // WEB-178
+      await page.click('.soc-board tr:not(.mine) .soc-goal')
+      await page.click('.soc-board tr:has(.soc-goal[aria-pressed=true]) td:nth-child(3) a')
       await page.waitForSelector('.soc-acts [aria-pressed=true]:has-text("Goal set")')
-      expect((await goals(3))[0].left === 'Level', 'my own best is not level with itself')
       for (const width of [360, 768, 1280]) { await sized(page, width); await goals(3); await fits(page, `the goals at ${width}`); await at(board, '.soc-board tr.mine'); await fits(page, `the leaderboard at ${width}`) }
       for (let n = 3; n; n--) { await goals(n); await page.click('.soc-goals > li .link') }
       await page.waitForSelector('text=No goal yet.')
@@ -11447,7 +11452,7 @@ print(json.dumps({
     const now = await rows()
     expect(now.length === 4 && now.filter((r) => r.endsWith('true')).join().startsWith(`${lap.rank},`) && new RegExp(`^You are ${lap.rank}\\w\\w of 4`).test(await text(page, '.soc-standing')), `with mine: ${now.join(' | ')}; ${await text(page, '.soc-standing')}`)
     const flags = await page.$$eval('.soc-stand tbody tr', (r) => r.map((x) => !!x.querySelector('.soc-goal')))
-    expect(flags.every((f, i) => f === (i + 1 <= +lap.rank)), `"beat this lap" on ${flags}, I am ${lap.rank}`)
+    expect(flags.every((f, i) => f === (i + 1 < +lap.rank)), `"beat this lap" on ${flags}, I am ${lap.rank}`)
     await fitsAll(page, (w) => `a running challenge at ${w}`)
     await step('hidden', async () => {
       const who = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
@@ -13954,7 +13959,7 @@ print(json.dumps({
       await page.tap('.soc-bar1 button >> text=Filters')
       await page.waitForSelector('.soc-filters select')
       await sound('Home and its filters')
-      for (const s of ['.soc-file', '.soc-card .soc-track', '.soc-rec-track', '.soc-rec-who']) await reach(s)
+      for (const s of ['.soc-file', '.soc-card .soc-track']) await reach(s)
       await hash(page, '#/records')
       await page.waitForSelector('.soc-record')
       await page.tap('.soc-record summary .soc-tag')
@@ -13971,10 +13976,7 @@ print(json.dumps({
       await page.waitForSelector('.soc-lap')
       await reach('.soc-here')
       await reach('.soc-lap-what .soc-track')
-      await step('why not', async () => {
-        await page.dispatchEvent('.soc-acts >> text=Compare with my lap', 'click')
-        await page.waitForSelector('.soc-lap-head >> text=Open a recording under Analyse, or share a lap', { timeout: 3000 })
-      })
+      expect(!(await page.$('.soc-lap-head [aria-disabled=true]')) && !(await page.$('.soc-acts >> text=Compare with my lap')), 'offered to compare with a lap that is not there')
       expect(await open(page, gp(), '?p') === 'laps', 'no laps')
       await page.waitForSelector('.line-ctl select')
       await sound('the analysis')
@@ -15848,6 +15850,102 @@ print(json.dumps({
     expect(report.endsWith('</html>') || report.trimEnd().endsWith('</html>'), 'the report is cut short')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `chosen through the page's own field; a video of ${+frames.split(',')[1] + 1} frames and a report of ${(report.length / 1024).toFixed(0)} KB downloaded whole; 0 foreign requests`
+  },
+
+  // WEB-178. The second pass: on a phone Home's first lap is on the first screen, under a band that is one press from the files and
+  // moves nothing; a driver is followed from their lap; who has no lap at a track learns beside somebody's; nothing is offered that
+  // cannot be done; one's own row has no flag; the settings are one tab; a club's finished rounds are folded.
+  async 'social-second-pass'(page) {
+    const out = foreign(page)
+    await step('Home on a phone', async () => {
+      await page.addInitScript(() => { window.__cls = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value }).observe({ type: 'layout-shift', buffered: true }) } catch { /* WebKit has none */ } })
+      for (const [w, h] of [[390, 844], [360, 740]]) {
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`${page.base}?w=${w}`)
+        await drawn(page, '.soc-card .soc-map', 8, 'the first card\'s map')
+        await page.waitForSelector('#nav.dock')
+        const [card, time, bar, cls] = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return [r('.soc-card').top, r('.soc-card-time').bottom, r('#nav').top, window.__cls] })
+        expect(card < h / 2 + 30 && time < bar && cls === 0, `at ${w} × ${h} the first lap starts at ${card}, its time ends at ${time}, the bar is at ${bar}; layout shift ${cls}`)
+        expect(!(await page.$('.soc-rail')) && await page.isVisible('#choose') && await page.isVisible('#demo'), 'the band or the records')
+      }
+      await fits(page, 'Home at 360')
+      await page.evaluate(() => { window.showOpenFilePicker = undefined })
+      const [pick] = await Promise.all([page.waitForEvent('filechooser'), page.click('#choose')])
+      expect(pick.isMultiple(), 'one file at a time')
+      const box = () => page.$eval('.soc-bar1 input', (e) => e.getBoundingClientRect().width), top = () => page.$eval('.soc-card', (e) => e.getBoundingClientRect().top), was = await top()
+      expect(await box() <= 48, `the search is ${await box()} px wide before it is used`)
+      await page.click('.soc-bar1 input')
+      expect(await box() > 300 && await top() === was, `the search is ${await box()} px wide, the laps went from ${was} to ${await top()}`)
+      await page.keyboard.type('otter')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-people a[href="#/u/apex_otter"]')
+    })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await step('a lap with nothing of mine at its track', async () => {
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap-head .soc-follows')
+      const acts = await page.$$eval('.soc-lap-head .soc-acts :is(a, button)', (b) => b.map((e) => e.textContent))
+      expect(acts[0] === 'Learn this lap' && !acts.some((t) => /Compare/.test(t)) && !(await page.$('.soc-lap-head [aria-disabled=true]')), `offered: ${acts}`)
+      expect(!(await page.$('.soc-teachers')), 'whose lap to learn from, with nothing to say')
+      await page.focus('.soc-follows')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-follows[aria-pressed=true] >> text=Following')
+      await fitsAll(page, (w) => `a lap with Follow at ${w}`)
+      await page.reload()
+      await page.waitForSelector('.soc-follows[aria-pressed=true]')
+      await hash(page, '#/following')
+      await page.waitForSelector('.soc-card')
+      expect((await page.$$eval('.soc-card .soc-who', (a) => a.map((x) => x.hash))).every((h) => h === '#/u/turbo_turnip'), 'not only their laps under Following')
+      await hash(page, '#/lap/s1')
+      await page.waitForSelector('.soc-legend a')
+      const rec = await text(page, '.soc-legend a')
+      await hash(page, '#/learn/s1')
+      await page.waitForFunction(() => location.hash === '#/learn/s1' && document.querySelector('.soc-lead'))
+      const [, who, t] = (await text(page, '.soc-learn-head')).match(/beside (.+)'s (\d:\d\d\.\d{3}), the \w+ record\./) ?? []
+      expect(who && rec.includes(t) && rec.includes(who), `Learn is beside ${who}'s ${t}; the lap's page has ${rec}`)
+      expect((await text(page, '.soc-lead')).replace(/^C\d+: /, '').startsWith(who) && (await text(page, '.soc-legend')).includes(`${who}, ${t}`) && (await page.$$eval('.soc-facts dd', (d, w) => d.filter((x) => x.textContent.includes(w)).length, who)) === 5, 'another\'s lap is not named as theirs')
+      await fitsAll(page, (w) => `Learn beside ${who}'s lap at ${w}`)
+    })
+    await step('my lap and my row', async () => {
+      await page.setViewportSize({ width: 1280, height: 800 })
+      expect(await open(page, gp()) === 'laps', 'no laps')
+      const { id } = await shareLap(page, 2, { track: 'Tinder Hollow' })
+      await hash(page, `#/lap/${id}`)
+      await page.waitForSelector('.soc-lap-head .soc-fold')
+      expect(!(await page.$('.soc-follows')), 'Follow on my own lap')
+      await more(page)
+      const rows = await page.$$eval('.soc-own > .soc-acts', (r) => r.map((x) => [...x.querySelectorAll('button, select')].map((e) => e.getAttribute('aria-label') ?? e.textContent).join()))
+      expect(rows.join(' | ') === 'Edit…,Who can see it | Save a picture…,Save a vertical clip…,Save as file… | Delete', `More: ${rows.join(' | ')}`)
+      await fitsAll(page, (w) => `More at ${w}`)
+      await hash(page, '#/track/tinder-hollow')
+      await page.waitForSelector('.soc-board tr.mine')
+      const flags = await page.$$eval('.soc-board tbody tr', (r) => r.map((x) => [x.classList.contains('mine'), !!x.querySelector('.soc-goal')]))
+      expect(flags.some(([, f]) => f) && flags.every(([m, f]) => !m || !f), `flags: ${JSON.stringify(flags)}`)
+    })
+    await step('one place for the settings', async () => {
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-tile')
+      expect(!(await page.$('.soc-profile-head .soc-fold')) && !(await page.$('.soc-units')), 'settings in the header')
+      await more(page)
+      await page.waitForSelector('.soc-privacy')
+      expect(await page.evaluate(() => location.hash) === '#/me?privacy' && await page.isVisible('.soc-units') && await page.isVisible('text="Sign out"'), 'units, privacy and Sign out are not in one place')
+      await fitsAll(page, (w) => `Settings at ${w}`)
+    })
+    await step('a club\'s finished rounds', async () => {
+      await hash(page, '#/club/c-six-speed')
+      await page.waitForSelector('.soc-over summary')
+      const list = page.locator('.soc-over .soc-chals')
+      expect(!(await list.isVisible()) && !/ended/.test(await page.locator('[aria-labelledby=cl-ch] > .soc-chals').innerText()), 'finished ones among those that run')
+      await page.focus('.soc-over summary')
+      await page.keyboard.press('Enter')
+      await list.waitFor()
+      const n = await list.locator('li').count()
+      expect(await text(page, '.soc-over summary') === `${n} finished` && (await list.locator('.time').allTextContents()).every((t) => /^ended/.test(t)), `${await text(page, '.soc-over summary')}, ${n} there`)
+      await fitsAll(page, (w) => `the finished rounds at ${w}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    expect(!page.errors.length, page.errors.join(' | '))
+    return 'Home\'s first lap and its time on a phone\'s first screen, layout shift 0, the files one press away, the search over its row; followed from a lap; Learn beside the record; no offer that cannot be taken; More in three rows; no flag on my row; one Settings tab; finished rounds folded; 0 foreign requests'
   },
 
   // WEB-145. A phone, 360 × 740: a lap with no video says so on its page and in Watch, a filmed one does not; on Me the tabs and the first
