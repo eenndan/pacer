@@ -234,7 +234,7 @@ function newChallenge(s: SignedIn, d: ChallengeDraft): Made {
 }
 function drop(s: SignedIn, id: string): Op[] {
   const l = look(s), c = l.challenges.find((x) => x.id === id) ?? noChallenge()
-  if (c.by !== s.me.id) throw new SocialError('forbidden', 'Only who made a challenge can take it back.')
+  if (c.by !== s.me.id) throw new SocialError('forbidden', 'Only who made a challenge can delete it.')
   if (l.now >= c.endsAt) throw new SocialError('forbidden', 'It has ended: its result stays.')
   if (counting(l, c).some((p) => p.author.id !== s.me.id)) throw new SocialError('forbidden', 'Somebody else has a lap in it: it stays until it ends.')
   return [{ del: `challenge:${id}` }]

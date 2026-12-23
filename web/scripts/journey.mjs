@@ -91,7 +91,7 @@
 // WEB-87, with --measure: --ruler drives the WEB-85 lap ruler on the seek bar and the ⌥⇧←/→ frame
 // step (rulerStep, frameStepStep).
 //
-// WEB-101: --features LIST (comma-separated: report,copy,slow,compare,share) drives the newer features on
+// WEB-101: --features LIST (comma-separated: report,copy,slow,compare,share,vertical) drives the newer features on
 // the files given (featuresAll), each check a pass / FAIL line, exit 1 on a FAIL. report: Save session
 // report… (click → written, the file opened with the network blocked: requests, pictures, sections,
 // long tasks); copy: Copy stats summary (its lines counted, nothing put on the machine's clipboard);
@@ -2608,7 +2608,7 @@ async function featuresAll(browser, url) {
     await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats, null, { timeout: 30000 })
   }
   await open()
-  const steps = { report: reportFeature, copy: copyFeature, slow: slowFeature, compare: compareFeature, share: shareFeature }
+  const steps = { report: reportFeature, copy: copyFeature, slow: slowFeature, compare: compareFeature, share: shareFeature, vertical: verticalFeature }
   for (const f of features) {
     if (!steps[f]) throw new Error(`--features ${f}: one of ${Object.keys(steps).join(', ')}`)
     try { await steps[f](page, open, url) } catch (e) { verdict(f, false, `stopped: ${String(e.message).split('\n')[0].slice(0, 200)} (at ${String(e.stack).match(/journey\.mjs:\d+/)?.[0]})`) }
@@ -2792,7 +2792,7 @@ async function videoFacts(file) {
 
 /** Which source frame a written frame shows, in frames off the one expected (0: that one), matched by
  *  picture among the ±6 around it. `crop` keeps the burned-in text and the other pane out of it. */
-async function sourceOffset(file, pts, crop, localT, src, srcFps) {
+async function sourceOffset(file, pts, crop, localT, src, srcFps, theirCrop = 'crop=iw:ih*0.4:0:ih*0.3') {
   const { execFileSync } = await import('node:child_process')
   const { join, dirname } = await import('node:path')
   const W = 192, H = 48
@@ -2801,7 +2801,7 @@ async function sourceOffset(file, pts, crop, localT, src, srcFps) {
     return Array.from({ length: b.length / (W * H) }, (_, i) => b.subarray(i * W * H, (i + 1) * W * H))
   }
   const [mine] = grab(file, pts - 0.004, 1, crop)
-  const theirs = grab(src, localT - 6.5 / srcFps, 13, 'crop=iw:ih*0.4:0:ih*0.3')
+  const theirs = grab(src, localT - 6.5 / srcFps, 13, theirCrop)
   // Means taken out: two scalers and an encode apart, the light may differ, the picture may not.
   const err = theirs.map((x) => { let s = 0, d = 0; for (let i = 0; i < x.length; i++) d += x[i] - mine[i]; d /= x.length; for (let i = 0; i < x.length; i++) s += Math.abs(x[i] - mine[i] - d); return s / x.length })
   return err.indexOf(Math.min(...err)) - 6
@@ -2873,6 +2873,65 @@ async function compareFeature(page) {
   const left = await page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) k.push(n); return k.filter((n) => /mp4|crswap/.test(n)).length })
   verdict('comparison cancelled', !left, `${left} files left, the control back in ${cancelMs} ms`)
   await page.click(`${row(B.n)} button.vs`)
+}
+
+/** WEB-128's upright clips, of the fastest lap and of its second corner (WEB-125): whole and to spec, and the clock drawn in the frames,
+ *  read off their pixels, against the source frame each shows. The picture is over the data and at its left edge, so the clock is on black. */
+async function verticalFeature(page) {
+  if (!ffprobe || !keepExport) throw new Error('--features vertical needs --ffprobe and --keep-export')
+  const { execFileSync } = await import('node:child_process'), { dirname, join } = await import('node:path')
+  const S = await lapsOf(page), rows = S.laps.map((l) => l.n), ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1, L = S.laps.find((l) => l.n === S.fastest)
+  await page.click(`section.laps tbody tr:nth-child(${rows.indexOf(L.n) + 1}) td:nth-child(2)`)
+  await page.waitForTimeout(800)
+  await pauseAll(page)
+  if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+  await page.click('.more-body >> text=/Save a vertical clip of lap/')
+  const field = (t) => page.locator('.card-set label', { hasText: t })
+  await field('Picture').locator('select').selectOption('below')
+  await page.waitForFunction(() => !document.querySelectorAll('.card-set input[type=range]')[1].disabled && document.querySelector('.card-set select').options.length > 3, null, { timeout: 30000 })
+  await field('Left to right').locator('input').evaluate((e) => { e.value = 0; e.dispatchEvent(new Event('input', { bubbles: true })) })
+  const glyphs = await page.evaluate(() => {
+    const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    c.canvas.width = 120; c.canvas.height = 110; c.font = '700 120px -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+    const w = (s) => c.measureText(s).width, digits = '0123456789'.split('')
+    const of = digits.map((d) => { c.fillStyle = '#000'; c.fillRect(0, 0, 120, 110); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(d, 60, 100); return [...c.getImageData(0, 0, 120, 110).data].filter((_, i) => i % 4 === 0) })
+    return { cell: Math.max(...digits.map(w)), colon: w(':'), dot: w('.'), of }
+  })
+  const fps = await srcFpsOf(), every = Math.max(1, Math.round(fps / 60)), src = [...files].sort()[ch(L.a)]
+  for (const what of ['the lap', 'a corner']) {
+    if (what === 'a corner') await page.locator('.card-set select').first().selectOption({ index: 2 })
+    await page.evaluate(() => { if (window.__long) window.__long.length = 0 })
+    const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[vertical]'), timeout: 900000 }).catch(() => null), stop = await sampler(page)
+    await page.evaluate(() => { document.querySelector('.card-said')?.replaceChildren() })
+    await page.click('.card-dialog button.primary')
+    await page.waitForSelector('.card-run')
+    await page.waitForSelector('.card-run', { state: 'detached', timeout: 900000 })
+    const mem = await stop(), told = await page.$eval('.card-said', (e) => e.textContent.trim()), long = await page.evaluate(() => window.__long && Math.max(0, ...window.__long))
+    if (!told.startsWith('Saved: ')) { verdict(`vertical, ${what}`, false, `the sheet says: ${told.replace(/\d+/g, '#').slice(0, 160)}`); continue }
+    const line = (await said).text(), name = await page.evaluate(() => window.__savedAs), out = await copyOut(page, null, name, 'vertical.mp4'), v = await videoFacts(out)
+    await page.evaluate(async (n) => (await navigator.storage.getDirectory()).removeEntry(n), name)
+    // M:SS.mmm from x 72 on the baseline 1450, each digit the glyph it is nearest to
+    const cw = 640, chh = 110, size = cw * chh, px = execFileSync(join(dirname(ffprobe), 'ffmpeg'), ['-nostdin', '-v', 'error', '-i', out, '-an', '-fps_mode', 'passthrough', '-vf', `crop=${cw}:${chh}:60:1350`, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 30 })
+    const { cell, colon, dot, of } = glyphs, places = [0, cell + colon, 2 * cell + colon, 3 * cell + colon + dot, 4 * cell + colon + dot, 5 * cell + colon + dot].map((x) => 12 + x + cell / 2)
+    const clock = Array.from({ length: px.length / size }, (_, k) => {
+      const f = px.subarray(k * size, (k + 1) * size), top = f.reduce((a, b) => Math.max(a, b), 101)
+      const d = places.map((mid) => of.map((g) => { let s = 0; for (let y = 8; y < 104; y += 3) for (let x = -34; x <= 34; x += 3) s += Math.abs(Math.max(0, f[y * cw + Math.round(mid + x)] - 100) * (255 / (top - 100)) - g[y * 120 + 60 + x]); return s })).map((e) => e.indexOf(Math.min(...e)))
+      return d[0] * 60 + 10 * d[1] + d[2] + d[3] / 10 + d[4] / 100 + d[5] / 1000
+    })
+    const whole = what === 'the lap', want = Math.ceil((Math.ceil((L.b - S.starts[ch(L.a)] - 1e-4) * fps) - Math.ceil((L.a - S.starts[ch(L.a)] - 1e-4) * fps)) / every)
+    const k = (L.b - L.a) / L.timeS, off = clock.slice(0, whole ? -1 : undefined).map((t, i) => Math.abs((t - clock[0]) * k - v.pts[i] + v.pts[0]))
+    verdict(`vertical, ${what}: file`, v.codec === 'h264' && v.w === 1080 && v.h === 1920 && !v.others && v.audio === 'aac' && v.gap[1] - v.gap[0] < 0.002 && Math.abs(v.fps - fps / every) < 0.02 && (!whole || Math.abs(v.frames - want) <= 1) && clock.length === v.frames,
+      `${v.codec} ${v.w}×${v.h}, ${v.fps.toFixed(3)} fps from ${fps.toFixed(3)}, ${(v.bytes / 1e6 / v.dur * 60).toFixed(0)} MB a minute; ${whole ? `${v.frames - want} frames off the lap's; ` : ''}steps ${(1000 * v.gap[0]).toFixed(2)}–${(1000 * v.gap[1]).toFixed(2)} ms; audio ${v.audio}, ${(v.audioOff * 1000).toFixed(0)} ms off the picture; ${/([\d.]+)x real time/.exec(line)?.[1]}× real time (${/\(([\w-]+)\)/.exec(line)?.[1]}); longest page task ${long?.toFixed(0) ?? '—'} ms`)
+    console.log(`      memory: ${mem}`)
+    verdict(`vertical, ${what}: clock`, Math.max(...off) < 0.5 / fps && (!whole || (clock[0] < 1.1 / fps && Math.abs(clock.at(-1) - L.timeS) < 0.0011)), `at most ${(1000 * Math.max(...off)).toFixed(1)} ms from its frames' spacing${whole ? `; the last frame says the lap's own time: ${Math.abs(clock.at(-1) - L.timeS) < 0.0011}` : ''}`)
+    const got = []
+    if (ch(L.b) === ch(L.a)) for (const u of [0, 0.23, 0.5, 0.77, 0.98]) {
+      const i = Math.round(u * (v.frames - 1)), at = L.a + clock[i] * k - S.starts[ch(L.a)]
+      got.push(await sourceOffset(out, v.pts[i], 'crop=1080:456:0:342', Math.round(at * fps) / fps, src, fps, 'crop=ih*1080/1140:ih*0.4:0:ih*0.3'))
+    }
+    verdict(`vertical, ${what}: picture`, got.every((d) => Math.abs(d) <= 1), got.length ? `the source frame at the time the clock says, frames off at 5 places: ${got.join(' ')}` : 'not matched (the lap crosses a chapter join)')
+  }
+  await page.click('.card-dialog >> text="Close"')
 }
 
 async function shareFeature(page, open, url) {

@@ -24,6 +24,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, trun
 import { createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
+import { complaints } from './a11y.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
 
 const args = process.argv.slice(2)
@@ -101,6 +102,9 @@ if os.environ.get('EDGE_SLOW'):
             grip[int(lap), int(cid) - 1 if int(cid) else slice(None)] *= float(f)
         return nearest, grip, brake
     sg._driver = slowed
+if os.environ.get('EDGE_LINE_CORNER'):
+    # WEB-125: the lap's last corner ends at the line (a kink on the main straight, the line just past it)
+    kw['layout'] = [('S', 30.0), *sg.LAYOUT[1:-1], ('C', -45.0, 24.0), ('S', 330.0), ('C', -55.0, 52.0)]
 if os.environ.get('EDGE_DAY'):
     # WEB-113.17: recorded that many days later
     import datetime
@@ -147,6 +151,7 @@ const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE:
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
+const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -446,6 +451,18 @@ const drawn = async (page, sel, n, what) => {
  *  would prove nothing. A failure names the outermost of the widest elements: what a box of its own
  *  clips or scrolls does not count. A table stays inside its panel too, or it is drawn over the next. */
 const WIDE = 'Verdana, "DejaVu Sans"'
+/** Every text on the page or its open sheet readable and every control named (WEB-124); a sheet's main button in sight on a phone and on a desk. */
+const readable = async (page, what) => {
+  for (const [width, height] of [[390, 700], [1280, 720]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(100)
+    const bad = await complaints(page)
+    expect(!bad.length, `${what} at ${width}: ${bad.slice(0, 4).join('; ')}`)
+    const low = await page.evaluate(() => { const b = document.querySelector('dialog[open] .primary'); b?.closest('dialog').scrollTo(0, 0); return b ? b.getBoundingClientRect().bottom - innerHeight : 0 })
+    expect(low <= 0, `${what} at ${width}: its main button is ${Math.round(low)} px under the window`)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+}
 const fits = async (page, what) => {
   for (const font of ['', WIDE]) {
     const [w, vw, worst, ratio] = await page.evaluate((f) => {
@@ -5354,6 +5371,52 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${whole.corners} corners as they are; a dropout in C2 has a line, no figures, and is last; a lap the other way round is not compared, or has its own corners; a straight has none; a comparison that is not there; 0 foreign requests`
   },
+  // WEB-125, met on a real recording: its last corner ends at the finish line, so the stretch to learn ends with the clip. Both
+  // videos then stop at their ends, and went on from the start of the lap instead of the corner's.
+  async 'social-learn-line-corner'(page) {
+    const out = foreign(page)
+    expect(await open(page, lineCorner(), '?lc') === 'laps', 'no laps')
+    const ids = []
+    for (const n of [2, 3]) {
+      const made = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 60000 })
+      ids.push((await shareLap(page, n, n === 2 ? { name: 'Kink at the Line' } : { track: 'Kink at the Line' })).id)
+      await made
+    }
+    const round = async (what, sel) => step(what, async () => {
+      await page.waitForFunction((q) => { const v = [...document.querySelectorAll(q)]; return document.querySelector('.soc-step h2') && v.length && v.every((x) => x.readyState >= 2 && !x.seeking) }, sel, { timeout: 60000 })
+      if (await page.$('.soc-steps >> text="Track order"')) await page.click('.soc-steps >> text="Track order"')
+      await page.click('.soc-steps nav button:last-child')
+      await page.waitForSelector('.soc-steps nav button:last-child[aria-current=step]')
+      await page.waitForFunction((q) => [...document.querySelectorAll(q)].every((x) => !x.seeking && x.currentTime > 1), sel)
+      await page.click('.soc-learn .soc-controls button[aria-label="Play"]')
+      return page.evaluate(async (q) => {
+        const v = [...document.querySelectorAll(q)], from = v.map((x) => x.currentTime), least = v.map(() => Infinity), until = performance.now() + 60000
+        let back = 0, was = v[0].currentTime, far = 0
+        while (back < 3) {
+          await new Promise((ok) => requestAnimationFrame(ok))
+          if (performance.now() > until) throw new Error(`${back} times round after 60 s, ${v[0].paused ? 'paused' : 'playing'} at ${v[0].currentTime}`)
+          const t = v[0].currentTime
+          far = Math.max(far, t)
+          if (t < was - 0.3) back++
+          was = t
+          if (back) v.forEach((x, i) => { least[i] = Math.min(least[i], x.currentTime) })
+        }
+        return { from, least, left: v[0].duration - far }
+      }, sel)
+    })
+    const says = []
+    for (const [what, at, sel] of [['two videos', `#/learn/${ids[0]}/vs/${ids[1]}`, '.soc-pane video'], ['one video', `#/learn/${ids[0]}`, '.soc-learn video']]) {
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-profile')
+      await hash(page, at)
+      const r = await round(what, sel)
+      expect(r.left < 0.1, `${what}: the last corner's stretch stops ${r.left.toFixed(2)} s before the clip's end, so nothing was tried`)
+      expect(r.least.length === (what === 'one video' ? 1 : 2) && r.least.every((t, i) => t > r.from[i] - 0.25), `${what}: the stretch starts at ${r.from.map((t) => t.toFixed(2))} s, and round again the videos were at ${r.least.map((t) => t.toFixed(2))}`)
+      says.push(`${what} from ${r.from[0].toFixed(1)} s`)
+    }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `a corner that ends at the line, three times round to the clip's very end and back to its own start: ${says.join(', ')}; 0 foreign requests`
+  },
 
   // WEB-107. The shelf: a lap saved is on Me, the last first, after a reload and by its own address; taken off it is
   // gone; signed out, saving leads to the profile. (And what this browser keeps beside a recording is not taken for
@@ -6344,6 +6407,7 @@ print(json.dumps({
     const order = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [t, i + 1]).sort((a, b) => secs(a[0]) - secs(b[0])), [quick, qn] = order[0], [slow, sn] = order[order.length - 1]
     const says = async () => {
       await page.waitForSelector('.soc-says dl[aria-busy=false]', { timeout: 30000 })
+      await readable(page, 'what the lap says')
       return page.$$eval('.soc-says dl > div', (d) => Object.fromEntries(d.map((x) => [x.children[0].textContent, x.children[1].textContent])))
     }
     const share = async (n, track, who) => {
@@ -7362,7 +7426,7 @@ print(json.dumps({
       // Two hours go by with the page open: it ends by itself.
       await page.evaluate(() => { const D = Date, now = () => D.now() + 2 * 3600e3; window.Date = new Proxy(D, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }) })
       await page.waitForSelector('text=It ended with no lap in it.', { timeout: 15000 })
-      expect(await page.$('text=Take it back') === null && await page.$eval('.soc-group-head .soc-tag', (t) => t.textContent) === 'Finished', 'it ended, and may be taken back')
+      expect(await page.$('text=Delete the challenge') === null && await page.$eval('.soc-group-head .soc-tag', (t) => t.textContent) === 'Finished', 'it ended, and may be taken back')
     })
     await step('the end of the month', async () => {
       await dayAfter(page, 12)
@@ -7630,10 +7694,10 @@ print(json.dumps({
     await page.waitForSelector('.soc-track-page')
 
     await page.click('#nav >> text="Me"')
-    await page.click('.soc-empty a.soc-btn')
-    await page.waitForSelector('#drop', { timeout: 5000 })
+    await page.evaluate(() => { window.showOpenFilePicker = undefined })
+    await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.click('.soc-empty >> text="Share a lap…"')])   // WEB-131
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `nobody followed: ${who} suggested; followed: ${laps} laps, all theirs, kept over a reload; unfollowed: none; 4 tracks, searched; Me empty leads to the drop screen; 0 foreign requests`
+    return `nobody followed: ${who} suggested; followed: ${laps} laps, all theirs, kept over a reload; unfollowed: none; 4 tracks, searched; Me empty asks for a recording; 0 foreign requests`
   },
 
   // WEB-114. A feed of 500 laps: every one of them reached, in order, with a dozen cards in the page at most and never a
@@ -8545,6 +8609,32 @@ print(json.dumps({
   // WEB-118. Whom the reader does not see is not in Watch: muted from Home's laps, muted or blocked from Watch itself, and a
   // lap that is gone. Nothing plays by itself with reduced motion. Comments beside the lap, a place of it named; following.
   // And it fits, upright and lying down.
+  // WEB-125, met on a real recording's walk (the fix is WEB-132's, found there too): Watch closed while a swipe is on its way. The scroll of its last moment is told
+  // after the page has gone, and what listened asked the list that is no longer there where it stood.
+  async 'watch-closed-gliding'(page) {
+    const out = foreign(page)
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card canvas')
+    let cut = 0
+    for (let i = 0; i < 4; i++) await step(`round ${i + 1}`, async () => {
+      await page.click('text="Watch"')
+      await page.waitForSelector('.w-lap:not([inert])[aria-posinset="1"]')
+      await page.waitForFunction(() => document.querySelectorAll('.w-lap').length > 1)
+      cut += await page.evaluate(() => new Promise((ok) => {
+        const w = document.querySelector('.w'), laps = document.querySelector('.w-laps'), press = (key) => w.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+        press('ArrowDown')
+        // Closed once the glide has moved and before it is there.
+        const look = () => { if (laps.scrollTop > 0) { const far = laps.scrollTop < innerHeight * 0.95; press('Escape'); ok(far ? 1 : 0) } else requestAnimationFrame(look) }
+        look()
+      }))
+      await page.waitForSelector('.soc-list[role=feed]')
+      await page.waitForTimeout(300)
+      expect(!page.errors.length, page.errors.join(' | '))
+    })
+    expect(cut, 'no glide was cut short, so nothing was tried')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `closed ${cut} times of 4 in the middle of a glide: Home is back, no error; 0 foreign requests`
+  },
   async 'watch-reader'() {
     const page = await newPage(site.url, { viewport: { width: 1280, height: 800 } }), out = foreign(page)
     try {
@@ -8629,7 +8719,7 @@ print(json.dumps({
           await mine.waitForTimeout(900)
           expect(await mine.$$eval('.w-lap:not([inert]) .none', (e) => e.length) === 2, 'my own lap offers to follow, mute or block me')
           for (let i = 0; i < 40 && await text(mine, '.w-lap:not([inert]) .w-what .soc-track') !== 'Tinder Hollow' || !i; i++) { const p = +(await mine.getAttribute('.w-lap:not([inert])', 'aria-posinset')); await mine.keyboard.press('ArrowDown'); await mine.waitForSelector(`.w-lap:not([inert])[aria-posinset="${p + 1}"]`) }
-          await mine.click('.w-lap:not([inert]) >> a:has-text("Compare with mine")')
+          await mine.click('.w-lap:not([inert]) >> a:has-text("Compare with my lap")')
           await mine.waitForSelector('.soc-lap .soc-legend')
           expect(/Your lap/.test(await text(mine, '.soc-legend')), `it is compared with ${await text(mine, '.soc-legend')}`)
           expect(!mine.errors.length, mine.errors.join(' | '))
@@ -8787,6 +8877,72 @@ print(json.dumps({
     expect(!left.length, `left behind: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
+  },
+
+  // WEB-124. Every page of the social part on a phone and on a desk: each text readable against what is behind it, each control
+  // with a name (a11y.mjs); what is chosen told apart in Windows' high contrast; the sheet of a lap's "⋯" keeping the Tab
+  // key and giving the focus back. Page errors are the runner's own check.
+  async 'social-a11y'(page) {
+    const out = foreign(page), bad = []
+    const pages = [['#/', '.soc-card canvas'], ['#/following', '.soc-people li'], ['#/?class=Junior&cond=Wet&when=1d', '.soc-empty, .soc-end'], ['#/explore', '.soc-new li'], ['#/tracks', '.soc-tile'],
+      ['#/track/tinder-hollow', '.soc-board tbody tr'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity'], ['#/search?q=o', '.soc-search li'], ['#/search?q=zzz', '.soc-search .soc-empty'],
+      ['#/lap/s1', '.soc-corners[aria-busy=false] tbody tr'], ['#/lap/s1/analysis', '.soc-study canvas'], ['#/learn/s1', '.soc-step h2'], ['#/session/s6', '.soc-session-laps tbody tr'], ['#/watch/s1', '.w-lap:not([inert]) .w-facts'],
+      ['#/vs/apex_otter/slipstream_newt', '.soc-duel'], ['#/u/oversteer_owl', '.soc-tile'], ['#/u/oversteer_owl?progress', '.soc-climb'], ['#/me', '.soc-profile .soc-empty'], ['#/me?goals', '.soc-goal-new'],
+      ['#/me?saved', '.soc-profile .soc-empty'], ['#/me?privacy', '.soc-privacy'], ['#/clubs', '.soc-clubs li'], ['#/club/c-six-speed', '.soc-stand tbody tr'],
+      ['#/club/new', '.soc-group-form'], ['#/challenges', '.soc-chals li'], ['#/challenge/new', '.soc-group-form'], ['#/library', '.soc-library .soc-empty'], ['#/nope', '.soc-failed']]
+    await page.goto(page.base + '#/')
+    for (const width of [390, 1280]) {
+      await sized(page, width)
+      for (const [h, there] of pages) {
+        await step(`${h} at ${width}`, async () => {
+          await hash(page, h)
+          await page.waitForSelector(there)
+          await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
+        })
+        bad.push(...(await complaints(page)).map((x) => `${h} at ${width}: ${x}`))
+      }
+    }
+    expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
+
+    await hash(page, '#/lap/s1')
+    const more = '.soc-lap-head .soc-more-act', inside = () => page.evaluate(() => !!document.activeElement.closest('dialog[open]') || document.activeElement === document.body)
+    await page.waitForSelector(more)
+    await page.focus(more)
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('dialog[open]')
+    expect(!(await complaints(page)).length, `the sheet: ${(await complaints(page)).join('; ')}`)
+    // Past its last control the Tab goes to the browser's own, which here is the body: never to the page under it.
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await inside(), 'the Tab key left the sheet for the page under it') }
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog[open]', { state: 'detached' })
+    expect(await page.evaluate((s) => document.activeElement === document.querySelector(s), more), 'the focus did not come back to the button')
+
+    await hash(page, '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody tr')
+    await page.emulateMedia({ forcedColors: 'active' })
+    const [on, off] = await page.evaluate(() => ['true', 'false'].map((x) => getComputedStyle(document.querySelector(`.soc-board-by [aria-pressed=${x}]`)).backgroundColor))
+    expect(on !== off, `in high contrast the chosen class looks as the others: ${on}`)
+    expect(!out.length, `foreign: ${out}`)
+    return `${pages.length} pages at 390 and 1280 px: every text at 4.5:1 or more (3:1 when large), every control named; the sheet keeps the Tab and gives the focus back; 0 foreign requests`
+  },
+
+  // WEB-124. Two laps of one time: neither quicker nor slower, by colour or by word. And the map's key clear of its map.
+  async 'social-even'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const { id: a } = await shareLap(page, 2, { name: 'Even Oval' }), { id: b } = await shareLap(page, 2, { track: 'Even Oval' })
+    await hash(page, `#/lap/${b}/vs/${a}`)
+    const d = await page.waitForSelector('.soc-legend b')
+    const seen = await d.evaluate((e) => ({ says: e.textContent, colour: getComputedStyle(e).color, plain: getComputedStyle(e.parentElement).color }))
+    expect(/^[+−]?0\.000$/.test(seen.says) && seen.colour === seen.plain, `an even time: ${JSON.stringify(seen)}`)
+    for (const width of [360, 390, 768, 1280]) {
+      await sized(page, width)
+      const [map, key] = await page.evaluate(() => [document.querySelector('.soc-lap-map canvas').getBoundingClientRect().bottom, document.querySelector('.soc-key').getBoundingClientRect().top])
+      expect(key >= map, `at ${width} the key lies ${(map - key).toFixed(1)} px over the map`)
+      await fits(page, `a lap against its even at ${width}`)
+    }
+    expect(!out.length, `foreign: ${out}`)
+    return `${seen.says} in the text's own colour; the key under the map at 360, 390, 768 and 1280 px; 0 foreign requests`
   },
 
   // WEB-123. A phone, by touch: an iPhone's window and pointer in either browser. Every menu and field is 44 px high (WebKit drew a
@@ -9047,6 +9203,7 @@ print(json.dumps({
     const inked = (p, from, to) => { let n = 0; for (let i = 3 * from * p.w; i < 3 * to * p.w; i += 3) if (off([p.px[i], p.px[i + 1], p.px[i + 2]], BG) > 60) n++; return n }
     const figures = []
     await opened()
+    await readable(page, 'the picture')
     expect(await page.$$eval('.card-dialog button', (b) => b.map((x) => x.textContent).join()) === 'Save…,Copy,Close', 'Share is offered where the system takes no files')
     const box = (t) => page.locator('.card-parts label', { hasText: t }).locator('input')
     await box('Speed scale').uncheck()   // the line alone has the ramp's colours then
@@ -9247,6 +9404,8 @@ print(json.dumps({
       await page.waitForSelector('.card-dialog', { state: 'detached' })
       await hash(page, `#/lap/${id}`)
       await page.click('.soc-acts >> text=Save a vertical clip…')
+      await page.waitForSelector('.card-dialog canvas')
+      await readable(page, 'the clip')
       await page.waitForFunction(() => document.querySelector('.card-set') && !document.querySelectorAll('.card-set input[type=range]')[0].disabled)
       await fitsAll(page, (w) => `the clip's sheet at ${w}`)
       await page.setViewportSize({ width: 1400, height: 900 })
@@ -9345,9 +9504,9 @@ print(json.dumps({
     const first = await opened('from the page as it opened', '#/library')
     await step('its name after a reopen', async () => {
       await page.waitForTimeout(500)   // kept again after its first frame
-      // The navigation alone: the strip of figures under it is 12 px too wide at 768 in the wide font with this recording's texts, and was before the library.
       for (const w of [360, 768, 1100, 1280]) {
         await sized(page, w)
+        await fits(page, `the session at ${w}`)   // WEB-124: its strip of figures was 12 px too wide at 768 in the wide font
         for (const font of ['', WIDE]) {
           const [out, lib] = await page.evaluate((f) => {
             const root = document.documentElement, nav = document.querySelector('#nav')
@@ -9385,6 +9544,7 @@ print(json.dumps({
       await page.waitForSelector('.lib-line')
       expect(/Can't find .*MP4 — drop it again/.test(await text(page, '.lib-line')), await text(page, '.lib-line'))
       for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `#/library at ${w}`) }
+      await readable(page, 'the library')
     })
     await step('on the drop screen', async () => {
       await page.goto(`${page.base}?r=9`)
@@ -9520,6 +9680,7 @@ print(json.dumps({
     await drawn(page, '.soc-lap-map canvas', 8, 'the map')
     await drawn(page, '.soc-lap-chart canvas', 8, 'the chart')
     for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `two laps of mine at ${w}`) }
+    await readable(page, 'two laps of mine')
     await page.click('text=Swap the two')
     await page.waitForFunction((t) => { const e = document.querySelector('.lib-differ'); return e && e.textContent !== t }, ta)
     expect(await step('swapped', read) === -a, 'the swap did not turn the sign')
