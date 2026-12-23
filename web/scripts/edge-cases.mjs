@@ -170,6 +170,7 @@ const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOW
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
 const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
+const later = () => need('later', () => gen('later', 4, 1, false, 0, { EDGE_DAY: '3' }))  // WEB-172: gp()'s circuit three days after
 const stops = () => need('stops', () => gen('stops', 9, 2, false, 0, { EDGE_KNOWN: '1', EDGE_STOP: '110,205,300', EDGE_SLOW: '8:0:0.8' }))  // WEB-161: three laps with a stop in them, one far slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -1229,6 +1230,12 @@ const threeKept = async (page) => {
 /** `n` recordings in the library, each one's files looked for and its Session read. */
 const listed = (page, n) => page.waitForFunction((n) => document.querySelectorAll('.lib-list > li').length === n && !document.querySelector('.lib-list [data-files=""], .lib-list span:not([data-files])[title=""]')
   && /used by Pacer/.test(document.querySelector('.lib-count').textContent), n, { timeout: 20000 })
+/** So many recordings are kept. */
+const keptN = async (page, n) => {
+  const count = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const c = o.result.transaction('sessions').objectStore('sessions').count(); c.onsuccess = () => { o.result.close(); ok(c.result) } } }))
+  for (let k = 0; k < 150 && await count() < n; k++) await page.waitForTimeout(100)
+  expect(await count() === n, `${await count()} recordings kept, not ${n}`)
+}
 /** What the store has of the recordings: each record without what is derived, whose Session is there, the best times. */
 const kept127 = (page) => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
   const tx = o.result.transaction(['sessions', 'cache', 'pbs']), s = tx.objectStore('sessions').getAll(), c = tx.objectStore('cache').getAllKeys(), p = tx.objectStore('pbs').getAll()
@@ -3150,7 +3157,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction((t) => document.querySelector('section.laps tbody').textContent.includes(t), a.timesFirst)
     const c = await lineState(page)
     expect(c.provisional && c.times === a.times && c.cue && c.say === 'Reverted the last start/finish-line edit.', `undo: ${JSON.stringify(c)}`)
-    expect(!(await page.$('.line-edit')), 'Undo is offered with nothing to undo')
+    expect(!(await page.$('.line-edit >> text=Undo')), 'Undo is offered with nothing to undo')
     await timed()
     await pull(1, -12, 6)
     await page.mouse.up()
@@ -3159,7 +3166,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const ms = Math.min(...took)   // of two: one may meet a busy machine
     expect(ms < 400 * throttle, `the laps came ${took.map((t) => t.toFixed(0))} ms after the line was let go`)   // under 100 ms on a Mac nobody else uses
     const d = await lineState(page)
-    await lineEditClear(page, 2, 'at 1280 px')
+    await lineEditClear(page, 3, 'at 1280 px')
     await page.click('.line-edit button:has-text("Revert")')
     await page.waitForFunction(() => window.__pacerProxy.sync().session.track.provisional && !document.querySelector('section.laps .star'))
     const e = await lineState(page)
@@ -3209,9 +3216,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect(Math.abs(b.line[2] - a.line[2] - 3) < 1e-9 && Math.abs(b.line[3] - a.line[3] + 5) < 1e-9 && b.line[0] === a.line[0], `keys: ${a.line} → ${b.line}`)
     expect(await page.evaluate(() => document.activeElement?.matches('.sector-h.start[data-end="1"]')), 'the focus left the handle')
     expect(b.confirmed && b.sel !== null && sel !== null && b.cols === a.cols, `keys: ${JSON.stringify(b)}`)
-    await lineEditClear(page, 2, 'at 360 px')
+    await lineEditClear(page, 3, 'at 360 px')
     await page.evaluate((f) => document.documentElement.style.setProperty('--font', f), WIDE)
-    await lineEditClear(page, 2, 'at 360 px in a wide font')
+    await lineEditClear(page, 3, 'at 360 px in a wide font')
     await page.evaluate(() => document.documentElement.style.removeProperty('--font'))
     // a finger takes both ends off the track: no lap, and the line still in reach
     await touch(0, 14, 8)
@@ -3456,7 +3463,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await lineSettled(page)
     await page.waitForTimeout(500)
     expect((await open(page, gp3(), '?perf&hold')) === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
+    await page.waitForFunction(() => window.__pacerProxy.sync?.()?.session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
     await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
     await page.click('#nav >> text=Share lap')
     await sheetReady(page)
@@ -14301,7 +14308,7 @@ print(json.dumps({
     const names = await threeKept(page)
     await page.goto(`${page.base}?perf&r=1#/library`)
     await listed(page, 3)
-    const rows = () => page.$$eval('.lib-list > li', (l) => l.map((e) => ({ name: e.querySelector('.lib-open')?.textContent, when: e.querySelector('.note').textContent.split(' · ')[0], text: e.textContent, best: e.querySelector('.lib-best b').textContent, note: e.querySelector('.lib-best .note')?.textContent })))
+    const rows = () => page.$$eval('.lib-list > li', (l) => l.map((e) => ({ name: e.querySelector('.lib-open')?.textContent, when: e.querySelector('.note').textContent.split(' · ')[0], text: e.textContent, best: e.querySelector('.lib-best b').textContent, note: e.querySelector('.lib-best .note:not(.lib-ideal)')?.textContent })))
     const all = await rows(), date = (e) => Date.parse(e.when)
     await step('order', async () => {
       // slower() was driven two days before the other two, and opened after known()
@@ -15458,6 +15465,298 @@ print(json.dumps({
       expect(!page.errors.length, page.errors.join(' | '))
       return 'no video said on its page and in Watch; six in the bar, records and library two presses away; laps before empty challenges; the line\'s choice off the map; four things on my lap, the rest behind More; my tabs and first lap on the first screen; 0 foreign requests'
     } finally { await page.context().close() }
+  },
+
+  // WEB-172. The session record, in the desktop's fields: written from the open recording and from the library, held to its ranges, found there by a
+  // word of it and by the day; the next recording's form starts with the kart and none of the weather; the share sheet starts with its day, and
+  // says the rest without sharing it.
+  async 'logbook-record'(page) {
+    const out = foreign(page), field = (n) => page.locator(`.form-dialog [name=${n}]`), save = () => page.click('.form-dialog .primary'), closed = () => page.waitForSelector('.form-dialog', { state: 'detached' })
+    const written = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(Object.fromEntries(g.result.map((r) => [r.key, r.diary ?? null]))) } } }))
+    const start = async (files, n) => { expect(await open(page, files) === 'laps', 'no laps'); await page.waitForSelector('.lap-out.diary button', { timeout: 15000 }); await keptN(page, n) }
+    await start(gp(), 1)
+    const key = Object.keys(await written())[0]
+    await step('written from the open recording', async () => {
+      await page.click('.lap-out.diary button')
+      await page.waitForSelector('.form-dialog[open]')
+      expect(!(await page.$('.form-dialog details[open]')) && !(await page.$('.form-dialog [data-del]')), 'a new form is unfolded, or offers to delete')
+      expect(/kept in this browser only/.test(await text(page, '.form-dialog')), 'it does not say where it is kept')
+      await save()   // nothing typed: no record
+      await closed()
+      expect((await written())[key] === null, 'a blank form is a record')
+      await page.click('.lap-out.diary button')
+      await field('conditions').selectOption('damp')
+      await field('kart_no').fill('#12')
+      await field('air_temp_c').fill('95')
+      await save()
+      await page.waitForSelector('.form-err >> text=Air temperature: a number from -40 to 90.')
+      await field('air_temp_c').fill('24,5')
+      await page.click('.form-dialog summary')
+      await field('tyre_set').fill('MG Yellow #3')
+      await field('tyre_laps').fill('42')
+      await field('pressure_unit').selectOption('bar')
+      await field('cold_front').fill('0.7')
+      await field('chassis').fill('OTK 401R')
+      await field('notes').fill('Late into C3\nrear loose')
+      expect(/^→ \d+ laps on the tyres after this session$/.test(await text(page, '.form-dialog [data-after]')), await text(page, '.form-dialog [data-after]'))
+      await fitsAll(page, (w) => `the form at ${w}`)
+      await readable(page, 'the form')
+      await save()
+      await closed()
+      expect(await page.evaluate(() => document.activeElement?.closest('.lap-out.diary') !== null), 'the focus is not back on its line')
+      const { updated, ...d } = (await written())[key]
+      expect(updated > 0 && JSON.stringify(Object.entries(d).sort()) === JSON.stringify(Object.entries({ conditions: 'damp', kart_no: '12', air_temp_c: 24.5, tyre_set: 'MG Yellow #3', tyre_laps: 42, pressure_unit: 'bar', cold_front: 0.7, chassis: 'OTK 401R', notes: 'Late into C3\nrear loose' }).sort()), JSON.stringify(d))
+      await page.waitForFunction(() => /Session record… *Damp {2}· {2}air 24\.5° {2}· {2}kart 12 {2}· {2}MG Yellow #3, 42 laps {2}· {2}cold 0\.7 bar {2}· {2}OTK 401R {2}· {2}Late into C3 rear loose/.test(document.querySelector('.lap-out.diary').textContent))
+    })
+    await step('in the share sheet', async () => {
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      const cond = page.locator('.soc-sheet label', { hasText: 'Conditions' }).locator('select'), caption = page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input')
+      expect(await cond.inputValue() === 'Damp', `the sheet says ${await cond.inputValue()}`)
+      expect(await caption.inputValue() === '' && /not shared: .*MG Yellow #3, 42 laps.*Late into C3 rear loose/.test(await text(page, '.soc-wrote')), `caption "${await caption.inputValue()}", ${await text(page, '.soc-wrote')}`)
+      await fitsAll(page, (w) => `the sheet at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      const post = await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.bound('post:u-', 'post:u-\uffff')); g.onsuccess = () => { o.result.close(); ok(g.result[0].post) } } }))
+      expect(post.conditions === 'Damp' && !/Yellow|loose|401R|24\.5/.test(JSON.stringify(post)), `shared: ${post.conditions}, ${post.caption}`)
+      await page.click('.soc-sheet >> text="Done"')
+    })
+    await step('the next recording', async () => {
+      await start(later(), 2)
+      await page.click('.lap-out.diary button')
+      await page.waitForSelector('.form-dialog details[open]')
+      const was = await page.$$eval('.form-dialog [name]', (l) => Object.fromEntries(l.map((i) => [i.name, i.value]).filter(([, v]) => v)))
+      const laps = Number(/→ (\d+)/.exec(await text(page, '.form-dialog [data-after]'))[1])
+      expect(was.tyre_set === 'MG Yellow #3' && Number(was.tyre_laps) > 42 && laps > Number(was.tyre_laps) && was.chassis === 'OTK 401R' && was.pressure_unit === 'bar', JSON.stringify(was))
+      expect(!was.conditions && !was.kart_no && !was.air_temp_c && !was.cold_front && !was.notes, `carried over too much: ${JSON.stringify(was)}`)
+      expect(/^Carried over from your last session: MG Yellow #3, \d+ laps {2}· {2}OTK 401R — correct anything that changed\.$/.test(await text(page, '[data-carried]')), await text(page, '[data-carried]'))
+      await page.keyboard.press('Escape')
+      await closed()
+      expect(Object.values(await written()).filter(Boolean).length === 1, 'looked at is written')
+    })
+    await step('in the library, after a reload', async () => {
+      await page.goto(`${page.base}?r#/library`)
+      await listed(page, 2)
+      expect(/Damp {2}· {2}air 24\.5°.*“Late into C3 rear loose”/.test(await text(page, '.lib-diary')) && (await page.$$('.lib-diary')).length === 1, await text(page, '.lib-list'))
+      const n = (k) => page.waitForFunction((k) => document.querySelectorAll('.lib-list > li').length === k, k)
+      for (const [sky, k] of [['damp', 1], ['none', 1], ['wet', 0], ['', 2]]) { await page.selectOption('[aria-label=Conditions]', sky); await n(k) }
+      await page.fill('.lib-bar input', 'loose')
+      await n(1)
+      await fitsAll(page, (w) => `the library at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.click('.lib-list [data-do=record]')
+      await field('conditions').selectOption('wet')
+      await save()
+      await closed()
+      await page.waitForFunction(() => /^Wet/.test(document.querySelector('.lib-diary').textContent))
+      await page.click('.lib-list [data-do=record]')
+      await page.click('.form-dialog [data-del]')
+      expect((await written())[key]?.conditions === 'wet', 'one press deletes it')
+      await page.click('.form-dialog [data-del]')
+      await closed()
+      await n(0)
+      expect((await written())[key] === null, 'it is still there')
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "a record in the desktop's fields from the open recording and the library: a blank one is none, 95° refused, 24,5 taken; the tyres go to the next form with the laps since, the weather does not; the sheet starts with its Damp and shares no word of the rest; found by the day and by a word; two presses delete it; whole at 360, 768 and 1280 px; 0 foreign requests"
+  },
+
+  // WEB-172. The best laps at a track over time, by the desktop's rule: provisional, estimated, dropped-out and undated sessions are no best, and said to be
+  // left out; a wet one is hollow; the ideal beside each best; two recordings held against each other by what was written of the day.
+  async 'logbook-chart'(page) {
+    const out = foreign(page), circle = Array.from({ length: 60 }, (_, i) => [100 * Math.cos(i / 9.55), 100 * Math.sin(i / 9.55)])
+    const row = (n, best, more = {}, lib = {}) => { const [, r] = driveRow(n), at = Date.UTC(2026, 5, n, 12); return ['sessions', { ...r, track: 'Known', fastestS: best, lapTimes: [best], provisional: false, wall: at, savedAt: at, ...more, lib: { at, bytes: 1000, wall: at, shape: { lengthM: 628, outline: circle }, idealS: best - 0.4, trust: '', way: 1, ...lib } }] }
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.soc-library .soc-empty')
+    await putRecs(page, [row(10, 50, { diary: { conditions: 'dry', kart_no: '7', air_temp_c: 24, updated: 1 } }), row(12, 49.5, { diary: { conditions: 'wet', updated: 1 } }), row(14, 49.46), row(16, 48, { provisional: true, track: 'Known' }), row(18, 47, {}, { trust: 'dropout' }), row(20, 46, {}, { trust: 'estimated' }),
+      row(22, 49, { diary: { conditions: 'dry', kart_no: '12', air_temp_c: 30, updated: 1 } }, { idealS: 49 }), row(24, 49.8, {}, { idealS: null }), row(26, 40, { track: 'Elsewhere' }), row(28, 45, { wall: 0 }, { wall: 0, trust: 'estimated' })])
+    await page.goto(`${page.base}?r#/library`)
+    await listed(page, 10)
+    await page.selectOption('[aria-label=Track]', 'Known')
+    await page.waitForSelector('.pb-chart svg a')
+    const cap = await text(page, '.pb-chart figcaption')
+    expect(cap.startsWith('Best lap by session — Known  (0:49.000 best over 5 of 9 sessions) · 2 PBs ringed · ○ wet'), cap)
+    expect(cap.endsWith('Known  ·  9 sessions  ·  best 0:49.000 (2026-06-22)  ·  2 PBs  ·  off your PB'), cap)
+    const pts = await page.$$eval('.pb-chart a', (l) => l.map((a) => [a.getAttribute('aria-label'), !!a.querySelector('.ring'), !!a.querySelector('.wet'), Number(a.querySelector('.dot').getAttribute('cx')), Number(a.querySelector('.dot').getAttribute('cy'))]))
+    expect(pts.length === 5 && pts.map((p) => +p[1]).join('') === '01010' && pts.map((p) => +p[2]).join('') === '01000', JSON.stringify(pts))
+    expect(pts.every((p, i) => !i || p[3] > pts[i - 1][3]) && pts[3][4] === Math.max(...pts.map((p) => p[4])) && /^2026-06-12: 0:49\.500, \+0\.500 s, a PB, wet — /.test(pts[1][0]), JSON.stringify(pts))
+    const cells = await page.$$eval('.lib-list > li', (l) => Object.fromEntries(l.map((e) => [e.dataset.id.slice(2, 4), [...e.querySelectorAll('.lib-best > *')].map((x) => x.textContent).join('|')])))
+    expect(cells[22] === '0:49.000|ideal —|best here' && cells[24] === '0:49.800|ideal —|+0.800' && cells[10] === '0:50.000|ideal 0:49.600|+1.000', JSON.stringify(cells))
+    expect(cells[16] === '0:48.000|provisional|ideal 0:47.600' && cells[18] === '0:47.000|dropout|ideal 0:46.600' && cells[20] === '0:46.000|estimated|ideal 0:45.600', `one that counts for no best is held against it: ${JSON.stringify(cells)}`)
+    const like = await page.$$eval('.lib-like', (l) => l.map((e) => e.textContent))
+    expect(like.join('|') === 'Not like-for-like vs your best here (2026-06-22):  Wet vs Dry|Not like-for-like vs your best here (2026-06-22):  air 24° vs 30°  ·  kart 7 vs 12', JSON.stringify(like))
+    await fitsAll(page, (w) => `the chart at ${w}`)
+    await readable(page, 'the chart')
+    await step('by the keyboard, to its row', async () => {
+      await page.focus('.pb-chart a:nth-of-type(4)')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement?.closest('.lib-list > li')?.dataset.id.startsWith('GX22'))
+      expect(await page.evaluate(() => location.hash) === '#/library', 'it leads elsewhere')
+    })
+    await step('both ways round, and none that counts', async () => {
+      await putRecs(page, [row(11, 44, {}, { way: -1 }), row(26, 40, { track: 'Elsewhere', provisional: true })])
+      await page.goto(`${page.base}?r2#/library`)
+      await listed(page, 11)
+      await page.selectOption('[aria-label=Track]', 'Known')
+      await page.waitForFunction(() => document.querySelectorAll('.pb-chart').length === 2)
+      const two = await page.$$eval('.pb-chart figcaption', (l) => l.map((e) => e.textContent))
+      expect(/Known, anticlockwise {2}\(0:49\.000 best/.test(two[0]) && /Known, clockwise {2}\(1 session: 0:44\.000\)/.test(two[1]), two.join(' | '))
+      expect((await page.$$eval('.lib-best', (l) => l.filter((e) => /best this way/.test(e.textContent)).length)) === 2, 'a best over the other way round')
+      await page.selectOption('[aria-label=Track]', 'Elsewhere')
+      await page.waitForSelector('.pb-none >> text=1 session on this track, but no dated best lap that counts as a PB: 1 provisional')
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "10 recordings: 5 charted of 9 at the track, 2 PBs ringed, 0.04 s quicker is none, the wet one hollow; provisional, dropout and estimated count for no best; the ideal or a dash; the day's difference to the best in words; a point leads to its row; each way round its own chart; whole at 360, 768 and 1280 px; 0 foreign requests"
+  },
+
+  // WEB-172 (WEB-154.6). The placed line saved as a track of one's own: this recording is of it, the next one there is timed by it, sector lines and all,
+  // with nothing asked; renamed, the recordings and the best go with it; deleted, they stay as they were, also when their files are read again.
+  async 'logbook-track'(page) {
+    const out = foreign(page), state = () => page.evaluate(() => { const s = window.__pacerProxy.sync().session; return { name: s.track.name, prov: s.track.provisional, line: s.track.line.map((v) => Math.round(v * 100) / 100), sectors: s.sectorLines?.length ?? 0, laps: s.laps.filter((l) => l.valid).map((l) => Math.round(l.timeS * 1000)) } })
+    const stored = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'pbs', 'social']), s = t.objectStore('sessions').getAll(), p = t.objectStore('pbs').getAll(), c = t.objectStore('social').getAll(IDBKeyRange.bound('circuit:', 'circuit:\uffff'))
+      t.oncomplete = () => { o.result.close(); ok({ tracks: s.result.map((r) => r.track), sure: s.result.map((r) => !r.provisional), best: s.result.map((r) => r.fastestS), pbs: p.result.map((r) => [r.track, r.rows.length]), circuits: c.result.map((r) => r.circuit) }) } } }))
+    const start = async (files) => { expect(await open(page, files) === 'laps', 'no laps'); await lineSettled(page) }
+    await start(gp())
+    expect((await state()).name === null, 'the track is known already: this proves nothing')
+    await page.focus('.sector-h.start[data-end="0"]')
+    await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.click('.sector-ctl >> text=Add sector')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+    const placed = await state()
+    await step('saved', async () => {
+      await page.click('.line-edit >> text=Save as track…')
+      await page.waitForSelector('.form-dialog[open]')
+      await fitsAll(page, (w) => `the form at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.fill('.form-dialog [name=name]', 'Sandown Park')
+      await page.click('.form-dialog .primary')
+      await page.waitForSelector('.form-err >> text=already saved for a different circuit')
+      await page.fill('.form-dialog [name=name]', '  Our   field ')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.form-dialog', { state: 'detached' })
+      await page.waitForFunction(() => document.querySelector('.track-name').textContent === 'Our field')
+      await page.waitForSelector('.map-say >> text=Saved track “Our field” — future recordings here are timed by it.')
+      const now = await state()
+      expect(!now.prov && now.sectors === 1 && now.laps.join() === placed.laps.join(), JSON.stringify(now))
+      expect(!(await page.$('.line-edit >> text=Save as track…')), 'it is offered again')
+      for (let k = 0; k < 50 && !(await stored()).pbs.length; k++) await page.waitForTimeout(100)
+      const s = await stored()
+      expect(s.tracks.join() === 'Our field' && s.sure[0] && s.pbs.join() === 'Our field,1' && s.circuits.length === 1 && s.circuits[0].sectors.length === 1, JSON.stringify(s))
+    })
+    await step('its files read again', async () => {
+      await start(gp())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+      const now = await state()
+      expect(now.name === 'Our field' && !now.prov && now.sectors === 1 && now.laps.every((v, i) => Math.abs(v - placed.laps[i]) <= 1), `${JSON.stringify(now)} of ${JSON.stringify(placed)}`)
+    })
+    await step('another recording there', async () => {
+      await start(later())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+      const now = await state()
+      expect(now.name === 'Our field' && !now.prov && now.sectors === 1, JSON.stringify(now))
+      expect(!(await page.$('.start-cue')), 'it asks for the line')
+      await keptN(page, 2)
+      for (let k = 0; k < 50 && (await stored()).pbs[0][1] < 2; k++) await page.waitForTimeout(100)
+      expect((await stored()).pbs.join() === 'Our field,2', JSON.stringify((await stored()).pbs))
+    })
+    await step('renamed', async () => {
+      await hash(page, '#/library')
+      await page.click('.lib-keep >> text=Your tracks…')
+      await page.waitForSelector('.your-tracks li')
+      expect(/^Our field2 recordings · 1 sector line · saved /.test(await text(page, '.your-tracks li')), await text(page, '.your-tracks li'))
+      await fitsAll(page, (w) => `the tracks at ${w}`)
+      await readable(page, 'the tracks')
+      await page.click('.your-tracks >> text=Rename')
+      await page.fill('.your-tracks [name=name]', 'Sandown Park')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.your-tracks .soc-err >> text=“Sandown Park” is in use by another track.')
+      await page.fill('.your-tracks [name=name]', 'Home track')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.your-tracks [data-track="Home track"]')
+      await page.waitForFunction(() => [...document.querySelectorAll('.lib-what')].every((e) => /Home track/.test(e.textContent)))
+      const s = await stored()
+      expect(s.tracks.join() === 'Home track,Home track' && s.pbs.join() === 'Home track,2' && s.circuits[0].name === 'Home track', JSON.stringify(s))
+      expect(await text(page, '.track-name') === 'Home track', `the open one is of ${await text(page, '.track-name')}`)
+    })
+    await step('deleted, put back, deleted', async () => {
+      await page.click('.your-tracks >> text=Delete')
+      await page.waitForSelector('.your-tracks >> text=Deleted Home track. Your recordings keep their lap times and their best under this name.')
+      expect(!(await stored()).circuits.length, 'it is still there')
+      await page.click('.your-tracks >> text=Undo')
+      await page.waitForSelector('.your-tracks [data-track="Home track"]')
+      await page.click('.your-tracks >> text=Delete')
+      await page.waitForSelector('.track-undo')
+      const was = await stored()
+      expect(was.tracks.join() === 'Home track,Home track' && was.pbs.join() === 'Home track,2', JSON.stringify(was))
+      await start(later())
+      await keptN(page, 2)
+      expect((await state()).name === null, 'it is known still')
+      await page.waitForTimeout(1200)
+      const now = await stored()
+      expect(now.tracks.join() === was.tracks.join() && now.sure.every(Boolean) && now.best.join() === was.best.join(), `its row went with the track: ${JSON.stringify(now)} of ${JSON.stringify(was)}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "a moved line and one sector line saved as a track, a built-in one's name refused 5000 km from it; the same files and another recording there are of it, timed by its line and sector line with nothing asked; renamed with its recordings and best; deleted, undone, and the rows kept when the files are read again; whole at 360, 768 and 1280 px; 0 foreign requests"
+  },
+
+  // WEB-172 (left by WEB-165). One chapter opened alone leaves the fuller recording's row, its Session and its lines as they were, and what is written then
+  // goes to it; all of them opened after one take its row, with what was written.
+  async 'logbook-one-chapter'(page) {
+    const out = foreign(page), rows = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache', 'pbs']), s = t.objectStore('sessions').getAll(), c = t.objectStore('cache').getAll(), p = t.objectStore('pbs').getAll()
+      t.oncomplete = () => { o.result.close(); ok({ rows: s.result.map((r) => ({ id: r.id, n: r.chapters.length, laps: r.lapCount, best: r.fastestS, line: r.startLine?.join(), note: r.diary?.notes, marks: r.marks?.length ?? 0, title: r.title, savedAt: r.savedAt })), cached: c.result.map((x) => [x.id, x.session.laps.length].join()), pbs: p.result.map((x) => [x.timeS, x.sessionId, x.rows.length].join()) }) } } }))
+    const start = async (files) => { const was = Math.max(0, ...(await rows().catch(() => ({ rows: [] }))).rows.map((r) => r.savedAt)); expect(await open(page, files) === 'laps', 'no laps'); await lineSettled(page); for (let k = 0; k < 80 && !(await rows()).rows.some((r) => r.savedAt > was); k++) await page.waitForTimeout(100); await page.waitForTimeout(500) }
+    const note = async (t) => { await page.click('.lap-out.diary button'); await page.fill('.form-dialog [name=notes]', t); await page.click('.form-dialog .primary'); await page.waitForSelector('.form-dialog', { state: 'detached' }) }
+    const files = known(), plain = ({ rows: [r], ...x }) => JSON.stringify([{ ...r, savedAt: 0 }, x])
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.soc-library .soc-empty')   // the store is made
+    await start(files)
+    await note('all of it')
+    const full = await rows()
+    expect(full.rows.length === 1 && full.rows[0].n === 2 && full.rows[0].note === 'all of it', JSON.stringify(full))
+    for (const [k, f] of files.entries()) await step(`chapter ${k + 1} alone`, async () => {
+      await start([f])
+      const now = await rows()
+      expect(now.rows.length === 1 && plain(now) === plain(full), `${plain(now)} of ${plain(full)}`)
+      await page.focus('.sector-h.start[data-end="0"]')
+      await page.keyboard.press('Shift+ArrowLeft')
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.fitted)
+      await lineSettled(page)
+      await page.waitForTimeout(800)
+      expect(plain(await rows()) === plain(full), `its line went to the fuller recording: ${plain(await rows())}`)
+    })
+    await step('the fuller one, from the library', async () => {
+      await hash(page, '#/library')
+      await page.waitForSelector('.lib-list > li')
+      expect(!/Open now/.test(await text(page, '.lib-list')), 'the chapter is said to be the recording')
+    })
+    await step('written from the chapter alone', async () => {
+      await hash(page, '#/analyse')
+      await page.evaluate(() => document.activeElement?.blur?.())
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.type('from one chapter')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[data-mark-status] >> text=/^mark added$/')
+      await note('from one chapter')
+      const [r, ...more] = (await rows()).rows
+      expect(!more.length && r.note === 'from one chapter' && r.marks === 1 && r.laps === full.rows[0].laps, JSON.stringify(r))
+    })
+    await step('all of them after one', async () => {
+      await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache', 'pbs'], 'readwrite'); for (const s of ['sessions', 'cache', 'pbs']) t.objectStore(s).clear(); t.oncomplete = () => { o.result.close(); ok() } } }))
+      await start([files[1]])
+      await note('only the second')
+      const part = await rows()
+      expect(part.rows.length === 1 && part.rows[0].n === 1, JSON.stringify(part))
+      await start(files)
+      const now = await rows()
+      expect(now.rows.length === 1 && now.rows[0].n === 2 && now.rows[0].note === 'only the second' && now.cached.length === 1 && now.rows[0].id === full.rows[0].id, JSON.stringify(now))
+      expect(now.pbs.join() === full.pbs.join(), `the best is ${now.pbs} of ${full.pbs}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "either chapter of a two-chapter recording opened alone, its line moved: the fuller row, its Session and its best stay to the last field, and a note and a mark made then are the fuller one's; all of them opened after one take its place with its note; 0 foreign requests"
   },
 }
 

@@ -46,12 +46,12 @@ export class Refused extends Error {}
 // ---- what there is ---------------------------------------------------------------------------------------
 
 /** What is counted for the reader, in this order. */
-const COUNTED = { recordings: 'recording', best: 'best time', laps: 'shared lap', files: 'lap from a file', videos: 'video', comments: 'comment', goals: 'goal', clubs: 'club', challenges: 'challenge', tracks: 'track', marks: 'mark', settings: 'setting' } as const
+const COUNTED = { recordings: 'recording', best: 'best time', laps: 'shared lap', files: 'lap from a file', videos: 'video', comments: 'comment', goals: 'goal', clubs: 'club', challenges: 'challenge', tracks: 'track', circuits: 'saved track', marks: 'mark', settings: 'setting' } as const
 export type Counts = Partial<Record<keyof typeof COUNTED, number>>
 const SEVERAL: Partial<Record<keyof typeof COUNTED, string>> = { files: 'laps from files' }
 /** "12 recordings, 3 best times, 1 shared lap"; '' for nothing. */
 export const counted = (c: Counts): string => (Object.keys(COUNTED) as (keyof typeof COUNTED)[]).flatMap((k) => (c[k] ? [`${c[k].toLocaleString('en')} ${c[k] === 1 ? COUNTED[k] : SEVERAL[k] ?? `${COUNTED[k]}s`}`] : [])).join(', ')
-const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', hide: 'marks', saved: 'marks', tried: 'marks' }
+const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', circuit: 'circuits', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', hide: 'marks', saved: 'marks', tried: 'marks' }
 const add = (c: Counts, k: keyof typeof COUNTED | undefined, n = 1): void => { if (k && n) c[k] = (c[k] ?? 0) + n }
 
 /** What there is to save here. The sample's laps, tracks and drivers are in no record, and what one of its drivers did (`?social-as=`) stays here. */
@@ -287,6 +287,8 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     if (r.title && r.title !== was.title && (!was.title || other('the name of a recording'))) set.title = r.title
     const moved = !!r.sectorFrame && lines(r) !== lines(was) && (!was.sectorFrame || other('the lines of a recording'))
     if (r.lineMode && !was.lineMode) set.lineMode = r.lineMode
+    const wrote = (d: SessionRecord['diary']) => JSON.stringify(d && Object.entries(d).filter(([k]) => k !== 'updated').map(([k, v]) => [k, typeof v === 'string' ? shown(v) : v]).sort())
+    if (r.diary && wrote(r.diary) !== wrote(was.diary) && (!was.diary || other('the session record of a recording'))) set.diary = r.diary
     if (r.marks?.length) {
       // The driver's own marks, each by its id: one that is missing here is added.
       const all = new Map((was.marks ?? []).map((m) => [m.id, m])), say = (m: OwnMark) => JSON.stringify([m.chapter, m.t, m.t_end, m.type, m.colour, shown(m.note)])

@@ -11,13 +11,16 @@ export interface TrackSeed {
   name: string
   centroid: [number, number]                       // lat, lon
   start: [[number, number], [number, number]]      // two (lat, lon) endpoints
+  /** WEB-172: of a track the user saved: its sector lines, and the extent of the drive it was saved from (track_db.make_entry). */
+  sectors?: [[number, number], [number, number]][]
+  bbox?: [number, number, number, number]
 }
 
 export const DETECT_RADIUS_M = 1500.0
 export const EARTH_RADIUS_M = 6_371_000.0
 export const DEMO_TRACK_NAME = 'Synthetic demo circuit'
 
-/** track_db.SEED, the built-in tracks (the user's saved tracks are not in the web MVP). */
+/** track_db.SEED, the built-in tracks (the user's own are laid over them: `withSaved`). */
 export const SEED: readonly TrackSeed[] = [
   {
     name: 'Daytona Milton Keynes',
@@ -57,11 +60,22 @@ export function detectTrack(lat: number, lon: number, seeds: readonly TrackSeed[
   return best
 }
 
+/** track_db.all_tracks: the built-in ones with the user's over them; one of the same name takes its place. */
+export const withSaved = (saved: readonly TrackSeed[]): TrackSeed[] =>
+  [...new Map([...SEED, ...saved].map((t) => [t.name, t])).values()]
+
 /** tracks.start_line_segment: the seed's endpoints in local metres (altitude 0). */
 export function seedLine(core: Core, origin: Origin, s: TrackSeed): Line {
   const { x, y } = core.csLocal(origin, Float64Array.of(s.start[0][0], s.start[1][0]),
     Float64Array.of(s.start[0][1], s.start[1][1]))
   return [x[0], y[0], x[1], y[1]]
+}
+
+/** Lines in local metres as (lat, lon) endpoint pairs (Session.timing_lines_latlon). */
+export function latLonLines(core: Core, origin: Origin, lines: readonly Line[]): TrackSeed['start'][] {
+  const at = (k: number) => Float64Array.from(lines.flatMap((l) => [l[k], l[k + 2]]))
+  const { lat, lon } = core.csGlobal(origin, at(0), at(1))
+  return lines.map((_, i) => [[lat[2 * i], lon[2 * i]], [lat[2 * i + 1], lon[2 * i + 1]]])
 }
 
 /** load._widen: scale a line about its midpoint. */

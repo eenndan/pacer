@@ -149,7 +149,9 @@ export interface Session {
   /** `line`: the start/finish line in local metres. WEB-154: once it was moved (or a moved one was restored),
    *  `fitted` is the loader's own and `confirmed` says that the user placed the one in use. `due`: the laps are not cut by it yet. */
   track: { name: string | null; provisional: boolean; line: [number, number, number, number]
-    fitted?: [number, number, number, number]; confirmed?: boolean; due?: true }
+    fitted?: [number, number, number, number]; confirmed?: boolean; due?: true
+    /** WEB-172: the sector lines saved with the track, in the same metres; for the opening alone. */
+    sectors?: [number, number, number, number][] }
   summary: Summary
   raw: RawTelemetry
   /** The GPS stamps' latency behind the picture (s), measured from the gyro and already folded
