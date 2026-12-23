@@ -514,6 +514,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-160.2 | How far ahead of the video's own time a frame is too early | 6.5 frames, on the analysis page too (it was 4) | default applied 2026-12-23 | The early ones were 7 to 10 ahead. A frame that was on the screen was up to 4.6 ahead as play started after a seek, and 6 once on a busy computer. |
 | WEB-160.3 | Laps that arrive while "Load more" has the keyboard's focus | they come in above it and the page scrolls by as much, so the button stays where it is; while it has the focus none are asked for but by its press, on Home as in the grids | default applied 2026-12-23 | The next press of Tab or Enter is meant for what is in sight. |
 | WEB-160.4 | Where the focus goes when "Load more" is pressed from the keyboard on Home, or goes with the last page | the first lap that came | default applied 2026-12-23 | As the grids do (WEB-149); it had stayed on the button, a page of laps further down. |
+| WEB-158.1 | How long the files of an earlier version are kept | until a page is opened with no other page of the app open; then this version and the one before it stay | default applied 2026-12-23 | A tab left open over two updates lost its export and its other lazy parts. A version is under 2 MB. |
+| WEB-158.2 | A GoPro file whose GPS puts the kart nowhere on the globe | the line for telemetry that could not be read | default applied 2026-12-23 | The file is what is wrong. Asked only after the core refused it, so no good recording is judged by it. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
