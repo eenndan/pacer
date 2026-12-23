@@ -6411,6 +6411,82 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     return `two followers at first, the dot gone once read; a lap shared: none at once, then ${likes.length} likes, a comment, a follower and the record lost, each once, the same after a reload; the lap's page and the record book agree; inside 360 px; 0 foreign requests`
   },
 
+  // WEB-161. The colour-blind palette: ticked at the foot of Stats, the open analysis is drawn in it at once (the map's
+  // line and its key, the chart's Δ, the GPS strip, the tables, a caution's mark), nothing scanned again; kept over a
+  // reload, where the first paint has it; the tick on Me takes it back, the open recording with it.
+  async 'palette'(page) {
+    const out = foreign(page)
+    await countScans(page)
+    // how many pixels of each hue a canvas shows
+    const inks = (sel) => page.$eval(sel, (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = { E8746B: 0, '5DD6A0': 0, F0902B: 0, '4C9BFF': 0, EFE45A: 0, EDE7DC: 0, '26E07A': 0, FF4D4D: 0 }
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, g, b] = d.subarray(i, i + 3), hex = ((r << 16) | (g << 8) | b).toString(16).toUpperCase().padStart(6, '0')
+        if (hex in n) n[hex]++
+      }
+      return n
+    })
+    // the canvas is drawn a frame or two after the tick, later on a busy machine: read until it is as said
+    const shows = async (what, sel, ok) => {
+      await page.waitForSelector(sel)
+      for (let n, end = Date.now() + 10000; ; await page.waitForTimeout(100)) if (ok(n = await inks(sel)) || Date.now() > end) return expect(ok(n), `${what}: ${JSON.stringify(n)}`)
+    }
+    const ready = async () => {
+      await page.waitForSelector('.line-key[data-line-legend$="km/h"]')
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.waitForSelector('[id^=stats-tab-]')
+      await page.waitForFunction(() => { const q = document.getElementById('qbar'); return q && !q.hidden && q.width > 50 })
+    }
+    const css = (sel, k) => page.$eval(sel, (e, k) => getComputedStyle(e)[k], k)
+    const look = async (cb) => step(cb ? 'blue and orange' : 'green and red', async () => {
+      const [lo, hi, not] = cb ? ['F0902B', '4C9BFF', ['E8746B', '5DD6A0']] : ['E8746B', '5DD6A0', ['F0902B', '4C9BFF']]
+      await page.waitForFunction((cb) => [...document.querySelectorAll('.cues input')].every((i) => i.checked === cb), cb)
+      await shows('the map', '.slot-map canvas', (n) => n[lo] > 5 && n[hi] > 5 && not.every((h) => n[h] === 0))
+      await shows('the chart', '.slot-chart canvas', (n) => (cb ? n.F0902B > 20 && !n.FF4D4D && !n['26E07A'] : n.FF4D4D > 20 && !n.F0902B && !n['4C9BFF']))
+      await shows('the strip', '#qbar', (n) => (cb ? n['4C9BFF'] > 50 && !n['26E07A'] : n['26E07A'] > 50 && !n['4C9BFF']))
+      const key = await css('.line-key i', 'backgroundImage')
+      expect(key.includes(cb ? 'rgb(240, 144, 43)' : 'rgb(232, 116, 107)') && key.includes(cb ? 'rgb(76, 155, 255)' : 'rgb(93, 214, 160)'), `the key: ${key}`)
+      expect(await css('section.laps td.sbest', 'color') === (cb ? 'rgb(56, 199, 199)' : 'rgb(183, 148, 246)'), `a sector's best: ${await css('section.laps td.sbest', 'color')}`)
+      await page.click('#stats-tab-bylap')
+      const note = await text(page, '#stats-note-bylap'), heat = await css('.stats-bylap :is(.heatp1, .heatp2)', 'backgroundColor')
+      expect(note.includes(cb ? 'orange slower than usual, blue quicker' : 'red slower than usual, green quicker'), note)
+      return heat
+    })
+    expect(await open(page, known(), '?perf') === 'laps', 'no laps')
+    await ready()
+    await page.click('button:text-is("Add sector")')
+    await page.waitForSelector('section.laps td.sbest')
+    const fast = await page.$eval('section.laps tr.fastest', (r) => r.id)
+    await page.click(`section.laps tbody tr:not(#${fast}) td.num`)
+    const heat = await look(false), scans = await page.evaluate(() => window.__scans)
+    await page.check('.stats .cues input')
+    expect(await look(true) !== heat, 'the heat shades stayed')
+    expect(await page.evaluate(() => window.__scans) === scans, 'scanned again for a change of colour')
+    for (const [w, h] of [[360, 740], [768, 900], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150); await fits(page, `the analysis at ${w}`) }
+    // kept: another recording after a reload, damaged: a moderate and a poor stretch, a caution in words
+    expect(await open(page, hurt(), '?perf&again') === 'laps', 'no laps the second time')
+    await ready()
+    await shows('the strip after a reload', '#qbar', (n) => n.F0902B > 0 && n.EDE7DC > 0 && !n.FF4D4D && !n.EFE45A)
+    await shows('the marks after a reload', '#mband', (n) => n.F0902B > 0 && !n.FF4D4D)
+    await page.click('#stats-tab-trust')
+    const tone = await page.$eval('.stats-trust .tone-caution, .stats-trust .tone-bad', (e) => [e.className, getComputedStyle(e).color, getComputedStyle(e, '::before').content])
+    expect(tone[0] === 'tone-caution' ? tone[1] === 'rgb(237, 231, 220)' && tone[2].startsWith('"⚠') : tone[1] === 'rgb(240, 144, 43)' && tone[2].startsWith('"×'), `a verdict: ${tone}`)
+    // taken back on Me: what is open follows
+    await hash(page, '#/me')
+    await more(page)
+    for (const [w, h] of [[360, 740], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await fits(page, `#/me at ${w}`) }
+    expect(await page.isChecked('.soc-units .cues input'), 'the tick on Me is not set')
+    await page.focus('.soc-units .cues input')
+    await page.keyboard.press('Space')
+    await page.click('#nav >> text=Analyse')
+    await page.waitForSelector('section.laps', { state: 'visible' })
+    await shows('the strip, back again', '#qbar', (n) => n['26E07A'] > 50 && !n['4C9BFF'])
+    await shows('the map, back again', '.slot-map canvas', (n) => n.E8746B > 5 && !n.F0902B)
+    expect(await page.evaluate(() => localStorage.getItem('pacer.cues')) === 'standard', 'the choice was not kept')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'map, key, chart, GPS strip, marks, sector best, heat shades and their words, a verdict\'s hue and mark: blue and orange from Stats at once, kept over a reload, back from Me; no second scan; fits; 0 foreign requests'
+  },
+
   // WEB-105. mph and feet: chosen on Me, in every canvas and line of the social pages and in the open recording's
   // chart and map, at once and after a reload; km/h until then and again after; the laps' times untouched.
   async 'units-mph'(page) {

@@ -12,6 +12,7 @@
 
 import { pyFixed } from '../analysis/ideal'
 import type { Mark, Marks } from '../analysis/marks'
+import { HUE } from '../app/format'
 import { setRef, store } from '../app/store'
 import { fmtClock, LABEL, MEANING } from './qualityTip'
 import type { SeekBar } from './seekBar'
@@ -104,7 +105,7 @@ export function attach(bar: SeekBar, sync: VideoSync, marks: Marks, comparing: (
     const bad = getComputedStyle(cv).getPropertyValue('--slower').trim() || '#ff4d4d'
     for (const [x, w, k] of dbg.runs) {
       const m = list[k]
-      g.fillStyle = m[0] === 0 && m[3][0] === 2 ? '#EFE45A' : bad // qualityBar.ts's two colours
+      g.fillStyle = m[0] === 0 && m[3][0] === 2 ? HUE.ramp[1]! : bad // qualityBar.ts's two colours
       g.fillRect(x, 0, w, INK_H)
     }
   }
@@ -166,9 +167,11 @@ export function attach(bar: SeekBar, sync: VideoSync, marks: Marks, comparing: (
     jump(e.key === '.' ? 1 : -1)
   }
   addEventListener('keydown', key)
+  addEventListener('pacer-units', draw)   // WEB-161: the palette changed
   draw()
   return () => {
     removeEventListener('keydown', key)
+    removeEventListener('pacer-units', draw)
     el.removeEventListener('pointermove', hover)
     if (bar.onLayout === layout) bar.onLayout = under
     clearTimeout(timer)

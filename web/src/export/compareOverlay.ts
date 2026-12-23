@@ -5,11 +5,11 @@
 // strings this render will draw, so none breathes as the numbers change. The glyphs are the web
 // export's (overlay.ts: the system face, tabular digits, a dark halo), as WEB-4 has them.
 import { U } from '../app/format'
-import { ACCENT, AHEAD, BEHIND, drawTabular, font, HALO, TEXT } from './overlay'
+import { ACCENT, burnt, drawTabular, font, HALO, TEXT } from './overlay'
 import { compareBoxes, type Box, type CompareFrame, type CompareGeometry, type ComparePlan } from './comparePlan'
 
 const TEXT_DIM = '#E6EAF0' // EXPORT.text_dim
-const TONE = { level: TEXT, ahead: AHEAD, behind: BEHIND }
+const tone = (t: 'level' | 'ahead' | 'behind') => (t === 'level' ? TEXT : burnt()[t === 'ahead' ? 0 : 1])
 type Ctx = OffscreenCanvasRenderingContext2D
 
 /** The painter of one render: `paint(frame)` draws over the two composited panes. */
@@ -92,7 +92,7 @@ export function comparePainter(ctx: Ctx, geo: CompareGeometry, plan: ComparePlan
     pill(at.delta, 8)
     const x = at.delta[0] + deltaH * PAD, cy = at.delta[1] + deltaH / 2
     run(prefixFont, deltaH * 0.34, plan.prefix, x, cy, TEXT_DIM, (1.8 * deltaH) / 44)
-    run(deltaFont, deltaH * 0.56, f.delta, x + prefixW + deltaGap, cy, TONE[f.tone], (2.6 * deltaH) / 44)
+    run(deltaFont, deltaH * 0.56, f.delta, x + prefixW + deltaGap, cy, tone(f.tone), (2.6 * deltaH) / 44)
     // how far round the lap BOTH panes are: one bar, because under the lock there is one position
     fill(HALO, 170, at.bar)
     fill(ACCENT, 225, [bx, by, bw * Math.min(Math.max(f.fraction, 0), 1), bh])

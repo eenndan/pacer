@@ -1,0 +1,125 @@
+{
+ "standard": {
+  "ahead": "#5DD6A0",
+  "behind": "#E8746B",
+  "mid": "#EFE45A",
+  "bestLap": "#5DD6A0",
+  "bestSector": "#B794F6",
+  "ramp": [
+   "#E8746B",
+   "#E98369",
+   "#EA9266",
+   "#EBA164",
+   "#ECB062",
+   "#EDBF60",
+   "#EECE5D",
+   "#EFDD5B",
+   "#E5E35F",
+   "#D2E168",
+   "#BEDF71",
+   "#ABDD7B",
+   "#97DC84",
+   "#84DA8D",
+   "#70D897",
+   "#5DD6A0"
+  ],
+  "verdict": {
+   "good": [
+    "#5DD6A0",
+    ""
+   ],
+   "caution": [
+    "#EFE45A",
+    "⚠"
+   ],
+   "bad": [
+    "#E8746B",
+    "×"
+   ]
+  },
+  "marks": {
+   "warn": "#EFE45A",
+   "bad": "#E8746B"
+  },
+  "burnt": [
+   "#26E07A",
+   "#FF4D4D"
+  ],
+  "tokens": {
+   "canvas": "#15181E",
+   "surface": "#21252E",
+   "border": "#2D323C",
+   "text": "#DDE1E8",
+   "text_dim": "#9AA1AD",
+   "accent": "#F5A623",
+   "ahead": "#5DD6A0",
+   "behind": "#E8746B"
+  },
+  "words": [
+   "red",
+   "green"
+  ]
+ },
+ "cb": {
+  "ahead": "#4C9BFF",
+  "behind": "#F0902B",
+  "mid": "#EDE7DC",
+  "bestLap": "#4C9BFF",
+  "bestSector": "#38C7C7",
+  "ramp": [
+   "#F0902B",
+   "#F09C43",
+   "#EFA75A",
+   "#EFB372",
+   "#EEBE89",
+   "#EECAA1",
+   "#EED6B9",
+   "#EDE1D0",
+   "#E2E2DE",
+   "#CDD8E3",
+   "#B7CEE8",
+   "#A2C4EC",
+   "#8CB9F1",
+   "#77AFF6",
+   "#61A5FA",
+   "#4C9BFF"
+  ],
+  "verdict": {
+   "good": [
+    "#4C9BFF",
+    ""
+   ],
+   "caution": [
+    "#EDE7DC",
+    "⚠"
+   ],
+   "bad": [
+    "#F0902B",
+    "×"
+   ]
+  },
+  "marks": {
+   "warn": "#EDE7DC",
+   "bad": "#F0902B"
+  },
+  "burnt": [
+   "#2E90FF",
+   "#FF9A1F"
+  ],
+  "tokens": {
+   "canvas": "#15181E",
+   "surface": "#21252E",
+   "border": "#2D323C",
+   "text": "#DDE1E8",
+   "text_dim": "#9AA1AD",
+   "accent": "#F5A623",
+   "ahead": "#4C9BFF",
+   "behind": "#F0902B"
+  },
+  "words": [
+   "orange",
+   "blue"
+  ]
+ },
+ "item": "Colour-blind-safe cues"
+}

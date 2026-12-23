@@ -1105,6 +1105,39 @@ if (maplineFx) {
   }
 }
 
+// WEB-161: the colour-blind palette (fixtures/palette.json, dump_palette.py: the real theme accessors under each palette):
+// the ramp, the report's tokens, the figures' hues, the pair burnt into a clip and the note's hue words, each palette
+// chosen in turn as the tick does; the page's CSS variables in the colour-blind one (in the standard one ahead and
+// behind are the web's own vivid pair, WEB-27).
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'palette.json'), 'utf8'))
+  const { HUE, setCues } = await import('../app/format.ts'), { rainbowColors } = await import('./mapLine.ts')
+  const { FIGURE_COLOURS: F } = await import('./reportFigures.ts'), { reportTokens } = await import('./reportHtml.ts')
+  const { burnt } = await import('../export/overlay.ts'), { cornerGridNote, paletteNote } = await import('./statsTables.ts')
+  const bad = [], vars = {}, was = globalThis.document
+  let n = 0
+  const is = (what, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${what}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`) }
+  const note = cornerGridNote(5, [1], [10], [0.3], [[10]], [[true]], { excluded: 0, kinds: [] })
+  globalThis.document = { documentElement: { style: { setProperty: (k, v) => { vars[k] = v } } } }
+  for (const name of ['cb', 'standard']) {
+    const w = fx[name]
+    setCues(name === 'cb')
+    is(`${name} ramp`, rainbowColors(16), w.ramp)
+    is(`${name} report tokens`, Object.fromEntries(reportTokens()), w.tokens)
+    is(`${name} figures`, [F.best, F.ahead, F.behind], [w.bestLap, w.ahead, w.behind])
+    is(`${name} burnt`, burnt(), w.burnt)
+    is(`${name} best sector`, HUE.best.toUpperCase(), w.bestSector)
+    is(`${name} verdicts and marks`, [HUE.ramp[1], HUE.ramp[1], vars['--mid']], [w.verdict.caution[0], w.marks.warn, w.mid])
+    is(`${name} note`, paletteNote(note, HUE.cb).match(/(\w+) slower than usual, (\w+) quicker/)?.slice(1), w.words)
+    is(`${name} variables`, [vars['--lo'], vars['--mid'], vars['--hi'], vars['--best'].toUpperCase()], [w.behind, w.mid, w.ahead, w.bestSector])
+    if (HUE.cb) is('cb page', [vars['--faster'], vars['--slower'], HUE.ahead, HUE.behind], [w.ahead, w.behind, w.ahead, w.behind])
+  }
+  globalThis.document = was
+  if (!readFileSync(join(here, '..', 'app', 'Cues.tsx'), 'utf8').includes(`<span>${fx.item}`)) bad.push(`the tick does not say "${fx.item}"`)
+  if (bad.length) fail(`palette: ${bad.join('; ')}`)
+  else console.log(`palette: ${n} comparisons equal in the standard and the colour-blind palette (ramp, tokens, figures, burnt pair, best sector, verdicts, note words, variables)`)
+}
+
 // WEB-61: Corners ▸ Quickest passes (fixtures/quickest.json, dump_quickest.py): the real
 // QuickestPassTable's cells after refresh() — every row's Corner · Quickest · Lap · Level with, its
 // play order and the "Level with" text at each step of it, the sector rule, "N laps not counted",

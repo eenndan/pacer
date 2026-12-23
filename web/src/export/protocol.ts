@@ -81,8 +81,8 @@ export interface VerticalJob {
 export const compareName = (file: string, a: number, b: number): string =>
   `${file.replace(/\.[^.]*$/, '')}_lap${a}_vs_lap${b}_compare.mp4`
 
-/** `mph`: the speeds burnt in are miles an hour (WEB-105); a worker cannot read the choice itself. */
-export type ExportJob = (LapJob | CompareJob | VerticalJob) & { mph?: boolean }
+/** `mph`: the speeds burnt in are miles an hour (WEB-105); `cb`: ahead and behind in the colour-blind pair (WEB-161); a worker cannot read the choice itself. */
+export type ExportJob = (LapJob | CompareJob | VerticalJob) & { mph?: boolean; cb?: boolean }
 export type ExportToWorker = ExportJob | SampleJob | { type: 'cancel' }
 
 /** What was made: the media time of its first frame, its picture's size and rate. */
