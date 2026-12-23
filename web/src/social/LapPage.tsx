@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { Audience, Comments, FromFile, Remove, ToFile } from './Comments'
+import { Audience, Edit, FromFile, Remove, ToFile } from './OwnPost'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
@@ -16,7 +16,10 @@ import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Failed, Heading, LapMap, LikeButton, More, MyLaps, SaveButton, Tags, useAsync } from './ui'
+import { Byline, Canvas, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, useAsync } from './ui'
+
+/** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
+const thread = () => import('./Comments')
 
 /** A mouse moves the cursor by hovering, anything else by a drag; under a playing video only a drag
  *  does, or the picture and the pointer would pull it two ways. */
@@ -101,6 +104,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const page = useAsync(() => loadRefs(props.id), [props.id])
   const d = page.data
   const { other, wait } = useOther(d, props.vs), { picked, vs } = chosen(d, props.vs, other)
+  useEffect(() => { thread().catch(() => {}) }, [])
   useEffect(() => setAt(null), [props.id])
   const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
@@ -142,7 +146,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           <Tags post={post} /><FromFile post={post} />
           {record?.id === post.id ? <span class="soc-tag own">Track record</span> : null}
         </div>
-        {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
+        {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
@@ -154,7 +158,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
-          {d.isMine ? <><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
+          {d.isMine ? <><Edit post={post} onChange={again} /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
           {d.isMine || post.source ? <Remove post={post} /> : null}
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
@@ -177,7 +181,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
       <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
-      <Comments post={post} me={d.me} onHidden={onHidden} list={said} corners={corners} pin={pin} setPin={setPin} say={say} onGo={go} />
+      <Later load={thread} with={{ post, me: d.me, onHidden, list: said, corners, pin, setPin, say, onGo: go }} />
     </article>
   )
 }

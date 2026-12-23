@@ -194,7 +194,23 @@ export interface LapPost {
    *  ranked nowhere (WEB-111). Its author is known by what the file says alone,
    *  and the reader may take it away again (`remove`). Absent: shared here, or by the backend's own say. */
   source?: 'file'
+  /** Whom the caption names (WEB-117); absent: nobody this reader may know of. */
+  mentions?: Mention[]
+  /** When its caption, class or conditions were last changed (WEB-117); absent: never. */
+  editedAt?: number
 }
+/** What an author may change of a lap once it is shared (WEB-117), each absent to stay as it is. What was driven, that is its time, its
+ *  thirds, its telemetry, its track and its session, is not among them, and never will be. */
+export interface PostEdit { caption?: string; vehicleClass?: VehicleClass; conditions?: Conditions }
+
+/** An `@handle` in a caption or a comment, as whom its writer meant (WEB-117). The text itself stays plain text. */
+export interface Mention {
+  /** As it is in the text, in lower case and without the `@`; their handle may be another by now. */
+  handle: string
+  user: Pick<User, 'id' | 'handle' | 'name'>
+}
+/** More than this in one text are only words. */
+export const MENTIONS_MAX = 10
 
 /** A lap as it is handed to a friend (WEB-115): what `share` and `setMedia` take, said once, in plain JSON, and nothing
  *  more. No id, no counts, nothing of who liked it, nothing that says where, when or on what it was filmed. */
@@ -266,7 +282,18 @@ export interface Comment {
   atM?: number
   /** By an invented driver of the sample content. A backend never says so. */
   sample?: boolean
+  /** The comment it answers (WEB-117), itself no answer: there is one level. Without `atM`. */
+  replyTo?: string
+  /** As LapPost.mentions. */
+  mentions?: Mention[]
+  /** When its text was last changed (WEB-117); absent: never. */
+  editedAt?: number
+  /** Absent: none, and not by me (WEB-117). */
+  likeCount?: number
+  likedByMe?: boolean
 }
+/** For how long whoever deleted a comment can take that back, seconds (WEB-117). */
+export const UNDO_S = 60
 export const COMMENT_MAX = 500
 export const CAPTION_MAX = 280
 
@@ -361,10 +388,11 @@ export interface FeedQuery {
   sort?: FeedSort
 }
 
-/** Something another driver did about the user (WEB-105). `lap` is the user's own; `by` is the lap that beat it. */
+/** Something another driver did about the user (WEB-105). `lap` is the user's own; `by` is the lap that beat it. Of a 'reply' to the
+ *  user's comment and of a 'mention' (WEB-117) `lap` is the one it was said on or of, whoever's it is: always one the user may see. */
 export interface ActivityItem {
   id: string
-  kind: 'like' | 'comment' | 'follow' | 'beaten'
+  kind: 'like' | 'comment' | 'follow' | 'beaten' | 'reply' | 'mention'
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }
@@ -471,8 +499,19 @@ export interface SocialApi {
   /** Oldest first. */
   comments(postId: string): Promise<Comment[]>
   /** `atM`: Comment.atM; refused off the lap. `key`: as ShareDraft.key, one for each comment. 'forbidden' where the lap's
-   *  author does not take the reader's (LapPost.commentsFor). */
-  comment(postId: string, text: string, atM?: number, key?: string): Promise<Comment>
+   *  author does not take the reader's (LapPost.commentsFor). `replyTo` (WEB-117): the comment it answers, one of this lap's;
+   *  an answer to an answer is one to the comment both are under. */
+  comment(postId: string, text: string, atM?: number, key?: string, replyTo?: string): Promise<Comment>
+  /** Another text for a comment of one's own (WEB-117), where one may still comment. Its place and what it answers stay. */
+  editComment(id: string, text: string): Promise<Comment>
+  /** Of one's own comments, or of those on one's own lap (WEB-117), with the answers to it. For everyone at once. */
+  deleteComment(id: string): Promise<void>
+  /** Takes back a delete of one's own, within UNDO_S: the comment, its answers and its likes as they were. Later: 'not-found'. */
+  restoreComment(id: string): Promise<Comment>
+  /** Sets, as `like` does. */
+  likeComment(id: string, on?: boolean): Promise<Pick<Comment, 'likedByMe' | 'likeCount'>>
+  /** Whom to offer while `@text` is typed (WEB-117): a few, whom the user follows first; nobody blocked or muted, and not the user. */
+  mentionable(text: string): Promise<User[]>
   /** Puts a lap on the user's shelf, or takes it off (WEB-107). Sets, as `like` does. */
   save(postId: string, on?: boolean): Promise<Pick<LapPost, 'savedByMe'>>
   /** The shelf, the last put there first; a lap deleted since is not on it. Signed out, it is empty. */
@@ -483,6 +522,9 @@ export interface SocialApi {
   /** The clip of one of the user's own laps, as its making goes: harmless to repeat. 'invalid' when the figures are not
    *  those of the file (WEB-111). */
   setMedia(postId: string, update: MediaUpdate): Promise<LapPost>
+  /** The words and tags of one of the user's own laps (WEB-117); 'invalid' for anything PostEdit does not name. Every record, rank and
+   *  filter goes by the new class at once, as if it had been shared in it. */
+  editPost(postId: string, change: PostEdit): Promise<LapPost>
   /** Who may see one of the user's own laps, from now on (WEB-111). Its place in time stays that of the share. */
   setVisibility(postId: string, visibility: Visibility): Promise<LapPost>
   /** One of the user's own laps, to be given to somebody (WEB-115): `clip` and `poster` once its video is ready. Another's is

@@ -14,6 +14,7 @@ import type { ChapterFile, Session } from '../contracts'
 import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost, type ShareDraft, type Track, type VehicleClass, type Conditions, type Visibility } from './contracts'
 import { refreshFeed, requestKey } from './kept'
+import { MentionInput } from './MentionInput'
 import { release } from './clipState'
 import { remember, trackOf } from './mine'
 import { to } from './routes'
@@ -171,7 +172,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
         {pick('Class', v.vehicleClass, VEHICLE_CLASSES, (vehicleClass) => { touched.current = true; setV({ ...v, vehicleClass }) })}
         {pick('Conditions', v.conditions, CONDITIONS, (conditions) => setV({ ...v, conditions }))}
         {pick('Who can see it', v.visibility, ['public', 'followers', 'private'], (visibility) => { aimed.current = true; setV({ ...v, visibility }) }, WHO)}
-        <label class="full">Caption<input value={caption} maxLength={CAPTION_MAX} onInput={(e) => setCaption(e.currentTarget.value)} /></label>
+        <label class="full">Caption<MentionInput label="Caption" value={caption} max={CAPTION_MAX} onValue={setCaption} /></label>
       </div>
       {film ? (
         <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setV({ ...v, video: e.currentTarget.checked })} />
