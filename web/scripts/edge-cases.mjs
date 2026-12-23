@@ -9897,6 +9897,85 @@ print(json.dumps({
     return 'the next lap\'s driver blocked in another tab: the lap in sight stays, theirs goes; another caption and class are there on the way back; a comment is counted; 0 foreign requests'
   },
 
+  // WEB-134. Watch, and an answer that comes late or not at all: a Follow answered once the reader is on the next lap leaves that one
+  // what it is; the class record, which could not be had, is asked for again when the scroll rests on a lap.
+  async 'watch-late-answers'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      // The leaderboard fails, as a server's may: this browser's own does not, so its counting is made to.
+      const real = Array.prototype.filter
+      window.__fail = true
+      Array.prototype.filter = function (...a) { if (window.__fail && /\bleaderboard\b/.test(new Error().stack)) { window.__failed = true; throw new Error('no answer') } return real.apply(this, a) }
+      // The next look into the social store waits for `__go`.
+      const all = IDBObjectStore.prototype.getAll, gate = new Promise((ok) => (window.__go = ok))
+      IDBObjectStore.prototype.getAll = function (...a) {
+        const r = all.apply(this, a)
+        if (!window.__hold || this.name !== 'social') return r
+        window.__hold = false
+        Object.defineProperty(r, 'onsuccess', { set: (f) => r.addEventListener('success', (e) => { window.__held = true; gate.then(() => f.call(r, e)) }) })
+        return r
+      }
+    })
+    await page.goto(page.base)
+    const cards = await everyCard(page, (c) => ({ id: c.querySelector('.soc-watch').hash.slice('#/watch/'.length), by: c.querySelector('.soc-who').hash, behind: !!c.querySelector('.soc-gap') }))
+    const a = cards.find((c) => c.behind)
+    expect(a, `no lap behind its record: ${JSON.stringify(cards.slice(0, 4))}`)
+    const button = (id) => `.w-lap[data-id="${id}"]:not([inert]) .w-who button:not(.none)`, rested = (id) => page.waitForFunction(([x, s]) => location.hash === `#/watch/${x}` && document.querySelector(s), [id, button(id)])
+    // Not page.click: where it has to try again it scrolls the button to another place, and so goes on to the next lap.
+    const press = (sel) => page.$eval(sel, (b) => b.click())
+    const gap = () => page.$eval('.w-bar input', (i) => /to the class record/.test(i.ariaValueText ?? i.getAttribute('aria-valuetext')))
+    await hash(page, `#/watch/${a.id}`)
+    await rested(a.id)
+    await page.waitForFunction(() => window.__failed)
+    expect(!(await gap()), 'a gap to a record nobody told')
+    await step('Follow, answered on the next lap', async () => {
+      await page.evaluate(() => { window.__hold = true })
+      await press(button(a.id))
+      await page.waitForFunction(() => window.__held)
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((x) => { const l = document.querySelector('.w-lap:not([inert])'); return l?.dataset.id !== x && location.hash === `#/watch/${l?.dataset.id}` && l.querySelector('.w-who button:not(.none)') }, a.id)
+      await page.evaluate(() => window.__go())
+      await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAllKeys(); g.onsuccess = () => { o.result.close(); ok(g.result.some((k) => k.startsWith('follow:'))) } } }))
+      // What is asked after it is answered after it.
+      await press('.w-lap:not([inert]) .soc-acts button')
+      await page.waitForSelector('.w-lap:not([inert]) .soc-acts button[aria-pressed=true]')
+      await page.waitForTimeout(100)
+      expect(await page.$('.w-lap:not([inert]) .w-who button:not(.none)'), 'the lap in sight lost what is known of it')
+    })
+    await step('the record again', async () => {
+      await page.evaluate(() => { window.__fail = false })
+      await page.keyboard.press('ArrowUp')
+      await rested(a.id)
+      await page.waitForFunction(() => /to the class record/.test(document.querySelector('.w-bar input').getAttribute('aria-valuetext')), null, { timeout: 5000 })
+      expect(await text(page, button(a.id)) === 'Following', 'whom I followed is not followed')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a Follow answered a lap later changes nothing there, and is there on the way back; a class record that failed is had at the next rest; 0 foreign requests'
+  },
+
+  // WEB-134. The start clears up after a page that was closed between a clip's file and its record, once Home has long been there: a
+  // file of no lap goes, and a sample lap's stays. Nothing of it is fetched before.
+  async 'storage-cleanup'(page) {
+    const out = foreign(page), asked = []
+    page.on('request', (r) => asked.push(r.url()))
+    await page.goto(`${page.base}#/analyse`)
+    const files = () => page.evaluate(async () => { const n = []; for await (const k of (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })).keys()) n.push(k); return n.sort().join() })
+    await page.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
+      for (const n of ['u-nobody.mp4', 'u-nobody.jpg', 's7.mp4']) { const w = await (await dir.getFileHandle(n, { create: true })).createWritable(); await w.write('left'); await w.close() }
+    })
+    await page.clock.install({ time: Date.now() + 2 * 36e5 })
+    await page.goto('about:blank')
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card')
+    expect(!asked.some((u) => /\/inOut-/.test(u)) && await files() === 's7.mp4,u-nobody.jpg,u-nobody.mp4', `it began with the page: ${await files()}`)
+    await page.clock.fastForward(11_000)
+    for (let i = 0; i < 100 && await files() !== 's7.mp4'; i++) await new Promise((ok) => setTimeout(ok, 100))
+    expect(await files() === 's7.mp4', `left: ${await files()}`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'two files of no lap gone 10 s after Home was there, none fetched for it before; a sample lap\'s video stays; 0 foreign requests'
+  },
+
   // WEB-132. Two things asked at once, with answers that take a while: a note added while another is deleted, and Undo pressed twice.
   async 'social-slow-answers'(page) {
     const out = foreign(page)

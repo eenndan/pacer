@@ -6,7 +6,7 @@
 
 import type { Session } from '../contracts'
 import { degraded } from '../analysis/timing'
-import { get, getAll, write } from './db'
+import { change, get, getAll } from './db'
 import type { CachedSession, SessionRecord } from './sessions'
 
 /** One recording's best at its track, as a later one is judged against it (studio/library.py's row). */
@@ -71,12 +71,23 @@ export async function updatePb(session: Session, sessionId: string, date: number
   const track = session.track.name
   const mine = cleanBest(session)
   if (!track || session.track.provisional || mine === null) return null
-  const prior = await get<PbRecord>('pbs', track)
-  const beats = !prior || mine < prior.timeS || prior.sessionId === sessionId
-  const row = rowOf(session)
-  // this open's row in place of the one an earlier open of the same files left
-  const was = prior ? prior.rows ?? await seed(prior, sessionId) : []
-  const rows = [...was.filter((r) => !(r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall))), ...(row ? [row] : [])]
-  await write([{ store: 'pbs', put: { ...(beats ? { track, timeS: mine, date, sessionId } : prior), rows } satisfies PbRecord }])
-  return beats ? { kind: 'pb' } : { kind: 'behind', bestS: prior.timeS, gapS: mine - prior.timeS }
+  const mineRow = rowOf(session), before = await get<PbRecord>('pbs', track)
+  // Off the cached Sessions, a few MB each: read before the change, which cannot wait for them.
+  const seeded = before && !before.rows ? await seed(before, sessionId) : []
+  let view: PbView = { kind: 'pb' }
+  // WEB-134: read again with the change, so two tabs lose neither a row nor the best.
+  await change(['pbs', 'sessions'], [['pbs', track], ['sessions', null]], (prior: PbRecord | undefined, kept: SessionRecord[]) => {
+    // this open's row in place of the one an earlier open of the same files left
+    const rows = (prior?.rows ?? seeded).filter((r) => !(r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall)))
+    // The best of the others: the standing one, unless it is this session's own from before; or a quicker recording it does not know.
+    let best = prior && prior.sessionId !== sessionId ? { timeS: prior.timeS, date: prior.date, sessionId: prior.sessionId } : null
+    for (const r of rows) if (!best || r.timeS < best.timeS) {
+      const rec = kept.find((k) => k.key === r.key && k.track === track && k.id !== sessionId && k.fastestS === r.timeS) ?? kept.find((k) => k.key === r.key && k.id !== sessionId)
+      best = { timeS: r.timeS, date: rec?.date ?? r.startMs, sessionId: rec?.id ?? `${r.key}:` }
+    }
+    const beats = !best || mine < best.timeS
+    view = beats ? { kind: 'pb' } : { kind: 'behind', bestS: best!.timeS, gapS: mine - best!.timeS }
+    return [{ store: 'pbs', put: { track, ...(beats ? { timeS: mine, date, sessionId } : best!), rows: [...rows, ...(mineRow ? [mineRow] : [])] } satisfies PbRecord }]
+  })
+  return view
 }
