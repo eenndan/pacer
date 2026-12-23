@@ -8,7 +8,7 @@
 import './marks.css'
 import { anchor, cap, clockOf, COLOURS, extended, newMark, normMark, type OwnMark, typeColour, TYPES } from '../analysis/ownMarks'
 import { change, getAll } from '../store/db'
-import { sessionId, type SessionRecord } from '../store/sessions'
+import { homeOf, refsOf, sessionId, type SessionRecord } from '../store/sessions'
 import { fmtClock } from '../video/qualityTip'
 import type { PassSync } from './pass'
 import { pickedRef, store } from './store'
@@ -84,7 +84,10 @@ async function save(mid: string, m: OwnMark | null, text: string): Promise<void>
   tell()
   let lost = ''
   if (own !== DEMO) {
-    await change(['sessions'], [['sessions', home.get(mid) ?? own]], (r?: SessionRecord) => {
+    const { session, files } = store.get()
+    await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
+      // WEB-172: one chapter opened alone has no record of its own beside the fuller recording's.
+      const r = all.find((x) => x.id === (home.get(mid) ?? own)) ?? homeOf(all, session!.key, refsOf(files))
       if (!r) throw new Error('not kept')
       return [{ store: 'sessions', put: { ...r, marks: [...without(r.marks ?? []), ...(m ? [m] : [])] } }]
     }).catch(() => { lost = ' — but this browser could not save that: it is gone when this page is closed' })

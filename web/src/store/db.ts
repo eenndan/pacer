@@ -13,7 +13,9 @@ export type StoreName = 'sessions' | 'cache' | 'pbs' | 'social'
 const NAME = 'pacer'
 /** Raised whenever a tab of an earlier build must write no more (WEB-142): what a record says changed, say, not only for a new store.
  *  The browser itself then closes the store to every such tab, in the middle of nothing: a write under way ends first. */
-const VERSION = 3   // WEB-148: a shared lap's trace is in a record of its own (social/localApi.ts), where an older tab would not look for it
+// 3 (WEB-148): a shared lap's trace is in a record of its own (social/localApi.ts), where an older tab would not look for it. 4 (WEB-172): a
+// recording's record has what the driver wrote down, which an older tab would drop on opening it again. Nothing is rewritten.
+const VERSION = 4
 let opening: Promise<IDBDatabase> | null = null
 
 /** What a tab says once the store is a newer build's. It reads and writes nothing from then on; what is on the page, and typed there, stays. */

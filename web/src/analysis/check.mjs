@@ -2299,6 +2299,7 @@ const passFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'pass.jso
 if (passFx) {
   const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
   const { lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  const { ownDelta } = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
   let passes = 0, strings = 0, stops = 0, frames = 0
   const worst = { clip: 0, frame: 0, box: 0, walk: 0 }
   const near = (what, at, got, want, tol) => {
@@ -2341,7 +2342,8 @@ if (passFx) {
       if (!/not matched on track at both edges/.test(P.lapRefusal(held, row.n, cid)) || !/^Lap 999 is not counted/.test(P.lapRefusal(held, 999, cid))) fail(`pass ${name}: an uncounted pass is not refused`)
     }
     for (const [n, want] of fx.losses) {
-      const d = n === s0.summary.fastestN ? null : lapDelta(s0, n, s0.summary.fastestN), got = d ? P.losses(d.deltaS) : []
+      // the fastest lap is walked along its Δ to the ideal, as its strip draws it (WEB-168)
+      const d = n === s0.summary.fastestN ? ownDelta(s0, n) : lapDelta(s0, n, s0.summary.fastestN).deltaS, got = d ? P.losses(d) : []
       if (got.length !== want.length) fail(`pass ${name} lap ${n}: ${got.length} losses, desktop ${want.length}`)
       want.forEach(([lo, hi, head], k) => {
         if (!got[k]) return
@@ -2354,6 +2356,64 @@ if (passFx) {
   for (const [v, want] of passFx.lengths) same(`scale bar under ${v} m`, String(P.niceLength(v)), String(want))
   console.log(`passes: ${passes} clips within ${worst.clip.toExponential(1)} s and squares within ${worst.box.toExponential(1)} m, ${frames} framings within ` +
     `${worst.frame.toExponential(1)} m; ${stops} stops of the N walk in order; ${strings} strings equal`)
+}
+
+// WEB-168: the brake points, the gain shading and the ideal line (fixtures/chart_ink.json, dump_chart_ink.py: the real desktop code):
+// every onset's place, size and glyph; every shaded run of every pair and the legend's words; the ideal's curve, and what
+// becomes of its button. A --real oracle carries its own.
+const inkFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'chart_ink.json'), 'utf8')) : realExtra?.chart_ink
+if (inkFx) {
+  const I = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
+  const { setCues, HUE } = await import(pathToFileURL(join(web, 'src', 'app', 'format.ts')).href)
+  const { interp } = await import(pathToFileURL(join(here, 'lag.ts')).href)
+  let marks = 0, shaded = 0, points = 0, worst = 0
+  const near = (at, got, want, tol = 1e-6) => { const off = Math.abs(got - want); worst = Math.max(worst, off); if (!(off <= tol)) fail(`chart ink ${at}: ${got}, desktop ${want}`) }
+  const same = (at, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g !== w) fail(`chart ink ${at}: ${g} ≠ desktop ${w}`) }
+  for (const [name, fx] of Object.entries(inkFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`chart ink: no session for ${name}`); continue }
+    same(`${name} fastest`, s.summary.fastestN, fx.best)
+    for (const [n, want] of fx.brakes) {
+      const got = I.brakePoints(s, n), lap = s.laps.find((l) => l.n === n), w = lap.warpToBest
+      same(`${name} lap ${n} brake points`, got.length, want.length)
+      want.forEach(([x, y, decel, plot, size], i) => {
+        const p = got[i]
+        if (!p) return
+        marks++
+        near(`${name} lap ${n} ▼${i + 1} x`, p.x, x); near(`${name} lap ${n} ▼${i + 1} y`, p.y, y); near(`${name} lap ${n} ▼${i + 1} g`, p.decel, decel)
+        near(`${name} lap ${n} ▼${i + 1} on the best lap`, n === fx.best ? p.dist : w ? interp([p.dist], w.lap, w.best)[0] : p.dist * s.corners.refDistM / lap.distanceM, plot, w || n === fx.best ? 1e-6 : 1e-3)
+        near(`${name} lap ${n} ▼${i + 1} px`, I.glyphSize(p.decel), size)
+      })
+    }
+    for (const [a, b, want, rows] of fx.gain) {
+      const g = I.gainSigns(s, a, b), at = `${name} lap ${a} against ${b}`
+      const runs = [1, -1].flatMap((way) => I.runsOf(g.sign, way).map(([i, j]) => [way, i, g.sign[j] === way ? j : j - 1])).sort((x, y) => x[1] - y[1])
+      shaded += want.length
+      same(at, runs, want)
+      same(`${at}, the legend`, [1, -1].filter((way) => want.some((r) => r[0] === way)).map((way) => I.gainWords(I.lapName(s, a), way)), rows)
+    }
+    for (const w of fx.ideal) {
+      const state = I.idealState(s, w.lap), y = state === 'baseline' ? I.ownDelta(s, w.lap) : I.idealLine(s)
+      same(`${name} lap ${w.lap} the button`, [state === 'ok', state === 'ok' ? '' : I.IDEAL_WHY[state], state === 'baseline' ? 'ideal' : 'best'], [w.live, w.why, w.kind])
+      if (!y !== !w.y) fail(`chart ink ${name} lap ${w.lap}: ${y ? 'a' : 'no'} curve to the ideal`)
+      w.y?.forEach((v, i) => { points++; near(`${name} lap ${w.lap} ideal ${i}`, y[i * 19], v) })
+    }
+    // The two states no synthetic session has: one lap quickest everywhere, and no corners.
+    const one = { ...s, stats: { ...s.stats, idealSegs: s.stats.idealSegs.map((g) => [g[0], g[1] === null ? null : 0, g[2], g[3]]) } }, none = { ...s, corners: undefined }
+    same(`${name} one donor, no corners`, [I.idealState(one, 1), I.ownDelta(one, fx.best), I.idealState(none, 1), I.ownDelta(none, fx.best)], ['one', null, 'none', null])
+    same(`${name} no threshold yet`, I.brakePoints({ ...s, thetaB: undefined }, fx.best), [])
+  }
+  same('tips', [I.gainTip(false, ['green', 'red']), I.gainTip(true, ['green', 'red'])], inkFx.tips.map((t) => t.replace(/ Distance axis only:.*$/, '')))
+  same('reasons', [I.IDEAL_WHY.baseline, I.IDEAL_WHY.one, I.IDEAL_WHY.none], inkFx.ideal)
+  for (const [k, pts] of Object.entries(inkFx.symbols)) same(`glyph ${k}`, I.GLYPHS[k], pts.map((p) => p.map((v) => Number(v.toFixed(4)))))
+  for (const [best, k, chart, map, fill, edge] of inkFx.styles) same(`style ${best} ${k}`, [I.glyphShape(best, k), I.glyphShape(best, k), k ? I.MAP_PLATE : I.MAP_BRAKE, k ? I.MAP_BRAKE : I.RIM], [chart, map, fill, edge])
+  same('gate, floor, alpha', [I.GAIN_GATE_KMH, Math.round(I.GAIN_ALPHA * 255)], [inkFx.gate, inkFx.alpha])
+  for (const [d, want] of inkFx.sizes) near(`size at ${d} g`, I.glyphSize(d), want, 1e-12)
+  setCues(true)
+  same('colour-blind palette', [HUE.ahead, HUE.behind, HUE.best, I.MAP_BRAKE].map((c) => c.toLowerCase()), inkFx.colours.colorblind)
+  setCues(false)
+  same('ideal hue, violet', [HUE.best.toLowerCase(), I.MAP_BRAKE], inkFx.colours.standard.slice(2))
+  console.log(`chart ink: ${marks} brake points, ${shaded} shaded runs and ${points} points of the ideal within ${worst.toExponential(1)}`)
 }
 
 // WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real
@@ -3061,6 +3121,80 @@ if (!realFiles.length) {
   const [v4, part] = decide(day('GX0009', [46], both.slice(0, 1), noon(3)), 'mine', 3, first, first.rows, [])
   same('PB kept, one chapter alone', JSON.stringify([v4.kind, ...bestOf(part)]), JSON.stringify(['behind', 44, 'mine', 'GX0001 45,GX0009 44']))
   console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
+}
+
+// ---- WEB-172: the logbook (diary.ts, pbChart.ts, track.ts) against session_record, LibraryDialog and track_db (dump_diary.py)
+const diaryFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'diary.json'), 'utf8')) : null
+if (diaryFx) {
+  const D = await import(pathToFileURL(join(here, 'diary.ts')).href), P = await import(pathToFileURL(join(here, 'pbChart.ts')).href), T = await import(pathToFileURL(join(here, 'track.ts')).href)
+  const flat = (v) => JSON.stringify(v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)
+  const eq = (what, g, w) => { if (flat(g) !== flat(w)) fail(`logbook, ${what}: web ${flat(g)} ≠ desktop ${flat(w)}`) }
+  const { all, pairs } = diaryFx.records, held = all.map((r) => D.tidy(r.raw, 1))
+  all.forEach((r, k) => {
+    const d = held[k], { updated: _, ...rest } = d ?? {}
+    eq(`record ${k} is empty`, d === null, r.empty)
+    if (d) eq(`record ${k}`, rest, r.norm)
+    eq(`record ${k} says`, [D.conditionsText(d), D.kartNoText(d), D.tyreText(d), D.pressureText(d), D.kartText(d)], r.says)
+    eq(`record ${k} in a line`, D.summaryLine(d), r.line)
+    eq(`record ${k}, own kart`, D.OWN_KART.some((f) => d?.[f] !== undefined), r.own)
+  })
+  const seen = new Set()
+  pairs.forEach((p, k) => {
+    const a = held[p.a], b = held[p.b], pre = D.prefill(a, p.laps)
+    eq(`pair ${k}`, D.comparable(a, b), p.diff)
+    eq(`pair ${k}, karts`, D.kartPair(a, b), p.karts)
+    eq(`pair ${k}, like for like`, D.likeForLike(a, b, p.when), p.like)
+    eq(`form ${k}`, { pressure_unit: 'psi', ...pre }, p.pre)
+    eq(`form ${k}, carried over`, D.carriedLine(pre), p.carried)
+    for (const d of p.diff) seen.add(d.split(' ')[0])
+  })
+  if (seen.size < 10) fail(`logbook: only ${[...seen]} differ in any pair`)
+  let charts = 0, rings = 0, wet = 0, days = 0, none = 0
+  const close = (what, g, w, tol) => { if (g.length !== w.length || g.some((v, i) => !(Math.abs(v - w[i]) <= tol))) fail(`logbook, ${what}: web ${g} ≠ desktop ${w}`) }
+  diaryFx.libraries.forEach((l, k) => {
+    const rows = l.rows.map(([id, track, date, startMs, way, best, trust, w]) => ({ id, track, date, startMs, way, best, trust, wet: w }))
+    rows.forEach((r, i) => {
+      const w = l.charts[i], [some, name] = P.oneWay(rows, r.track, r.way), c = P.pbChart(some, name), at = `library ${k}, row ${i}`
+      charts++
+      eq(`${at}: the line`, c.summary, w.summary)
+      eq(`${at}: the title`, c.title, w.title)
+      eq(`${at}: nothing to draw`, c.empty, w.empty)
+      eq(`${at}: the best`, P.bestOne(some)?.id ?? null, w.best)
+      close(`${at}: x`, c.points.map((p) => p.x), w.pts[0], 1e-6)
+      close(`${at}: y`, c.points.map((p) => p.y), w.pts[1], 0)
+      close(`${at}: rings`, c.points.filter((p) => p.pb).map((p) => p.x), w.rings, 1e-6)
+      close(`${at}: wet`, c.points.filter((p) => p.wet).map((p) => p.x), w.wet, 1e-6)
+      rings += w.rings.length; wet += w.wet.length
+      if (!w.x) { none++; return }
+      close(`${at}: x range`, c.x, w.x, 1e-6)
+      close(`${at}: y range`, c.y, w.y, 1e-9)
+      eq(`${at}: days`, P.byDay(c), w.byDay)
+      if (w.days) { days++; eq(`${at}: the days named`, P.dayTicks(c, w.size, w.label), w.days) }
+    })
+  })
+  if (!(rings && wet && days && none)) fail(`logbook: ${rings} rings, ${wet} wet, ${days} axes of days, ${none} empty charts: one kind is in no library`)
+  let saved = 0
+  for (const [name, w] of Object.entries(diaryFx.tracks)) {
+    const s = statsSeen.get(name)
+    if (!w) continue
+    if (!s) { fail(`saved track: no session for ${name}`); continue }
+    const raw = { ...s.raw, imu: undefined }, meta = { key: 'saved', name: s.name, bytes: s.bytes }, near = (what, a, b, tol) => close(`saved track ${name}, ${what}`, a.flat(3), b.flat(3), tol)
+    const e = analyzeDetailed(raw, core, meta, { gpsLagS: 0 }).analysis.asTrack(w.line, w.sectors)
+    near('its middle', e.centroid, w.entry.centroid, 1e-12); near('its extent', e.bbox, w.entry.bbox, 1e-12); near('its line', e.start, w.entry.start, 1e-11); near('its sector lines', e.sectors, w.entry.sectors, 1e-11)
+    const again = analyzeDetailed(raw, core, meta, { gpsLagS: 0, tracks: [{ name: 'Mine', ...e }] }).session, t = again.track
+    eq(`saved track ${name}, opened again`, [t.name, !t.provisional], [w.again.name, w.again.verified])
+    near('the line it is timed by', t.line, w.again.line, 1e-5); near('the sector lines it opens with', t.sectors ?? [], w.again.sectors, 1e-5)
+    near('its laps', again.laps.map((l) => l.timeS), w.again.laps.map((l) => l[0]), 1e-6); eq(`saved track ${name}, laps that count`, again.laps.map((l) => l.valid), w.again.laps.map((l) => l[1]))
+    // told where its line was put, it needs no track to be known by
+    const told = analyzeDetailed(raw, core, meta, { gpsLagS: 0, home: { name: 'Mine', line: t.line } }).session
+    eq(`saved track ${name}, held again`, told.laps, again.laps)
+    statsSeen.delete('saved'); analysisSeen.delete('saved')
+    saved++
+  }
+  eq('no saved track', T.withSaved([]).map((t) => t.name), T.SEED.map((t) => t.name))
+  eq('one over a built-in', T.withSaved([{ ...T.SEED[1], bbox: [1, 2, 3, 4] }]).map((t) => [t.name, !!t.bbox]), T.SEED.map((t, i) => [t.name, i === 1]))
+  if (T.detectTrack(...T.SEED[1].centroid, T.withSaved([{ name: 'Far', centroid: [T.SEED[1].centroid[0] + 0.0136, T.SEED[1].centroid[1]], start: T.SEED[1].start }])).name !== 'Sandown Park') fail('saved track: the nearer one is not taken')
+  console.log(`logbook: ${all.length} records and ${pairs.length} pairs in the desktop's words, ${charts} charts of best laps with ${rings} rings, ${saved} saved tracks known again`)
 }
 
 // ---- WEB-98: the social app's sample world and its arithmetic ------------------------------------
