@@ -2026,8 +2026,10 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       expect(s[0] === was && (was || s[1] === t0), `the head's keys moved the video: ${t0} → ${s}`)
       expect(await order() === up && (await heads()).filter((h) => h[2] === 0).length === 1, `by Δbest: ${await order()}, ${JSON.stringify(await heads())}`)
       await page.click(`#lap${byTime[0].n}`)
+      await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap clicked plays, and the row follows the video
       await page.focus('section.laps > table')
       await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((n) => document.querySelector('section.laps tr.sel').id !== `lap${n}`, byTime[0].n)
       const sel = (await table()).find((r) => r.sel).n
       expect(sel === byTime[1].n, `↓ from the fastest is lap ${sel}, not ${byTime[1].n}`)
     })
@@ -2073,10 +2075,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await fitsAll(page, (w) => `the lap table with its laps left out at ${w}`)
       const last = first.at(-1).n   // the box's foot must not lie on the selected row
       await page.click(`#lap${first.at(-2).n}`)
+      await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap clicked plays, and the row follows the video
       await page.focus('section.laps > table')
       await page.keyboard.press('ArrowDown')
       await page.waitForFunction((n) => { const r = document.getElementById(`lap${n}`), f = document.querySelector('.lap-foot').getBoundingClientRect(); return r.classList.contains('sel') && r.getBoundingClientRect().bottom <= f.top + 1 }, last, { timeout: 5000 })
-        .catch(() => expect(false, `the foot lies on lap ${last}`))
+        .catch(async () => expect(false, `the foot lies on lap ${last}: ${await page.evaluate((n) => { const r = document.getElementById(`lap${n}`), f = document.querySelector('.lap-foot').getBoundingClientRect(), b = document.querySelector('section.laps'); return JSON.stringify([document.querySelector('tr.sel').id, r.getBoundingClientRect().bottom, f.top, f.height, b.scrollTop, b.scrollHeight, b.clientHeight, window.__pacerProxy.sync().playing]) }, last)}`))
       await page.click(b)
       expect(!(await lines()).length, 'does not close')
       return `${head}`
@@ -2130,8 +2133,10 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       expect(await on() === 'TABLE', `1: ${await on()}`)
     })
     await step('PgDn and PgUp on the table', async () => {
-      const sel = () => page.$eval('section.laps tr.sel', (r) => [...r.parentElement.rows].indexOf(r)), n = await lapCount(page)
+      const drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+      const sel = async () => { await drawn(); return page.$eval('section.laps tr.sel', (r) => [...r.parentElement.rows].indexOf(r)) }, n = await lapCount(page)
       await page.click(`${LAPS}:nth-child(1)`)
+      await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap clicked plays, and the row follows the video
       await page.focus('section.laps > table')
       await page.keyboard.press('PageDown')
       const one = await sel()
