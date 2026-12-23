@@ -31,7 +31,7 @@ phone's profile; **not** in real Safari, on a real phone, or as an app really in
 | `#/me?privacy` | Settings: units, colours, the app, signing out; who sees a new lap, who may comment, what a shared lap holds, whom I muted, blocked and reported, and the delete of everything I shared | [1280](privacy-1280.png) · [390](privacy-390.png) |
 | `#/me?progress`, `#/u/:handle?progress` | a driver's laps by date at each track and class, the best so far as a line that steps down, what the best lap has over the first, part by part, and every lap in a table | [1280](progress-1280.png) · [390](progress-390.png) |
 | `#/me?goals` | my goals: a time or a lap to beat, the gap left and the corners with the most of it; my rivals, track by track | [1280](goals-1280.png) · [390](goals-390.png) |
-| `#/library` | every recording opened in this browser: day, track, laps, best lap, whether its files are there, what was shared from it; search, order, rename, remove (WEB-127) | [1280](library-1280.png) · [390](library-390.png) |
+| `#/library` | every recording opened in this browser: day, track, laps, best lap, whether its files are there, what was shared from it; search, order, rename, remove (WEB-127); its session record, ideal lap, the track's best laps over time, the tracks you saved (WEB-172) | [1280](library-1280.png) · [390](library-390.png) |
 | `#/library/compare/:rec.:lap/:rec.:lap` | a lap of one recording against a lap of another, nothing shared; two layouts get a sentence and no Δ. `:rec` is `mine.ts` `tokenOf`: a hash, no file name | [1280](library-compare-1280.png) · [390](library-compare-390.png) |
 | "⋯" on a lap, a comment or a driver's page | mute, block, report | [1280](moderate-1280.png) · [390](moderate-390.png) |
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
@@ -123,6 +123,11 @@ looks at once. What it shows until then is as it was left.
 
 **The cold start** (WEB-138). The pages' code is read, Home is made, and the sample laps begin, each in a task of its own, the date format in one after that: in one
 task they were what Lighthouse's phone counted as blocking.
+
+**The logbook** (WEB-172) is of this browser alone too. A recording's `diary` (`analysis/diary.ts`, the desktop's session record) is written by `app/diaryDialog.ts`; the share
+sheet starts with its conditions and shows the rest as not shared. `analysis/pbChart.ts` says which recordings count for a best and draws nothing itself (`Logbook.tsx` does).
+A saved track is a record `circuit:<name>` in the social store (`store/tracks.ts`): its lines are in latitude and longitude, so it must never go into anything shared or to a
+backend. The scan worker reads them itself (`worker/saved.ts`). `localApi.ts` skips them.
 
 **The library and the installed app** (WEB-127) are of this browser alone: neither asks `SocialApi` for anything, and a backend changes neither. `libraryWork.ts`
 reads the recordings' records (`store/sessions.ts`) and, once for each, its kept Session: its size, its day, the shape of its best lap (`SessionRecord.lib`, good for one

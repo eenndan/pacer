@@ -3123,6 +3123,80 @@ if (!realFiles.length) {
   console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 
+// ---- WEB-172: the logbook (diary.ts, pbChart.ts, track.ts) against session_record, LibraryDialog and track_db (dump_diary.py)
+const diaryFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'diary.json'), 'utf8')) : null
+if (diaryFx) {
+  const D = await import(pathToFileURL(join(here, 'diary.ts')).href), P = await import(pathToFileURL(join(here, 'pbChart.ts')).href), T = await import(pathToFileURL(join(here, 'track.ts')).href)
+  const flat = (v) => JSON.stringify(v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)
+  const eq = (what, g, w) => { if (flat(g) !== flat(w)) fail(`logbook, ${what}: web ${flat(g)} ≠ desktop ${flat(w)}`) }
+  const { all, pairs } = diaryFx.records, held = all.map((r) => D.tidy(r.raw, 1))
+  all.forEach((r, k) => {
+    const d = held[k], { updated: _, ...rest } = d ?? {}
+    eq(`record ${k} is empty`, d === null, r.empty)
+    if (d) eq(`record ${k}`, rest, r.norm)
+    eq(`record ${k} says`, [D.conditionsText(d), D.kartNoText(d), D.tyreText(d), D.pressureText(d), D.kartText(d)], r.says)
+    eq(`record ${k} in a line`, D.summaryLine(d), r.line)
+    eq(`record ${k}, own kart`, D.OWN_KART.some((f) => d?.[f] !== undefined), r.own)
+  })
+  const seen = new Set()
+  pairs.forEach((p, k) => {
+    const a = held[p.a], b = held[p.b], pre = D.prefill(a, p.laps)
+    eq(`pair ${k}`, D.comparable(a, b), p.diff)
+    eq(`pair ${k}, karts`, D.kartPair(a, b), p.karts)
+    eq(`pair ${k}, like for like`, D.likeForLike(a, b, p.when), p.like)
+    eq(`form ${k}`, { pressure_unit: 'psi', ...pre }, p.pre)
+    eq(`form ${k}, carried over`, D.carriedLine(pre), p.carried)
+    for (const d of p.diff) seen.add(d.split(' ')[0])
+  })
+  if (seen.size < 10) fail(`logbook: only ${[...seen]} differ in any pair`)
+  let charts = 0, rings = 0, wet = 0, days = 0, none = 0
+  const close = (what, g, w, tol) => { if (g.length !== w.length || g.some((v, i) => !(Math.abs(v - w[i]) <= tol))) fail(`logbook, ${what}: web ${g} ≠ desktop ${w}`) }
+  diaryFx.libraries.forEach((l, k) => {
+    const rows = l.rows.map(([id, track, date, startMs, way, best, trust, w]) => ({ id, track, date, startMs, way, best, trust, wet: w }))
+    rows.forEach((r, i) => {
+      const w = l.charts[i], [some, name] = P.oneWay(rows, r.track, r.way), c = P.pbChart(some, name), at = `library ${k}, row ${i}`
+      charts++
+      eq(`${at}: the line`, c.summary, w.summary)
+      eq(`${at}: the title`, c.title, w.title)
+      eq(`${at}: nothing to draw`, c.empty, w.empty)
+      eq(`${at}: the best`, P.bestOne(some)?.id ?? null, w.best)
+      close(`${at}: x`, c.points.map((p) => p.x), w.pts[0], 1e-6)
+      close(`${at}: y`, c.points.map((p) => p.y), w.pts[1], 0)
+      close(`${at}: rings`, c.points.filter((p) => p.pb).map((p) => p.x), w.rings, 1e-6)
+      close(`${at}: wet`, c.points.filter((p) => p.wet).map((p) => p.x), w.wet, 1e-6)
+      rings += w.rings.length; wet += w.wet.length
+      if (!w.x) { none++; return }
+      close(`${at}: x range`, c.x, w.x, 1e-6)
+      close(`${at}: y range`, c.y, w.y, 1e-9)
+      eq(`${at}: days`, P.byDay(c), w.byDay)
+      if (w.days) { days++; eq(`${at}: the days named`, P.dayTicks(c, w.size, w.label), w.days) }
+    })
+  })
+  if (!(rings && wet && days && none)) fail(`logbook: ${rings} rings, ${wet} wet, ${days} axes of days, ${none} empty charts: one kind is in no library`)
+  let saved = 0
+  for (const [name, w] of Object.entries(diaryFx.tracks)) {
+    const s = statsSeen.get(name)
+    if (!w) continue
+    if (!s) { fail(`saved track: no session for ${name}`); continue }
+    const raw = { ...s.raw, imu: undefined }, meta = { key: 'saved', name: s.name, bytes: s.bytes }, near = (what, a, b, tol) => close(`saved track ${name}, ${what}`, a.flat(3), b.flat(3), tol)
+    const e = analyzeDetailed(raw, core, meta, { gpsLagS: 0 }).analysis.asTrack(w.line, w.sectors)
+    near('its middle', e.centroid, w.entry.centroid, 1e-12); near('its extent', e.bbox, w.entry.bbox, 1e-12); near('its line', e.start, w.entry.start, 1e-11); near('its sector lines', e.sectors, w.entry.sectors, 1e-11)
+    const again = analyzeDetailed(raw, core, meta, { gpsLagS: 0, tracks: [{ name: 'Mine', ...e }] }).session, t = again.track
+    eq(`saved track ${name}, opened again`, [t.name, !t.provisional], [w.again.name, w.again.verified])
+    near('the line it is timed by', t.line, w.again.line, 1e-5); near('the sector lines it opens with', t.sectors ?? [], w.again.sectors, 1e-5)
+    near('its laps', again.laps.map((l) => l.timeS), w.again.laps.map((l) => l[0]), 1e-6); eq(`saved track ${name}, laps that count`, again.laps.map((l) => l.valid), w.again.laps.map((l) => l[1]))
+    // told where its line was put, it needs no track to be known by
+    const told = analyzeDetailed(raw, core, meta, { gpsLagS: 0, home: { name: 'Mine', line: t.line } }).session
+    eq(`saved track ${name}, held again`, told.laps, again.laps)
+    statsSeen.delete('saved'); analysisSeen.delete('saved')
+    saved++
+  }
+  eq('no saved track', T.withSaved([]).map((t) => t.name), T.SEED.map((t) => t.name))
+  eq('one over a built-in', T.withSaved([{ ...T.SEED[1], bbox: [1, 2, 3, 4] }]).map((t) => [t.name, !!t.bbox]), T.SEED.map((t, i) => [t.name, i === 1]))
+  if (T.detectTrack(...T.SEED[1].centroid, T.withSaved([{ name: 'Far', centroid: [T.SEED[1].centroid[0] + 0.0136, T.SEED[1].centroid[1]], start: T.SEED[1].start }])).name !== 'Sandown Park') fail('saved track: the nearer one is not taken')
+  console.log(`logbook: ${all.length} records and ${pairs.length} pairs in the desktop's words, ${charts} charts of best laps with ${rings} rings, ${saved} saved tracks known again`)
+}
+
 // ---- WEB-98: the social app's sample world and its arithmetic ------------------------------------
 // The generator is a pure function of its seed (the digest is the content's: a change to it is a
 // decision, re-typed here), its laps are lap-like, nothing in it says where or by whom; the thirds,
@@ -3710,6 +3784,15 @@ if (oi < 0) {
 if (!realFiles.length) {
   const X = await import(pathToFileURL(join(here, 'crossRef.ts')).href)
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'cross.json'), 'utf8'))
+  const { lapCorners } = await import(pathToFileURL(join(here, 'lapCorners.ts')).href)
+  const { inMph } = await import(pathToFileURL(join(here, 'mph.ts')).href)
+  const { badge, seam, seamTip, sinceEntry } = await import(pathToFileURL(join(here, 'badge.ts')).href)
+  const { hasIdeal, LEAD_TIP, leadTip, linesAt } = await import(pathToFileURL(join(here, 'readout.ts')).href)
+  const { mediaAt } = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const { pairFlagged } = await import(pathToFileURL(join(here, 'compare.ts')).href)
+  const TONE = { ahead: -1, '': 0, behind: 1 }
+  const Ink = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
+  const lead = { runs: 0, cells: 0, hero: 0, tones: new Set(), leads: new Set() }
   const edit = (raw, ops) => {
     const r = { ...raw }
     for (const [op, a, b, y0, x0] of ops) {
@@ -3778,10 +3861,45 @@ if (!realFiles.length) {
     }
     for (const [a, b, said] of P.says) {
       says++
-      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b)
+      // WEB-171: the desktop's caption names the lap table; of its two views only the corners follow a reference (`same.laps` below)
+      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b.replace('the Δ charts and lap table still', "the Δ chart and the corners' Δ still"))
+      same(`${w} seam's hover`, seamTip(a, 'the reference lap', X.gapNeutral(c, a)), said.tip)
       same(`${w} picker item`, X.refChoiceLabel(c, b), said.item)
       same(`${w} seam`, X.seamCaption(c, a, b), said.seam)
       same(`${w} lap ${a} vs ${b} neutral`, `${X.gapNeutral(c, a)},${X.gapNeutral(c, a, b)}`, said.neutral.join())
+    }
+    // WEB-171: the corners' Δ against that lap, the readout's, and what the reference leaves alone
+    same(`${w}: what a reference changes in the Laps table, Stats and coaching`, Object.entries(P.same).filter(([, v]) => !v).join(), '')
+    const ref1 = { label: c.label, corners: X.refCorners(c), gap: (n, t) => X.deltaToRefShown(c, n, t) }
+    for (const [unit, t] of Object.entries(P.corners)) for (const [n, [self, want]] of Object.entries(t.laps ?? {})) {
+      const v = lapCorners(unit === 'mph' ? inMph(s) : s, Number(n), ref1), at = `${w} lap corners ${n} (${unit})`
+      if (!v) { if (want.length) fail(`${at}: no table`); continue }
+      same(`${at}: the head`, v.heads[2], P.corners.head)
+      same(`${at}: caption`, JSON.stringify([v.caption, v.self]), JSON.stringify([t.caption, self]))
+      v.tips.forEach((tip, k) => same(`${at}: the hover of ${v.heads[k]}`, tip, t.tips[k]))
+      same(`${at}: rows`, v.rows.length, want.length)
+      want.forEach((r, i) => r.forEach((q, k) => {
+        if (k === 7) return   // Grip reads no reference, and these recordings have no g on this side (held above)
+        const g = v.rows[i]?.cells[k], mark = !g ? '' : g.best ? 'b' : g.muted ? 'm' : g.tone ? (g.tone > 0 ? '-' : '+') : ''
+        lead.cells++
+        if (k === 2 || k === 4) lead.tones.add(mark)
+        same(`${at} C${i + 1} ${v.heads[k]}`, JSON.stringify(g && (mark || g.tip ? [g.text, mark, g.tip ?? ''] : g.text)), JSON.stringify(q))
+      }))
+    }
+    for (const [n, want, rows] of P.shading) {
+      const q = X.refCurves(c, n), g = q && Ink.gainToRef(q), at = `${w} shading of lap ${n}`
+      same(at, JSON.stringify(!g ? [] : [1, -1].flatMap((way) => Ink.runsOf(g.sign, way).map(([i, j]) => [way, i, g.sign[j] === way ? j : j - 1])).sort((x, y) => x[1] - y[1])), JSON.stringify(want))
+      same(`${at}, the legend`, [1, -1].filter((way) => want.some((r) => r[0] === way)).map((way) => Ink.gainWords(Ink.lapName(s, n), way)).join(), rows.join())
+      lead.runs += want.length
+    }
+    for (const [n, t, on, off] of P.hero) {
+      const m = mediaAt(s, s.laps.find((l) => l.n === n).startT + t)
+      for (const [best, want] of [[false, on], [true, off]]) {
+        const l = linesAt(s, m, false, false, { best, ref: ref1 })
+        lead.hero++
+        lead.leads.add(want[0].split(' ')[0])
+        same(`${w} readout of lap ${n} at ${t} s, "vs ideal" ${best ? 'off' : 'on'}`, JSON.stringify([l.delta, TONE[l.tone]]), JSON.stringify(want))
+      }
     }
     for (const [b, rows] of P.ghosts) for (const [t, want] of rows) {
       const g = X.refGhost(c, b, t)
@@ -3792,11 +3910,31 @@ if (!realFiles.length) {
   }
   fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
   for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)
+  for (const [d, neutral, text, tone] of fx.seam) { const r = seam(d, neutral); same(`seam ${d} ${neutral}`, `${r.text}|${TONE[r.cls]}`, `${text}|${tone}`) }
+  for (const [name, a, b, caption, tip, flagged] of fx.own) {
+    const s = made.get(name)
+    same(`seam of laps ${a} and ${b} of ${name}`, `lap ${a} vs lap ${b}|${seamTip(a, `lap ${b}`, pairFlagged(s, a, b))}|${pairFlagged(s, a, b)}`, `${caption}|${tip}|${flagged}`)
+  }
+  for (const [stretch, d, neutral, typical, text, tone, tail] of fx.atPass) {
+    const r = seam(d, neutral, typical ? 'Δtyp' : 'Δbest')
+    same(`the big gap at a pass, ${stretch} ${d} ${neutral}`, `${r.text}|${TONE[r.cls]}|${sinceEntry(stretch)}`, `${text}|${tone}|${tail}`)
+  }
+  same('seam: a dash on both', seam(null, false).text, badge(null, false).text)
+  {
+    const s = [...made.values()].find((x) => x !== none && hasIdeal(x)), [tip, one, no] = fx.leadTips, bare = (x) => ({ ...x, stats: { ...x.stats, idealSegs: undefined } })
+    same('"vs ideal": the hover', `${LEAD_TIP}. The other number is always in the readout's tooltip.`, tip)
+    same('"vs ideal": the hover with an ideal', leadTip(s, false), LEAD_TIP)
+    same('"vs ideal": one lap gave every piece', leadTip({ ...s, stats: { ...s.stats, idealSegs: s.stats.idealSegs.map(([b, , ...x]) => [b, 0, ...x]) } }, false), `${LEAD_TIP}\n\n${one}`)
+    same('"vs ideal": no corners', leadTip(bare(s), false), `${LEAD_TIP}\n\n${no}`)
+    if (/your best (single )?lap/.test(leadTip(bare(s), true).replace(/so your ideal lap IS that lap/, ''))) fail(`"vs ideal" with a reference: ${leadTip(bare(s), true)}`)
+  }
+  if (!['+', '-', ''].every((t) => lead.tones.has(t)) || !['Δideal', 'Δref'].every((t) => lead.leads.has(t))) fail(`cross: a tone or a gap is not reached: ${[...lead.tones, ...lead.leads]}`)
   same('cross: no GPS here', X.NO_GPS_NO_REFERENCE, fx.noGps)
   if (!(ok >= 6 && refused >= 12 && ghosts && undrawn)) fail(`cross: ${ok} accepted, ${refused} refused, ${ghosts} ghosts, ${undrawn} undrawn: a branch is not reached`)
   const bound = { d: 1e-7, shown: 1e-7, place: 1e-7, back: 1e-7, x: 1e-7, speed: 1e-5, ghost: 1e-5, knot: 1e-6 }
   for (const k in bound) if (!(max[k] <= bound[k])) fail(`cross ${k}: max |Δ| ${max[k]}`)
-  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; max|Δ| `
+  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; `
+    + `${lead.cells} cells of the corners against that lap, ${lead.runs} shaded runs, ${lead.hero} readouts and ${fx.seam.length + fx.atPass.length} big gaps equal; max|Δ| `
     + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
 }
 

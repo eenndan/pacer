@@ -12,4 +12,3 @@
 .cmp-of { position: absolute; z-index: 2; left: var(--s2); top: var(--s2); max-width: calc(100% - 9.5em); padding: 2px var(--s2); border-radius: var(--r1);
   font-size: var(--t-xs); background: #15181ed9; pointer-events: none; }
 .cmp-of ~ .player-status { top: auto; bottom: calc(var(--tap) + 4 * var(--s2)); }
-.cmp-badge[data-pair]::before { content: attr(data-pair) "  "; font-weight: 400; color: var(--dim); }

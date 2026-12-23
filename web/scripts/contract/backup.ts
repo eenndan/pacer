@@ -6,6 +6,7 @@
 import { COLOURS, TYPES } from '../../src/analysis/ownMarks'
 import type { SessionRecord } from '../../src/store/sessions'
 import type { PbRecord } from '../../src/store/pbs'
+import type { Circuit } from '../../src/store/tracks'
 import type { LapTelemetry, LapTrace, SessionLap, User } from '../../src/social/contracts'
 import { best, kindOf, lap, record, recording } from '../../src/social/backupCheck'
 import { ME, invented, type KeptChallenge, type KeptClub, type KeptComment, type KeptGoal, type KeptMedia, type KeptPost, type Rec, type Span } from '../../src/social/localApi'
@@ -30,6 +31,7 @@ const comment: Full<KeptComment> = { id: '3f2b8c1e-aaaa', postId: 'f-1', text: '
 const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-track', vehicleClass: 'Junior', targetS: 45, setAt: AT, lap: 'f-1' }
 const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT, by: ME }, spans: Full<Span>[] = [[AT, AT]]
 const challenge: Full<KeptChallenge> = { title: 'June', trackId: 'u-track', vehicleClass: 'Junior', conditions: 'Dry', clubId: 'c', startsAt: AT, endsAt: AT + 9e6, by: ME, closed: true }
+const circuit: Full<Circuit> = { name: 'Our field', centroid: [50, 14], bbox: [49.9, 13.9, 50.1, 14.1], start: [[50, 14], [50.0001, 14]], sectors: [[[50, 14.001], [50.0001, 14.001]]], savedAt: AT }
 const mark = (id: string) => ({ id, at: AT, on: false as const })
 
 const SOCIAL = {
@@ -38,11 +40,12 @@ const SOCIAL = {
   comment: { id: 'comment:3f2b8c1e-aaaa', comment, by: ME }, gone: { id: 'gone:~f-1-1', gone: 'f-1', by: ME, at: AT },
   report: { id: 'report:club:c', report: { id: 'club:c', kind: 'club', reason: 'Spam', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, about: { id: 'c', name: 'Club' }, text: 'Rude' } },
   goal: { id: `goal:${goal.id}`, goal }, club: { id: 'club:c', club }, member: { id: 'member:c', spans }, challenge: { id: 'challenge:h', challenge },
-  saved: { id: 'saved:s1', savedAt: AT, on: false }, tried: { id: 'tried:2:f-1', at: AT, of: 9 }, from: { id: 'from:f-1', from: 'abc', lapN: 3 }, at: { id: 'at:abc', at: 'u-track' },
+  saved: { id: 'saved:s1', savedAt: AT, on: false }, tried: { id: 'tried:2:f-1', at: AT, of: 9 }, from: { id: 'from:f-1', from: 'abc', lapN: 3 }, at: { id: 'at:abc', at: 'u-track' }, circuit: { id: 'circuit:Our field', circuit },
   like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'), hide: mark('hide:club:c'),
 } satisfies Record<string, object>
 const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], provisional: false, chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
-  sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] } } }
+  sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] }, idealS: S - 1, trust: 'estimated', way: -1 },
+  diary: { conditions: 'mixed', kart_no: '12', air_temp_c: 24.5, track_temp_c: 38, humidity_pct: 41, tyre_set: 'MG Yellow #3', tyre_laps: 42, pressure_unit: 'bar', cold_front: 0.7, cold_rear: 0.75, hot_front: 1, hot_rear: 1.05, chassis: 'OTK 401R', sprocket_front: 11, sprocket_rear: 82, axle: 'H', seat: '5 mm back', notes: 'Late into C3', updated: AT } }
 const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2, files: ['GX010001.MP4'] }] }
 export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recording: drive, best: pb, ...SOCIAL }
 
@@ -60,7 +63,7 @@ export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last c
 /** The names in localStorage that are in no backup. */
 export const LEFT_SETTINGS: Record<string, string> = { 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.backup': 'when the last backup was made: the file says when it was' }
 /** Here only to be held against the types: every field of `Rec`. */
-export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1 }
+export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1, circuit: 1 }
 
 /** The paths of all fields in `v`; a list's are those of what is in it. */
 export function paths(v: unknown, up = '', out = new Set<string>()): Set<string> {
