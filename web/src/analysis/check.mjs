@@ -2971,7 +2971,7 @@ if (docFx) {
 // bitrate; the save panel's default name.
 if (!realFiles.length) {
   const P = await import(pathToFileURL(join(web, 'src', 'export', 'comparePlan.ts')).href)
-  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'protocol.ts')).href)
+  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'saveTo.ts')).href)
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'compare_export.json'), 'utf8'))
   let pairs = 0, rows = 0, strings = 0, dT = 0, dF = 0
   const tones = {}

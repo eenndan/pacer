@@ -93,9 +93,11 @@ export function comparePainter(ctx: Ctx, geo: CompareGeometry, plan: ComparePlan
     const x = at.delta[0] + deltaH * PAD, cy = at.delta[1] + deltaH / 2
     run(prefixFont, deltaH * 0.34, plan.prefix, x, cy, TEXT_DIM, (1.8 * deltaH) / 44)
     run(deltaFont, deltaH * 0.56, f.delta, x + prefixW + deltaGap, cy, tone(f.tone), (2.6 * deltaH) / 44)
-    // how far round the lap BOTH panes are: one bar, because under the lock there is one position
-    fill(HALO, 170, at.bar)
-    fill(ACCENT, 225, [bx, by, bw * Math.min(Math.max(f.fraction, 0), 1), bh])
+    // how far round the lap BOTH panes are: one bar, because under the lock there is one position (at a pass there is none)
+    if (!Number.isNaN(f.fraction)) {
+      fill(HALO, 170, at.bar)
+      fill(ACCENT, 225, [bx, by, bw * Math.min(Math.max(f.fraction, 0), 1), bh])
+    }
     ctx.restore()
   }
 }

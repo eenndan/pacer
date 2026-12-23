@@ -39,7 +39,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
       if (pair) return { job: { ...pair.job, out, mph: U.mph, cb: HUE.cb } }
       const job = makeJob(session, lap, files, mode, out)
       return { job: { ...job, mph: U.mph, cb: HUE.cb }, move: [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
-        ...(job.delta ? [job.delta.elapsed.buffer, job.delta.deltaS.buffer] : [])] }
+        ...(job.lap.delta ? [job.lap.delta.elapsed.buffer, job.lap.delta.deltaS.buffer] : [])] }
     },
     said: (m) => `[export] ${mode} lap ${lap.n}: ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}),` +
       ` ${(Math.max(lap.endMediaT - lap.startMediaT, 0) / m.wallS).toFixed(2)}x real time`,
@@ -62,12 +62,12 @@ function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportM
     mode: mode as LapJob['mode'],
     chapters,
     lap: { n: lap.n, timeS: lap.timeS, startMediaT: lap.startMediaT, endMediaT: lap.endMediaT,
-      isBest: session.summary.fastestN === lap.n },
+      isBest: session.summary.fastestN === lap.n,
+      ...(along ? { delta: { ...along, gapS: lap.timeS - best.fastestS! } } : {}) },
     mediaT: session.mediaT.slice(i0, i1),
     x: Float32Array.from(session.x.subarray(i0, i1)),
     y: Float32Array.from(session.y.subarray(i0, i1)),
     speed: Float32Array.from(session.speed.subarray(i0, i1)),
-    ...(along ? { delta: { ...along, gapS: lap.timeS - best.fastestS! } } : {}),
     out,
   }
 }
