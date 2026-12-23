@@ -129,6 +129,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
           <nav class="soc-filter" aria-label="Whose laps">
             <a href={to.home('everyone', q)} aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>
             <a href={to.home('following', q)} aria-current={scope === 'following' ? 'page' : undefined}>Following</a>
+            <a class="soc-watch-all" href="#/watch" title="These laps full screen, one after another" onClick={() => list.current.watch?.()}>Watch</a>
           </nav>
           <button type="button" aria-expanded={open || !!q} aria-controls="soc-filters" disabled={!!q} onClick={() => setOpen(!open)}>Filters</button>
           <button type="button" class="soc-again" title="Refresh (R)" aria-label="Refresh" aria-keyshortcuts="R" onClick={() => list.current.refresh?.()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4.5v4.9h-4.9" /></svg></button>

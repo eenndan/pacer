@@ -43,3 +43,6 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
   .soc-fresh { top: var(--s3); }
 }
 .soc-card .soc-gap .note { font-weight: 400; }
+/* Into Watch (WEB-118) from this card: over the picture's other corner, beside the link, not in it. */
+.soc-watch { position: absolute; z-index: 2; right: 0; top: 0; display: flex; align-items: center; min-height: var(--tap); padding: 0 var(--s2); }
+.soc-watch span { padding: 2px var(--s3); border-radius: 999px; background: #15181ee6; color: #fff; font-size: var(--t-s); font-weight: 600; } .soc .soc-watch:hover { text-decoration: none; } .soc-watch:hover span { background: var(--raise); }

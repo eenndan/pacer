@@ -277,7 +277,7 @@ body.home .soc { padding-top: var(--s5); }
   .soc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
   .soc-thumb.film { height: auto; aspect-ratio: 16 / 9; }
-  .soc-bar1 form { flex: 1 0 100%; } .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
+  .soc-bar1 form { flex: 1 1 160px; } .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
 }
 @media (max-width: 700px) {
   .soc-lap:has(> .soc-pair) { grid-template: "head" "video" "chart" "map" / minmax(0, 1fr); } .soc-panes { grid-template-columns: minmax(0, 1fr); }
