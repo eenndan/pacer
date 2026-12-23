@@ -23,7 +23,7 @@ export default function Corners(props: CornersProps) {
   const load = useAsync(async () => {
     const [a, b] = props.both ?? await Promise.all([api.telemetry(post.id), vs ? telemetryOf(vs as Ref) : null])
     return askCorners({ a, b, outline: props.outline })
-  }, [post.id, vs?.id, props.both])
+  }, [post.id, vs?.id, props.both], 'still')
   const d = load.data
   useEffect(() => { if (d) props.onCorners(d.corners) }, [d])
   const theirs = mine ? 'your lap' : props.other ?? 'the record'

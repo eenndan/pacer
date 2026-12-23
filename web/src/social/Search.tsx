@@ -1,16 +1,17 @@
 // Search (WEB-105): drivers and tracks by name, as it is typed; with nothing typed, everyone there is.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { SearchResults } from './contracts'
+import { onGone, spared } from './gone'
 import { to } from './routes'
 import { Avatar, Failed, Heading, TrackOutline, lineOf, plural } from './ui'
 
 export default function Search(props: { q: string }) {
   const [text, setText] = useState(props.q)
   const [found, set] = useState<SearchResults | null>(null)
-  const [error, say] = useState<string | null>(null)
+  const [error, say] = useState<string | null>(null), [turn, again] = useState(0)
   // The address follows the typing (one entry of the history, not one a letter), and Back the address.
   useEffect(() => { if (props.q !== text.trim()) setText(props.q) }, [props.q])
   useEffect(() => {
@@ -18,7 +19,8 @@ export default function Search(props: { q: string }) {
     say(null)
     api.search(text).then((r) => live && set(r), (e) => live && say(lineOf(e)))
     return () => void (live = false)
-  }, [text])
+  }, [text, turn])
+  useLayoutEffect(() => onGone((gone) => { set((was) => was && spared(was, gone)!); again((n) => n + 1) }), [])
   const type = (v: string) => {
     setText(v)
     location.replace(to.search(v.trim()))

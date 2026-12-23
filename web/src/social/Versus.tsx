@@ -26,7 +26,7 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
   const work = useAsync(async () => {
     const [ta, tb, t] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), api.track(track.id)])
     return (await askCorners({ a: ta, b: tb, outline: t.track.outline })).compared!
-  }, [a.id, b.id])
+  }, [a.id, b.id], 'still')
   // The page of a lap against one's own is that of the other's lap (WEB-98).
   const [page, other] = props.me === props.a.id ? [b, a] : [a, b]
   const side = (u: User, p: typeof a, won: boolean) => (

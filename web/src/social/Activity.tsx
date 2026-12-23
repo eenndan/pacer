@@ -1,10 +1,11 @@
 // Activity (WEB-105): what others did about the user's laps, newest first. Opening it is reading it: what was new
 // is marked while the page is open, and the dot on the navigation goes.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { api } from './api'
 import type { ActivityItem } from './contracts'
+import { onGone, spared, standing } from './gone'
 import { to } from './routes'
 import { Avatar, Failed, Heading, lineOf, nth } from './ui'
 import { showUnread } from './unread'
@@ -38,7 +39,7 @@ export default function Activity() {
   const [next, setNext] = useState<string | null>(null)
   const [error, say] = useState<string | null>(null)
   const since = useRef(0)
-  const more = (cursor: string | null) => api.activity(cursor).then((p) => {
+  const more = (cursor: string | null) => standing(() => api.activity(cursor)).then((p) => {
     if (!cursor) since.current = p.seenAt
     set((was) => [...(cursor && was ? was : []), ...p.items])
     setNext(p.next)
@@ -46,6 +47,7 @@ export default function Activity() {
     if (!cursor) return api.seen(p.items[0]?.at ?? 0).then(() => showUnread(0), () => {})   // not kept: the dot stays, nothing else
   }).catch((e) => say(lineOf(e)))
   useEffect(() => void more(null), [])
+  useLayoutEffect(() => onGone((gone, here) => { set((was) => was && spared(was, gone, 'feed')!); if (!here) void more(null) }), [])
   const now = Date.now()
   return (
     <div class="soc-activity">
