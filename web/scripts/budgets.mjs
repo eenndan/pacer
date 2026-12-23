@@ -341,7 +341,10 @@ try {
         if (want('feed')) {
           await feedRun(kind, rate).catch((e) => {
             console.error(`  feed ${kind} ${rate}× run ${r + 1}: ${e.message.split('\n')[0]}`)
-            add('feed-long', `${FEED_N} laps`, kind, rate, NaN)
+            // Each step that did not come to be measured has failed, under its own budget: CI only reports the scroll's (WEB-177).
+            for (const [step, rec] of [[`feed-first-${kind}`, 'sample laps'], ...(kind === 'warm' ? ['feed-long', 'feed-gap', 'feed-open', 'feed-back'].map((s) => [s, `${FEED_N} laps`]) : [])]) {
+              if ((samples.get([step, rec, kind, rate].join('|'))?.length ?? 0) <= r) add(step, rec, kind, rate, NaN)
+            }
           })
         }
         log(`${kind} ${rate}× run ${r + 1}/${runs} done`)
@@ -433,6 +436,10 @@ if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMM
 const broken = rows.filter((r) => r.enforced && !r.ok)
 if (broken.length) {
   console.error(`\n${broken.length} enforced budget(s) broken:\n  ${broken.map((r) => `${r.step} · ${r.recording} · ${r.kind} · ${r.rate}: median ${fmt(r.median, r.unit)} (${r.budget})`).join('\n  ')}`)
+  code = 1
+}
+if (!rows.some((r) => r.enforced)) {
+  console.error('\nnothing was measured that is held to a budget')
   code = 1
 }
 log('done')
