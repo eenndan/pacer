@@ -53,6 +53,8 @@ export class SpeedChartView {
   private compare = false
   private neutral = false
   private strip = 0
+  /** WEB-168 (app/chartInk.ts): the Δ the strip reaches down to at least, for the ideal lap's line. */
+  floor = 0
   private dMin = -1
   private dMax = 1
 
@@ -249,7 +251,7 @@ export class SpeedChartView {
     const dl = this.delta
     this.strip = dl ? Math.round(Math.min(70, Math.max(36, (h - M.t - M.b) * 0.3))) : 0
     if (dl) {
-      let lo = 0, hi = 0
+      let lo = this.floor, hi = 0
       for (const v of dl.deltaS) { if (v < lo) lo = v; if (v > hi) hi = v }
       const pad = Math.max(0.05, (hi - lo) * 0.1)
       this.dMin = lo - pad
@@ -467,7 +469,7 @@ export class SpeedChartView {
     ctx.fillStyle = THEME.dim
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText(`Δ to ${this.secondary ? nameOf(this.secondary) : ''}`, x0 + 4, yt + 1)
+    ctx.fillText(`Δ to ${this.secondary ? nameOf(this.secondary) : 'ideal lap'}`, x0 + 4, yt + 1)
     const end = dl.deltaS[n - 1]!
     ctx.font = THEME.fontBold
     ctx.textAlign = 'right'
