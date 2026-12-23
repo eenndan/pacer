@@ -6,6 +6,8 @@
 import { atFraction, fractionAt } from './maths'
 
 const INTO_FRAME_S = 0.001
+/** Clips made before they said their rate are GoPro's. */
+export const FPS = 30000 / 1001
 
 /** What the page's cursor is tied to: one clip, or two side by side (pairSync.ts). */
 export interface Clip {
@@ -26,23 +28,30 @@ export const ONCE_RATE = 0.5
 
 export class ClipSync implements Clip {
   private want: number | null = null
+  private wanted = 0
+  /** The place last sought, its time, and whether its picture has been told of. */
+  private aim: { f: number; t: number; told: boolean } | null = null
   private busy = false
   private raf = 0
   /** Where `once` stops; null: it is not at it. */
   private until: number | null = null
   private part: Stretch | null = null
   private readonly off = new AbortController()
-  /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped). */
-  constructor(private readonly video: HTMLVideoElement, private readonly t: readonly number[], private readonly moved: (f: number) => void) {
+  /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped).
+   *  `shown`: the picture on the screen is that of the place `f`, whoever brought it there: what a clock beside it says (WEB-141). */
+  constructor(private readonly video: HTMLVideoElement, private readonly t: readonly number[], private readonly moved: (f: number) => void,
+    private readonly shown: (f: number) => void = () => {}, private readonly fps = FPS) {
     const on = (type: string, f: () => void) => video.addEventListener(type, f, { signal: this.off.signal })
     on('seeked', () => {
       this.busy = false
+      this.landed()
       // The next one after this frame has been painted, or a fast drag would show none of them.
       if (this.want !== null) this.raf = requestAnimationFrame(() => this.pump())
     })
     on('loadedmetadata', () => this.pump())
     on('ended', () => {
       moved(1)
+      shown(1)
       if (!this.part) return
       this.seek(this.part[0])
       this.toggle()
@@ -54,6 +63,7 @@ export class ClipSync implements Clip {
   /** Shows the lap at the fraction `f`; playing, it plays on from there. */
   seek(f: number): void {
     this.left()
+    this.wanted = f
     this.want = atFraction(this.t, f)
     this.pump()
   }
@@ -95,9 +105,25 @@ export class ClipSync implements Clip {
     const v = this.video
     if (this.want === null || this.busy || !(v.duration > 0)) return
     const t = Math.min(this.want + INTO_FRAME_S, v.duration - INTO_FRAME_S)
+    this.aim = { f: this.wanted, t, told: false }
     this.want = null
     this.busy = true
     v.currentTime = t
+  }
+
+  /** The seek is over, and its picture there: Chrome tells of that frame a refresh later, or at rest not at all. */
+  private landed(): void {
+    const a = this.aim
+    if (!a || a.told || !this.video.paused) return
+    a.told = true
+    this.shown(a.f)
+  }
+  /** The frame that begins at `at` is on the screen. At rest, the place asked for if it is inside that frame; else the frame's own.
+   *  Told of after the film has ended, it is the finish. */
+  private tell(at: number): void {
+    const a = this.aim, here = !!a && this.video.paused && a.t > at - INTO_FRAME_S && a.t < at + 1 / this.fps
+    if (here) a.told = true
+    this.shown(this.video.ended ? 1 : here ? a.f : fractionAt(this.t, at))
   }
 
   private follow(): void {
@@ -115,13 +141,16 @@ export class ClipSync implements Clip {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
         frame(m.mediaTime)
+        this.tell(m.mediaTime)
         v.requestVideoFrameCallback(next)
       }
       v.requestVideoFrameCallback(next)
     } else {
       const next = () => {
         if (gone.aborted) return
-        frame((v as HTMLVideoElement).currentTime)
+        const w = v as HTMLVideoElement
+        frame(w.currentTime)
+        if (!w.paused && !w.seeking) this.tell(w.currentTime)
         requestAnimationFrame(next)
       }
       requestAnimationFrame(next)

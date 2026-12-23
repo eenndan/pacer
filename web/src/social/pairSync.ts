@@ -9,7 +9,7 @@
 // and since when. A gap no rate closes soon (a stalled decoder, a hidden tab, the start) is closed by a seek.
 // Paused, both are sought to the middle of the frame A shows, so at rest the lock is exact.
 
-import { ClipSync, ONCE_RATE, type Clip, type Stretch } from './clipSync'
+import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from './clipSync'
 import { atFraction, fractionAt } from './maths'
 
 const TAU_S = 0.2           // the error left after this long is a third
@@ -17,8 +17,6 @@ const LEAD_S = 0.04         // a new rate is heard by the decoder about this muc
 const SEEK_S = 0.2          // an error (at real time) past this is sought, not steered
 const SEEK_AGAIN_MS = 600   // a seek takes a while to show; not another meanwhile
 const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decodes
-/** Clips made before they said their rate are GoPro's. */
-const FPS = 30000 / 1001
 
 /** Where a video is: the frame last on the screen, and when it came. */
 interface Seen { t: number; at: number }
@@ -39,7 +37,8 @@ export class PairSync implements Clip {
   private sought = 0
   private starting = 0
   constructor(private readonly va: HTMLVideoElement, private readonly vb: HTMLVideoElement, private readonly ta: readonly number[],
-    private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {}) {
+    private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {},
+    shown: (clip: 0 | 1, f: number) => void = () => {}, fpsB = FPS) {
     this.ca = new ClipSync(va, ta, (f) => {
       this.place = f
       moved(f)
@@ -49,8 +48,8 @@ export class PairSync implements Clip {
         this.go(this.part[0])
         if (va.paused) void this.start()
       }
-    })
-    this.cb = new ClipSync(vb, tb, () => {})
+    }, (f) => shown(0, f), fps)
+    this.cb = new ClipSync(vb, tb, () => {}, (f) => shown(1, f), fpsB)
     this.watch(va, (s) => { this.a = s; this.steer() })
     this.watch(vb, (s) => { this.b = s; this.steer() })
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.
