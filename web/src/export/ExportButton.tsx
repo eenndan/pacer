@@ -64,14 +64,18 @@ export function ExportButton({ session, files, autoStart, more }: {
     if (pair) void import('./CompareChoices').then(setChoices)
   }, [!pair])
 
-  const go = (mode: ExportMode, which: Lap = lap, vs?: ExportOptions['pair']) => {
+  // WEB-170: what else there is to export, fetched as "More" is first opened
+  const [scopes, setScopes] = useState<typeof import('./ExportScopes') | null>(null)
+
+  const go = (mode: ExportMode, which: Lap = lap, vs?: ExportOptions['pair'], start?: (tell: ExportOptions['onProgress']) => ExportHandle) => {
     if (state.kind === 'running') return
     const sel = which !== lap && !vs
     // called straight from the click: startExport opens the save picker before anything awaits
     let h: ExportHandle
     setExporting(true)
     try {
-      h = startExport({ files, session, lap: which, mode, pair: vs, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
+      const onProgress = (p: ExportProgress) => setState({ kind: 'running', mode, p, sel })
+      h = start ? start(onProgress) : startExport({ files, session, lap: which, mode, pair: vs, onProgress })
     } catch (e) {
       setExporting(false)
       setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
@@ -113,7 +117,7 @@ export function ExportButton({ session, files, autoStart, more }: {
           </span>
           <button type="button" onClick={() => job.current?.cancel()}>Cancel</button>
         </div>
-        <div class="export-line" aria-live="polite">{state.mode === 'quick' ? 'Quick clip, no overlay' : 'In the background — keep this tab open'}</div>
+        <div class="export-line" aria-live="polite">{state.mode === 'quick' ? 'Quick clip, no overlay' : `${p?.of ? `${p.of} · in` : 'In'} the background — keep this tab open`}</div>
       </div>
     )
   }
@@ -126,7 +130,8 @@ export function ExportButton({ session, files, autoStart, more }: {
       </button>
       <div class="export-foot">
         {/* reopened on a selected lap's "saved", which only shows in here */}
-        <details class="more" open={state.kind === 'saved' && (state.sel || state.mode === 'compare')}>
+        <details class="more" open={state.kind === 'saved' && (state.sel || state.mode === 'compare' || state.mode === 'scope')}
+          onToggle={(e) => { if (e.currentTarget.open && !scopes) void import('./ExportScopes').then(setScopes) }}>
           <summary>More</summary>
           <div class="more-body">
             <button type="button" onClick={() => go('quick')}>
@@ -143,6 +148,10 @@ export function ExportButton({ session, files, autoStart, more }: {
             {pair && choices && (
               <choices.CompareChoices session={session} files={files} a={pair[0]!.n} b={pair[1]!.n} saved={state.kind === 'saved' && state.mode === 'compare'}
                 onExport={(p) => go('compare', pair[0], p)} />
+            )}
+            {scopes && (
+              <scopes.ExportScopes session={session} files={files} lap={selLap ?? lap} saved={state.kind === 'saved' && state.mode === 'scope'}
+                onExport={(start) => go('scope', lap, undefined, start)} />
             )}
             {more}
           </div>

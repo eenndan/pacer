@@ -19,6 +19,8 @@ declare global {
 export interface Run {
   /** The name offered. */
   name: string
+  /** WEB-170: gives the file (new, so an export that ends early takes it away) instead of the save dialog; null: a download. */
+  to?(): Promise<FileSystemFileHandle | null>
   /** Made once the file is picked; `move`: what it hands over instead of copying. */
   job(out: FileSystemFileHandle | null): Work | Promise<Work>
   onProgress(p: ExportProgress): void
@@ -88,7 +90,8 @@ export function runExport(run: Run): RunHandle {
     // The picker opens before anything else awaits, while the click still counts as a gesture.
     // startIn 'videos', never the footage's folder: an export must not land beside the source.
     let handle: FileSystemFileHandle | null = null
-    if (window.showSaveFilePicker) {
+    if (run.to) picked = handle = await run.to()
+    else if (window.showSaveFilePicker) {
       handle = await window.showSaveFilePicker({
         suggestedName: run.name,
         startIn: 'videos',

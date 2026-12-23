@@ -35,6 +35,10 @@ export interface PairHost {
 export interface AtPass {
   a: number
   b: number
+  /** WEB-170: what the comparison's video needs of it: the stretch, both printed times, the level step. */
+  key: number
+  times: [number, number]
+  levelS: number
   laps: Lap[]
   rev: number | undefined
   caption: string
@@ -68,7 +72,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
   let go: ((to: number[], playing: boolean) => void) | null = null
   let toggle: (() => void) | null = null, busy = (): boolean => false, jumped = false
   const at: AtPass = {
-    a: laps[0], b: laps[1], laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
+    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
     loop(on) {
       at.looping = on
       if (on && !busy()) toggle?.()
