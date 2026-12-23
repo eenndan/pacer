@@ -90,7 +90,7 @@ function Unblock(props: { profile: UserProfile; set: (p: UserProfile) => void })
   const click = () => api.block(props.profile.user.handle, false).then((p) => { refreshFeed(); props.set(p) }, (e) => say(failed(e)))
   return <><button type="button" onClick={click}>Unblock</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
-const privacy = () => import('./Privacy')
+const privacy = () => import('./Privacy'), saved = () => import('./Saved')
 
 /** The two of us, track by track (WEB-112). */
 function WithMe(props: { handle: string }) {
@@ -159,8 +159,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             {([[undefined, 'My laps'], ['saved', 'Saved'], ['privacy', 'Privacy']] as const).map(([t, name]) => <a key={name} href={t ? `#/me?${t}` : '#/me'} aria-current={props.tab === t ? 'page' : undefined}>{name}</a>)}
           </nav>
         ) : null}
-        {props.tab === 'privacy' ? <Later load={privacy} with={{ onGone: again }} /> : props.tab ? <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
-          empty={<p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p>} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
+        {props.tab === 'privacy' ? <Later key="privacy" load={privacy} with={{ onGone: again }} /> : props.tab ? <Later key="saved" load={saved} with={{}} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
           empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap… or Share session….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
       </section>

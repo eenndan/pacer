@@ -150,6 +150,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {picked ? null : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
               : <button type="button" class="soc-act" disabled title={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare`}>Compare with my lap</button>}
           <a class="soc-act accent" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
+          <a class="soc-act accent" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
           {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
