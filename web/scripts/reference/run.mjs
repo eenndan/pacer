@@ -71,7 +71,7 @@ async function check(browser, url, files, throttle) {
     await b.click('button:has-text("Save")')
     await b.waitForSelector('text=@second_seat')
 
-    if (files) { await a.goto(url); await a.setInputFiles('#file', files) } else { await a.goto(`${url}?demo`) }
+    if (files) { await a.goto(url); await a.setInputFiles('#file', files) } else { await a.goto(`${url}?perf&demo`) }
     await a.waitForSelector('section.laps tbody tr', { timeout: 60_000 })
     await a.click('#nav >> text=Share lap')
     await a.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)

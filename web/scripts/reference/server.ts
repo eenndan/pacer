@@ -27,10 +27,12 @@ const args = process.argv.slice(2), site = args[args.indexOf('--serve') + 1]!, t
 const BODY_MAX = 400e6
 const STATUS: Record<SocialErrorCode, number> = { 'not-found': 404, 'signed-out': 401, invalid: 400, taken: 409, forbidden: 403, unavailable: 503 }
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4' }
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.bin': 'application/octet-stream' }
 
-/** The pages that listen (httpApi.ts `liveApi`): whose they are, and what they could see when they were last told. */
-interface Listener { who: string; was: View; out: ServerResponse }
+/** The pages that listen (httpApi.ts `liveApi`): whose they are, and what they could see when they were last told. `out`: null while the
+ *  connection is lost; one that comes back within KEPT_MS is told what went meanwhile. */
+interface Listener { who: string; was: View; out: ServerResponse | null }
+const KEPT_MS = 5 * 60e3
 const pages = new Map<string, Listener>()
 
 let origin = '', cookie = ''
@@ -83,6 +85,7 @@ async function answer(name: string, req: IncomingMessage, res: ServerResponse): 
 async function tellPages(mine?: Listener) {
   let own = null
   for (const p of pages.values()) {
+    if (!p.out) continue
     const now = await viewOf(p.who), gone = goneSince(p.was, now)
     p.was = now
     if (!gone) continue
@@ -95,10 +98,13 @@ async function tellPages(mine?: Listener) {
 async function listen(url: URL, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const who = whoIs(keyOf(req)), page = url.searchParams.get('page') ?? ''
   if (!who || !page) return say(res, 401, '')
-  const me: Listener = { who, was: await viewOf(who), out: res }
+  const now = await viewOf(who), before = pages.get(page), me: Listener = { who, was: now, out: res }, gone = before?.who === who ? goneSince(before.was, now) : null
   pages.set(page, me)
-  req.on('close', () => { if (pages.get(page) === me) pages.delete(page) })
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }).write(':\n\n')
+  req.on('close', () => {
+    me.out = null
+    setTimeout(() => { if (pages.get(page) === me) pages.delete(page) }, KEPT_MS).unref()
+  })
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }).write(gone ? `data: ${JSON.stringify(gone)}\n\n` : ':\n\n')
 }
 
 /** A clip or a poster, whole or in part, for whoever may see its lap at this moment; for anybody else there is none. */

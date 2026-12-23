@@ -3,7 +3,7 @@
 //
 // It speaks to its page's own origin and to no other: there is no address in it to set.
 
-import { SocialError, type LapPost, type SocialApi, type SocialErrorCode } from '../../src/social/contracts'
+import { SocialError, type SocialApi, type SocialErrorCode } from '../../src/social/contracts'
 import { tellGone, type Where } from '../../src/social/gone'
 import { PATH, pack, placed, unpack, type Gone } from './wire'
 
@@ -26,7 +26,7 @@ const hello = (): Promise<unknown> => (known ??= ask('hello', '{}').then((a) => 
 
 const tell = ({ all, feed, following }: Gone, here: boolean): void => {
   const a = new Set(all), f = new Set(feed), w = new Set(following)
-  tellGone((p: LapPost, from?: Where) => a.has(p.id) || (!!from && f.has(p.id)) || (from === 'following' && w.has(p.id)), here)
+  tellGone(({ id }, from?: Where) => a.has(id) || (!!from && f.has(id)) || (from === 'following' && w.has(id)), here)
 }
 
 export interface Options {
@@ -49,8 +49,8 @@ export function httpApi({ as, before, page }: Options = {}): SocialApi {
       if (!a || a.error?.code === 'no-session') throw new SocialError('unavailable', "The server doesn't answer. Try again in a moment.")
       if (a.gone) tell(a.gone, true)
       if (a.error) throw new SocialError(a.error.code as SocialErrorCode, a.error.message)
-      // Another name, or nobody signed in: what is kept of any page may read otherwise now.
-      if (/^(signIn|signOut|updateMe)$/.test(name)) tellGone(() => true, true)
+      // Another name, or nobody signed in: Home starts over, as after LocalApi's.
+      if (/^(signIn|signOut|updateMe)$/.test(name)) tellGone((_, from) => !!from, true)
       return a.value
     }
   }
@@ -62,8 +62,6 @@ export function liveApi(): SocialApi {
   const page = crypto.randomUUID()
   void hello().then(() => {
     const s = new EventSource(`${PATH}events?page=${page}`)
-    let was = false
-    s.onopen = () => { if (was) tellGone(() => true, false); was = true }   // what went while it was cut off, nobody said
     s.onmessage = (e: MessageEvent<string>) => tell(JSON.parse(e.data) as Gone, false)
   })
   return httpApi({ page })
