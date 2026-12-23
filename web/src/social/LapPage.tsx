@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { Audience, Edit, FromFile, Remove, ToFile } from './OwnPost'
+import { Audience, Edit, FromFile, Remove, ToClip, ToFile, ToPicture, mayShow } from './OwnPost'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
@@ -162,7 +162,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
-          {d.isMine ? <><Edit post={post} onChange={again} /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
+          {d.isMine ? <><Edit post={post} onChange={again} /><ToPicture post={post} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /><ToClip post={post} /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
           {d.isMine || post.source ? <Remove post={post} /> : null}
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
