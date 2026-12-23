@@ -174,6 +174,38 @@ jobs:
         env:
           PACER_PYTHON: python
 
+  # WEB-147: the same for Firefox: what broke in it, or stands on what it lacks, and is quick. On Linux it decodes H.264 with the
+  # system's libavcodec (apt's ffmpeg brings it). It reports, and fails no run, until it has shown here that it can be trusted.
+  firefox:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-firefox-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - run: npx playwright install --with-deps firefox
+      - run: npm run build
+      - run: npm run edge -- --browser firefox --jobs 2 --only chunk-again,social-mouse-at-rest,social-loading,social-edit-post,no-room-for-files,frame-stamps,no-encoder
+        env:
+          PACER_PYTHON: python
+
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
   core:

@@ -12,6 +12,16 @@ import { PARTS, type Part, SHAPES, type Shape, type Shown, W, paintCard, partsOf
 const PNG = 'image/png'
 const KIND = { lap: 'The lap', session: 'The session', pair: 'The two laps' } as const
 
+/** The file without Firefox's `deBG` block: a number made from the picture and this run of the browser. Nothing goes in but the picture. */
+async function bare(b: Blob): Promise<Blob> {
+  const d = new DataView(await b.arrayBuffer()), parts: BlobPart[] = [b.slice(0, 8)]
+  for (let p = 8, end; p < b.size; p = end) {
+    end = p + 12 + d.getUint32(p)
+    if (d.getUint32(p + 4) !== 0x64654247) parts.push(b.slice(p, end))
+  }
+  return new Blob(parts, { type: PNG })
+}
+
 function Picture(props: { all: Facts[]; first: Facts['kind']; close: () => void }) {
   const { all, close } = props, canvas = useRef<HTMLCanvasElement>(null)
   const [i, pick] = useState(Math.max(0, all.findIndex((f) => f.kind === props.first)))
@@ -23,7 +33,7 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; close: () => void 
     paintCard(canvas.current!.getContext('2d')!, h, f, show)
     say({})
   }, [f, h, show])
-  const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(b) : no(new Error("The picture couldn't be made."))), PNG))
+  const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(bare(b)) : no(new Error("The picture couldn't be made."))), PNG))
   const time = lapTime(f.a.lapTimeS).replace(':', '.')
   const name = `pacer-${f.kind === 'pair' ? `${time}-vs-${lapTime(f.b!.lapTimeS).replace(':', '.')}` : `${f.kind}-${time}`}-${shape.replace(':', 'x')}.png`
   const attempt = async (work: () => Promise<string>) => {

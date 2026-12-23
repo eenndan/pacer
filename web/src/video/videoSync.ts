@@ -273,7 +273,10 @@ export class VideoSync {
     if (!(rate > 1)) return false
     const period = 1 / rate
     let k = Math.trunc(pos.localT / period + 1e-3)
-    if (heading === null && this.shownChapter === pos.chapter && Number.isFinite(this.shownLocal)) {
+    // WEB-147: Firefox stamps a paused seek's frame with the time asked for, anywhere inside the frame: rounded, that is the
+    // next frame as often as not, and the step was two. Such a time is counted down, as `k` is.
+    const asked = Math.abs(this.shownLocal - (this.alt?.startLocal ?? 0) - this.video.currentTime) < 1e-5
+    if (heading === null && !asked && this.shownChapter === pos.chapter && Number.isFinite(this.shownLocal)) {
       const shown = Math.round(this.shownLocal / period)
       if (Math.abs(shown - k) <= 1) k = shown
     }
@@ -523,8 +526,13 @@ export class VideoSync {
       this.seen = { total: 0, dropped: 0 } // quality() counts from rVFC from the start, never mixed
       const cb = (_now: number, meta: FrameMeta): void => {
         if (this.destroyed) return
-        this.countFrames(meta)
-        this.frame(meta.mediaTime, true, meta.presentationTime)
+        // WEB-147: Firefox, about once in 150 frames of play, names a frame it has only decoded, 9 or 10 ahead of the
+        // picture (measured against numbered frames): the marker jumped 0.3 s, and a pass ended early. No browser's clock
+        // is behind the frame it shows, so one far ahead of the clock is not on the screen.
+        if (v.paused || v.seeking || meta.mediaTime - v.currentTime < 4 * this.frameDt) {
+          this.countFrames(meta)
+          this.frame(meta.mediaTime, true, meta.presentationTime)
+        }
         this.frameHandle = v.requestVideoFrameCallback!(cb)
       }
       this.frameHandle = v.requestVideoFrameCallback(cb)

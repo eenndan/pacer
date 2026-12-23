@@ -45,7 +45,7 @@ export function ExportButton({ session, files, autoStart, more }: {
     else if (autoStart) setExporting(false) // the stand-in's click set it; nothing to start
   }, [])
 
-  if (!canExport()) return <div class="export-line wrap">Export needs Chrome, Edge or Safari 17+</div>
+  if (!canExport()) return <div class="export-line wrap">Export needs Chrome, Edge, Safari 17+ or Firefox on a computer</div>
 
   const lap = session.laps.find((l) => l.n === session.summary.fastestN) ?? null
   if (!lap) return null
