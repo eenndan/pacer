@@ -20,7 +20,7 @@
 .lap-out ul { max-height: 9em; margin: 0; padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s2)); overflow: auto; list-style: none; font-variant-numeric: tabular-nums; }
 .lap-out ul:focus-visible { outline-offset: -2px; }
 @media (hover: none) { .lap-out button { min-height: 44px; } }
-@media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } }
+@media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } .slow-find { position: static !important; } }
 /* WEB-96: the slow-lap finder under the rows, stuck to the box's bottom (LapNotes.tsx). */
 .slow-find { position: sticky; bottom: 0; left: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
   padding-left: var(--s3); border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); font-size: var(--t-xs); }

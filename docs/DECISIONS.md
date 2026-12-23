@@ -675,6 +675,13 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-181.6 | Follow (⇧R), the map zooming with the field | not built | default applied 2026-12-23 | Left out for time. |
 | WEB-181.7 | The race without a keyboard | one "Lap race" button beside "Keyboard shortcuts", the only one of them a phone shows | default applied 2026-12-23 | A phone has no R. |
 | WEB-181.8 | The demo in a tab left open over a deploy | its laps come from the version kept, like every file of that build; its film is not kept (WEB-176.5) and the drawn view says so | default applied 2026-12-23 | As without a connection. |
+| WEB-183.1 | The video on a phone | keeps to the top of the screen over the map, the chart and the laps; under the laps only once a row there has moved it, until a panel or tab is opened. Two pictures scroll with the page, and Compare at a corner goes to them; none stays in a window under 600 px high | default applied 2026-12-23 | All of those move it, and a lap pressed in the table played 1,000 px above it. It takes 258 px of 844. |
+| WEB-183.2 | The top of the analysis on a phone | one line each for the place, the lap, "Gap to 2nd" with "Laps", and the export with "More"; the demo's tag is "Demo", and a recording's file name goes where "(provisional timing)" needs the room | default applied 2026-12-23 | The video started at 384 px, now at 264. The film says itself that it is synthetic; the name is in the session record and the library. |
+| WEB-183.3 | An export's second line on a phone | inside the bar while it runs | default applied 2026-12-23 | The strip keeps one height in every state but an error's. |
+| WEB-183.4 | Stats' tabs and buttons on a phone | one row each, moved sideways, the open tab in the middle | default applied 2026-12-23 | Nine rows of them stood above the first figure. |
+| WEB-183.5 | What cannot be pressed, on a phone | Reset sectors and "Compare" at a corner are not shown while they are off | default applied 2026-12-23 | One lay on the track, the other narrowed the sentence that says why. As WEB-178.3. |
+| WEB-183.6 | The figures under the chart on a phone | without the lap, "window whole lap" and the figure's name, which the table and the choice under them say | default applied 2026-12-23 | The line became two as the cursor came, and the table moved 18 px under the finger. |
+| WEB-183.7 | The commands on a phone (after WEB-176.9) | the button is there, after the last panel, without the key | default applied 2026-12-23 | It had been hidden with the shortcut card's. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

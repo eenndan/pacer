@@ -4,6 +4,7 @@
 .soc-new a { display: inline-flex; align-items: center; min-height: var(--tap); } .soc-new .what a { font-weight: 650; }
 .soc-explore .soc-studied { display: flex; margin: 0; padding: 0; flex-direction: column; min-width: 0; } .soc-studied .soc-tile { flex: 1; } .soc-studied p { margin: var(--s1) 0 0; }
 .soc-follow li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s3); min-height: 52px; } .soc-follow li .soc-who { flex: 1 1 0; } .soc-follow li button { flex: none; min-width: 104px; }
+@media (max-width: 480px) { .soc-follow .has { display: none; } .soc-follow li button { min-width: 88px; } }
 /* Six of a kind: whole rows at every width, the date under the time where they are narrow. */
 .soc-explore .soc-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .soc-explore .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
 .soc-both { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
