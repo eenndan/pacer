@@ -207,10 +207,10 @@ const steps = {
       await page.click('.pass-ctl >> text=Slow')
       await page.waitForTimeout(1500)
       const slow = await page.evaluate(async () => { const S = window.__pacerProxy.sync(), a = S.currentT, t = performance.now(); await new Promise((ok) => setTimeout(ok, 1000)); return (S.currentT - a) / ((performance.now() - t) / 1000) })
-      if (slow > 0) verdict('pass, Slow', slow > 0.17 && slow < 0.33, `it runs at ${slow.toFixed(2)}×`)
+      if (slow >= 0) verdict('pass, Slow', slow > 0.17 && slow < 0.33, `it runs at ${slow.toFixed(2)}×`)
       await page.keyboard.press('Escape')
     }
-    verdict('a pass', worst < 2.1, `${n} corners; click → playing ${stat(ms)}; round again ${stat(wraps)}, the turn within ${worst.toFixed(1)} frames of the same place; ${dropped} of ${frames} frames dropped`)
+    verdict('a pass', n > 0 && wraps.length > 0 && worst < 2.1, `${n} corners; click → playing ${stat(ms)}; round again ${stat(wraps)}, the turn within ${worst.toFixed(1)} frames of the same place; ${dropped} of ${frames} frames dropped`)
     const marks = await page.evaluate(() => { const M = window.__pacerMarks; return M ? 1 : 0 })
     verdict('the marks band', marks === 1, `drawn: ${!!marks}; ${(await cost()).line}`)
     await page.evaluate(() => { const S = window.__pacerProxy.sync(); if (S.playing) document.querySelector('.slot-video video').pause() })
@@ -266,7 +266,7 @@ const steps = {
     for (let i = 0; i < repeat; i++) { await page.reload(); await page.waitForSelector('.soc-card') }
     const paint = []
     for (let i = 0; i < repeat; i++) { await page.goto(`${base}?h${i}`); paint.push(await page.waitForFunction(() => document.querySelector('.soc-card img')?.complete && performance.now()).then((h) => h.jsonValue())) }
-    verdict('Home', play.length === shared.length, `first card with its picture ${stat(paint)} after the page's start; card in sight → its video ${stat(play)}; dropped/frames in 2 s: ${first.map((q) => q?.join('/')).join(' ')}; ${(await cost()).line}`)
+    verdict('Home', shared.length > 0 && play.length === shared.length, `first card with its picture ${stat(paint)} after the page's start; card in sight → its video ${stat(play)}; dropped/frames in 2 s: ${first.map((q) => q?.join('/')).join(' ')}; ${(await cost()).line}`)
   },
 
   async lap() {
@@ -295,7 +295,7 @@ const steps = {
       const last = got.all.at(-1)[0]
       verdict(`a lap's page, all of it${s.over ? ', across the join' : ''}`, got.ended && off.at(-1) <= 1.1 && Math.abs(got.clock - post.lapTimeS) < 0.0015, `${got.all.length} frames, ${got.dropped} dropped; the clock at most ${off.at(-1).toFixed(2)} frames off the picture; at the end the clock is the lap's time: ${Math.abs(got.clock - post.lapTimeS) < 0.0015}, the last frame ${((v.durationS - last) * v.fps).toFixed(2)} frames from the end`)
     }
-    verdict('a lap opened', Math.max(...open) < 300, `Home → its video's first frame ${stat(open)}; ${(await cost()).line}`)
+    verdict('a lap opened', open.length > 0 && Math.max(...open) < 300, `Home → its video's first frame ${stat(open)}; ${(await cost()).line}`)
   },
 
   async session() {
@@ -357,7 +357,7 @@ const steps = {
           v.requestVideoFrameCallback(next)
         }))
         const err = r[0].filter((x) => x[1] !== null).map(([mt, c]) => (interp(v.t, inverse(post.trace.t, c)) - mt) * v.fps)
-        worst = Math.max(worst, ...err.map(Math.abs))
+        worst = err.length > 30 ? Math.max(worst, ...err.map(Math.abs)) : NaN   // no clock read off the picture is no clock that agrees
         seen.push(`${r[1]}/${r[2]}`)
       }
       if (i === shared.length - 1) break
@@ -380,17 +380,18 @@ const steps = {
     }
     // Over the end of a lap and on from its start, the clock with it.
     const last = await record(page, await cur()), v = last?.media.video
-    if (v) {
+    if (!v) console.log('skip  Watch, round again: the lap there now is none of mine')
+    else {
       await page.$eval('.w-bar input', (e) => { e.value = 960; e.dispatchEvent(new Event('input', { bubbles: true })) })
       const turn = await page.evaluate(() => new Promise((ok) => {
         const v = document.querySelector('.w-lap:not([inert]) video'), all = [], t0 = performance.now()
         const next = (_, m) => { setTimeout(() => all.push([m.mediaTime, window.__hud()])); if (performance.now() - t0 < 5000) v.requestVideoFrameCallback(next); else setTimeout(() => ok(all), 60) }
         v.requestVideoFrameCallback(next)
       }))
-      const k = turn.findIndex((x, i) => i && x[0] < turn[i - 1][0] - 1), off = Math.max(...turn.slice(3).filter((x) => x[1] !== null).map(([mt, c]) => Math.abs(interp(v.t, inverse(last.trace.t, c)) - mt) * v.fps))
-      verdict('Watch, round again', k > 0 && turn[k][0] < 0.2 && off <= 1.6, `it starts again at the line: ${k > 0 && turn[k][0] < 0.2}, the clock at most ${off.toFixed(2)} frames off the picture over the end`)
+      const k = turn.findIndex((x, i) => i && x[0] < turn[i - 1][0] - 1), told = turn.slice(3).filter((x) => x[1] !== null), off = Math.max(...told.map(([mt, c]) => Math.abs(interp(v.t, inverse(last.trace.t, c)) - mt) * v.fps))
+      verdict('Watch, round again', told.length > 30 && k > 0 && turn[k][0] < 0.2 && off <= 1.6, `it starts again at the line: ${k > 0 && turn[k][0] < 0.2}, the clock at most ${off.toFixed(2)} frames off the picture over the end`)
     }
-    verdict('Watch', Math.max(...swipes) < 300 && worst <= 1.6, `${seen.length} of my laps; press → the next video's first frame ${stat(swipes)}; the clock over the picture at most ${worst.toFixed(2)} frames off it; dropped/frames in 6 s: ${seen.join(' ')}; ${(await cost()).line}`)
+    verdict('Watch', seen.length > 0 && swipes.length > 0 && Math.max(...swipes) < 300 && worst <= 1.6, `${seen.length} of my laps; press → the next video's first frame ${stat(swipes)}; the clock over the picture at most ${worst.toFixed(2)} frames off it; dropped/frames in 6 s: ${seen.join(' ')}; ${(await cost()).line}`)
     await page.keyboard.press('Escape')
   },
 
@@ -477,7 +478,7 @@ const steps = {
   },
 
   async goals() {
-    const t = []
+    const t = [], never = []
     await goto('#/lap/s1', () => document.querySelector('.soc-lap h1'))   // another's: one's own is no goal (WEB-145)
     await page.locator('.soc-acts >> text=Beat this lap').click({ timeout: 5000 }).catch(() => {})
     const set = await page.waitForSelector('.soc-acts [aria-pressed=true]:has-text("Goal set")', { timeout: 5000 }).then(() => true, () => false)
@@ -485,11 +486,12 @@ const steps = {
     for (const h of ['#/me?goals', '#/me?progress', '#/me', '#/activity', `${track}?class=Shifter`, '#/records', '#/explore']) {
       const ms = []
       for (let i = 0; i < repeat; i++) { ms.push(await goto(h, () => document.querySelector('main h1')?.textContent && !document.querySelector('main [aria-busy=true]'), 10000).catch(() => NaN)) }
+      if (!ms.every(Number.isFinite)) never.push(h.replace(/track\/.*/, 'track/…'))
       t.push(`${h.replace(/track\/.*/, 'track/…')} ${stat(ms)}`)
     }
     await goto('#/me?progress', () => document.querySelector('.soc-progress details tbody tr'))
     const n = await page.$$eval('.soc-progress details tbody tr', (r) => r.length)
-    verdict('goals and progress', set && n >= shared.length, `a goal set on a lap: ${set}; ${n} laps in my progress; ${t.join('; ')}; ${(await cost()).line}`)
+    verdict('goals and progress', set && n > 0 && n >= shared.length && !never.length, `${never.length ? `not there in 10 s: ${never.join(', ')}; ` : ''}a goal set on a lap: ${set}; ${n} laps in my progress; ${t.join('; ')}; ${(await cost()).line}`)
   },
 
   async file() {
@@ -517,7 +519,7 @@ const steps = {
       await (await pick).setFiles(path)
       await page.waitForFunction(() => /^#\/lap\//.test(location.hash) && document.querySelector('.soc-lap video')?.readyState >= 2, null, { timeout: 60000 })
       const opened = Date.now() - t1, id = await page.evaluate(() => location.hash.split('/')[2]), theirs = await sum(page, id), got = await record(page, id)
-      verdict('a lap file', mine[1] === theirs[1] && JSON.stringify(got.trace) === JSON.stringify(post.trace) && JSON.stringify(got.media.video.t) === JSON.stringify(post.media.video.t), `${(mine[0] / 1e6).toFixed(1)} MB of video, saved in ${saved} ms, opened in a fresh browser in ${opened} ms, its video there; the video, the trace and the clock are the same: ${mine[1] === theirs[1]}, ${JSON.stringify(got.trace) === JSON.stringify(post.trace)}, ${JSON.stringify(got.media.video.t) === JSON.stringify(post.media.video.t)}; ${(await cost()).line}`)
+      verdict('a lap file', mine[0] > 0 && post.trace.t.length > 1 && post.media.video.t.length > 1 && mine[1] === theirs[1] && JSON.stringify(got.trace) === JSON.stringify(post.trace) && JSON.stringify(got.media.video.t) === JSON.stringify(post.media.video.t), `${(mine[0] / 1e6).toFixed(1)} MB of video, saved in ${saved} ms, opened in a fresh browser in ${opened} ms, its video there; the video, the trace and the clock are the same: ${mine[1] === theirs[1]}, ${JSON.stringify(got.trace) === JSON.stringify(post.trace)}, ${JSON.stringify(got.media.video.t) === JSON.stringify(post.media.video.t)}; ${(await cost()).line}`)
       verdict('  its browser', !page.out && !page.bad, `${page.out} requests beyond the origin, ${page.bad} errors`)
     } finally {
       await page.context().close()

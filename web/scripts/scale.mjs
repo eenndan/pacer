@@ -1,6 +1,7 @@
 // What two seasons of a keen user cost (WEB-148): a store of 300 recordings, 5,000 laps of one's own and 3,000 of others',
 // 20,000 comments and reactions and 2 GB of clips (scale-seed.mjs), and a recording of 12 chapters and 250 laps. Prints a
-// table; judges nothing: the edge case 'scale-seasons' holds the most telling of it at a size of its own.
+// table; judges no time: the edge case 'scale-seasons' holds the most telling of it at a size of its own. Exits 1 where a run stopped or
+// something was not there in its time (NaN in the table).
 //
 //   node scripts/scale.mjs --seed PROFILE [--dist DIR]            makes the store once, in a browser profile (kept);
 //                                                                 --older: as builds before WEB-148 kept it
@@ -206,11 +207,12 @@ try {
     console.log(`seeded in ${((Date.now() - t0) / 1000).toFixed(0)} s`)
   } else {
     const loads = [loadavg()]
+    let stopped = 0
     for (let i = 0; i < runs; i++) {
       const dir = join(tmp, `run${i}`)
       execFileSync('cp', ['-cR', opt('profile'), dir])
       rmSync(join(dir, 'Default/Service Worker'), { recursive: true, force: true })
-      await once(dir).catch((e) => console.error(`  run ${i + 1}: ${e.message.split('\n').slice(0, 3).join(' ')}`))
+      await once(dir).catch((e) => { stopped++; console.error(`  run ${i + 1}: ${e.message.split('\n').slice(0, 3).join(' ')}`) })
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
       loads.push(loadavg())
     }
@@ -218,6 +220,11 @@ try {
     console.log(`${rate}x, ${runs} run(s), load ${loads.map((l) => l[0].toFixed(1)).join(' → ')}`)
     for (const [k, v] of Object.entries(out)) console.log(`  ${k.padEnd(48)} ${String(v.median).padStart(7)}  (max ${v.max}, n ${v.n})`)
     if (opt('out', '')) writeFileSync(opt('out'), JSON.stringify({ rate, loads, rows: out }, null, 1))
+    const never = Object.keys(rows).filter((k) => !rows[k].every(Number.isFinite))
+    if (stopped || never.length || !Object.keys(rows).length) {
+      console.error(`${stopped} of ${runs} run(s) stopped; not there in time: ${never.join(', ') || 'none'}; ${Object.keys(rows).length} rows`)
+      process.exitCode = 1
+    }
   }
 } finally {
   server.kill()
