@@ -411,7 +411,7 @@ function Handles(props: { session: Session }) {
   const l = s.track.line, prov = s.track.provisional && !s.track.confirmed
   const bar = [...view.toPx(l[0], l[1]), ...view.toPx(l[2], l[3])], at = apart(bar)
   return (
-    <div class="sector-hs">
+    <div class="sector-hs" data-cutting={cutting?.s === s ? '' : undefined}>
       {prov ? <Cue p={bar} /> : null}
       {(s.sectorLines ?? []).flatMap((l, i) => [0, 1].map((e) => {
         const [px, py] = view.toPx(l[2 * e]!, l[2 * e + 1]!)

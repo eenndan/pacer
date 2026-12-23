@@ -577,6 +577,20 @@ const fitsAll = async (page, what) => {
     await fits(page, what(w))
   }
 }
+// WEB-154: what the page shows of its start/finish line: the table, the words on the map, the lap and the place in the video.
+const lineState = (page) => page.evaluate(() => {
+  const y = window.__pacerProxy.sync(), s = y.session, rows = [...document.querySelectorAll('section.laps tbody tr:not(.invalid)')], all = [...document.querySelectorAll('section.laps tbody tr')]
+  const t = y.currentT, q = (c) => document.querySelector(c)?.textContent ?? null, cell = (r, k) => r.children[k]
+  const quick = document.querySelector('section.laps tr.fastest')
+  return { provisional: s.track.provisional, confirmed: !!s.track.confirmed, line: [...s.track.line], stars: document.querySelectorAll('section.laps .star').length,
+    best: rows.filter((r) => cell(r, 2).textContent === 'best').length, gaps: rows.map((r) => cell(r, 2).textContent), times: all.map((r) => cell(r, 1).textContent).join(' '), timesFirst: all[1] ? cell(all[1], 1).textContent : '',
+    muted: rows.length > 0 && rows.every((r) => [1, 2].every((k) => getComputedStyle(cell(r, k)).fontStyle === 'italic')) && (!quick || Number(getComputedStyle(cell(quick, 1)).fontWeight) < 600),
+    tip: rows[0] ? cell(rows[0], 2).title : '', cue: q('.start-cue'), why: q('.start-why'), say: q('.map-say'), head: q('.track'), cols: document.querySelectorAll('section.laps thead th.s').length,
+    shown: [...document.querySelectorAll('.sector-h.start')].map((h) => getComputedStyle(h).opacity), t, sel: Number(document.querySelector('section.laps tr.sel td')?.firstChild.textContent) || null,
+    under: s.laps.find((l) => l.valid && t >= l.startMediaT && t < l.endMediaT)?.n ?? null }
+})
+/** The late message is in, and no cut is on its way. */
+const lineSettled = (page) => page.waitForFunction(() => { const s = window.__pacerProxy?.sync()?.session, h = document.querySelector('.sector-hs'); return !!s?.stats?.trust && !!h && h.dataset.cutting === undefined })
 /** The window this wide, and its media queries asked again: they are with the next frame, not with the size. */
 const sized = async (page, width) => {
   await page.setViewportSize({ width, height: 800 })
@@ -2582,6 +2596,188 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       `touch pointermove → line drawn ${touch.handler.toFixed(2)} ms median (max ${touch.handlerMax.toFixed(2)}), → next frame ${touch.frame.toFixed(1)} ms; ` +
       `Esc put it back; 3 × → moved it ${(kk[2] - tk[2]).toFixed(1)} px; Add sector after a move appended one; 3 × ⌘Z undid append, keys, drag; ` +
       'reopen restored the moved lines and cells'
+  },
+
+  // WEB-154. The start/finish line dragged on the map (three chapters, an unknown track: provisional): no best before, all of it after.
+  async 'timing-line'(page) {
+    const out = foreign(page)
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const a = await lineState(page)
+    expect(a.provisional && !a.stars && !a.best && a.gaps.length > 2 && a.gaps.every((g) => g === '—'), `provisional table: ${JSON.stringify(a)}`)
+    expect(a.muted, 'provisional times are not muted and slanted, or the quickest row is bold')
+    expect(a.tip === 'Provisional timing — see the map to set the start/finish line.', `hover: ${a.tip}`)
+    expect(a.cue === 'drag to set start/finish\nlap timing provisional' && /^Lap timing is unverified — drag the start\/finish line on the map to where a lap begins\.$/.test(a.why ?? ''), `cue ${a.cue} | ${a.why}`)
+    expect(a.shown.every((o) => o === '1'), `the start line's handles wait for a hover: ${a.shown}`)
+    // a comparison is on, the video somewhere in a lap that is not the picked one's start
+    const v = await page.evaluate(() => { const l = window.__pacerProxy.sync().session.laps.filter((x) => x.valid); return [l[1].n, l[2].n, (l[1].startMediaT + l[1].endMediaT) / 2] })
+    await page.click(`${LAPS}:nth-child(${v[0]}) td:nth-child(2)`)
+    await page.evaluate((t) => { const y = window.__pacerProxy.sync(); y.pause(); y.seek(t) }, v[2])
+    await page.click(`${LAPS}:nth-child(${v[1]}) .vs`)
+    await page.waitForSelector('.vs-chip')
+    await page.evaluate((t) => { const y = window.__pacerProxy.sync(); y.pause(); y.seek(t) }, v[2])
+    await page.waitForFunction((t) => Math.abs(window.__pacerProxy.sync().currentT - t) < 0.1 && !document.querySelector('video').seeking, v[2])
+    // Esc mid-drag: nothing happened
+    const grab = async (e) => { const b = await page.locator(`.sector-h.start[data-end="${e}"]`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
+    const pull = async (e, dx, dy) => {
+      const [x, y] = await grab(e)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + dx, y + dy, { steps: 6 })
+    }
+    await pull(0, 25, 10)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(JSON.stringify((await lineState(page)).line) === JSON.stringify(a.line), 'Esc mid-drag moved the line')
+    await page.evaluate(() => {
+      window.__cut = null
+      addEventListener('pointerup', () => { const t0 = performance.now(), was = document.querySelector('section.laps tbody').textContent
+        const ob = new MutationObserver(() => { if (document.querySelector('section.laps tbody').textContent !== was) { window.__cut ??= performance.now() - t0; ob.disconnect() } })
+        ob.observe(document.querySelector('section.laps'), { subtree: true, childList: true, characterData: true, attributes: true }) }, { capture: true, once: true })
+    })
+    await pull(0, 14, 9)
+    await page.mouse.up()
+    await page.waitForFunction(() => window.__cut !== null)
+    const ms = await page.evaluate(() => window.__cut)
+    const b = await lineState(page)
+    expect(!b.provisional && b.confirmed && b.line.join() !== a.line.join() && b.line.slice(2).join() === a.line.slice(2).join(), `after the drag: ${JSON.stringify(b)}`)
+    expect(b.stars === 1 && b.best === 1 && b.gaps.filter((g) => /^\+/.test(g)).length === b.gaps.length - 1 && !b.muted && !b.tip, `verified table: ${JSON.stringify(b)}`)
+    expect(b.times !== a.times && !b.cue && !b.why && !/provisional/.test(b.head), `still provisional: ${b.cue} ${b.head}`)
+    expect(!(await page.$('.vs-chip')), 'the comparison stayed')
+    expect(Math.abs(b.t - v[2]) < 0.05, `the video moved from ${v[2]} to ${b.t}`)
+    expect(b.sel === b.under, `lap ${b.sel} is shown, the video is in lap ${b.under}`)
+    await page.waitForFunction((t) => { const s = window.__pacerProxy.sync().session, i = window.__pacerMarkerIdx(); return i !== null && Math.abs(s.mediaT[i] - t) < 0.3 }, v[2])
+    // every number: the lap table's, the strip's and the Stats page's are the new laps'
+    const trust = await trustOnPage(page)
+    expect(!trust.some(([t]) => t === 'Start/finish line') && trust.some(([t, x]) => t === 'Rotation cross-check' && /over \d+ closed laps/.test(x)), `DATA TRUST: ${JSON.stringify(trust)}`)
+    await page.click('details.stats > summary')
+    // undo, by its key; revert and its undo, by the buttons
+    await page.keyboard.press('ControlOrMeta+z')
+    await page.waitForFunction((t) => document.querySelector('section.laps tbody').textContent.includes(t), a.timesFirst)
+    const c = await lineState(page)
+    expect(c.provisional && c.times === a.times && c.cue && c.say === 'Reverted the last start/finish-line edit.', `undo: ${JSON.stringify(c)}`)
+    expect(!(await page.$('.line-edit')), 'Undo is offered with nothing to undo')
+    await pull(1, -12, 6)
+    await page.mouse.up()
+    await page.waitForFunction(() => !window.__pacerProxy.sync().session.track.provisional && document.querySelector('section.laps .star'))
+    const d = await lineState(page)
+    await page.click('.line-edit button:has-text("Revert line")')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.provisional && !document.querySelector('section.laps .star'))
+    const e = await lineState(page)
+    expect(e.times === a.times && e.say === 'Put the start/finish line back where it was when this recording was opened (⌘Z undoes this).' && !(await page.$('.line-edit button:has-text("Revert line")')), `revert: ${JSON.stringify(e)}`)
+    await page.click('.line-edit button:has-text("Undo")')
+    await page.waitForFunction(() => !window.__pacerProxy.sync().session.track.provisional && document.querySelector('section.laps .star'))
+    expect((await lineState(page)).times === d.times, 'undoing the revert gave other laps')
+    // kept: the same files opened again, by a fresh scan
+    await page.waitForTimeout(500)
+    expect((await open(page, gp3())) === 'laps', 'no laps on the second open')
+    await page.waitForFunction(() => window.__pacerProxy?.sync()?.session.track.confirmed && document.querySelector('section.laps .star'), null, { timeout: 15000 })
+    const f = await lineState(page)
+    expect(f.times === d.times && f.line.join() === d.line.join() && !f.provisional, `reopened: ${JSON.stringify(f)}`)
+    await page.waitForSelector('.line-edit button:has-text("Revert line")')
+    await fitsAll(page, (w) => `the moved line at ${w} px`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return `the line's end let go → the laps table in ${ms.toFixed(0)} ms (three chapters); no ★ nor gap before, both after; the comparison left, the video still at ${b.t.toFixed(1)} s in lap ${b.sel}; undo, revert, its undo and a second open as they should be; 0 foreign requests`
+  },
+
+  // WEB-154. A phone: the two handles apart and big enough, a finger, the arrow keys, no lap left and one ⌘Z back.
+  async 'timing-line-phone-keys'(page) {
+    const out = foreign(page)
+    await sized(page, 360)
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.click('.sector-ctl button:has-text("Add sector")')
+    await page.waitForFunction(() => document.querySelectorAll('section.laps thead th.s').length === 2)
+    const a = await lineState(page)
+    const box = await page.$$eval('.sector-h.start', (h) => h.map((x) => { const r = x.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width] }))
+    expect(Math.hypot(box[0][0] - box[1][0], box[0][1] - box[1][1]) >= 23.5 && box[0][2] >= 32, `handles on each other: ${JSON.stringify(box)}`)
+    const inside = await page.evaluate(() => { const m = document.querySelector('.slot-map').getBoundingClientRect(), c = document.querySelector('.start-cue').getBoundingClientRect(); return c.left >= m.left + 5 && c.right <= m.right - 5 && c.top >= m.top && c.bottom <= m.bottom })
+    expect(inside, 'the caption leaves the map')
+    const touch = (e, dx, dy) => page.evaluate(([e, dx, dy]) => {
+      const el = document.querySelector(`.sector-h.start[data-end="${e}"]`), r = el.getBoundingClientRect()
+      const at = (type, k) => new PointerEvent(type, { bubbles: true, pointerId: 9, pointerType: 'touch', isPrimary: true, button: type === 'pointermove' ? -1 : 0, clientX: r.x + r.width / 2 + dx * k, clientY: r.y + r.height / 2 + dy * k })
+      el.dispatchEvent(at('pointerdown', 0))
+      for (let k = 1; k <= 5; k++) el.dispatchEvent(at('pointermove', k / 5))
+      el.dispatchEvent(at('pointerup', 1))
+    }, [e, dx, dy])
+    // the arrow keys: three metres east and five south are one edit, the focus stays on the end, no lap is stepped
+    const sel = (await lineState(page)).sel
+    await page.focus('.sector-h.start[data-end="1"]')
+    for (const k of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'Shift+ArrowDown']) await page.keyboard.press(k)
+    await page.waitForFunction(() => document.querySelector('section.laps .star'))
+    const b = await lineState(page)
+    expect(Math.abs(b.line[2] - a.line[2] - 3) < 1e-9 && Math.abs(b.line[3] - a.line[3] + 5) < 1e-9 && b.line[0] === a.line[0], `keys: ${a.line} → ${b.line}`)
+    expect(await page.evaluate(() => document.activeElement?.matches('.sector-h.start[data-end="1"]')), 'the focus left the handle')
+    expect(b.confirmed && b.sel !== null && sel !== null && b.cols === a.cols, `keys: ${JSON.stringify(b)}`)
+    // a finger takes both ends off the track: no lap, and the line still in reach
+    await touch(0, 14, 8)
+    await page.waitForFunction((l) => window.__pacerProxy.sync().session.track.line.join() !== l, b.line.join())
+    await lineSettled(page)
+    const keptAt = await lineState(page)
+    const corner = await page.evaluate(() => { const m = document.querySelector('.slot-map').getBoundingClientRect(); return [m.left + 8, m.top + 60] })
+    for (const e of [0, 1]) {
+      const [x, y] = await page.$eval(`.sector-h.start[data-end="${e}"]`, (h) => { const r = h.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+      const l = (await lineState(page)).line.join()
+      await touch(e, corner[0] - x, corner[1] + 12 * e - y)
+      await page.waitForFunction((was) => window.__pacerProxy.sync().session.track.line.join() !== was, l)
+      await lineSettled(page)
+    }
+    await page.waitForFunction(() => !window.__pacerProxy.sync().session.laps.some((l) => l.valid))
+    const n = await lineState(page)
+    expect(/No timed lap/.test(await text(page, '.strip')) && n.shown.length === 2 && n.shown.every((o) => o === '1') && !n.stars, `no lap: ${JSON.stringify(n)}`)
+    const none = await page.evaluate(() => window.__pacerProxy.sync().session.noLaps)
+    expect(/never crosses the start\/finish line.*drag the start\/finish line on the map/.test(none), `no-laps prose: ${none}`)
+    await fitsAll(page, (w) => `no lap at ${w} px`)
+    await sized(page, 360)
+    // never kept: a second open has the last line that left a lap
+    await page.waitForTimeout(500)
+    await page.locator('.line-edit button', { hasText: 'Undo' }).click()
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.laps.some((l) => l.valid))
+    const u = await lineState(page)
+    expect(u.stars === 1 && /start\/finish-line edit\.$/.test(u.say), `one undo out of no lap: ${JSON.stringify(u)}`)
+    for (const e of [0, 1]) {
+      const [x, y] = await page.$eval(`.sector-h.start[data-end="${e}"]`, (h) => { const r = h.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+      const l = (await lineState(page)).line.join()
+      await touch(e, corner[0] - x, corner[1] + 12 * e - y)
+      await page.waitForFunction((was) => window.__pacerProxy.sync().session.track.line.join() !== was, l)
+      await lineSettled(page)
+    }
+    await page.waitForFunction(() => !window.__pacerProxy.sync().session.laps.some((l) => l.valid))
+    await page.waitForTimeout(500)
+    expect((await open(page, gp())) === 'laps', 'no laps on the second open')
+    await page.waitForFunction(() => window.__pacerProxy?.sync()?.session.track.confirmed && document.querySelector('section.laps .star'), null, { timeout: 15000 })
+    const r = await lineState(page)
+    expect(r.cols === a.cols, `the sector line did not come back: ${r.cols}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return `at 360 px the handles are ${Math.hypot(box[0][0] - box[1][0], box[0][1] - box[1][1]).toFixed(0)} px apart; keys moved an end 3 m and 5 m as one edit; a line no lap crosses says so (${keptAt.times === r.times ? 'the last good one' : 'a line with laps'} is what a second open has), one Undo is out of it; 0 foreign requests`
+  },
+
+  // WEB-154. On a circuit the page knows: a best from the start, the line's handles only where the pointer is, and the way back named after the track.
+  async 'timing-line-known'(page) {
+    const out = foreign(page)
+    expect((await open(page, known())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.mouse.move(2, 2)
+    const a = await lineState(page)
+    expect(!a.provisional && a.stars === 1 && a.best === 1 && !a.cue && !a.why && a.shown.every((o) => o === '0'), `known: ${JSON.stringify(a)}`)
+    const pb = await page.waitForSelector('.pb-badge').then((x) => x.textContent())
+    await page.focus('.sector-h.start[data-end="0"]')
+    expect(await page.$eval('.sector-h.start[data-end="0"]', (h) => getComputedStyle(h).opacity === '1'), 'a focused handle is not shown')
+    for (let k = 0; k < 4; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction((t) => document.querySelector('section.laps tbody').textContent !== t && window.__pacerProxy.sync().session.track.confirmed, a.times)
+    await lineSettled(page)
+    const revert = page.locator('.line-edit button', { hasText: 'Revert line' })
+    expect(await revert.getAttribute('aria-label') === "Revert start/finish line to the track's line", `revert: ${await revert.getAttribute('aria-label')}`)
+    await revert.click()
+    await page.waitForFunction((t) => window.__pacerProxy.sync().session.track.line.join() === t, a.line.join())
+    await lineSettled(page)
+    const b = await lineState(page)
+    expect(!b.provisional && !b.confirmed && b.times === a.times && b.stars === 1, `reverted: ${JSON.stringify(b)}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return `"${pb}" and a ★ from the start; the line moved 20 m and back to the track's, verified by its place; 0 foreign requests`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
