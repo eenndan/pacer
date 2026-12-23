@@ -38,7 +38,15 @@ export function prefetchPanels(): void {
   void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
   // WEB-98: the navigation and the hash routes, on load. WEB-100: index.html hid the drop screen for a social
   // address; without this chunk nobody else brings it back.
-  void import('../social/nav').catch(() => document.body.classList.remove('social'))
+  void import('../social/nav').catch(() => {
+    document.body.classList.remove('social')
+    // WEB-173: only the navigation opens a lap file. Without it "Opening the lap…" (main.ts, whose own listener is before this one) would
+    // stay for ever: said now of one that waits, and of each dropped after.
+    ;(window.ondrop = () => {
+      const line = "A part of this page didn't load — reload it.", msg = document.getElementById('msg')
+      if (window.__laps) msg ? msg.textContent = line : say(line)
+    })()
+  })
 }
 
 function mount(): void {

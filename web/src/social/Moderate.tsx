@@ -1,24 +1,86 @@
-// Mute, block, report (WEB-111): what a reader can do about a driver, their lap or what they said. A dialog of its own
+// Mute, block, report (WEB-111): what a reader can do about a driver, their lap or what they said; and hide or report a club or a challenge (WEB-173). A dialog of its own
 // chunk, fetched at the click on "⋯" (ui.tsx More). All of it is undone on Me, under Privacy, or here again.
 
-import { render } from 'preact'
+import { type ComponentChild, render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from './api'
 import { REPORT_REASONS, type ReportReason, type UserProfile } from './contracts'
 import './moderate.css'
 import { type About, aboutWhat, failed } from './ui'
 
+/** What is wrong with it: one of the reasons there are. */
+function Telling(props: { busy: boolean; tell: (reason: ReportReason) => void; back: () => void }) {
+  const [reason, setReason] = useState<ReportReason | null>(null)
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (reason) props.tell(reason) }}>
+      <fieldset>
+        <legend>What is wrong with it?</legend>
+        {REPORT_REASONS.map((r) => <label key={r} class="soc-check"><input type="radio" name="reason" checked={r === reason} onChange={() => setReason(r)} /><span>{r}</span></label>)}
+      </fieldset>
+      <p class="note">The report is kept in this browser. Nothing is sent anywhere in this version.</p>
+      <div class="soc-acts"><button type="submit" class="primary" disabled={!reason || props.busy}>Report</button><button type="button" onClick={props.back}>Back</button></div>
+    </form>
+  )
+}
+/** What was done, and where it is undone. */
+function Done(props: { line: string; close: () => void }) {
+  const end = useRef<HTMLButtonElement>(null)
+  useEffect(() => end.current?.focus(), [])
+  return (
+    <>
+      <p role="status">{props.line}</p>
+      <p><a class="soc-link" href="#/me?privacy" onClick={props.close}>Muted, blocked, hidden and reported</a></p>
+      <div class="soc-acts"><button type="button" class="primary" ref={end} onClick={props.close}>Done</button></div>
+    </>
+  )
+}
+const REPORTED = 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.'
+
+/** A club or a challenge of somebody else's (WEB-173): out of one's lists, or reported. */
+export interface Thing { kind: 'club' | 'challenge'; id: string; name: string; hidden?: boolean }
+function GroupSheet(props: { of: Thing; onHidden: () => void; close: () => void }) {
+  const { of: { kind, id, name, hidden }, close } = props
+  const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false), [telling, tell] = useState(false), [done, finish] = useState<string | null>(null)
+  const box = useRef<HTMLDivElement>(null), turned = useRef(false)
+  useEffect(() => { if (turned.current) box.current?.querySelector<HTMLElement>(telling ? 'input' : 'li:last-child button')?.focus(); turned.current = true }, [telling])
+  const run = (f: () => Promise<string>) => {
+    if (busy) return
+    setBusy(true)
+    say(null)
+    f().then(finish, (e) => { const line = failed(e); if (location.hash === '#/me') close(); else say(line) }).then(() => setBusy(false))
+  }
+  const hide = () => run(async () => {
+    await api.hideGroup(kind, id, !hidden)
+    props.onHidden()
+    return hidden ? `${name} is in your lists again.` : `${name} is hidden: it is off your lists and your Activity.`
+  })
+  return (
+    <div class="soc-sheet soc-mod" ref={box}>
+      <h2 tabIndex={-1} autofocus>{name}</h2>
+      {done ? <Done line={done} close={close} /> : telling ? <Telling busy={busy} back={() => tell(false)} tell={(reason) => run(async () => { await api.report(kind, id, reason); return REPORTED })} /> : (
+        <>
+          <ul>
+            <li><button type="button" disabled={busy} onClick={hide}>{hidden ? 'Show' : 'Hide'} the {kind}</button><span class="note">{hidden ? `Puts it${kind === 'club' ? ' and its challenges' : ''} back in your lists.` : `Takes it${kind === 'club' ? ' and its challenges' : ''} off your lists. Its page and its laps stay, and nobody is told.`}</span></li>
+            <li><button type="button" disabled={busy} onClick={() => tell(true)}>Report the {kind}…</button><span class="note">Kept on your page, in this browser.</span></li>
+          </ul>
+          <div class="soc-acts"><button type="button" onClick={close}>Close</button></div>
+        </>
+      )}
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+    </div>
+  )
+}
+
 function Sheet(props: { about: About; onHidden: (blocked: boolean) => void; close: () => void }) {
   const { about, close } = props, { user, post, comment } = about, { handle, name } = user
   const [p, set] = useState<UserProfile | null>(null)
   const [error, say] = useState<string | null>(null)
   const [sure, setSure] = useState(false), [busy, setBusy] = useState(false)
-  const [telling, tell] = useState(false), [reason, setReason] = useState<ReportReason | null>(null)
+  const [telling, tell] = useState(false)
   const [done, finish] = useState<string | null>(null)
-  const end = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), turned = useRef(false)
+  const box = useRef<HTMLDivElement>(null), turned = useRef(false)
   const wrong = (e: unknown) => { const line = failed(e); if (location.hash === '#/me') close(); else say(line) }
   useEffect(() => { api.user(handle).then(set, wrong) }, [])
-  useEffect(() => end.current?.focus(), [done])
   // The step that comes takes the focus from the button that goes.
   useEffect(() => { if (turned.current) box.current?.querySelector<HTMLElement>(telling ? 'input' : 'li:last-child button')?.focus(); turned.current = true }, [telling])
   const run = async (f: () => Promise<string>) => {
@@ -41,35 +103,17 @@ function Sheet(props: { about: About; onHidden: (blocked: boolean) => void; clos
       return blocked ? `${name} is blocked: neither of you sees the other's laps or comments.` : `${name} isn't blocked any more.`
     })
   }
-  const report = (e: Event) => {
-    e.preventDefault()
-    if (reason) void run(async () => {
-      await api.report(comment ? 'comment' : post ? 'lap' : 'driver', comment?.id ?? post?.id ?? handle, reason)
-      return 'Kept with your reports. Nothing was sent anywhere: in this version nobody else reads them.'
-    })
-  }
+  const report = (reason: ReportReason) => void run(async () => {
+    await api.report(comment ? 'comment' : post ? 'lap' : 'driver', comment?.id ?? post?.id ?? handle, reason)
+    return REPORTED
+  })
   const wait = !p || busy
   return (
     <div class="soc-sheet soc-mod" ref={box}>
       {/* The first two choices wait for an answer: without this the focus began at the third (WEB-149). */}
       <h2 tabIndex={-1} autofocus>{aboutWhat(about)}</h2>
       {comment ? <blockquote>{comment.text}</blockquote> : null}
-      {done ? (
-        <>
-          <p role="status">{done}</p>
-          <p><a class="soc-link" href="#/me?privacy" onClick={close}>Muted, blocked and reported</a></p>
-          <div class="soc-acts"><button type="button" class="primary" ref={end} onClick={close}>Done</button></div>
-        </>
-      ) : telling ? (
-        <form onSubmit={report}>
-          <fieldset>
-            <legend>What is wrong with it?</legend>
-            {REPORT_REASONS.map((r) => <label key={r} class="soc-check"><input type="radio" name="reason" checked={r === reason} onChange={() => setReason(r)} /><span>{r}</span></label>)}
-          </fieldset>
-          <p class="note">The report is kept in this browser. Nothing is sent anywhere in this version.</p>
-          <div class="soc-acts"><button type="submit" class="primary" disabled={!reason || busy}>Report</button><button type="button" onClick={() => tell(false)}>Back</button></div>
-        </form>
-      ) : (
+      {done ? <Done line={done} close={close} /> : telling ? <Telling busy={busy} back={() => tell(false)} tell={report} /> : (
         <>
           <ul>
             <li><button type="button" disabled={wait || p.blocked} onClick={mute}>{p?.muted ? 'Unmute' : 'Mute'} {name}</button><span class="note">Takes their laps off your Home. Everything else stays.</span></li>
@@ -84,11 +128,11 @@ function Sheet(props: { about: About; onHidden: (blocked: boolean) => void; clos
   )
 }
 
-export function openModeration(from: HTMLElement, about: About, onHidden: (blocked: boolean) => void): void {
+function open(from: HTMLElement, label: string, sheet: (close: () => void) => ComponentChild): void {
   if (document.querySelector('.soc-dialog')) return
   const box = document.createElement('dialog')
   box.className = 'soc-dialog'
-  box.setAttribute('aria-label', `Mute, block or report: ${aboutWhat(about)}`)
+  box.setAttribute('aria-label', label)
   box.addEventListener('keydown', (e) => e.stopPropagation())
   box.addEventListener('click', (e) => { if (e.target === box) box.close() })
   box.addEventListener('close', () => {
@@ -97,6 +141,10 @@ export function openModeration(from: HTMLElement, about: About, onHidden: (block
     if (from.isConnected) from.focus()
   })
   document.body.append(box)
-  render(<Sheet about={about} onHidden={onHidden} close={() => box.close()} />, box)
+  render(sheet(() => box.close()), box)
   box.showModal()
 }
+export const openModeration = (from: HTMLElement, about: About, onHidden: (blocked: boolean) => void): void =>
+  open(from, `Mute, block or report: ${aboutWhat(about)}`, (close) => <Sheet about={about} onHidden={onHidden} close={close} />)
+export const openGroup = (from: HTMLElement, of: Thing, onHidden: () => void): void =>
+  open(from, `Hide or report: ${of.name}`, (close) => <GroupSheet of={of} onHidden={onHidden} close={close} />)

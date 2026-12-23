@@ -1,7 +1,8 @@
 // WEB-150: the selected lap's corners (studio/lap_table.CornerTable, the Laps panel's Corners view), built
 // from the stored Session: per detected corner its time, apex, entry and exit on that lap against the best
 // lap's, and the grip it used. Every cell, mark, colour, caption and hover is held to the real widget by
-// check.mjs (dump_lap_corners.py, fixtures/lap_corners.json). DOM-free; app/LapCorners.tsx draws it.
+// check.mjs (dump_parity.py, fixtures/parity.json; against another recording's lap dump_cross.py, fixtures/cross.json).
+// DOM-free; app/LapCorners.tsx draws it.
 
 import type { Lap, Session } from '../contracts'
 import { lapColumnsOf } from './delta'
@@ -29,7 +30,11 @@ const STAR = ' ★', STEP_S = 0.07, GAIN_GATE_KMH = 1.75, GRIP_CLIP = 1.1
 /** A cell as the desktop sets it: `tone` 1 behind (red), −1 ahead (green), both bold; `muted` read off an edge not
  *  matched on track; `best` the session's quickest pass. */
 export interface LapCornerCell { text: string; tone?: 1 | -1; muted?: true; best?: true; tip?: string }
+/** WEB-171: the lap of another recording the Δ columns are against while one is loaded (app/reference.tsx). */
+export interface CornerRef { label: string; corners: readonly { timeS: number; minSpeed: number }[] | null }
 export interface LapCornerView {
+  /** The columns' heads: "Δref" while a reference is loaded. */
+  heads: readonly string[]
   caption: string
   /** The best lap itself: which lap the Δ columns are dashed for. */
   self: string | null
@@ -57,12 +62,12 @@ const printed = (v: number, d: number): number => Number(fmtSigned(v, d).replace
 const pastGate = (v: number, k: number): boolean => Math.abs(v) - 0.05 >= GAIN_GATE_KMH * k - 1e-9
 
 /** The view of lap `lapN`; null where it has no corner times (a ⊘ lap, or a session with no corners). */
-export function lapCorners(s: Session, lapN: number): LapCornerView | null {
+export function lapCorners(s: Session, lapN: number, ref?: CornerRef | null): LapCornerView | null {
   const lap = s.laps.find((l) => l.n === lapN), best = s.laps.find((l) => l.n === s.corners?.refLapN)
   const list = s.corners?.list ?? [], mine = lap?.corners
   if (!lap || !best?.corners || !mine?.length || !list.length) return null
   const [unit, kU] = unitOf(s), kmh = (v: number) => v * 3.6, sp = (v: number) => kmh(v) * kU
-  const self = lap === best, grip = grips(s, lap)
+  const datum = ref?.corners?.length === list.length ? ref.corners : null, self = !datum && lap === best, grip = grips(s, lap)
   /** CornerModel.lap_edge_resolved: an edge the lap's warp kept as a knot; the best lap is matched to itself. */
   const edge = (l: Lap, d: number): boolean => l === best ? !muted(l).has(d) : !!l.warpToBest && l.warpToBest.best.includes(d)
   // the best lap's own unmatched corners are in the grid only (its warp is not stored)
@@ -72,7 +77,7 @@ export function lapCorners(s: Session, lapN: number): LapCornerView | null {
   const bests = list.map((_, i) => Math.min(...s.laps.flatMap((l) => ((l.clean || l === best) && l.corners?.[i] && whole(l, i) ? [l.corners[i]!.timeS] : []))))
   const verified = !s.track.provisional
   const rows = list.map((c, i) => {
-    const m = mine[i]!, b = best.corners![i]!, ok = whole(lap, i), label = `C${c.n}`
+    const m = mine[i]!, b = (datum ?? best.corners!)[i]!, ok = whole(lap, i), label = `C${c.n}`
     const d = m.timeS - b.timeS, da = kmh(m.minSpeed) - kmh(b.minSpeed)
     const star = ok && Number(pyFixed(m.timeS, 2)) <= Number(pyFixed(bests[i]!, 2)) // is_best_at_print
     const cells: LapCornerCell[] = [{ text: label },
@@ -92,7 +97,8 @@ export function lapCorners(s: Session, lapN: number): LapCornerView | null {
     }
     return { n: c.n, direction: c.direction, cells }
   })
-  return { caption: `Times in seconds · speeds in ${unit} · grip %`, rows, tips: tips(unit),
+  return { caption: `Times in seconds · speeds in ${unit} · grip %`, rows, tips: tips(unit, datum && ref!.label),
+    heads: datum ? LAP_CORNER_COLUMNS.map((c) => (c === 'Δbest' ? 'Δref' : c)) : LAP_CORNER_COLUMNS,
     self: !self ? null : verified ? `Lap ${lapN} is the session best — Δ is against itself.`
       : `The best lap, ${fmtTime(lap.timeS)}, is this lap — Δ is against itself.` }
 }
@@ -104,18 +110,21 @@ const cornerTip = (c: string) => `Not counted: on this lap, ${c}'s entry or exit
 const edgeTip = (c: string, edge: string, unit: string) => `Not counted: on this lap, ${c}'s ${edge} could not be matched to your best lap's line on track, so it is ` +
   `interpolated between the neighbouring corners and the speed read there can be several ${unit} out. Shown, but left out of the Stats page's STRAIGHTS speeds.`
 
-/** lap_table._corner_col_tips, no reference loaded (the web has none). */
-function tips(u: string): string[] {
+/** lap_table._corner_col_tips; `ref`: the label of the reference loaded. */
+function tips(u: string, ref: string | null): string[] {
   const bold = 'A bold figure is a gap past the step; a regular one is level.', [gate, first] = u === 'mph' ? ['1.09', '1.2'] : ['1.75', '1.8']
   return ['Detected corner in track order, with an arrow for its direction — anticlockwise is a left-hander, clockwise a right. ' +
     'Click a row to play this lap\'s pass through that corner (and ring it on the map).',
   `Time spent in the corner (seconds). ${BEST_TIP} ` +
     'Muted italic, in any column: that value was read off a corner edge not matched on track, so it is interpolated (hover it).',
-  `Δ vs the best lap's same corner (seconds; − is faster). ${bold} A gap under 0.07 s is inside timing precision, so it is not coloured as a ` +
+  ref ? `Δ vs the same corner on the reference recording's lap — ${ref} (seconds; − is faster). ${bold} A gap under 0.07 s is not coloured as a ` +
+    'difference. From the GPS alone, on the cleanest recording measured, a lap\'s corner time and another recording\'s can differ by up to 0.06 s, inside ' +
+    'this 0.07 s step; on a noisier recording by more: up to 0.12 s at the middle published recording\'s noise, 0.21 s at the noisiest.'
+    : `Δ vs the best lap's same corner (seconds; − is faster). ${bold} A gap under 0.07 s is inside timing precision, so it is not coloured as a ` +
     'difference. From the GPS alone, on the cleanest recording measured, two passes through a corner can differ by up to 0.06 s, inside this 0.07 s ' +
     'step; on a noisier recording by more: up to 0.12 s at the middle published recording\'s noise, 0.20 s at the noisiest.',
   `Apex (minimum) speed through the corner (${u})`,
-  `Δ apex speed vs the best lap (${u}; + is faster). ${bold} A gap under ${gate} ${u} is not coloured: two speed readings differ by up to that ` +
+  `Δ apex speed vs the ${ref ? `reference recording's lap — ${ref}` : 'best lap'} (${u}; + is faster). ${bold} A gap under ${gate} ${u} is not coloured: two speed readings differ by up to that ` +
     `from the GPS alone (measured on a real recording), the same threshold the speed chart shades from. So the first coloured figure is ${first} ${u}.`,
   `Corner entry speed (${u})`, `Corner exit speed (${u})`,
   'Grip utilisation (ESTIMATED): median combined |g| in the corner vs the session friction-circle envelope (%). Estimated from the clean ' +

@@ -3,7 +3,7 @@
 
 import { setCues, setUnits } from '../app/format'
 import type { OwnMark } from '../analysis/ownMarks'
-import { get, getAll, write as put, type Write } from '../store/db'
+import { change, get, getAll, write as put, type Write } from '../store/db'
 import { sameRecording, type PbRecord, type PbRow } from '../store/pbs'
 import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
 import { api } from './api'
@@ -46,12 +46,12 @@ export class Refused extends Error {}
 // ---- what there is ---------------------------------------------------------------------------------------
 
 /** What is counted for the reader, in this order. */
-const COUNTED = { recordings: 'recording', best: 'best time', laps: 'shared lap', files: 'lap from a file', videos: 'video', comments: 'comment', goals: 'goal', clubs: 'club', challenges: 'challenge', tracks: 'track', marks: 'mark', settings: 'setting' } as const
+const COUNTED = { recordings: 'recording', best: 'best time', laps: 'shared lap', files: 'lap from a file', videos: 'video', comments: 'comment', goals: 'goal', clubs: 'club', challenges: 'challenge', tracks: 'track', circuits: 'saved track', marks: 'mark', settings: 'setting' } as const
 export type Counts = Partial<Record<keyof typeof COUNTED, number>>
 const SEVERAL: Partial<Record<keyof typeof COUNTED, string>> = { files: 'laps from files' }
 /** "12 recordings, 3 best times, 1 shared lap"; '' for nothing. */
 export const counted = (c: Counts): string => (Object.keys(COUNTED) as (keyof typeof COUNTED)[]).flatMap((k) => (c[k] ? [`${c[k].toLocaleString('en')} ${c[k] === 1 ? COUNTED[k] : SEVERAL[k] ?? `${COUNTED[k]}s`}`] : [])).join(', ')
-const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', saved: 'marks', tried: 'marks' }
+const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', circuit: 'circuits', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', hide: 'marks', saved: 'marks', tried: 'marks' }
 const add = (c: Counts, k: keyof typeof COUNTED | undefined, n = 1): void => { if (k && n) c[k] = (c[k] ?? 0) + n }
 
 /** What there is to save here. The sample's laps, tracks and drivers are in no record, and what one of its drivers did (`?social-as=`) stays here. */
@@ -166,7 +166,7 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
 
 // ---- what a restore does ------------------------------------------------------------------------------------
 
-interface Store { recordings: SessionRecord[]; best: PbRecord[]; recs: Rec[]; settings: Map<string, string>; /** The sample's. */ tracks: Track[] }
+interface Store { recordings: SessionRecord[]; best: PbRecord[]; recs: Rec[]; settings: Map<string, string>; /** The sample's. */ tracks: Track[]; /** Laps here that have lost their trace (WEB-165). */ torn: Set<string> }
 export interface Plan {
   writes: Write[]; settings: [string, string][]; counts: Counts
   /** The laps that are not here yet, and those that get a video with this. */
@@ -225,6 +225,8 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     }
     // Another lap under the same id is somebody's doing, not a backup of this one.
     if (was.lapTimeS !== post.lapTimeS || was.createdAt !== post.createdAt || typeof was.by !== typeof post.by) { p.out++; continue }
+    // Its line and telemetry come back with it, and it is on the pages again (WEB-175).
+    if (here.torn.has(id)) { put(r); p.laps.push(id); add(p.counts, post.source ? 'files' : 'laps') }
     const said = ({ caption, vehicleClass, conditions, visibility }: KeptPost) => JSON.stringify([shown(caption), vehicleClass, conditions, visibility])
     const words = said(was) !== said(post) && other('a lap')
     const video = film && was.media?.state === 'failed'
@@ -285,6 +287,8 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     if (r.title && r.title !== was.title && (!was.title || other('the name of a recording'))) set.title = r.title
     const moved = !!r.sectorFrame && lines(r) !== lines(was) && (!was.sectorFrame || other('the lines of a recording'))
     if (r.lineMode && !was.lineMode) set.lineMode = r.lineMode
+    const wrote = (d: SessionRecord['diary']) => JSON.stringify(d && Object.entries(d).filter(([k]) => k !== 'updated').map(([k, v]) => [k, typeof v === 'string' ? shown(v) : v]).sort())
+    if (r.diary && wrote(r.diary) !== wrote(was.diary) && (!was.diary || other('the session record of a recording'))) set.diary = r.diary
     if (r.marks?.length) {
       // The driver's own marks, each by its id: one that is missing here is added.
       const all = new Map((was.marks ?? []).map((m) => [m.id, m])), say = (m: OwnMark) => JSON.stringify([m.chapter, m.t, m.t_end, m.type, m.colour, shown(m.note)])
@@ -306,10 +310,20 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
 }
 
 const STORES = ['sessions', 'cache', 'pbs', 'social'] as const, READS: [('sessions' | 'pbs' | 'social'), IDBKeyRange | null][] = [['sessions', null], ['pbs', null], ['social', IDBKeyRange.upperBound('~')]]
-const store = (tracks: Track[], recordings: SessionRecord[], bests: PbRecord[], recs: Rec[]): Store => ({ recordings, best: bests, recs, tracks, settings: new Map(settings()) })
-export async function preview(h: Held, take: boolean): Promise<Plan> {
+const store = (tracks: Track[], recordings: SessionRecord[], bests: PbRecord[], recs: Rec[], torn: Set<string>): Store => ({ recordings, best: bests, recs, tracks, torn, settings: new Map(settings()) })
+/** Of the file's laps, those that are here without a trace. */
+async function tornOf(h: Held): Promise<Set<string>> {
+  const ids = [...h.laps.keys()], torn = new Set<string>()
+  if (ids.length) await change(['social'], [['social', IDBKeyRange.bound('post:', 'post;')], ...ids.map((id) => ['social', `~trace:${id}`, 'count'] as ['social', string, 'count'])], (posts: { post: KeptPost }[], ...n: number[]) => {
+    const bare = new Set(posts.flatMap(({ post }) => (post.trace ? [] : post.id)))
+    ids.forEach((id, i) => { if (!n[i] && bare.has(id)) torn.add(id) })
+    return []
+  })
+  return torn
+}
+export async function preview(h: Held, take: boolean, torn?: Set<string>): Promise<Plan> {
   const [tracks, a, b, c] = await Promise.all([api.tracks(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~'))])
-  return plan(store(tracks, a, b, c), h, take, canWriteFiles)
+  return plan(store(tracks, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles)
 }
 
 /** What a restore has put down before the records that make it seen: were the page closed then, the next one clears it away. */
@@ -327,8 +341,8 @@ export const tidy = (): Promise<void> => alone(async () => { const s = await get
 export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number }> => alone(async () => {
   const left = await get<Staged>('social', STAGED)
   if (left) await undo(left)
-  const tracks = await api.tracks(), first = await preview(h, take), wanted = new Set(first.laps), unplayed = new Set<string>()
-  const files = first.films.map((id) => `${id}.mp4`).concat([...first.laps, ...first.films].map((id) => `${id}.jpg`).filter((n, i, all) => h.files.has(n) && all.indexOf(n) === i && canWriteFiles()))
+  const tracks = await api.tracks(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>()
+  const files = first.films.map((id) => `${id}.mp4`).concat([...first.laps.filter((id) => !torn.has(id)), ...first.films].map((id) => `${id}.jpg`).filter((n, i, all) => h.files.has(n) && all.indexOf(n) === i && canWriteFiles()))
   const bytes = files.reduce((n, f) => n + h.files.get(f)!.size, 0) + 1, { quota, usage } = await navigator.storage?.estimate?.().catch(() => null) ?? {}
   if (quota !== undefined && quota - (usage ?? 0) < bytes) throw new DOMException('no room', 'QuotaExceededError')
   const staged: Staged = { id: STAGED, laps: first.laps, files }
@@ -356,7 +370,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     let kept = first
     // Through the one way that open pages and other tabs hear of (localApi.ts).
     await (api as LocalApi).commitAll([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
-      kept = plan(store(tracks, a, b, c), h, take, (id) => canWriteFiles() && !unplayed.has(id))
+      kept = plan(store(tracks, a, b, c, torn), h, take, (id) => canWriteFiles() && !unplayed.has(id))
       // Another tab may have taken in, or deleted, one of the laps meanwhile: its telemetry or its video would be missing.
       if (kept.laps.join() !== first.laps.join() || kept.films.some((id) => !first.films.includes(id))) throw new Refused('another tab changed the same laps. Try again')
       return [...kept.writes, { store: 'social', del: STAGED }]

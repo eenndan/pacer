@@ -171,6 +171,7 @@ const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOW
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
 const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
+const later = () => need('later', () => gen('later', 4, 1, false, 0, { EDGE_DAY: '3' }))  // WEB-172: gp()'s circuit three days after
 const stops = () => need('stops', () => gen('stops', 9, 2, false, 0, { EDGE_KNOWN: '1', EDGE_STOP: '110,205,300', EDGE_SLOW: '8:0:0.8' }))  // WEB-161: three laps with a stop in them, one far slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -1236,6 +1237,12 @@ const threeKept = async (page) => {
 /** `n` recordings in the library, each one's files looked for and its Session read. */
 const listed = (page, n) => page.waitForFunction((n) => document.querySelectorAll('.lib-list > li').length === n && !document.querySelector('.lib-list [data-files=""], .lib-list span:not([data-files])[title=""]')
   && /used by Pacer/.test(document.querySelector('.lib-count').textContent), n, { timeout: 20000 })
+/** So many recordings are kept. */
+const keptN = async (page, n) => {
+  const count = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const c = o.result.transaction('sessions').objectStore('sessions').count(); c.onsuccess = () => { o.result.close(); ok(c.result) } } }))
+  for (let k = 0; k < 150 && await count() < n; k++) await page.waitForTimeout(100)
+  expect(await count() === n, `${await count()} recordings kept, not ${n}`)
+}
 /** What the store has of the recordings: each record without what is derived, whose Session is there, the best times. */
 const kept127 = (page) => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
   const tx = o.result.transaction(['sessions', 'cache', 'pbs']), s = tx.objectStore('sessions').getAll(), c = tx.objectStore('cache').getAllKeys(), p = tx.objectStore('pbs').getAll()
@@ -3161,7 +3168,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction((t) => document.querySelector('section.laps tbody').textContent.includes(t), a.timesFirst)
     const c = await lineState(page)
     expect(c.provisional && c.times === a.times && c.cue && c.say === 'Reverted the last start/finish-line edit.', `undo: ${JSON.stringify(c)}`)
-    expect(!(await page.$('.line-edit')), 'Undo is offered with nothing to undo')
+    expect(!(await page.$('.line-edit >> text=Undo')), 'Undo is offered with nothing to undo')
     await timed()
     await pull(1, -12, 6)
     await page.mouse.up()
@@ -3170,7 +3177,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const ms = Math.min(...took)   // of two: one may meet a busy machine
     expect(ms < 400 * throttle, `the laps came ${took.map((t) => t.toFixed(0))} ms after the line was let go`)   // under 100 ms on a Mac nobody else uses
     const d = await lineState(page)
-    await lineEditClear(page, 2, 'at 1280 px')
+    await lineEditClear(page, 3, 'at 1280 px')
     await page.click('.line-edit button:has-text("Revert")')
     await page.waitForFunction(() => window.__pacerProxy.sync().session.track.provisional && !document.querySelector('section.laps .star'))
     const e = await lineState(page)
@@ -3220,9 +3227,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect(Math.abs(b.line[2] - a.line[2] - 3) < 1e-9 && Math.abs(b.line[3] - a.line[3] + 5) < 1e-9 && b.line[0] === a.line[0], `keys: ${a.line} → ${b.line}`)
     expect(await page.evaluate(() => document.activeElement?.matches('.sector-h.start[data-end="1"]')), 'the focus left the handle')
     expect(b.confirmed && b.sel !== null && sel !== null && b.cols === a.cols, `keys: ${JSON.stringify(b)}`)
-    await lineEditClear(page, 2, 'at 360 px')
+    await lineEditClear(page, 3, 'at 360 px')
     await page.evaluate((f) => document.documentElement.style.setProperty('--font', f), WIDE)
-    await lineEditClear(page, 2, 'at 360 px in a wide font')
+    await lineEditClear(page, 3, 'at 360 px in a wide font')
     await page.evaluate(() => document.documentElement.style.removeProperty('--font'))
     // a finger takes both ends off the track: no lap, and the line still in reach
     await touch(0, 14, 8)
@@ -3467,7 +3474,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await lineSettled(page)
     await page.waitForTimeout(500)
     expect((await open(page, gp3(), '?perf&hold')) === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
+    await page.waitForFunction(() => window.__pacerProxy.sync?.()?.session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
     await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
     await page.click('#nav >> text=Share lap')
     await sheetReady(page)
@@ -3558,6 +3565,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     page.on('console', (m) => { if (/has lost its trace/.test(m.text())) warned.push(m.text()) })
     expect((await open(page, gp())) === 'laps', 'no laps')
     const { id } = await shareLap(page, 2, { name: 'Torn Loop', who: 'public' }), { id: whole } = await shareLap(page, 3, { track: 'Torn Loop', who: 'public' })
+    const saved = join(mkdtempSync(join(tmp, 'torn-')), 'whole.pacerbackup')
+    writeFileSync(saved, await savedBackup(page))
     await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
       const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social')
       s.delete(`~trace:${id}`)
@@ -3574,8 +3583,24 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await hash(page, `#/lap/${whole}`)
     await page.waitForSelector('.soc-lap h1')
     expect(warned.length === 1, `said ${warned.length} times: ${warned}`)
+    // WEB-175: a backup from before has it, and brings it back; whom its driver shows it to since then stays.
+    await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social')
+      s.get(`post:${id}`).onsuccess = (e) => { const r = e.target.result; r.post.visibility = 'private'; s.put(r) }
+      t.oncomplete = () => { o.result.close(); ok() } } }), id)
+    await openRestoring(page, saved)
+    expect(/^Will be added: 1 shared lap\./.test(await text(page, '[data-adds]')), await text(page, '[data-adds]'))
+    await restoring(page)
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap h1')
+    const back = (await allKept(page)).social[`post:${id}`].post
+    expect(!(await page.$('.soc-failed')) && back.trace.x.length > 10, 'it is still without its trace')
+    expect(back.visibility === 'private', `the backup made a private lap ${back.visibility}`)
+    await openRestoring(page, saved)
+    expect(/^Nothing to do/.test(await text(page, '[data-adds]')), `again: ${await text(page, '[data-adds]')}`)
+    await page.click('.soc-sheet >> text=Close')
     expect(!out.length, `requests elsewhere: ${out}`)
-    return 'one of two laps without its trace: the other and the sample on Home and on Me, one line in the console; 0 foreign requests'
+    return 'one of two laps without its trace: the other and the sample on Home and on Me, one line in the console; a backup brings it back, as private as it is now; 0 foreign requests'
   },
 
   // WEB-165. Where a best lap is shown its timing is said to be provisional until the start/finish line is confirmed: Recent, the library, the share
@@ -4832,6 +4857,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       const ctl = (n) => { const b = document.querySelector(`.pass-ctl button[aria-label="${n}"]`); return b.hidden ? null : b.getAttribute('aria-pressed') ?? b.getAttribute('aria-disabled') }
       const a = C && at(A.currentT), b = C && at(C.bT()), v = document.querySelectorAll('.slot-video video')
       return { a: A.currentT, b: C?.bT(), pa: A.playing, pb: C?.bPlaying(), pair: C && [C.aN, C.bN], apart: C && Math.hypot(a[0] - b[0], a[1] - b[1]), dt: A.frameDt, rates: [...v].map((x) => x.playbackRate),
+        big: document.querySelector('.cmp-seam-d')?.textContent, bigOf: document.querySelector('.cmp-seam-of')?.textContent, bigIn: document.querySelector('.cmp-seam-d b')?.className,
         A: badge('a') && [badge('a').textContent, badge('a').className], B: badge('b') && [badge('b').textContent, badge('b').className],
         cap: document.querySelector('.cmp-cap')?.textContent, say: document.querySelector('.pass-say').textContent, win: document.querySelector('.slot-chart canvas').__view.win, scale: !!document.querySelector('.map-scale'),
         ring: document.querySelector('.corner-ring')?.dataset.corner, loop: ctl('Loop this pass'), slow: ctl('Slow motion for this pass, 0.25×'), vs: ctl('Compare with my typical pass'), sel: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent) }
@@ -4856,6 +4882,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(st.ring === m[5] && st.win && !st.scale && st.loop === 'false' && st.slow === 'false' && st.vs === null, `the page: ${JSON.stringify(st)}`)
       for (const b of [st.A, st.B]) neutral(b, /^Δ ([+−]0\.01|0\.00) s$/, 'at the entry')
       expect(st.apart < 4, `the karts are ${st.apart} m apart at the entry`)
+      expect(st.bigOf === st.cap && st.big === `Δbest${st.A[0].slice(1)} since ${m[5]} entry` && !st.bigIn, `the big gap: "${st.bigOf}", "${st.big}" (${st.bigIn})`)
       own = { ea: st.a, eb: st.b, pa: Number(m[2]), pb: Number(m[4]), c: m[5], a: Number(m[1]), b: Number(m[3]) }
     })
     const gap = (own.pa - own.pb).toFixed(2), held = [new RegExp(`^Δ ${gap < 0 ? '−' : '\\+'}${Math.abs(gap).toFixed(2)} s$`), new RegExp(`^Δ ${gap < 0 ? '\\+' : '−'}${Math.abs(gap).toFixed(2)} s$`)]
@@ -4921,6 +4948,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(m && st.say === `Comparing lap 14 (${m[1]}) with your typical pass, lap ${m[2]} (${m[3]}): ${(m[1] - m[3]).toFixed(2)} s slower through C7 as timed · C or Esc: back to lap 14` && st.ring === 'C7' && st.win && st.A[0] === 'Δ —', `"${st.cap}", "${st.say}", ${st.A}`)
       st = await stopped('it did not stop')
       neutral(st.A, new RegExp(`^Δ \\+${(m[1] - m[3]).toFixed(2)} s$`), 'held')
+      expect(st.bigOf === st.cap && st.big === `Δtyp +${(m[1] - m[3]).toFixed(2)} s since C7 entry` && !st.bigIn, `the big gap: "${st.bigOf}", "${st.big}" (${st.bigIn})`)
       expect(st.pair, 'the comparison is gone')
     })
     await step('out of the pass: the laps from the line again', async () => {
@@ -4929,7 +4957,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.keyboard.press('l')
       expect((await look()).say.startsWith('Loop needs a corner: a whole-lap compare has no pass to loop.'), `L in a whole-lap compare: "${(await look()).say}"`)
       st = await stopped('it plays')
-      expect(st.apart < 4 && /^Δ/.test(st.A[0]), `whole laps: ${st.apart} m apart`)
+      expect(st.apart < 4 && /^Δ/.test(st.A[0]) && st.bigOf === `lap 14 vs lap ${st.pair[1]}` && /^Δ [^a-z]*s( [▲▼])?$/.test(st.big), `whole laps: ${st.apart} m apart, "${st.bigOf}" "${st.big}"`)
       await page.keyboard.press('c')
       await till('C did not leave', () => !document.querySelector('[data-compare-pane]'))
     })
@@ -5964,6 +5992,147 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     return `picked with pane A between chapter ${chB + 1}'s and ${aCh + 1}'s first frames (its clock ${picked.aT.toFixed(2)} s); pane B framed and ${d.playing ? 'playing' : 'NOT playing'}, ${d.settles} seek(s)`
   },
 
+  // WEB-175. What came with WEB-155 and WEB-161, together: a reference cleared and another loaded; a mark jumped to out of a comparison with
+  // another recording, which has to end as one of two own laps does (leave_compare_for_seek); C under the shortcut card; 4 with nothing to coach.
+  async 'reference-marks-keys'(page) {
+    const out = foreign(page)
+    await page.goto(page.base)
+    await keepIn(page, 'slower', slower())
+    await keepIn(page, 'known', known())
+    await openFrom(page, 'slower')
+    await openFrom(page, 'known')
+    await page.waitForSelector('.ref-panel', { timeout: 30000 })
+    await page.waitForSelector('[data-mark-status]', { state: 'attached', timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerMarks, null, { timeout: 30000 })
+    await lineSettled(page)
+    const label = () => page.getAttribute('.slot-chart canvas', 'aria-label')
+    const look = () => page.evaluate(() => { const S = window.__pacerProxy.sync(), v = document.querySelector('.slot-chart canvas').__view
+      return { sel: parseInt(document.querySelector('section.laps tr.sel').id.slice(3)), t: S.currentT, panes: document.querySelectorAll('[data-compare-pane]').length, badges: document.querySelectorAll('.cmp-badge').length,
+        said: document.querySelector('[data-mark-status]').textContent, own: v.session === S.session, label: v.canvas.getAttribute('aria-label') } })
+    const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 15000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    // one mark of his, 8 s into a lap that is not the best
+    const best = (await look()).sel
+    const [n, at] = await page.evaluate((best) => { const S = window.__pacerProxy.sync(), l = S.session.laps.filter((l) => l.valid && l.n > best)[0]; S.seek(l.startMediaT + 8); return [l.n, l.startMediaT + 8] }, best)
+    await landed()
+    await page.keyboard.press('b')
+    await page.waitForSelector('.mark-dialog[open]')
+    await page.keyboard.type('kerb')
+    await page.keyboard.press('Enter')
+    await till('no mark', () => document.querySelector('[data-mark-status]').textContent === 'mark added')
+    await page.keyboard.press('Shift+F')
+    await till('not the best lap', (n) => document.querySelector('section.laps tr.sel').id === `lap${n}`, best)
+    await landed()
+    await page.click('.ref-panel > summary')
+    await step('loaded, cleared, loaded again', async () => {
+      const plain = await label()
+      await page.click('.ref-rows button')
+      await till('no Δ to it', () => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('against ref lap'))
+      const first = await label()
+      await page.click('text=Clear reference')
+      await till('it stayed', () => !document.querySelector('.ref-chip'))
+      expect(await label() === plain && (await look()).own, `cleared, the chart is "${await label()}", its own session ${(await look()).own}`)
+      await page.click('.ref-rows button')
+      await page.waitForSelector('.ref-chip')
+      await till('the panel names a reference that the chart is not against', () => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('against ref lap'))
+      expect(await label() === first, `"${await label()}", the first time "${first}"`)
+    })
+    const compared = async () => { await till('no second pane', () => document.querySelector('[data-compare-pane]') && document.querySelectorAll('.cmp-badge').length === 2); await landed() }
+    await step('C under the shortcut card', async () => {
+      await page.click('text=Compare vs reference recording')
+      await compared()
+      await page.locator('section.laps > table').focus()
+      await page.keyboard.press('?')
+      await page.waitForSelector('.keys-card[open]')
+      await page.keyboard.press('c')
+      await page.waitForTimeout(200)
+      expect((await look()).panes === 1, 'C reached the page under the card')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.keys-card', { state: 'detached' })
+    })
+    await step('to a mark in another lap', async () => {
+      await page.keyboard.press('.')
+      await till('the comparison goes on over a lap that is not its own', () => !document.querySelector('[data-compare-pane], .cmp-badge'))
+      await landed()
+      const st = await look()
+      expect(st.sel === n && Math.abs(st.t - at) < 0.1 && /^compare ended; .* — kerb$/.test(st.said) && st.label.startsWith(`Speed against distance, lap ${n} (solid) against ref lap`), `the mark is in lap ${n} at ${at}: ${JSON.stringify(st)}`)
+      await page.keyboard.press('c')
+      await compared()
+      // inside the lap compared it is a seek of the pane's own
+      await page.evaluate((t) => window.__pacerProxy.sync().seek(t), at - 3)
+      await landed()
+      await page.keyboard.press('.')
+      await till('no jump', (t) => Math.abs(window.__pacerProxy.sync().currentT - t) < 0.1, at)
+      expect((await look()).panes === 1 && /^\d+:\d\d · Note — kerb$/.test((await look()).said), `inside the lap: ${JSON.stringify(await look())}`)
+    })
+    await step('4 with nothing to coach', async () => {
+      await page.goto(`${page.base}?parked`)
+      await page.setInputFiles('#file', parked())   // no lap: open() would wait for one
+      await page.waitForSelector('.keys-hint', { timeout: 30000 })
+      await page.waitForSelector('.ref-panel', { timeout: 30000 })
+      expect(!(await page.$('.where:not(.stats, .gmeter, .ref-panel)')), 'it is coached: this proves nothing')
+      await page.keyboard.press('4')
+      await page.waitForTimeout(200)
+      expect(!(await page.$eval('.ref-panel', (d) => d.open)), '4 opened the reference recording')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `a reference again after Clear is on the chart; "." from lap ${best} to the mark in lap ${n} ends the comparison, inside the lap it does not; C and 4 stay where they belong; 0 foreign requests`
+  },
+
+  // WEB-175. The way out of the full screen by the page's address (Back on a phone): the page gone to is in reach, and at its own top; and Esc in the
+  // mark editor is the editor's. Both where the browser has a full screen and where the video fills the page. A lap picked against itself has one
+  // video, and its readout.
+  async 'full-screen-away'(page) {
+    const out = foreign(page)
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.fs-btn', { timeout: 30000 })
+    await page.waitForSelector('[data-mark-status]', { state: 'attached', timeout: 30000 })
+    const look = () => page.evaluate(() => ({ fs: document.querySelector('.slot-video')?.className, native: !!document.fullscreenElement, inert: [...document.querySelectorAll('[inert]')].map((e) => e.id || e.className || e.tagName), over: document.documentElement.style.overflow,
+      y: scrollY, read: !!document.querySelector('.fs-read')?.getClientRects().length, dialogs: document.querySelectorAll('dialog[open]').length, focus: document.activeElement?.className || document.activeElement?.tagName }))
+    const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    // a real screen takes its time to go back, longer than Home takes to come
+    await page.evaluate(() => { const go = Document.prototype.exitFullscreen; Document.prototype.exitFullscreen = async function () { await go.call(this); await new Promise((ok) => setTimeout(ok, 400)); window.__exited = (window.__exited ?? 0) + 1 } })
+    for (const native of [true, false]) await step(native ? "the browser's full screen" : 'the page filled', async () => {
+      if (!native) await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('not allowed')) })
+      const up = () => till('not full', (native) => (native ? document.fullscreenElement?.matches('.slot-video.fs') : document.querySelector('.slot-video.fs-page')), native)
+      await page.setViewportSize({ width: 1280, height: 500 })
+      await page.evaluate(() => scrollTo(0, 200))
+      await page.focus('section.laps > table')
+      await page.keyboard.press('f')
+      await up()
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.mark-dialog', { state: 'detached', timeout: 5000 }).catch(async () => expect(false, `Esc left the editor open: ${JSON.stringify(await look())}`))
+      expect(/ fs/.test((await look()).fs), "the editor's Esc left the full screen")
+      await page.evaluate(() => { location.hash = '#/' })
+      await page.waitForSelector('main.soc a[href^="#/lap/"]', { state: 'attached', timeout: 15000 })
+      await till('Home is out of reach', () => !document.fullscreenElement && !document.querySelector('.fs, [inert]') && document.documentElement.style.overflow !== 'hidden')
+      if (native) await page.waitForFunction(() => window.__exited)
+      await page.waitForTimeout(200)
+      const st = await look()
+      expect(st.y === 0 && st.focus !== 'TABLE', `Home at ${st.y}, the focus on ${st.focus}`)
+      await page.locator('main.soc a[href^="#/lap/"]').first().click({ timeout: 5000 }).catch(() => expect(false, 'a lap on Home cannot be pressed'))
+      await page.waitForFunction(() => location.hash.startsWith('#/lap/'))
+      await page.evaluate(() => { location.hash = '#/analyse' })
+      await page.waitForSelector('section.laps > table', { state: 'visible' })
+      expect(!/ fs/.test((await look()).fs), 'full again')
+    })
+    await step('a lap against itself', async () => {
+      const vs = page.locator(`${LAPS}:not(.sel):not(.invalid)`).first(), id = await vs.getAttribute('id')
+      await vs.locator('button.vs').click()
+      await page.waitForSelector('[data-compare-pane]')
+      await page.click(`#${id} td:nth-child(2)`)
+      await till('two videos of one lap', () => !document.querySelector('[data-compare-pane]') && document.querySelector('.vs-chip'))
+      await page.focus('section.laps > table')
+      await page.keyboard.press('f')
+      await till('one video without its readout', () => document.querySelector('.fs .fs-read')?.getClientRects().length && document.querySelector('.fs .fs-dial').getClientRects().length)
+      await page.keyboard.press('Escape')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return "Home from the full screen, the browser's and the filled page: in reach, at its top; Esc in the mark editor closes that alone; a lap against itself keeps the readout; 0 foreign requests"
+  },
+
   // WEB-97. Two compared laps exported as one video (the desktop's File ▸ Export comparison video…):
   // lap 3, which runs across the chapter seam, over lap 5. Every source frame carries its own number
   // (marked()), so the file itself says which frame of each lap it shows: at the sampled output
@@ -5988,7 +6157,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       const n = Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), ghost = m.dataset.ghost ? m.dataset.ghost.split(' ').map(Number) : null
       return { n, lapS: s.laps.find((l) => l.n === n).timeS, said: document.querySelector('.ref-said').textContent, chip: document.querySelector('.ref-chip')?.textContent ?? null, label: c.getAttribute('aria-label'),
         end: v.delta ? v.delta.deltaS[v.delta.deltaS.length - 1] : null, fast: s.summary.fastestS, panes: document.querySelectorAll('[data-compare-pane]').length, cap: document.querySelector('.cmp-of')?.textContent ?? null,
-        pair: document.querySelector('[data-badge=a]')?.dataset.pair ?? null, badges: [...document.querySelectorAll('.cmp-badge')].map((b) => b.textContent), off: ghost && Math.hypot(ghost[0] - s.x[i], ghost[1] - s.y[i]),
+        pair: [...document.querySelectorAll('[data-seam]')].filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => e.firstElementChild.textContent)[0] ?? null, badges: [...document.querySelectorAll('.cmp-badge')].map((b) => b.textContent), off: ghost && Math.hypot(ghost[0] - s.x[i], ghost[1] - s.y[i]),
         b: d && { n: d.bN, playing: d.bPlaying(), t: d.bT(), target: d.settle?.target, f: d.frameS }, a: window.__pacerProxy.sync().playing, line: String(s.track.line) }
     })
     const till = (what, f, arg, timeout = 15000) => page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
@@ -6015,6 +6184,10 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(st.chip.startsWith('▶ reference: ') && st.chip.endsWith(`best lap ${best[1]}`) && !st.said, `the chip "${st.chip}", its best lap is ${best}; "${st.said}"`)
       expect(st.n === before.n && st.label.includes(`against ref lap ${best[0]} (dashed)`) && Math.abs(st.end - (st.lapS - secs(best[1]) / 1000)) < 0.002, `the chart says "${st.label}", Δ ${st.end} at the line; lap ${st.lapS}, the reference ${best}`)
       expect(st.panes === 0, 'a second video before it is asked for')
+      // WEB-171: every lap here is quicker than that one: shaded so, between the two curves, and none of its brake points
+      await till('no shading', () => document.querySelector('.slot-chart canvas').dataset.gain)
+      const ink = await page.$eval('.slot-chart canvas', (c) => ({ gain: c.dataset.gain, brakes: c.dataset.brakes ?? '', key: c.dataset.inkKey, label: c.getAttribute('aria-label') }))
+      expect(/^1:\d+-\d+/.test(ink.gain) && !ink.brakes.includes('star') && ink.brakes.split(' ').every((b) => b.startsWith(`${st.n},`)) && /uicker/.test(ink.key) && ink.label.includes(`quicker or slower than ref lap ${best[0]}`), JSON.stringify(ink))
       expect(await picture() !== was && !/not drawn/.test(await text(page, '.ref-panel')), 'the map drew no line for it')
     })
     await step('compared', async () => {
@@ -6044,7 +6217,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.selectOption('.cmp-pick', String(other[0]))
       await till('its lap did not change', (n) => window.__pacerCompare?.bN === n, other[0])
       st = await settled('another lap')
-      expect(st.pair === null && st.cap.includes(`this pane only; the Δ charts and lap table still compare against lap ${best[0]}`) && st.end === end && st.off < 6, JSON.stringify(st))
+      expect(st.pair === null && st.cap.includes(`this pane only; the Δ chart and the corners' Δ still compare against lap ${best[0]}`) && st.end === end && st.off < 6, JSON.stringify(st))
     })
     await step('C leaves it and comes back; "vs" is a pair of its own', async () => {
       await page.locator('section.laps table').focus()
@@ -6114,6 +6287,168 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `lap ${st.n} against lap ${best[0]} of another day: Δ, line, ghost and picture at one place; its laps, C, "vs", a refusal, a moved line, no link`
+  },
+
+  // WEB-171: a reference from another recording, everywhere the desktop has it: Stats ▸ Lap corners (its Δ against that lap's own
+  // corner times), the gap between the two videos, the second g circle, the full screen's Δref; the lap table is left alone and
+  // says so; and a sector line added and moved meanwhile ends the comparison only.
+  async 'cross-everywhere'(page) {
+    const out = foreign(page)
+    const corners = async () => { if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary'); await page.click('#stats-tab-lapcorners'); await page.waitForSelector('table.stats-lapcorners tbody tr') }
+    const table = () => page.$eval('table.stats-lapcorners', (t) => ({ head: t.tHead.rows[0].cells[2].textContent, tip: t.tHead.rows[0].cells[2].title, cap: document.querySelector('#stats-cap-lapcorners').textContent, rows: [...t.tBodies[0].rows].map((r) => [...r.cells].map((c) => c.textContent.trim())) }))
+    const num = (t) => parseFloat(t.replace('−', '-'))
+    await page.goto(page.base)
+    await keepIn(page, 'slower', slower())
+    await keepIn(page, 'known', known())
+    await openFrom(page, 'slower')
+    await lineSettled(page)
+    // the reference as its own page has it: the best lap's corners, and its g
+    const theirs = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, a = (x) => [...x]; return { n: s.summary.fastestN, g: s.g && { t: a(s.g.t), lat: a(s.g.lat), long: a(s.g.long), src: s.g.source }, t: a(s.t), m: a(s.mediaT), lag: s.gpsLagS ?? 0 } })
+    await page.keyboard.press('Shift+F')
+    await corners()
+    const ref = await table() // its own page: against itself
+    expect(ref.head === 'Δbest' && ref.rows.every((r) => r[2] === '—'), `the other recording's best lap: ${JSON.stringify(ref.rows[0])}`)
+    await openFrom(page, 'known')
+    await page.waitForSelector('.ref-panel', { timeout: 30000 })
+    await lineSettled(page)
+    const till = (what, f, arg, timeout = 15000) => page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }).catch(async (e) => expect(false, `${what}: ${String(e).slice(0, 80)}`))
+    const laps = () => page.$$eval(LAPS, (r) => r.map((x) => `${x.cells[2].textContent}|${x.cells[2].dataset.bar ?? ''}|${x.cells[2].title}`).join('\n'))
+    await page.click(`${LAPS}:not(.sel):not(.invalid) td:nth-child(2)`)
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await corners()
+    const own = await table(), table0 = await laps()
+    let st
+    await step('the corners against that lap, the lap table as it was', async () => {
+      await page.click('.ref-panel > summary')
+      await page.click('.ref-rows button')
+      await till('no reference', () => document.querySelector('.ref-chip'))
+      await till('the corners are not against it', () => document.querySelector('table.stats-lapcorners thead th:nth-child(3)').textContent === 'Δref')
+      st = await table()
+      const label = (await text(page, '.ref-chip')).replace('▶ reference: ', '')
+      expect(st.tip.includes(`the reference recording's lap — ${label}`) && st.cap.includes(`Δref is against the reference recording: ${label}.`), `it does not say what it is against: "${st.cap}", "${st.tip}"`)
+      expect(st.rows.every((r, i) => r[1] === own.rows[i][1]), 'a corner time changed')
+      expect(st.rows.some((r, i) => r[2] !== own.rows[i][2]), 'no Δ changed')
+      expect((await laps()) === table0, 'the lap table changed')
+      expect((await text(page, '.lap-ref')) === 'Δbest and its bars are against your own best lap, not the reference.', 'the lap table does not say what it is against')
+      await fitsAll(page, (w) => `the corners against the reference at ${w}`)
+      await sized(page, 1280)
+    })
+    await step('the best lap itself has gaps to it', async () => {
+      await page.keyboard.press('Shift+F')
+      await till('not the best lap', () => { const n = window.__pacerProxy.sync().session.summary.fastestN; return document.querySelector('.stats-h')?.parentElement && [...document.querySelectorAll('.stats-h')].some((h) => h.textContent === `LAP ${n} · CORNERS`) && document.querySelector('.slot-chart canvas').__view.primary?.n === n })
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      const b = await table()
+      expect(b.rows.every((r) => /^[+−]?\d+\.\d\d$/.test(r[2]) && /^[+−]?\d+\.\d$/.test(r[4])) && !/against itself/.test(b.cap), `the best lap: ${JSON.stringify(b.rows[0])}, "${b.cap}"`)
+      // what the chart's Δ to it gains from the corner's entry to its exit
+      const gains = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, { dist, deltaS } = document.querySelector('.slot-chart canvas').__view.delta, at = (d) => { let i = 1; while (i < dist.length - 1 && dist[i] < d) i++; return deltaS[i - 1] + (deltaS[i] - deltaS[i - 1]) * (d - dist[i - 1]) / (dist[i] - dist[i - 1]) }; return s.corners.list.map((c) => at(c.endDist) - at(c.startDist)) })
+      b.rows.forEach((r, i) => expect(Math.abs(num(r[2]) - gains[i]) < 0.02, `C${i + 1}: Δref ${r[2]}, the chart gains ${gains[i].toFixed(3)}`))
+    })
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.playing && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    await step('full screen: "vs ideal", and off it the reference', async () => {
+      await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.session.laps.find((l) => l.n === S.lapN || l.n === S.session.summary.fastestN).startMediaT + 20) })
+      await landed()
+      await page.locator('section.laps table').focus()
+      await page.keyboard.press('f')
+      await till('not full', () => document.fullscreenElement?.matches('.slot-video.fs'))
+      const first = await text(page, '.fs-big b'), at = await page.$eval('.fs-lead', (b) => ({ on: b.ariaPressed, off: b.ariaDisabled, h: b.offsetHeight, w: b.offsetWidth }))
+      expect(/^Δideal /.test(first) && at.on === 'true' && at.off === 'false' && at.h >= 44 && at.w >= 44, `it opens on "${first}", ${JSON.stringify(at)}`)
+      await page.click('.fs-lead')
+      await till('no Δref', () => /^Δref /.test(document.querySelector('.fs-big b').textContent))
+      const [says, want] = await page.evaluate(() => { const S = window.__pacerProxy.sync(), s = S.session, v = document.querySelector('.slot-chart canvas').__view, t = S.currentT, l = s.laps.find((x) => t >= x.startMediaT && t < x.endMediaT); let i = 0; while (s.mediaT[i] < t) i++; return [document.querySelector('.fs-big b').textContent, v.deltaAtSample(s, l, i)] })
+      expect(Math.abs(num(says.slice(5)) - want) < 0.03, `"${says}", the chart has ${want}`)
+      for (let i = 0; i < 40 && !(await page.evaluate(() => document.activeElement.matches('.fs-lead'))); i++) await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await till('the keyboard does not bring Δideal back', () => /^Δideal /.test(document.querySelector('.fs-big b').textContent) && document.querySelector('.fs-lead').matches(':focus-visible'))
+      await page.keyboard.press('Escape')
+      await till('still full', () => !document.fullscreenElement && !document.querySelector('.fs'))
+    })
+    const pane = async (what) => {
+      await till(what, () => { const d = window.__pacerCompare; return d?.settle?.doneAt > 0 && !d.bPlaying() && Math.abs(d.bT() - d.settle.target) <= d.frameS })
+      await page.waitForTimeout(150)
+      return page.evaluate(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom] }, m = document.querySelector('[data-seam]')
+        return { seam: getComputedStyle(m).visibility === 'visible' ? m.textContent : null, tip: m.title, big: m.querySelector('b').textContent, px: parseFloat(getComputedStyle(m.querySelector('b')).fontSize), cls: m.querySelector('b').className, badge: document.querySelector('[data-badge=a]').textContent, m: r('[data-seam]'), a: r('.slot-video > .player'), b: r('.cmp-pane'),
+          bT: window.__pacerCompare.bT(), bN: window.__pacerCompare.bN, gA: document.querySelector('.gmeter-readout')?.textContent, gB: document.querySelector('[data-pane-g=b] .gmeter-text p')?.textContent ?? null, sel: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), slot: r('.slot-video') } })
+    }
+    /** The gap printed once more, coloured by the timing step alone, in its own place clear of both pictures. */
+    const between = (x, what, stacked) => {
+      const d = num(x.big.slice(2)), clear = stacked ? x.m[1] >= x.a[3] - 0.5 && x.m[3] <= x.b[1] + 0.5 : x.m[1] >= Math.max(x.a[3], x.b[3]) - 0.5 && x.m[3] <= x.slot[3] + 0.5 && Math.abs(x.a[3] - x.b[3]) < 1
+      expect(x.big.replace(/ [▲▼]$/, '') === x.badge.replace(/ [▲▼]$/, '') && x.cls === (Math.abs(d) < 0.07 ? '' : d < 0 ? 'ahead' : 'behind'), `${what}: "${x.big}" (${x.cls}) beside the badge's "${x.badge}"`)
+      expect(clear && x.m[3] - x.m[1] >= 40 && x.b[3] - x.b[1] > 100, `${what}: the row ${x.m}, the panes ${x.a} and ${x.b}`)
+    }
+    await step('the two videos: the gap between them, and the second circle', async () => {
+      await page.click('details.gmeter > summary')
+      await page.click('text=Compare vs reference recording')
+      st = await pane('no second picture')
+      const box = await page.locator('.slot-chart canvas').boundingBox()
+      await page.mouse.click(box.x + box.width * 0.7, box.y + box.height / 2)
+      await till('pane B did not move', (t) => Math.abs(window.__pacerCompare.bT() - t) > 1, st.bT)
+      st = await pane('the scrub')
+      expect(st.seam.startsWith(`lap ${st.sel} vs ref lap ${theirs.n}`) && st.tip.startsWith(`The Δ is lap ${st.sel} against the reference lap at the same place on track`), `"${st.seam}", "${st.tip}"`)
+      between(st, 'side by side', false)
+      expect(theirs.g && st.gB?.startsWith(`Reference lap ${theirs.n} · `), `the second circle: "${st.gB}", g ${!!theirs.g}`)
+      const near = (v, x) => { let b = 0; for (let i = 0; i < v.length; i++) if (Math.abs(v[i] - x) < Math.abs(v[b] - x)) b = i; return b }
+      const i = near(theirs.m, st.bT), read = (i) => { const accl = theirs.g.src === 'accl', p = near(theirs.g.t, accl ? theirs.m[i] + theirs.lag : theirs.t[i]), q = accl ? near(theirs.g.t, theirs.t[i]) : p; return `${Math.abs(theirs.g.lat[p]).toFixed(2)} g lat · ${Math.abs(theirs.g.long[q]).toFixed(2)} g` }
+      const may = [-1, 0, 1].map((k) => read(i + k))
+      expect(may.some((x) => st.gB.includes(x)) && await page.$eval('[data-pane-g=b] canvas', inksOf) > 3, `the second circle says "${st.gB}", that recording ${may} at ${st.bT}`)
+      for (const w of [360, 768]) { await sized(page, w); await fits(page, `the two videos at ${w}`); between(await pane(`at ${w}`), `at ${w}`, w === 360) }
+      await sized(page, 1280)
+    })
+    await step('in full screen', async () => {
+      const was = st.px
+      await page.locator('section.laps table').focus()
+      await page.keyboard.press('f')
+      await till('not full', () => document.fullscreenElement?.matches('.slot-video.fs'))
+      await page.waitForTimeout(200)
+      const x = await pane('full screen')
+      between(x, 'full screen', false)
+      expect(x.px >= was + 6, `the gap is ${x.px} px there, ${was} on the page`)
+      await page.keyboard.press('Escape')
+      await till('still full', () => !document.fullscreenElement && !document.querySelector('.fs'))
+    })
+    await step('another of its laps: no gap said, nothing moves', async () => {
+      const other = await page.$$eval('.cmp-pick option', (o) => o.map((x) => x.value)), was = await pane('again')
+      await page.selectOption('.cmp-pick', other.find((n) => Number(n) !== theirs.n))
+      await till('its lap did not change', (n) => window.__pacerCompare?.bN !== n, theirs.n)
+      const x = await pane('another lap')
+      expect(x.seam === null && String(x.a) === String(was.a) && String(x.b) === String(was.b), `"${x.seam}"; the panes ${x.a} ${x.b}, they were ${was.a} ${was.b}`)
+    })
+    await step('a sector line added, then moved: only the comparison ends', async () => {
+      const kept = JSON.stringify((await table()).rows), chip = await text(page, '.ref-chip')
+      const same = async (what) => {
+        await till(`${what}: the comparison stayed`, () => !document.querySelector('[data-compare-pane]') && !document.querySelector('[data-pane-g]'))
+        await lineSettled(page)
+        await till(`${what}: the chart is not against the reference`, () => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('ref lap'))
+        const now = await table()
+        expect((await text(page, '.ref-chip')) === chip && now.head === 'Δref' && JSON.stringify(now.rows) === kept && await page.$('.lap-ref'), `${what}: ${JSON.stringify(now.rows[0])}, it was ${kept.slice(0, 80)}`)
+      }
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await same('added')
+      await page.click('text=Compare vs reference recording')
+      await pane('compared again')
+      const lines = await page.getAttribute('.slot-map canvas', 'data-sector-lines')
+      await page.locator('.sector-h:not(.start)').first().focus()
+      for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowRight')
+      await till('the line did not move', (l) => document.querySelector('.slot-map canvas').dataset.sectorLines !== l, lines)
+      await same('moved')
+      await page.click('text=Compare vs reference recording')
+      await pane('compared after the move')
+      await page.keyboard.press('Escape')
+    })
+    await step('two laps of one recording: its own g, and the gap', async () => {
+      await page.click(`${LAPS}:not(.sel):not(.invalid) button.vs`)
+      await till('no pair of its own', () => window.__pacerCompare && !document.querySelector('.cmp-pick'))
+      const x = await pane('its own pair')
+      expect(x.seam.startsWith(`lap ${x.sel} vs lap ${x.bN}`) && x.gB?.startsWith(`Lap ${x.bN}, the second video · `), `"${x.seam}", "${x.gB}"`)
+      between(x, 'its own pair', false)
+      await page.keyboard.press('c')
+      await till('the pair stayed', () => !document.querySelector('[data-compare-pane]') && !document.querySelector('[data-pane-g]') && !document.querySelector('[data-seam]'))
+    })
+    await step('cleared: the best lap again', async () => {
+      await page.click('text=Clear reference')
+      await till('the corners stayed', () => document.querySelector('table.stats-lapcorners thead th:nth-child(3)').textContent === 'Δbest' && !document.querySelector('.lap-ref'))
+    })
+    expect(!page.errors.length && !out.length, page.errors.join(' | ') || `requests beyond the origin: ${out.join(' ')}`)
+    return `each corner's Δref is what the chart's Δ gains through it; the lap table untouched and says so; "${st.seam}" between the videos at three widths and in full screen; "${st.gB}"; "vs ideal" by mouse and key; a sector line added and moved kept the reference; 0 foreign requests`
   },
 
   async 'compare-export'(page) {
@@ -8084,6 +8419,109 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await step('no Activity in the analysis', () => page.waitForSelector('#nav .activity', { state: 'hidden', timeout: 5000 }))
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `two followers at first, the dot gone once read; a lap shared: none at once, then ${likes.length} likes, a comment, a follower and the record lost, each once, the same after a reload; the lap's page and the record book agree; inside 360 px; 0 foreign requests`
+  },
+  // WEB-168. Where time is won and lost: the ▼, the shading, the fastest lap's Δ to the ideal with its N walk, "Ideal lap", each read off
+  // the canvas's own pixels where the page says it drew them; then in a comparison, and at three widths.
+  async 'chart-marks'(page) {
+    const out = foreign(page)
+    expect(await open(page, known(), '?perf') === 'laps', 'no laps')
+    await lineSettled(page)
+    const CHART = '.slot-chart canvas', MAP = '.slot-map canvas', IDEAL = '.ideal-btn'
+    const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 15000 * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    // Each glyph as it is on the canvas: the colour at its middle, and whether that is the colour asked for.
+    const look = () => page.evaluate(() => {
+      const read = (sel) => {
+        const c = document.querySelector(sel), g = c.getContext('2d'), k = c.width / c.getBoundingClientRect().width
+        const at = (x, y) => [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')
+        return (c.dataset.brakes ?? '').split(' ').filter(Boolean).map((b) => { const [n, shape, x, y, size] = b.split(','); return { n: +n, shape, x: +x, y: +y, size: +size, ink: at(+x, +y),
+          part: [[0, 0], [-0.25, -0.3], [0.25, -0.3], [0, 0.2]].map(([u, v]) => at(+x + u * size, +y + v * size)) } })
+      }
+      const c = document.querySelector('.slot-chart canvas'), b = document.querySelector('.ideal-btn'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      // the shading is drawn on nothing, so its pixels are the hue itself at the desktop's alpha
+      const shade = { '26e07a': 0, ff4d4d: 0, '4c9bff': 0, f0902b: 0 }, best = { b794f6: 0 }
+      for (let i = 0; i < d.length; i += 4) {
+        for (const h in shade) if (Math.abs(d[i + 3] - 110) < 3 && [0, 2, 4].every((j) => Math.abs(d[i + j / 2] - parseInt(h.slice(j, j + 2), 16)) < 4)) shade[h]++
+        if (d[i + 3] > 200 && [0, 2, 4].every((j) => Math.abs(d[i + j / 2] - parseInt('b794f6'.slice(j, j + 2), 16)) < 4)) best.b794f6++
+      }
+      const s = window.__pacerProxy.sync().session
+      return { chart: read('.slot-chart canvas'), map: read('.slot-map canvas'), shade, best: best.b794f6, gain: c.dataset.gain ?? '', ideal: c.dataset.ideal ?? '', key: c.dataset.inkKey ?? '', label: c.getAttribute('aria-label'),
+        fast: s.summary.fastestN, win: c.__view.win, say: document.querySelector('.pass-say')?.textContent ?? '',
+        button: b && !b.hidden ? { off: b.getAttribute('aria-disabled') === 'true', on: b.getAttribute('aria-pressed') === 'true', why: b.title } : null }
+    })
+    const row = (n) => page.locator(LAPS).filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^\\s*${n}(?!\\d)`) }) })
+    let st, end
+    await step('the fastest lap', async () => {
+      await till('no ▼', () => document.querySelector('.slot-chart canvas').dataset.brakes && document.querySelector('.slot-map canvas').dataset.brakes)
+      st = await look()
+      expect(st.chart.length > 3 && st.chart.length === st.map.length && st.chart.every((b) => b.n === st.fast && b.shape === 't' && b.size >= 9 && b.size <= 18), `the ▼: ${JSON.stringify(st.chart)} and ${st.map.length} on the map`)
+      expect(st.chart.every((b) => b.ink === 'ffb21e') && st.map.every((b) => b.ink === '8a5cff'), `their ink: ${st.chart.map((b) => b.ink)} on the chart, ${st.map.map((b) => b.ink)} on the map`)
+      expect(!st.gain && Object.values(st.shade).every((n) => n === 0), `shaded against nothing: ${JSON.stringify(st.shade)}`)
+      end = Number(/Δ to the ideal lap (\+\d+\.\d+) s at the line/.exec(st.label)?.[1])
+      expect(end > 0 && st.label.includes(`${st.chart.length} brake points of lap ${st.fast} marked`), `the chart says "${st.label}"`)
+      expect(st.button?.off && /ALREADY Δ to the ideal/.test(st.button.why), `the button: ${JSON.stringify(st.button)}`)
+    })
+    await step('N walks its gap to the ideal', async () => {
+      await page.locator('section.laps table').focus()
+      let seen = 0
+      for (; seen < 9; seen++) {
+        await page.keyboard.press('n')
+        const said = await look()
+        if (!said.win) break
+        const [, k, n, lap] = /^Δ loss (\d) of (\d) · lap (\d+) · \+\d\.\d{3} s/.exec(said.say) ?? []
+        expect(+k === seen + 1 && +lap === st.fast && n, `press ${seen + 1} says "${said.say}"`)
+      }
+      expect(seen >= 1 && seen <= 5, `${seen} stops`)
+    })
+    const other = await page.$$eval(LAPS, (r) => r.filter((x) => !x.matches('.fastest, .invalid')).map((x) => parseInt(x.querySelector('td').textContent)))
+    await step('another lap: shaded against the fastest', async () => {
+      await row(other[0]).locator('td.num').first().click()
+      await till('no shading', (n) => document.querySelector('.slot-chart canvas').dataset.gain && document.querySelector('.slot-map canvas').dataset.brakes?.startsWith(`${n},`), other[0])
+      st = await look()
+      expect(st.chart.length > 3 && [...st.chart, ...st.map].every((b) => b.n === other[0]), 'the ▼ are not this lap\'s alone')
+      const ways = [st.gain.includes('-1:'), /(^| )1:/.test(st.gain)]
+      expect((st.shade.ff4d4d > 30) === ways[0] && (st.shade['26e07a'] > 30) === ways[1] && (ways[0] || ways[1]) && !st.shade.f0902b, `${st.gain} drew ${JSON.stringify(st.shade)}`)
+      expect(st.label.includes(`shaded where lap ${other[0]} is quicker or slower than lap ${st.fast}`) && /uicker|lower/.test(st.key), `"${st.label}", key "${st.key}"`)
+    })
+    await step('Ideal lap', async () => {
+      expect(st.button && !st.button.off && !st.button.on && st.best === 0, `the button before: ${JSON.stringify(st.button)}, ${st.best} pixels`)
+      await page.focus(IDEAL)
+      await page.keyboard.press('Enter')
+      st = await look()
+      expect(st.button.on && st.best > 20 && Math.abs(Number(st.ideal) + end) < 0.0015 && /the ideal lap dashed, −/.test(st.label), `it ends at ${st.ideal}, the fastest lap ${end} behind it; ${st.best} pixels; "${st.label}"`)
+    })
+    await step('at every width', async () => {
+      for (const w of [360, 768, 1280]) {
+        await sized(page, w)
+        await fits(page, `the marks at ${w}`)
+        const [b, slot, c, key] = await page.evaluate(() => [...['.ideal-btn', '.slot-chart', '.slot-chart canvas'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()), document.querySelector('.slot-chart canvas').dataset.inkKey])
+        const [x, y] = key.split(' ')[0].split(',').map(Number)
+        expect(b.left >= slot.left && b.right <= slot.right && b.width > 40, `the button at ${w}: ${b.left} to ${b.right}`)
+        expect(y > 20 || c.left + x >= b.right, `at ${w} the key starts at ${x}, under the button that ends at ${b.right - c.left}`)
+        const now = await look()
+        expect(now.chart.every((g) => g.ink === 'ffb21e') && now.map.every((g) => g.part.includes('8a5cff')), `the ▼ at ${w}: ${now.chart.map((g) => g.ink)}; ${now.map.map((g) => g.part)}`) // a corner's name may lie over the middle of one
+      }
+    })
+    await step('blue and orange', async () => {
+      await page.click('details.stats > summary')
+      await page.check('.stats .cues input')
+      await till('still red or green', () => document.querySelector('.slot-chart canvas').dataset.gain)
+      st = await look()
+      expect(!st.shade['26e07a'] && !st.shade.ff4d4d && st.shade['4c9bff'] + st.shade.f0902b > 30, JSON.stringify(st.shade))
+      await page.uncheck('.stats .cues input')
+    })
+    await step('two laps compared', async () => {
+      const [a, b] = other
+      await row(b).locator('button.vs').click()
+      await till('no second lap\'s marks', (n) => [...document.querySelectorAll('.slot-chart canvas, .slot-map canvas')].every((c) => c.dataset.brakes?.includes(` ${n},star,`)), b)
+      st = await look()
+      const [ours, theirs] = [a, b].map((n) => [st.chart, st.map].map((l) => l.filter((g) => g.n === n)))
+      expect(ours[0].length > 3 && theirs[0].length > 3 && theirs[0].every((g) => g.shape === 'star' && g.ink === 'c8cdd4' || ours[0].some((o) => Math.hypot(o.x - g.x, o.y - g.y) < 18)), `the reference's on the chart: ${JSON.stringify(theirs[0])}`)
+      expect(ours[1].every((g) => g.shape === 't') && theirs[1].every((g) => g.shape === 'star') && theirs[1].some((g) => g.ink === '21252e'), `on the map: ${JSON.stringify(theirs[1])}`)
+      expect(!st.button && !st.ideal, `the ideal in a comparison: ${JSON.stringify(st.button)} ${st.ideal}`)
+      for (const w of [360, 1280]) { await sized(page, w); await fits(page, `the comparison at ${w}`) }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${st.chart.length} marks of two laps on the chart and the map, the shading in both palettes, the fastest lap +${end} s behind its ideal and walked, the ideal's line; at 360, 768 and 1280; 0 foreign requests`
   },
 
   // WEB-161. The colour-blind palette: ticked at the foot of Stats, the open analysis is drawn in it at once (the map's
@@ -10056,7 +10494,7 @@ print(json.dumps({
     expect(laps.length > 20, `${laps.length} laps at the track`)
     const table = (f) => {
       const since = f.when ? new Date(2026, f.when === 'month' ? 11 : 0, 1).getTime() : 0
-      const l = laps.filter((p) => (!f.class || p.tags.includes(f.class)) && (!f.cond || p.tags.includes(f.cond)) && p.at >= since).sort((a, b) => secs(a.time) - secs(b.time) || a.at - b.at)
+      const l = laps.filter((p) => (!f.class || f.class === 'all' || p.tags.includes(f.class)) && (!f.cond || p.tags.includes(f.cond)) && p.at >= since).sort((a, b) => secs(a.time) - secs(b.time) || a.at - b.at)
       return l.filter((p, i) => l.findIndex((q) => q.who === p.who) === i).map((p) => `${p.who} ${p.time}`)
     }
     const shown = () => page.$$eval('.soc-board tbody tr:not(.more)', (r) => r.map((x) => `${x.children[1].querySelector('.soc-who > span:last-child').textContent} ${x.children[2].textContent}`))
@@ -10080,6 +10518,15 @@ print(json.dumps({
     }
     await hash(page, '#/tracks')
     await page.click(`.soc-tile[href="#/track/${id}"]`)
+    // WEB-173: with a lap of mine there it opens on my class; "All" is a choice, and the address has it.
+    await step('my class first', async () => {
+      await page.waitForFunction(() => document.querySelector('.soc-board-by [aria-pressed=true]')?.textContent === 'Senior')
+      await holds({ class: 'Senior' }, 'as it opens')
+      expect(!(await page.$('text=Clear the filters')) && !(await page.evaluate(() => location.hash)).includes('?'), 'what it opens with is a filter')
+      await page.click('.soc-board-by >> text=All')
+      await page.waitForFunction((x) => location.hash === x, `#/track/${id}?class=all`)
+      await page.waitForSelector('.soc-board .more')   // the long table itself: the short one stands until it has come
+    })
     await step('a long table', async () => {
       await settled()
       const all = table({}), k = all.findIndex((w) => w.startsWith('You ')), got = await shown()
@@ -10088,10 +10535,10 @@ print(json.dumps({
       said.push(`${await holds({}, 'everybody')} rows, mine ${k + 1}th`)
     })
     let n = 1
-    for (const f of [{ class: 'Senior' }, { class: 'Senior', when: 'month' }, { class: 'Senior', when: 'year' }, { when: 'year' }, { when: 'month' }, { cond: 'Damp' }, { class: 'Rental', cond: 'Dry', when: 'year' }]) {
+    for (const f of [{ class: 'Senior' }, { class: 'Senior', when: 'month' }, { class: 'Senior', when: 'year' }, { class: 'all', when: 'year' }, { class: 'all', when: 'month' }, { class: 'all', cond: 'Damp' }, { class: 'Rental', cond: 'Dry', when: 'year' }]) {
       await hash(page, `#/track/${id}`)
-      await page.waitForFunction(() => !document.querySelector('.soc-board-by .on') && document.querySelector('.soc-board-by [aria-pressed=true]')?.textContent === 'All')
-      if (f.class) await page.click(`.soc-board-by >> text=${f.class}`)
+      await page.waitForFunction(() => !document.querySelector('.soc-board-by .on') && document.querySelector('.soc-board-by [aria-pressed=true]')?.textContent === 'Senior')
+      if (f.class) await page.click(`.soc-board-by >> text=${f.class === 'all' ? 'All' : f.class}`)
       if (f.cond) await page.selectOption('.soc-board-by [aria-label=Conditions]', f.cond)
       if (f.when) await page.selectOption('.soc-board-by [aria-label=Period]', f.when)
       const a = `#/track/${id}?${new URLSearchParams(f)}`
@@ -10456,11 +10903,12 @@ print(json.dumps({
     await open1()
     expect(await page.$eval('#nav [aria-current]', (a) => a.textContent) === 'Explore', 'the navigation does not say where this is')
     const read = () => page.evaluate(() => ({ title: document.querySelector('#ex-rec').textContent, recs: [...document.querySelectorAll('.soc-new li')].map((l) => l.children[0].hash), near: [...document.querySelectorAll('[aria-labelledby=ex-near] .soc-tile')].map((t) => [t.hash.replace('session', 'lap'), [...t.querySelectorAll('.soc-tag')].map((x) => x.textContent).find((x) => /^\+/.test(x)) ?? '']),
-      saves: [...document.querySelectorAll('.soc-studied > p')].map((p) => +p.textContent.match(/\d+/)[0]), busy: [...document.querySelectorAll('.soc-busy')].map((t) => [t.hash, +t.children[2].textContent.match(/\d+/)[0]]), who: [...document.querySelectorAll('.soc-follow b')].map((b) => b.textContent) }))
+      saves: [...document.querySelectorAll('.soc-studied > p')].map((p) => +p.textContent.match(/\d+/)[0]), parts: [...document.querySelectorAll('.soc-explore section')].map((s) => s.getAttribute('aria-labelledby')), who: [...document.querySelectorAll('.soc-follow b')].map((b) => b.textContent) }))
     const x = await read()
     const desc = (v) => v.every((n, i) => !i || n <= v[i - 1])
-    expect(x.title === 'New records this week' && x.near.length === 6 && x.saves.length === 6 && desc(x.saves) && x.saves.at(-1) >= 3 && x.busy.length === 4 && desc(x.busy.map((b) => b[1])) && x.who.length === 6, JSON.stringify(x))
-    await drawn(page, '.soc-busy canvas', 1, 'a track')
+    expect(x.title === 'New records this week' && x.near.length === 6 && x.saves.length === 6 && desc(x.saves) && x.saves.at(-1) >= 3 && x.who.length === 6, JSON.stringify(x))
+    // WEB-173: the drivers right after the records; the tracks have a page of their own.
+    expect(x.parts[0] === 'ex-rec' && x.parts[1] === 'ex-who' && !x.parts.includes('ex-tracks'), `in this order: ${x.parts}`)
     await hash(page, '#/records')
     await page.waitForSelector('.soc-record')
     const book = await page.$$eval('.soc-record', (r) => r.map((y) => [y.querySelector('.soc-rec-time').hash, Date.parse(y.querySelector('summary > .note').textContent)]))
@@ -10497,9 +10945,9 @@ print(json.dumps({
     await page.reload()
     await open1()
     const late = await read()
-    expect(late.title === 'The latest records' && late.recs.length === 6 && await page.isVisible('text=No record has fallen in the last seven days.') && late.busy.every((b) => b[1] === 0), `sixty days later: ${JSON.stringify(late)}`)
+    expect(late.title === 'The latest records' && late.recs.length === 6 && await page.isVisible('text=No record has fallen in the last seven days.'), `sixty days later: ${JSON.stringify(late)}`)
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `${x.recs.length} records this week as the Records page has them, 6 laps nearest one in Home's order, saved ${x.saves.join(', ')} times, ${x.busy.length} tracks; ${x.who[0]} followed and gone from it; sixty days later the latest instead; nothing of it fetched on Home; inside 360, 768 and 1280 px; 0 foreign requests`
+    return `${x.recs.length} records this week as the Records page has them, 6 laps nearest one in Home's order, saved ${x.saves.join(', ')} times; ${x.who[0]} followed and gone from it; sixty days later the latest instead; nothing of it fetched on Home; inside 360, 768 and 1280 px; 0 foreign requests`
   },
 
   // WEB-126. Challenges: one of each state whatever the day, nothing of it fetched on Home; a shared lap says where it counts, on the
@@ -10714,6 +11162,187 @@ print(json.dumps({
     expect(!left.length, `left in the store: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return `four of the sample; ${club.length} drivers, their laps and leaderboards alone; joined and left; mine closed with its challenge, nothing left; inside 360, 768 and 1280 px in both fonts; 0 foreign requests`
+  },
+
+  // WEB-173. A club and a challenge by whoever made them: edited in place, a club made before that was kept too; ended early once another is in it, its
+  // name alone to change then; closed after a second press. Anybody else gets "⋯": hidden, with its challenges, and reported; both undone on Me.
+  async 'social-group-owner'(page) {
+    const out = foreign(page), field = (l) => page.locator('.soc-group-form label', { hasText: l }), done = async (re) => { const t = await page.waitForSelector('.soc-mod [role=status]').then((e) => e.textContent()); await page.click('.soc-mod >> text="Done"'); await page.waitForSelector('.soc-dialog', { state: 'detached' }); expect(re.test(t), t) }
+    await page.goto(`${page.base}#/club/new`)
+    await page.waitForSelector('.soc-group-form')
+    await field(/^Name/).locator('input').fill('Before')
+    await page.click('text=Make the club')
+    await page.waitForSelector('.soc-group-head h1:has-text("Before")')
+    const club = await page.evaluate(() => location.hash), other = await reader(page, 'apex_otter', '', club, '.soc-group-head button')
+    await step('a club made before its maker was kept', async () => {
+      const had = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const s = o.result.transaction('social', 'readwrite').objectStore('social'), g = s.get(id); g.onsuccess = () => { const { by, ...c } = g.result.club; s.put({ ...g.result, club: c }).onsuccess = () => { o.result.close(); ok(!!by) } } } }), `club:${club.slice(7)}`)
+      expect(had, 'who made it is not kept')
+      await page.reload()
+      await page.waitForSelector('.soc-group-head .soc-tag.own')
+    })
+    await step('edited', async () => {
+      await page.click('.soc-group-head >> text="Edit"')
+      await page.waitForSelector('.soc-group-form')
+      expect(await field(/^Name/).locator('input').inputValue() === 'Before', 'the form does not have its name')
+      await field(/^Name/).locator('input').fill('long sundays')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('text=There is a club called long sundays already.')
+      await fitsAll(page, (w) => `the edit at ${w}`)
+      await field(/^Name/).locator('input').fill('After')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-group-head h1:has-text("After")')
+    })
+    await step('to another', async () => {
+      await other.reload()
+      await other.waitForSelector('.soc-group-head h1:has-text("After")')
+      expect(!(await other.$('.soc-group-head >> text="Edit"')) && !(await other.$('text=Close the club')) && await other.$('.soc-group-head .soc-more-act'), 'another may change it, or not hide it')
+    })
+    await step('a challenge', async () => {
+      await page.click('text=New challenge for the club')
+      await page.waitForSelector('.soc-group-form')
+      await field(/^Name/).locator('input').fill('Cup')
+      await field(/^Track/).locator('select').selectOption('marrow-bay')
+      await field('Class').locator('select').selectOption('Rental')
+      await page.click('text=Make the challenge')
+      await page.waitForSelector('.soc-group-head h1:has-text("Cup")')
+      const end = await text(page, '.soc-group-head .note')
+      await page.click('.soc-group-head >> text="Edit"')
+      await page.waitForSelector('.soc-group-form')
+      await fitsAll(page, (w) => `the edit of a challenge at ${w}`)
+      await field('Class').locator('select').selectOption('Junior')
+      await page.click('.soc-group-form >> text="Save"')
+      await page.waitForSelector('.soc-group-head >> text=Junior')
+      expect(await text(page, '.soc-group-head .note') === end, `its times: ${end}, then ${await text(page, '.soc-group-head .note')}`)
+    })
+    const cup = await page.evaluate(() => location.hash)
+    await step('another in it', async () => {
+      await hash(other, club)
+      await other.waitForSelector('.soc-group-head button:has-text("Join the club")')
+      await other.click('.soc-group-head button:has-text("Join the club")')
+      await other.waitForSelector('.soc-group-head button:has-text("Leave the club")')
+      expect(await open(other, gp(), '&r') === 'laps', 'no laps')
+      await other.click('#nav >> text=Share lap')
+      await sheetReady(other)
+      await other.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Marrow Bay Ring' })
+      await other.locator('.soc-sheet label', { hasText: 'Class' }).locator('select').selectOption('Junior')
+      if (await other.isChecked('.soc-check input')) await other.uncheck('.soc-check input')
+      await other.click('.soc-sheet button.primary')
+      await other.waitForSelector('text=Shared on this browser')
+      await other.close()
+      await page.reload()
+      await page.waitForSelector('.soc-stand tbody tr')
+      await page.click('.soc-group-head >> text="Edit"')
+      await page.waitForSelector('.soc-group-form')
+      expect(await page.locator('.soc-group-form label').count() === 1, 'more than its name may be changed')
+      await field(/^Name/).locator('input').fill('Winter Cup')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-group-head h1:has-text("Winter Cup")')
+      await page.click('text="End it now"')
+      expect(!(await page.$('.soc-podium')), 'one press ended it')
+      await page.click('text="End it now, for everyone?"')
+      await page.waitForSelector('.soc-podium li')
+      expect(!(await page.$('.soc-group-head >> text="Edit"')) && !(await page.$('text=Delete the challenge')), 'it ended, and may be changed')
+    })
+    await step('the club closed', async () => {
+      await hash(page, club)
+      await page.waitForSelector('text="Close the club"')
+      await page.click('text="Close the club"')
+      await page.waitForSelector('text="Close it for everyone, for good?"')
+      await fitsAll(page, (w) => `the question at ${w}`)
+      await page.click('text="Close it for everyone, for good?"')
+      await page.waitForSelector('.soc-clubs li')
+      const left = (await stored(page)).keys.filter((k) => /club:|challenge:|member:/.test(k))
+      expect(!left.length, `left in the store: ${left}`)
+      await hash(page, cup)
+      await page.waitForSelector("text=That challenge isn't here any more.")
+    })
+    await step('hidden and reported', async () => {
+      await hash(page, '#/club/c-six-speed')
+      await page.waitForSelector('.soc-group-head .soc-more-act')
+      const name = await text(page, '.soc-group-head h1'), dots = page.locator('.soc-group-head .soc-more-act')
+      await dots.press('Enter')
+      await page.waitForSelector('.soc-mod')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.soc-dialog', { state: 'detached' })
+      expect(await dots.evaluate((e) => e === document.activeElement), 'Esc lost the focus')
+      await dots.press('Enter')
+      await page.click('.soc-mod >> text=Report the club')
+      await page.waitForFunction(() => document.activeElement?.matches('.soc-mod input[type=radio]'))
+      await fitsAll(page, (w) => `the report of a club at ${w}`)
+      await page.keyboard.press('Space')
+      await page.keyboard.press('Enter')
+      await done(/Nothing was sent anywhere/)
+      await dots.click()
+      await page.click('.soc-mod >> text=Hide the club')
+      await done(/is hidden/)
+      await page.waitForSelector('.soc-group-head .soc-tag:has-text("Hidden")')
+      await hash(page, '#/clubs')
+      await page.waitForFunction((n) => { const l = document.querySelector('.soc-clubs'); return l && !l.textContent.includes(n) }, name)
+      await hash(page, '#/me?privacy')
+      const part = (n) => page.locator(`.soc-hidden section[aria-label="${n}"]`)
+      await part('Hidden').locator('li').waitFor()
+      expect((await part('Hidden').textContent()).includes(name) && (await part('Reported').textContent()).includes(`The club ${name}`), `on Me: ${await text(page, '.soc-hidden')}`)
+      await fitsAll(page, (w) => `what is hidden at ${w}`)
+      await part('Hidden').locator('button').press('Enter')
+      await part('Hidden').locator('text=None hidden').waitFor()
+      await hash(page, '#/clubs')
+      await page.waitForFunction((n) => document.querySelector('.soc-clubs')?.textContent.includes(n), name)
+    })
+    expect(!out.length && !other.out.length, `foreign: ${[...out, ...other.out]}`)
+    return 'a club edited, and one with no maker kept told by its first member; a challenge edited, only its name once another is in it, ended with its result; the club closed, nothing left; a club hidden and reported, both on Me; inside 360, 768 and 1280 px in both fonts; 0 foreign requests'
+  },
+
+  // WEB-173. A lap of one's own among the samples' says whose it is, by any name, on every list; and "Share a lap…" of a track, a club and a
+  // challenge asks for a file and ends on the share sheet.
+  async 'social-own-lap'(page) {
+    const out = foreign(page)
+    await page.goto(`${page.base}#/me`)
+    await page.evaluate(() => { window.showOpenFilePicker = undefined })
+    await step('from a challenge to the sheet', async () => {
+      const button = page.locator('.soc-group button', { hasText: 'Share a lap…' })
+      await hash(page, '#/challenges')
+      await page.waitForSelector('[aria-labelledby=ch-running] .soc-chals li')
+      expect(!(await page.$('.soc-chals .soc-tag:text-is("Running")')), 'the state under its own heading')
+      await page.click('[aria-labelledby=ch-running] .soc-chals a.name')
+      await button.waitFor()
+      const [ask] = await Promise.all([page.waitForEvent('filechooser'), button.click()])
+      await ask.setFiles(gp())
+      await sheetReady(page)
+      await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'New track…' })
+      await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('My own yard')
+      if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.click('.soc-sheet >> text="See it"')
+      await page.waitForSelector('.soc-lap-head .soc-who')
+      expect(await text(page, '.soc-lap-head .soc-who .note') === '@you', `before a name is given: ${await text(page, '.soc-lap-head .soc-who')}`)
+    })
+    const lap = await page.evaluate(() => location.hash)
+    await hash(page, '#/me')
+    await page.click('.soc-profile-head >> text=Edit profile')
+    const form = page.locator('.soc-profile form, .soc-sheet form').first()
+    await form.locator('label', { hasText: /^Name/ }).locator('input').fill('Robin Marsh')
+    await form.locator('button[type=submit]').click()
+    await page.waitForSelector('.soc-profile-head h1:has-text("Robin Marsh")')
+    await step('on its page, on Home, in Watch', async () => {
+      for (const [h, sel] of [[lap, '.soc-lap-head .soc-who'], ['#/', `.soc-card:has(a[href="${lap}"]) .soc-by .soc-who`], [lap.replace('lap', 'watch'), '.w-lap:not([inert]) .w-who .soc-who']]) {
+        await hash(page, h)
+        await page.waitForSelector(sel)
+        expect(/^Robin Marsh\s*You · @/.test((await page.$eval(`${sel} > span:last-child`, (e) => e.textContent))), `${h}: ${await text(page, sel)}`)
+      }
+      await hash(page, '#/')
+      await page.waitForSelector('.soc-card')
+      expect(await page.$$eval('.soc-card .soc-by .note', (n) => n.filter((e) => /You ·/.test(e.textContent)).length) === 1, 'a lap of somebody else says it is mine')
+      await fitsAll(page, (w) => `Home at ${w}`)
+    })
+    await step('on the records', async () => {
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      const mine = await page.$$eval('.soc-record', (r, h) => r.filter((x) => x.querySelector('.soc-rec-time').hash === h).map((x) => x.querySelector('.soc-who b').textContent), lap)
+      expect(mine.join() === 'You', `my record is ${mine}'s`)
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return 'from a challenge by a file to the sheet; the lap says it is mine once I have a name, on its page, Home, Watch and the records, and no other does; 0 foreign requests'
   },
 
   // WEB-102. The records: the page against the leaderboards, and what a share is told. The first lap of a class
@@ -11844,6 +12473,36 @@ print(json.dumps({
     } finally { for (const v of visitors) await v.context().close() }
   },
 
+  // WEB-173 (#1089). The navigation never comes, and only it opens a lap file: the drop screen says so, for one dropped before that was known and for
+  // one after; a recording still opens.
+  async 'lapfile-no-nav'() {
+    const path = join(tmp, `no-nav-${Date.now()}.pacerlap`), page = await newPage(undefined, { serviceWorkers: 'block' }), out = foreign(page), LOST = /^A part of this page didn't load — reload it\.$/
+    writeFileSync(path, 'not looked at')
+    try {
+      let fail
+      const held = new Promise((ok) => (fail = ok))
+      await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await r.abort().catch(() => {}) })
+      await page.goto(page.base)
+      await drop(page, [path])
+      await page.waitForFunction(() => document.getElementById('msg').textContent === 'Opening the lap…')
+      fail()
+      await page.waitForFunction(() => document.getElementById('msg').textContent !== 'Opening the lap…')
+      expect(LOST.test(await text(page, '#msg')), `it says ${await text(page, '#msg')}`)
+      await page.evaluate(() => { document.getElementById('msg').textContent = '' })
+      await drop(page, [path])
+      await page.waitForFunction(() => document.getElementById('msg').textContent)
+      expect(LOST.test(await text(page, '#msg')), `the second says ${await text(page, '#msg')}`)
+      await drop(page, gp())
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      expect(!(await page.$('.live .error')), 'the recording opened with an error')
+      await drop(page, [path])
+      await page.waitForSelector('.live .error')
+      expect(LOST.test(await text(page, '.live .error span')) && await lapCount(page) > 3, `over a recording: ${await text(page, '.live .error')}`)
+      expect(!out.length, `requests beyond the origin: ${out}`)
+      return 'said for a lap dropped before the navigation failed and for one after it; a recording opens all the same, and says it of the next; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
   // WEB-115. What a lap file must not say, looked for in its bytes: where, when and on what the lap was filmed. The recording has all of it,
   // and so, by a planted record, has what this browser keeps of the lap. Whatever is in the text is named in the format; the clip has a
   // picture and a sound, no other track, no tags, and the clock of its making, not the camera's.
@@ -12766,6 +13425,22 @@ print(json.dumps({
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => document.activeElement.matches('.soc-comments *, .soc-say *'), null, { timeout: 5000 }).catch(async () => { throw new Error(`the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
     })
+    // WEB-171: a list come back to is where it was left, though the card with the focus is half out of sight there.
+    await step('back on a list left half way down a card', async () => {
+      await there('#/', '.soc-card canvas')
+      await page.keyboard.press(key)
+      const y = await page.evaluate(() => { const a = document.querySelectorAll('.soc-card .soc-thumb')[1]; a.focus(); scrollTo(0, a.getBoundingClientRect().top + scrollY + 40); return scrollY })
+      expect(y > 100, `the page is at ${y}`)
+      await page.waitForTimeout(150)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => /^#\/(lap|watch|session)\//.test(location.hash), null, { timeout: 5000 }).catch(async () => expect(false, `Enter opened ${page.url()}, on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 120))}`))
+      await page.waitForTimeout(300)
+      await page.goBack()
+      await page.waitForFunction(() => document.activeElement.matches('.soc-card .soc-thumb'), null, { timeout: 5000 })
+      await page.waitForTimeout(300)
+      const now = await page.evaluate(() => scrollY)
+      expect(Math.abs(now - y) <= 2, `left at ${y}, back at ${now}`)
+    })
     // Under a mouse nothing is watched, and the focus is left alone.
     await there('#/lap/s1', '.soc-corners[aria-busy=false] tbody tr')
     await page.click('.soc-corners button.link >> text=/ more$/')
@@ -13658,7 +14333,7 @@ print(json.dumps({
     const names = await threeKept(page)
     await page.goto(`${page.base}?perf&r=1#/library`)
     await listed(page, 3)
-    const rows = () => page.$$eval('.lib-list > li', (l) => l.map((e) => ({ name: e.querySelector('.lib-open')?.textContent, when: e.querySelector('.note').textContent.split(' · ')[0], text: e.textContent, best: e.querySelector('.lib-best b').textContent, note: e.querySelector('.lib-best .note')?.textContent })))
+    const rows = () => page.$$eval('.lib-list > li', (l) => l.map((e) => ({ name: e.querySelector('.lib-open')?.textContent, when: e.querySelector('.note').textContent.split(' · ')[0], text: e.textContent, best: e.querySelector('.lib-best b').textContent, note: e.querySelector('.lib-best .note:not(.lib-ideal)')?.textContent })))
     const all = await rows(), date = (e) => Date.parse(e.when)
     await step('order', async () => {
       // slower() was driven two days before the other two, and opened after known()
@@ -14584,7 +15259,7 @@ print(json.dumps({
     })
     await step('a week with no lap in it', async () => {
       await hash(page, '#/challenges')
-      const now = page.locator('.soc-chals li', { hasText: 'Running' }).filter({ hasText: 'No lap in it yet' }).first()
+      const now = page.locator('[aria-labelledby=ch-running] .soc-chals li', { hasText: 'No lap in it yet' }).first()
       await now.locator('a.name').click()
       const last = page.locator('.soc-group p', { hasText: 'The last one:' })
       await last.waitFor()
@@ -14764,7 +15439,7 @@ print(json.dumps({
         for (const h of ['#/explore', '#/challenges']) {
           await hash(page, h)
           await page.waitForSelector('.soc-chals li')
-          const lists = await page.$$eval('.soc-chals', (u) => u.map((l) => [...l.children].map((li) => /No lap in it yet|Nobody had/.test(li.textContent))))
+          const lists = await page.$$eval('.soc-chals', (u) => u.map((l) => [...l.children].map((li) => /No lap in it yet|Nobody had|Upcoming/.test(li.textContent))))
           expect(!lists[0][0] && lists.every((l) => l.every((empty, i) => !i || empty >= l[i - 1])), `${h}: ${JSON.stringify(lists)}`)
         }
       })
@@ -14815,6 +15490,298 @@ print(json.dumps({
       expect(!page.errors.length, page.errors.join(' | '))
       return 'no video said on its page and in Watch; six in the bar, records and library two presses away; laps before empty challenges; the line\'s choice off the map; four things on my lap, the rest behind More; my tabs and first lap on the first screen; 0 foreign requests'
     } finally { await page.context().close() }
+  },
+
+  // WEB-172. The session record, in the desktop's fields: written from the open recording and from the library, held to its ranges, found there by a
+  // word of it and by the day; the next recording's form starts with the kart and none of the weather; the share sheet starts with its day, and
+  // says the rest without sharing it.
+  async 'logbook-record'(page) {
+    const out = foreign(page), field = (n) => page.locator(`.form-dialog [name=${n}]`), save = () => page.click('.form-dialog .primary'), closed = () => page.waitForSelector('.form-dialog', { state: 'detached' })
+    const written = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(Object.fromEntries(g.result.map((r) => [r.key, r.diary ?? null]))) } } }))
+    const start = async (files, n) => { expect(await open(page, files) === 'laps', 'no laps'); await page.waitForSelector('.lap-out.diary button', { timeout: 15000 }); await keptN(page, n) }
+    await start(gp(), 1)
+    const key = Object.keys(await written())[0]
+    await step('written from the open recording', async () => {
+      await page.click('.lap-out.diary button')
+      await page.waitForSelector('.form-dialog[open]')
+      expect(!(await page.$('.form-dialog details[open]')) && !(await page.$('.form-dialog [data-del]')), 'a new form is unfolded, or offers to delete')
+      expect(/kept in this browser only/.test(await text(page, '.form-dialog')), 'it does not say where it is kept')
+      await save()   // nothing typed: no record
+      await closed()
+      expect((await written())[key] === null, 'a blank form is a record')
+      await page.click('.lap-out.diary button')
+      await field('conditions').selectOption('damp')
+      await field('kart_no').fill('#12')
+      await field('air_temp_c').fill('95')
+      await save()
+      await page.waitForSelector('.form-err >> text=Air temperature: a number from -40 to 90.')
+      await field('air_temp_c').fill('24,5')
+      await page.click('.form-dialog summary')
+      await field('tyre_set').fill('MG Yellow #3')
+      await field('tyre_laps').fill('42')
+      await field('pressure_unit').selectOption('bar')
+      await field('cold_front').fill('0.7')
+      await field('chassis').fill('OTK 401R')
+      await field('notes').fill('Late into C3\nrear loose')
+      expect(/^→ \d+ laps on the tyres after this session$/.test(await text(page, '.form-dialog [data-after]')), await text(page, '.form-dialog [data-after]'))
+      await fitsAll(page, (w) => `the form at ${w}`)
+      await readable(page, 'the form')
+      await save()
+      await closed()
+      expect(await page.evaluate(() => document.activeElement?.closest('.lap-out.diary') !== null), 'the focus is not back on its line')
+      const { updated, ...d } = (await written())[key]
+      expect(updated > 0 && JSON.stringify(Object.entries(d).sort()) === JSON.stringify(Object.entries({ conditions: 'damp', kart_no: '12', air_temp_c: 24.5, tyre_set: 'MG Yellow #3', tyre_laps: 42, pressure_unit: 'bar', cold_front: 0.7, chassis: 'OTK 401R', notes: 'Late into C3\nrear loose' }).sort()), JSON.stringify(d))
+      await page.waitForFunction(() => /Session record… *Damp {2}· {2}air 24\.5° {2}· {2}kart 12 {2}· {2}MG Yellow #3, 42 laps {2}· {2}cold 0\.7 bar {2}· {2}OTK 401R {2}· {2}Late into C3 rear loose/.test(document.querySelector('.lap-out.diary').textContent))
+    })
+    await step('in the share sheet', async () => {
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      const cond = page.locator('.soc-sheet label', { hasText: 'Conditions' }).locator('select'), caption = page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input')
+      expect(await cond.inputValue() === 'Damp', `the sheet says ${await cond.inputValue()}`)
+      expect(await caption.inputValue() === '' && /not shared: .*MG Yellow #3, 42 laps.*Late into C3 rear loose/.test(await text(page, '.soc-wrote')), `caption "${await caption.inputValue()}", ${await text(page, '.soc-wrote')}`)
+      await fitsAll(page, (w) => `the sheet at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      const post = await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.bound('post:u-', 'post:u-\uffff')); g.onsuccess = () => { o.result.close(); ok(g.result[0].post) } } }))
+      expect(post.conditions === 'Damp' && !/Yellow|loose|401R|24\.5/.test(JSON.stringify(post)), `shared: ${post.conditions}, ${post.caption}`)
+      await page.click('.soc-sheet >> text="Done"')
+    })
+    await step('the next recording', async () => {
+      await start(later(), 2)
+      await page.click('.lap-out.diary button')
+      await page.waitForSelector('.form-dialog details[open]')
+      const was = await page.$$eval('.form-dialog [name]', (l) => Object.fromEntries(l.map((i) => [i.name, i.value]).filter(([, v]) => v)))
+      const laps = Number(/→ (\d+)/.exec(await text(page, '.form-dialog [data-after]'))[1])
+      expect(was.tyre_set === 'MG Yellow #3' && Number(was.tyre_laps) > 42 && laps > Number(was.tyre_laps) && was.chassis === 'OTK 401R' && was.pressure_unit === 'bar', JSON.stringify(was))
+      expect(!was.conditions && !was.kart_no && !was.air_temp_c && !was.cold_front && !was.notes, `carried over too much: ${JSON.stringify(was)}`)
+      expect(/^Carried over from your last session: MG Yellow #3, \d+ laps {2}· {2}OTK 401R — correct anything that changed\.$/.test(await text(page, '[data-carried]')), await text(page, '[data-carried]'))
+      await page.keyboard.press('Escape')
+      await closed()
+      expect(Object.values(await written()).filter(Boolean).length === 1, 'looked at is written')
+    })
+    await step('in the library, after a reload', async () => {
+      await page.goto(`${page.base}?r#/library`)
+      await listed(page, 2)
+      expect(/Damp {2}· {2}air 24\.5°.*“Late into C3 rear loose”/.test(await text(page, '.lib-diary')) && (await page.$$('.lib-diary')).length === 1, await text(page, '.lib-list'))
+      const n = (k) => page.waitForFunction((k) => document.querySelectorAll('.lib-list > li').length === k, k)
+      for (const [sky, k] of [['damp', 1], ['none', 1], ['wet', 0], ['', 2]]) { await page.selectOption('[aria-label=Conditions]', sky); await n(k) }
+      await page.fill('.lib-bar input', 'loose')
+      await n(1)
+      await fitsAll(page, (w) => `the library at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.click('.lib-list [data-do=record]')
+      await field('conditions').selectOption('wet')
+      await save()
+      await closed()
+      await page.waitForFunction(() => /^Wet/.test(document.querySelector('.lib-diary').textContent))
+      await page.click('.lib-list [data-do=record]')
+      await page.click('.form-dialog [data-del]')
+      expect((await written())[key]?.conditions === 'wet', 'one press deletes it')
+      await page.click('.form-dialog [data-del]')
+      await closed()
+      await n(0)
+      expect((await written())[key] === null, 'it is still there')
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "a record in the desktop's fields from the open recording and the library: a blank one is none, 95° refused, 24,5 taken; the tyres go to the next form with the laps since, the weather does not; the sheet starts with its Damp and shares no word of the rest; found by the day and by a word; two presses delete it; whole at 360, 768 and 1280 px; 0 foreign requests"
+  },
+
+  // WEB-172. The best laps at a track over time, by the desktop's rule: provisional, estimated, dropped-out and undated sessions are no best, and said to be
+  // left out; a wet one is hollow; the ideal beside each best; two recordings held against each other by what was written of the day.
+  async 'logbook-chart'(page) {
+    const out = foreign(page), circle = Array.from({ length: 60 }, (_, i) => [100 * Math.cos(i / 9.55), 100 * Math.sin(i / 9.55)])
+    const row = (n, best, more = {}, lib = {}) => { const [, r] = driveRow(n), at = Date.UTC(2026, 5, n, 12); return ['sessions', { ...r, track: 'Known', fastestS: best, lapTimes: [best], provisional: false, wall: at, savedAt: at, ...more, lib: { at, bytes: 1000, wall: at, shape: { lengthM: 628, outline: circle }, idealS: best - 0.4, trust: '', way: 1, ...lib } }] }
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.soc-library .soc-empty')
+    await putRecs(page, [row(10, 50, { diary: { conditions: 'dry', kart_no: '7', air_temp_c: 24, updated: 1 } }), row(12, 49.5, { diary: { conditions: 'wet', updated: 1 } }), row(14, 49.46), row(16, 48, { provisional: true, track: 'Known' }), row(18, 47, {}, { trust: 'dropout' }), row(20, 46, {}, { trust: 'estimated' }),
+      row(22, 49, { diary: { conditions: 'dry', kart_no: '12', air_temp_c: 30, updated: 1 } }, { idealS: 49 }), row(24, 49.8, {}, { idealS: null }), row(26, 40, { track: 'Elsewhere' }), row(28, 45, { wall: 0 }, { wall: 0, trust: 'estimated' })])
+    await page.goto(`${page.base}?r#/library`)
+    await listed(page, 10)
+    await page.selectOption('[aria-label=Track]', 'Known')
+    await page.waitForSelector('.pb-chart svg a')
+    const cap = await text(page, '.pb-chart figcaption')
+    expect(cap.startsWith('Best lap by session — Known  (0:49.000 best over 5 of 9 sessions) · 2 PBs ringed · ○ wet'), cap)
+    expect(cap.endsWith('Known  ·  9 sessions  ·  best 0:49.000 (2026-06-22)  ·  2 PBs  ·  off your PB'), cap)
+    const pts = await page.$$eval('.pb-chart a', (l) => l.map((a) => [a.getAttribute('aria-label'), !!a.querySelector('.ring'), !!a.querySelector('.wet'), Number(a.querySelector('.dot').getAttribute('cx')), Number(a.querySelector('.dot').getAttribute('cy'))]))
+    expect(pts.length === 5 && pts.map((p) => +p[1]).join('') === '01010' && pts.map((p) => +p[2]).join('') === '01000', JSON.stringify(pts))
+    expect(pts.every((p, i) => !i || p[3] > pts[i - 1][3]) && pts[3][4] === Math.max(...pts.map((p) => p[4])) && /^2026-06-12: 0:49\.500, \+0\.500 s, a PB, wet — /.test(pts[1][0]), JSON.stringify(pts))
+    const cells = await page.$$eval('.lib-list > li', (l) => Object.fromEntries(l.map((e) => [e.dataset.id.slice(2, 4), [...e.querySelectorAll('.lib-best > *')].map((x) => x.textContent).join('|')])))
+    expect(cells[22] === '0:49.000|ideal —|best here' && cells[24] === '0:49.800|ideal —|+0.800' && cells[10] === '0:50.000|ideal 0:49.600|+1.000', JSON.stringify(cells))
+    expect(cells[16] === '0:48.000|provisional|ideal 0:47.600' && cells[18] === '0:47.000|dropout|ideal 0:46.600' && cells[20] === '0:46.000|estimated|ideal 0:45.600', `one that counts for no best is held against it: ${JSON.stringify(cells)}`)
+    const like = await page.$$eval('.lib-like', (l) => l.map((e) => e.textContent))
+    expect(like.join('|') === 'Not like-for-like vs your best here (2026-06-22):  Wet vs Dry|Not like-for-like vs your best here (2026-06-22):  air 24° vs 30°  ·  kart 7 vs 12', JSON.stringify(like))
+    await fitsAll(page, (w) => `the chart at ${w}`)
+    await readable(page, 'the chart')
+    await step('by the keyboard, to its row', async () => {
+      await page.focus('.pb-chart a:nth-of-type(4)')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement?.closest('.lib-list > li')?.dataset.id.startsWith('GX22'))
+      expect(await page.evaluate(() => location.hash) === '#/library', 'it leads elsewhere')
+    })
+    await step('both ways round, and none that counts', async () => {
+      await putRecs(page, [row(11, 44, {}, { way: -1 }), row(26, 40, { track: 'Elsewhere', provisional: true })])
+      await page.goto(`${page.base}?r2#/library`)
+      await listed(page, 11)
+      await page.selectOption('[aria-label=Track]', 'Known')
+      await page.waitForFunction(() => document.querySelectorAll('.pb-chart').length === 2)
+      const two = await page.$$eval('.pb-chart figcaption', (l) => l.map((e) => e.textContent))
+      expect(/Known, anticlockwise {2}\(0:49\.000 best/.test(two[0]) && /Known, clockwise {2}\(1 session: 0:44\.000\)/.test(two[1]), two.join(' | '))
+      expect((await page.$$eval('.lib-best', (l) => l.filter((e) => /best this way/.test(e.textContent)).length)) === 2, 'a best over the other way round')
+      await page.selectOption('[aria-label=Track]', 'Elsewhere')
+      await page.waitForSelector('.pb-none >> text=1 session on this track, but no dated best lap that counts as a PB: 1 provisional')
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "10 recordings: 5 charted of 9 at the track, 2 PBs ringed, 0.04 s quicker is none, the wet one hollow; provisional, dropout and estimated count for no best; the ideal or a dash; the day's difference to the best in words; a point leads to its row; each way round its own chart; whole at 360, 768 and 1280 px; 0 foreign requests"
+  },
+
+  // WEB-172 (WEB-154.6). The placed line saved as a track of one's own: this recording is of it, the next one there is timed by it, sector lines and all,
+  // with nothing asked; renamed, the recordings and the best go with it; deleted, they stay as they were, also when their files are read again.
+  async 'logbook-track'(page) {
+    const out = foreign(page), state = () => page.evaluate(() => { const s = window.__pacerProxy.sync().session; return { name: s.track.name, prov: s.track.provisional, line: s.track.line.map((v) => Math.round(v * 100) / 100), sectors: s.sectorLines?.length ?? 0, laps: s.laps.filter((l) => l.valid).map((l) => Math.round(l.timeS * 1000)) } })
+    const stored = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'pbs', 'social']), s = t.objectStore('sessions').getAll(), p = t.objectStore('pbs').getAll(), c = t.objectStore('social').getAll(IDBKeyRange.bound('circuit:', 'circuit:\uffff'))
+      t.oncomplete = () => { o.result.close(); ok({ tracks: s.result.map((r) => r.track), sure: s.result.map((r) => !r.provisional), best: s.result.map((r) => r.fastestS), pbs: p.result.map((r) => [r.track, r.rows.length]), circuits: c.result.map((r) => r.circuit) }) } } }))
+    const start = async (files) => { expect(await open(page, files) === 'laps', 'no laps'); await lineSettled(page) }
+    await start(gp())
+    expect((await state()).name === null, 'the track is known already: this proves nothing')
+    await page.focus('.sector-h.start[data-end="0"]')
+    await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.click('.sector-ctl >> text=Add sector')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+    const placed = await state()
+    await step('saved', async () => {
+      await page.click('.line-edit >> text=Save as track…')
+      await page.waitForSelector('.form-dialog[open]')
+      await fitsAll(page, (w) => `the form at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.fill('.form-dialog [name=name]', 'Sandown Park')
+      await page.click('.form-dialog .primary')
+      await page.waitForSelector('.form-err >> text=already saved for a different circuit')
+      await page.fill('.form-dialog [name=name]', '  Our   field ')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.form-dialog', { state: 'detached' })
+      await page.waitForFunction(() => document.querySelector('.track-name').textContent === 'Our field')
+      await page.waitForSelector('.map-say >> text=Saved track “Our field” — future recordings here are timed by it.')
+      const now = await state()
+      expect(!now.prov && now.sectors === 1 && now.laps.join() === placed.laps.join(), JSON.stringify(now))
+      expect(!(await page.$('.line-edit >> text=Save as track…')), 'it is offered again')
+      for (let k = 0; k < 50 && !(await stored()).pbs.length; k++) await page.waitForTimeout(100)
+      const s = await stored()
+      expect(s.tracks.join() === 'Our field' && s.sure[0] && s.pbs.join() === 'Our field,1' && s.circuits.length === 1 && s.circuits[0].sectors.length === 1, JSON.stringify(s))
+    })
+    await step('its files read again', async () => {
+      await start(gp())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+      const now = await state()
+      expect(now.name === 'Our field' && !now.prov && now.sectors === 1 && now.laps.every((v, i) => Math.abs(v - placed.laps[i]) <= 1), `${JSON.stringify(now)} of ${JSON.stringify(placed)}`)
+    })
+    await step('another recording there', async () => {
+      await start(later())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+      const now = await state()
+      expect(now.name === 'Our field' && !now.prov && now.sectors === 1, JSON.stringify(now))
+      expect(!(await page.$('.start-cue')), 'it asks for the line')
+      await keptN(page, 2)
+      for (let k = 0; k < 50 && (await stored()).pbs[0][1] < 2; k++) await page.waitForTimeout(100)
+      expect((await stored()).pbs.join() === 'Our field,2', JSON.stringify((await stored()).pbs))
+    })
+    await step('renamed', async () => {
+      await hash(page, '#/library')
+      await page.click('.lib-keep >> text=Your tracks…')
+      await page.waitForSelector('.your-tracks li')
+      expect(/^Our field2 recordings · 1 sector line · saved /.test(await text(page, '.your-tracks li')), await text(page, '.your-tracks li'))
+      await fitsAll(page, (w) => `the tracks at ${w}`)
+      await readable(page, 'the tracks')
+      await page.click('.your-tracks >> text=Rename')
+      await page.fill('.your-tracks [name=name]', 'Sandown Park')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.your-tracks .soc-err >> text=“Sandown Park” is in use by another track.')
+      await page.fill('.your-tracks [name=name]', 'Home track')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.your-tracks [data-track="Home track"]')
+      await page.waitForFunction(() => [...document.querySelectorAll('.lib-what')].every((e) => /Home track/.test(e.textContent)))
+      const s = await stored()
+      expect(s.tracks.join() === 'Home track,Home track' && s.pbs.join() === 'Home track,2' && s.circuits[0].name === 'Home track', JSON.stringify(s))
+      expect(await text(page, '.track-name') === 'Home track', `the open one is of ${await text(page, '.track-name')}`)
+    })
+    await step('deleted, put back, deleted', async () => {
+      await page.click('.your-tracks >> text=Delete')
+      await page.waitForSelector('.your-tracks >> text=Deleted Home track. Your recordings keep their lap times and their best under this name.')
+      expect(!(await stored()).circuits.length, 'it is still there')
+      await page.click('.your-tracks >> text=Undo')
+      await page.waitForSelector('.your-tracks [data-track="Home track"]')
+      await page.click('.your-tracks >> text=Delete')
+      await page.waitForSelector('.track-undo')
+      const was = await stored()
+      expect(was.tracks.join() === 'Home track,Home track' && was.pbs.join() === 'Home track,2', JSON.stringify(was))
+      await start(later())
+      await keptN(page, 2)
+      expect((await state()).name === null, 'it is known still')
+      await page.waitForTimeout(1200)
+      const now = await stored()
+      expect(now.tracks.join() === was.tracks.join() && now.sure.every(Boolean) && now.best.join() === was.best.join(), `its row went with the track: ${JSON.stringify(now)} of ${JSON.stringify(was)}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "a moved line and one sector line saved as a track, a built-in one's name refused 5000 km from it; the same files and another recording there are of it, timed by its line and sector line with nothing asked; renamed with its recordings and best; deleted, undone, and the rows kept when the files are read again; whole at 360, 768 and 1280 px; 0 foreign requests"
+  },
+
+  // WEB-172 (left by WEB-165). One chapter opened alone leaves the fuller recording's row, its Session and its lines as they were, and what is written then
+  // goes to it; all of them opened after one take its row, with what was written.
+  async 'logbook-one-chapter'(page) {
+    const out = foreign(page), rows = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache', 'pbs']), s = t.objectStore('sessions').getAll(), c = t.objectStore('cache').getAll(), p = t.objectStore('pbs').getAll()
+      t.oncomplete = () => { o.result.close(); ok({ rows: s.result.map((r) => ({ id: r.id, n: r.chapters.length, laps: r.lapCount, best: r.fastestS, line: r.startLine?.join(), note: r.diary?.notes, marks: r.marks?.length ?? 0, title: r.title, savedAt: r.savedAt })), cached: c.result.map((x) => [x.id, x.session.laps.length].join()), pbs: p.result.map((x) => [x.timeS, x.sessionId, x.rows.length].join()) }) } } }))
+    const start = async (files) => { const was = Math.max(0, ...(await rows().catch(() => ({ rows: [] }))).rows.map((r) => r.savedAt)); expect(await open(page, files) === 'laps', 'no laps'); await lineSettled(page); for (let k = 0; k < 80 && !(await rows()).rows.some((r) => r.savedAt > was); k++) await page.waitForTimeout(100); await page.waitForTimeout(500) }
+    const note = async (t) => { await page.click('.lap-out.diary button'); await page.fill('.form-dialog [name=notes]', t); await page.click('.form-dialog .primary'); await page.waitForSelector('.form-dialog', { state: 'detached' }) }
+    const files = known(), plain = ({ rows: [r], ...x }) => JSON.stringify([{ ...r, savedAt: 0 }, x])
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.soc-library .soc-empty')   // the store is made
+    await start(files)
+    await note('all of it')
+    const full = await rows()
+    expect(full.rows.length === 1 && full.rows[0].n === 2 && full.rows[0].note === 'all of it', JSON.stringify(full))
+    for (const [k, f] of files.entries()) await step(`chapter ${k + 1} alone`, async () => {
+      await start([f])
+      const now = await rows()
+      expect(now.rows.length === 1 && plain(now) === plain(full), `${plain(now)} of ${plain(full)}`)
+      await page.focus('.sector-h.start[data-end="0"]')
+      await page.keyboard.press('Shift+ArrowLeft')
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.fitted)
+      await lineSettled(page)
+      await page.waitForTimeout(800)
+      expect(plain(await rows()) === plain(full), `its line went to the fuller recording: ${plain(await rows())}`)
+    })
+    await step('the fuller one, from the library', async () => {
+      await hash(page, '#/library')
+      await page.waitForSelector('.lib-list > li')
+      expect(!/Open now/.test(await text(page, '.lib-list')), 'the chapter is said to be the recording')
+    })
+    await step('written from the chapter alone', async () => {
+      await hash(page, '#/analyse')
+      await page.evaluate(() => document.activeElement?.blur?.())
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.type('from one chapter')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[data-mark-status] >> text=/^mark added$/')
+      await note('from one chapter')
+      const [r, ...more] = (await rows()).rows
+      expect(!more.length && r.note === 'from one chapter' && r.marks === 1 && r.laps === full.rows[0].laps, JSON.stringify(r))
+    })
+    await step('all of them after one', async () => {
+      await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache', 'pbs'], 'readwrite'); for (const s of ['sessions', 'cache', 'pbs']) t.objectStore(s).clear(); t.oncomplete = () => { o.result.close(); ok() } } }))
+      await start([files[1]])
+      await note('only the second')
+      const part = await rows()
+      expect(part.rows.length === 1 && part.rows[0].n === 1, JSON.stringify(part))
+      await start(files)
+      const now = await rows()
+      expect(now.rows.length === 1 && now.rows[0].n === 2 && now.rows[0].note === 'only the second' && now.cached.length === 1 && now.rows[0].id === full.rows[0].id, JSON.stringify(now))
+      expect(now.pbs.join() === full.pbs.join(), `the best is ${now.pbs} of ${full.pbs}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "either chapter of a two-chapter recording opened alone, its line moved: the fuller row, its Session and its best stay to the last field, and a note and a mark made then are the fuller one's; all of them opened after one take its place with its note; 0 foreign requests"
   },
 }
 

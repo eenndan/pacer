@@ -10,6 +10,9 @@
 // time WITHOUT the GPS lag (the ACCL content carries that lag too) and the longitudinal at its
 // telemetry time; on a 'gps' meter both at the telemetry time.
 //
+// WEB-171: with a second video beside the first (ComparePane.tsx) a second circle is under this one, that video's own: its recording,
+// its lap, its sample (CompareController.tick's set_pane_g).
+//
 // Cost: nothing runs while the panel is closed; open, one draw per marker move — no allocation in
 // it (the lap's trace is a Path2D built once per lap and size). window.__pacerGDraw counts draws
 // and their milliseconds for scripts/edge-cases.mjs.
@@ -42,20 +45,14 @@ export function gReadout(lat: number, long: number): string {
   return `${Math.abs(lat).toFixed(2)} g lat · ${a.toFixed(2)} g ${long < 0 && a >= 0.005 ? 'brake' : 'accel'}`
 }
 
-/** WEB-102: a shared lap's (social/Study.tsx) names its lap, brings its own marker, so the open session's
- *  g-meter behind it is left alone, and starts open. */
-export default function GMeterPanel(props: { session: Session; lapN?: number; marker?: typeof gMarker; at?: () => number | null; open?: boolean }) {
-  const s = props.session
-  const g = s.g
-  const selected = useStore((st) => st.selectedLapN), lapN = props.lapN ?? selected
-  const marker = props.marker ?? gMarker, place = props.at ?? markerIdx
-  const [open, setOpen] = useState(!!props.open)
+type Marker = typeof gMarker
+/** One circle and its readout, drawn while the panel is open. `name`: whose it is, where there are two. */
+function Circle(props: { s: Session; g: NonNullable<Session['g']>; lapN: number | null; marker: Marker; place: () => number | null; open: boolean; name?: string; summary?: { current: HTMLSpanElement | null } }) {
+  const { s, g, lapN, marker, place, open, name, summary } = props
   const canvas = useRef<HTMLCanvasElement>(null)
   const readout = useRef<HTMLSpanElement>(null)
-  const summary = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
-    if (!g) return
     const cv = canvas.current
     const ctx = cv?.getContext('2d')
     if (!cv || !ctx) return
@@ -111,8 +108,8 @@ export default function GMeterPanel(props: { session: Session; lapN?: number; ma
         ctx.beginPath(); ctx.arc(c + g.lat[i] * k, c + g.long[j] * k, 4.5, 0, 2 * Math.PI); ctx.fill()
         const text = gReadout(g.lat[i], g.long[j])
         if (readout.current) readout.current.textContent = text
-        if (summary.current) summary.current.textContent = text
-        stats.lat = g.lat[i]; stats.long = g.long[j]
+        if (summary?.current) summary.current.textContent = text
+        if (summary) { stats.lat = g.lat[i]; stats.long = g.long[j] }
       }
       ctx.globalAlpha = 1
       stats.n++; stats.ms += performance.now() - t0
@@ -120,7 +117,31 @@ export default function GMeterPanel(props: { session: Session; lapN?: number; ma
     if (open) { draw(place()); marker.current = draw }
     else marker.current = null
     return () => { if (marker.current === draw) marker.current = null }
-  }, [g, s.laps, lapN, open])
+  }, [g, s.laps, lapN, open, marker])
+
+  return (
+    <>
+      <canvas ref={canvas} class="gmeter-canvas" style={{ width: `${SIZE}px`, height: `${SIZE}px` }}
+        role="img" aria-label={`Friction circle${name ? `, ${name}` : ''}: the force felt at the marker, with a one-second trail and the selected lap's trace`} />
+      <div class="gmeter-text">
+        <p>{name ? `${name} · ` : ''}<span class="gmeter-readout" ref={readout}>—</span></p>
+        {summary ? <p class="note">The dot is the force you feel: braking pushes it up, accelerating down, and a right-hand corner throws it left. Rings every 0.5 g.</p> : null}
+        {g.note ? <p class="note gmeter-note">{g.note}</p> : null}
+      </div>
+    </>
+  )
+}
+
+/** WEB-102: a shared lap's (social/Study.tsx) names its lap, brings its own marker, so the open session's
+ *  g-meter behind it is left alone, and starts open. */
+export default function GMeterPanel(props: { session: Session; lapN?: number; marker?: typeof gMarker; at?: () => number | null; open?: boolean }) {
+  const s = props.session
+  const g = s.g
+  const selected = useStore((st) => st.selectedLapN), lapN = props.lapN ?? selected
+  const marker = props.marker ?? gMarker, place = props.at ?? markerIdx
+  const [open, setOpen] = useState(!!props.open)
+  const summary = useRef<HTMLSpanElement>(null)
+  const two = useStore((st) => st.paneB), b = props.lapN === undefined && two ? two : null
 
   if (!g) return null
   return (
@@ -130,14 +151,13 @@ export default function GMeterPanel(props: { session: Session; lapN?: number; ma
         <span class="where-head" ref={summary}>{g.source === 'gps' ? 'from the GPS trajectory' : 'from the accelerometer'}</span>
       </summary>
       <div class="where-body gmeter-body">
-        <canvas ref={canvas} class="gmeter-canvas" style={{ width: `${SIZE}px`, height: `${SIZE}px` }}
-          role="img" aria-label="Friction circle: the force felt at the marker, with a one-second trail and the selected lap's trace" />
-        <div class="gmeter-text">
-          <p><span class="gmeter-readout" ref={readout}>—</span></p>
-          <p class="note">The dot is the force you feel: braking pushes it up, accelerating down, and a right-hand corner throws it left. Rings every 0.5 g.</p>
-          {g.note ? <p class="note gmeter-note">{g.note}</p> : null}
-        </div>
+        <Circle s={s} g={g} lapN={lapN} marker={marker} place={place} open={open} summary={summary} name={b ? `Lap ${lapN}` : undefined} />
       </div>
+      {b?.s.g && open ? (
+        <div class="where-body gmeter-body" data-pane-g="b">
+          <Circle key={b.s.key} s={b.s} g={b.s.g} lapN={b.n} marker={b.marker} place={b.at} open name={b.s === s ? `Lap ${b.n}, the second video` : `Reference lap ${b.n}`} />
+        </div>
+      ) : null}
     </details>
   )
 }
