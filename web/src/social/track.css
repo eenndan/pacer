@@ -18,3 +18,4 @@
   .soc-turns li { grid-template-columns: 68px minmax(0, 1fr) 60px; } .soc-turns li > :last-child { display: none; }
   .soc-bestof .soc-table th, .soc-bestof .soc-table td { padding: 0 5px; font-size: 13px; } .soc-bestof .soc-table thead th { text-transform: none; letter-spacing: 0; font-size: var(--t-xs); }
 }
+@media (max-width: 480px) { .soc-board .soc-av { display: none; } }

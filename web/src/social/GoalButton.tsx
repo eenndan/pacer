@@ -24,7 +24,7 @@ export function GoalButton(props: { post: LapPost; small?: boolean; onError?: (l
       wait(false)
     }
   }
-  const what = `Goal: beat ${post.author.name}'s ${lapTime(post.lapTimeS)}`
+  const what = `Goal: beat ${lapTime(post.lapTimeS)}, ${post.author.name}`
   return (
     <>
       <button type="button" class="soc-act soc-goal" aria-pressed={!!id} aria-label={small ? what : undefined} title={small ? what : undefined} onClick={() => void click()}>

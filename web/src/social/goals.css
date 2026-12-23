@@ -1,9 +1,9 @@
 /* My goals and rivals (WEB-119), with their chunk. */
-.soc-strive { display: flex; flex-direction: column; gap: var(--s4); } .soc-strive p { margin: 0; }
+.soc-strive { display: flex; flex-direction: column; gap: var(--s4); } .soc-strive p { margin: 0; } .soc-strive p .soc-link { text-decoration: underline; text-underline-offset: 3px; }
 .soc-strive ul { list-style: none; margin: var(--s4) 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
 .soc-strive li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); } .soc-strive li h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin: 0; font-size: 16px; } .soc-strive li h3 a { text-decoration: underline; text-underline-offset: 3px; }
 .soc-strive li .link { min-height: var(--tap); padding: 0; } .soc-goals .done { border-color: var(--acc); }
-.soc-goal-left b { font-size: var(--t-l); } .soc-goal-where { min-height: 6em; font-size: 14px; } .soc-goal-where .note { margin-top: var(--s1); }
+.soc-goal-left b { font-size: var(--t-l); } .soc-goal-where { min-height: 7.5em; font-size: 14px; } .soc-goal-where .note { margin-top: var(--s1); }
 .soc-goal-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); min-height: 98px; } .soc-goal-new label { display: flex; flex-direction: column; gap: var(--s1); flex: 1 1 150px; min-width: 0; font-size: var(--t-s); color: var(--dim); }
 .soc .soc-goal-new select, .soc .soc-goal-new input { width: 100%; color: var(--fg); } .soc-goal-new .soc-err { flex-basis: 100%; }
 .soc-rival-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); width: 100%; } .soc-rival-head .soc-who { flex: 1 1 140px; }

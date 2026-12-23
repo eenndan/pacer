@@ -1,11 +1,11 @@
 /* A driver's progress (WEB-119), with its chunk. */
-.soc-strive { display: flex; flex-direction: column; align-items: stretch; gap: var(--s4); } .soc-strive > button { align-self: flex-start; } .soc-strive p { margin: 0; }
+.soc-strive { display: flex; flex-direction: column; align-items: stretch; gap: var(--s4); } .soc-strive > button { align-self: flex-start; } .soc-strive p { margin: 0; } .soc-strive p .soc-link { text-decoration: underline; text-underline-offset: 3px; }
 .soc-progress { display: flex; flex-direction: column; gap: var(--s3); } .soc-progress h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: 16px; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .soc-progress .soc-stats { margin: 0; } .soc-progress-in { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s4); align-items: start; }
 .soc-climb { height: 220px; touch-action: pan-y; } .soc-climb-at { padding-left: 66px; min-height: 1.5em; }
 .soc-between { min-height: 290px; } .soc-between h3 { margin: 0 0 var(--s1); font-size: 14px; } .soc-between .note { margin-top: var(--s2); }
 .soc-between .soc-table th, .soc-between .soc-table td { height: 32px; } .soc-between .soc-table tbody tr:last-child > * { font-weight: 650; border-top: 1px solid var(--line-2); }
-.soc-between .bar { width: 45%; } .soc-between .bar i { display: block; height: 8px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--slower); } .soc-between .bar i.less { background: var(--faster); }
+.soc-between .by { width: 45%; } .soc-between .by i { display: block; height: 8px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--slower); } .soc-between .by i.less { background: var(--faster); }
 .soc-progress summary { display: flex; align-items: center; min-height: var(--tap); color: var(--dim); font-size: 14px; cursor: pointer; } .soc-progress summary::before { content: "▸"; margin-right: var(--s2); } .soc-progress [open] summary::before { content: "▾"; }
 .soc-progress details a { display: inline-flex; align-items: center; min-height: var(--tap); }
 @media (max-width: 700px) { .soc-progress { padding: var(--s3); } .soc-progress-in { grid-template-columns: minmax(0, 1fr); } .soc-climb { height: 190px; } .soc-between { min-height: 320px; } .soc-progress .soc-table th, .soc-progress .soc-table td { padding: 0 5px; } .soc-progress details thead th { text-transform: none; letter-spacing: 0; } }

@@ -44,6 +44,9 @@ export function partsBetween({ rows, straightsMs, lapMs }: Compared): { name: st
   return rest ? [...named, { name: named.length ? 'The rest' : 'All of the lap', ms: lapMs - named.reduce((s, p) => s + p.ms, 0) }] : named
 }
 
+/** The corners where lap a, my best, loses the most to b: at most three, none under LEVEL_MS. */
+export const cornersLost = ({ rows }: Compared): { n: number; ms: number }[] => rows.filter((r) => r.dMs >= LEVEL_MS).sort((a, b) => b.dMs - a.dMs).slice(0, 3).map((r) => ({ n: r.n, ms: r.dMs }))
+
 /** `posts`: what the reader may see. `hides`: whom they muted, whose laps are not offered to look at. */
 export function goalsOf(goals: readonly KeptGoal[], me: string, posts: readonly LapPost[], tracks: readonly Track[], hides: (userId: string) => boolean): Goal[] {
   const out = goals.flatMap((g): Goal[] => {

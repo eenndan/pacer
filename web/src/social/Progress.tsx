@@ -30,8 +30,9 @@ function draw(ctx: CanvasRenderingContext2D, size: CanvasSize, laps: readonly Pr
   ctx.lineCap = 'butt'
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'right'
-  // The two times the line runs between, and nothing where one would be written over the other.
-  const levels = Math.abs(Y(c.first.lapTimeS) - Y(c.best.lapTimeS)) < 15 ? [c.best] : [c.first, c.best]
+  // The best, the first and the slowest, and nothing where one would be written over another.
+  const levels = [c.best]
+  for (const l of [c.first, laps.reduce((b, p) => (p.lapTimeS > b.lapTimeS ? p : b))]) if (levels.every((o) => Math.abs(Y(o.lapTimeS) - Y(l.lapTimeS)) >= 15)) levels.push(l)
   for (const l of levels) {
     ctx.strokeStyle = THEME.line
     ctx.lineWidth = 1
@@ -98,7 +99,7 @@ function Between(props: { t: TrackProgress; c: Climb }) {
   const most = Math.max(1, ...(parts.data ?? []).map((p) => Math.abs(p.ms)))
   const row = (name: string, ms: number, bar: boolean) => (
     <tr key={name}><th scope="row">{name}</th><td class={ms ? ms < 0 ? 'faster' : 'slower' : undefined}>{gap(ms / 1000)}</td>
-      <td class="bar" aria-hidden="true">{bar ? <i class={ms < 0 ? 'less' : undefined} style={{ width: `${(100 * Math.abs(ms)) / most}%` }} /> : null}</td></tr>
+      <td class="by" aria-hidden="true">{bar ? <i class={ms < 0 ? 'less' : undefined} style={{ width: `${(100 * Math.abs(ms)) / most}%` }} /> : null}</td></tr>
   )
   return (
     <div class="soc-between" aria-busy={!parts.data && !parts.error}>
@@ -125,13 +126,13 @@ function OnTrack(props: { t: TrackProgress }) {
       <h2><a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span></h2>
       <dl class="soc-stats">
         <div><dt>Best</dt><dd class="tnum accent"><a href={to.lap(c.best.id)}>{lapTime(c.best.lapTimeS)}</a></dd></div>
-        {n > 1 ? stat('Since the first', `${gap(-c.gainedMs / 1000)} s`) : null}
+        {c.gainedMs ? stat('Since the first', `${gap(-c.gainedMs / 1000)} s`) : null}
         {stat('Laps shared', String(n))}
         {c.timed > n ? stat('Laps timed', String(c.timed)) : null}
         {stat('Days', String(c.days))}
       </dl>
       <div class="soc-progress-in">
-        <Chart laps={laps} c={c} name={track.name} />
+        {n > 1 ? <Chart laps={laps} c={c} name={track.name} /> : null}
         {c.gainedMs ? <Between t={t} c={c} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap here so far. With a second one, this shows what changed.'}</p>}
       </div>
       <details>

@@ -9,7 +9,7 @@ import { askCorners } from './askCorners'
 import { VEHICLE_CLASSES, type Goal, type Track, type User, type VehicleClass, type Versus } from './contracts'
 import { takeaway } from './learn'
 import { to } from './routes'
-import { readTime } from './strive'
+import { cornersLost, readTime } from './strive'
 import { Avatar, Failed, day, failed, useAsync } from './ui'
 
 function Where({ goal }: { goal: Goal }) {
@@ -17,13 +17,14 @@ function Where({ goal }: { goal: Goal }) {
   const said = useAsync(async () => {
     if (!best || !against) return null
     const [a, b, page] = await Promise.all([api.telemetry(best.id), api.telemetry(against.id), api.track(goal.track.id)])
-    return takeaway((await askCorners({ a, b, outline: page.track.outline })).compared!, { is: 'a', name: 'your best', other: against.author.name })
+    const compared = (await askCorners({ a, b, outline: page.track.outline })).compared!, most = cornersLost(compared)
+    return { line: takeaway(compared, { is: 'a', name: 'your best', other: against.author.name }), corners: most.length ? `Corners with the most of it: ${most.map((c) => `C${c.n} ${gap(c.ms / 1000)} s`).join(', ')}.` : 'No single corner has much of it.' }
   }, [best?.id, against?.id])
   if (!best) return null
   if (!against) return <p class="note">No lap you can see here is quicker than that, so there is none to look for the time in.</p>
   return (
     <div class="soc-goal-where" aria-busy={!said.data && !said.error}>
-      {said.error ? <Failed line={said.error} retry={said.retry} /> : <p>{said.data}</p>}
+      {said.error ? <Failed line={said.error} retry={said.retry} /> : <><p>{said.data?.line}</p><p class="tnum corners">{said.data?.corners}</p></>}
       <p class="note">{lap?.id === against.id ? '' : `Against the nearest quicker lap, ${against.author.name}'s ${lapTime(against.lapTimeS)}. `}<a class="soc-link" href={to.lap(against.id, best.id)}>Compare it with your best</a></p>
     </div>
   )
@@ -37,7 +38,7 @@ function OneGoal(props: { goal: Goal; onDrop: () => Promise<void> }) {
       <h3>Beat <span class="tnum">{lapTime(targetS)}</span> at <a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span>{reached ? <span class="soc-tag own">Reached</span> : null}</h3>
       {lap ? <p class="note"><a class="soc-link" href={to.lap(lap.id)}>{lap.author.id === best?.author.id ? 'Your own lap' : `${lap.author.name}'s lap`}</a> of {day(lap.createdAt)}</p> : null}
       {reached ? <p>Reached on {day(reached.createdAt)} with <a class="soc-link tnum" href={to.lap(reached.id)}>{lapTime(reached.lapTimeS)}</a>, {(Math.round((targetS - reached.lapTimeS) * 1000) / 1000).toFixed(3)} s quicker.</p>
-        : best ? <p class="soc-goal-left"><b class="tnum slower">{left ? `${gap(left / 1000)} s` : 'Level'}</b> <span>{left ? 'left from' : 'with'} your best, <a class="soc-link tnum" href={to.lap(best.id)}>{lapTime(best.lapTimeS)}</a></span></p>
+        : best ? <p class="soc-goal-left"><b class={left ? 'tnum slower' : 'tnum'}>{left ? `${gap(left / 1000)} s` : 'Level'}</b> <span>{left ? 'left from' : 'with'} your best, <a class="soc-link tnum" href={to.lap(best.id)}>{lapTime(best.lapTimeS)}</a></span></p>
           : <p class="note">You have no {vehicleClass} lap here yet.</p>}
       {reached ? null : <Where goal={goal} />}
       <button type="button" class="link" aria-label={`Remove the goal: beat ${lapTime(targetS)} at ${track.name}`} onClick={() => props.onDrop().catch((e) => say(failed(e)))}>Remove</button>
