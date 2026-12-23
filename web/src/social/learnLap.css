@@ -16,5 +16,6 @@
 .soc-none { margin: 0; }
 @media (max-width: 700px) {
   .soc-learn > * { grid-column: 1 / -1 !important; } .soc-learn > .soc-lap-map { min-height: 260px; } .soc-learn > .soc-lap-chart { height: 260px; }
+  .soc-steps nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; } .soc-steps nav button { flex: none; } .soc-steps nav :focus-visible { outline-offset: -3px; }
   .soc-turn { width: 100%; } .soc-turn button { flex: 1 1 auto; padding: 0 var(--s2); } .soc-step .soc-lead { flex-basis: 100%; min-height: 2.6em; }
 }

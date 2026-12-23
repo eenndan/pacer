@@ -18,7 +18,7 @@ function Driver(props: { profile: UserProfile; recent: number }) {
   const { user, stats } = p
   return (
     <li>
-      <a class="soc-who" href={to.user(user.handle)}><Avatar user={user} /><span><b>{user.name}</b> <span class="note">{[user.vehicleClass, stats.records ? plural(stats.records, 'record') : null, `${plural(props.recent, 'lap')} in 30 days`].filter(Boolean).join(' · ')}</span></span></a>
+      <a class="soc-who" href={to.user(user.handle)}><Avatar user={user} /><span><b>{user.name}</b> <span class="note">{user.vehicleClass ? `${user.vehicleClass} · ` : ''}{stats.records ? <span class="has">{plural(stats.records, 'record')} · </span> : null}{plural(props.recent, 'lap')} in 30 days</span></span></a>
       <button type="button" aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => follow(user.handle, !p.following).then((now) => { set(now); say(null) }, (e) => say(failed(e)))}>{p.following ? 'Following' : 'Follow'}</button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </li>
