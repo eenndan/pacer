@@ -1,7 +1,7 @@
 // Home (WEB-98): laps from everyone or from the drivers I follow (WEB-100), newest first, and the best
 // lap of every track. The first screen since WEB-102: index.html's drop screen is the band above it.
 
-import { useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { useStore } from '../app/store'
 import { api } from './api'
@@ -9,6 +9,7 @@ import { CONDITIONS, VEHICLE_CLASSES, type FeedScope } from './contracts'
 import { WHEN, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
 import { FeedList, type FeedHandle } from './FeedList'
 import { beside, homeList, refreshFollowing } from './kept'
+import { onGone } from './gone'
 import { chooseLapFile } from './openFile'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
@@ -122,6 +123,10 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
   const [open, setOpen] = useState(false)
   const [turn, setTurn] = useState(0), [follows, setFollows] = useState(0)   // refreshed; someone followed from here
   const list = useRef<FeedHandle>({})
+  const kept = useMemo(() => homeList(here), [here, follows])
+  // What stands beside the laps may be of one that is gone: it is asked for again, and its last answer not shown (WEB-138).
+  const [went, go] = useState(0)
+  useLayoutEffect(() => onGone(() => go((n) => n + 1)), [])
   return (
     <div class="soc-home">
       <header class="soc-head">
@@ -143,12 +148,12 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         </div>
         {open || q ? <Filtered scope={scope} f={f} /> : null}
       </header>
-      <Records turn={turn} />
+      <Records key={went} turn={turn} />
       <section class="soc-feed" aria-label="Laps">
-        <FeedList key={`${here} ${follows}`} kept={homeList(here)} handle={list.current} newest={f.sort !== 'pace'} onRefresh={() => setTurn((n) => n + 1)}
+        <FeedList key={`${here} ${follows}`} kept={kept} where={scope === 'following' ? scope : 'feed'} handle={list.current} newest={f.sort !== 'pace'} onRefresh={() => setTurn((n) => n + 1)}
           load={(c) => api.feed(c, { ...queryOf(f, Date.now()), scope })}
           empty={q ? <><p>No laps like that.</p><p class="soc-next"><a class="soc-btn" href={to.home(scope)}>Clear the filters</a></p></>
-            : scope === 'following' ? <WhoToFollow onFollow={() => { setFollows(follows + 1); document.querySelector<HTMLElement>('.soc-head h2')?.focus({ preventScroll: true }) }} /> : <NoLaps />}
+            : scope === 'following' ? <WhoToFollow key={went} onFollow={() => { setFollows(follows + 1); document.querySelector<HTMLElement>('.soc-head h2')?.focus({ preventScroll: true }) }} /> : <NoLaps />}
           end={<><p>{q ? 'Every lap like that.' : scope === 'following' ? 'Every lap of the drivers you follow.' : 'Every lap there is.'}</p>
             <button type="button" onClick={() => { scrollTo(0, 0); document.querySelector<HTMLElement>('.soc-head h2')?.focus({ preventScroll: true }) }}>Back to the top</button></>} />
       </section>

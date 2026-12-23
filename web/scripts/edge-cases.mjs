@@ -553,12 +553,12 @@ const shareLap = async (page, n, { track, name, who = null, caption = '' }) => {
   return { id: to.slice('#/lap/'.length), was }
 }
 /** The page as `handle` reads it, in the same browser (WEB-111: `?social-as`). */
-const reader = async (page, handle) => {
+const reader = async (page, handle, more = '') => {
   const p = await page.context().newPage()
   p.errors = page.errors
   p.on('pageerror', (e) => page.errors.push(`page error (${handle}): ${e.message}`))
   p.on('console', (m) => m.type() === 'error' && page.errors.push(`console error (${handle}): ${m.text()}`))
-  p.base = `${page.base}?social-as=${handle}`
+  p.base = `${page.base}?social-as=${handle}${more}`
   p.out = foreign(p)
   await p.goto(p.base + '#/')
   await p.waitForSelector('.soc-card')
@@ -6192,6 +6192,174 @@ print(json.dumps({
     }
     expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
     return 'public: on Home, the track, the driver and at its address, to another reader; closed on its own page: on none, no record and no track of its own; followers: with a follow, and gone without; opened again; inside 360, 768 and 1280 px; 0 foreign requests'
+  },
+
+  // WEB-138. A lap the reader may see no more is on no page from the next frame on, whatever the page had kept of it: with every
+  // answer 400 ms late, so that what is shown is what was kept. Frames are looked at one by one, from the change on.
+  async 'social-stale-pages'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'Closed Circuit', who: 'public' })
+    const other = await reader(page, 'kerb_heron', '&social-latency=400')
+    const link = `main.soc a[href="#/lap/${id}"], main.soc a[href="#/watch/${id}"], .w-lap[data-id="${id}"]`, card = `.soc-slot[data-id="${id}"]`, rail = `.soc-rail a[href="#/lap/${id}"]`
+    /** Counts the frames that show the lap: from now on, or once another tab's change is told. */
+    const watch = (p, told) => p.evaluate(([q, wait]) => new Promise((ready) => {
+      window.__n = window.__on = 0
+      const run = (window.__run = {}), tick = () => { if (window.__run !== run) return; window.__on++; if (document.querySelector(q)) window.__n++; requestAnimationFrame(tick) }
+      if (!wait) tick()
+      else { const c = new BroadcastChannel('pacer.gone'); c.onmessage = () => { c.close(); tick() } }
+      ready()
+    }), [link, !!told])
+    const never = async (p, what) => {
+      await p.waitForFunction(() => window.__on > 3)
+      await p.waitForFunction(() => !document.querySelector('[aria-busy=true], .soc-skel'))
+      await p.waitForTimeout(100)
+      const [n, of] = await p.evaluate(() => { window.__run = null; return [window.__n, window.__on] })
+      expect(!n, `${what}: on ${n} of ${of} frames after it`)
+    }
+    const home = async (p, v = 'public') => { await hash(p, '#/'); await p.waitForSelector(card); await p.waitForSelector(v === 'public' ? rail : '.soc-rail a') }
+    const who = async (v) => {
+      await hash(page, `#/lap/${id}`)
+      const pick = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
+      await pick.waitFor()
+      await pick.selectOption(v)
+      await page.waitForFunction((w) => { const t = document.querySelector('.soc-lap-what').textContent; return w === 'public' ? !/Only me|Followers/.test(t) : t.includes(w === 'private' ? 'Only me' : 'Followers') }, v)
+    }
+    const profile = async (p) => { await hash(p, '#/u/you'); await p.waitForSelector('.soc-profile-head button') }
+    const follow = async () => { await profile(other); await other.click('.soc-profile-head >> text="Follow"'); await other.waitForSelector('.soc-profile-head >> text="Following"') }
+
+    await step('unfollowed here', async () => {
+      await follow()
+      await who('followers')
+      await other.reload()
+      await home(other, 'followers')
+      await profile(other)
+      await other.click('.soc-profile-head >> text="Following"')
+      await other.waitForSelector('.soc-profile-head >> text="Follow"')
+      await watch(other)
+      await hash(other, '#/')
+      await never(other, 'Home')
+      // Back before the store has it: the lap goes from the page that is open by then.
+      await follow()
+      await other.reload()
+      await home(other, 'followers')
+      await profile(other)
+      await other.click('.soc-profile-head >> text="Following"')
+      await hash(other, '#/')
+      await other.waitForSelector('.soc-card')
+      await other.waitForFunction((q) => !document.querySelector(q), link)
+      await watch(other)
+      await other.waitForTimeout(700)
+      await never(other, 'Home, open while it was unfollowed')
+    })
+
+    await step('closed in another tab', async () => {
+      const again = async () => { await who('public'); await other.reload(); await home(other) }
+      await again()
+      await hash(other, '#/explore')
+      await watch(other, true)
+      await who('private')
+      await hash(other, '#/')
+      await never(other, 'Home, opened again')
+      // Home open, and scrolled to the cards after it: they stay where they are.
+      await again()
+      const at = () => other.evaluate((x) => { const s = [...document.querySelectorAll('.soc-slot')].find((e) => e.dataset.id !== x && e.getBoundingClientRect().bottom > 60); return s && [s.dataset.id, Math.round(s.getBoundingClientRect().top)].join(' ') }, id)
+      await other.evaluate(() => scrollTo(0, 900))
+      await other.waitForTimeout(400)
+      const was = await at()
+      await watch(other, true)
+      await who('private')
+      await never(other, 'Home, open')
+      expect((await at()) === was, `the cards moved: ${was} → ${await at()}`)
+      // An answer read before the change that comes after it: held here until the change has been told.
+      await again()
+      await other.evaluate(() => {
+        const get = IDBObjectStore.prototype.getAll
+        window.__held = 0
+        const free = new Promise((ok) => (window.__free = () => { IDBObjectStore.prototype.getAll = get; ok() }))
+        IDBObjectStore.prototype.getAll = function (...a) {
+          const r = get.apply(this, a), late = {}
+          r.onsuccess = () => { window.__held++; free.then(() => { late.result = r.result; late.onsuccess() }) }
+          return late
+        }
+      })
+      await other.click('.soc-again')
+      await other.waitForFunction(() => window.__held > 0)
+      await watch(other, true)
+      await who('private')
+      await other.waitForFunction(() => window.__on > 3)
+      await other.evaluate(() => window.__free())
+      await other.waitForTimeout(600)
+      await never(other, 'Home, refreshed as it was closed')
+      // A neighbour on Watch: the lap in sight stays.
+      await again()
+      await other.click('.soc-watch-all')
+      await other.waitForSelector(`.w-lap[data-id="${id}"]`)
+      await other.keyboard.press('ArrowDown')
+      await other.waitForFunction((x) => { const l = document.querySelector('.w-lap:not([inert])'); return l && l.dataset.id !== x }, id)
+      const lap = await other.getAttribute('.w-lap:not([inert])', 'data-id')
+      await other.waitForTimeout(1500)
+      await watch(other, true)
+      await who('private')
+      await never(other, 'Watch')
+      expect((await other.getAttribute('.w-lap:not([inert])', 'data-id')) === lap, 'Watch went to another lap')
+      // Its own page; and the page of another lap keeps what is being written on it.
+      await who('public')
+      await other.goto(other.base + `#/lap/${id}`)
+      await other.reload()
+      await other.waitForSelector('.soc-lap h1')
+      const third = await reader(page, 'kerb_heron')
+      await hash(third, '#/lap/s9')
+      await third.fill('.soc-say input, .soc-say textarea', 'half a word')
+      await who('private')
+      await other.waitForSelector('.soc-failed')
+      await third.waitForTimeout(300)
+      expect((await third.inputValue('.soc-say input, .soc-say textarea')) === 'half a word', 'a comment half written went')
+      await third.close()
+    })
+
+    await step('blocked, signed out, deleted', async () => {
+      await who('public')
+      await other.goto(other.base + '#/')
+      await other.reload()
+      await home(other)
+      await profile(other)
+      await moderate(other, '.soc-profile-head .soc-more-act')
+      await other.click('.soc-mod li button:has-text("Block")')
+      await other.click('.soc-mod li:nth-child(2) button')
+      await other.waitForSelector('.soc-mod [role=status]')
+      await other.click('.soc-mod >> text="Done"')
+      await watch(other)
+      await hash(other, '#/')
+      await never(other, 'Home, its driver blocked')
+      // Another tab of the author's: signed out here, a lap for nobody else is not there either.
+      await who('private')
+      const mine = await page.context().newPage()
+      mine.errors = page.errors
+      await mine.goto(page.base + '?social-latency=400#/')
+      await mine.waitForSelector(card)
+      await watch(mine, true)
+      await hash(page, '#/me')
+      await page.click('text="Sign out"')
+      await never(mine, 'Home, signed out in another tab')
+      await mine.close()
+      await other.close()
+      const last = await reader(page, 'apex_otter', '&social-latency=400')
+      await page.fill('input[name=handle]', 'you')
+      await page.fill('input[name=name]', 'You')
+      await page.click('.soc-form >> text=Start')
+      await page.waitForSelector('.soc-profile-id >> text=@you')
+      await who('public')
+      await last.reload()
+      await home(last)
+      await watch(last, true)
+      await page.click('.soc-lap >> text="Delete"')
+      await page.click('text=Delete for good?')
+      await never(last, 'Home, the lap deleted in another tab')
+      expect(!last.out.length, `requests beyond the origin: ${last.out.join(' ')}`)
+    })
+    expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
+    return 'unfollowed or blocked in this tab; closed, deleted or signed out in another: on no frame of Home, its records, Watch or its own page after that, with every answer 400 ms late; the other cards, and a comment half written, stay; 0 foreign requests'
   },
 
   // WEB-111. Mute, block, report, from a lap, a comment and a driver's page: what goes, from where, at once; what says that
