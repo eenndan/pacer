@@ -135,7 +135,7 @@
 /* ---- the panels ------------------------------------------------------------------------ */
 .main { flex: 1; display: grid; gap: var(--s3); min-height: 0;
   grid-template-columns: minmax(0, 16fr) minmax(0, 10fr) minmax(240px, 300px);
-  grid-template-rows: minmax(240px, 1fr) clamp(150px, 24vh, 230px);
+  grid-template-rows: minmax(240px, 1fr) calc(clamp(150px, 24vh, 230px) + var(--hands, 28px));
   grid-template-areas: "video map laps" "chart chart laps"; }
 .slot { min-width: 0; min-height: 0; border-radius: var(--r3); overflow: hidden; background: var(--panel);
   border: 1px solid var(--line); }
@@ -209,12 +209,6 @@
 .laps tr.invalid td { color: var(--dim); }
 .laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
 .laps .mark { color: var(--dim); font-size: 0.85em; }
-/* WEB-96: the slow-lap finder under the rows, stuck to the box's bottom (LapNotes.tsx). */
-.slow-find { position: sticky; bottom: 0; left: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
-  padding-left: var(--s3); border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); font-size: var(--t-xs); }
-.slow-find[hidden] { display: none; }
-.slow-find button { min-width: 0; min-height: 28px; padding: 0 var(--s3); border: 0; background: none; font-size: inherit; }
-@media (hover: none) { .slow-find button { min-height: 44px; } }
 /* WEB-35: compare — a row's quiet "vs", and the picked reference's chip over the chart. */
 .laps .vs { margin: 0 0 0 var(--s1); padding: 0 5px; min-width: 0; min-height: 0; height: 20px; line-height: 18px;
   vertical-align: middle;
@@ -223,7 +217,7 @@
 .laps .vs:hover, .laps .vs:focus-visible { border-color: var(--line); }
 .laps .vs[aria-pressed="true"] { color: var(--fg); border: 1px dashed var(--dim); }
 .laps .vs:disabled { visibility: hidden; }
-.slot-chart { position: relative; }
+.slot-chart { position: relative; padding-bottom: var(--hands, 28px); }
 /* WEB-54: Add sector / Reset sectors over the map's lower right, full 44 px targets. */
 .slot-map { position: relative; }
 .sector-ctl { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: flex; gap: 6px; }
@@ -297,7 +291,7 @@
   .slot-video { height: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
   /* Over the map, not on it: its choice and its key lay over the corners' names (WEB-145). */
   .slot-map { height: calc(min(72vw, 300px) + 80px); padding-top: 80px; } .sector-hs { top: 80px; }
-  .slot-chart { height: 220px; }
+  .slot-chart { height: calc(220px + var(--hands, 85px)); }
   .laps { overflow: visible; }
   .laps th { position: static; }
   .laps.has-s { overflow-x: auto; }   /* WEB-55: many S columns scroll inside the table, not the page */

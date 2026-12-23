@@ -3,12 +3,14 @@
 //   the sort — a click on a column's head, or ← → Home End and Space on the head (one Tab stop after the table), up first,
 //     again the other way round; blanks last. Kept when the laps are cut anew, not from one recording to the next;
 //   the Δbest bar behind the figures, and the hovers;
+//   the chart by hand and the laps laid over each other (chartHands.ts, a chunk of its own);
 //   the foot — the slow-lap finder (LapNotes.tsx, a chunk of its own) and the strip of the laps left out, each with its reason.
 
 import type { ComponentType } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { deltaCells, excludedStrip, HEAD_TIPS, LAP, sorted, splitTip, starTip } from '../analysis/lapTable'
+import type { Hands } from './chartHands'
 import './lapPlus.css'
 import { store, useStore } from './store'
 
@@ -90,6 +92,17 @@ export default function LapPlus({ session: s }: { session: Session }) {
     const b = foot.current!.closest<HTMLElement>('section.laps')!, tr = b.querySelector('tr.sel'), f = foot.current!
     if (tr && f.offsetHeight && b.scrollHeight > b.clientHeight) b.scrollTop += Math.max(0, tr.getBoundingClientRect().bottom - f.getBoundingClientRect().top)
   }, [selected, order])
+
+  // WEB-169: the chart by hand, and the ticks that lay laps over each other; fetched when the page is idle.
+  const hands = useRef<Hands | null>(null)
+  useEffect(() => {
+    let live = true
+    ;(window.requestIdleCallback ?? setTimeout)(() => {
+      if (live) void import('./chartHands').then((m) => { if (live) hands.current = m.attach(s) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
+    })
+    return () => { live = false; hands.current?.stop(); hands.current = null }
+  }, [s])
+  useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected])
 
   const x = excludedStrip(s)
   const words = x && <>{x.head ? <b>{x.head}</b> : null}{x.note ? <span>{x.note}</span> : null}</>

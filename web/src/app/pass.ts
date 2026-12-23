@@ -316,6 +316,20 @@ function nextLoss(): void {
   draw()
 }
 
+/** WEB-169: the driver took the chart's metres by hand (PlotsView._take_held_frame): they stay theirs, the pass's zoom ends on the map
+ *  too, and what plays goes on. `whole`: back to the whole lap, which ends a walk of the losses as well. */
+export function taken(whole: boolean): void {
+  if (whole && tour) { tour = null; tell('') }
+  if (zoom) {
+    const c = chart(), win = c?.win ?? null
+    zoom = null
+    frame(null, null, false)
+    if (c) c.win = win
+    tell('')
+  }
+  draw()
+}
+
 /** Esc: back to the whole lap, and the pass is over (CentralView.escape_pass). */
 function out(): void {
   endZoom()
