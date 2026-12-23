@@ -9271,6 +9271,10 @@ print(json.dumps({
       'an outline of 90 000 points': of({ track: { ...lap.track, outline: Array(90000).fill([1, 1]) } }), 'a time out of nowhere': of({ lapTimeS: 1e300 }), 'an infinite speed': pacerlap(JSON.stringify(m).replace(/"speed":\[[^,]+/, '"speed":[1e999')),
       'a text for a clip': withClip(Buffer.from('not a film. '.repeat(5000))), 'the recording itself for a clip, with its GPS': withClip(gopro), 'a film with nothing but an index': withClip(film.subarray(0, 4000)),
       'a clip it does not own up to': pacerlap(m, { clip: film }), 'a clip it does not have': of({ clip: figures(9) }), 'a page for a poster': pacerlap({ ...m, lap: { ...lap, clip: figures(film.length) } }, { clip: film, poster: Buffer.from('<svg onload="window.__ran=1">') }),
+      // WEB-152: 8000 × 8000 points in a file of a few hundred KB, 256 MB on every page that has the lap; a line 180 000 km long: the corners of one a tenth of it took 4 s.
+      'a poster of 64 million points': pacerlap({ ...m, lap: { ...lap, clip: figures(film.length) } }, { clip: film, poster: execFileSync(ffmpeg, ['-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=black:s=8000x8000', '-frames:v', '1', '-f', 'mjpeg', '-'], { maxBuffer: 4e7 }) }),
+      'a lap whose line is 180 000 km': of({ trace: { ...lap.trace, x: lap.trace.x.map((_, i) => (i % 2 ? 9e4 : -9e4)) } }), 'an outline as long': of({ track: { ...lap.track, outline: Array.from({ length: 400 }, (_, i) => [i % 2 ? 9e4 : -9e4, 0]) } }),
+      'a name nobody can see': of({ author: { ...lap.author, name: '\u200b\u3164\u2800' } }),
     }
     await page.context().close()
     const p = await newPage(), out2 = foreign(p)
@@ -9280,7 +9284,7 @@ print(json.dumps({
       const before = JSON.stringify(await stored(p)), dir = mkdtempSync(join(tmp, 'hostile-')), lines = new Set()
       // The line each must get, where another refusal would hide that this one is missing.
       const says = { 'a newer format': /newer version/, 'cut in its text': /cut short/, 'cut in its hash': /cut short/, 'one bit of the hash turned': /damaged/, 'one bit of the text turned': /damaged/, 'a recording under another name': /not a lap file/, 'a part named as a path': /damaged/, 'a thousand parts': /damaged/,
-        'HTML in the caption': /caption has HTML/, 'HTML in the name': /name has HTML/, 'HTML in the track': /name has HTML/, '90 000 samples': /90000 samples/, 'a text for a clip': /not a video/, 'the recording itself for a clip, with its GPS': /more in it than picture and sound/, 'a film with nothing but an index': /not a video/, 'a clip it does not own up to': /video is missing/, 'a page for a poster': /picture is not one/, '600 MB': /too big/ }
+        'HTML in the caption': /caption has HTML/, 'HTML in the name': /name has HTML/, 'HTML in the track': /name has HTML/, '90 000 samples': /90000 samples/, 'a text for a clip': /not a video/, 'the recording itself for a clip, with its GPS': /more in it than picture and sound/, 'a film with nothing but an index': /not a video/, 'a clip it does not own up to': /video is missing/, 'a poster of 64 million points': /picture is not one/, 'a lap whose line is 180 000 km': /longer than its lap/, 'an outline as long': /longer than the track/, 'a name nobody can see': /name is empty/, 'a page for a poster': /picture is not one/, '600 MB': /too big/ }
       const refused = async (what, path) => {
         await drop(p, [path])
         const line = await p.waitForSelector('#lapnote.bad', { timeout: 20000 }).then((e) => e.evaluate((x) => x.firstChild.textContent), async () => { throw new Error(`${what}: ${await text(p, '#lapnote') ?? 'opened'}`) })
@@ -9324,6 +9328,67 @@ print(json.dumps({
       expect(!p.errors.length, p.errors.join(' | '))
       expect(!out.length && !out2.length, `requests beyond the origin: ${[...out, ...out2].join(' ')}`)
       return `${i + 1} files refused, each with one of ${lines.size} lines, nothing kept, nothing run; 600 MB refused by their size; a later minor version opens, without what is not known here; 0 foreign requests`
+    } finally { await p.context().close() }
+  },
+
+  // WEB-152. A lap file that opens, from somebody who would like to pass for the reader or for a friend of theirs: the text is what it
+  // looks like, blocking its driver works, and a word from a newer tab that this page does not know does not cost it the ones it does.
+  async 'lapfile-stranger'(page) {
+    const out = foreign(page)
+    await lapToSave(page, gp(), { caption: 'plain' })
+    await page.evaluate(() => { window.showSaveFilePicker = undefined })
+    const { m } = readPacerlap(await download(page)), dir = mkdtempSync(join(tmp, 'stranger-'))
+    await page.context().close()
+    const p = await newPage(), out2 = foreign(p)
+    // Each another lap, of a track of its own: `k` times as large.
+    const put = async (name, k, author, { track, ...more } = {}) => {
+      const path = join(dir, `${name}.pacerlap`), was = p.url(), { trace, track: at } = m.lap, by = (a) => a.map((v) => v * k)
+      writeFileSync(path, pacerlap({ ...m, lap: { ...m.lap, telemetry: undefined, ...more, author: { ...m.lap.author, ...author }, trace: { ...trace, x: by(trace.x), y: by(trace.y), lengthM: trace.lengthM * k },
+        track: { ...at, name: `Track ${k}`, outline: at.outline.map(by), lengthM: at.lengthM * k, ...track } } }))
+      await drop(p, [path])
+      await p.waitForFunction((u) => location.href !== u && document.querySelector('.soc-lap-what .soc-track'), was, { timeout: 15000 }).catch(async () => { throw new Error(`${name}: ${await text(p, '#lapnote') ?? 'no line'} at ${p.url()}`) })
+      return p.evaluate(() => location.hash.split('/')[2].split('?')[0])
+    }
+    const who = () => text(p, '.soc-lap-head .soc-who b')
+    try {
+      await p.goto(`${p.base}#/me`)
+      await p.waitForSelector('.soc-profile h1')
+      await put('you', 1.5, { handle: 'mallory', name: 'Y\u200bou' })
+      expect(await who() === 'A friend', `the lap of somebody who says they are "You" is by "${await who()}"`)
+      // Hebrew and Arabic before figures: each stays where it is written.
+      await put('rtl', 2, { handle: 'nahag', name: 'נהג מהיר' }, { caption: `Z${'\u0300'.repeat(200)} \u202eevil`, track: { name: 'مضمار', country: 'مصر' } })
+      const order = (sel, ...res) => p.evaluate(([sel, res]) => res.map((re) => {   // the left edge of each found in the text of `sel`
+        const w = document.createTreeWalker(document.querySelector(sel), 4)
+        for (let n; (n = w.nextNode());) { const k = new RegExp(re).exec(n.data); if (k) { const r = document.createRange(); r.setStart(n, k.index); r.setEnd(n, k.index + k[0].length); return r.getBoundingClientRect().left } }
+        return null
+      }), [sel, res])
+      const [country, metres] = await order('.soc-lap-what .note', 'مصر', '\\d+'), said = await text(p, '.soc-caption')
+      expect(country !== null && country < metres, `the length stands at ${metres}, before the country at ${country}`)
+      expect(said.length < 14 && said.endsWith('evil') && !said.includes('\u202e'), `the caption is ${JSON.stringify(said)}`)
+      for (const w of [360, 768, 1280]) { await p.setViewportSize({ width: w, height: 800 }); await fits(p, `the stranger's lap at ${w}`) }
+      await p.evaluate(() => { location.hash = `#/search?q=${encodeURIComponent('مضمار')}` })
+      await p.waitForSelector('a:has(b:text-is("مضمار")) .note')
+      const [track, long] = await order('a:has(b):has(bdi)', 'مضمار', '\\d+')
+      expect(track !== null && track < long, `in the search, the length stands at ${long}, before the track's name at ${track}`)
+      // A line separator in the name was in the driver's id too, and no record of a block could be read back.
+      const id = await put('split', 2.5, { handle: 'bo', name: 'Bo\u2028b' })
+      expect(await who() === 'Bo b', `by "${await who()}"`)
+      await p.click('.soc-more-act')
+      await p.click('text=Block Bo b')
+      await p.click('text=Block Bo b for sure?')
+      await p.waitForFunction((id) => !location.hash.includes(id) || !document.querySelector('.soc-lap'), id)
+      // Home, and another tab of a later version.
+      await p.goto(`${p.base}#/`)
+      const { keys } = await stored(p), left = keys.filter((k) => k.startsWith('post:')).map((k) => k.slice(5)).find((k) => k !== id)
+      await p.waitForSelector(`a[href*="${left}"]`)
+      expect(!(await p.$(`a[href*="${id}"]`)), 'a lap of somebody blocked is on Home')
+      const two = await p.context().newPage()
+      await two.goto(p.base)
+      await two.evaluate((left) => new BroadcastChannel('pacer.gone').postMessage(['someday:1', `post:${left}`]), left)
+      await p.waitForFunction((left) => !document.querySelector(`a[href*="${left}"]`), left)
+      expect(!p.errors.length, p.errors.join(' | '))
+      expect(!out.length && !out2.length, `requests beyond the origin: ${[...out, ...out2].join(' ')}`)
+      return 'one who says "You" is a friend; Hebrew and Arabic keep their figures after them; a driver with a line separator can be blocked; an unknown word from another tab is passed over; 0 foreign requests'
     } finally { await p.context().close() }
   },
 

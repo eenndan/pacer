@@ -168,12 +168,14 @@ function parseTrak(dv: DataView, trak: Box, movieTimescale: number): Trak {
   const stsc = child(dv, stbl, 'stsc');
   if (stsc && n) {
     const ne = count(stsc, 4, 12);
-    let s = 0;
+    // Each chunk once: entries that go back, or past the last chunk, with no samples in them went round without end (WEB-152).
+    let s = 0, at = 0;
     for (let e = 0; e < ne; e++) {
       const first = dv.getUint32(stsc.start + 8 + 12 * e) - 1;
       const per = dv.getUint32(stsc.start + 12 + 12 * e);
-      const last = e + 1 < ne ? dv.getUint32(stsc.start + 8 + 12 * (e + 1)) - 1 : nc;
-      for (let c = first; c < last && s < n; c++) {
+      const last = Math.min(nc, e + 1 < ne ? dv.getUint32(stsc.start + 8 + 12 * (e + 1)) - 1 : nc);
+      for (let c = Math.max(at, first); c < last && s < n; c++) {
+        at = c + 1;
         let o = chunkOff[c];
         for (let k = 0; k < per && s < n; k++) { offsets[s] = o; o += sizes[s]; s++ }
       }

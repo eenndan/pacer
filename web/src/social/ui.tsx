@@ -176,8 +176,8 @@ export const Poster = ({ url, lazy }: { url: string; lazy?: boolean }) => leavin
 
 export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: boolean }) {
   const { user } = props
-  const w = user.name.split(/\s+/).filter(Boolean)
-  const initials = ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase()
+  const w = user.name.split(/\s+/).filter(Boolean), first = (s = '?') => String.fromCodePoint(s.codePointAt(0)!)   // not half an emoji
+  const initials = (first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()
   return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" style={{ background: `hsl(${user.avatarSeed % 360} 42% 34%)` }}>{initials}</span>
 }
 
@@ -313,6 +313,9 @@ export function Words(props: { text: string; mentions?: Mention[] }) {
   })}</>
 }
 export const Edited = (props: { at?: number }) => (props.at ? <span class="note" title={`Edited ${day(props.at)}`}> · edited</span> : null)
+
+/** A track's country before its figures: one in Arabic would else have the first of them put on its other side (WEB-152). */
+export const Country = (props: { of: string }) => (props.of ? <><bdi>{props.of}</bdi> · </> : null)
 
 export function Byline(props: { post: LapPost }) {
   const { author, createdAt, editedAt } = props.post

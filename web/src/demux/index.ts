@@ -52,11 +52,20 @@ export interface ReadOptions {
   imu?: boolean
 }
 
+/** WEB-152: a chapter whose tables say what cannot be. The reader is told that its telemetry could not be read. */
+class ClaimError extends Error {}
+/** No chapter is as long. */
+const DAY_S = 86400;
+
 async function readChapter(c: ChapterFile): Promise<{ video: ChapterVideo; durationS: number; table: GpmfTable | null }> {
   const moov = parseMoov(await readMoov(c.file));
   const table = gpmfTable(moov);
+  // WEB-152: a few hundred bytes of tables can say "the whole file" a hundred thousand times over, and all of it would be held.
+  if (table && table.sizes.reduce((a, b) => a + b, 0) > c.file.size) throw new ClaimError('its telemetry is larger than the file');
   // GetVideoDuration falls back to GetTotalDuration, a float in gpmf-parser.
   const v = videoInfo(moov, table ? Math.fround(table.durationS) : 0);
+  // The g-meter's grid has 50 points to a second of it: a year of it, by a damaged clock, was 12 GB.
+  if (table && ![v.durationS, table.spanIn[0] ?? 0, table.spanOut[table.n - 1] ?? 0].every((s) => Math.abs(s) <= DAY_S)) throw new ClaimError('its telemetry says it is days long');
   const video: ChapterVideo = { codec: v.codec, width: v.width, height: v.height, fps: v.fps, hasAudio: v.hasAudio, hasGpmf: !!table };
   return { video, durationS: v.durationS, table };
 }
@@ -93,7 +102,7 @@ export async function readRecording(
   // metadata track) is SKIPPED with its reason while another carries telemetry; the rest chain as
   // if it were not in the drop. With none chainable, the recording fails (or plays video-only) as
   // before. A healthy recording takes exactly the path it always took.
-  const tried = await Promise.all(rec.chapters.map((c) => lost.has(c) ? null : readChapter(c).catch(() => null)));
+  const tried = await Promise.all(rec.chapters.map((c) => lost.has(c) ? null : readChapter(c).catch((e: unknown) => { if (e instanceof ClaimError) lost.set(c, 'incomplete'); return null })));
   type Head = Awaited<ReturnType<typeof readChapter>>;
   let chapters = rec.chapters, heads = tried as Head[];
   let unread: [string, SkipReason][] | undefined;
