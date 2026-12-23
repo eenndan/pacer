@@ -93,10 +93,14 @@ export function deltaTo(lap: LapTrace, ref: LapTrace): number[] {
   return lap.t.map((t, i) => t - atFraction(ref.t, i / (n - 1)))
 }
 
-/** Each driver's best lap, quickest first; the earlier of two equal laps stands. */
+/** Whether records, honours and leaderboards are of this lap (WEB-111): what only some may see ranks nowhere, and nor does a copy out of a file. */
+export const ranked = (p: LapPost): boolean => p.visibility === 'public' && !p.source
+const ranks = (posts: readonly LapPost[]): LapPost[] => posts.filter(ranked)
+
+/** Each driver's best public lap, quickest first; the earlier of two equal laps stands. */
 export function rankLaps(posts: readonly LapPost[], vehicleClass?: VehicleClass): LeaderboardEntry[] {
   const best = new Map<string, LapPost>()
-  for (const p of posts) {
+  for (const p of ranks(posts)) {
     if (vehicleClass && p.vehicleClass !== vehicleClass) continue
     const b = best.get(p.author.id)
     if (!b || p.lapTimeS < b.lapTimeS || (p.lapTimeS === b.lapTimeS && p.createdAt < b.createdAt)) best.set(p.author.id, p)
@@ -122,14 +126,15 @@ export const matches = (text: string, q: string): number => {
 /** The laps a query asks for, in its order. Whose laps (`scope`) is the caller's to have settled. */
 export function feedOf(posts: readonly LapPost[], q: FeedQuery): LapPost[] {
   const best = new Map<string, number>(), cls = (p: LapPost) => `${p.track.id}|${p.vehicleClass}`
-  if (q.sort === 'pace') for (const p of posts) best.set(cls(p), Math.min(best.get(cls(p)) ?? Infinity, p.lapTimeS))
+  if (q.sort === 'pace') for (const p of ranks(posts)) best.set(cls(p), Math.min(best.get(cls(p)) ?? Infinity, p.lapTimeS))
   const out = posts.filter((p) => (!q.trackId || p.track.id === q.trackId) && (!q.vehicleClass || p.vehicleClass === q.vehicleClass) &&
     (!q.conditions || p.conditions === q.conditions) && (!q.video || p.media?.state === 'ready') && (!q.since || p.createdAt >= q.since))
   if (q.sort !== 'pace') return out.sort(inOrder)
-  return out.map((p) => ({ ...p, offRecord: Math.round((p.lapTimeS / best.get(cls(p))! - 1) * 1e6) / 1e6 })).sort(inOrder)
+  return out.map((p) => { const b = best.get(cls(p)); return b ? { ...p, offRecord: Math.round((p.lapTimeS / b - 1) * 1e6) / 1e6 } : p }).sort(inOrder)
 }
 type Place = Pick<LapPost, 'id' | 'createdAt' | 'offRecord'>
-const inOrder = (a: Place, b: Place): number => (a.offRecord ?? 0) - (b.offRecord ?? 0) || b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+const LAST = Infinity   // no record to be off; two of them differ by NaN, which decides nothing
+const inOrder = (a: Place, b: Place): number => (a.offRecord ?? LAST) - (b.offRecord ?? LAST) || b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
 /** Keyset paging: the cursor is the place of the last row shown, so a lap shared meanwhile shifts nothing. */
 export function pageOf(rows: readonly LapPost[], cursor: string | null | undefined, size: number): { items: LapPost[]; next: string | null } {
@@ -140,15 +145,15 @@ export function pageOf(rows: readonly LapPost[], cursor: string | null | undefin
     if (from < 0) return { items: [], next: null }
   }
   const items = rows.slice(from, from + size), last = items[items.length - 1]
-  return { items, next: last && from + size < rows.length ? `${last.offRecord ?? 0}:${last.createdAt}:${last.id}` : null }
+  return { items, next: last && from + size < rows.length ? `${last.offRecord ?? LAST}:${last.createdAt}:${last.id}` : null }
 }
 
 const quicker = (than: number, s: number) => round(than - s, 1000)
 
-/** Every lap's Honour, and every record's history, in one pass over the laps as they were shared. */
+/** Every public lap's Honour, and every record's history, in one pass over the laps as they were shared. */
 export function honoursOf(posts: readonly LapPost[]): { honours: Map<string, Honour>; book: Map<string, RecordStep[]> } {
   const honours = new Map<string, Honour>(), book = new Map<string, RecordStep[]>(), own = new Map<string, LapPost>()
-  for (const p of [...posts].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
+  for (const p of ranks(posts).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
     const key = `${p.track.id}|${p.vehicleClass}`, mine = `${key}|${p.author.id}`
     const steps = book.get(key) ?? [], stood = steps[0], best = own.get(mine)
     const pb = !best || p.lapTimeS < best.lapTimeS
@@ -171,7 +176,7 @@ export function honoursOf(posts: readonly LapPost[]): { honours: Map<string, Hon
 
 export function recordBook(posts: readonly LapPost[]): TrackRecords[] {
   const { book } = honoursOf(posts)
-  const tracks = [...new Map(posts.map((p) => [p.track.id, p.track])).values()].sort((a, b) => a.name.localeCompare(b.name))
+  const tracks = [...new Map(ranks(posts).map((p) => [p.track.id, p.track])).values()].sort((a, b) => a.name.localeCompare(b.name))
   return tracks.map((track) => {
     const here = posts.filter((p) => p.track.id === track.id)
     return { track, classes: VEHICLE_CLASSES.flatMap((vehicleClass) => {

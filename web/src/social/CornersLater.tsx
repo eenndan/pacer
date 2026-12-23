@@ -1,14 +1,15 @@
 // The corner table's place (WEB-107): the room it will take, until its chunk and the two laps are in.
 
 import { useEffect, useState } from 'preact/hooks'
-import type { LapPost } from './contracts'
+import type { LapPost, Track } from './contracts'
 import type { Corner } from './learn'
 import type { Ref } from './refs'
 import { Failed } from './ui'
 
-/** `mine`: `vs` is a lap of the user's own; `film`: there is a video to play the corner in. */
+/** `mine`: `vs` is a lap of the user's own; `film`: there is a video to play the corner in;
+ *  `other`: whose lap `vs` is, where it is neither the record nor one's own (WEB-112). */
 export interface CornersProps {
-  post: LapPost; vs: Ref | null; mine: boolean; isMine: boolean; film: boolean; at: number | null
+  post: LapPost; outline: Track['outline']; vs: Ref | null; mine: boolean; isMine: boolean; other?: string; film: boolean; at: number | null
   onCorners: (c: Corner[]) => void; onGo: (c: Corner) => void; onComment?: (c: Corner) => void
 }
 type View = typeof import('./Corners').default

@@ -3,19 +3,20 @@
 // thirds, the comments. WEB-107: where the time goes between the two, corner by corner; comments pinned to a
 // place on the lap; the shelf of laps to study.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { COMMENT_MAX, type Comment, type LapPost, type LapTrace } from './contracts'
+import { Audience, Comments, FromFile, Remove, ToFile } from './Comments'
+import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
-import { type Ref, chosen, loadRefs } from './refs'
+import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Avatar, Byline, Canvas, Failed, Heading, LapMap, LikeButton, type Loaded, MyLaps, Tags, day, failed, plural, useAsync } from './ui'
+import { Byline, Canvas, Failed, Heading, LapMap, LikeButton, More, MyLaps, SaveButton, Tags, useAsync } from './ui'
 
 /** A mouse moves the cursor by hovering, anything else by a drag; under a playing video only a drag
  *  does, or the picture and the pointer would pull it two ways. */
@@ -95,109 +96,11 @@ function Sectors(props: { post: LapPost; vs: Ref | null; vsName: string }) {
   )
 }
 
-/** A place on the lap in words: "C4 · 412 m", or the distance alone. */
-function placeName(corners: readonly Corner[], f: number, lengthM: number): string {
-  const c = corners.find((k) => k.enter <= f && f <= k.exit) ?? corners.find((k) => k.enter - LEAD_M / lengthM <= f && f < k.enter)
-  return `${c ? `C${c.n} · ` : ''}${metres(f * lengthM)}`
-}
-/** On the way into a corner is at it: as far ahead as the analysis looks for its braking. */
-const LEAD_M = 30
-
-/** `pin`: the place the next comment is about (0..1 of the lap); null: the whole lap. */
-function Comments(props: { post: LapPost; list: Loaded<Comment[]>; corners: readonly Corner[]; pin: number | null; setPin: (f: number | null) => void; say: MutableRef<HTMLInputElement | null>; onGo: (f: number) => void }) {
-  const { post, list, pin, corners } = props, len = post.trace.lengthM
-  const [text, setText] = useState('')
-  const [error, say] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const send = async (e: Event) => {
-    e.preventDefault()
-    if (busy || !text.trim()) return
-    setBusy(true)
-    say(null)
-    try {
-      const c = await api.comment(post.id, text, pin === null ? undefined : pin * len)
-      const all = [...(list.data ?? []), c]
-      list.set(all)
-      patchFeed(post.id, { commentCount: all.length })
-      setText('')
-      props.setPin(null)
-    } catch (err) {
-      say(failed(err))
-    }
-    setBusy(false)
-  }
-  return (
-    <section class="soc-panel" aria-labelledby="soc-com">
-      <h2 id="soc-com">{list.data ? plural(list.data.length, 'comment') : 'Comments'}</h2>
-      {list.error ? <Failed line={list.error} retry={list.retry} /> : null}
-      <ul class="soc-comments">
-        {list.data?.map((c) => (
-          <li key={c.id}>
-            <Avatar user={c.author} />
-            <div>
-              <a href={to.user(c.author.handle)}><b>{c.author.name}</b></a> <time class="note" dateTime={new Date(c.createdAt).toISOString()}>{day(c.createdAt)}</time>{c.sample ? <> <span class="soc-tag">Sample</span></> : null}
-              {c.atM === undefined ? <p>{c.text}</p> : (
-                <p class="at" onClick={() => props.onGo(c.atM! / len)}><button type="button" class="soc-pin" aria-label={`Go to ${placeName(corners, c.atM / len, len)}`}>{placeName(corners, c.atM / len, len)}</button> {c.text}</p>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <form class="soc-say" onSubmit={send}>
-        {pin === null ? null : <button type="button" class="soc-pin" aria-label={`At ${placeName(corners, pin, len)}: remove the place`} onClick={() => { props.setPin(null); props.say.current?.focus() }}>At {placeName(corners, pin, len)} ×</button>}
-        <input type="text" ref={props.say} aria-label="Add a comment" placeholder="Add a comment" maxLength={COMMENT_MAX} value={text} onInput={(e) => setText(e.currentTarget.value)} />
-        <button type="submit" disabled={busy || !text.trim()}>Post</button>
-      </form>
-      {error ? <p class="soc-err" role="alert">{error}</p> : null}
-    </section>
-  )
-}
-
-/** Onto the shelf on Me, or off it (WEB-107). */
-function SaveButton(props: { post: LapPost }) {
-  const { post } = props
-  const [on, set] = useState(!!post.savedByMe)
-  const [error, say] = useState<string | null>(null)
-  const click = () => {
-    say(null)
-    set(!on)   // shown at the click; put back if it fails
-    api.save(post.id, !on).then((r) => { Object.assign(post, r); set(!!r.savedByMe) }, (e) => { set(on); say(failed(e)) })
-  }
-  return (
-    <>
-      <button type="button" class="soc-act soc-save" aria-pressed={on} onClick={click}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h11v16L12 15.5 6.5 20z" /></svg>{on ? 'Saved' : 'Save to study'}</button>
-      {error ? <span class="soc-err" role="alert">{error}</span> : null}
-    </>
-  )
-}
-
-/** Delete, asked twice in place. */
-function Remove(props: { post: LapPost }) {
-  const [sure, setSure] = useState(false)
-  const [error, say] = useState<string | null>(null)
-  const go = async () => {
-    if (!sure) return setSure(true)
-    try {
-      await api.remove(props.post.id)
-      refreshFeed()
-      location.hash = '#/me'
-    } catch (e) {
-      say(failed(e))
-    }
-  }
-  return (
-    <>
-      <button type="button" class="soc-act" onClick={go} onBlur={() => setSure(false)}>{sure ? 'Delete for good?' : 'Delete'}</button>
-      {error ? <span class="soc-err" role="alert">{error}</span> : null}
-    </>
-  )
-}
-
 export function LapPage(props: { id: string; vs: string | null }) {
   const [at, setAt] = useState<number | null>(null)
   const page = useAsync(() => loadRefs(props.id), [props.id])
   const d = page.data
-  const { picked, vs } = chosen(d, props.vs)
+  const { other, wait } = useOther(d, props.vs), { picked, vs } = chosen(d, props.vs, other)
   useEffect(() => setAt(null), [props.id])
   const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
@@ -213,12 +116,18 @@ export function LapPage(props: { id: string; vs: string | null }) {
     return { corners, pins: pin === null ? at : [...at, pin] }
   }, [said.data, corners, pin, len])
   const go = (f: number) => { showStage(root.current); scrub(f) }
+  // Read again in place: who sees the lap changed, or whom the reader sees. A lap of somebody blocked is not there any more.
+  const again = () => {
+    loadRefs(props.id).then(page.set, () => (location.hash = '#/'))
+    api.comments(props.id).then(said.set, () => {})
+  }
+  const onHidden = () => { refreshFeed(); again() }
   const commentAt = (f: number) => { setPin(f); say.current?.focus() }
 
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
-  if (!d) return <div class="soc-lap" aria-busy="true" aria-label="Loading the lap"><div class="soc-skel head" /><div class="soc-skel map" /><div class="soc-skel map" /></div>
+  if (!d || wait) return <div class="soc-lap" aria-busy="true" aria-label="Loading the lap"><div class="soc-skel head" /><div class="soc-skel map" /><div class="soc-skel map" /></div>
   const { post, record, mine, open } = d
-  const vsName = picked ? 'Your lap' : 'Record', own = [...mine, ...open.laps]
+  const vsName = picked ? 'Your lap' : other ? other.label : 'Record', own = [...mine, ...open.laps]
   const unsure = !!picked && !picked.post && !open.sure
   return (
     <article ref={root} class={post.media ? 'soc-lap has-video' : 'soc-lap'}>
@@ -230,21 +139,24 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <div class="soc-lap-what">
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
           <span class="note">{[post.track.country, metres(post.track.lengthM)].filter(Boolean).join(' · ')}</span>
-          <Tags post={post} />
+          <Tags post={post} /><FromFile post={post} />
           {record?.id === post.id ? <span class="soc-tag own">Track record</span> : null}
         </div>
         {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
-          {picked ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a>
-            : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
+          {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
+          {picked ? null : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
               : <button type="button" class="soc-act" disabled title={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare`}>Compare with my lap</button>}
-          <a class="soc-act accent" href={to.study(post.id, picked?.id)}>Open in analysis</a>
+          <a class="soc-act accent" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
+          {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
-          {d.isMine ? <Remove post={post} /> : null}
+          {d.isMine ? <><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
+          {d.isMine || post.source ? <Remove post={post} /> : null}
+          {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
@@ -254,18 +166,18 @@ export function LapPage(props: { id: string; vs: string | null }) {
       <section class="soc-panel soc-lap-chart" aria-label="Speed">
         <p class="soc-legend">
           <span><i class="sw solid" />This lap</span>
-          {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked ? '' : ` · ${vs.label}`}</a>
-            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">This lap is the track record: nothing quicker to compare it with.</span>}
+          {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked || other ? '' : ` · ${vs.label}`}</a>
+            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? 'This lap is the track record: nothing quicker to compare it with.' : 'No public lap here to compare it with.'}</span>}
           {vs ? <b class={`tnum ${post.lapTimeS > vs.lapTimeS ? 'slower' : 'faster'}`}>{gap(post.lapTimeS - vs.lapTimeS)}</b> : null}
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
         </p>
         {unsure ? <p class="note soc-unsure">Whether the open recording is from this track hasn't been checked.</p> : null}
         <Chart lap={post.trace} vs={vs?.trace ?? null} pins={marks.pins} at={at} onAt={scrub} playing={playing} onToggle={post.media?.video ? () => video.current?.toggle() : undefined} />
       </section>
-      <CornersLater post={post} vs={vs} mine={!!picked} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
+      <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
-      <Comments post={post} list={said} corners={corners} pin={pin} setPin={setPin} say={say} onGo={go} />
+      <Comments post={post} me={d.me} onHidden={onHidden} list={said} corners={corners} pin={pin} setPin={setPin} say={say} onGo={go} />
     </article>
   )
 }

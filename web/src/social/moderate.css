@@ -1,0 +1,5 @@
+/* Mute, block, report (WEB-111), with its chunk. */
+.soc-mod h2 { overflow-wrap: anywhere; } .soc-mod blockquote { margin: 0; padding-left: var(--s3); border-left: 2px solid var(--line-2); color: var(--dim); overflow-wrap: anywhere; }
+.soc-mod ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s4); } .soc-mod li { display: flex; flex-direction: column; gap: var(--s1); }
+.soc-mod li button { min-height: var(--tap); text-align: left; overflow-wrap: anywhere; } .soc-mod p { margin: 0; }
+.soc-mod form { display: flex; flex-direction: column; gap: var(--s3); } .soc-mod fieldset { min-width: 0; margin: 0; padding: 0; border: 0; } .soc-mod legend { padding: 0; font-weight: 650; }

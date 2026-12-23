@@ -12,12 +12,12 @@ import { TrackMap } from '../app/TrackMap'
 import type { TrackMapView } from '../app/trackMapView'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import type { LapTelemetry } from './contracts'
+import type { Comment, LapTelemetry } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
-import { type Refs, chosen, loadRefs, telemetryOf } from './refs'
+import { type Refs, chosen, loadRefs, useOther, telemetryOf } from './refs'
 import { to } from './routes'
 import { toSession } from './toSession'
 import { Byline, Failed, Heading, MyLaps, useAsync } from './ui'
@@ -26,17 +26,20 @@ type GPanel = typeof import('../app/GMeter').default
 const REACH = 28   // px from the line within which a hovering mouse takes the map's cursor
 
 export default function Study(props: { id: string; vs: string | null }) {
-  const page = useAsync(async (): Promise<{ refs: Refs; tele: LapTelemetry }> => {
-    const [refs, tele] = await Promise.all([loadRefs(props.id), api.telemetry(props.id)])
-    return { refs, tele }
+  const page = useAsync(async (): Promise<{ refs: Refs; tele: LapTelemetry; pins: Comment[]; Pins: typeof import('./Pins') | null }> => {
+    // The comments with the page, so that nothing moves for them; without them it is still the lap.
+    const [refs, tele, all] = await Promise.all([loadRefs(props.id), api.telemetry(props.id), api.comments(props.id).catch(() => [])])
+    const pins = all.filter((c) => c.atM !== undefined)
+    return { refs, tele, pins, Pins: pins.length ? await import('./Pins').catch((e) => { console.error(e); return null }) : null }
   }, [props.id])
-  const refs = page.data?.refs ?? null, tele = page.data?.tele
-  const { picked, vs } = chosen(refs, props.vs)
+  const refs = page.data?.refs ?? null, tele = page.data?.tele, pins = page.data?.pins, Pins = page.data?.Pins
+  const places = useMemo(() => (tele ? pins!.map((c) => c.atM! / tele.lengthM) : []), [pins, tele])
+  const { other: named, wait } = useOther(refs, props.vs), { picked, vs } = chosen(refs, props.vs, named)
   // Which lap an answer is of: the views wait for it rather than draw the lap that was there before.
   const other = useAsync(async () => ({ id: vs?.id, tele: vs ? await telemetryOf(vs) : null }), [refs, vs?.id])
-  const ready = !!refs && other.data?.id === vs?.id && !!other.data
+  const ready = !!refs && !wait && other.data?.id === vs?.id && !!other.data
   const name = refs?.post.author.name ?? ''
-  const vsName = !vs ? '' : picked ? (vs.post ? 'your lap' : `your ${vs.label.toLowerCase()}`) : `${vs.label}'s record`
+  const vsName = !vs ? '' : picked ? (vs.post ? 'your lap' : `your ${vs.label.toLowerCase()}`) : named ? `${vs.label}'s lap` : `${vs.label}'s record`
   const [corners, setCorners] = useState<Corner[]>([])
   const session = useMemo(() => {
     if (!ready || !tele) return null
@@ -99,11 +102,12 @@ export default function Study(props: { id: string; vs: string | null }) {
         <Heading title={`${lapTime(post.lapTimeS)} at ${post.track.name}, analysis`}><span class="tnum">{lapTime(post.lapTimeS)}</span> at {post.track.name}</Heading>
         <p class="soc-whose"><b class="soc-tag own">{refs.isMine ? 'Your shared lap' : `${name}'s lap, not yours`}</b> <span class="note">Read only: one lap as it was shared.</span></p>
         <div class="soc-acts">
-          <a class="soc-act" href={to.lap(post.id, picked?.id)}>Back to the lap</a>
+          <a class="soc-act" href={to.lap(post.id, (picked ?? named)?.id)}>Back to the lap</a>
           {record || own ? (
             <label class="soc-against">Compared with
-              <select value={picked?.id ?? ''} onChange={(e) => (location.hash = to.study(post.id, e.currentTarget.value || null))}>
+              <select value={(picked ?? named)?.id ?? ''} onChange={(e) => (location.hash = to.study(post.id, e.currentTarget.value || null))}>
                 <option value="">{record && record.id !== post.id ? `${lapTime(record.lapTimeS)} · Record, ${record.label}` : 'Nothing: it is the record'}</option>
+                {named ? <option value={named.id}>{lapTime(named.lapTimeS)} · {named.label}</option> : null}
                 <MyLaps refs={refs} />
               </select>
             </label>
@@ -112,10 +116,11 @@ export default function Study(props: { id: string; vs: string | null }) {
         </div>
         {picked && !picked.post && !open.sure ? <p class="note soc-unsure">Whether the open recording is from this track hasn't been checked.</p> : null}
       </header>
-      <LapVideo post={post} isMine={refs.isMine} at={at} onAt={move} sync={video} vs={vs} vsName={picked ? 'Your lap' : 'Record'} mine={!!picked} />
+      <LapVideo post={post} isMine={refs.isMine} at={at} onAt={move} sync={video} vs={vs} vsName={picked ? 'Your lap' : named ? named.label : 'Record'} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map">
         <div class="soc-map-hit" onPointerMove={onMap} onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); onMap(e) } }}>
           {session ? <TrackMap session={session} lapN={1} secondaryLapN={lap2 ? 2 : null} ghost={!!lap2} markerRef={map} sectorsRef={view} /> : null}
+          {session && Pins ? <Pins.OnMap view={view} x={session.x} y={session.y} n={last + 1} places={places} /> : null}
         </div>
       </section>
       <section class="soc-panel soc-lap-chart" aria-label="Speed and Δ">
@@ -128,10 +133,12 @@ export default function Study(props: { id: string; vs: string | null }) {
         <div class="soc-chart" role="slider" tabIndex={0} aria-label="Position on the lap" aria-valuemin={0} aria-valuemax={Math.round(tele.lengthM)}
           aria-valuenow={Math.round(at * tele.lengthM)} aria-valuetext={said} onKeyDown={key}>
           {session ? <SpeedChart session={session} lapN={1} secondaryLapN={lap2 ? 2 : null} compare={!!lap2} markerRef={chart} onScrub={(k) => scrub(k / last)} /> : null}
+          {session && Pins ? <Pins.OnChart places={places} share={tele.lengthM / Math.max(tele.lengthM, lap2?.distanceM ?? 0)} /> : null}
         </div>
       </section>
-      <CornersLater post={post} vs={vs} mine={!!picked} isMine={refs.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
+      <CornersLater post={post} outline={refs.outline} vs={vs} mine={!!picked} other={named ? `${named.label}'s lap` : undefined} isMine={refs.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
         onGo={(c) => { showStage(root.current); scrub(c.enter); video.current?.once(c.enter, c.exit) }} />
+      {Pins ? <Pins.PinList id={post.id} pins={pins!} corners={corners} lengthM={tele.lengthM} onGo={(f) => { showStage(root.current); scrub(f) }} /> : null}
       {session?.g && G ? <section class="soc-panel soc-study-g"><G session={session} lapN={1} marker={dial} at={() => Math.round(place.current * last)} open /></section> : null}
       <p class="note">Coaching and the statistics need the whole recording, so they are not here.</p>
     </article>

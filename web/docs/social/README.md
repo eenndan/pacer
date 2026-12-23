@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -7,20 +7,29 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 
 | route | page | |
 |---|---|---|
-| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it (behind Filters): [1280](filters-1280.png) · [390](filters-390.png) |
+| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); with a video playing on a card: [1280](preview-1280.png) · [390](preview-390.png); new laps waiting: [1280](fresh-1280.png); nobody has shared: [1280](empty-1280.png) · [390](empty-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it (behind Filters): [1280](filters-1280.png) · [390](filters-390.png) |
 | `#/search?q=` | drivers and tracks by name | [1280](search-1280.png) · [390](search-390.png) |
 | `#/activity` | what others did about my laps | [1280](activity-1280.png) · [390](activity-390.png) |
 | `#/analyse` | the analysis app: the bare drop screen, or the open session | [1280](drop-1280.png) · [390](drop-390.png) |
 | `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), where the time goes corner by corner, thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png); two videos side by side: [1280](pair-1280.png) · [390](pair-390.png); the corners: [1280](corners-1280.png) · [390](corners-390.png); comments pinned to a place: [1280](pinned-1280.png) · [390](pinned-390.png) |
-| `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only | [1280](analysis-1280.png) · [390](analysis-390.png); with its video: [1280](analysis-video-1280.png) · [390](analysis-video-390.png) |
+| `#/session/:id` | a shared session: its lap times as a chart and a table, how even they were, its best lap (which opens as any lap does), comments. The id is the best lap's; a lap shared alone leads to its own page | [1280](session-1280.png) · [390](session-390.png) |
+| `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only, with the comments pinned to a place | [1280](analysis-1280.png) · [390](analysis-390.png); with its video: [1280](analysis-video-1280.png) · [390](analysis-video-390.png) |
 | `#/records` | the best lap of each class at every track: holder, date, margin, who held it before | [1280](records-1280.png) · [390](records-390.png) |
-| `#/track/:id` | outline, facts, leaderboard by class, recent laps | [1280](track-1280.png) · [390](track-390.png) |
+| `#/track/:id?class=&cond=&when=` | the outline with its corners' numbers, facts; the leaderboard by class, conditions and period with my place in it; the best of everyone; the record's history; who drives there most; recent laps | [1280](track-1280.png) · [390](track-390.png); the best of everyone: [1280](best-of-1280.png) · [390](best-of-390.png) |
+| `#/vs/:a/:b` | two drivers: every track they share, their best laps there, who is quicker in how many corners, a link to compare the two laps | [1280](versus-1280.png) · [390](versus-390.png) |
+| `#/explore` | the week's records, laps nearest one, the most studied, the busiest tracks, drivers to follow | [1280](explore-1280.png) · [390](explore-390.png) |
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
-| `#/u/:handle` | a driver: follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
-| `#/me`, `#/me?saved` | my own page, its edit form, the units; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
-| "Share lap…" in an open session | the share sheet | [1280](share-1280.png) · [390](share-390.png) |
+| `#/u/:handle` | a driver: class, kart, home track, follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
+| `#/me`, `#/me?saved` | my own page, its edit form, the units; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); its form: [1280](me-edit-1280.png) · [390](me-edit-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
+| `#/me?privacy` | who sees a new lap, who may comment, what a shared lap holds, whom I muted, blocked and reported, and the delete of everything I shared | [1280](privacy-1280.png) · [390](privacy-390.png) |
+| "⋯" on a lap, a comment or a driver's page | mute, block, report | [1280](moderate-1280.png) · [390](moderate-390.png) |
+| "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
 
-`?social-latency=600` delays every answer, to see the loading states.
+| "Save as file…" on a lap or session of one's own; a `.pacerlap` dropped anywhere, or "Open a lap file…" on Home | the lap as a file, and a friend's, which opens on its own page | the save sheet: [1280](savefile-1280.png) · [390](savefile-390.png); a friend's lap: [1280](lapfile-1280.png) · [390](lapfile-390.png) |
+
+`?social-latency=600` delays every answer, to see the loading states. `?social-scale=500` makes the sample world 500 laps
+long (the newest 60 of the usual 96 first, then on into the past), 0 an empty one. `?social-as=kerb_heron` opens the pages as that sample driver, over the
+same store: what another reader sees of my laps (WEB-111).
 
 ## The code
 
@@ -37,6 +46,23 @@ fetched, and the sample world, which is built 5 ms at a time, waits until the fi
 
 A social address opened cold: a line in `index.html` hides the drop screen before it is painted, and
 the page stays blank until its code is in; `boot.ts` brings the drop screen back if it does not come.
+
+**Home's laps, at any length** (`FeedList.tsx`, `Card.tsx`, `feed.css`; WEB-114). Only the cards within 600 px of the window are in the page,
+each at its own place in a box as tall as all of them: 263 elements after 500 laps, where it was 14,645. A card has one height at a given width, every
+row's room stated in `feed.css`; the skeleton is made of the same boxes. The height used is the one measured in the page, and when it changes (another
+width) the card at the top stays there. `kept.ts` holds the laps, the scroll and the heights outside the views, so Back paints the same cards at the same
+places in its first frame, with the focus on the card that was left. The list is an ARIA feed: a card says which it is of how many, Page Down and Page Up
+go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
+the cards that are there.
+
+**A card's video** plays muted, one at a time: the one nearest the middle of the window of those at least 60 % in sight, once the scroll has rested for
+250 ms. It lies over the poster (or the map) and moves nothing. Never with reduced motion or data saving asked for; the button in its corner stops all of
+them, for this browser. It is a file already in OPFS; for a sample lap that is one whose video was made before, on its own page: Home makes none.
+
+**New laps** are asked for once a minute, and when the tab is returned to. They wait behind a button and move nothing. R, the button beside Filters, or a pull from
+the top asks for the list anew, the old one standing until the answer is there.
+
+What it costs is in `npm run budgets -- --only feed`: the first card, a scroll through 500 laps, a tap to the lap's page, and Back.
 
 **The clip of a lap** (`clips.ts`, its own chunk). The share answers first; then the export worker makes
 the clip in `clip` mode: 1280×720 at most, ~30 fps, 4 Mb/s (32 MB a minute measured, with sound), no
@@ -64,11 +90,35 @@ frame shown, so the lock is exact. The edge case `social-side-by-side` reads the
 pictures: at most one frame out while playing, none at rest.
 
 **Where the time goes** (`Corners.tsx`, its own chunk; `cornerWork.ts` in `corners.worker.ts`; WEB-107). The worker finds the corners of the
-page's lap in its telemetry with the analysis app's own code (`analysis/corners.ts`, `channels.ts`, `brakePoints.ts`), and takes both
+track on its outline (WEB-109: one numbering for every lap there; on the page's lap only where the outline shows none) with the analysis app's own code (`analysis/corners.ts`, `channels.ts`, `brakePoints.ts`), and takes both
 laps' times, speeds and braking points at the same fractions of their distance, as the Δ does. The edges are whole milliseconds, so the rows
 and the straights are the lap's Δ exactly; `check.mjs` holds that for every sample lap, and each row to the step of the Δ strip.
 The sentence (`learn.ts` `takeaway`) is a template over those figures. `CornersLater.tsx` keeps the table's room until it is there. A row plays its
 corner through `Clip.once` of `clipSync.ts` or `pairSync.ts`.
+
+**The best of everyone** (`BestOf.tsx` in `TrackPage.tsx`'s chunk; `segments.ts`; WEB-112). `lapClocks()` gives every lap's time at 801 places, and
+`cornerWork.ts` `partsOf` cuts each at the edges of the track's corners, in `corners.worker.ts`, by the code of the corner table. The edges are whole
+milliseconds, so every lap's parts are its time, and the least of each is the total shown, exactly; `check.mjs` holds that for every class at every track, and
+`social-best-of-all` on the page. `segments.ts` says whose each part is, what the record and the reader's own best parts lose to it, and what their best lap
+loses to their own best parts.
+
+**Head to head** (`Versus.tsx`, its own chunk) opens the page of a lap against *any* lap of the track: `/vs/:id` in a lap's address was one of mine only
+(`refs.ts` `useOther`). A lap of mine and another's is that of the other's lap, as before.
+
+**Explore** (`Explore.tsx`; counted in `discover.ts`, a chunk Home does not fetch). `discover.ts` is the reference for a backend. Its "now" is the clock's, and
+the sample laps end on 20 December 2026: a week later it shows the latest records and says that none is new.
+
+**A session** (`SessionPage.tsx`, its own chunk; `sessionLaps.ts`; WEB-109). It is the post of its best lap with `LapPost.session` beside it: the lap
+times as driven, with their thirds. So likes, comments, saves, records and the clip are the lap's own, and a post without it is a lap shared
+alone, as before. The median, the spread and σ are counted on the page, as `analysis/stats.ts` does; `check.mjs` holds the two equal.
+
+**The share sheet waits** (WEB-109). Every field has an answer, so Share is never refused: pressed before `tracks()` has answered, it waits for it, and says
+so after 250 ms. An unknown track is called "My track", "My track 2"… and renamed on its page. See the edge case `social-share-early`.
+
+**A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
+friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in
+about 0.2 s on the dev Mac, 1 MiB in memory at a time. `openFile.ts` listens for the drop ahead of `main.ts`, so the critical path has no code for it: a drop with an MP4
+in it is always a recording's, and a lap file dropped before the navigation is in (the first moments of a cold load) gets the drop screen's "No .MP4 file" line.
 
 **The sample laps' videos** (`export/sampleFrame.ts`, `sampleClip.ts`). The export worker draws the road ahead from the lap's own
 line, with the frame's number in words and in a strip of 16 black or white cells, 640×360 at 30 fps, no sound, when such a lap is
@@ -80,10 +130,18 @@ stays in m/s and metres.
 **Activity** (`reactions.ts`). `itemsOf` derives the page from laps, comments, likes and follows: the reference for a backend. `trickle`
 is the sample drivers' part, and goes when there are real ones.
 
+**Who sees what** (WEB-111). `new LocalApi(latency, as?)` has a reader: this browser's profile, or a sample driver. `localApi` `state()` drops
+what the reader may not see before anything is counted, so every method agrees; `maths.ts` `ranks` keeps to public laps. What a sample driver does as
+a reader is stored beside mine, under `by:<their id>:`. The invented likes, comments and followers of a lap of mine come only for the time it was
+public. `Moderate.tsx` (the sheet behind "⋯") and `Privacy.tsx` (the tab on Me) are chunks of their own, fetched at the click.
+
+**Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
+
 ## The contract, for the backend
 
 `contracts.ts` is the boundary. Write a class that implements `SocialApi` over HTTP, and change the
-one line in `api.ts`. What it must keep:
+one line in `api.ts`. `npm run contract` holds an implementation to it (WEB-110); [BACKEND.md](BACKEND.md) has
+each method's guarantees, what the interface still lacks and what only the owner can decide. What it must keep:
 
 - **Plain JSON.** Metres, seconds, m/s; epoch milliseconds. Speeds become km/h only on screen.
 - **Paging.** `Page<T>` with an opaque `next` (null: the end). Use a keyset, not an offset, so a lap
@@ -103,15 +161,19 @@ one line in `api.ts`. What it must keep:
   class count; a lap must be strictly quicker, so of two equal laps the earlier holds and the later is nothing; the
   first lap of a class is its record; a driver's first is never a personal best; conditions are not told apart. All of
   it (and a profile's `stats.records`) is derived from the laps that exist: a deleted lap gives its record back, so keep it derived, or recompute it on
-  every delete. A server must also leave out what the reader may not see.
+  every delete. Only public laps count.
+- **`LapPost.toRecordS`** (WEB-114): seconds behind the record of its class at its track as it stands, 0 for a lap nothing is quicker than. Only public laps
+  hold records, so a lap that is not public, or came in a file, has it only while it is behind one. In every answer
+  that has the lap; derived at read time, as `honour` is. Left out, the card says nothing of it.
 - **Privacy.** A post has no latitude, longitude, file name or recording time; `x`/`y` are metres
   about the lap's own middle. Reject a post that carries more. A new track is only a name and a
   shape: deciding that two people mean the same circuit is the server's to solve.
 - **Leaderboards.** Each driver's best lap in the filter; equal times share a rank and the next is
   skipped; `gapS` is to the first of the filtered table (`maths.ts` `rankLaps` is the reference).
-  The server must validate a lap; today a time is whatever the browser says.
-- **Visibility** (`public`, `followers`, `private`) is only stored and shown as a tag here. The
-  server has to enforce it in every list, record, leaderboard and count.
+  `share` holds a time to its samples (WEB-111, `checks.ts`); whether they are believable is the server's to judge.
+- **Visibility** (`public`, `followers`, `private`), muting and blocking are enforced here in every list, record, leaderboard, count and address
+  (WEB-111), and the suite asks for it with a second reader. The files of a clip are a server's to guard as well. The rules: BACKEND.md.
+- **`share` with a `key`, `comment(…, key)`** (WEB-111): the same key again is the same request. Keep the key in the same transaction as the lap.
 - **`like` and `follow` set a state**, they do not toggle, so a retry is harmless.
 - **Errors** are `SocialError`: a code, and one line fit to be shown.
 - **Sign-in.** `signIn` / `signOut` are stubs over a local profile. `me()` is null when signed out,
@@ -144,7 +206,21 @@ one line in `api.ts`. What it must keep:
 - **`Comment.atM`** (WEB-107): the place a comment is about, metres from the line along that lap; absent, the whole lap (every comment
   stored before). `comment(postId, text, atM?)`: refuse one off the lap; it is kept to 0.1 m. `Comment.sample` marks a sample driver's: leave it out.
 - **`save(postId, on)`, `saved(cursor)`, `LapPost.savedByMe`** (WEB-107): a shelf of the reader's own. `save` sets a state, like `like`; the list is newest
-  saved first; nobody else is told, the lap's author included. A deleted lap leaves every shelf; one the reader may no longer see is left out.
+  saved first; nobody else is told who, the lap's author included; `explore()` tells how many, from three up. A deleted lap leaves every shelf; one the reader may no longer see is left out.
+- **`LapPost.session`, `ShareDraft.session`** (WEB-109): the laps of a shared session, two to 500, ascending by `n`, times to the millisecond;
+  `bestN` is the post's own lap. Refuse one whose lap `bestN` has another time than `lapTimeS`. About 60 bytes of JSON a lap; lists need it for
+  the card. A comment, a like or a save of the session is one of the lap. No time of day is in it: keep it so.
+- **`User.vehicleClass`, `User.kart`, `UserProfile.homeTrack`, and four more fields of `ProfileDraft`** (WEB-109): all optional. A field absent from the
+  draft is kept as it was, so an older page cannot wipe it; `null` clears. The avatar is a hue and initials: there is no picture to store.
+- **`renameTrack(id, name)`, `TrackPage.mine`** (WEB-109): only who added a track may rename it, and not to a name another track has ('taken').
+- **`Track.outline`** numbers the corners (WEB-109). Do not replace a track's outline once laps are commented on, or C4 becomes another corner.
+- **`leaderboard(…, { conditions, since })`** (WEB-112): both optional, `since` inclusive; rank and gap are those of the filtered table.
+- **`recordBook(trackId?)`, `regulars(trackId)`, `lapClocks(trackId, class)`** (WEB-112): one track's records; its drivers by how many laps; every lap of a class there,
+  oldest first, with the telemetry's `t` alone (801 numbers a lap, about 6 KB of JSON). For a track with thousands of laps a server should cut them at the outline's
+  corners once, on `share`, and keep the least of each part; the page then needs those and the reader's own.
+- **`versus(a, b)`** (WEB-112): two drivers, and the best lap of each per shared track and class; with no class in common there, their best of any and `vehicleClass: null`.
+- **`explore()`** (WEB-112): one answer for the page. How many saved a lap is told from `SAVES_TOLD` (three) up, never who.
+- **`exportPost`, `importPost`, `LapPost.source`** (WEB-115): a lap out to a file and in from one. How a file relates to what a server would accept: [BACKEND.md](BACKEND.md).
 - **`ClipVideo.fps`**: the clip's frame rate, for the single-frame buttons; absent, 29.97.
 
 Before any of that, two things need the owner: the ruling that nothing leaves the machine (WEB-1,

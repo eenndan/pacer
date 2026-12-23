@@ -3,8 +3,23 @@
 
 import type { LapPost } from './contracts'
 
-export interface Kept { items: LapPost[]; next: string | null; done: boolean; y: number }
-export const nothing = (): Kept => ({ items: [], next: null, done: false, y: 0 })
+export interface Kept {
+  items: LapPost[]
+  next: string | null
+  done: boolean
+  /** The page's scroll, and where in the page the list began. */
+  y: number
+  top: number
+  /** The cards' heights as measured at the list's width `w`; `est` for one not seen yet (FeedList.tsx). */
+  h: Map<string, number>
+  est: number
+  w: number
+  /** Which refresh the cards are of. */
+  gen: number
+  /** The card a link was followed from: Back gives it the focus again. */
+  left: string | null
+}
+const nothing = (): Kept => ({ items: [], next: null, done: false, y: 0, top: 0, h: new Map(), est: 372, w: 0, gen: 0, left: null })
 
 /** By address: whose laps, and the filters they are narrowed to. The last few looked at are kept. */
 const home = new Map<string, Kept>()
@@ -16,7 +31,9 @@ export function homeList(address: string): Kept {
   if (home.size > KEEP) home.delete(home.keys().next().value!)
   return k
 }
-export const refreshFeed = (): void => home.clear()
+/** What stands beside the laps on Home (the records), as last answered: shown at once while it is asked for again. */
+export const beside = new Map<string, unknown>()
+export const refreshFeed = (): void => { home.clear(); beside.clear() }
 /** Someone was followed or unfollowed: the lists that change. */
 export const refreshFollowing = (): void => { for (const a of [...home.keys()]) if (a.startsWith('#/following')) home.delete(a) }
 export function patchFeed(id: string, p: Partial<LapPost>): void {
@@ -33,4 +50,15 @@ export function shouldPlay(id: string): boolean {
   const on = play === id
   play = null
   return on
+}
+
+/** The key of a request that may have to be made again (contracts.ts ShareDraft.key): the same for as long as it says the
+ *  same thing, a new one for anything else, or once `forget` says that it was answered. */
+export function requestKey(): { of: (what: unknown) => string; forget: () => void } {
+  let said = '', key = ''
+  return { forget: () => (said = ''), of(what) {
+    const now = JSON.stringify(what)
+    if (now !== said) { said = now; key = crypto.randomUUID() }
+    return key
+  } }
 }

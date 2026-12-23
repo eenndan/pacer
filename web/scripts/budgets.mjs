@@ -8,6 +8,8 @@
 //   4 GB        make_big_gopro.py: ONE 4.2 GB chapter (sparse), ~26 min of GPMF → ack, first-lap,
 //               scan-done (its picture is holes: no playback is measured on it)
 //   small       synth_gopro's placeholder-video recording, through OPFS handles → reopen → lap table
+//   feed        no recording (WEB-114): Home → first card painted; then, on a feed of 500 sample laps
+//               (`?social-scale=500`), a scroll to its end, a tap on a card, and Back
 //
 // and the drop screen's time to interactive before each 2-chapter run. Every combination of
 // cold (a fresh profile) / warm (the second visit, the service worker active) × 1× / 4× CPU
@@ -15,7 +17,7 @@
 // budgets.json and prints the max; the table goes to stdout, dist-report/budgets.{json,md} and
 // $GITHUB_STEP_SUMMARY. Exits 1 on any ENFORCED budget broken (which are: budgets.json's comment).
 //
-//   npm run budgets [-- --runs N] [--only 2ch,3ch,4gb,small] [--no-build]
+//   npm run budgets [-- --runs N] [--only 2ch,3ch,4gb,small,feed] [--no-build]
 //   PACER_PYTHON=<python with numpy>  (default python3)   PACER_BUDGETS=strict (enforce all)
 //
 // The 4× throttle slows the page's main thread only; the dedicated workers (scan, proxy, export)
@@ -113,7 +115,7 @@ const perf = (page) => page.evaluate(() => window.__pacerPerf())
 const waitPerf = (page, fn, arg, timeout = 60000) => page.waitForFunction(fn, arg, { timeout, polling: 16 })
 
 /** A context (fresh profile), warmed by a first visit when `warm`, and a page at `rate`. */
-async function open(warm, rate) {
+async function open(warm, rate, query = '?perf', init = null) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   await context.addInitScript(() => {
     // The save picker stubbed as journey.mjs does: an OPFS file stands in for the user's pick.
@@ -133,14 +135,15 @@ async function open(warm, rate) {
   }
   const page = await context.newPage()
   page.on('pageerror', (e) => console.error(`  page error: ${e.message}`))
+  if (init) await page.addInitScript(init)
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate })
-  await page.goto(`${origin}/?perf`)
+  await page.goto(`${origin}/${query}`)
   await page.waitForFunction(() => performance.getEntriesByName('pacer:interactive').length > 0)
   const interactive = await page.evaluate(() => performance.getEntriesByName('pacer:interactive')[0].startTime)
   // The idle prefetch runs while a user reads the drop screen, as in journey.mjs.
   await page.waitForTimeout(500)
-  return { context, page, interactive }
+  return { context, page, cdp, interactive }
 }
 
 async function scan(page, files) {
@@ -204,6 +207,95 @@ async function reopen(page, files) {
   return (await perf(page))['first-lap']
 }
 
+// ---- the feed (WEB-114) ------------------------------------------------------------------------
+const FEED_N = 500
+/** In the page, before anything of it runs: `painted(f)` calls back once the frame being made is on screen; the first
+ *  card's paint, every task over 50 ms, every gap between frames while `__gaps` is an array. */
+const watchFeed = () => {
+  window.__painted = (f) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => f(performance.now()); c.port2.postMessage(0) })
+  window.__long = []
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration) }).observe({ type: 'longtask', buffered: true })
+  const see = new MutationObserver(() => {
+    if (!document.querySelector('.soc-feed .soc-card canvas')) return
+    see.disconnect()
+    window.__painted((t) => { window.__card = t })
+  })
+  see.observe(document, { subtree: true, childList: true })
+  let last = 0
+  const frame = (t) => { if (window.__gaps && last) window.__gaps.push(t - last); last = window.__gaps ? t : 0; requestAnimationFrame(frame) }
+  requestAnimationFrame(frame)
+}
+const firstCard = async (page) => { await page.waitForFunction(() => window.__card, null, { timeout: 20000 }); return page.evaluate(() => window.__card) }
+
+/** To the last of the 500 as a finger would, ~10 000 px/s: the longest task and the longest wait for a frame. */
+async function scrollFeed(page, cdp) {
+  await firstCard(page)
+  await page.waitForTimeout(500)
+  await page.evaluate(() => { window.__long.length = 0; window.__gaps = []; window.__ids = new Set(); const look = () => { for (const a of document.querySelectorAll('.soc-card .soc-thumb')) window.__ids.add(a.hash); if (window.__gaps) requestAnimationFrame(look) }; look() })
+  for (let i = 0; i < 80; i++) {
+    await cdp.send('Input.synthesizeScrollGesture', { x: 500, y: 600, yDistance: -12000, speed: 10000, gestureSourceType: 'touch' })
+    if (await page.evaluate(() => !document.querySelector('.soc-more button') && scrollY + innerHeight > document.documentElement.scrollHeight - 4)) break
+  }
+  const r = await page.evaluate(() => { const g = window.__gaps; window.__gaps = null; return { long: Math.max(0, ...window.__long), n: window.__long.length, gap: Math.max(...g), late: g.filter((x) => x > 25).length, frames: g.length, ids: window.__ids.size, dom: document.getElementsByTagName('*').length } })
+  if (r.ids < FEED_N) throw new Error(`the scroll showed ${r.ids} of ${FEED_N} cards`)
+  log(`  feed scroll: ${r.n} long tasks (longest ${r.long.toFixed(0)} ms), ${r.late} of ${r.frames} frames late (longest gap ${r.gap.toFixed(0)} ms), ${r.dom} elements at the end`)
+  return r
+}
+
+const cardsInSight = () => [...document.querySelectorAll('.soc-card')].map((c) => [c.querySelector('.soc-thumb').hash, Math.round(c.getBoundingClientRect().top)]).filter(([, y]) => y > -300 && y < innerHeight).join(' ')
+/** From the middle of it: a tap on a card until the lap's page is drawn and painted, then Back until the same cards are
+ *  painted at the same places. A skeleton on the way, or another card, is a failure. */
+async function openAndBack(page) {
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2))
+  await page.waitForTimeout(700)
+  const was = await page.evaluate(cardsInSight), y = await page.evaluate(() => scrollY)
+  const box = await page.evaluate(() => { const r = [...document.querySelectorAll('.soc-card .soc-thumb')].map((a) => a.getBoundingClientRect()).find((b) => b.top > 60 && b.bottom < innerHeight); return [r.x + r.width / 3, r.y + r.height / 3] })
+  await page.evaluate(() => {
+    window.__open = null
+    addEventListener('click', (e) => {
+      const look = () => (document.querySelector('.soc-lap .soc-chart canvas') && document.querySelector('.soc-lap-map canvas') ? window.__painted((t) => { window.__open = t - e.timeStamp }) : requestAnimationFrame(look))
+      look()
+    }, { capture: true, once: true })
+  })
+  await page.mouse.click(...box)
+  await page.waitForFunction(() => window.__open, null, { timeout: 10000 })
+  await page.waitForTimeout(500)
+  await page.evaluate(([y, cards]) => {
+    window.__back = null
+    const see = new MutationObserver(() => { if (document.querySelector('.soc-feed .soc-skel, .soc-rail .soc-skel')) window.__flash = true })
+    see.observe(document.getElementById('social'), { subtree: true, childList: true })
+    const t0 = performance.now(), inSight = new Function(`return (${cards})()`)
+    const look = () => (Math.abs(scrollY - y) < 2 && document.querySelector('.soc-card') ? window.__painted((t) => { window.__back = { ms: t - t0, cards: inSight(), flash: !!window.__flash } }) : requestAnimationFrame(look))
+    history.back()
+    look()
+  }, [y, String(cardsInSight)])
+  await page.waitForFunction(() => window.__back, null, { timeout: 10000 })
+  const back = await page.evaluate(() => window.__back)
+  if (back.cards !== was || back.flash) console.error(`  Back in ${back.ms.toFixed(0)} ms: ${back.flash ? 'a skeleton was shown' : `other cards: ${back.cards} for ${was}`}`)
+  return { open: await page.evaluate(() => window.__open), back: back.cards === was && !back.flash ? back.ms : NaN }
+}
+
+async function feedRun(kind, rate) {
+  const { context, page } = await open(kind === 'warm', rate, '?perf', watchFeed)
+  try {
+    add(`feed-first-${kind}`, 'sample laps', kind, rate, await firstCard(page))
+  } finally {
+    await context.close()
+  }
+  if (kind === 'cold') return
+  const o = await open(true, rate, `?perf&social-scale=${FEED_N}`, watchFeed), label = `${FEED_N} laps`
+  try {
+    const s = await scrollFeed(o.page, o.cdp)
+    add('feed-long', label, kind, rate, s.long)
+    add('feed-gap', label, kind, rate, s.gap)
+    const p = await openAndBack(o.page)
+    add('feed-open', label, kind, rate, p.open)
+    add('feed-back', label, kind, rate, p.back)
+  } finally {
+    await o.context.close()
+  }
+}
+
 // ---- the runs ---------------------------------------------------------------------------------
 const samples = new Map() // key step|rec|kind|rate → numbers (NaN for a failed run)
 const add = (step, rec, kind, rate, v) => {
@@ -235,6 +327,12 @@ try {
           } finally {
             await context.close()
           }
+        }
+        if (want('feed')) {
+          await feedRun(kind, rate).catch((e) => {
+            console.error(`  feed ${kind} ${rate}× run ${r + 1}: ${e.message.split('\n')[0]}`)
+            add('feed-long', `${FEED_N} laps`, kind, rate, NaN)
+          })
         }
         log(`${kind} ${rate}× run ${r + 1}/${runs} done`)
       }

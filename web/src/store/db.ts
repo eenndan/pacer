@@ -65,9 +65,10 @@ export async function getAll<T>(store: StoreName, range?: IDBKeyRange): Promise<
   return done(db.transaction(store).objectStore(store).getAll(range)) as Promise<T[]>
 }
 
-/** Puts and deletes across stores in one transaction: all or nothing. */
+/** Puts and deletes across stores in one transaction: all or nothing. `edit` puts back what it makes of the record
+ *  under its key, if there is one; an `add` whose key is taken undoes them all. */
 export async function write(
-  ops: { store: StoreName; put?: unknown; del?: IDBValidKey }[],
+  ops: { store: StoreName; put?: unknown; add?: unknown; del?: IDBValidKey; edit?: [IDBValidKey, (was: never) => unknown] }[],
 ): Promise<void> {
   if (!ops.length) return
   const db = await open()
@@ -75,7 +76,12 @@ export async function write(
   for (const o of ops) {
     const s = tx.objectStore(o.store)
     if (o.put !== undefined) s.put(o.put)
+    if (o.add !== undefined) s.add(o.add)
     if (o.del !== undefined) s.delete(o.del)
+    if (o.edit) {
+      const [key, f] = o.edit, r = s.get(key)
+      r.onsuccess = () => r.result && s.put(f(r.result as never))
+    }
   }
   await finished(tx)
 }

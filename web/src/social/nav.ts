@@ -11,6 +11,7 @@ import './nav.css'
 import type { Session } from '../contracts'
 import { store } from '../app/store'
 import { onShared, trackOf } from './mine'
+import './openFile'
 import { parseRoute, to } from './routes'
 
 const app = document.getElementById('app')!
@@ -28,6 +29,8 @@ const link = (href: string, text: string): HTMLAnchorElement => {
 }
 const home = link('#/', 'Home')
 const tracks = link('#/tracks', 'Tracks')
+const explore = link('#/explore', 'Explore')
+explore.className = 'explore'
 const records = link('#/records', 'Records')
 const activity = link('#/activity', 'Activity')
 activity.className = 'activity'
@@ -36,6 +39,9 @@ const me = link('#/me', 'Me')
 const share = document.createElement('button')
 share.type = 'button'
 share.textContent = 'Share lap…'
+const day = share.cloneNode() as HTMLButtonElement
+day.textContent = 'Share session…'
+day.className = 'others'   // where the line has no room for it, the sheet offers the same
 // WEB-100: the open recording's track, once a lap of it was shared there.
 const others = link('', 'See others on this track')
 others.className = 'others'
@@ -43,7 +49,7 @@ records.className = 'wide'
 // The mark index.html painted, in the same place, so the bar's arrival over it shows nothing.
 const brand = document.querySelector('.brand')?.cloneNode(true)
 if (brand) nav.append(brand)
-nav.append(home, tracks, records, activity, analyse, me, others, share)
+nav.append(home, explore, tracks, records, activity, analyse, me, others, share, day)
 
 const social = document.createElement('div')
 social.id = 'social'
@@ -72,14 +78,16 @@ function sync(): void {
   const band = page === 'home' && !!document.getElementById('drop')
   document.body.classList.toggle('home', band)
   document.body.classList.toggle('social', shown && !band)
-  for (const [a, on] of [[home, page === 'home'], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [me, page === 'me']] as const) {
+  for (const [a, on] of [[home, page === 'home'], [explore, page === 'explore'], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [me, page === 'me']] as const) {
     if (on) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
   const s = store.get().session
-  activity.hidden = !shown
+  activity.hidden = explore.hidden = !shown
   others.hidden = shown || !s || at !== s
-  share.hidden = shown || !s || !!s.videoOnly || !s.laps.some((l) => l.valid)
+  const laps = shown || !s || s.videoOnly ? 0 : s.laps.filter((l) => l.valid).length
+  share.hidden = !laps
+  day.hidden = laps < 2
 
   // Its place: moved only when it changes, so a focused link keeps its focus.
   const host = shown || phone.matches ? null : app.querySelector('.track-end, .video-only-line')
@@ -130,9 +138,9 @@ addEventListener('drop', (e) => {
   if (shown && !document.body.classList.contains('home') && e.dataTransfer?.types.includes('Files')) location.hash = '#/analyse'
 })
 
-for (const a of [home, tracks, records, activity, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
-share.addEventListener('click', () => {
-  void import('./ShareSheet').then((m) => m.openShareSheet(share)).catch((e) => {
+for (const a of [home, explore, tracks, records, activity, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
+for (const b of [share, day]) b.addEventListener('click', () => {
+  void import('./ShareSheet').then((m) => m.openShareSheet(b, b === day)).catch((e) => {
     console.error(e)
     store.set({ error: "The share sheet didn't load — check the connection and try again." })
   })

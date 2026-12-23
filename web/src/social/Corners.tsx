@@ -8,18 +8,10 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { U, gap, kmh } from '../app/format'
 import { api } from './api'
 import type { CornersProps } from './CornersLater'
-import type { Answer, Ask } from './corners.worker'
+import { askCorners } from './askCorners'
 import { type Corner, type CornerRow, type Learner, type Pass, byLoss, takeaway } from './learn'
 import { telemetryOf } from './refs'
 import { Failed, useAsync } from './ui'
-
-/** The analysis, off the page's thread; the worker goes with its answer. */
-const work = (q: Ask) => new Promise<Answer>((ok, no) => {
-  const w = new Worker(new URL('./corners.worker.ts', import.meta.url), { type: 'module' })
-  w.onmessage = (e: MessageEvent<Answer>) => { ok(e.data); w.terminate() }
-  w.onerror = (e) => { no(new Error(e.message || 'the corners worker did not start')); w.terminate() }
-  w.postMessage(q)
-})
 
 const TOP = 5
 const SAY = 'M4 5.5h16v11H11l-4.5 3.5v-3.5H4z'
@@ -30,15 +22,16 @@ export default function Corners(props: CornersProps) {
   const [track, setTrack] = useState(false), [all, setAll] = useState(false)
   const load = useAsync(async () => {
     const [a, b] = await Promise.all([api.telemetry(post.id), vs ? telemetryOf(vs) : null])
-    return work({ a, b })
+    return askCorners({ a, b, outline: props.outline })
   }, [post.id, vs?.id])
   const d = load.data
   useEffect(() => { if (d) props.onCorners(d.corners) }, [d])
+  const theirs = mine ? 'your lap' : props.other ?? 'the record'
   // Whose lap is to learn: the user's own, when it is the one compared with; else the page's.
-  const who: Learner = mine && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: mine ? 'your other lap' : 'the record' }
-  const line = useMemo(() => d?.compared && takeaway(d.compared, who), [d, mine, isMine])
+  const who: Learner = mine && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: mine ? 'your other lap' : theirs }
+  const line = useMemo(() => d?.compared && takeaway(d.compared, who), [d, mine, isMine, theirs])
   if (!vs) return null
-  const c = d?.compared, theirs = mine ? 'your lap' : 'the record'
+  const c = d?.compared
   const rows = c ? (track ? c.rows : byLoss(c.rows, who)) : []
   const shown = track || all || rows.length <= TOP + 1 ? rows : rows.slice(0, TOP), rest = rows.slice(shown.length)
   const two = (a: string, b: string) => <td><span>{a}</span><span class="b">{b}</span></td>

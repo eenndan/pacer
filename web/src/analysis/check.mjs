@@ -2523,12 +2523,19 @@ if (!realFiles.length) {
   const W = await import('../social/synthetic.ts'), Q = await import('../social/maths.ts'), RT = await import('../social/routes.ts')
   const C = await import('../social/contracts.ts')
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`social ${what}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
-  const plain = (w) => JSON.stringify({ ...w, followers: [...w.followers] })
+  const plain = (w) => JSON.stringify({ ...w, followers: [...w.followers], saves: [...w.saves] })
   const w = W.makeWorld()
   eq('same seed, same world', plain(W.makeWorld()) === plain(w), true)
   eq('another seed, another world', plain(W.makeWorld(7)) === plain(w), false)
-  eq('sizes', [w.users.length, w.tracks.length, w.posts.length], [12, 4, 60])
-  eq('ids and handles unique', [new Set(w.posts.map((p) => p.id)).size, new Set(w.users.map((u) => u.handle)).size, w.users.every((u) => C.HANDLE_RE.test(u.handle))], [60, 12, true])
+  // WEB-114: `?social-scale=`: a longer world is the same one going on into the past; an empty one has its tracks and drivers
+  const said = (p) => [p.id, p.author.id, p.track.id, p.lapTimeS, p.createdAt, p.caption].join()
+  const big = W.makeWorld(W.SEED, 500), none = W.makeWorld(W.SEED, 0)
+  eq('500 laps, twice the same', big.posts.length === 500 && plain(W.makeWorld(W.SEED, 500)) === plain(big), true)
+  eq('its first 60 are the sample world\'s', big.posts.slice(0, 60).map(said).join('|'), w.posts.slice(0, 60).map(said).join('|'))
+  eq('newest first to the last of them', big.posts.every((p, i) => !i || p.createdAt < big.posts[i - 1].createdAt), true)
+  eq('nobody has shared', [none.posts.length, none.comments.length, none.tracks.length, none.users.length].join(), [0, 0, w.tracks.length, w.users.length].join())
+  eq('sizes', [w.users.length, w.tracks.length, w.posts.length], [12, 4, 96])
+  eq('ids and handles unique', [new Set(w.posts.map((p) => p.id)).size, new Set(w.users.map((u) => u.handle)).size, w.users.every((u) => C.HANDLE_RE.test(u.handle))], [96, 12, true])
   for (const t of w.tracks) {
     const o = t.outline, side = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
     let cross = 0
@@ -2551,7 +2558,7 @@ if (!realFiles.length) {
   eq('comment counts', w.posts.map((p) => p.commentCount), w.posts.map((p) => w.comments.filter((c) => c.postId === p.id).length))
   eq('newest first', w.posts.every((p, i) => !i || p.createdAt < w.posts[i - 1].createdAt), true)
   // a leaderboard by hand: best per driver, equal times share a rank, the class filter re-bases the gaps
-  const lap = (who, s, cls, at) => ({ id: `${who}${at}`, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: at })
+  const lap = (who, s, cls, at) => ({ id: `${who}${at}`, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: at, visibility: 'public' })
   const made = [lap('a', 41.5, 'Junior', 1), lap('b', 40.25, 'Senior', 2), lap('a', 40.75, 'Junior', 3), lap('c', 40.75, 'Junior', 4), lap('d', 42.001, 'Junior', 5)]
   const show = (r) => r.map((e) => [e.rank, e.post.author.id, e.gapS])
   eq('leaderboard', show(Q.rankLaps(made)), [[1, 'b', 0], [2, 'a', 0.5], [2, 'c', 0.5], [4, 'd', 1.751]])
@@ -2575,7 +2582,7 @@ if (!realFiles.length) {
       { page: 'records' }, { page: 'study', id: 'a', vs: null }, { page: 'study', id: 'a', vs: 'b' }, { page: 'lost' }])
   // WEB-102: the records by hand, given out of order. a sets it, b ties (nothing), a betters its own (a record), c
   // starts behind (nothing), c betters itself (a best), b takes it; another class and another track are their own.
-  const at = (id, who, s, when, cls = 'Junior', track = 'T') => ({ id, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: when, track: { id: track, name: track } })
+  const at = (id, who, s, when, cls = 'Junior', track = 'T') => ({ id, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: when, track: { id: track, name: track }, visibility: 'public' })
   const laps = [at('6', 'b', 39.9, 6), at('1', 'a', 41, 1), at('2', 'b', 41, 2), at('3', 'a', 40.5, 3), at('4', 'c', 42, 4), at('5', 'c', 41.75, 5), at('7', 'a', 45, 7, 'Senior'), at('8', 'a', 50, 8, 'Junior', 'S')]
   const told = (l) => [...Q.honoursOf(l).honours].map(([id, h]) => `${id} ${h.kind} ${h.byS} ${h.stands}`).sort()
   eq('honours', told(laps), ['1 record null false', '3 record 0.5 false', '5 best 0.25 true', '6 record 0.6 true', '7 record null true', '8 record null true'])
@@ -2586,6 +2593,13 @@ if (!realFiles.length) {
     [['S', [['Junior', '8', null, null, [['8', null, null]]]]],
       ['T', [['Junior', '6', 0.6, 'a', [['6', 0.6, null], ['3', 0.5, 6], ['1', null, 3]]], ['Senior', '7', null, null, [['7', null, null]]]]]])
   eq('a tie is no margin', Q.recordBook(laps.slice(1, 3))[0].classes.map((c) => [c.lap.id, c.marginS, c.second.id]), [['1', 0, 'b']])
+  // WEB-111: a lap that not everyone sees ranks nowhere, though it is the quickest; by pace it has its place, or the last where nothing is ranked
+  const shut = [{ ...at('9', 'd', 30, 9), visibility: 'private' }, { ...at('10', 'd', 31, 10), visibility: 'followers' }, { ...at('11', 'd', 30, 11, 'KZ', 'S'), visibility: 'private' }]
+  eq('private laps in the honours, the book and a leaderboard', [told([...shut, ...laps]), JSON.stringify(Q.recordBook([...shut, ...laps])), Q.rankLaps(shut)], [told(laps), JSON.stringify(bk), []])
+  const paced = Q.feedOf([...shut, ...laps], { sort: 'pace' }), inFours = []
+  let next = null
+  do { const p = Q.pageOf(paced, next, 4); inFours.push(...p.items); next = p.next } while (next)
+  eq('private laps by pace', [paced.map((p) => p.id).filter((i) => +i > 8), paced[0].offRecord < 0, paced.at(-1).id, 'offRecord' in paced.at(-1), inFours.map((p) => p.id)], [['9', '10', '11'], true, '11', false, paced.map((p) => p.id)])
   for (const t of Q.recordBook(w.posts)) for (const c of t.classes) {
     eq(`${t.track.name} ${c.vehicleClass}: the holder leads the leaderboard`, Q.rankLaps(w.posts.filter((p) => p.track.id === t.track.id), c.vehicleClass)[0].post.id, c.lap.id)
   }
@@ -2625,8 +2639,10 @@ if (!realFiles.length) {
   eq('search', [['Björn Åke', 'bjorn'], ['Björn Åke', ' AKE '], ['Björn Åke', 'orn'], ['Björn Åke', 'x'], ['a', '']].map(([a, b]) => Q.matches(a, b)), [2, 2, 1, 0, 2])
   const F = await import('../social/filters.ts')
   eq('filters', ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'sort=pace&class=Junior', 'class=Rocket&when=9y&video=2&sort=x&x=1'].map((s) => F.writeFilters(F.readFilters(s))), ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'class=Junior&sort=pace', ''])
+  eq('my page\'s tabs', ['#/me?saved', '#/me?privacy', '#/me?x'].map((h) => RT.parseRoute(h)), [{ page: 'me', tab: 'saved' }, { page: 'me', tab: 'privacy' }, { page: 'me' }])
   eq('routes with a question', ['#/?class=Junior', '#/following?sort=pace', '#/search?q=a%20b', '#/search', '#/activity', '#/activity/x', '#/track/q?x=1'].map((h) => RT.parseRoute(h)),
-    [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q' }])
+    [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q', q: 'x=1' }])
+  eq('routes of WEB-112', ['#/explore', '#/explore/x', '#/vs/a/b%2Fc', '#/vs/a', '#/vs/a/b/c', '#/track/q'].map((h) => RT.parseRoute(h)), [{ page: 'explore' }, { page: 'lost' }, { page: 'vs', a: 'a', b: 'b/c' }, { page: 'lost' }, { page: 'lost' }, { page: 'track', id: 'q' }])
   // ...and what others did about a lap of one's own: each reaction once, at its time, the same whenever it is asked
   const R = await import('../social/reactions.ts'), t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
   const own = { ...base, id: 'u-1', author: { id: 'me' }, lapTimeS: 20, createdAt: t0, likeCount: 0 }
@@ -2639,6 +2655,11 @@ if (!realFiles.length) {
   const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true)
   const beat = acts.filter((i) => i.kind === 'beaten')
   if (!(beat.length === 1 && beat[0].by.id === later.laps[0].id && beat[0].by.lapTimeS < 20 && beat[0].lap.id === 'u-1' && acts.length === count(later).reduce((a, b) => a + b) && acts.every((a, i) => !i || a.at <= acts[i - 1].at))) fail(`social activity: ${JSON.stringify(beat)}, ${acts.length} items`)
+  // WEB-111: closed after 9 minutes, it is answered by nobody later on
+  const ended = R.trickle([own], w.posts, w.users, t0 + 1e5 * 6e4, new Map([['u-1', t0 + 9 * 6e4]]))
+  eq('nothing after it was closed', [ended.likes, ended.comments, ended.laps].map((l) => JSON.stringify(l)), [by(9).likes, by(9).comments, by(9).laps].map((l) => JSON.stringify(l)))
+  const CK = await import('../social/checks.ts')
+  for (const p of w.posts) if (!CK.traceHolds(p.trace, p.lapTimeS) || !CK.traceHolds(full.get(p.id)(), p.lapTimeS, true) || CK.traceHolds(p.trace, p.lapTimeS - 0.001) || CK.traceHolds({ ...p.trace, lat: 1 }, p.lapTimeS)) fail(`social ${p.id}: held to its own trace`)
   eq('a slower lap is not answered', R.trickle([{ ...own, lapTimeS: 999 }], w.posts, w.users, t0 + 1e10).laps.length, 0)
   eq('nor one on a track of one\'s own', R.trickle([{ ...own, track: { ...own.track, id: 'u-t' } }], w.posts, w.users, t0 + 1e10).laps.length, 0)
   // WEB-105: speeds as the desktop prints them in either unit (units.format_speed), and burnt into a video
@@ -2662,15 +2683,18 @@ if (!realFiles.length) {
   console.log(`social: filters, order and pages as counted; ${acts.length} reactions to one lap, each at its time; ${speeds.length} speeds string-equal to the desktop's in km/h and mph`)
   // WEB-107: every sample lap against its track's record, corner by corner. The rows and the straights are the lap's
   // Δ to the millisecond; a row is what the page's own Δ moves by across the corner; and a lap's corners are its own,
-  // whatever it is compared with.
+  // whatever it is compared with. WEB-109: found on the track's outline, so every lap of a track has the same, in place.
   const CW = await import('../social/cornerWork.ts'), LN = await import('../social/learn.ts'), found = {}
-  let nRows = 0, nBrakes = 0, apart = 0
+  let nRows = 0, nBrakes = 0, apart = 0, near = 0, stray = 0
   for (const [id, f] of full) {
-    const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)()
-    const { corners, compared: c } = CW.compareLaps(a, b)
-    eq(`${id}: its corners alone`, CW.cornersOf(a), corners)
+    const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)(), line = w.tracks.find((t) => t.id === p.track.id).outline
+    const { corners, compared: c } = CW.compareLaps(a, b, line)
+    eq(`${id}: its corners alone`, CW.cornersOf(a, line), corners)
     eq(`${id}: rows + straights`, c.rows.reduce((s, r) => s + r.dMs, 0) + c.straightsMs, Math.round(1000 * p.lapTimeS) - Math.round(1000 * rec.lapTimeS))
-    ;(found[p.track.id] ??= []).push(corners.length)
+    const first = (found[p.track.id] ??= corners), at = (l) => l.map((k) => [k.n, ...[k.enter, k.apex, k.exit].map((v) => v.toFixed(9))])
+    eq(`${id}: the track's corners`, at(corners), at(first))
+    // ...and they are where this lap itself turns: its own corners, found on its line alone, have their apexes there
+    for (const k of CW.cornersOf(a)) { const off = Math.min(...corners.map((q) => Math.abs(q.apex - k.apex))) * p.trace.lengthM; if (off < 12) near = Math.max(near, off); else stray++ }
     const delta = Q.deltaTo(p.trace, rec.trace)
     c.rows.forEach((r, i) => {
       if (!(r.n === i + 1 && r.enter < r.apex && r.apex < r.exit && r.enter >= (i ? c.rows[i - 1].exit : 0) && r.exit <= 1)) fail(`social ${id}: C${r.n} is at ${r.enter} ${r.apex} ${r.exit}`)
@@ -2684,7 +2708,29 @@ if (!realFiles.length) {
   }
   if (apart > 0.012) fail(`social: a corner's row is ${apart} s from the Δ strip`)
   if (nBrakes < nRows) fail(`social: ${nBrakes} brake points in ${nRows} corners of two laps`)
-  for (const [t, n] of Object.entries(found)) if (Math.min(...n) < 7 || Math.max(...n) > 10) fail(`social: ${t} has ${Math.min(...n)} to ${Math.max(...n)} corners`)
+  eq('the corners of each track', Object.entries(found).map(([t, n]) => `${t} ${n.length}`).sort(), ['dustbowl-nine 9', 'marrow-bay 8', 'quillmere 8', 'tinder-hollow 9'])
+  if (stray > 24) fail(`social: ${stray} corners of a lap's own line are not at one of its track's`)   // a kink a lap adds, or two corners it takes as one
+  // (the newest sixty: of the season before, s69's own line has a kink more and s92's one less, however wide the gap)
+  // a track the user added has a lap's trace for its outline, whose ends are a few metres apart: that adds no corner
+  for (const t of w.tracks) for (const gapM of [1, 2, 3]) for (const p of w.posts.slice(0, W.POSTS).filter((q) => q.track.id === t.id)) {
+    const o = p.trace.x.slice(0, -1).map((x, i) => [x + (gapM * i) / 200, p.trace.y[i] - (gapM * i) / 200]), n = CW.cornersOf(full.get(p.id)(), o).length
+    if (n > found[t.id].length || n < found[t.id].length - (t.id === 'tinder-hollow' ? 1 : 0)) fail(`social: ${p.id}'s line, ${gapM} m open, has ${n} corners, its track ${found[t.id].length}`)
+  }
+  // WEB-109: a session's figures are the analysis app's own; the sample ones hold together
+  const SL = await import('../social/sessionLaps.ts'), NP = await import('./np.ts')
+  const daysOf = w.posts.filter((p) => p.session)
+  eq('sample sessions', daysOf.map((p) => p.id), ['s2', 's6', 's11', 's18'])
+  for (const p of daysOf) {
+    const { laps, bestN } = p.session, clean = laps.filter((l) => !l.off).map((l) => l.timeS), c = SL.countLaps(p.session), off = (a, b) => Math.abs(a - b) > 1e-9
+    if (laps.some((l, i) => l.n !== i + 1 || Math.round(1000 * l.sectorsS.reduce((a, b) => a + b, 0)) !== Math.round(1000 * l.timeS))) fail(`social ${p.id}: its laps ${JSON.stringify(laps)}`)
+    if (laps[bestN - 1].timeS !== p.lapTimeS || Math.min(...clean) !== p.lapTimeS) fail(`social ${p.id}: lap ${bestN} is not its best`)
+    if (off(c.medianS, NP.median(clean)) || off(c.spreadS, NP.median(clean) - p.lapTimeS) || off(c.sigmaS, NP.sigma(clean)) || c.of !== clean.length) fail(`social ${p.id}: ${JSON.stringify(c)}`)
+    const [lo, hi] = SL.rangeOf(p.session)
+    if (lo !== p.lapTimeS || hi < c.medianS || hi > Math.max(...laps.map((l) => l.timeS))) fail(`social ${p.id}: the chart from ${lo} to ${hi}`)
+  }
+  eq('two laps have no spread', SL.countLaps({ bestN: 1, laps: [{ n: 1, timeS: 40 }, { n: 2, timeS: 41 }] }), { bestS: 40, medianS: 40.5, spreadS: null, sigmaS: null, of: 2 })
+  eq('laps that all left the line count, as in the app', SL.countLaps({ bestN: 2, laps: [{ n: 1, timeS: 41, off: true }, { n: 2, timeS: 40, off: true }] }).medianS, 40.5)
+  eq('a session\'s address', ['#/session/a%2Fb', '#/session', '#/session/a/b'].map((h) => RT.parseRoute(h)), [{ page: 'session', id: 'a/b' }, { page: 'lost' }, { page: 'lost' }])
   const straight = { lengthM: 400, ...flat(10), x: flat(10).t.map((_, i) => 2 * i), y: flat(10).t.map(() => 0) }
   eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, lapMs: 0 } })
   // ...and the sentence, on rows typed by hand: n, Δ ms (this lap - yours), then min km/h and brake metres of each
@@ -2705,10 +2751,65 @@ if (!realFiles.length) {
   eq('the biggest loss first', LN.byLoss(two, you).map((r) => r.n), [4, 9, 1])
   const pinned = w.comments.filter((c) => c.atM !== undefined)
   if (!(pinned.length === 8 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
-  eq('the shelf\'s address', [RT.parseRoute('#/me?saved'), RT.parseRoute('#/me?x')], [{ page: 'me', saved: true }, { page: 'me' }])
-  console.log(`social: ${nRows} corners on 60 laps against the records, each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
+  console.log(`social: ${nRows} corners on ${full.size} laps against the records, the same on every lap of a track (within ${near.toFixed(1)} m of the lap's own, ${stray} apart), each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
+  // WEB-112: the best of everyone. By hand: three laps, two drivers, one corner; b is the reader. Then every class at every
+  // track: whole milliseconds, each lap's parts its time, the best's parts the total, and no lap quicker anywhere.
+  const SG = await import('../social/segments.ts'), TF = await import('../social/trackFilters.ts'), DC = await import('../social/discover.ts')
+  const clk = (id, who, s, when) => ({ id, author: { id: who, name: who.toUpperCase() }, lapTimeS: s, createdAt: when, t: [0, s] })
+  const three = [clk('1', 'a', 10, 1), clk('2', 'b', 10.5, 2), clk('3', 'b', 10.4, 3)], parts = [[3000, 4000, 3000], [2900, 4300, 3300], [3100, 4000, 3300]]
+  const b3 = SG.bestOf(three, [{ n: 1 }], parts, 'b')
+  eq('best of everyone', [b3.totalMs, b3.record.id, b3.segments.map((s) => [s.name, s.bestMs, s.lap.id, s.recordMs, s.mineMs, s.hiddenMs, s.mineLap.id])],
+    [9900, '1', [['Line – C1', 2900, '2', 100, 0, 200, '2'], ['C1', 4000, '1', 0, 0, 0, '3'], ['C1 – line', 3000, '1', 0, 300, 0, '2']]])
+  eq('my best parts', [b3.mine.lap.id, b3.mine.totalMs, b3.mine.laps], ['3', 10200, 2])
+  eq('where it hides', [SG.hiding(b3), SG.hiding(SG.bestOf(three.slice(0, 2), [{ n: 1 }], parts, 'b')), SG.hiding(SG.bestOf(three, [{ n: 1 }], parts, null)), SG.hiding(SG.bestOf([three[0], three[1], clk('4', 'b', 11, 4)], [{ n: 1 }], [parts[0], parts[1], [3000, 4500, 3500]], 'b'))],
+    ['Your best parts add up to a lap 0.200 s quicker than your best one: all of that is in Line – C1.', 'You have one lap in this class here. With a second one, this shows where your own best lap is hiding.', '', 'Your best lap already has your best time through every part of the track.'])
+  eq('nothing to put together', [SG.bestOf([], [{ n: 1 }], [], null), SG.bestOf(three, [], [], null)], [null, null])
+  let nParts = 0, gained = 0
+  for (const t of w.tracks) for (const cls of new Set(w.posts.filter((p) => p.track.id === t.id).map((p) => p.vehicleClass))) {
+    const of = w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls).reverse(), clocks = of.map((p) => ({ ...p, t: full.get(p.id)().t }))
+    const { corners, ms } = CW.partsOf(t.outline, clocks.map((c) => c.t)), best = SG.bestOf(clocks, corners, ms, of[0].author.id), at = (l) => l.map((k) => [k.n, k.enter, k.apex, k.exit].join())
+    eq(`${t.name}: the parts' corners`, at(corners), at(found[t.id]))
+    ms.forEach((m, i) => { if (m.length !== 2 * corners.length + 1 || !m.every(Number.isInteger) || m.reduce((a, b) => a + b) !== Math.round(1000 * of[i].lapTimeS)) fail(`social ${of[i].id}: its parts ${m}`) })
+    if (best.segments.reduce((a, s) => a + s.bestMs, 0) !== best.totalMs || best.segments.some((s, k) => ms.some((m) => m[k] < s.bestMs))) fail(`social ${t.id} ${cls}: the best of everyone is not`)
+    if (best.segments.reduce((a, s) => a + s.recordMs, 0) !== Math.round(1000 * best.record.lapTimeS) - best.totalMs || best.record.id !== Q.rankLaps(of)[0].post.id) fail(`social ${t.id} ${cls}: the record's losses`)
+    if (best.segments.reduce((a, s) => a + s.hiddenMs, 0) !== Math.round(1000 * best.mine.lap.lapTimeS) - best.mine.totalMs || best.segments.some((s) => s.hiddenMs < 0 || s.mineMs < 0)) fail(`social ${t.id} ${cls}: what hides`)
+    // the same parts as the lap's page has: two laps' difference in a corner is its row there, to the rounding of one edge
+    if (of.length > 1) CW.compareLaps(full.get(of[0].id)(), full.get(of[1].id)(), t.outline).compared.rows.forEach((r, i) => { const d = ms[0][2 * i + 1] - ms[1][2 * i + 1]; if (Math.abs(d - r.dMs) > 2) fail(`social ${of[0].id}: C${r.n} is ${d} ms here, ${r.dMs} on its page`) })
+    nParts += best.segments.length
+    gained = Math.max(gained, Math.round(1000 * best.record.lapTimeS) - best.totalMs)
+  }
+  eq('no parts without a corner', CW.partsOf([[0, 0], [100, 0]], [[0, 1]]), { corners: [], ms: [] })
+  eq('a leaderboard\'s address', ['class=Senior&cond=Dry&when=month', 'when=year&class=Junior', 'when=7d&class=Rocket&cond=x', ''].map((s) => TF.writeBoard(TF.readBoard(s))), ['class=Senior&cond=Dry&when=month', 'class=Junior&when=year', '', ''])
+  const noon = new Date(2026, 11, 22, 12).getTime()
+  eq('its periods', ['month', 'year', undefined].map((when) => TF.boardQuery({ when }, noon).since), [new Date(2026, 11, 1).getTime(), new Date(2026, 0, 1).getTime(), undefined])
+  const duel = [at('1', 'a', 41, 1), at('2', 'b', 40, 2), at('3', 'a', 39, 3), at('4', 'a', 30, 4, 'Senior', 'S'), at('5', 'b', 35, 5, 'Junior', 'S'), at('6', 'c', 1, 6), at('7', 'a', 9, 7, 'Car', 'R')]
+  eq('two drivers', DC.sharedTracks(duel, 'a', 'b').map((s) => [s.track.id, s.vehicleClass, s.a.id, s.b.id]), [['S', null, '4', '5'], ['T', 'Junior', '3', '2']])
+  eq('who drives there', DC.regularsOf(duel.filter((p) => p.track.id === 'T')).map((r) => [r.user.id, r.laps, r.bestS]), [['a', 2, 39], ['c', 1, 1], ['b', 1, 40]])
+  // WEB-111: only public laps count, no copy out of a file does, and whom the reader muted is offered nowhere, but holds what they hold
+  const some = [...duel.filter((p) => p.track.id === 'T'), { ...at('8', 'b', 38, 8), visibility: 'private' }, { ...at('9', 'b', 37, 9), visibility: 'followers' }, { ...at('10', 'f', 0.5, 10), source: 'file' }]
+  eq('who drives there, public laps alone', DC.regularsOf(some).map((r) => [r.user.id, r.laps]), [['a', 2], ['c', 1], ['b', 1]])
+  const explored = (hides) => { const x = DC.exploreOf({ posts: some, comments: [], now: 11, saves: () => 5, tracks: [], drivers: [], hides }); return [x.records.map((r) => r.lap.id), x.near.map((p) => p.id), x.studied.map((s) => s.post.id)] }
+  eq('Explore, public laps alone', explored(() => false), [['6'], ['3', '2'], ['6', '3', '2', '1']])
+  eq('Explore, with c and a muted', explored((id) => id !== 'b'), [['6'], ['2'], ['2']])
+  console.log(`social: ${nParts} parts of 16 best laps of everyone, each lap's and each best's sum to the ms, up to ${gained} ms under the record`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
-  eq('digest', digest, '43d443e2dfaee6d2')
+  eq('digest', digest, '64f9fff0fd46a66f')
+  // WEB-115: which track here a lap from a file belongs to. Every circuit is like itself, under any name and as another lap's outline of
+  // it has it (each lap's own line, some metres off), and like no other; of two alike the one of its name.
+  const LF = await import('../social/sameTrack.ts'), turned = (t) => ({ ...t, name: 'x', outline: [...t.outline].reverse() })
+  let worst = 0, nearest = Infinity
+  for (const t of w.tracks) {
+    if (LF.trackLike({ ...t, name: 'My track' }, w.tracks) !== t || LF.trackLike(t, w.tracks.filter((k) => k !== t)) || LF.trackLike(turned(t), w.tracks)) fail(`social: ${t.id} is not like itself alone`)
+    const twin = { ...t, id: 'twin', name: 'Twin' }
+    if (LF.trackLike({ ...t, name: 'TWIN' }, [t, twin]) !== twin) fail(`social: two of ${t.id}, and not the one of the name`)
+    for (const k of w.tracks) if (k !== t) nearest = Math.min(nearest, LF.apart(t, k) / (10 + 0.003 * t.lengthM))
+  }
+  for (const p of w.posts) {
+    const line = { name: '', lengthM: p.trace.lengthM, outline: p.trace.x.map((x, i) => [x, p.trace.y[i]]) }
+    worst = Math.max(worst, LF.apart(line, w.tracks.find((t) => t.id === p.track.id)) / (10 + 0.003 * line.lengthM))
+    if (LF.trackLike(line, w.tracks)?.id !== p.track.id) fail(`social: ${p.id}'s own line is not taken for ${p.track.id}`)
+  }
+  console.log(`social: a lap from a file finds its track by shape: ${w.posts.length} laps' own lines, at most ${worst.toFixed(2)} of the limit from theirs; the nearest other circuit ${nearest.toFixed(1)} times it`)
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 

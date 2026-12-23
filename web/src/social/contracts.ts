@@ -2,7 +2,7 @@
 // shared laps. The views call ONE interface, `SocialApi`; today `localApi.ts` answers it from
 // synthetic sample content and this browser's IndexedDB, and an HTTP client can replace it in
 // `api.ts` without a view changing. So every type here is plain JSON (no typed array, no Date, no
-// Blob; the one exception is an upload, `MediaUpdate`), every method is async, and every list is
+// Blob; the one exception is the bytes of a clip, `MediaUpdate` and `LapFiles`), every method is async, and every list is
 // paged by an opaque cursor.
 //
 // Units are the app's (AGENTS.md rule 5): metres, seconds, m/s; ×3.6 only at display. Dates are
@@ -15,7 +15,9 @@ export const VEHICLE_CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 
 export type VehicleClass = (typeof VEHICLE_CLASSES)[number]
 export const CONDITIONS = ['Dry', 'Damp', 'Wet'] as const
 export type Conditions = (typeof CONDITIONS)[number]
-/** Who may see a post. The backend enforces it; the local build stores it and shows it as a tag. */
+/** Who may see a post (WEB-111: enforced). Its author always may; 'followers': whoever follows the author; 'private':
+ *  nobody else. For any other reader the lap is not there: in no list, count, search or activity, and `post(id)` is
+ *  'not-found'. Only public laps are ranked: records, honours and leaderboards leave the others out, for their author too. */
 export const VISIBILITIES = ['public', 'followers', 'private'] as const
 export type Visibility = (typeof VISIBILITIES)[number]
 
@@ -28,7 +30,12 @@ export interface User {
   avatarSeed: number
   homeTrackId: string | null
   bio: string
+  /** What they mostly drive (WEB-109); absent or null: not said. */
+  vehicleClass?: VehicleClass | null
+  /** The kart and its engine, in the driver's own words; one line, KART_MAX at most. */
+  kart?: string
 }
+export const KART_MAX = 60
 export const HANDLE_RE = /^[a-z0-9_]{2,20}$/
 
 export interface UserProfile {
@@ -38,6 +45,40 @@ export interface UserProfile {
   followers: number
   /** `records`: the class records this driver holds now, as the Records page lists them. */
   stats: { laps: number; tracks: number; records: number }
+  /** `user.homeTrackId` with its name (WEB-109); null: none, or one that is gone. */
+  homeTrack?: Pick<Track, 'id' | 'name'> | null
+  /** What the reader did about them (WEB-111), absent: not. Nobody else is told. Of a driver the reader has blocked only
+   *  this page is left, without laps, so that it can be undone; for the one blocked, the page is 'not-found'. */
+  muted?: boolean
+  blocked?: boolean
+}
+
+// ---- keeping others out (WEB-111) ---------------------------------------------------------------
+
+/** Who may comment on one's laps. Their author always may. */
+export const COMMENTERS = ['everyone', 'followers', 'nobody'] as const
+export type Commenters = (typeof COMMENTERS)[number]
+export interface Privacy {
+  /** What the share sheet starts from. */
+  visibility: Visibility
+  /** Holds from now on, on every lap of one's own; what was said before stays. */
+  comments: Commenters
+}
+export interface Hidden { muted: User[]; blocked: User[] }
+
+export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'Something else'] as const
+export type ReportReason = (typeof REPORT_REASONS)[number]
+export type ReportKind = 'driver' | 'lap' | 'comment'
+/** What the reader reported, as it was then: it outlives what it is about. */
+export interface Report {
+  id: string
+  kind: ReportKind
+  reason: ReportReason
+  at: number
+  /** The driver, or whose lap or comment it is. */
+  who: User
+  lap?: { id: string; trackName: string; lapTimeS: number }
+  text?: string
 }
 
 export interface Track {
@@ -51,12 +92,14 @@ export interface Track {
 
 export interface TrackPage {
   track: Track
-  /** The fastest lap shared here, any class; null when nobody has shared one. */
+  /** The fastest public lap here, any class; null when there is none. */
   record: LapPost | null
   laps: number
   drivers: number
   /** The classes with at least one lap here, in VEHICLE_CLASSES order. */
   classes: VehicleClass[]
+  /** The reader added this track by sharing a lap there, or by opening a lap file of one, so its name is theirs to change (WEB-109, `renameTrack`). */
+  mine?: boolean
 }
 
 /** One lap's telemetry, downsampled: `t.length` samples at equal steps of the lap's distance, from
@@ -92,6 +135,25 @@ export interface Honour {
   stands: boolean
 }
 
+/** One timed lap of a shared session (WEB-109). */
+export interface SessionLap {
+  /** Its number in the recording, from 1. */
+  n: number
+  /** Seconds, to the millisecond. */
+  timeS: number
+  /** As LapPost.sectorsS. Absent: the lap has no line to split. */
+  sectorsS?: number[]
+  /** Counts neither for the best lap nor for the consistency: it left the line, or the GPS dropped out in it. */
+  off?: boolean
+}
+/** A session: the timed laps of one recording as they were driven, two or more, ascending by `n`. No clock time. */
+export interface SessionLaps {
+  /** The lap the post is of: its `timeS` is the post's `lapTimeS`. */
+  bestN: number
+  laps: SessionLap[]
+}
+export const SESSION_LAPS_MAX = 500
+
 export interface LapPost {
   id: string
   author: User
@@ -114,10 +176,48 @@ export interface LapPost {
   /** On the reader's own shelf (`save`); absent: not (WEB-107). Nobody else is told. */
   savedByMe?: boolean
   honour?: Honour
+  /** Seconds slower than the record of its class at its track as it stands, to the millisecond; 0: nothing there is
+   *  quicker (WEB-114). Derived from the laps that exist, as `honour` is. Absent: not known, or a lap that ranks nowhere (WEB-111)
+   *  and is behind no record; then nothing is said. */
+  toRecordS?: number
+  /** The session this is the best lap of, when a whole session was shared (WEB-109). A session is therefore a lap's
+   *  post with this beside it: one id, one thread, one place in every list, record and leaderboard. Absent: a lap
+   *  shared alone, as every post before. */
+  session?: SessionLaps
+  /** Set when the reader may not comment (WEB-111): who may. */
+  commentsFor?: Exclude<Commenters, 'everyone'>
   /** How far behind the record of its class at its track the lap is, as a part of it: 0 is the record, 0.03 is
-   *  3% slower. Only in a feed sorted by 'pace' (WEB-105). */
+   *  3% slower. Only in a feed sorted by 'pace' (WEB-105). Below 0: a lap that is not public, and quicker than the record;
+   *  absent, and then last: not public, and its class has no record there. */
   offRecord?: number
+  /** It came out of a lap file somebody sent (WEB-115, `importPost`): the reader's own copy, seen by nobody else and
+   *  ranked nowhere (WEB-111). Its author is known by what the file says alone,
+   *  and the reader may take it away again (`remove`). Absent: shared here, or by the backend's own say. */
+  source?: 'file'
 }
+
+/** A lap as it is handed to a friend (WEB-115): what `share` and `setMedia` take, said once, in plain JSON, and nothing
+ *  more. No id, no counts, nothing of who liked it, nothing that says where, when or on what it was filmed. */
+export interface SharedLap {
+  author: Pick<User, 'handle' | 'name' | 'avatarSeed'>
+  track: Pick<Track, 'name' | 'country' | 'lengthM' | 'outline'>
+  lapTimeS: number
+  /** LapPost.createdAt: when it was shared, not when it was driven. */
+  sharedAt: number
+  vehicleClass: VehicleClass
+  conditions: Conditions
+  caption: string
+  visibility: Visibility
+  /** For other readers of the file; `importPost` works them out from the trace. */
+  sectorsS: number[]
+  trace: LapTrace
+  telemetry?: LapTelemetry
+  session?: SessionLaps
+  /** The clip's figures; there exactly when the clip goes with it. */
+  clip?: ClipFigures
+}
+/** The clip (MP4) and its first frame (JPEG): with `setMedia`'s, the only bytes in the interface. */
+export interface LapFiles { clip?: Blob; poster?: Blob }
 
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
  *  clip and hands it over (`setMedia`). */
@@ -179,6 +279,10 @@ export interface LeaderboardEntry {
 }
 export interface LeaderboardFilters {
   vehicleClass?: VehicleClass
+  /** These two since WEB-112; all given apply together, before each driver's best is taken. */
+  conditions?: Conditions
+  /** Shared at this time or later, epoch milliseconds. */
+  since?: number
 }
 
 /** A lap where only its facts are wanted: no trace, no counts. */
@@ -200,6 +304,39 @@ export interface TrackRecords {
   /** In VEHICLE_CLASSES order, those with a lap. */
   classes: ClassRecord[]
 }
+
+// ---- WEB-112: a track's drivers, its best segments, two drivers, Explore -------------------------------
+
+/** Who drives at a track, by the laps they have shared there. */
+export interface Regular { user: User; laps: number; bestS: number }
+/** A lap's clock alone: what its time through any part of the track is read from. `t` is elapsed seconds at equal steps
+ *  of the lap's distance, 0 to the lap time: the telemetry's column (`telemetry()`), or the trace's where that is all. */
+export interface LapClock extends LapRef { t: number[] }
+
+/** Two drivers on one track, in one class. */
+export interface SharedTrack {
+  track: LapPost['track']
+  /** The class both have driven there; null: they share none, and each lap is that driver's best of any class. */
+  vehicleClass: VehicleClass | null
+  a: LapPost
+  b: LapPost
+}
+export interface Versus { a: UserProfile; b: UserProfile; /** By track name, then class. Empty: never at one track. */ tracks: SharedTrack[] }
+
+/** Something to look at, for someone who follows nobody yet. Every list is short, whole and the reader's to see. */
+export interface Explore {
+  /** The class records that stand now, the last set first. */
+  records: { track: LapPost['track']; vehicleClass: VehicleClass; lap: LapRef; byS: number | null }[]
+  /** The laps nearest the record of their class at their track without being it: a driver's best there, `offRecord` set. */
+  near: LapPost[]
+  /** The laps most saved to study. How many have saved one is all that is told, never who, and not under SAVES_TOLD. */
+  studied: { post: LapPost; saves: number }[]
+  /** The tracks with the most laps and comments in the last 30 days (`recent`), then the most laps. */
+  tracks: { page: TrackPage; recent: number }[]
+  /** Drivers the reader does not follow: those holding the most records, then the most laps in the last 30 days (`recent`). */
+  drivers: { profile: UserProfile; recent: number }[]
+}
+export const SAVES_TOLD = 3
 
 /** `next` is opaque: pass it back for the following page; null = the end. */
 export interface Page<T> {
@@ -246,11 +383,21 @@ export interface SearchResults { drivers: UserProfile[]; tracks: TrackPage[] }
 export interface ProfileDraft {
   handle: string
   name: string
+  /** These are kept as they were when absent (WEB-109: all but `bio`). */
   bio?: string
+  /** The hue of the avatar is this modulo 360. */
+  avatarSeed?: number
+  /** null: none. An unknown one is 'not-found'. */
+  homeTrackId?: string | null
+  vehicleClass?: VehicleClass | null
+  kart?: string
 }
 
 /** What the analysis app hands over when a lap is shared. */
 export interface ShareDraft {
+  /** Made by the client, KEY_RE, one for each lap it means to share (WEB-111): said again with the same one, `share`
+   *  answers with the lap it made the first time, and makes no second. Once that lap is deleted: 'not-found'. */
+  key?: string
   /** A known track, or a new one by name (its outline and length are taken from this lap). */
   track: { id: string } | { name: string }
   lapTimeS: number
@@ -263,7 +410,11 @@ export interface ShareDraft {
   visibility: Visibility
   /** A clip will follow: the post starts with `media.state` 'preparing'. */
   video?: boolean
+  /** The whole session, this lap being its best (WEB-109): 'invalid' unless lap `bestN` is there with this time. */
+  session?: SessionLaps
 }
+
+export const KEY_RE = /^[\w-]{8,64}$/
 
 /** Every method rejects with this and nothing else; `message` is one line fit to be shown. */
 export type SocialErrorCode = 'not-found' | 'signed-out' | 'invalid' | 'taken' | 'forbidden' | 'unavailable'
@@ -288,16 +439,27 @@ export interface SocialApi {
   /** The record of every track that has one, by track name (Home's rail). */
   records(): Promise<LapPost[]>
   /** Every track with a lap, by name, and the record of each class there with its history. */
-  recordBook(): Promise<TrackRecords[]>
+  /** With a track's id (WEB-112): that one alone, or none when nobody has a lap there. */
+  recordBook(trackId?: string): Promise<TrackRecords[]>
 
   tracks(): Promise<Track[]>
   /** Every track with its record and counts, by name (the Tracks page). */
   trackPages(): Promise<TrackPage[]>
   track(id: string): Promise<TrackPage>
+  /** Another name for a track the user added (WEB-109): 'forbidden' for any other, 'taken' when a track has it. */
+  renameTrack(id: string, name: string): Promise<Track>
   trackLaps(id: string, cursor?: string | null): Promise<FeedPage>
   leaderboard(trackId: string, filters?: LeaderboardFilters): Promise<LeaderboardEntry[]>
 
+  /** Who has shared the most laps there (WEB-112), then the quicker. */
+  regulars(trackId: string): Promise<Regular[]>
+  /** The clocks of every lap of a class at a track (WEB-112), oldest first: what the best of everyone is made of. */
+  lapClocks(trackId: string, vehicleClass: VehicleClass): Promise<LapClock[]>
+  explore(): Promise<Explore>
+
   user(handle: string): Promise<UserProfile>
+  /** Two drivers at the tracks they share (WEB-112). A driver and themselves: 'invalid'. */
+  versus(handleA: string, handleB: string): Promise<Versus>
   userLaps(handle: string, cursor?: string | null): Promise<FeedPage>
   /** Sets, not toggles, so a retried request is harmless. */
   follow(handle: string, on?: boolean): Promise<UserProfile>
@@ -308,24 +470,58 @@ export interface SocialApi {
   like(postId: string, on?: boolean): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>>
   /** Oldest first. */
   comments(postId: string): Promise<Comment[]>
-  /** `atM`: Comment.atM; refused off the lap. */
-  comment(postId: string, text: string, atM?: number): Promise<Comment>
+  /** `atM`: Comment.atM; refused off the lap. `key`: as ShareDraft.key, one for each comment. 'forbidden' where the lap's
+   *  author does not take the reader's (LapPost.commentsFor). */
+  comment(postId: string, text: string, atM?: number, key?: string): Promise<Comment>
   /** Puts a lap on the user's shelf, or takes it off (WEB-107). Sets, as `like` does. */
   save(postId: string, on?: boolean): Promise<Pick<LapPost, 'savedByMe'>>
   /** The shelf, the last put there first; a lap deleted since is not on it. Signed out, it is empty. */
   saved(cursor?: string | null): Promise<FeedPage>
-  /** Answers with the post, its `honour` with it: what the sheet congratulates on. */
+  /** Answers with the post, its `honour` with it: what the sheet congratulates on. 'invalid' unless `lapTimeS` is the last
+   *  time of the trace and of the telemetry, and for a trace with anything LapTrace does not name (WEB-111). */
   share(draft: ShareDraft): Promise<LapPost>
-  /** The clip of one of the user's own laps, as its making goes: harmless to repeat. */
+  /** The clip of one of the user's own laps, as its making goes: harmless to repeat. 'invalid' when the figures are not
+   *  those of the file (WEB-111). */
   setMedia(postId: string, update: MediaUpdate): Promise<LapPost>
+  /** Who may see one of the user's own laps, from now on (WEB-111). Its place in time stays that of the share. */
+  setVisibility(postId: string, visibility: Visibility): Promise<LapPost>
+  /** One of the user's own laps, to be given to somebody (WEB-115): `clip` and `poster` once its video is ready. Another's is
+   *  'forbidden'. lapFile.ts makes one file of it. */
+  exportPost(postId: string): Promise<{ lap: SharedLap } & LapFiles>
+  /** Keeps a lap somebody gave the user, under its author's name (WEB-115). Everything in it is a stranger's: whatever is
+   *  out of its range is 'invalid', and then nothing is kept. `added` is false when the lap was here already: that one
+   *  is the answer, with the clip it lacked if this brings one. Needs nobody signed in. */
+  importPost(lap: SharedLap, files?: LapFiles): Promise<{ post: LapPost; added: boolean }>
   /** The signed-in user's laps on a track, quickest first (none when signed out): what "Compare
    *  with my lap" offers. */
   myLaps(trackId: string): Promise<LapPost[]>
-  /** Only the author's own; its likes, comments and video go with it. */
+  /** Only the author's own, or one from a file (`source`); its likes, comments and video go with it. */
   remove(postId: string): Promise<void>
+  /** Everything the user shared, at once or not at all (WEB-111): every lap as `remove` does, every comment they wrote,
+   *  the tracks they added where nobody else has a lap. Their profile, likes, follows and shelf stay. */
+  removeAll(): Promise<{ laps: number; comments: number }>
+
+  /** Keeps a driver's laps out of the user's feed, and only there (WEB-111). Sets, as `follow` does; oneself: 'invalid'. */
+  mute(handle: string, on?: boolean): Promise<UserProfile>
+  /** Neither sees the other any more, anywhere; what either wrote on the other's laps, and their likes there, are gone for
+   *  everyone; neither follows the other, also after it is undone. Sets, as `follow` does; oneself: 'invalid'. */
+  block(handle: string, on?: boolean): Promise<UserProfile>
+  /** Whom the user muted and blocked, the last first. */
+  hidden(): Promise<Hidden>
+  /** `id`: a handle, a lap's id or a comment's. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
+  report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report>
+  /** The user's own, the last first. */
+  reports(): Promise<Report[]>
+  /** Takes one back; one that is not there is no error. */
+  unreport(id: string): Promise<void>
+  /** Signed out: everyone's laps and everyone's comments. */
+  privacy(): Promise<Privacy>
+  /** What is left out stays. */
+  setPrivacy(change: Partial<Privacy>): Promise<Privacy>
 
   /** The signed-in user, or null. Likes, comments, follows, saves and shares need one ('signed-out'). */
   me(): Promise<User | null>
+  /** Changes a profile that is signed in: 'signed-out' otherwise (WEB-111), only `signIn` signs in. */
   updateMe(draft: ProfileDraft): Promise<User>
   /** STUBS: a local profile, no password and no network. A real sign-in replaces these two. */
   signIn(draft: ProfileDraft): Promise<User>

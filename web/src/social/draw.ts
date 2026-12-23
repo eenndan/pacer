@@ -4,8 +4,9 @@
 import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
 import { U, gap, kmh, metres } from '../app/format'
 import { RAINBOW_N, bucketize, rainbowColors, segValues } from '../analysis/mapLine'
-import type { LapTrace, Track } from './contracts'
+import type { LapTrace, SessionLaps, Track } from './contracts'
 import { atFraction, deltaTo } from './maths'
+import { rangeOf } from './sessionLaps'
 
 /** Where local metres land on a w × h canvas: the whole line inside, its proportions kept. */
 function fit(xs: readonly number[], ys: readonly number[], { w, h }: Pick<CanvasSize, 'w' | 'h'>, width: number) {
@@ -76,7 +77,6 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     ctx.lineTo(X(xs[0]!) + (dy / l) * r, Y(ys[0]!) - (dx / l) * r)
     ctx.stroke()
   }
-  if (!lap) return
   if (marks) {
     ctx.font = THEME.font
     ctx.textAlign = 'center'
@@ -84,16 +84,18 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     ctx.lineWidth = 3
     ctx.strokeStyle = HALO
     ctx.fillStyle = THEME.dim
+    // A track's outline closes on its first point, where its last fraction is.
+    const mx = lap ? xs : [...xs, xs[0]!], my = lap ? ys : [...ys, ys[0]!]
     for (const c of marks.corners) {
       // On the inside of the turn, where the map has room.
-      const f = 0.004, dx = X(atFraction(xs, c.apex + f)) - X(atFraction(xs, c.apex - f)), dy = Y(atFraction(ys, c.apex + f)) - Y(atFraction(ys, c.apex - f))
-      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = X(atFraction(xs, c.apex)) + (dy / l) * 15, y = Y(atFraction(ys, c.apex)) - (dx / l) * 15
+      const f = 0.004, dx = X(atFraction(mx, c.apex + f)) - X(atFraction(mx, c.apex - f)), dy = Y(atFraction(my, c.apex + f)) - Y(atFraction(my, c.apex - f))
+      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = X(atFraction(mx, c.apex)) + (dy / l) * 15, y = Y(atFraction(my, c.apex)) - (dx / l) * 15
       ctx.strokeText(`C${c.n}`, x, y)
       ctx.fillText(`C${c.n}`, x, y)
     }
     for (const f of marks.pins) pin(ctx, X(atFraction(xs, f)), Y(atFraction(ys, f)))
   }
-  if (at === null) return
+  if (at === null || !lap) return
   for (const [c, rad] of [['rgba(8, 10, 12, 0.7)', 8], [THEME.marker, 5]] as const) {
     ctx.beginPath()
     ctx.arc(X(atFraction(xs, at)), Y(atFraction(ys, at)), rad, 0, Math.PI * 2)
@@ -124,6 +126,27 @@ export function drawSpark(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, t
   ctx.strokeStyle = THEME.accent
   ctx.lineWidth = 1.5
   strokePolyline(ctx, curve(t.speed, (f) => 1 + f * (w - 2), (v) => h - 3 - ((v - t.minSpeed) / span) * (h - 6)))
+}
+
+/** The times of a session's laps in the order they were driven, slower higher up (WEB-109). A lap that does not count
+ *  is hollow; one past the range is an arrow at its edge. The box is the plot itself, `r` a dot's radius. */
+export function drawDay(ctx: CanvasRenderingContext2D, { w, h }: Pick<CanvasSize, 'w' | 'h'>, s: SessionLaps, r = 2.5, x0 = 0, y0 = 0): void {
+  const [lo, hi] = rangeOf(s), n = s.laps.length, pad = r + 3
+  const X = (i: number) => x0 + pad + (i * (w - 2 * pad)) / (n - 1), Y = (t: number) => y0 + h - pad - ((Math.min(t, hi) - lo) / (hi - lo)) * (h - 2 * pad)
+  const xy = new Float32Array(s.laps.flatMap((l, i) => [X(i), Y(l.timeS)]))
+  ctx.strokeStyle = THEME.line
+  ctx.lineWidth = 1.5
+  strokePolyline(ctx, xy)
+  s.laps.forEach((l, i) => {
+    const x = X(i), y = Y(l.timeS), best = l.n === s.bestN, k = best ? r + 1.5 : r
+    ctx.beginPath()
+    if (l.timeS > hi) { ctx.moveTo(x - k, y + k); ctx.lineTo(x + k, y + k); ctx.lineTo(x, y - k); ctx.closePath() }
+    else ctx.arc(x, y, k, 0, Math.PI * 2)
+    ctx.fillStyle = l.off ? THEME.bg : best ? THEME.accent : THEME.dim
+    ctx.strokeStyle = best ? THEME.accent : THEME.dim
+    ctx.fill()
+    ctx.stroke()
+  })
 }
 
 /** The chart's plot margins, CSS px: the session view's. */

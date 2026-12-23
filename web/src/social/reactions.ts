@@ -24,8 +24,9 @@ const seedOf = (s: string): number => {
 }
 const paced = (t: LapTrace, k: number): LapTrace => ({ ...t, t: t.t.map((v) => v * k), speed: t.speed.map((v) => v / k), minSpeed: t.minSpeed / k, maxSpeed: t.maxSpeed / k })
 
-/** What the sample drivers have done by `now` about `mine`, the user's own laps; `sample` are the sample laps. */
-export function trickle(mine: readonly LapPost[], sample: readonly LapPost[], users: readonly User[], now: number): Reactions {
+/** What the sample drivers have done by `now` about `mine`, the user's own laps, each from its `createdAt` until `ends` says
+ *  that they could no longer see it (WEB-111); `sample` are the sample laps. */
+export function trickle(mine: readonly LapPost[], sample: readonly LapPost[], users: readonly User[], now: number, ends?: ReadonlyMap<string, number>): Reactions {
   const out: Reactions = { likes: [], comments: [], follows: [], laps: [] }
   if (!users.length) return out
   const fans = [...users]
@@ -33,25 +34,26 @@ export function trickle(mine: readonly LapPost[], sample: readonly LapPost[], us
   follow(fans.pop(), FIRST_FOLLOWERS)
   follow(fans.pop(), FIRST_FOLLOWERS + 47 * MIN)
   for (const p of [...mine].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
-    const r = rng(seedOf(p.id)), left = [...users]
+    const r = rng(seedOf(p.id)), left = [...users], end = ends?.get(p.id) ?? now
     const someone = () => left.splice(Math.floor(r() * left.length), 1)[0]
     for (let i = 0, n = 3 + Math.floor(r() * 4), at = p.createdAt + 2 * MIN; i < n; i++, at += (4 + 90 * r() * i) * MIN) {
       const user = someone()
-      if (user) out.likes.push({ postId: p.id, user, at })
+      if (user && at <= end) out.likes.push({ postId: p.id, user, at })
     }
     const user = someone()
-    if (user) out.comments.push({ id: `~${p.id}`, postId: p.id, author: user, text: SAID[Math.floor(r() * SAID.length)]!, createdAt: p.createdAt + 5 * MIN })
-    follow(fans.splice(Math.floor(r() * fans.length), 1)[0], p.createdAt + 8 * MIN)
+    if (user && p.createdAt + 5 * MIN <= end) out.comments.push({ id: `~${p.id}`, postId: p.id, author: user, text: SAID[Math.floor(r() * SAID.length)]!, createdAt: p.createdAt + 5 * MIN })
+    const fan = fans.splice(Math.floor(r() * fans.length), 1)[0]
+    if (p.createdAt + 8 * MIN <= end) follow(fan, p.createdAt + 8 * MIN)
     // A record on one of the sample tracks is answered: by a driver of that class there, in their own lap driven
     // a little quicker. Never on a track the user added: a record there is theirs.
     const at = p.createdAt + 12 * MIN
     const rivals = sample.filter((q) => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass)
     const stood = [...mine, ...sample, ...out.laps].filter((q) => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass && q.createdAt < at)
     const rival = rivals[Math.floor(r() * rivals.length)]
-    if (rival && stood.every((q) => q === p || q.lapTimeS > p.lapTimeS)) {
+    if (rival && at <= end && stood.every((q) => q === p || q.lapTimeS > p.lapTimeS)) {
       const lapTimeS = Math.round(p.lapTimeS * (0.995 + 0.003 * r()) * 1000) / 1000, trace = paced(rival.trace, lapTimeS / rival.trace.t[rival.trace.t.length - 1]!)
       out.laps.push({ ...rival, id: `s-${p.id}`, createdAt: at, lapTimeS, trace, sectorsS: sectorsOf(trace), caption: 'Had to answer that one.',
-        likeCount: 3 + Math.floor(r() * 20), commentCount: 0, likedByMe: false, honour: undefined, media: undefined })
+        likeCount: 3 + Math.floor(r() * 20), commentCount: 0, likedByMe: false, honour: undefined, media: undefined, session: undefined })
     }
   }
   const by = <T,>(all: T[], when: (x: T) => number) => all.filter((x) => when(x) <= now)
