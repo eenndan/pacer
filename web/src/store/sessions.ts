@@ -12,6 +12,9 @@ import { U } from '../app/format'
 import { get, getAll, write } from './db'
 
 export const MAX_RECENT = 20
+/** WEB-127: every recording's record stays, for the library; so many of the newest keep their computed Session too (a few
+ *  MB each). One that lost it opens from its files. */
+const MAX_CACHED = 60
 /** localStorage mirror of the list's length: index.html reserves the list's rows before paint. */
 export const COUNT_KEY = 'pacer.recent'
 
@@ -50,7 +53,16 @@ export interface SessionRecord {
   sectorFrame?: [number, number, number]
   /** WEB-59: the map line's colouring mode last picked for this recording (Session.lineMode). */
   lineMode?: string
+  /** WEB-127: the user's own name for it; absent: the files'. */
+  title?: string
+  /** WEB-127: when it was driven by the GPS's clock, ms; absent on an older build's record, or 0 with no clock. */
+  wall?: number
+  /** WEB-127: read off the cached Session by the library (social/libraryWork.ts), good for this `savedAt` alone. */
+  lib?: { at: number; bytes: number; wall: number; shape: { lengthM: number; outline: [number, number][] } | null }
 }
+
+/** WEB-127: what a list calls the recording. */
+export const nameOf = (r: SessionRecord): string => r.title ?? r.name
 
 const frameOf = (s: Session): [number, number, number] => [s.x[0] ?? NaN, s.y[0] ?? NaN, s.x.length]
 
@@ -82,9 +94,9 @@ export async function listSessions(): Promise<SessionRecord[]> {
 export const loadCached = (id: string): Promise<CachedSession | undefined> =>
   get<CachedSession>('cache', id).then((c) => (U.mph && c?.session.stats?.perLap?.[0] && !hasMph(c.session) ? undefined : c), () => undefined)
 
-function setCount(n: number): void {
+export function setCount(n: number): void {
   try {
-    localStorage.setItem(COUNT_KEY, String(n))
+    localStorage.setItem(COUNT_KEY, String(Math.min(n, MAX_RECENT)))
   } catch {
     /* storage off: the list just appears without reserved space */
   }
@@ -98,6 +110,12 @@ export async function forget(id: string): Promise<void> {
   setCount((await listSessions()).length)
 }
 
+/** Drops the computed Sessions of these; their records stay. */
+const uncache = (rs: SessionRecord[]): Promise<void> => write(rs.flatMap((r) => [
+  { store: 'cache' as const, del: r.id },
+  { store: 'sessions' as const, edit: [r.id, (was: SessionRecord) => ({ ...was, cached: false })] as [string, (was: never) => unknown] },
+]))
+
 /** Saves (or refreshes) the record of a session that just became ready; returns its id. */
 export async function remember(
   session: Session,
@@ -108,8 +126,8 @@ export async function remember(
   if (!first) return null
   const id = sessionId(session.key, first)
   const timed = session.laps.filter((l) => l.valid)
-  // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore).
-  const prev = session.sectorLines && session.lineMode ? undefined : await get<SessionRecord>('sessions', id).catch(() => undefined)
+  // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-127: and its name.
+  const prev = await get<SessionRecord>('sessions', id).catch(() => undefined)
   const lines = session.sectorLines ?? prev?.sectorLines
   const lineMode = session.lineMode ?? prev?.lineMode   // WEB-59: likewise the line's mode
   const rec: SessionRecord = {
@@ -129,36 +147,39 @@ export async function remember(
     cached: true,
     ...(lines ? { sectorLines: lines, sectorFrame: frameOf(session) } : {}),
     ...(lineMode ? { lineMode } : {}),
+    ...(prev?.title ? { title: prev.title } : {}),
+    wall: session.stats?.report?.wall,
   }
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
-  try {
-    await write([
-      { store: 'sessions', put: rec },
-      { store: 'cache', put: cache },
-    ])
-  } catch {
-    // Over quota, or a handle this browser can't clone: keep at least the summary.
-    const bare: SessionRecord = {
-      ...rec,
-      cached: false,
-      dir: undefined,
-      chapters: rec.chapters.map(({ handle: _h, ...c }) => c),
-    }
+  for (;;) {
     try {
-      await write([{ store: 'sessions', put: bare }])
-    } catch {
-      return null
+      await write([
+        { store: 'sessions', put: rec },
+        { store: 'cache', put: cache },
+      ])
+      break
+    } catch (e) {
+      // WEB-127: over quota, the oldest kept Session makes room, and the next, until this one fits.
+      const old = (e as DOMException)?.name === 'QuotaExceededError' && (await listSessions()).filter((r) => r.cached && r.id !== id).pop()
+      if (old && await uncache([old]).then(() => true, () => false)) continue
+      // Nothing left to drop, or a handle this browser can't clone: keep at least the summary.
+      const bare: SessionRecord = {
+        ...rec,
+        cached: false,
+        dir: undefined,
+        chapters: rec.chapters.map(({ handle: _h, ...c }) => c),
+      }
+      try {
+        await write([{ store: 'sessions', put: bare }])
+        break
+      } catch {
+        return null
+      }
     }
   }
   const all = await listSessions()
-  const drop = all.slice(MAX_RECENT)
-  if (drop.length) {
-    await write(drop.flatMap((r) => [
-      { store: 'sessions' as const, del: r.id },
-      { store: 'cache' as const, del: r.id },
-    ])).catch(() => {})
-  }
-  setCount(Math.min(all.length, MAX_RECENT))
+  await uncache(all.filter((r) => r.cached).slice(MAX_CACHED)).catch(() => {})
+  setCount(all.length)
   return rec
 }
 

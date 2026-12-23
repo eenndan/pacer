@@ -21,6 +21,8 @@ export type Route =
   | { page: 'vs'; a: string; b: string }   // two drivers, by handle (WEB-112)
   | { page: 'user'; handle: string; tab?: 'progress' }
   | { page: 'me'; tab?: MeTab }   // the laps saved to study (WEB-107); who sees what (WEB-111); progress, goals and rivals (WEB-119)
+  | { page: 'library' }   // my own recordings (WEB-127)
+  | { page: 'mine'; a: string | null; b: string | null }   // a lap of one against a lap of another: `recording.lap`
   | { page: 'lost' }
 
 const TABS = ['progress', 'goals', 'saved', 'privacy'] as const
@@ -40,6 +42,7 @@ export function parseRoute(hash: string): Route {
   const [a, b, c, d, e] = p
   if (a === '' && p.length === 1) return { page: 'home', scope: 'everyone', ...asked }
   if (a === 'following' && p.length === 1) return { page: 'home', scope: 'following', ...asked }
+  if (a === 'library') return p.length === 1 ? { page: 'library' } : b === 'compare' && p.length <= 4 ? { page: 'mine', a: c || null, b: d || null } : { page: 'lost' }
   if (a === 'search' && p.length === 1) return { page: 'search', q: new URLSearchParams(q).get('q') ?? '' }
   if (a === 'activity' && p.length === 1) return { page: 'activity' }
   if (a === 'tracks' && p.length === 1) return { page: 'tracks' }
@@ -67,5 +70,6 @@ export const to = {
   track: (id: string, q = '') => `#/track/${encodeURIComponent(id)}${q && `?${q}`}`,
   versus: (a: string, b: string) => `#/vs/${encodeURIComponent(a)}/${encodeURIComponent(b)}`,
   watch: (id: string) => `#/watch/${encodeURIComponent(id)}`,
+  mine: (a: string, b?: string | null) => `#/library/compare/${a}${b ? `/${b}` : ''}`,
   user: (handle: string) => `#/u/${encodeURIComponent(handle)}`,
 }
