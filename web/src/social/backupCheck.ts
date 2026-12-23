@@ -129,8 +129,8 @@ const ALONE = ['profile', 'privacy', 'seen']
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
 export const FIELDS: Record<string, string> = {
   lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
-  recording: 'at bytes cached chapter chapters colour created date dir fastestN fastestS handle id key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note outline savedAt sectorFrame sectorLines shape size startLine t t_end title track type wall',
-  best: 'date key laps rows sessionId startMs timeS track way',
+  recording: 'at bytes cached chapter chapters colour created date dir fastestN fastestS handle id key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note outline provisional savedAt sectorFrame sectorLines shape size startLine t t_end title track type wall',
+  best: 'date files key laps rows sessionId startMs timeS track way',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
   privacy: 'comments id privacy since visibility',
   seen: 'at id',

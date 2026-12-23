@@ -3611,7 +3611,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const best = () => page.evaluate(() => window.__pacerProxy.sync().session.summary.fastestS)
     const ready = async (files) => {
       expect((await open(page, files)) === 'laps', 'no laps')
-      await page.waitForFunction(() => window.__pacerProxy?.sync()?.session.stats?.trust)
+      await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats?.trust)
       await page.waitForTimeout(1200)
     }
     await ready(known())
