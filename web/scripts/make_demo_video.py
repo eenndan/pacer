@@ -333,7 +333,7 @@ def kart(p, kappa):
 
 
 def label():
-    """The line every frame carries: what this is."""
+    """The line every frame carries: what this is. In the middle: the page's full screen and export have the corners."""
     path = os.path.join(ROOT, "studio", "assets", "fonts", "Inter-SemiBold.ttf")
     fam = QFontDatabase.applicationFontFamilies(QFontDatabase.addApplicationFont(path))[0]
     img = QImage(PW, PH, QImage.Format_ARGB32_Premultiplied)
@@ -348,9 +348,9 @@ def label():
     w = p.fontMetrics().horizontalAdvance(text)
     p.setPen(Qt.NoPen)
     p.setBrush(QColor(15, 18, 24, 150))
-    p.drawRoundedRect(QRectF(W - w - 38, 14, w + 24, 32), 8, 8)
+    p.drawRoundedRect(QRectF((W - w) / 2 - 12, 14, w + 24, 32), 8, 8)
     p.setPen(QColor("#ffffff"))
-    p.drawText(QPointF(W - w - 26, 36), text)
+    p.drawText(QPointF((W - w) / 2, 36), text)
     p.end()
     return img
 
