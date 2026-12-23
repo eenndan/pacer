@@ -235,7 +235,7 @@
 .session select { appearance: none; max-width: 100%; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid var(--line-2); background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 @media (pointer: coarse) { .session select { font-size: 16px; } .laps .vs { position: relative; } .vs-chip::after, .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; }
   /* In a narrow table "vs" wraps under the ▼ cue: the cue lies over its reach, and has one of its own (WEB-136). */
-  .laps td { isolation: isolate; } .laps .mark { position: relative; z-index: 1; } .laps .mark::after { content: ""; position: absolute; inset: -14px -4px 0; } }
+  .laps th { z-index: 2; } .laps .mark { position: relative; z-index: 1; } .laps .mark::after { content: ""; position: absolute; inset: -14px -4px 0; } }
 .line-key { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding: 2px 6px; font-size: var(--t-s);
   background: rgba(8, 10, 12, .7); border-radius: 4px; width: max-content; max-width: 100%; }
 .line-key i { width: 96px; height: 8px; flex: 0 1 auto; border-radius: 1px; }
