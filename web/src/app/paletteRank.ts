@@ -15,3 +15,6 @@ export function rank(e: Named, query: string): number | null {
 /** The list for what is typed; of equals, the order they came in. */
 export const matches = <E extends Named>(all: readonly E[], query: string): E[] =>
   all.map((e) => [rank(e, query), e] as const).filter((r) => r[0] !== null).sort((a, b) => a[0]! - b[0]!).map((r) => r[1])
+
+/** lap_table.SLOW_FINDER_NONE: why the slow-lap finder's command is grey. (Here, not in slowTips.ts, whose words ⌘K has no use for.) */
+export const FINDER_NONE = 'Next slow lap: no lap here lost its time mostly at one or two corners, so there is no slow lap to walk to'

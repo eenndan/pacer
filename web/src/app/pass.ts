@@ -136,6 +136,8 @@ const hot = (s: Session, c: SpeedChartView, p: Pass, apex: number) => (g: Canvas
   g.stroke()
   g.setLineDash([])
 }
+/** Metres of lap `n` on the chart's axis: themselves, or its seconds (chartHands.ts). */
+const onAxis = (n: number, w: [number, number]): [number, number] => chart()?.along?.(n, w) ?? w
 const lapM = (s: Session, n: number): number => { const l = s.laps.find((x) => x.n === n)!; return s.dist[l.endIdx]! - s.dist[l.startIdx]! }
 
 /** WEB-154: the page is about to show lap `n` for a reason of its own (the laps were cut anew): the video stays where it is. */
@@ -229,7 +231,7 @@ function show(p: Pass, text: string): void {
 /** What of the page shows lap `lapN`'s pass: the chart's metres and the map's square. */
 function views(s: Session, key: number, lapN: number, clip: readonly [number, number], b: number): Pick<Pass, 'box' | 'fresh' | 'win'> {
   const w = stretch(s, key), best = key > 0 ? s.corners?.refDistM : s.stats?.sectorGuides?.refDistM, f = lapM(s, lapN) / (best || 1), was = store.get()
-  return { box: box(s, ...clip as [number, number]), fresh: was.selectedLapN !== lapN || (was.refLapN ?? 0) !== b, win: w && framed([w[0] * f, w[1] * f], key) }
+  return { box: box(s, ...clip as [number, number]), fresh: was.selectedLapN !== lapN || (was.refLapN ?? 0) !== b, win: w && framed(onAxis(lapN, [w[0] * f, w[1] * f]), key) }
 }
 /** WEB-155: a compare at one pass (app/atPass.ts): its two laps on the page, pane A at media second `t`, the pass framed (`square`: on
  *  the map too) and named. `alone`: no second video will drive the first. */
@@ -312,7 +314,7 @@ function nextLoss(): void {
   if (k >= all.length) return endZoom()
   zoom = null
   const [a, b, lost] = all[k]!, m = lap.distanceM / (d.deltaS.length - 1)
-  frame(framed([a * m, b * m]), null)
+  frame(framed(onAxis(lap.n, [a * m, b * m])), null)
   const i = sampleAtLapDist(s, lap.n, a * m)
   if (i !== null) scrubTo(i) // a seek of the driver's own: a pass ends
   tour = { of: d, k }
@@ -432,7 +434,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   // CentralView._follow_current_lap: only a change of the lap the playhead is in moves the selection, so a
   // pick is never undone by a picture of the lap before; none between laps, in a compare or on a pass.
   followed = lapAt(store.get().session!, sync.currentT)
-  let aim = NaN, since = 0
+  let aim = NaN, since = 0, chosen = -Infinity
   const follow = (t: number): void => {
     const st = store.get(), s = st.session, n = s && lapAt(s, t)
     // nor on the way to a seek's place: a file just opened shows its own start first, a lap nobody went to
@@ -440,7 +442,8 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     // nor a frame the seek before it left behind, further on than playing from that place can have come (WEB-176)
     if (sync.aimT !== aim) { aim = sync.aimT; since = performance.now() }
     if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
-    if (!s || !n || n === followed) return
+    // nor the picture an earlier pick asked for, landing before this one's seek is on its way (WEB-193)
+    if (!s || !n || n === followed || performance.now() - chosen < 100) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
     if (sel && t < sel.startMediaT && t > sel.startMediaT - 0.1) return
@@ -470,7 +473,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     if (had || at) { had = at; draw() }
     const now = mark(st), moved = now.some((v, i) => v !== picked[i])
     picked = now
-    if (moved && !mine) { endZoom(); endPass(); clearRing() }
+    if (moved && !mine) { chosen = performance.now(); endZoom(); endPass(); clearRing() }
   })
   const down = (e: PointerEvent): void => { drag = !!(e.target as Element).closest?.('.slot-chart') }
   const up = (): void => { drag = false; look(sync.currentT) }
