@@ -63,7 +63,7 @@ function noLapWhy(lapCount: number): string {
   return lapCount === 1 ? '1 lap found, it did not pass the checks' : `${lapCount} laps found, none passed the checks`
 }
 
-export function SummaryStrip(props: { session: Session; exportSlot?: VNode }) {
+export function SummaryStrip(props: { session: Session; exportSlot: VNode }) {
   const { summary, laps } = props.session
   const timed = summary.fastestN !== null
   // A second timed lap exists only when there is a gap to it (summarize: the second best candidate).
@@ -108,13 +108,7 @@ export function SummaryStrip(props: { session: Session; exportSlot?: VNode }) {
       />
       {/* No timed lap, nothing to export (WEB-41): the slot stays, empty, so the strip holds. */}
       <div class="strip-action">
-        {!timed
-          ? null
-          : (props.exportSlot ?? (
-              <button class="primary" type="button" disabled title="Export arrives with WEB-17">
-                Export fastest lap
-              </button>
-            ))}
+        {timed ? props.exportSlot : null}
       </div>
     </section>
   )

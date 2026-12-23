@@ -4,13 +4,14 @@
 import { CONDITIONS, VEHICLE_CLASSES, type Conditions, type LeaderboardFilters, type VehicleClass } from './contracts'
 
 export type When = 'year' | 'month'
-export interface BoardFilters { class?: VehicleClass; cond?: Conditions; when?: When }
+/** `class`: absent, the reader's own where they have a lap (WEB-173: a rental beside a gearbox kart says nothing); 'all' is chosen. */
+export interface BoardFilters { class?: VehicleClass | 'all'; cond?: Conditions; when?: When }
 export const PERIODS: [When, string][] = [['year', 'This year'], ['month', 'This month']]
 
 const one = <T extends string>(all: readonly T[], v: string | null): T | undefined => all.find((x) => x === v)
 export function readBoard(q = ''): BoardFilters {
   const p = new URLSearchParams(q), out: BoardFilters = {}
-  const cls = one(VEHICLE_CLASSES, p.get('class')), cond = one(CONDITIONS, p.get('cond')), when = one(['year', 'month'] as const, p.get('when'))
+  const cls = one([...VEHICLE_CLASSES, 'all'] as const, p.get('class')), cond = one(CONDITIONS, p.get('cond')), when = one(['year', 'month'] as const, p.get('when'))
   if (cls) out.class = cls
   if (cond) out.cond = cond
   if (when) out.when = when
@@ -22,5 +23,5 @@ export const writeBoard = (f: BoardFilters): string => new URLSearchParams((['cl
 /** The period from its first midnight here, by the reader's own clock. */
 export function boardQuery(f: BoardFilters, now: number): LeaderboardFilters {
   const d = new Date(now), since = f.when && new Date(d.getFullYear(), f.when === 'month' ? d.getMonth() : 0, 1).getTime()
-  return { vehicleClass: f.class, conditions: f.cond, since: since || undefined }
+  return { vehicleClass: f.class === 'all' ? undefined : f.class, conditions: f.cond, since: since || undefined }
 }
