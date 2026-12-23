@@ -792,7 +792,7 @@ async function measureAll(browser, url) {
   const cross = laps.find((l) => chapterOf(l.start_media_t) !== chapterOf(l.end_media_t))
   if (cross && !process.env.JOURNEY_NO_ROLL) {
     const b = starts[chapterOf(cross.end_media_t)]
-    const row = (await page.$$('section.laps tbody tr'))[cross.n - 1]
+    const row = (await page.$$('section.laps tbody tr'))[(await rowNs(page)).indexOf(cross.n)]
     await row.click()
     await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
     // Jump to 3 s before the boundary by playing from there: seek through a scrub is not scripted,
@@ -2815,6 +2815,8 @@ async function sourceOffset(file, pts, crop, localT, src, srcFps, theirCrop = 'c
 }
 
 /** The recording's facts the video checks need; they stay in this process. */
+/** The lap on each row of the table: not every lap has one, the laps left out are told under it (WEB-161). */
+const rowNs = (page) => page.$$eval('section.laps tbody tr', (r) => r.map((x) => parseInt(x.querySelector('td').textContent, 10)))
 const lapsOf = (page) => page.evaluate(() => {
   const s = window.__pacerProxy.sync().session
   return { fastest: s.summary.fastestN, starts: Array.from(s.raw.chapterMediaStartS), laps: s.laps.map((l) => ({ n: l.n, valid: l.valid, timeS: l.timeS, a: l.startMediaT, b: l.endMediaT })) }
@@ -2826,7 +2828,7 @@ const srcFpsOf = async () => {
 }
 
 async function compareFeature(page) {
-  const S = await lapsOf(page), rows = S.laps.map((l) => l.n), row = (n) => `section.laps tbody tr:nth-child(${rows.indexOf(n) + 1})`
+  const S = await lapsOf(page), rows = await rowNs(page), row = (n) => `section.laps tbody tr:nth-child(${rows.indexOf(n) + 1})`
   const ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1
   const A = S.laps.find((l) => l.n === S.fastest), others = S.laps.filter((l) => l.valid && l !== A)
   const B = others.find((l) => ch(l.a) !== ch(A.a)) ?? others[0]
@@ -2887,11 +2889,13 @@ async function compareFeature(page) {
 async function verticalFeature(page) {
   if (!ffprobe || !keepExport) throw new Error('--features vertical needs --ffprobe and --keep-export')
   const { execFileSync } = await import('node:child_process'), { dirname, join } = await import('node:path')
-  const S = await lapsOf(page), rows = S.laps.map((l) => l.n), ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1, L = S.laps.find((l) => l.n === S.fastest)
+  const S = await lapsOf(page), rows = await rowNs(page), ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1, L = S.laps.find((l) => l.n === S.fastest)
   await page.click(`section.laps tbody tr:nth-child(${rows.indexOf(L.n) + 1}) td:nth-child(2)`)
   await page.waitForTimeout(800)
   await pauseAll(page)
   if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+  const offer = await page.locator('.more-body >> text=/Save a vertical clip of lap/').textContent()
+  if (parseInt(/of lap (\d+)/.exec(offer)?.[1], 10) !== L.n) throw new Error('the clip offered is of another lap than the fastest')
   await page.click('.more-body >> text=/Save a vertical clip of lap/')
   const field = (t) => page.locator('.card-set label', { hasText: t })
   await field('Picture').locator('select').selectOption('below')
@@ -2909,7 +2913,6 @@ async function verticalFeature(page) {
     if (what === 'a corner') await page.locator('.card-set select').first().selectOption({ index: 2 })
     await page.evaluate(() => { if (window.__long) window.__long.length = 0 })
     const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[vertical]'), timeout: 900000 }).catch(() => null), stop = await sampler(page)
-    await page.evaluate(() => { document.querySelector('.card-said')?.replaceChildren() })
     await page.click('.card-dialog button.primary')
     await page.waitForSelector('.card-run')
     await page.waitForSelector('.card-run', { state: 'detached', timeout: 900000 })
@@ -2943,7 +2946,7 @@ async function verticalFeature(page) {
 
 async function shareFeature(page, open, url) {
   if (!ffprobe) throw new Error('--features share needs --ffprobe')
-  const S = await lapsOf(page), rows = S.laps.map((l) => l.n), ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1
+  const S = await lapsOf(page), rows = await rowNs(page), ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1
   const clips = () => page.evaluate(async () => {
     const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true }), k = []
     for await (const [n, h] of d.entries()) k.push([n, (await h.getFile()).size])

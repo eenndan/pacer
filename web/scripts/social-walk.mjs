@@ -99,9 +99,11 @@ async function cost(p = page) {
   })
   return { heap, opfs, files, clips, usage, long, line: `heap ${heap.toFixed(0)} MB, OPFS ${(opfs / 1e6).toFixed(1)} MB in ${files} files (${(usage / 1e6).toFixed(1)} MB used in all), ${long.length} long tasks${long.length ? ` (max ${Math.max(...long).toFixed(0)} ms)` : ''}` }
 }
-const record = (p, id) => p.evaluate((i) => new Promise((ok) => {
+/** A shared lap as it is kept: its line has a record of its own (WEB-148), and none is a fault. */
+const record = (p, id) => p.evaluate((i) => new Promise((ok, no) => {
   const o = indexedDB.open('pacer')
-  o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`post:${i}`); g.onsuccess = () => { o.result.close(); ok(g.result?.post ?? null) } }
+  o.onsuccess = () => { const st = o.result.transaction('social').objectStore('social'), g = st.get(`post:${i}`), l = st.get(`~trace:${i}`)
+    l.onsuccess = () => { o.result.close(); const post = g.result?.post, trace = post?.trace ?? l.result?.trace; if (post && !trace) no(new Error('a lap kept without its line')); else ok(post ? { ...post, trace } : null) } }
 }), id)
 
 const interp = (v, f) => { const p = Math.min(1, Math.max(0, f)) * (v.length - 1), i = Math.min(v.length - 2, Math.floor(p)); return v[i] + (v[i + 1] - v[i]) * (p - i) }
@@ -311,7 +313,7 @@ const steps = {
   /** The recording dropped again: a lap against one of the open session, and a clip cut short by a reload made again. */
   async reopen() {
     await drop('again')
-    const vs = await goto(`#/lap/${shared[1].id}`, () => /Compare with my lap/.test(document.querySelector('.soc-acts')?.textContent) || document.querySelector('.soc-acts select')).catch(() => NaN)
+    const vs = await goto(`#/lap/${shared[1].id}`, () => /Compare with my (other )?lap/.test(document.querySelector('.soc-acts')?.textContent) || document.querySelector('.soc-acts select')).catch(() => NaN)
     verdict('reopened', vs < 2000, `a shared lap's page in ${vs.toFixed(0)} ms with the recording open`)
     await hash('#/analyse')
     await page.click(`${LAPS}:nth-child(${laps.rows.indexOf(laps.good[3].n) + 1}) td:nth-child(2)`)
