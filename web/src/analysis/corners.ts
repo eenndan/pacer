@@ -535,7 +535,7 @@ function spatialMatches(dRef: number[], totalRef: number, ref: Trace, lap: Trace
 export type Alignment = [Float64Array, Float64Array] | null
 
 /** corners.lap_alignment */
-function lapAlignment(frame: number[], totalRef: number, totalLap: number, ref: Trace | null, lap: Trace | null,
+export function lapAlignment(frame: number[], totalRef: number, totalLap: number, ref: Trace | null, lap: Trace | null,
   shift: [number, number], anchor: Array<[number, number]> | null): Alignment {
   if (!ref || !lap) return null
   const m = spatialMatches(frame, totalRef, ref, lap, shift, anchor)

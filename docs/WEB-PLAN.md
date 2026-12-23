@@ -676,7 +676,7 @@ What remains:
   hovers, its "Every lap" strip, ⌘K rows and right-click menu (WEB-61.4); `detail()` as
   the lap-table and footer hovers, the banner's `summary()` (WEB-68.3)
   and the seek bar's wheel (WEB-85.5); panning and zooming the charts and the map by hand, the datum
-  cursor, the video full screen, ⌘K and the rest of the lists in #1082 and #1115; Snap to track and redo
+  cursor, ⌘K and the rest of the lists in #1082 and #1115; Snap to track and redo
   (WEB-55.4, WEB-54.8); the unread chapter's lap ⚠ sentence and chapter chip (#1030);
   parts of the slow-lap finder, the comparison video's dialog and the report's map and chart (WEB-96.2,
   WEB-97.3, WEB-113.11, WEB-93.2); video and export in the demo; phones as a target of their own (WEB-1).

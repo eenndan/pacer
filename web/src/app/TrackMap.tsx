@@ -34,7 +34,7 @@ export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, m
   useEffect(() => {
     const view = new TrackMapView(canvasRef.current!)
     viewRef.current = view
-    markerRef.current = view.setMarker.bind(view)
+    markerRef.current = (i) => view.setMarker(i)
     if (sectorsRef) sectorsRef.current = view
     return () => {
       if (viewRef.current === view) viewRef.current = null

@@ -26,7 +26,7 @@ import { pyRound } from './statsTables'
 export const LEVEL_S = 0.07            // library.PB_PRECISION_S
 const ESTIMATED_CLOCK_TIE_S = 0.15     // lap_race.ESTIMATED_CLOCK_TIE_S
 const SECTOR_LEVEL_S = 0.15            // stats.SECTOR_LEVEL_S
-const MATRIX_MIN_LAPS = 5              // stats.MATRIX_MIN_LAPS
+export const MATRIX_MIN_LAPS = 5              // stats.MATRIX_MIN_LAPS
 const STAR = ' ★'                      // lap_table.BEST_SECTOR_MARK
 const NONE = '–'                       // the untimed cells' en dash (QuickestPassTable.refresh)
 export const QUICKEST_COLUMNS = ['Corner', 'Quickest', 'Lap', 'Level with'] as const
@@ -79,12 +79,12 @@ export function luckNextS(sector: boolean, n: number): number {
 }
 
 /** stats.is_level: strictly inside the step, the gap read to the millisecond at the estimated step. */
-function isLevel(gap: number, floor: number): boolean {
+export function isLevel(gap: number, floor: number): boolean {
   return floor === LEVEL_S ? Math.abs(gap) < LEVEL_S : Math.abs(round3(gap)) < floor
 }
 
 /** stats.with_luck */
-function withLuck(level: number, luck: number): number {
+export function withLuck(level: number, luck: number): number {
   return luck <= 0 ? level : round3(level + luck)
 }
 

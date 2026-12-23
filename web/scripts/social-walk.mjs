@@ -15,6 +15,7 @@ import { createServer } from 'node:net'
 import { loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2), files = []
 let profile = null, only = null, repeat = 5, port = 0, headed = false
@@ -65,7 +66,7 @@ const INIT = () => {
 async function launch(name) {
   const ctx = await chromium.launchPersistentContext(join(profile, name), { channel: 'chrome', headless: !headed, viewport: { width: 1400, height: 900 }, acceptDownloads: true })
   await ctx.addInitScript(INIT)
-  const page = ctx.pages()[0] ?? await ctx.newPage()
+  const page = guardWaits(ctx.pages()[0] ?? await ctx.newPage())
   page.out = 0
   page.bad = 0
   page.on('request', (r) => { if (!/^(blob|data):/.test(r.url()) && new URL(r.url()).origin !== new URL(base).origin) page.out++ })

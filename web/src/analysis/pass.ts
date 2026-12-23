@@ -110,7 +110,7 @@ export const lapStatus = (lapN: number, key: number, timeS: number): string => `
 export const lossStatus = (k: number, n: number, lapN: number, loss: number): string => `Δ loss ${k + 1} of ${n} · lap ${lapN} · +${pyFixed(loss, 3)} s`
 
 /** The Session as passClip reads it: laps by 0-based id, their columns on the telemetry clock. */
-function basis(s: Session): Parameters<typeof passClip> | null {
+export function basis(s: Session): Parameters<typeof passClip> | null {
   const c = s.corners
   if (!c) return null
   const cols = (id: number) => {

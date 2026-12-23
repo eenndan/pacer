@@ -6,10 +6,18 @@
 .pass-say { padding: var(--s1) var(--s3); border-radius: var(--r1); font-size: var(--t-xs); color: var(--fg); background: #15181ed9;
   border: 1px solid var(--line-2); font-variant-numeric: tabular-nums; }
 .pass-say:empty { padding: 0; border: 0; }
-.pass-ctl { display: flex; gap: var(--s1); align-self: flex-end; pointer-events: auto; }
+.pass-ctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s1); align-self: flex-end; pointer-events: auto; }
 .pass-ctl > * { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--s2); font: inherit; font-size: var(--t-s);
   color: var(--fg); background: #15181ed9; border: 1px solid var(--line-2); border-radius: var(--r2); cursor: pointer; }
 .pass-ctl [aria-pressed=true] { color: #15181e; background: var(--acc); border-color: var(--acc); }
+.pass-ctl [aria-disabled=true] { color: var(--dim); }
+/* WEB-155: a compare at one pass. The controls are the pair's, over both pictures where they are side by side, and its long
+   line shows two rows until it is pointed at or tapped. */
+@media (min-width: 701px) { .slot-video:has(> .cmp-pane) .pass[data-pair] { right: calc(var(--s2) - 100% - 2px); } }
+.pass[data-pair] .pass-say:not(:empty) { pointer-events: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  padding-block: 0; border-block-width: var(--s1); border-block-color: #15181ed9; }
+.pass[data-pair] .pass-say:hover { -webkit-line-clamp: none; }
+@media (min-width: 701px) and (max-width: 1000px) { .cmp-at + .player-clock { display: none; } }
 .map-scale { position: absolute; left: var(--s3); bottom: var(--s3); z-index: 1; border: solid var(--fg); border-width: 0 1px 1px;
   height: 6px; font-style: normal; pointer-events: none; }
 .map-scale::before { content: attr(data-m); position: absolute; left: 0; bottom: 8px; font-size: var(--t-xs); white-space: nowrap;

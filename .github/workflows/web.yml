@@ -43,8 +43,6 @@ jobs:
       # core's dumped answers (golden gate part 2), the lap pipeline against the desktop oracle,
       # and the demux against pacer.GPMFSource's dump of the committed synthetic GoPro.
       - run: npm run check
-      # WEB-110: every method of the social contract, asked in the runner's preinstalled Chrome.
-      - run: npm run contract
       - run: npm run lighthouse
       - uses: actions/upload-artifact@v4
         if: always()
@@ -53,6 +51,25 @@ jobs:
           path: web/dist-report/
           if-no-files-found: ignore
           retention-days: 14
+
+  # WEB-110: every method of the social contract, asked in the runner's preinstalled Chrome. A job of its own beside the others
+  # (WEB-163): it builds its own page and server, and needs neither dist/ nor a recording.
+  contract:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run contract
 
   # The journey's budgets (WEB-24, WEB-PLAN §1 and §3.8), web/budgets.json: the journey in the
   # runner's preinstalled Chrome on synthetic recordings (2 and 3 chapters with real video, one

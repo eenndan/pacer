@@ -31,7 +31,7 @@ async function granted(h: FileSystemHandle): Promise<boolean> {
 }
 
 /** The chapters' Files again, through the folder's handle or each file's. */
-async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
+export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
   const first = rec.chapters[0]?.name ?? 'the file'
   if (rec.dir && !(await granted(rec.dir))) {
     throw new Unreachable(`No permission to read the folder ${rec.dir.name} — drop ${first} again to reopen.`)
