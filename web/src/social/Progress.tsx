@@ -1,0 +1,164 @@
+// A driver's progress (WEB-119), track by track and class by class: every shared lap against its date, the best so far as a line that
+// steps down, and what differs between the first lap and the best, part by part. Two laps compared, and said to be no more: what a
+// driver learned is not told from what the day gave (studio/docs/refused-2026-09.md §10, §38). strive.ts does the counting.
+
+import { useState } from 'preact/hooks'
+import './progress.css'
+import { type CanvasSize, THEME } from '../app/canvas'
+import { gap, lapTime } from '../app/format'
+import { api } from './api'
+import { askCorners } from './askCorners'
+import type { ProgressLap, TrackProgress } from './contracts'
+import { to } from './routes'
+import { type Climb, climbOf, partsBetween } from './strive'
+import { Canvas, Failed, day, plural, useAsync } from './ui'
+
+const FIRST = 4, L = 66, R = 12, T = 14, B = 26
+
+/** Where each lap is on a canvas this big: the slowest at the top. */
+function places(laps: readonly ProgressLap[], { w, h }: Pick<CanvasSize, 'w' | 'h'>) {
+  const s = laps.map((l) => l.lapTimeS), lo = Math.min(...s), hi = Math.max(...s), from = laps[0]!.createdAt, till = laps[laps.length - 1]!.createdAt
+  return {
+    X: (at: number) => (till > from ? L + ((at - from) / (till - from)) * (w - L - R) : (L + w - R) / 2),
+    Y: (t: number) => (hi > lo ? T + ((hi - t) / (hi - lo)) * (h - T - B) : (T + h - B) / 2),
+  }
+}
+
+function draw(ctx: CanvasRenderingContext2D, size: CanvasSize, laps: readonly ProgressLap[], c: Climb, on: ProgressLap | null): void {
+  const { w, h } = size, { X, Y } = places(laps, size), last = laps[laps.length - 1]!
+  ctx.font = THEME.font
+  ctx.lineCap = 'butt'
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'right'
+  // The two times the line runs between, and nothing where one would be written over the other.
+  const levels = Math.abs(Y(c.first.lapTimeS) - Y(c.best.lapTimeS)) < 15 ? [c.best] : [c.first, c.best]
+  for (const l of levels) {
+    ctx.strokeStyle = THEME.line
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(L, Y(l.lapTimeS))
+    ctx.lineTo(w - R, Y(l.lapTimeS))
+    ctx.stroke()
+    ctx.fillStyle = l === c.best ? THEME.fg : THEME.dim
+    ctx.fillText(lapTime(l.lapTimeS), L - 10, Y(l.lapTimeS))
+  }
+  ctx.strokeStyle = THEME.accent
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  c.steps.forEach((s, i) => { if (i) ctx.lineTo(X(s.createdAt), Y(c.steps[i - 1]!.lapTimeS)); else ctx.moveTo(X(s.createdAt), Y(s.lapTimeS)); ctx.lineTo(X(s.createdAt), Y(s.lapTimeS)) })
+  ctx.lineTo(X(last.createdAt), Y(c.best.lapTimeS))
+  ctx.stroke()
+  // A full dot in the dry, a ring in the damp or wet.
+  for (const l of laps) {
+    ctx.beginPath()
+    ctx.arc(X(l.createdAt), Y(l.lapTimeS), l === on ? 6 : 4.5, 0, Math.PI * 2)
+    ctx.fillStyle = THEME.bg
+    ctx.lineWidth = 5
+    ctx.strokeStyle = THEME.bg
+    ctx.stroke()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = l === on ? THEME.fg : c.steps.includes(l) ? THEME.accent : THEME.dim
+    if (l.conditions === 'Dry') ctx.fillStyle = ctx.strokeStyle
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.fillStyle = THEME.dim
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = c.days > 1 ? 'left' : 'center'
+  ctx.fillText(day(laps[0]!.createdAt), c.days > 1 ? L : (L + w - R) / 2, h - 5)
+  ctx.textAlign = 'right'
+  if (c.days > 1) ctx.fillText(day(last.createdAt), w - R, h - 5)
+}
+
+function Chart(props: { laps: ProgressLap[]; c: Climb; name: string }) {
+  const { laps, c } = props, [on, set] = useState<ProgressLap | null>(null), l = on ?? c.best
+  const near = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), { X, Y } = places(laps, { w: r.width, h: r.height })
+    const off = (p: ProgressLap) => Math.hypot(X(p.createdAt) - (e.clientX - r.left), (Y(p.lapTimeS) - (e.clientY - r.top)) / 2)
+    set(laps.reduce((b, p) => (off(p) < off(b) ? p : b)))
+  }
+  return (
+    <div>
+      <div class="soc-climb" onPointerMove={near} onPointerDown={near} onPointerLeave={() => set(null)}>
+        <Canvas class="soc-chart-c" deps={[laps, on]} draw={(ctx, s) => draw(ctx, s, laps, c, on)}
+          label={`Lap times at ${props.name} by date: ${plural(laps.length, 'lap')}, the best ${laps.length > 1 ? `from ${lapTime(c.first.lapTimeS)} to ${lapTime(c.best.lapTimeS)} in ${plural(c.steps.length - 1, 'step')}` : lapTime(c.best.lapTimeS)}. The table below has each.`} />
+      </div>
+      <p class="note tnum soc-climb-at" aria-hidden="true">{lapTime(l.lapTimeS)} · {day(l.createdAt)} · {l.conditions}{l === c.best ? ' · the best' : ''}</p>
+    </div>
+  )
+}
+
+/** The best lap against the first: two real laps, one minus the other. */
+function Between(props: { t: TrackProgress; c: Climb }) {
+  const { t, c } = props
+  const parts = useAsync(async () => {
+    const [a, b, page] = await Promise.all([api.telemetry(c.best.id), api.telemetry(c.first.id), api.track(t.track.id)])
+    return partsBetween((await askCorners({ a, b, outline: page.track.outline })).compared!)
+  }, [c.best.id, c.first.id])
+  const most = Math.max(1, ...(parts.data ?? []).map((p) => Math.abs(p.ms)))
+  const row = (name: string, ms: number, bar: boolean) => (
+    <tr key={name}><th scope="row">{name}</th><td class={ms ? ms < 0 ? 'faster' : 'slower' : undefined}>{gap(ms / 1000)}</td>
+      <td class="bar" aria-hidden="true">{bar ? <i class={ms < 0 ? 'less' : undefined} style={{ width: `${(100 * Math.abs(ms)) / most}%` }} /> : null}</td></tr>
+  )
+  return (
+    <div class="soc-between" aria-busy={!parts.data && !parts.error}>
+      <h3>The best lap against the first</h3>
+      {parts.error ? <Failed line={parts.error} retry={parts.retry} /> : null}
+      {parts.data ? (
+        <>
+          <table class="soc-table">
+            <thead class="soc-sr"><tr><th scope="col">Part</th><th scope="col">Best minus first, seconds</th><td /></tr></thead>
+            <tbody>{parts.data.map((p) => row(p.name, p.ms, true))}{row('Lap', -c.gainedMs, false)}</tbody>
+          </table>
+          <p class="note">One lap against one other: what differs, not why. {c.first.conditions === c.best.conditions ? '' : `The first was in the ${c.first.conditions.toLowerCase()}, the best in the ${c.best.conditions.toLowerCase()}. `}<a class="soc-link" href={to.lap(c.best.id, c.first.id)}>Compare the two laps</a></p>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function OnTrack(props: { t: TrackProgress }) {
+  const { t } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length
+  const stat = (k: string, v: string) => <div><dt>{k}</dt><dd class="tnum">{v}</dd></div>
+  return (
+    <section class="soc-panel soc-progress" aria-label={`${track.name}, ${vehicleClass}`}>
+      <h2><a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span></h2>
+      <dl class="soc-stats">
+        <div><dt>Best</dt><dd class="tnum accent"><a href={to.lap(c.best.id)}>{lapTime(c.best.lapTimeS)}</a></dd></div>
+        {n > 1 ? stat('Since the first', `${gap(-c.gainedMs / 1000)} s`) : null}
+        {stat('Laps shared', String(n))}
+        {c.timed > n ? stat('Laps timed', String(c.timed)) : null}
+        {stat('Days', String(c.days))}
+      </dl>
+      <div class="soc-progress-in">
+        <Chart laps={laps} c={c} name={track.name} />
+        {c.gainedMs ? <Between t={t} c={c} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap here so far. With a second one, this shows what changed.'}</p>}
+      </div>
+      <details>
+        <summary>{n === 1 ? 'The lap' : `All ${n} laps`}</summary>
+        <table class="soc-table">
+          <thead><tr><th scope="col">Shared</th><th scope="col">Lap</th><th scope="col">Best then</th><th scope="col">Track</th></tr></thead>
+          <tbody>{[...laps].reverse().map((l) => {
+            const step = [...c.steps].reverse().find((s) => laps.indexOf(s) <= laps.indexOf(l))!
+            return <tr key={l.id}><th scope="row">{day(l.createdAt)}</th><td><a class="soc-link" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a></td><td class={step === l ? 'accent' : undefined}>{lapTime(step.lapTimeS)}</td><td>{l.conditions}</td></tr>
+          })}</tbody>
+        </table>
+      </details>
+    </section>
+  )
+}
+
+export default function Progress(props: { handle: string; name: string | null }) {
+  const p = useAsync(() => api.progress(props.handle), [props.handle]), [all, showAll] = useState(false)
+  if (p.error) return <Failed line={p.error} retry={p.retry} />
+  if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
+  if (!p.data.length) return <p class="soc-empty">{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
+  const shown = all ? p.data : p.data.slice(0, FIRST), more = p.data.length - shown.length
+  return (
+    <div class="soc-strive">
+      <p class="note">{props.name ? 'The laps you can see, ' : 'Your shared laps, '}by the day they were shared. A full dot is a dry track, a ring a damp or wet one.</p>
+      {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} />)}
+      {more ? <button type="button" onClick={() => showAll(true)}>Show {more} more</button> : null}
+    </div>
+  )
+}

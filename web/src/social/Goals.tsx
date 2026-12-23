@@ -1,0 +1,117 @@
+// My goals and rivals (WEB-119): times to beat, how far off my best is and where that time is; and the drivers I pinned, track by
+// track. Private: kept in this browser, told to nobody. What a goal is measured by is strive.ts's, the sentence learn.ts's.
+
+import { useEffect, useState } from 'preact/hooks'
+import './goals.css'
+import { gap, lapTime } from '../app/format'
+import { api } from './api'
+import { askCorners } from './askCorners'
+import { VEHICLE_CLASSES, type Goal, type Track, type User, type VehicleClass, type Versus } from './contracts'
+import { takeaway } from './learn'
+import { to } from './routes'
+import { readTime } from './strive'
+import { Avatar, Failed, day, failed, useAsync } from './ui'
+
+function Where({ goal }: { goal: Goal }) {
+  const { best, against, lap } = goal
+  const said = useAsync(async () => {
+    if (!best || !against) return null
+    const [a, b, page] = await Promise.all([api.telemetry(best.id), api.telemetry(against.id), api.track(goal.track.id)])
+    return takeaway((await askCorners({ a, b, outline: page.track.outline })).compared!, { is: 'a', name: 'your best', other: against.author.name })
+  }, [best?.id, against?.id])
+  if (!best) return null
+  if (!against) return <p class="note">No lap you can see here is quicker than that, so there is none to look for the time in.</p>
+  return (
+    <div class="soc-goal-where" aria-busy={!said.data && !said.error}>
+      {said.error ? <Failed line={said.error} retry={said.retry} /> : <p>{said.data}</p>}
+      <p class="note">{lap?.id === against.id ? '' : `Against the nearest quicker lap, ${against.author.name}'s ${lapTime(against.lapTimeS)}. `}<a class="soc-link" href={to.lap(against.id, best.id)}>Compare it with your best</a></p>
+    </div>
+  )
+}
+
+function OneGoal(props: { goal: Goal; onDrop: () => Promise<void> }) {
+  const { goal } = props, { track, vehicleClass, targetS, lap, best, reached } = goal, [error, say] = useState<string | null>(null)
+  const left = best && Math.round((best.lapTimeS - targetS) * 1000)
+  return (
+    <li class={reached ? 'soc-panel done' : 'soc-panel'}>
+      <h3>Beat <span class="tnum">{lapTime(targetS)}</span> at <a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span>{reached ? <span class="soc-tag own">Reached</span> : null}</h3>
+      {lap ? <p class="note"><a class="soc-link" href={to.lap(lap.id)}>{lap.author.id === best?.author.id ? 'Your own lap' : `${lap.author.name}'s lap`}</a> of {day(lap.createdAt)}</p> : null}
+      {reached ? <p>Reached on {day(reached.createdAt)} with <a class="soc-link tnum" href={to.lap(reached.id)}>{lapTime(reached.lapTimeS)}</a>, {(Math.round((targetS - reached.lapTimeS) * 1000) / 1000).toFixed(3)} s quicker.</p>
+        : best ? <p class="soc-goal-left"><b class="tnum slower">{left ? `${gap(left / 1000)} s` : 'Level'}</b> <span>{left ? 'left from' : 'with'} your best, <a class="soc-link tnum" href={to.lap(best.id)}>{lapTime(best.lapTimeS)}</a></span></p>
+          : <p class="note">You have no {vehicleClass} lap here yet.</p>}
+      {reached ? null : <Where goal={goal} />}
+      <button type="button" class="link" aria-label={`Remove the goal: beat ${lapTime(targetS)} at ${track.name}`} onClick={() => props.onDrop().catch((e) => say(failed(e)))}>Remove</button>
+      {error ? <span class="soc-err" role="alert">{error}</span> : null}
+    </li>
+  )
+}
+
+function NewGoal(props: { me: User; tracks: Track[]; onSet: () => void }) {
+  const { me, tracks } = props
+  const [track, setTrack] = useState(me.homeTrackId ?? tracks[0]?.id ?? ''), [cls, setCls] = useState<VehicleClass>(me.vehicleClass ?? 'Rental'), [text, setText] = useState(''), [error, say] = useState<string | null>(null)
+  const save = (e: SubmitEvent) => {
+    e.preventDefault()
+    const timeS = readTime(text)
+    if (timeS === null) return say('Give a lap time, as 47.2 or 1:02.5.')
+    say(null)
+    api.setGoal({ trackId: track, vehicleClass: cls, timeS }).then(() => { setText(''); props.onSet() }, (err) => say(failed(err)))
+  }
+  return (
+    <form class="soc-panel soc-goal-new" onSubmit={save}>
+      <label>Track<select value={track} onChange={(e) => setTrack(e.currentTarget.value)}>{tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <label>Class<select value={cls} onChange={(e) => setCls(e.currentTarget.value as VehicleClass)}>{VEHICLE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+      <label>Time to beat<input value={text} onInput={(e) => setText(e.currentTarget.value)} inputMode="text" autocomplete="off" placeholder="47.2 or 1:02.5" aria-invalid={!!error} /></label>
+      <button type="submit" class="primary">Set goal</button>
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+    </form>
+  )
+}
+
+function Rival(props: { v: Versus; onUnpin: () => Promise<void> }) {
+  const { v } = props, u = v.b.user, [error, say] = useState<string | null>(null)
+  return (
+    <li class="soc-panel">
+      <div class="soc-rival-head"><a class="soc-who" href={to.user(u.handle)}><Avatar user={u} /><span><b>{u.name}</b></span></a>
+        <a class="soc-btn" href={to.versus(v.a.user.handle, u.handle)} aria-label={`You and ${u.name}, head to head`}>Head to head</a>
+        <button type="button" class="link" aria-label={`Unpin ${u.name}`} onClick={() => props.onUnpin().catch((e) => say(failed(e)))}>Unpin</button></div>
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+      {v.tracks.length ? (
+        <table class="soc-table">
+          <thead><tr><th scope="col">Track</th><th scope="col">You</th><th scope="col">Them</th><th scope="col">Gap</th></tr></thead>
+          <tbody>{v.tracks.map(({ track, vehicleClass, a, b }) => {
+            const d = Math.round((a.lapTimeS - b.lapTimeS) * 1000)
+            return <tr key={`${a.id} ${b.id}`}><th scope="row"><a href={to.track(track.id)}>{track.name}</a> <span class="note">{vehicleClass ?? `${a.vehicleClass}, ${b.vehicleClass}`}</span></th><td><a href={to.lap(a.id)}>{lapTime(a.lapTimeS)}</a></td><td><a href={to.lap(b.id, a.id)}>{lapTime(b.lapTimeS)}</a></td><td class={d ? d < 0 ? 'faster' : 'slower' : undefined}>{gap(d / 1000)}</td></tr>
+          })}</tbody>
+        </table>
+      ) : <p class="note">No track in common yet.</p>}
+    </li>
+  )
+}
+
+export default function Goals(props: { me: User }) {
+  const goals = useAsync(() => api.goals(), []), rivals = useAsync(() => api.rivals(), []), [tracks, setTracks] = useState<Track[]>([])
+  useEffect(() => { api.tracks().then(setTracks, () => {}) }, [])     // without them the goals there are still read
+  const again = async () => goals.set(await api.goals())
+  return (
+    <div class="soc-strive">
+      <p class="note">Only you see these: they are kept in this browser.</p>
+      <section aria-labelledby="soc-goals">
+        <h2 id="soc-goals">Goals</h2>
+        {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-panel soc-goal-new" aria-busy="true" />}
+        {goals.error ? <Failed line={goals.error} retry={goals.retry} /> : !goals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the goals" />
+          : goals.data.length ? <ul class="soc-goals">{goals.data.map((g) => <OneGoal key={g.id} goal={g} onDrop={async () => { await api.dropGoal(g.id); await again() }} />)}</ul>
+            : <p class="soc-empty">No goal yet. Set a time above, or press Beat this lap on a lap or in a leaderboard.</p>}
+      </section>
+      <section aria-labelledby="soc-rivals">
+        <h2 id="soc-rivals">Rivals</h2>
+        {rivals.error ? <Failed line={rivals.error} retry={rivals.retry} /> : !rivals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the rivals" />
+          : rivals.data.length ? (
+            <>
+              <ul class="soc-rivals">{rivals.data.map((v) => <Rival key={v.b.user.id} v={v} onUnpin={async () => { await api.rival(v.b.user.handle, false); rivals.set(await api.rivals()) }} />)}</ul>
+              <p class="note">Each one's best public lap. The gap is yours minus theirs: below zero, you are quicker.</p>
+            </>
+          ) : <div class="soc-empty"><p>No rival yet. Pin a driver on their page, and Activity says when they beat you. <a href="#/explore">Find a driver</a></p></div>}
+      </section>
+    </div>
+  )
+}
