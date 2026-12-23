@@ -60,11 +60,14 @@ clock says when the clip was made, which is at the share. The corners are not in
 A file is a stranger's word. In this order, and the first thing wrong is one line on the page, with nothing kept:
 
 1. Its first 16 bytes, its version, its size; the text's length against the limit and the file; the parts against the file's end; the seal.
-2. Every field, held to the table above and copied **by name**: what is not named is not kept. Text loses control characters and
-   those that turn the direction of the text around them. A field with an HTML tag in it is refused; text is only ever shown
+2. Every field, held to the table above and copied **by name**: what is not named is not kept. Text goes through `plainText`
+   (`outside.ts`, WEB-152): it loses what cannot be seen (zero-width characters, tags, soft hyphens; not the joiners of an emoji or of a Persian
+   or Hindi word), what turns the direction of the text around it, half characters, and every mark after the fourth on one letter; a line break
+   is a space. A name of which nothing is left is refused. A line, or a track's outline, may be at most three times as long as its lap, and 1 km. A field with an HTML tag in it is refused; text is only ever shown
    as text, so this is a second lock. (`a < b` and `<3` are fine. A caption with a tag is refused on saving, too.)
 3. The clip: an MP4 with a picture, at most a sound, and no other track (a GoPro original has its GPS in one); of the size and length
-   it says; and its first frame has to decode. The poster has to decode as a JPEG.
+   it says; and its first frame has to decode. The poster has to be a JPEG that says it is at most 2048 points
+   each way, which is read before it is decoded, and then has to decode.
 4. Only then the files, and last the records, in one transaction. If that fails, the files are deleted.
 
 What becomes of it:
@@ -72,8 +75,8 @@ What becomes of it:
 - **The lap** has an id made of its own time, date and line. The same file twice is one lap; a file with the clip adds it to a lap that came
   without. One's own lap, sent back, is the one that is here. `source: 'file'` marks it, and its page says "From a file".
 - **The driver** is somebody here from then on: with a page, in search, to follow, for as long as one of their laps is here. The same handle and
-  name are the same friend. Another person's handle gets a number (`anna_2`), so a file can never speak for, or change, who is here. "You", the
-  name of a profile nobody has filled in, becomes "A friend".
+  name are the same friend. Another person's handle gets a number (`anna_2`), so a file can never speak for, or change, who is here. Whoever is called "You", the
+  name of a profile nobody has filled in and of the reader on every page, becomes "A friend".
 - **The track** is found by shape: length within 3 %, and outlines from the same line within 10 m + 0.3 % of the length (root mean square). The name
   only decides between two alike. No such track: a new one, with a number if its name is taken by another circuit.
 - **Who may see it**: the reader who opened it, alone. What its author chose is kept with it, and shows nowhere.

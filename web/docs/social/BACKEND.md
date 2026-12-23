@@ -169,6 +169,30 @@ in `lapFile.ts` `checkLap` and `checkClip`, and a server can start from them. Th
 An implementation over HTTP can do both methods in the page: `exportPost` from `post`, `telemetry`, `track` and the clip's address, `importPost`
 into the browser alone, as today, or into an upload.
 
+## What a server must check for itself (WEB-152)
+
+Whatever the page checks, somebody can leave out by not using the page. These hold in this browser because `localApi` and `lapFile.ts` do them; a
+server does them again, before anything is kept, and answers `invalid` with one line.
+
+- **Who is asking** comes from the session: never an author, an owner or an id in the request. `?social-as=`, `?social-latency=` and
+  `?social-scale=` are for looking at the local build. A build that talks to a server must not have them.
+- **Text**: every name, caption, comment, bio, track, club and challenge through `plainText` (`outside.ts`) and then its limit, on the way in. In this
+  browser only what comes from a file, comments and edited captions go through it: the reader's own names are theirs alone to see. With a server they
+  are everybody's. A handle is ASCII (`HANDLE_RE`), so none looks like another by its script; `anna_0z` still looks like `anna_oz`, and names need
+  not be unique: the handle stands beside the name.
+- **Text goes out as text.** No answer holds HTML, and no page puts one in as HTML. The tag check in `checkLap` is a second lock, not the first.
+- **Numbers**: `checkLap` as it is, on every lap: finite, in range, lists as long as one another, times that rise, a line about as long as its lap. And
+  the size of the request before it is parsed: the file's text is at most 1 MiB, a line has at most 1001 samples and its telemetry 4001.
+- **Pictures**: `jpegSize` before anything decodes one. A few hundred KB can ask for 256 MB, and 4 MB for gigabytes. Better, make the picture anew from the clip.
+- **Clips**: `checkClip` is what a browser can do. A server looks at the tracks itself (a picture, at most a sound, nothing else: a GoPro's third track
+  is where its owner lives), takes the duration and size from the file and not from the request, and makes a clip of its own from it.
+- **Files are served** from an origin of their own, or with a `Content-Type` out of a fixed list, `X-Content-Type-Options: nosniff` and no name taken
+  from who sent them. A missing file is a 404 and never the start page with a 200, which a cache keeps under a script's name.
+- **Ids** are the server's. What a client names (`key`, a file's id) is looked up among that client's own things.
+- **Rates and totals**: how many laps, comments, reports, follows and bytes one account may make in an hour and altogether. Nothing here has such a limit.
+- **The policy** (`scripts/csp-plugin.mjs`) allows the page's own origin. An API elsewhere is one more `connect-src`, a store of clips one `media-src`; never
+  a wildcard. With cookies, every change also needs its `Origin` checked.
+
 ## What the interface does not have
 
 **Identity**
