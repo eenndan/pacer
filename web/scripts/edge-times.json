@@ -14,7 +14,7 @@
  "compare-at-pass": 31,
  "compare-cross": 24,
  "export-compare-pass": 4,
- "export-no-room": 76,
+ "export-no-room": 48,
  "export-scopes": 86,
  "compare-export": 6.8,
  "compare-pick-in-chapter-switch": 2.2,
