@@ -96,7 +96,7 @@ function RivalButton(props: { profile: UserProfile; set: (p: UserProfile) => voi
   const click = () => { say(null); api.rival(profile.user.handle, !profile.rival).then(props.set, (e) => say(failed(e))) }
   return <><button type="button" aria-pressed={!!profile.rival} onClick={click}>{profile.rival ? 'Rival pinned' : 'Pin as rival'}</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
-const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals')
+const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
 const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Privacy']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
 const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Privacy' }
 
@@ -170,8 +170,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           </nav>
         )}
         {tab === 'privacy' ? <Later key="privacy" load={privacy} with={{ onGone: again }} /> : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
-          : tab === 'progress' && !blocked ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} /> : tab === 'saved' ? <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
-          empty={<p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p>} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
+          : tab === 'progress' && !blocked ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} /> : tab === 'saved' ? <Later key="saved" load={saved} with={{}} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
           empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap… or Share session….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
       </section>

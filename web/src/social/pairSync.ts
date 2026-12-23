@@ -9,7 +9,7 @@
 // and since when. A gap no rate closes soon (a stalled decoder, a hidden tab, the start) is closed by a seek.
 // Paused, both are sought to the middle of the frame A shows, so at rest the lock is exact.
 
-import { ClipSync, ONCE_RATE, type Clip } from './clipSync'
+import { ClipSync, ONCE_RATE, type Clip, type Stretch } from './clipSync'
 import { atFraction, fractionAt } from './maths'
 
 const TAU_S = 0.2           // the error left after this long is a third
@@ -33,6 +33,7 @@ export class PairSync implements Clip {
   /** The speed picked, for after `once`, and where that stops (null: it is not at it). */
   private picked = 1
   private until: number | null = null
+  private part: Stretch | null = null
   /** Where on the lap both are, or are on their way to. */
   place = 0
   private sought = 0
@@ -43,6 +44,11 @@ export class PairSync implements Clip {
       this.place = f
       moved(f)
       if (this.until !== null && f >= this.until) va.pause()
+      else if (this.part && f >= this.part[1]) {
+        // Back to the start of the stretch, both: playing on, or from the clip's end, where A has stopped by itself.
+        this.go(this.part[0])
+        if (va.paused) void this.start()
+      }
     })
     this.cb = new ClipSync(vb, tb, () => {})
     this.watch(va, (s) => { this.a = s; this.steer() })
@@ -82,6 +88,13 @@ export class PairSync implements Clip {
     this.go(from)
     this.pace(ONCE_RATE)
     if (!this.playing) void this.start()
+  }
+  get stretch(): Stretch | null {
+    return this.part
+  }
+  set stretch(s: Stretch | null) {
+    this.part = s
+    if (s) this.seek(s[0])
   }
   private left(): void {
     if (this.until === null) return

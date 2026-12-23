@@ -14,6 +14,7 @@ export type Route =
   | { page: 'lap'; id: string; vs: string | null }
   | { page: 'session'; id: string }   // a shared session (WEB-109): the id is its best lap's
   | { page: 'study'; id: string; vs: string | null }
+  | { page: 'learn'; id: string; vs: string | null; q: string }   // a lap corner by corner (WEB-120); q: `c=4`, the corner
   | { page: 'track'; id: string; q?: string }   // q: the leaderboard's filters (filters.ts)
   | { page: 'explore' }
   | { page: 'vs'; a: string; b: string }   // two drivers, by handle (WEB-112)
@@ -50,6 +51,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'u' && b && p.length === 2) return q === 'progress' ? { page: 'user', handle: b, tab: q } : { page: 'user', handle: b }
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
   if (a === 'lap' && b && c === 'analysis' && (p.length === 3 || (d === 'vs' && e && p.length === 5))) return { page: 'study', id: b, vs: e ?? null }
+  if (a === 'learn' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'learn', id: b, vs: d ?? null, q }
   return { page: 'lost' }
 }
 
@@ -58,6 +60,7 @@ export const to = {
   search: (text: string) => `#/search${text && `?q=${encodeURIComponent(text)}`}`,
   lap: (id: string, vs?: string | null) => `#/lap/${encodeURIComponent(id)}${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
   study: (id: string, vs?: string | null) => `#/lap/${encodeURIComponent(id)}/analysis${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
+  learn: (id: string, vs?: string | null) => `#/learn/${encodeURIComponent(id)}${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
   session: (id: string) => `#/session/${encodeURIComponent(id)}`,
   track: (id: string, q = '') => `#/track/${encodeURIComponent(id)}${q && `?${q}`}`,
   versus: (a: string, b: string) => `#/vs/${encodeURIComponent(a)}/${encodeURIComponent(b)}`,
