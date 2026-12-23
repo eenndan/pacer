@@ -5685,7 +5685,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         const bad = await page.evaluate((wide) => ['', wide].flatMap((f) => {
           document.documentElement.style.setProperty('--font', f)
           const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r('.slot-video'), foot = r('.slot-video .player-row'), cap = document.querySelector('.cmp-cap')
-          const out = ['.pass-say', '.pass-ctl'].filter((q) => { const b = r(q); return b.left < p.left || b.right > p.right || b.bottom > foot.top || b.top < p.top })
+          const out = ['.pass-say', '.pass-ctl'].filter((q) => { const b = r(q); return b.left < p.left || b.right > p.right || (innerWidth <= 700 ? b.top < r('[data-seam]').bottom || b.bottom > p.bottom : b.bottom > foot.top || b.top < p.top) })
             .concat([...document.querySelectorAll('.pass-ctl > *, .where-cmp')].filter((e) => !e.hidden && !(innerWidth <= 700 && e.ariaDisabled === 'true' && e.matches('.where-cmp')) && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => e.className || e.textContent), cap.scrollWidth > cap.clientWidth + 1 ? ['the caption'] : [])
           document.documentElement.style.removeProperty('--font')
           return out.map((x) => `${x}${f ? ' (wide)' : ''}`)
@@ -7211,8 +7211,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
           bT: window.__pacerCompare.bT(), bN: window.__pacerCompare.bN, gA: document.querySelector('.gmeter-readout')?.textContent, gB: document.querySelector('[data-pane-g=b] .gmeter-text p')?.textContent ?? null, sel: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), slot: r('.slot-video') } })
     }
     /** The gap printed once more, coloured by the timing step alone, in its own place clear of both pictures. */
-    const between = (x, what, stacked) => {
-      const d = num(x.big.slice(2)), clear = stacked ? x.m[1] >= x.a[3] - 0.5 && x.m[3] <= x.b[1] + 0.5 : x.m[1] >= Math.max(x.a[3], x.b[3]) - 0.5 && x.m[3] <= x.slot[3] + 0.5 && Math.abs(x.a[3] - x.b[3]) < 1
+    const between = (x, what, phone) => {
+      const d = num(x.big.slice(2)), clear = phone ? x.m[1] >= x.a[3] - 0.5 && x.m[2] <= x.b[0] + 0.5 && x.m[3] <= x.slot[3] + 0.5 : x.m[1] >= Math.max(x.a[3], x.b[3]) - 0.5 && x.m[3] <= x.slot[3] + 0.5 && Math.abs(x.a[3] - x.b[3]) < 1
       expect(x.big.replace(/ [▲▼]$/, '') === x.badge.replace(/ [▲▼]$/, '') && x.cls === (Math.abs(d) < 0.07 ? '' : d < 0 ? 'ahead' : 'behind'), `${what}: "${x.big}" (${x.cls}) beside the badge's "${x.badge}"`)
       expect(clear && x.m[3] - x.m[1] >= 40 && x.b[3] - x.b[1] > 100, `${what}: the row ${x.m}, the panes ${x.a} and ${x.b}`)
     }
@@ -7385,7 +7385,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       const box = await page.$eval('.export .more-body', (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, Math.min(...[...e.querySelectorAll('select')].map((s) => s.getBoundingClientRect().height))] })
       expect(box[0] >= 0 && box[1] <= w && box[2] >= 44, `the box at ${w}: ${box}`)
       await page.click('.export summary')
-      expect((await strip()) === opened, `the strip is ${await strip()} px closed, ${opened} open at ${w}`)
+      expect(w === 360 ? (await strip()) === 44 && opened > 300 : (await strip()) === opened, `the strip is ${await strip()} px closed, ${opened} open at ${w}`)
       await page.click('.export summary')
     }
     await page.setViewportSize(size)

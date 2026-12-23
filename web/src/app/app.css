@@ -309,7 +309,7 @@
   .laps { overflow: visible; }
   /* WEB-188: what a lap's two small controls are for, said once over them; from the first paint, so that it moves nothing. */
   .laps:has(.vs)::before { content: "vs: both videos \00a0 ☐: drawn on the chart"; display: block; padding: var(--s2) var(--s3) 0; color: var(--dim); font-size: var(--t-xs); }
-  .laps .vs { height: 24px; padding: 0 var(--s2); border-color: var(--line-2); border-radius: 999px; color: var(--fg); }
+  .laps .vs { height: 24px; padding: 0 var(--s2); border-color: var(--line-2); border-radius: 999px; color: var(--fg); } .laps .vs::after { inset: -11px -10px; }
   .laps th { position: static; }
   .laps.has-s { overflow-x: auto; }   /* WEB-55: many S columns scroll inside the table, not the page */
   .error { top: auto; bottom: var(--s3); }
