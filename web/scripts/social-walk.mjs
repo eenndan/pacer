@@ -1,5 +1,5 @@
 // The social journey on a recording of your own (WEB-125), in the installed Chrome on the built app:
-// drop → laps, a pass on Loop and Slow, laps and the session shared with their video, Home's preview,
+// drop → laps, the library, a pass on Loop and Slow, laps and the session shared with their video, Home's preview,
 // Watch, Learn, two videos side by side, goals and progress, a lap file into a second browser, the
 // delete of everything. Prints counts, bytes, ms and equal / not equal ONLY: no place, date, name, lap
 // time or picture, so its output can be quoted for a real recording. The recording is only read.
@@ -13,7 +13,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { loadavg } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 
 const args = process.argv.slice(2), files = []
@@ -131,6 +131,47 @@ const steps = {
     laps.over = laps.good.find((l) => ch(l.a) !== ch(l.b)) ?? null
     const spoilt = laps.all.filter((l) => !l.valid && ch(l.a) !== ch(l.b)).length
     verdict('drop → laps', laps.good.length > 2, `${laps.all.length} laps, ${laps.good.length} valid, ${laps.over ? 'one of them runs' : 'none of them runs'} across a chapter join (${spoilt} of the others); ${(await cost()).line}`)
+  },
+
+  // WEB-127's library: one row however often the recording was dropped, and the way back from it. Dropped by the browser itself here, not
+  // through the <input>, so that the files' handles are kept with it, as a user's drop keeps them.
+  async library() {
+    const kept = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(g.result.map((r) => [r.savedAt, r.chapters.filter((c) => c.handle).length])) } } }))
+    await page.goto(`${base}?perf&lib`)
+    await page.waitForTimeout(400)
+    /** Dropped, and kept; ms until it was. */
+    const put = async (list) => {
+      const t0 = Date.now(), data = { items: [], files: list.map((f) => resolve(f)), dragOperationsMask: 1 }
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await page.cdp.send('Input.dispatchDragEvent', { type, x: 700, y: 400, data })
+      for (;;) {
+        const all = await kept(), rec = all.find(([at]) => at > t0)
+        if (rec) return [Date.now() - t0, rec[1], all.length]
+        if (Date.now() > t0 + 60000) throw new Error('not kept in time')
+        await page.waitForTimeout(100)
+      }
+    }
+    const [keptMs, links, rows] = await put(files)
+    // The second file alone is another recording: opened in between, so that each way back is a reopen from what was kept.
+    const two = files.length > 1, all = two ? (await put(files.slice(1, 2)))[2] : rows
+    const count = () => page.$$eval(LAPS, (r) => r.length), scans = () => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /scan\.worker/.test(e.name) && e.initiatorType === 'other').length)
+    const before = await scans(), ms = [], pic = []
+    let states = '', wrong = 0
+    for (let i = 0; two && i < 2 * repeat; i++) {
+      const was = await count()
+      await hash('#/library')
+      await page.waitForFunction((n) => document.querySelectorAll('.lib-list > li .lib-open').length === n && document.querySelector('.lib-list [data-files]'), all)
+      states = (await page.$$eval('.lib-list [data-files]', (l) => l.map((e) => e.dataset.files))).join(', ')
+      const t = await until(() => [...document.querySelectorAll('.lib-list > li')].find((e) => !/Open now/.test(e.textContent)).querySelector('.lib-open').click(),
+        (was) => { const r = document.querySelectorAll('section.laps tbody tr'); return r.length && r.length !== was && r[0].getClientRects().length > 0 }, was, 30000)
+      const now = await count()
+      if (now === laps.all.length) ms.push(t); else if (was !== laps.all.length) wrong++
+      const t1 = Date.now()
+      await page.waitForFunction(() => { const v = document.querySelector('.slot-video video'); return v && v.readyState >= 2 && !v.seeking }, null, { timeout: 30000 })
+      pic.push(Date.now() - t1)
+    }
+    verdict('the library', rows === 1 && links === files.length && all === (two ? 2 : 1) && !wrong && (!two || ms.length === repeat) && await scans() === before,
+      `${rows} row however often it was dropped, kept ${keptMs} ms after the last time with ${links} file links of ${files.length}; ${two ? `with another recording opened in between, its row clicked → its ${laps.all.length} laps ${stat(ms)}, a picture ${stat(pic)} after, files said to be: ${states}; ${await scans() - before} more scans; ` : ''}${(await cost()).line}`)
+    await drop('lib')
   },
 
   async pass() {

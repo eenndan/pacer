@@ -69,7 +69,7 @@ Rows with "none" as the budget have no line in WEB-PLAN §1 or
 | Share lap… with video, the clip made | none (the export's is > 1×) | 10.8× on the 1080p H.264 journey recording (WEB-101) | 5.35–5.47×; the post in 77–96 ms, its video on the page 8.8–9.5 s after Share | WEB-101 | — |
 | Lap page → the clip's first frame, after a reload | < 300 ms (the lap click's) | 37–53 ms | 21–53 ms over 12 opens | WEB-101 | pass |
 | reopen → lap table | < 1 s | 52 ms | 39 ms (53 max of 7) | #1005; #1025 | pass |
-| two shared videos side by side | none | at rest 0 frames apart, playing at most 1, at 1× and at 4× CPU, and on CI | — | #1071 | — |
+| two shared videos side by side | none | at rest 0 frames apart, playing at most 1, at 1× and at 4× CPU, and on CI | two of its own laps, played whole: 0.2 frames apart at the median, 0.8–0.9 at p99, 1.5 at most (WEB-125, at load 10) | #1071; WEB-125 | — |
 | critical path | ≤ 51,200 B gz | 7,542 B gz | — | `budgets.json`; WEB-99's build | pass |
 | core.wasm | ≤ 46,080 B gz | 19,437 B gz | — | `budgets.json`; WEB-99's build | pass |
 | scan worker | its ceiling, 76,900 B gz | 75,455 B gz | ~4 ms of the first lap; 18 ms (29 max) from the drop to its first message, cold | `budgets.json`, WEB-99's build; #1040; #1015 | pass, at 98 % of its ceiling |
@@ -513,6 +513,30 @@ origin. Its picture and cursor checks were seen to fail with a planted two-frame
 | the cursor and the picture | by hand, the cursor's time inside the frame shown at 5 of 5 places, both laps; playing, within 0.01 of a clip frame over ~295 frames; 0 frames dropped in 10 s |
 | after a reload, compare, delete | plays from OPFS; "Compare with my lap" in 49–52 ms, all 48 other valid laps offered, thirds and Δ consistent; the delete takes both files |
 | Playwright WebKit | the files load. The report 144–170 ms first, 96–112 after (a download: WebKit has no save picker), 4 pictures, 13 sections, 0 requests; the summary 43 lines; 8 notes, 8 and 8 hovers. Long tasks cannot be measured there |
+
+### What WEB-125 drove on the real recording
+
+`node scripts/social-walk.mjs --profile DIR` (the social journey) and `node scripts/journey.mjs --features vertical` on the
+owner's three chapters (4K HEVC, 59.94 fps), in headless Chrome 159. The Mac was at load 8 to 54 throughout, so **no
+time measured here is in the table above**: its real column still waits for a quiet run of these steps. What does not
+depend on the load:
+
+| step | result |
+|---|---|
+| drop, library | 58 laps, 49 valid; one row however often it is dropped, with its 3 file links; reopened from its row with another recording open: all laps, a picture, 0 scans |
+| a pass on Loop and Slow | 8 corners; round again at the same frame each time; 0 of 2,841 frames dropped; Slow at 0.25× |
+| share: 4 laps and a session, with video | each clip 1280 × 720 at 29.97 fps, its length within 14 ms of the lap's; 201 clock samples, never back, both ends within 0.4 of a frame |
+| Home's preview, a lap's page, Watch | 0 frames dropped; the clock at most 0.02 of a frame off the picture, over a lap's end and on from its start too |
+| Learn, two videos and one | 8 corners round and round. The one that ends at the finish line went back to the start of the lap: fixed (`social-learn-line-corner`) |
+| side by side | own laps: the row above; 16–23 frames dropped by the second video. Against a sample lap: whole, both at rest at the end, up to 83 dropped at rates up to 3.5×; how far apart they were was not measured |
+| a clip cut short, then the recording reopened | said so, 0 bytes left, made again |
+| goals, progress and the lists | a goal set, 6 laps in the progress, every page there |
+| a lap file into a fresh browser | the video, the trace and the clock identical |
+| vertical clip of a lap and of a corner (WEB-128) | H.264, 1080 × 1920 at 59.94 fps, 0 frames off the lap's; the clock read off the pixels within 1.3 ms of the frames' spacing, its last frame the lap's own time; 0 source frames off at 5 places each |
+| delete everything | 0 of the user's clips left; a sample lap's own (4 MB) may stay |
+| throughout | 0 page errors on the fixed build, 0 requests beyond the origin, page JS heap 4–10 MB |
+
+Closing Watch in mid-swipe threw on this walk as well; WEB-132 had fixed it by then, and `watch-closed-gliding` holds it.
 
 ## Open owner decisions
 
