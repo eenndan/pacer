@@ -9,8 +9,11 @@ first and last frames and every 41st between, [i, pane A's media time, pane B's 
 track fraction, the two captions, the two speeds, the Δ run, its burned colour as level / ahead /
 behind]. The frame rate is the source's (WEB-8), as the web renders: 30000/1001, and 60000/1001 too.
 
-`geometry`: `compare_geometry` at the desktop picker's defaults (stacked, 1080p panes) and
-`vt_target_bitrate` at "high", for the frames cameras record and for panes past the 4K-frame cap.
+`geometry`: `compare_geometry` in both layouts at every resolution the desktop's picker offers and
+`vt_target_bitrate` at both qualities, for the frames cameras record and for panes past the 4K cap.
+`boxes` (WEB-113.10): where the real `ComparePainter` puts each pill, the seam and the progress bar
+in both layouts, given stand-in pill widths (the browser's font is its own); `choices`: the picker's
+rows, their words and which answer each opens on, read off the real dialog's combos.
 `names`: the save panel's default name, from the real `ExportController._compare_door` and
 `_export_default` on a stand-in window that cancels the panel.
 
@@ -82,13 +85,95 @@ def session_case(s):
     return [pair_case(s, a, b, fps) for a, b in pairs_of(s) for fps in RATES]
 
 
+SHORTS = [v for _t, v in ExportController._COMPARE_RES_OPTIONS]
+QUALITIES = [v for _t, v in ExportController._EXPORT_QUALITY_OPTIONS]
+
+
 def geometry():
     out = []
     for w, h in SOURCES:
-        g = ec.compare_geometry((w, h), (w, h), ec.CompareConfig())
-        out.append({"src": [w, h], "out": [g.out_w, g.out_h], "pane": [g.pane_w, g.pane_h],
-                    "bitrate": [ev.vt_target_bitrate(g.out_w, g.out_h, r, ev.quality_params("high")[0]) for r in RATES]})
+        for layout in ec.LAYOUT_CHOICES:
+            for short in SHORTS:
+                g = ec.compare_geometry((w, h), (w, h), ec.CompareConfig(layout=layout, out_height=short))
+                out.append({"src": [w, h], "layout": layout, "short": short, "out": [g.out_w, g.out_h], "pane": [g.pane_w, g.pane_h],
+                            "bitrate": {q: [ev.vt_target_bitrate(g.out_w, g.out_h, r, ev.quality_params(q)[0]) for r in RATES]
+                                        for q in QUALITIES}})
     return out
+
+
+class Strokes:
+    """A stand-in QPainter: the pen widths, lines and rectangles _paint_seam / _paint_progress ask for."""
+
+    def __init__(self):
+        self.w, self.got = 0.0, []
+
+    def setPen(self, pen):
+        self.w = pen.widthF() if hasattr(pen, "widthF") else 0.0
+
+    def setBrush(self, _b):
+        pass
+
+    def drawLine(self, a, b):
+        self.got.append([a.x() - (self.w / 2 if a.x() == b.x() else 0), a.y() - (self.w / 2 if a.y() == b.y() else 0),
+                         (b.x() - a.x()) or self.w, (b.y() - a.y()) or self.w])
+
+    def drawRect(self, r):
+        self.got.append(rect(r))
+
+
+def rect(r):
+    return [r.x(), r.y(), r.width(), r.height()]
+
+
+def boxes():
+    out = []
+    for w, h in ((1920, 1080), (1080, 1920), (320, 180)):
+        for layout in ec.LAYOUT_CHOICES:
+            cfg = ec.CompareConfig(layout=layout)
+            g = ec.compare_geometry((w, h), (w, h), cfg)
+            p = ec.ComparePainter(g, cfg, [], "")
+            u = p._unit
+            p._caption_w, p._readout_w, p._delta_w = widths = u * 0.31, u * 0.17, u * 0.42
+            seam, bar = Strokes(), Strokes()
+            p._paint_seam(seam)
+            p._paint_progress(bar, 1.0)
+            out.append({"src": [w, h], "layout": layout, "widths": widths,
+                        "captions": [rect(p._corner(g.pane_rect(k), k, widths[0], p._caption_h, True)) for k in (0, 1)],
+                        "speeds": [rect(p._corner(g.pane_rect(k), k, widths[1], p._readout_h, False)) for k in (0, 1)],
+                        "delta": rect(p.delta_box()), "halo": seam.got[0], "seam": seam.got[1], "bar": bar.got[1]})
+    return out
+
+
+class Asked(ExportController):
+    """The real _ask_compare_options on nothing: no window, no remembered answer, no probe."""
+
+    def __init__(self):
+        from PySide6.QtWidgets import QDialog, QVBoxLayout
+        self.win = SimpleNamespace(_paths=[], session=None, _speed_unit="kmh")
+        self._export_dialog = lambda _title: (lambda d: (d, QVBoxLayout(d)))(QDialog())
+        self.compare_pair = self.compare_pass = lambda: None
+        self._redraw_once_probed = lambda *_a: None
+        self._export_pref_index = lambda _key, default, _n: default
+
+
+def choices():
+    """The real dialog's three rows as it first opens: label, answers, which one is preselected."""
+    from PySide6.QtWidgets import QComboBox, QDialog, QFormLayout
+    got = []
+
+    def read(dlg):
+        form = dlg.findChild(QFormLayout)
+        for c in dlg.findChildren(QComboBox):
+            got.append([form.labelForField(c).text(), [c.itemText(i) for i in range(c.count())], c.currentIndex()])
+        return QDialog.Rejected
+
+    real, QDialog.exec = QDialog.exec, read
+    try:
+        Asked()._ask_compare_options()
+    finally:
+        QDialog.exec = real
+    assert len(got) == 3, got
+    return [[*row, vals] for row, vals in zip(got, (list(ec.LAYOUT_CHOICES), SHORTS, QUALITIES), strict=True)]
 
 
 def name_of(first, a, b):
@@ -107,6 +192,8 @@ def name_of(first, a, b):
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-compare-export-")
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])  # noqa: F841 — the painter measures text, the dialog is a widget
     sessions = {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
@@ -128,7 +215,7 @@ def main(out_path):
              for f, a, b in (("GX010067.MP4", 13, 14), ("a.b.mov", 0, 9))]
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_compare_export.py", "sessions": sessions,
-                   "geometry": geometry(), "names": names}, f, separators=(",", ":"), ensure_ascii=False)
+                   "geometry": geometry(), "boxes": boxes(), "choices": choices(), "names": names}, f, separators=(",", ":"), ensure_ascii=False)
     tones = {}
     for cs in sessions.values():
         for c in cs:

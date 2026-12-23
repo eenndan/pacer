@@ -28,6 +28,8 @@ import type { ComparePaneProps } from './ComparePane'
 // first frame (or by a "vs" hint, or the pick), so the first pick does not wait for it.
 let compareP: Promise<typeof import('./ComparePane')> | null = null
 const loadCompare = (): Promise<typeof import('./ComparePane')> => (compareP ??= import('./ComparePane'))
+// WEB-113: playing a pass (zoom, Loop, Slow), the speed and the N walk, its own chunk, fetched with it.
+type PassMod = typeof import('./pass')
 function CompareSlot(props: ComparePaneProps) {
   const [P, setP] = useState<ComponentType<ComparePaneProps> | null>(null)
   useEffect(() => {
@@ -39,7 +41,7 @@ function CompareSlot(props: ComparePaneProps) {
 }
 
 /** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
-type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'seek' | 'lapN'>
+type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
 
 /** The demo's drawn player: its own chunk, fetched only when the demo is open. */
 function DemoSlot(props: DemoPlayerProps) {
@@ -77,6 +79,7 @@ export default function VideoPanel() {
   const api = useRef<SyncApi | null>(null)
   // The lap last started with playLap: Space toggles it from there on.
   const played = useRef<number | null>(null)
+  const idled = useRef(false)
 
   useEffect(() => {
     const lapOf = (n: number | null) => store.get().session?.laps.find((l) => l.n === n) ?? null
@@ -208,12 +211,25 @@ export default function VideoPanel() {
     }
   }, [session, files, video, demo])
 
+  const [passes, setPasses] = useState<PassMod | null>(null)
+  // After the player's own effects (children run first): the sync it has just made is in `api`.
+  useEffect(() => (passes && api.current ? passes.attach(api.current) : undefined), [passes, session, files, demo])
+  /** Once, when the page is idle after the first frame: compare's chunk (WEB-58) and the passes'. */
+  const idle = (): void => {
+    if (idled.current) return
+    idled.current = true
+    ;(window.requestIdleCallback ?? setTimeout)(() => {
+      if (!demo) void loadCompare()
+      void import('./pass').then((m) => setPasses(() => m))
+    })
+  }
+
   debug().alternates = alternates
   if (!session) return null
   // WEB-83: in a compare the seek bar spans lap A (the desktop's _set_slider_window)
   const lapA = refN !== null && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
-  if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={setMarker} />
+  if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
   return (
     <>
       <Player
@@ -224,8 +240,7 @@ export default function VideoPanel() {
         apiRef={api as { current: VideoSync | null }}
         onFrame={(i) => {
           setMarker(i)
-          // WEB-58: compare's chunk, once, when the page is idle after pane A's first frame.
-          if (!compareP) (window.requestIdleCallback ?? setTimeout)(() => void loadCompare())
+          idle()
         }}
         alternates={alternates}
         status={status}

@@ -15,7 +15,8 @@ import { rainbowColors } from './mapLine'
 import { pyFixed } from './ideal'
 import { reportInput, type ReportInput } from './report'
 import { reportHtmlInput } from './reportHtml'
-import { canvasMetrics, CARD_H, CARD_W, cardData, cardOps, FIGURE_COLOURS as C, paintOps, stripData, stripOffered, stripOps, thumbOps } from './reportFigures'
+import { pbMark } from '../store/pbMark'
+import { canvasMetrics, CARD_H, CARD_W, cardData, cardOps, finishGeometry, FIGURE_COLOURS as C, paintOps, stripData, stripOffered, stripOps, thumbOps } from './reportFigures'
 import { CHART_H, CHART_W, chartModel, FIGURE_FAILED_NOTE, MAP_H, MAP_W, mapModel, reportPage, type ChartModel, type Figure, type MapModel } from './reportDoc'
 
 type Ctx = CanvasRenderingContext2D
@@ -24,6 +25,9 @@ const FONT = 'Inter, -apple-system, "Segoe UI", system-ui, sans-serif'
 const SERIES: [string, number[]][] = [[C.accent, []], ['#5BC8E0', [5, 3]], ['#B794F6', [1, 2]], ['#7FA8F5', [5, 2, 1, 2]], ['#E89B6B', []], ['#9FD66B', [5, 3]]]
 /** theme.MAP_BRAKE_COLOR; map_view.CORNER_LEFT_COLOR / CORNER_RIGHT_COLOR at CORNER_DOT_ALPHA */
 const BRAKE = '#8A5CFF', LEFT = '#5BC8E0AA', RIGHT = '#E89B6BAA'
+
+/** map_view.FINISH_CLEAR_PX */
+const FINISH_CLEAR_PX = 20
 
 const surface = (w: number, h: number): [HTMLCanvasElement, Ctx] => {
   const c = document.createElement('canvas')
@@ -149,14 +153,22 @@ export function paintMap(ctx: Ctx, m: MapModel, s: Session) {
     ctx.strokeStyle = ramp[id]!; poly(ctx, px, py, i, j + 1); ctx.stroke()
     i = j
   }
-  // the start/finish: a short bar across the lap's own crossing
-  const [ax, ay, bx, by] = s.track.line, len = Math.hypot(bx - ax, by - ay) || 1, ux = ((bx - ax) / len) * 11, uy = (-(by - ay) / len) * 11
-  for (const [c, w] of [[C.canvas, 7], [C.text, 3]] as const) {
-    ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(px[0]! - ux, py[0]! - uy); ctx.lineTo(px[0]! + ux, py[0]! + uy); ctx.stroke()
-  }
   ctx.lineCap = 'butt'
-  const taken: [number, number][] = [[px[0]!, py[0]!]]
+  const taken: [number, number][] = []
   for (const [bx1, by1] of m.brakes) { brakeGlyph(ctx, X(bx1), Y(by1), 7); taken.push([X(bx1), Y(by1)]) }
+  // the start/finish mark: the chequered bar across the line and the arrow the way the laps run, over
+  // the brake glyphs and under the labels, which keep FINISH_CLEAR_PX off it (map_view._FinishMark)
+  const fin = m.finish && [X(m.finish[0]), Y(m.finish[1])] as const
+  if (m.finish && fin) {
+    const g = finishGeometry(m.finish[2], m.finish[3])
+    const shape = (q: [number, number][], c: string) => {
+      ctx.beginPath(); for (const [x, y] of q) ctx.lineTo(fin[0] + x, fin[1] + y)
+      ctx.closePath(); ctx.fillStyle = c; ctx.fill()
+    }
+    shape(g.backing, C.canvas)
+    for (const q of g.squares) shape(q, C.text)
+    shape(g.arrow, C.text); ctx.strokeStyle = C.canvas; ctx.lineWidth = 1; ctx.stroke()
+  }
   const list = s.corners?.list ?? []
   for (const c of list) {
     ctx.beginPath(); ctx.arc(X(c.x), Y(c.y), 3.5, 0, 7); ctx.fillStyle = c.direction === 'left' ? LEFT : RIGHT; ctx.fill()
@@ -173,6 +185,7 @@ export function paintMap(ctx: Ctx, m: MapModel, s: Session) {
       let v = r / 20
       for (let i = 0; i < n; i++) if (Math.abs(px[i]! - tx) < 17 && Math.abs(py[i]! - ty) < 14) v += 1
       for (const [ox, oy] of taken) if (Math.abs(ox - tx) < 28 && Math.abs(oy - ty) < 20) v += 20
+      if (fin && Math.abs(fin[0] - tx) < 14 + FINISH_CLEAR_PX && Math.abs(fin[1] - ty) < 9 + FINISH_CLEAR_PX) v += 20
       if (v < cost) { cost = v; at = [tx, ty] }
     }
     taken.push(at as [number, number])
@@ -238,12 +251,15 @@ function thumb(s: Session, i: ReportInput, ctx: Ctx): HTMLCanvasElement | null {
   return c
 }
 
+/** The last report's PB mark, beside its other facts for the edge cases. */
+let pbShown = ''
 /** The whole page. Null where the desktop greys the action out (no valid lap). */
 export async function buildReport(s: Session, demo: boolean): Promise<string | null> {
   const i = reportInput(s, demo), h = reportHtmlInput(s, i)
   if (!i || !h) return null
   await document.fonts?.ready
-  const d = cardData(s, i)
+  pbShown = demo ? '' : await pbMark(s)
+  const d = cardData(s, i, pbShown)
   const card = s.track.provisional ? null : await optional('lap card', () => draw(CARD_W, CARD_H, (ctx) => {
     const map = thumb(s, i, ctx)
     paintOps(ctx, cardOps(d, map && [map.width, map.height], canvasMetrics(ctx)), map ?? undefined)
@@ -292,6 +308,6 @@ export async function saveReport(s: Session, demo: boolean, name: string, to: Fi
     document.body.append(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
-  ;(window as { __pacerReportDoc?: object }).__pacerReportDoc = { ms: performance.now() - t0, bytes: blob.size }
+  ;(window as { __pacerReportDoc?: object }).__pacerReportDoc = { ms: performance.now() - t0, bytes: blob.size, pb: pbShown }
   return `exported ${file}`
 }

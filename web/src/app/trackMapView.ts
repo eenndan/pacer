@@ -45,7 +45,7 @@ function sectorStroke(ctx: CanvasRenderingContext2D, l: readonly number[]): void
 export class TrackMapView {
   private readonly canvas: HTMLCanvasElement
   private readonly stopObserving: () => void
-  private size: CanvasSize = { w: 0, h: 0, dpr: 1 }
+  size: CanvasSize = { w: 0, h: 0, dpr: 1 }
   private layer: HTMLCanvasElement | null = null
   private session: Session | null = null
   private primary: Lap | null = null
@@ -66,9 +66,9 @@ export class TrackMapView {
   /** WEB-59: told when the primary lap's colouring changes (the legend). */
   onPaint: ((c: LineColour | null) => void) | null = null
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
-  private k = 1
-  private ox = 0
-  private oy = 0
+  k = 1
+  ox = 0
+  oy = 0
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -204,7 +204,8 @@ export class TrackMapView {
     return this.paint
   }
 
-  private fit(s: Session): void {
+  /** The whole trace in the canvas; WEB-113: app/pass.ts puts its own in while a pass is framed. */
+  fit(s: Session): void {
     let x0 = Infinity
     let x1 = -Infinity
     let y0 = Infinity
@@ -225,7 +226,7 @@ export class TrackMapView {
     this.oy = h / 2 + this.k * (y0 + y1) / 2
   }
 
-  private rebuild(): void {
+  rebuild(): void {
     const s = this.session
     const { w, h, dpr } = this.size
     if (!s || w === 0 || h === 0 || s.x.length === 0) {
