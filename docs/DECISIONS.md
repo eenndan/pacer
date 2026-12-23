@@ -517,6 +517,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-157.5 | When the library suggests to back up | from ten recordings or three shared laps on, in the line beside the two buttons, on that page only; after a backup it gives its date | default applied 2026-12-23 | No dialog and nothing to dismiss. |
 | WEB-157.6 | When the browser is asked to keep the storage for good | when a lap is shared (since WEB-123), and when a backup is restored | default applied 2026-12-23 | Firefox asks the user, so it comes with a press that puts something there. |
 | WEB-157.7 | Whether a backup is encrypted | no; the sheet says that whoever has the file can read it | default applied 2026-12-23 | A lost password would be a lost backup. |
+| WEB-158.1 | How long the files of an earlier version are kept | until a page is opened with no other page of the app open; then this version and the one before it stay | default applied 2026-12-23 | A tab left open over two updates lost its export and its other lazy parts. A version is under 2 MB. |
+| WEB-158.2 | A GoPro file whose GPS puts the kart nowhere on the globe | the line for telemetry that could not be read | default applied 2026-12-23 | The file is what is wrong. Asked only after the core refused it, so no good recording is judged by it. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

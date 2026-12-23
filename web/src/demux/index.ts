@@ -195,6 +195,13 @@ export async function readRecording(
   };
 }
 
+/** WEB-158: whether a fix that would be timed is nowhere on the globe (a scale of nought, a turned bit). Asked only of a recording the
+ *  core refused: then its telemetry is what is wrong, not the app. */
+export const nowhere = (r: RawTelemetry): boolean => r.lat.some((v, i) => {
+  const here = Number.isFinite(v) && Number.isFinite(r.lon[i]!)
+  return here && !(Math.abs(v) <= 90 && Math.abs(r.lon[i]!) <= 180 && Number.isFinite(r.alt[i]!) && Number.isFinite(r.mediaT[i]!))
+})
+
 /** Convenience for one-off callers: group, then read the newest recording. */
 export async function readFiles(files: ChapterFile[], onProgress?: (done: number, total: number) => void) {
   const recs = groupRecordings(files);

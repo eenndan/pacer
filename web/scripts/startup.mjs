@@ -74,14 +74,16 @@ async function load(page) {
 async function swReady(page) {
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 20000 })
   // The late entry (the export worker) is put after the essentials: wait for the whole list.
-  await page.waitForFunction(async () => {
+  // An async predicate is a promise, which waitForFunction takes for a yes (WEB-158): asked again here until it is one.
+  const kept = async () => {
     const keys = await caches.keys()
     const c = keys.find((k) => k.startsWith('pacer-'))
     if (!c) return false
     const src = await (await fetch('./sw.js', { cache: 'no-store' })).text()
     const n = JSON.parse(src.match(/const MANIFEST = (\[.*\])/)[1]).length
     return (await (await caches.open(c)).keys()).length >= n
-  }, null, { timeout: 20000, polling: 100 })
+  }
+  for (const end = Date.now() + 20000; !(await page.evaluate(kept)); await new Promise((ok) => setTimeout(ok, 100))) if (Date.now() > end) throw new Error('the service worker did not keep every file')
 }
 
 async function throttled(context, page, rate) {

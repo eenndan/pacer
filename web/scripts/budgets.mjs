@@ -114,6 +114,10 @@ const chrome = browser.version()
 const perf = (page) => page.evaluate(() => window.__pacerPerf())
 const waitPerf = (page, fn, arg, timeout = 60000) => page.waitForFunction(fn, arg, { timeout, polling: 16 })
 
+async function kept(page, fn) {
+  for (const end = Date.now() + 20000; !(await page.evaluate(fn)); await new Promise((ok) => setTimeout(ok, 100))) if (Date.now() > end) throw new Error('the service worker did not keep every file')
+}
+
 /** A context (fresh profile), warmed by a first visit when `warm`, and a page at `rate`. */
 async function open(warm, rate, query = '?perf', init = null) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
@@ -125,12 +129,13 @@ async function open(warm, rate, query = '?perf', init = null) {
     const p0 = await context.newPage()
     await p0.goto(`${origin}/`)
     await p0.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 20000 })
-    await p0.waitForFunction(async () => {
+    // An async predicate is a promise, which waitForFunction takes for a yes (WEB-158): asked again here until it is one.
+    await kept(p0, async () => {
       const c = (await caches.keys()).find((k) => k.startsWith('pacer-'))
       if (!c) return false
       const src = await (await fetch('./sw.js', { cache: 'no-store' })).text()
       return (await (await caches.open(c)).keys()).length >= JSON.parse(src.match(/const MANIFEST = (\[.*\])/)[1]).length
-    }, null, { timeout: 20000, polling: 100 })
+    })
     await p0.close()
   }
   const page = await context.newPage()
