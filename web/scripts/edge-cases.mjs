@@ -4986,6 +4986,53 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     return `${own.c}: lap ${own.a} beside the best, ${own.b}, each at its entry; each stopped at its own end with ${gap} s held; both looped and slowed together; lap 14's C7 beside the typical one; Esc, C, a seek, a lap pick and a moved line each did their part; 0 foreign requests`
   },
 
+  // WEB-177. Marks made before the recording's own record is there (it is written once its figures' chunk has come): they wait for it, are said
+  // to be added, not lost, and are there after a reload; one deleted meanwhile stays deleted.
+  async 'mark-before-record'() {
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
+    try {
+      let go, asked = false
+      const held = new Promise((ok) => { go = ok })
+      await page.route(/assets\/figures-.*\.js/, async (r) => { asked = true; await held; await r.continue().catch(() => {}) })
+      const up = () => page.waitForFunction(() => document.querySelector('.slot-video [data-mark-status]') && window.__pacerMarks, null, { timeout: 30000 })
+      const mine = () => page.evaluate(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3).map((m) => m[3].note).sort().join())
+      const add = async (note) => {
+        await page.evaluate(() => document.activeElement?.blur?.())
+        await page.keyboard.press('b')
+        await page.waitForSelector('.mark-dialog[open]')
+        await page.keyboard.type(note)
+        await page.keyboard.press('Enter')
+        await page.waitForSelector('.mark-dialog', { state: 'detached' })
+      }
+      expect((await open(page, gp())) === 'laps', 'no laps')
+      await up()
+      await page.evaluate(() => { window.__said = []; new MutationObserver(() => window.__said.push(document.querySelector('[data-mark-status]').textContent)).observe(document.querySelector('[data-mark-status]'), { childList: true, characterData: true, subtree: true }) })
+      await add('stays')
+      await add('goes')
+      await page.waitForSelector('details.stats')
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.click('#stats-tab-marks')
+      await page.click('.stats-marks tbody tr >> text=goes')
+      await page.locator('.mark-bar button', { hasText: /^Delete$/ }).click()
+      await page.waitForFunction(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3).length === 1)
+      expect(asked && !(await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').count(); g.onsuccess = () => { o.result.close(); ok(g.result) } } }))), 'the record is there already: this proves nothing')
+      await page.waitForTimeout(500)
+      const told = () => page.evaluate(() => window.__said.filter((t) => t.startsWith('mark ')))   // not the words of the mark gone to
+      expect(!(await told()).length, `said before it is kept: ${JSON.stringify(await told())}`)
+      go()
+      await page.waitForFunction(() => window.__said.includes('mark deleted'), null, { timeout: 15000 }).catch(() => {})
+      const said = await told()
+      expect(said.join() === 'mark added,mark added,mark deleted', `it says ${JSON.stringify(said)}`)
+      expect(await mine() === 'stays', `on the page: ${await mine()}`)
+      expect((await open(page, gp(), '?perf&again')) === 'laps', 'no laps again')
+      await up()
+      await page.waitForFunction(() => window.__pacerMarks.marks.list.some((m) => m[0] === 3), null, { timeout: 5000 }).catch(() => {})
+      expect(await mine() === 'stays', `after a reload: "${await mine()}"`)
+      expect(!out.length, `requests beyond the origin: ${out}`)
+      return 'two marks and a delete before the record: said once it is written, one mark there after a reload; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
   // WEB-161: the driver's own marks (the desktop's B, its Marks page and its band; the values: check.mjs): written at the
   // playhead by the keyboard alone, drawn over the seek bar, listed, extended, edited, deleted and brought back, walked by
   // , and ., there again after a reload and with one chapter of the recording alone, and in nothing that is shared.
@@ -4998,8 +5045,9 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
     const seek = async (t) => { await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t); await landed() }
     const own = () => page.evaluate(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3))
-    const says = (what) => page.waitForFunction((w) => document.querySelector('[data-mark-status]').textContent === w, what, { timeout: 10000 })
-      .catch(async () => expect(false, `it says "${await text(page, '[data-mark-status]')}", not "${what}"`))
+    // Told with all it said meanwhile: a line fades after 6 s, and what is read at the end is then empty whatever it was (WEB-177).
+    const says = (what) => page.waitForFunction((w) => { const t = document.querySelector('[data-mark-status]').textContent, a = window.__told ??= []; if (t !== a.at(-1)) a.push(t); return t === w }, what, { timeout: 10000 })
+      .catch(async () => expect(false, `it said ${await page.evaluate(() => JSON.stringify(window.__told))}, not "${what}"`))
     const rows = () => page.$$eval('.stats-marks tbody tr', (r) => r.map((x) => ({ key: x.dataset.mark, sel: x.classList.contains('sel'), tip: x.title, dot: x.querySelector('.mark-dot').dataset.c, cells: [...x.cells].map((c) => c.textContent) })))
     const mine = async () => (await rows()).filter((r) => r.tip.endsWith('You wrote this.'))
     const until = (f, arg, what) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(() => expect(false, what))

@@ -20,6 +20,7 @@ let id = ''                               // the open recording's record
 let marks: OwnMark[] = []
 let home = new Map<string, string>()      // a mark's record, where that is not `id`: the same card opened with other chapters
 let ready: Promise<void> = Promise.resolve()
+let there: Promise<void> | null = null   // the recording's record is written
 let sync: Sync | null = null
 let picked = '', said = '', timer = 0, box: HTMLElement | null = null
 let undo: OwnMark | null = null
@@ -55,7 +56,7 @@ function opened(): void {
   id = next
   marks = []
   home = new Map()
-  undo = null
+  there = undo = null
   picked = said = ''
   ready = session && next && next !== DEMO ? load(next, session.key, files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified }))) : Promise.resolve()
   tell()
@@ -73,6 +74,15 @@ export function say(text: string): void {
   tell()
 }
 
+/** WEB-177: a recording just opened has its record a moment later (`remember`), which would then have none of a mark made before it. */
+async function recorded(own: string, key: string, files: SessionRecord['chapters']): Promise<void> {
+  for (let k = 0; k < 50; k++) {
+    const all = await getAll<SessionRecord>('sessions')
+    if (all.some((r) => r.id === own) || homeOf(all, key, files)) return
+    await new Promise((ok) => setTimeout(ok, 200))
+  }
+}
+
 /** One mark put (or, with null, taken out), here and in its record; then said. */
 async function save(mid: string, m: OwnMark | null, text: string): Promise<void> {
   const own = id
@@ -85,12 +95,13 @@ async function save(mid: string, m: OwnMark | null, text: string): Promise<void>
   let lost = ''
   if (own !== DEMO) {
     const { session, files } = store.get()
-    await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
+    // One wait for all that is changed meanwhile, so that it is written in the order it was done.
+    await (there ??= recorded(own, session!.key, refsOf(files))).then(() => change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
       // WEB-172: one chapter opened alone has no record of its own beside the fuller recording's.
       const r = all.find((x) => x.id === (home.get(mid) ?? own)) ?? homeOf(all, session!.key, refsOf(files))
       if (!r) throw new Error('not kept')
       return [{ store: 'sessions', put: { ...r, marks: [...without(r.marks ?? []), ...(m ? [m] : [])] } }]
-    }).catch(() => { lost = ' — but this browser could not save that: it is gone when this page is closed' })
+    })).catch(() => { lost = ' — but this browser could not save that: it is gone when this page is closed' })
   }
   if (id === own) say(text + lost)
 }
