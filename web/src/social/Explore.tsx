@@ -55,6 +55,11 @@ export default function Explore() {
               ))}
             </ul>
           </section>
+          <section class="soc-panel" aria-labelledby="ex-who">
+            <h2 id="ex-who">Drivers to follow</h2>
+            {d.drivers.length ? <ul class="soc-people soc-follow">{d.drivers.map((x) => <Driver key={x.profile.user.id} {...x} />)}</ul> : <p class="note">You follow everyone here.</p>}
+            {two ? <p><a class="soc-btn" href={to.versus(one!.profile.user.handle, two.profile.user.handle)}>Two drivers head to head</a></p> : null}
+          </section>
           <div class="soc-both">
             <section class="soc-panel" aria-labelledby="ex-chal">
               <h2 id="ex-chal">Challenges</h2>
@@ -67,11 +72,6 @@ export default function Explore() {
               <p><a class="soc-btn" href="#/clubs">All clubs</a> <a class="soc-act" href={to.club('new')}>New club</a></p>
             </section>
           </div>
-          <section class="soc-panel" aria-labelledby="ex-who">
-            <h2 id="ex-who">Drivers to follow</h2>
-            {d.drivers.length ? <ul class="soc-people soc-follow">{d.drivers.map((x) => <Driver key={x.profile.user.id} {...x} />)}</ul> : <p class="note">You follow everyone here.</p>}
-            {two ? <p><a class="soc-btn" href={to.versus(one!.profile.user.handle, two.profile.user.handle)}>Two drivers head to head</a></p> : null}
-          </section>
           {d.near.length ? (
             <section aria-labelledby="ex-near">
               <h2 id="ex-near">Nearly a record</h2>

@@ -10756,8 +10756,8 @@ print(json.dumps({
   async 'social-own-lap'(page) {
     const out = foreign(page)
     await page.goto(`${page.base}#/me`)
+    await page.evaluate(() => { window.showOpenFilePicker = undefined })
     await step('from a challenge to the sheet', async () => {
-      await hash(page, '#/challenge/x-month-0')
       const button = page.locator('.soc-group button', { hasText: 'Share a lap…' })
       await hash(page, '#/challenges')
       await page.waitForSelector('[aria-labelledby=ch-running] .soc-chals li')
@@ -11935,7 +11935,7 @@ print(json.dumps({
   // WEB-173 (#1089). The navigation never comes, and only it opens a lap file: the drop screen says so, for one dropped before that was known and for
   // one after; a recording still opens.
   async 'lapfile-no-nav'() {
-    const path = join(tmp, `no-nav-${Date.now()}.pacerlap`), page = await newPage(undefined, { serviceWorkers: 'block' }), out = foreign(page), LOST = /^Something went wrong loading the app — reload/
+    const path = join(tmp, `no-nav-${Date.now()}.pacerlap`), page = await newPage(undefined, { serviceWorkers: 'block' }), out = foreign(page), LOST = /^A part of this page didn't load — reload it\.$/
     writeFileSync(path, 'not looked at')
     try {
       let fail
@@ -11953,8 +11953,12 @@ print(json.dumps({
       expect(LOST.test(await text(page, '#msg')), `the second says ${await text(page, '#msg')}`)
       await drop(page, gp())
       await page.waitForSelector(LAPS, { timeout: 30000 })
+      expect(!(await page.$('.live .error')), 'the recording opened with an error')
+      await drop(page, [path])
+      await page.waitForSelector('.live .error')
+      expect(LOST.test(await text(page, '.live .error span')) && await lapCount(page) > 3, `over a recording: ${await text(page, '.live .error')}`)
       expect(!out.length, `requests beyond the origin: ${out}`)
-      return 'said for a lap dropped before the navigation failed and for one after it; a recording opens all the same; 0 foreign requests'
+      return 'said for a lap dropped before the navigation failed and for one after it; a recording opens all the same, and says it of the next; 0 foreign requests'
     } finally { await page.context().close() }
   },
 

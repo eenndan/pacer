@@ -30,16 +30,6 @@ export const slots: AppProps = {
   exportSlot: h(LazyExport, {}),
 }
 
-const LOST = 'Something went wrong loading the app — reload the page and try again.'
-/** WEB-173: only the navigation opens a lap file. Without it "Opening the lap…" (main.ts, before this) would stay for ever. */
-function lapLost(): void {
-  if (!window.__laps) return
-  window.__laps = undefined
-  const msg = document.getElementById('msg')
-  if (msg) msg.textContent = LOST
-  else store.set({ error: LOST })
-}
-
 /** Fetches the video and export chunks (idle prefetch from main.ts; again at session ready). */
 export function prefetchPanels(): void {
   void loadVideo().catch(() => {})
@@ -50,8 +40,12 @@ export function prefetchPanels(): void {
   // address; without this chunk nobody else brings it back.
   void import('../social/nav').catch(() => {
     document.body.classList.remove('social')
-    lapLost()
-    addEventListener('drop', lapLost)
+    // WEB-173: only the navigation opens a lap file. Without it "Opening the lap…" (main.ts, whose own listener is before this one) would
+    // stay for ever: said now of one that waits, and of each dropped after.
+    ;(window.ondrop = () => {
+      const line = "A part of this page didn't load — reload it.", msg = document.getElementById('msg')
+      if (window.__laps) msg ? msg.textContent = line : say(line)
+    })()
   })
 }
 
@@ -145,7 +139,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
   }
   w.onerror = () => {
     if (worker === w) worker = null
-    store.set({ error: LOST, scan: null })
+    store.set({ error: 'Something went wrong loading the app — reload the page and try again.', scan: null })
     showView()
   }
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
