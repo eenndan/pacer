@@ -9,6 +9,8 @@ edited recordings, its sector lines), read off its widgets:
   tips    the headers' hovers but for the Lap column's;
   strip   the excluded strip: its line, whether it warns, its note, its hover, and the laps with their reasons.
 
+`card` is the shortcut card's rows (help_dialog.COMMANDS).
+
 Runs in UTC, jailed:
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python web/src/analysis/dump_lap_table.py [out.json]
 """
@@ -22,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dump_report_html as rh  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 
-from studio import lap_table as lt  # noqa: E402
+from studio import help_dialog as hd, lap_table as lt  # noqa: E402
 
 
 def clicks(n_splits):
@@ -115,7 +117,7 @@ def main(out_path):
     wants = {k: v for k, v in wants.items() if v}
     tips = [[g, c, lt.delta_tip(g, c)] for g in (-0.0004, -0.731, 0.0, 0.001, 0.069, 0.07, 1.2345, 12.0) for c in (False, True)]
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump({"generator": "web/src/analysis/dump_lap_table.py", "scales": scales(), "tips": tips, "seeded": more, "sessions": wants}, f, separators=(",", ":"), ensure_ascii=False)
+        json.dump({"generator": "web/src/analysis/dump_lap_table.py", "scales": scales(), "tips": tips, "card": [[c.group, hd._cap_text(c.key), c.title] for c in hd.COMMANDS], "seeded": more, "sessions": wants}, f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): {len(wants)} tables")
 
 

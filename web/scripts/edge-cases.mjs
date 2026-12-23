@@ -96,6 +96,15 @@ if os.environ.get('EDGE_DAMAGE'):
         import numpy as np
         return np.asarray(out_m), out_r
     sg._gps_rows = damaged
+if os.environ.get('EDGE_STOP'):
+    # WEB-161: the kart stands (its speeds 0 for 4.5 s) at each of these seconds: the lap it is in is left out
+    orig3 = sg._gps_rows
+    def stops(*a, **k):
+        media, rows = orig3(*a, **k)
+        at = [float(x) for x in os.environ['EDGE_STOP'].split(',')]
+        return media, [struct.pack('>7i2H', *f[:3], 0, 0, *f[5:]) if any(s <= t < s + 4.5 for s in at) else r
+                       for t, r in zip(media, rows) for f in [struct.unpack('>7i2H', r)]]
+    sg._gps_rows = stops
 if os.environ.get('EDGE_SLOW'):
     # WEB-96: more slow laps, "lap:corner:grip factor,...": that lap's grip cut through that corner (0: all)
     drive = sg._driver
@@ -157,6 +166,7 @@ const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOW
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
 const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
+const stops = () => need('stops', () => gen('stops', 9, 2, false, 0, { EDGE_KNOWN: '1', EDGE_STOP: '110,205,300', EDGE_SLOW: '8:0:0.8' }))  // WEB-161: three laps with a stop in them, one far slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
@@ -646,7 +656,7 @@ const lineState = (page) => page.evaluate(() => {
   const t = y.currentT, q = (c) => document.querySelector(c)?.textContent ?? null, cell = (r, k) => r.children[k]
   const quick = document.querySelector('section.laps tr.fastest')
   return { hover: matchMedia('(hover: hover)').matches, provisional: s.track.provisional, confirmed: !!s.track.confirmed, line: [...s.track.line], stars: document.querySelectorAll('section.laps .star').length,
-    best: rows.filter((r) => cell(r, 2).textContent === 'best').length, gaps: rows.map((r) => cell(r, 2).textContent), times: all.map((r) => cell(r, 1).textContent).join(' '), timesFirst: all[1] ? cell(all[1], 1).textContent : '',
+    best: rows.filter((r) => cell(r, 2).textContent === '—').length, gaps: rows.map((r) => cell(r, 2).textContent), times: all.map((r) => cell(r, 1).textContent).join(' '), timesFirst: all[1] ? cell(all[1], 1).textContent : '',
     muted: rows.length > 0 && rows.every((r) => [1, 2].every((k) => getComputedStyle(cell(r, k)).fontStyle === 'italic')) && (!quick || Number(getComputedStyle(cell(quick, 1)).fontWeight) < 600),
     tip: rows[0] ? cell(rows[0], 2).title : '', cue: q('.start-cue'), why: q('.start-why'), say: q('.map-say'), head: q('.track'), cols: document.querySelectorAll('section.laps thead th.s').length,
     shown: [...document.querySelectorAll('.sector-h.start')].map((h) => getComputedStyle(h).opacity), t, sel: Number(document.querySelector('section.laps tr.sel td')?.firstChild.textContent) || null,
@@ -1965,6 +1975,170 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   },
 
   // 11. Space on a focused button is the button's; ↑/↓ in a scrollable box are the box's.
+  // WEB-161. The Laps table as the desktop's: sorted by its heads with the mouse and the keyboard, ↑/↓ in the order shown, the sort
+  // kept when a sector line is added and gone with its column; the bar under each gap, whole and off the digits in two fonts, broken
+  // off on an outlier; the laps left out, each with its reason. The figures and words are check.mjs's.
+  async 'lap-table'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, stops())) === 'laps', 'no laps')
+    await page.waitForSelector('section.laps th[aria-sort]', { timeout: 15000 })
+    const table = () => page.$$eval(LAPS, (r) => r.map((x) => ({ n: parseInt(x.id.slice(3)), t: x.cells[1].textContent, d: x.cells[2].textContent, bar: x.cells[2].dataset.bar ?? null, cut: 'clipped' in x.cells[2].dataset, tip: x.cells[2].title, sel: x.classList.contains('sel') })))
+    const order = async () => (await table()).map((r) => r.n).join()
+    const heads = () => page.$$eval('section.laps th', (h) => h.map((x) => [x.textContent, x.getAttribute('aria-sort'), x.tabIndex, x.title.length > 0]))
+    const first = await table(), byTime = [...first].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0), up = byTime.map((r) => r.n).join(), laps = first.map((r) => r.n).join()
+    expect(first.length > 4 && laps !== up && laps === [...first.map((r) => r.n)].sort((a, b) => a - b).join(), `the laps come as ${laps}`)
+    const tall = await page.$eval('section.laps thead', (h) => h.offsetHeight), wide = await page.$$eval('section.laps th', (h) => h.map((x) => x.offsetWidth).join())
+    await step('sorting with the mouse', async () => {
+      await page.click('section.laps th:nth-child(2)')
+      expect(await order() === up, `by Time: ${await order()}, not ${up}`)
+      expect(JSON.stringify((await heads()).map((h) => h[1])) === '[null,"ascending",null]', JSON.stringify(await heads()))
+      await page.click('section.laps th:nth-child(2)')
+      expect(await order() === up.split(',').reverse().join(), `Time again: ${await order()}`)
+      await page.click('section.laps th:nth-child(1)')
+      expect(await order() === laps, `by Lap: ${await order()}`)
+      expect(await page.$eval('section.laps thead', (h) => h.offsetHeight) === tall && await page.$$eval('section.laps th', (h) => h.map((x) => x.offsetWidth).join()) === wide, 'the heads moved')
+    })
+    await step('sorting by the keyboard, and ↓ in the order shown', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+      const on = () => page.evaluate(() => document.activeElement.textContent)
+      expect(await on() === 'Lap', `the heads' Tab stop is ${await on()}`)
+      const t0 = await page.evaluate(() => window.__pacerProxy.sync().aimT)
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('ArrowRight')
+      expect(await on() === 'Δbest', `→ → leads to ${await on()}`)
+      const was = await page.evaluate(() => window.__pacerProxy.sync().playing)
+      await page.keyboard.press('Space')
+      const s = await page.evaluate(() => { const S = window.__pacerProxy.sync(); return [S.playing, S.aimT] })
+      expect(s[0] === was && (was || s[1] === t0), `the head's keys moved the video: ${t0} → ${s}`)
+      expect(await order() === up && (await heads()).filter((h) => h[2] === 0).length === 1, `by Δbest: ${await order()}, ${JSON.stringify(await heads())}`)
+      await page.click(`#lap${byTime[0].n}`)
+      await page.focus('section.laps > table')
+      await page.keyboard.press('ArrowDown')
+      const sel = (await table()).find((r) => r.sel).n
+      expect(sel === byTime[1].n, `↓ from the fastest is lap ${sel}, not ${byTime[1].n}`)
+    })
+    await step('the sort and the sector lines', async () => {
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await page.waitForSelector('section.laps th.s')
+      expect(await order() === up, `with a line added: ${await order()}`)
+      await page.click('section.laps th:nth-child(5)')
+      const s2 = await page.$$eval(LAPS, (r) => r.map((x) => parseFloat(x.cells[4].textContent)))
+      expect(s2.every((v, i) => !i || v >= s2[i - 1]) && await order() !== up && await order() !== laps, `by S2: ${s2}`)
+      await page.click('.sector-ctl button:has-text("Reset sectors")')
+      await page.waitForSelector('section.laps th.s', { state: 'detached' })
+      expect(await order() === laps && (await heads())[0][1] === 'ascending', `its column gone: ${await order()}`)
+    })
+    await step('the bars', async () => {
+      const rows = await table(), slowest = rows.find((r) => r.n === byTime.at(-1).n), best = rows.find((r) => r.d === '—')
+      expect(slowest.cut && /Bar clipped/.test(slowest.tip) && best.n === byTime[0].n && !best.bar, `the outlier ${JSON.stringify(slowest)}, the best ${JSON.stringify(best)}`)
+      for (const font of ['', WIDE]) {
+        const bars = await page.evaluate(([f, sel]) => {
+          f ? document.documentElement.style.setProperty('--font', f) : document.documentElement.style.removeProperty('--font')
+          return [...document.querySelectorAll(sel)].filter((r) => r.cells[2].dataset.bar).map((r) => {
+            const td = r.cells[2], b = getComputedStyle(td, '::before'), x = td.getBoundingClientRect(), g = document.createRange()
+            g.selectNodeContents(td)
+            const d = g.getBoundingClientRect()
+            return { w: parseFloat(b.width), end: x.left + parseFloat(b.left) + parseFloat(b.width) - d.right, under: x.bottom - parseFloat(b.bottom) - parseFloat(b.height) - d.bottom, share: +td.style.getPropertyValue('--share'), cut: 'clipped' in td.dataset, colour: b.backgroundColor }
+          })
+        }, [font, LAPS])
+        expect(bars.length === rows.length - 1 && bars.every((b) => b.end <= 0.5 && b.under >= 0), `${font ? 'a wide font' : 'its own font'}: ${JSON.stringify(bars)}`)
+        const open = bars.filter((b) => !b.cut), full = open.find((b) => b.share === 1)
+        expect(full && full.w > 40 && open.every((b) => Math.abs(b.w - Math.max(2, b.share * full.w)) < 1), `their lengths: ${JSON.stringify(bars)}`)
+      }
+      await page.evaluate(() => document.documentElement.style.removeProperty('--font'))
+    })
+    const line = await step('the laps left out', async () => {
+      const b = '.lap-out > button', lines = () => page.$$eval('.lap-out li', (l) => l.map((x) => x.textContent))
+      const head = await text(page, `${b} b`)
+      expect(/^3 excluded of \d+ laps found \(\d+%\)$/.test(head) && /^Counted laps run ~\d+ m; these run ~\d+ m\..* If a real lap was dropped, drag the start\/finish line on the map\.$/.test(await text(page, `${b} span span`)), `${head} ${await text(page, b)}`)
+      expect(!(await lines()).length && await page.getAttribute(b, 'aria-expanded') === 'false', 'open from the start')
+      await page.focus(b)
+      await page.keyboard.press('Enter')
+      const l = await lines()
+      expect(l.length === 3 && l.every((x) => /^Lap \d+ — \d:\d\d\.\d{3} · \d+ m · the kart stopped during it$/.test(x)) && l.every((x) => !first.some((r) => r.n === parseInt(x.slice(4)))), JSON.stringify(l))
+      await fitsAll(page, (w) => `the lap table with its laps left out at ${w}`)
+      const last = first.at(-1).n   // the box's foot must not lie on the selected row
+      await page.click(`#lap${first.at(-2).n}`)
+      await page.focus('section.laps > table')
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((n) => { const r = document.getElementById(`lap${n}`), f = document.querySelector('.lap-foot').getBoundingClientRect(); return r.classList.contains('sel') && r.getBoundingClientRect().bottom <= f.top + 1 }, last, { timeout: 5000 })
+        .catch(() => expect(false, `the foot lies on lap ${last}`))
+      await page.click(b)
+      expect(!(await lines()).length, 'does not close')
+      return `${head}`
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `${first.length} laps sorted by mouse and keys, ↓ in that order, kept with a sector added; the bars whole and clear of the digits in two fonts, the outlier's broken off; ${line}, each with its reason; 0 foreign requests`
+  },
+
+  // WEB-161. The shortcut card and the desktop's keys that the web lacked. Its words are check.mjs's.
+  async 'shortcuts'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, known())) === 'laps', 'no laps')
+    await page.waitForSelector('.keys-hint', { timeout: 15000 })
+    await page.waitForSelector('.gmeter', { timeout: 15000 })
+    await page.waitForFunction(() => document.querySelector('.slot-video .player'))
+    const isOpen = (sel) => page.$eval(sel, (d) => d.open), sheet = '.soc-dialog .keys-card'
+    const rows = await step('the card', async () => {
+      await page.keyboard.press('?')
+      await page.waitForSelector(sheet, { timeout: 10000 })
+      const r = await page.$$eval(`${sheet} dl > div`, (d) => d.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]))
+      expect(r.length > 25 && r.every(([k, w]) => k && w) && r.some(([k, w]) => k === 'M' && w === 'Mute / unmute'), JSON.stringify(r))
+      await page.keyboard.press('g')
+      expect(!(await isOpen('.gmeter')), 'a key reached the page under the card')
+      await fitsAll(page, (w) => `the shortcut card at ${w}`)
+      await page.click(`${sheet} .cues input`)
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--slower').trim().toUpperCase() === '#F0902B', null, { timeout: 5000 })
+      await page.click(`${sheet} .cues input`)
+      await page.keyboard.press('Escape')
+      await page.waitForSelector(sheet, { state: 'detached' })
+      await page.click('.keys-hint')
+      await page.waitForSelector(sheet)
+      await page.keyboard.press('Enter')   // Close has the focus
+      await page.waitForSelector(sheet, { state: 'detached' })
+      expect(await page.evaluate(() => document.activeElement.className) === 'keys-hint', 'the focus is not back on the button')
+      return r.length
+    })
+    await step('G and 1 to 5', async () => {
+      const on = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName)
+      await page.keyboard.press('g')
+      expect(await isOpen('.gmeter'), 'G did not open the g-meter')
+      await page.keyboard.press('g')
+      expect(!(await isOpen('.gmeter')), 'G did not close it')
+      await page.keyboard.press('2')
+      expect(await isOpen('.stats') && await on() === 'stats-tab-lapcorners' && await page.getAttribute('#stats-tab-lapcorners', 'aria-selected') === 'true', `2: ${await on()}`)
+      await page.keyboard.press('5')
+      expect(await on() === 'stats-tab-marks' && await page.getAttribute('#stats-tab-marks', 'aria-selected') === 'true', `5: ${await on()}`)
+      await page.keyboard.press('4')
+      expect(await isOpen('.where:not(.stats, .gmeter)') && await on() === 'SUMMARY', `4: ${await on()}`)
+      await page.keyboard.press('1')
+      expect(await on() === 'TABLE', `1: ${await on()}`)
+    })
+    await step('PgDn and PgUp on the table', async () => {
+      const sel = () => page.$eval('section.laps tr.sel', (r) => [...r.parentElement.rows].indexOf(r)), n = await lapCount(page)
+      await page.click(`${LAPS}:nth-child(1)`)
+      await page.focus('section.laps > table')
+      await page.keyboard.press('PageDown')
+      const one = await sel()
+      for (let k = 0; k < n; k++) await page.keyboard.press('PageDown')
+      const end = await sel()
+      for (let k = 0; k < n; k++) await page.keyboard.press('PageUp')
+      expect(one > 0 && end === n - 1 && await sel() === 0, `a page down: row ${one}, the end ${end} of ${n}, back ${await sel()}`)
+    })
+    await step('a field keeps its letters', async () => {
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.type('g5?')
+      expect(await page.$eval('.mark-dialog [name=note]', (i) => i.value) === 'g5?' && !(await isOpen('.gmeter')) && !(await page.$(sheet)), 'the letters went to the page')
+      await page.keyboard.press('Escape')
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `${rows} keys on the card, by ? and by its button; G, 1–5, PgDn and PgUp; a field keeps its letters; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
   async 'keys-leave-controls'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
     const r = await page.evaluate(() => {
@@ -2893,7 +3067,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForSelector('.sector-h.start', { timeout: 15000 })
     await lineSettled(page)
     const a = await lineState(page)
-    expect(a.provisional && !a.stars && !a.best && a.gaps.length > 2 && a.gaps.every((g) => g === '—'), `provisional table: ${JSON.stringify(a)}`)
+    expect(a.provisional && !a.stars && a.gaps.length > 2 && a.gaps.every((g) => g === '—'), `provisional table: ${JSON.stringify(a)}`)
     expect(a.muted, 'provisional times are not muted and slanted, or the quickest row is bold')
     expect(a.tip === 'Provisional timing — see the map to set the start/finish line.', `hover: ${a.tip}`)
     expect(a.cue === 'drag to set start/finish\nlap timing provisional' && /^Lap timing is unverified — drag the start\/finish line on the map to where a lap begins\.$/.test(a.why ?? ''), `cue ${a.cue} | ${a.why}`)
@@ -2931,7 +3105,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect(ms < 400 * throttle, `the laps came ${ms.toFixed(0)} ms after the line was let go`)   // under 100 ms on a Mac nobody else uses
     const b = await lineState(page)
     expect(!b.provisional && b.confirmed && b.line.join() !== a.line.join() && b.line.slice(2).join() === a.line.slice(2).join(), `after the drag: ${JSON.stringify(b)}`)
-    expect(b.stars === 1 && b.best === 1 && b.gaps.filter((g) => /^\+/.test(g)).length === b.gaps.length - 1 && !b.muted && !b.tip, `verified table: ${JSON.stringify(b)}`)
+    expect(b.stars === 1 && b.best === 1 && b.gaps.filter((g) => /^\+/.test(g)).length === b.gaps.length - 1 && !b.muted && / s slower than the best lap\./.test(b.tip), `verified table: ${JSON.stringify(b)}`)
     expect(b.times !== a.times && !b.cue && !b.why && !/provisional/.test(b.head), `still provisional: ${b.cue} ${b.head}`)
     expect(!(await page.$('.vs-chip')), 'the comparison stayed')
     expect(Math.abs(b.t - v[2]) < 0.05, `the video moved from ${v[2]} to ${b.t}`)

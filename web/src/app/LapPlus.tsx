@@ -75,17 +75,14 @@ export default function LapPlus({ session: s }: { session: Session }) {
   // The cells: LapTable never sets a title on them, nor these attributes.
   useLayoutEffect(() => {
     const cells = deltaCells(s)
-    let wide = 0
     for (const tr of table().tBodies[0]!.rows) {
       const l = s.laps.find((x) => x.n === Number(tr.id.slice(3))), td = tr.cells[2]!, c = l && cells.get(l.n), star = tr.querySelector<HTMLElement>('.star')
       if (star) star.title = starTip(s, l!)
-      wide = Math.max(wide, td.textContent!.length)
       if (!c) continue
       td.title = c.tip
       td.toggleAttribute('data-clipped', !!c.bar?.[1])
       if (c.bar) { td.dataset.bar = c.bar[2]; td.style.setProperty('--share', String(c.bar[0])) } else delete td.dataset.bar
     }
-    table().style.setProperty('--digits', `${wide}ch`)
   }, [s, rev, late, order])
 
   // The selected row clears the foot, which lies over the box's last rows.

@@ -31,6 +31,7 @@ import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 import { inMph, unitOf } from '../analysis/mph'
 import { paletteNote } from '../analysis/statsTables'
 import { Cues } from './Cues'
+import { Shortcuts } from './Shortcuts'
 import { HUE, U } from './format'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
 const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
@@ -243,7 +244,7 @@ export default function StatsPanel(props: { session: Session }) {
     setPicked(tabs[to]!.id)
     ;(document.getElementById(`stats-tab-${tabs[to]!.id}`) as HTMLElement | null)?.focus()
   }
-  return (
+  return (<>
     <details class="where stats">
       <summary>
         <span class="where-title">Stats</span>
@@ -661,5 +662,6 @@ export default function StatsPanel(props: { session: Session }) {
         <Cues />
       </div>
     </details>
-  )
+    <Shortcuts />
+  </>)
 }

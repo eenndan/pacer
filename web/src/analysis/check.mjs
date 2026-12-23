@@ -2538,6 +2538,19 @@ if (tableFx) {
   })
   for (const [list, want] of tableFx.scales) if (!near(T.barScale(list.map((g) => g ?? NaN)), want)) eq(`the bar's scale of ${JSON.stringify(list)}`, T.barScale(list.map((g) => g ?? NaN)), want)
   for (const [gap, clipped, want] of tableFx.tips) eq(`the hover of ${gap}`, T.deltaTip(gap, clipped), want)
+  // The shortcut card: every row a desktop row, word for word, or one that says which it stands for; in the desktop's order.
+  const { ROWS } = await import('../app/shortcutRows.ts')
+  let rowsN = 0, last = -1
+  for (const [group, rows] of ROWS) for (const [keys, what, as] of rows) {
+    rowsN++
+    if (as === '') continue
+    const k = tableFx.card.findIndex((c) => c[0] === group && c[2] === (as ?? what))
+    if (k < 0) { fail(`shortcut card: the desktop has no "${as ?? what}" under ${group}`); continue }
+    if (as === undefined && tableFx.card[k][1] !== keys && !(keys === '?' && tableFx.card[k][1].endsWith('?'))) fail(`shortcut card, "${what}": ${JSON.stringify(keys)} ≠ desktop ${JSON.stringify(tableFx.card[k][1])}`)
+    if (k < last) fail(`shortcut card: "${what}" is out of the desktop's order`)
+    last = k
+  }
+  console.log(`shortcut card: ${rowsN} rows in the desktop's groups, order and words`)
   console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
 }
 

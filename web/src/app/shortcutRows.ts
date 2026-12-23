@@ -1,0 +1,44 @@
+// WEB-161: what the shortcut card lists: the desktop's rows (studio/help_dialog.py COMMANDS) that the web has, in its order,
+// groups and words. check.mjs holds each to the desktop's (fixtures/lap_table.json's `card`); a row marked with a third cell is
+// worded for the web, because the web does it differently, and the third cell is the desktop's row it stands for ('' = none).
+
+export type Row = readonly [keys: string, what: string, desktop?: string]
+export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] = [
+  ['Playback', [
+    ['Space', 'Play / pause the video'],
+    ['M', 'Mute / unmute'],
+    ['[', 'Play slower — 0.5× then 0.25× (slow motion)'],
+    [']', 'Play faster — back to 1× then 2×'],
+    ['L', 'Loop the corner pass playing (again to stop)', 'Loop the corner pass playing (again to stop); beside it, Slow plays the pass at 0.25×'],
+  ]],
+  ['Navigation', [
+    ['← / →', 'Step the video back / forward 1 second'],
+    ['Shift + ← / →', 'Step the video back / forward 5 seconds'],
+    ['⌥⇧→', 'With the video focused: step one frame forward', 'Step one frame forward'],
+    ['⌥⇧←', 'With the video focused: step one frame back', 'Step one frame back'],
+    ['B', 'Mark this moment — write down what just happened'],
+    ['Comma', 'Jump to the previous mark'],
+    ['Period', 'Jump to the next mark'],
+    ['Drag', 'Drag the chart cursor: scrub through the current lap'],
+    ['Drag', 'Drag the start/finish line on the map: fix lap timing (key for unknown tracks)'],
+  ]],
+  ['Analysis', [
+    ['G', 'Open / close the g-meter', 'Toggle the g-meter overlay'],
+    ['C', 'Toggle compare mode (two laps side by side)'],
+    ['F', 'Select the fastest lap', ''],
+    ['↓  ·  ↑', 'The next / previous lap — the video goes to its start', 'Laps table: the next / previous lap — the video goes to its start'],
+    ['⇟  ·  ⇞', "Laps table: a page of laps down / up — the video goes to that lap's start"],
+    ['N', 'Jump to the next-biggest Δ loss (again to walk on, then back to the whole lap)'],
+    ['1', 'Laps', 'Lap panel: Laps'],
+    ['2', 'Stats: Lap corners', 'Lap panel: Corners'],
+    ['3', 'Stats', 'Lap panel: Stats'],
+    ['4', 'Where the time is', 'Lap panel: Coaching'],
+    ['5', 'Stats: Marks', 'Lap panel: Marks'],
+    ['⌥←  ·  ⌥→', "Corner walk: play the previous / next corner's pass, one per press"],
+  ]],
+  ['Editing', [['⌘Z', 'Undo the last timing-line edit']]],
+  ['Controls', [['Return', 'Press the button you reached with Tab or ⇧Tab (Space too)']]],
+  ['Help', [['?', 'Show this shortcut reference']]],
+]
+/** The Mac's glyphs in words where there is no Mac: "Alt + Shift + →". */
+export const forKeys = (k: string, mac: boolean): string => (mac ? k : k.replace(/[⌥⇧⌘⇟⇞]/g, (g) => ({ '⌥': 'Alt + ', '⇧': 'Shift + ', '⌘': 'Ctrl + ', '⇟': 'PgDn', '⇞': 'PgUp' })[g]!))
