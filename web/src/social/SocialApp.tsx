@@ -75,4 +75,6 @@ export function mountSocial(el: HTMLElement): void {
   mounted = true
   el.textContent = ''
   render(<SocialApp />, el)
+  // Once the page has long been there (WEB-134).
+  setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
 }

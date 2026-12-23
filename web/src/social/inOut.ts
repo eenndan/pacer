@@ -1,0 +1,134 @@
+// What comes into the store from outside and what goes from it for good, with the files that belong to it (WEB-134): a lap out of a
+// file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
+// chunk: Home only reads.
+
+import { get } from '../store/db'
+import { sessionOf } from './checks'
+import { LOCK, release } from './clipState'
+import { canWriteFiles, clipFile, clipNames, removeClip } from './clipStore'
+import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
+import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
+import { sectorsOf } from './maths'
+
+/** Runs `f` while no other page makes or takes in the clip of this lap. */
+const holding = <T,>(id: string, f: () => Promise<T>): Promise<T> => (navigator.locks ? navigator.locks.request(LOCK + id, f) as Promise<T> : f())
+
+export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: still }: LapFiles = {}): Promise<{ post: LapPost; added: boolean }> {
+  const poster = clip && still   // a picture of no video is nobody's: it would be a file nothing points to
+  const F = await import('./lapFile'), lap = F.checkLap(given), session = lap.session && sessionOf(lap.session, lap.lapTimeS)
+  if (session === null) F.refuse("its session's laps are not a session")
+  if (!clip !== !lap.clip) F.refuse('its video is missing')
+  if (clip) await F.checkClip(clip, lap.clip!)
+  if (poster) await F.checkPoster(poster)
+  await a.state()   // who reads is known from here on
+  const holder = a.reader === ME ? {} : { holder: a.reader }, id = `${holder.holder ? `${holder.holder}-` : ''}${await F.idOf(lap)}`
+  // Its files are written before its record, so one at a time in this browser: a second one that failed would take the first one's
+  // files along, and the clean-up would find files of no lap (WEB-134).
+  return holding(id, () => take(a, { lap, clip, poster, session: session ?? undefined, holder, id, F }))
+}
+interface Taken { lap: SharedLap; clip?: Blob; poster?: Blob; session?: SessionLaps; holder: { holder?: string }; id: string; F: typeof import('./lapFile') }
+async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: Taken): Promise<{ post: LapPost; added: boolean }> {
+  const s = await a.state()
+  // Sent back to who shared it, it is still the one lap.
+  const here = s.posts.find((p) => p.id === id) ?? s.own.find((p) => (p.createdAt === lap.sharedAt && p.lapTimeS === lap.lapTimeS && p.trace.t.join() === lap.trace.t.join()))
+  if (here && (!clip || !here.source || here.media?.state === 'ready')) return { post: await a.post(here.id), added: false }
+  const media: KeptMedia | undefined = clip && { state: 'ready', poster: !!poster, video: lap.clip! }, ops: Op[] = []
+  if (here) ops.push({ edit: [`post:${id}`, (r: Extract<Rec, { post: unknown }>) => ({ ...r, post: { ...r.post, media } })] })
+  else {
+    const { track: t, telemetry, sharedAt, author, sectorsS: _, clip: __, session: ___, ...rest } = lap
+    let track = F.trackLike(t, s.tracks)
+    if (!track) {
+      track = { id: `u-${crypto.randomUUID()}`, ...t, name: F.free(t.name, TRACK_NAME_MAX, ' ', (n) => s.tracks.some((k) => k.name.toLowerCase() === n.toLowerCase())) }
+      ops.push({ put: { id: `track:${track.id}`, track, ...(holder.holder ? { by: holder.holder } : {}) } })
+    }
+    const by = F.driverOf(author, s.friends, s.people.filter((u) => !s.friends.includes(u)))
+    if (s.me && has(s.acts.block, s.me.id, by.id)) throw new SocialError('forbidden', `You blocked ${by.name}: unblock them first.`)
+    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(lap.trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } })
+    if (telemetry) ops.push({ put: { id: `~tele:${id}`, telemetry } })
+  }
+  try {
+    for (const [ext, b] of [['mp4', clip], ['jpg', poster]] as const) if (b) {
+      a.forget(id, ext)
+      await b.stream().pipeTo(await (await clipFile(id, ext, true)).createWritable())
+    }
+    await a.keep(ops, s)
+  } catch (e) {
+    if (clip) await removeClip(id)
+    if (e instanceof SocialError) throw e
+    a.notKept(e)
+  }
+  return { post: await a.post(id), added: !here }
+}
+
+/** The records that go with these laps, whoever made them; a report outlives what it is about. */
+const goingWith = (s: State, own: Set<string>): { del: string }[] => {
+  const laps = new Set([...own].flatMap((id) => [id, `s-${id}`]))   // and the lap a sample driver answered it with (reactions.ts), which goes with it (WEB-132)
+  const about = s.recs.filter((r) => !('report' in r) && !('goal' in r) && ('comment' in r ? laps.has(r.comment.postId) : 'gone' in r ? laps.has(r.gone) : laps.has(r.id.slice(r.id.lastIndexOf(':') + 1))))
+  const said = [...s.recs.flatMap((r) => ('comment' in r && laps.has(r.comment.postId) ? r.comment.id : [])), ...[...laps].map((id) => `~${id}`)]
+  return [...about.map((r) => ({ del: r.id })), ...without(s.recs, said), ...[...laps].flatMap((id) => [{ del: `from:${id}` }, { del: `~tele:${id}` }])]
+}
+/** The records that go with these comments: the answers to them, and what was done about either. */
+const without = (recs: Rec[], comments: string[]): { del: string }[] => {
+  const all = new Set(comments)
+  for (const r of recs) if ('comment' in r && all.has(r.comment.replyTo ?? '')) all.add(r.comment.id)
+  return recs.filter((r) => { const [, kind, what] = /(?:^|:)(comment|gone|cheer):(.*)$/.exec(r.id) ?? []; return kind && all.has(what!) }).map((r) => ({ del: r.id }))
+}
+async function clear(a: LocalApi, id: string): Promise<void> {
+  // The record first: a clip still being made then finds no post to go to, and clears up after itself.
+  release(id)
+  for (const ext of ['jpg', 'mp4'] as const) a.forget(id, ext)
+  await removeClip(id)
+}
+export async function remove(a: LocalApi, postId: string): Promise<void> {
+  const file = (s: State) => !!s.posts.find((p) => p.id === postId)?.source, s = await a.signedIn(file)
+  if (!file(s)) a.ownLap(s, postId, 'Only its author can delete a lap.')
+  await a.keep(goingWith(s, new Set([postId])), s)
+  await clear(a, postId)
+}
+export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: number }> {
+  const s = await a.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === a.reader
+  const said = s.recs.filter((r) => 'comment' in r && by(r) && !laps.has(r.comment.postId))
+  const tracks = s.recs.filter((r) => 'track' in r && by(r) && !s.recs.some((q) => 'post' in q && q.post.trackId === r.track.id && (q.post.source || (q.post.by ?? ME) !== a.reader)))
+  // mine.ts: the open recording's way to a track that goes.
+  const gone = new Set(tracks.map((r) => (r as { track: Track }).track.id)), ways = s.recs.filter((r) => ('challenge' in r ? gone.has(r.challenge.trackId) : r.id.startsWith('at:') && gone.has((r as unknown as { at: string }).at)))
+  const wrote = said.flatMap((r) => ('comment' in r ? r.comment.id : [])), mine = s.recs.filter((r) => 'comment' in r && by(r) && !s.gone.has(r.comment.id)).length
+  await a.keep([...goingWith(s, laps), ...without(s.recs, wrote), ...[...tracks, ...ways].map((r) => ({ del: r.id }))], s)
+  for (const id of laps) await clear(a, id)
+  return { laps: laps.size, comments: mine }
+}
+
+/** What was deleted a minute ago goes from the store; not if it was brought back since `s` was looked at: the next look sees to the rest. */
+export const expire = (a: LocalApi, s: State, comments: string[]): Promise<void> => a.keep(without(s.recs, comments), s)
+
+// ---- the clean-up ----------------------------------------------------------------------------------------
+
+/** An older build open in another tab takes in a lap without the lock: what is younger than this may be its. */
+const OLD_MS = 3600e3
+
+/** Of the files `names` of the lap `id`, those that nothing points to: of no lap, of a video that was never finished, or the browser's own
+ *  half-written ones. A sample lap's video needs no record. */
+async function strays(id: string, names: string[]): Promise<string[]> {
+  const media = (await get<{ post: KeptPost }>('social', `post:${id}`))?.post.media, sample = /^s\d+$/.test(id), out: string[] = []
+  for (const n of names) {
+    const ext = n.slice(id.length + 1)
+    if (ext === 'mp4' ? sample || media?.state === 'ready' : ext === 'jpg' && media?.poster) continue
+    const f = await clipFile(id, ext as 'mp4').then((h) => h.getFile()).catch(() => null)
+    if (f && Date.now() - f.lastModified > OLD_MS) out.push(ext)
+  }
+  return out
+}
+/** Deletes the files a page left that was closed, or stopped, between a file and its record. Nothing another tab is at: whoever writes a lap's
+ *  files holds its lock, and what is to go is looked up again under that lock. A record without its file is told so when it is read. */
+export async function sweep(): Promise<number> {
+  if (!navigator.locks || !canWriteFiles()) return 0
+  const by = new Map<string, string[]>()
+  let gone = 0
+  for (const n of await clipNames()) { const id = n.split('.')[0]!; by.set(id, [...by.get(id) ?? [], n]) }
+  for (const [id, names] of by) {
+    if (!(await strays(id, names)).length) continue
+    await navigator.locks.request(LOCK + id, { ifAvailable: true }, async (lock) => {
+      if (lock) for (const ext of await strays(id, names)) { await removeClip(id, ext); gone++ }
+    })
+  }
+  return gone
+}

@@ -2,7 +2,7 @@
 // it beyond its record, whether its files can still be had, and what was shared from it. Nothing here asks for a permission or reads a video.
 
 import type { Lap, Session } from '../contracts'
-import { get, getAll, write } from '../store/db'
+import { change, get, getAll, write } from '../store/db'
 import { type CachedSession, type SessionRecord, hasHandles, listSessions, setCount } from '../store/sessions'
 import type { LapPost } from './contracts'
 import { shapeOf } from './layouts'
@@ -82,10 +82,12 @@ export async function filesOf(r: SessionRecord): Promise<Files> {
 export interface Removed { rec: SessionRecord; cache?: CachedSession }
 /** Out of the store, and what is needed to put it back. */
 export async function remove(rec: SessionRecord): Promise<Removed> {
-  const cache = await get<CachedSession>('cache', rec.id).catch(() => undefined)
-  const now = await get<SessionRecord>('sessions', rec.id).catch(() => undefined)
-  await write([{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }])
-  return { rec: now ?? rec, cache }
+  let out: Removed = { rec }
+  await change(['sessions', 'cache'], [['sessions', rec.id], ['cache', rec.id]], (now?: SessionRecord, cache?: CachedSession) => {
+    out = { rec: now ?? rec, cache }
+    return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }]
+  })
+  return out
 }
 /** `add`: opened again meanwhile, the newer one stands. */
 export const putBack = ({ rec, cache }: Removed): Promise<void> => write([{ store: 'sessions', add: rec }, ...(cache ? [{ store: 'cache' as const, add: cache }] : [])])

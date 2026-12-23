@@ -214,12 +214,12 @@ export default function Watch(props: { id: string | null }) {
   useEffect(() => { if (i > n - 4 && !error) void load() }, [i, n])
 
   // The record of each class met, asked for once.
-  const records = useRef(new Map<string, LapPost | null | undefined>())
+  const records = useRef(new Map<string, LapPost | null | undefined>()), unanswered = useRef(new Set<string>())
   const recordOf = (p: LapPost): Record_ => {
     const key = `${p.track.id}|${p.vehicleClass}`, all = records.current
     if (!all.has(key)) {
       all.set(key, undefined)
-      api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass }).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => {})
+      api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass }).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => void unanswered.current.add(key))
     }
     const r = all.get(key)
     return r && r.id === p.id ? 'own' : r
@@ -229,6 +229,8 @@ export default function Watch(props: { id: string | null }) {
   useEffect(() => {
     if (!settled || !post) return
     history.replaceState(history.state, '', to.watch(post.id))
+    // A record that wasn't answered is asked for again at each rest, not at each frame (WEB-134).
+    if (unanswered.current.size) { for (const key of unanswered.current) records.current.delete(key); unanswered.current.clear(); again() }
     let on = true
     const film = (p: LapPost, media: LapPost['media']) => { if (media) { Object.assign(p, { media }); again() } }
     Promise.all([loadRefs(post.id), api.user(post.author.handle)]).then(async ([refs, who]) => {
@@ -426,7 +428,7 @@ export default function Watch(props: { id: string | null }) {
           )
           return (
             <Lap key={p.id} post={p} i={j} n={k.done ? n : -1} now={j === i} film={j === i || j === i + dir || (!settled && j === from)} play={play && !hidden} sound={sound} record={recordOf(p)} bar={bar} onToggle={toggle}>
-              <Facts post={p} known={j === i ? d : null} comments={talk && j === i} onComments={() => setTalk(!talk)} onWho={(who) => know({ ...known!, who })} onHidden={onHidden} />
+              <Facts post={p} known={j === i ? d : null} comments={talk && j === i} onComments={() => setTalk(!talk)} onWho={(who) => know((k) => (k?.who.user.id === who.user.id ? { ...k, who } : k))} onHidden={onHidden} />
             </Lap>
           )
         })}
