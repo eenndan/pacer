@@ -5,7 +5,7 @@
 
 import { lapColumnsOf } from '../analysis/delta'
 import type { ChapterFile, Lap, Session } from '../contracts'
-import type { ExportFromWorker, LapJob } from '../export/protocol'
+import { NOT_WRITTEN, type ExportFromWorker, type LapJob } from '../export/protocol'
 import { api } from './api'
 import { claim, holding, release, tell } from './clipState'
 import { clipFile, removeClip } from './clipStore'
@@ -22,7 +22,8 @@ export const clipBytes = (lap: Lap): number => Math.round((lap.endMediaT - lap.s
 const mb = (n: number) => `${Math.max(1, Math.round(n / 1e6))} MB`
 
 class NoRoom extends Error {}
-const isQuota = (s: string) => /quota/i.test(s)
+/** The worker takes the clip's file for a picked one and says its disk is full (WEB-180); here that is the browser's own storage. */
+const isQuota = (s: string) => s.includes(NOT_WRITTEN) || /quota/i.test(s)
 
 let last: Promise<unknown> = Promise.resolve()
 
