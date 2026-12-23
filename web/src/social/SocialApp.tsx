@@ -1,7 +1,7 @@
 // The social pages' root (WEB-98): the hash decides which one; under Analyse it renders nothing.
 
 import { render } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
 import { LapPage } from './LapPage'
 import { parseRoute, type Route } from './routes'
@@ -44,7 +44,8 @@ function page(r: Route) {
 
 function SocialApp() {
   const [hash, set] = useState(location.hash)
-  useEffect(() => {
+  // Before the page's own effects: an address it gives itself as it opens (Watch, by replaceState) is not another page (WEB-135).
+  useLayoutEffect(() => {
     const on = () => {
       if (location.hash === hash) return
       const a = parseRoute(location.hash), b = parseRoute(hash)
@@ -75,4 +76,6 @@ export function mountSocial(el: HTMLElement): void {
   mounted = true
   el.textContent = ''
   render(<SocialApp />, el)
+  // Once the page has long been there (WEB-134).
+  setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
 }

@@ -22,13 +22,18 @@ export async function clipFile(id: string, ext: 'mp4' | 'jpg', create = false): 
   return (await folder()).getFileHandle(`${id}.${ext}`, { create })
 }
 
-/** Every file of a post, or its one of kind `ext`; an unfinished one included. */
-export async function removeClip(id: string, ext: 'mp4' | '' = ''): Promise<void> {
+/** The names of all of them, unfinished ones included. */
+export async function clipNames(): Promise<string[]> {
+  const names: string[] = []
+  for await (const n of (await folder()).keys()) names.push(n)
+  return names
+}
+
+/** Every file of a post, or those of kind `ext`; an unfinished one included. */
+export async function removeClip(id: string, ext = ''): Promise<void> {
   try {
     const dir = await folder()
-    const names: string[] = []
-    for await (const n of dir.keys()) if (n.startsWith(`${id}.${ext}`)) names.push(n)
-    for (const n of names) await dir.removeEntry(n).catch(() => {})
+    for (const n of await clipNames()) if (n.startsWith(`${id}.${ext}`)) await dir.removeEntry(n).catch(() => {})
   } catch {
     /* no private file system: there was no clip either */
   }

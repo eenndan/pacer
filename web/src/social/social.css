@@ -49,7 +49,7 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 
 /* ---- Home -------------------------------------------------------------------------------- */
 .soc-home { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: "head head" "feed rail"; gap: var(--s4) var(--s5); align-items: start; }
-.soc-head { grid-area: head; } .soc-head .soc-filter { margin: var(--s3) 0 0; } .soc-head .note { margin-top: var(--s1); }
+.soc-head { grid-area: head; } .soc-head .soc-filter { margin: var(--s3) 0 0; } .soc-head .note { margin-top: var(--s1); } .soc-what span { display: inline-block; }
 .soc-feed { grid-area: feed; min-width: 0; } .soc-rail { grid-area: rail; position: sticky; top: calc(52px + var(--s4)); min-width: 0; }
 .soc-rail ul { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r3); }
 .soc-rail li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s2); padding: var(--s2) var(--s4); }
