@@ -5065,6 +5065,22 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await till('not on the copies', () => window.__pacerProxy.sync().sourceKind === 'chapter' && window.__pacerCompare.bKind() === 'chapter')
       await ended(end, 'on the copies')
     })
+    // A video paused at the end of its pass shows one picture more, as it does where the picture comes late: it is at its end all the same, and
+    // ▶ plays the pass again from both starts. It went on past the end instead, and out of the pass.
+    await step('one picture after the pause', async () => {
+      await page.evaluate(() => {
+        const pause = HTMLMediaElement.prototype.pause, at = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+        HTMLMediaElement.prototype.pause = function () { const was = this.paused; pause.call(this); if (!was) at.set.call(this, at.get.call(this) + 1 / 30) }
+      })
+      const play = () => page.click('.slot-video .player:not(.cmp-pane) .player-btn')
+      const clip = await page.evaluate(() => [window.__pacerProxy.sync().currentT, window.__pacerCompare.bT()])
+      for (const k of [1, 2]) {
+        await play()
+        await till(`${k}: ▶ did not begin again`, ([a, b]) => window.__pacerProxy.sync().playing && window.__pacerProxy.sync().currentT < a - 3 && window.__pacerCompare.bT() < b - 2, clip)
+        await ended(clip[0], `played ${k} times more`)
+        await page.waitForTimeout(300)   // that picture has come
+      }
+    })
     await step('over the join of two chapters', async () => {
       expect((await open(page, joined())) === 'laps', 'no laps')
       await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
@@ -5077,7 +5093,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     })
     expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return 'a lighter copy in the middle of a pass, and of two laps at one: each still framed and stopped at its own end; a pass over the join of two chapters went on over it in a comparison; 0 foreign requests'
+    return 'a lighter copy in the middle of a pass, and of two laps at one: each still framed and stopped at its own end; a pass over the join of two chapters went on over it in a comparison; one picture after the pause and ▶ still plays the pass again; 0 foreign requests'
   },
 
   // WEB-161: the driver's own marks (the desktop's B, its Marks page and its band; the values: check.mjs): written at the

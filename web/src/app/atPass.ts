@@ -158,9 +158,10 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
             if (jumped && Math.abs(A.aimT - now) < 1e-6) { jumped = false; settle(); if (!run[1]) play(1) }
           } else if (!run[1] || jumped) { // paused: a scrub, ← →, a step
             if (Math.abs(now - rest) > frame / 2) {
+              // Moved by nobody, it is one picture more after the pause (WEB-174): at its end it is there still, or ▶ would go on past it.
+              if (jumped) parked.fill(false)
               jumped = false
               if (run[1]) { run[1] = false; B.pause() }
-              parked.fill(false)
               settle()
             }
           }

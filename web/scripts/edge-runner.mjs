@@ -18,6 +18,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const DEFAULT_S = 8
+// WEB-174: a worker's cases before another takes over, with a browser of its own.
+const EACH = Number(process.env.PACER_EDGE_EACH ?? 25)
 const TIMES = new URL('./edge-times.json', import.meta.url)
 // The seconds are a Mac's. A runner with no video chip encodes and decodes in software, and there some cases take five times as long: those
 // are in this file too, with the seconds GitHub's runner took (WEB-163), or one part of the suite would get card-clip as if it were short.
@@ -119,7 +121,7 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
       const print = () => { if (heard.trim()) console.log(heard.trimEnd()); heard = '' }
       let m = await next()
       const started = !m.gone
-      while (!m.gone && queue.length) {
+      for (let left = EACH; !m.gone && queue.length && left; left--) {
         const u = queue.shift(), from = Date.now(), limit = 600_000 * Math.max(1, throttle)
         const said = next(limit)
         w.send({ run: u.name }, () => {})
