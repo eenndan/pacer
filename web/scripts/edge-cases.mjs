@@ -10787,6 +10787,13 @@ print(json.dumps({
       }, WIDE)
       expect(!broken.length, `times on two lines: ${broken}`)
       await fitsAll(page, (w) => `head to head at ${w}`)
+      await sized(page, 360)
+      await enlarge(page, 2)
+      await page.waitForFunction(() => getComputedStyle(document.body).fontSize === '30px')
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      expect(wide <= 0, `head to head with its text twice as large: ${wide} px too wide`)
+      await page.reload()
+      await page.waitForSelector('.soc-duel')
     })
     for (const [tab, next] of [['progress', 'button'], ['saved', 'a[href="#/"]']]) await step(`an empty ${tab}`, async () => {
       await hash(page, `#/me?${tab}`)
