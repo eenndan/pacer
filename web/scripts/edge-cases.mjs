@@ -7724,12 +7724,7 @@ print(json.dumps({
       await page.click('details.stats > summary')
       await page.waitForSelector('[data-report=channels]')
       const n = Number(await page.$eval(`${LAPS}.sel td, section.laps tr.sel td`, (e) => e.firstChild.textContent))
-      expect(/holds the GPS coordinates of where you drove/.test(await text(page, '[data-report=where]')), 'nothing says that the file has the place')   // WEB-187
-      const size = page.viewportSize()
-      await page.setViewportSize({ width: 360, height: 740 })
-      expect(await page.$eval('[data-report=where]', (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth }), 'on a phone the words about the place are out of sight')
-      await page.setViewportSize(size)
-      expect(await text(page, '[data-report=channels]') === `Save lap ${n}'s channels (CSV)…`, `the button: ${await text(page, '[data-report=channels]')}`)
+      expect(await text(page, '[data-report=channels]') === `Save lap ${n}'s channels and GPS coordinates (CSV)…`, `the button: ${await text(page, '[data-report=channels]')}`)
       await page.click('[data-report=channels]')
       await page.waitForFunction(() => /_channels\.csv$/.test(document.querySelector('[data-report=said]').textContent))
       const [name, csv] = await page.evaluate(async () => [window.__savedAs, await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text()])

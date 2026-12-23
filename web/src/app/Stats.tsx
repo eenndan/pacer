@@ -71,6 +71,12 @@ const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 interface Tab { id: TilesTabId; label: string }
 
 type ChartsMod = typeof import('./StatsCharts')
+/** WEB-185: a pass pressed while pass.ts was on its way plays unless another was pressed, or another lap or recording taken, since. */
+let asked = 0
+async function passes(s: Session, run: (m: typeof import('./pass')) => void): Promise<void> {
+  const mine = ++asked, lap = store.get().selectedLapN, m = await import('./pass'), now = store.get()
+  if (mine === asked && now.session === s && now.selectedLapN === lap) run(m)
+}
 let chartsP: Promise<ChartsMod> | null = null
 /** The charts chunk, fetched the first time a tab that draws one shows. */
 function useCharts(want: boolean): ChartsMod | null {
@@ -136,28 +142,23 @@ function CopySummary(props: { s: Session; raw: Session; demo: boolean }) {
     }
   }
   return (
-    <>
-      <p class="note stats-acts" style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
-        <button type="button" data-report="copy" onClick={() => void copy()}
-          title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
-          Copy stats summary</button>
-        {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save(0)}
-          title="A one-page self-contained report: session stats, lap table, map + chart snapshots — in the speed unit you're reading on screen">
-          Save session report…</button> : null}
-        {props.s.stats?.idealSegs ? <button type="button" data-report="csv" onClick={() => void save(1)}
-          title="One row per lap: time, distance, splits, each corner's time and apex speed, for a spreadsheet; always in km/h">
-          Save lap times (CSV)…</button> : null}
-        {props.s.stats?.idealSegs && lapN !== null ? <button type="button" data-report="channels" onClick={() => void save(2)}
-          title="One row per sample of the lap: time, the GPS coordinates of where you drove, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
-          Save lap {lapN}'s channels (CSV)…</button> : null}
-      </p>
-      <p class="note">
-        {/* WEB-187: such a file is passed on. Not in the row of buttons, which goes out of sight sideways on a phone. */}
-        {props.s.stats?.idealSegs && lapN !== null ? <span data-report="where">The channels file holds the GPS coordinates of where you drove: whoever gets it can see the place. </span> : null}
-        {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
-        <span data-report="said">{said}</span>
-      </p>
-    </>
+    <p class="note stats-acts" style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
+      <button type="button" data-report="copy" onClick={() => void copy()}
+        title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
+        Copy stats summary</button>
+      {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save(0)}
+        title="A one-page self-contained report: session stats, lap table, map + chart snapshots — in the speed unit you're reading on screen">
+        Save session report…</button> : null}
+      {props.s.stats?.idealSegs ? <button type="button" data-report="csv" onClick={() => void save(1)}
+        title="One row per lap: time, distance, splits, each corner's time and apex speed, for a spreadsheet; always in km/h">
+        Save lap times (CSV)…</button> : null}
+      {props.s.stats?.idealSegs && lapN !== null ? <button type="button" data-report="channels" onClick={() => void save(2)}
+        title="One row per sample of the lap: time, the GPS coordinates of where you drove, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
+        {/* WEB-187: such a file is passed on: said on the button itself, which a phone's row of buttons cannot hide */}
+        Save lap {lapN}'s channels and GPS coordinates (CSV)…</button> : null}
+      {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
+      <span data-report="said">{said}</span>
+    </p>
   )
 }
 
@@ -245,7 +246,7 @@ export default function StatsPanel(props: { session: Session }) {
     const k = was === null ? 0 : (was + 1) % r.laps.length
     setCyc({ key: r.key, k })
     const n = r.laps[k]!
-    if (r.clips) return void import('./pass').then((m) => m.playQuickest(s, r, k)) // WEB-113
+    if (r.clips) return void passes(s, (m) => m.playQuickest(s, r, k)) // WEB-113
     // a corner: its entry; a sector: its first boundary on the best lap (S1: the lap's start)
     const g = st?.sectorGuides
     const d = r.key > 0 ? s.corners?.list.find((c) => c.n === r.key)?.startDist ?? null
@@ -541,7 +542,7 @@ export default function StatsPanel(props: { session: Session }) {
                           const cid = s.corners?.list[k]?.n
                           if (!cid || e.shiftKey || e.metaKey || e.ctrlKey) return // a selection gesture: the row's
                           e.stopPropagation()
-                          void import('./pass').then((m) => m.playLapPass(s, r.n, cid))
+                          void passes(s, (m) => m.playLapPass(s, r.n, cid))
                         }} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}>{c}</td>
                       ))}
                     </tr>

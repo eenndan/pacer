@@ -1,6 +1,6 @@
 ### Changed
 
-- Web: beside the lap channels CSV and in the backup sheet it now says that the file holds the GPS
+- Web: the lap channels CSV's button and the backup sheet now say that the file holds the GPS
   coordinates of where you drove.
 
 ### Fixed
