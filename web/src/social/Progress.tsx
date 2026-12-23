@@ -152,7 +152,8 @@ export default function Progress(props: { handle: string; name: string | null })
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
   if (!p.data.length) return <p class="soc-empty">{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
-  const shown = all ? p.data : p.data.slice(0, FIRST), more = p.data.length - shown.length
+  const tracks = p.data.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
+  const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
       <p class="note">{props.name ? 'The laps you can see, ' : 'Your shared laps, '}by the day they were shared. A full dot is a dry track, a ring a damp or wet one.</p>
