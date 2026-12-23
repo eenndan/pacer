@@ -292,7 +292,8 @@
     grid-template-areas: "video" "map" "chart" "laps"; }
   /* 16:9 picture plus its 53 px control row. */
   .slot-video { height: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
-  .slot-map { height: min(72vw, 300px); }
+  /* Over the map, not on it: its choice and its key lay over the corners' names (WEB-145). */
+  .slot-map { height: calc(min(72vw, 300px) + 80px); padding-top: 80px; } .sector-hs { top: 80px; }
   .slot-chart { height: 220px; }
   .laps { overflow: visible; }
   .laps th { position: static; }

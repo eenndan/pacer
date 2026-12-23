@@ -6,7 +6,7 @@ import type { CanvasSize } from '../app/canvas'
 import { THEME, niceStep } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
-import { Audience, Edit, FromFile, Remove, ToFile, ToPicture } from './OwnPost'
+import { FromFile, Own, Remove } from './OwnPost'
 import type { LapPost, SessionLaps } from './contracts'
 import { drawDay } from './draw'
 import { patchFeed, refreshFeed } from './kept'
@@ -101,15 +101,10 @@ export default function SessionPage(props: { id: string }) {
         {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
-          <SaveButton post={post} />
+          {me?.id === post.author.id ? null : <SaveButton post={post} />}
           {me?.id !== post.author.id && post.source ? <Remove post={post} /> : null}
-          {me?.id === post.author.id ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
+          {me?.id === post.author.id ? <Own key={post.id} post={post} onChange={again} whole /> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
-        {me?.id === post.author.id ? (
-          <div class="soc-acts" role="group" aria-label="Your session">
-            <Edit post={post} onChange={again} /><ToPicture post={post} first="session" /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /><Remove post={post} />
-          </div>
-        ) : null}
       </header>
       <section class="soc-panel soc-trend" aria-labelledby="soc-tr">
         <h2 id="soc-tr">Lap times</h2>
