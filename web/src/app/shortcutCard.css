@@ -3,7 +3,7 @@
 .keys-card::backdrop { background: #0b0d11b3; }
 .keys-card > div { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5) var(--s5) 0; }
 .keys-card h2 { margin: 0; font-size: var(--t-l); font-weight: 650; }
-.keys-card button { position: sticky; bottom: 0; align-self: flex-end; margin-bottom: var(--s4); }
+.keys-card p { position: sticky; bottom: 0; margin: 0; padding: var(--s3) 0 var(--s4); background: var(--panel); text-align: right; }
 .keys-card h3 { margin: 0 0 var(--s1); color: var(--dim); font-size: var(--t-xs); font-weight: 650; }
 .keys-card dl { margin: 0; } .keys-card dl > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: var(--s3); padding: 5px 0; border-top: 1px solid var(--line); }
 .keys-card dt { font-weight: 650; } .keys-card dd { margin: 0; overflow-wrap: anywhere; }

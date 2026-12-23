@@ -34,7 +34,7 @@ export function openCard(from: HTMLElement): void {
         </section>
       ))}
       <Cues />
-      <button type="button" autofocus onClick={close}>Close</button>
+      <p><button type="button" autofocus onClick={close}>Close</button></p>
     </div>, box)
   box.showModal()
 }
