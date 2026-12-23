@@ -60,6 +60,10 @@ export class ClipSync implements Clip {
   get playing(): boolean {
     return !this.video.paused
   }
+  /** No seek is on its way, nor one waiting for it. */
+  get settled(): boolean {
+    return !this.busy && this.want === null
+  }
   toggle(): void {
     if (this.video.paused) void this.video.play().catch(() => {})
     else this.video.pause()
