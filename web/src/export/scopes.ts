@@ -19,11 +19,14 @@ export const parseKept = (v: string | null): [number, number, number] => {
   return [/^\d$/.test(s ?? '') && +s! < SCOPES.length ? +s! : 0, bar === '1' ? 1 : 0, g === '1' ? 1 : 0]
 }
 
-const BITS = 15.2e6 // the worker's video rate and a GoPro's sound
+// What the encoder gives when it is asked for 15 Mbit/s, sound included (measured in Chrome on an M-series Mac, WEB-186): 15.7 of every
+// camera-like 1080p film tried, also of a poor one; less only where there is little in the picture, 8.1 of the demo's drawn film.
+const BITS = 15.7e6, DRAWN = 8.1e6, THIN = 5e6 // a source below this may hold next to nothing: then the figure is the most it can be
 const USUAL = 3 // × real time, until this visit has timed an export: a laptop made 3.4 to 6.8
 let timed: number | null = null
-/** An export ran at `x` times real time. */
-export const took = (x: number): void => { timed = x }
+let made: { of: Session['raw']; rate: number } | null = null
+/** An export of `s` ran at `x` times real time and came to `rate` bytes a second: the next one of this recording will too. */
+export const took = (x: number, s?: Session, rate?: number | null): void => { timed = x; if (s && rate) made = { of: s.raw, rate } }
 
 /** export_video.pass_window_for_export, media seconds, and the time printed for it; null where the lap has no timed pass there. */
 export function passOf(s: Session, { lapN, key }: Pass): { cut: { from: number; to: number }; pass: NonNullable<LapJob['pass']> } | null {
@@ -76,15 +79,17 @@ export const lapsOf = (s: Session, scope: Scope, lap: Lap): Lap[] => scope === '
 const size = (b: number): string => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`)
 const long = (s: number): string => (s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`)
 
-/** What to expect: [what it renders, its size and how long it takes, its bytes]. */
-export function expect(s: Session, scope: Scope, lap: Lap, pass: Pass | null): [string, string, number] {
+/** What to expect: [what it renders, its size and how long it takes, its bytes]. `source`: the bytes of the recording's files; null: the demo. */
+export function expect(s: Session, scope: Scope, lap: Lap, pass: Pass | null, source: number | null = Infinity): [string, string, number] {
   const laps = lapsOf(s, scope, lap), p = scope === 'pass' && pass ? passOf(s, pass) : null
   const seconds = scope === 'session' ? footageS(s) : p ? p.cut.to - p.cut.from : laps.reduce((a, l) => a + l.endMediaT - l.startMediaT, 0)
   const out = laps.filter((l) => !l.clean).length
+  const known = made?.of === s.raw, bytes = seconds * (known ? made!.rate : (source === null ? DRAWN : BITS) / 8)
+  const about = !known && source !== null && 8 * source < THIN * footageS(s) ? 'at most' : 'about'
   const what = p ? `Lap ${pass!.lapN}'s pass through ${p.pass.label}, from its lead-in to 1 s after the exit, with ${p.pass.label}'s time and no lap clock.`
     : scope === 'session' ? 'The whole recording; the overlay follows the laps.'
       : scope === 'laps' ? `${laps.length} laps, one file each${out ? ` · ⚠ ${out} not counted` : ''}.` : `Lap ${laps[0]!.n}${out ? ' · ⚠ not counted' : ''}.`
-  return [what, `${long(seconds)} of video: about ${size(seconds * BITS / 8)}, about ${long(seconds / (timed ?? USUAL))} to make.`, seconds * BITS / 8]
+  return [what, `${long(seconds)} of video: ${about} ${size(bytes)}, about ${long(seconds / (timed ?? USUAL))} to make.`, bytes]
 }
 
 /** WEB-180: said before it starts. `room`: what the browser says it may still store; null: a place picked by hand, whose room no

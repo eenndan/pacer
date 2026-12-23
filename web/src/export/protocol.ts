@@ -109,7 +109,7 @@ export interface ExportProgress { done: number; total: number; etaS: number; of?
 export type ExportFromWorker =
   | ({ type: 'progress' } & ExportProgress)
   /** `temp`: `blob` is a file of the browser's own storage, not memory (tempFile.ts). */
-  | { type: 'done'; blob?: Blob; temp?: boolean; frames: number; wallS: number; encoder: string; clip?: ClipFacts }
+  | { type: 'done'; blob?: Blob; temp?: boolean; frames: number; wallS: number; bytes?: number; encoder: string; clip?: ClipFacts }
   | { type: 'poster'; blob: Blob } // a clip job only, once
   | { type: 'cancelled' }
   | { type: 'error'; line: string }

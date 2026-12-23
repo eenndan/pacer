@@ -35,6 +35,7 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['−', 'Zoom out of the chart', ''],
     ['0', 'The whole lap on the chart (Esc too)', ''],
     ['⇧Drag', 'Move along the lap while the chart is zoomed (also a sideways wheel, or its axis)', ''],
+    ['Drag', 'Move the zoomed map (Ctrl or ⌘ with the wheel, or two fingers, zooms it; a double-click shows the whole track)', ''],
     ['N', 'Jump to the next-biggest Δ loss (again to walk on, then back to the whole lap)'],
     ['1', 'Laps', 'Lap panel: Laps'],
     ['2', 'Stats: Lap corners', 'Lap panel: Corners'],
@@ -43,6 +44,7 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['5', 'Stats: Marks', 'Lap panel: Marks'],
     ['⌥←  ·  ⌥→', "Corner walk: play the previous / next corner's pass, one per press"],
     ['R', 'Lap race: every clean lap leaves the start line together on the map (Esc ends it)'],
+    ['⇧R', 'Lap race: follow the field — the map zooms in and moves with it (again to leave)'],
   ]],
   ['Editing', [['⌘Z', 'Undo the last timing-line edit']]],
   ['Layout', [

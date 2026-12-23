@@ -7647,7 +7647,7 @@ print(json.dumps({
       expect(rows.join('|') === 'This lap|Best lap|All laps — one file per lap|Full session — the whole recording', `the rows: ${rows.join('|')}`)
       expect(!(await page.isChecked('[data-scope=bar]')) && !(await page.isChecked('[data-scope=g]')), 'an option is on before it is asked for')
       await pick('session')
-      expect(/^The whole recording; the overlay follows the laps\. \d+ min of video: about \d+ MB, about \d+ (s|min) to make\.$/.test(await cost()), `the cost: ${await cost()}`)
+      expect(/^The whole recording; the overlay follows the laps\. \d+ min of video: at most \d+ MB, about \d+ (s|min) to make\.$/.test(await cost()), `the cost: ${await cost()}`)
       await fitsAll(page, (w) => `the choices at ${w}`)
       await sized(page, 1280)
     })
@@ -7672,6 +7672,11 @@ print(json.dumps({
       ratio = Number(/([\d.]+)x real time/.exec((await said).text())?.[1])
       const name = await page.evaluate(() => window.__savedAs)
       expect(name === `${stem}_session_overlay.mp4`, `named ${name}`)
+      // WEB-186: what this recording's exports come to is known now, and said
+      const mb = await page.evaluate(async (n) => (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).size / 1e6, name)
+      await more()
+      const says = Number(/video: about (\d+) MB/.exec(await cost())?.[1])
+      expect(Math.abs(says - mb) <= Math.max(1, 0.1 * mb), `the next one is said to be ${await cost()}, this one was ${mb.toFixed(1)} MB`)
       const at = await holds([name], KEPT.session, 'the whole recording')
       const bar = [laps[0][1] - 60, mid(other), mid(laps.find((l) => l[0] === best))].map((i) => mean(at, i, PLATE))
       expect(bar[0] > 75 && bar[1] < 50 && bar[2] > 75, `the Δ bar's plate before lap 1, in lap ${other[0]}, in the best lap: ${bar.map(Math.round)}`)
@@ -8248,6 +8253,142 @@ print(json.dumps({
     })
     expect(!out.length, `requests beyond the page's origin: ${out}`)
     return 'run, held, sped up, scrubbed to the end; ended by Esc, R, a comparison, the video and another page; the map as it was'
+  },
+  // WEB-186. The map by hand: zoomed by the wheel, two fingers and the keys, moved, and whole again; the page's own wheel stays the page's;
+  // the ticked laps lie on it in the chart's colours; a pass and the race's Follow put the view aside and give it back.
+  async 'map-hands'(page) {
+    const out = foreign(page), M = '.slot-map > canvas:first-of-type'
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector('.slot-video video', { timeout: 30000 })
+    await page.waitForSelector(`${M}[tabindex="0"]`, { timeout: 15000 })
+    await page.waitForSelector('.race-hint', { timeout: 15000 })
+    const at = () => page.$eval(M, (c) => { const { k, ox, oy, size } = c.__map; return { k, ox, oy, w: size.w, h: size.h } })
+    const ground = (v, [x, y]) => [(x - v.ox) / v.k, (v.oy - y) / v.k]
+    const until1 = (f, arg, what) => page.waitForFunction(f, arg, { timeout: 5000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await at())}`))
+    const same = (v, what) => until1((v) => { const m = document.querySelector('.slot-map > canvas').__map; return ['k', 'ox', 'oy'].every((n) => Math.abs(m[n] - v[n]) < 1e-6 * Math.max(1, Math.abs(v[n]))) }, v, what)
+    const send = (n, init) => page.$eval(M, (c, [n, init]) => { const r = c.getBoundingClientRect(); return !c.dispatchEvent(new WheelEvent(n, { bubbles: true, cancelable: true, ...init, clientX: r.left + init.x, clientY: r.top + init.y })) }, [n, init])
+    let fit = await at()
+    const P = [fit.w * 0.7, fit.h * 0.4]
+    await step('the wheel', async () => {
+      expect(!await send('wheel', { deltaY: 100, x: P[0], y: P[1] }) && !await page.isVisible('.map-all'), 'a plain wheel is not the page’s')
+      const g = ground(fit, P)
+      expect(await send('wheel', { deltaY: -40, ctrlKey: true, x: P[0], y: P[1] }), 'Ctrl with the wheel is let through')
+      await until1((k) => document.querySelector('.slot-map > canvas').__map.k > 1.5 * k, fit.k, 'not zoomed')
+      const v = await at(), now = ground(v, P)
+      expect(Math.hypot(now[0] - g[0], now[1] - g[1]) < 1.5 / fit.k, `the ground under the pointer moved from ${g} to ${now}`)
+      expect(await page.isVisible('.map-all') && await page.evaluate(() => { const a = document.querySelector('.map-all').getBoundingClientRect(); return [...document.querySelectorAll('.sector-ctl button, .slot-map select')].every((b) => { const r = b.getBoundingClientRect(); return r.right <= a.left || r.left >= a.right || r.bottom <= a.top || r.top >= a.bottom }) }), 'no way back, or it lies over another button')
+    })
+    await step('moved, and whole again', async () => {
+      const v = await at(), box = await (await page.$(M)).boundingBox()
+      await page.mouse.move(box.x + P[0], box.y + P[1])
+      await page.mouse.down()
+      await page.mouse.move(box.x + P[0] - 40, box.y + P[1] + 25, { steps: 4 })
+      await page.mouse.up()
+      await same({ k: v.k, ox: v.ox - 40, oy: v.oy + 25 }, 'a drag')
+      for (let i = 0; i < 12; i++) await send('wheel', { deltaY: -40, ctrlKey: true, x: P[0], y: P[1] })
+      await until1(() => { const m = document.querySelector('.slot-map > canvas').__map; return Math.abs(Math.min(m.size.w, m.size.h) / m.k - 20) < 0.01 }, null, 'closer than 20 m, or not that close')
+      await page.dblclick(M, { position: { x: P[0], y: P[1] } })
+      await same(fit, 'a double-click')
+      expect(!await page.isVisible('.map-all'), 'the button stays on the whole track')
+      await page.focus(M)
+      await page.keyboard.press('+')
+      await until1((k) => Math.abs(document.querySelector('.slot-map > canvas').__map.k / k - 1.5) < 1e-6, fit.k, '+')
+      const z = await at(), t = await page.$eval('.slot-video video', (e) => e.currentTime)
+      await page.keyboard.press('ArrowRight')
+      await same({ ...z, ox: z.ox - 0.15 * z.w }, '→')
+      expect(await page.$eval('.slot-video video', (e) => e.currentTime) === t && (await page.$eval('.hands [aria-disabled]', (b) => b.getAttribute('aria-disabled'))) === 'true', 'a key of the map moved the video or zoomed the chart')
+      await page.keyboard.press('Escape')
+      await same(fit, 'Esc')
+    })
+    await step('two fingers', async () => {
+      const pinch = (type, pts) => page.$eval(M, (c, [type, pts]) => {
+        const r = c.getBoundingClientRect(), touches = pts.map(([x, y], identifier) => new Touch({ identifier, target: c, clientX: r.left + x, clientY: r.top + y }))
+        return !c.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: touches }))
+      }, [type, pts])
+      if (browserName !== 'chrome') return   // no Touch to be made there
+      const [x, y] = [fit.w / 2, fit.h / 2]
+      expect(!await pinch('touchstart', [[x, y]]) && await pinch('touchstart', [[x - 40, y], [x + 40, y]]), 'one finger is not the page’s, or two are')
+      await pinch('touchmove', [[x - 90, y + 10], [x + 90, y + 10]])
+      await pinch('touchend', [])
+      const g = ground(fit, [x, y])
+      await until1((k) => Math.abs(document.querySelector('.slot-map > canvas').__map.k / k - 2.25) < 1e-6, fit.k, 'a pinch')
+      const now = ground(await at(), [x, y + 10])
+      expect(Math.hypot(now[0] - g[0], now[1] - g[1]) < 1.5 / fit.k, 'the ground between the fingers did not go with them')
+    })
+    let mine
+    await step('the laps ticked', async () => {
+      for (const n of [2, 6]) await (await (await lapRowOf(page, n)).$('.lay')).click()
+      await until1(() => /^2:#5BC8E0,6:#B794F6$/i.test(document.querySelector('.slot-map > canvas').dataset.laid), null, 'the laps are not on the map')
+      const ink = () => page.waitForFunction(() => {
+        const c = document.querySelector('.slot-map > canvas'), g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+        let n = 0
+        for (let i = 0; i < g.length; i += 4) if (g[i + 3] > 200 && g[i] < 120 && g[i + 1] > 150 && g[i + 2] > 180) n++
+        return n > 20
+      }, null, { timeout: 5000 }).catch(() => expect(false, "lap 2's line is not to be seen on the zoomed map"))
+      await page.focus(M)
+      if (await page.isVisible('.map-all')) await page.keyboard.press('Escape')
+      await page.waitForSelector('.map-all', { state: 'hidden' })
+      await page.waitForFunction(() => !Object.hasOwn(document.querySelector('.slot-map > canvas').__map, 'fit'))
+      fit = await at()   // the laps' names under the chart took a line of the page's height
+      for (let i = 0; i < 6; i++) await page.keyboard.press('+')   // about the kart: the start line, where the laps lie metres apart
+      await until1((k) => Math.abs(document.querySelector('.slot-map > canvas').__map.k / k - 1.5 ** 6) < 1e-3, fit.k, 'six steps in')
+      mine = await at()
+      await ink()
+      await page.keyboard.press('c')
+      await until1(() => document.querySelector('.slot-map > canvas').dataset.laid === '', null, 'they stay under a comparison')
+      await page.keyboard.press('c')
+      await until1(() => document.querySelector('.slot-map > canvas').dataset.laid !== '', null, 'they do not come back')
+    })
+    await step('a pass, and the race', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('Alt+ArrowLeft')
+      await page.waitForSelector('.map-scale', { timeout: 10000 })
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.map-scale', { state: 'detached' })
+      await same(mine, 'the view after a pass')
+      await page.keyboard.press('Alt+ArrowLeft')
+      await page.waitForSelector('.map-scale', { timeout: 10000 })
+      await send('wheel', { deltaY: -10, ctrlKey: true, x: P[0], y: P[1] })
+      await page.waitForSelector('.map-scale', { state: 'detached', timeout: 5000 }).catch(() => expect(false, 'the pass keeps the map from the hand'))
+      await until1((k) => document.querySelector('.slot-map > canvas').__map.k !== k && document.querySelector('.hands-bar').hidden, fit.k, 'the hand did not get the map, or the chart stays on the pass')
+      if (await page.$('.slot-video .player-btn[aria-label=Pause]')) await page.click('.slot-video .player-btn[aria-label=Pause]')
+      const own = await at()
+      await page.focus('section.laps > table')
+      await page.keyboard.press('r')
+      await page.waitForSelector('.race-card')
+      await page.keyboard.press('Shift+R')
+      const look = () => page.$eval('.race-dots', (c) => c.dataset.view?.split(' ').map(Number))
+      await page.waitForFunction(() => document.querySelector('.race-dots').dataset.view)
+      const a = await look()
+      expect(a[2] >= 30 && a[2] <= 150 && await page.$eval('.race-follow', (b) => b.getAttribute('aria-pressed')) === 'true', `Follow looks at ${a}`)
+      await page.waitForFunction((a) => { const v = document.querySelector('.race-dots').dataset.view.split(' ').map(Number); return Math.hypot(v[0] - a[0], v[1] - a[1]) > 30 }, a)
+      await fitsAll(page, (w) => `the race followed at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.race-card', { state: 'detached' })
+      await same(own, 'the view after the race')
+      await page.keyboard.press('r')
+      await page.waitForFunction(() => document.querySelector('.race-follow')?.getAttribute('aria-pressed') === 'true')   // remembered
+      await page.click('.race-follow')
+      await page.waitForFunction(() => !document.querySelector('.race-dots').dataset.view)
+      await until1((m) => { const v = document.querySelector('.slot-map > canvas').__map; return Math.abs(Math.min(v.size.w, v.size.h) / v.k - m) < 1e-6 * m }, Math.min(own.w, own.h) / own.k, 'Follow left, the race not')
+      await page.keyboard.press('r')
+      await page.waitForSelector('.race-card', { state: 'detached' })
+      await same(own, 'the view after Follow was left')
+      for (const width of [360, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        const under = await page.evaluate(() => { const [a, b] = ['.map-all', '.sector-ctl'].map((q) => document.querySelector(q).getBoundingClientRect()); return a.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom })
+        expect(!under, `at ${width} px "Whole track" and the sector buttons lie on each other`)
+      }
+      await page.click('.map-all')
+      await same(fit, 'Whole track')
+      const bad = await complaints(page, browserName === 'chrome')
+      expect(!bad.length, bad.slice(0, 3).join('; '))
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return 'wheel, drag, pinch and keys, no closer than 20 m; two laps on it; put aside for a pass and for Follow, and given back'
   },
   // WEB-176. ⌘K, over the page that is open: found by a name, run by the keyboard and the mouse, the focus where it belongs, and
   // the browser's own on every other page. What it finds for what is typed is the desktop's (check.mjs).
@@ -17749,11 +17890,17 @@ print(json.dumps({
     const lay = async () => { const n = await page.evaluate(() => +document.querySelector('section.laps tbody tr:not(.sel)').id.slice(3)); await page.locator(`#lap${n} .lay`).click(); await page.waitForFunction((k) => document.querySelector('.slot-chart canvas').__view.more.some((l) => l.n === k), n); return n }
     await lay()
     const was = await look()
+    // WEB-186: on the zoomed map, where a line is best put, and which stays zoomed
+    await page.waitForSelector('.slot-map > canvas[tabindex="0"]')
+    await page.focus('.slot-map > canvas')
+    await page.keyboard.press('+')
+    await page.waitForSelector('.map-all')
     await page.focus('.sector-h.start[data-end="0"]')
     for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
     await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
     await lineSettled(page)
     await page.waitForFunction(() => document.querySelector('.lay input:not(:disabled)'))
+    expect(await page.isVisible('.map-all'), 'the line moved, the map shows the whole track')
     let now = await look()
     expect(JSON.stringify(now.laps) !== JSON.stringify(was.laps), 'no lap moved: this proves nothing')
     expect(!now.stale.length && !now.ticks.length, `laps of the line before are drawn: ${JSON.stringify(now)}`)

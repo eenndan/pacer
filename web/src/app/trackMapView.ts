@@ -66,6 +66,8 @@ export class TrackMapView {
   /** WEB-59: told when the primary lap's colouring changes (the legend). */
   onPaint: ((c: LineColour | null) => void) | null = null
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
+  /** WEB-186: the view by hand (app/mapHands.ts), which a pass puts back when it lets the map go. */
+  declare hand?: () => void
   k = 1
   ox = 0
   oy = 0

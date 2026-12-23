@@ -27,6 +27,7 @@ let stat: Stat = 'current' // kept from one recording to the next, as the deskto
 const el = <E extends HTMLElement>(html: string): E => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild as E }
 const metresOf = (s: Session, l: Lap): number => s.dist[l.endIdx]! - s.dist[l.startIdx]!
 
+export { DASH }
 export interface Hands { marks(): void; stop(): void }
 
 export function attach(s: Session): Hands | null {
@@ -139,6 +140,7 @@ export function attach(s: Session): Hands | null {
     ]))
     canvas!.setAttribute('aria-label', v!.describe())
     marks()
+    document.dispatchEvent(new Event('pacer:laid')) // the map draws them too (mapHands.ts)
   }
   function marks(): void {
     const sel = store.get().selectedLapN

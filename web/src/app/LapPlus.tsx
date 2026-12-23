@@ -109,6 +109,14 @@ export default function LapPlus({ session: s }: { session: Session }) {
     })
     return () => { live = false; hands.current?.stop(); hands.current = null }
   }, [s, s.laps])   // WEB-184: laps cut anew (a start line moved) are put onto the same Session, and all it holds is of the ones before
+  // WEB-186: the map by hand. Not anew with the laps: a line is dragged on the map while it is zoomed.
+  useEffect(() => {
+    let live = true, stop: (() => void) | null = null
+    ;(window.requestIdleCallback ?? setTimeout)(() => {
+      if (live) void Promise.all([import('./mapHands'), import('./chartHands')]).then(([m, c]) => { if (live) stop = m.attach(s, c.DASH) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
+    })
+    return () => { live = false; stop?.() }
+  }, [s])
   useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected])
 
   const x = excludedStrip(s)

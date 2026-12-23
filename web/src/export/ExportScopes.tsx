@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { subject } from '../app/pass'
+import { store } from '../app/store'
 import type { ExportHandle, ExportProgress } from './index'
 import { expect, KEPT, parseKept, passOf, roomLine, SCOPES, type Pass, type Scope } from './scopes'
 import { startScope } from './scopesRun'
@@ -33,7 +34,7 @@ export function ExportScopes({ session, files, lap, saved, onExport }: {
 
   const now = subject(), pass: Pass | null = now && passOf(session, now) ? now : null
   const scope: Scope = pass && onPass !== false ? 'pass' : SCOPES[at[0]]![0]
-  const [what, cost, bytes] = expect(session, scope, lap, pass)
+  const [what, cost, bytes] = expect(session, scope, lap, pass, store.get().demo ? null : files.reduce((n, f) => n + f.file.size, 0))
   const put = (next: [number, number, number]): void => {
     setAt(next)
     setChanged(true)
