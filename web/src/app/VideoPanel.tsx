@@ -102,7 +102,7 @@ export default function VideoPanel() {
     setSpaceHandler(() => {
       const sync = api.current
       const n = store.get().selectedLapN
-      if (!sync || n === null) return
+      if (!sync || n === null || store.get().at?.toggle()) return
       if (played.current !== n || sync.lapN !== n) playFromStart(n)
       else sync.toggle()
     })

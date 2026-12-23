@@ -31,7 +31,7 @@ import { formatLapTime } from '../video/mediaClock'
 import type { ProxySource } from '../video/proxy.protocol'
 import { VideoSync } from '../video/videoSync'
 import { lapTime } from './format'
-import { store } from './store'
+import { store, useStore } from './store'
 
 /** WEB-155: pane B shows a lap of ANOTHER recording (app/reference.tsx, which alone knows how the two line up). Its lap
  *  numbers and its clock are that recording's own; every time here is seconds into a lap. */
@@ -152,6 +152,8 @@ export default function ComparePane(props: ComparePaneProps) {
   const a = s.laps.find((l) => l.n === props.aN)
   const b = sB.laps.find((l) => l.n === props.bN)
   const ok = !!a && !!b && (cross ? a.valid : comparable(s, a.n, b.n))
+  const st = useStore((x) => x.at)
+  const at = !cross && st?.a === props.aN && st.b === props.bN ? st : null // WEB-155: the two laps at one pass
   const slotRef = useRef<HTMLDivElement>(null)
   const adopted = useRef(NaN) // the target a pane B made ahead was sought to (NaN: none)
   const badgeRef = useRef<HTMLDivElement>(null)
@@ -258,6 +260,37 @@ export default function ComparePane(props: ComparePaneProps) {
       if (clockRef.current) clockRef.current.textContent = formatLapTime(Math.max(0, tB - b.startMediaT))
     }
 
+    // Dual decode: dropped frames over the last 3 s of pane B playing the original.
+    let win: { at: number; total: number; dropped: number }[] = []
+    const watch = (rough: () => void): (() => void) => {
+      const timer = window.setInterval(() => {
+        // WEB-49: VideoSync's count (rVFC), not WebKit's getVideoPlaybackQuality, which called 1×
+        // dual play of a 1080p pair 9-12 % dropped with every frame on screen: still-only for nothing.
+        const q = B.quality()
+        if (!q || stillRef.current || !B.playing || B.sourceKind !== 'original') { win = []; return }
+        const now = performance.now()
+        win.push({ at: now, total: q.total, dropped: q.dropped })
+        while (win.length > 1 && now - win[1]!.at >= 3000) win.shift()
+        const w = win[0]!
+        const total = q.total - w.total
+        if (now - w.at >= 3000 && total > 0 && (q.dropped - w.dropped) / total > DUAL_DROP_MAX) {
+          stillRef.current = true
+          setStill(true)
+          if (dbg) dbg.still = true
+          rough()
+        }
+      }, 500)
+      return () => clearInterval(timer)
+    }
+    if (at) {
+      badgeA.title = badgeRef.current!.title = at.tip
+      const pair = at.drive({ A, B, frame: 1 / fpsOf(), place: placeB, show: (i, d, neutral) => paint(i ? badgeRef.current : badgeA, d, neutral),
+        clock: (t) => void (clockRef.current!.textContent = formatLapTime(Math.max(0, t - b.startMediaT))) })
+      if (stillRef.current) pair.still()
+      const off = watch(pair.still)
+      return () => { off(); pair.stop(); badgeA.remove(); badgeRef.current?.removeAttribute('title') }
+    }
+
     /** The one seek that puts pane B at pane A's place (skipped when it is already there). */
     const settle = (tA: number, tol = 1e-4): void => {
       const target = placeB(tA)
@@ -340,40 +373,24 @@ export default function ComparePane(props: ComparePaneProps) {
     if (A.playWanted) onPlay()
     else settle(A.currentT)
 
-    // Dual decode: dropped frames over the last 3 s of pane B playing the original.
-    let win: { at: number; total: number; dropped: number }[] = []
-    const timer = window.setInterval(() => {
-      // WEB-49: VideoSync's count (rVFC), not WebKit's getVideoPlaybackQuality, which called 1×
-      // dual play of a 1080p pair 9-12 % dropped with every frame on screen: still-only for nothing.
-      const q = B.quality()
-      if (!q || stillRef.current || !B.playing || B.sourceKind !== 'original') { win = []; return }
-      const now = performance.now()
-      win.push({ at: now, total: q.total, dropped: q.dropped })
-      while (win.length > 1 && now - win[1]!.at >= 3000) win.shift()
-      const w = win[0]!
-      const total = q.total - w.total
-      if (now - w.at >= 3000 && total > 0 && (q.dropped - w.dropped) / total > DUAL_DROP_MAX) {
-        stillRef.current = true
-        setStill(true)
-        if (dbg) dbg.still = true
-        B.pause()
-        lastTarget = NaN
-        settle(A.currentT)
-      }
-    }, 500)
+    const off = watch(() => {
+      B.pause()
+      lastTarget = NaN
+      settle(A.currentT)
+    })
 
     return () => {
       offA()
       offB()
       offLap()
-      clearInterval(timer)
+      off()
       va.removeEventListener('play', onPlay)
       va.removeEventListener('pause', onPause)
       va.removeEventListener('seeked', onSeeked)
       va.removeEventListener('ratechange', onRate)
       badgeA.remove()
     }
-  }, [s, sB, files, ok, props.aN, props.bN, cross])
+  }, [s, sB, files, ok, props.aN, props.bN, cross, at])
 
   if (!ok || !b) return null
   return (
@@ -386,7 +403,7 @@ export default function ComparePane(props: ComparePaneProps) {
           <select class="cmp-pick" aria-label="The reference recording's lap" title={cross.caption} value={b.n} onChange={(e) => cross.pick(Number(e.currentTarget.value))}>
             {cross.choices.map((c) => <option key={c.n} value={c.n}>{c.label}</option>)}
           </select>
-        ) : <span class="cmp-cap">lap {b.n} · {lapTime(b.timeS)} · reference</span>}
+        ) : at ? <span class="cmp-cap cmp-at" style={{ whiteSpace: 'normal' }} title={at.tip}>{at.caption}</span> : <span class="cmp-cap">lap {b.n} · {lapTime(b.timeS)} · reference</span>}
         <span ref={clockRef} class="player-clock" aria-label="reference lap time">
           0:00.000
         </span>

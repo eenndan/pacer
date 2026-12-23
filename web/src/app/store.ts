@@ -29,6 +29,8 @@ export interface AppState {
   refLapN?: number | null
   /** WEB-155: the selected lap is compared with a lap of another recording (app/reference.tsx). */
   cross?: boolean
+  /** WEB-155: that comparison is at one pass: what drives and names it (app/atPass.ts). */
+  at?: import('./atPass').AtPass | null
   /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived
    *  brake / coast / coaching) onto the shown Session, in place. */
   late?: number

@@ -4138,6 +4138,154 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     }
   },
 
+  // WEB-155. Two laps compared AT ONE PASS: a corner's typical pass beside the best lap's (Where the time is ▸ Compare), and
+  // the pass being studied beside the typical one. Which laps, the refusals, the words and the readout through the clip are
+  // check.mjs's (typical.json, the real desktop code); here, that the two videos do it: each at its own entry, each stopped
+  // at its own clip's end, the gap held there, one transport and one loop for both, and every way out.
+  async 'compare-at-pass'(page) {
+    const out = foreign(page)
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await page.click('details.where > summary')
+    await page.waitForSelector('.where-cmp', { timeout: 15000 })
+    const look = () => page.evaluate(() => {
+      const A = window.__pacerProxy.sync(), C = window.__pacerCompare, s = A.session, badge = (k) => document.querySelector(`[data-badge=${k}]`)
+      const near = (t) => { let b = 0; for (let i = 0; i < s.mediaT.length; i++) if (Math.abs(s.mediaT[i] - t) < Math.abs(s.mediaT[b] - t)) b = i; return b }
+      const at = (t) => { const i = near(t); return [s.x[i], s.y[i]] }
+      const ctl = (n) => { const b = document.querySelector(`.pass-ctl button[aria-label="${n}"]`); return b.hidden ? null : b.getAttribute('aria-pressed') ?? b.getAttribute('aria-disabled') }
+      const a = C && at(A.currentT), b = C && at(C.bT()), v = document.querySelectorAll('.slot-video video')
+      return { a: A.currentT, b: C?.bT(), pa: A.playing, pb: C?.bPlaying(), pair: C && [C.aN, C.bN], apart: C && Math.hypot(a[0] - b[0], a[1] - b[1]), dt: A.frameDt, rates: [...v].map((x) => x.playbackRate),
+        A: badge('a') && [badge('a').textContent, badge('a').className], B: badge('b') && [badge('b').textContent, badge('b').className],
+        cap: document.querySelector('.cmp-cap')?.textContent, say: document.querySelector('.pass-say').textContent, win: document.querySelector('.slot-chart canvas').__view.win, scale: !!document.querySelector('.map-scale'),
+        ring: document.querySelector('.corner-ring')?.dataset.corner, loop: ctl('Loop this pass'), slow: ctl('Slow motion for this pass, 0.25×'), vs: ctl('Compare with my typical pass'), sel: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent) }
+    })
+    const till = (what, f, arg, ms = 15000) => page.waitForFunction(f, arg, { timeout: ms * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const stopped = (what) => till(what, () => { const A = window.__pacerProxy.sync(), C = window.__pacerCompare; return C && !A.playing && !A.firstFrameAim && !C.bPlaying() && !(C.sync?.firstFrameAim) }).then(() => page.waitForTimeout(350)).then(look)
+    const neutral = (b, re, what) => expect(re.test(b[0]) && b[1] === 'cmp-badge', `${what}: ${b}`)
+    /** Everything both videos show from now on, until the page's `__stop`. */
+    const film = () => page.evaluate(() => { const f = (window.__film = { a: [], b: [] }); clearInterval(window.__filming); window.__filming = setInterval(() => { const A = window.__pacerProxy.sync(), C = window.__pacerCompare; if (C) { f.a.push(A.currentT); f.b.push(C.bT()) } }, 8) })
+    const seen = () => page.evaluate(() => window.__film)
+    const row = await page.$$eval('.where-rows li', (li) => li.map((x) => [x.querySelector('.where-c').textContent, x.querySelector('.where-lost').textContent, x.querySelector('.where-cmp').getAttribute('aria-disabled')]))
+    const k = row.findIndex((r) => r[2] === 'false'), cmp = `.where-rows li:nth-child(${k + 1}) .where-cmp`
+    expect(k >= 0 && row.some((r) => r[2] === 'true'), `the rows: ${JSON.stringify(row)}`)
+    let st, own
+    await step('a coaching row: both at their own entry', async () => {
+      await page.click(cmp)
+      await page.waitForSelector('[data-compare-pane]', { timeout: 15000 })
+      st = await stopped('it did not stop at the entry')
+      const m = /^lap (\d+) \((\d\.\d\d)\) vs best lap (\d+) \((\d\.\d\d)\) · (C\d)$/.exec(st.cap)
+      expect(m && m[5] === row[k][0] && st.sel === Number(m[1]) && String(st.pair) === `${m[1]},${m[3]}` && st.say.startsWith(`${m[5]} · lap ${m[1]} ${m[2]} s vs lap ${m[3]} ${m[4]} s (best lap) as timed — `) &&
+        st.say.includes(`through ${m[5]}: ${row[k][1]}`) && st.say.endsWith('C or Esc: back to one video'), `the words: "${st.cap}", "${st.say}"`)
+      expect(st.ring === m[5] && st.win && !st.scale && st.loop === 'false' && st.slow === 'false' && st.vs === null, `the page: ${JSON.stringify(st)}`)
+      for (const b of [st.A, st.B]) neutral(b, /^Δ ([+−]0\.01|0\.00) s$/, 'at the entry')
+      expect(st.apart < 4, `the karts are ${st.apart} m apart at the entry`)
+      own = { ea: st.a, eb: st.b, pa: Number(m[2]), pb: Number(m[4]), c: m[5], a: Number(m[1]), b: Number(m[3]) }
+    })
+    const gap = (own.pa - own.pb).toFixed(2), held = [new RegExp(`^Δ ${gap < 0 ? '−' : '\\+'}${Math.abs(gap).toFixed(2)} s$`), new RegExp(`^Δ ${gap < 0 ? '\\+' : '−'}${Math.abs(gap).toFixed(2)} s$`)]
+    await step('Space: each stops at its own end, the gap held', async () => {
+      await film()
+      await page.keyboard.press('Space')
+      await till('it does not play', () => window.__pacerProxy.sync().playing && window.__pacerCompare.bPlaying())
+      st = await stopped('it did not stop')
+      const f = await seen(), late = throttle > 1 ? 0.5 : 0.12
+      for (const [n, top, want] of [['A', Math.max(...f.a), own.ea + own.pa + 1], ['B', Math.max(...f.b), own.eb + own.pb + 1]]) expect(top > want - 0.08 && top < want + late, `pane ${n} ran to ${top.toFixed(3)}, its clip ends at ${want.toFixed(3)}`)
+      neutral(st.A, held[0], 'held in A')
+      neutral(st.B, held[1], 'held in B')
+    })
+    await step('Space again: the pass from both lead-ins, paused in it at one place', async () => {
+      await film()
+      await page.click('.slot-video .player:not(.cmp-pane) .player-btn') // ▶ is the pair's too
+      await till('no replay', (e) => window.__pacerProxy.sync().playing && window.__pacerCompare.bPlaying() && window.__pacerProxy.sync().currentT < e, own.ea)
+      expect((await look()).A[0] === 'Δ —', `in the lead-in: ${(await look()).A}`)
+      await till('it does not reach the corner', (t) => window.__pacerProxy.sync().currentT > t, own.ea + 1.5)
+      await page.click('[data-compare-pane] video')
+      st = await stopped('it did not pause')
+      expect(st.a < own.ea + own.pa && st.apart < 3 && st.cap.includes(own.c), `paused ${st.apart.toFixed(1)} m apart at ${st.a}: "${st.cap}"`)
+    })
+    await step('Loop and Slow: both, together', async () => {
+      await film()
+      await page.keyboard.press('l')
+      await till('no loop', () => { const { a, b } = window.__film; return [a, b].every((v) => v.filter((t, i) => i && t < v[i - 1] - 2).length >= 2) }, null, 40000)
+      st = await look()
+      expect(st.loop === 'true', 'Loop is not on')
+      const f = await seen(), from = (v) => v.flatMap((t, i) => (i && t < v[i - 1] - 2 ? [i] : [])), [ia, ib] = [from(f.a), from(f.b)]
+      // the two set off together: a moment after each start, each is as far into its own clip
+      for (let i = 0; i < 2; i++) {
+        const j = Math.max(ia[i], ib[i]) + 25
+        if (j < f.a.length) expect(Math.abs((f.a[j] - own.ea) - (f.b[j] - own.eb)) < (throttle > 1 ? 0.6 : 0.2), `round ${i + 1}: A ${(f.a[j] - own.ea).toFixed(3)}, B ${(f.b[j] - own.eb).toFixed(3)} from the entry`)
+      }
+      await page.click('.pass-ctl button:nth-child(3)')
+      await till('not slow', () => [...document.querySelectorAll('.slot-video video')].every((v) => v.playbackRate === 0.25))
+    })
+    await step('Esc: the loop, then the comparison', async () => {
+      await page.keyboard.press('Escape')
+      st = await look()
+      expect(st.loop === 'false' && st.pair && st.cap.includes(own.c), `the first Esc: ${JSON.stringify(st)}`)
+      await page.keyboard.press('Escape')
+      await till('the comparison stayed', () => !document.querySelector('[data-compare-pane]') && !document.querySelector('.vs-chip'))
+      st = await look()
+      expect(st.sel === own.a && !st.win && !st.say && !st.ring && st.loop === null && st.rates[0] === 1, `after Esc: ${JSON.stringify(st)}`)
+    })
+    const versus = async (lap, c) => {
+      await page.evaluate(([lap, c]) => [...document.querySelectorAll('table.stats-bylap tbody tr')].find((r) => r.cells[0].textContent.trim() === String(lap)).cells[c + 1].click(), [lap, c])
+      await till('the pass does not play', (t) => document.querySelector('.pass-say').textContent.startsWith(t) && document.querySelector('[aria-label="Compare with my typical pass"]').hasAttribute('aria-disabled'), `Playing lap ${lap} through C${c} `)
+      await page.click('[aria-label="Compare with my typical pass"]', { force: true })
+    }
+    await page.click('details.stats > summary')
+    await page.click('#stats-tab-bylap')
+    await step('a pass beside the typical one', async () => {
+      await versus(1, 3)
+      await till('no reason', () => /^Lap 1's pass( \(\d\.\d\d\) is your typical pass| through C3 is within 0\.07 s of your typical pass as timed$)/.test(document.querySelector('.pass-say').textContent))
+      expect(!(await look()).pair, 'a level pass is compared')
+      await versus(14, 7)
+      await till('it does not play from the lead-in', () => window.__pacerCompare && window.__pacerProxy.sync().playing && window.__pacerCompare.bPlaying() && document.querySelector('.map-scale'))
+      st = await look()
+      const m = /^lap 14 \((\d\.\d\d)\) vs typical lap (\d+) \((\d\.\d\d)\) · C7$/.exec(st.cap)
+      expect(m && st.say === `Comparing lap 14 (${m[1]}) with your typical pass, lap ${m[2]} (${m[3]}): ${(m[1] - m[3]).toFixed(2)} s slower through C7 as timed · C or Esc: back to lap 14` && st.ring === 'C7' && st.win && st.A[0] === 'Δ —', `"${st.cap}", "${st.say}", ${st.A}`)
+      st = await stopped('it did not stop')
+      neutral(st.A, new RegExp(`^Δ \\+${(m[1] - m[3]).toFixed(2)} s$`), 'held')
+      expect(st.pair, 'the comparison is gone')
+    })
+    await step('out of the pass: the laps from the line again', async () => {
+      await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.session.laps.find((l) => l.n === 14).startMediaT + 12) })
+      await till('still at the pass', () => document.querySelector('.cmp-cap')?.textContent.endsWith('reference') && !document.querySelector('.pass-say').textContent && document.querySelector('[aria-label="Loop this pass"]').hidden)
+      await page.keyboard.press('l')
+      expect((await look()).say.startsWith('Loop needs a corner: a whole-lap compare has no pass to loop.'), `L in a whole-lap compare: "${(await look()).say}"`)
+      st = await stopped('it plays')
+      expect(st.apart < 4 && /^Δ/.test(st.A[0]), `whole laps: ${st.apart} m apart`)
+      await page.keyboard.press('c')
+      await till('C did not leave', () => !document.querySelector('[data-compare-pane]'))
+    })
+    await step('three widths, both fonts', async () => {
+      for (const width of [360, 768, 1280]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.evaluate((q) => document.querySelector(q).click(), cmp)
+        await stopped(`${width} px`)
+        await fits(page, `a comparison at a pass at ${width} px`)
+        const bad = await page.evaluate((wide) => ['', wide].flatMap((f) => {
+          document.documentElement.style.setProperty('--font', f)
+          const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r('.slot-video'), foot = r('.slot-video .player-row'), cap = document.querySelector('.cmp-cap')
+          const out = ['.pass-say', '.pass-ctl'].filter((q) => { const b = r(q); return b.left < p.left || b.right > p.right || b.bottom > foot.top || b.top < p.top })
+            .concat([...document.querySelectorAll('.pass-ctl > *, .where-cmp')].filter((e) => !e.hidden && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => e.className || e.textContent), cap.scrollWidth > cap.clientWidth + 1 ? ['the caption'] : [])
+          document.documentElement.style.removeProperty('--font')
+          return out.map((x) => `${x}${f ? ' (wide)' : ''}`)
+        }), WIDE)
+        expect(!bad.length, `${width} px: outside the picture, cut or too small: ${bad}`)
+      }
+    })
+    await step('a lap pick and a moved line leave it', async () => {
+      await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+      await till('the pick kept it', () => !document.querySelector('[data-compare-pane]') && !document.querySelector('.vs-chip') && window.__pacerProxy.sync().playing)
+      await page.evaluate((q) => document.querySelector(q).click(), cmp)
+      await stopped('again')
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await till('a new sector line kept it', () => !document.querySelector('[data-compare-pane]') && !document.querySelector('.pass-say').textContent)
+    })
+    expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${own.c}: lap ${own.a} beside the best, ${own.b}, each at its entry; each stopped at its own end with ${gap} s held; both looped and slowed together; lap 14's C7 beside the typical one; Esc, C, a seek, a lap pick and a moved line each did their part; 0 foreign requests`
+  },
+
   // WEB-150: the desktop's Corners ▸ "Lap N" view, its corner walk, its lap times file and every coaching row
   // (the cells, the sentences and the file themselves: check.mjs against the real desktop code).
   async 'lap-corners'(page) {
