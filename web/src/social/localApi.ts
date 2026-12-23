@@ -15,10 +15,10 @@ import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, clipFile, removeClip, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
-  CAPTION_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
+  CAPTION_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
-  RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus,
+  RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
 } from './contracts'
 import { itemsOf, trickle, type Followed, type Liked } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
@@ -40,11 +40,14 @@ type Rec =
   | { id: string; privacy: Privacy; since: number }
   | { id: string; at: number }                                // `seen`: how far Activity was read
   | { id: string; savedAt: number }
+  | Mark
   | { id: string; goal: KeptGoal }
   | Act
 /** `like:<lap>`, `follow:<driver>`, `block:<driver>`, `mute:<driver>`, and `saved:<lap>`. Without `at`: an older one.
  *  `on: false`: taken back, though the sample drivers' own doing (reactions.ts) says otherwise. */
 interface Act { id: string; at?: number; savedAt?: number; on?: false }
+/** `tried:<corner>:<lap>` (WEB-120): a record for each, so that two marks at once are both kept. The lap is last in the id, as in a like's. */
+interface Mark { id: string; at: number; of: number }
 /** What a goal is beside what is derived from the laps (WEB-119). `lap`: the id of the lap to beat. */
 export interface KeptGoal { id: string; trackId: string; vehicleClass: VehicleClass; targetS: number; setAt: number; lap?: string }
 /** `~` sorts after every other kind: a lap's telemetry (~30 KB) is read by its own id, never with the rest. */
@@ -103,6 +106,8 @@ interface State {
   follows: Followed[]
   privacy: Privacy
   reports: Report[]
+  /** Of each lap, the corners the reader marked. */
+  tried: Map<string, (Mark & { n: number })[]>
   /** The reader's own, none signed out. */
   goals: KeptGoal[]
   seenAt: number
@@ -181,7 +186,7 @@ export class LocalApi implements SocialApi {
     let profile: User | null = GUEST, seenAt = 0
     const acts = { like: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map(), rival: new Map() } as Record<Kind, Acts>, off = new Set<string>()
     const did = (kind: Kind, who: string, what: string, at: number) => { const m = acts[kind].get(who) ?? new Map<string, number>(); acts[kind].set(who, m.set(what, at)) }
-    const kept: KeptPost[] = [], added: { track: Track; by: string }[] = [], said: (Omit<Comment, 'author'> & { by: string })[] = [], reports: Report[] = [], goals: KeptGoal[] = []
+    const kept: KeptPost[] = [], added: { track: Track; by: string }[] = [], said: (Omit<Comment, 'author'> & { by: string })[] = [], reports: Report[] = [], goals: KeptGoal[] = [], tried: State['tried'] = new Map()
     const rules = new Map<string, { privacy: Privacy; since: number }>()
     for (const r of recs) {
       const [, by = ME, kind = '', what = ''] = /^(?:by:([^:]+):)?([a-z]+):?(.*)$/.exec(r.id) ?? []
@@ -193,6 +198,10 @@ export class LocalApi implements SocialApi {
       else if ('goal' in r) { if (by === reader) goals.push(r.goal) }
       else if ('privacy' in r) rules.set(by, r)
       else if (kind === 'seen') { if (by === reader) seenAt = (r as { at: number }).at }
+      else if (kind === 'tried') {
+        const cut = what.indexOf(':'), lap = what.slice(cut + 1)
+        if (by === reader) tried.set(lap, [...tried.get(lap) ?? [], { ...(r as Mark), n: +what.slice(0, cut) }])
+      }
       else if ((KINDS as readonly string[]).includes(kind)) {
         const a = r as Act
         if (a.on === false) off.add(r.id)
@@ -258,7 +267,7 @@ export class LocalApi implements SocialApi {
       if (off !== undefined && (off > 0 || ranked(p))) p.toRecordS = off
     }
     return { me: me && reader === ME ? author : me, friends, people: [author, ...friends, ...users], tracks: tracks.filter((t) => !hidden.has(t.id)), added: new Set(added.filter((a) => a.by === vid).map((a) => a.track.id)), posts,
-      own: full.filter((p) => p.author.id === reader && !p.source), comments, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], seenAt, recs }
+      own: full.filter((p) => p.author.id === reader && !p.source), comments, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], tried: me ? tried : new Map(), seenAt, recs }
   }
 
   private async mediaOf(posts: KeptPost[]): Promise<Map<string, LapMedia>> {
@@ -513,6 +522,21 @@ export class LocalApi implements SocialApi {
     return pageAfter(all, (p) => when!.get(p.id)!, cursor, PAGE)
   }
 
+  private lessonOf(s: State, id: string): Lesson {
+    const m = (s.tried.get(id) ?? []).sort((a, b) => a.at - b.at)
+    return { tried: m.map((t) => t.n).sort((a, b) => a - b), of: m[m.length - 1]?.of ?? 0 }
+  }
+  async lesson(postId: string): Promise<Lesson> {
+    const s = await this.state()
+    this.find(s, postId)
+    return this.lessonOf(s, postId)
+  }
+  async lessons(cursor?: string | null): Promise<Page<StudiedLap>> {
+    const s = await this.state(), at = (p: LapPost) => Math.max(...s.tried.get(p.id)!.map((m) => m.at))
+    const { items, next } = pageAfter(s.posts.filter((p) => s.tried.has(p.id)).sort((a, b) => at(b) - at(a) || (a.id < b.id ? 1 : -1)), at, cursor, PAGE)
+    return { items: items.map((post) => ({ post, ...this.lessonOf(s, post.id) })), next }
+  }
+
   async post(id: string): Promise<LapPost> {
     const p = this.find(await this.state(), id)
     return this.filmed.has(id) ? { ...p, media: await this.sampleMedia(p) } : p
@@ -655,6 +679,15 @@ export class LocalApi implements SocialApi {
     // Said again, it keeps its place on the shelf.
     if (on !== p.savedByMe) await this.keep([this.act(s.me.id, 'saved', postId, on)])
     return { savedByMe: on }
+  }
+
+  async tryCorner(postId: string, corner: number, of: number, on = true): Promise<Lesson> {
+    const s = await this.signedIn(), id = this.mine('tried', `${corner}:${postId}`)
+    this.find(s, postId)
+    if (!Number.isInteger(corner) || !Number.isInteger(of) || corner < 1 || corner > of || of > CORNERS_MAX) throw new SocialError('invalid', "That corner isn't on this lap.")
+    // Said again, it stays as it was, with its time.
+    if (on !== !!s.tried.get(postId)?.some((m) => m.n === corner)) await this.keep([on ? { put: { id, at: Date.now(), of } } : { del: id }])
+    return this.lessonOf(await this.state(), postId)
   }
 
   /** Keeps what a request made, once (WEB-111): the ids of what is answered. The key's record is added in the same

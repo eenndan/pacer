@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type MutableRef } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { store } from '../app/store'
-import { ClipSync, type Clip } from './clipSync'
+import { ClipSync, type Clip, type Stretch } from './clipSync'
 import type { ClipVideo, LapPost } from './contracts'
 import { shouldPlay } from './kept'
 import { atFraction } from './maths'
@@ -17,7 +17,7 @@ export const ICON = {
 }
 export const Icon = (props: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={props.d} /></svg>
 
-function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; onPair?: () => void }) {
+function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; onPair?: () => void; stretch?: Stretch }) {
   const { post, video, sync } = props
   const el = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
@@ -38,6 +38,10 @@ function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onA
       v.load()
     }
   }, [video.url])
+  // Round and round one part of the lap (WEB-120), at the speed picked.
+  const { stretch } = props, [rate, setRate] = useState(1)
+  useEffect(() => { if (stretch && sync.current) sync.current.stretch = stretch }, [stretch, video.url])
+  useEffect(() => { if (stretch) el.current!.playbackRate = rate }, [rate, video.url])
   const toggle = () => sync.current?.toggle()
   return (
     <div class="soc-video">
@@ -48,6 +52,7 @@ function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onA
       <div class="soc-controls">
         <button type="button" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon d={playing ? ICON.pause : ICON.play} /></button>
         <span class="tnum">{lapTime(atFraction(post.trace.t, props.at ?? 0))}</span>
+        {stretch ? <select aria-label="Playback speed" value={String(rate)} onChange={(e) => setRate(Number(e.currentTarget.value))}><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select> : null}
         {error ? <span class="soc-err" role="alert">This browser can't play this video.</span> : null}
         {props.onPair ? <button type="button" class="soc-pair-on" onClick={props.onPair}>Side by side</button> : null}
         <button type="button" class="sound" aria-label="Sound" aria-pressed={!muted} onClick={() => { el.current!.muted = !muted; mute(!muted) }}><Icon d={muted ? ICON.off : ICON.on} /></button>
@@ -82,8 +87,8 @@ export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: numb
 }
 
 /** `vs`: the lap it is compared with. With a video of its own the two can be watched side by side (WEB-105):
- *  at once when it is a lap of the user's own, else at the press of a button. */
-export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; vs: Ref | null; vsName: string; mine: boolean }) {
+ *  at once when it is a lap of the user's own, else at the press of a button. `stretch`: the part of the lap to keep to (WEB-120). */
+export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; vs: Ref | null; vsName: string; mine: boolean; stretch?: Stretch }) {
   const { post, vs } = props
   const { media, fraction } = useMedia(post)
   const [want, setWant] = useState<boolean | null>(null)
@@ -92,7 +97,7 @@ export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | n
   const pair = can && (want ?? props.mine)
   useEffect(() => { if (pair && !Pair) import('./SideBySide').then((m) => setPair(() => m.default), (e) => { console.error(e); setWant(false) }) }, [pair])
   if (!media) return null
-  if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} onClose={() => setWant(false)} />
-  if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} onPair={can ? () => setWant(true) : undefined} />
+  if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onClose={() => setWant(false)} />
+  if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onPair={can ? () => setWant(true) : undefined} />
   return <div class="soc-video"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div>
 }
