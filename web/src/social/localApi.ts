@@ -111,7 +111,9 @@ export interface State {
   friends: User[]
   comments: Comment[]
   /** The comments that were deleted, by id. */
-  gone: Map<string, { by: string; at: number }>
+  gone: Map<string, { gone: string; by: string; at: number }>
+  /** Those of them that would be here again, were their delete taken back (WEB-132). */
+  buried: Set<string>
   /** Where the reader is named. */
   named: NamedIn[]
   acts: Record<Kind, Acts>
@@ -259,11 +261,11 @@ export class LocalApi implements SocialApi {
 
     const all = [...shared, ...done.laps, ...w.posts], whose = new Map(all.map((p) => [p.id, p.author.id]))
     const gone = (who: string, postId: string) => cut(who, vid) || cut(who, whose.get(postId) ?? '')
-    const heardOf = [...w.comments, ...said.map(({ by, mentions, ...c }): Comment => ({ ...c, author: person(by), ...told(mentions) })),
+    const voices = [...w.comments, ...said.map(({ by, mentions, ...c }): Comment => ({ ...c, author: person(by), ...told(mentions) })),
       ...done.comments.filter((c) => !rule || c.createdAt <= rule.since || heard(ME, c.author.id, rule.privacy.comments))]
-      .filter((c) => !graves.has(c.id) && !gone(c.author.id, c.postId)).map((c) => (c.author === author ? c : { ...c, sample: true }))
+      .filter((c) => !gone(c.author.id, c.postId)), heardOf = voices.filter((c) => !graves.has(c.id)).map((c) => (c.author === author ? c : { ...c, sample: true }))
     // An answer is there while what it answers is (WEB-117), to this reader.
-    const tops = new Set(heardOf.map((c) => c.id)), comments = heardOf.filter((c) => !c.replyTo || tops.has(c.replyTo))
+    const tops = new Set(heardOf.map((c) => c.id)), there = (c: Comment) => !c.replyTo || tops.has(c.replyTo), comments = heardOf.filter(there)
     if (acts.cheer.size) for (const c of comments) {
       let n = 0
       for (const [who, what] of acts.cheer) if (what.has(c.id) && !cut(who, c.author.id) && !gone(who, c.postId)) n++
@@ -273,7 +275,8 @@ export class LocalApi implements SocialApi {
     const isMe = (m: Named[] | undefined, postId: string, commentId?: string) => (m ?? []).filter((n) => vid && n.id === vid).map(({ at }): NamedIn => ({ postId, commentId, at }))
     const named = [...kept.flatMap((p) => isMe(p.mentions, p.id)), ...said.flatMap((c) => isMe(c.mentions, c.postId, c.id))]
     // What was deleted can be taken back for a minute; then its words go from the store too, at the next look into it.
-    const over = said.filter((c) => { const g = graves.get(c.id); return g && now - g.at > UNDO_S * 1000 }).map((c) => c.id)
+    // So does an answer to what an invented driver said, of which the store has no words (WEB-132).
+    const late = (id = '') => now - (graves.get(id)?.at ?? now) > UNDO_S * 1000, over = said.filter((c) => late(c.id) || late(c.replyTo)).map((c) => c.id)
     if (over.length) void write(this.without(recs, over).map((o) => ({ store: 'social' as const, ...o }))).catch(() => {})
     const talk = new Map<string, number>(), liked = new Map<string, number>(), likes: Liked[] = []
     for (const c of comments) talk.set(c.postId, (talk.get(c.postId) ?? 0) + 1)
@@ -302,7 +305,7 @@ export class LocalApi implements SocialApi {
       if (off !== undefined && (off > 0 || ranked(p))) p.toRecordS = off
     }
     return { me: me && reader === ME ? author : me, friends, people: [author, ...friends, ...users], tracks: tracks.filter((t) => !hidden.has(t.id)), added: new Set(added.filter((a) => a.by === vid).map((a) => a.track.id)), posts,
-      own: full.filter((p) => p.author.id === reader && !p.source), comments, gone: graves, named, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], tried: me ? tried : new Map(), seenAt, recs }
+      own: full.filter((p) => p.author.id === reader && !p.source), comments, gone: graves, buried: new Set(voices.filter((c) => graves.has(c.id) && there(c)).map((c) => c.id)), named, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], tried: me ? tried : new Map(), seenAt, recs }
   }
 
   private async mediaOf(posts: KeptPost[]): Promise<Map<string, LapMedia>> {
@@ -772,7 +775,8 @@ export class LocalApi implements SocialApi {
     await this.keep((await words()).deleteComment(s, c, this.find(s, c.postId)))
   }
   async restoreComment(id: string): Promise<Comment> {
-    await this.keep((await words()).restoreComment(await this.signedIn(), id))
+    const s = await this.signedIn()
+    await this.keep((await words()).restoreComment(s, id))
     return this.said(await this.state(), id)
   }
   async likeComment(id: string, on = true): Promise<Pick<Comment, 'likedByMe' | 'likeCount'>> {
