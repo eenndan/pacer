@@ -11,6 +11,7 @@
 // video has a clock here that runs on at its rate, and a frame told of moves it by a tenth of what it is off. A gap no rate closes soon (a stalled decoder, a hidden tab, the start) is closed by a seek.
 // Paused, both are sought to the middle of the frame A shows, so at rest the lock is exact.
 
+import { frameAt } from '../video/shownFrame'
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from './clipSync'
 import { atFraction, fractionAt } from './maths'
 
@@ -65,8 +66,8 @@ export class PairSync implements Clip {
       }
     }, (f) => shown(0, f), fps)
     this.cb = new ClipSync(vb, tb, () => {}, (f) => shown(1, f), fpsB)
-    this.watch(va, (s) => { this.a = va.seeking ? null : heard(this.a, s, rateOf(va)); this.steer() })
-    this.watch(vb, (s) => { this.b = vb.seeking ? null : heard(this.b, s, rateOf(vb)); this.steer() })
+    this.watch(va, fps, (s) => { this.a = va.seeking ? null : heard(this.a, s, rateOf(va)); this.steer() })
+    this.watch(vb, fpsB, (s) => { this.b = vb.seeking ? null : heard(this.b, s, rateOf(vb)); this.steer() })
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.
     va.addEventListener('pause', () => { if (va.paused) { this.left(); this.rest() } }, { signal: this.off.signal })
   }
@@ -167,12 +168,13 @@ export class PairSync implements Clip {
     this.moved(f)
   }
 
-  private watch(v: HTMLVideoElement, seen: (s: Seen) => void): void {
+  private watch(v: HTMLVideoElement, fps: number, seen: (s: Seen) => void): void {
     const gone = this.off.signal
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
-        seen({ t: m.mediaTime, at: m.expectedDisplayTime, frame: m.mediaTime, n: 1 })
+        const t = frameAt(v, m.mediaTime, 1 / fps)
+        if (t !== null) seen({ t, at: m.expectedDisplayTime, frame: t, n: 1 })
         v.requestVideoFrameCallback(next)
       }
       v.requestVideoFrameCallback(next)

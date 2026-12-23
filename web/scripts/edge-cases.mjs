@@ -10028,19 +10028,22 @@ print(json.dumps({
         const all = await page.evaluate(() => new Promise((ok) => {
           const v = document.querySelector('.w-lap:not([inert]) video'), got = []
           // Read once every callback of the frame has run, against the last frame told of by then: however slow the page, the two are the same frame.
-          let last = 0
+          let last = 0, early = false
           const next = (_, m) => {
             last = m.mediaTime * 30
+            early = m.mediaTime - v.currentTime >= 6.5 / 30   // Firefox names one it has only decoded, now and then: not on the screen (WEB-147)
             v.requestVideoFrameCallback(next)
-            setTimeout(() => { got.push([last, window.__clock(), window.__frame(), v.getVideoPlaybackQuality().droppedVideoFrames]); if (got.length === 60) ok(got) })
+            setTimeout(() => { got.push([last, window.__clock(), window.__frame(), v.getVideoPlaybackQuality().droppedVideoFrames, early]); if (got.length === 60) ok(got) })
           }
           v.requestVideoFrameCallback(next)
         }))
         // Until the first frame played, the clock stands where the film was sought to: inside the frame shown, not at its start.
-        const apart = all.findIndex(([k, ms]) => Math.abs(ms * 0.03 - k) > 0.04 && !(ms === all[0][1] && ms * 0.03 > k && ms * 0.03 < k + 1))
+        const apart = all.findIndex(([k, ms, , , early]) => !early && Math.abs(ms * 0.03 - k) > 0.04 && !(ms === all[0][1] && ms * 0.03 > k && ms * 0.03 < k + 1))
         expect(apart < 0, `look ${apart} of 60: the browser says frame ${all[apart]?.[0]}, the clock over it ${all[apart]?.[1]} ms (at first ${all[0]})`)
         // The picture itself: on that frame, or already on the next.
-        const ahead = Math.max(...all.map(([k, , px]) => Math.abs(px - k)))
+        const ahead = Math.max(...all.map(([k, , px, , early]) => (early ? 0 : Math.abs(px - k))))
+        const beside = all.findIndex(([, ms, px, , early]) => early && Math.abs(px - ms * 0.03) > 2.1)
+        expect(beside < 0, `look ${beside}: the browser names a frame too early, ${all[beside]?.[0]}; the clock says ${all[beside]?.[1]} ms over frame ${all[beside]?.[2]}`)
         expect(ahead <= 1.1 * throttle, `the picture is ${ahead} frames from what the browser says`)
         page.dropped = all.at(-1)[3] - all[0][3]
       })
@@ -10139,7 +10142,8 @@ print(json.dumps({
           const next = (_, m) => { v.requestVideoFrameCallback(next); setTimeout(() => {
             late = false
             const lap = v.closest('.w-lap:not([inert])'), r = lap?.querySelector('.w-pic').getBoundingClientRect()
-            if (r) window.__looks.push([document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 3).find((e) => /^(VIDEO|CANVAS|IMG)$/.test(e.tagName))?.tagName, m.mediaTime * 30, window.__clock(), v.paused])
+            if (!v.paused && !v.seeking && m.mediaTime % v.duration - v.currentTime >= 6.5 / 30) return   // Firefox: decoded only, not on the screen (WEB-147)
+            if (r) window.__looks.push([document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 3).find((e) => /^(VIDEO|CANVAS|IMG)$/.test(e.tagName))?.tagName, (m.mediaTime >= v.duration ? m.mediaTime % v.duration : m.mediaTime) * 30, window.__clock(), v.paused])   // with `loop`, Firefox's runs on past the end
           }) }
           v.requestVideoFrameCallback(next)
         }
@@ -10172,7 +10176,7 @@ print(json.dumps({
         await page.waitForFunction(() => { const v = document.querySelector('.w-lap:not([inert]) video'); return !v.seeking && v.currentTime > v.duration * 0.97 })
         await page.waitForTimeout(200)
         await page.evaluate(() => { window.__looks.length = 0; window.__round = true })
-        await page.waitForFunction(() => window.__looks.some((l, i, a) => i && l[1] < a[i - 1][1]), null, { timeout: 20000 })
+        await page.waitForFunction(() => window.__looks.some((l, i, a) => i && l[1] < a[i - 1][1]), null, { timeout: 45000 })   // a slow page is round before it is looked at: the next time, then
         await agree('round the end', 10)
       })
       await step('as it comes, at rest', async () => {
@@ -10193,6 +10197,107 @@ print(json.dumps({
     } finally { await page.context().close() }
   },
 
+  // WEB-160. Any browser's frames told as Firefox tells them: now and then one it has only decoded, and with `loop` on past the film's end.
+  // Watch's clock stays with the picture, round the end and in the second time round.
+  async 'watch-stamps'() {
+    const page = await newPage(site.url, { viewport: { width: 1280, height: 800 } }), out = foreign(page)
+    try {
+      await page.addInitScript(WATCHED)
+      await page.addInitScript(() => {
+        const P = HTMLVideoElement.prototype, ask = P.requestVideoFrameCallback, seen = new WeakMap()
+        window.__early = window.__past = 0
+        P.requestVideoFrameCallback = function (f) {
+          return ask.call(this, (now, m) => {
+            const d = this.duration, raw = m.mediaTime % d, s = seen.get(this) ?? { last: 0, round: 0, n: 0 }
+            seen.set(this, s)
+            if (raw < 0.1 * d && s.last > 0.9 * d) s.round++
+            s.last = raw
+            const early = !this.paused && !this.seeking && ++s.n % 40 === 0
+            if (early) window.__early++
+            if (s.round) window.__past++
+            f(now, { mediaTime: raw + s.round * d + (early ? 0.3 : 0), expectedDisplayTime: m.expectedDisplayTime, presentedFrames: m.presentedFrames, presentationTime: m.presentationTime })
+          })
+        }
+      })
+      await page.goto(`${page.base}#/?video=1`)
+      await page.waitForSelector('.soc-card canvas')
+      await page.click('text="Watch"')
+      await page.waitForFunction(() => { const v = document.querySelector('.w-lap:not([inert]) .w-pic:not(.map) video'); return v && !v.paused && v.currentTime > 0.3 }, null, { timeout: 90000 })
+      const run = (what, past) => step(what, async () => {
+        const got = await page.evaluate((past) => new Promise((ok) => {
+          const t0 = performance.now(), looks = []
+          window.__early = window.__past = 0
+          const look = () => requestAnimationFrame(() => setTimeout(() => {
+            looks.push([window.__frame(), window.__clock()])
+            window.__early >= 3 && window.__past >= past || performance.now() - t0 > 20000 ? ok({ looks, early: window.__early, past: window.__past }) : look()
+          }))
+          look()
+        }), past)
+        expect(got.early >= 3 && got.past >= past, `${got.early} frames told early, ${got.past} past the end`)
+        // A clock a frame or two behind is the browser's telling; 9 ahead, or at the finish, is a time taken at its word. (Round the end: as near over the line.)
+        const N = await page.evaluate(() => document.querySelector('.w-lap:not([inert]) video').duration * 30)
+        const off = got.looks.map(([k, ms]) => { const x = Math.abs(Math.floor(ms * 0.03 + 0.01) - k); return Math.min(x, N - x) })
+        const worst = Math.max(...off), i = off.indexOf(worst)
+        expect(worst < 5, `look ${i} of ${off.length}: frame ${got.looks[i][0]} on the screen, the clock over it ${got.looks[i][1]} ms`)
+        return [off.length, worst]
+      })
+      const a = await run('playing', 0)
+      await page.$eval('.w-bar input', (e) => { e.value = 975; e.dispatchEvent(new Event('input', { bubbles: true })) })
+      const b = await run('round its end', 60)
+      expect(!page.errors.length, page.errors.join(' | '))
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `frames told 0.3 s early, and past the film's end from its second time round: in ${a[0] + b[0]} looks the clock is ${Math.max(a[1], b[1])} frames from the picture at most; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-160. Laps on their way as the keyboard comes to "Load more" do not push it out of sight; pressed, it goes on to the first that came.
+  async 'load-more-stays'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      // The focus comes to the button once a page has been asked for, before it is there. Home asks as it is scrolled, a grid as the button nears the window.
+      const take = () => { const b = window.__grab && document.querySelector('.soc-more button'); if (!b) return; window.__grab = false; b.focus(); window.__was = [laps(), b.getBoundingClientRect().top] }
+      const laps = window.__count = () => { const l = document.querySelector('.soc-list[role=feed]'); return l ? Math.round(l.getBoundingClientRect().height) : document.querySelectorAll('.soc-grid > a').length }
+      const IO = window.IntersectionObserver
+      window.IntersectionObserver = class extends IO { constructor(f, o) { super((e, i) => { f(e, i); if (e.some((x) => x.isIntersecting && x.target.matches('.soc-more button'))) take() }, o) } }
+      window.__end = () => {
+        window.__was = null
+        window.__grab = true
+        if (document.querySelector('.soc-list[role=feed]')) addEventListener('scroll', take, { once: true })
+        scrollTo(0, 1e6)
+      }
+    })
+    await page.goto(page.base + '#/clubs')
+    await page.waitForSelector('.soc-clubs li')
+    const said = []
+    for (const [h, one] of [['#/', '.soc-card'], ['#/club/c-six-speed', '.soc-grid > a'], ['#/track/tinder-hollow', '.soc-grid > a']]) for (const width of [390, 1280]) await step(`${h} at ${width}`, async () => {
+      await hash(page, '#/clubs')
+      await page.waitForSelector('.soc-clubs li')
+      await sized(page, width)
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+      await hash(page, h)
+      await page.waitForSelector('.soc-more button')
+      await page.waitForTimeout(600)
+      await page.evaluate(() => window.__end())
+      await page.waitForFunction(() => window.__was && window.__count() > window.__was[0], null, { timeout: 15000 })
+      await page.waitForTimeout(400)
+      const [was, top, bottom, on, tall] = await page.evaluate(() => { const b = document.activeElement, r = b.getBoundingClientRect(); return [window.__was[1], r.top, r.bottom, b.matches('.soc-more button'), innerHeight] })
+      expect(on, 'the button lost the focus')
+      expect(top > 0 && bottom < tall && Math.abs(top - was) < 3, `the button was at ${was.toFixed(0)} px, and is at ${top.toFixed(0)} of ${tall} once more laps came`)
+      const n = await page.evaluate(() => window.__count())
+      await page.waitForTimeout(300)
+      expect(await page.evaluate(() => window.__count()) === n, 'laps came unasked while the button had the focus')
+      const last = await page.evaluate((one) => { const l = [...document.querySelectorAll(one)].at(-1); return l.ariaPosInSet ?? l.parentElement.children.length }, one)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction((one) => document.activeElement.matches(one), one, { timeout: 5000 }).catch(async () => { throw new Error(`pressed, the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
+      const [next, y] = await page.evaluate(() => { const e = document.activeElement; return [+(e.ariaPosInSet ?? [...e.parentElement.children].indexOf(e) + 1), e.getBoundingClientRect().top] })
+      expect(next === +last + 1 && y > -1 && y < tall, `pressed after lap ${last}, the focus went to lap ${next}, at ${y.toFixed(0)} px`)
+      said.push(`${Math.abs(top - was).toFixed(1)}`)
+    })
+    expect(!page.errors.length, page.errors.join(' | '))
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `Home, a club and a track at two widths: laps came above the focused button and it moved ${said.join(', ')} px; pressed, the focus is on the first that came; 0 foreign requests`
+  },
+
   // WEB-141. The clock beside a picture is that picture's at every frame, also while a seek is on its way: moved by hand on the
   // chart, the map and the bar, with one film, two side by side and in Watch, and as a lap in Watch comes back before its film
   // was let go. Here every seek takes 250 ms to begin, as on a slow decoder. The cursor does not wait for it: it is there in the very next frame.
@@ -10203,8 +10308,9 @@ print(json.dumps({
       const M = HTMLMediaElement.prototype, time = Object.getOwnPropertyDescriptor(M, 'currentTime'), seeking = Object.getOwnPropertyDescriptor(M, 'seeking').get, held = new WeakSet()
       Object.defineProperty(M, 'currentTime', { ...time, set(t) { if (!window.__slow) return time.set.call(this, t); held.add(this); setTimeout(() => { held.delete(this); time.set.call(this, t) }, 250) } })
       Object.defineProperty(M, 'seeking', { get() { return held.has(this) || seeking.call(this) } })
-      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
-      const frame = (v) => { g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) }
+      // A canvas to each video: Firefox draws nothing of one that is seeking, and on one canvas the other's frame was read in its place (WEB-160).
+      const own = new WeakMap()
+      const frame = (v) => { if (!own.has(v)) own.set(v, new OffscreenCanvas(320, 6).getContext('2d', { willReadFrequently: true })); const g = own.get(v); g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) }
       const ms = (t) => { const m = /(\d):(\d\d\.\d{3})/.exec(t); return 60000 * m[1] + 1000 * m[2] }
       /** [the frame on the screen, the clock beside it] of each picture in sight. */
       const pictures = () => {

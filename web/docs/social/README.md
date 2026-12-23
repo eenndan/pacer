@@ -67,6 +67,8 @@ contrast the maps and charts keep their own ground, because they are drawn in fi
 and is left alone. Do not add a second way for one button. `social-keyboard` walks every page with the Tab key (each stop shown, none under the navigation; `walk` in
 `scripts/a11y.mjs`), `a11y-analysis` the analysis: a new route belongs in the first. What sticks to the edge of a scroller needs a `scroll-padding` there. A message
 is a `role="status"` that was there before its text, or an `alert`, never one in the other.
+A list's "Load more" with the keyboard's focus asks for nothing by itself; a page already on its way comes in above it and the button stays where it is in the
+window. Pressed, the focus goes on to the first lap that came (`onMore` in `ui.tsx`, for Home's list and the grids; WEB-160; `load-more-stays`).
 
 **What is typed stays** (WEB-137). A form is drawn once it is known that it is the page's (`useAsync` has no answer and "nobody" apart: an answer that may be null is put in an
 object). Words not sent are in `Rewrite.tsx` `useDraft`; an answer clears only what was sent, and takes the focus from no field (`typing`). `?social-latency=500` shows what a
@@ -162,6 +164,8 @@ in a synthetic recording off the page: within one frame, by hand and playing.
 Moved by hand, the cursor is at the new place in the next frame, and the picture is there when its seek is over. Until then the clock beside the picture
 is still that picture's: `ClipSync` tells of the place whose picture is on the screen (`shown`) apart from the cursor's (`moved`), and the clocks of the lap's
 page, of each video side by side and of Watch take the first (WEB-141; `clock-on-picture`, in which every seek takes 250 ms to begin).
+Firefox names a frame before it is on the screen now and then, and with `loop` counts on past the film's end. `video/shownFrame.ts` puts both right, for
+these videos and the analysis page's alike (WEB-160; `watch-stamps` tells any browser's frames that way).
 
 **Two videos side by side** (`pairSync.ts`, `SideBySide.tsx`, their own chunk; WEB-105). Both clips are tied to one place on
 the track. The page's lap plays in real time; the other's playback rate is that of its lap through this place relative to
