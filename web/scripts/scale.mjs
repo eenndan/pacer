@@ -1,6 +1,7 @@
 // What two seasons of a keen user cost (WEB-148): a store of 300 recordings, 5,000 laps of one's own and 3,000 of others',
 // 20,000 comments and reactions and 2 GB of clips (scale-seed.mjs), and a recording of 12 chapters and 250 laps. Prints a
 // table; judges no time: the edge case 'scale-seasons' holds the most telling of it at a size of its own.
+// `logbook`: the user's own library by its search, filters and best-lap chart (WEB-185).
 // Exits 1 where a run stopped or something was not there in its time (NaN in the table).
 //
 //   node scripts/scale.mjs --seed PROFILE [--dist DIR]            makes the store once, in a browser profile (kept);

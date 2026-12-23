@@ -129,7 +129,7 @@ function Sheet(props: { about: About; onHidden: (blocked: boolean) => void; clos
 }
 
 function open(from: HTMLElement, label: string, sheet: (close: () => void) => ComponentChild): void {
-  if (document.querySelector('.soc-dialog')) return
+  if (document.querySelector('.soc-dialog') || !from.getClientRects().length) return   // the page it was pressed on was left meanwhile (WEB-185)
   const box = document.createElement('dialog')
   box.className = 'soc-dialog'
   box.setAttribute('aria-label', label)
