@@ -11,7 +11,7 @@ export const mb = (n: number): string => `${n < 1e6 ? (n / 1e6).toFixed(2) : (n 
 
 /** Opens `what` in a dialog over the page; goes with the page it was opened on. */
 export function openSheet(from: HTMLElement, label: string, what: (close: () => void) => VNode): void {
-  if (document.querySelector('.soc-dialog')) return
+  if (document.querySelector('.soc-dialog') || !from.getClientRects().length) return   // the page it was pressed on was left meanwhile (WEB-185)
   const box = document.createElement('dialog'), away = () => box.close()
   box.className = 'soc-dialog card-dialog'
   box.setAttribute('aria-label', label)

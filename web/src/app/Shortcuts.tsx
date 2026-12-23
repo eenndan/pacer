@@ -34,7 +34,31 @@ function page(way: number): void {
 }
 
 const openCard = (from: HTMLElement): Promise<void> => open(async () => (await import('./ShortcutCard')).openCard(from))
-const openPalette = (): Promise<void> => open(async () => (await import('./Palette')).openPalette())
+/** WEB-185: the keys after ⌘K are the palette's from the press on, though its chunk may be late: they went to the page, and G and 1–5 moved it. */
+let typed: string | null = null, at: Element | null = null
+const taken = (e: KeyboardEvent): void => {
+  // gone to another field or page since: what is typed there is theirs
+  if (document.activeElement !== at || !$('section.laps')?.getClientRects().length) typed = null
+  if (typed === null || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key === 'Escape') typed = null
+  else if (e.key === 'Backspace') typed = typed.slice(0, -1)
+  else if (e.key.length === 1) typed += e.key
+  else if (e.key !== 'Enter') return   // not run unseen: the list is looked at first
+  e.preventDefault()
+  e.stopImmediatePropagation()
+}
+const openPalette = async (): Promise<void> => {
+  if (typed !== null) return
+  typed = ''
+  at = document.activeElement
+  addEventListener('keydown', taken, true)
+  await open(async () => {
+    const m = await import('./Palette')
+    if (typed !== null) m.openPalette(typed)
+  })
+  typed = null
+  removeEventListener('keydown', taken, true)
+}
 const race = (): Promise<void> => open(async () => (await import('./Race')).toggleRace())
 async function open(it: () => Promise<void>): Promise<void> {
   try {

@@ -5817,6 +5817,138 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     return 'a lighter copy in the middle of a pass, and of two laps at one: each still framed and stopped at its own end; a pass over the join of two chapters went on over it in a comparison; one picture after the pause and ▶ still plays the pass again; 0 foreign requests'
   },
 
+  // WEB-185. What a press does whose part of the app comes late: held back here until the press is made, one part at a time.
+  // Each is tried, and all that is lost, doubled or out of place is named together.
+  async 'press-before-chunk'() {
+    const bad = [], out = [], errors = [], say = (is, what) => { if (!is) bad.push(what) }
+    let page
+    const hold = async (re) => { const h = { asked: 0 }; const p = new Promise((ok) => { h.go = ok }); await page.route(re, async (r) => { h.asked++; await p; await r.continue().catch(() => {}) }); return h }
+    const fresh = async () => { await page?.context().close(); page = await newPage(site.url, { serviceWorkers: 'block' }); out.push(foreign(page)); errors.push(page.errors) }
+    const asked = (h, what) => page.waitForFunction(() => true).then(async () => { for (let k = 0; k < 150 && !h.asked; k++) await page.waitForTimeout(100); expect(h.asked, `${what}: its part was never asked for`) })
+    const plays = (n) => page.waitForFunction((n) => { const S = window.__pacerProxy?.sync?.(); return S ? S.playing && S.lapN === n : document.querySelector('.slot-video [aria-label=Pause]') }, n, { timeout: 8000 }).then(() => true, () => false)
+    const picked = () => page.$eval('section.laps tr.sel td', (d) => parseInt(d.textContent, 10))
+    const dialogs = () => page.$$eval('dialog[open]', (all) => all.map((d) => d.getAttribute('aria-label') ?? d.querySelector('h2')?.textContent).join())
+    try {
+      // the player: a lap row, and Space
+      for (const press of ['a row', 'Space']) {
+        await fresh()
+        const v = await hold(/assets\/VideoPanel-.*\.js/)
+        expect((await open(page, gp())) === 'laps', 'no laps')
+        await asked(v, 'the player')
+        if (press === 'Space') await page.keyboard.press(' ')
+        else await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+        const n = await picked()
+        v.go()
+        say(await plays(n), `${press} pressed before the player: lap ${n} does not play`)
+      }
+      // the demo's drawn player, a part of its own
+      await fresh()
+      await page.route(/\.mp4$/, (r) => r.abort().catch(() => {}))
+      const d = await hold(/assets\/DemoPlayer-.*\.js/)
+      await page.goto(page.base + '?r')
+      await page.click('#demo')
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await asked(d, "the demo's player")
+      await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+      d.go()
+      say(await plays(await picked()), "a row pressed before the demo's player: its lap does not play")
+      errors.pop()   // the film refused above is said in the console
+      out.pop()
+      // on the same page: a row pressed, then another lap picked by a key: that one is shown, not played
+      await fresh()
+      const v = await hold(/assets\/VideoPanel-.*\.js/)
+      expect((await open(page, gp())) === 'laps', 'no laps')
+      await asked(v, 'the player')
+      await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+      await page.keyboard.press('ArrowDown')
+      const n = await picked()
+      v.go()
+      await page.waitForFunction((n) => { const S = window.__pacerProxy?.sync?.(); return S?.lapN === n && !S.firstFrameAim && !S.seekBusy && !S.loading }, n, { timeout: 15000 })
+      say(!(await page.evaluate(() => window.__pacerProxy.sync().playing)), 'a row left by a key plays')
+
+      // the sheets: pressed twice there is one; the page left, none
+      const cmd = process.platform === 'darwin' ? 'Meta+k' : 'Control+k'
+      const sheets = [['Share', /assets\/ShareSheet-.*\.js/, () => page.click('#nav button:has-text("Share lap")')], ['the shortcut card', /assets\/ShortcutCard-.*\.js/, () => page.keyboard.press('?')],
+        ['the session record', /assets\/diaryDialog-.*\.js/, () => page.click('.lap-out.diary button')], ['the commands', /assets\/Palette-.*\.js/, () => page.keyboard.press(cmd)]]
+      for (const [name, re, press] of sheets) {
+        const h = await hold(re)
+        await page.waitForSelector('.lap-out.diary button', { timeout: 15000 })
+        await press()
+        await asked(h, name)
+        await page.evaluate(() => { location.hash = '#/records' })
+        await page.waitForSelector('.soc-record')
+        say(await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }))), `${name}, its page left: it takes the next page's keys`)
+        const came = page.waitForResponse(re)
+        h.go()
+        await came
+        await page.waitForTimeout(400)
+        say(!(await dialogs()), `${name}, its page left: over the next page there is "${await dialogs()}"`)
+        await page.evaluate(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); location.hash = '#/analyse' })
+        await page.waitForFunction(() => document.querySelector('section.laps')?.getClientRects().length && !document.querySelector('dialog[open]'))
+      }
+      // "…" on a lap's page
+      const more = await hold(/assets\/Moderate-.*\.js/)
+      await page.evaluate(() => { location.hash = '#/lap/s83' })
+      await page.click('.soc-more-act')
+      await asked(more, '"…"')
+      await page.evaluate(() => { location.hash = '#/tracks' })
+      await page.waitForSelector('.soc-more-act', { state: 'detached' })
+      const came = page.waitForResponse(/assets\/Moderate-/)
+      more.go()
+      await came
+      await page.waitForTimeout(400)
+      say(!(await dialogs()), `"…", its page left: over the next page there is "${await dialogs()}"`)
+
+      // what is typed after ⌘K is the palette's from the press on; then the export, its click run out
+      await fresh()
+      const pal = await hold(/assets\/Palette-.*\.js/), ex = await hold(/assets\/ExportPanel-.*\.js/)
+      expect((await open(page, slow())) === 'laps', 'no laps')
+      await page.waitForSelector('.lap-out.diary button', { timeout: 30000 })
+      await page.waitForSelector('.gmeter', { timeout: 15000 })
+      const gOpen = () => page.$eval('.gmeter', (d) => d.open), was = await gOpen(), at = await picked()
+      await page.keyboard.press(cmd)
+      await asked(pal, 'the commands')
+      await page.keyboard.type('gxmx')
+      await page.keyboard.press('Backspace')
+      say((await gOpen()) === was && (await picked()) === at, 'letters typed after ⌘K went to the page')
+      pal.go()
+      await page.waitForSelector('dialog.palette input')
+      const typed = await page.$eval('dialog.palette input', (i) => i.value)
+      say(typed === 'gxm', `typed after ⌘K: "gxm", in the box: "${typed}"`)
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('dialog.palette', { state: 'detached' })
+
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'userActivation', { get: () => ({ isActive: false, hasBeenActive: true }) })
+        window.showSaveFilePicker = () => Promise.reject(new DOMException("Failed to execute 'showSaveFilePicker' on 'Window': Must be handling a user gesture to show a file picker.", 'SecurityError'))
+      })
+      await page.click('.export button.primary')
+      await asked(ex, 'the export')
+      ex.go()
+      const line = await page.waitForSelector('.export .err', { timeout: 15000 }).then((e) => e.textContent())
+      say(line === 'It is ready now — press it again.', `an export whose click had run out says "${line}"`)
+
+      // a corner's quickest pass asked for, then another lap picked: the later choice stands
+      await fresh()
+      const pass = await hold(/assets\/pass-.*\.js/)
+      expect((await open(page, slow())) === 'laps', 'no laps')
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      await page.click('table.stats-quickest tbody tr button')
+      await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+      const later = await picked()
+      pass.go()
+      await page.waitForSelector('.slot-video .pass-ctl select', { timeout: 15000 })
+      await page.waitForTimeout(300)
+      say((await picked()) === later && !(await page.$eval('.pass-say', (e) => e.textContent)), `a pass asked for before lap ${later} was picked took its place: lap ${await picked()}`)
+
+      expect(!bad.length, bad.join('; '))
+      expect(!errors.flat().length, errors.flat().join(' | '))
+      expect(!out.flat().length, `requests beyond the origin: ${out.flat().join(' ')}`)
+      return 'pressed before its part is there: a row and Space play once the player comes, a lap picked since is left alone; five sheets stay off a page gone to since; ⌘K keeps what is typed; an export too late asks again; a pass gives way to a later pick; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
   // WEB-177. Marks made before the recording's own record is there (it is written once its figures' chunk has come): they wait for it, are said
   // to be added, not lost, and are there after a reload; one deleted meanwhile stays deleted.
   async 'mark-before-record'() {

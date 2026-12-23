@@ -260,7 +260,8 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
 export function openShareSheet(from: HTMLElement, whole = false): void {
   const { session, files, selectedLapN, demo } = store.get()
   const valid = session?.laps.filter((l) => l.valid) ?? []
-  if (!session || !valid.length || document.querySelector('.soc-dialog')) return
+  // Its chunk may come late: a button no longer in sight was pressed on a page that was left meanwhile (WEB-185).
+  if (!session || !valid.length || document.querySelector('.soc-dialog') || !from.getClientRects().length) return
   const best = valid.find((l) => l.n === session.summary.fastestN) ?? valid.reduce((a, b) => (b.timeS < a.timeS ? b : a))
   const box = document.createElement('dialog')
   box.className = 'soc-dialog'
