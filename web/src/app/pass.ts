@@ -356,6 +356,9 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   followed = lapAt(store.get().session!, sync.currentT)
   const follow = (t: number): void => {
     const st = store.get(), s = st.session, n = s && lapAt(s, t)
+    // nor on the way to a seek's place: a file just opened shows its own start first, a lap nobody went to
+    // (PlayerPane._on_position tells nothing until the switch's seek has landed)
+    if (t < sync.aimT) return
     if (!s || !n || n === followed) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
