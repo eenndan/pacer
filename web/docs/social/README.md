@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-118): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -18,6 +18,7 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/track/:id?class=&cond=&when=` | the outline with its corners' numbers, facts; the leaderboard by class, conditions and period with my place in it; the best of everyone; the record's history; who drives there most; recent laps | [1280](track-1280.png) · [390](track-390.png); the best of everyone: [1280](best-of-1280.png) · [390](best-of-390.png) |
 | `#/vs/:a/:b` | two drivers: every track they share, their best laps there, who is quicker in how many corners, a link to compare the two laps | [1280](versus-1280.png) · [390](versus-390.png) |
 | `#/explore` | the week's records, laps nearest one, the most studied, the busiest tracks, drivers to follow | [1280](explore-1280.png) · [390](explore-390.png) |
+| `#/watch`, `#/watch/:id` | Watch: one lap to a screen, the next a swipe, a turn of the wheel or an arrow key away; its video with speed, clock, gap to the class record and the map over it, or the lap driven again on its map | [1280](watch-1280.png) · [390](watch-390.png); without a video: [1280](watch-map-1280.png) · [390](watch-map-390.png); its comments: [1280](watch-talk-1280.png) · [390](watch-talk-390.png) |
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
 | `#/u/:handle` | a driver: class, kart, home track, follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
 | `#/me`, `#/me?saved` | my own page, its edit form, the units; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); its form: [1280](me-edit-1280.png) · [390](me-edit-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
@@ -97,6 +98,14 @@ laps' times, speeds and braking points at the same fractions of their distance, 
 and the straights are the lap's Δ exactly; `check.mjs` holds that for every sample lap, and each row to the step of the Δ strip.
 The sentence (`learn.ts` `takeaway`) is a template over those figures. `CornersLater.tsx` keeps the table's room until it is there. A row plays its
 corner through `Clip.once` of `clipSync.ts` or `pairSync.ts`.
+
+**Watch** (`Watch.tsx`, `watchHud.ts`, `watch.css`, their own chunk; WEB-118). Home hands its list over (`kept.ts` `keepWatching`), so the laps are Home's, in its
+order and under its filters; opened by its address, it is the lap named and then everyone's. Only the lap in sight and its two neighbours are in the page. A `<video>`
+is made for the lap in sight and the next one in the direction of travel, whose first frame is therefore decoded before it is asked for; the lap that slides out
+keeps its own until the scroll rests, then its `src` is taken away and the decoder with it. A swipe is the browser's own scroll, with snapping; a key, a button or the
+wheel glides 220 ms. `clipSync.ts` ties the picture to the lap, as on the lap's page; each frame it reports is one blit of a map drawn once, a dot and three figures on
+one canvas, with no component drawn again. A lap without a video runs on a clock of its own (`Replay`). The edge case `watch-video` reads the frame number off the
+picture against the clock over it, times the press to the next lap's first frame, and holds every `<video>` ever made to see that it was let go of.
 
 **The best of everyone** (`BestOf.tsx` in `TrackPage.tsx`'s chunk; `segments.ts`; WEB-112). `lapClocks()` gives every lap's time at 801 places, and
 `cornerWork.ts` `partsOf` cuts each at the edges of the track's corners, in `corners.worker.ts`, by the code of the corner table. The edges are whole

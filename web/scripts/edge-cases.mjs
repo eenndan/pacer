@@ -7455,7 +7455,9 @@ print(json.dumps({
     try {
       await page.addInitScript(WATCHED)
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.goto(`${page.base}#/watch`)
+      await page.goto(page.base)
+      await page.waitForSelector('.soc-card canvas')
+      await page.click('text="Watch"')
       const who = () => page.evaluate(() => document.querySelector('.w-lap:not([inert]) .soc-who')?.hash)
       const rested = () => page.waitForSelector('.w-lap:not([inert]) .w-who button:not(.none)')
       await rested()
@@ -7523,6 +7525,23 @@ print(json.dumps({
         expect(!all.has(h) && all.size > 2, `${label}: ${[...all]} after ${h}`)
         return h
       }
+      const versus = await step('a lap of my own to compare with', async () => {
+        const mine = await newPage(site.url, { viewport: { width: 1280, height: 800 } })
+        try {
+          await shareSome(mine, 1, 'Tinder Hollow', 'Rental')
+          await hash(mine, '#/watch')
+          await mine.waitForSelector('.w-lap:not([inert]) .w-say')
+          await mine.waitForTimeout(900)
+          expect(await mine.$$eval('.w-lap:not([inert]) .none', (e) => e.length) === 2, 'my own lap offers to follow, mute or block me')
+          for (let i = 0; i < 40 && await text(mine, '.w-lap:not([inert]) .w-what .soc-track') !== 'Tinder Hollow' || !i; i++) { const p = +(await mine.getAttribute('.w-lap:not([inert])', 'aria-posinset')); await mine.keyboard.press('ArrowDown'); await mine.waitForSelector(`.w-lap:not([inert])[aria-posinset="${p + 1}"]`) }
+          await mine.click('.w-lap:not([inert]) >> a:has-text("Compare with mine")')
+          await mine.waitForSelector('.soc-lap .soc-legend')
+          expect(/Your lap/.test(await text(mine, '.soc-legend')), `it is compared with ${await text(mine, '.soc-legend')}`)
+          expect(!mine.errors.length, mine.errors.join(' | '))
+          return mine.evaluate(() => location.hash)
+        } finally { await mine.context().close() }
+      })
+      expect(/\/vs\//.test(versus), versus)
       const muted = await step('muted here', () => mutes(1, 'muted')), blocked = await step('blocked here', () => mutes(2, 'blocked'))
       await page.goto(`${page.base}?x#/watch`)
       const all = new Set()
