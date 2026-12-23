@@ -1589,7 +1589,7 @@ async function stressStep(page, want) {
     await (await page.$$('section.laps tbody tr'))[rowI].click()
     await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
     await pauseAll(page)
-    await page.locator('section.laps').focus()
+    await page.locator('section.laps table').focus()
     if (!(await page.$('.vs-chip'))) await page.keyboard.press('c')
     await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length >= 2, null, { timeout: 5000 }).catch(() => {})
     await page.waitForTimeout(800)
@@ -1779,7 +1779,7 @@ async function panelsStep(page, want) {
   const a = laps.find((l) => l.valid && l.n !== best && l.n > nRows / 2)?.n ?? 2
   await (await rowsOf())[a - 1].click()
   await page.waitForTimeout(300); await pause()
-  await page.locator('section.laps').focus()
+  await page.locator('section.laps table').focus()
   await page.keyboard.press('c'); await page.waitForTimeout(300)
   let st = await state()
   console.log(`C on lap ${a}:   selected ${st.sel}; chip ${JSON.stringify(st.chip)}; chart ${JSON.stringify(st.chart)}`)
@@ -1984,7 +1984,7 @@ async function compareVideoStep(page) {
   // Space → pane B settled at pane A's place.
   const settle = []
   for (let k = 0; k < 3; k++) {
-    await page.locator('section.laps').focus()
+    await page.locator('section.laps table').focus()
     if (k) { await page.keyboard.press('Space'); await page.waitForTimeout(1500) }
     await page.evaluate(() => { window.__pauseAt = 0; addEventListener('keydown', () => (window.__pauseAt = performance.now()), { capture: true, once: true }) })
     await page.keyboard.press('Space')
@@ -2553,7 +2553,7 @@ async function modesStep(browser, page, extra) {
   await (await page.$$('section.laps tbody tr'))[valid[Math.floor(valid.length / 2)]].click()
   await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
   await pause()
-  await page.locator('section.laps').focus()
+  await page.locator('section.laps table').focus()
   await page.keyboard.press('c')
   await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length >= 2, null, { timeout: 10000 }).catch(() => {})
   await page.waitForTimeout(800)
@@ -3077,6 +3077,7 @@ async function shareFeature(page, open, url) {
     const f2 = (a) => a.map((x) => x.toFixed(2)).join(' ')
     verdict(`${at} cursor ↔ picture`, hand.every((x) => x > -1 && x < 1.05) && pairs.length > 100 && pairs.every((x) => Math.abs(x) <= 1.05), `clip frames between them: by hand ${f2(hand)}; playing ${f2(five)} (worst of ${pairs.length}: ${Math.max(...pairs.map(Math.abs)).toFixed(2)}); 10 s of play: ${q1[1] - q0[1]} frames, ${q1[0] - q0[0]} dropped`)
 
+    await page.click('.soc-fold')   // "More" (WEB-145)
     await page.click('.soc-acts >> text=Delete')
     await page.click('text=Delete for good?')
     await page.waitForFunction(() => location.hash === '#/me')

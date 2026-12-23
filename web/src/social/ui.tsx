@@ -104,6 +104,11 @@ export function Later<P extends object>(props: { load: () => Promise<{ default: 
   return P ? <P {...props.with} /> : props.quiet ? null : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
 
+/** A button that shows what comes after it in its row, on a line of its own, and stays where it is (WEB-145). */
+export const Fold = (props: { open: boolean; set: (open: boolean) => void; class?: string; children: ComponentChildren }) => (
+  <button type="button" class={`${props.class ?? 'soc-act'} soc-fold`} aria-expanded={props.open} onClick={() => props.set(!props.open)}>{props.children}</button>
+)
+
 /** What cannot be done yet: under a mouse its title says why, at a press the page does, for a finger has no hover (WEB-123). */
 export const NotYet = (props: { label: string; why?: string; say: (why: string | null) => void }) => (
   <button type="button" class="soc-act" aria-disabled="true" title={props.why} onClick={() => props.say(props.why ?? null)}>{props.label}</button>

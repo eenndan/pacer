@@ -2232,6 +2232,7 @@ if (passFx) {
 // desktop's order; the blocks not built yet are named. Seeded stand-ins (timing, track, day and
 // unread chapters patched) compare the meta header, SLOW LAPS and the Laps table, the blocks those patches reach.
 const htmlSeen = new Map()   // WEB-150 reads the same sessions
+let htmlDoc = null           // ...and WEB-154 their pages' writer
 const htmlFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_html.json'), 'utf8')) : realExtra?.reportHtml
 if (htmlFx) {
   const R = await import(pathToFileURL(join(here, 'report.ts')).href)
@@ -2258,6 +2259,7 @@ if (htmlFx) {
   }
   const webDoc = (h) => [...H.headBlock(h.summary, 'Pacer Studio (web)'), ...H.metaBlock(h), ...H.coachingBlock(h), ...H.groupsBlock(h),
     ...H.cornersBlock(h), ...H.slowLapsBlock(h), ...H.lapsBlock(h), '</main></body></html>'].join('\n')
+  htmlDoc = (s, input) => { const h = input && H.reportHtmlInput(s, input); return h ? webDoc(h).replace(GEN, '') : null }
   let cases = 0, equal = 0, left = new Set()
   const cmp = (where, s, input, want, only) => {
     cases++
@@ -2407,6 +2409,104 @@ if (parityFx) {
     if (marks.size !== 5) fail(`lap corners: only the marks ${JSON.stringify([...marks])} are drawn by any case`)
   }
   console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences`)
+}
+
+// WEB-154: the start/finish line moved (fixtures/timing_line.json, dump_timing_line.py: the real CentralView's edits, undos and
+// reverts over the same sessions). The web's side is what the page has: the STORED Session's GPS and the few results it keeps of
+// the IMU, held and cut anew, with the undo stack and the words the map's controls use. After every step: the lines, the trust, what is
+// offered, kept and said, every lap, why there is none, the table's rule, the rotation cross-check and the HTML report line by line.
+const lineFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'timing_line.json'), 'utf8')) : null
+if (lineFx) {
+  const { crc32 } = await import('node:zlib')
+  const T = await import(pathToFileURL(join(here, 'retime.ts')).href)
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const { unpackYaw, packYaw } = T
+  const plain = (v) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? [...x] : x))
+  let steps = 0, lines = 0, lapsN = 0, rots = 0, worst = 0
+  const seen = new Set(), took = []
+  for (const [name, wants] of Object.entries(lineFx.sessions)) {
+    const s0 = statsSeen.get(name)
+    if (!s0) { fail(`timing line: no session for ${name}`); continue }
+    const { kept, ...bare } = s0, home = s0.track.line
+    const hold = () => analyzeDetailed({ ...s0.raw, imu: undefined }, core, { key: s0.key, name: s0.name, bytes: s0.bytes },
+      { gpsLagS: s0.gpsLagS ?? 0, kept: { imu: kept, g: s0.g, thetaB: s0.thetaB } })
+    const held = hold(), cut = (line, ok) => { const t0 = performance.now(), r = held.analysis.recut(line, ok); took.push(performance.now() - t0); return r }
+    // held, and cut again by its own line, it is the scan's Session to the last bit
+    const back = held.analysis.recut(home, false).session, { fitted: _f, confirmed: _c, ...track } = back.track
+    for (const [what, x] of [['held', hold().session], ['cut by its own line', { ...back, track }]])
+      for (const k of new Set([...Object.keys(bare), ...Object.keys(x)])) if (plain(x[k]) !== plain(bare[k])) fail(`timing line ${name}: ${what}, Session.${k} is not the scan's`)
+    const stack = []
+    let cur = { line: home, confirmed: false, sectors: [] }, now = { ...held, session: { ...held.session } }, saved = null
+    const has = (r) => r.session.laps.some((l) => l.valid)
+    const go = (to, guard) => { const r = cut(to.line, to.confirmed); if (guard && !has(r)) return false; cur = to; now = r; if (has(r)) saved = to; return true }
+    for (const [k, w] of wants.entries()) {
+      const at = `timing line ${name} step ${k} (${w.do} ${w.what ?? ''})`
+      let say = null, ok
+      if (w.do === 'edit') {
+        T.pushState(stack, cur, has(now))
+        const line = w.line.map((v, e) => (Math.abs(v - cur.line[e]) < 1e-7 ? cur.line[e] : v))
+        go({ line, confirmed: cur.confirmed || T.startMoved(cur.line, line), sectors: w.sectors }, false)
+      } else if (w.do === 'undo') {
+        const to = stack.at(-1), was = cur
+        if ((ok = !!to && go(to, true))) { stack.pop(); say = T.undoLine(T.spread(to.line, was.line) > 0.05, to.sectors.length - was.sectors.length) }
+        else if (to) cut(cur.line, cur.confirmed)
+      } else if (w.do === 'revert') {
+        ok = !T.near(cur.line, home)
+        if (ok) { T.pushState(stack, cur, true); if (!(ok = go({ line: home, confirmed: false, sectors: cur.sectors }, true))) stack.pop() }
+      }
+      steps++
+      if (w.ok !== undefined) same(`${at} done`, ok, w.ok)
+      if (w.do !== 'revert') same(`${at} said`, say, w.say ?? null)
+      if (say) seen.add(say.replace(/\d+/, '#'))
+      const s = now.session, off = (a, b) => (a.length === b.length ? Math.max(0, ...a.map((v, e) => Math.abs(v - b[e]))) : Infinity)
+      if (!(off(cur.line, w.line) <= 1e-4) || !(off(cur.sectors.flat(), w.sectors.flat()) <= 1e-4)) fail(`${at}: lines ${cur.line} | ${cur.sectors} ≠ desktop ${w.line} | ${w.sectors}`)
+      same(`${at} confirmed`, cur.confirmed, w.confirmed)
+      same(`${at} provisional`, s.track.provisional, !w.verified)
+      same(`${at} undo offered`, stack.length, w.undo)
+      same(`${at} revert offered`, !T.near(cur.line, home), w.revert)
+      if (!saved !== !w.kept || (saved && (!(off(saved.line, w.kept[0]) <= 1e-4) || !(off(saved.sectors.flat(), w.kept[1].flat()) <= 1e-4) || saved.confirmed !== w.kept[2]))) fail(`${at}: kept ${JSON.stringify(saved)} ≠ desktop ${JSON.stringify(w.kept)}`)
+      same(`${at} laps`, s.laps.length, w.laps.length)
+      w.laps.forEach(([n, a, b, valid], i) => {
+        const l = s.laps[i]
+        lapsN++
+        if (!l || l.n !== n || l.valid !== valid) return fail(`${at} lap ${n}: ${l?.n} valid ${l?.valid}, desktop ${valid}`)
+        worst = Math.max(worst, Math.abs(l.startT - a), Math.abs(l.endT - b))
+      })
+      same(`${at} best`, s.summary.fastestN, w.best)
+      same(`${at} no laps`, s.noLaps ?? null, w.none)
+      // the Laps table's rule (app/LapTable.tsx): provisional, no star, no gap, all of it muted; else the best lap starred
+      for (const [n, [, gap, star, muted, tip, lapMuted]] of Object.entries(w.table)) {
+        if (lapMuted) fail(`${at} lap ${n}: the desktop mutes the Lap cell`)
+        if (!w.verified && (gap !== '—' || star || !muted || !tip)) fail(`${at} lap ${n}: provisional, the desktop prints ${gap}${star} (${muted}) "${tip}"`)
+        if (w.verified && Number(n) === s.summary.fastestN && !star) fail(`${at} lap ${n}: no star on the desktop's best lap`)
+        if (tip.startsWith('Provisional')) seen.add(tip)
+      }
+      const r = now.analysis.rotation()
+      if (kept?.yaw) {
+        rots++
+        const got = r && [r.n, r.loopN, r.loopRatioGyro, r.loopRatioPath, r.cornerCorr, r.ok, r.gpsLagS]
+        if (!got !== !w.rotation || got?.some((v, e) => (typeof v === 'number' ? !(Math.abs(v - w.rotation[e]) <= 1e-6) : v !== w.rotation[e]))) fail(`${at} rotation: ${got} ≠ desktop ${w.rotation}`)
+      }
+      const t = cur.sectors.length ? now.analysis.sectors(cur.sectors) : null, x = t ? { ...s, sectorLines: cur.sectors, stats: { ...s.stats, lapS: t.lapS } } : s
+      const input = R.reportInput(x, false), page = htmlDoc(x, input && { ...input, chapters: htmlFx.sessions[name].chapters })?.split('\n') ?? null
+      if (!page !== !w.page) fail(`${at}: the report is ${page ? 'written' : 'not written'}`)
+      else if (page) {
+        const bad = w.page.findIndex((c, i) => page[i] === undefined || crc32(page[i]) !== c)
+        lines += page.length
+        if (bad >= 0 || page.length !== w.page.length) fail(`${at}: the report's line ${bad + 1} of ${page.length} (desktop ${w.page.length}) is not the desktop's: ${page[bad]?.slice(0, 300)}`)
+      }
+    }
+  }
+  if (!(worst <= 1e-6)) fail(`timing line: a crossing is off by ${worst} s`)
+  for (const what of ['Reverted the last start/finish-line edit.', 'Reverted the last timing-line edit.', 'Removed # sector lines.', 'Provisional timing — see the map to set the start/finish line.'])
+    if (!seen.has(what)) fail(`timing line: no step says "${what}"`)
+  // the yaw rate as it is kept: stamps that bend at every payload come back
+  const t = Float64Array.from({ length: 2000 }, (_, i) => i * 0.005 + Math.floor(i / 200) * 0.0004), y = t.map((v) => Math.sin(v))
+  const u = unpackYaw(packYaw({ t, yaw: y }))
+  if (t.some((v, i) => Math.abs(v - u.t[i]) > 2e-6 || Math.abs(y[i] - u.yaw[i]) > 1e-7)) fail('timing line: the kept yaw rate does not come back')
+  took.sort((a, b) => a - b)
+  console.log(`timing line: ${steps} steps over ${Object.keys(lineFx.sessions).length} sessions equal, ${lapsN} laps (worst crossing ${worst.toExponential(1)} s), ${rots} rotation cross-checks, ${lines} report lines; ` +
+    `${took.length} cuts, median ${took[took.length >> 1].toFixed(1)} ms, worst ${took.at(-1).toFixed(1)} ms`)
 }
 
 // WEB-92: the report's lap card and lap strip (fixtures/report_figures.json, dump_report_figures.py:

@@ -5,7 +5,7 @@ import { useState } from 'preact/hooks'
 import './explore.css'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import { ChallengeList, ClubList } from './ChallengeList'
+import { ChallengeList, ClubList, seen } from './ChallengeList'
 import type { Challenge, UserProfile } from './contracts'
 import { refreshFollowing } from './kept'
 import { to } from './routes'
@@ -26,7 +26,7 @@ function Driver(props: { profile: UserProfile; recent: number }) {
 }
 
 /** Two that are running, one to come and the last that ended (WEB-126). */
-const some = (all: Challenge[]): Challenge[] => ([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n))
+const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))
 
 export default function Explore() {
   const all = useAsync(async () => { const [found, clubs, challenges] = await Promise.all([api.explore(), api.clubs(), api.challenges()]); return { ...found, clubs, challenges } }, [], 'feed')

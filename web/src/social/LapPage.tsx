@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { Audience, Edit, FromFile, Remove, ToClip, ToFile, ToPicture, mayShow } from './OwnPost'
+import { FromFile, Own, Remove, mayShow } from './OwnPost'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
@@ -149,30 +149,24 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <div class="soc-acts">
           <a class="soc-act accent" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
           <a class="soc-act" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
-          {picked ? null : own.length ? <a class="soc-act" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
-            : <NotYet label="Compare with my lap" why={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare.`} say={setWhyNot} />}
+          {picked ? null : own.length ? <a class="soc-act" href={to.lap(post.id, own[0]!.id)}>Compare with my {d.isMine ? 'other ' : ''}lap</a>
+            : d.isMine ? null : <NotYet label="Compare with my lap" why={`Open a recording under Analyse, or share a lap at ${post.track.name}, to compare.`} say={setWhyNot} />}
           {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
           {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
-          <SaveButton post={post} />
-          {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
+          {d.isMine ? null : <SaveButton post={post} />}
+          {post.goal || !d.isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
           {!d.isMine && post.source ? <Remove post={post} /> : null}
-          {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
+          {d.isMine ? <Own key={post.id} post={post} onChange={again} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
         {whyNot ? <p class="note" role="status">{whyNot}</p> : null}
-        {d.isMine ? (
-          <div class="soc-acts" role="group" aria-label="Your lap">
-            <Edit post={post} onChange={again} /><ToPicture post={post} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /><ToClip post={post} /><ToFile post={post} />
-            <Audience key={post.id} post={post} onChange={again} /><Remove post={post} />
-          </div>
-        ) : null}
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />
-        <p class="note soc-key"><span class="tnum">{kmh(post.trace.minSpeed)}</span><i aria-hidden="true" /><span class="tnum">{kmh(post.trace.maxSpeed)} {U.speed}</span></p>
+        <p class="note soc-key"><span class="tnum">{kmh(post.trace.minSpeed)}</span><i aria-hidden="true" /><span class="tnum">{kmh(post.trace.maxSpeed)} {U.speed}</span>{post.media ? null : ' · No video'}</p>
       </section>
       <section class="soc-panel soc-lap-chart" aria-label="Speed">
         <p class="soc-legend">

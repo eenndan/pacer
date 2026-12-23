@@ -31,16 +31,16 @@ function tally(name: string, ms: number) {
 }
 
 /** Time a pure build: the input once per Session, each chart's data once per Session (and `unit`). */
-const inputs = new WeakMap<Session, ChartsInput>()
+const inputs = new WeakMap<Session['laps'], ChartsInput>()
 function useData<T>(s: Session, name: string, f: (p: ChartsInput) => T, unit?: boolean): T {
   return useMemo(() => {
     const t0 = performance.now()
-    let p = inputs.get(s)
-    if (!p) { p = chartsInput(s); inputs.set(s, p) }
+    let p = inputs.get(s.laps)
+    if (!p) { p = chartsInput(s); inputs.set(s.laps, p) }
     const out = f(p)
     tally(`${name}-build`, performance.now() - t0)
     return out
-  }, [s, unit])
+  }, [s.laps, unit])
 }
 
 interface Ink { fg: string; dim: string; muted: string; line: string; acc: string; bg: string; faster: string; slower: string }
