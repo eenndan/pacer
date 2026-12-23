@@ -27,9 +27,10 @@ export async function openTemp() {
       .catch(async (e) => { await dir.removeEntry(name).catch(() => {}); throw e })
     return {
       write(data: Uint8Array, at: number): void {
-        if (to.write(data, { at }) !== data.byteLength) throw new Error('the browser has no more room for this file')
+        if (to.write(data, { at }) !== data.byteLength) throw new DOMException('the browser has no more room for this file', 'QuotaExceededError')
       },
-      async close(): Promise<File> { to.flush(); to.close(); return handle.getFile() },
+      async done(): Promise<void> { to.flush(); to.close() },
+      made: (): Promise<File | undefined> => handle.getFile(),
       async drop(): Promise<void> { to.close(); await dir.removeEntry(name).catch(() => {}) },
     }
   } catch { return null }
