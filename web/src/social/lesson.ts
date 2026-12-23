@@ -29,9 +29,9 @@ export const blindIn = (r: Stretch, holes: readonly Stretch[]): boolean => holes
 /** What the reader loses there, first of all. `me`: what their lap is called; null: there is none to compare with. */
 export function leadOf(r: CornerRow, timeS: number, me: string | null): string {
   if (!me) return `${timeS.toFixed(2)} s from entry to exit.`
-  const lost = Math.round(-r.dMs / 10), s = `${(Math.abs(lost) / 100).toFixed(2)} s`, you = me === 'you'
-  if (!lost) return 'Both laps take the same time here, to a hundredth.'
-  return lost > 0 ? `${you ? 'You lose' : 'Your other lap loses'} ${s} here.` : `${you ? 'You are' : 'Your other lap is'} ${s} quicker here.`
+  const s = `${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s`, you = me === 'you'
+  if (Math.abs(r.dMs) < 5) return 'Both laps take the same time here, to a hundredth.'
+  return r.dMs < 0 ? `${you ? 'You lose' : 'Your other lap loses'} ${s} here.` : `${you ? 'You are' : 'Your other lap is'} ${s} quicker here.`
 }
 
 export interface Fact { what: string; text: string }

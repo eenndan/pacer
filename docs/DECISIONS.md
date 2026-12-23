@@ -303,6 +303,15 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-115.10 | An opened lap and signing in | opening and deleting one work signed out | default applied 2026-12-22 | It is a file on one's own machine, not something posted. |
 | WEB-115.11 | Limits of a file | 512 MB, 1 MiB of text, 500 laps; the clip must be a picture and a sound and nothing else | default applied 2026-12-22 | About a quarter of an hour of video. A camera's own file carries its GPS track. |
 | WEB-115.12 | A lap file dropped together with a recording | the recording opens, the lap file is left | default applied 2026-12-22 | A recording's drop must behave and be answered as before. |
+| WEB-120.1 | What a lap is learned against when no lap is named | my quickest shared lap at the track, or the open recording's best if its track is known; on my own lap, nothing | default applied 2026-12-23 | Learning is about one's own loss. The record's page compares with the record already. |
+| WEB-120.2 | What a step says about braking | where each lap brakes, and how far apart, as a fact; under 3 m, "about the same place" | default applied 2026-12-23 | "Brake later" as advice was measured and refused (refused-2026-09.md §16). |
+| WEB-120.3 | A driver's notes | comments of theirs pinned at the corner's apex (WEB-107), public to whoever sees the lap | default applied 2026-12-23 | No second kind of text to store, moderate or export; a note is on the lap's page too. |
+| WEB-120.4 | Whose notes a step shows | the lap's driver's alone | default applied 2026-12-23 | What others say stays among the comments: advice at a corner should be the driver's. |
+| WEB-120.5 | Which laps are being studied | those with a corner marked as tried, listed above Saved; apart from Save to study | default applied 2026-12-23 | One thing to press. Saving a lap says nothing about having begun. |
+| WEB-120.6 | Who sees which corners I tried | nobody but me, the lap's author included | default applied 2026-12-23 | A note to oneself. The shelf is as private. |
+| WEB-120.7 | A corner where the GPS dropped out | one line, no figures, last in the order | default applied 2026-12-23 | A figure across a gap is a guess, and its loss is not known. |
+| WEB-120.8 | My lap goes round the other way | not compared; the lap is shown alone, with one line | default applied 2026-12-23 | Equal parts of the two laps are different places. |
+| WEB-120.9 | The video of a step | round and round the stretch, at rest until Play | default applied 2026-12-23 | Nothing plays by itself on any page of the app. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

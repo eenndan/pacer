@@ -14,6 +14,7 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), where the time goes corner by corner, thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png); two videos side by side: [1280](pair-1280.png) · [390](pair-390.png); the corners: [1280](corners-1280.png) · [390](corners-390.png); comments pinned to a place: [1280](pinned-1280.png) · [390](pinned-390.png) |
 | `#/session/:id` | a shared session: its lap times as a chart and a table, how even they were, its best lap (which opens as any lap does), comments. The id is the best lap's; a lap shared alone leads to its own page | [1280](session-1280.png) · [390](session-390.png) |
 | `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only, with the comments pinned to a place | [1280](analysis-1280.png) · [390](analysis-390.png); with its video: [1280](analysis-video-1280.png) · [390](analysis-video-390.png) |
+| `#/learn/:lap`, `#/learn/:lap/vs/:mine` | learn from a lap: a step per corner, my biggest loss first or in the track's order, each with that stretch alone: both lines, both speeds, what was measured, the video round and round, the driver's notes; on my own lap, the notes to write. `?c=4` is the corner open | [1280](learn-1280.png) · [390](learn-390.png); one's own lap: [1280](learn-notes-1280.png) · [390](learn-notes-390.png); studied, under Saved: [1280](studied-1280.png) · [390](studied-390.png) |
 | `#/records` | the best lap of each class at every track: holder, date, margin, who held it before | [1280](records-1280.png) · [390](records-390.png) |
 | `#/track/:id?class=&cond=&when=` | the outline with its corners' numbers, facts; the leaderboard by class, conditions and period with my place in it; the best of everyone; the record's history; who drives there most; recent laps | [1280](track-1280.png) · [390](track-390.png); the best of everyone: [1280](best-of-1280.png) · [390](best-of-390.png) |
 | `#/vs/:a/:b` | two drivers: every track they share, their best laps there, who is quicker in how many corners, a link to compare the two laps | [1280](versus-1280.png) · [390](versus-390.png) |
@@ -76,6 +77,15 @@ and the one it is compared with (lap 2), and the app's own `TrackMap`, `SpeedCha
 markers of their own: the open session behind the page is not touched. What a shared lap cannot say (the
 ideal lap, coaching, statistics) is left out of that `Session`, and off the page. Its corners are marks only: the Δ pairs
 equal fractions of the two laps, as the lap's page does; `check.mjs` holds the two equal at every sample of every sample lap.
+
+**Learning a lap corner by corner** (`LearnLap.tsx`, its own chunk; WEB-120). The corners and figures are `cornerWork.ts`'s, asked
+of the same worker, which also says (`lessonWork.ts`) whether the two laps go the same way round and where the GPS was away. `lesson.ts` cuts the stretch
+(from 12 m before the earlier braking to 12 m past the exit) and words the facts. They are facts only: where each lap brakes, never "brake later", which was
+measured and refused (`studio/docs/refused-2026-09.md` §16), and no cause. The chart's Δ starts at 0 with the stretch; the video's is the lap's.
+The video loops by `Clip.stretch` in `clipSync.ts` and `pairSync.ts`, at rest until Play. A driver's note is a comment of theirs pinned to the corner's apex
+(`Comment.atM`), so it is on the lap's page too; it cannot be edited, as no comment can.
+A gap is told from the trace alone, there being no flag for one in a shared lap: 0.35 s or longer where the line is dead straight while the speed changes or the
+line turns at its ends. `check.mjs`: none is seen on the 96 sample laps, and every one of 1.5 s put into a corner is; of gaps under about 0.8 s most are not.
 
 **The cursor and the picture** (`clipSync.ts`). A place on the lap is a time in the clip by `ClipVideo.t`, one time
 per sample of the trace, taken from the camera's clock. The cursor seeks the clip; a playing clip moves the
@@ -207,6 +217,9 @@ each method's guarantees, what the interface still lacks and what only the owner
   stored before). `comment(postId, text, atM?)`: refuse one off the lap; it is kept to 0.1 m. `Comment.sample` marks a sample driver's: leave it out.
 - **`save(postId, on)`, `saved(cursor)`, `LapPost.savedByMe`** (WEB-107): a shelf of the reader's own. `save` sets a state, like `like`; the list is newest
   saved first; nobody else is told who, the lap's author included; `explore()` tells how many, from three up. A deleted lap leaves every shelf; one the reader may no longer see is left out.
+- **`lesson(postId)`, `tryCorner(postId, corner, of, on)`, `lessons(cursor)`** (WEB-120): the corners of a lap the reader marked as tried, by the track's numbers,
+  with how many there are, and the laps with at least one, the last newly marked first. Nobody else is told, the author included. Each corner is a record of its
+  own, so two marks at once are both kept. A deleted lap takes them with it; one the reader may no longer see is left out, and back when it is seen again.
 - **`LapPost.session`, `ShareDraft.session`** (WEB-109): the laps of a shared session, two to 500, ascending by `n`, times to the millisecond;
   `bestN` is the post's own lap. Refuse one whose lap `bestN` has another time than `lapTimeS`. About 60 bytes of JSON a lap; lists need it for
   the card. A comment, a like or a save of the session is one of the lap. No time of day is in it: keep it so.

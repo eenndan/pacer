@@ -2752,6 +2752,46 @@ if (!realFiles.length) {
   const pinned = w.comments.filter((c) => c.atM !== undefined)
   if (!(pinned.length === 8 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
   console.log(`social: ${nRows} corners on ${full.size} laps against the records, the same on every lap of a track (within ${near.toFixed(1)} m of the lap's own, ${stray} apart), each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
+  // WEB-120: "Learn this lap". No sample lap is said to have lost its GPS, or to go the other way round; one with a second
+  // or more taken out of a corner is, and one turned about is; and every stretch holds its corner and both brakings.
+  const LW = await import('../social/lessonWork.ts'), LE = await import('../social/lesson.ts')
+  let nSteps = 0, nHoles = 0, nCut = 0
+  const flip = (l) => { const end = l.t.at(-1), r = (v) => [...v].reverse(); return { ...l, t: r(l.t).map((v) => end - v), speed: r(l.speed), x: r(l.x), y: r(l.y) } }
+  for (const [id, f] of full) {
+    const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)(), line = w.tracks.find((t) => t.id === p.track.id).outline
+    const k = LW.walkOf(b, a, line)
+    if (k.lapTurned || k.mineTurned || k.holes.a.length || k.holes.b.length) fail(`learn ${id}: ${JSON.stringify([k.lapTurned, k.mineTurned, k.holes])}`)
+    if (!LW.walkOf(b, flip(a), line).mineTurned || !LW.walkOf(flip(b), null, line).lapTurned) fail(`learn ${id}: turned about, it is not noticed`)
+    for (const r of k.compared.rows) {
+      const [from, to] = LE.stretchOf(r, b.lengthM, a.lengthM), cut = LE.sliceOf(b, [from, to]); nSteps++
+      if (!(from >= 0 && to <= 1 && from <= r.enter && to >= r.exit && (from === 0 || [[r.a, b], [r.b, a]].every(([v, l]) => v.brakeM === null || r.apex - v.brakeM / l.lengthM > from)))) fail(`learn ${id}: C${r.n}'s stretch ${from} to ${to}`)
+      const want = Q.atFraction(b.t, to) - Q.atFraction(b.t, from)
+      if (cut.t[0] !== 0 || Math.abs(cut.t.at(-1) - want) > 1e-9 || Math.abs(cut.lengthM - (to - from) * b.lengthM) > 1e-9 || cut.minSpeed > r.a.min + 0.15) fail(`learn ${id}: C${r.n} cut to ${cut.lengthM} m, ${cut.t.at(-1)} s, from ${cut.minSpeed} m/s`)
+      // the GPS away for 1.5 s from where the corner starts
+      const l = structuredClone(b), i = Math.round(r.enter * 800); let j = i
+      while (j < 800 && l.t[j] - l.t[i] < 1.5) j++
+      for (const c of ['t', 'x', 'y', 'speed']) for (let q = i + 1; q < j; q++) l[c][q] = +(l[c][i] + ((l[c][j] - l[c][i]) * (q - i)) / (j - i)).toFixed({ t: 3, speed: 2 }[c] ?? 1)
+      nCut++
+      if (LE.blindIn([from, to], LW.holesOf(l))) nHoles++
+    }
+  }
+  if (nHoles < 0.95 * nCut) fail(`learn: ${nHoles} of ${nCut} gaps of 1.5 s in a corner are noticed`)
+  const lr = { n: 4, enter: 0.4, apex: 0.45, exit: 0.5, left: true, turnDeg: 90, dMs: -120, a: { entry: 20, min: 15, exit: 18, brakeM: 30 }, b: { entry: 20, min: 13.6, exit: 18.3, brakeM: 37 } }
+  const words = (r, me) => LE.factsOf(r, 2.5, me).map((x) => `${x.what}: ${x.text}`)
+  eq('a step\'s stretch', LE.stretchOf(lr, 1000).map((v) => +v.toFixed(6)), [0.388, 0.512])
+  eq('...from before the braking', +LE.stretchOf({ ...lr, enter: 0.44 }, 1000)[0].toFixed(6), 0.401)
+  eq('its facts', words(lr, 'you'), ['Brakes: from 30 m before the apex; you from 37 m, 7 m earlier', 'Entry: 72 km/h; you 72, the same', 'Slowest: 54 km/h; you 49, 5 slower', 'Exit: 65 km/h; you 66, 1 quicker', 'Time: 2.500 s; you 2.620 s'])
+  eq('...of one lap', words(lr, null), ['Brakes: from 30 m before the apex', 'Entry: 72 km/h', 'Slowest: 54 km/h', 'Exit: 65 km/h', 'Time: 2.500 s'])
+  const brk = (a, b) => LE.factsOf({ ...lr, a: { ...lr.a, brakeM: a }, b: { ...lr.b, brakeM: b } }, 2.5, 'you')[0].text
+  eq('its braking', [brk(30, 32), brk(30, 22), brk(null, 20), brk(20, null), brk(null, null)], ['from 30 m before the apex; you from 32 m, about the same place', 'from 30 m before the apex; you from 22 m, 8 m later', 'none found; you: from 20 m before it', 'from 20 m before the apex; you: none found', 'none found; you: none found'])
+  eq('its first line', [-120, 80, -45, 45, 4, -4].map((dMs) => LE.leadOf({ ...lr, dMs }, 2.5, 'you')), ['You lose 0.12 s here.', 'You are 0.08 s quicker here.', 'You lose 0.05 s here.', 'You are 0.05 s quicker here.', ...Array(2).fill('Both laps take the same time here, to a hundredth.')])
+  eq('...of one lap', LE.leadOf(lr, 2.5, null), '2.50 s from entry to exit.')
+  eq('...of one\'s own two', LE.leadOf(lr, 2.5, 'your other lap'), 'Your other lap loses 0.12 s here.')
+  FM.setUnits(true)
+  eq('its facts in mph', words(lr, 'you').slice(0, 3), ['Brakes: from 98 ft before the apex; you from 121 ft, 23 ft earlier', 'Entry: 45 mph; you 45, the same', 'Slowest: 34 mph; you 30, 4 slower'])
+  FM.setUnits(false)
+  eq('its address', ['#/learn/a%2Fb', '#/learn/a/vs/open-2?c=4', '#/learn', '#/learn/a/vs', '#/learn/a/vs/b/c'].map((h) => RT.parseRoute(h)), [{ page: 'learn', id: 'a/b', vs: null, q: '' }, { page: 'learn', id: 'a', vs: 'open-2', q: 'c=4' }, { page: 'lost' }, { page: 'lost' }, { page: 'lost' }])
+  console.log(`social: ${nSteps} steps of ${full.size} laps to learn from, each holding its corner and the braking for it; no GPS gap where there is none, ${nHoles} of ${nCut} gaps of 1.5 s noticed; a lap turned about noticed on every one`)
   // WEB-112: the best of everyone. By hand: three laps, two drivers, one corner; b is the reader. Then every class at every
   // track: whole milliseconds, each lap's parts its time, the best's parts the total, and no lap quicker anywhere.
   const SG = await import('../social/segments.ts'), TF = await import('../social/trackFilters.ts'), DC = await import('../social/discover.ts')
