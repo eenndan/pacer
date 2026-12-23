@@ -1,11 +1,11 @@
 /* A shared session (WEB-109), its own file with its page's chunk. */
 .soc-session { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s4); align-items: start; }
 .soc-session-head { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); } .soc-session-head .soc-by { width: 100%; }
-.soc-session-head h1 { margin: 0; } .soc-session-head .soc-acts { margin-left: calc(-1 * var(--s3)); }
+.soc-session-head h1 { margin: 0; }
 .soc-trend-c { display: block; width: 100%; height: 220px; } .soc-trend .soc-stats { gap: var(--s2) var(--s5); } .soc-trend dt { text-transform: none; font-size: var(--t-s); letter-spacing: 0; }
 .soc-trend > .note { margin-top: var(--s3); }
 .soc-best { display: flex; flex-direction: column; gap: var(--s3); } .soc-best h2 { margin: 0; } .soc-best .soc-btn { justify-content: center; }
-.soc-session-laps .best > * { font-weight: 650; } .soc .soc-session-laps .best a { color: var(--acc); text-decoration: underline; text-underline-offset: 3px; }
+.soc-session-laps .best > * { font-weight: 650; } .soc .soc-session-laps .best a { color: var(--acc); text-decoration: underline; }
 .soc-session-laps .off { color: var(--dim); } .soc-session-laps .note { margin-top: var(--s3); }
 @media (max-width: 700px) {
   .soc-session { grid-template-columns: minmax(0, 1fr); }

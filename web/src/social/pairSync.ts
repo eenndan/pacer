@@ -126,16 +126,18 @@ export class PairSync implements Clip {
     const mine = (this.starting = performance.now())
     if (this.place > 0.9995) this.moved(0)
     this.go(this.place > 0.9995 ? 0 : this.place)
-    await Promise.all([this.va, this.vb].map((v) => this.ready(v)))
+    await Promise.all([this.ready(this.va, this.ca), this.ready(this.vb, this.cb)])
     if (this.starting !== mine) return
     this.vb.playbackRate = this.follow(this.place).rate
     await Promise.all([this.va, this.vb].map((v) => v.play().catch(() => {})))
     if (this.starting === mine) this.starting = 0
   }
-  private ready(v: HTMLVideoElement): Promise<void> {
+  /** There, not only at rest: from the clip's end the seek back waits for the one before it, and a video told to play
+   *  while it still stands at its end starts at 0, which is not where a stretch starts (WEB-125). */
+  private ready(v: HTMLVideoElement, c: ClipSync): Promise<void> {
     return new Promise((ok) => {
       const look = () => {
-        if (this.off.signal.aborted || (!v.seeking && v.readyState >= 3) || v.error) ok()
+        if (this.off.signal.aborted || (c.settled && !v.seeking && v.readyState >= 3) || v.error) ok()
         else setTimeout(look, 8)
       }
       look()
