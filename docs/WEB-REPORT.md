@@ -1,6 +1,6 @@
 # Pacer on the web — the status report
 
-As of 2026-12-23, `web/main` at c0001adf. What the browser rebuild (`web/`, owner ruling WEB-1 in
+As of 2026-12-23, `web/main` at 30128b79. What the browser rebuild (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
@@ -27,7 +27,7 @@ checks", below.
 
 - The numbers equal the desktop's: lap times within 1.9e-11 s, tables, hovers and report text string for
   string, on synthetic sessions (`npm run check`) and on one real recording (24 GB, three chapters, 4K HEVC).
-- The journey is within its budgets at the median in Chrome on the dev Mac: the first lap 626 ms after the
+- The journey is within its budgets at the median in Chrome on the dev Mac: the first lap 602 ms after the
   drop on the real recording, against 1 s. One line is an exception: "+10 % with compare on", in Chrome at ≤ 30 fps.
 - The checks that can fail a run passed on GitHub's slower Linux machine too, on 702df8e1. Export and the first
   frame at 4× are over their budgets there, and only reported: "On GitHub's machine", below.
@@ -39,16 +39,15 @@ checks", below.
 - **A real phone.** Only iPhone and Android profiles in desktop browsers were walked (WEB-123).
 - **A real install** of the app, and a file opened with it from Finder: driven through stand-ins (WEB-127).
 - **A production host**: every timing is over loopback from `vite preview`.
-- **The newest head as a whole**: the last full local run of the edge cases and budgets was on 278df0c6
-  (batch 26). The eight packages merged since ran the cases they touch. GitHub's last full pass is of 702df8e1, which lacks four of them; on
-  c7616ba2, which lacks only WEB-150, one case failed there: `social-gone-everywhere`.
+- **The newest head on GitHub**: on 30128b79 (batch 27, #1137) `edge` failed there in cases that pass on the dev Mac
+  (`a11y-analysis`, `compare-at-pass`, `sw-old-deploy-export`, once each), and Home's first card at 4× CPU took 1,012 ms against 1 s in one run of two.
+  Here every gate ran on it: 189 of 191 cases twice; the other two were faults of the cases, fixed in WEB-167 and run again alone.
 
 The brief's done criteria are therefore **not met**: they ask for a production URL, real Safari and a screen
 recording, and the deploy (WEB-26) is deferred by the owner.
 
-**Where the code is.** `main` has batches 1 to 25 (#1104). `web/main` also has batch 26 (#1108, open: WEB-124, 125
-and 133 to 138) and, for the next batch, WEB-139, 140, 142, 143, 144, 146, 150 and 151. The web checks failed on `main`'s own
-head (9fb3eddf: `build` and the three `edge` jobs); what fixes them is in `web/main`.
+**Where the code is.** `main` has batches 1 to 26 (#1108). Batch 27 (#1137, open: WEB-139 to 166) is frozen at 30128b79;
+`web/main` also has WEB-167.
 
 ## Budgets
 
@@ -143,8 +142,8 @@ No social chunk is fetched before the drop screen is interactive. Pull requests 
 |---|---|---|
 | `npm run check` | the numbers and texts against the desktop's dumped answers | passes in each package; in the web CI |
 | `npm run contract` | the social contract: 62 cases, against the local store, the same behind JSON, and a reference server | the first two all pass; the server 48, with 14 skipped by name (#1120) |
-| `npm run edge` | 148 cases in a real browser (86 at batch 24's head, 125 at 25's, 137 at 26's) | 137 of 137, twice, on 278df0c6 (#1108); 141 of 141 on GitHub on 702df8e1 |
-| `npm run budgets` | the journey's and the feed's times | exit 0 on 278df0c6 (#1108) |
+| `npm run edge` | 191 cases in a real browser (86 at batch 24's head, 125 at 25's, 137 at 26's) | 189 of 191, twice, on 30128b79; the two were the cases' faults (WEB-167). 141 of 141 on GitHub on 702df8e1 |
+| `npm run budgets` | the journey's and the feed's times | exit 0 on 30128b79 |
 | `npm run size`, `npm run lighthouse` | the ceilings; the drop screen's score | pass; 100 on GitHub, desktop and mobile |
 
 `edge` and `budgets` need ffmpeg and a Python with numpy (`PACER_FFMPEG`, `PACER_PYTHON`) for their synthetic recordings.
@@ -347,7 +346,8 @@ unless it says so):
 - **Little room is left** in `scan.worker.js`, `lapRuler.js` and `SocialApp.js` ("Bundle sizes"). The scan worker has grown from
   11.9 KB (#959); it cost ~4 ms of a ~630 ms first lap in #1015 and 18 ms in #1040.
 - **The reference pick without a hover has no margin**: up to 296 ms against 300 on 4K footage (#1017).
-- **Side by side, the second video drops frames**: 8 to 77 over a lap on the real recording (WEB-140). WEB-141 is on it.
+- **Side by side, the second video drops frames**: 13 over a lap between two of the user's own laps on the real recording, 80 for
+  a sample lap against his, whose rates reach 3.45× (WEB-167). WEB-141 found that the second is the screen's doing.
 - **Sessions and tabs of older builds.** A session cached before WEB-93 has no HTML report, one before WEB-113 no played
   passes, and one before WEB-154 no Rotation or IMU row once its line is moved, until it is scanned again. A tab of an older build is shut out only once a later build raises the store's number,
   which has not happened: until then it can overwrite a record that is there (WEB-142.3, .4).
@@ -438,25 +438,27 @@ depend on the load:
 | delete everything | 0 of the user's clips left; a sample lap's own (4 MB) may stay |
 | throughout | 0 page errors on the fixed build, 0 requests beyond the origin, page JS heap 4–10 MB |
 
-**Its times**, taken again on 278df0c6 (WEB-140) at load 4 to 13: the walk's own video work, and for part of
-it one other agent's checks. Read them as upper values. Medians, with the slowest in brackets:
+**Its times**, taken again on 30128b79 (WEB-167) at load 2 to 5, nothing else running. Medians, with the slowest in brackets:
 
 | step | time |
 |---|---|
-| drop → first lap, three chapters | 628 ms (680 of 5) |
-| the library's row → its 58 laps | 32 ms (32 of 5) |
-| Share → posted; its clip made | 8–36 ms; 4.5–4.6× real time |
-| Home → first card with its picture; a card in sight → its video plays | 64 ms (64 of 5); 399 (429 of 5) |
-| a lap opened from Home → its video's first frame | 31 ms (64 of 10) |
-| Watch, press → the next lap's first frame | 64 ms (95 of 15) |
-| Learn: opened; back at a corner's start | 117 and 154 ms; 26–34 (35 of 8) |
-| the session's page; the analysis page | 12 ms (13 of 5); 176 |
-| Me, Activity, a track; Records, Explore, goals, progress | 29–31 ms (50 of 5); 14 (17 of 5) |
-| side by side, opened; two of the user's own laps apart | 19–33 ms; 0.26 frames (1.03 at p99, 1.94 at most) |
-| a lap file with its video: saved; opened in a fresh browser | 127 ms; 440 |
-| vertical clip, 1080 × 1920 at 59.94 fps: a lap; a corner | 3.33×; 2.34× real time |
+| drop → first lap, three chapters | 602 ms (608 of 5) |
+| the library's row → its 49 laps | 32 ms (32 of 5) |
+| Share → posted; its clip made | 8–26 ms; 4.5× real time |
+| Home → first card with its picture; a card in sight → its video plays | 65 ms (71 of 5); 414 (429 of 5) |
+| a lap opened from Home → its video's first frame | 44 ms (45 of 10) |
+| Watch, press → the next lap's first frame | 61 ms (129 of 15) |
+| Learn: opened; back at a corner's start | 108 and 152 ms; 25–34 (35 of 8) |
+| the session's page; the analysis page | 13 ms (27 of 5); 76 |
+| Me, Activity, a track; Records, Explore, goals, progress | 28–44 ms (46 of 5); 12–15 (31 of 5) |
+| side by side, opened; two of the user's own laps apart | 34–35 ms; 0.24 frames (0.86 at p99, 1.30 at most) |
+| a lap file with its video: saved; opened in a fresh browser | 115 ms; 334 |
+| vertical clip, 1080 × 1920 at 59.94 fps: a lap; a corner | 3.40×; 3.14× real time, 0 source frames off at 5 places each |
 
-Side by side, the second video dropped 8 to 77 frames over a lap, the most against a sample lap, whose rates reach 3.5×
+The walk's script and `journey.mjs` had fallen behind the page in four places (the laps left out are no rows of the table; a lap's line has a record
+of its own; one's own lap says "my other lap"; the sheet's status line stays), so their first runs failed where the app did not.
+
+Before WEB-141, side by side, the second video dropped 8 to 77 frames over a lap, the most against a sample lap, whose rates reach 3.5×
 (WEB-141 found why on two synthetic clips of the same shape, 1280 × 720 at 29.97 fps and 33 MB a minute, 40 s a run, Chrome at 60 Hz). Between two
 laps alike it was ours: the rate shook with how late each frame was told of, and 25–33 frames were lost; steadied, 7–14, the two as close as
 before. How often the rate is set costs nothing: one that glides and is set at every refresh loses 2 of 600. Where the rate runs from 0.3× to 3.3× it is the screen:

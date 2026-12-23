@@ -99,9 +99,11 @@ async function cost(p = page) {
   })
   return { heap, opfs, files, clips, usage, long, line: `heap ${heap.toFixed(0)} MB, OPFS ${(opfs / 1e6).toFixed(1)} MB in ${files} files (${(usage / 1e6).toFixed(1)} MB used in all), ${long.length} long tasks${long.length ? ` (max ${Math.max(...long).toFixed(0)} ms)` : ''}` }
 }
-const record = (p, id) => p.evaluate((i) => new Promise((ok) => {
+/** A shared lap as it is kept: its line has a record of its own (WEB-148), and none is a fault. */
+const record = (p, id) => p.evaluate((i) => new Promise((ok, no) => {
   const o = indexedDB.open('pacer')
-  o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`post:${i}`); g.onsuccess = () => { o.result.close(); ok(g.result?.post ?? null) } }
+  o.onsuccess = () => { const st = o.result.transaction('social').objectStore('social'), g = st.get(`post:${i}`), l = st.get(`~trace:${i}`)
+    l.onsuccess = () => { o.result.close(); const post = g.result?.post, trace = post?.trace ?? l.result?.trace; if (post && !trace) no(new Error('a lap kept without its line')); else ok(post ? { ...post, trace } : null) } }
 }), id)
 
 const interp = (v, f) => { const p = Math.min(1, Math.max(0, f)) * (v.length - 1), i = Math.min(v.length - 2, Math.floor(p)); return v[i] + (v[i + 1] - v[i]) * (p - i) }
@@ -128,10 +130,11 @@ const steps = {
     for (const k of ['ack', 'first-lap', 'scan-done']) console.log(`      drop → ${k}: ${stat(all.map((p) => p[k]).filter((x) => x !== undefined))}`)
     laps = await page.evaluate(() => { const s = window.__pacerProxy.sync().session; return { fastest: s.summary.fastestN, starts: [...s.raw.chapterMediaStartS], all: s.laps.map((l) => ({ n: l.n, valid: l.valid, timeS: l.timeS, a: l.startMediaT, b: l.endMediaT })) } })
     const ch = (t) => laps.starts.filter((x) => x <= t + 1e-6).length
+    laps.rows = await page.$$eval(LAPS, (r) => r.map((x) => parseInt(x.querySelector('td').textContent, 10)))   // the laps left out are under the table (WEB-161)
     laps.good = laps.all.filter((l) => l.valid).sort((a, b) => a.timeS - b.timeS)
     laps.over = laps.good.find((l) => ch(l.a) !== ch(l.b)) ?? null
     const spoilt = laps.all.filter((l) => !l.valid && ch(l.a) !== ch(l.b)).length
-    verdict('drop → laps', laps.good.length > 2, `${laps.all.length} laps, ${laps.good.length} valid, ${laps.over ? 'one of them runs' : 'none of them runs'} across a chapter join (${spoilt} of the others); ${(await cost()).line}`)
+    verdict('drop → laps', laps.good.length > 2 && laps.good.every((l) => laps.rows.includes(l.n)), `${laps.all.length} laps, ${laps.good.length} valid, ${laps.rows.length} in the table, ${laps.over ? 'one of them runs' : 'none of them runs'} across a chapter join (${spoilt} of the others); ${(await cost()).line}`)
   },
 
   // WEB-127's library: one row however often the recording was dropped, and the way back from it. Dropped by the browser itself here, not
@@ -165,13 +168,13 @@ const steps = {
       const t = await until(() => [...document.querySelectorAll('.lib-list > li')].find((e) => !/Open now/.test(e.textContent)).querySelector('.lib-open').click(),
         (was) => { const r = document.querySelectorAll('section.laps tbody tr'); return r.length && r.length !== was && r[0].getClientRects().length > 0 }, was, 30000)
       const now = await count()
-      if (now === laps.all.length) ms.push(t); else if (was !== laps.all.length) wrong++
+      if (now === laps.rows.length) ms.push(t); else if (was !== laps.rows.length) wrong++
       const t1 = Date.now()
       await page.waitForFunction(() => { const v = document.querySelector('.slot-video video'); return v && v.readyState >= 2 && !v.seeking }, null, { timeout: 30000 })
       pic.push(Date.now() - t1)
     }
     verdict('the library', rows === 1 && links === files.length && all === (two ? 2 : 1) && !wrong && (!two || ms.length === repeat) && await scans() === before,
-      `${rows} row however often it was dropped, kept ${keptMs} ms after the last time with ${links} file links of ${files.length}; ${two ? `with another recording opened in between, its row clicked → its ${laps.all.length} laps ${stat(ms)}, a picture ${stat(pic)} after, files said to be: ${states}; ${await scans() - before} more scans; ` : ''}${(await cost()).line}`)
+      `${rows} row however often it was dropped, kept ${keptMs} ms after the last time with ${links} file links of ${files.length}; ${two ? `with another recording opened in between, its row clicked → its ${laps.rows.length} rows ${stat(ms)}, a picture ${stat(pic)} after, files said to be: ${states}; ${await scans() - before} more scans; ` : ''}${(await cost()).line}`)
     await drop('lib')
   },
 
@@ -219,7 +222,7 @@ const steps = {
     for (const [k, [L, sample]] of [[laps.good[0]], [laps.good[1]], [third], [null], [laps.good[0], true]].entries()) {
       await hash('#/analyse')
       await page.evaluate(() => { window.__long.length = 0 })
-      const best = laps.all.find((l) => l.n === laps.fastest), row = laps.all.indexOf(L ?? best) + 1   // a session's lap: the quickest that is not spoilt
+      const best = laps.all.find((l) => l.n === laps.fastest), row = laps.rows.indexOf((L ?? best).n) + 1   // a session's lap: the quickest that is not spoilt
       await page.click(`${LAPS}:nth-child(${row}) td:nth-child(2)`)
       await page.click(`#nav >> text=Share ${L ? 'lap' : 'session'}`)
       await page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
@@ -310,10 +313,10 @@ const steps = {
   /** The recording dropped again: a lap against one of the open session, and a clip cut short by a reload made again. */
   async reopen() {
     await drop('again')
-    const vs = await goto(`#/lap/${shared[1].id}`, () => /Compare with my lap/.test(document.querySelector('.soc-acts')?.textContent) || document.querySelector('.soc-acts select')).catch(() => NaN)
+    const vs = await goto(`#/lap/${shared[1].id}`, () => /Compare with my (other )?lap/.test(document.querySelector('.soc-acts')?.textContent) || document.querySelector('.soc-acts select')).catch(() => NaN)
     verdict('reopened', vs < 2000, `a shared lap's page in ${vs.toFixed(0)} ms with the recording open`)
     await hash('#/analyse')
-    await page.click(`${LAPS}:nth-child(${laps.all.indexOf(laps.good[3]) + 1}) td:nth-child(2)`)
+    await page.click(`${LAPS}:nth-child(${laps.rows.indexOf(laps.good[3].n) + 1}) td:nth-child(2)`)
     await page.click('#nav >> text=Share lap')
     await page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
     const at = await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').evaluate((e) => e.selectedOptions[0].textContent)
