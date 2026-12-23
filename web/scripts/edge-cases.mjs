@@ -2583,7 +2583,12 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         for (const id of ids) await page.locator(`#${id} .lay`).tap()
         await drawn()
         expect(await page.evaluate((q) => document.querySelector(q).__view.more.length, C) === 2, 'two ticks')
-        const small = await page.evaluate(() => [...document.querySelectorAll('.hands :is(button, select)')].map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.slice(0, 12), b.width, b.height] }).filter(([, w, h]) => w < 44 || h < 44))
+        const sizes = () => page.evaluate(() => [...document.querySelectorAll('.hands :is(button, select)')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.slice(0, 12), b.width, b.height] }).filter(([, w, h]) => w < 44 || h < 44)), small = await sizes()
+        await page.locator('.hands button[aria-label="Zoom in"], .hands [aria-keyshortcuts="+"]').first().tap()   // the ways back stand in the axis's place (WEB-193.4)
+        await page.waitForSelector('.hands button:has-text("Whole lap")')
+        small.push(...await sizes())
+        await page.locator('.hands button:has-text("Whole lap")').tap()
+        await page.waitForSelector('.hands select + select')
         const reach = await page.$eval(`#${ids[0]} .lay`, (e) => { e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return [[0, -20], [0, 20], [16, 0]].every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy)?.closest('.lay') === e) })
         expect(!small.length && reach, `under a finger: ${JSON.stringify(small)}, a tick reaches ${reach}`)
       })
@@ -8688,6 +8693,280 @@ print(json.dumps({
     })
     expect(!out.length, `requests beyond the page's origin: ${out}`)
     return 'wheel, drag, pinch and keys, no closer than 20 m; two laps on it; put aside for a pass and for Follow, and given back'
+  },
+  // WEB-193. The chart along the time into the lap: every lap on its own clock, the window in seconds, the datum at its place through a
+  // change of axis; a pass, two laps compared and the lap race on it.
+  async 'chart-time'(page) {
+    const out = foreign(page), C = '.slot-chart canvas', X = '.hands select[aria-label="Chart x-axis"]'
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector('.slot-video video', { timeout: 30000 })
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    await page.waitForSelector('.slot-video .pass select', { timeout: 15000 })
+    await page.waitForSelector('.lay input', { state: 'attached', timeout: 15000 })
+    const look = () => page.evaluate((q) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const v = document.querySelector(q).__view, s = v.session, l = v.primary, i = v.marker
+      ok({ win: v.win, lo: v.xLo, hi: v.xMax, n: l.n, lap: l.timeS, laid: [v.secondary, ...v.more].filter(Boolean).map((x) => [x.n, x.timeS]), x0: v.xPx(0, null), x1: v.xPx(1, null), corner: v.xPx(s.corners.list[2].apexDist),
+        marker: i === null ? null : [v.xPx(s.dist[i] - s.dist[l.startIdx]), s.t[i] - l.startT, i], at: v.unit?.dist ?? null, said: document.querySelector('.hands-say').textContent, datum: document.querySelector('.hands-datum').innerText,
+        name: document.querySelector(q).getAttribute('aria-label'), bar: document.querySelector('.hands-bar').getAttribute('aria-valuetext') })
+    }))), C)
+    const until1 = (f, arg, what) => page.waitForFunction(f, arg, { timeout: 5000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const near = (a, b, tol) => Math.abs(a - b) <= tol
+    const box = async () => page.locator(C).boundingBox(), press = async (f) => { const b = await box(); await page.mouse.click(b.x + b.width * f, b.y + 70) }
+    const quiet = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading })
+    const metres = await look()
+    await step('the axis', async () => {
+      expect(metres.at === null && /against distance/.test(metres.name), JSON.stringify(metres))
+      await page.selectOption(X, { label: 'x: time' })
+      const t = await look()
+      expect(!t.win && t.at === 's' && near(t.hi, t.lap, 1e-6) && /against time/.test(t.name) && Math.abs(t.corner - metres.corner) > 3, `the whole lap: ${JSON.stringify(t)}`)
+    })
+    let kept
+    await step('the pointer, the window and the datum, in seconds', async () => {
+      await press(0.4)
+      await quiet()
+      let t = await look()
+      const b = await box(), sec = (b.width * 0.4 - t.x0) / (t.x1 - t.x0)
+      expect(near(t.marker[1], sec, 0.08) && near(t.marker[0], b.width * 0.4, 2), `a press at ${sec} s: ${JSON.stringify(t)}`)
+      await page.keyboard.press('d')
+      await press(0.55)
+      await quiet()
+      await page.keyboard.press('+'); await page.keyboard.press('+')
+      t = await look()
+      const cur = t.marker[1], dt = +/Δt ([\d.]+) s/.exec(t.datum)?.[1]
+      expect(near(t.win[1] - t.win[0], t.lap / 2.25, 0.01) && near((cur - t.win[0]) / (t.win[1] - t.win[0]), cur / t.lap, 0.01) && /window \d+\.\d\d s → \d+\.\d\d s/.test(t.said), `+ + about ${cur} s: ${JSON.stringify(t)}`)
+      expect(near(dt, cur - sec, 0.08), `the datum's Δt ${dt}, between the presses ${cur - sec}`)
+      for (let i = 0; i < 12; i++) await page.keyboard.press('+')
+      t = await look()
+      expect(near(t.win[1] - t.win[0], 1, 1e-6), `as close as it goes: ${t.win}`)
+      await page.focus('.hands-bar')
+      await page.keyboard.press('Home')
+      expect(near((await look()).win[0], 0, 1e-6), 'Home on the axis')
+      await page.selectOption(X, { label: 'x: distance' })
+      kept = await look()
+      expect(!kept.win && kept.at === null && near(kept.hi, metres.hi, 1e-6) && near(+/Δt ([\d.]+) s/.exec(kept.datum)?.[1], dt, 0.011), `back on metres, the datum elsewhere: ${JSON.stringify(kept)}`)
+      await page.selectOption(X, { label: 'x: time' })
+      expect(near(+/Δd ([\d.]+) m/.exec((await look()).datum)?.[1], +/Δd ([\d.]+) m/.exec(kept.datum)?.[1], 0.11), `the datum after two changes: ${(await look()).datum}`)
+      await page.focus('section.laps > table')
+      await page.keyboard.press('Shift+D')
+      await page.keyboard.press('d')
+    })
+    await step('laps laid over it', async () => {
+      for (const n of [2, 6]) await (await (await lapRowOf(page, n)).$('.lay')).click()
+      const t = await look(), longest = Math.max(t.lap, ...t.laid.map((x) => x[1]))
+      expect(t.laid.some((x) => x[0] === 6) && near(t.hi, longest, 1e-6) && longest > t.lap + 1, `every lap on its own clock, to the slowest's end: ${JSON.stringify(t)}`)
+      const ends = await page.evaluate((q) => { const v = document.querySelector(q).__view, s = v.session; return [v.secondary, ...v.more].filter(Boolean).map((l) => [v.xPx(s.dist[l.endIdx] - s.dist[l.startIdx], l), v.xPx(s.t[l.endIdx] - l.startT, null)]) }, C)
+      expect(ends.every(([a, b]) => near(a, b, 0.5)), `a lap's last fix is not at its time: ${JSON.stringify(ends)}`)
+      await (await (await lapRowOf(page, 6)).$('.lay')).click()
+      const shaded = () => page.$eval(C, (c) => [c.dataset.gain ?? '', /shaded where/.test(c.ariaLabel), /gain shading: x = distance only/.test(c.ariaLabel)].join())
+      await look()
+      expect(await shaded() === ',false,true', `the gain on the time axis: ${await shaded()}`)
+      await page.selectOption(X, { label: 'x: distance' })
+      await look()
+      expect(/^.+,true,false$/.test(await shaded()), `and on the distance one: ${await shaded()}`)
+      await page.selectOption(X, { label: 'x: time' })
+      await (await (await lapRowOf(page, 2)).$('.lay')).click()
+      await look()
+      expect(await shaded() === ',false,false', `with nothing to shade: ${await shaded()}`)
+    })
+    await step('a pass', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('Alt+ArrowRight')
+      await until1((q) => document.querySelector(q).__view.win, C, 'the chart does not go to the pass')
+      const t = await look(), span = t.win[1] - t.win[0]
+      expect(span >= 1 && span < 25 && t.win[1] <= t.hi + 1e-6 && t.marker[1] > t.win[0] - 0.5 && t.marker[1] < t.win[1] + 0.5, `the pass's window, in seconds, with the video in it: ${JSON.stringify(t)}`)
+      await page.keyboard.press('Escape')
+      await until1((q) => !document.querySelector(q).__view.win, C, 'Esc')
+    })
+    await step('a comparison and the race', async () => {
+      await page.keyboard.press('c')
+      await page.waitForSelector('.vs-chip', { timeout: 10000 }).catch(() => {})
+      await until1((q) => document.querySelector(q).__view.secondary, C, 'no second lap')
+      const c = await look()
+      expect(c.at === 's' && near(c.hi, Math.max(c.lap, c.laid[0][1]), 1e-6), `two laps: ${JSON.stringify(c)}`)
+      await page.focus('section.laps > table')
+      await page.keyboard.press('c')
+      await until1((q) => !document.querySelector(q).__view.secondary, C, 'the second lap stays')
+      const was = await look()
+      await page.keyboard.press('r')
+      await page.waitForSelector('.race-card')
+      await page.waitForFunction(() => +document.querySelector('.race-card input').value > 1)
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.race-card', { state: 'detached' })
+      const now = await look()
+      expect(now.at === 's' && now.hi === was.hi && now.lo === was.lo, `after a race: ${JSON.stringify([was, now])}`)
+    })
+    await step('it fits', async () => {
+      await fitsAll(page, (w) => `the time axis at ${w}`)
+      for (const width of [360, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        for (const zoomed of [false, true]) {
+          if (zoomed) await page.focus('section.laps > table').then(() => page.keyboard.press('+'))
+          await until1(([q, z]) => !!document.querySelector(q).__view.win === z, [C, zoomed], `at ${width}, zoomed ${zoomed}`)
+          const off = await page.evaluate(() => { const h = document.querySelector('.hands').getBoundingClientRect(), r = [...document.querySelectorAll('.hands-ctl > *')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect())
+            return r.length < 4 || r.some((a, i) => a.left < h.left - 0.5 || a.right > h.right + 0.5 || Math.abs(a.top - r[0].top) > 12 || r.some((b, k) => k > i && a.left < b.right - 0.5 && b.left < a.right - 0.5)) })
+          expect(!off, `at ${width} px the chart's controls do not stand in one row, zoomed ${zoomed}`)
+        }
+        await page.keyboard.press('0')
+      }
+      const bad = await complaints(page, browserName === 'chrome')
+      expect(!bad.length, bad.slice(0, 3).join('; '))
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return 'seconds under the pointer, the window, the datum and three laps; no shading, and why; a pass, a comparison and a race on it; one row at four widths'
+  },
+  // WEB-193. The slow-lap finder's row is where ↓ and ↑ go on from, until another lap is picked; and ⌘K has it, greyed with its reason.
+  async 'slow-finder-keys'(page) {
+    const out = foreign(page), sel = () => page.$eval('section.laps tr.sel td', (c) => +c.firstChild.textContent), row = (n) => page.waitForFunction((n) => +document.querySelector('section.laps tr.sel td').firstChild.textContent === n, n, { timeout: 5000 }).catch(async () => expect(false, `lap ${await sel()} is selected, not ${n}`))
+    const landed = () => page.waitForFunction((q) => { const r = [...document.querySelectorAll(q)].find((r) => r.getAnimations().length); return r && +r.cells[0].firstChild.textContent }, LAPS, { timeout: 5000 }).then((h) => h.jsonValue(), () => expect(false, 'no lap is outlined'))
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.slow-find button', { timeout: 30000 })
+    await page.waitForSelector('.keys-hint', { timeout: 15000 })
+    await step('the arrows', async () => {
+      await (await lapRowOf(page, 10)).click()
+      await row(10)
+      await page.focus('section.laps > table')
+      await page.click('.slow-find button')
+      let n = await landed()
+      expect(await sel() === 10 && Math.abs(n - 10) > 2, `the finder went to ${n} and lap ${await sel()} is selected`)
+      await page.keyboard.press('ArrowDown')
+      await row(n + 1)
+      await page.keyboard.press('ArrowDown')
+      await row(n + 2)   // from the lap picked now
+      await page.click('.slow-find button')
+      n = await landed()
+      await page.keyboard.press('ArrowUp')
+      await row(n - 1)
+      await page.keyboard.press('ArrowUp')
+      await row(n - 2)
+    })
+    await step('⌘K', async () => {
+      const cmd = await page.evaluate(() => /Mac/.test(navigator.platform)) ? 'Meta+k' : 'Control+k', was = await sel()
+      const chosen = async (q) => { await page.keyboard.press(cmd); await page.waitForSelector('dialog.palette[open]', { timeout: 10000 }); await page.keyboard.type(q); await page.waitForFunction(() => document.querySelectorAll('dialog.palette li').length === 1) }
+      await chosen('next slow lap')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('dialog.palette', { state: 'detached' })
+      await page.waitForFunction((q) => [...document.querySelectorAll(q)].some((r) => r.getAnimations().length), LAPS, { timeout: 5000 }).catch(() => expect(false, '⌘K outlines no lap'))
+      expect(await sel() === was, '⌘K selected a lap')
+      expect((await open(page, short())) === 'laps', 'no laps (short)')
+      await page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 })
+      await page.waitForSelector('.keys-hint', { timeout: 15000 })
+      expect(!await page.$('.slow-find'), 'a slow lap in the short recording')
+      await chosen('next slow lap')
+      const li = await page.$eval('dialog.palette li', (l) => [l.getAttribute('aria-disabled'), l.title || l.textContent])
+      expect(li[0] === 'true' && /no lap here lost its time mostly at one or two corners/.test(li[1]), `with none: ${li}`)
+      await page.keyboard.press('Escape')
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return 'from the lap it found ↓ and ↑ go to the ones beside it, then on from there; ⌘K walks to it, and says why with none'
+  },
+  // WEB-193. The grip used in the last seconds, a shape under the g-meter's dot: it grows as the lap is driven, and starts anew with a lap.
+  async 'gmeter-grip'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector('.slot-video video', { timeout: 30000 })
+    await page.waitForSelector('details.gmeter', { timeout: 15000 })
+    await page.click('details.gmeter > summary')
+    await page.waitForFunction(() => window.__pacerGDraw)
+    const area = () => page.evaluate(() => { const h = window.__pacerGDraw.hull ?? []; return Math.abs(h.reduce((a, [x, y], i) => { const [p, q] = h[(i + 1) % h.length]; return a + x * q - p * y }, 0)) / 2 })
+    const grown = (over) => page.waitForFunction((over) => { const h = window.__pacerGDraw.hull ?? []; return h.length > 3 && Math.abs(h.reduce((a, [x, y], i) => { const [p, q] = h[(i + 1) % h.length]; return a + x * q - p * y }, 0)) / 2 > over }, over, { timeout: 30000 })
+    await (await lapRowOf(page, 2)).click()   // it plays
+    await grown(0.3).catch(async () => expect(false, `the shape does not grow: ${await area()} g²`))
+    const big = await area(), inked = await page.$eval('.gmeter-canvas', (c) => { const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < g.length; i += 4) if (g[i + 3] > 20 && g[i] > g[i + 2] + 15) n++; return n / (c.width * c.height) })
+    expect(inked > 0.02, `it is not to be seen: ${inked}`)
+    expect(/grip used in the last eight seconds/.test(await text(page, 'details.gmeter')), 'nothing says what it is')
+    await (await lapRowOf(page, 3)).click()
+    await page.waitForFunction((big) => { const h = window.__pacerGDraw.hull ?? []; return Math.abs(h.reduce((a, [x, y], i) => { const [p, q] = h[(i + 1) % h.length]; return a + x * q - p * y }, 0)) / 2 < big / 4 }, big, { timeout: 5000 }).catch(async () => expect(false, `lap 3 starts with lap 2's shape: ${await area()} of ${big} g²`))
+    await grown(0.1)
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return `${big.toFixed(2)} g² of lap 2, and anew with lap 3`
+  },
+  // WEB-193. The marker on the map, taken with the mouse: the video goes along the drive and over the line into the next lap; a press beside it
+  // moves the map; in a comparison it stays in the first lap; a finger never takes it.
+  async 'map-marker-drag'(page) {
+    const out = foreign(page), M = '.slot-map > canvas:first-of-type'
+    await page.setViewportSize({ width: 1280, height: 900 })
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector(`${M}[tabindex="0"]`, { timeout: 15000 })
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    await (await lapRowOf(page, 2)).click()
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    const quiet = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading })
+    await quiet()
+    const st = (at) => page.evaluate(([q, at]) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const v = document.querySelector('.slot-chart canvas').__view, s = v.session, m = document.querySelector(q).__map, i = window.__pacerMarkerIdx(), l2 = s.laps.find((l) => l.n === 2)
+      const px = (k) => [m.ox + s.x[k] * m.k, m.oy - s.y[k] * m.k], idx = (t) => { let k = 0; while (s.t[k] < t) k++; return k }
+      ok({ i, t: s.t[i], at: px(i), to: at && px(idx(l2.startT + at)), ask: at && l2.startT + at, start: l2.startT, end: l2.endT, sel: v.primary.n, k: m.k, ox: m.ox, cursor: getComputedStyle(document.querySelector(q)).cursor })
+    }))), [M, at])
+    const drag = async (from, stops) => {
+      const b = await page.locator(M).boundingBox()
+      await page.mouse.move(b.x + from[0], b.y + from[1])
+      const over = (await st()).cursor
+      await page.mouse.down()
+      for (const p of stops) { await page.mouse.move(b.x + p[0], b.y + p[1]); await st() }
+      await page.mouse.up()
+      return over
+    }
+    const along = async (a, b, n = 8) => { const v = []; for (let k = 1; k <= n; k++) v.push((await st(a + ((b - a) * k) / n)).to); return v }
+    await step('along the lap', async () => {
+      const a = await st(), over = await drag(a.at, await along(a.t - a.start, 9))
+      await quiet()
+      const b = await st(9)
+      expect(over === 'ew-resize' && Math.abs(b.t - b.ask) < 0.6 && b.k === a.k && b.ox === a.ox, `dragged to 9 s into the lap: ${JSON.stringify([over, a, b])}`)
+      expect(await page.evaluate(() => Math.abs(window.__pacerProxy.sync().currentT - window.__pacerProxy.sync().aimT) < 0.1), 'the video did not go with it')
+    })
+    await step('over the line', async () => {
+      const len = (await st()).end - (await st()).start
+      await drag((await st()).at, await along(9, len + 3, 24))
+      await quiet()
+      const b = await st(len + 3)
+      expect(Math.abs(b.t - b.ask) < 0.6 && b.t > b.end, `past the end of lap 2: ${JSON.stringify(b)}`)
+      await drag(b.at, await along(len + 3, len - 4))
+      await quiet()
+      const c = await st(len - 4)
+      expect(Math.abs(c.t - c.ask) < 0.6 && c.t < c.end, `and back: ${JSON.stringify(c)}`)
+    })
+    await step('a press beside it', async () => {
+      const a = await st()
+      await page.focus(M)
+      await page.keyboard.press('+')
+      const z = await st(), b = await page.locator(M).boundingBox(), p = [z.at[0] > b.width / 2 ? z.at[0] - 60 : z.at[0] + 60, z.at[1] > b.height / 2 ? z.at[1] - 60 : z.at[1] + 60]
+      const over = await drag(p, [[p[0] + 15, p[1]], [p[0] + 30, p[1]]]), c = await st()
+      expect(over !== 'ew-resize' && c.i === a.i && Math.abs(c.ox - z.ox - 30) < 0.01, `the map moves, the video stays: ${JSON.stringify([over, a, z, c])}`)
+      await page.keyboard.press('Escape')
+      const f = await st(), took = await page.$eval(M, (e, [x, y]) => { const r = e.getBoundingClientRect(); return !e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 9, clientX: r.left + x, clientY: r.top + y })) }, f.at)
+      expect(!took, 'a finger takes the marker, and the page with it')
+    })
+    await step('a race', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('r')
+      await page.waitForSelector('.race-card')
+      await page.evaluate(() => scrollTo(0, 0))
+      const a = await st(), over = await drag(a.at, [[a.at[0] + 25, a.at[1] + 10], [a.at[0] + 50, a.at[1] + 20]]), b = await st()
+      expect(over !== 'ew-resize' && b.i === a.i && await page.$('.race-card'), `the race's map gives the marker: ${JSON.stringify([over, a.i, b.i])}`)
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.race-card', { state: 'detached' })
+    })
+    await step('two laps compared', async () => {
+      await (await lapRowOf(page, 2)).click()
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      await quiet()
+      await page.click(`${LAPS}:nth-child(4) button.vs`)
+      await page.waitForSelector('.vs-chip', { timeout: 5000 })
+      await page.waitForFunction(() => document.querySelector('.slot-chart canvas').__view.secondary)
+      await quiet()
+      const a = await st(), len = a.end - a.start
+      expect(a.sel === 2 && a.t < a.end, JSON.stringify(a))
+      await drag(a.at, await along(a.t - a.start, len + 3, 30))
+      const b = await st()
+      expect(b.t <= b.end + 1e-6 && b.t > b.end - 0.6 && b.sel === 2, `it left lap 2: ${JSON.stringify(b)}`)
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return 'along the lap, over the line and back; beside it the map; in a comparison no further than its lap'
   },
   // WEB-176. ⌘K, over the page that is open: found by a name, run by the keyboard and the mouse, the focus where it belongs, and
   // the browser's own on every other page. What it finds for what is typed is the desktop's (check.mjs).
