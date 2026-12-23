@@ -190,7 +190,7 @@ function both(a: PbRecord, b: PbRecord): PbRecord | null {
  *  that keeps it. What is missing is added. What is here stays as it is, but for what the user says (`take`) the file has better. */
 export function plan(here: Store, h: Held, take: boolean, films: (id: string) => boolean): Plan {
   const p: Plan = { writes: [], settings: [], counts: {}, laps: [], films: [], differ: [], out: 0 }, differ = new Map<string, number>()
-  const now = new Map(here.recs.map((r) => [r.id, r])), mine = <K extends string>(k: K): Of<K>[] => here.recs.filter((r): r is Of<K> => k in r)
+  const now = new Map(here.recs.map((r) => ['circuit' in r ? `circuit:${shown((r as CircuitRec).circuit.name)}` : r.id, r])), mine = <K extends string>(k: K): Of<K>[] => here.recs.filter((r): r is Of<K> => k in r)
   const put = (r: Rec | object) => p.writes.push({ store: 'social', put: r })
   /** Whether to write the file's over what is here. */
   const other = (what: string): boolean => { differ.set(what, (differ.get(what) ?? 0) + 1); return take }

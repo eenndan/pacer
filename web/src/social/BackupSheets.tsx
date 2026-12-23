@@ -65,6 +65,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
           <span>Include the videos of the laps <span class="note">{plural(here.films.length, 'video')}, {size(here.filmBytes)}. Without them the laps say so, and a later backup can bring them</span></span></label>
       ) : null}
       {here && !nothing ? <p>Size: <b class="tnum" data-size>about {size(here.bytes + (films ? here.filmBytes : 0))}</b></p> : null}
+      {here && !nothing ? <p class="note" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names, and what you wrote in their session records.</p> : null}
       <p class="note">Not in it: your camera recordings, the telemetry read from them (opening one reads it again) and the sample laps. The file is not locked: whoever has it can read it. Nothing is sent from here.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       {done !== null ? <Working what="Saving" done={done} /> : null}

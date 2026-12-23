@@ -3,7 +3,7 @@
 
 import type { Session } from '../contracts'
 import { NAME_MAX, NoTrack, saveCircuit, tidyName } from '../store/tracks'
-import { saveEarth, saveTrack } from '../store/sessions'
+import { homeOf, refsOf, saveEarth, saveTrack } from '../store/sessions'
 import { form } from './dialog'
 import { adopt, placeOf, say } from './Sectors'
 import { store } from './store'
@@ -22,7 +22,7 @@ export async function saveAsTrack(s: Session, from: HTMLElement): Promise<void> 
     if (store.get().session !== s) return 'Another recording was opened meanwhile.'
     let did: string
     try {
-      did = await saveCircuit({ name, ...await where })
+      did = await saveCircuit({ name, ...await where }, (all) => homeOf(all, s.key, refsOf(files)))
     } catch (e) {
       if (e instanceof NoTrack) return e.message
       console.error(e)

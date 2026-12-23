@@ -132,13 +132,13 @@ const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
 /** A place on the Earth, and a line there no longer than one across a track may be: a saved track's and a recording's own are the only ones here. */
 const at = (v: unknown): [number, number] => { const [a, b] = list(v, 2, (x) => num(x, -180, 180)); return [num(a, -90, 90), b ?? no()] }
 const across = (v: unknown): TrackSeed['start'] => { const [a, b] = list(v, 2, at); return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1 ? [a, b] : no() }
-/** WEB-172: a track of the user's own. */
+/** WEB-172: a track of the user's own. WEB-187: one named before a name was cleaned comes under the clean one, as its recordings and best do. */
 KINDS.circuit = (r, _id, what) => {
   const c = obj(r.circuit)
   const called = name(what, 60)
-  const circuit: Circuit = { name: c.name === what && called === what ? called : no(), centroid: at(c.centroid), start: across(c.start), savedAt: when(c.savedAt), ...maybe('sectors', c.sectors, (l) => list(l, 50, across)),
+  const circuit: Circuit = { name: c.name === what ? called : no(), centroid: at(c.centroid), start: across(c.start), savedAt: when(c.savedAt), ...maybe('sectors', c.sectors, (l) => list(l, 50, across)),
     ...maybe('bbox', c.bbox, (b) => { const [s, w, n, e] = list(b, 4, (x) => num(x, -180, 180)); return e === undefined ? no() : [s!, w!, n!, e] as [number, number, number, number] }) }
-  return { id: `circuit:${what}`, circuit }
+  return { id: `circuit:${called}`, circuit }
 }
 for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) KINDS[k] = (r, id) => ({ id, ...maybe('at', r.at, when) })
 const ALONE = ['profile', 'privacy', 'seen']

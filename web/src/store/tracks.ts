@@ -3,16 +3,18 @@
 // The scan worker reads them by itself (worker/saved.ts). What names a track elsewhere (the recordings, the best times) is renamed with it.
 
 import { DETECT_RADIUS_M, equirectMetres, SEED, type TrackSeed } from '../analysis/track'
-import { change, getAll, type Write } from './db'
+import { change, get, getAll, type Write } from './db'
 import type { PbRecord } from './pbs'
-import type { SessionRecord } from './sessions'
+import type { CachedSession, SessionRecord } from './sessions'
+import { plainText } from '../social/outside'
 
 export interface Circuit extends TrackSeed { savedAt: number }
 export interface CircuitRec { id: string; circuit: Circuit }
 export const CIRCUITS = IDBKeyRange.bound('circuit:', 'circuit:\uffff'), NAME_MAX = 60
 const idOf = (name: string): string => `circuit:${name}`
 export const builtIn = (name: string): boolean => SEED.some((t) => t.name === name)
-export const tidyName = (s: string): string => s.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX)
+/** WEB-187: nothing that nobody sees, by which two names look one, and which a restore would not take (social/backupCheck.ts). */
+export const tidyName = (s: string): string => plainText(plainText(s).replace(/\s+/g, ' ').slice(0, NAME_MAX))
 
 /** By name, as the desktop's Tracks dialog lists them. */
 export const circuits = (): Promise<Circuit[]> => getAll<CircuitRec>('social', CIRCUITS).then((l) => l.map((r) => r.circuit).sort((a, b) => a.name.localeCompare(b.name)))
@@ -21,13 +23,28 @@ export const circuits = (): Promise<Circuit[]> => getAll<CircuitRec>('social', C
 export class NoTrack extends Error {}
 
 /** track_db.save_track: refused over a track of that name somewhere else; at the same place it takes the older one's. */
-export async function saveCircuit(c: TrackSeed): Promise<'saved' | 'replaced'> {
+export async function saveCircuit(c: TrackSeed, own: (all: SessionRecord[]) => SessionRecord | undefined): Promise<'saved' | 'replaced'> {
+  const far = ([lat, lon]: readonly [number, number]): boolean => equirectMetres(lat, lon, c.centroid[0], c.centroid[1]) > DETECT_RADIUS_M
+  // WEB-184: a deleted track's recordings and best keep its name: another circuit under it would be judged against them. WEB-187: where they
+  // are is what their row says, or else their kept Session; off the store before the change, which cannot wait for it.
+  const drove = async (r: SessionRecord): Promise<readonly [number, number] | undefined> => {
+    if (r.earth?.start) return r.earth.start[0]
+    const raw = r.cached ? (await get<CachedSession>('cache', r.id))?.session.raw : undefined, k = (raw?.lat.length ?? 0) >> 1
+    return raw?.lat[k] ? [raw.lat[k]!, raw.lon[k]!] : undefined
+  }
+  let there: 'here' | 'far' | 'unknown' | '' = ''
+  if (!SEED.some((t) => t.name === c.name)) {
+    const all = await getAll<SessionRecord>('sessions'), rows = all.filter((r) => r.track === c.name)
+    if (rows.length) there = 'unknown'
+    else if (await get('pbs', c.name)) there = 'unknown'
+    if (rows.includes(own(all)!)) there = 'here'
+    for (const r of there === 'unknown' ? rows : []) { const at = await drove(r); if (at) { there = far(at) ? 'far' : 'here'; break } }
+  }
   let did: 'saved' | 'replaced' = 'saved'
-  await change(['social', 'sessions'], [['social', idOf(c.name)], ['sessions', null]], (was?: CircuitRec, all: SessionRecord[] = []) => {
-    const there: TrackSeed | undefined = was?.circuit ?? SEED.find((t) => t.name === c.name)
-    const far = ([lat, lon]: readonly [number, number]): boolean => equirectMetres(lat, lon, c.centroid[0], c.centroid[1]) > DETECT_RADIUS_M
-    // WEB-184: a deleted track's recordings and best keep its name: another circuit under it would be judged against them.
-    if (there ? far(there.centroid) : all.some((r) => r.track === c.name && r.earth?.start && far(r.earth.start[0]))) throw new NoTrack(`“${c.name}” is already saved for a different circuit. Choose another name.`)
+  await change(['social'], [['social', idOf(c.name)]], (was?: CircuitRec) => {
+    const known: TrackSeed | undefined = was?.circuit ?? SEED.find((t) => t.name === c.name)
+    if (!known && there === 'unknown') throw new NoTrack(`Your library still goes by “${c.name}”, a track that was deleted, and does not say where that was. Choose another name.`)
+    if (known ? far(known.centroid) : there === 'far') throw new NoTrack(`“${c.name}” is already saved for a different circuit. Choose another name.`)
     if (was) did = 'replaced'
     return [{ store: 'social', put: { id: idOf(c.name), circuit: { ...c, savedAt: Date.now() } } satisfies CircuitRec }]
   })
