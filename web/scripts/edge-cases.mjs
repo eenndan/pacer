@@ -3281,6 +3281,70 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `${t} s, and its trace ends there; 0 foreign requests`
   },
 
+  // WEB-165. A tab of an older build that does not let go of the store, for it hangs or keeps it: the page says which
+  // tab to close and shows nobody an empty store; once it is free, what was kept is there and what was done meanwhile is kept, by itself.
+  async 'store-older-tab'(page) {
+    const out = foreign(page)
+    await page.goto(`${page.base}?perf`)
+    await keepIn(page, 'gp', gp())
+    await openFrom(page, 'gp')
+    await shareLap(page, 2, { name: 'Held Loop' })
+    const older = await page.context().newPage()
+    await page.goto('about:blank')
+    await older.goto(page.base + 'icons/icon-192.png')
+    // the same store as the build before kept it, held by a tab that lets go when asked (`keeps`: it does not)
+    const hold = (keeps) => older.evaluate((keeps) => new Promise((ok, no) => {
+      const names = ['sessions', 'cache', 'pbs', 'social'], o = indexedDB.open('pacer')
+      o.onsuccess = () => {
+        const from = o.result, t = from.transaction(names), all = names.map((n) => t.objectStore(n).getAll())
+        t.oncomplete = () => {
+          from.close()
+          const d = indexedDB.deleteDatabase('pacer')
+          d.onerror = d.onblocked = () => no(new Error('not deleted'))
+          d.onsuccess = () => {
+            const q = indexedDB.open('pacer', 2)
+            q.onupgradeneeded = () => names.forEach((n, i) => { const s = q.result.createObjectStore(n, { keyPath: n === 'pbs' ? 'track' : 'id' }); for (const r of all[i].result) s.put(r) })
+            q.onsuccess = () => { window.__db = q.result; if (!keeps) q.result.onversionchange = () => q.result.close(); ok() }
+          }
+        }
+      }
+    }), keeps)
+    const waits = async (p) => {
+      await p.waitForSelector('#pacer-wait', { timeout: 15000 })
+      const said = await text(p, '#pacer-wait')
+      expect(/^Pacer is open in another tab.*Close that tab.*by itself\./.test(said), said)
+    }
+    await step('a tab that keeps it', async () => {
+      await hold(true)
+      await page.goto(`${page.base}#/library`)
+      await waits(page)
+      expect(!(await page.$('.soc-library .soc-empty')), 'an empty library is shown')
+      await fitsAll(page, (w) => `the line at ${w}`)
+      await older.evaluate(() => window.__db.close())
+      await page.waitForSelector('.soc-library li[data-id]', { timeout: 10000 })
+      expect(!(await page.$('#pacer-wait')), 'the line stays')
+    })
+    await step('a tab that hangs, of which the browser says nothing, and a recording meanwhile', async () => {
+      await page.goto('about:blank')
+      await hold(false)
+      const hung = older.evaluate(() => new Promise((ok) => { setTimeout(() => { for (const until = Date.now() + 12000; Date.now() < until;); ok() }) }))   // it answers nobody
+      await page.goto(`${page.base}?perf`)
+      await waits(page)
+      expect(!(await page.$('#recent .recent-open')), 'the store is open: this proves nothing')
+      await page.setInputFiles('#file', slower())
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await hung
+      await page.waitForSelector('#pacer-wait', { state: 'detached', timeout: 10000 })
+      await page.waitForTimeout(1000)
+      await page.goto(`${page.base}#/library`)
+      await page.waitForFunction(() => document.querySelectorAll('.soc-library li[data-id]').length === 2, null, { timeout: 10000 })
+      await hash(page, '#/me')
+      await page.waitForSelector('main.soc >> text=Held Loop')
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'an older tab that keeps the store and one that hangs: one line says to close it, no empty library; once it is free both recordings and the shared lap are there; whole at 360, 768 and 1280 px; 0 foreign requests'
+  },
+
   // WEB-162. The video of a shared lap is of that lap: with the start line moved since, "Try again" makes none of another lap under
   // the same number, and says what to do.
   async 'timing-line-shared-lap'(page) {

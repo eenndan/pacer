@@ -23,18 +23,28 @@ export const isOld = (): boolean => old
 /** Once: `open` never gets so far again. */
 function outdated(): void {
   old = true
+  line('pacer-old', OLD)
+}
+function line(id: string, text: string): HTMLElement {
   const p = document.createElement('p'), b = document.createElement('button')
-  p.id = 'pacer-old'
+  p.id = id
   p.setAttribute('role', 'alert')
   // Of this file alone, script and looks: the server may have no other of this build any more. Above an open dialog too.
   p.popover = 'manual'
   p.style.cssText = 'position:fixed;inset:auto 0 16px;z-index:99;margin:0 auto;box-sizing:border-box;width:max-content;max-width:calc(100% - 32px);padding:10px 14px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);color:var(--fg)'
   b.textContent = 'Close'
   b.onclick = () => p.remove()
-  p.append(OLD, ' ', b)
+  p.append(text, ' ', b)
   document.body.append(p)
   p.showPopover?.()
+  return p
 }
+
+/** A tab of an earlier build that hangs, say, does not let go of the store: every question waits for it, so that no
+ *  page takes the store for an empty one, and goes on by itself (WEB-165). While a tab hangs the browser does not even say so. */
+const HELD = 'Pacer is open in another tab that still runs an older version and holds what is kept in this browser. Close that tab: this page then goes on by itself.'
+const HELD_MS = 2500
+const older = async (): Promise<boolean> => ((await indexedDB.databases?.()) ?? []).some((d) => d.name === NAME && d.version! < VERSION)
 
 function open(): Promise<IDBDatabase> {
   if (opening) return opening
@@ -42,6 +52,10 @@ function open(): Promise<IDBDatabase> {
   opening = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('no IndexedDB'))
     const req = indexedDB.open(NAME, VERSION)
+    let said: HTMLElement | undefined, over = false
+    const tell = () => { if (!over) said ??= line('pacer-wait', HELD) }
+    const late = setTimeout(() => void older().then((is) => is && tell(), () => {}), HELD_MS)
+    const end = () => { over = true; clearTimeout(late); said?.remove() }
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'id' })
@@ -50,6 +64,7 @@ function open(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('social')) db.createObjectStore('social', { keyPath: 'id' })
     }
     req.onsuccess = () => {
+      end()
       const db = req.result
       // Another tab upgrading the schema: step aside rather than block it.
       db.onversionchange = (e) => {
@@ -63,10 +78,11 @@ function open(): Promise<IDBDatabase> {
       resolve(db)
     }
     req.onerror = () => {
+      end()
       if (req.error?.name === 'VersionError') outdated()
       reject(req.error)
     }
-    req.onblocked = () => reject(new Error('IndexedDB blocked'))
+    req.onblocked = tell
   })
   opening.catch(() => (opening = null))
   return opening
