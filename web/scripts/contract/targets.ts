@@ -71,7 +71,8 @@ const local: Target = {
     const now = Date.now
     Date.now = () => now() + ms
   },
-  holds: async (text) => JSON.stringify(await getAll('social')).includes(text),
+  // But for the ids of what changed last (localApi.ts `Rev`): they say nothing of a lap or of what was said.
+  holds: async (text) => JSON.stringify((await getAll<{ id: string }>('social')).filter((r) => r.id !== 'rev')).includes(text),
   async filesOf(id) {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true }), out: string[] = []
     for await (const n of dir.keys()) if (n.includes(id)) out.push(n)
@@ -91,6 +92,8 @@ const local: Target = {
       { id: `follow:${followed}` },
       // mine.ts keeps these two beside the posts.
       { id: 'from:u-old', from: 'abc', lapN: 3 }, { id: 'at:abc', at: like.track.id },
+      // A page that read the store before looks again only once this has changed (WEB-148).
+      { id: 'rev', rev: 'older' },
     ].map((put) => ({ store: 'social' as const, put })))
     return { plain: 'u-old', filmed: 'u-filmed' }
   },

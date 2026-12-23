@@ -2833,7 +2833,7 @@ if (!realFiles.length) {
     [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q', q: 'x=1' }])
   eq('routes of WEB-112', ['#/explore', '#/explore/x', '#/vs/a/b%2Fc', '#/vs/a', '#/vs/a/b/c', '#/track/q'].map((h) => RT.parseRoute(h)), [{ page: 'explore' }, { page: 'lost' }, { page: 'vs', a: 'a', b: 'b/c' }, { page: 'lost' }, { page: 'lost' }, { page: 'track', id: 'q' }])
   // ...and what others did about a lap of one's own: each reaction once, at its time, the same whenever it is asked
-  const R = await import('../social/reactions.ts'), t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
+  const reactions = await import('../social/reactions.ts'), R = { ...reactions, trickle: (...a) => { const g = reactions.trickle(...a); for (;;) { const s = g.next(); if (s.done) return s.value } } }, t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
   const own = { ...base, id: 'u-1', author: { id: 'me' }, lapTimeS: 20, createdAt: t0, likeCount: 0 }
   const by = (min) => R.trickle([own], w.posts, w.users, t0 + min * 6e4), count = (r) => [r.likes.length, r.comments.length, r.follows.length, r.laps.length]
   const later = by(1e5)
@@ -2847,6 +2847,27 @@ if (!realFiles.length) {
   // WEB-111: closed after 9 minutes, it is answered by nobody later on
   const ended = R.trickle([own], w.posts, w.users, t0 + 1e5 * 6e4, new Map([['u-1', t0 + 9 * 6e4]]))
   eq('nothing after it was closed', [ended.likes, ended.comments, ended.laps].map((l) => JSON.stringify(l)), [by(9).likes, by(9).comments, by(9).laps].map((l) => JSON.stringify(l)))
+  // WEB-148: a lap is answered only where it was the quickest of its class there when the answer came: held to the plain count, over
+  // many laps of one's own among the sample's; and `next` is the first moment at which anything more is said.
+  {
+    const mine = Array.from({ length: 300 }, (_, i) => { const q = w.posts[(7 * i) % w.posts.length]; return { ...q, id: `u-${i}`, author: { id: 'me' }, createdAt: w.posts.at(-1).createdAt + ((i * 7919) % 300) * 5 * 6e4, lapTimeS: Math.round(q.lapTimeS * (1.02 - (((i * 31) % 97) / 97) * 0.08) * 1000) / 1000 } })
+    const end = Math.max(...mine.map((p) => p.createdAt)) + 1e9, all = R.trickle(mine, w.posts, w.users, end), laps = [...mine, ...w.posts, ...all.laps], answered = new Set(all.laps.map((l) => l.id))
+    for (const p of mine) {
+      const at = p.createdAt + 12 * 6e4, there = laps.filter((q) => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass)
+      const due = there.some((q) => w.posts.includes(q)) && there.every((q) => q === p || q.createdAt >= at || q.lapTimeS > p.lapTimeS)
+      if (due !== answered.has(`s-${p.id}`)) fail(`social: ${p.id} is ${due ? 'not ' : ''}answered`)
+    }
+    if (answered.size < 5) fail(`social: ${answered.size} laps answered`)
+    let now = t0 - 1, steps = 0
+    for (let r = by((now - t0) / 6e4); Number.isFinite(r.next); steps++) {
+      const before = by((r.next - 1 - t0) / 6e4)
+      eq('nothing more is said before `next`', count(before), count(r))
+      now = r.next
+      r = by((now - t0) / 6e4)
+      if (steps > 40) fail('social: `next` has no end')
+    }
+    eq('all has been said after the last `next`', count(by((now - t0) / 6e4)), count(later))
+  }
   const CK = await import('../social/checks.ts')
   for (const p of w.posts) if (!CK.traceHolds(p.trace, p.lapTimeS) || !CK.traceHolds(full.get(p.id)(), p.lapTimeS, true) || CK.traceHolds(p.trace, p.lapTimeS - 0.001) || CK.traceHolds({ ...p.trace, lat: 1 }, p.lapTimeS)) fail(`social ${p.id}: held to its own trace`)
   eq('a slower lap is not answered', R.trickle([{ ...own, lapTimeS: 999 }], w.posts, w.users, t0 + 1e10).laps.length, 0)
