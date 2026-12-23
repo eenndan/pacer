@@ -21,6 +21,8 @@ export type Shown = Record<Part, boolean>
 const MIN_PX = 36, M = 72, BG = '#15181e', MAP_K = 3, LINE = 4.5
 type Ctx = CanvasRenderingContext2D
 
+/** What may be left out: not that it is the demo's. */
+export const optional = (f: Facts) => (p: Part): boolean => p !== 'tags' || !f.demo
 /** The parts there is something to say of. */
 export const partsOf = (f: Facts): Part[] => (Object.keys(PARTS) as Part[]).filter((p) => ({
   track: !!f.track, tags: f.tags.length > 0, driver: !!(f.a.name || f.b?.name), record: f.kind !== 'pair' && !!f.record, scale: true, thirds: f.kind === 'lap' && !!f.sectorsS,

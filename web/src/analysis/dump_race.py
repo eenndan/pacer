@@ -1,0 +1,115 @@
+"""WEB-181: the lap race's oracle — fixtures/race.json, read by check.mjs.
+
+The real `Session.race_tracks` (which laps are raced, in what order, which are not and why), `lap_race.race_state` at a grid of race
+times, and the card's words over it (`race_controller.pack_rows` / `excluded_line` / `readout_text`, `race_ladder.interval_text` /
+`spread_text`), on the synthetic sessions of dump_oracle.CASES and its cut case (ten laps, one off the line).
+
+Each session as it is, then `ranked` (its trust set to a confirmed line) and `estimated` (the same with the media clock's wider ties):
+the unknown track's line is provisional, so as it is it has dots and no rows. The selected lap is the slowest of the field on even ticks
+and the best on odd ones, and `short` is the first four laps' own list with one row shown, for the row of a lap below the shown ones.
+
+Each finish is read a microsecond past it: at the lap time itself the last bit of the double decides whether the lap has finished.
+
+Run from the repo root, jailed:
+  QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python web/src/analysis/dump_race.py [out.json]
+"""
+
+import dataclasses
+import json
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
+import numpy as np  # noqa: E402
+
+from studio import _signal, ingest, lap_race, load, race_controller, race_ladder  # noqa: E402
+from studio.dev import synth_gopro as sg  # noqa: E402
+from studio.session import Session  # noqa: E402
+
+TICKS = 40
+
+
+class _Null:
+    """A map, a card: the controller's own model is what is read."""
+
+    followToggled = None
+
+    def __getattr__(self, _name):
+        return lambda *a, **k: None
+
+
+def states(session, tracks):
+    session.race_tracks = lambda: tracks
+    rc = race_controller.RaceController(session, _Null(), _Null(), pause_video=lambda: None, clock=lambda: 0.0)
+    rc.enter()
+    times = {int(i): float(t) for i, t in zip(tracks.ids, tracks.lap_times, strict=True)}
+    out = []
+    for k, t in enumerate([*np.linspace(0.0, tracks.duration - 1e-3, TICKS), *(v + 1e-6 for v in sorted(times.values())), tracks.duration + 1.0]):
+        rc.t = float(t)
+        rc.selected = int(tracks.ids[-1] if k % 2 == 0 else tracks.best.lap_id)
+        st = rc.state()
+        m = rc.model(st)
+        few, hidden = race_controller.pack_rows(st, tracks.coloured, rc.selected, 1)
+        out.append({
+            "t": float(t), "sel": rc.selected + 1, "over": st.over, "x": st.x.tolist(), "y": st.y.tolist(),
+            "toBest": None if st.to_best is None else st.to_best.tolist(),
+            "packs": [[[i + 1 for i in p.laps], p.position, p.interval_s, p.spread_s] for p in st.packs],
+            "rows": [[r.position, [i + 1 for i in r.chips], r.more, race_ladder.interval_text(r, m.over, times), race_ladder.spread_text(r),
+                      r.selected] for r in m.rows],
+            "hidden": m.hidden_packs, "short": [[r.position for r in few], hidden], "readout": race_controller.readout_text(m)})
+    return out
+
+
+def case(session):
+    tracks = session.race_tracks()
+    if tracks is None:
+        return None
+    ranked = dataclasses.replace(tracks, ranked=True, unranked_reason=None)
+    wide = lap_race.ESTIMATED_CLOCK_TIE_S
+    est = dataclasses.replace(ranked, clock_estimated=True, race_tie_s=wide, finish_tie_s=wide)
+    listed = set(session.valid_lap_ids()) | set(session.excluded_lap_ids())
+    return {"ids": [i + 1 for i in tracks.ids], "ranked": tracks.ranked, "best": tracks.best.lap_id + 1,
+            "out": race_controller.excluded_line(tracks.excluded, listed),
+            "asIs": states(session, tracks), "ranked_": states(session, ranked), "estimated": states(session, est)}
+
+
+def main(out_path):
+    from studio.dev._jail import divert_app_support
+    divert_app_support("pacer-web-race-")
+    from PySide6.QtWidgets import QApplication
+    _app = QApplication.instance() or QApplication([])  # noqa: F841  (race_ladder is a widget's module)
+    sessions = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, args in [*do.CASES, do.CUT_CASE]:
+            paths = list(sg.generate(os.path.join(tmp, name), **args).paths)
+            read = do.READ
+            if name == "damaged":
+                def read(p):
+                    return do.damage(do.READ(p))
+            elif name == "cut":
+                ingest.read_recording = load.read_recording = do.READ
+                first = Session.load(paths)
+                k = min(first.valid_lap_ids(), key=first.lap_time)
+                c = max(first.corners.corner_list(), key=lambda c: c.turn_deg)
+                t, d, _e = first._lap_time_dist_elapsed(k)
+                read = do.cut(tuple(first.media_clock.to_media(float(np.interp(x, d, t))) for x in (c.enter, c.exit)))
+            ingest.read_recording = load.read_recording = read
+            sessions[name] = case(Session.load(paths))
+        ingest.read_recording = load.read_recording = do.READ
+    halves = [(51.124, 45.239), (45.405, 45.28), (45.239, 45.244), (45.239, 45.243), (45.244, 45.239), (45.239, 45.264)]
+    words = {"halves": [[a, b, _signal.fmt_signed(_signal.PrintedGap.of_ms(_signal.printed_gap_ms(a, b)), 2)] for a, b in halves], "caption": race_controller.CAPTION, "noRace": race_controller.NO_RACE_REASON, "unranked": lap_race.UNRANKED_PROVISIONAL,
+             "excluded": race_controller.excluded_line({1: lap_race.EXCLUDED_DROPOUT, 2: lap_race.EXCLUDED_NOT_CLEAN, 3: lap_race.EXCLUDED_NOT_CLEAN,
+                                                        4: lap_race.EXCLUDED_NOT_CLEAN, 6: lap_race.EXCLUDED_NOT_CLEAN, 7: lap_race.EXCLUDED_UNMATCHED,
+                                                        8: lap_race.EXCLUDED_OFF_LINE, 9: lap_race.EXCLUDED_CHAPTER_GAP, 11: lap_race.EXCLUDED_NOT_CLEAN,
+                                                        12: lap_race.EXCLUDED_NOT_CLEAN}, set(range(11)))}
+    with open(out_path, "w") as f:
+        json.dump({"generator": "web/src/analysis/dump_race.py", "sessions": sessions, "words": words}, f, separators=(",", ":"), ensure_ascii=False)
+    print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
+          + ", ".join(f"{k} {len(v['ids']) if v else 0} laps, out {v and v['out']}" for k, v in sessions.items()))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "fixtures", "race.json"))

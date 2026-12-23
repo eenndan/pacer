@@ -35,6 +35,7 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['4', 'Where the time is', 'Lap panel: Coaching'],
     ['5', 'Stats: Marks', 'Lap panel: Marks'],
     ['⌥←  ·  ⌥→', "Corner walk: play the previous / next corner's pass, one per press"],
+    ['R', 'Lap race: every clean lap leaves the start line together on the map (Esc ends it)'],
   ]],
   ['Editing', [['⌘Z', 'Undo the last timing-line edit']]],
   ['Layout', [

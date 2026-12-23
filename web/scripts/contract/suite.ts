@@ -1859,6 +1859,24 @@ const suite: Record<string, Run> = {
   },
 
   // WEB-115. A lap handed over whole: out of one reader's hands and into another's, who here is the same one with the lap deleted.
+  // WEB-181. Said by whoever shares it, kept, sent along in a file; ranked nowhere, and nobody's record, best, goal or progress.
+  async 'a lap of the demo'(api, target) {
+    const me = (await api.me())!, like = (await api.records())[0]!, { track: { id: trackId }, vehicleClass } = like, at = (s: number) => secs(like.lapTimeS + s)
+    const mineFirst = await sharing(api, like, at(9)), goal = await api.setGoal({ trackId, vehicleClass, timeS: at(8) }), records = (await api.user(me.handle)).stats.records
+    const p = await sharing(api, like, at(-5), { demo: true }), real = await sharing(api, like, at(8.5)), read = await target.open().post(p.id)
+    same([p.demo, read.demo, real.demo, p.honour, p.toRecordS], [true, true, undefined, undefined, undefined], 'a lap of the demo as it is read')
+    for (const [what, there] of Object.entries(await rankedAt(api, like, me.handle, like.author.handle))) ok(!there.includes(p.id), `a lap of the demo is in ${what}`)
+    const s = await api.standing(real.id), own = (await api.goals()).find((g) => g.id === goal.id)!
+    same([s.best?.id, s.record?.id, (await api.standing(p.id)).rank], [mineFirst.id, like.id, null], 'my best before a lap, the record, and the place of a lap of the demo')
+    same([own.reached, own.best?.id, (await api.user(me.handle)).stats.records], [undefined, real.id, records], 'a goal and my records after it')
+    ok((await api.progress(me.handle)).every((t) => t.laps.every((l) => l.id !== p.id)), 'a lap of the demo is progress')
+    ok(ids(await api.myLaps(trackId)).includes(p.id) && ids(await lapsOf(api)).includes(p.id), 'a lap of the demo is not among my laps')
+    const { lap } = await api.exportPost(p.id)
+    same([lap.demo, 'demo' in (await api.exportPost(real.id)).lap], [true, false], 'in a file')
+    await api.remove(p.id)
+    same((await api.importPost(lap)).post.demo, true, 'out of a file')
+    return 'read, ranked, best, goal, progress and in a file'
+  },
   async 'a lap from a file'(api, target) {
     await api.updateMe({ handle: 'anna', name: 'Anna Ek', avatarSeed: 200, bio: 'mine to say', kart: 'also mine' })
     const like = (await lapsOf(api)).find((p) => !p.media && !p.session)!, day: SessionLaps = { bestN: 2, laps: [{ n: 1, timeS: 45.5, sectorsS: [15.1, 15.2, 15.2] }, { n: 2, timeS: 42.5 }, { n: 3, timeS: 60, off: true }] }

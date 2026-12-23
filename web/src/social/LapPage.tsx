@@ -173,7 +173,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <p class="soc-legend">
           <span><i class="sw solid" />This lap</span>
           {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked || other ? '' : ` · ${vs.label}`}</a>
-            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? `This lap is the ${post.vehicleClass} record here: nothing quicker to compare it with.` : post.demo ? "A lap of the demo: it counts for no record. Share another of its laps to compare the two." : `No public ${post.vehicleClass} lap here to compare it with.`}</span>}
+            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? `This lap is the ${post.vehicleClass} record here: nothing quicker to compare it with.` : post.demo ? "A lap of the demo: it counts for no record, and has none to be compared with." : `No public ${post.vehicleClass} lap here to compare it with.`}</span>}
           {vs ? <b class={`tnum ${off > 0 ? 'slower' : off < 0 ? 'faster' : ''}`}>{gap(off)}</b> : null}
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
         </p>
@@ -184,7 +184,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
       <Later load={thread} with={{ post, me: d.me, onHidden, list: said, corners, pin, setPin, say, onGo: go }} />
-      <Later quiet load={teachers} with={{ post }} />
+      {post.demo ? null : <Later quiet load={teachers} with={{ post }} />}
     </article>
   )
 }
