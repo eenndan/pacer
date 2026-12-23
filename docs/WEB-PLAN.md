@@ -221,8 +221,9 @@ on a broken budget. CI also holds the bundle sizes and Lighthouse on the drop sc
 | everything in `studio/docs/refused-2026-09.md` | | dropped |
 | Qt infrastructure, packaging, the app-support stores | | dropped |
 
-The corridor test of `corners.py` (an off-line lap is not clean) is not in the MVP: a clean lap
-is a valid lap with no GPS dropout over 0.35 s. The difference from the desktop is named in §8.
+Since then all the rows marked "later" are built (§10), but for what §10 lists as not ported.
+
+The corridor test of `corners.py` (an off-line lap is not clean) was not in the MVP; WEB-30 brought it.
 
 ## 5. Packages
 
@@ -289,9 +290,8 @@ The real recording has answered the rest (§9, "On the real recording"). Still o
   DATA TRUST's rows equal the desktop's, and WEB-84 drove the seek bar and the quality bar on it,
   but the `--real` oracle still cannot compare one: its reader raises on the cut chapter instead of
   skipping it (#1030, #1044). A chapter the camera itself left unreadable has not been met.
-- The lap ruler and the frame step (WEB-85) in a browser on the real recording: synthetic only; the
-  `--real` oracle's ruler block is equal (#1046).
-- A real phone (touch, safe areas): only Chrome's phone emulation has run (WEB-27). Two 720p clips
+- A real phone (touch, safe areas): only phone profiles in Chrome and in Playwright's WebKit have run
+  (WEB-27, WEB-123). Nor has a real install of the app (WEB-127). Two 720p clips
   decoding side by side on one were not measured either (WEB-105, #1072).
 - The corner table's braking points on real footage: synthetic laps only, with a dash in 103 of 502
   rows (WEB-107, #1072).
@@ -301,19 +301,16 @@ The whole account, budgets and risks included, is [WEB-REPORT.md](WEB-REPORT.md)
 
 ## 9. Status
 
-As of 2026-12-22, everything from WEB-10 to WEB-108 is merged on `web/main`, except WEB-26: §5
-and §10 give each package's pull request. Batches up to 23 (#1072, WEB-105 to WEB-108) have reached
-`main`. Not done: WEB-26, the deploy, deferred by the owner, so nothing has run on a production URL
-or in real Safari. What else remains is listed under §10.
+As of 2026-12-23 (`web/main` at c0001adf) the packages of §5 and §10 are merged on `web/main`, except WEB-26, the
+deploy, deferred by the owner: nothing has run on a production URL or in real Safari. Batches 1 to 25
+(#1104) are on `main`; batch 26 (#1108) is open. What else remains is listed under §10, and what is proven and what is not is
+the first page of [WEB-REPORT.md](WEB-REPORT.md).
 
-Since batch 17, two things were added that this plan did not have. The rest of the desktop's analysis:
-the lap ruler checked on the real recording (batch 18), Copy stats summary (19), the slow-lap notes
-(20), the HTML session report, the slow-lap table and the comparison video (21). And, on the owner's
-words of 2026-12-20 and 21, a social front end that is local only: Home, lap, track and driver pages,
-Share lap… with its video (22), two videos side by side, where the time goes, filters, Activity and
-mph (23). It has no backend and no accounts; [the contract](../web/docs/social/README.md) and
-[what a backend must provide](../web/docs/social/BACKEND.md) are written down, and
-`npm run contract` (WEB-110) holds an implementation to them.
+Two things were added that this plan did not have. The rest of the desktop's analysis: the copied summary, the slow-lap
+notes, the HTML report, the comparison video, played passes, the marks band. And, on the owner's words of 2026-12-20 and 21, a social
+front end that is local only: no backend, no accounts. [Its README](../web/docs/social/README.md) says what is there,
+[BACKEND.md](../web/docs/social/BACKEND.md) what a backend must provide, and `npm run contract` (WEB-110) holds
+an implementation to it.
 
 Medians on the batch 23 head (#1072), synthetic, cold, 1×: interactive 18 ms; drop → first lap 135 ms
 (2 chapters), 131 ms (3 chapters), 330 ms (4 GB chapter); play → first frame 59 ms; reopen 52 ms.
@@ -626,6 +623,43 @@ pull request into `web/main`. "Batch" is the pull request that merged `web/main`
 | WEB-106 | mph in the Stats tables, hovers, coaching and the report | #1073 | #1072 |
 | WEB-107 | where the time goes: corners, pinned comments, saved laps | #1075 | #1072 |
 | WEB-108 | the social edge cases press Share only once the sheet has its tracks | #1074 | #1072 |
+| WEB-109 | share a session, profiles, one corner numbering per track | #1077 | #1078 |
+| WEB-110 | `npm run contract`, a conformance suite; BACKEND.md; six store bugs it found | #1076 | #1078 |
+| WEB-111 | visibility enforced, mute, block, report; retries that make no second lap | #1080 | #1078 |
+| WEB-112 | track pages, the best of everyone, head to head, Explore | #1079 | #1078 |
+| WEB-113 | played passes with Loop and Slow, the marks band, the comparison video's choices | #1082 | #1104 |
+| WEB-114 | Home at any length, card previews, the feed's budgets | #1083 | #1078 |
+| WEB-115 | a lap as a `.pacerlap` file | #1081 | #1078 |
+| WEB-116 | Home's first card sooner; the feed probe scrolls on Linux | #1089 | #1104 |
+| WEB-117 | edit a shared lap, replies, `@` names, undo | #1087 | #1104 |
+| WEB-118 | Watch, one lap to a screen | #1088 | #1104 |
+| WEB-119 | progress, goals, rivals | #1084 | #1104 |
+| WEB-120 | Learn a lap corner by corner | #1085 | #1104 |
+| WEB-121 | a bug round on the social pages | #1086 | #1104 |
+| WEB-122 | an uncounted pass is refused; two stale cases | #1090 | #1104 |
+| WEB-123 | phones and WebKit: menus, reach, notch, no room for files | #1094 | #1104 |
+| WEB-124 | one design and accessibility pass over the social pages | #1097 | #1108, open |
+| WEB-125 | the social journey on the real recording; two faults it found | #1100 | #1108, open |
+| WEB-126 | clubs and challenges | #1096 | #1104 |
+| WEB-127 | the library, two of my laps compared, Pacer as an app to install | #1095 | #1104 |
+| WEB-128 | a picture and an upright clip of a lap | #1099 | #1104 |
+| WEB-130 | the edge cases in parallel; one CI run per head | #1093 | #1104 |
+| WEB-131 | sharing in one press, what a lap says, whose lap to learn from | #1098 | #1104 |
+| WEB-132 | a review of batch 25, nine fixes | #1092 | #1104 |
+| WEB-133 | what still failed in WebKit; clips in limited range | #1101 | #1108, open |
+| WEB-134 | storage that is safe with two tabs, old builds and a full disk | #1102 | #1108, open |
+| WEB-135 | Back to the feed, and between pages, on slow machines | #1105 | #1108, open |
+| WEB-136 | the red cases of batch 25; Home's LCP on a phone | #1103 | #1108, open |
+| WEB-137 | typed text stays; WebKit's last two faults | #1106 | #1108, open |
+| WEB-138 | a lap one may not see goes from every kept list; a lighter cold start | #1107 | #1108, open |
+| WEB-139 | Watch's clock is the shown frame's; two cases that failed on GitHub | #1110 | not yet in one |
+| WEB-140 | the social journey's times on the real recording | #1109 | not yet in one |
+| WEB-142 | such a lap goes from every page; the guard against tabs of older builds | #1111 | not yet in one |
+| WEB-143 | what a newcomer meets | #1112 | not yet in one |
+| WEB-144 | a review of the day's changes, four fixes | #1113 | not yet in one |
+| WEB-146 | a reference server for developers | #1120 | not yet in one |
+| WEB-150 | a lap's own corners, the lap times CSV, playback that follows the lap, the corner walk | #1115 | not yet in one |
+| WEB-151 | whatever the camera's card holds opens, or one line says why not | #1117 | not yet in one |
 
 What remains:
 
@@ -636,13 +670,14 @@ What remains:
   [BACKEND.md](../web/docs/social/BACKEND.md).
 - **The open owner decisions**: the "+10 % with compare on" lap-click bound, which Chrome breaks on
   ≤ 30 fps footage (WEB-52, #1004); the seek bar itself, the orchestrator's default (WEB-83.1); and
-  the defaults applied for him (DECISIONS WEB-2 to WEB-8, WEB-54.1 to WEB-132.k).
+  the defaults applied for him (DECISIONS WEB-2 to WEB-8, WEB-54.1 to WEB-151.4).
 - **Not ported (defaults applied)**: the lap table's S-cell hovers and "Inspect this number"
   (WEB-80.3, WEB-55.2); the CORNERS phase tile (WEB-80.4); Quickest passes' not-counted and legend
-  hovers, its "Every lap" strip, status line, ⌘K rows and right-click menu (WEB-61.4); `detail()` as
-  the lap-table and footer hovers, the banner's `summary()` (WEB-68.3); the seek bar's marks
-  band and wheel (WEB-85.4, WEB-85.5); the colour-blind palette (WEB-59.5); Snap to track and redo
+  hovers, its "Every lap" strip, ⌘K rows and right-click menu (WEB-61.4); `detail()` as
+  the lap-table and footer hovers, the banner's `summary()` (WEB-68.3); the driver's own marks
+  (WEB-85.4, WEB-113.20) and the seek bar's wheel (WEB-85.5); panning and zooming the charts and the map by hand, the datum
+  cursor, the video full screen, ⌘K and the rest of the lists in #1082 and #1115; the colour-blind palette (WEB-59.5); Snap to track and redo
   (WEB-55.4, WEB-54.8); the unread chapter's lap ⚠ sentence and chapter chip (#1030);
   parts of the slow-lap finder, the comparison video's dialog and the report's map and chart (WEB-96.2,
-  WEB-96.3, WEB-97.1, WEB-97.3, WEB-93.2); video and export in the demo; phones (WEB-1).
+  WEB-97.3, WEB-113.11, WEB-93.2); video and export in the demo; phones as a target of their own (WEB-1).
 - **What only the owner's footage or hardware can confirm**: §8.
