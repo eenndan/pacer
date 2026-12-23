@@ -5401,7 +5401,7 @@ print(json.dumps({
       await page.waitForFunction((w) => { const t = document.querySelector('.soc-lap-what').textContent; return w === 'public' ? !/Only me|Followers/.test(t) : t.includes(w === 'private' ? 'Only me' : 'Followers') }, who)
     }
     await change(solo.id, 'private')
-    expect(!/Track record/.test(await text(page, '.soc-lap-what')) && /No public lap here/.test(await text(page, '.soc-legend')), `a private lap: ${await text(page, '.soc-lap-what')}; ${await text(page, '.soc-legend')}`)
+    expect(!/Track record/.test(await text(page, '.soc-lap-what')) && /No public Rental lap here/.test(await text(page, '.soc-legend')), `a private lap: ${await text(page, '.soc-lap-what')}; ${await text(page, '.soc-legend')}`)
     await step('a private lap in the records', async () => { for (const p of [page, other]) expect((await book(p)).every((x) => !x), 'it is there') })
     await linksTo(other, '#/tracks', '.soc-tile', id)
     expect(!/Closed Circuit/.test(await text(other, '.soc-tracks')), 'a track with only a private lap is listed')
