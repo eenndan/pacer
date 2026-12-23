@@ -41,7 +41,7 @@ function CompareSlot(props: ComparePaneProps) {
 }
 
 /** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
-type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
+type SyncApi = Pick<VideoSync, 'pause' | 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
 
 /** The demo's drawn player: its own chunk, fetched only when the demo is open. */
 function DemoSlot(props: DemoPlayerProps) {
@@ -214,13 +214,17 @@ export default function VideoPanel() {
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
   useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo])
-  /** Once, when the page is idle after the first frame: compare's chunk (WEB-58) and the passes'. */
+  // WEB-161: B, and the driver's own marks.
+  const [mine, setMine] = useState<typeof import('./myMarks') | null>(null)
+  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo])
+  /** Once, when the page is idle after the first frame: compare's chunk (WEB-58), the passes' and the marks'. */
   const idle = (): void => {
     if (idled.current) return
     idled.current = true
     ;(window.requestIdleCallback ?? setTimeout)(() => {
       if (!demo) void loadCompare()
       void import('./pass').then((m) => setPasses(() => m))
+      void import('./myMarks').then((m) => setMine(() => m))
     })
   }
 

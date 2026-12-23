@@ -1,7 +1,8 @@
 // Everything the user made here, in one file, and back (WEB-157): what goes in, what a restore would do, and doing it whole or not
 // at all. The file's layout is backupFile.ts's and what may come out of one backupCheck.ts's; BACKUP.md says both. Nothing is sent.
 
-import { setUnits } from '../app/format'
+import { setCues, setUnits } from '../app/format'
+import type { OwnMark } from '../analysis/ownMarks'
 import { get, getAll, write as put, type Write } from '../store/db'
 import { sameRecording, type PbRecord, type PbRow } from '../store/pbs'
 import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
@@ -275,6 +276,13 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     if (r.title && r.title !== was.title && (!was.title || other('the name of a recording'))) set.title = r.title
     const moved = !!r.sectorFrame && lines(r) !== lines(was) && (!was.sectorFrame || other('the lines of a recording'))
     if (r.lineMode && !was.lineMode) set.lineMode = r.lineMode
+    if (r.marks?.length) {
+      // The driver's own marks, each by its id: one that is missing here is added.
+      const all = new Map((was.marks ?? []).map((m) => [m.id, m])), say = (m: OwnMark) => JSON.stringify([m.chapter, m.t, m.t_end, m.type, m.colour, shown(m.note)])
+      let anyNew = false
+      for (const m of r.marks) { const mine = all.get(m.id); if (!mine || (say(mine) !== say(m) && other('a mark on a recording'))) { all.set(m.id, m); anyNew = true } }
+      if (anyNew) set.marks = [...all.values()]
+    }
     // Only a new scan takes the lines: where the files are linked, the next opening is one. Elsewhere the computed Session is all there is, and
     // stays, and with it the laps the library shows, until the files are chosen again.
     const anew = moved && was.cached && hasHandles(was)
@@ -344,7 +352,9 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
       if (kept.laps.join() !== first.laps.join() || kept.films.some((id) => !first.films.includes(id))) throw new Refused('another tab changed the same laps. Try again')
       return [...kept.writes, { store: 'social', del: STAGED }]
     })
-    for (const [k, v] of kept.settings) { try { localStorage.setItem(k, v) } catch { /* for as long as the page is open */ } if (k === 'pacer.units') { setUnits(v === 'mph'); dispatchEvent(new Event('pacer-units')) } }
+    for (const [k, v] of kept.settings) { try { localStorage.setItem(k, v) } catch { /* for as long as the page is open */ } if (k === 'pacer.units') setUnits(v === 'mph'); else if (k === 'pacer.cues') setCues(v === 'cb') }
+    if (kept.settings.length) dispatchEvent(new Event('pacer-units'))
+    dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
     refreshFeed()

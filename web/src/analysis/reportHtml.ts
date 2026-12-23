@@ -14,6 +14,7 @@ import type { MomentsView } from './statsMoments'
 import type { SlowLaps } from './slowLaps'
 import { breakInSeriesParts, desyncedChapters, unreadParts } from './unread'
 import { pyFixed } from './ideal'
+import { HUE } from '../app/format'
 import { unitOf } from './mph'
 import { APP_NAME, DASH, ODOMETER_NOTE, fmtTime, recordingLabel, sessionDate, summaryGroups, timingMeta, type ReportInput, type Row } from './report'
 
@@ -21,9 +22,9 @@ import { APP_NAME, DASH, ODOMETER_NOTE, fmtTime, recordingLabel, sessionDate, su
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#x27;')
 
-/** export_controller.report_tokens(): the app's dark theme, export_data.REPORT_TOKENS' order. */
-export const REPORT_TOKENS: [string, string][] = [['canvas', '#15181E'], ['surface', '#21252E'], ['border', '#2D323C'],
-  ['text', '#DDE1E8'], ['text_dim', '#9AA1AD'], ['accent', '#F5A623'], ['ahead', '#5DD6A0'], ['behind', '#E8746B']]
+/** export_controller.report_tokens(): the app's dark theme in the chosen palette, export_data.REPORT_TOKENS' order. */
+export const reportTokens = (): [string, string][] => [['canvas', '#15181E'], ['surface', '#21252E'], ['border', '#2D323C'],
+  ['text', '#DDE1E8'], ['text_dim', '#9AA1AD'], ['accent', '#F5A623'], ['ahead', HUE.ramp[2]!], ['behind', HUE.ramp[0]!]]
 /** export_data.PAPER_TOKENS: the print variant. */
 const PAPER_TOKENS: [string, string][] = [['canvas', '#FFFFFF'], ['surface', '#FFFFFF'], ['border', '#C8CCD2'],
   ['text', '#1A1A1A'], ['text_dim', '#4A505A'], ['accent', '#8A5A00'], ['ahead', '#0A7D33'], ['behind', '#B3261E']]
@@ -131,7 +132,7 @@ tbody.more tr:first-child td { border-top: 2px solid var(--border); }
 `
 /** export_data.report_css(report_tokens()) */
 export const reportCss = () =>
-  `:root { ${tokenBlock(REPORT_TOKENS)} }\n@media print { :root { ${tokenBlock(PAPER_TOKENS)} } }\n${REPORT_CSS}`
+  `:root { ${tokenBlock(reportTokens())} }\n@media print { :root { ${tokenBlock(PAPER_TOKENS)} } }\n${REPORT_CSS}`
 
 /** stats.SIGMA_TOOLTIP: PACE prints the σ tile's hover when σ holds a number (a page has no hover). */
 const SIGMA_TOOLTIP = 'σ counts every clean lap, a spin included, so one bad lap can carry it; the middle half ' +

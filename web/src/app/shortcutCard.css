@@ -1,0 +1,10 @@
+/* WEB-161: the shortcut card (ShortcutCard.tsx). Close stays in sight however short the window is. */
+.keys-card { width: min(620px, calc(100vw - 2 * var(--s3))); max-height: calc(100dvh - 2 * var(--s3)); overflow: auto; padding: 0; color: var(--fg); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r3); }
+.keys-card::backdrop { background: #0b0d11b3; }
+.keys-card > div { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5) var(--s5) 0; }
+.keys-card h2 { margin: 0; font-size: var(--t-l); font-weight: 650; }
+.keys-card p { position: sticky; bottom: 0; margin: 0; padding: var(--s3) 0 var(--s4); background: var(--panel); text-align: right; }
+.keys-card h3 { margin: 0 0 var(--s1); color: var(--dim); font-size: var(--t-xs); font-weight: 650; }
+.keys-card dl { margin: 0; } .keys-card dl > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: var(--s3); padding: 5px 0; border-top: 1px solid var(--line); }
+.keys-card dt { font-weight: 650; } .keys-card dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .keys-card dl > div { grid-template-columns: 6.5em minmax(0, 1fr); } }

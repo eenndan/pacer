@@ -9,9 +9,9 @@
 import { lapClicked, refHint } from './keys'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
-import { gap, lapTime } from './format'
-import { pickedRef, setRef, store, useStore } from './store'
-import { LazyLapNotes } from './lazySlots'
+import { gapTo, lapTime } from './format'
+import { lapRows, pickedRef, setRef, store, useStore } from './store'
+import { LazyLapPlus } from './lazySlots'
 
 // Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
 type Why = NonNullable<Lap['excludedBy']>
@@ -23,14 +23,16 @@ const WHY: Record<Why, string> = {
 }
 
 export function LapTable(props: { session: Session }) {
-  const { laps, summary, track } = props.session
+  const { summary, track } = props.session
   const quick = track.provisional ? null : summary.fastestS
   const selected = useStore((s) => s.selectedLapN)
   const ref = useStore(pickedRef)
+  useStore((s) => s.lapOrder)   // WEB-161: the table's sort (LapPlus.tsx)
   useStore((s) => s.sectorsRev)   // WEB-55: the S columns come and go with the lines
   const S = props.session.stats?.lapS
   // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue); WEB-96: its hovers, its click and the
-  // finder footer are LapNotes.tsx's, a lazy chunk that sets them on this table's cells
+  // finder footer are LapNotes.tsx's, and WEB-161's sort, Δbest bars, hovers and left-out laps LapPlus.tsx's: lazy chunks that
+  // set them on this table's cells
   const slow = props.session.stats?.slow
   const cue = new Map(slow?.notes.map((n) => [n[0], n[1]]))
   const sCols = S ? Array.from({ length: S.cols }, (_, i) => i) : []
@@ -59,13 +61,13 @@ export function LapTable(props: { session: Session }) {
           <tr>
             <th scope="col">Lap</th>
             <th scope="col">Time</th>
-            <th scope="col">Gap</th>
-            {sCols.map((i) => <th scope="col" class="s" title={`Sector ${i + 1} split (s)`}>S{i + 1}</th>)}
+            <th scope="col">Δbest</th>
+            {sCols.map((i) => <th scope="col" class="s">S{i + 1}</th>)}
           </tr>
         </thead>
         <tbody ref={body}>
-          {laps.map((l) => {
-            const fastest = l.n === summary.fastestN, best = fastest && !track.provisional
+          {lapRows(store.get()).map((l) => {
+            const fastest = l.n === summary.fastestN, d = quick === null || fastest || !l.valid ? '—' : gapTo(l.timeS, quick)
             const cls = [l.n === selected && 'sel', !l.valid && 'invalid', fastest && 'fastest']
               .filter(Boolean)
               .join(' ')
@@ -87,7 +89,7 @@ export function LapTable(props: { session: Session }) {
               >
                 <td>
                   {l.n}
-                  {best ? <span class="star" title="fastest lap"> ★</span> : null}
+                  {quick !== null && (fastest || (l.clean && d === '0.000')) ? <span class="star"> ★</span> : null}
                   {cue.get(l.n) ? <span class="mark">  {cue.get(l.n)}</span> : null}
                   {l.valid && !l.clean ? (
                     <span class="mark" title={WHY[l.excludedBy ?? 'dropout']}>
@@ -109,11 +111,7 @@ export function LapTable(props: { session: Session }) {
                 <td class="num">
                   <span class="t">{lapTime(l.timeS)}</span>
                 </td>
-                {/* Every gap is to the fastest lap, so it is slower by construction: red, the
-                    fastest itself green. An invalid lap says so in words, not only by its grey. */}
-                <td class={`num gap${!l.valid ? '' : best ? ' faster' : quick !== null ? ' slower' : ''}`}>
-                  {!l.valid ? 'invalid' : best ? 'best' : quick !== null ? gap(l.timeS - quick) : '—'}
-                </td>
+                <td class="num gap">{l.valid ? d : 'invalid'}</td>
                 {sCols.map((i) => {
                   const t = S!.byN[l.n]?.[i] ?? ''
                   return <td class={t.endsWith('★') ? 'num s sbest' : 'num s'}>{t}</td>
@@ -123,7 +121,7 @@ export function LapTable(props: { session: Session }) {
           })}
         </tbody>
       </table>
-      {slow ? <LazyLapNotes session={props.session} /> : null}
+      <LazyLapPlus session={props.session} />
     </section>
   )
 }

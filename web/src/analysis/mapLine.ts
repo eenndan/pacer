@@ -12,12 +12,11 @@
 // (Δt > GAP_TIME_S) is not painted.
 
 import type { Lap, Session } from '../contracts'
+import { HUE } from '../app/format'
 import { lapColumnsOf } from './delta'
 
 export const RAINBOW_N = 16                        // theme.MAP_RAINBOW_N
 export const GAP_TIME_S = 0.35                     // gapfill.GAP_TIME_S
-/** theme._PALETTES[standard]: behind, data_mid, ahead (the ramp's three anchors). */
-export const RAMP_ANCHORS = ['#E8746B', '#EFE45A', '#5DD6A0'] as const
 
 /** Python's round(): half to even (an exact .5 only). */
 export function pyRound(x: number): number {
@@ -25,9 +24,9 @@ export function pyRound(x: number): number {
   return r - x === 0.5 && r % 2 !== 0 ? r - 1 : r
 }
 
-/** theme.rainbow_colors(n): `n` '#RRGGBB' low → high along the three anchors. */
+/** theme.rainbow_colors(n): `n` '#RRGGBB' low → high along the chosen palette's three anchors (theme._PALETTES: behind, mid, ahead). */
 export function rainbowColors(n: number = RAINBOW_N): string[] {
-  const a = RAMP_ANCHORS.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
+  const a = HUE.ramp.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
   const out: string[] = []
   for (let i = 0; i < n; i++) {
     const t = (i / (n - 1)) * (a.length - 1)

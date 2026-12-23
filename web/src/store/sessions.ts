@@ -57,6 +57,8 @@ export interface SessionRecord {
   startLine?: [number, number, number, number, 0 | 1]
   /** WEB-59: the map line's colouring mode last picked for this recording (Session.lineMode). */
   lineMode?: string
+  /** WEB-161: the driver's own marks (app/myMarks.ts), in the desktop's fields. Private: nothing that is shared is made from a record. */
+  marks?: import('../analysis/ownMarks').OwnMark[]
   /** WEB-127: the user's own name for it; absent: the files'. */
   title?: string
   /** WEB-127: when it was driven by the GPS's clock, ms; absent on an older build's record, or 0 with no clock. */
@@ -163,12 +165,12 @@ export async function remember(
     wall: session.stats?.report?.wall,
   }
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
-  // mode; WEB-127: and its name. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
+  // mode; WEB-127: and its name; WEB-161: and its marks. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
   const over = (r: SessionRecord, prev?: SessionRecord): SessionRecord => {
     const lineMode = session.lineMode ?? prev?.lineMode
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     const laps = prev && uncut(session, prev) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional }))(prev) : {}
-    return kept = { ...r, ...laps, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}) }
+    return kept = { ...r, ...laps, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}) }
   }
   let kept = rec
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }

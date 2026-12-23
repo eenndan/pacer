@@ -29,7 +29,10 @@ import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/qu
 import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 import { inMph, unitOf } from '../analysis/mph'
-import { U } from './format'
+import { paletteNote } from '../analysis/statsTables'
+import { Cues } from './Cues'
+import { Shortcuts } from './Shortcuts'
+import { HUE, U } from './format'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
 const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
 
@@ -59,6 +62,7 @@ function bestDistSample(s: Session, lapN: number, dBest: number): number | null 
 type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap' | 'sectors' | 'splits'
   | 'stints' | 'moments' | 'ideal'   // WEB-65
   | 'lapcorners'   // WEB-150
+  | 'marks'   // WEB-161
 // WEB-64: the desktop page's SESSION, SPEED · G and DRIVING tile groups, one tab (analysis/statsTiles.ts).
 type TilesTabId = TabId | 'session'
 const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
@@ -74,6 +78,14 @@ function useCharts(want: boolean): ChartsMod | null {
   return m
 }
 
+// WEB-161: the Marks page (Marks.tsx), fetched the first time its tab shows.
+type MarksMod = typeof import('./Marks')
+let marksP: Promise<MarksMod> | null = null
+function MarksTab(props: { session: Session }) {
+  const [m, setM] = useState<MarksMod | null>(null)
+  useEffect(() => void (marksP ??= import('./Marks')).then((x) => setM(() => x)), [])
+  return m ? <m.default {...props} /> : null
+}
 // WEB-150: the selected lap's corners (LapCorners.tsx), fetched the first time its tab shows.
 type LapCornersMod = typeof import('./LapCorners')
 let lapCornersP: Promise<LapCornersMod> | null = null
@@ -164,6 +176,7 @@ export default function StatsPanel(props: { session: Session }) {
   // WEB-53: only with sector lines (the desktop hides both without): the map's Add sector (WEB-54).
   if (st?.sectors?.length) tabs.push({ id: 'sectors', label: 'Sectors' })
   if (st?.splits?.rows.length) tabs.push({ id: 'splits', label: 'Splits' })
+  if (st) tabs.push({ id: 'marks', label: 'Marks' })
   const [picked, setPicked] = useState<TilesTabId>('corners')
   // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
   const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
@@ -231,7 +244,7 @@ export default function StatsPanel(props: { session: Session }) {
     setPicked(tabs[to]!.id)
     ;(document.getElementById(`stats-tab-${tabs[to]!.id}`) as HTMLElement | null)?.focus()
   }
-  return (
+  return (<>
     <details class="where stats">
       <summary>
         <span class="where-title">Stats</span>
@@ -384,6 +397,7 @@ export default function StatsPanel(props: { session: Session }) {
             </> : null}
           </> : null}
           {cur.id === 'lapcorners' && target != null ? <LapCornersTab session={s} lapN={target} /> : null}
+          {cur.id === 'marks' ? <MarksTab session={s} /> : null}
           {cur.id === 'braking' ? <>
             <h3 class="stats-h">BRAKING</h3>
             <p class="note stats-cap" id="stats-cap-braking">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
@@ -517,7 +531,7 @@ export default function StatsPanel(props: { session: Session }) {
               </table>
             </div>
             {/* WEB-61: the desktop's line under the grid (StatsView._corner_grid_note_text) */}
-            {st!.byLap!.note ? <p class="note stats-cap" id="stats-note-bylap">{st!.byLap!.note}</p> : null}
+            {st!.byLap!.note ? <p class="note stats-cap" id="stats-note-bylap">{paletteNote(st!.byLap!.note, HUE.cb)}</p> : null}
           </> : null}
           {cur.id === 'sectors' ? <>
             <h3 class="stats-h">SECTORS</h3>
@@ -645,7 +659,9 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-note-ideal">{st!.idealLap!.note}</p>
           </> : null}
         </div>
+        <Cues />
       </div>
     </details>
-  )
+    <Shortcuts />
+  </>)
 }

@@ -2,7 +2,7 @@
 // by speed on the map's ramp, a sparkline, and the speed chart with its Δ strip.
 
 import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
-import { U, gap, kmh, metres } from '../app/format'
+import { HUE, U, gap, kmh, metres } from '../app/format'
 import { RAINBOW_N, bucketize, rainbowColors, segValues } from '../analysis/mapLine'
 import type { LapTrace, SessionLaps, Track } from './contracts'
 import { atFraction, deltaTo } from './maths'
@@ -30,7 +30,6 @@ export function mapFraction(size: Pick<CanvasSize, 'w' | 'h'>, lap: LapTrace, wi
   return at
 }
 
-const RAMP = rainbowColors()
 const HALO = 'rgba(8, 10, 12, 0.8)'
 
 export function begin(canvas: HTMLCanvasElement, size: CanvasSize): CanvasRenderingContext2D {
@@ -57,14 +56,14 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
   ctx.stroke(line)
   if (lap) {
     const { ids } = bucketize(segValues(lap.t.map(() => 0), lap.speed), RAINBOW_N)
-    const paths = RAMP.map(() => new Path2D())
+    const ramp = rainbowColors(), paths = ramp.map(() => new Path2D())
     ids.forEach((b, i) => {
       if (b < 0) return
       if (b !== ids[i - 1]) paths[b]!.moveTo(X(xs[i]!), Y(ys[i]!))
       paths[b]!.lineTo(X(xs[i + 1]!), Y(ys[i + 1]!))
     })
     ctx.lineWidth = width
-    RAMP.forEach((c, b) => { ctx.strokeStyle = c; ctx.stroke(paths[b]!) })
+    ramp.forEach((c, b) => { ctx.strokeStyle = c; ctx.stroke(paths[b]!) })
   }
   // The start line, square to the first step.
   const dx = X(xs[1]!) - X(xs[0]!), dy = Y(ys[1]!) - Y(ys[0]!), l = Math.hypot(dx, dy) || 1, r = width + 3
@@ -215,7 +214,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
     for (let i = 0; i < xy.length; i += 2) area.lineTo(xy[i]!, xy[i + 1]!)
     area.lineTo(x1, z)
     // Above the zero line the lap is behind, below it ahead.
-    for (const [c, y, hh] of [[THEME.behind, top, z - top], [THEME.ahead, z, bottom - z]] as const) {
+    for (const [c, y, hh] of [[HUE.behind, top, z - top], [HUE.ahead, z, bottom - z]] as const) {
       ctx.save()
       ctx.beginPath()
       ctx.rect(x0, y, x1 - x0, hh)

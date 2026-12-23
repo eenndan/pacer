@@ -162,10 +162,10 @@ export default function Library() {
   const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, trackOf(r), day(drivenAt(r)), ...r.chapters.map((c) => c.name), shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout; an unnamed track is many, so its laps are held to nothing.
-  const at = track && track !== UNKNOWN ? (all ?? []).filter((k) => trackOf(k.rec) === track && k.rec.fastestS !== null).sort(ORDERS.best[1]) : []
+  const at = track && track !== UNKNOWN ? (all ?? []).filter((k) => trackOf(k.rec) === track && k.rec.fastestS !== null && !unsure(k.rec)).sort(ORDERS.best[1]) : []
   const first = at[0]?.rec, form = first && known(first) ? first.lib!.shape : null
   const behind = ({ rec: r }: Kept): string => {
-    if (!first || r.fastestS === null || at.length < 2) return ''
+    if (!first || r.fastestS === null || unsure(r) || at.length < 2) return ''
     if (r.id === first.id) return 'best here'
     const s = known(r) ? r.lib!.shape : null
     return s && form ? (layouts(form, s) === 'same' ? gap(r.fastestS - first.fastestS!) : 'another layout') : ''

@@ -258,7 +258,7 @@ export function Player(props: PlayerProps) {
   useEffect(() => {
     const bar = barRef.current, sync = syncRef.current, marks = props.session.stats?.marks
     let off: (() => void) | null | undefined
-    if (bar && sync && marks) void import('./marksBand').then((m) => (off = off === null ? off : m.attach(bar, sync, marks, () => !!propsRef.current.window)))
+    if (bar && sync && marks) void import('./marksBand').then((m) => (off = off === null ? off : m.attach(bar, sync, marks)))
     return () => { off?.(); off = null }
   }, [props.quality, props.session, props.files])
 
