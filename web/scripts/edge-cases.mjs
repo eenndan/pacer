@@ -641,7 +641,7 @@ function readPacerlap(b) {
   return { m, parts }
 }
 /** A lap (or the whole session) of `files` shared at Tinder Hollow by Anna Öz, its page open and its video made. */
-async function lapToSave(page, files, { session = false, video = false, caption = '', lapN = 2 } = {}) {
+async function lapToSave(page, files, { session = false, video = false, caption = '', lapN = 2, kart = '' } = {}) {
   await page.goto(`${page.base}#/me`)
   await page.click('text=Edit profile')
   await page.fill('input[name=name]', 'Anna Öz')
@@ -653,6 +653,7 @@ async function lapToSave(page, files, { session = false, video = false, caption 
   await page.click(`#nav >> text=Share ${session ? 'session' : 'lap'}`)
   await sheetReady(page)
   await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
+  if (kart) await page.locator('.soc-sheet label', { hasText: 'Class' }).locator('select').selectOption(kart)
   await page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input').fill(caption)
   await page.setChecked('.soc-check input', video)
   const made = video ? page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 60000 }) : null
@@ -5140,6 +5141,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await p.fill('.soc-rewrite input', 'Brake at the 60 board')
       await p.keyboard.press('Enter')
       await said('Brake at the 60 board')
+      // the focus goes back to "Edit" a frame later: before that, an Enter on "Delete" could land there
+      await p.waitForFunction(() => document.activeElement?.textContent === 'Edit')
       expect(/· edited/.test(await text(p, '.soc-notes')), 'a changed note does not say so')
       await p.locator('.soc-notes >> text="Delete"').press('Enter')
       await said('')
@@ -7464,7 +7467,8 @@ print(json.dumps({
   // fraction of its length and never held whole. Then all that a lap can do; the same file again; the delete.
   async 'lapfile-roundtrip'(page) {
     const out = foreign(page)
-    const { id, film } = await lapToSave(page, marked(), { session: true, video: true, caption: 'Late at C3 & <3 it, "Öz" said' })
+    // a shifter's: the class whose sample record has a video to put beside it (WEB-121.1)
+    const { id, film } = await lapToSave(page, marked(), { session: true, video: true, caption: 'Late at C3 & <3 it, "Öz" said', kart: 'Shifter' })
     await step('a clip of 26 MB', async () => {
       // the clip, with 26 MB of an MP4's own padding after its end
       await page.evaluate(async ([id, pad]) => {

@@ -11,7 +11,7 @@
 // VideoSync tells `onDrive` of every seek and play; `mine` marks the ones made here.
 
 import type { Session } from '../contracts'
-import { box, framed, label, lapStatus, losses, lossStatus, mediaAt, niceLength, quickestStatus, window as stretch } from '../analysis/pass'
+import { box, framed, label, lapRefusal, lapStatus, losses, lossStatus, mediaAt, niceLength, quickestStatus, window as stretch } from '../analysis/pass'
 import type { QuickestRow } from '../analysis/quickest'
 import type { VideoSync } from '../video/videoSync'
 import { THEME } from './canvas'
@@ -221,6 +221,8 @@ function play(s: Session, key: number, lapN: number, clip: readonly [number, num
 export const playQuickest = (s: Session, r: QuickestRow, k: number): void => play(s, r.key, r.laps[k]!, r.clips![k]!, quickestStatus(r, k))
 /** A slow lap's cue: `media` is its note's clip. */
 export function playCue(s: Session, lapN: number, cid: number, media: readonly [number, number]): void {
+  const no = lapRefusal(s, lapN, cid)
+  if (no) return tell(no, true)
   const i = s.corners?.list.findIndex((c) => c.n === cid) ?? -1, lap = s.laps.find((l) => l.n === lapN)
   const off = (t: number): number => lap!.startT + ((t - lap!.startMediaT) * (lap!.endT - lap!.startT)) / (lap!.endMediaT - lap!.startMediaT)
   if (lap) play(s, cid, lapN, [off(media[0]), off(media[1])], lapStatus(lapN, cid, lap.corners?.[i]?.timeS ?? NaN))

@@ -90,6 +90,16 @@ export function quickestStatus(r: QuickestRow, k: number): string {
   return `${lap}, level pass ${k + 1} of ${n}: click ${c} again ${k === n - 1 ? 'to start over' : 'for the next'}`
 }
 
+/** central_view.lap_pass_refusal: why lap `lapN`'s pass through corner `cid` is not played as a measured one (the CORNERS BY LAP
+ *  grid's rule), or null. A lap that is no row of the grid is named without the desktop's reason, which the Laps table gives. */
+export function lapRefusal(s: Session, lapN: number, cid: number): string | null {
+  const c = s.corners?.list.findIndex((x) => x.n === cid) ?? -1, row = s.stats?.byLap?.rows.find((r) => r.n === lapN)
+  if (!s.stats?.byLap || c < 0) return `No corner times to play here: ${label(cid)} needs a few clean laps first`
+  if (!row) return `Lap ${lapN} is not counted in the corner times, so its passes are not played`
+  if (s.laps.find((l) => l.n === lapN)?.corners?.[c]?.timeS == null) return `Lap ${lapN} has no time through ${label(cid)}`
+  return row.muted[c] ? `Lap ${lapN}'s pass through ${label(cid)} was not matched on track at both edges, so its time is not precise enough to play as a pass` : null
+}
+
 export const lapStatus = (lapN: number, key: number, timeS: number): string => `Playing lap ${lapN} through ${label(key)} (${pyFixed(timeS, 2)})`
 
 /** plots_view's N readout, less its datum figures; a loss is always above zero. */
