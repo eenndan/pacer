@@ -11,6 +11,7 @@ import {
 } from './contracts'
 import { ME, has, type LocalApi, type KeptChallenge, type KeptClub, type KeptPost, type Op, type Span, type State } from './localApi'
 import { rankLaps, ranked } from './maths'
+import { plainText } from './outside'
 
 type SignedIn = State & { me: User }
 const DAY = 864e5
@@ -195,7 +196,7 @@ export const makeChallenge = async (a: LocalApi, d: ChallengeDraft): Promise<Cha
 export const dropChallenge = async (a: LocalApi, id: string): Promise<void> => { const s = await a.signedIn(); await a.keep(drop(s, id), s) }
 
 function newClub(a: LocalApi, s: SignedIn, d: ClubDraft): Made {
-  const name = d.name.trim().replace(/\s+/g, ' '), homeTrackId = d.homeTrackId ?? null, about = (d.about ?? '').trim(), id = crypto.randomUUID(), now = Date.now()
+  const name = plainText(d.name).replace(/\s+/g, ' '), homeTrackId = d.homeTrackId ?? null, about = plainText(d.about ?? ''), id = crypto.randomUUID(), now = Date.now()
   if (!name || name.length > CLUB_NAME_MAX) invalid(`Give the club a name, ${CLUB_NAME_MAX} letters at most.`)
   if (about.length > ABOUT_MAX) invalid(`Say it in ${ABOUT_MAX} letters at most.`)
   if (homeTrackId !== null && !s.tracks.some((t) => t.id === homeTrackId)) throw new SocialError('not-found', "That track isn't here.")
@@ -217,7 +218,7 @@ function join(a: LocalApi, s: SignedIn, id: string, on: boolean): Op[] {
 /** What a clock may be behind another by. */
 const SKEW_MS = 60_000
 function newChallenge(s: SignedIn, d: ChallengeDraft): Made {
-  const l = look(s), title = d.title.trim().replace(/\s+/g, ' '), { trackId, vehicleClass, conditions, clubId } = d, id = crypto.randomUUID()
+  const l = look(s), title = plainText(d.title).replace(/\s+/g, ' '), { trackId, vehicleClass, conditions, clubId } = d, id = crypto.randomUUID()
   if (!title || title.length > TITLE_MAX) invalid(`Give the challenge a name, ${TITLE_MAX} letters at most.`)
   if (!s.tracks.some((t) => t.id === trackId)) throw new SocialError('not-found', "That track isn't here.")
   if (!VEHICLE_CLASSES.includes(vehicleClass) || (conditions !== undefined && !CONDITIONS.includes(conditions))) invalid('Pick a class and conditions from the lists.')

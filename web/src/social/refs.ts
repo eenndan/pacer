@@ -17,7 +17,7 @@ export type Ref = Pick<LapPost, 'id' | 'lapTimeS' | 'sectorsS' | 'trace'> & { la
 async function openLaps(post: LapPost): Promise<{ laps: Ref[]; sure: boolean }> {
   const { session: s } = store.get()
   if (!s || s.videoOnly) return { laps: [], sure: false }
-  const [track, from] = await Promise.all([trackOf(s), lapOf(s, post.id)])
+  const [track, from] = await Promise.all([trackOf(s), lapOf(s, post)])
   const laps = s.laps.filter((l) => l.valid && l !== from).sort((a, b) => a.timeS - b.timeS).flatMap((l): Ref[] => {
     const trace = traceOfLap(s, l)
     return trace ? [{ id: `open-${l.n}`, lapTimeS: Math.round(l.timeS * 1000) / 1000, sectorsS: sectorsOf(trace), trace, label: `Lap ${l.n}`, open: [s, l] }] : []

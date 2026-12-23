@@ -11,7 +11,7 @@ import { claim, holding, release, tell } from './clipState'
 import { clipFile, removeClip } from './clipStore'
 import { SocialError, type LapPost } from './contracts'
 import { alongLap } from './maths'
-import { lapOf } from './mine'
+import { lapOf, sourcesOf, tokenOf } from './mine'
 
 /** The most a clip takes: 4 Mb/s of picture (export.worker.ts CLIP_*) and the camera's sound. */
 const BYTES_PER_S = (4e6 + 0.2e6) / 8
@@ -28,7 +28,8 @@ let last: Promise<unknown> = Promise.resolve()
 
 export { whyNoFiles } from './clipStore'
 /** Never rejects: a failure is the post's own line. */
-export function makeClip(id: string, s: Session, files: ChapterFile[], lap: Lap): Promise<void> {
+export function makeClip(id: string, open: Session, files: ChapterFile[], lap: Lap): Promise<void> {
+  const s = { ...open }   // as its laps are cut now: the start line may be moved while this one is made (WEB-162)
   const mine = claim(id), before = last
   const work = async () => {
     await before
@@ -108,7 +109,8 @@ export function clipTimes(s: Session, lap: Lap, t0: number): number[] {
 
 /** Makes it again, off the recording in the open session; throws the line that says what is missing. */
 export async function retryClip(post: LapPost, s: Session | null, files: ChapterFile[]): Promise<void> {
-  const lap = s && files.length ? await lapOf(s, post.id) : null
+  const lap = s && files.length ? await lapOf(s, post) : null
+  if (s && !lap && (await sourcesOf([post.id])).get(post.id) === tokenOf(s)) throw new SocialError('invalid', 'The start/finish line was moved since this lap was shared. Put it back under Analyse, then try again.')
   if (!lap) throw new SocialError('invalid', 'Open the recording under Analyse first, then try again.')
   claim(post.id)
   await api.setMedia(post.id, { state: 'preparing' }).catch((e) => { release(post.id); throw e })
