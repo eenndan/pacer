@@ -805,7 +805,7 @@ async function measureAll(browser, url) {
     const st2 = await (async () => { await page.waitForTimeout(1000); return page.evaluate(() => window.__pacerMarkerIdx()) })()
     console.log(`chapter roll:  lap ${cross.n} played ${waitS.toFixed(0)} s across the boundary: marker ${m0} → ${st.m} → ${st2} (1 s later); ` +
       `element now at ${st.c.toFixed(2)} s of a ${st.d.toFixed(1)} s chapter, paused=${st.paused}`)
-  } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : 'no lap crosses a chapter boundary'}`)
+  } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : want ? 'no lap crosses a chapter boundary' : 'not looked for: the chapters come with --oracle'}`)
 
   if (seek) await seekStep(page, want)
   if (ruler) { await rulerStep(page); await frameStepStep(page) }
@@ -2014,6 +2014,7 @@ async function compareVideoStep(page) {
   const c1 = await count()
   console.log(`cmp 50 cycles: <video> ${c0.v} → ${c1.v}; live object URLs ${c0.u} → ${c1.u}; JS heap ${(c0.h / 1e6).toFixed(1)} → ${(c1.h / 1e6).toFixed(1)} MB`)
   if (c1.v !== 1 || c1.u > c0.u) throw new Error('compare pane leaked a <video> or an object URL')
+  if (settle.length < 3) throw new Error(`pane B settled after ${settle.length} of 3 pauses`)
 }
 
 /** WEB-50: pane B on a reference lap that spans a chapter join (the oracle's lap media spans and
@@ -2699,7 +2700,8 @@ async function slowFeature(page) {
     const f = document.querySelector('.slow-find:not([hidden]) span')
     return { notes: slow?.notes.length ?? 0, cued: slow?.notes.filter((n) => n[1]).length ?? 0, foot: f ? Number(/\d+/.exec(f.textContent)?.[0]) : 0,
       cues: trs.flatMap((tr, i) => ([...tr.querySelectorAll('.mark')].some((m) => m.textContent.includes('▼')) ? [i] : [])),
-      lap: trs.filter((tr) => tr.cells[0].title).length, time: trs.filter((tr) => tr.cells[1].title).length, footTip: !!f?.title,
+      // a note's words are in the hovers of its own row's Lap and Time cells; the Time cell of any lap may say more (WEB-161)
+      ...Object.fromEntries([['lap', 0], ['time', 1]].map(([k, c]) => [k, trs.filter((tr) => { const n = slow?.notes.find((x) => x[0] === parseInt(tr.cells[0].textContent, 10)); return n && tr.cells[c].title.includes(n[2]) }).length])), footTip: !!f?.title,
       rows: trs.length, laps: S.laps.filter((l) => l.valid).length }   // the laps left out are under the table (WEB-161)
   })
   verdict('slow-lap counts', t.cues.length === t.foot && t.cued === t.foot && t.rows === t.laps, `${t.cues.length} ▼ cues, ${t.cued} cued of ${t.notes} notes, the footer says ${t.foot} (${t.rows} rows)`)
@@ -3014,12 +3016,12 @@ async function shareFeature(page, open, url) {
       }
       if (off.length) verdict(`${at} picture`, off.every((d) => Math.abs(d) <= 1), `source frames off at 5 places: ${off.join(' ')}`)
       else console.log(`skip  ${at} picture: not matched (the lap crosses a chapter join)`)
-    }
+    } else console.log(`skip  ${at} file and picture: they need --keep-export DIR`)
 
     // "Compare with my lap", the recording still open
     if (k === 0) {
       t0 = Date.now()
-      await page.click('text=Compare with my lap')
+      await page.click('.soc-acts >> text=/^Compare with my (other )?lap$/')
       await page.waitForSelector('.soc-legend >> text=Your lap')
       const ms = Date.now() - t0
       await page.focus('.soc-chart')

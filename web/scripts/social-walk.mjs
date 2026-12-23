@@ -155,26 +155,29 @@ const steps = {
       }
     }
     const [keptMs, links, rows] = await put(files)
-    // The second file alone is another recording: opened in between, so that each way back is a reopen from what was kept.
-    const two = files.length > 1, all = two ? (await put(files.slice(1, 2)))[2] : rows
+    // One chapter alone leaves the row of the whole as it is (WEB-172): opened before each way back, so that each is a reopen from what was kept.
+    const two = files.length > 1
     const count = () => page.$$eval(LAPS, (r) => r.length), scans = () => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /scan\.worker/.test(e.name) && e.initiatorType === 'other').length)
-    const before = await scans(), ms = [], pic = []
-    let states = '', wrong = 0
-    for (let i = 0; two && i < 2 * repeat; i++) {
-      const was = await count()
+    const ms = [], pic = []
+    let states = '', all = rows, more = 0, wrong = 0
+    for (let i = 0; two && i < repeat; i++) {
+      await hash('#/analyse')
+      all = Math.max(all, (await put(files.slice(1, 2)))[2])
+      await page.waitForFunction(([sel, n]) => { const r = document.querySelectorAll(sel).length; return r && r !== n }, [LAPS, laps.rows.length], { timeout: 30000 })
+      const was = await count(), before = await scans()
       await hash('#/library')
       await page.waitForFunction((n) => document.querySelectorAll('.lib-list > li .lib-open').length === n && document.querySelector('.lib-list [data-files]'), all)
       states = (await page.$$eval('.lib-list [data-files]', (l) => l.map((e) => e.dataset.files))).join(', ')
-      const t = await until(() => [...document.querySelectorAll('.lib-list > li')].find((e) => !/Open now/.test(e.textContent)).querySelector('.lib-open').click(),
-        (was) => { const r = document.querySelectorAll('section.laps tbody tr'); return r.length && r.length !== was && r[0].getClientRects().length > 0 }, was, 30000)
-      const now = await count()
-      if (now === laps.rows.length) ms.push(t); else if (was !== laps.rows.length) wrong++
+      ms.push(await until(() => document.querySelector('.lib-list > li .lib-open').click(),
+        (was) => { const r = document.querySelectorAll('section.laps tbody tr'); return r.length && r.length !== was && r[0].getClientRects().length > 0 }, was, 30000))
+      if (await count() !== laps.rows.length) wrong++
       const t1 = Date.now()
       await page.waitForFunction(() => { const v = document.querySelector('.slot-video video'); return v && v.readyState >= 2 && !v.seeking }, null, { timeout: 30000 })
       pic.push(Date.now() - t1)
+      more += await scans() - before
     }
-    verdict('the library', rows === 1 && links === files.length && all === (two ? 2 : 1) && !wrong && (!two || ms.length === repeat) && await scans() === before,
-      `${rows} row however often it was dropped, kept ${keptMs} ms after the last time with ${links} file links of ${files.length}; ${two ? `with another recording opened in between, its row clicked → its ${laps.rows.length} rows ${stat(ms)}, a picture ${stat(pic)} after, files said to be: ${states}; ${await scans() - before} more scans; ` : ''}${(await cost()).line}`)
+    verdict('the library', rows === 1 && links === files.length && all === 1 && !wrong && ms.length === (two ? repeat : 0) && !more,
+      `${rows} row however often it was dropped, kept ${keptMs} ms after the last time with ${links} file links of ${files.length}; ${two ? `still ${all} with one chapter opened alone in between, the row clicked → its ${laps.rows.length} rows ${stat(ms)}, a picture ${stat(pic)} after, files said to be: ${states}; ${more} more scans` : 'one file: no way back tried'}; ${(await cost()).line}`)
     await drop('lib')
   },
 
