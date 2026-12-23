@@ -42,7 +42,7 @@ import { stintTable } from './statsStints'
 import { momentsView, withScales } from './statsMoments'
 import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, passClip, slowLapNotes, trustLines } from './slowLaps'
 import { idealSection } from './statsIdeal'
-import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
+import { detectTrack, fitStartLine, latLonLines, placeUnknownStartLine, seedLine, withSaved, type TrackSeed } from './track'
 
 export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
 
@@ -70,6 +70,11 @@ export interface AnalyzeOptions {
   kept?: { imu?: Kept; g?: Session['g']; thetaB?: number }
   /** WEB-36: leave the g-meter to `analysis.late()`, run after the session is posted. */
   deferG?: boolean
+  /** WEB-172: the tracks the user saved: known as the built-in ones are. */
+  tracks?: readonly TrackSeed[]
+  /** WEB-172: a Session that was opened before is told where its line was put then, and by which track: the track may have been saved,
+   *  renamed or deleted since. */
+  home?: { name: string | null; line: Line }
 }
 
 /** What `analysis.late()` adds to the posted Session: `g`, and — only when the meter refused the
@@ -117,6 +122,8 @@ export interface Analysis {
   /** WEB-154: Session.set_timing_lines — the laps cut by this start/finish line instead, and all that comes of them, on the
    *  same fixes, clock and measurements (`confirmed`: the user placed it). For a held analysis: it frees nothing. */
   recut: (line: Line, confirmed: boolean) => { session: Session; analysis: Analysis }
+  /** WEB-172: these lines as a track to be known by (track_db.make_entry over Session.track_location and timing_lines_latlon). */
+  asTrack: (start: Line, sectors: readonly Line[]) => Omit<TrackSeed, 'name'>
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -218,11 +225,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       groundSpeed: f.speed2d })
     const origin = laps.centreOrigin()
     laps.setOrigin(origin)
-    const seed = detectTrack(origin.lat, origin.lon)
+    const seed: Pick<TrackSeed, 'name' | 'sectors'> | null = opts.home ? (opts.home.name ? { name: opts.home.name } : null) : detectTrack(origin.lat, origin.lon, withSaved(opts.tracks ?? []))
     let line: Line
     try {
-      if (seed) {
-        line = fitStartLine(laps, seedLine(core, origin, seed))
+      if (opts.home) laps.setLines(line = opts.home.line)
+      else if (seed) {
+        line = fitStartLine(laps, seedLine(core, origin, seed as TrackSeed))
       } else {
         const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt)
         line = placeUnknownStartLine(laps, x, y, f.speed3d)
@@ -235,6 +243,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
 
     const fitted0 = line
+    const asTrack: Analysis['asTrack'] = (start, sectors) => {
+      let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity]
+      for (let i = 0; i < f.lat.length; i++) { a = Math.min(a, f.lat[i]); b = Math.min(b, f.lon[i]); c = Math.max(c, f.lat[i]); d = Math.max(d, f.lon[i]) }
+      const [first, ...rest] = latLonLines(core, origin, [start, ...sectors])
+      return { centroid: [origin.lat, origin.lon], bbox: [a, b, c, d], start: first, sectors: rest }
+    }
     return cut(line)
     function cut(line: Line, confirmed?: boolean): { session: Session; analysis: Analysis } {
     const recut = confirmed !== undefined, kept = opts.kept
@@ -308,6 +322,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
       laps: out,
       track: { name: seed ? seed.name : null, provisional, line: [line[0], line[1], line[2], line[3]],
+        ...(!recut && seed?.sectors?.length ? { sectors: seed.sectors.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }) as [number, number, number, number]) } : {}),
         ...(recut ? { fitted: [fitted0[0], fitted0[1], fitted0[2], fitted0[3]], confirmed } : {}) },
       summary: summarize(out),
       raw: rawNoImu,
@@ -582,7 +597,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (kept.g) session.g = kept.g
       session.stats = perLap(kept.g, d.channels, session.stats, i?.cross ?? null, i?.coverage, i?.axis)
       disposeLaps = false
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, sectors, suggestSectors: suggest, rotation, recut: again } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack } }
     }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed, strip)
@@ -592,7 +607,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const d = derive(gmeter?.source === 'accl', session)
       const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null, gmeter?.coverage, gmeter?.axis)
       if (st) session.stats = st
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation, recut: again } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
@@ -623,7 +638,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         laps.dispose()
       }
     }
-    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation, recut: again } }
+    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation, recut: again, asTrack } }
     }
   } finally {
     if (disposeLaps) laps.dispose()
