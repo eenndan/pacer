@@ -346,6 +346,9 @@ oracle) unless noted:
 | playing a pass: a Quickest passes row or a slow lap's cue plays it, the chart and the map framed on it, with Loop, Slow, the desktop's status lines, the speed ladder and the N walk over the Δ losses. 287 clips within 4.7e-11 s, 60 framings within 9.6e-10 m, 85 stops of the walk in order, 476 strings equal; the edge case `play-pass` measures the loop (back within a frame of the pass's end) and Slow (0.25× by the clock) | WEB-113.1 to .7 |
 | the marks band over the seek bar with the marks Pacer finds, its hover and the , / . jumps: 18 cases string- and pixel-equal | WEB-113.20 to .24 |
 | the comparison video's layouts, resolutions and qualities; the report map's chequered start/finish mark; NEW PB on the lap card | WEB-113.10 to .19 |
+| the selected lap's corners (the desktop's Corners ▸ "Lap N") as a Stats tab: 9,184 cells with their colours and hovers equal, in km/h and mph; the corner walk ⌥←/→: 2,262 steps land on or say the same; the lap times CSV: 14 files byte-equal | WEB-150.2, .3, .5 |
+| playback into the next lap takes the chart, the map and the table along; ← and → move the video from anywhere on the page: edge case `follow-lap`, not a parity check | WEB-150.1, .4 |
+| every corner under "Where the time is", with the reason for each not ranked | WEB-150.7 |
 | the analysis in mph: tables, tiles, hovers, coaching, the summary, the report and its pictures: 5 sessions and the seeded cases, 528 texts and 487 figures of the speed distribution equal to the desktop's mph mode, and no other text changes | WEB-106.x |
 
 **New, not ported: the social front end** (the desktop has none; what it does and its contract:
@@ -379,7 +382,10 @@ unless it says so):
 | Quickest passes' "Every lap" strip, ⌘K rows, right-click menu; "playing" and "looping" in its Level cell | WEB-61.4, WEB-61.3 |
 | the driver's own marks: B, the Marks page and its store | WEB-85.4, WEB-113.20 |
 | the chart's datum cursor (D) and window statistics, its ideal-Δ overlay, a time axis; panning and zooming the charts or the map by hand; dragging the marker on the map | WEB-113's inventory; WEB-113.6 |
-| the other passes the desktop plays: a Corners lap row, a CORNERS BY LAP cell, the corner walk (⌥←/→); compare at a corner and its loop in both videos | WEB-113.4 |
+| compare at a corner and its loop in both videos | WEB-113.4 |
+| the lap channels CSV; exporting a pass with its run-up, all laps or the whole session | WEB-150.6; WEB-97.3 |
+| in the lap table while the timing is provisional: the desktop drops the ★, "best" and the red gaps; sorting, the gap bar and the strip of excluded laps with their reasons | found by WEB-150 |
+| the live brake points (▼) on the map and chart, gain and loss shading on the Δ chart, more than two laps on the charts, the g-meter over the full-screen video, the grip envelope | found by WEB-150 |
 | the video full screen (F) and its live readout (I); a lap race (R); several laps selected at once; ⌘K | WEB-113's inventory |
 | of the slow-lap finder: the ↓ key walking on from the landed row, the ⌘K command | WEB-96.2 |
 | of the comparison video: the "This pass" scope, laps from two recordings, the size-and-time line | WEB-97.3, WEB-113.11 |
