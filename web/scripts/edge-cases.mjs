@@ -5225,9 +5225,11 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
   async 'social-side-by-side'(page) {
     const out = foreign(page)
     const READ = () => {
-      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+      const own = new WeakMap()   // a canvas to each: clock-on-picture says why
       const videos = () => [...document.querySelectorAll('.soc-pane video')]
       window.__two = () => videos().map((v) => {
+        if (!own.has(v)) own.set(v, new OffscreenCanvas(320, 6).getContext('2d', { willReadFrequently: true }))
+        const g = own.get(v)
         g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6)
         const px = g.getImageData(0, 3, 320, 1).data
         return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
@@ -10106,12 +10108,13 @@ print(json.dumps({
         const all = await page.evaluate(() => new Promise((ok) => {
           const v = document.querySelector('.w-lap:not([inert]) video'), got = []
           // Read once every callback of the frame has run, against the last frame told of by then: however slow the page, the two are the same frame.
-          let last = 0, early = false
+          let last = 0, early = false, from = 0
           const next = (_, m) => {
             last = m.mediaTime * 30
+            from = v.currentTime * 30
             early = m.mediaTime - v.currentTime >= 6.5 / 30   // Firefox names one it has only decoded, now and then: not on the screen (WEB-147)
             v.requestVideoFrameCallback(next)
-            setTimeout(() => { got.push([last, window.__clock(), window.__frame(), v.getVideoPlaybackQuality().droppedVideoFrames, early]); if (got.length === 60) ok(got) })
+            setTimeout(() => { got.push([last, window.__clock(), window.__frame(), v.getVideoPlaybackQuality().droppedVideoFrames, early, v.currentTime * 30 - (early ? from : last) > 2]); if (got.length === 60) ok(got) })
           }
           v.requestVideoFrameCallback(next)
         }))
@@ -10119,8 +10122,11 @@ print(json.dumps({
         const apart = all.findIndex(([k, ms, , , early]) => !early && Math.abs(ms * 0.03 - k) > 0.04 && !(ms === all[0][1] && ms * 0.03 > k && ms * 0.03 < k + 1))
         expect(apart < 0, `look ${apart} of 60: the browser says frame ${all[apart]?.[0]}, the clock over it ${all[apart]?.[1]} ms (at first ${all[0]})`)
         // The picture itself: on that frame, or already on the next.
-        const ahead = Math.max(...all.map(([k, , px, , early]) => (early ? 0 : Math.abs(px - k))))
-        const beside = all.findIndex(([, ms, px, , early]) => early && Math.abs(px - ms * 0.03) > 2.1)
+        // Where the page itself was held up, by two frames or more, the film has gone on without it: no look at its clock, then.
+        const slow = all.filter((l) => l[5]).length
+        expect(slow <= 20 * throttle, `the page was held up at ${slow} of 60 frames`)
+        const ahead = Math.max(...all.map(([k, , px, , early, slow]) => (early || slow ? 0 : Math.abs(px - k))))
+        const beside = all.findIndex(([, ms, px, , early, slow]) => early && !slow && Math.abs(px - ms * 0.03) > 2.1)
         expect(beside < 0, `look ${beside}: the browser names a frame too early, ${all[beside]?.[0]}; the clock says ${all[beside]?.[1]} ms over frame ${all[beside]?.[2]}`)
         expect(ahead <= 1.1 * throttle, `the picture is ${ahead} frames from what the browser says`)
         page.dropped = all.at(-1)[3] - all[0][3]
@@ -10321,6 +10327,7 @@ print(json.dumps({
       })
       const a = await run('playing', 0)
       await page.$eval('.w-bar input', (e) => { e.value = 975; e.dispatchEvent(new Event('input', { bubbles: true })) })
+      await page.waitForFunction(() => window.__clock() > 25000)   // the seek is over: the clock was the old picture's until then
       const b = await run('round its end', 60)
       expect(!page.errors.length, page.errors.join(' | '))
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
@@ -10410,10 +10417,11 @@ print(json.dumps({
     })
     let looks = 0, waited = 0
     /** A browser may tell of a frame a refresh after it shows it: a clock is wrong if it is over a frame that was there a look before too. (A film that
-     *  plays has a new one at every other look, and the clock is then a frame behind at most.) */
+     *  plays has a new one at every other look, and the clock is then a frame behind at most; in Firefox, which tells later, two.) */
     const judge = (all, what, { moves = true, still = true } = {}) => {
+      const near = !still && browserName === 'firefox' ? 2.1 : 1.05
       const off = ([k, ms]) => { const x = ms * 0.03; return x < k ? k - x : Math.max(0, x - k - 1) }
-      const bad = all.findIndex((l, n) => l[1].some((p, i) => off(p) > 1.05 && (!n || all[n - 1][1][i]?.[0] === p[0])))
+      const bad = all.findIndex((l, n) => l[1].some((p, i) => off(p) > near && (!n || all[n - 1][1][i]?.[0] === p[0])))
       expect(bad < 0, `${what}: look ${bad} of ${all.length}: ${all[bad]?.[1].map(([k, ms]) => `frame ${k} under ${ms} ms (${(ms * 0.03).toFixed(1)})`).join(' and ')}`)
       if (still) expect(all.at(-1)[1].every((p) => off(p) < 0.05), `${what}: at rest ${JSON.stringify(all.at(-1)[1])}`)
       if (moves) {
