@@ -3237,5 +3237,101 @@ if (oi < 0) {
   console.log(`mph: ${Object.keys(fx.sessions).length} sessions and the seeded cases: ${texts} texts change from km/h and ${nums} figures of the speed distribution, each to the desktop's; no other text moves`)
 }
 
+// WEB-155: comparing with a lap of another recording (fixtures/cross.json, dump_cross.py: the desktop's real
+// Session.set_reference_session and its reference half, over pairs of the recordings above, their fixes edited by the
+// `ops` the fixture names): every refusal and caption EQUAL, every Δ, place, curve and ghost within the bounds below.
+if (!realFiles.length) {
+  const X = await import(pathToFileURL(join(here, 'crossRef.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'cross.json'), 'utf8'))
+  const edit = (raw, ops) => {
+    const r = { ...raw }
+    for (const [op, a, b, y0, x0] of ops) {
+      if (op === 'reverse') for (const k of ['lat', 'lon', 'alt', 'speed3d', 'speed']) r[k] = r[k].slice().reverse()
+      else if (op === 'day') r.gpsMs = r.gpsMs.map((t) => t + a)
+      else if (op === 'wander') {
+        r.lat = r.lat.map((v, i) => v + a / 111200 * Math.sin(i / 97))
+        r.lon = r.lon.map((v, i) => v + a / 77000 * Math.sin(i / 61))
+      } else if (op === 'scale') {
+        r.lat = r.lat.map((v) => y0 + a * (v - y0))
+        r.lon = r.lon.map((v) => x0 + a * b * (v - x0))
+      } else if (op === 'move') { r.lat = r.lat.map((v) => v + a); r.lon = r.lon.map((v) => v + b) }
+      else if (op === 'cut') for (const k of ['t', 'mediaT', 'lat', 'lon', 'alt', 'speed', 'speed3d', 'gpsMs', 'dop', 'fix']) r[k] = r[k].slice(0, a)
+      else throw new Error(`cross.json: no op ${op}`)
+    }
+    return r
+  }
+  // A recording with no GPS never becomes a Session here (analyze refuses it), so its sentence is asked of an empty one.
+  const none = { t: new Float64Array(0), laps: [], x: new Float64Array(0), y: new Float64Array(0), track: { name: null }, summary: {}, raw: {} }
+  const made = new Map()
+  for (const [name, { base, ops }] of Object.entries(fx.recordings)) {
+    if (ops[0]?.[0] === 'none') { made.set(name, none); continue }
+    const { session } = analyzeDetailed(edit(rawOf(fixture.cases.find((c) => c.name === base).raw), ops), core, { key: `cross ${name}`, name, bytes: 0 }, { gpsLagS: 0 })
+    made.set(name, session)
+    statsSeen.delete(`cross ${name}`); analysisSeen.delete(`cross ${name}`)
+  }
+  const max = { d: 0, shown: 0, place: 0, back: 0, x: 0, speed: 0, ghost: 0, knot: 0 }
+  const near = (k, got, want) => { max[k] = Math.max(max[k], got === null || !Number.isFinite(got) ? Infinity : Math.abs(got - want)) }
+  let refused = 0, ok = 0, says = 0, ghosts = 0, undrawn = 0, ms = 0
+  for (const P of fx.pairs) {
+    const w = `cross ${P.primary} <- ${P.ref}`, s = made.get(P.primary), ref = made.get(P.ref)
+    const t0 = performance.now(), got = X.crossRef(s, ref, { keptLabel: P.kept })
+    same(`${w}: the answer`, got.ok ? null : got.reason, P.refused)
+    if (!got.ok || P.refused !== null) { refused++; continue }
+    ok++; ms = Math.max(ms, performance.now() - t0)
+    const c = got.cross
+    for (const k of ['label', 'geometric']) same(`${w} ${k}`, c[k], P[k])
+    same(`${w} label before the late message`, X.referenceName({ ...ref, stats: { corners: [] } }), P.label)
+    same(`${w} adopted`, c.adopted.n, P.adopted)
+    same(`${w} choices`, c.lapChoices.join(), P.choices.join())
+    same(`${w} drawn`, X.refLine(c) !== null, P.drawn)
+    same(`${w} chip`, X.refChip(c), `▶ reference: ${P.label}${P.geometric ? ' · matched by location — unverified' : ''}`)
+    same(`${w} knots`, c.toRef?.best.length, P.knots?.[0].length)
+    P.knots?.[0].forEach((v, i) => { near('knot', c.toRef.best[i], v); near('knot', c.toRef.lap[i], P.knots[1][i]) })
+    const shownB = [...new Set(P.b.map((r) => r[1]))]
+    for (const [a, rows] of P.a) for (const [t, run, shown, places] of rows) {
+      near('d', X.deltaToRef(c, a, t), run)
+      near('shown', X.deltaToRefShown(c, a, t), shown)
+      places.forEach((v, i) => near('place', X.refElapsedAtPlace(c, a, shownB[i], t), v))
+    }
+    for (const [a, b, rows] of P.b) for (const [t, run, shown] of rows) {
+      near('d', X.refDelta(c, a, b, t), run)
+      near('shown', X.refDeltaShown(c, a, b, t), shown)
+      // pane A's time at pane B's place is the same number the badge subtracts
+      const T = ref.laps.find((l) => l.n === b).timeS
+      near('back', X.elapsedAtRef(c, a, b, t), Math.min(Math.max(t, 0), T) - run)
+    }
+    for (const [a, x, d, v] of P.curves) {
+      const q = X.refCurves(c, a), W = [f64(x), f64(d), f64(v)]
+      same(`${w} curve of lap ${a}`, q.dist.length, W[0].length)
+      W[0].forEach((_, i) => { near('x', q.dist[i], W[0][i]); near('d', q.deltaS[i], W[1][i]); near('speed', q.speed[i] * 3.6, W[2][i]) })
+    }
+    if (P.refSpeed) {
+      const rv = X.refCurves(c, P.curves[0][0]).refSpeed
+      f64(P.refSpeed).forEach((v, i) => near('speed', rv[i] * 3.6, v))
+    }
+    for (const [a, b, said] of P.says) {
+      says++
+      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b)
+      same(`${w} picker item`, X.refChoiceLabel(c, b), said.item)
+      same(`${w} seam`, X.seamCaption(c, a, b), said.seam)
+      same(`${w} lap ${a} vs ${b} neutral`, `${X.gapNeutral(c, a)},${X.gapNeutral(c, a, b)}`, said.neutral.join())
+    }
+    for (const [b, rows] of P.ghosts) for (const [t, want] of rows) {
+      const g = X.refGhost(c, b, t)
+      same(`${w} ghost of lap ${b} drawn`, g !== null, want !== null)
+      if (!want) undrawn++
+      else if (g) { ghosts++; near('ghost', g[0], want[0]); near('ghost', g[1], want[1]) }
+    }
+  }
+  fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
+  for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)
+  same('cross: no GPS here', X.NO_GPS_NO_REFERENCE, fx.noGps)
+  if (!(ok >= 6 && refused >= 12 && ghosts && undrawn)) fail(`cross: ${ok} accepted, ${refused} refused, ${ghosts} ghosts, ${undrawn} undrawn: a branch is not reached`)
+  const bound = { d: 1e-7, shown: 1e-7, place: 1e-7, back: 1e-7, x: 1e-7, speed: 1e-5, ghost: 1e-5, knot: 1e-6 }
+  for (const k in bound) if (!(max[k] <= bound[k])) fail(`cross ${k}: max |Δ| ${max[k]}`)
+  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; max|Δ| `
+    + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

@@ -18,12 +18,12 @@ import type { Lap, Session } from '../contracts'
 import { DELTA_S_GRID, type LapDelta, lapColumnsOf } from './delta'
 import { interp, interpAt } from './lag'
 
-interface Cols { dist: Float64Array; elapsed: Float64Array; speed: Float64Array }
-interface Warp { best: Float64Array; lap: Float64Array }
+export interface Cols { dist: Float64Array; elapsed: Float64Array; speed: Float64Array }
+export interface Warp { best: Float64Array; lap: Float64Array }
 
 // Per session, per lap: the rebuilt columns (the per-frame ghost and readout read them).
 const colsMemo = new WeakMap<Session, Map<number, Cols | null>>()
-function cols(s: Session, lap: Lap): Cols | null {
+export function cols(s: Session, lap: Lap): Cols | null {
   let m = colsMemo.get(s)
   if (!m) colsMemo.set(s, (m = new Map()))
   if (!m.has(lap.n)) {
@@ -34,13 +34,13 @@ function cols(s: Session, lap: Lap): Cols | null {
 }
 
 /** The lap the warps hang off: the desktop's best_lap_id (the corner model's reference lap). */
-function bestLap(s: Session): Lap | null {
+export function bestLap(s: Session): Lap | null {
   const n = s.corners?.refLapN ?? s.summary.fastestN
   return s.laps.find((l) => l.n === n) ?? null
 }
 
 /** Session._warp_to_best: (knot_best, knot_lap) — null for a degenerate lap or no best lap. */
-function warpToBest(s: Session, lap: Lap, best: Lap | null): Warp | null {
+export function warpToBest(s: Session, lap: Lap, best: Lap | null): Warp | null {
   if (!best) return null
   const lc = cols(s, lap), bc = cols(s, best)
   if (!lc || !bc) return null
@@ -51,7 +51,7 @@ function warpToBest(s: Session, lap: Lap, best: Lap | null): Warp | null {
   return { best: Float64Array.of(0, totalBest), lap: Float64Array.of(0, totalLap) }
 }
 
-const isReal = (w: Warp | null): boolean => w !== null && w.best.length > 2
+export const isReal = (w: Warp | null): boolean => w !== null && w.best.length > 2
 
 /** Whether the desktop compares this pair (CompareController.enter_pair): two different laps,
  *  both valid. */
