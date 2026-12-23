@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-124, WEB-126, WEB-128): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-124, WEB-126, WEB-128, WEB-148): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -79,6 +79,15 @@ width) the card at the top stays there. `kept.ts` holds the laps, the scroll and
 places in its first frame, with the focus on the card that was left. The list is an ARIA feed: a card says which it is of how many, Page Down and Page Up
 go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
 the cards that are there.
+
+**The store, at any size** (WEB-148, `localApi.ts`). What the store holds is read once, 400 records to a task, and derived in slices; what was made of it stands
+while `rev` says the same and `State.until` has not come (the next thing a sample driver does, or the end of a minute to undo). `rev` holds the ids of the last
+40 changes, whichever tab made them: whoever is behind reads those alone, and everything only when further behind. **So every change goes through `commit`**; one that
+writes past it is not seen. A lap's trace is in `~trace:<lap>`, beside its `~tele:<lap>`: both sort after what a look reads. `State.posts` is without them; `dress` gives
+an answer its traces and the state of its videos on its way out, on copies, for a page may change its own. An answer with laps that a new method gives must be
+in the list at the end of the file. A store of an older build is read as it is, and its traces are put apart behind the page (`setApart`, `inOut.ts`).
+`scripts/scale.mjs` seeds two seasons (8,000 laps, 20,000 comments and reactions, 300 recordings) and times the pages; `edge -- --only scale-seasons` holds how much
+is read. Long lists of rows end in `<More>` (`grow.tsx`).
 
 **What is not done twice** (WEB-135). Every canvas of these pages takes its size from one `ResizeObserver` (`ui.tsx` `Canvas`), so none makes the page be laid
 out to ask for it, and is drawn before the frame that first shows it. A lap's map and trace that leave the page stay in memory (`drawings`, the last 8 million

@@ -45,7 +45,7 @@ const PAGES = [
   ['Library', '#/library', '.lib-list li'], ['Me', '#/me', '.soc-profile-head'], ['Me: its laps', '#/me', '.soc-grid .soc-tile:not(.soc-skel) canvas'],
   ['Progress', '#/me?progress', '.soc-climb canvas'], ['Goals', '#/me?goals', '.soc-goals li, .soc-goal-where'], ['Track: board', '#/track/quillmere?class=Senior', '.soc-board tbody tr'],
   ['Track: best of', '#/track/quillmere?class=Senior', '.soc-bestof table'], ['Records', '#/records', '.soc-record'], ['Explore', '#/explore', '.soc-explore .soc-tile'],
-  ['Activity', '#/activity', '.soc-activity li'], ['Clubs', '#/clubs', '.soc-group a[href^="#/club/"]'], ['Club', '#/club/c-early-grid', '.soc-board tbody tr'], ['A lap', '#/lap/u-m0', '.soc-lap .soc-chart canvas'],
+  ['Activity', '#/activity', '.soc-activity li'], ['Clubs', '#/clubs', '.soc-clubs a'], ['Club', '#/club/c-early-grid', '.soc-board tbody tr'], ['A lap', '#/lap/u-m0', '.soc-lap .soc-chart canvas'],
 ]
 
 async function once(dir) {

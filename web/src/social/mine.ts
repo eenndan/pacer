@@ -3,7 +3,7 @@
 // recording by a hash: no file name, no place.
 
 import type { Lap, Session } from '../contracts'
-import { change, get } from '../store/db'
+import { change, get, gets } from '../store/db'
 
 /** One recording: its key and size, hashed (FNV-1a, 32 bit). */
 export function tokenOf(s: Pick<Session, 'key' | 'bytes'>): string {
@@ -33,7 +33,7 @@ export const trackOf = (s: Session): Promise<string | null> =>
 
 /** Which recording each of these posts was made from (WEB-131), by its token; one from elsewhere is not in it. */
 export const sourcesOf = (ids: readonly string[]): Promise<Map<string, string>> =>
-  Promise.all(ids.map((id) => get<From>('social', `from:${id}`).catch(() => undefined))).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
+  gets<From>('social', ids.map((id) => `from:${id}`)).catch(() => []).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
 
 /** The lap a post was made from, when its recording is `s`. */
 export async function lapOf(s: Session, postId: string): Promise<Lap | null> {

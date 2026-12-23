@@ -1,8 +1,7 @@
 // Two seasons of a keen user (WEB-148), written straight into this origin's store: what scale.mjs times and the edge case
 // 'scale-seasons' holds, at its own size. All of it is made up here, by dice of its own; the shapes are those the app keeps.
 
-/** In the page, on an origin whose store the app has made. Answers with what was written. */
-/** `apart`: each trace in a record of its own, as since WEB-148. */
+/** In the page, on an origin whose store the app has made. Answers with what was written. `apart`: each trace in a record of its own, as since WEB-148. */
 export async function seedSocial({ mine, others, comments, reactions, recordings, telemetry, apart = true }) {
   const open = () => new Promise((ok, no) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result); o.onerror = () => no(o.error) })
   const db = await open()

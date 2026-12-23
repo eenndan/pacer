@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
+import { seedSocial } from './scale-seed.mjs'
 import { chromium, webkit } from 'playwright'
 import { complaints } from './a11y.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
@@ -8277,6 +8278,65 @@ print(json.dumps({
     await page.waitForFunction(() => scrollY === 0 && document.activeElement.matches('.soc-top') && document.querySelector('.soc-card')?.ariaPosInSet === '1')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${N} laps in order, at most ${seen.cards} in the page, none missing in any frame; Tab, Page Down and Page Up from card to card; the same card at the top at 768, 360 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-148. A store of two seasons, as the build before kept it (every trace in its lap's own record): the traces go into records of their
+  // own behind a page that works meanwhile, and none is lost. The laps are read once; after that a page, a like and a page after that like
+  // read a handful of records each, and what they show is what a page that reads everything shows. Library draws the rows looked at.
+  async 'scale-seasons'(page) {
+    const out = foreign(page), N = { mine: 900, others: 600, comments: 1500, reactions: 1500, recordings: 150 }
+    const count = () => {
+      window.__read = 0
+      for (const f of ['get', 'getAll']) {
+        const was = IDBObjectStore.prototype[f]
+        IDBObjectStore.prototype[f] = function (...a) { const r = was.apply(this, a); if (this.name === 'social') r.addEventListener('success', () => { if (f === 'getAll') window.__read += r.result.length; else if (!String(a[0]).startsWith('~')) window.__read++ }); return r }
+      }
+    }
+    await page.context().addInitScript(count)
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card canvas')
+    await page.evaluate(seedSocial, { ...N, telemetry: false, apart: false })
+    const inStore = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const s = o.result.transaction('social').objectStore('social'), g = s.getAll(IDBKeyRange.bound('post:', 'post;')), t = s.getAll(IDBKeyRange.bound('~trace:', '~trace;'))
+      t.onsuccess = () => { o.result.close(); ok({ laps: g.result.length, inside: g.result.filter((r) => r.post.trace).length, apart: t.result.filter((r) => r.trace.t.length === 201).length }) } } }))
+    const was = await inStore(), LAPS = N.mine + N.others
+    expect(was.laps === LAPS && was.inside === LAPS && !was.apart, `seeded: ${JSON.stringify(was)}`)
+    await page.reload()
+    await page.waitForSelector('.soc-card canvas')
+    await step('the traces put apart', async () => {
+      let now
+      for (let i = 0; i < 300; i++) { now = await inStore(); if (now.apart === LAPS && !now.inside) return; await page.waitForTimeout(100) }
+      expect(false, `after 30 s: ${JSON.stringify(now)}`)
+    })
+    const idle = async (on) => { for (let last = -1; ;) { const n = await on.evaluate(() => new Promise((ok) => requestIdleCallback(() => ok(window.__read), { timeout: 2000 }))); if (n === last) return n; last = n; await on.waitForTimeout(150) } }
+    const PAGES = [['#/me', '.soc-tile canvas'], ['#/me?progress', '.soc-climb canvas'], ['#/track/quillmere?class=Senior', '.soc-board tbody tr'], ['#/records', '.soc-record'], ['#/explore', '.soc-explore .soc-tile canvas'], ['#/activity', '.soc-activity li'], ['#/', '.soc-card canvas']]
+    const read = {}, reads = async (what, f) => { const a = await idle(page); await f(); read[what] = await idle(page) - a }
+    await idle(page)
+    for (const [h, sel] of PAGES) await step(h, () => reads(h, async () => { await hash(page, h); await page.waitForSelector(sel) }))
+    await hash(page, '#/lap/u-o1000')
+    await page.waitForSelector('.soc-lap .soc-chart canvas')
+    await step('a like', () => reads('a like', async () => { await page.click('.soc-lap .soc-like'); await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get('like:u-o1000'); g.onsuccess = () => { o.result.close(); ok(!!g.result) } } })) }))
+    await reads('Me after it', async () => { await hash(page, '#/me'); await page.waitForSelector('.soc-tile canvas') })
+    // A lap's own trace and telemetry (`~`) are not counted: a page reads those of the laps it shows, and a track's best of everyone its class's.
+    const most = Object.entries(read).sort((a, b) => b[1] - a[1])[0]
+    expect(most[1] <= 100, `${most[0]} read ${most[1]} records of ${LAPS + N.comments + N.reactions}: ${JSON.stringify(read)}`)
+    // What was patched is what is read anew.
+    const say = async (on) => { const all = []; for (const h of ['#/lap/u-o1000', '#/records', '#/activity']) { await hash(on, h); await on.waitForSelector(h === '#/records' ? '.soc-record' : h === '#/activity' ? '.soc-activity li' : '.soc-lap .soc-chart canvas'); await idle(on); all.push(await on.$eval('.soc main, main.soc, .soc', (m) => m.innerText)) } return all.join('\n') }
+    const patched = await say(page), other = await page.context().newPage()
+    await other.goto(page.base)
+    await other.waitForSelector('.soc-card canvas')
+    const anew = await say(other)
+    expect(patched === anew, `a page that read everything says otherwise: ${JSON.stringify(anew.split('\n').find((l, i) => l !== patched.split('\n')[i]))}`)
+    await other.close()
+    await hash(page, '#/library')
+    await page.waitForSelector('.lib-list li')
+    const rows = () => page.$$eval('.lib-list li', (l) => l.length), first = await rows()
+    expect(first <= 80, `${first} rows drawn at once`)
+    await step('Library to its end', async () => { for (let i = 0; i < 40 && await rows() < N.recordings; i++) { await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(100) } })
+    expect(await rows() === N.recordings && new Set(await page.$$eval('.lib-list li', (l) => l.map((x) => x.dataset.id))).size === N.recordings, `${await rows()} rows at the end of ${N.recordings}`)
+    await page.fill('.lib-bar input', 'GX011149')
+    await page.waitForFunction(() => document.querySelectorAll('.lib-list li').length === 1)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${LAPS} traces of an older build put apart, none lost; a page, a like and the page after it read ${most[1]} records at most (${most[0]}); the same said by a page that read all; ${first} of ${N.recordings} recordings drawn, all reached; 0 foreign requests`
   },
 
   // WEB-114. Back from a lap: the same cards at the same places in the first frame there are any, though every answer
