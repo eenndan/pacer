@@ -9160,9 +9160,9 @@ print(json.dumps({
     const first = await opened('from the page as it opened', '#/library')
     await step('its name after a reopen', async () => {
       await page.waitForTimeout(500)   // kept again after its first frame
-      // The navigation alone: the strip of figures under it is 12 px too wide at 768 in the wide font with this recording's texts, and was before the library.
       for (const w of [360, 768, 1100, 1280]) {
         await sized(page, w)
+        await fits(page, `the session at ${w}`)   // WEB-124: its strip of figures was 12 px too wide at 768 in the wide font
         for (const font of ['', WIDE]) {
           const [out, lib] = await page.evaluate((f) => {
             const root = document.documentElement, nav = document.querySelector('#nav')

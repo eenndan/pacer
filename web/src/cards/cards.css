@@ -13,8 +13,8 @@
 .card-shapes legend { float: left; width: 100%; }
 .soc-sheet .card-shapes label { position: relative; flex: 1 1 0; min-width: max-content; }
 .soc-sheet .card-shapes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.card-shapes span { display: grid; place-items: center; min-height: var(--tap); padding: 0 var(--s3); border: 1px solid var(--line-2); border-radius: var(--r2); color: var(--fg); font-size: 14px; }
-.card-shapes input:checked + span { border-color: var(--acc); color: var(--acc); }
+.card-shapes span { display: grid; place-items: center; min-height: var(--tap); padding: 0 var(--s3); border: 1px solid var(--line-2); border-radius: var(--r2); color: var(--dim); font-size: 14px; }
+.card-shapes input:checked + span { border-color: var(--fg); color: var(--fg); }
 .card-shapes input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
 .card-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: var(--s3); }
 .card-parts legend { float: left; grid-column: 1 / -1; }

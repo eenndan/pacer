@@ -166,7 +166,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
         {d.isMine ? (
-          <div class="soc-acts soc-own" role="group" aria-label="Your lap">
+          <div class="soc-acts" role="group" aria-label="Your lap">
             <Edit post={post} onChange={again} /><ToPicture post={post} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /><ToClip post={post} /><ToFile post={post} />
             <Audience key={post.id} post={post} onChange={again} /><Remove post={post} />
           </div>
