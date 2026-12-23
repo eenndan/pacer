@@ -7645,8 +7645,16 @@ print(json.dumps({
     await page.goto(page.base + '?one')
     expect(await open(page, gp()) === 'laps', 'no laps')
     const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' }), card = `.soc-card a[href*="${id}"]`
+    // With its clip made: a card whose clip is under way looks every 3 s how it stands, and would find out so.
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap video')
     await page.context().addInitScript(() => {
-      if (/social-as/.test(location.search)) window.BroadcastChannel = class extends BroadcastChannel { addEventListener() {} }
+      if (!/social-as/.test(location.search)) return
+      window.BroadcastChannel = class extends BroadcastChannel { addEventListener() {} }
+      // Nor does it look by itself, as each page does once a minute; and it says when it last did.
+      const every = window.setInterval, get = IDBObjectStore.prototype.get
+      window.setInterval = (f, ms, ...a) => (ms >= 30000 ? 0 : every(f, ms, ...a))
+      IDBObjectStore.prototype.get = function (...a) { window.__asked = performance.now(); return get.apply(this, a) }
     })
     const out = foreign(page), tabs = []
     const deaf = async (h, there) => { const p = await reader(page, 'slipstream_newt', '', h, there); p.setDefaultTimeout(20000); tabs.push(p); return p }
@@ -7655,6 +7663,9 @@ print(json.dumps({
     const off = (p, what) => p.waitForFunction(([id, time]) => !document.querySelector(`main.soc a[href*="${id}"]`) && !document.querySelector('main.soc').textContent.includes(time), [id, time]).catch(() => { throw new Error(`${what}: the lap is still there`) })
     const home = await deaf('#/', card), vs = await deaf('#/lap/s3', `main.soc a[href*="${id}"]`), board = await deaf('#/track/marrow-bay?class=Rental', `main.soc a[href*="${id}"]`)
     await vs.fill('.soc-say input', 'half a word')
+    // What a page asks for at its leisure is behind it: asked later, that would tell it too.
+    const quiet = (p) => p.waitForFunction(() => performance.now() - window.__asked > 1500)
+    for (const p of tabs) await quiet(p)
 
     await step('come back to', async () => {
       await seenBy(page, id, 'private')
@@ -7696,6 +7707,7 @@ print(json.dumps({
       await seenBy(page, id, 'public')
       await home.reload()
       await home.waitForSelector(card)
+      await quiet(home)
       await hash(vs, '#/u/you')
       await moderate(vs, '.soc-profile-head .soc-more-act')
       await vs.click('.soc-mod li button:has-text("Mute")')
