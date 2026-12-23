@@ -3959,6 +3959,209 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     }
   },
 
+  // WEB-161: the driver's own marks (the desktop's B, its Marks page and its band; the values: check.mjs): written at the
+  // playhead by the keyboard alone, drawn over the seek bar, listed, extended, edited, deleted and brought back, walked by
+  // , and ., there again after a reload and with one chapter of the recording alone, and in nothing that is shared.
+  async 'own-marks'(page) {
+    const out = foreign(page), files = hurt(), NOTE = 'baulked by a blue kart', TWO = 'missed the kerb'
+    const up = async () => {
+      await page.waitForFunction(() => document.querySelector('.slot-video [data-mark-status]') && window.__pacerMarks, null, { timeout: 30000 })
+      await page.evaluate(() => { window.__pacerProxy.sync().pause(); document.activeElement?.blur?.() })
+    }
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    const seek = async (t) => { await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t); await landed() }
+    const own = () => page.evaluate(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3))
+    const says = (what) => page.waitForFunction((w) => document.querySelector('[data-mark-status]').textContent === w, what, { timeout: 10000 })
+      .catch(async () => expect(false, `it says "${await text(page, '[data-mark-status]')}", not "${what}"`))
+    const rows = () => page.$$eval('.stats-marks tbody tr', (r) => r.map((x) => ({ key: x.dataset.mark, sel: x.classList.contains('sel'), tip: x.title, dot: x.querySelector('.mark-dot').dataset.c, cells: [...x.cells].map((c) => c.textContent) })))
+    const mine = async () => (await rows()).filter((r) => r.tip.endsWith('You wrote this.'))
+    const until = (f, arg, what) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(() => expect(false, what))
+    const tab = async () => {
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.click('#stats-tab-marks')
+      await page.waitForSelector('.mark-bar')
+    }
+    const button = (l) => page.locator('.mark-bar button', { hasText: new RegExp(`^${l}$`) })
+    const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+    /** The band's pixels over mark `id`: all of its colour, top to foot. */
+    const inked = (id, rgb) => page.evaluate(([id, rgb]) => {
+      const { cv, marks, runs } = window.__pacerMarks, [x, w] = runs.find((r) => marks.list[r[2]][3]?.id === id), k = cv.width / Math.round(cv.parentElement.clientWidth)
+      const d = cv.getContext('2d').getImageData(Math.ceil(x * k), 0, Math.max(1, Math.floor(w * k) - 1), cv.height).data
+      let off = 0
+      for (let i = 0; i < d.length; i += 4) if (!(d[i + 3] === 255 && rgb.every((v, c) => Math.abs(d[i + c] - v) < 3))) off++
+      return off
+    }, [id, rgb])
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await up()
+    const derived = await page.evaluate(() => window.__pacerMarks.marks.list.length)
+    expect(derived > 2 && !(await own()).length, `${derived} derived marks, ${(await own()).length} of the driver's`)
+
+    const [T, chapter2] = await step('B, by the keyboard alone', async () => {
+      const [second, l] = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, l = s.laps.filter((l) => l.valid)[1]; return [s.raw.chapterMediaStartS[1], [l.n, l.startMediaT]] })
+      await seek(l[1] + 7)
+      await page.evaluate(() => window.__pacerProxy.sync().play())
+      await page.waitForFunction((t) => window.__pacerProxy.sync().currentT > t, l[1] + 7.1)
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]', { timeout: 5000 })
+      const t = await page.evaluate(() => [window.__pacerProxy.sync().playing, window.__pacerProxy.sync().aimT, document.activeElement.name, document.querySelector('.mark-dialog b').textContent])
+      expect(!t[0] && t[2] === 'note' && t[3] === clockOf(t[1]), `the editor: playing ${t[0]}, focus on ${t[2]}, "At ${t[3]}" at ${t[1]}`)
+      await page.keyboard.type(NOTE)
+      const colour = () => page.$eval('.mark-dialog [name=colour]', (c) => c.value)
+      await page.selectOption('.mark-dialog [name=type]', 'traffic')
+      expect(await colour() === 'purple', `Traffic is ${await colour()}`)
+      await page.selectOption('.mark-dialog [name=colour]', 'cyan')
+      await page.selectOption('.mark-dialog [name=type]', 'mistake')
+      expect(await colour() === 'cyan', `a colour he picked became ${await colour()}`)
+      await page.focus('.mark-dialog input')
+      await page.keyboard.press('Enter')
+      await says('mark added')
+      const [m, ...more] = await own()
+      expect(!more.length && m[3].note === NOTE && m[3].type === 'mistake' && m[3].colour === 'cyan' && Math.abs(m[1] - t[1]) < 0.05 && m[1] === m[2], `kept ${JSON.stringify(m)} at ${t[1]}`)
+      expect(!(await inked(m[3].id, [0x5b, 0xc8, 0xe0])), 'the band does not show it in its colour')
+      expect((await page.$eval('#mband', (c) => c.getAttribute('aria-label'))).includes(`${derived + 1} marks on this recording (${derived} found by Pacer). B adds one`), 'the band does not count it')
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.mark-dialog', { state: 'detached' })
+      expect((await own()).length === 1, 'Escape added a mark')
+      return [m[1], second]
+    })
+
+    const id = await step('the page', async () => {
+      await tab()
+      expect((await rows()).length === derived + 1, `${(await rows()).length} rows for ${derived + 1} marks`)
+      const [r] = await mine()
+      expect(r.sel && r.cells.join('|') === `${clockOf(T)}|2|Mistake|${NOTE}` && r.tip === `Mistake — ${NOTE}\n${clockOf(T)}\nYou wrote this.`, `its row: ${JSON.stringify(r)}`)
+      // the search box is a field: b is a letter there
+      await page.fill('.mark-bar input', '')
+      await page.focus('.mark-bar input')
+      await page.keyboard.type('blue')
+      await until(() => document.querySelectorAll('.stats-marks tbody tr').length === 1, null, 'the search found other rows')
+      expect(!(await page.$('.mark-dialog')), 'B in the search box opened the editor')
+      await page.fill('.mark-bar input', 'nothing like it')
+      await page.waitForSelector('.mark-none >> text=No marks match this filter.')
+      await page.fill('.mark-bar input', '')
+      await page.selectOption('.mark-bar select', 'auto')
+      await until((n) => document.querySelectorAll('.stats-marks tbody tr').length === n, derived, 'Found by Pacer lists something else')
+      await page.selectOption('.mark-bar select', 'all')
+      const down = (await rows()).map((x) => x.key)
+      await page.click('.stats-marks thead th:first-child button')
+      const upward = (await rows()).map((x) => x.key)
+      expect(down.length > 2 && upward.join() !== down.join() && upward[0] === down.at(-1), `the Time header: ${down} then ${upward}`)
+      return r.key
+    })
+
+    await step('a range, an edit, a delete and back', async () => {
+      await page.click(`[data-mark="${id}"]`)
+      await landed()
+      await button('Extend').click()
+      await says('move the playhead PAST the mark, then extend it')
+      await seek(T + 4.5)
+      await button('Extend').click()
+      await until((id) => window.__pacerMarks.marks.list.some((m) => m[3]?.id === id && m[2] > m[1] + 4), id, 'no range')
+      const [m] = await own()
+      await says(`mark extended to ${(m[2] - m[1]).toFixed(1)} s`)
+      expect((await mine())[0].cells[0] === `${clockOf(m[1])}–${clockOf(m[2])}`, `its time: ${(await mine())[0].cells[0]}`)
+      await button('Edit').click()
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.selectOption('.mark-dialog [name=colour]', 'lime')
+      await page.click('.mark-dialog .primary')
+      await says('mark saved')
+      expect((await mine())[0].dot === 'lime' && !(await inked(id, [0x9f, 0xd6, 0x6b])), 'the new colour is not on the row and the band')
+      await seek(chapter2 + 3.5)
+      await button('Add mark').click()
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.type(TWO)
+      await page.keyboard.press('Enter')
+      await says('mark added')
+      await button('Delete').click()
+      await says('mark deleted')
+      expect((await mine()).length === 1 && (await own()).length === 1, 'the deleted mark is still there')
+      await button('Undo delete').click()
+      await says('mark put back')
+      expect((await mine()).length === 2, 'Undo delete brought nothing back')
+      const no = (await rows()).find((r) => !r.tip.endsWith('You wrote this.'))
+      await page.click(`[data-mark="${no.key}"]`)
+      await until((k) => document.querySelector(`[data-mark="${k}"]`).classList.contains('sel'), no.key, "a derived mark's row is not selected")
+      expect(await button('Edit').isDisabled() && await button('Delete').isDisabled(), 'a derived mark can be edited')
+    })
+
+    await step(', and . walk his too', async () => {
+      const stops = await page.evaluate(() => window.__pacerMarks.marks.list.filter((m, k, l) => !k || m[1] > l[k - 1][1] + 0.05))
+      const k = stops.findIndex((m) => m[3]?.id === id)
+      await seek(T - 0.5)
+      await page.evaluate(() => document.activeElement?.blur?.())
+      await page.keyboard.press('.')
+      await landed()
+      const at = await page.evaluate(() => [window.__pacerProxy.sync().currentT, window.__pacerProxy.sync().frameDt])
+      expect(Math.abs(at[0] - T) <= at[1] + 1e-3, `. went to ${at[0]}, the mark is at ${T}`)
+      await says(`${clockOf(T)} · Mistake — ${NOTE}`)
+      expect((await rows()).find((r) => r.sel)?.key === id, 'the jump did not select its row')
+      if (stops[k + 1]) { await page.keyboard.press('.'); await landed(); await page.keyboard.press(','); await landed(); await says(`${clockOf(T)} · Mistake — ${NOTE}`) }
+    })
+
+    await step('the page fits', async () => {
+      await fitsAll(page, (w) => `the Marks page at ${w} px`)
+      for (const width of [360, 768, 1280]) {
+        await sized(page, width)
+        await page.click(`[data-mark="${id}"] button`)
+        await button('Edit').click()
+        await page.waitForSelector('.mark-dialog[open]')
+        await fits(page, `the editor at ${width} px`)
+        const bad = await page.$$eval('.mark-dialog :is(input, select, button)', (e) => e.filter((x) => { const r = x.getBoundingClientRect(), d = x.closest('dialog').getBoundingClientRect(); return r.height < 44 || r.right > d.right || r.left < d.left }).map((x) => x.name || x.textContent))
+        expect(!bad.length, `the editor at ${width} px: small or cut: ${bad}`)
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.mark-dialog', { state: 'detached' })
+      }
+      await sized(page, 1280)
+    })
+
+    await step('a lap shared has none of them', async () => {
+      await shareLap(page, 2, { name: 'Marks Raceway', who: 'public' })
+      const kept = await page.evaluate(async () => {
+        const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
+        const all = (s) => new Promise((ok) => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result) })
+        const got = Object.fromEntries(await Promise.all(['sessions', 'cache', 'social', 'pbs'].map(async (s) => [s, await all(s)])))
+        db.close()
+        const holds = (v, words) => typeof v === 'string' ? words.some((w) => v.includes(w)) : !!v && typeof v === 'object' && !ArrayBuffer.isView(v) && !(v instanceof Blob) && Object.values(v).some((x) => holds(x, words))
+        return Object.fromEntries(Object.entries(got).map(([s, l]) => [s, [l.length, holds(l, ['baulked by', 'missed the kerb'])]]))
+      })
+      expect(kept.sessions[1] && kept.social[0] > 0 && !kept.social[1] && !kept.cache[1] && !kept.pbs[1], `where the notes are: ${JSON.stringify(kept)}`)
+      await hash(page, '#/analyse')
+    })
+
+    await step('after a reload, read from the files again', async () => {
+      expect((await open(page, files)) === 'laps', 'no laps again')
+      await up()
+      await until(() => window.__pacerMarks.marks.list.filter((m) => m[0] === 3).length === 2, null, 'the marks are not there after a reload')
+      const [a, b] = (await own()).map((m) => m[3])
+      expect(a.id === id && a.note === NOTE && a.colour === 'lime' && a.t_end > a.t + 4 && b.note === TWO && Math.abs(b.t - 3.5) < 0.05, `after a reload: ${JSON.stringify([a, b])}`)
+    })
+
+    await step('one chapter alone', async () => {
+      expect(['laps', 'nolaps'].includes(await open(page, [files[1]])), 'chapter 2 does not open')
+      await tab()
+      await until(() => [...document.querySelectorAll('.stats-marks tbody tr')].filter((r) => r.title.endsWith('You wrote this.')).length === 2, null, 'the marks of the whole recording are not listed')
+      const got = await mine(), off = got.find((r) => r.key === id), here = got.find((r) => r.key !== id)
+      expect(off.cells[0] === `in ${basename(files[0]).replace(/\.[^.]*$/, '')}` && off.tip.includes('which this open does not include') && here.cells[0] === '0:03', `chapter 2 alone: ${JSON.stringify(got.map((r) => r.cells))}`)
+    })
+    await step('the demo, in memory only', async () => {
+      await page.goto(page.base + '?demo')
+      await page.waitForSelector('.slot-video [data-mark-status]', { state: 'attached', timeout: 30000 })
+      await tab()
+      expect(!(await mine()).length, "the recording's marks are in the demo")
+      await page.evaluate(() => document.activeElement?.blur?.())
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.type('demo note')
+      await page.keyboard.press('Enter')
+      await says('mark added')
+      expect((await mine()).map((r) => r.cells[3]).join() === 'demo note', `the demo's marks: ${JSON.stringify(await mine())}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `B at ${T.toFixed(2)} s, over ${derived} derived marks; a range, an edit, a delete and back; . , walk it; both there after a reload and with chapter 2 alone; none in a shared lap or the kept Session; 0 foreign requests`
+  },
+
   // WEB-150: the desktop's Corners ▸ "Lap N" view, its corner walk, its lap times file and every coaching row
   // (the cells, the sentences and the file themselves: check.mjs against the real desktop code).
   async 'lap-corners'(page) {
