@@ -146,8 +146,10 @@ function CopySummary(props: { s: Session; raw: Session; demo: boolean }) {
         title="One row per lap: time, distance, splits, each corner's time and apex speed, for a spreadsheet; always in km/h">
         Save lap times (CSV)…</button> : null}
       {props.s.stats?.idealSegs && lapN !== null ? <button type="button" data-report="channels" onClick={() => void save(2)}
-        title="One row per sample of the lap: time, position, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
+        title="One row per sample of the lap: time, the GPS coordinates of where you drove, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
         Save lap {lapN}'s channels (CSV)…</button> : null}
+      {/* WEB-187: such a file is passed on */}
+      {props.s.stats?.idealSegs && lapN !== null ? <span data-report="where">The channels file holds the GPS coordinates of where you drove: whoever gets it can see the place.</span> : null}
       {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
       <span data-report="said">{said}</span>
     </p>

@@ -99,12 +99,19 @@ export async function updatePb(session: Session, sessionId: string, date: number
   const before = await get<PbRecord>('pbs', track)
   // Off the cached Sessions, a few MB each: read before the change, which cannot wait for them.
   const seeded = before && !before.rows ? await seed(before, sessionId) : []
-  let view: PbView | null = null
+  let view: PbView | null = null, now: string | null | undefined
   // WEB-134: read again with the change, so two tabs lose neither a row nor the best.
   await change(['pbs', 'sessions'], [['pbs', track], ['sessions', null]], (prior: PbRecord | undefined, kept: SessionRecord[]) => {
-    const [says, now] = decide(session, sessionId, date, prior, prior?.rows ?? seeded, kept)
+    now = kept.find((r) => r.id === sessionId)?.track
+    if (now && now !== track) return []
+    const [says, top] = decide(session, sessionId, date, prior, prior?.rows ?? seeded, kept)
     view = says
-    return now ? [{ store: 'pbs', put: now }] : prior ? [{ store: 'pbs', del: track }] : []
+    return top ? [{ store: 'pbs', put: top }] : prior ? [{ store: 'pbs', del: track }] : []
   })
+  // WEB-187: renamed in another tab since it was opened here (renameCircuit): it goes by that name, and so does its best.
+  if (now && now !== track) {
+    session.track = { ...session.track, name: now }
+    return updatePb(session, sessionId, date)
+  }
   return view
 }
