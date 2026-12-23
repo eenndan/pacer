@@ -292,31 +292,38 @@
   .export-run > span { padding-bottom: 14px; }
   .export-run + .export-line { position: absolute; left: var(--s3); right: 84px; bottom: 3px; min-height: 0; line-height: 16px; font-size: 11px; }
   .more > summary { min-height: var(--tap); padding: 0 var(--s2); }
-  .more-body { left: auto; right: 0; } .more-body button { padding-block: var(--s1); }
+  /* WEB-188: open, it is a part of the strip and as wide, not a box over the video: its margin takes back what it is wider than "More". */
+  .export { align-items: flex-start; } .export-foot { width: 76px; }
+  .more-body { --wide: calc(100vw - 2 * var(--s3) - 2 * var(--s4) - 2px); position: static; box-sizing: border-box; width: var(--wide); max-width: none; margin: var(--s1) 0 0 calc(76px - var(--wide)); box-shadow: none; }
+  .more-body button { padding-block: var(--s1); } .export-foot:has(> .export-line) .more-body { margin-left: 0; }
   .where-cmp[aria-disabled=true] { display: none; }   /* a corner there is nothing to compare at: its row says why */
   .main { display: flex; flex-direction: column; } .main > * { flex: none; }
   /* 16:9 picture plus its 53 px control row. */
   .session { --vid: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
   .slot-video { height: var(--vid); }
   /* Over the map, not on it: its choice and its key lay over the corners' names (WEB-145). */
-  .slot-map { height: calc(min(72vw, 300px) + 54px); padding-top: 54px; } .sector-hs { top: 54px; }
+  .slot-map { height: calc(min(68vw, 300px) + 110px); padding-block: 54px 56px; } .sector-hs { inset: 54px 0 56px; } .slot-map .map-scale { bottom: calc(56px + var(--s3)); }
   .line-ctl { display: flex; align-items: center; gap: 0 var(--s2); right: 6px; }
   .line-ctl select { flex: 0 1 auto; width: 56%; } .line-key { flex: 1; min-width: 0; margin: 0; font-size: var(--t-xs); } .line-key i { flex: 1; width: 0; min-width: 20px; }
-  .sector-ctl button:disabled { visibility: hidden; }   /* the track lies under it; its place stays, or Add sector would move */
   .slot-chart { height: calc(220px + var(--hands)); }
   .laps { overflow: visible; }
+  /* WEB-188: what a lap's two small controls are for, said once over them; from the first paint, so that it moves nothing. */
+  .laps:has(.vs)::before { content: "vs: both videos \00a0 ☐: drawn on the chart"; display: block; padding: var(--s2) var(--s3) 0; color: var(--dim); font-size: var(--t-xs); }
+  .laps .vs { height: 24px; padding: 0 var(--s2); border-color: var(--line-2); border-radius: 999px; color: var(--fg); } .laps .vs::after { inset: -11px -10px; }
   .laps th { position: static; }
   .laps.has-s { overflow-x: auto; }   /* WEB-55: many S columns scroll inside the table, not the page */
   .error { top: auto; bottom: var(--s3); }
 }
 
 /* WEB-183: on a phone the video stays in sight over the map, the chart and the laps, which all move it; over the panels below them
-   once a row there has (Shortcuts.tsx: data-follow). Two pictures are too tall for that, and so is one in a low window. */
+   once a row there has (Shortcuts.tsx: data-follow). WEB-188: it and the dock's 53 px take two fifths of a short window at most: what it is
+   taller than that goes past the top, and as much is taken off the picture (--cut, Shortcuts.tsx). Not two pictures at a pass, with its controls. */
 @media (max-width: 700px) and (min-height: 600px) {
-  .slot-video:where(:not(:has(.cmp-pane))) { position: sticky; top: 0; z-index: 4; box-shadow: 0 0 0 6px var(--bg); }
+  .session { --stay: min(var(--vid), 40svh - 53px); }
+  .slot-video:where(:not(:has(.pass[data-pair]))) { position: sticky; top: calc(var(--stay) - var(--vid)); padding-top: var(--cut, 0px); z-index: 4; box-shadow: 0 0 0 6px var(--bg); }
   .session[data-follow] > .main { display: contents; }
-  .session[data-follow] > .secondary > details { scroll-margin-top: calc(var(--vid) + 8px); }
-  .session:not(:has(.cmp-pane)) :is(.main > :not(.slot-video), .secondary) :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--vid) + 8px); }
+  .session[data-follow] > .secondary > details { scroll-margin-top: calc(var(--stay) + 8px); }
+  .session:not(:has(.pass[data-pair])) :is(.main > :not(.slot-video), .secondary) :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--stay) + 8px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -326,7 +333,7 @@
 .export-foot > .export-line { flex: 1; }
 .more-body .note { margin: 0; }
 
-/* WEB-37: compare's second video pane (app/ComparePane.tsx) beside the first, stacked at ≤ 700 px;
+/* WEB-37: compare's second video pane (app/ComparePane.tsx) beside the first (comparePane.css: on a phone);
    each pane's "Δ vs other" badge top right. Without a reference none of this matches. */
 .slot-video:has(.cmp-pane) { display: flex; gap: 2px; }
 .slot-video:has(.cmp-pane) > .player { flex: 1 1 0; min-width: 0; }
@@ -336,6 +343,4 @@
   font-size: var(--t-s); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--fg); background: #15181ed9;
   border: 1px solid var(--line-2); pointer-events: none; }
 .cmp-badge.ahead { color: var(--faster); } .cmp-badge.behind { color: var(--slower); }
-@media (max-width: 700px) {
-  .slot-video:has(.cmp-pane) { flex-direction: column; height: calc(2 * ((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px)); }
-}
+
