@@ -7809,6 +7809,78 @@ print(json.dumps({
     return `the same cards at the same places in the first frame, ${said.join(', ')} ms after Back, with every answer 100 ms late; the like is on the card, the focus too; 0 foreign requests`
   },
 
+  // WEB-135. Nothing that was known is done again: Back draws no lap and asks no canvas for its size, and begins with the
+  // cards in sight; while frames come late a fling draws nothing, and what is there once it rests is drawn; a page opened
+  // before is there without its "Loading".
+  async 'feed-drawn-once'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      window.__did = { strokes: 0, asked: 0, loading: 0 }
+      const { stroke } = CanvasRenderingContext2D.prototype, ask = Element.prototype.getBoundingClientRect
+      CanvasRenderingContext2D.prototype.stroke = function (...a) { if (this.canvas.closest('.soc-card')) window.__did.strokes++; return stroke.apply(this, a) }
+      Element.prototype.getBoundingClientRect = function () { if (this.matches('.soc-card canvas')) window.__did.asked++; return ask.call(this) }
+      new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('.soc-skel.head') || n.querySelector('.soc-skel.head'))) window.__did.loading++ }).observe(document, { subtree: true, childList: true })
+    })
+    await page.goto(`${page.base}?social-scale=200`)
+    await page.waitForSelector('.soc-card canvas')
+    for (let i = 0; i < 100 && await page.evaluate(() => { scrollTo(0, 9000); return scrollY < 9000 }); i++) await page.waitForTimeout(100)
+    /** Every canvas of the cards in the page: whose, and what is on it. */
+    const pictures = () => page.$$eval('.soc-card canvas', (all) => all.map((c) => [`${c.closest('.soc-slot').dataset.id} ${c.className}`, c.toDataURL()]))
+    const allDrawn = () => page.waitForFunction(() => {
+      const all = [...document.querySelectorAll('.soc-card canvas')]
+      return all.length > 5 && all.every((c) => c.width > 1 && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v))
+    }, null, { timeout: 5000 })
+    await page.waitForTimeout(400)
+    await allDrawn()
+    const was = new Map(await pictures())
+    await step('Back', async () => {
+      const card = await page.evaluate(() => [...document.querySelectorAll('.soc-card .soc-thumb')].find((a) => { const r = a.getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight }).hash)
+      await page.click(`.soc-card .soc-thumb[href="${card}"]`)
+      await page.waitForSelector('.soc-lap .soc-chart canvas, .soc-session canvas')
+      await page.waitForTimeout(300)
+      const first = await page.evaluate(() => new Promise((ok) => {
+        window.__did.strokes = window.__did.asked = 0
+        const see = new MutationObserver(() => {
+          const c = [...document.querySelectorAll('.soc-card')].map((x) => x.getBoundingClientRect())
+          if (c.length) { see.disconnect(); ok({ n: c.length, out: c.filter((r) => r.bottom < -20 || r.top > innerHeight + 20).length }) }
+        })
+        see.observe(document.getElementById('social'), { subtree: true, childList: true })
+        history.back()
+      }))
+      expect(first.n && !first.out, `of the first ${first.n} cards ${first.out} are out of sight`)
+      await page.waitForFunction((n) => document.querySelectorAll('.soc-card').length > n, first.n)
+      await page.waitForTimeout(300)
+      const now = await pictures(), did = await page.evaluate(() => window.__did), other = now.filter(([k, v]) => was.get(k) !== v).map(([k]) => k)
+      expect(did.strokes === 0 && did.asked === 0, `${did.strokes} lines drawn again, ${did.asked} canvases asked for their size`)
+      expect(now.length > 5 && !other.length, `${other.length} of ${now.length} pictures are others: ${other}`)
+    })
+    await step('a fling on a slow machine', async () => {
+      const strokes = await page.evaluate(() => new Promise((ok) => {
+        let n = 0, from = 0
+        const frame = () => {
+          const t = performance.now()
+          while (performance.now() - t < 45);
+          scrollBy(0, 300)
+          if (++n === 6) from = window.__did.strokes   // under way
+          if (n < 26) requestAnimationFrame(frame)
+          else ok(window.__did.strokes - from)
+        }
+        requestAnimationFrame(frame)
+      }))
+      expect(strokes === 0, `${strokes} lines drawn while every frame was late`)
+      await allDrawn()
+    })
+    await step('Explore again', async () => {
+      const open = async () => { await hash(page, '#/explore'); await page.waitForSelector('.soc-tile canvas'); await hash(page, '#/'); await page.waitForSelector('.soc-card canvas') }
+      await open()
+      await page.evaluate(() => { window.__did.loading = 0 })
+      await open()
+      expect(await page.evaluate(() => window.__did.loading) === 0, 'a page opened before says "Loading" again')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `Back drew no line again and showed the same ${was.size} pictures, the cards in sight first; no lap drawn while frames were late, all once it rested; Explore again without "Loading"; 0 foreign requests`
+  },
+
   // WEB-114. New laps wait behind a button and move nothing; R, the button and a pull ask again; a page that does not
   // come is one line and a retry. (The laps are put in storage as another tab's share would.)
   async 'feed-fresh'(page) {

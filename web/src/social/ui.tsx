@@ -172,13 +172,13 @@ function serve(t: number): void {
 /** The size of the last canvas of each class: most often the next one's too, so that giving it its pixels lays out nothing. */
 const usual = new Map<string, CanvasSize>()
 
-/** `of`: what alone the drawing shows, in this class and size. */
-export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: CanvasSize) => void; deps: unknown[]; class: string; label: string; of?: object }) {
+/** `of`: what alone the drawing shows, in this size and drawn `as` this (its class, if not said). */
+export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: CanvasSize) => void; deps: unknown[]; class: string; label: string; of?: object; as?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const size = useRef<CanvasSize | null>(null)
   const now = useRef(props), drawn = useRef<unknown[] | null>(null)
   now.current = props
-  const kept = () => { const c = ref.current!, { of, class: as } = now.current; return drawings.findIndex((d) => d.of === of && d.as === as && d.from.width === c.width && d.from.height === c.height) }
+  const kept = () => { const c = ref.current!, { of, as = now.current.class } = now.current; return drawings.findIndex((d) => d.of === of && d.as === as && d.from.width === c.width && d.from.height === c.height) }
   const paint = () => {
     const c = ref.current, s = size.current, { deps, draw } = now.current
     if (!c || !s?.w || !s.h) return
@@ -194,7 +194,7 @@ export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: Canv
       c.width = Math.max(1, Math.round(s.w * s.dpr))
       c.height = Math.max(1, Math.round(s.h * s.dpr))
     }
-    const { of, class: as } = props
+    const { of, as = props.class } = props
     if (of && usual.has(as)) give(usual.get(as)!)
     sizes.set(c, { w: 0, h: 0, on: (s) => {
       const was = size.current, same = was && s.w === was.w && s.h === was.h && s.dpr === was.dpr
@@ -211,7 +211,7 @@ export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: Canv
       sized.unobserve(c)
       sizes.delete(c)
       waiting.delete(paint)
-      const { of, class: as, deps } = now.current
+      const { of, deps } = now.current
       if (of && drawn.current?.every((d, i) => d === deps[i])) putBy(of, as, c)
     }
   }, [])
@@ -221,7 +221,7 @@ export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: Canv
 }
 
 export const LapMap = (props: { trace: LapTrace; class: string; at?: number | null; width?: number; marks?: Marks }) => (
-  <Canvas class={props.class} deps={[props.trace, props.at, props.marks]} of={props.marks || props.at != null ? undefined : props.trace} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at, props.marks)}
+  <Canvas class={props.class} as={`${props.class}${props.width}`} deps={[props.trace, props.at, props.marks]} of={props.marks || props.at != null ? undefined : props.trace} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at, props.marks)}
     label={`The lap's line, coloured by speed from ${kmh(props.trace.minSpeed)} to ${kmh(props.trace.maxSpeed)} ${U.speed}`} />
 )
 export const TrackOutline = (props: { track: Track; class: string; marks?: Marks }) => (
