@@ -22,7 +22,7 @@ import { MentionInput } from './MentionInput'
 import { Rewrite, Undo, type Gone } from './Rewrite'
 import { type Ref, type Refs, chosen, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, plural, useAsync, Words } from './ui'
+import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, follows, plural, useAsync, Words } from './ui'
 
 const SWIPE = 60   // px sideways, and twice as far as up or down
 
@@ -56,7 +56,7 @@ function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; part: Stretch;
     <div class="soc-chart" role="slider" tabIndex={0} aria-label="Position in the corner" aria-valuemin={0} aria-valuemax={Math.round(lap.lengthM)}
       aria-valuenow={Math.round(f * lap.lengthM)} aria-valuetext={readout(lap, ref, f)} onKeyDown={key}
       onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); scrub(e) } }}
-      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId) || (e.pointerType === 'mouse' && !props.clip()?.playing)) scrub(e) }}>
+      onPointerMove={(e) => { if (follows(e, props.clip()?.playing)) scrub(e) }}>
       <Canvas class="soc-chart-c" deps={[lap, ref, f, pins]} label="Speed through the corner" draw={(c, s) => {
         drawBrakes(c, s, (row.enter - from) / len, (row.exit - from) / len, brakes)
         drawChart(c, s, lap, ref, f, pins)

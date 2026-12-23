@@ -107,6 +107,15 @@ export function More(props: { about: About; onHidden: (blocked: boolean) => void
   )
 }
 
+/** WebKit tells of a mouse that has not moved each time the page under it is laid out anew: opened with the mouse resting on it, a map
+ *  took its place for one pointed at, and an arrow key's was lost again (WEB-133). */
+let mouse = '', moved = false
+for (const type of ['pointermove', 'pointerdown'] as const) addEventListener(type, (e) => { const at = `${e.clientX} ${e.clientY}`; moved = at !== mouse; mouse = at }, true)
+/** Whether a move moves the lap's cursor. A mouse does it by hovering, anything else by a drag; under a playing video only a drag
+ *  does, or the picture and the pointer would pull it two ways. */
+export const follows = (e: PointerEvent, playing?: boolean): boolean =>
+  moved && ((e.pointerType === 'mouse' && !playing) || (e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId))
+
 /** The page as it was opened: its title is Home's, and nothing takes the focus from the drop screen (WEB-102). */
 const TITLE = document.title
 let turned = false

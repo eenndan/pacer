@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 import { swPlugin } from './scripts/sw-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { cspPlugin } from './scripts/csp-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { chunkPlugin } from './scripts/chunk-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
 // static site, so SharedArrayBuffer / cross-origin behaviour matches production locally.
@@ -17,7 +19,8 @@ export default defineConfig({
   base: './',
   // dist/sw.js with the precache manifest (WEB-21), written after everything else.
   // dist/_headers' Content-Security-Policy, and the same header from `vite preview` (WEB-41).
-  plugins: [swPlugin(), cspPlugin()],
+  // Every import() tried once more when it fails (WEB-133).
+  plugins: [chunkPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',

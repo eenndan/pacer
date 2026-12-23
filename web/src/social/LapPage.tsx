@@ -17,16 +17,11 @@ import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, NotYet, SaveButton, Tags, Words, useAsync } from './ui'
+import { Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, NotYet, SaveButton, Tags, Words, follows, useAsync } from './ui'
 
 /** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
 const thread = () => import('./Comments')
 const teachers = () => import('./TeachersLater')
-
-/** A mouse moves the cursor by hovering, anything else by a drag; under a playing video only a drag
- *  does, or the picture and the pointer would pull it two ways. */
-const follows = (e: PointerEvent, playing: boolean) =>
-  (e.pointerType === 'mouse' && !playing) || (e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)
 
 const MAP_W = 4.5
 /** The map, scrubbed the same way: the lap's nearest point to the pointer, within a finger's reach. */

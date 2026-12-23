@@ -246,7 +246,8 @@ export default function Watch(props: { id: string | null }) {
       Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor })
       again()
       const next = k.items[i + way.current.dir]
-      if (next?.media?.state === 'ready' && !next.media.video) await api.post(next.id).then((p) => film(next, p.media), gone(next))
+      // Asked for whatever it has: with its film in hand already (Home had played it), one blocked in another tab stayed (WEB-133).
+      if (next) await api.post(next.id).then((p) => { if (next.media?.state === 'ready' && !next.media.video) film(next, p.media) }, gone(next))
     }).catch(gone(post))
     return () => void (on = false)
   }, [settled, post?.id])

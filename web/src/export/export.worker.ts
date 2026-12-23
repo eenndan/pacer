@@ -29,6 +29,7 @@ import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
 import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan } from './comparePlan'
 import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob, type VerticalJob } from './protocol'
+import { limitedFrames, writesFullRange } from './levels'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../social/clipStore'
 import { drawSample } from './sampleFrame'
@@ -274,6 +275,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
     encConf = { ...encBase, hardwareAcceleration: 'no-preference' }
     if (!(await VideoEncoder.isConfigSupported(encConf)).supported) throw new Error('this browser cannot encode H.264')
   }
+  const full = writesFullRange(encConf)   // asked while the file is opened
   const budget = packetBudget(durS, fps, aCfg?.sampleRate ?? 48000)
   const tgt = await makeTarget(out)
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'reserve' }), target: tgt.target })
@@ -285,6 +287,10 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
   // ---- canvas ----
   const canvas = new OffscreenCanvas(W, H)
   const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) as OffscreenCanvasRenderingContext2D
+
+  // Limited range from every browser (WEB-133): its own frames where it writes that, else converted here.
+  const limited = (await full) ? limitedFrames(canvas) : null
+  const frameAt = (at: { timestamp: number; duration: number }) => limited?.(at) ?? new VideoFrame(canvas, at)
 
   let base = NaN // media time of the first output frame
   let encErr: unknown = null
@@ -339,7 +345,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
     /** Encodes the canvas as the frame at media time `t`; the first one is the clip's time 0. */
     encode(t: number, key = false) {
       if (outIdx === 0) base = t
-      const vf = new VideoFrame(canvas, { timestamp: Math.round((t - base) * 1e6), duration: Math.round(1e6 / fps) })
+      const vf = frameAt({ timestamp: Math.round((t - base) * 1e6), duration: Math.round(1e6 / fps) })
       enc.encode(vf, { keyFrame: key || outIdx % keyEvery === 0 })
       vf.close()
       outIdx++
