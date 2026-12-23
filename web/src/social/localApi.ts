@@ -943,7 +943,8 @@ export class LocalApi implements SocialApi {
   }
 
   /** The records that go with these laps, whoever made them; a report outlives what it is about. */
-  private with(s: State, laps: Set<string>): { del: string }[] {
+  private with(s: State, own: Set<string>): { del: string }[] {
+    const laps = new Set([...own].flatMap((id) => [id, `s-${id}`]))   // and the lap a sample driver answered it with (reactions.ts), which goes with it (WEB-132)
     const about = s.recs.filter((r) => !('report' in r) && !('goal' in r) && ('comment' in r ? laps.has(r.comment.postId) : 'gone' in r ? laps.has(r.gone) : laps.has(r.id.slice(r.id.lastIndexOf(':') + 1))))
     const said = [...s.recs.flatMap((r) => ('comment' in r && laps.has(r.comment.postId) ? r.comment.id : [])), ...[...laps].map((id) => `~${id}`)]
     return [...about.map((r) => ({ del: r.id })), ...this.without(s.recs, said), ...[...laps].flatMap((id) => [{ del: `from:${id}` }, { del: `~tele:${id}` }])]

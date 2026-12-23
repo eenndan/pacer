@@ -8362,10 +8362,17 @@ print(json.dumps({
       expect(await notes() === 'the second', `on the page: ${await notes()}`)
     })
     await step('Undo, twice', async () => {
-      await page.$eval('.soc-notes .soc-toast button', (b) => { b.click(); b.click() })
+      const told = await page.evaluate(async () => {
+        const said = new Set(), b = document.querySelector('.soc-notes .soc-toast button'), t0 = performance.now()
+        b.click()
+        for (let again = false; performance.now() - t0 < 2000; await new Promise((ok) => requestAnimationFrame(ok))) {
+          if (!again && performance.now() - t0 > 150) { again = true; b.click() }
+          said.add(document.querySelector('.soc-notes .soc-toast').textContent)
+        }
+        return [...said]
+      })
       await page.waitForFunction(() => document.querySelectorAll('.soc-notes [data-id]').length === 2)
-      await page.waitForTimeout(1200)
-      expect(!(await text(page, '.soc-notes .soc-toast')), `it is back, and the page says "${await text(page, '.soc-notes .soc-toast')}"`)
+      expect(told.join('|') === 'Note deleted.Undo|', `it is on its way back, and the page says ${JSON.stringify(told)}`)
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'a note added while another was being deleted: the one there, the other gone; Undo pressed twice brings back once and complains of nothing; 0 foreign requests'

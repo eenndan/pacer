@@ -1147,6 +1147,25 @@ const suite: Record<string, Run> = {
     throw new Error('nobody commented on any of the laps')
   },
 
+  // WEB-132. A lap a sample driver answers mine with goes when mine does, and what was done about it goes from the store too.
+  async 'a lap answered and deleted'(api, target) {
+    if (!target.othersReact || !target.holds) return 'SKIP: the target has no other people, or cannot show what it holds'
+    const before = new Set(ids(await lapsOf(api))), own = await shareMany(api, 8)
+    for (const p of own) before.add(p.id)
+    // At the record's pace somebody answers.
+    for (const b of (await api.recordBook()).slice(0, 4)) before.add((await sharing(api, await api.post(b.classes[0]!.lap.id), secs(b.classes[0]!.lap.lapTimeS - 0.2))).id)
+    await target.othersReact()
+    const answer = (await lapsOf(api)).find((p) => !before.has(p.id))
+    ok(answer, 'nobody answered with a lap of their own')
+    await api.comment(answer.id, 'said of the answer')
+    await api.like(answer.id)
+    await api.save(answer.id)
+    for (const p of (await mine(api))) await api.remove(p.id)
+    await refused(api.post(answer.id), 'not-found', 'an answer to a lap that is gone')
+    same(await target.holds('said of the answer') || (await target.holds(answer.id)), false, 'what was done about it, in storage')
+    return 'a comment, a like and a place on the shelf go from storage with it'
+  },
+
   // WEB-117. `@handle`: whom it names, to whom, and who is told. A lap somebody may not see is not told them by a mention.
   async mentions(api, target) {
     const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, [u, v] = [...new Map(laps.filter((p) => p.author.id !== me.id && p.author.id !== like.author.id).map((p) => [p.author.id, p.author])).values()] as [User, User]
