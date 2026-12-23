@@ -13,6 +13,6 @@
 .soc-club-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s4); align-items: start; } .soc-club-two .soc-people { margin: 0; } .soc-club-two .soc-who { max-width: 100%; }
 .soc-club-board { min-height: 180px; margin-top: var(--s3); }
 .soc-group-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-group-form label { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; font-size: var(--t-s); color: var(--dim); } .soc-group-form .full { grid-column: 1 / -1; }
-.soc .soc-group-form input, .soc .soc-group-form select { width: 100%; color: var(--fg); } .soc-group-form input[type="datetime-local"] { appearance: none; color-scheme: dark; }
+.soc .soc-group-form input, .soc .soc-group-form select { width: 100%; color: var(--fg); } .soc-group-form input[type="datetime-local"] { appearance: none; color-scheme: dark; } .soc-group-form input[type="datetime-local"]:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
 @media (max-width: 700px) { .soc-group-head { grid-template-columns: minmax(0, 1fr); } .soc-group-head > .soc-map { height: 150px; } .soc-group-form, .soc-podium, .soc-club-two { grid-template-columns: minmax(0, 1fr); } .soc-podium li { flex-flow: row wrap; align-items: center; gap: 0 var(--s3); padding: 0 var(--s3); } .soc-podium .soc-who { flex: 1; } }
 @media (max-width: 480px) { .soc-stand .soc-av { display: none; } }

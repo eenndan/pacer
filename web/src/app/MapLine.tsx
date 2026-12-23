@@ -112,6 +112,14 @@ export default function MapLine(props: { session: Session }) {
     return () => { if (view.onPaint === setColour) view.onPaint = null }
   }, [s, mode, refN, late, units])
 
+  // What the map shows, in words, and where its figures are (WEB-149). On the element: TrackMap.tsx is in the boot chunk.
+  const lapN = useStore((x) => x.selectedLapN), cs = s.corners?.list ?? []
+  useEffect(() => {
+    const how = mode === 'off' || colour?.kind !== 'painted' ? '' : `, coloured by ${MODES.find(([m]) => m === mode)![1].slice(6)} from ${colour.loText} to ${colour.hiText}`
+    document.querySelector('.slot-map canvas')?.setAttribute('aria-label', `Track map: ${lapN === null ? 'every lap' : `lap ${lapN}`}'s line${how}` +
+      (cs.length ? `; corners C${cs[0]!.n} to C${cs[cs.length - 1]!.n}, whose figures are the Corners table under Stats` : ''))
+  }, [lapN, mode, colour, cs])
+
   const pick = (m: LineMode) => {
     s.lineMode = m
     setMode(m)
