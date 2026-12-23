@@ -5,20 +5,22 @@
 
 import { lapRows, pickedRef, setRef, store } from './store'
 
-let spaceHandler: (() => void) | null = null
 type LapClick = (lapN: number, clip?: [number, number]) => void
-let lapClickHandler: LapClick | null = null
-
-/** The video registers "play this lap from its start" here; LapTable calls it on a pointer
- * click, inside the event (so play() keeps the user activation). WEB-96: with a clip (a slow lap's
- * cue), its [start, end] media seconds instead of the lap's start. Null clears it. */
-export function setLapClickHandler(fn: LapClick | null): void {
-  lapClickHandler = fn
-}
-
+/** WEB-185: the row pressed last while the player's chunk was on its way. */
+let early: Parameters<LapClick> | [] = []
+const keep: LapClick = (...row) => void (early = row)
 /** A lap row was clicked with the pointer (after the selection was set). */
-export function lapClicked(lapN: number, clip?: [number, number]): void {
-  lapClickHandler?.(lapN, clip)
+export let lapClicked = keep
+/** Before the player is there, Space is a press on the lap selected. */
+let space = (): void => keep(store.get().selectedLapN!)
+
+/** The video registers "play this lap from its start" and Space's play/pause (WEB-16) here; LapTable calls the first on a pointer
+ * click, inside the event (so play() keeps the user activation). WEB-96: with a clip (a slow lap's cue), its [start, end] media
+ * seconds instead of the lap's start. Answers with the row pressed before. */
+export function setPlayer(lap: LapClick, toggle: () => void): typeof early {
+  lapClicked = lap
+  space = toggle
+  return early
 }
 
 let refHintHandler: ((lapN: number | null) => void) | null = null
@@ -28,11 +30,6 @@ export function setRefHintHandler(fn: ((lapN: number | null) => void) | null): v
   refHintHandler = fn
 }
 export const refHint = (lapN: number | null): void => refHintHandler?.(lapN)
-
-/** WEB-16 registers play/pause here; pass null to clear. */
-export function setSpaceHandler(fn: (() => void) | null): void {
-  spaceHandler = fn
-}
 
 function typing(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null
@@ -101,7 +98,7 @@ function onKey(e: KeyboardEvent): void {
     case ' ':
       if (ownsSpace(e.target)) return
       e.preventDefault()
-      spaceHandler?.()
+      space()
       break
     case 'f':
     case 'F': {
