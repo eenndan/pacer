@@ -4596,8 +4596,10 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.click('.soc-sheet >> text="Done"')
       await made
       await hash(page, rec)
+      await page.evaluate(() => { window.__on = 0; new MutationObserver((m) => { for (const { addedNodes } of m) for (const n of addedNodes) if (n.matches?.('.soc-pair-on') || n.querySelector?.('.soc-pair-on')) window.__on++ }).observe(document.body, { childList: true, subtree: true }) })
       await step('Compare', () => page.click('.soc-acts >> text=Compare with my lap'))
       await page.waitForFunction(() => document.querySelectorAll('.soc-pane video').length === 2, null, { timeout: 60000 })
+      expect(await page.evaluate(() => window.__on) === 0, 'the two open by themselves, yet "Side by side" was there for a moment')
       await page.evaluate(READ)
       await page.press('.soc-chart', 'Home')
       await page.focus('.soc-chart')
