@@ -89,7 +89,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     for (const c of marks.corners) {
       // On the inside of the turn, where the map has room.
       const f = 0.004, dx = X(atFraction(mx, c.apex + f)) - X(atFraction(mx, c.apex - f)), dy = Y(atFraction(my, c.apex + f)) - Y(atFraction(my, c.apex - f))
-      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = X(atFraction(mx, c.apex)) + (dy / l) * 15, y = Y(atFraction(my, c.apex)) - (dx / l) * 15
+      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = Math.min(size.w - 12, Math.max(12, X(atFraction(mx, c.apex)) + (dy / l) * 15)), y = Math.min(size.h - 8, Math.max(8, Y(atFraction(my, c.apex)) - (dx / l) * 15))
       ctx.strokeText(`C${c.n}`, x, y)
       ctx.fillText(`C${c.n}`, x, y)
     }
