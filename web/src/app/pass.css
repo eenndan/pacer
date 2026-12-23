@@ -1,0 +1,18 @@
+/* WEB-113: over the foot of the picture (app/pass.ts): what plays, Loop and Slow, the speed. Out of the
+   flow, so its arrival moves nothing. */
+.pass { position: absolute; z-index: 3; left: var(--s2); right: var(--s2); bottom: calc(var(--tap) + 2 * var(--s1) + 1px + var(--s2));
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); pointer-events: none; }
+.player:has(> .player-row[hidden]) .pass { display: none; }
+.pass-say { padding: var(--s1) var(--s3); border-radius: var(--r1); font-size: var(--t-xs); color: var(--fg); background: #15181ed9;
+  border: 1px solid var(--line-2); font-variant-numeric: tabular-nums; }
+.pass-say:empty { padding: 0; border: 0; }
+.pass-ctl { display: flex; gap: var(--s1); align-self: flex-end; pointer-events: auto; }
+.pass-ctl > * { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--s2); font: inherit; font-size: var(--t-s);
+  color: var(--fg); background: #15181ed9; border: 1px solid var(--line-2); border-radius: var(--r2); cursor: pointer; }
+.pass-ctl [aria-pressed=true] { color: #15181e; background: var(--acc); border-color: var(--acc); }
+.map-scale { position: absolute; left: var(--s3); bottom: var(--s3); z-index: 1; border: solid var(--fg); border-width: 0 1px 1px;
+  height: 6px; font-style: normal; pointer-events: none; }
+.map-scale::before { content: attr(data-m); position: absolute; left: 0; bottom: 8px; font-size: var(--t-xs); white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.corner-ring { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid var(--fg); box-shadow: 0 0 0 1px #15181e, inset 0 0 0 1px #15181e; pointer-events: none; }
