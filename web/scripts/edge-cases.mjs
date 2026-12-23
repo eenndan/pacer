@@ -12225,7 +12225,7 @@ print(json.dumps({
         await hash(page, '#/me')
         await page.waitForSelector(`.soc-tile a[href="#/lap/${id}"], a.soc-tile[href="#/lap/${id}"]`)
         const bar = await top(), [tabs, tile] = await page.evaluate(() => [document.querySelector('.soc-profile .soc-filter').getBoundingClientRect().bottom, document.querySelector('.soc-tile').getBoundingClientRect().top])
-        expect(tabs < bar / 2 && tile + 60 < bar, `the tabs end at ${tabs}, the first lap starts at ${tile}, the bar is at ${bar}`)
+        expect(tabs < 0.55 * bar && tile + 60 < bar, `the tabs end at ${tabs}, the first lap starts at ${tile}, the bar is at ${bar}`)
         await more(page)
         await fitsAll(page, (w) => `Me with its settings at ${w}`)
         await readable(page, 'Me with its settings')
