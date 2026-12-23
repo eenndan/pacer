@@ -1412,6 +1412,7 @@ const suite: Record<string, Run> = {
 
   // WEB-132. A lap a sample driver answers mine with goes when mine does, and what was done about it goes from the store too.
   async 'a lap answered and deleted'(api, target) {
+    if (!target.answersGo) return 'SKIP: nobody here is made up: another driver\'s lap is theirs, and stays'
     if (!target.othersReact || !target.holds) return 'SKIP: the target has no other people, or cannot show what it holds'
     const before = new Set(ids(await lapsOf(api))), own = await shareMany(api, 8)
     for (const p of own) before.add(p.id)
