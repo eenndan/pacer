@@ -14,9 +14,9 @@
 // shows only on a slow runner (CI's 3-core software decode) is reproduced with both, as WEB-46's.
 // --jobs runs N cases side by side, --shard one part of the suite, --list neither: edge-runner.mjs, which
 // also turns a failure into the line and the wait it happened on.
-// --browser webkit (WEB-49) drives Playwright's WebKit instead (no --throttle: that is CDP). A
-// local mode, not CI's: its Linux WebKit decodes through GStreamer, not the Mac's AVFoundation that
-// the WebKit-only checks (compare-video-pane's) were measured on.
+// --browser webkit (WEB-49) drives Playwright's WebKit instead (no --throttle: that is CDP). Its Linux
+// build decodes through GStreamer, not the Mac's AVFoundation: CI runs a few cases that need no film in it
+// and only reports them (WEB-133); the rest is a Mac's, where the WebKit-only checks (compare-video-pane's) were measured on.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -482,7 +482,7 @@ const readable = async (page, what) => {
   for (const [width, height] of [[390, 700], [1280, 720]]) {
     await page.setViewportSize({ width, height })
     await page.waitForTimeout(100)
-    const bad = await complaints(page)
+    const bad = await complaints(page, browserName === 'chrome')
     expect(!bad.length, `${what} at ${width}: ${bad.slice(0, 4).join('; ')}`)
     const low = await page.evaluate(() => { const b = document.querySelector('dialog[open] .primary'); b?.closest('dialog').scrollTo(0, 0); return b ? b.getBoundingClientRect().bottom - innerHeight : 0 })
     expect(low <= 0, `${what} at ${width}: its main button is ${Math.round(low)} px under the window`)
@@ -8056,6 +8056,7 @@ print(json.dumps({
     for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/session/s6', '.soc-session h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/explore', '.soc-explore h1'], ['#/vs/apex_otter/turbo_turnip', '.soc-versus li'], ['#/activity', '.soc-activity li'], ['#/search?q=t', '.soc-search li'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await step(h, () => page.waitForSelector(sel, { timeout: 20000 }))
+      await page.waitForFunction(() => window.__seen.length > 5)   // a busy machine draws the page within a few
       const seen = await page.evaluate(() => window.__seen)
       expect(seen.length > 5 && !seen.some(Boolean), `${h}: the drop screen in ${seen.filter(Boolean).length} of ${seen.length} frames`)
       said.push(seen.length)
@@ -8380,12 +8381,15 @@ print(json.dumps({
     await p.evaluate(() => { window.showSaveFilePicker = undefined })
     writeFileSync(path, await download(p))
     // No service worker: from the second page on it would answer for the chunk that is held back here.
-    const page = await newPage(undefined, { serviceWorkers: 'block' })
+    // And a new visitor each time: WebKit gives a page's second load the chunk out of its memory, unasked.
+    let page, come
+    const seen = [], msg = () => text(page, '#msg'), visitors = []
     try {
-      const out = foreign(page), msg = () => text(page, '#msg')
-      let come, held = new Promise((ok) => (come = ok))
-      await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await r.continue().catch(() => {}) })
       const early = async (query) => {
+        visitors.push(page = await newPage(undefined, { serviceWorkers: 'block' }))
+        seen.push(foreign(page))
+        const held = new Promise((ok) => (come = ok))
+        await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await r.continue().catch(() => {}) })
         await page.goto(page.base + query)
         await drop(page, [path])
         await page.waitForFunction(() => document.getElementById('msg').textContent)
@@ -8399,7 +8403,6 @@ print(json.dumps({
         expect(!(await msg()), `the drop screen still says ${await msg()}`)
       })
       await step('a recording after it', async () => {
-        held = new Promise((ok) => (come = ok))
         await early('?after')
         await drop(page, gp())
         await page.waitForSelector('body.acked #ack')
@@ -8409,9 +8412,9 @@ print(json.dumps({
         await page.waitForTimeout(300)
         expect(!(await page.$('#lapnote')) && await page.evaluate(() => location.hash) === '#/analyse', 'the lap file was opened over the recording')
       })
-      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      expect(!seen.flat().length && !visitors.some((v) => v.errors.length), `requests beyond the origin: ${seen.flat().join(' ')}; errors: ${visitors.flatMap((v) => v.errors).join(' | ')}`)
       return `said to be opening, then opened with the navigation; a recording dropped after it is what opens; 0 foreign requests`
-    } finally { await page.context().close() }
+    } finally { for (const v of visitors) await v.context().close() }
   },
 
   // WEB-115. What a lap file must not say, looked for in its bytes: where, when and on what the lap was filmed. The recording has all of it,
@@ -8942,7 +8945,7 @@ print(json.dumps({
           await page.waitForSelector(there)
           await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
         })
-        bad.push(...(await complaints(page)).map((x) => `${h} at ${width}: ${x}`))
+        bad.push(...(await complaints(page, browserName === 'chrome')).map((x) => `${h} at ${width}: ${x}`))
       }
     }
     expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
@@ -8953,7 +8956,7 @@ print(json.dumps({
     await page.focus(more)
     await page.keyboard.press('Enter')
     await page.waitForSelector('dialog[open]')
-    expect(!(await complaints(page)).length, `the sheet: ${(await complaints(page)).join('; ')}`)
+    expect(!(await complaints(page, browserName === 'chrome')).length, `the sheet: ${(await complaints(page, browserName === 'chrome')).join('; ')}`)
     // Past its last control the Tab goes to the browser's own, which here is the body: never to the page under it.
     for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await inside(), 'the Tab key left the sheet for the page under it') }
     await page.keyboard.press('Escape')
