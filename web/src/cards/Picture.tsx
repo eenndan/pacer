@@ -83,7 +83,7 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; c
         <ShareButton name={name} type={PNG} file={png} />
         <button type="button" onClick={close}>Close</button>
       </div>
-      <p class="card-said" role="status">{said.ok}{said.err ? <span class="soc-err" role="alert">{said.err}</span> : null}</p>
+      <p class="card-said"><span role="status">{said.ok}</span>{said.err ? <span class="soc-err" role="alert">{said.err}</span> : null}</p>
     </div>
   )
 }
