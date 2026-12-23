@@ -2,7 +2,12 @@
 // (export_controller._ask_compare_options), their words, order and preselected answers, remembered in
 // this browser as the desktop remembers them in its prefs. check.mjs holds the lists to the desktop's.
 import type { ChapterFile, Session } from '../contracts'
-import type { CompareConfig, PassPair } from './comparePlan'
+import type { CrossPlace } from '../analysis/crossPlace'
+import type { ChapterVideo } from '../demux'
+import { compareBitrate, compareFps, compareGeometry, type CompareConfig } from './compareFrame'
+import type { OtherLap, PassPair, PlanSession } from './comparePlan'
+import { costOf, took } from './estimate'
+import { chaptersOf } from './chapters'
 import { label, mediaAt } from '../analysis/pass'
 import { stretchOf } from '../analysis/typical'
 import { compareName } from './saveTo'
@@ -27,13 +32,48 @@ export function parseChoices(kept: string | null): number[] {
 export const configOf = (at: number[]): CompareConfig =>
   Object.fromEntries(KEYS.map((k, i) => [k, CHOICES[k].options[at[i]!]![1]])) as unknown as CompareConfig
 
+/** WEB-192: lap `n` of another recording in the second pane (app/reference.tsx): its files, and where lap `a` is level with it. */
+export interface OtherPane { n: number; session: Session; files: ChapterFile[]; place(a: number): CrossPlace | null }
+export interface Pair { session: Session; files: ChapterFile[]; a: number; b: number; pass?: PassPair | null; other?: OtherPane | null }
+
+const columns = ({ t, mediaT, dist, speed, laps, lapEdges, corners, summary }: Session): PlanSession => ({ t, mediaT, dist, speed, laps, lapEdges, corners, summary })
+const bytesOf = (files: ChapterFile[]): number => files.reduce((n, f) => n + f.file.size, 0)
+
+// Seconds to make a second of a comparison: both pictures are read and drawn, then one frame of two panes is coded, so it goes by the
+// frame's pixels. The first guess is below every speed measured; then what this visit's last comparison made.
+const USUAL_PX = 120e6
+let pxPerS: number | null = null
+
+/** What the pair's film is before it is made: its frame, rate, length and bits a second. `video`: the recording's chapters, as opened. */
+function film({ session, a, pass }: Pair, config: CompareConfig, video?: ChapterVideo[]) {
+  const A = session.laps.find((l) => l.n === a)!, from = pass ? pass.clips[0][0] : A.startMediaT
+  const v = video?.[Math.max(0, session.raw.chapterMediaStartS.filter((t) => t <= from).length - 1)]
+  const geo = v?.width && v.height ? compareGeometry(v.width, v.height, config) : compareGeometry(1920, 1080, config), fps = compareFps(v?.fps || 30)
+  const seconds = pass ? Math.max(...pass.clips.map(([x, y]) => y - x)) : A.endMediaT - A.startMediaT + 1 / fps
+  return { geo, seconds, asked: compareBitrate(geo.outW, geo.outH, fps, config.quality), px: geo.outW * geo.outH * fps * seconds }
+}
+
+/** The desktop picker's size-and-time line (_compare_size_hint) in the words of ./scopes.ts's, and its bytes. `demo`: its film is drawn. */
+export function expectPair(p: Pair, config: CompareConfig, video?: ChapterVideo[], demo = false): [string, number] {
+  const { geo: g, seconds, asked, px } = film(p, config, video), { other } = p
+  const [line, bytes] = costOf(p.session, seconds, demo ? null : bytesOf(p.files),
+    { asked, makeS: px / (pxPerS ?? USUAL_PX), ...(other ? { other: { session: other.session, source: bytesOf(other.files) } } : {}) })
+  return [`${g.outW} × ${g.outH}: two panes of ${g.paneW} × ${g.paneH}, ${g.side ? 'side by side' : 'one above the other'}${g.capped ? ', held to one 4K frame' : ''}. ${line}`, bytes]
+}
+
 /** The pair's file: the desktop's name, and the worker's job (the few columns its plan reads). */
-export function pairExport(session: Session, files: ChapterFile[], a: number, b: number, config: CompareConfig, pass: PassPair | null = null): NonNullable<ExportOptions['pair']> {
-  const { t, mediaT, dist, speed, laps, lapEdges, corners, summary, raw } = session
+export function pairExport(p: Pair, config: CompareConfig, video?: ChapterVideo[]): NonNullable<ExportOptions['pair']> {
+  const { session, files, a, b, pass, other } = p, place = other?.place(a), { seconds, asked, px } = film(p, config, video)
+  if (other && !place) throw new Error('The two laps cannot be laid over each other.')
+  const theirs: OtherLap | null = place ? { session: columns(other!.session), place } : null
   return {
     name: compareName(files[0]!.name, a, b, pass ? label(pass.key) : undefined),
-    job: { type: 'start', mode: 'compare', a, b, config, ...(pass ? { pass } : {}), session: { t, mediaT, dist, speed, laps, lapEdges, corners, summary },
-      chapters: files.map((f, i) => ({ file: f.file, mediaStartS: raw.chapterMediaStartS[i] ?? 0, durationS: raw.chapterDurationS[i] ?? Infinity })) },
+    job: { type: 'start', mode: 'compare', a, b, config, ...(pass ? { pass } : {}), session: columns(session), chapters: chaptersOf(session, files, -Infinity, Infinity),
+      ...(theirs ? { other: { ...theirs, chapters: chaptersOf(other!.session, other!.files, -Infinity, Infinity) } } : {}) },
+    made(m) {
+      pxPerS = px / m.wallS
+      took(null, session, m.bytes && m.bytes / seconds, asked, other?.session)
+    },
   }
 }
 

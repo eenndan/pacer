@@ -6,7 +6,8 @@ import type { ExportHandle } from './index'
 import type { ExportProgress } from './protocol'
 import { chaptersOf, runExport, type Done } from './run'
 import { overlayName, stemOf } from './saveTo'
-import { footageS, lapsOf, passOf, telemetryOf, took, type Options, type Pass, type Scope } from './scopes'
+import { footageS, took } from './estimate'
+import { lapsOf, passOf, telemetryOf, type Options, type Pass, type Scope } from './scopes'
 
 type DirPicker = (o?: { id?: string; mode?: 'readwrite'; startIn?: string }) => Promise<FileSystemDirectoryHandle>
 const LEFT_OUT = / has no video track$|^This lap crosses two video files/

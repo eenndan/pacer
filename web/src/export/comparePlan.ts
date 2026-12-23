@@ -12,90 +12,19 @@
 // chunks carry none of this.
 import { U } from '../app/format'
 import type { Session } from '../contracts'
-import { pairFlagged, refElapsedAt } from '../analysis/compare'
+import { cols as colsOf, pairFlagged, refElapsedAt } from '../analysis/compare'
 import { lapColumnsOf } from '../analysis/delta'
 import { msText, printedMs, pyFixed } from '../analysis/ideal'
 import { interpAt } from '../analysis/lag'
 import { label } from '../analysis/pass'
 import { Anchor } from '../analysis/typical'
+import { type CrossPlace, placeAt, placeGuesses } from '../analysis/crossPlace'
+import { pyRound } from './compareFrame'
 
 /** What the plan reads of a Session (plus lapEdges, which lapColumnsOf needs). */
 export type PlanSession = Pick<Session, 't' | 'mediaT' | 'dist' | 'speed' | 'laps' | 'lapEdges' | 'corners' | 'summary'>
 
-// ---- the frame ----------------------------------------------------------------------------------
-/** WEB-113.10: what the export box's choices decide (CompareConfig's layout, out_height and quality). */
-export interface CompareConfig { layout: 'stack' | 'side'; short: number; quality: 'high' | 'standard' }
-/** _ask_compare_options' preselected answers: stacked, 1080p panes, High. */
-export const COMPARE_DEFAULTS: CompareConfig = { layout: 'stack', short: 1080, quality: 'high' }
-const MAX_FRAME_PIXELS = 3840 * 2160, MAX_FRAME_SIDE = 4096
-/** Python's round(): half to even. */
-const pyRound = (x: number): number => {
-  const r = Math.round(x)
-  return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r
-}
-const even = (n: number): number => { const r = Math.max(2, pyRound(n)); return r + (r & 1) }
-const evenDown = (n: number): number => { const r = Math.max(2, Math.trunc(n)); return r - (r & 1) }
-
-export interface CompareGeometry { outW: number; outH: number; paneW: number; paneH: number; side: boolean }
-
-/** compare_geometry: pane A over pane B, or left of it, both in pane A's shape, never upscaled, the
- *  frame held inside one 4K frame. */
-export function compareGeometry(srcW: number, srcH: number, { layout, short: want } = COMPARE_DEFAULTS): CompareGeometry {
-  const side = layout === 'side'
-  const frame = (w: number, h: number): [number, number] => (side ? [2 * w, h] : [w, 2 * h])
-  const pane = (short: number): [number, number] => {
-    if (srcW >= srcH) { const h = even(short); return [even((h * srcW) / srcH), h] }
-    const w = even(short)
-    return [w, even((w * srcH) / srcW)]
-  }
-  const fits = (w: number, h: number) => w * 2 * h <= MAX_FRAME_PIXELS && Math.max(...frame(w, h)) <= MAX_FRAME_SIDE
-  let short = Math.min(want, srcW, srcH)
-  let [w, h] = pane(short)
-  if (!fits(w, h)) {
-    short = evenDown(short * Math.min(Math.sqrt(MAX_FRAME_PIXELS / (w * 2 * h)), MAX_FRAME_SIDE / Math.max(...frame(w, h))))
-    ;[w, h] = pane(short)
-    while (short > 2 && !fits(w, h)) { short -= 2; [w, h] = pane(short) }
-  }
-  const [outW, outH] = frame(w, h)
-  return { outW, outH, paneW: w, paneH: h, side }
-}
-
-export type Box = [number, number, number, number]
-export interface CompareBoxes { captions: [Box, Box]; speeds: [Box, Box]; delta: Box; seam: Box; bar: Box }
-/** Where ComparePainter puts each thing, [x, y, w, h], given its measured pill widths: pane B's pills
- *  mirror to its outer edge side by side (_corner), and the gap sits on the seam when stacked, above
- *  the progress bar when not (delta_box). `seam` is the bright hairline; its dark halo is 3× as wide. */
-export function compareBoxes(g: CompareGeometry, capW: number, readW: number, deltaW: number): CompareBoxes {
-  const unit = Math.min(g.paneW, g.paneH), margin = unit * 0.024
-  const capH = unit * 0.042, readH = unit * 0.04, deltaH = unit * 0.062, barH = Math.max(1, unit * 0.009), line = Math.max(1, unit * 0.0022)
-  const corner = (b: boolean, w: number, h: number, top: boolean): Box => {
-    const y0 = b && !g.side ? g.paneH : 0
-    return [b && g.side ? g.outW - margin - w : margin, top ? y0 + margin : y0 + g.paneH - margin - h, w, h]
-  }
-  return {
-    captions: [corner(false, capW, capH, true), corner(true, capW, capH, true)],
-    speeds: [corner(false, readW, readH, false), corner(true, readW, readH, false)],
-    delta: [(g.outW - deltaW) / 2, g.side ? g.outH - barH - margin - deltaH : g.paneH - deltaH / 2, deltaW, deltaH],
-    seam: g.side ? [g.paneW - line / 2, 0, line, g.outH] : [0, g.paneH - line / 2, g.outW, line],
-    bar: [0, g.outH - barH, g.outW, barH],
-  }
-}
-
-/** WEB-8 keeps the source's rate; above 60 it is divided by a whole number, so a 120 or 240 fps
- *  recording still fits H.264's level 5.1 at two 1080p panes (the desktop caps at 30). */
-export const compareFps = (src: number): number => src / Math.max(1, Math.ceil(src / 60 - 1e-9))
-
-/** vt_target_bitrate: "High" is 0.10 bit per pixel per frame, "Standard" 0.06 (quality_params). */
-export const compareBitrate = (w: number, h: number, fps: number, quality = COMPARE_DEFAULTS.quality): number =>
-  Math.max(2e6, Math.trunc(w * h * Math.max(fps, 1) * (quality === 'high' ? 0.1 : 0.06)))
-
-/** H.264 High at the lowest level that covers the frame AND its rate, in macroblocks (4.0: 1080p30,
- *  4.2: 1080p60, 5.1, 5.2; two 1080p panes are over 4.2's frame size at any rate). */
-export function avcCodec(w: number, h: number, fps: number): string {
-  const mb = Math.ceil(w / 16) * Math.ceil(h / 16)
-  const level = [[0x28, 8192, 245760], [0x2a, 8704, 522240], [0x33, 36864, 983040]].find(([, fs, rate]) => mb <= fs! && mb * fps <= rate!)?.[0] ?? 0x34
-  return `avc1.6400${level.toString(16)}`
-}
+export * from './compareFrame'
 
 // ---- the frames -----------------------------------------------------------------------------------
 export type DeltaTone = 'level' | 'ahead' | 'behind'
@@ -147,15 +76,19 @@ function nearest(times: Float64Array, t: number): number {
   return lo > 0 && t - times[lo - 1]! < times[lo]! - t ? lo - 1 : lo
 }
 
-/** Laps `aN` (pane A) and `bN` (pane B), 1-based, at `fps`. Throws one line for a lap with no
- *  track position to lock to. */
-export function comparePlan(ps: PlanSession, aN: number, bN: number, fps: number): ComparePlan {
-  const s = ps as Session
-  const a = s.laps.find((l) => l.n === aN), b = s.laps.find((l) => l.n === bN)
+/** WEB-192: pane B's lap where it is another recording's: that recording, on its own clocks, and where the two laps are level. */
+export interface OtherLap { session: PlanSession; place: CrossPlace }
+
+/** Laps `aN` (pane A) and `bN` (pane B), 1-based, at `fps`; with `other`, `bN` is that recording's.
+ *  Throws one line for a lap with no track position to lock to. */
+export function comparePlan(ps: PlanSession, aN: number, bN: number, fps: number, other?: OtherLap): ComparePlan {
+  const s = ps as Session, sB = (other?.session ?? ps) as Session
+  const a = s.laps.find((l) => l.n === aN), b = sB.laps.find((l) => l.n === bN)
   const cols = a && lapColumnsOf(s, a)
   const total = cols ? cols.dist[cols.dist.length - 1]! : 0
-  if (!a || !b || !(total > 0) || refElapsedAt(s, aN, bN, 0) === null) {
-    throw new Error(`lap ${a && total > 0 ? bN : aN} has no track position to lock to`)
+  const cB = other && b && colsOf(sB, b)
+  if (!a || !b || !(total > 0) || (other ? !cB || !(cB.dist[cB.dist.length - 1]! > 0) : refElapsedAt(s, aN, bN, 0) === null)) {
+    throw new Error(`${other && a && total > 0 ? 'reference ' : ''}lap ${a && total > 0 ? bN : aN} has no track position to lock to`)
   }
   const t0 = a.startMediaT, tB0 = b.startMediaT
   // frame_count over the window with its finish frame: the first frame at or past the line.
@@ -163,11 +96,12 @@ export function comparePlan(ps: PlanSession, aN: number, bN: number, fps: number
   const spanA = a.endT - a.startT, spanB = b.endT - b.startT
   // s on the best lap's odometer, through lap A's warp where it has a real one
   const w = a.n === (s.corners?.refLapN ?? s.summary.fastestN) || (a.warpToBest?.best.length ?? 0) <= 2 ? undefined : a.warpToBest
-  const flagged = pairFlagged(s, aN, bN)
-  const name = (l: typeof a) => `LAP ${l.n}${l.clean ? '' : ' · ⚠ not counted'}   `
-  const nameA = name(a), nameB = name(b)
-  const kmh = (t: number) => pyFixed(s.speed[nearest(s.t, t)]! * U.kmh, 0)
-  const g = [{ j: 0 }, { j: 0 }, { j: 0 }, { j: 0 }]
+  const flagged = other ? !a.clean || !b.clean : pairFlagged(s, aN, bN)
+  const ref = other ? 'REF LAP' : 'LAP'
+  const name = (l: typeof a, what = 'LAP') => `${what} ${l.n}${l.clean ? '' : ' · ⚠ not counted'}   `
+  const nameA = name(a), nameB = name(b, ref)
+  const kmh = (t: number, of = s) => pyFixed(of.speed[nearest(of.t, t)]! * U.kmh, 0)
+  const g = [{ j: 0 }, { j: 0 }, { j: 0 }, { j: 0 }], gX = placeGuesses()
   const kB = new Int32Array(n)
   const frames: CompareFrame[] = []
   for (let i = 0; i < n; i++) {
@@ -180,17 +114,22 @@ export function comparePlan(ps: PlanSession, aN: number, bN: number, fps: number
       d = deltaText(msText(ms, 2), ms, flagged)
     } else {
       eA = Math.min(Math.max(tA - a.startT, 0), spanA)
-      eB = Math.min(Math.max(refElapsedAt(s, aN, bN, eA)!, 0), spanB)
-      const m = interpAt(eA, cols!.elapsed, cols!.dist, g[1]!)
-      fraction = w ? interpAt(m, w.lap, w.best, g[2]!) / w.best[w.best.length - 1]! : m / total
+      if (other) {
+        ;[fraction, eB] = placeAt(other.place, cols!, cB!, eA, gX)
+      } else {
+        eB = refElapsedAt(s, aN, bN, eA)!
+        const m = interpAt(eA, cols!.elapsed, cols!.dist, g[1]!)
+        fraction = w ? interpAt(m, w.lap, w.best, g[2]!) / w.best[w.best.length - 1]! : m / total
+      }
+      eB = Math.min(Math.max(eB, 0), spanB)
       const raw = eA - eB
       d = deltaText(Math.abs(raw) <= EVEN_S ? '0.00' : pyFixed(Math.abs(raw), 2), raw, flagged)
     }
     const tB = b.startT + eB
-    kB[i] = Math.max(0, pyRound((interpAt(tB, s.t, s.mediaT, g[3]!) - tB0) * fps))
-    frames.push({ fraction, captionA: nameA + fmtTime(eA), captionB: nameB + fmtTime(eB), speedA: kmh(tA), speedB: kmh(tB), ...d })
+    kB[i] = Math.max(0, pyRound((interpAt(tB, sB.t, sB.mediaT, g[3]!) - tB0) * fps))
+    frames.push({ fraction, captionA: nameA + fmtTime(eA), captionB: nameB + fmtTime(eB), speedA: kmh(tA), speedB: kmh(tB, sB), ...d })
   }
-  return { t0, tB0, fps, kB, framesA: n, frames, prefix: `LAP ${aN} vs LAP ${bN}` }
+  return { t0, tB0, fps, kB, framesA: n, frames, prefix: `LAP ${aN} vs ${ref} ${bN}` }
 }
 
 /** WEB-170: a comparison at one pass (export_compare.PassPair): what the page works out of the Session. `edges`: per lap the

@@ -31,6 +31,8 @@ export interface OverlayFrame {
   isBest: boolean
   /** Δ to the fastest lap here (s, + = behind); null/absent prints none. */
   deltaS?: number | null
+  /** WEB-192: that Δ is to a lap of another recording: Δref (export_video.delta_name). */
+  ref?: boolean
   speedMs: number
   trackX: Float32Array
   trackY: Float32Array
@@ -160,6 +162,7 @@ function mapFor(trackX: Float32Array, trackY: Float32Array, size: number, k: num
   return out
 }
 
+export const deltaName = (f: Pick<OverlayFrame, 'ref'>): string => (f.ref ? 'Δref' : 'Δbest')
 /** The Δ's ink: white while level, and on a lap that is out of the bests. */
 export function deltaTone({ deltaS, flagged }: Pick<OverlayFrame, 'deltaS' | 'flagged'>): string {
   const v = Math.round(deltaS! * 100) / 100
@@ -189,7 +192,7 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
   if (frame.isBest) drawTabular(ctx, '★ BEST', m, base + 56 * k, ACCENT, halo)
   // the desktop's Classic strip tail, "Δbest +0.41": white while level, else ahead/behind
   else if (frame.deltaS != null && Number.isFinite(frame.deltaS))
-    x += drawTabular(ctx, `Δbest ${fmtDelta(frame.deltaS)}`, m, base + 56 * k, deltaTone(frame), halo) + 24 * k
+    x += drawTabular(ctx, `${deltaName(frame)} ${fmtDelta(frame.deltaS)}`, m, base + 56 * k, deltaTone(frame), halo) + 24 * k
   if (frame.tag) drawTabular(ctx, '⚠ not counted', x, base + 56 * k, TEXT, halo)
   if (frame.bar || frame.dial) paintMore(ctx, w, h, frame)
 

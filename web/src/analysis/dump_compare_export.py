@@ -59,13 +59,15 @@ def pairs_of(s):
     return out
 
 
-def pair_case(s, a, b, fps):
+def pair_case(s, a, b, fps, other=None):
+    """`other`: lap `b` is that session's, labelled as `_compare_door` does (WEB-192)."""
+    sb = other or s
     cfg = ec.CompareConfig(fps=fps)
-    spec = ec.build_compare_spec(s, "", a, b, config=cfg)
+    spec = ec.build_compare_spec(s, "", a, b, config=cfg, **({"session_b": other, "label_a": f"LAP {a + 1}", "label_b": f"REF LAP {b + 1}"} if other else {}))
     try:
         spec = ev.with_finish_frame(spec, fps)
         times = ev.frame_times(spec.t0, spec.t1, fps)
-        lock = ec.lock_to_track(s, a, s, b, times)
+        lock = ec.lock_to_track(s, a, sb, b, times)
         frames = ec.build_frames(spec, lock)
         stream = ec._PaneStream(spec.spec_b(), 2, 2, fps, False, "")
         n = len(times)
