@@ -3426,7 +3426,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.goto(`${page.base}?perf`)
     await page.click('#recent .recent-open')
     await page.waitForSelector(LAPS, { timeout: 30000 })
-    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed, null, { timeout: 8000 })
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.track.confirmed, null, { timeout: 8000 })
     await page.waitForSelector('.sector-h.start', { timeout: 15000 })
     await lineSettled(page)
     const b = await lineState(page)
@@ -9570,7 +9570,10 @@ print(json.dumps({
       const ask = await from(h, sel)
       await ask.setFiles(hurt())
       await page.waitForSelector('.soc-dialog .soc-time', { timeout: 30000 })
-      const best = Math.min(...(await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map(secs))
+      // The quickest of the laps that count: this recording's very quickest has a dropout in it, and is not to be offered.
+      const l = (await page.$$eval(LAPS, (r) => r.map((e) => [e.querySelector('.t').textContent, /dropout|off line|chapter gap/.test(e.textContent)]))).map(([t, out]) => [secs(t), out])
+      const best = Math.min(...l.filter((x) => !x[1]).map((x) => x[0]))
+      expect(Math.min(...l.map((x) => x[0])) < best, 'no spoilt lap is quicker: this proves less')
       expect(secs(await text(page, '.soc-dialog .soc-time')) === best, 'not the fastest lap')
       if (h) return
       await press('.soc-sheet button.primary')
