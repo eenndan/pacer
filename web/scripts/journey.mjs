@@ -107,6 +107,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { chromium, firefox, webkit } from 'playwright'
+import { guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2)
 let shot = null
@@ -549,7 +550,7 @@ async function measureRun(browser, url) {
     }
     requestAnimationFrame(poll)
   })
-  const page = await ctx.newPage()
+  const page = guardWaits(await ctx.newPage())
   page.on('pageerror', (e) => { globalThis.__journeyErrors = (globalThis.__journeyErrors ?? 0) + 1; console.error('page error:', e.message) })
   await page.goto(`${url}/?perf`)
   await page.waitForTimeout(500)
@@ -1667,7 +1668,7 @@ async function robustStep(browser, url, want) {
   const fresh = async () => {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
     await ctx.addInitScript(stub)
-    const page = await ctx.newPage()
+    const page = guardWaits(await ctx.newPage())
     const errs = []
     page.on('pageerror', (e) => errs.push(`pageerror ${e.message.slice(0, 100)}`))
     page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 100)))
@@ -2602,7 +2603,7 @@ async function featuresAll(browser, url) {
     if (PerformanceObserver.supportedEntryTypes.includes('longtask')) new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] })
     else window.__long = null
   })
-  const page = ctx.pages()[0] ?? await ctx.newPage()
+  const page = guardWaits(ctx.pages()[0] ?? await ctx.newPage())
   let errors = 0
   const outside = []
   page.on('pageerror', (e) => { errors++; console.error('page error:', e.name, e.message.split('\n')[0]) })
@@ -3132,7 +3133,7 @@ if (measure || features) {
   process.exit(code)
 }
 try {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  const page = guardWaits(await browser.newPage({ viewport: { width: 1400, height: 900 } }))
   page.on('pageerror', (e) => console.error('page error:', e.message))
   if (throttle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   if (lateExport) {

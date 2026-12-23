@@ -17,6 +17,7 @@ import { loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { lapId, seedCaches, seedClips, seedSocial } from './scale-seed.mjs'
+import { answers, guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2), opt = (k, d) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : d)
 const web = new URL('..', import.meta.url).pathname, PORT = Number(opt('port', 47148)), base = `http://127.0.0.1:${PORT}/`
@@ -52,7 +53,7 @@ const PAGES = [
 async function once(dir) {
   let ctx = await open(dir)
   const start = async (hash) => {
-    const page = await ctx.newPage(), cdp = await ctx.newCDPSession(page)
+    const page = guardWaits(await ctx.newPage()), cdp = await ctx.newCDPSession(page)
     await page.addInitScript(watch)
     page.on('pageerror', (e) => console.error(`  page error: ${e.message}`))
     if (rate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate })
@@ -188,14 +189,14 @@ const tmp = mkdtempSync(join(tmpdir(), 'pacer-scale-'))
 try {
   const seed = opt('seed', '')
   if (seed) {
-    const ctx = await open(seed), page = await ctx.newPage(), t0 = Date.now(), MINE = 5000
+    const ctx = await open(seed), page = guardWaits(await ctx.newPage()), t0 = Date.now(), MINE = 5000
     await page.goto(base)
     await page.waitForSelector('.soc-card canvas')
     if (opt('mid', '')) {
       const pick = page.waitForEvent('filechooser')
       await page.evaluate(() => { window.showOpenFilePicker = undefined; document.getElementById('choose').click() })
       await (await pick).setFiles(readdirSync(opt('mid')).filter((f) => /\.MP4$/i.test(f)).sort().map((f) => join(opt('mid'), f)))
-      await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('cache').objectStore('cache').count(); g.onsuccess = () => { o.result.close(); ok(g.result > 0) } } }), null, { timeout: 60_000 })
+      await answers(page, () => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('cache').objectStore('cache').count(); g.onsuccess = () => { o.result.close(); ok(g.result > 0) } } }), null, { timeout: 60_000, what: 'the recording is kept' })
     }
     await page.goto(`${base}manifest.webmanifest`)
     console.log(await page.evaluate(seedSocial, { mine: MINE, others: 3000, comments: 10_000, reactions: 10_000, recordings: 300, telemetry: true, apart: !args.includes('--older') }))
