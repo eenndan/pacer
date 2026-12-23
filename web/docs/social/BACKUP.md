@@ -1,0 +1,61 @@
+# Everything in one file: `.pacerbackup` (WEB-157)
+
+What a person keeps in Pacer is in one browser, and a browser may clear it. "Back up…" in the library writes all of it into one file, and
+"Restore…" reads it, there or in another browser. No server takes part. The code: `backupFile.ts` (the container), `backupCheck.ts` (what may come
+out of one), `backup.ts` (what goes in, what a restore does), `BackupSheets.tsx` (the two sheets). Version 1.0, 2026-12-23.
+
+## The bytes
+
+Little endian, no compression. 16 bytes: `PACERBAK`, the major version (2 bytes, 1; a reader refuses a greater one), the minor (2, 0; ignored), 4 unused.
+Then parts, one after the other:
+
+| at | bytes | |
+|---|---|---|
+| 0 | 4 | the kind, ASCII |
+| 4 | 4 | N, the length of the name, at most 200 |
+| 8 | 8 | M, the length of what is in it |
+| 16 | N + M | the name, UTF-8; then what is in it |
+
+- `RECS`: a JSON list of pairs. `["made", ms]`, `["setting", [name, value]]`, `["social", record]`, `["recording", record]`, `["best", record]`.
+- `LAPS`: a JSON list of `{ post, telemetry? }`, 16 to a part. The post has its `trace` in it, whether the store keeps the two apart (since WEB-148) or not yet.
+- `FILE`: a lap's video or picture; its name is `<lap id>.mp4` or `.jpg`, and no other name is taken.
+- `END `: empty, the last. Any other kind is passed over.
+
+After it, 32 bytes: the seal of [LAPFILE.md](LAPFILE.md), over all before it. It finds damage, not deceit. At most 100,000 parts, a list at most 32 MiB.
+Both ways the file goes through memory 1 MiB at a time; the lists are held, the videos never are.
+
+## What is in it
+
+The recordings' records (name, laps' times, the start/finish and sector lines), the best times, the shared laps and those from lap files with telemetry, picture and, unless left out,
+video; tracks, comments, likes, follows, saved laps, marks, goals, rivals, clubs, challenges, reports, the profile, who sees what, and the settings.
+
+**Not in it:** the camera recordings, the link to them (no file can hold one), the telemetry computed from them (a few MB each; opening the
+recording computes it again), the sample's laps, drivers and videos, and what was done as a sample driver (`?social-as=`). It is not encrypted.
+
+## Reading one
+
+1. The head, the parts against the file's end, the seal. The first thing wrong is one line, and nothing is changed.
+2. Every record is made anew by field name and range (`backupCheck.ts`): laps and tracks by `checkLap`, texts by `plainText`, videos by `checkClip`, pictures by
+   `checkPoster`. One that does not hold is left out and counted, not a reason to refuse the rest: it may be the only copy there is.
+3. The sheet says what the file holds, what would be added, what is left out and what differs.
+4. Traces, telemetry and videos are written first, where nothing shows them, and listed in the record `~restoring`. Then every record in one transaction, `LocalApi.commitAll`, which
+   open pages and other tabs hear of, decided from what is there at that moment. If anything fails the first are deleted again; after a closed page, by the next restore or the clean-up (`inOut.ts`).
+
+What becomes of it:
+
+- **Missing here**: added. That holds for what was deleted since, too; the sheet says so.
+- **Here and the same**: nothing. A second restore has nothing to do.
+- **Here and another** (a caption, the profile, a comment, a track's or a recording's name, a recording's lines, a setting): what is here stays, unless the user picks the
+  backup's. Which is newer is not known for most, so it is asked.
+- **A recording's moved start/finish line** brings the laps it makes. Where the computed Session is here and its files are not linked, both stay until
+  the files are chosen again: a new scan is what times by the line.
+- **A best time**: the quicker one, and every recording of both.
+- **A track** the user added here under another id is found by its shape, as for a lap file. What was on it moves along.
+- **A lap here without its video** gets it, if the file has it.
+- A person blocked here is not followed again. There are no more than five rivals.
+
+## Changing the format
+
+A new kind of part or record: the minor version, and readers of 1.0 leave it out. What is there changes: the major one. The records are those of the store, so when one
+changes there, `backupCheck.ts` has to go on reading the older shape. `readBackup` and `pacerbackup` in `scripts/edge-cases.mjs` are a second
+implementation, written from this page.

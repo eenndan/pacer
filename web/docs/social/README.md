@@ -115,6 +115,11 @@ a lap or is about one, puts null where the contract has null for "none" (`record
 and the question is asked again behind what is left. Nothing is made anew, so a comment half written stays in its field. What a new page has to do: ask through
 `useAsync`; give a list that is without the muted `'feed'`; say `'still'` where the answer has nobody's lap in it or is asked for by the ids in its `deps`; not
 put a lap that may go in a tuple, or under one of those names where it may not be null. State of a page's own (`Search`, `Activity`, `Picture`) listens itself.
+**In between** (WEB-156): what was asked for before a lap went, and comes after, must not bring it back. An answer got outside `useAsync` is asked for through
+`standing`, and written with `set((was) => …)` where it adds to what is shown; a dialog in a chunk of its own opens on what the page shows by then, or not at all
+if its button is gone (`Opens` in `OwnPost.tsx`). A tab may also miss the message (kept in the history, frozen). As its copy of the store moves on, by
+the log or by reading everything, `missed` (`localApi.ts`) compares the laps before and after and tells the pages what no message did; a tab that is come back to
+looks at once. What it shows until then is as it was left.
 
 **The cold start** (WEB-138). The pages' code is read, Home is made, and the sample laps begin, each in a task of its own, the date format in one after that: in one
 task they were what Lighthouse's phone counted as blocking.
@@ -228,6 +233,10 @@ steps that "Learn this lap" has (`lesson.ts` `stepsOf`), so the link opens on th
 
 **The first lap** (`shareFirst.ts`). "Share a lap…" presses the drop screen's own button and opens the sheet when that file's laps are there. From Home: that, the
 file, Share. Before WEB-131 it was Choose files, the file, "Share lap…", Share. The edge case `social-first-lap` counts them.
+
+**Everything as a file** (`BackupSheets.tsx`, `backup.ts`, `backupCheck.ts`, `backupFile.ts`; WEB-157). "Back up…" and "Restore…" in the library.
+[BACKUP.md](BACKUP.md) has the format and what a restore does. **A new kind of record, or a new field in one, has to be added to `backupCheck.ts`**: it makes every
+record anew from the fields it knows, so another is left out of a restore without a word.
 
 **A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
 friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in

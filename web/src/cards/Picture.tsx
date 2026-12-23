@@ -1,6 +1,6 @@
 // "Save a picture…" (WEB-128): a lap, a session or two laps as a PNG to post somewhere. The preview is the picture itself.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import type { Lap, Session } from '../contracts'
 import { keep } from '../export/saveTo'
@@ -35,7 +35,7 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; c
     paintCard(canvas.current!.getContext('2d')!, h, f, show)
     say({})
   }, [f, h, show])
-  useEffect(() => onGone((gone) => { if (props.laps.some((p) => gone(p))) close() }), [])
+  useLayoutEffect(() => onGone((gone) => { if (props.laps.some((p) => gone(p))) close() }), [])
   const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(bare(b)) : no(new Error("The picture couldn't be made."))), PNG))
   const time = lapTime(f.a.lapTimeS).replace(':', '.')
   const name = `pacer-${f.kind === 'pair' ? `${time}-vs-${lapTime(f.b!.lapTimeS).replace(':', '.')}` : `${f.kind}-${time}`}-${shape.replace(':', 'x')}.png`
