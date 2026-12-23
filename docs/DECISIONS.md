@@ -685,6 +685,10 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-183.5 | What cannot be pressed, on a phone | Reset sectors and "Compare" at a corner are not shown while they are off | default applied 2026-12-23 | One lay on the track, the other narrowed the sentence that says why. As WEB-178.3. |
 | WEB-183.6 | The figures under the chart on a phone | without the lap, "window whole lap" and the figure's name, which the table and the choice under them say | default applied 2026-12-23 | The line became two as the cursor came, and the table moved 18 px under the finger. |
 | WEB-183.7 | The commands on a phone (after WEB-176.9) | the button is there, after the last panel, without the key | default applied 2026-12-23 | It had been hidden with the shortcut card's. |
+| WEB-185.1 | A lap clicked, or Space, before the video player has loaded | it plays once the player is there, if that lap is the one selected still | default applied 2026-12-23 | The press was lost: the lap was selected and stood still. A lap picked by a key since is only shown, as ever. |
+| WEB-185.2 | A sheet whose part of the app arrives after its page was left | it does not open | default applied 2026-12-23 | It opened over the next page, about something no longer in sight. The button is where it was, and its part is there by then. |
+| WEB-185.3 | Keys between ⌘K and the command box | typed into the box when it comes; Return waits for the list, Esc calls it off | default applied 2026-12-23 | They went to the page, where G and 1–5 open panels. In another field or on another page the keys are left alone. |
+| WEB-185.4 | An export pressed so long before its part came that the browser no longer allows a save dialog | "It is ready now — press it again." | default applied 2026-12-23 | The browser takes a press for about 5 s; its own refusal was shown word for word. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

@@ -71,6 +71,12 @@ const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 interface Tab { id: TilesTabId; label: string }
 
 type ChartsMod = typeof import('./StatsCharts')
+/** WEB-185: a pass pressed while pass.ts was on its way plays unless another was pressed, or another lap or recording taken, since. */
+let asked = 0
+async function passes(s: Session, run: (m: typeof import('./pass')) => void): Promise<void> {
+  const mine = ++asked, lap = store.get().selectedLapN, m = await import('./pass'), now = store.get()
+  if (mine === asked && now.session === s && now.selectedLapN === lap) run(m)
+}
 let chartsP: Promise<ChartsMod> | null = null
 /** The charts chunk, fetched the first time a tab that draws one shows. */
 function useCharts(want: boolean): ChartsMod | null {
@@ -239,7 +245,7 @@ export default function StatsPanel(props: { session: Session }) {
     const k = was === null ? 0 : (was + 1) % r.laps.length
     setCyc({ key: r.key, k })
     const n = r.laps[k]!
-    if (r.clips) return void import('./pass').then((m) => m.playQuickest(s, r, k)) // WEB-113
+    if (r.clips) return void passes(s, (m) => m.playQuickest(s, r, k)) // WEB-113
     // a corner: its entry; a sector: its first boundary on the best lap (S1: the lap's start)
     const g = st?.sectorGuides
     const d = r.key > 0 ? s.corners?.list.find((c) => c.n === r.key)?.startDist ?? null
@@ -535,7 +541,7 @@ export default function StatsPanel(props: { session: Session }) {
                           const cid = s.corners?.list[k]?.n
                           if (!cid || e.shiftKey || e.metaKey || e.ctrlKey) return // a selection gesture: the row's
                           e.stopPropagation()
-                          void import('./pass').then((m) => m.playLapPass(s, r.n, cid))
+                          void passes(s, (m) => m.playLapPass(s, r.n, cid))
                         }} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}>{c}</td>
                       ))}
                     </tr>

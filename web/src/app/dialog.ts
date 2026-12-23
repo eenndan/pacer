@@ -4,7 +4,7 @@
 import './dialog.css'
 
 export function form(from: HTMLElement | null, title: string, body: string, act: string, ready: (d: HTMLDialogElement) => void, ok: (d: HTMLDialogElement) => Promise<string>): Promise<boolean> {
-  if (document.querySelector('dialog[open]')) return Promise.resolve(false)
+  if (document.querySelector('dialog[open]') || (from && !from.getClientRects().length)) return Promise.resolve(false)   // or its page was left meanwhile (WEB-185)
   const d = document.createElement('dialog')
   d.className = 'form-dialog'
   d.setAttribute('aria-labelledby', 'form-h')

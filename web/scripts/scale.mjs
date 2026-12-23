@@ -1,6 +1,7 @@
 // What two seasons of a keen user cost (WEB-148): a store of 300 recordings, 5,000 laps of one's own and 3,000 of others',
 // 20,000 comments and reactions and 2 GB of clips (scale-seed.mjs), and a recording of 12 chapters and 250 laps. Prints a
 // table; judges no time: the edge case 'scale-seasons' holds the most telling of it at a size of its own.
+// `logbook`: the user's own library by its search, filters and best-lap chart (WEB-185).
 // Exits 1 where a run stopped or something was not there in its time (NaN in the table).
 //
 //   node scripts/scale.mjs --seed PROFILE [--dist DIR]            makes the store once, in a browser profile (kept);
@@ -17,7 +18,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { lapId, seedCaches, seedClips, seedSocial } from './scale-seed.mjs'
+import { lapId, seedCaches, seedClips, seedLogbook, seedSocial } from './scale-seed.mjs'
 import { answers, guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2), opt = (k, d) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : d)
@@ -86,6 +87,35 @@ async function once(dir) {
         const ms = await page.evaluate(() => { const i = document.querySelector('.lib-bar input'), t = performance.now(); i.value = 'GX011007'; i.dispatchEvent(new Event('input', { bubbles: true })); return new Promise((ok) => { const look = () => (document.querySelectorAll('.lib-list li').length === 1 ? window.__shown('body', t).then(ok) : requestAnimationFrame(look)); look() }) })
         add('Library: a letter typed', ms)
       }
+      await page.evaluate(() => { location.hash = '#/' })
+      await page.waitForSelector('.soc-feed .soc-card canvas')
+      await quiet(page)
+    }
+    // The library as a logbook (WEB-185): the entries are written into this run's copy, so that a profile seeded before has them too.
+    if (want('logbook')) {
+      const n = await page.evaluate(seedLogbook)
+      await go('Logbook', '#/library', '.lib-list .lib-diary')
+      // `set`: what the control is given; `there`: the page says what came of it, in the frame that is timed.
+      const pick = async (name, sel, value, there) => {
+        const t0 = await page.evaluate(() => performance.now())
+        add(name, await page.evaluate(([sel, value, there]) => {
+          const e = document.querySelector(sel), t = performance.now(), is = new Function(`return ${there}`)
+          if (value === null) scrollTo(0, 1e6); else { e.value = value; e.dispatchEvent(new Event(e.matches('select') ? 'change' : 'input', { bubbles: true })) }
+          return new Promise((ok) => { const look = () => (is() ? window.__shown('body', t).then(ok) : performance.now() - t > 20_000 ? ok(NaN) : requestAnimationFrame(look)); look() })
+        }, [sel, value, there]))
+        await quiet(page)
+        add(`${name}: longest task`, await longest(page, t0))
+      }
+      const some = `/^\\d+ of ${n} /.test(document.querySelector('.lib-count').textContent)`, all = `document.querySelector('.lib-count').textContent.startsWith('${n} ')`
+      const find = '.lib-bar input', by = (label) => `.lib-bar select[aria-label=${label}]`
+      await pick('Logbook: a word of a note', find, 'hairpin', some)
+      await pick('Logbook: the search emptied', find, '', all)
+      await pick('Logbook: wet days', by('Conditions'), 'wet', some)
+      await pick('Logbook: all days again', by('Conditions'), '', all)
+      await pick('Logbook: the home track and its chart', by('Track'), 'Circuit 1', `${some} && document.querySelector('.pb-chart .dot')`)
+      await pick('Logbook: searched with the chart there', find, 'carb', `document.querySelectorAll('.lib-list > li').length && [...document.querySelectorAll('.lib-list > li')].every((l) => /Carb/.test(l.textContent))`)
+      await pick('Logbook: emptied with the chart there', find, '', `document.querySelectorAll('.lib-list > li').length === 40`)
+      await pick('Logbook: 40 rows more', '.lib-list', null, `document.querySelectorAll('.lib-list > li').length > 40`)
       await page.evaluate(() => { location.hash = '#/' })
       await page.waitForSelector('.soc-feed .soc-card canvas')
       await quiet(page)
