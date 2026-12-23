@@ -2206,7 +2206,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       expect(n1 && n2 && n1[0] !== n2[0], `N: ${n1}, ${n2}`)
       await page.keyboard.press('0')
       await unzoomed('0 in the walk')
-      expect(!(await text(page, '.pass-say')), 'the walk goes on')
+      await page.waitForFunction(() => !document.querySelector('.pass-say').textContent, null, { timeout: 5000 }).catch(() => expect(false, 'the walk goes on'))
     })
     await step('a pass\'s zoom taken over', async () => {
       await page.click('details.stats > summary')
@@ -2323,7 +2323,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       const slowest = [...others].sort((a, b) => (a.t < b.t ? 1 : -1))[0], five = others.filter((r) => r !== slowest).slice(0, 5)
       for (const r of five.slice(0, 4)) await page.locator(`#lap${r.n} .lay`).click()
       await page.locator(`#lap${slowest.n} .lay`).click()
-      expect((await look()).more.length === 5 && !(await look()).note, 'five beside the selected one')
+      expect((await look()).more.length === 5 && !(await look()).note, `five beside the selected one: ${JSON.stringify([await look(), five.map((r) => r.n), slowest, rows])}`)
       await page.locator(`#lap${five[4].n} .lay`).click()
       const st = await look()
       expect(st.more.join() === five.map((r) => r.n).sort((a, b) => a - b).join() && st.ticks.join() === st.more.join() && /^The charts overlay at most 6 laps — showing the .* of 7 selected: laps /.test(st.note), JSON.stringify(st))
