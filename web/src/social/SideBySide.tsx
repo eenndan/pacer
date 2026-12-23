@@ -17,8 +17,12 @@ import { Failed, useAsync, useMedia } from './ui'
 type Sound = 'off' | 'a' | 'b'
 const STEP_BACK = 'M17.5 6v12l-8-6zM6.5 6H9v12H6.5z', STEP_ON = 'M6.5 6v12l8-6zM15 6h2.5v12H15z'
 
-function Pane(props: { name: string; lapTimeS: number; trace: LapTrace; at: number; post: LapPost | null; fraction: number | null; el: MutableRef<HTMLVideoElement | null>; onError: () => void; onClick: () => void }) {
-  const { post, trace, at } = props, media = post?.media, v = media?.video
+type See = (f: number) => void
+/** Its clock is its own picture's (WEB-141), before the first frame the poster's: the cursor, `at`, may be on its way elsewhere. */
+function Pane(props: { see?: MutableRef<See>; bad?: boolean; name: string; lapTimeS: number; trace: LapTrace; at: number; post: LapPost | null; fraction: number | null; el: MutableRef<HTMLVideoElement | null>; onError: () => void; onClick: () => void }) {
+  const { post, trace } = props, media = post?.media, v = media?.video
+  const [seen, see] = useState<number | null>(null), at = (props.bad ? null : seen ?? (v && media!.posterUrl ? 0 : null)) ?? props.at
+  if (props.see) props.see.current = see
   return (
     <figure class="soc-pane">
       {v ? (
@@ -46,7 +50,7 @@ function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs
   const { post, other, at, sync } = props
   const their = useMedia(other)
   const a = useRef<HTMLVideoElement>(null), b = useRef<HTMLVideoElement>(null)
-  const pair = useRef<PairSync | null>(null)
+  const pair = useRef<PairSync | null>(null), sees = [useRef<See>(() => {}), useRef<See>(() => {})] as const
   const [playing, setPlaying] = useState(false)
   const [rate, setRate] = useState(1)
   const [sound, setSound] = useState<Sound>('off')
@@ -57,7 +61,7 @@ function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs
   useEffect(() => {
     if (!ua || !ub) return
     const va = a.current!, vb = b.current!, v = post.media!.video!
-    const p = new PairSync(va, vb, v.t, other.media!.video!.t, v.fps, (f) => now.current.onAt(f))
+    const p = new PairSync(va, vb, v.t, other.media!.video!.t, v.fps, (f) => now.current.onAt(f), (i, f) => sees[i].current(f), other.media!.video!.fps)
     pair.current = sync.current = p
     va.muted = vb.muted = true
     p.seek(now.current.at)
@@ -88,12 +92,12 @@ function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs
   const names = [post.author.name, props.vsName === 'Record' ? other.author.name : props.vsName] as const
   const d = atFraction(post.trace.t, at) - atFraction(props.vs.trace.t, at)
   const scrub = (f: number) => { props.onAt(f); pair.current?.seek(f) }
-  const pane = { at, onError: () => say(true), onClick: toggle }
+  const pane = { at, bad: error, onError: () => say(true), onClick: toggle }
   return (
     <>
       <div class="soc-panes">
-        <Pane {...pane} name={names[0]} lapTimeS={post.lapTimeS} trace={post.trace} post={post} fraction={props.fraction} el={a} />
-        <Pane {...pane} name={names[1]} lapTimeS={other.lapTimeS} trace={props.vs.trace} post={other} fraction={their.fraction} el={b} />
+        <Pane {...pane} see={sees[0]} name={names[0]} lapTimeS={post.lapTimeS} trace={post.trace} post={post} fraction={props.fraction} el={a} />
+        <Pane {...pane} see={sees[1]} name={names[1]} lapTimeS={other.lapTimeS} trace={props.vs.trace} post={other} fraction={their.fraction} el={b} />
       </div>
       <input type="range" class="soc-scrub" min={Math.round(1000 * (stretch?.[0] ?? 0))} max={Math.round(1000 * (stretch?.[1] ?? 1))} value={Math.round(at * 1000)} disabled={!ready} aria-label="Place on the lap, both videos"
         aria-valuetext={`${Math.round(at * 100)}% of the lap`} onInput={(e) => scrub(Number(e.currentTarget.value) / 1000)} />
