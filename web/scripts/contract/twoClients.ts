@@ -197,11 +197,11 @@ export const twoClients: Record<string, Run> = {
     await open()
     fine(await between(target, () => open(), () => library.rename(id, 'A name'), 'sessions'))
     same((await rec())?.title, 'A name', 'a name given while it was opened again')
-    fine(await between(target, () => sessions.saveSectors({ ...s, sectorLines: [[0, 0, 1, 1]] }, file(s)), () => library.rename(id, 'Another'), 'sessions'))
+    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [[0, 0, 1, 1]] }, file(s)), () => library.rename(id, 'Another'), 'sessions'))
     fine(await between(target, () => sessions.saveLineMode({ ...s, lineMode: 'delta' }, file(s)), () => library.rename(id, 'A third'), 'sessions'))
     same([(await rec())?.title, (await rec())?.lineMode, (await rec())?.sectorLines?.length], ['A third', 'delta', 1], 'lines, a mode and two names')
     // Taken out in the library as its lines are saved: it stays out.
-    fine(await between(target, () => sessions.saveSectors({ ...s, sectorLines: [] }, file(s)), () => sessions.forget(id), 'sessions'))
+    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [] }, file(s)), () => sessions.forget(id), 'sessions'))
     same(Object.keys(await target.records()).filter((k) => k.endsWith(id)), [], 'a recording taken out')
     // Undo brings back what was there when it went.
     await open()
@@ -244,7 +244,7 @@ export const twoClients: Record<string, Run> = {
       await library.look(r)
       await library.rename(r.id, 'named since')
       const { session: s } = (await sessions.loadCached(r.id))!
-      await sessions.saveSectors({ ...s, sectorLines: [[1, 1, 2, 2]] }, [{ name: r.name, file: new File([new Uint8Array(1000)], r.name, { lastModified: 5 }) }])
+      await sessions.saveLines({ ...s, sectorLines: [[1, 1, 2, 2]] }, [{ name: r.name, file: new File([new Uint8Array(1000)], r.name, { lastModified: 5 }) }])
       await library.putBack(await library.remove((await sessions.listSessions()).find((x) => x.id === r.id)!))
     }
     const behind = await pbs.updatePb(recording('GX990000', [90], 9e11), 'GX990000:1:5', 5), all = await target.records(), kept = all['pbs Old Ring'] as { timeS: number; rows: unknown[] }

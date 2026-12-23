@@ -22,10 +22,10 @@ interface Cols { dist: Float64Array; elapsed: Float64Array; speed: Float64Array 
 interface Warp { best: Float64Array; lap: Float64Array }
 
 // Per session, per lap: the rebuilt columns (the per-frame ghost and readout read them).
-const colsMemo = new WeakMap<Session, Map<number, Cols | null>>()
+const colsMemo = new WeakMap<Lap[], Map<number, Cols | null>>()   // by its laps: a moved start line cuts others
 function cols(s: Session, lap: Lap): Cols | null {
-  let m = colsMemo.get(s)
-  if (!m) colsMemo.set(s, (m = new Map()))
+  let m = colsMemo.get(s.laps)
+  if (!m) colsMemo.set(s.laps, (m = new Map()))
   if (!m.has(lap.n)) {
     const c = lapColumnsOf(s, lap)
     m.set(lap.n, c && c.dist.length >= 2 ? c : null)
