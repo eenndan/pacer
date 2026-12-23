@@ -6,8 +6,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
-// Never precached: the service worker itself, Cloudflare's header rules.
-const SKIP = new Set(['sw.js', '_headers'])
+// Never precached: the service worker itself, Cloudflare's header rules, and the demo's video (WEB-176), 2 MB for whoever opens
+// the demo and nobody else (without a connection the demo has its drawn view).
+const SKIP = /^(sw\.js|_headers|assets\/demo-.*\.mp4)$/
 // The file whose name is the same in every build, though the page's code and it belong together (WEB-158): asked for by its hash.
 const NAMED = 'core.wasm'
 const versioned = (dir) => `${NAMED}?v=${sha(readFileSync(join(dir, NAMED))).slice(0, 8)}`
@@ -29,7 +30,7 @@ function walk(dir, out = []) {
 export function precacheManifest(dist) {
   return walk(dist)
     .map((p) => relative(dist, p).split(sep).join('/'))
-    .filter((f) => !SKIP.has(f) && !f.endsWith('.map'))
+    .filter((f) => !SKIP.test(f) && !f.endsWith('.map'))
     .sort()
     .map((f) => ({
       // index.html is served (and cached) as the scope URL itself: see src/sw.js.

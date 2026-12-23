@@ -5,9 +5,7 @@
 import { render } from 'preact'
 import { Cues } from './Cues'
 import './shortcutCard.css'
-import { forKeys, ROWS } from './shortcutRows'
-
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+import { forKeys, MAC, ROWS } from './shortcutRows'
 
 export function openCard(from: HTMLElement): void {
   if (document.querySelector('.keys-card')) return
