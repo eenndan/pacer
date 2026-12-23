@@ -100,6 +100,7 @@ export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | n
   useEffect(() => { if (pair && !Pair) import('./SideBySide').then((m) => setPair(() => m.default), (e) => { console.error(e); setWant(false) }) }, [pair])
   if (!media) return null
   if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onClose={() => setWant(false)} />
-  if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onPair={can ? () => setWant(true) : undefined} />
+  // Two that open by themselves have no button for it: it would be there for a moment only, and gone under the pointer.
+  if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onPair={can && (want !== null || !props.mine) ? () => setWant(true) : undefined} />
   return <div class="soc-video"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div>
 }
