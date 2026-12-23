@@ -70,6 +70,11 @@ export function Later<P extends object>(props: { load: () => Promise<{ default: 
   return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
 
+/** What cannot be done yet: under a mouse its title says why, at a press the page does, for a finger has no hover (WEB-123). */
+export const NotYet = (props: { label: string; why?: string; say: (why: string | null) => void }) => (
+  <button type="button" class="soc-act" aria-disabled="true" title={props.why} onClick={() => props.say(props.why ?? null)}>{props.label}</button>
+)
+
 /** Who may see a lap, in words. */
 export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
 

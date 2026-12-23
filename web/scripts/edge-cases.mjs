@@ -274,7 +274,9 @@ let site = null
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. */
 async function newPage(base = site.url, ctxOpts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, ...ctxOpts })
+  const opts = { viewport: { width: 1400, height: 900 }, hasTouch: true, ...ctxOpts }
+  // WebKit's own contexts are private windows, which have no private file system (WEB-123): a profile on disk is an ordinary one.
+  const ctx = browserName === 'webkit' ? await webkit.launchPersistentContext(mkdtempSync(join(tmp, 'profile-')), { headless: true, ...opts }) : await browser.newContext(opts)
   const page = await ctx.newPage()
   if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
@@ -294,6 +296,17 @@ async function newPage(base = site.url, ctxOpts = {}) {
   })
   page.base = base
   return page
+}
+
+/** WEB-123: an iPhone's window under Safari's bars, and its pointer. */
+const PHONE = { viewport: { width: 393, height: 659 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+/** A finger put down at `from`, moved by `by` and lifted: the browser's own touch, that may scroll (CDP, so Chrome alone). */
+async function finger(page, [x, y], [dx, dy], steps = 12) {
+  const cdp = await page.context().newCDPSession(page), send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await send('touchStart', [{ x, y }])
+  for (let i = 1; i <= steps; i++) { await send('touchMove', [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }]); await page.waitForTimeout(16) }
+  await send('touchEnd', [])
+  await cdp.detach()
 }
 
 /** Opens `files` through the file input; resolves to what the page showed. */
@@ -8267,6 +8280,199 @@ print(json.dumps({
     expect(!left.length, `left behind: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
+  },
+
+  // WEB-123. A phone, by touch: an iPhone's window and pointer in either browser. Every menu and field is 44 px high (WebKit drew a
+  // <select> at 22 px) and in 16 px text (iOS zooms the page into a smaller one); what is pressed answers 22 px above and below its
+  // middle, or to its neighbour; a thing that cannot be done yet says why at a tap; a recent session with no link opens the chooser.
+  async 'touch-phone'() {
+    const page = await newPage(site.url, PHONE), out = foreign(page)
+    try {
+      const sound = (what) => step(what, async () => {
+        const bad = await page.evaluate(() => {
+          const said = [], seen = (e) => { const s = getComputedStyle(e); return e.getClientRects().length && s.visibility !== 'hidden' && !e.closest('[inert]') }
+          for (const e of document.querySelectorAll('select, textarea, input:not([type=checkbox], [type=range], [type=file])')) {
+            if (!seen(e)) continue
+            const h = e.getBoundingClientRect().height, f = parseFloat(getComputedStyle(e).fontSize)
+            if (h < 43.5 || f < 16) said.push(`${e.tagName} "${e.ariaLabel ?? e.closest('label')?.textContent.slice(0, 20)}": ${h.toFixed(1)} px high, text ${f} px`)
+          }
+          return said
+        })
+        expect(!bad.length, bad.join('; '))
+        await fits(page, what)
+      })
+      /** How far up and down from its middle a tap still finds it, after it was brought to the middle of the window. */
+      const reach = (sel) => step(`the reach of ${sel}`, async () => {
+        await page.waitForSelector(sel)
+        const h = await page.$eval(sel, (e) => {
+          e.scrollIntoView({ block: 'center' })
+          const r = e.getClientRects()[0], x = r.left + r.width / 2, y = r.top + r.height / 2, on = (d) => { const t = document.elementFromPoint(x, y + d); return !!t && e.contains(t) }
+          let a = 0, b = 0
+          while (a < 40 && on(-a - 1)) a++
+          while (b < 40 && on(b + 1)) b++
+          return a + b + 1
+        })
+        expect(h >= 43, `${h} px`)
+      })
+      await page.goto(page.base)
+      await page.waitForSelector('.soc-card')
+      await page.tap('.soc-bar1 button >> text=Filters')
+      await page.waitForSelector('.soc-filters select')
+      await sound('Home and its filters')
+      for (const s of ['.soc-file', '.soc-card .soc-track', '.soc-rec-track', '.soc-rec-who']) await reach(s)
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      await page.tap('.soc-record summary .soc-tag')
+      await reach('.soc-record[open] li a')
+      await hash(page, '#/me?goals')
+      await page.waitForSelector('.soc-goal-new select')
+      await sound('my goals')
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap')
+      await reach('.soc-here')
+      await reach('.soc-lap-what .soc-track')
+      await step('why not', async () => {
+        await page.dispatchEvent('.soc-acts >> text=Compare with my lap', 'click')
+        await page.waitForSelector('.soc-lap-head >> text=Open a recording under Analyse, or share a lap', { timeout: 3000 })
+      })
+      expect(await open(page, gp(), '?p') === 'laps', 'no laps')
+      await page.waitForSelector('.line-ctl select')
+      await sound('the analysis')
+      await reach(`${LAPS}:not(.sel) .vs:not(:disabled)`)
+      await page.tap('#nav >> text=Share lap')
+      await sheetReady(page)
+      await sound('the share sheet')
+      await page.tap('.soc-sheet >> text=Cancel')
+      await step('a recent session', async () => {
+        await page.goto(`${page.base}?again`)
+        await page.evaluate(() => { delete window.showOpenFilePicker; window.showOpenFilePicker = undefined })
+        const [asked] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.tap('.recent-open')])
+        expect(/^Choose GX\d+\.MP4 again/.test(await text(page, '#msg')), `it says ${await text(page, '#msg')}`)
+        await asked.setFiles(gp())
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+      })
+      if (browserName === 'chrome') await step('a finger on the chart', async () => {
+        await page.goto(`${page.base}?finger#/lap/s4`)
+        const c = await page.waitForSelector('.soc-chart'), at = () => page.getAttribute('.soc-chart', 'aria-valuenow').then(Number)
+        await c.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+        await page.waitForTimeout(200)
+        const r = await c.boundingBox(), y0 = await page.evaluate(() => scrollY)
+        await finger(page, [r.x + 90, r.y + r.height / 2], [180, 3])
+        const a = await at(), y1 = await page.evaluate(() => scrollY)
+        expect(a > 300 && y1 === y0, `across: the cursor is at ${a} m, the page went ${y1 - y0} px`)
+        await finger(page, [r.x + 200, r.y + r.height / 2], [2, -200])
+        await page.waitForFunction((y) => scrollY > y + 80, y1, { timeout: 5000 })
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `menus and fields 44 px high in 16 px text on 4 pages, which fit; 8 targets answer 44 px of finger; a tap says why not, and reopens by the chooser${browserName === 'chrome' ? '; across the chart moves the cursor, up it the page' : ''}; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-123. Safari's rule, put into either browser: a <video> may sound, or on a phone saving its battery start at all, only while
+  // a press is being handled. Watch then plays and sounds at the press; refused, it says so by its button.
+  async 'touch-watch-sound'() {
+    const page = await newPage(site.url, PHONE), out = foreign(page)
+    try {
+      await page.addInitScript(() => {
+        const M = HTMLMediaElement.prototype, { play } = M, muted = Object.getOwnPropertyDescriptor(M, 'muted'), free = new WeakSet()
+        let pressed = false
+        addEventListener('click', () => { pressed = true }, true)
+        addEventListener('click', () => { pressed = false })
+        M.play = function () {
+          if (pressed) free.add(this)
+          return free.has(this) ? play.call(this) : Promise.reject(new DOMException('not in a press', 'NotAllowedError'))
+        }
+        Object.defineProperty(M, 'muted', { ...muted, set(on) { if (!on && this.muted) { if (pressed) free.add(this); else this.pause() } muted.set.call(this, on) } })
+      })
+      await page.goto(`${page.base}#/watch/s4`)
+      const film = '.w-lap:not([inert]) video', state = () => page.$eval(film, (v) => [v.paused, v.muted].join())
+      await page.waitForSelector(film, { timeout: 60000 })
+      await step('refused', () => page.waitForSelector('.w-bar button[aria-label=Play]', { timeout: 5000 }))
+      await page.tap('.w-bar button[aria-label=Play]')
+      await step('Play', () => page.waitForFunction((q) => document.querySelector(q).currentTime > 0.2, film, { timeout: 8000 }))
+      await page.tap('.w-bar button[aria-label=Sound]')
+      await page.waitForTimeout(400)
+      expect(await state() === 'false,false', `after Sound, paused and muted: ${await state()}`)
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return 'refused, it shows Play; a press plays it, another gives it its sound and it plays on; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-123. No room for files: a private window (Safari's has no private file system) and a Safari before 26 (no way to write to
+  // it). No video is offered, the sheet says why, the lap is shared without; and a browser that promises nothing for what it keeps says so.
+  async 'no-room-for-files'() {
+    const said = []
+    for (const [kind, why] of [['private', 'this browser keeps no files in a private window'], ['old', 'Safari can from version 26']]) {
+      const page = await newPage(site.url, PHONE), out = foreign(page)
+      try {
+        await page.addInitScript((kind) => {
+          if (kind === 'old') delete FileSystemFileHandle.prototype.createWritable
+          else StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException('The operation failed for an unknown transient reason (e.g. out of memory).', 'UnknownError'))
+          StorageManager.prototype.persist = () => Promise.resolve(false)
+        }, kind)
+        await step(kind, async () => {
+          if (kind === 'private') {
+            await page.goto(`${page.base}#/lap/s4`)
+            await page.waitForSelector(`.soc-wait >> text=${why}`, { timeout: 20000 })
+          }
+          expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+          await page.tap('#nav >> text=Share lap')
+          await sheetReady(page)
+          await page.waitForSelector(`.soc-sheet >> text=${why}`, { timeout: 5000 })
+          expect(!await page.$('.soc-check input'), 'a video is offered')
+          await page.tap('.soc-sheet button.primary')
+          await page.waitForSelector('text=Shared on this browser')
+          await page.waitForSelector('.soc-may-go')
+          await page.tap('.soc-sheet >> text=See it')
+          await page.waitForSelector('.soc-lap .soc-hero')
+          expect(!await page.$('.soc-wait, .soc-lap .soc-err'), 'the lap has a video that failed')
+          expect(!page.errors.length, page.errors.join(' | '))
+          expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+        })
+        said.push(kind)
+      } finally { await page.context().close() }
+    }
+    return `${said.join(' and ')}: no video offered, one line why; the lap is shared; what may be deleted is said; 0 foreign requests`
+  },
+
+  // WEB-123. A phone lying down, its notch 59 px at either side and the home bar under the page (CDP says so to Chrome; no other
+  // browser here can be told): nothing pressed or read lies under them.
+  async 'safe-areas'() {
+    if (browserName !== 'chrome') return 'skipped: only Chrome can be told of a notch'
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 844, height: 390 } }), out = foreign(page)
+    try {
+      await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, bottom: 21, top: 0 } })
+      const clear = (what) => step(what, async () => {
+        await page.waitForTimeout(300)
+        const [env, bad] = await page.evaluate(() => {
+          const p = document.body.appendChild(Object.assign(document.createElement('i'), { id: 'inset' })), w = (p.style.cssText = 'position:fixed;width:env(safe-area-inset-left)', p.getBoundingClientRect().width), bad = []
+          p.remove()
+          for (const e of document.querySelectorAll('a[href], button, input, select, h1, h2, p, canvas')) {
+            const r = e.getBoundingClientRect(), s = getComputedStyle(e)
+            if (r.width < 2 || s.visibility === 'hidden' || e.closest('[inert]') || e.closest('.soc-rail, .soc-filters')) continue
+            if (r.left < 58.5 || r.right > innerWidth - 58.5) bad.push(`<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${(e.ariaLabel || e.textContent).trim().slice(0, 24)}" ${Math.round(r.left)}–${Math.round(r.right)}`)
+          }
+          return [w, bad]
+        })
+        expect(env === 59, `the browser says ${env} px, not 59`)
+        expect(!bad.length, `under the notch: ${bad.slice(0, 4).join('; ')}`)
+      })
+      await page.goto(page.base)
+      await page.waitForSelector('.soc-card')
+      await clear('Home')
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap h1')
+      await clear('a lap')
+      await hash(page, '#/watch/s4')
+      await page.waitForSelector('.w-lap:not([inert]) .w-say')
+      await clear('Watch')
+      const foot = await page.$eval('.w-bar button', (b) => innerHeight - b.getBoundingClientRect().bottom)
+      expect(foot >= 21, `Watch's bar ends ${foot} px over the window's end`)
+      expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+      await clear('the analysis')
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return 'Home, a lap, Watch and the analysis are clear of a 59 px notch at either side; 0 foreign requests'
+    } finally { await page.context().close() }
   },
 }
 

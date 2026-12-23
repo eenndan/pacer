@@ -9,8 +9,7 @@
 <title>Pacer — lap times from your GoPro video</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315181e'/%3E%3Cpath d='M7 23a10 10 0 1 1 18 0' fill='none' stroke='%23ffb21e' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 19l5-7' stroke='%23dde1e8' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-  /* The one visual system (WEB-27): every colour, space, radius and type size of the page and of
-     the lazy session view (app.css) is one of these. Palette: the desktop's (studio/theme.py). */
+  /* The one visual system (WEB-27), the lazy views' too. Palette: the desktop's (studio/theme.py). */
   :root {
     --bg:#15181e; --panel:#1e222a; --raise:#272c36; --line:#2d323c; --line-2:#3a414d;
     --fg:#dde1e8; --dim:#9aa1ad; --acc:#ffb21e; --on-acc:#15181e; --marker:#ff5a36;
@@ -23,7 +22,7 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);
+  body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);
     -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
   #app { min-height: 100%; display: flex; }
   button { font: inherit; font-size: var(--t-m); min-height: var(--tap); padding: 0 var(--s4);
@@ -68,7 +67,7 @@
   .home { overflow-y: scroll; }
   .home #app { min-height: 0; }
   .home #drop { padding: 68px var(--s4) 0; gap: var(--s3); }
-  .home .brand { position: absolute; top: 12px; left: var(--s4); }
+  .home .brand { position: absolute; top: 12px; left: max(var(--s4), env(safe-area-inset-left)); }
   .home .lede, .home .target > svg { display: none; }
   .home .target, .home #recent { width: 100%; max-width: 1088px; }
   .home .target { flex-flow: row wrap; justify-content: center; padding: var(--s4); }

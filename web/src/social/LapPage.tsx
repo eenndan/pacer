@@ -17,7 +17,7 @@ import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, useAsync } from './ui'
+import { Byline, Canvas, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, NotYet, SaveButton, Tags, Words, useAsync } from './ui'
 
 /** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
 const thread = () => import('./Comments')
@@ -106,7 +106,8 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const d = page.data
   const { other, wait } = useOther(d, props.vs), { picked, vs } = chosen(d, props.vs, other)
   useEffect(() => { thread().catch(() => {}) }, [])
-  useEffect(() => setAt(null), [props.id])
+  const [whyNot, setWhyNot] = useState<string | null>(null)
+  useEffect(() => { setAt(null); setWhyNot(null) }, [props.id])
   const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
@@ -154,7 +155,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
           {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
           {picked ? null : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
-              : <button type="button" class="soc-act" disabled title={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare`}>Compare with my lap</button>}
+              : <NotYet label="Compare with my lap" why={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare.`} say={setWhyNot} />}
           <a class="soc-act accent" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
           <a class="soc-act accent" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
           {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
@@ -165,6 +166,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {d.isMine || post.source ? <Remove post={post} /> : null}
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
+        {whyNot ? <p class="note" role="status">{whyNot}</p> : null}
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />

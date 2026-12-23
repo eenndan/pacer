@@ -11,8 +11,8 @@
 #nav [hidden] { display: none; }
 /* A phone's bar has room for six: the records are a tap away on Explore and beside Home's laps (WEB-112). */
 #nav.dock .wide { display: none; }
-#nav.corner { position: absolute; z-index: 5; top: var(--s2); left: var(--s3); }
-#nav.top { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: 52px; padding: 0 var(--s3); background: var(--bg);
+#nav.corner { position: absolute; z-index: 5; top: var(--s2); left: max(var(--s3), env(safe-area-inset-left)); }
+#nav.top { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: 52px; padding: 0 max(var(--s3), env(safe-area-inset-right)) 0 max(var(--s3), env(safe-area-inset-left)); background: var(--bg);
   border-bottom: 1px solid var(--line); }
 #nav .brand { display: none; } #nav.top .brand { display: flex; position: static; margin: 0 var(--s4) 0 var(--s1); }
 /* In the session's header line: its links' size, and no taller than the line was. */

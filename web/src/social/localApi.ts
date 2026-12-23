@@ -12,7 +12,7 @@
 import { get, getAll, write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
-import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, clipFile, removeClip, sampleFrames } from './clipStore'
+import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
   CAPTION_MAX, COMMENTERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
@@ -72,7 +72,7 @@ interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean;
  *  there is another to watch beside it. A list says they have one; it is made when one is opened. */
 const FILMED = 2
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
-const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!navigator.storage?.getDirectory
+const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && canWriteFiles()
 
 const TRACK_NAME_MAX = 60
 const DEFAULTS: Privacy = { visibility: 'public', comments: 'everyone' }
@@ -590,7 +590,7 @@ export class LocalApi implements SocialApi {
     if (!isMaking(id)) {
       claim(id)
       const make = async () => (await import('./sampleClip')).makeSample(id, this.full.get(id)!())
-      make().catch((e) => { console.warn('[sample]', e); this.filmed.set(id, "This sample's video couldn't be made in this browser.") })
+      make().catch((e) => { console.warn('[sample]', e); this.filmed.set(id, `This sample's video couldn't be made${e instanceof NoFiles ? `: ${e.message}` : ' in this browser'}.`) })
         .finally(() => { release(id); tell(id) })
     }
     return { state: 'preparing', posterUrl: null, video: null }
