@@ -27,7 +27,8 @@ import { interp } from './lag'
 import { median, percentile, sigma } from './np'
 import { pyFixed } from './ideal'
 import { fmtTime, MATRIX_MIN_LAPS, pyRound } from './statsTables'
-import { quickestSectors, type QuickestPart } from './quickest'
+import { quickestSectors, withClips, type QuickestPart } from './quickest'
+import { PASS_LEAD_S, PASS_TAIL_S } from './slowLaps'
 
 export type SectorLine = readonly [number, number, number, number]
 
@@ -232,8 +233,14 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
   })
   out.splits = splitsGrid(clean, cleanRows, effective + 1, lapTime, untrusted)
   // WEB-61: Quickest passes' sector rows, off the SPLITS cells (Session.quickest_sectors).
-  if (out.splits) out.quickest = quickestSectors({ ids: clean, cells: splitCells(cleanRows, effective + 1), columns: effective + 1 },
-    q.expected, q.estimated, verified)
+  if (out.splits) out.quickest = withClips(quickestSectors({ ids: clean, cells: splitCells(cleanRows, effective + 1), columns: effective + 1 },
+    q.expected, q.estimated, verified), (lap, key) => {
+    // WEB-113, Session.stretch_clip: from before the line it starts at to after the line it ends at
+    const sp = byLap.get(lap) ?? [], k = -key - 1
+    let enter = sc.cols(lap).t[0]!
+    for (let i = 0; i < k; i++) enter += sp[i]!
+    return k < sp.length ? [enter - PASS_LEAD_S, enter + sp[k]! + PASS_TAIL_S] : null
+  }) ?? undefined
   return out
 }
 

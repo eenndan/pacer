@@ -1,6 +1,6 @@
 // The comparison video's plan (WEB-97): the desktop's two-lap compare export
 // (studio/export_compare.py) decided before a frame is decoded — the two-pane frame
-// (compare_geometry, stacked), and per output frame where pane B's lap is and every string burned
+// (compare_geometry), and per output frame where pane B's lap is and every string burned
 // in (lock_to_track + build_frames). check.mjs holds it to the desktop's own answers.
 //
 // LOCKED TO TRACK POSITION, not to the clock: output frame i shows pane A's picture at
@@ -21,7 +21,10 @@ import { interpAt } from '../analysis/lag'
 export type PlanSession = Pick<Session, 't' | 'mediaT' | 'dist' | 'speed' | 'laps' | 'lapEdges' | 'corners' | 'summary'>
 
 // ---- the frame ----------------------------------------------------------------------------------
-const OUT_SHORT = 1080 // each pane's short side: _COMPARE_RES_DEFAULT, 1080p panes
+/** WEB-113.10: what the export box's choices decide (CompareConfig's layout, out_height and quality). */
+export interface CompareConfig { layout: 'stack' | 'side'; short: number; quality: 'high' | 'standard' }
+/** _ask_compare_options' preselected answers: stacked, 1080p panes, High. */
+export const COMPARE_DEFAULTS: CompareConfig = { layout: 'stack', short: 1080, quality: 'high' }
 const MAX_FRAME_PIXELS = 3840 * 2160, MAX_FRAME_SIDE = 4096
 /** Python's round(): half to even. */
 const pyRound = (x: number): number => {
@@ -31,33 +34,58 @@ const pyRound = (x: number): number => {
 const even = (n: number): number => { const r = Math.max(2, pyRound(n)); return r + (r & 1) }
 const evenDown = (n: number): number => { const r = Math.max(2, Math.trunc(n)); return r - (r & 1) }
 
-export interface CompareGeometry { outW: number; outH: number; paneW: number; paneH: number }
+export interface CompareGeometry { outW: number; outH: number; paneW: number; paneH: number; side: boolean }
 
-/** compare_geometry, stacked (the desktop picker's default): pane A over pane B, both in pane A's
- *  shape, never upscaled, the frame held inside one 4K frame. */
-export function compareGeometry(srcW: number, srcH: number, want = OUT_SHORT): CompareGeometry {
+/** compare_geometry: pane A over pane B, or left of it, both in pane A's shape, never upscaled, the
+ *  frame held inside one 4K frame. */
+export function compareGeometry(srcW: number, srcH: number, { layout, short: want } = COMPARE_DEFAULTS): CompareGeometry {
+  const side = layout === 'side'
+  const frame = (w: number, h: number): [number, number] => (side ? [2 * w, h] : [w, 2 * h])
   const pane = (short: number): [number, number] => {
     if (srcW >= srcH) { const h = even(short); return [even((h * srcW) / srcH), h] }
     const w = even(short)
     return [w, even((w * srcH) / srcW)]
   }
-  const fits = (w: number, h: number) => w * 2 * h <= MAX_FRAME_PIXELS && Math.max(w, 2 * h) <= MAX_FRAME_SIDE
+  const fits = (w: number, h: number) => w * 2 * h <= MAX_FRAME_PIXELS && Math.max(...frame(w, h)) <= MAX_FRAME_SIDE
   let short = Math.min(want, srcW, srcH)
   let [w, h] = pane(short)
   if (!fits(w, h)) {
-    short = evenDown(short * Math.min(Math.sqrt(MAX_FRAME_PIXELS / (w * 2 * h)), MAX_FRAME_SIDE / Math.max(w, 2 * h)))
+    short = evenDown(short * Math.min(Math.sqrt(MAX_FRAME_PIXELS / (w * 2 * h)), MAX_FRAME_SIDE / Math.max(...frame(w, h))))
     ;[w, h] = pane(short)
     while (short > 2 && !fits(w, h)) { short -= 2; [w, h] = pane(short) }
   }
-  return { outW: w, outH: 2 * h, paneW: w, paneH: h }
+  const [outW, outH] = frame(w, h)
+  return { outW, outH, paneW: w, paneH: h, side }
+}
+
+export type Box = [number, number, number, number]
+export interface CompareBoxes { captions: [Box, Box]; speeds: [Box, Box]; delta: Box; seam: Box; bar: Box }
+/** Where ComparePainter puts each thing, [x, y, w, h], given its measured pill widths: pane B's pills
+ *  mirror to its outer edge side by side (_corner), and the gap sits on the seam when stacked, above
+ *  the progress bar when not (delta_box). `seam` is the bright hairline; its dark halo is 3× as wide. */
+export function compareBoxes(g: CompareGeometry, capW: number, readW: number, deltaW: number): CompareBoxes {
+  const unit = Math.min(g.paneW, g.paneH), margin = unit * 0.024
+  const capH = unit * 0.042, readH = unit * 0.04, deltaH = unit * 0.062, barH = Math.max(1, unit * 0.009), line = Math.max(1, unit * 0.0022)
+  const corner = (b: boolean, w: number, h: number, top: boolean): Box => {
+    const y0 = b && !g.side ? g.paneH : 0
+    return [b && g.side ? g.outW - margin - w : margin, top ? y0 + margin : y0 + g.paneH - margin - h, w, h]
+  }
+  return {
+    captions: [corner(false, capW, capH, true), corner(true, capW, capH, true)],
+    speeds: [corner(false, readW, readH, false), corner(true, readW, readH, false)],
+    delta: [(g.outW - deltaW) / 2, g.side ? g.outH - barH - margin - deltaH : g.paneH - deltaH / 2, deltaW, deltaH],
+    seam: g.side ? [g.paneW - line / 2, 0, line, g.outH] : [0, g.paneH - line / 2, g.outW, line],
+    bar: [0, g.outH - barH, g.outW, barH],
+  }
 }
 
 /** WEB-8 keeps the source's rate; above 60 it is divided by a whole number, so a 120 or 240 fps
  *  recording still fits H.264's level 5.1 at two 1080p panes (the desktop caps at 30). */
 export const compareFps = (src: number): number => src / Math.max(1, Math.ceil(src / 60 - 1e-9))
 
-/** vt_target_bitrate at the desktop's default "High" quality: 0.10 bit per pixel per frame. */
-export const compareBitrate = (w: number, h: number, fps: number): number => Math.max(2e6, Math.trunc(w * h * Math.max(fps, 1) * 0.1))
+/** vt_target_bitrate: "High" is 0.10 bit per pixel per frame, "Standard" 0.06 (quality_params). */
+export const compareBitrate = (w: number, h: number, fps: number, quality = COMPARE_DEFAULTS.quality): number =>
+  Math.max(2e6, Math.trunc(w * h * Math.max(fps, 1) * (quality === 'high' ? 0.1 : 0.06)))
 
 /** H.264 High at the lowest level that covers the frame AND its rate, in macroblocks (4.0: 1080p30,
  *  4.2: 1080p60, 5.1, 5.2; two 1080p panes are over 4.2's frame size at any rate). */

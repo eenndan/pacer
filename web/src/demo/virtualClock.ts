@@ -18,7 +18,9 @@ export class VirtualClockSync {
   private raf = 0
   private last = 0
   private firstFrameDue = false
-  private stopAt: number | null = null   // WEB-96: a played clip's end, as VideoSync's
+  stopAtT: number | null = null   // WEB-96: a played clip's end, as VideoSync's
+  onDrive: ((play: boolean) => void) | null = null   // WEB-113, as VideoSync's
+  rate = 1
   private listeners: FrameListener[] = []
   private readonly end: number
 
@@ -35,11 +37,15 @@ export class VirtualClockSync {
   get currentT(): number {
     return this.t
   }
+  get aimT(): number {
+    return this.t
+  }
 
   seek(t: number): void {
-    this.stopAt = null
+    this.stopAtT = null
     this.t = Math.min(Math.max(t, this.session.mediaT[0] ?? 0), this.end)
     this.emit()
+    this.onDrive?.(false)
   }
 
   showLap(lap: Lap, at = lap.startMediaT + LAP_SEEK_NUDGE_S): void {
@@ -52,11 +58,16 @@ export class VirtualClockSync {
     this.showLap(lap, clip?.[0])
     this.firstFrameDue = true
     this.play()
-    this.stopAt = clip?.[1] ?? null
+    this.stopAtT = clip?.[1] ?? null
   }
 
   play(): void {
-    this.stopAt = null
+    this.stopAtT = null
+    this.start()
+    this.onDrive?.(true)
+  }
+
+  private start(): void {
     if (this.run) return
     if (this.t >= this.end) this.t = this.session.mediaT[0] ?? 0
     this.run = true
@@ -66,7 +77,7 @@ export class VirtualClockSync {
   }
 
   pause(): void {
-    this.stopAt = null
+    this.stopAtT = null
     if (!this.run) return
     this.run = false
     cancelAnimationFrame(this.raf)
@@ -97,10 +108,11 @@ export class VirtualClockSync {
   private tick = (now: number): void => {
     if (!this.run) return
     // A background tab's long gap is not driving time: cap a step at a quarter second.
-    this.t += Math.min(now - this.last, 250) / 1000
+    this.t += this.rate * Math.min(now - this.last, 250) / 1000
     this.last = now
-    if (this.t >= (this.stopAt ?? this.end)) {
-      this.t = this.stopAt ?? this.end
+    const end = Math.min(this.stopAtT ?? Infinity, this.end)
+    if (this.t >= end) {
+      this.t = end
       this.emit()
       this.pause()
       return
