@@ -29,7 +29,9 @@ import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/qu
 import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 import { inMph, unitOf } from '../analysis/mph'
-import { U } from './format'
+import { paletteNote } from '../analysis/statsTables'
+import { Cues } from './Cues'
+import { HUE, U } from './format'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
 const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
 
@@ -528,7 +530,7 @@ export default function StatsPanel(props: { session: Session }) {
               </table>
             </div>
             {/* WEB-61: the desktop's line under the grid (StatsView._corner_grid_note_text) */}
-            {st!.byLap!.note ? <p class="note stats-cap" id="stats-note-bylap">{st!.byLap!.note}</p> : null}
+            {st!.byLap!.note ? <p class="note stats-cap" id="stats-note-bylap">{paletteNote(st!.byLap!.note, HUE.cb)}</p> : null}
           </> : null}
           {cur.id === 'sectors' ? <>
             <h3 class="stats-h">SECTORS</h3>
@@ -656,6 +658,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-note-ideal">{st!.idealLap!.note}</p>
           </> : null}
         </div>
+        <Cues />
       </div>
     </details>
   )

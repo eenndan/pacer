@@ -23,7 +23,7 @@ import {
   EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, StreamTarget,
   type InputAudioTrack, type InputVideoTrack, type StreamTargetChunk, type Target,
 } from 'mediabunny'
-import { setUnits } from '../app/format'
+import { setCues, setUnits } from '../app/format'
 import { interpAt } from '../analysis/lag'
 import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
@@ -389,6 +389,7 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
 async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; frames: number; encoder: string; clip?: ClipFacts }> {
   if (job.mode === 'sample') return sample(job)
   setUnits(!!job.mph)
+  setCues(!!job.cb)
   if (job.mode === 'compare') return compare(job)
   if (job.mode === 'vertical') return vertical(job)
   const segs = await openSegs(job.chapters, job.lap.startMediaT, job.lap.endMediaT)

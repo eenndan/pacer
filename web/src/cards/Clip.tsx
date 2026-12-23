@@ -2,7 +2,7 @@
 // the function the export worker paints with (export/vertical.ts), over the same video at the same crop.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { U, lapTime } from '../app/format'
+import { HUE, U, lapTime } from '../app/format'
 import { canExport, runExport, type RunHandle } from '../export/run'
 import type { ExportProgress } from '../export/protocol'
 import { CLIP_H, CLIP_W, type Course, type Crop, cropped, momentAt, paintVertical, type Picture } from '../export/vertical'
@@ -115,7 +115,7 @@ function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
       name,
       job: async (out) => {
         const chapters = filmed ? await film!.chapters(from, to) : [], picture = await createImageBitmap(still)
-        return { job: { type: 'start', mode: 'vertical', chapters, course, look: { ...look, crop }, still: picture, from, to, finish: to === course.at[course.at.length - 1], sound: filmed && sound, out, mph: U.mph }, move: [picture] }
+        return { job: { type: 'start', mode: 'vertical', chapters, course, look: { ...look, crop }, still: picture, from, to, finish: to === course.at[course.at.length - 1], sound: filmed && sound, out, mph: U.mph, cb: HUE.cb }, move: [picture] }
       },
       onProgress: (p) => set({ is: 'making', p }),
       said: (m) => `[vertical] ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}), ${((to - from) / m.wallS).toFixed(2)}x real time`,

@@ -984,7 +984,7 @@ const allKept = async (page) => {
     db.close()
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
     for await (const [n, h] of dir.entries()) if (/^[uf]-/.test(n)) files[n] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await h.getFile()).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
-    return { social: social.filter((x) => !/^(key:|rev$)/.test(x.id)), sessions: sessions.map(({ dir: _, cached: __, ...x }) => ({ ...x, chapters: x.chapters.map(({ handle: ___, ...c }) => c) })), pbs, files, settings: Object.fromEntries(['pacer.units', 'pacer.previews'].map((k) => [k, localStorage.getItem(k)])) }
+    return { social: social.filter((x) => !/^(key:|rev$)/.test(x.id)), sessions: sessions.map(({ dir: _, cached: __, ...x }) => ({ ...x, chapters: x.chapters.map(({ handle: ___, ...c }) => c) })), pbs, files, settings: Object.fromEntries(['pacer.units', 'pacer.previews', 'pacer.cues'].map((k) => [k, localStorage.getItem(k)])) }
   })
   const byName = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, byName(o[k])])) : Array.isArray(o) ? o.map(byName) : o)
   // A lap's trace is in its record or beside it (WEB-148); one of no lap is left to be seen.
@@ -6793,6 +6793,82 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     return `two followers at first, the dot gone once read; a lap shared: none at once, then ${likes.length} likes, a comment, a follower and the record lost, each once, the same after a reload; the lap's page and the record book agree; inside 360 px; 0 foreign requests`
   },
 
+  // WEB-161. The colour-blind palette: ticked at the foot of Stats, the open analysis is drawn in it at once (the map's
+  // line and its key, the chart's Δ, the GPS strip, the tables, a caution's mark), nothing scanned again; kept over a
+  // reload, where the first paint has it; the tick on Me takes it back, the open recording with it.
+  async 'palette'(page) {
+    const out = foreign(page)
+    await countScans(page)
+    // how many pixels of each hue a canvas shows
+    const inks = (sel) => page.$eval(sel, (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = { E8746B: 0, '5DD6A0': 0, F0902B: 0, '4C9BFF': 0, EFE45A: 0, EDE7DC: 0, '26E07A': 0, FF4D4D: 0 }
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, g, b] = d.subarray(i, i + 3), hex = ((r << 16) | (g << 8) | b).toString(16).toUpperCase().padStart(6, '0')
+        if (hex in n) n[hex]++
+      }
+      return n
+    })
+    // the canvas is drawn a frame or two after the tick, later on a busy machine: read until it is as said
+    const shows = async (what, sel, ok) => {
+      await page.waitForSelector(sel)
+      for (let n, end = Date.now() + 10000; ; await page.waitForTimeout(100)) if (ok(n = await inks(sel)) || Date.now() > end) return expect(ok(n), `${what}: ${JSON.stringify(n)}`)
+    }
+    const ready = async () => {
+      await page.waitForSelector('.line-key[data-line-legend$="km/h"]')
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.waitForSelector('[id^=stats-tab-]')
+      await page.waitForFunction(() => { const q = document.getElementById('qbar'); return q && !q.hidden && q.width > 50 })
+    }
+    const css = (sel, k) => page.$eval(sel, (e, k) => getComputedStyle(e)[k], k)
+    const look = async (cb) => step(cb ? 'blue and orange' : 'green and red', async () => {
+      const [lo, hi, not] = cb ? ['F0902B', '4C9BFF', ['E8746B', '5DD6A0']] : ['E8746B', '5DD6A0', ['F0902B', '4C9BFF']]
+      await page.waitForFunction((cb) => [...document.querySelectorAll('.cues input')].every((i) => i.checked === cb), cb)
+      await shows('the map', '.slot-map canvas', (n) => n[lo] > 5 && n[hi] > 5 && not.every((h) => n[h] === 0))
+      await shows('the chart', '.slot-chart canvas', (n) => (cb ? n.F0902B > 20 && !n.FF4D4D && !n['26E07A'] : n.FF4D4D > 20 && !n.F0902B && !n['4C9BFF']))
+      await shows('the strip', '#qbar', (n) => (cb ? n['4C9BFF'] > 50 && !n['26E07A'] : n['26E07A'] > 50 && !n['4C9BFF']))
+      const key = await css('.line-key i', 'backgroundImage')
+      expect(key.includes(cb ? 'rgb(240, 144, 43)' : 'rgb(232, 116, 107)') && key.includes(cb ? 'rgb(76, 155, 255)' : 'rgb(93, 214, 160)'), `the key: ${key}`)
+      expect(await css('section.laps td.sbest', 'color') === (cb ? 'rgb(56, 199, 199)' : 'rgb(183, 148, 246)'), `a sector's best: ${await css('section.laps td.sbest', 'color')}`)
+      await page.click('#stats-tab-bylap')
+      const note = await text(page, '#stats-note-bylap'), heat = await css('.stats-bylap :is(.heatp1, .heatp2)', 'backgroundColor')
+      expect(note.includes(cb ? 'orange slower than usual, blue quicker' : 'red slower than usual, green quicker'), note)
+      return heat
+    })
+    expect(await open(page, known(), '?perf') === 'laps', 'no laps')
+    await ready()
+    await page.click('button:text-is("Add sector")')
+    await page.waitForSelector('section.laps td.sbest')
+    const fast = await page.$eval('section.laps tr.fastest', (r) => r.id)
+    await page.click(`section.laps tbody tr:not(#${fast}) td.num`)
+    const heat = await look(false), scans = await page.evaluate(() => window.__scans)
+    await page.check('.stats .cues input')
+    expect(await look(true) !== heat, 'the heat shades stayed')
+    expect(await page.evaluate(() => window.__scans) === scans, 'scanned again for a change of colour')
+    for (const [w, h] of [[360, 740], [768, 900], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150); await fits(page, `the analysis at ${w}`) }
+    // kept: another recording after a reload, damaged: a moderate and a poor stretch, a caution in words
+    expect(await open(page, hurt(), '?perf&again') === 'laps', 'no laps the second time')
+    await ready()
+    await shows('the strip after a reload', '#qbar', (n) => n.F0902B > 0 && n.EDE7DC > 0 && !n.FF4D4D && !n.EFE45A)
+    await shows('the marks after a reload', '#mband', (n) => n.F0902B > 0 && !n.FF4D4D)
+    await page.click('#stats-tab-trust')
+    const tone = await page.$eval('.stats-trust .tone-caution, .stats-trust .tone-bad', (e) => [e.className, getComputedStyle(e).color, getComputedStyle(e, '::before').content])
+    expect(tone[0] === 'tone-caution' ? tone[1] === 'rgb(237, 231, 220)' && tone[2].startsWith('"⚠') : tone[1] === 'rgb(240, 144, 43)' && tone[2].startsWith('"×'), `a verdict: ${tone}`)
+    // taken back on Me: what is open follows
+    await hash(page, '#/me')
+    await more(page)
+    for (const [w, h] of [[360, 740], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await fits(page, `#/me at ${w}`) }
+    expect(await page.isChecked('.soc-units .cues input'), 'the tick on Me is not set')
+    await page.focus('.soc-units .cues input')
+    await page.keyboard.press('Space')
+    await page.click('#nav >> text=Analyse')
+    await page.waitForSelector('section.laps', { state: 'visible' })
+    await shows('the strip, back again', '#qbar', (n) => n['26E07A'] > 50 && !n['4C9BFF'])
+    await shows('the map, back again', '.slot-map canvas', (n) => n.E8746B > 5 && !n.F0902B)
+    expect(await page.evaluate(() => localStorage.getItem('pacer.cues')) === 'standard', 'the choice was not kept')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'map, key, chart, GPS strip, marks, sector best, heat shades and their words, a verdict\'s hue and mark: blue and orange from Stats at once, kept over a reload, back from Me; no second scan; fits; 0 foreign requests'
+  },
+
   // WEB-105. mph and feet: chosen on Me, in every canvas and line of the social pages and in the open recording's
   // chart and map, at once and after a reload; km/h until then and again after; the laps' times untouched.
   async 'units-mph'(page) {
@@ -11608,14 +11684,15 @@ print(json.dumps({
         ['social', { id: `saved:${id}`, savedAt: at }], ['social', { id: 'goal:time-tinder-hollow-Junior-45000', goal: { id: 'time-tinder-hollow-Junior-45000', trackId: 'tinder-hollow', vehicleClass: 'Junior', targetS: 45, setAt: at } }],
         ['social', { id: 'club:u-0c1d', club: { name: 'Öz & friends', about: 'On Sundays', homeTrackId: 'tinder-hollow', createdAt: at } }], ['social', { id: 'member:u-0c1d', spans: [[at]] }], ['social', { id: 'privacy', privacy: { visibility: 'followers', comments: 'everyone' }, since: at }],
         ['social', { id: 'by:s-3:like:s1', at }], ['social', { id: 'comment:not-mine-0001', comment: { id: 'not-mine-0001', postId: 's1', text: 'as a sample driver', createdAt: at }, by: 's-3' }]])   // of `?social-as=`: the sample's, not the user's
-      await page.evaluate(() => localStorage.setItem('pacer.units', 'mph'))
+      await page.evaluate(() => { localStorage.setItem('pacer.units', 'mph'); localStorage.setItem('pacer.cues', 'cb') })
       await page.goto(`${page.base}?named#/library`)
       await page.click('.lib-list [data-do=name]')
       await page.keyboard.type('Rainy Tuesday')
       await page.keyboard.press('Enter')
       await page.waitForSelector('.lib-open >> text=Rainy Tuesday')
     })
-    await step('its lines moved', () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('sessions', 'readwrite'), s = t.objectStore('sessions'), g = s.getAll(); g.onsuccess = () => s.put({ ...g.result[0], sectorLines: [[1, 2, 3, 4]], sectorFrame: [50.5, 14.25, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel' }); t.oncomplete = () => { o.result.close(); ok() } } })))
+    await step('its lines moved', () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('sessions', 'readwrite'), s = t.objectStore('sessions'), g = s.getAll(); g.onsuccess = () => s.put({ ...g.result[0], sectorLines: [[1, 2, 3, 4]], sectorFrame: [50.5, 14.25, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel',
+      marks: [{ id: '9f2c1ab07e41', kind: 'manual', chapter: g.result[0].chapters[0].name.slice(0, -4), t: 12.5, t_end: 14, type: 'traffic', colour: 'coral', note: 'Baulked <b>here</b>', created: '2026-12-20T14:03:22' }] }); t.oncomplete = () => { o.result.close(); ok() } } })))
     const mine = await allKept(page)
     delete mine.social['by:s-3:like:s1']
     delete mine.social['comment:not-mine-0001']
@@ -11629,7 +11706,7 @@ print(json.dumps({
     const [b, less] = await step('two backups', async () => {
       await openBackingUp(page)
       const said = await text(page, '.soc-sheet'), films = await text(page, '[data-size]')
-      expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 1 setting\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
+      expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 2 settings\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
       await fitsAll(page, (w) => `the backup sheet at ${w}`)
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => !document.querySelector('.soc-dialog') && /^Back up/.test(document.activeElement.textContent))
@@ -11659,6 +11736,7 @@ print(json.dumps({
       expect(/^Added: 1 recording/.test(await restoring(p)), 'not restored')
       const all = await allKept(p)
       sameAs(all, 'in the other browser')
+      expect(all.sessions[0].marks?.length === 1 && all.settings['pacer.cues'] === 'cb' && await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--slower').trim()) === '#F0902B', `the mark and the palette: ${JSON.stringify([all.sessions[0].marks, all.settings])}`)
       await p.waitForSelector('.lib-open >> text=Rainy Tuesday')
       await openRestoring(p, paths[0])
       expect(/^Nothing to do: all of it is here already/.test(await text(p, '[data-adds]')) && !(await p.$('.soc-sheet button.primary')) && !(await p.$('.bak-differ')), `the second time: ${await text(p, '.soc-sheet')}`)

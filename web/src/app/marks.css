@@ -2,7 +2,7 @@
 .mark-status { top: auto; bottom: calc(2 * var(--tap) + 3 * var(--s1) + var(--s2)); border-radius: var(--r1); pointer-events: none; opacity: 0; }
 .mark-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--dim); }
 .mark-dot[data-c=cyan] { background: #5BC8E0; } .mark-dot[data-c=purple] { background: #B794F6; } .mark-dot[data-c=blue] { background: #7FA8F5; }
-.mark-dot[data-c=coral] { background: #E89B6B; } .mark-dot[data-c=lime] { background: #9FD66B; } .mark-dot[data-c=warn] { background: #EFE45A; } .mark-dot[data-c=bad] { background: var(--slower); }
+.mark-dot[data-c=coral] { background: #E89B6B; } .mark-dot[data-c=lime] { background: #9FD66B; } .mark-dot[data-c=warn] { background: var(--mid, #EFE45A); } .mark-dot[data-c=bad] { background: var(--slower); }
 .mark-bar { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }
 .mark-bar > *, .mark-dialog :is(input, select, button) { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: var(--t-s); color: var(--fg); background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); }
 .mark-bar input { flex: 1 1 11em; min-width: 0; } .mark-bar button, .mark-dialog button { cursor: pointer; }

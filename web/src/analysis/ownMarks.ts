@@ -26,7 +26,7 @@ export const TYPES = ['note', 'good', 'mistake', 'traffic', 'track', 'kart']
 const COLOUR_OF = ['grey', 'lime', 'coral', 'purple', 'cyan', 'blue']
 /** The six he can pick, and the derived marks' two (`marks.COLOURS`). */
 export const COLOURS = ['grey', 'cyan', 'purple', 'blue', 'coral', 'lime']
-export const HUE: Record<string, string> = { grey: 'var(--dim)', cyan: '#5BC8E0', purple: '#B794F6', blue: '#7FA8F5', coral: '#E89B6B', lime: '#9FD66B', warn: '#EFE45A', bad: 'var(--slower)' }
+export const HUE: Record<string, string> = { grey: 'var(--dim)', cyan: '#5BC8E0', purple: '#B794F6', blue: '#7FA8F5', coral: '#E89B6B', lime: '#9FD66B', warn: 'var(--mid, #EFE45A)', bad: 'var(--slower)' }
 export const typeColour = (type: string): string => COLOUR_OF[TYPES.indexOf(type)] ?? 'grey'
 export const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1)
 

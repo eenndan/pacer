@@ -105,7 +105,7 @@ export function attach(bar: SeekBar, sync: VideoSync, marks: Marks): () => void 
     const g = cv.getContext('2d')
     if (!g) return
     g.scale(dpr, dpr)
-    const css = getComputedStyle(cv), ink = (c: string): string => HUE[c]!.replace(/^var\((.*)\)$/, (_, v: string) => css.getPropertyValue(v).trim() || '#ff4d4d')
+    const css = getComputedStyle(cv), ink = (c: string): string => HUE[c]!.replace(/^var\(([\w-]+)(?:, )?(.*)\)$/, (_, v: string, or: string) => css.getPropertyValue(v).trim() || or || '#ff4d4d')
     // his over the derived ones, whatever their order
     for (const mine of [false, true]) for (const [x, w, k] of dbg.runs) {
       if ((list[k]![0] === OWN) !== mine) continue
@@ -151,11 +151,13 @@ export function attach(bar: SeekBar, sync: VideoSync, marks: Marks): () => void 
     jump(e.key === '.' ? 1 : -1)
   }
   addEventListener('keydown', key)
+  addEventListener('pacer-units', draw)   // WEB-161: the palette changed
   gather()
   const off = subscribe(gather)
   return () => {
     off()
     removeEventListener('keydown', key)
+    removeEventListener('pacer-units', draw)
     el.removeEventListener('pointermove', hover)
     if (bar.onLayout === layout) bar.onLayout = under
     cv.remove()

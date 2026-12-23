@@ -12,6 +12,7 @@
 //   * drawn on a resize or a new strip only — never per frame. Hover: ./qualityTip.ts, lazy.
 
 import type { QualityBar } from '../analysis/quality'
+import { HUE } from '../app/format'
 
 export const INK_H = 4 // theme.SPACE_XS
 const HATCH_PX = 3
@@ -47,13 +48,18 @@ export function runs(cls: ArrayLike<number>, cellS: number, t0: number, t1: numb
 /** class_colour on the web's tokens (theme ahead / ramp mid / behind / text_dim); null: a gap. */
 function colour(cls: number, css: CSSStyleDeclaration): string | null {
   return cls === 3 ? css.getPropertyValue('--faster').trim() || '#26e07a'
-    : cls === 2 ? '#EFE45A' // theme C.data_mid, the ramp's mid anchor (mapLine.ts RAMP_ANCHORS)
+    : cls === 2 ? HUE.ramp[1]! // theme.ramp_mid_colour
       : cls === 1 ? css.getPropertyValue('--slower').trim() || '#ff4d4d'
         : cls === 4 ? css.getPropertyValue('--dim').trim() || '#9aa1ad' : null
 }
 
+/** WEB-161: the strip on the page, drawn again when the palette is changed. */
+let last: Parameters<typeof draw> | null = null
+globalThis.addEventListener?.('pacer-units', () => { if (last?.[0].isConnected) draw(...last) })
+
 /** Draw `bar` over [t0, t1] on `cv` (its CSS width = the bar's travel). Returns the runs drawn. */
 export function draw(cv: HTMLCanvasElement, bar: QualityBar | null, t0: number, t1: number, width: number): [number, number, number][] {
+  last = [cv, bar, t0, t1, width]
   const span = Math.round(width)
   const r = bar ? runs(bar.cls, bar.cellS, t0, t1, span) : []
   cv.hidden = !bar || !bar.cls.length
