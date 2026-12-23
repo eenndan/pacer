@@ -10,6 +10,7 @@
 import type { Lap, Session } from '../contracts'
 import { CORNER_LEAD_M, brakeEvents, speedLongG } from './channels'
 import { bestLap, cols } from './compare'
+import type { RefCurves } from './crossRef'
 import { DELTA_S_GRID, lapDelta } from './delta'
 import { deltaToIdeal, idealLapElapsed } from './idealCurve'
 import { interp } from './lag'
@@ -79,13 +80,18 @@ export function gainSigns(s: Session, a: number, b: number): Gain | null {
   const A = on(a), B = on(b)
   if (!A || !B) return null
   const t0 = interp(DELTA_S_GRID, bc.dist.map((v) => v / last(bc.dist)), bc.elapsed)
-  const rate = deltaRate(t0.map((v, i) => v + A.delta[i]!), A.delta.map((v, i) => v - B.delta[i]!))
-  const sign = Int8Array.from(rate, (r, i) => {
-    const way = r < -RATE_FLAT_EPS_SS ? 1 : r > RATE_FLAT_EPS_SS ? -1 : 0, dv = (A.v[i]! - B.v[i]!) * 3.6
+  return { sign: signs(t0.map((v, i) => v + A.delta[i]!), A.delta.map((v, i) => v - B.delta[i]!), A.v, B.v), a: { d: A.d, v: A.v }, b: { d: B.d, v: B.v } }
+}
+/** plots_view.gain_signs: from lap A's seconds, its gap to B and the two speeds, at each place of the grid. */
+function signs(t: Float64Array, gap: Float64Array, a: Float64Array, b: Float64Array): Int8Array {
+  return Int8Array.from(deltaRate(t, gap), (r, i) => {
+    const way = r < -RATE_FLAT_EPS_SS ? 1 : r > RATE_FLAT_EPS_SS ? -1 : 0, dv = (a[i]! - b[i]!) * 3.6
     return Math.abs(dv) > GAIN_GATE_KMH && Math.sign(dv) === way ? way : 0
   })
-  return { sign, a: { d: A.d, v: A.v }, b: { d: B.d, v: B.v } }
 }
+/** WEB-171: against a lap of another recording, on that lap's grid (crossRef.ts refCurves). */
+export const gainToRef = (c: Pick<RefCurves, 'dist' | 'deltaS' | 'speed' | 'refSpeed' | 'own' | 't'>): Gain =>
+  ({ sign: signs(c.t, c.deltaS, c.speed, c.refSpeed), a: { d: c.own, v: c.speed }, b: { d: c.dist, v: c.refSpeed } })
 /** The runs of one sign as [first, last] grid points, each closed one point past its end (plots_view._gain_path). */
 export function runsOf(sign: Int8Array, way: number): [number, number][] {
   const out: [number, number][] = []

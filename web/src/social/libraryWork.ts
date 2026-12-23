@@ -3,13 +3,12 @@
 
 import type { Lap, Session } from '../contracts'
 import { change, get, getAll, gets, write } from '../store/db'
-import { type CachedSession, type SessionRecord, hasHandles, listSessions, setCount, unsure } from '../store/sessions'
+import { type CachedSession, type SessionRecord, type Sum, hasHandles, listSessions, setCount, unsure } from '../store/sessions'
 import type { LapPost } from './contracts'
 import { shapeOf } from './layouts'
 import { type From, tokenOf } from './mine'
 import type { PbSession } from '../analysis/pbChart'
-import { cleanBest } from '../store/pbs'
-import { degraded } from '../analysis/timing'
+import { figuresOf } from '../store/figures'
 import { traceOfLap } from './ui'
 
 type Lib = NonNullable<SessionRecord['lib']>
@@ -25,9 +24,11 @@ export function bytesOf(v: unknown): number {
 export const bestOf = (s: Session): Lap | undefined => s.laps.find((l) => l.n === s.summary.fastestN) ?? s.laps.find((l) => l.valid)
 
 export const known = (r: SessionRecord): boolean => r.lib?.at === r.savedAt
+/** The ideal and what goes with it (WEB-179), or none: an older build let the Session go without them. */
+export const figures = (r: SessionRecord): Sum | undefined => r.sum ?? (known(r) && r.lib!.way !== undefined ? { idealS: r.lib!.idealS ?? null, trust: r.lib!.trust ?? '', way: r.lib!.way } : undefined)
 /** What only the kept Session says, read once and written beside the record; null: it has none, or it can't be read. */
 export async function look(r: SessionRecord): Promise<Lib | null> {
-  if (known(r) && (r.lib!.way !== undefined || !r.cached)) return r.lib!   // WEB-172: an older build's says nothing of the ideal, nor how far its best is to be trusted
+  if (known(r) && (figures(r) || !r.cached)) return r.lib!   // an older build's says nothing of the ideal, nor how far its best is to be trusted
   const s = r.cached ? (await get<CachedSession>('cache', r.id).catch(() => undefined))?.session : undefined
   if (!s) return null
   let shape: Lib['shape'] = null
@@ -35,10 +36,9 @@ export async function look(r: SessionRecord): Promise<Lib | null> {
     const l = bestOf(s), t = l && traceOfLap(s, l)
     shape = t ? shapeOf(t) : null
   } catch (e) { console.warn('[library]', r.name, e) }   // one that a much older build kept: listed still
-  const turn = (s.corners?.list ?? []).reduce((a, c) => a + (c.direction === 'left' ? c.turnDeg : -c.turnDeg), 0)
-  const lib: Lib = { at: r.savedAt, bytes: bytesOf(s), wall: s.stats?.report?.wall ?? 0, shape, idealS: s.ideal?.totalS ?? null, trust: s.timing && degraded(s.timing) ? 'estimated' : r.fastestS !== null && cleanBest(s) === null ? 'dropout' : '', way: Math.abs(turn) < 180 ? 0 : Math.sign(turn) }
-  r.lib = lib
-  await write([{ store: 'sessions', edit: [r.id, ((was: SessionRecord) => (was.savedAt === lib.at ? { ...was, lib } : was)) as (was: never) => unknown] }]).catch(() => {})
+  const lib: Lib = { at: r.savedAt, bytes: bytesOf(s), wall: s.stats?.report?.wall ?? 0, shape }, sum = r.sum ?? figuresOf(s)
+  Object.assign(r, { lib, sum })
+  await write([{ store: 'sessions', edit: [r.id, ((was: SessionRecord) => (was.savedAt === lib.at ? { ...was, lib, sum: was.sum ?? sum } : was)) as (was: never) => unknown] }]).catch(() => {})
   return lib
 }
 
@@ -49,8 +49,8 @@ export const drivenAt = (r: SessionRecord): number => r.wall || (known(r) && r.l
 const dayOf = (ms: number): string | null => { if (!ms) return null; const d = new Date(ms), two = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` }
 /** As the chart of best laps reads it. */
 export const pbOf = (r: SessionRecord): PbSession => {
-  const lib = known(r) ? r.lib! : undefined, startMs = r.wall || lib?.wall || 0
-  return { id: r.id, track: r.track, date: dayOf(startMs), startMs, way: lib?.way ?? 0, best: r.fastestS, trust: unsure(r) ? 'provisional' : lib?.trust ?? '', wet: r.diary?.conditions === 'wet' }
+  const lib = known(r) ? r.lib! : undefined, sum = figures(r), startMs = r.wall || lib?.wall || 0
+  return { id: r.id, track: r.track, date: dayOf(startMs), startMs, way: sum?.way ?? 0, best: r.fastestS, trust: unsure(r) ? 'provisional' : sum?.trust ?? '', wet: r.diary?.conditions === 'wet' }
 }
 
 export interface Shared { href: string; label: string }

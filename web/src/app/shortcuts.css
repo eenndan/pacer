@@ -2,3 +2,4 @@
 .keys-hint { align-self: flex-start; min-width: 0; border: 0; background: none; color: var(--dim); font-size: var(--t-s); } .keys-hint:hover { color: var(--fg); }
 .keys-hint kbd { margin-left: var(--s1); padding: 0 6px; border: 1px solid var(--line-2); border-radius: 4px; font: inherit; }
 @media (hover: none) and (max-width: 700px) { .keys-hint { display: none; } }
+.keys-hints { display: flex; flex-wrap: wrap; column-gap: var(--s4); }

@@ -15,7 +15,7 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { cols } from '../analysis/compare'
-import { type CrossRef, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
+import { type CrossRef, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refCurves, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
   refGhost, refLine, rowRefusal, seamCaption, sharesChapters, UNVERIFIED_TIP } from '../analysis/crossRef'
 import type { LapDelta } from '../analysis/delta'
 import { interpAt } from '../analysis/lag'
@@ -60,6 +60,12 @@ let lost = false // the reference's stored link led nowhere: the files are asked
 let tick: () => void = () => {}
 
 const say = (text: string): void => { said = text; tick() }
+/** WEB-171: the reference for who else measures against it: Stats ▸ Lap corners, the full screen's readout, the lap table's foot. */
+function publish(): void {
+  const x = got?.x
+  let corners: ReturnType<typeof refCorners> = null
+  store.set({ reference: x ? { label: x.label, get corners() { return (corners ??= refCorners(x)) }, gap: (n, t) => deltaToRefShown(x, n, t), curves: (n) => refCurves(x, n) } : null })
+}
 const keeping = (): string => (got ? `Keeping the loaded reference (${got.x.label}).` : 'Keeping the local best lap.')
 
 // ---- the chart and the map ------------------------------------------------------------------------------------------
@@ -250,6 +256,7 @@ function clear(): void {
   leave()
   got = null
   prefer = lost = false
+  publish()
   redraw() // with `drawn` still there: by it the chart knows its session for this one's, and takes the plain one back (WEB-175)
   drawn = null
   say('')
@@ -265,7 +272,7 @@ function read(files: ChapterFile[], my: number): Promise<Read | string> {
     let out: Read | null = null
     const end = (r: Read | string): void => { w.terminate(); ok(r) }
     const settle = async (): Promise<void> => {
-      const { session, files: chapters } = out!, kept = await storedSectors(session, chapters).catch(() => null)
+      const { session, files: chapters } = out!, kept = await storedSectors(session, chapters, true).catch(() => null)
       if (!kept?.start || !session.laps.length) return end(out!)
       const [x1, y1, x2, y2, confirmed] = kept.start
       post({ files: [], coreUrl: coreUrl(), sectors: { seq: 1, key: session.key, raw: session.raw, kept: { imu: session.kept, g: session.g, thetaB: session.thetaB, lagS: session.gpsLagS ?? 0 },
@@ -302,6 +309,7 @@ async function load(get: (my: number) => Promise<{ session: Session; chapters: C
   leave()
   got = { x: got1.cross, chapters: r.chapters, files: r.files, rec: r.rec, fps: r.fps }
   lost = false
+  publish()
   redraw()
   say('')
 }
@@ -391,7 +399,7 @@ function Panel() {
               <button type="button" aria-pressed={on} title={`${COMPARE_TIP} (C)`} onClick={() => (on ? leave() : void enter())}>Compare vs reference recording</button>
               <button type="button" title={CLEAR_TIP} onClick={clear}>Clear reference</button>
             </div>
-            <p class="where-cause">The chart's Δ and the map's line are against its best lap. The lap table and the corners stay against your own.</p>
+            <p class="where-cause">The chart's Δ, the map's line, Stats ▸ Lap corners and the full screen's Δref are against its best lap. The lap table, the other Stats and Where the time is stay against your own.</p>
           </>
         ) : <p class="where-cause">{LOAD_TIP}</p>}
         <div class="ref-acts"><button type="button" title={LOAD_TIP} onClick={() => choose('load')}>Load reference recording…</button></div>
@@ -434,7 +442,7 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
     if (got && got.x.primary === session && laps !== session.laps) {
       laps = session.laps
       const r = crossRef(session, got.x.ref, { held: true, fileLabel: got.x.label })
-      if (r.ok) got.x = r.cross
+      if (r.ok) { got.x = r.cross; publish() }
     }
     if (on && (!st.cross || st.refLapN != null)) { prefer = st.refLapN == null && prefer; leave() }
     else if (st.refLapN != null) prefer = false
@@ -450,6 +458,7 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
     on = prefer = lost = false
     tB = null
     got = null
+    if (store.get().reference) publish()
     paneTo(null)
     if (store.get().cross) store.set({ cross: false })
     for (const f of off) f?.()

@@ -603,11 +603,11 @@ function checkCompare(name, s, cf) {
     + `ghost ${ghosts} samples, max off ${ghostOff}; ${cf.refusals.length} refusals equal; ≤ ${ms.toFixed(2)} ms/pair`
 }
 
-// WEB-32's planted habit: the demo itself (public/demo/demo.bin, make_demo.py's habit at C1),
+// WEB-32's planted habit: the demo itself (src/demo/demo.bin, make_demo.py's habit at C1),
 // against the desktop's load of the same synthetic GoPro (corners.json "habit": its laps prove
 // the two are the same recording).
 if (cornersFx.corners.habit && !realFiles.length) {
-  const buf = readFileSync(join(web, 'public', 'demo', 'demo.bin'))
+  const buf = readFileSync(join(web, 'src', 'demo', 'demo.bin'))
   const raw = decodeDemo(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
   const { session: s, analysis } = analyzeDetailed(raw, core, { key: 'demo', name: 'demo', bytes: 0 }, { gpsLagS: 0 })
   const ce = cornersFx.corners.habit
@@ -2676,6 +2676,13 @@ if (tableFx) {
     last = k
   }
   console.log(`shortcut card: ${rowsN} rows in the desktop's groups, order and words`)
+  // WEB-176. ⌘K: the order of what it finds is the desktop's (dump_commands.py), and it runs the rows the desktop's runs.
+  const cmds = JSON.parse(readFileSync(join(here, 'fixtures', 'commands.json'), 'utf8')), { matches } = await import('../app/paletteRank.ts'), { runs } = await import('../app/shortcutRows.ts')
+  const named = cmds.entries.map(([title, group]) => ({ title, group }))
+  for (const [q, want] of cmds.asked) eq(`⌘K "${q}"`, matches(named, q).map((e) => named.indexOf(e)), want)
+  const theirs = new Map(cmds.runs)
+  for (const [, rows] of ROWS) for (const [keys, what, as] of rows) if (as !== '' && runs(keys) !== (theirs.get(as ?? what) || cmds.menu.includes(as ?? what))) fail(`⌘K ${runs(keys) ? 'runs' : 'does not run'} "${what}", the desktop's does otherwise`)
+  console.log(`⌘K: ${cmds.asked.length} searches of ${named.length} commands in the desktop's order, and the same rows run`)
   console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
 }
 
@@ -3031,7 +3038,7 @@ if (docFx) {
 // bitrate; the save panel's default name.
 if (!realFiles.length) {
   const P = await import(pathToFileURL(join(web, 'src', 'export', 'comparePlan.ts')).href)
-  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'protocol.ts')).href)
+  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'saveTo.ts')).href)
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'compare_export.json'), 'utf8'))
   let pairs = 0, rows = 0, strings = 0, dT = 0, dF = 0
   const tones = {}
@@ -3084,6 +3091,94 @@ if (!realFiles.length) {
   same('single-lap codecs', [30000 / 1001, 60000 / 1001].map((r) => P.avcCodec(1920, 1080, r)).join(), 'avc1.640028,avc1.64002a')
   for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
   console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.boxes.length} layouts' boxes |Δ| ${dBox.toExponential(1)} px, the choices, ${fx.names.length} names`)
+}
+
+// WEB-170: the export's scopes, the comparison at one pass and the lap channels file (dump_export_scopes.py, the real desktop code).
+// Windows within 1 µs; strings equal; the channels file's header, rows and text cells equal, each number within TOL of its column.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'export_scopes.json'), 'utf8'))
+  const load = (...p) => import(pathToFileURL(join(web, 'src', ...p)).href)
+  const X = await load('export', 'scopes.ts'), P = await load('export', 'comparePlan.ts'), O = await load('export', 'compareOptions.ts')
+  const { makeTelemetry } = await load('export', 'telemetry.ts'), { fmtLapTime, fmtDelta } = await load('export', 'overlay.ts')
+  const { overlayName } = await load('export', 'saveTo.ts'), { channelsCsv } = await load('analysis', 'channelsCsv.ts')
+  const FPS = 30000 / 1001, plain = { bar: true, g: false }
+  // seconds, degrees (1e-9° is 0.1 mm), metres, m/s, km/h, g
+  const TOL = { t_telemetry_s: 1e-9, t_video_s: 1e-6, elapsed_s: 1e-9, lat_deg: 1e-9, lon_deg: 1e-9, x_m: 1e-6, y_m: 1e-6, dist_m: 1e-6, speed_mps: 1e-9, speed_kmh: 1e-9, g_long: 1e-6, g_lat: 1e-6 }
+  const worst = {}
+  let win = 0, frames = 0, cells = 0, pairs = 0, passes = 0, files = 0
+  const near = (at, got, want) => { const d = Math.max(...want.map((v, k) => Math.abs(v - got[k]))); win = Math.max(win, d); if (!(d < 1e-6)) fail(`export ${at}: ${got} ≠ desktop ${want}`) }
+  /** The desktop's strip of a web frame: label, tail, tone. */
+  const strip = (f) => {
+    if (f.lapN === null) return null
+    const text = f.pass ? f.pass.text : fmtLapTime(f.lapElapsedS), d = f.deltaS == null ? null : Math.round(f.deltaS * 100) / 100
+    return [`LAP ${f.lapN}${f.tag ? ' · ⚠ not counted' : ''}   ${text}`, f.isBest ? '★ BEST' : d === null ? '' : `Δbest ${fmtDelta(f.deltaS)}`, f.isBest || d === null ? '' : f.flagged || Math.abs(d) < 0.07 ? 'level' : d < 0 ? 'ahead' : 'behind']
+  }
+  // The Δ is read between the lap's samples here and at the frame there: within 3 ms, so a printed hundredth may round the other way.
+  let dD = 0, turned = 0
+  const hold = (at, tel, rows) => { for (const [t, want, d] of rows) { const f = tel(t), got = strip(f); frames++
+    if (d !== null) { const off = Math.abs(f.deltaS - d); dD = Math.max(dD, off); if (!(off < 0.003)) fail(`export ${at} at ${t}: Δ ${f.deltaS} ≠ desktop ${d}`); else if (got[1] !== want[1]) { turned++; got[1] = want[1]; got[2] = want[2] } }
+    if (JSON.stringify(got) !== JSON.stringify(want)) fail(`export ${at} at ${t}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`)
+  } }
+  for (const [name, c] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name), [, input] = htmlSeen.get(name) ?? []
+    if (!s) { fail(`export scopes: no session for ${name}`); continue }
+    const job = X.telemetryOf(s, null, plain)
+    near(`${name} session`, [job.cut.from, job.cut.to], c.session.window)
+    hold(`${name} session`, makeTelemetry(job, FPS), c.session.rows)
+    const tel = makeTelemetry(job, FPS)
+    for (const l of job.laps) { const f = tel((l.startMediaT + l.endMediaT) / 2); if (!l.isBest) same(`export ${name} lap ${l.n} Δ bar's scale`, f.bar, c.session.scales[l.n]) }
+    same(`export ${name} all laps`, X.lapsOf(s, 'laps', null).map((l) => l.n).join(), c.laps.map((l) => l[0]).join())
+    for (const [n, t0, t1, rows] of c.laps) {
+      const lap = s.laps.find((l) => l.n === n)
+      near(`${name} lap ${n}`, [lap.startMediaT, lap.endMediaT], [t0, t1])
+      hold(`${name} lap ${n}`, makeTelemetry(X.telemetryOf(s, lap, plain), FPS), rows)
+    }
+    for (const [lapN, key, want, says] of c.passes) {
+      const p = X.passOf(s, { lapN, key })
+      passes++
+      if (!p !== !want) { fail(`export ${name} lap ${lapN} C${key}: ${p ? 'a pass' : 'none'}, the desktop ${want ? 'has one' : 'none'}`); continue }
+      if (!p) continue
+      near(`${name} lap ${lapN} C${key}`, [p.cut.from, p.pass.entry, p.pass.exit, p.cut.to], want)
+      const say = makeTelemetry(X.telemetryOf(s, { lapN, key }, plain), FPS)
+      same(`export ${name} lap ${lapN} C${key} strip`, [p.cut.from, p.pass.exit - 0.01, p.pass.exit].map((t) => strip(say(t))[0]).join('|'), says.join('|'))
+    }
+    for (const w of c.compare) {
+      const pair = O.passPair(s, w), at = `${name} ${w.a} vs ${w.b} at C${w.key}`
+      if (!pair) { fail(`export ${at}: no pair`); continue }
+      near(at, pair.clips.flat(), w.clips.flat())
+      const plan = P.passPlan(s, w.a, w.b, pair, FPS)
+      pairs++
+      same(`export ${at} frames`, plan.frames.length, w.n)
+      for (const [i, kB, ...text] of w.rows) {
+        const f = plan.frames[i]
+        frames++
+        same(`export ${at} frame ${i}`, [plan.kB[i], f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), [kB, ...text].join('|'))
+      }
+    }
+    for (const w of c.channels) {
+      const at = `lap channels, ${name} lap ${w.lap}`, lines = (channelsCsv(s, input?.demo ?? false, w.lap) ?? '').split('\r\n')
+      files++
+      same(`${at}: rows`, lines.length - 1, w.lines)
+      const head = w.rows[0][1].split(',')
+      for (const [i, want] of w.rows) {
+        if (!i) { same(`${at}: header`, lines[0], want); continue }
+        const g = (lines[i] ?? '').split(','), d = want.split(',')
+        same(`${at} row ${i} text`, g.slice(-3).join(), d.slice(-3).join())
+        for (let k = 0; k < head.length - 3; k++) {
+          const off = Math.abs(Number(g[k]) - Number(d[k]))
+          cells++
+          worst[head[k]] = Math.max(worst[head[k]] ?? 0, off)
+          if (!(off <= TOL[head[k]])) fail(`${at} row ${i} ${head[k]}: web ${g[k]} ≠ desktop ${d[k]}`)
+          if (!/^-?\d+\.\d+(e-\d\d+)?$/.test(g[k])) fail(`${at} row ${i} ${head[k]}: ${g[k]} is not how the desktop writes a number`)
+        }
+      }
+    }
+  }
+  for (const [n, corner, want] of fx.names) same('export name', overlayName('GX010067.MP4', n, corner ?? undefined), want)
+  same('export scopes', X.SCOPES.map((x) => x[1]).join('|'), fx.words.join('|'))
+  for (const [kept, want] of [['3 1 0', '3,1,0'], ['9 1 1', '0,1,1'], [null, '0,0,0'], ['x', '0,0,0']]) same(`export kept "${kept}"`, X.parseKept(kept).join(), want)
+  if (pairs < 4 || files < 4 || passes < 20) fail(`export scopes: only ${pairs} pairs, ${files} files, ${passes} passes`)
+  console.log(`export scopes (WEB-170): ${passes} passes, ${frames} frames' strings and every lap's Δ bar scale equal (the Δ within ${(dD * 1000).toFixed(1)} ms: ${turned} hundredths round the other way), windows within ${win.toExponential(1)} s, ${pairs} pairs at a pass; ${files} lap channels files: header, rows and text equal, ${cells} numbers within ${Object.entries(worst).map(([k, v]) => `${k} ${v.toExponential(0)}`).join(', ')}`)
 }
 
 // ---- WEB-113.17: the lap card's "NEW PB" (store/pbMark.ts) against LibraryController._decide_card and
@@ -3784,6 +3879,15 @@ if (oi < 0) {
 if (!realFiles.length) {
   const X = await import(pathToFileURL(join(here, 'crossRef.ts')).href)
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'cross.json'), 'utf8'))
+  const { lapCorners } = await import(pathToFileURL(join(here, 'lapCorners.ts')).href)
+  const { inMph } = await import(pathToFileURL(join(here, 'mph.ts')).href)
+  const { badge, seam, seamTip, sinceEntry } = await import(pathToFileURL(join(here, 'badge.ts')).href)
+  const { hasIdeal, LEAD_TIP, leadTip, linesAt } = await import(pathToFileURL(join(here, 'readout.ts')).href)
+  const { mediaAt } = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const { pairFlagged } = await import(pathToFileURL(join(here, 'compare.ts')).href)
+  const TONE = { ahead: -1, '': 0, behind: 1 }
+  const Ink = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
+  const lead = { runs: 0, cells: 0, hero: 0, tones: new Set(), leads: new Set() }
   const edit = (raw, ops) => {
     const r = { ...raw }
     for (const [op, a, b, y0, x0] of ops) {
@@ -3852,10 +3956,45 @@ if (!realFiles.length) {
     }
     for (const [a, b, said] of P.says) {
       says++
-      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b)
+      // WEB-171: the desktop's caption names the lap table; of its two views only the corners follow a reference (`same.laps` below)
+      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b.replace('the Δ charts and lap table still', "the Δ chart and the corners' Δ still"))
+      same(`${w} seam's hover`, seamTip(a, 'the reference lap', X.gapNeutral(c, a)), said.tip)
       same(`${w} picker item`, X.refChoiceLabel(c, b), said.item)
       same(`${w} seam`, X.seamCaption(c, a, b), said.seam)
       same(`${w} lap ${a} vs ${b} neutral`, `${X.gapNeutral(c, a)},${X.gapNeutral(c, a, b)}`, said.neutral.join())
+    }
+    // WEB-171: the corners' Δ against that lap, the readout's, and what the reference leaves alone
+    same(`${w}: what a reference changes in the Laps table, Stats and coaching`, Object.entries(P.same).filter(([, v]) => !v).join(), '')
+    const ref1 = { label: c.label, corners: X.refCorners(c), gap: (n, t) => X.deltaToRefShown(c, n, t) }
+    for (const [unit, t] of Object.entries(P.corners)) for (const [n, [self, want]] of Object.entries(t.laps ?? {})) {
+      const v = lapCorners(unit === 'mph' ? inMph(s) : s, Number(n), ref1), at = `${w} lap corners ${n} (${unit})`
+      if (!v) { if (want.length) fail(`${at}: no table`); continue }
+      same(`${at}: the head`, v.heads[2], P.corners.head)
+      same(`${at}: caption`, JSON.stringify([v.caption, v.self]), JSON.stringify([t.caption, self]))
+      v.tips.forEach((tip, k) => same(`${at}: the hover of ${v.heads[k]}`, tip, t.tips[k]))
+      same(`${at}: rows`, v.rows.length, want.length)
+      want.forEach((r, i) => r.forEach((q, k) => {
+        if (k === 7) return   // Grip reads no reference, and these recordings have no g on this side (held above)
+        const g = v.rows[i]?.cells[k], mark = !g ? '' : g.best ? 'b' : g.muted ? 'm' : g.tone ? (g.tone > 0 ? '-' : '+') : ''
+        lead.cells++
+        if (k === 2 || k === 4) lead.tones.add(mark)
+        same(`${at} C${i + 1} ${v.heads[k]}`, JSON.stringify(g && (mark || g.tip ? [g.text, mark, g.tip ?? ''] : g.text)), JSON.stringify(q))
+      }))
+    }
+    for (const [n, want, rows] of P.shading) {
+      const q = X.refCurves(c, n), g = q && Ink.gainToRef(q), at = `${w} shading of lap ${n}`
+      same(at, JSON.stringify(!g ? [] : [1, -1].flatMap((way) => Ink.runsOf(g.sign, way).map(([i, j]) => [way, i, g.sign[j] === way ? j : j - 1])).sort((x, y) => x[1] - y[1])), JSON.stringify(want))
+      same(`${at}, the legend`, [1, -1].filter((way) => want.some((r) => r[0] === way)).map((way) => Ink.gainWords(Ink.lapName(s, n), way)).join(), rows.join())
+      lead.runs += want.length
+    }
+    for (const [n, t, on, off] of P.hero) {
+      const m = mediaAt(s, s.laps.find((l) => l.n === n).startT + t)
+      for (const [best, want] of [[false, on], [true, off]]) {
+        const l = linesAt(s, m, false, false, { best, ref: ref1 })
+        lead.hero++
+        lead.leads.add(want[0].split(' ')[0])
+        same(`${w} readout of lap ${n} at ${t} s, "vs ideal" ${best ? 'off' : 'on'}`, JSON.stringify([l.delta, TONE[l.tone]]), JSON.stringify(want))
+      }
     }
     for (const [b, rows] of P.ghosts) for (const [t, want] of rows) {
       const g = X.refGhost(c, b, t)
@@ -3866,11 +4005,31 @@ if (!realFiles.length) {
   }
   fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
   for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)
+  for (const [d, neutral, text, tone] of fx.seam) { const r = seam(d, neutral); same(`seam ${d} ${neutral}`, `${r.text}|${TONE[r.cls]}`, `${text}|${tone}`) }
+  for (const [name, a, b, caption, tip, flagged] of fx.own) {
+    const s = made.get(name)
+    same(`seam of laps ${a} and ${b} of ${name}`, `lap ${a} vs lap ${b}|${seamTip(a, `lap ${b}`, pairFlagged(s, a, b))}|${pairFlagged(s, a, b)}`, `${caption}|${tip}|${flagged}`)
+  }
+  for (const [stretch, d, neutral, typical, text, tone, tail] of fx.atPass) {
+    const r = seam(d, neutral, typical ? 'Δtyp' : 'Δbest')
+    same(`the big gap at a pass, ${stretch} ${d} ${neutral}`, `${r.text}|${TONE[r.cls]}|${sinceEntry(stretch)}`, `${text}|${tone}|${tail}`)
+  }
+  same('seam: a dash on both', seam(null, false).text, badge(null, false).text)
+  {
+    const s = [...made.values()].find((x) => x !== none && hasIdeal(x)), [tip, one, no] = fx.leadTips, bare = (x) => ({ ...x, stats: { ...x.stats, idealSegs: undefined } })
+    same('"vs ideal": the hover', `${LEAD_TIP}. The other number is always in the readout's tooltip.`, tip)
+    same('"vs ideal": the hover with an ideal', leadTip(s, false), LEAD_TIP)
+    same('"vs ideal": one lap gave every piece', leadTip({ ...s, stats: { ...s.stats, idealSegs: s.stats.idealSegs.map(([b, , ...x]) => [b, 0, ...x]) } }, false), `${LEAD_TIP}\n\n${one}`)
+    same('"vs ideal": no corners', leadTip(bare(s), false), `${LEAD_TIP}\n\n${no}`)
+    if (/your best (single )?lap/.test(leadTip(bare(s), true).replace(/so your ideal lap IS that lap/, ''))) fail(`"vs ideal" with a reference: ${leadTip(bare(s), true)}`)
+  }
+  if (!['+', '-', ''].every((t) => lead.tones.has(t)) || !['Δideal', 'Δref'].every((t) => lead.leads.has(t))) fail(`cross: a tone or a gap is not reached: ${[...lead.tones, ...lead.leads]}`)
   same('cross: no GPS here', X.NO_GPS_NO_REFERENCE, fx.noGps)
   if (!(ok >= 6 && refused >= 12 && ghosts && undrawn)) fail(`cross: ${ok} accepted, ${refused} refused, ${ghosts} ghosts, ${undrawn} undrawn: a branch is not reached`)
   const bound = { d: 1e-7, shown: 1e-7, place: 1e-7, back: 1e-7, x: 1e-7, speed: 1e-5, ghost: 1e-5, knot: 1e-6 }
   for (const k in bound) if (!(max[k] <= bound[k])) fail(`cross ${k}: max |Δ| ${max[k]}`)
-  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; max|Δ| `
+  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; `
+    + `${lead.cells} cells of the corners against that lap, ${lead.runs} shaded runs, ${lead.hero} readouts and ${fx.seam.length + fx.atPass.length} big gaps equal; max|Δ| `
     + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
 }
 

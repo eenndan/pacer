@@ -31,7 +31,7 @@ import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingSta
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import type { TrackSeed } from '../analysis/track'
-import { saveLines, type StoredLines } from '../store/sessions'
+import { type Earth, earthOf, saveEarth, saveLines, type StoredLines } from '../store/sessions'
 import { coreUrl } from './boot'
 import { refLapOf, store, useStore } from './store'
 import { mapSectors, markerIdx, setMarker } from './marker'
@@ -76,10 +76,12 @@ store.subscribe((st) => {
 const hasLap = (s: Session): boolean => s.laps.some((l) => l.valid)
 
 /** Nothing of the demo, nobody's session (WEB-22), nor of lines that leave no lap: the last good ones stay (_save_sidecar). */
-function persist(s: Session, cut = false): void {
+function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
   if (store.get().demo || !hasLap(s) || cutting?.s === s) return   // the cut on its way is kept with its laps
-  const files = store.get().files
+  const files = store.get().files, where = at ? Promise.resolve(at) : placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
+  where.catch(() => {})
   requestAnimationFrame(() => setTimeout(() => void saveLines(s, files).then(async (rec) => {
+    void where.then(({ start, sectors = [] }) => saveEarth(s, files, { ...(fitted ? { start } : {}), sure: confirmed ? 1 : 0, sectors })).catch((e) => console.warn('[sectors] not kept for the whole recording:', e))
     if (!cut || !rec) return
     const pb = await (await import('../store/pbs')).updatePb(s, rec.id, rec.date)
     if (store.get().session === s) store.set({ pb })
@@ -89,7 +91,7 @@ function persist(s: Session, cut = false): void {
 type Track = Session['track']
 /** A start line on its way to the worker: what was there, whether one that leaves no lap is refused, and what then follows. */
 let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; seq?: number; req?: Lines } | null = null
-type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[]; asTrack?: boolean }
+type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[]; asTrack?: boolean; local?: Earth['sectors']; /** Not one for lines to draw: its answer's own number, below 0. */ at?: number }
 /** One that may be refused is still being answered: nothing else is done with the lines. Another recording's holds nobody up (WEB-162). */
 const busy = (s: Session): boolean => cutting?.s === s && cutting.guard
 
@@ -105,9 +107,9 @@ const whenSettled = (s: Session, f: () => void): void => {
 }
 
 function ask(s: Session, req: Lines, warm = false): void {
-  const cut = !warm && !req.asTrack && cutting?.s === s ? cutting : null, whole = settled(s)
+  const cut = !warm && req.at === undefined && cutting?.s === s ? cutting : null, { at: _at, ...r } = req, whole = settled(s)
   if (cut && !whole) return void (cut.req = req)   // cut before the late message, the laps would have the old line's figures put on them by it
-  const n = warm || req.asTrack ? 0 : ++seq
+  const n = req.at ?? (warm ? 0 : ++seq)
   if (cut) cut.seq = n
   const fresh = !worker || workerOf !== s || (cut && !workerWhole)
   let w = worker
@@ -125,13 +127,13 @@ function ask(s: Session, req: Lines, warm = false): void {
     }
   }
   const msg: ScanRequest = { files: [], coreUrl: coreUrl(), sectors: { seq: n, key: s.key, ...(fresh ? { raw: s.raw, kept: { imu: s.kept, g: s.g, thetaB: s.thetaB, lagS: s.gpsLagS ?? 0 }, home: { name: s.track.name, line: s.track.fitted ?? s.track.line } } : {}),
-    ...(s.track.fitted || req.asTrack ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...req } }
+    ...(s.track.fitted || req.asTrack ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...r } }
   w.postMessage(msg)
 }
 
 function onAnswer(s: Session, m: SectorsWorkerMessage): void {
   if ('needRaw' in m) return // a fresh worker always gets the raw GPS with its first request
-  if (m.circuit) return void placed?.(m.circuit)
+  if (m.seq < 0) { asked.get(m.seq)?.(m); asked.delete(m.seq); return }
   if (m.seq !== seq || store.get().session !== s) return
   if (cutting?.s === s && cutting.seq === m.seq) {
     const { guard, done } = cutting
@@ -139,25 +141,48 @@ function onAnswer(s: Session, m: SectorsWorkerMessage): void {
     cutting = null
     take(s, m.cut, m.tables)
     done?.(true)
-    persist(s, true)
+    persist(s, true, m.circuit)
     return
   }
   if (!s.sectorLines?.length && m.lines.length) s.sectorLines = m.lines as Line4[] // the worker placed them
   if (!s.sectorLines?.length) return
   setTables(s, m.tables)
   bump()
-  persist(s)
+  persist(s, false, m.circuit)
 }
 
 // ---- WEB-172: the lines as a track of the user's own (saveTrack.ts) -----------------------------------------
 
-let placed: ((c: Omit<TrackSeed, 'name'>) => void) | null = null
-/** Where the lines are on the Earth. The worker has the recording's frame. */
-export const placeOf = (s: Session): Promise<Omit<TrackSeed, 'name'>> => new Promise((ok, no) => {
-  const late = setTimeout(() => no(new Error('no answer')), 20_000)
-  placed = (c) => { clearTimeout(late); placed = null; ok(c) }
-  ask(s, { lines: s.sectorLines ?? [], asTrack: true })
+type Placed = Extract<SectorsWorkerMessage, { lines: unknown }>
+const asked = new Map<number, (m: Placed) => void>()
+let askedN = 0
+/** What the worker says of places: it has the recording's frame. */
+const inquire = (s: Session, req: Lines): Promise<Placed> => new Promise((ok, no) => {
+  const at = --askedN, late = setTimeout(() => { asked.delete(at); no(new Error('no answer')) }, 20_000)
+  asked.set(at, (m) => { clearTimeout(late); ok(m) })
+  ask(s, { ...req, at })
 })
+/** Where the lines are on the Earth. */
+export const placeOf = async (s: Session): Promise<Omit<TrackSeed, 'name'>> => {
+  const { circuit } = await inquire(s, { lines: s.sectorLines ?? [], asTrack: true })
+  if (!circuit) throw new Error('no place')
+  return circuit
+}
+/** WEB-179: the lines set on this recording when other chapters of it were open (Session.restore_saved_timing_lines), kept Session or new. */
+async function fromEarth(s: Session): Promise<void> {
+  const st = store.get(), e = st.demo || s.videoOnly || !hasLap(s) ? null : await earthOf(s, st.files), untouched = (): boolean => store.get().session === s && cutting?.s !== s && !history(s).length
+  if (!e || !untouched()) return
+  const { local } = await inquire(s, { local: [...(e.start ? [e.start] : []), ...e.sectors] })
+  if (!local || !untouched()) return
+  const had = s.sectorLines, lines = local.map((l) => [...l] as unknown as Line4), start = e.start && lines.shift()
+  if (!start) return lines.length ? setLines(s, lines) : had?.length ? clear(s) : undefined
+  s.sectorLines = lines
+  retime(s, start, !!e.sure, true, (ok) => {
+    if (ok) return
+    s.sectorLines = had
+    say("Your saved timing lines don't match these files, so they were not used.")
+  })
+}
 /** The recording is of that track now, timed by its line as it lies (Session.adopt_track); then `done`. */
 export function adopt(s: Session, name: string, done: () => void): void {
   const as = (): void => {
@@ -502,6 +527,7 @@ export default function SectorControls(props: { session: Session }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [s])
+  useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional
   useEffect(() => {

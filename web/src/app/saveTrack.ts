@@ -3,7 +3,7 @@
 
 import type { Session } from '../contracts'
 import { NAME_MAX, NoTrack, saveCircuit, tidyName } from '../store/tracks'
-import { saveTrack } from '../store/sessions'
+import { saveEarth, saveTrack } from '../store/sessions'
 import { form } from './dialog'
 import { adopt, placeOf, say } from './Sectors'
 import { store } from './store'
@@ -31,6 +31,7 @@ export async function saveAsTrack(s: Session, from: HTMLElement): Promise<void> 
     adopt(s, name, () => {
       say(`${did === 'replaced' ? 'Replaced' : 'Saved'} track “${name}” — future recordings here are timed by it.`)
       void saveTrack(s, files).then(async (rec) => {
+        await where.then(({ start, sectors = [] }) => saveEarth(s, files, { start, sure: 1, sectors })).catch((e) => console.warn('[track] not kept for the whole recording:', e))
         if (!rec) return
         const pb = await (await import('../store/pbs')).updatePb(s, rec.id, rec.date)
         if (store.get().session === s) store.set({ pb })

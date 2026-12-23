@@ -53,9 +53,11 @@ function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way
   const w = Math.max(0, size.w - LEFT - RIGHT), h = H - TOP - FOOT, x = (v: number) => LEFT + ((v - c.x[0]) / (c.x[1] - c.x[0])) * w, y = (v: number) => TOP + (1 - (v - c.y[0]) / (c.y[1] - c.y[0])) * h
   const days: [number, string][] = byDay(c) ? dayTicks(c, w, size.label).map((d) => [(d + 0.5) * DAY_S, new Date(d * DAY_S * 1000).toISOString().slice(0, 10)]) : monthTicks(c.x, w, size.label)
   const best = Math.min(...c.points.map((p) => p.y)), title = c.title.split(' — ')
+  // Of the desktop's summary, which stands elsewhere there, only what the title does not say already.
+  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1], /(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0]].filter(Boolean).join('  ·  ')
   return (
     <figure class="pb-chart" data-way={way ? wayWord(way) : undefined}>
-      <figcaption><b>{title[0]} — </b>{title.slice(1).join(' — ')}<span class="note">{c.summary}</span></figcaption>
+      <figcaption><b>{title[0]} — </b>{title.slice(1).join(' — ')}{more ? <span class="note" title={c.summary}>best on {more}</span> : null}</figcaption>
       {c.empty ? <p class="note pb-none">{c.empty}</p> : (
         <div ref={box}>
           {w > 0 ? (
