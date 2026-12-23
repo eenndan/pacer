@@ -697,11 +697,12 @@ async function measureAll(browser, url) {
   // and the first lap starting in each later chapter.
   const starts = want?.chapter_starts ?? [0]
   const chapterOf = (t) => starts.reduce((c, s, i) => (t >= s ? i : c), 0)
-  const laps = want?.laps ?? []
+  // A lap that does not count has no row (WEB-161): the laps are picked, and found, by the number on their row.
+  const there = await rowNs(page), laps = (want?.laps ?? []).filter((l) => there.includes(l.n))
   const picks = new Set()
   for (const L of laps) if (chapterOf(L.start_media_t) !== chapterOf(L.end_media_t)) picks.add(L.n)
   for (let c = 1; c < starts.length; c++) { const L = laps.find((l) => chapterOf(l.start_media_t) === c); if (L) picks.add(L.n) }
-  for (let k = 0; picks.size < Math.min(clicks, nRows); k++) picks.add(1 + Math.round((k * (nRows - 1)) / Math.max(1, clicks - 1)) % nRows)
+  for (let k = 0; picks.size < Math.min(clicks, nRows); k++) picks.add(there[(clicks < nRows ? Math.round((k * (nRows - 1)) / Math.max(1, clicks - 1)) : k) % nRows])
   const firstMs = []
   const syncMs = []
   const idxD = []
@@ -716,7 +717,7 @@ async function measureAll(browser, url) {
       arm()
       v.addEventListener('loadedmetadata', arm, { once: true })
     })
-    const row = (await page.$$('section.laps tbody tr'))[n - 1]
+    const row = (await page.$$('section.laps tbody tr'))[there.indexOf(n)]
     const rowN = parseInt((await row.$eval('td', (td) => td.textContent)).trim().match(/\d+/)?.[0] ?? 'NaN', 10)
     await row.click()
     await page.waitForFunction(() => { const p = window.__pacerPerf(); return p.play !== undefined && p['first-frame'] > p.play }, null, { timeout: 15000 })
@@ -786,7 +787,7 @@ async function measureAll(browser, url) {
   const q0 = await page.evaluate(() => { const q = document.querySelector('video').getVideoPlaybackQuality(); return { d: q.droppedVideoFrames, t: q.totalVideoFrames, m: window.__pacerMarkerIdx(), c: document.querySelector('video').currentTime } })
   await page.waitForTimeout(10000)
   const q1 = await page.evaluate(() => { const v = document.querySelector('video'); const q = v.getVideoPlaybackQuality(); return { d: q.droppedVideoFrames, t: q.totalVideoFrames, m: window.__pacerMarkerIdx(), c: v.currentTime, paused: v.paused } })
-  console.log(`10 s of play:  lap ${mid}: ${q1.t - q0.t} frames presented, ${q1.d - q0.d} dropped; video advanced ${(q1.c - q0.c).toFixed(2)} s; marker ${q0.m} → ${q1.m}; paused=${q1.paused}`)
+  console.log(`10 s of play:  lap ${there[mid - 1]}: ${q1.t - q0.t} frames presented, ${q1.d - q0.d} dropped; video advanced ${(q1.c - q0.c).toFixed(2)} s; marker ${q0.m} → ${q1.m}; paused=${q1.paused}`)
 
   // A lap that crosses a chapter boundary, played across it.
   const cross = laps.find((l) => chapterOf(l.start_media_t) !== chapterOf(l.end_media_t))
@@ -804,7 +805,7 @@ async function measureAll(browser, url) {
     const st2 = await (async () => { await page.waitForTimeout(1000); return page.evaluate(() => window.__pacerMarkerIdx()) })()
     console.log(`chapter roll:  lap ${cross.n} played ${waitS.toFixed(0)} s across the boundary: marker ${m0} → ${st.m} → ${st2} (1 s later); ` +
       `element now at ${st.c.toFixed(2)} s of a ${st.d.toFixed(1)} s chapter, paused=${st.paused}`)
-  } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : 'no lap crosses a chapter boundary'}`)
+  } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : want ? 'no lap crosses a chapter boundary' : 'not looked for: the chapters come with --oracle'}`)
 
   if (seek) await seekStep(page, want)
   if (ruler) { await rulerStep(page); await frameStepStep(page) }
@@ -1582,7 +1583,7 @@ async function stressStep(page, want) {
   // the lap: one crossing a chapter join if the recording has one, else one in the middle
   const starts = want?.chapter_starts ?? [0]
   const chapterOf = (t) => starts.reduce((c, s, i) => (t >= s ? i : c), 0)
-  const cross = (want?.laps ?? []).find((l) => chapterOf(l.start_media_t) !== chapterOf(l.end_media_t))
+  const there = await rowNs(page), cross = (want?.laps ?? []).find((l) => there.includes(l.n) && chapterOf(l.start_media_t) !== chapterOf(l.end_media_t))
   const valid = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr, i) => (tr.classList.contains('invalid') || tr.classList.contains('fastest') ? -1 : i)).filter((i) => i >= 0))
   // 20 s of play with everything on, pane A's frames and drops summed over a source change
   // (a chapter roll resets getVideoPlaybackQuality), polled every 250 ms
@@ -1632,7 +1633,7 @@ async function stressStep(page, want) {
   }
   const validCross = cross && cross.valid !== false
   await play20(valid[Math.floor(valid.length / 2)], 0, 'a valid middle lap (compare needs a valid pair)')
-  if (cross) await play20(cross.n - 1, Math.max(0, starts[chapterOf(cross.end_media_t)] - cross.start_media_t - 10), `lap across a chapter join (${validCross ? 'valid' : 'not valid: no second pane'})`)
+  if (cross) await play20(there.indexOf(cross.n), Math.max(0, starts[chapterOf(cross.end_media_t)] - cross.start_media_t - 10), `lap across a chapter join (${validCross ? 'valid' : 'not valid: no second pane'})`)
   else console.log('stress 20 s:   no lap crosses a chapter join')
   const u0 = await page.evaluate(() => window.__liveUrls?.size ?? NaN)
   // leak check: 50 lap clicks, 50 tab switches, heap after a GC each side
@@ -2013,6 +2014,7 @@ async function compareVideoStep(page) {
   const c1 = await count()
   console.log(`cmp 50 cycles: <video> ${c0.v} → ${c1.v}; live object URLs ${c0.u} → ${c1.u}; JS heap ${(c0.h / 1e6).toFixed(1)} → ${(c1.h / 1e6).toFixed(1)} MB`)
   if (c1.v !== 1 || c1.u > c0.u) throw new Error('compare pane leaked a <video> or an object URL')
+  if (settle.length < 3) throw new Error(`pane B settled after ${settle.length} of 3 pauses`)
 }
 
 /** WEB-50: pane B on a reference lap that spans a chapter join (the oracle's lap media spans and
@@ -2698,8 +2700,9 @@ async function slowFeature(page) {
     const f = document.querySelector('.slow-find:not([hidden]) span')
     return { notes: slow?.notes.length ?? 0, cued: slow?.notes.filter((n) => n[1]).length ?? 0, foot: f ? Number(/\d+/.exec(f.textContent)?.[0]) : 0,
       cues: trs.flatMap((tr, i) => ([...tr.querySelectorAll('.mark')].some((m) => m.textContent.includes('▼')) ? [i] : [])),
-      lap: trs.filter((tr) => tr.cells[0].title).length, time: trs.filter((tr) => tr.cells[1].title).length, footTip: !!f?.title,
-      rows: trs.length, laps: S.laps.length }
+      // a note's words are in the hovers of its own row's Lap and Time cells; the Time cell of any lap may say more (WEB-161)
+      ...Object.fromEntries([['lap', 0], ['time', 1]].map(([k, c]) => [k, trs.filter((tr) => { const n = slow?.notes.find((x) => x[0] === parseInt(tr.cells[0].textContent, 10)); return n && tr.cells[c].title.includes(n[2]) }).length])), footTip: !!f?.title,
+      rows: trs.length, laps: S.laps.filter((l) => l.valid).length }   // the laps left out are under the table (WEB-161)
   })
   verdict('slow-lap counts', t.cues.length === t.foot && t.cued === t.foot && t.rows === t.laps, `${t.cues.length} ▼ cues, ${t.cued} cued of ${t.notes} notes, the footer says ${t.foot} (${t.rows} rows)`)
   verdict('slow-lap hovers', t.lap === t.notes && t.time === t.notes && (t.footTip || !t.foot), `${t.lap} Lap and ${t.time} Time cells for ${t.notes} notes`)
@@ -2725,7 +2728,7 @@ async function slowFeature(page) {
     await page.locator(`section.laps tbody tr:nth-child(${i + 1}) .mark`, { hasText: '▼' }).click()
     await page.waitForFunction(() => window.__first, null, { timeout: 15000 })
     const r = await page.evaluate((k) => {
-      const P = window.__pacerProxy.sync(), s = P.session, note = s.stats.slow.notes.find((n) => n[0] === s.laps[k].n), ring = document.querySelectorAll('.corner-ring')
+      const P = window.__pacerProxy.sync(), s = P.session, lap = parseInt(document.querySelectorAll('section.laps tbody tr')[k].cells[0].textContent, 10), note = s.stats.slow.notes.find((n) => n[0] === lap), ring = document.querySelectorAll('.corner-ring')
       const c = document.querySelector('.slot-map canvas'), q = ring[0]?.getBoundingClientRect(), m = c.getBoundingClientRect(), cor = s.corners.list.find((x) => `C${x.n}` === ring[0]?.dataset.corner), p = cor && c.__map.toPx(cor.x, cor.y)
       return { ...window.__first, ringed: ring.length === 1 && ring[0].dataset.corner === /C\d+/.exec(note[1])[0], off: p ? Math.hypot(q.x + q.width / 2 - m.x - p[0], q.y + q.height / 2 - m.y - p[1]) : NaN,
         aim: window.__first.t - note[4][0], sel: document.querySelector('section.laps tr.sel') === document.querySelectorAll('section.laps tbody tr')[k],
@@ -2939,7 +2942,8 @@ async function verticalFeature(page) {
       const i = Math.round(u * (v.frames - 1)), at = L.a + clock[i] * k - S.starts[ch(L.a)]
       got.push(await sourceOffset(out, v.pts[i], 'crop=1080:456:0:342', Math.round(at * fps) / fps, src, fps, 'crop=ih*1080/1140:ih*0.4:0:ih*0.3'))
     }
-    verdict(`vertical, ${what}: picture`, got.every((d) => Math.abs(d) <= 1), got.length ? `the source frame at the time the clock says, frames off at 5 places: ${got.join(' ')}` : 'not matched (the lap crosses a chapter join)')
+    if (got.length) verdict(`vertical, ${what}: picture`, got.every((d) => Math.abs(d) <= 1), `the source frame at the time the clock says, frames off at 5 places: ${got.join(' ')}`)
+    else console.log(`skip  vertical, ${what}: picture: not matched (the lap crosses a chapter join)`)
   }
   await page.click('.card-dialog >> text="Close"')
 }
@@ -2992,10 +2996,12 @@ async function shareFeature(page, open, url) {
     const post = await page.evaluate((i) => new Promise((ok) => {
       const o = indexedDB.open('pacer')
       o.onsuccess = () => {
-        const g = o.result.transaction('social').objectStore('social').getAll()
-        g.onsuccess = () => { o.result.close(); const p = g.result.find((r) => r.post?.id === i)?.post; ok(p && { t: p.trace.t, clipT: p.media?.video?.t }) }
+        // its line has a record of its own (WEB-148)
+        const st = o.result.transaction('social').objectStore('social'), g = st.get(`post:${i}`), l = st.get(`~trace:${i}`)
+        l.onsuccess = () => { o.result.close(); const p = g.result?.post; ok({ t: (p?.trace ?? l.result?.trace)?.t, clipT: p?.media?.video?.t }) }
       }
     }), mine)
+    if (!(post.t?.length > 1 && post.clipT?.length === post.t.length)) throw new Error(`the lap is kept with ${post.t?.length} times and ${post.clipT?.length} of its clip`)
     if (keepExport && ffprobe) {
       const out = await copyOut(page, 'clips', `${mine}.mp4`, `clip${k}.mp4`), v = await videoFacts(out), fps = await srcFpsOf(), every = Math.max(1, Math.round(fps / 30))
       // the source's frames inside the lap, chapter by chapter, and every `every`-th of them
@@ -3008,13 +3014,14 @@ async function shareFeature(page, open, url) {
         const i = Math.round(u * (v.frames - 1))
         off.push(await sourceOffset(out, v.pts[i], 'crop=iw:ih*0.4:0:ih*0.3', local0 + v.pts[i], [...files].sort()[c0], fps))
       }
-      verdict(`${at} picture`, off.every((d) => Math.abs(d) <= 1), off.length ? `source frames off at 5 places: ${off.join(' ')}` : 'not matched (the lap crosses a chapter join)')
-    }
+      if (off.length) verdict(`${at} picture`, off.every((d) => Math.abs(d) <= 1), `source frames off at 5 places: ${off.join(' ')}`)
+      else console.log(`skip  ${at} picture: not matched (the lap crosses a chapter join)`)
+    } else console.log(`skip  ${at} file and picture: they need --keep-export DIR`)
 
     // "Compare with my lap", the recording still open
     if (k === 0) {
       t0 = Date.now()
-      await page.click('text=Compare with my lap')
+      await page.click('.soc-acts >> text=/^Compare with my (other )?lap$/')
       await page.waitForSelector('.soc-legend >> text=Your lap')
       const ms = Date.now() - t0
       await page.focus('.soc-chart')
@@ -3137,7 +3144,7 @@ if (measure || features) {
 }
 try {
   const page = guardWaits(await browser.newPage({ viewport: { width: 1400, height: 900 } }))
-  page.on('pageerror', (e) => console.error('page error:', e.message))
+  page.on('pageerror', (e) => { code = 1; console.error('page error:', e.message) })
   if (throttle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   if (lateExport) {
     // Released 1 s after the click starts (the route handler awaits the click's promise).
@@ -3193,6 +3200,7 @@ try {
     await page.click('.error .again')
     await page.waitForSelector('#drop', { state: 'visible', timeout: 10000 })
     console.log('way back:      "Choose another file" shows the drop screen again')
+    if (full || demo || reopen || compareVideo) throw new Error('no laps: the steps asked for were not run')
   }
   if (outcome === 'laps' && full && !demo) await steps5and6(page)
   if (outcome === 'laps' && compareVideo && !demo) await compareVideoStep(page)
