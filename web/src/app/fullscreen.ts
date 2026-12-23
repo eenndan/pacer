@@ -45,14 +45,14 @@ function alone(el: Element): () => void {
 
 function enter(slot: Slot): void {
   if (full) return
-  const was = document.activeElement as HTMLElement | null
+  const was = document.activeElement as HTMLElement | null, y = scrollY
   const me: Full = { slot, page: false, got: false, undo: [], refocus() {
     if (full) return
     slot.removeAttribute('tabindex')
     if (was && was !== document.body && was.isConnected) was.focus({ preventScroll: true })
     else if (document.activeElement === slot) slot.blur()
+    scrollTo({ top: y, behavior: 'instant' }) // what has the focus again may be out of sight, and is scrolled to (social/keepPlace.ts)
   } }
-  const y = scrollY
   full = me
   slot.classList.add('fs')
   if (!slot.contains(was)) { // the keys go on working, and Space plays
@@ -66,10 +66,7 @@ function enter(slot: Slot): void {
     slot.classList.add('fs-page')
     const html = document.documentElement, o = html.style.overflow
     html.style.overflow = 'hidden'
-    me.undo.push(() => { // the page was shorter without the video, and may have been moved for it
-      html.style.overflow = o
-      scrollTo({ top: y, behavior: 'instant' })
-    })
+    me.undo.push(() => (html.style.overflow = o))
     ui?.draw()
   }
   // a phone turns on its side, where it lets a page ask
