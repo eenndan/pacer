@@ -2685,7 +2685,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       const drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
       const sel = async () => { await drawn(); return page.$eval('section.laps tr.sel', (r) => [...r.parentElement.rows].indexOf(r)) }, n = await lapCount(page)
       await page.click(`${LAPS}:nth-child(1)`)
-      await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap clicked plays, and the row follows the video
+      // a lap clicked plays, and the row follows the video: its first picture, come late, would take the selection back
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.firstFrameAim && !S.seekBusy }, null, { timeout: 15000 })
       await page.focus('section.laps > table')
       await page.keyboard.press('PageDown')
       const one = await sel()
@@ -6710,7 +6712,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     })
     let st
     await step('used as the reference', async () => {
-      const picture = () => page.$eval('.slot-map canvas', (c) => c.toDataURL()), was = await picture()
+      // Without the lap's own line: the two karts here drove one line, and the reference's lies whole under it (28 rim pixels in Chrome, none in WebKit).
+      const picture = () => page.$eval('.slot-map canvas', (c) => { const m = c.__map, { primary, secondary } = m; m.primary = m.secondary = null; m.rebuild(); const p = c.toDataURL(); Object.assign(m, { primary, secondary }); m.rebuild(); return p }), was = await picture()
       await page.click('.ref-rows button')
       await till('no reference', () => document.querySelector('.ref-chip'))
       st = await look()
@@ -6799,7 +6802,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.evaluate((at) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
         const tx = o.result.transaction('sessions', 'readwrite'), s = tx.objectStore('sessions'), g = s.getAll()
         g.onsuccess = () => { for (const r of g.result) { delete r.dir; for (const c of r.chapters) { delete c.handle; c.lastModified = at[c.name] ?? c.lastModified } s.put(r) } }
-        tx.oncomplete = () => { o.result.close(); ok() } } }), Object.fromEntries(slower().map((f) => [basename(f), Math.floor(statSync(f).mtimeMs)])))
+        tx.oncomplete = () => { o.result.close(); ok() } } }), Object.fromEntries(slower().map((f) => [basename(f), browserName === 'webkit' ? Math.floor(statSync(f).mtimeMs / 1000) * 1000 : Math.floor(statSync(f).mtimeMs)])))   // WebKit tells a file's time in whole seconds
       await page.click('.ref-panel > summary'); await page.click('.ref-panel > summary')
       await page.waitForTimeout(200)
       await page.click('.ref-rows button')
