@@ -21,7 +21,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
@@ -275,13 +275,39 @@ if (browserName === 'webkit' && throttle > 1) throw new Error('--throttle is Chr
 const browser = !worker ? null : browserName === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
 const site = worker && { url: worker.url }
 
+/** The same server at a port of its own. */
+function ownOrigin(base) {
+  const to = new URL(base), open = new Set()
+  return new Promise((ok, no) => {
+    const s = createServer((a) => {
+      const b = connect(to.port, to.hostname)
+      for (const [x, y] of [[a, b], [b, a]]) { open.add(x); x.on('error', () => y.destroy()); x.on('close', () => { open.delete(x); y.destroy() }); x.pipe(y) }
+    }).listen(0, '127.0.0.1', () => ok({ url: Object.assign(new URL(base), { port: s.address().port }).href, close: () => { s.close(); for (const x of open) x.destroy() } }))
+    s.on('error', no)
+  })
+}
+
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. Dates read the same on every machine (en-GB). */
 async function newPage(base = site.url, ctxOpts = {}) {
   const opts = { viewport: { width: 1400, height: 900 }, hasTouch: true, locale: 'en-GB', ...ctxOpts }
   // WebKit's own contexts are private windows, which have no private file system (WEB-123): a profile on disk is an ordinary one.
+  // But all its profiles share one private file system for an origin, kept under ~/Library: a case met the last one's videos, and
+  // hundreds of MB stayed behind. So there each context has an origin of its own (WEB-133), emptied as it closes.
+  const door = browserName === 'webkit' ? await ownOrigin(base) : null
+  base = door?.url ?? base
   const ctx = browserName === 'webkit' ? await webkit.launchPersistentContext(mkdtempSync(join(tmp, 'profile-')), { headless: true, ...opts }) : await browser.newContext(opts)
   const page = await ctx.newPage()
+  if (door) {
+    const close = ctx.close.bind(ctx)
+    ctx.close = async () => {
+      const last = await ctx.newPage().catch(() => null)
+      for (const p of ctx.pages()) if (p !== last) await p.close().catch(() => {})   // or a video still being made comes back
+      await last?.goto(`${base}manifest.webmanifest`).then(() => last.evaluate(async () => { const d = await navigator.storage.getDirectory(); for await (const n of d.keys()) await d.removeEntry(n, { recursive: true }).catch(() => {}) })).catch(() => {})
+      await close()
+      door.close()
+    }
+  }
   if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
   // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
@@ -4670,6 +4696,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
 
     /** Clicks the first row and follows the video: the readout at once, each frame's rate, the readout at rest. */
     const watch = (videos) => page.evaluate(async (sel) => {
+      // Where a video rests is read off its picture, a sample's frames having their numbers: WebKit's currentTime was 3 frames behind it.
+      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+      const shown = (x) => { g.drawImage(x, 0, x.videoHeight - 11, x.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) * 1000 / 30 }
       const v = [...document.querySelectorAll(sel)], frame = () => new Promise((ok) => requestAnimationFrame(ok)), chart = document.querySelector('.soc-chart')
       document.querySelector('.soc-corners tr.go button').click()
       while (!document.querySelector('.soc-corners tr.go').classList.contains('now')) await frame()
@@ -4677,7 +4706,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       while (v[0].paused) { await frame(); if (performance.now() > until) throw new Error('the video never played') }
       while (!v[0].paused) { rates.add(v[0].playbackRate); await frame(); if (performance.now() > until) throw new Error('the video never stopped') }
       for (let still = 0; still < 6;) { await frame(); still = v.every((x) => x.paused && !x.seeking) ? still + 1 : 0; if (performance.now() > until) throw new Error('no rest') }
-      return { from, to: chart.getAttribute('aria-valuetext'), rates: [...rates], after: v[0].playbackRate, t: v.map((x) => x.currentTime * 1000) }
+      return { from, to: chart.getAttribute('aria-valuetext'), rates: [...rates], after: v[0].playbackRate, t: v.map(shown) }
     }, videos)
     const once = (got, row, what, after) => {
       const moved = delta(got.to) - delta(got.from)
@@ -7379,6 +7408,8 @@ print(json.dumps({
       await fitsAll(page, (w) => `a finished challenge at ${w}`)
     })
     await step('by another clock', async () => {
+      // Chrome's alone to change for an open page.
+      if (browserName !== 'chrome') return
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Kolkata' })
       await page.reload()
@@ -8767,7 +8798,9 @@ print(json.dumps({
     await page.goto(`${page.base}?cleared#/lap/s2`)
     await page.waitForSelector('.soc-lap .soc-comments li')
     await page.waitForFunction(() => !document.querySelector('[aria-busy=true]'))
-    await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: new URL(page.base).origin, storageTypes: 'indexeddb' })
+    if (browserName === 'chrome') await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: new URL(page.base).origin, storageTypes: 'indexeddb' })
+    // Elsewhere the page deletes it itself: its open connection is told, and lets go.
+    else await page.evaluate(() => new Promise((ok, no) => { const d = indexedDB.deleteDatabase('pacer'); d.onsuccess = ok; d.onerror = no; d.onblocked = () => no(new Error('the page keeps its database open')) }))
     await page.click('.soc-lap .soc-like')
     // The count is the store's answer once the button has settled; a refusal is a line beside it, and the like taken back.
     await page.waitForTimeout(500)
@@ -9081,13 +9114,21 @@ print(json.dumps({
     await step('copied', async () => {
       await page.click('.card-dialog >> text="Copy"')
       await page.waitForSelector('.card-said >> text=Copied')
-      const [w, h, same] = await page.evaluate(async () => {
+      // Read in a press of its own: WebKit gives the clipboard to nothing else.
+      await page.evaluate(() => {
+        const read = async () => {
         const [it] = await navigator.clipboard.read(), b = await createImageBitmap(await it.getType('image/png')), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d')
         g.drawImage(b, 0, 0)
         const a = g.getImageData(0, 0, b.width, b.height).data, p = document.querySelector('.card-dialog canvas').getContext('2d').getImageData(0, 0, b.width, b.height).data
         return [b.width, b.height, a.every((v, i) => Math.abs(v - p[i]) <= 1)]
+        }
+        const b = document.querySelector('.card-dialog').appendChild(document.createElement('button'))
+        b.id = '__read'
+        b.onclick = () => { b.remove(); read().then((x) => { window.__read = x }, (e) => { window.__read = [0, 0, String(e)] }) }
       })
-      expect(w === 1080 && h === 1920 && same, `on the clipboard: ${w} × ${h}, ${same ? '' : 'not '}the picture shown`)
+      await page.click('#__read')
+      const [w, h, same] = await page.waitForFunction(() => window.__read).then((x) => x.jsonValue())
+      expect(w === 1080 && h === 1920 && same === true, `on the clipboard: ${w} × ${h}, the picture shown: ${same}`)
     })
     await step('what is unticked', async () => {
       await box('Speed scale').check()
@@ -9931,14 +9972,17 @@ print(json.dumps({
       else await page.mouse.move(...p)
       await page.waitForFunction(() => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') > 0)
       await hash(page, b)
-      await page.waitForFunction((h) => location.hash === h && document.querySelector('.soc-lap h1') && document.querySelector('.soc-here')?.disabled, b)
+      await page.waitForFunction((h) => location.hash === h && document.querySelector('.soc-lap h1') && document.querySelector('.soc-here')?.disabled, b, { timeout: 5000 }).catch(async () => { throw new Error(`a page just opened: ${await page.evaluate(() => [location.hash, document.querySelector('.soc-lap h1')?.textContent, document.querySelector('.soc-here')?.disabled, document.querySelector('.soc-chart')?.ariaValueNow])}`) })
+      await page.$eval(sel, (e, y) => { const r = e.getBoundingClientRect(); scrollBy(0, r.y + r.height / 2 - y) }, p[1])   // under the mouse
       await stir(p)
       expect(await page.isDisabled('.soc-here') && await at() === 0, `a page just opened is at ${await at()} m`)
       await page.press('.soc-chart', 'End')
       const end = await at()
       await stir(p)
       expect(end > 0 && await at() === end, `the key's place, ${end} m, is now ${await at()}`)
-      await page.mouse.move(p[0] + 3, p[1])
+      const r = await page.locator(sel).boundingBox()
+      await page.mouse.move(r.x + r.width * 0.4, r.y + r.height * 0.5)
+      if (sel === '.soc-map') for (let y = 0; y < r.height && await at() === end; y += 8) await page.mouse.move(r.x + r.width * 0.4, r.y + y)
       await page.waitForFunction((e) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') !== e, end)
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)

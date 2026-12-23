@@ -352,8 +352,9 @@ export class LocalApi implements SocialApi {
   private forget(id: string, ext: 'jpg' | 'mp4'): void {
     const u = this.urls.get(id)
     const url = u?.[ext]
-    // Not under the <video> that still shows it: the page goes a moment later, and WebKit asks for the rest of it until then (WEB-133).
-    if (url) setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    // A <video> that still shows it lets go first: WebKit went on asking for the rest of a file that was gone (WEB-133).
+    if (url) for (const v of document.querySelectorAll('video')) if (v.src === url) { v.removeAttribute('src'); v.load() }
+    if (url) URL.revokeObjectURL(url)
     if (u) delete u[ext]
   }
 
