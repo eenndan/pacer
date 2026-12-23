@@ -57,6 +57,8 @@ function CompareSlot(props: ComparePaneProps) {
 /** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
 export type SyncApi = Pick<VideoSync, 'pause' | 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
 
+/** WEB-190: a machine that plays a video in software may have no idle moment: what waits for one comes then all the same. */
+const LATEST = { timeout: 2000 } as IdleRequestOptions & number   // setTimeout, where there is no other, takes it for 0
 /** The demo's drawn player, there until its film is (demo/film.ts): its own chunk, fetched only when the demo is open. */
 function DemoSlot(props: DemoPlayerProps & { there: () => void }) {
   const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
@@ -270,7 +272,7 @@ export default function VideoPanel() {
       void import('./fullscreen').then((m) => setFull(() => m))
       if (!demo) void import('./reference').then((m) => setRefs(() => m))
       void import('./myMarks').then((m) => setMine(() => m))
-    })
+    }, LATEST)
   }
 
   debug().alternates = alternates
