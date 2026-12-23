@@ -84,7 +84,7 @@ function sync(): void {
   const band = page === 'home' && !!document.getElementById('drop')
   document.body.classList.toggle('home', band)
   document.body.classList.toggle('social', shown && !band)
-  for (const [a, on] of [[home, page === 'home'], [explore, page === 'explore'], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [library, page === 'library' || page === 'mine'], [me, page === 'me']] as const) {
+  for (const [a, on] of [[home, page === 'home'], [explore, /^(ex|cl|ch)/.test(page)], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [library, page === 'library' || page === 'mine'], [me, page === 'me']] as const) {
     if (on) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }

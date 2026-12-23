@@ -17,6 +17,8 @@ export type Route =
   | { page: 'learn'; id: string; vs: string | null; q: string }   // a lap corner by corner (WEB-120); q: `c=4`, the corner
   | { page: 'track'; id: string; q?: string }   // q: the leaderboard's filters (filters.ts)
   | { page: 'explore' }
+  | { page: 'clubs' | 'challenges' }   // WEB-126
+  | { page: 'club' | 'challenge'; id: string; q?: string }   // id 'new': the form; q: a club's leaderboard, or what the form starts from
   | { page: 'watch'; id: string | null }   // laps one after another (WEB-118), from this one on
   | { page: 'vs'; a: string; b: string }   // two drivers, by handle (WEB-112)
   | { page: 'user'; handle: string; tab?: 'progress' }
@@ -48,6 +50,8 @@ export function parseRoute(hash: string): Route {
   if (a === 'tracks' && p.length === 1) return { page: 'tracks' }
   if (a === 'records' && p.length === 1) return { page: 'records' }
   if (a === 'explore' && p.length === 1) return { page: 'explore' }
+  if ((a === 'clubs' || a === 'challenges') && p.length === 1) return { page: a }
+  if ((a === 'club' || a === 'challenge') && b && p.length === 2) return { page: a, id: b, ...asked }
   if (a === 'watch' && p.length <= 2) return { page: 'watch', id: b || null }
   if (a === 'vs' && b && c && p.length === 3) return { page: 'vs', a: b, b: c }
   if (a === 'me' && p.length === 1) { const tab = TABS.find((t) => t === q); return tab ? { page: 'me', tab } : { page: 'me' } }
@@ -68,6 +72,8 @@ export const to = {
   learn: (id: string, vs?: string | null) => `#/learn/${encodeURIComponent(id)}${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
   session: (id: string) => `#/session/${encodeURIComponent(id)}`,
   track: (id: string, q = '') => `#/track/${encodeURIComponent(id)}${q && `?${q}`}`,
+  club: (id: string, q = '') => `#/club/${encodeURIComponent(id)}${q && `?${q}`}`,
+  challenge: (id: string, q = '') => `#/challenge/${encodeURIComponent(id)}${q && `?${q}`}`,
   versus: (a: string, b: string) => `#/vs/${encodeURIComponent(a)}/${encodeURIComponent(b)}`,
   watch: (id: string) => `#/watch/${encodeURIComponent(id)}`,
   mine: (a: string, b?: string | null) => `#/library/compare/${a}${b ? `/${b}` : ''}`,
