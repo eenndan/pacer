@@ -9823,7 +9823,7 @@ print(json.dumps({
       await page.keyboard.press(key)
       await page.focus('.soc-comments li .soc-more-act')
       await page.keyboard.press('Enter')
-      await page.waitForFunction(() => !document.querySelector('.soc-mod li:nth-child(2) button')?.disabled)
+      await page.waitForFunction(() => document.querySelector('.soc-mod li:nth-child(2) button')?.disabled === false)
       await page.focus('.soc-mod li:nth-child(2) button')
       for (const say of ['for sure?', null]) { await page.keyboard.press('Enter'); await page.waitForSelector(say ? `.soc-mod >> text=${say}` : '.soc-mod >> text=Done') }
       await page.waitForFunction((by) => ![...document.querySelectorAll('.soc-comments li a b')].some((b) => b.textContent === by), by)

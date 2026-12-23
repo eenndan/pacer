@@ -187,7 +187,7 @@
 .player-fail { margin: auto; padding: var(--s5); max-width: 36em; color: var(--err); font-size: 14px; text-align: center; }
 
 /* ---- lap table ------------------------------------------------------------------------ */
-.laps { grid-area: laps; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding: 36px 0 48px;
+.laps { grid-area: laps; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--line); border-radius: var(--r3); background: var(--panel); }
 .laps table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .laps th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--dim); font-size: var(--t-xs);
@@ -258,6 +258,8 @@
 .vs-chip .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--acc); }
 .vs-chip .sw.dash { border-top: 2px dashed var(--dim); }
 .laps:has(> table:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; } .laps > table { outline: none; }
+/* Not a scroll-padding of the box: its own footer would scroll it when pressed (WEB-149). */
+.laps .vs { scroll-margin: 36px 0 48px; }
 
 /* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */
 .scanning { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
