@@ -248,7 +248,7 @@ export function Player(props: PlayerProps) {
     // (re-pushed when the late message brings the slow-lap notes' ▼, WEB-90)
     const lr = rulerRef.current
     lr?.r.setLaps(win ? null : lr.laps(props.session))
-  }, [win?.[0], win?.[1], props.session, props.files, props.session.stats?.slow])
+  }, [win?.[0], win?.[1], props.session, props.files, props.session.stats?.slow, props.session.laps])
 
   // WEB-82: the strip arrives with the late message: drawn once then (and on every resize).
   useEffect(() => qRedraw.current?.(), [props.quality])

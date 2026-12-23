@@ -205,6 +205,7 @@
 .laps tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
 .laps tr.fastest td { font-weight: 650; }
 .laps tr.fastest .star { color: var(--acc); }
+.laps.prov tr.fastest td { font-weight: inherit; } .laps.prov td:not(:first-child) { color: var(--dim); font-style: italic; }
 .laps tr.invalid td { color: var(--dim); }
 .laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
 .laps .mark { color: var(--dim); font-size: 0.85em; }

@@ -23,7 +23,8 @@ const WHY: Record<Why, string> = {
 }
 
 export function LapTable(props: { session: Session }) {
-  const { laps, summary } = props.session
+  const { laps, summary, track } = props.session
+  const quick = track.provisional ? null : summary.fastestS
   const selected = useStore((s) => s.selectedLapN)
   const ref = useStore(pickedRef)
   useStore((s) => s.sectorsRev)   // WEB-55: the S columns come and go with the lines
@@ -51,7 +52,8 @@ export function LapTable(props: { session: Session }) {
 
   return (
     // tabIndex: the box scrolls on its own, so it takes focus (↑/↓ select rows from anywhere).
-    <section class={S ? 'laps has-s' : 'laps'} aria-label="Laps" ref={boxRef} tabIndex={0}>
+    // WEB-154: provisional timing has no best (lap_table._fill_delta): no ★, no gap; app.css mutes the rest.
+    <section class={(S ? 'laps has-s' : 'laps') + (track.provisional ? ' prov' : '')} aria-label="Laps" ref={boxRef} tabIndex={0}>
       <table>
         <thead>
           <tr>
@@ -63,7 +65,7 @@ export function LapTable(props: { session: Session }) {
         </thead>
         <tbody ref={body}>
           {laps.map((l) => {
-            const fastest = l.n === summary.fastestN
+            const fastest = l.n === summary.fastestN, best = fastest && !track.provisional
             const cls = [l.n === selected && 'sel', !l.valid && 'invalid', fastest && 'fastest']
               .filter(Boolean)
               .join(' ')
@@ -84,7 +86,7 @@ export function LapTable(props: { session: Session }) {
               >
                 <td>
                   {l.n}
-                  {fastest ? <span class="star" title="fastest lap"> ★</span> : null}
+                  {best ? <span class="star" title="fastest lap"> ★</span> : null}
                   {cue.get(l.n) ? <span class="mark">  {cue.get(l.n)}</span> : null}
                   {l.valid && !l.clean ? (
                     <span class="mark" title={WHY[l.excludedBy ?? 'dropout']}>
@@ -108,8 +110,8 @@ export function LapTable(props: { session: Session }) {
                 </td>
                 {/* Every gap is to the fastest lap, so it is slower by construction: red, the
                     fastest itself green. An invalid lap says so in words, not only by its grey. */}
-                <td class={`num gap${!l.valid ? '' : fastest ? ' faster' : summary.fastestS !== null ? ' slower' : ''}`}>
-                  {!l.valid ? 'invalid' : fastest ? 'best' : summary.fastestS !== null ? gap(l.timeS - summary.fastestS) : '—'}
+                <td class={`num gap${!l.valid ? '' : best ? ' faster' : quick !== null ? ' slower' : ''}`}>
+                  {!l.valid ? 'invalid' : best ? 'best' : quick !== null ? gap(l.timeS - quick) : '—'}
                 </td>
                 {sCols.map((i) => {
                   const t = S!.byN[l.n]?.[i] ?? ''
