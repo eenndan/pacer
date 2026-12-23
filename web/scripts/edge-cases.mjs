@@ -411,6 +411,10 @@ function ownOrigin(base) {
  *  on a worker it was reading, and what the service worker was still answering (25 pages left once at rest: none; at once: 13, each whole). */
 const isError = (m) => m.type() === 'error' && !(browserName === 'firefox' && /chrome:\/\/juggler\/|A ServiceWorker intercepted the request and encountered an unexpected error/.test(m.text()))
 
+/** One page error is none: of a ResizeObserver whose news waits for the next frame, as the specification has it wait, only Playwright's WebKit
+ *  tells. Seen where the seek bar or a list gets its size in the frame it is drawn (WEB-182). */
+const noError = (e) => browserName === 'webkit' && /^ResizeObserver loop completed/.test(e.message)
+
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. Dates read the same on every machine (en-GB). */
 async function newPage(base = site.url, ctxOpts = {}) {
@@ -438,7 +442,7 @@ async function newPage(base = site.url, ctxOpts = {}) {
   // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
   // a case that provokes an error on purpose catches it in the page instead.
   page.errors = []
-  page.on('pageerror', (e) => page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
+  page.on('pageerror', (e) => noError(e) || page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
   page.on('console', (m) => isError(m) && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
   await page.addInitScript(() => {
     window.__csp = []
@@ -453,6 +457,8 @@ async function newPage(base = site.url, ctxOpts = {}) {
   return page
 }
 
+/** The key that goes on to the next button, tick or link: Safari's own Tab stops at fields alone, as a Mac is set up; with Option it stops at all. */
+const TAB = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
 /** WEB-123: an iPhone's window under Safari's bars, and its pointer. */
 const PHONE = { viewport: { width: 393, height: 659 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
 /** A finger put down at `from`, moved by `by` and lifted: the browser's own touch, that may scroll (CDP, so Chrome alone). */
@@ -733,7 +739,7 @@ const more = async (page) => {
 const reader = async (page, handle, more = '', at = '#/', there = '.soc-card') => {
   const p = await page.context().newPage()
   p.errors = page.errors
-  p.on('pageerror', (e) => page.errors.push(`page error (${handle}): ${e.message}`))
+  p.on('pageerror', (e) => noError(e) || page.errors.push(`page error (${handle}): ${e.message}`))
   p.on('console', (m) => isError(m) && page.errors.push(`console error (${handle}): ${m.text()}`))
   p.base = `${page.base}?social-as=${handle}${more}`
   p.out = foreign(p)
@@ -2606,6 +2612,38 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         expect(await seen(), 'the video it plays is out of sight')
         await page.evaluate(() => { window.__pacerProxy.sync().pause?.() })
       })
+      // WEB-182: with Safari's bars there, and gone (the window is that much higher): the video is where it was, and the page is.
+      await step('it stays, and what is under it is in reach', async () => {
+        const last = await page.evaluate(() => document.querySelector('.laps').getBoundingClientRect().bottom + scrollY)
+        // Playwright makes the screen as high as the window; only Chrome can be told of a phone's own under its bars.
+        const cdp = browserName === 'chrome' ? await page.context().newCDPSession(page) : null
+        const tall = (height) => (cdp ? cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height, screenWidth: 390, screenHeight: 844, deviceScaleFactor: 2, mobile: true }) : page.setViewportSize({ width: 390, height: height + 108 }))
+        for (const height of [560, 640, 736]) {
+          await tall(height)
+          for (let y = 400; y < last - 500; y += 230) {
+            const st = await page.evaluate(async (y) => {
+              scrollTo(0, y = Math.min(y, document.documentElement.scrollHeight - innerHeight))
+              await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+              const v = document.querySelector('.slot-video'), end = v.getBoundingClientRect().bottom, dock = document.querySelector('#nav').getBoundingClientRect().top, lost = []
+              for (const e of document.querySelectorAll('.main > :not(.slot-video) :is(button, select, input, tbody tr)')) {
+                const r = e.getBoundingClientRect(), x = r.x + r.width / 2, m = r.y + r.height / 2, h = document.elementFromPoint(x, m)
+                if (r.width && getComputedStyle(e).visibility === 'visible' && !e.disabled && e.offsetParent && r.top > end + 6 && r.bottom < dock - 6 && v.contains(h)) lost.push(e.outerHTML.slice(0, 80))
+              }
+              return { off: scrollY - y, top: v.querySelector('.player').getBoundingClientRect().top, lost }   // the picture: a short window cuts what is over it
+            }, y)
+            expect(Math.abs(st.off) < 1 && Math.abs(st.top) < 2 && !st.lost.length, `at ${y} in a window of ${height}: ${JSON.stringify(st)}`)
+          }
+        }
+        const at = await page.evaluate(() => scrollY)
+        for (const height of [560, 640, 560, 736]) {   // no scroll of its own as the bars go and come
+          await tall(height)
+          await drawn()
+          const now = await page.evaluate(() => [scrollY, document.querySelector('.slot-video .player').getBoundingClientRect().top])
+          expect(Math.abs(now[0] - at) < 1 && Math.abs(now[1]) < 2, `the bars moved the page from ${at} to ${now[0]}, the video to ${now[1]}`)
+        }
+        await cdp?.detach()
+        for (const height of [843, 844]) await page.setViewportSize({ width: 390, height })   // one it has set already is not set again
+      })
       await step('a corner, pressed under the laps', async () => {
         await page.locator('.where:not(.stats, .gmeter, .ref-panel) > summary').tap()
         const go = page.locator('.where-rows li > button:first-child')
@@ -2899,7 +2937,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       const drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
       const sel = async () => { await drawn(); return page.$eval('section.laps tr.sel', (r) => [...r.parentElement.rows].indexOf(r)) }, n = await lapCount(page)
       await page.click(`${LAPS}:nth-child(1)`)
-      await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap clicked plays, and the row follows the video
+      // a lap clicked plays, and the row follows the video: its first picture, come late, would take the selection back
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.firstFrameAim && !S.seekBusy }, null, { timeout: 15000 })
       await page.focus('section.laps > table')
       await page.keyboard.press('PageDown')
       const one = await sel()
@@ -6574,9 +6614,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         await page.waitForFunction(() => !document.querySelector('.fs-page'))
         expect(y > 0 && Math.abs(await page.evaluate(() => scrollY) - y) < 2, `the page came back at ${await page.evaluate(() => scrollY)}, not ${y}`)
         expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-        // WebKit's note that the page behind laid itself out twice as the window turned: it does so without the full screen too
-        const wrong = page.errors.filter((e) => browserName !== 'webkit' || !/ResizeObserver loop/.test(e))
-        expect(!wrong.length, wrong.join(' | '))
+        expect(!page.errors.length, page.errors.join(' | '))
         said.push(how)
       } finally { await page.context().close() }
     })
@@ -7096,7 +7134,14 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.keyboard.press('b')
       await page.waitForSelector('.mark-dialog[open]')
       await page.keyboard.press('Escape')
+      if (native && browserName !== 'chrome') {
+        // WebKit and Firefox keep Esc for their own full screen and the page never hears of it: the editor stays as it was, and the next Esc is its.
+        await till('Esc left the full screen on', () => !document.fullscreenElement && !document.querySelector('.fs, [inert]'))
+        expect(await page.evaluate(() => document.activeElement.matches('.mark-dialog[open] input')), `the editor is gone or lost the keyboard: ${JSON.stringify(await look())}`)
+        await page.keyboard.press('Escape')
+      }
       await page.waitForSelector('.mark-dialog', { state: 'detached', timeout: 5000 }).catch(async () => expect(false, `Esc left the editor open: ${JSON.stringify(await look())}`))
+      if (native && browserName !== 'chrome') { await page.keyboard.press('f'); await up() }
       expect(/ fs/.test((await look()).fs), "the editor's Esc left the full screen")
       await page.evaluate(() => { location.hash = '#/' })
       await page.waitForSelector('main.soc a[href^="#/lap/"]', { state: 'attached', timeout: 15000 })
@@ -7170,7 +7215,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     })
     let st
     await step('used as the reference', async () => {
-      const picture = () => page.$eval('.slot-map canvas', (c) => c.toDataURL()), was = await picture()
+      // Without the lap's own line: the two karts here drove one line, and the reference's lies whole under it (28 rim pixels in Chrome, none in WebKit).
+      const picture = () => page.$eval('.slot-map canvas', (c) => { const m = c.__map, { primary, secondary } = m; m.primary = m.secondary = null; m.rebuild(); const p = c.toDataURL(); Object.assign(m, { primary, secondary }); m.rebuild(); return p }), was = await picture()
       await page.click('.ref-rows button')
       await till('no reference', () => document.querySelector('.ref-chip'))
       st = await look()
@@ -7259,7 +7305,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.evaluate((at) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
         const tx = o.result.transaction('sessions', 'readwrite'), s = tx.objectStore('sessions'), g = s.getAll()
         g.onsuccess = () => { for (const r of g.result) { delete r.dir; for (const c of r.chapters) { delete c.handle; c.lastModified = at[c.name] ?? c.lastModified } s.put(r) } }
-        tx.oncomplete = () => { o.result.close(); ok() } } }), Object.fromEntries(slower().map((f) => [basename(f), Math.floor(statSync(f).mtimeMs)])))
+        tx.oncomplete = () => { o.result.close(); ok() } } }), Object.fromEntries(slower().map((f) => [basename(f), browserName === 'webkit' ? Math.floor(statSync(f).mtimeMs / 1000) * 1000 : Math.floor(statSync(f).mtimeMs)])))   // WebKit tells a file's time in whole seconds
       await page.click('.ref-panel > summary'); await page.click('.ref-panel > summary')
       await page.waitForTimeout(200)
       await page.click('.ref-rows button')
@@ -7349,7 +7395,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await till('no Δref', () => /^Δref /.test(document.querySelector('.fs-big b').textContent))
       const [says, want] = await page.evaluate(() => { const S = window.__pacerProxy.sync(), s = S.session, v = document.querySelector('.slot-chart canvas').__view, t = S.currentT, l = s.laps.find((x) => t >= x.startMediaT && t < x.endMediaT); let i = 0; while (s.mediaT[i] < t) i++; return [document.querySelector('.fs-big b').textContent, v.deltaAtSample(s, l, i)] })
       expect(Math.abs(num(says.slice(5)) - want) < 0.03, `"${says}", the chart has ${want}`)
-      for (let i = 0; i < 40 && !(await page.evaluate(() => document.activeElement.matches('.fs-lead'))); i++) await page.keyboard.press('Tab')
+      for (let i = 0; i < 40 && !(await page.evaluate(() => document.activeElement.matches('.fs-lead'))); i++) await page.keyboard.press(TAB)
       await page.keyboard.press('Enter')
       await till('the keyboard does not bring Δideal back', () => /^Δideal /.test(document.querySelector('.fs-big b').textContent) && document.querySelector('.fs-lead').matches(':focus-visible'))
       await page.keyboard.press('Escape')
@@ -7662,7 +7708,7 @@ print(json.dumps({
       await more()
       await page.focus('[data-scope=bar]')
       await page.keyboard.press('Space')
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(TAB)
       await page.keyboard.press('Space')
       const kept = await page.evaluate(() => localStorage.getItem('pacer.export'))
       expect(kept === '3 1 1', `kept ${kept}`)
@@ -8065,8 +8111,7 @@ print(json.dumps({
       })
       await fitsAll(page, (w) => `the demo with its video at ${w}`)
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-      const wrong = page.errors.filter((e) => browserName !== 'webkit' || !/ResizeObserver loop/.test(e))
-      expect(!wrong.length, wrong.join(' | '))
+      expect(!page.errors.length, page.errors.join(' | '))
       return `nothing of it before the demo; it goes on playing where the drawn view was, nothing moves; 8 laps in step (worst ${near.toFixed(2)} of 12 m); two side by side, full screen; ${mb.toFixed(1)} MB exported; 0 foreign requests`
     } finally { await page.context().close() }
   },
@@ -8100,8 +8145,8 @@ print(json.dumps({
         expect(!(await page.$('[data-compare-pane], .cmp-badge')), 'a second pane without a video')
         await fits(page, `the demo without a video, ${how}`)
         expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-        // The browser itself logs a request that failed; WebKit also a page that laid itself out twice (full-screen-fallback).
-        const wrong = page.errors.filter((e) => !/Failed to load resource/.test(e) && (browserName !== 'webkit' || !/ResizeObserver loop/.test(e)))
+        // The browser itself logs a request that failed.
+        const wrong = page.errors.filter((e) => !/Failed to load resource/.test(e))
         expect(!wrong.length, wrong.join(' | '))
         said.push(how)
       } finally { await page.context().close() }
@@ -10349,6 +10394,60 @@ print(json.dumps({
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `two followers at first, the dot gone once read; a lap shared: none at once, then ${likes.length} likes, a comment, a follower and the record lost, each once, the same after a reload; the lap's page and the record book agree; inside 360 px; 0 foreign requests`
   },
+  // WEB-182. What Safari does its own way: a trackpad's pinch comes as events of its own (made here, with what Safari puts in them), and a pressed
+  // button does not get the keyboard, so what "asked twice" stands on (its blur) never came and the question stayed armed. And where a page's part has
+  // no full screen (iPhone), the chart behind the video answered +, 0 and D unseen.
+  async 'safari-ways'(page) {
+    const out = foreign(page)
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector('.hands', { timeout: 30000 })
+    await page.waitForSelector('.fs-btn', { timeout: 30000 })
+    const C = '.slot-chart canvas', win = () => page.evaluate((q) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => { const v = document.querySelector(q).__view; ok(v.win && [...v.win]) }))), C)
+    await step("a trackpad's pinch", async () => {
+      const [m, kept] = await page.evaluate((q) => {
+        const c = document.querySelector(q), v = c.__view, r = c.getBoundingClientRect(), x = r.left + r.width * 0.6
+        const send = (type, scale) => { const e = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: x }); c.dispatchEvent(e); return e.defaultPrevented }
+        const m = (x - r.left - v.xPx(0)) / (v.xPx(1) - v.xPx(0))
+        return [m / v.xMax, [send('gesturestart', 1), send('gesturechange', 1.5), send('gesturechange', 2), send('gestureend', 2)]]
+      }, C)
+      const w = await win(), whole = await page.evaluate((q) => { const v = document.querySelector(q).__view; return v.session.dist[v.primary.endIdx] - v.session.dist[v.primary.startIdx] }, C)
+      expect(w && Math.abs((w[1] - w[0]) / whole - 0.5) < 0.02 && Math.abs((m * whole - w[0]) / (w[1] - w[0]) - m) < 0.02, `two fingers apart to twice: ${w} of ${whole}`)
+      expect(kept[0] && kept[1] && kept[2], `the page zooms with it: ${kept}`)
+      await page.keyboard.press('0')
+      expect(!(await win()), '0 does not put the lap back')
+    })
+    await step('the video fills the page', async () => {
+      await page.evaluate(() => { delete Element.prototype.webkitRequestFullscreen; Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('not allowed')) })
+      await page.keyboard.press('f')
+      await page.waitForSelector('.slot-video.fs-page')
+      await page.keyboard.press('+')
+      await page.keyboard.press('d')
+      await page.keyboard.press('?')
+      expect(!(await win()) && await page.$eval('.hands-ctl button', (b) => b.ariaPressed === 'false') && !(await page.$('dialog[open]')), 'the page behind the video took the keys')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.slot-video:not(.fs)')
+      await page.keyboard.press('+')
+      expect(await win(), '+ does nothing any more')
+    })
+    await step('asked twice', async () => {
+      await hash(page, '#/')
+      await page.waitForSelector('main.soc a[href^="#/lap/"]', { state: 'attached' })
+      await page.locator('main.soc a[href^="#/lap/"]').first().click()
+      await moderate(page, '.soc-lap-head .soc-more-act')
+      const b = page.locator('.soc-mod li button', { hasText: 'Block' }), asks = () => b.textContent()
+      const name = await asks()
+      await b.click()
+      expect(/ for sure\?$/.test(await asks()), `one press: "${await asks()}"`)
+      await page.locator('.soc-mod h2').first().click()
+      expect(await asks() === name, `pressed elsewhere, it still asks "${await asks()}": the next press would block`)
+      await b.click()
+      await b.click()
+      await page.waitForSelector('.soc-mod >> text=Done')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return "a trackpad's pinch zooms the chart about the pointer and not the page; the chart and the keys' card leave a page-filling video its keys; a question asked twice is dropped by a press elsewhere; 0 foreign requests"
+  },
   // WEB-168. Where time is won and lost: the ▼, the shading, the fastest lap's Δ to the ideal with its N walk, "Ideal lap", each read off
   // the canvas's own pixels where the page says it drew them; then in a comparison, and at three widths.
   async 'chart-marks'(page) {
@@ -10385,12 +10484,14 @@ print(json.dumps({
       st = await look()
       expect(st.chart.length > 3 && st.chart.length === st.map.length && st.chart.every((b) => b.n === st.fast && b.shape === 't' && b.size >= 9 && b.size <= 18), `the ▼: ${JSON.stringify(st.chart)} and ${st.map.length} on the map`)
       expect(st.chart.every((b) => b.ink === 'ffb21e') && st.map.every((b) => b.ink === '8a5cff'), `their ink: ${st.chart.map((b) => b.ink)} on the chart, ${st.map.map((b) => b.ink)} on the map`)
-      expect(!st.gain && Object.values(st.shade).every((n) => n === 0), `shaded against nothing: ${JSON.stringify(st.shade)}`)
+      // A few are the rim of the Δ's own line, red here: WebKit and Firefox smooth it to that very alpha (14 to 21 of them).
+      expect(!st.gain && Object.values(st.shade).every((n) => n <= 30), `shaded against nothing: ${JSON.stringify(st.shade)}`)
       end = Number(/Δ to the ideal lap (\+\d+\.\d+) s at the line/.exec(st.label)?.[1])
       expect(end > 0 && st.label.includes(`${st.chart.length} brake points of lap ${st.fast} marked`), `the chart says "${st.label}"`)
       expect(st.button?.off && /ALREADY Δ to the ideal/.test(st.button.why), `the button: ${JSON.stringify(st.button)}`)
     })
     await step('N walks its gap to the ideal', async () => {
+      await page.waitForSelector('.slot-video .pass select', { timeout: 15000 })   // N is the pass's, a chunk of its own
       await page.locator('section.laps table').focus()
       let seen = 0
       for (; seen < 9; seen++) {
@@ -10420,6 +10521,9 @@ print(json.dumps({
       expect(st.button.on && st.best > 20 && Math.abs(Number(st.ideal) + end) < 0.0015 && /the ideal lap dashed, −/.test(st.label), `it ends at ${st.ideal}, the fastest lap ${end} behind it; ${st.best} pixels; "${st.label}"`)
     })
     await step('at every width', async () => {
+      // The clicked lap plays: stopped before the first lap, or the cursor's own speed lies over a ▼ now and then.
+      await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); S.seek(S.session.mediaT[0]) })
+      await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.firstFrameAim && !S.seekBusy }, null, { timeout: 15000 })
       for (const w of [360, 768, 1280]) {
         await sized(page, w)
         await fits(page, `the marks at ${w}`)

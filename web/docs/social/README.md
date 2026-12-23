@@ -288,7 +288,9 @@ private file system, and Safari can write to it from a page since 26. In CSS, `p
 smaller one), and `env(safe-area-inset-*)` is taken by `body`, and again by whatever is fixed. `npm run edge -- --browser webkit` uses a profile on disk: WebKit's
 other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll. `--browser firefox` (WEB-147) drives Playwright's
 Firefox: no `isMobile`, no CDP, whole pixels only. Two things to know of its videos: `mediaTime` of a paused seek is the time asked
-for, and with `loop` it runs on past the end instead of starting again.
+for, and with `loop` it runs on past the end instead of starting again. WEB-182, of Safari: a pressed button does not get the keyboard, so it never has a `blur`
+either, unless it says `tabIndex={0}`: a question asked twice in place needs that. Its Tab stops at fields alone (`TAB` in `edge-cases.mjs`). While a page is in
+the browser's full screen, WebKit and Firefox keep Esc for themselves; on an iPhone there is none for a page's part, so ask for `.slot-video.fs`, not `fullscreenElement`.
 
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 

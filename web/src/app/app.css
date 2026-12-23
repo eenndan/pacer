@@ -317,8 +317,10 @@
 
 /* WEB-183: on a phone the video stays in sight over the map, the chart and the laps, which all move it; over the panels below them
    once a row there has (Shortcuts.tsx: data-follow). WEB-188: it and the dock's 53 px take two fifths of a short window at most: what it is
-   taller than that goes past the top, and as much is taken off the picture (--cut, Shortcuts.tsx). Not two pictures at a pass, with its controls. */
-@media (max-width: 700px) and (min-height: 600px) {
+   taller than that goes past the top, and as much is taken off the picture (--cut, Shortcuts.tsx). Not two pictures at a pass, with its controls.
+   A phone's window grows by up to 80 px as the browser's bars go: one under 600 with them and over without would get the video in the
+   middle of a scroll. So a phone is told by its screen, which stays (WEB-182). */
+@media (max-width: 700px) and (min-height: 500px) and (min-device-height: 600px) {
   .session { --stay: min(var(--vid), 40svh - 53px); }
   .slot-video:where(:not(:has(.pass[data-pair]))) { position: sticky; top: calc(var(--stay) - var(--vid)); padding-top: var(--cut, 0px); z-index: 4; box-shadow: 0 0 0 6px var(--bg); }
   .session[data-follow] > .main { display: contents; }

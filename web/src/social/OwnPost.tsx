@@ -57,7 +57,7 @@ export function Remove(props: { post: LapPost }) {
   }
   return (
     <>
-      <button type="button" class="soc-act" onClick={go} onBlur={() => setSure(false)}>{!sure ? 'Delete' : props.post.session ? 'Delete the session for good?' : 'Delete for good?'}</button>
+      <button type="button" class="soc-act" onClick={go} tabIndex={0} onBlur={() => setSure(false)}>{!sure ? 'Delete' : props.post.session ? 'Delete the session for good?' : 'Delete for good?'}</button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </>
   )

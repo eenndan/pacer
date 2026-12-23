@@ -84,7 +84,7 @@ function OneChallenge(props: { id: string }) {
           {!c.mine ? <GroupMore of={{ kind: 'challenge', id: c.id, name: c.title, hidden: c.hidden }} onHidden={again} /> : state === 'finished' ? null : (
             <>
               <button type="button" onClick={() => { say(null); edit(true) }}>Edit</button>
-              <button type="button" class="link" onClick={() => void end()} onBlur={() => setSure(false)}>{others ? (sure ? 'End it now, for everyone?' : 'End it now') : sure ? 'Delete it for good?' : 'Delete the challenge'}</button>
+              <button type="button" class="link" onClick={() => void end()} tabIndex={0} onBlur={() => setSure(false)}>{others ? (sure ? 'End it now, for everyone?' : 'End it now') : sure ? 'Delete it for good?' : 'Delete the challenge'}</button>
             </>
           )}
           {error ? <span class="soc-err" role="alert">{error}</span> : null}

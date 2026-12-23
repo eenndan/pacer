@@ -80,11 +80,11 @@ function OneClub(props: { id: string; q?: string }) {
           <dl class="soc-stats"><div><dt>Drivers</dt><dd class="tnum">{club.members}</dd></div>{club.homeTrack ? <div><dt>Home track</dt><dd><a class="soc-link" href={to.track(club.homeTrack.id)}>{club.homeTrack.name}</a></dd></div> : null}</dl>
         </div>
         <div class="soc-acts">
-          <button type="button" class={club.member ? undefined : 'primary'} onClick={() => void set()} onBlur={() => setSure(false)}>{club.member ? (sure ? 'Leave, and close the club?' : 'Leave the club') : 'Join the club'}</button>
+          <button type="button" class={club.member ? undefined : 'primary'} onClick={() => void set()} tabIndex={0} onBlur={() => setSure(false)}>{club.member ? (sure ? 'Leave, and close the club?' : 'Leave the club') : 'Join the club'}</button>
           {club.mine ? (
             <>
               <button type="button" onClick={() => { say(null); edit(true) }}>Edit</button>
-              {last ? null : <button type="button" class="link" onClick={shut} onBlur={() => close(false)}>{closing ? 'Close it for everyone, for good?' : 'Close the club'}</button>}
+              {last ? null : <button type="button" class="link" onClick={shut} tabIndex={0} onBlur={() => close(false)}>{closing ? 'Close it for everyone, for good?' : 'Close the club'}</button>}
             </>
           ) : <GroupMore of={{ kind: 'club', id: club.id, name: club.name, hidden: club.hidden }} onHidden={() => void again().catch(() => {})} />}
           <span class="note">{closing ? 'The club and its challenges go. Its drivers keep their laps.' : last ? 'You are the only one in it: when you leave, the club and its challenges are gone.' : club.member ? 'You are in it: your public laps are in its leaderboards.' : 'Anyone can join. Who sees your laps stays as you set it.'}</span>
