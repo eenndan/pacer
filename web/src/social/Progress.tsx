@@ -97,7 +97,7 @@ function Between(props: { t: TrackProgress; c: Climb }) {
   const parts = useAsync(async () => {
     const [a, b, page] = await Promise.all([api.telemetry(c.best.id), api.telemetry(c.first.id), api.track(t.track.id)])
     return partsBetween((await askCorners({ a, b, outline: page.track.outline })).compared!)
-  }, [c.best.id, c.first.id])
+  }, [c.best.id, c.first.id], 'still')
   const most = Math.max(1, ...(parts.data ?? []).map((p) => Math.abs(p.ms)))
   const row = (name: string, ms: number, bar: boolean) => (
     <tr key={name}><th scope="row">{name}</th><td class={ms ? ms < 0 ? 'faster' : 'slower' : undefined}>{gap(ms / 1000)}</td>
@@ -154,7 +154,8 @@ export default function Progress(props: { handle: string; name: string | null })
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
   if (!p.data.length) return <div class="soc-empty"><p>{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
     {props.name ? null : <p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p>}</div>
-  const shown = all ? p.data : p.data.slice(0, FIRST), more = p.data.length - shown.length
+  const tracks = p.data.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
+  const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
       <p class="note">{props.name ? 'The laps you can see, ' : 'Your shared laps, '}by the day they were shared. A full dot is a dry track, a ring a damp or wet one.</p>
