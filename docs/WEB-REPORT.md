@@ -520,7 +520,7 @@ origin. Its picture and cursor checks were seen to fail with a planted two-frame
 
 `node scripts/social-walk.mjs --profile DIR` (the social journey) and `node scripts/journey.mjs --features vertical` on the
 owner's three chapters (4K HEVC, 59.94 fps), in headless Chrome 159. The Mac was at load 8 to 54 throughout, so **no
-time measured here is in the table above**: its real column still waits for a quiet run of these steps. What does not
+time measured here is in the table above**: they are further down, taken again later. What does not
 depend on the load:
 
 | step | result |
@@ -537,6 +537,28 @@ depend on the load:
 | vertical clip of a lap and of a corner (WEB-128) | H.264, 1080 × 1920 at 59.94 fps, 0 frames off the lap's; the clock read off the pixels within 1.3 ms of the frames' spacing, its last frame the lap's own time; 0 source frames off at 5 places each |
 | delete everything | 0 of the user's clips left; a sample lap's own (4 MB) may stay |
 | throughout | 0 page errors on the fixed build, 0 requests beyond the origin, page JS heap 4–10 MB |
+
+**Its times**, taken again on 278df0c6 (WEB-140) at load 4 to 13: the walk's own video work, and for part of
+it one other agent's checks. Read them as upper values. Medians, with the slowest in brackets:
+
+| step | time |
+|---|---|
+| drop → first lap, three chapters | 628 ms (680 of 5) |
+| the library's row → its 58 laps | 32 ms (32 of 5) |
+| Share → posted; its clip made | 8–36 ms; 4.5–4.6× real time |
+| Home → first card with its picture; a card in sight → its video plays | 64 ms (64 of 5); 399 (429 of 5) |
+| a lap opened from Home → its video's first frame | 31 ms (64 of 10) |
+| Watch, press → the next lap's first frame | 64 ms (95 of 15) |
+| Learn: opened; back at a corner's start | 117 and 154 ms; 26–34 (35 of 8) |
+| the session's page; the analysis page | 12 ms (13 of 5); 176 |
+| Me, Activity, a track; Records, Explore, goals, progress | 29–31 ms (50 of 5); 14 (17 of 5) |
+| side by side, opened; two of the user's own laps apart | 19–33 ms; 0.26 frames (1.03 at p99, 1.94 at most) |
+| a lap file with its video: saved; opened in a fresh browser | 127 ms; 440 |
+| vertical clip, 1080 × 1920 at 59.94 fps: a lap; a corner | 3.33×; 2.34× real time |
+
+Side by side, the second video dropped 8 to 77 frames over a lap, the most against a sample lap, whose rates reach 3.5×. The
+walk stopped once at "Side by side": between two of the user's own laps, which open by themselves, that button was there
+for a moment and gone before the press. It is no longer drawn then (`social-side-by-side`).
 
 Closing Watch in mid-swipe threw on this walk as well; WEB-132 had fixed it by then, and `watch-closed-gliding` holds it.
 
