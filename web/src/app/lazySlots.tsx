@@ -13,7 +13,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import type { ExportMode } from '../export/index'
 import { setExporting } from '../exporting'
-import { useStore } from './store'
+import { store, useStore } from './store'
 
 type VideoMod = { default: ComponentType }
 type ExportMod = { default: ComponentType<{ autoStart?: ExportMode }> }
@@ -81,7 +81,7 @@ function useLoaded<M>(load: () => Promise<M>): M | null {
   const [mod, setMod] = useState<M | null>(null)
   useEffect(() => {
     let live = true
-    load().then((m) => live && setMod(() => m), (e) => console.error(e))
+    load().then((m) => live && setMod(() => m), (e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
     return () => void (live = false)
   }, [])
   return mod
