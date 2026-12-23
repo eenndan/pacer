@@ -9,14 +9,14 @@ import type { Write } from '../../src/store/db'
 
 export type { Write }
 interface Row { id: string }
-interface Range { upper: string }
+interface Range { lower?: string; upper: string }
 
 export const DIR = process.env.PACER_REFERENCE_DIR!, FILE = join(DIR, 'social.sqlite')
 const db = new DatabaseSync(FILE)
 // What is deleted is overwritten: a row that was only unlinked could still be read in the file, against "nowhere in storage" (WEB-117).
 db.exec(`PRAGMA secure_delete = ON; PRAGMA journal_mode = MEMORY;
   CREATE TABLE rec (id TEXT PRIMARY KEY, json TEXT NOT NULL) WITHOUT ROWID; CREATE TABLE session (key TEXT PRIMARY KEY, account TEXT NOT NULL)`)
-const one = db.prepare('SELECT json FROM rec WHERE id = ?'), some = db.prepare('SELECT json FROM rec WHERE id <= ? ORDER BY id'), count = db.prepare('SELECT count(*) n FROM rec WHERE id <= ?')
+const one = db.prepare('SELECT json FROM rec WHERE id = ?'), some = db.prepare('SELECT json FROM rec WHERE id <= ? ORDER BY id'), within = db.prepare('SELECT json FROM rec WHERE id >= ? AND id < ? ORDER BY id'), count = db.prepare('SELECT count(*) n FROM rec WHERE id <= ?')
 const put = db.prepare('INSERT OR REPLACE INTO rec VALUES (?, ?)'), add = db.prepare('INSERT INTO rec VALUES (?, ?)'), del = db.prepare('DELETE FROM rec WHERE id = ?')
 const session = db.prepare('SELECT account FROM session WHERE key = ?'), begin = db.prepare('INSERT INTO session VALUES (?, ?)')
 
@@ -44,13 +44,11 @@ async function waited<T>(found: T): Promise<T> {
 
 // ---- db.ts's own ----------------------------------------------------------------------------------------------------------
 export const get = async <T>(_: string, key: string): Promise<T | undefined> => waited(rowOf<T>(key))
-/** Read before it is first waited for: reader.ts relies on it. */
-export const getAll = <T>(_: string, range?: Range): Promise<T[]> => waited([...(aside ? [aside as T] : []), ...rowsUpTo<T>(range?.upper ?? '\uffff')])
-let aside: unknown = null
-/** A record that the looks begun in `f` find beside the store's own. */
-export function beside<T>(record: unknown, f: () => T): T {
-  aside = record
-  try { return f() } finally { aside = null }
+export const gets = async <T>(_: string, keys: readonly string[]): Promise<(T | undefined)[]> => keys.map((k) => rowOf<T>(k))
+export const getAll = async <T>(_: string, range?: Range): Promise<T[]> => rowsUpTo<T & Row>(range?.upper ?? '\uffff').filter((r) => r.id >= (range?.lower ?? ''))
+/** In one part: nothing here waits for a frame. */
+export async function* inParts<T extends Row>(_: string, from: string, below: string): AsyncGenerator<T[]> {
+  yield within.all(from, below).map((r) => JSON.parse(r.json as string) as T)
 }
 
 export async function change(_: string[], reads: [string, string | Range, 'count'?][], decide: (...found: any[]) => Write[]): Promise<void> {
@@ -61,7 +59,8 @@ export async function change(_: string[], reads: [string, string | Range, 'count
       how.run((r as Row).id, JSON.stringify(r))
     }
     for (const o of decide(...reads.map(([, k, n]) => (n ? count.get((k as Range).upper)!.n : typeof k === 'string' ? rowOf(k) : rowsUpTo(k.upper))))) {
-      if (o.put !== undefined) keep(put, o.put)
+      // Without the ids of the last changes (localApi.ts `Rev`): each request's look is its first, and a deleted lap's id is to be nowhere.
+      if (o.put !== undefined) keep(put, (o.put as Row).id === 'rev' ? { ...(o.put as Row), log: undefined } : o.put)
       if (o.add !== undefined) keep(add, o.add)
       if (o.del !== undefined) del.run(o.del as string)
       if (o.edit) { const was = rowOf(o.edit[0] as string); if (was) keep(put, o.edit[1](was as never)) }
