@@ -2,16 +2,13 @@
 // file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
 // chunk: Home only reads.
 
-import { get } from '../store/db'
+import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
-import { LOCK, release } from './clipState'
+import { LOCK, holding, release } from './clipState'
 import { canWriteFiles, clipFile, clipNames, removeClip } from './clipStore'
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
-
-/** Runs `f` while no other page makes or takes in the clip of this lap. */
-const holding = <T,>(id: string, f: () => Promise<T>): Promise<T> => (navigator.locks ? navigator.locks.request(LOCK + id, f) as Promise<T> : f())
 
 export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: still }: LapFiles = {}): Promise<{ post: LapPost; added: boolean }> {
   const poster = clip && still   // a picture of no video is nobody's: it would be a file nothing points to
@@ -30,12 +27,13 @@ interface Taken { lap: SharedLap; clip?: Blob; poster?: Blob; session?: SessionL
 async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: Taken): Promise<{ post: LapPost; added: boolean }> {
   const s = await a.state()
   // Sent back to who shared it, it is still the one lap.
-  const here = s.posts.find((p) => p.id === id) ?? s.own.find((p) => (p.createdAt === lap.sharedAt && p.lapTimeS === lap.lapTimeS && p.trace.t.join() === lap.trace.t.join()))
-  if (here && (!clip || !here.source || here.media?.state === 'ready')) return { post: await a.post(here.id), added: false }
+  const same = new Set((await a.dress(s.own.filter((p) => p.createdAt === lap.sharedAt && p.lapTimeS === lap.lapTimeS))).filter((p) => p.trace.t.join() === lap.trace.t.join()).map((p) => p.id))
+  const here = s.posts.find((p) => p.id === id) ?? s.own.find((p) => same.has(p.id))
+  if (here && (!clip || !here.source || (await a.dress(here)).media?.state === 'ready')) return { post: await a.post(here.id), added: false }
   const media: KeptMedia | undefined = clip && { state: 'ready', poster: !!poster, video: lap.clip! }, ops: Op[] = []
   if (here) ops.push({ edit: [`post:${id}`, (r: Extract<Rec, { post: unknown }>) => ({ ...r, post: { ...r.post, media } })] })
   else {
-    const { track: t, telemetry, sharedAt, author, sectorsS: _, clip: __, session: ___, ...rest } = lap
+    const { track: t, telemetry, sharedAt, author, sectorsS: _, clip: __, session: ___, trace, ...rest } = lap
     let track = F.trackLike(t, s.tracks)
     if (!track) {
       track = { id: `u-${crypto.randomUUID()}`, ...t, name: F.free(t.name, TRACK_NAME_MAX, ' ', (n) => s.tracks.some((k) => k.name.toLowerCase() === n.toLowerCase())) }
@@ -43,7 +41,7 @@ async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: 
     }
     const by = F.driverOf(author, s.friends, s.people.filter((u) => !s.friends.includes(u)))
     if (s.me && has(s.acts.block, s.me.id, by.id)) throw new SocialError('forbidden', `You blocked ${by.name}: unblock them first.`)
-    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(lap.trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } })
+    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } }, { put: { id: `~trace:${id}`, trace } })
     if (telemetry) ops.push({ put: { id: `~tele:${id}`, telemetry } })
   }
   try {
@@ -65,7 +63,7 @@ const goingWith = (s: State, own: Set<string>): { del: string }[] => {
   const laps = new Set([...own].flatMap((id) => [id, `s-${id}`]))   // and the lap a sample driver answered it with (reactions.ts), which goes with it (WEB-132)
   const about = s.recs.filter((r) => !('report' in r) && !('goal' in r) && ('comment' in r ? laps.has(r.comment.postId) : 'gone' in r ? laps.has(r.gone) : laps.has(r.id.slice(r.id.lastIndexOf(':') + 1))))
   const said = [...s.recs.flatMap((r) => ('comment' in r && laps.has(r.comment.postId) ? r.comment.id : [])), ...[...laps].map((id) => `~${id}`)]
-  return [...about.map((r) => ({ del: r.id })), ...without(s.recs, said), ...[...laps].flatMap((id) => [{ del: `from:${id}` }, { del: `~tele:${id}` }])]
+  return [...about.map((r) => ({ del: r.id })), ...without(s.recs, said), ...[...laps].flatMap((id) => [{ del: `from:${id}` }, { del: `~tele:${id}` }, { del: `~trace:${id}` }])]
 }
 /** The records that go with these comments: the answers to them, and what was done about either. */
 const without = (recs: Rec[], comments: string[]): { del: string }[] => {
@@ -90,7 +88,7 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   const said = s.recs.filter((r) => 'comment' in r && by(r) && !laps.has(r.comment.postId))
   const tracks = s.recs.filter((r) => 'track' in r && by(r) && !s.recs.some((q) => 'post' in q && q.post.trackId === r.track.id && (q.post.source || (q.post.by ?? ME) !== a.reader)))
   // mine.ts: the open recording's way to a track that goes.
-  const gone = new Set(tracks.map((r) => (r as { track: Track }).track.id)), ways = s.recs.filter((r) => ('challenge' in r ? gone.has(r.challenge.trackId) : r.id.startsWith('at:') && gone.has((r as unknown as { at: string }).at)))
+  const gone = new Set(tracks.map((r) => (r as { track: Track }).track.id)), ways = [...s.recs.filter((r) => 'challenge' in r && gone.has(r.challenge.trackId)), ...(await getAll<{ id: string; at: string }>('social', IDBKeyRange.bound('at:', 'at;'))).filter((r) => gone.has(r.at))]
   const wrote = said.flatMap((r) => ('comment' in r ? r.comment.id : [])), mine = s.recs.filter((r) => 'comment' in r && by(r) && !s.gone.has(r.comment.id)).length
   await a.keep([...goingWith(s, laps), ...without(s.recs, wrote), ...[...tracks, ...ways].map((r) => ({ del: r.id }))], s)
   for (const id of laps) await clear(a, id)
@@ -99,6 +97,23 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
 
 /** What was deleted a minute ago goes from the store; not if it was brought back since `s` was looked at: the next look sees to the rest. */
 export const expire = (a: LocalApi, s: State, comments: string[]): Promise<void> => a.keep(without(s.recs, comments), s)
+
+/** The traces that an older build kept in these laps' own records, each into one of its own (WEB-148): a few at a time, once a page is up. What a
+ *  record says is the same after it, so nobody has to look again; one cut short goes on at the next start. */
+export async function setApart(ids: string[]): Promise<void> {
+  const FEW = 50, all = async () => {
+    for (let i = 0; i < ids.length; i += FEW) {
+      await new Promise<void>((ok) => ('requestIdleCallback' in self ? requestIdleCallback(() => ok(), { timeout: 1000 }) : setTimeout(ok, 50)))
+      await change(['social'], ids.slice(i, i + FEW).map((id) => ['social', id]), (...found: ({ id: string; post: KeptPost } | undefined)[]) => found.flatMap((r) => {
+        if (!r?.post.trace) return []
+        const { trace, ...post } = r.post
+        return [{ store: 'social', put: { ...r, post } }, { store: 'social', put: { id: `~trace:${post.id}`, trace } }]
+      }))
+    }
+  }
+  // One tab does it.
+  await (navigator.locks ? navigator.locks.request('pacer-apart', { ifAvailable: true }, async (lock) => { if (lock) await all() }) : all())
+}
 
 // ---- the clean-up ----------------------------------------------------------------------------------------
 

@@ -233,7 +233,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       {film ? (
         <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setOwn({ ...own, video: e.currentTarget.checked })} />
           <span>Include video <span class="note">the {whole ? 'best lap' : 'lap'}'s picture and sound, 720p, about {size ? Math.max(1, Math.round(size(lap) / 1e6)) : '…'} MB</span></span></label>
-      ) : noFiles ? <p class="note">Without its video: {noFiles}.</p> : null}
+      ) : noFiles || files.length ? <p class="note">Without its video: {noFiles ?? 'this browser cannot make one'}.</p> : null}
       <p class="note">In this version sharing is local: {whole ? 'the session' : 'the lap'} stays in this browser, nothing is uploaded, and nobody else can see it. No GPS position is kept with it. Only public laps count for records and leaderboards.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="soc-acts">

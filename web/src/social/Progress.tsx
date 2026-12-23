@@ -10,11 +10,12 @@ import { api } from './api'
 import { askCorners } from './askCorners'
 import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
+import { More } from './grow'
 import { shareALap } from './shareFirst'
 import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
-const FIRST = 4, L = 66, R = 12, T = 14, B = 26
+const FIRST = 4, ROWS = 40, L = 66, R = 12, T = 14, B = 26
 
 /** Where each lap is on a canvas this big: the slowest at the top. */
 function places(laps: readonly ProgressLap[], { w, h }: Pick<CanvasSize, 'w' | 'h'>) {
@@ -121,6 +122,7 @@ function Between(props: { t: TrackProgress; c: Climb }) {
 }
 
 function OnTrack(props: { t: TrackProgress }) {
+  const [rows, setRows] = useState(ROWS)   // of the table: as far as it is looked at (WEB-148)
   const { t } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length
   const stat = (k: string, v: string) => <div><dt>{k}</dt><dd class="tnum">{v}</dd></div>
   return (
@@ -141,8 +143,9 @@ function OnTrack(props: { t: TrackProgress }) {
         <summary>{n === 1 ? 'The lap' : `All ${n} laps`}</summary>
         <table class="soc-table">
           <thead><tr><th scope="col">Shared</th><th scope="col">Lap</th><th scope="col">Best then</th><th scope="col">Track</th></tr></thead>
-          <tbody>{[...bestThen(laps, c)].map(([l, step]) => <tr key={l.id}><th scope="row">{day(l.createdAt)}</th><td><a class="soc-link" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a></td><td class={step === l ? 'accent' : undefined}>{lapTime(step.lapTimeS)}</td><td>{l.conditions}</td></tr>)}</tbody>
+          <tbody>{[...bestThen(laps, c)].slice(0, rows).map(([l, step]) => <tr key={l.id}><th scope="row">{day(l.createdAt)}</th><td><a class="soc-link" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a></td><td class={step === l ? 'accent' : undefined}>{lapTime(step.lapTimeS)}</td><td>{l.conditions}</td></tr>)}</tbody>
         </table>
+        {rows < n ? <More more={() => setRows(rows + ROWS)} /> : null}
       </details>
     </section>
   )

@@ -61,6 +61,8 @@ const watch = new MutationObserver(look)
 addEventListener('focusin', (e) => {
   const el = e.target as HTMLElement
   if (!el.matches(':focus-visible')) return drop()
+  // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const root = el.closest('dialog') ?? document.body, w = walk(root, el), before: HTMLElement[] = [], boxes: HTMLElement[] = []
   for (let b = el.parentElement; b && b !== root; b = b.parentElement) boxes.push(b)
   while (before.length < BEFORE && w.previousNode()) before.push(w.currentNode as HTMLElement)

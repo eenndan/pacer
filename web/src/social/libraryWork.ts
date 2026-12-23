@@ -2,7 +2,7 @@
 // it beyond its record, whether its files can still be had, and what was shared from it. Nothing here asks for a permission or reads a video.
 
 import type { Lap, Session } from '../contracts'
-import { change, get, getAll, write } from '../store/db'
+import { change, get, getAll, gets, write } from '../store/db'
 import { type CachedSession, type SessionRecord, hasHandles, listSessions, setCount } from '../store/sessions'
 import type { LapPost } from './contracts'
 import { shapeOf } from './layouts'
@@ -46,9 +46,13 @@ export interface Shared { href: string; label: string }
 async function shares(): Promise<Map<string, Shared[]>> {
   const out = new Map<string, Shared[]>()
   const from = await getAll<From>('social', IDBKeyRange.bound('from:', 'from:\uffff')).catch(() => [])
-  for (const f of from) {
-    const id = f.id.slice(5), post = (await get<{ post: Pick<LapPost, 'session'> }>('social', `post:${id}`).catch(() => undefined))?.post
-    if (post) out.set(f.from, [...(out.get(f.from) ?? []), { href: `#/${post.session ? 'session' : 'lap'}/${encodeURIComponent(id)}`, label: post.session ? 'Session' : `Lap ${f.lapN}` }])
+  // So many to a task (WEB-148).
+  for (let i = 0; i < from.length; i += 200) {
+    const some = from.slice(i, i + 200), posts = await gets<{ post: Pick<LapPost, 'session'> }>('social', some.map((f) => `post:${f.id.slice(5)}`)).catch(() => [])
+    some.forEach((f, k) => {
+      const post = posts[k]?.post, is = out.get(f.from) ?? []
+      if (post) out.set(f.from, is).get(f.from)!.push({ href: `#/${post.session ? 'session' : 'lap'}/${encodeURIComponent(f.id.slice(5))}`, label: post.session ? 'Session' : `Lap ${f.lapN}` })
+    })
   }
   return out
 }

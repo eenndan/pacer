@@ -89,6 +89,15 @@ places in its first frame, with the focus on the card that was left. The list is
 go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
 the cards that are there.
 
+**The store, at any size** (WEB-148, `localApi.ts`). What the store holds is read once, 400 records to a task, and derived in slices; what was made of it stands
+while `rev` says the same and `State.until` has not come (the next thing a sample driver does, or the end of a minute to undo). `rev` holds the ids of the last
+40 changes, whichever tab made them: whoever is behind reads those alone, and everything only when further behind. **So every change goes through `commit`**; one that
+writes past it is not seen. A lap's trace is in `~trace:<lap>`, beside its `~tele:<lap>`: both sort after what a look reads. `State.posts` is without them; `dress` gives
+an answer its traces and the state of its videos on its way out, on copies, for a page may change its own. An answer with laps that a new method gives must be
+in the list at the end of the file. A store of an older build is read as it is, and its traces are put apart behind the page (`setApart`, `inOut.ts`).
+`scripts/scale.mjs` seeds two seasons (8,000 laps, 20,000 comments and reactions, 300 recordings) and times the pages; `edge -- --only scale-seasons` holds how much
+is read. Long lists of rows end in `<More>` (`grow.tsx`). A canvas put by for Back is taken out of its page first (`putBy`, `ui.tsx`): it had kept all of it in memory.
+
 **What is not done twice** (WEB-135). Every canvas of these pages takes its size from one `ResizeObserver` (`ui.tsx` `Canvas`), so none makes the page be laid
 out to ask for it, and is drawn before the frame that first shows it. A lap's map and trace that leave the page stay in memory (`drawings`, the last 8 million
 pixels, 32 MB) and are copied when the lap comes back, by Back or by a scroll. While the page is scrolled on, a new lap's drawing waits: two canvases a frame, none
@@ -251,7 +260,9 @@ with a post; `Rewrite.tsx` one's own comment changed and the undo of a delete, a
 the element in the handler, not in an effect (`Watch.tsx` `onFilm`). `clipStore.ts` `NoFiles` is the reason no clip can be kept: a private window has no
 private file system, and Safari can write to it from a page since 26. In CSS, `pointer: coarse` holds the 44 px reach and the 16 px fields (iOS zooms into a
 smaller one), and `env(safe-area-inset-*)` is taken by `body`, and again by whatever is fixed. `npm run edge -- --browser webkit` uses a profile on disk: WebKit's
-other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll.
+other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll. `--browser firefox` (WEB-147) drives Playwright's
+Firefox: no `isMobile`, no CDP, whole pixels only. Two things to know of its videos: `mediaTime` of a paused seek is the time asked
+for, and with `loop` it runs on past the end instead of starting again.
 
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 
