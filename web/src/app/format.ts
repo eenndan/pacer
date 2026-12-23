@@ -19,6 +19,12 @@ export function gap(s: number | null | undefined): string {
   return `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(3)}`
 }
 
+/** A lap's Δbest: the difference of the two times as printed (_signal.printed_gap_ms), so the table adds up. */
+export function gapTo(s: number, best: number): string {
+  const ms = Math.round(s * 1000) - Math.round(best * 1000)
+  return ms ? gap(ms / 1000) : '0.000'
+}
+
 /** Seconds as a plain figure with 3 decimals: 0.4321 → "0.432 s". */
 export function seconds(s: number | null | undefined): string {
   if (s == null || !Number.isFinite(s)) return DASH

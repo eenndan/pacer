@@ -61,7 +61,7 @@ function opened(): void {
   tell()
 }
 store.subscribe(opened)
-addEventListener('pacer-marks', () => { id = ''; opened() })   // a backup was restored
+globalThis.addEventListener?.('pacer-marks', () => { id = ''; opened() })   // a backup was restored
 opened()
 
 /** What was just done, over the foot of the picture and on the Marks page. */

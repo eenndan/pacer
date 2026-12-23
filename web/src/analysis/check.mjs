@@ -2498,6 +2498,49 @@ if (parityFx) {
   console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences`)
 }
 
+// WEB-161: the Laps table's sort, Δbest bar and hovers, tied ★ and the strip of the laps left out (fixtures/lap_table.json,
+// dump_lap_table.py: the real LapTable, clicked and read offscreen over the same sessions).
+const tableFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'lap_table.json'), 'utf8')) : null
+if (tableFx) {
+  const T = await import(pathToFileURL(join(here, 'lapTable.ts')).href), { gapTo } = await import('../app/format.ts')
+  let cells = 0, sorts = 0, strips = 0
+  const near = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9)
+  const eq = (what, g, w) => { if (JSON.stringify(g) !== JSON.stringify(w)) fail(`lap table, ${what}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`) }
+  const table = (name, s, want) => {
+    const laps = s.laps.filter((l) => l.valid), d = T.deltaCells(s), best = laps.find((l) => l.n === s.summary.fastestN)
+    eq(`${name}: the laps`, laps.map((l) => l.n), want.delta.map((r) => r[0]))
+    for (const [n, text, bar, tip, star] of want.delta) {
+      const l = laps.find((x) => x.n === n), c = d.get(n), at = `${name} lap ${n}`
+      cells++
+      eq(`${at} Δbest`, s.track.provisional || !best || l === best ? '—' : gapTo(l.timeS, best.timeS), text)
+      if (!!c.bar !== !!bar || (bar && !(near(c.bar[0], bar[0]) && c.bar[1] === bar[1] && c.bar[2] === bar[2]))) eq(`${at} bar`, c.bar, bar)
+      eq(`${at} hover`, c.tip, tip)
+      eq(`${at} ★`, T.starTip(s, l).split('\n')[0], star)
+    }
+    eq(`${name}: header hovers`, [...T.HEAD_TIPS.slice(1), ...want.tips.slice(2).map((_, i) => T.splitTip(i + 1))], want.tips)
+    let rows = laps
+    for (const [col, down, order] of want.sort) { rows = T.sorted(s, rows, col, down); sorts++; eq(`${name}: by column ${col}${down ? ', down' : ''}`, rows.map((l) => l.n), order) }
+    const x = T.excludedStrip(s)
+    if (x) strips++
+    eq(`${name}: the strip`, x && [x.head, x.warn, x.note, x.tip, x.laps], want.strip)
+  }
+  for (const [name, want] of Object.entries(tableFx.sessions)) {
+    const s = htmlSeen.get(name)?.[0]
+    if (s) table(name, s, want)
+    else fail(`lap table: no session for ${name}`)
+  }
+  const known = statsSeen.get('known'), ids = known.laps.filter((l) => l.valid).map((l) => l.n)
+  tableFx.seeded.forEach(([w, want], k) => {
+    const more = (i, over) => ({ ...known.laps[0], n: 101 + i, valid: false, clean: false, ...over })
+    table(`seeded ${k + 1}`, { ...known, summary: { ...known.summary, fastestN: ids[w.best] }, stats: { ...known.stats, tiles: { ...known.stats.tiles, tip: undefined }, cellTip: undefined, lapsTbl: { interp: [], excl: Array.from({ length: w.left }, (_, i) => [101 + i, 20.0004 + i, 300.5 + 7 * i, 'off the session median']) } },
+      laps: [...ids.map((n, i) => ({ ...known.laps[0], n, valid: true, clean: !w.flagged.includes(i), timeS: w.times[i], distanceM: 960.5 + i })),
+        ...Array.from({ length: w.left }, (_, i) => more(i, { timeS: 20 })), ...Array.from({ length: w.brief }, (_, i) => more(50 + i, { timeS: 1 }))] }, want)
+  })
+  for (const [list, want] of tableFx.scales) if (!near(T.barScale(list.map((g) => g ?? NaN)), want)) eq(`the bar's scale of ${JSON.stringify(list)}`, T.barScale(list.map((g) => g ?? NaN)), want)
+  for (const [gap, clipped, want] of tableFx.tips) eq(`the hover of ${gap}`, T.deltaTip(gap, clipped), want)
+  console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
+}
+
 // WEB-154: the start/finish line moved (fixtures/timing_line.json, dump_timing_line.py: the real CentralView's edits, undos and
 // reverts over the same sessions). The web's side is what the page has: the STORED Session's GPS and the few results it keeps of
 // the IMU, held and cut anew, with the undo stack and the words the map's controls use. After every step: the lines, the trust, what is
