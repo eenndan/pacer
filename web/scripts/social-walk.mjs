@@ -191,6 +191,7 @@ const steps = {
     for (let i = 0; i < Math.min(n, 6); i++) {
       ms.push(await until((i) => document.querySelectorAll('table.stats-quickest tbody th button')[i].click(), () => { const S = window.__pacerProxy.sync(); return S.playing && !S.seekBusy && !S.loading && document.querySelector('.slot-chart canvas').__view.win }, i, 15000))
       if (i > 1) { await page.waitForTimeout(500); continue }
+      await page.evaluate(() => scrollTo(0, 0))   // Chrome counts every frame of a video out of sight as dropped
       await page.keyboard.press('l')
       const r = await page.evaluate(async () => {
         const S = window.__pacerProxy.sync(), v = () => document.querySelector('.slot-video video').getVideoPlaybackQuality(), got = [], t0 = performance.now()
