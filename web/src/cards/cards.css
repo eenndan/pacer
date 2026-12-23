@@ -1,0 +1,29 @@
+/* The sheets that make a picture or a clip (WEB-128): what is made beside what can be chosen; on a phone, above it. */
+.card-dialog { width: min(760px, calc(100vw - 2 * var(--s3))); }
+.card-both { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--s5); align-items: start; }
+/* One height for every shape: nothing beside or under it moves when another is chosen. */
+.card-view { height: 480px; display: flex; align-items: center; justify-content: center; min-width: 0; }
+.card-view canvas { display: block; max-width: 100%; max-height: 100%; min-width: 0; border-radius: var(--r2); box-shadow: 0 0 0 1px var(--line-2); }
+.card-view canvas.grab { cursor: grab; touch-action: none; }
+.card-view canvas.grab:active { cursor: grabbing; }
+.card-set { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.card-set fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.card-set legend { padding: 0; margin-bottom: var(--s1); font-size: var(--t-s); color: var(--dim); }
+.card-shapes { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.card-shapes legend { float: left; width: 100%; }
+.soc-sheet .card-shapes label { position: relative; flex: 1 1 0; min-width: max-content; }
+.soc-sheet .card-shapes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.card-shapes span { display: grid; place-items: center; min-height: var(--tap); padding: 0 var(--s3); border: 1px solid var(--line-2); border-radius: var(--r2); color: var(--fg); font-size: 14px; }
+.card-shapes input:checked + span { border-color: var(--acc); color: var(--acc); }
+.card-shapes input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+.card-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: var(--s3); }
+.card-parts legend { float: left; grid-column: 1 / -1; }
+.soc-sheet .card-set input[type=range] { width: 100%; padding: 0; accent-color: var(--acc); }
+.card-said { min-height: 1.5em; overflow-wrap: anywhere; }
+.card-run { position: relative; display: flex; align-items: center; min-height: var(--tap); flex: 1 1 200px; border-radius: var(--r2); overflow: hidden; background: var(--bg); }
+.card-run i { position: absolute; inset: 0 auto 0 0; background: var(--acc); opacity: 0.25; }
+.card-run span { position: relative; padding: 0 var(--s3); font-size: 14px; }
+@media (max-width: 560px) {
+  .card-both { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .card-view { height: 300px; }
+}

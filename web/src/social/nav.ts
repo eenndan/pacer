@@ -8,7 +8,7 @@
 // recording was dropped, which moves the address to #/analyse (main.ts).
 
 import './nav.css'
-import type { Session } from '../contracts'
+import type { Lap, Session } from '../contracts'
 import { store } from '../app/store'
 import { onShared, trackOf } from './mine'
 import './openFile'
@@ -143,6 +143,17 @@ for (const b of [share, day]) b.addEventListener('click', () => {
   void import('./ShareSheet').then((m) => m.openShareSheet(b, b === day)).catch((e) => {
     console.error(e)
     store.set({ error: "The share sheet didn't load — check the connection and try again." })
+  })
+})
+
+// WEB-128: the export box's two sheets for a lap of the open recording. Asked for by an event: they are built of the social
+// pages' modules, and an import from that chunk would split this one.
+addEventListener('pacer:post', (e) => {
+  const { from, lap, clip } = (e as CustomEvent<{ from: HTMLElement; lap: Lap; clip: boolean }>).detail, { session: s, files } = store.get()
+  e.preventDefault()   // taken
+  void (clip ? import('../cards/Clip').then((m) => m.clipOfOpen(from, s!, files, lap)) : import('../cards/Picture').then((m) => m.pictureOfOpen(from, s!, lap))).catch((err) => {
+    console.error(err)
+    store.set({ error: "That didn't load — try again." })
   })
 })
 
