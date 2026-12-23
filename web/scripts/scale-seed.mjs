@@ -1,6 +1,8 @@
 // Two seasons of a keen user (WEB-148), written straight into this origin's store: what scale.mjs times and the edge case
 // 'scale-seasons' holds, at its own size. All of it is made up here, by dice of its own; the shapes are those the app keeps.
 
+/** The id of the `k`th of one's own laps, or, from `mine` on, of the others': as spread as the app's random ones. */
+export const lapId = (k, own = true) => `u-${(Math.imul(k + 1, 0x9e3779b1) >>> 0).toString(16).padStart(8, '0')}-${own ? 'm' : 'o'}${k}`
 /** In the page, on an origin whose store the app has made. Answers with what was written. `apart`: each trace in a record of its own, as since WEB-148. */
 export async function seedSocial({ mine, others, comments, reactions, recordings, telemetry, apart = true }) {
   const open = () => new Promise((ok, no) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result); o.onerror = () => no(o.error) })
@@ -32,7 +34,7 @@ export async function seedSocial({ mine, others, comments, reactions, recordings
   for (let k = 0; k < all; k++) {
     const own = k < mine, who = Math.floor(r() * 12), rec = own ? k % Math.max(1, recordings) : 0, t = own ? TRACKS[(recs.length ? rec : k) % 8] : TRACKS[Math.floor(r() * 4)]
     const createdAt = Math.round(own && recs.length ? recs[rec].when - 6 * 60e3 * Math.floor(k / recs.length) : END - r() * 700 * DAY), vehicleClass = own ? (rec % 4 === 3 ? 'Rental' : 'Senior') : KITS[who]
-    const lapTimeS = round(t.base * (1 + 0.12 * r()) + (createdAt < END - 350 * DAY ? 0.8 : 0), 1000), id = `u-${own ? 'm' : 'o'}${k}`, trace = lapOf(t, lapTimeS, 201), third = [0, 67, 133, 200].map((i) => trace.t[i])
+    const lapTimeS = round(t.base * (1 + 0.12 * r()) + (createdAt < END - 350 * DAY ? 0.8 : 0), 1000), id = `u-${(Math.imul(k + 1, 0x9e3779b1) >>> 0).toString(16).padStart(8, '0')}-${own ? 'm' : 'o'}${k}`, trace = lapOf(t, lapTimeS, 201), third = [0, 67, 133, 200].map((i) => trace.t[i])
     const post = { id, trackId: t.id, lapTimeS, createdAt, vehicleClass, conditions: r() < 0.8 ? 'Dry' : 'Wet', caption: r() < 0.5 ? 'Tyres came in on lap six and then it all worked.' : '', visibility: own && r() < 0.05 ? 'private' : 'public',
       sectorsS: [1, 2, 3].map((i) => round(third[i] - third[i - 1], 1000)), ...(apart ? {} : { trace }), ...(own ? {} : { by: `s-${who + 1}` }) }
     ids.push(id)
@@ -61,12 +63,11 @@ export async function seedSocial({ mine, others, comments, reactions, recordings
   return { posts: ids.length, comments, reactions, recordings }
 }
 
-/** `n` clips of `bytes` each on the oldest of the user's own laps, beside their records; the files hold nothing but their size. */
-export async function seedClips({ n, bytes, mine }) {
+/** A clip of `bytes` on each of the laps `ids`, beside their records; the files hold nothing but their size. */
+export async function seedClips({ ids, bytes }) {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
   const db = await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result) })
-  for (let k = 0; k < n; k++) {
-    const id = `u-m${mine - 1 - 7 * k}`
+  for (const id of ids) {
     for (const [ext, size] of [['mp4', bytes], ['jpg', 40_000]]) { const w = await (await dir.getFileHandle(`${id}.${ext}`, { create: true })).createWritable(); await w.truncate(size); await w.close() }
     await new Promise((ok) => { const t = db.transaction('social', 'readwrite'), s = t.objectStore('social'), g = s.get(`post:${id}`), h = s.get(`~trace:${id}`); h.onsuccess = () => { const p = g.result.post, clock = (p.trace ?? h.result.trace).t; p.media = { state: 'ready', poster: true, video: { bytes, width: 1280, height: 720, durationS: p.lapTimeS, fps: 30, t: clock } }; s.put(g.result) }; t.oncomplete = ok })
   }

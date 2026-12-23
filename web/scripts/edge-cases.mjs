@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
-import { seedSocial } from './scale-seed.mjs'
+import { lapId, seedSocial } from './scale-seed.mjs'
 import { chromium, webkit } from 'playwright'
 import { complaints } from './a11y.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
@@ -8284,7 +8284,7 @@ print(json.dumps({
   // own behind a page that works meanwhile, and none is lost. The laps are read once; after that a page, a like and a page after that like
   // read a handful of records each, and what they show is what a page that reads everything shows. Library draws the rows looked at.
   async 'scale-seasons'(page) {
-    const out = foreign(page), N = { mine: 900, others: 600, comments: 1500, reactions: 1500, recordings: 150 }
+    const out = foreign(page), N = { mine: 900, others: 600, comments: 1500, reactions: 1500, recordings: 150 }, LAP = lapId(1000, false)
     const count = () => {
       window.__read = 0
       for (const f of ['get', 'getAll']) {
@@ -8312,15 +8312,15 @@ print(json.dumps({
     const read = {}, reads = async (what, f) => { const a = await idle(page); await f(); read[what] = await idle(page) - a }
     await idle(page)
     for (const [h, sel] of PAGES) await step(h, () => reads(h, async () => { await hash(page, h); await page.waitForSelector(sel) }))
-    await hash(page, '#/lap/u-o1000')
+    await hash(page, `#/lap/${LAP}`)
     await page.waitForSelector('.soc-lap .soc-chart canvas')
-    await step('a like', () => reads('a like', async () => { await page.click('.soc-lap .soc-like'); await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get('like:u-o1000'); g.onsuccess = () => { o.result.close(); ok(!!g.result) } } })) }))
+    await step('a like', () => reads('a like', async () => { await page.click('.soc-lap .soc-like'); await page.waitForFunction((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`like:${id}`); g.onsuccess = () => { o.result.close(); ok(!!g.result) } } }), LAP) }))
     await reads('Me after it', async () => { await hash(page, '#/me'); await page.waitForSelector('.soc-tile canvas') })
     // A lap's own trace and telemetry (`~`) are not counted: a page reads those of the laps it shows, and a track's best of everyone its class's.
     const most = Object.entries(read).sort((a, b) => b[1] - a[1])[0]
     expect(most[1] <= 100, `${most[0]} read ${most[1]} records of ${LAPS + N.comments + N.reactions}: ${JSON.stringify(read)}`)
     // What was patched is what is read anew.
-    const say = async (on) => { const all = []; for (const h of ['#/lap/u-o1000', '#/records', '#/activity']) { await hash(on, h); await on.waitForSelector(h === '#/records' ? '.soc-record' : h === '#/activity' ? '.soc-activity li' : '.soc-lap .soc-chart canvas'); await idle(on); all.push(await on.$eval('.soc main, main.soc, .soc', (m) => m.innerText)) } return all.join('\n') }
+    const say = async (on) => { const all = []; for (const h of [`#/lap/${LAP}`, '#/records', '#/activity']) { await hash(on, h); await on.waitForSelector(h === '#/records' ? '.soc-record' : h === '#/activity' ? '.soc-activity li' : '.soc-lap .soc-chart canvas'); await idle(on); all.push(await on.$eval('.soc main, main.soc, .soc', (m) => m.innerText)) } return all.join('\n') }
     const patched = await say(page), other = await page.context().newPage()
     await other.goto(page.base)
     await other.waitForSelector('.soc-card canvas')

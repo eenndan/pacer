@@ -67,8 +67,8 @@ export type Span = [from: number, to?: number]
 /** `by`: the id of whoever made it. */
 export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string }
 /** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB) and its trace (~7 KB) are read by its own id, never with the
- *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. */
-const READ = [['', 'at:'], ['at;', 'from:'], ['from;', '~']] as const, AT_ONCE = 400
+ *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. A lap's id is a random one: half of them sort before `u-8`. */
+const READ = [['', 'at:'], ['at;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
 const read = (id: string): boolean => READ.some(([from, below]) => id >= from && id < below)
 /** The traces kept in memory, those asked for last (WEB-148): 7 KB each. */
 const TRACES = 300
@@ -165,8 +165,6 @@ export interface State {
   rev: string | undefined
   /** Until when it is so, if nothing changes the store (WEB-148): a sample driver does something then, or a minute to undo is over. */
   until: number
-  /** What was counted from it, once. */
-  counted: Map<string, unknown>
 }
 
 /** A page of rows that are newest first by `at`, then by id downwards. The cursor is the place of the last row shown,
@@ -263,7 +261,9 @@ export class LocalApi implements SocialApi {
     if (isOld()) throw new SocialError('unavailable', OLD)   // not as if nothing had been kept (WEB-142)
     const s = this.made
     if (recs && s && s.rev === recs.rev && Date.now() < s.until) return s
-    return (this.made = await inSlices(this.derive(recs?.recs ?? new Map(), recs?.rev)))
+    const made = await inSlices(this.derive(recs?.recs ?? new Map(), recs?.rev))
+    // What was made without the store does not stand once the store answers again.
+    return recs ? (this.made = made) : made
   }
   /** The store's records as they are now: those that changed since the last look, or else all of them. */
   private async stored(): Promise<{ recs: Map<string, Rec>; rev: string | undefined }> {
@@ -279,10 +279,9 @@ export class LocalApi implements SocialApi {
       }
       const recs = new Map<string, Rec>()
       let old = false
-      for (const [a, b] of READ) for await (const part of inParts<Rec>('social', a, b, AT_ONCE)) for (const r of part) {
-        old ||= 'post' in r && !!r.post.trace
-        recs.set(r.id, this.light(r))
-      }
+      // The ranges are read side by side: the store looks for the next part of one while another's is taken in.
+      const all = await Promise.all(READ.map(async ([a, b]) => { const got: Rec[] = []; for await (const part of inParts<Rec>('social', a, b, AT_ONCE)) for (const r of part) { old ||= 'post' in r && !!r.post.trace; got.push(this.light(r)) } return got }))
+      for (const got of all) for (const r of got) recs.set(r.id, r)
       this.had = { recs, rev: now?.rev }
       if (old) void inOut().then((m) => m.setApart([...recs.keys()].filter((id) => id.startsWith('post:')))).catch(() => {})
       if ((await get<Rev>('social', 'rev'))?.rev === now?.rev) return this.had
@@ -420,7 +419,7 @@ export class LocalApi implements SocialApi {
       if (off !== undefined && (off > 0 || ranked(p))) p.toRecordS = off
     }
     const s: State = { me: me && reader === ME ? author : me, friends, people: [author, ...friends, ...users], tracks: tracks.filter((t) => !hidden.has(t.id)), added: new Set(added.filter((a) => a.by === vid).map((a) => a.track.id)), posts,
-      own: full.filter((p) => p.author.id === reader && !p.source), comments, gone: graves, buried: new Set(voices.filter((c) => graves.has(c.id) && there(c)).map((c) => c.id)), named, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], tried: me ? tried : new Map(), seenAt, recs, rev, counted: new Map(),
+      own: full.filter((p) => p.author.id === reader && !p.source), comments, gone: graves, buried: new Set(voices.filter((c) => graves.has(c.id) && there(c)).map((c) => c.id)), named, acts, followers, likes, follows, privacy: rules.get(reader)?.privacy ?? DEFAULTS, reports, goals: me ? goals : [], tried: me ? tried : new Map(), seenAt, recs, rev,
       until: Math.min(done.next, ...[...graves.values()].map((g) => g.at + UNDO_S * 1000 + 1).filter((at) => at > now)) }
     if (over.length) void inOut().then((m) => m.expire(this, s, over)).catch(() => {})
     return s
@@ -1176,11 +1175,15 @@ for (const name of ['follow', 'mute', 'block', 'rival', 'setGoal', 'seen', 'repo
     }
   } as never
 }
-/** Every answer with laps in it is dressed on its way out (WEB-148). */
+/** Every answer with laps in it is dressed on its way out (WEB-148); one with a lap that went meanwhile is asked for again, but for what changed something. */
 for (const name of ['feed', 'search', 'records', 'track', 'trackPages', 'trackLaps', 'leaderboard', 'versus', 'explore', 'rivals', 'learnFrom', 'userLaps', 'myLaps', 'saved', 'lessons', 'post', 'challenge', 'share', 'setMedia', 'editPost', 'setVisibility'] as const) {
-  const f = LocalApi.prototype[name] as (...a: unknown[]) => Promise<unknown>
+  const f = LocalApi.prototype[name] as (...a: unknown[]) => Promise<unknown>, once = /^(share|set|edit)/.test(name)
   LocalApi.prototype[name] = async function (this: LocalApi, ...a: unknown[]) {
-    const answer = await f.apply(this, a)
-    try { return await this.dress(answer) } catch (e) { if (e instanceof Stale) throw new SocialError('not-found', "That lap isn't here any more."); throw e }
+    for (let left = once ? 0 : 5; ; left--) {
+      try { return await this.dress(await f.apply(this, a)) } catch (e) {
+        if (!(e instanceof Stale)) throw e
+        if (left <= 0) throw new SocialError('not-found', "That lap isn't here any more.")
+      }
+    }
   } as never
 }

@@ -16,7 +16,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { loadavg, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { seedCaches, seedClips, seedSocial } from './scale-seed.mjs'
+import { lapId, seedCaches, seedClips, seedSocial } from './scale-seed.mjs'
 
 const args = process.argv.slice(2), opt = (k, d) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : d)
 const web = new URL('..', import.meta.url).pathname, PORT = Number(opt('port', 47148)), base = `http://127.0.0.1:${PORT}/`
@@ -37,15 +37,16 @@ const watch = () => {
   })
 }
 const rows = {}
-const add = (name, ms) => { (rows[name] ??= []).push(ms) }
+const add = (name, ms) => { (rows[name] ??= []).push(ms); if (args.includes('--verbose')) console.error(`  ${name}: ${Math.round(ms)}`) }
 const longest = (page, t0) => page.evaluate((t) => Math.max(0, ...window.__long.filter(([s]) => s >= t).map(([, d]) => d)), t0)
-const quiet = async (page) => { for (let last = -1; ;) { const n = await page.evaluate(() => new Promise((ok) => requestIdleCallback(() => ok(window.__long.length), { timeout: 5000 }))); if (n === last) return; last = n; await page.waitForTimeout(500) } }
+/** No long task for half a second; or 20 s, where one comes after another. */
+const quiet = async (page) => { for (let last = -1, end = Date.now() + 20_000; Date.now() < end;) { const n = await page.evaluate(() => new Promise((ok) => requestIdleCallback(() => ok(window.__long.length), { timeout: 5000 }))); if (n === last) return; last = n; await page.waitForTimeout(500) } }
 
 const PAGES = [
   ['Library', '#/library', '.lib-list li'], ['Me', '#/me', '.soc-profile-head'], ['Me: its laps', '#/me', '.soc-grid .soc-tile:not(.soc-skel) canvas'],
   ['Progress', '#/me?progress', '.soc-climb canvas'], ['Goals', '#/me?goals', '.soc-goals li, .soc-goal-where'], ['Track: board', '#/track/quillmere?class=Senior', '.soc-board tbody tr'],
   ['Track: best of', '#/track/quillmere?class=Senior', '.soc-bestof table'], ['Records', '#/records', '.soc-record'], ['Explore', '#/explore', '.soc-explore .soc-tile'],
-  ['Activity', '#/activity', '.soc-activity li'], ['Clubs', '#/clubs', '.soc-clubs a'], ['Club', '#/club/c-early-grid', '.soc-board tbody tr'], ['A lap', '#/lap/u-m0', '.soc-lap .soc-chart canvas'],
+  ['Activity', '#/activity', '.soc-activity li'], ['Clubs', '#/clubs', '.soc-clubs a'], ['Club', '#/club/c-early-grid', '.soc-board tbody tr'], ['A lap', `#/lap/${lapId(0)}`, '.soc-lap .soc-chart canvas'],
 ]
 
 async function once(dir) {
@@ -114,18 +115,29 @@ async function once(dir) {
       add('Search: longest task', await longest(page, t0))
     }
     if (want('like')) {
-      await page.evaluate(() => { location.hash = '#/lap/u-m1' })
+      await page.evaluate((id) => { location.hash = `#/lap/${id}` }, lapId(1))
       await page.waitForSelector('.soc-lap .soc-chart canvas')
       await quiet(page)
       const t0 = await page.evaluate(() => performance.now())
-      add('A like: shown', await page.evaluate(() => { const b = document.querySelector('.soc-lap .soc-like'), was = b.ariaPressed, t = performance.now(); b.click(); return new Promise((ok) => { const look = () => (document.querySelector('.soc-lap .soc-like').ariaPressed !== was ? window.__shown('body', t).then(ok) : requestAnimationFrame(look)); look() }) }))
-      add('A like: kept', await page.evaluate(async (t) => { const kept = () => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get('like:u-m1'); g.onsuccess = () => { o.result.close(); ok(JSON.stringify(g.result ?? null)) } } }); while ((await kept()) === 'null') await new Promise((ok) => setTimeout(ok, 5)); return performance.now() - t }, t0))
+      // Kept: its record is another one than before, or gone, for the seed may have liked it already.
+      const [shown, kept] = await page.evaluate(async (id) => {
+        const db = await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result) }), rec = () => new Promise((ok) => { const g = db.transaction('social').objectStore('social').get(`like:${id}`); g.onsuccess = () => ok(JSON.stringify(g.result ?? null)) })
+        const had = await rec(), b = document.querySelector('.soc-lap .soc-like'), was = b.ariaPressed, t = performance.now()
+        b.click()
+        const seen = new Promise((ok) => { const look = () => (document.querySelector('.soc-lap .soc-like').ariaPressed !== was ? window.__shown('body', t).then(ok) : requestAnimationFrame(look)); look() })
+        while ((await rec()) === had) if (performance.now() - t > 30_000) return [await seen, NaN]
+        const kept = performance.now() - t
+        db.close()
+        return [await seen, kept]
+      }, lapId(1))
+      add('A like: shown', shown)
+      add('A like: kept', kept)
       await quiet(page)
       add('A like: longest task', await longest(page, t0))
     }
     if (want('memory')) {
       const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('Performance.enable'); const { metrics } = await cdp.send('Performance.getMetrics'), m = Object.fromEntries(metrics.map((x) => [x.name, x.value])); return [m.JSHeapUsedSize / 1e6, m.Nodes] }
-      const round = async () => { for (const h of ['#/', '#/library', '#/me', '#/me?progress', '#/track/quillmere', '#/records', '#/explore', '#/activity', '#/clubs', '#/lap/u-m2']) { await page.evaluate((x) => { location.hash = x }, h); await page.waitForTimeout(150 * rate); await quiet(page) } }
+      const round = async () => { for (const h of ['#/', '#/library', '#/me', '#/me?progress', '#/track/quillmere', '#/records', '#/explore', '#/activity', '#/clubs', `#/lap/${lapId(2)}`]) { await page.evaluate((x) => { location.hash = x }, h); await page.waitForTimeout(150 * rate); await quiet(page) } }
       await round()
       const [a, n] = await heap()
       for (let i = 0; i < 10; i++) await round()
@@ -188,7 +200,7 @@ try {
     await page.goto(`${base}manifest.webmanifest`)
     console.log(await page.evaluate(seedSocial, { mine: MINE, others: 3000, comments: 10_000, reactions: 10_000, recordings: 300, telemetry: true, apart: !args.includes('--older') }))
     if (opt('mid', '')) console.log('kept Sessions:', await page.evaluate(seedCaches, { n: 59 }))
-    await page.evaluate(seedClips, { n: 64, bytes: 32e6, mine: MINE })
+    await page.evaluate(seedClips, { ids: Array.from({ length: 64 }, (_, k) => lapId(MINE - 1 - 7 * k)), bytes: 32e6 })
     await ctx.close()
     console.log(`seeded in ${((Date.now() - t0) / 1000).toFixed(0)} s`)
   } else {
