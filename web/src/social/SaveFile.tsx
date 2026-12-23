@@ -4,31 +4,13 @@
 import { render } from 'preact'
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
+import { keep } from '../export/saveTo'
 import { api } from './api'
 import type { LapPost } from './contracts'
 import { fileName, writeLapFile } from './lapFile'
 import { lineOf, preparing, useMedia } from './ui'
 
 const mb = (n: number) => `${n < 1e6 ? (n / 1e6).toFixed(1) : Math.round(n / 1e6)} MB`
-
-/** Into the file that was picked, or as a download where the browser has no such dialog. */
-async function keep(b: Blob, name: string, to: FileSystemFileHandle | null): Promise<void> {
-  if (!to) {
-    const a = document.createElement('a'), url = URL.createObjectURL(b)
-    a.href = url
-    a.download = name
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    return
-  }
-  try {
-    await b.stream().pipeTo(await to.createWritable())   // whole, or not at all: the old file stands until it is closed
-  } catch (e) {
-    // The dialog has made an empty file; one that was there before is left as it was.
-    if (!(await to.getFile().catch(() => null))?.size) await (to as { remove?: () => Promise<void> }).remove?.().catch(() => {})
-    throw e
-  }
-}
 
 function Save(props: { post: LapPost; close: () => void }) {
   const { post, close } = props, what = post.session ? 'session' : 'lap'

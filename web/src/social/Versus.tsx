@@ -8,6 +8,7 @@ import { api } from './api'
 import { askCorners } from './askCorners'
 import type { SharedTrack, User, Versus as Both } from './contracts'
 import type { Compared } from './learn'
+import { ToPicture, mayShow } from './OwnPost'
 import { to } from './routes'
 import { Avatar, Failed, Heading, plural, useAsync } from './ui'
 
@@ -40,7 +41,8 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
         {side(props.b, b, d > 0)}
       </div>
       <p class="soc-duel-in" aria-busy={!work.data && !work.error}>{work.error ?? (work.data ? inWords(work.data, props.a.name, props.b.name) : '')}</p>
-      <a class="soc-btn" href={to.lap(page.id, other.id)}>Compare the two laps</a>
+      <div class="soc-acts"><a class="soc-btn" href={to.lap(page.id, other.id)}>Compare the two laps</a>
+        {props.me && [a, b].some((p) => p.author.id === props.me) && mayShow(a, props.me) && mayShow(b, props.me) ? <ToPicture post={a} vs={b} first="pair" /> : null}</div>
     </li>
   )
 }
