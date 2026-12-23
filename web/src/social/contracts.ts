@@ -67,18 +67,22 @@ export interface Privacy {
   comments: Commenters
 }
 export interface Hidden { muted: User[]; blocked: User[] }
+/** Clubs and challenges the reader hid (WEB-173). */
+export interface HiddenGroups { clubs: Pick<Club, 'id' | 'name'>[]; challenges: Pick<Challenge, 'id' | 'title'>[] }
 
 export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'Something else'] as const
 export type ReportReason = (typeof REPORT_REASONS)[number]
-export type ReportKind = 'driver' | 'lap' | 'comment'
+export type ReportKind = 'driver' | 'lap' | 'comment' | 'club' | 'challenge'
 /** What the reader reported, as it was then: it outlives what it is about. */
 export interface Report {
   id: string
   kind: ReportKind
   reason: ReportReason
   at: number
-  /** The driver, or whose lap or comment it is. */
-  who: User
+  /** The driver, or whose lap or comment it is; of a club or a challenge (WEB-173) who made it, absent where that is not known. Always there for the others. */
+  who?: User
+  /** The club or the challenge (WEB-173). */
+  about?: { id: string; name: string }
   lap?: { id: string; trackName: string; lapTimeS: number }
   text?: string
 }
@@ -159,6 +163,8 @@ export const SESSION_LAPS_MAX = 500
 export interface LapPost {
   id: string
   author: User
+  /** The reader shared it (WEB-173); absent: somebody else did, or it came in a file. */
+  mine?: boolean
   track: Pick<Track, 'id' | 'name' | 'country' | 'lengthM'>
   /** Seconds, to the millisecond. */
   lapTimeS: number
@@ -464,7 +470,7 @@ export interface FeedQuery {
 
 // ---- WEB-126: clubs and challenges ---------------------------------------------------------------------
 
-/** Drivers who race together. Nobody runs one: whoever wants to is in, and out again. */
+/** Drivers who race together. Whoever wants to is in, and out again; who made it may change what it says, and close it (WEB-173). */
 export interface Club {
   id: string
   name: string
@@ -475,6 +481,10 @@ export interface Club {
   members: number
   /** The reader is in it. */
   member: boolean
+  /** The reader made it (WEB-173), in it or not: `editClub` and `closeClub` are theirs. */
+  mine?: boolean
+  /** The reader hid it (WEB-173, `hideGroup`): it is in no list of theirs. */
+  hidden?: boolean
   /** Of the sample content. A backend never says so. */
   sample?: boolean
 }
@@ -494,6 +504,9 @@ export interface ClubDraft {
   key?: string
 }
 
+/** What the maker of a club may change (WEB-173), each absent to stay as it is; `homeTrackId: null`: none. */
+export type ClubEdit = Partial<Pick<ClubDraft, 'name' | 'about' | 'homeTrackId'>>
+
 /** A track, a class, perhaps a condition, and a time. `startsAt` is in it, `endsAt` is not. */
 export interface ChallengeDraft {
   title: string
@@ -509,6 +522,9 @@ export interface ChallengeDraft {
   /** As ShareDraft.key. */
   key?: string
 }
+/** What the maker of a challenge may change until it ends (WEB-173), each absent to stay as it is; `conditions: null`: any. Once somebody else has a
+ *  lap in it, only the title: what they drove for stays. */
+export interface ChallengeEdit { title?: string; trackId?: string; vehicleClass?: VehicleClass; conditions?: Conditions | null; startsAt?: number; endsAt?: number }
 export const TITLE_MAX = 60
 export const CHALLENGE_MIN_MS = 3600e3
 export const CHALLENGE_MAX_MS = 366 * 864e5
@@ -537,6 +553,8 @@ export interface Challenge {
   me?: { rank: number; gapS: number; postId: string }
   /** The reader made it. */
   mine?: boolean
+  /** As Club.hidden. */
+  hidden?: boolean
   /** Of the sample content. A backend never says so. */
   sample?: boolean
 }
@@ -759,6 +777,19 @@ export interface SocialApi {
   makeClub(draft: ClubDraft): Promise<Club>
   /** Joins, or leaves. Sets, as `follow` does. A club nobody is in any more is gone, with its challenges: then the answer is null. */
   joinClub(id: string, on?: boolean): Promise<Club | null>
+  /** By its maker alone (WEB-173), as are the next three: else 'forbidden'. 'taken': another club has the name. */
+  editClub(id: string, change: ClubEdit): Promise<Club>
+  /** For everyone at once, with its challenges; the laps stay. */
+  closeClub(id: string): Promise<void>
+  /** 'forbidden' once it has ended, and for anything but the title once somebody else has a lap in it. */
+  editChallenge(id: string, change: ChallengeEdit): Promise<ChallengePage>
+  /** Ends a running one now, with the laps it has: the result stays. One that has ended is no error; one that has not started: 'forbidden'. */
+  closeChallenge(id: string): Promise<ChallengePage>
+  /** Keeps a club, with its challenges, or a challenge out of the reader's lists, their laps' `challengesOf` and their activity (WEB-173); its page stays.
+   *  Sets, as `mute` does. Nobody else is told. One of the reader's own making: 'invalid'. */
+  hideGroup(kind: 'club' | 'challenge', id: string, on?: boolean): Promise<void>
+  /** What the reader hid so and is still there, the last first. Signed out: none. */
+  hiddenGroups(): Promise<HiddenGroups>
   /** Of everyone, or of one club: the running ones, the first to end first; the upcoming, the first to start first; the finished, the last first. */
   challenges(clubId?: string): Promise<Challenge[]>
   challenge(id: string): Promise<ChallengePage>
@@ -770,7 +801,7 @@ export interface SocialApi {
   challengesOf(postId: string): Promise<LapStanding[]>
   /** Whom the user muted and blocked, the last first. */
   hidden(): Promise<Hidden>
-  /** `id`: a handle, a lap's id or a comment's. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
+  /** `id`: a handle, or the id of a lap, a comment, a club or a challenge. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
   report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report>
   /** The user's own, the last first. */
   reports(): Promise<Report[]>

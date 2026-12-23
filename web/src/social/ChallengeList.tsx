@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import './groups.css'
 import { lapTime } from '../app/format'
 import type { Challenge, ChallengeState, Club } from './contracts'
+import type { Thing } from './Moderate'
 import { to } from './routes'
 import { day, nth, plural } from './ui'
 
@@ -33,16 +34,28 @@ export function StateTag(props: { state: ChallengeState }) {
   return <span class={props.state === 'running' ? 'soc-tag own' : 'soc-tag'}>{STATE[props.state]}</span>
 }
 
-export function ChallengeList(props: { list: Challenge[]; club?: boolean }) {
+/** "⋯" on a club or a challenge that somebody else made (WEB-173): hide it, or report it. */
+export function GroupMore(props: { of: Thing; onHidden: () => void }) {
+  const [error, say] = useState(false), what = `Hide or report: ${props.of.name}`
+  const open = (e: MouseEvent) => {
+    const from = e.currentTarget as HTMLElement
+    say(false)
+    import('./Moderate').then((m) => { if (from.isConnected) m.openGroup(from, props.of, props.onHidden) }, (err) => { console.error(err); say(true) })
+  }
+  return <><button type="button" class="soc-act soc-more-act" aria-haspopup="dialog" aria-label={what} title="Hide or report" onClick={open}>⋯</button>{error ? <span class="soc-err" role="alert">That didn't load. Try again.</span> : null}</>
+}
+
+/** `state`: they are under a heading that says it already (WEB-173). */
+export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?: boolean }) {
   const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt]))
   return (
     <ul class="soc-chals">
       {props.list.map((c) => (
         <li key={c.id}>
-          <a class="name" href={to.challenge(c.id)}>{c.title}</a> <StateTag state={stateAt(c, now)} />
+          <a class="name" href={to.challenge(c.id)}>{c.title}</a> {props.state && stateAt(c, now) === c.state ? null : <StateTag state={stateAt(c, now)} />}
           <span class="note what">{[c.track.name, c.vehicleClass, c.conditions, props.club ? null : c.club ? `for ${c.club.name}` : 'for everyone'].filter(Boolean).join(' · ')}</span>
           <span class="note tnum time">{when(c, now)}</span>
-          <span class="note lead">{c.leader ? <>{plural(c.drivers, 'driver')} · {c.leader.author.name} <a class="tnum" href={to.lap(c.leader.id)}>{lapTime(c.leader.lapTimeS)}</a>{c.me ? ` · you are ${nth(c.me.rank)}` : ''}</> : stateAt(c, now) === 'finished' ? 'Nobody had a lap in it' : 'No lap in it yet'}</span>
+          {stateAt(c, now) === 'upcoming' ? null : <span class="note lead">{c.leader ? <>{plural(c.drivers, 'driver')} · {c.leader.author.name} <a class="tnum" href={to.lap(c.leader.id)}>{lapTime(c.leader.lapTimeS)}</a>{c.me ? ` · you are ${nth(c.me.rank)}` : ''}</> : stateAt(c, now) === 'finished' ? 'Nobody had a lap in it' : 'No lap in it yet'}</span>}
         </li>
       ))}
     </ul>

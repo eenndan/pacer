@@ -1,6 +1,6 @@
 // The session view: the summary strip on top, then video / map / chart and the lap table.
 // The map, chart, video and export come from other packages (WEB-15/16/17) and arrive as
-// slots; an unfilled slot shows a labelled placeholder box so the layout holds.
+// slots, all of them filled (boot.ts).
 
 import type { VNode } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
@@ -13,19 +13,13 @@ import { WhereTime } from './WhereTime'
 import { LazyGMeter, LazyStats } from './lazySlots'
 
 export interface AppProps {
-  mapSlot?: VNode
-  videoSlot?: VNode
-  chartSlot?: VNode
-  exportSlot?: VNode
+  mapSlot: VNode
+  videoSlot: VNode
+  chartSlot: VNode
+  exportSlot: VNode
 }
 
-function Slot(props: { area: string; label: string; child?: VNode }) {
-  return (
-    <div class={`slot slot-${props.area}`}>
-      {props.child ?? <div class="placeholder">{props.label}</div>}
-    </div>
-  )
-}
+const Slot = (props: { area: string; child: VNode }) => <div class={`slot slot-${props.area}`}>{props.child}</div>
 
 function Scanning() {
   const scan = useStore((s) => s.scan)
@@ -95,7 +89,7 @@ export function App(props: AppProps) {
       {session?.videoOnly ? (
         // WEB-41: nothing to time (no GPS, or the kart never moved): the reason, the video, a way out.
         <div class="main video-only">
-          <Slot area="video" label="Video" child={props.videoSlot} />
+          <Slot area="video" child={props.videoSlot} />
         </div>
       ) : session ? (
         <>
@@ -124,9 +118,9 @@ export function App(props: AppProps) {
           </header>
           <SummaryStrip session={session} exportSlot={props.exportSlot} />
           <div class="main">
-            <Slot area="video" label="Video" child={props.videoSlot} />
-            <Slot area="map" label="Track map" child={props.mapSlot} />
-            <Slot area="chart" label="Speed chart" child={props.chartSlot} />
+            <Slot area="video" child={props.videoSlot} />
+            <Slot area="map" child={props.mapSlot} />
+            <Slot area="chart" child={props.chartSlot} />
             <LapTable session={session} />
           </div>
           {/* The secondary panels, collapsed (WEB-1); WEB-36 adds the g-meter and Stats. */}

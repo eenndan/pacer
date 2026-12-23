@@ -14,7 +14,7 @@ export const METHODS: Record<keyof SocialApi, 'reads' | 'writes'> = {
   telemetry: 'reads', like: 'writes', comments: 'reads', comment: 'writes', editComment: 'writes', deleteComment: 'writes', restoreComment: 'writes', likeComment: 'writes', mentionable: 'reads',
   save: 'writes', saved: 'reads', lesson: 'reads', tryCorner: 'writes', lessons: 'reads', share: 'writes', setMedia: 'writes', editPost: 'writes', setVisibility: 'writes', exportPost: 'reads',
   importPost: 'writes', myLaps: 'reads', remove: 'writes', removeAll: 'writes', mute: 'writes', block: 'writes', rival: 'writes', rivals: 'reads', goals: 'reads', setGoal: 'writes', dropGoal: 'writes',
-  learnFrom: 'reads', standing: 'reads', clubs: 'reads', club: 'reads', makeClub: 'writes', joinClub: 'writes', challenges: 'reads', challenge: 'reads', makeChallenge: 'writes', dropChallenge: 'writes',
+  learnFrom: 'reads', standing: 'reads', clubs: 'reads', club: 'reads', makeClub: 'writes', joinClub: 'writes', challenges: 'reads', challenge: 'reads', makeChallenge: 'writes', dropChallenge: 'writes', editClub: 'writes', closeClub: 'writes', editChallenge: 'writes', closeChallenge: 'writes', hideGroup: 'writes', hiddenGroups: 'reads',
   challengesOf: 'reads', hidden: 'reads', report: 'writes', reports: 'reads', unreport: 'writes', privacy: 'reads', setPrivacy: 'writes', me: 'reads', updateMe: 'writes', signIn: 'writes', signOut: 'writes',
 }
 
