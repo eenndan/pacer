@@ -37,7 +37,7 @@ export function failed(e: unknown): string {
   return lineOf(e)
 }
 
-export interface Loaded<T> { data: T | null; error: string | null; code: string | null; set: (v: T) => void; retry: () => void }
+export interface Loaded<T> { data: T | null; error: string | null; code: string | null; /** A function is given what is shown by then: a lap may have gone from it since it was drawn (WEB-156). */ set: (v: T | ((was: T) => T)) => void; retry: () => void }
 /** Runs `load` when `deps` change; an answer that arrives after the next question is dropped. A lap that the reader may see no
  *  more leaves the answer before the next frame, and the question is asked again behind what is left of it (WEB-142). `from`: the
  *  answer is without the muted, as Home is; 'still': it has nobody's lap in it, or is asked for by the ids of its `deps`. */
@@ -67,7 +67,11 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[], from?: Wher
     })
     return () => { now.turn++; off?.() }
   }, [...deps, n])
-  return { ...s, set: (data) => set({ ...none, data }), retry: () => again(n + 1) }
+  const put = (v: T | ((was: T) => T)) => {
+    const data = typeof v !== 'function' ? v : now.s.data === null ? null : (v as (was: T) => T)(now.s.data)
+    if (data !== null) set({ ...none, data })
+  }
+  return { ...s, set: put, retry: () => again(n + 1) }
 }
 
 export function Failed(props: { line: string; retry?: () => void; label?: string }) {
@@ -462,6 +466,9 @@ export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
   )
 }
 
+/** The keyboard is at a list's "Load more": no page is asked for by itself then, and what comes must not push it away. */
+export const onMore = (): boolean => !!document.activeElement?.matches('.soc-more button:focus-visible')
+
 /** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
  *  keyboard, and for a page that failed. Always the grid; Home's cards have a list of their own (FeedList.tsx). */
 export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; grid: true; by?: boolean | 'both'; from?: Where; empty: ComponentChildren }) {
@@ -471,6 +478,8 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   const more = useRef<HTMLButtonElement>(null)
   const busy = useRef(false)
   const live = useRef(true)
+  /** The button had the keyboard's focus as laps came in above it: where it stood, how many there were, and whether it was pressed. */
+  const held = useRef<{ y: number; n: number; on: boolean } | null>(null), pressed = useRef(false)
   const load = async () => {
     if (busy.current || k.done) return
     busy.current = true
@@ -478,6 +487,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     try {
       const p = await standing(() => props.load(k.next))
       if (!live.current) return
+      if (onMore()) held.current = { y: more.current!.getBoundingClientRect().top, n: k.items.length, on: pressed.current }
       const seen = new Set(k.items.map((q) => q.id))
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
       k.next = p.next
@@ -486,15 +496,22 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     } catch (e) {
       if (live.current) say(lineOf(e))
     } finally {
-      busy.current = false
+      busy.current = pressed.current = false
     }
   }
   const grid = useRef<HTMLDivElement>(null)
-  const press = async () => {
-    const n = k.items.length
-    await load()
-    requestAnimationFrame(() => { if (document.activeElement === more.current) (grid.current?.children[n] as HTMLElement | undefined)?.focus() })
+  const press = () => {
+    pressed.current = true   // of a page already on its way too
+    void load()
   }
+  useLayoutEffect(() => {
+    const h = held.current
+    if (!h) return
+    held.current = null
+    // Pressed, or gone with the last page: on to the first that came. Else the button stays where it was in the window (WEB-160).
+    if (h.on || !more.current) (grid.current?.children[h.n] as HTMLElement | undefined)?.focus()
+    else scrollBy(0, more.current.getBoundingClientRect().top - h.y)
+  })
   useEffect(() => {
     live.current = true
     void load()
@@ -505,7 +522,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     // Re-observed after every page: a button still in view then asks for the next at once. Not while it has the focus: what came
     // then came before it, and the Tab key went past it (WEB-149); its press goes on to the first that came.
     if (!more.current || k.done || error) return
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && document.activeElement !== more.current && void load(), { rootMargin: '600px' })
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && !onMore() && void load(), { rootMargin: '600px' })
     io.observe(more.current)
     return () => io.disconnect()
   }, [k.items.length, k.done, error])

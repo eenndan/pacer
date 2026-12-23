@@ -3,6 +3,7 @@
 // the picture's place is read from requestVideoFrameCallback's `mediaTime`, never `currentTime`; a seek
 // goes a millisecond into the frame it wants; and while one is in flight only the latest is kept.
 
+import { frameAt } from '../video/shownFrame'
 import { atFraction, fractionAt } from './maths'
 
 const INTO_FRAME_S = 0.001
@@ -141,8 +142,12 @@ export class ClipSync implements Clip {
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
-        frame(m.mediaTime)
-        this.tell(m.mediaTime)
+        // Named too early: the next is told of two or three frames on, and until then the video's own clock is within a frame of the picture (WEB-160).
+        const at = frameAt(v, m.mediaTime, 1 / this.fps) ?? (v.seeking ? null : Math.round(v.currentTime * this.fps) / this.fps)
+        if (at !== null) {
+          frame(at)
+          this.tell(at)
+        }
         v.requestVideoFrameCallback(next)
       }
       v.requestVideoFrameCallback(next)
