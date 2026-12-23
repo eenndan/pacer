@@ -54,10 +54,14 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> 
 }
 
 export function Failed(props: { line: string; retry?: () => void; label?: string }) {
-  // In place of a whole page: its title is not the last page's, from its first frame on.
-  useLayoutEffect(() => { if (!props.retry) document.title = `${props.line.replace(/\.$/, '')} — Pacer` }, [props.line])
+  const box = useRef<HTMLParagraphElement>(null)
+  // In place of a whole page: its title is not the last page's, from its first frame on. In a page that has a heading it is a part of it (WEB-144).
+  useLayoutEffect(() => {
+    const page = box.current!.closest('.soc')
+    if (!props.retry && page && !page.querySelector('h1')) document.title = `${props.line.replace(/\.$/, '')} — Pacer`
+  }, [props.line])
   return (
-    <p class="soc-failed" role="alert">
+    <p class="soc-failed" role="alert" ref={box}>
       <span>{props.line}</span>
       {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a href="#/">Back to Home</a>}
     </p>
@@ -214,6 +218,7 @@ export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: Canv
     const c = ref.current!
     const give = (s: CanvasSize) => {
       size.current = s
+      drawn.current = null   // its size given, it is empty: until it is drawn again there is nothing of it to keep (WEB-144)
       c.width = Math.max(1, Math.round(s.w * s.dpr))
       c.height = Math.max(1, Math.round(s.h * s.dpr))
     }
