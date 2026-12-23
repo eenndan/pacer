@@ -27,6 +27,8 @@ export interface AppState {
   /** WEB-35: the lap the selected lap is compared with, 1-based; null/absent = the fastest lap
    *  (the default, unchanged). Kept across lap selections, dropped with the session. */
   refLapN?: number | null
+  /** WEB-155: the selected lap is compared with a lap of another recording (app/reference.tsx). */
+  cross?: boolean
   /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived
    *  brake / coast / coaching) onto the shown Session, in place. */
   late?: number

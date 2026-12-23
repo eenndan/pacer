@@ -20,7 +20,7 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { lapId, seedSocial } from './scale-seed.mjs'
@@ -4632,6 +4632,151 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
   // can be imported, else held to its kept answer). Then a second export: a drop during it is held,
   // Cancel leaves no file, and the held drop opens. No reference picked: no control. WEB-113.10: then the
   // same pair side by side, its choices picked by keyboard and kept, the file read back the same way.
+  // WEB-155. A lap of another recording: kept in the browser, laid over the open one, its picture beside, and gone by the desktop's rules.
+  async 'compare-cross'(page) {
+    const out = foreign(page)
+    await page.goto(page.base)
+    await keepIn(page, 'slower', slower())
+    await keepIn(page, 'known', known())
+    await openFrom(page, 'slower')
+    const theirs = await page.$$eval(`${LAPS}:not(.invalid)`, (r) => r.map((x) => [Number(x.querySelector('td').firstChild.textContent), x.querySelector('.t').textContent]))
+    const best = [...theirs].sort((a, b) => secs(a[1]) - secs(b[1]))[0]
+    await openFrom(page, 'known')
+    await page.waitForSelector('.ref-panel', { timeout: 30000 })
+    await lineSettled(page)
+    const look = () => page.evaluate(() => {
+      const c = document.querySelector('.slot-chart canvas'), v = c.__view, m = document.querySelector('.slot-map canvas'), s = window.__pacerProxy.sync().session, d = window.__pacerCompare, i = window.__pacerMarkerIdx()
+      const n = Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), ghost = m.dataset.ghost ? m.dataset.ghost.split(' ').map(Number) : null
+      return { n, lapS: s.laps.find((l) => l.n === n).timeS, said: document.querySelector('.ref-said').textContent, chip: document.querySelector('.ref-chip')?.textContent ?? null, label: c.getAttribute('aria-label'),
+        end: v.delta ? v.delta.deltaS[v.delta.deltaS.length - 1] : null, fast: s.summary.fastestS, panes: document.querySelectorAll('[data-compare-pane]').length, cap: document.querySelector('.cmp-of')?.textContent ?? null,
+        pair: document.querySelector('[data-badge=a]')?.dataset.pair ?? null, badges: [...document.querySelectorAll('.cmp-badge')].map((b) => b.textContent), off: ghost && Math.hypot(ghost[0] - s.x[i], ghost[1] - s.y[i]),
+        b: d && { n: d.bN, playing: d.bPlaying(), t: d.bT(), target: d.settle?.target, f: d.frameS }, a: window.__pacerProxy.sync().playing, line: String(s.track.line) }
+    })
+    const till = (what, f, arg, timeout = 15000) => page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const row = (t) => page.locator('.ref-rows li', { hasText: t })
+    const settled = async (what) => {
+      await till(what, () => { const d = window.__pacerCompare; return d?.settle?.doneAt > 0 && !d.bPlaying() && Math.abs(d.bT() - d.settle.target) <= d.frameS && document.querySelector('.slot-map canvas').dataset.ghost })
+      await page.waitForTimeout(100)
+      return look()
+    }
+    const before = await look()
+    await step('the list, and why a recording is not offered', async () => {
+      await page.click('.ref-panel > summary')
+      await page.waitForSelector('.ref-rows li')
+      const no = await text(page, '.ref-rows .ref-no')
+      expect(await page.locator('.ref-rows li').count() === 2 && no === 'Not available: this is the recording you already have open' && await page.locator('.ref-rows button').count() === 1, `the rows: ${await text(page, '.ref-rows')}`)
+      for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `the list at ${w}`) }
+    })
+    let st
+    await step('used as the reference', async () => {
+      const picture = () => page.$eval('.slot-map canvas', (c) => c.toDataURL()), was = await picture()
+      await page.click('.ref-rows button')
+      await till('no reference', () => document.querySelector('.ref-chip'))
+      st = await look()
+      expect(st.chip.startsWith('▶ reference: ') && st.chip.endsWith(`best lap ${best[1]}`) && !st.said, `the chip "${st.chip}", its best lap is ${best}; "${st.said}"`)
+      expect(st.n === before.n && st.label.includes(`against ref lap ${best[0]} (dashed)`) && Math.abs(st.end - (st.lapS - secs(best[1]) / 1000)) < 0.002, `the chart says "${st.label}", Δ ${st.end} at the line; lap ${st.lapS}, the reference ${best}`)
+      expect(st.panes === 0, 'a second video before it is asked for')
+      expect(await picture() !== was && !/not drawn/.test(await text(page, '.ref-panel')), 'the map drew no line for it')
+    })
+    await step('compared', async () => {
+      await page.click('text=Compare vs reference recording')
+      st = await settled('no second picture')
+      expect(st.panes === 1 && st.b.n === best[0] && st.pair === `lap ${st.n} vs ref lap ${best[0]}` && st.off < 6, `${JSON.stringify(st)}`)
+      await fitsAll(page, (w) => `the comparison at ${w}`)
+      await sized(page, 1280)
+    })
+    await step('a scrub settles both at one place', async () => {
+      const box = await page.locator('.slot-chart canvas').boundingBox(), was = st.b.t
+      await page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2)
+      await till('pane B did not move', (t) => Math.abs(window.__pacerCompare.bT() - t) > 1, was)
+      st = await settled('the scrub')
+      const [a, b] = st.badges.map((t) => Number(/Δ ([+−]?\d+\.\d\d)/.exec(t)?.[1].replace('−', '-')))
+      expect(st.off < 6 && a < 0 && Math.abs(a + b) < 0.06, `the karts ${st.off} m apart; the badges ${st.badges}`)
+    })
+    await step('both play, both pause', async () => {
+      await page.evaluate(() => window.__pacerProxy.sync().toggle())
+      await till('pane B does not play', () => window.__pacerCompare.bPlaying() && window.__pacerProxy.sync().playing)
+      await page.evaluate(() => window.__pacerProxy.sync().toggle())
+      st = await settled('the pause')
+      expect(st.off < 6, `the karts ${st.off} m apart`)
+    })
+    await step('another of its laps, in the second pane only', async () => {
+      const other = theirs.find((l) => l[0] !== best[0]), end = st.end
+      await page.selectOption('.cmp-pick', String(other[0]))
+      await till('its lap did not change', (n) => window.__pacerCompare?.bN === n, other[0])
+      st = await settled('another lap')
+      expect(st.pair === null && st.cap.includes(`this pane only; the Δ charts and lap table still compare against lap ${best[0]}`) && st.end === end && st.off < 6, JSON.stringify(st))
+    })
+    await step('C leaves it and comes back; "vs" is a pair of its own', async () => {
+      await page.locator('section.laps table').focus()
+      await page.keyboard.press('c')
+      await till('C left it on', () => !document.querySelector('[data-compare-pane]'))
+      await page.keyboard.press('c')
+      st = await settled('C again')
+      expect(st.b.n === best[0] && st.pair, `it came back on ${JSON.stringify(st.b)}`)
+      await page.click(`${LAPS}:not(.sel):not(.invalid) button.vs`)
+      await till('no pair of its own', () => window.__pacerCompare && !document.querySelector('.cmp-pick'))
+      await till('the chart is still the reference\'s', () => !document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('ref lap'))
+      await page.keyboard.press('c')
+      await till('the pair stayed', () => !document.querySelector('[data-compare-pane]'))
+      await till('the reference went with the pair', (n) => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes(`ref lap ${n}`), best[0])
+    })
+    await step('a file that is not this track: refused, the loaded one kept', async () => {
+      const [ask] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Load reference recording…')])
+      await ask.setFiles(hurt())
+      await till('no answer', () => /^Reference not loaded/.test(document.querySelector('.ref-said').textContent), null, 30000)
+      st = await look()
+      expect(/these don't look like the same track \(different location\); keeping the loaded reference \(/.test(st.said) && st.chip, st.said)
+    })
+    await step('the start line moved: the comparison ends, the reference is laid over the new laps', async () => {
+      await page.click('text=Compare vs reference recording')
+      st = await settled('compared again')
+      // The focus has the worker read the recording once; an arrow pressed before that is done is lost for good (Sectors.tsx, WEB-154's), so wait for it.
+      await page.evaluate(() => { const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (r, ...t) {
+        if (r.sectors?.seq === 0) this.addEventListener('message', (e) => { if (e.data.type === 'sectors' && e.data.seq === 0) window.__warm = true })
+        return post.call(this, r, ...t) } })
+      await page.locator('.sector-h.start').first().focus()
+      await till('the worker is not warm', () => window.__warm)
+      for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight')
+      await till('the comparison stayed', (l) => String(window.__pacerProxy.sync().session.track.line) !== l && !document.querySelector('[data-compare-pane]'), st.line)
+      await lineSettled(page)
+      await till('no Δ to it', () => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('ref lap'))
+      const now = await look()
+      expect(now.chip === st.chip && Math.abs(now.end - (now.lapS - secs(best[1]) / 1000)) < 0.002, `after the move: ${JSON.stringify(now)}`)
+    })
+    await step('cleared', async () => {
+      await page.click('text=Clear reference')
+      st = await look()
+      expect(!st.chip && !st.label.includes('ref lap') && !st.panes, JSON.stringify(st))
+    })
+    await step('no link to its files: asked for, and only the same ones will do', async () => {
+      // read off the disk, not off the copy that stood for it
+      await page.evaluate((at) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+        const tx = o.result.transaction('sessions', 'readwrite'), s = tx.objectStore('sessions'), g = s.getAll()
+        g.onsuccess = () => { for (const r of g.result) { delete r.dir; for (const c of r.chapters) { delete c.handle; c.lastModified = at[c.name] ?? c.lastModified } s.put(r) } }
+        tx.oncomplete = () => { o.result.close(); ok() } } }), Object.fromEntries(slower().map((f) => [basename(f), Math.floor(statSync(f).mtimeMs)])))
+      await page.click('.ref-panel > summary'); await page.click('.ref-panel > summary')
+      await page.waitForTimeout(200)
+      await page.click('.ref-rows button')
+      await till('no reference', () => document.querySelector('.ref-chip'))
+      const compare = async (files) => { const [ask] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Compare vs reference recording')]); await ask.setFiles(files) }
+      await compare(gp())
+      await till('another file was taken', () => /^That is not the recording/.test(document.querySelector('.ref-said').textContent))
+      expect(!(await look()).panes, 'a picture of another file')
+      await compare(slower())
+      await till('the right file was not taken', () => document.querySelector('[data-compare-pane]') || /^That is not/.test(document.querySelector('.ref-said').textContent))
+      st = await look()
+      expect(st.panes === 1, st.said)
+    })
+    await step('another recording opened: the reference goes with the one it was laid over', async () => {
+      await drop(page, slower())
+      await till('the other recording did not open', (n) => window.__pacerProxy?.sync()?.session?.laps.length === n && document.querySelector('.ref-panel'), theirs.length, 30000)
+      expect(!(await page.$('.ref-chip')) && !(await page.$('[data-compare-pane]')) && !(await page.getAttribute('.slot-chart canvas', 'aria-label')).includes('ref lap'), 'the reference stayed')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `lap ${st.n} against lap ${best[0]} of another day: Δ, line, ghost and picture at one place; its laps, C, "vs", a refusal, a moved line, no link`
+  },
+
   async 'compare-export'(page) {
     const files = marked(), out = foreign(page)
     short()
@@ -7887,7 +8032,7 @@ print(json.dumps({
       presses = 0
       if (h) { await page.goto(page.base + '?m#/me'); await page.waitForSelector(sel); await fitsAll(page, (w) => `an empty Me at ${w}`) }
       const ask = await from(h, sel)
-      await ask.setFiles(gp())
+      await ask.setFiles(hurt())
       await page.waitForSelector('.soc-dialog .soc-time', { timeout: 30000 })
       const best = Math.min(...(await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map(secs))
       expect(secs(await text(page, '.soc-dialog .soc-time')) === best, 'not the fastest lap')

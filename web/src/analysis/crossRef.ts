@@ -20,10 +20,20 @@ import { bestLap, type Cols, cols, isReal, type Warp, warpToBest } from './compa
 import { type Alignment, lapAlignment, type Trace } from './corners'
 import { DELTA_S_GRID } from './delta'
 import { printedMs, pyFixed } from './ideal'
-import { interp, interpAt, pyRound } from './lag'
+import { interp, interpAt } from './lag'
 import { LAP_DIST_BAND_HI, LAP_DIST_BAND_LO } from './laps'
-import { median } from './np'
-import { fmtTime } from './statsTables'
+
+/** _signal.fmt_time, np.median and Python's round: their own copies (as lapCorners' and report's), or boot.js would carry one and name the others' chunks. */
+const pyRound = (v: number): number => { const r = Math.round(v); return Math.abs(v % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r }
+function fmtTime(sec: number): string {
+  if (!Number.isFinite(sec)) return '—'
+  const m = Math.floor(sec / 60), text = pyFixed(sec - 60 * m, 3).padStart(6, '0')
+  return text[0] === '6' ? `${m + 1}:00.000` : `${m}:${text}`
+}
+const median = (v: ArrayLike<number>): number => {
+  const a = Float64Array.from(v).sort(), h = a.length >> 1
+  return !a.length ? NaN : a.length % 2 ? a[h]! : (a[h - 1]! + a[h]!) / 2
+}
 
 // --- the words ---------------------------------------------------------------------------------
 export const KEEPING_LOCAL_BEST = 'keeping the local best lap'
@@ -148,6 +158,9 @@ export interface AdmitOptions {
   keptLabel?: string | null
   /** The other recording's own name, for one with no date. */
   fileLabel?: string
+  /** It is this session's reference already, and only the lines moved: the guards were passed when it was loaded
+   *  (the desktop asks nothing again after a timing edit). */
+  held?: boolean
 }
 export type Admission = { ok: true; geometric: boolean } | { ok: false; reason: string }
 
@@ -392,7 +405,7 @@ function fitOf(primary: Session, ref: Session, lap: Lap): LoopFit | null {
 /** Load `ref` as `primary`'s reference: the guards, then the fit and the alignment (some tens of ms,
  *  once). Keep the answer: every reader below takes it. A new Session object needs a new one. */
 export function crossRef(primary: Session, ref: Session, o: AdmitOptions = {}): { ok: true; cross: CrossRef } | { ok: false; reason: string } {
-  const may = admitReference(primary, ref, o)
+  const may: Admission = o.held ? { ok: true, geometric: primary.track.name === null || ref.track.name === null } : admitReference(primary, ref, o)
   if (!may.ok) return may
   const adopted = bestLap(ref)!, rc = cols(ref, adopted)!
   const fit = fitOf(primary, ref, adopted)

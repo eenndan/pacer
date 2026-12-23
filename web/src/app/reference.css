@@ -1,0 +1,15 @@
+/* WEB-155: the panel for a reference from another recording (app/reference.tsx), and what a comparison with it adds. */
+.ref-acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; }
+.ref-acts button, .ref-rows button { min-height: var(--tap); }
+.ref-chip { display: inline-block; padding: 2px var(--s3); border: 1px solid var(--line-2); border-radius: var(--r2); overflow-wrap: anywhere; }
+.ref-chip.warn { color: var(--acc); }
+.ref-rows { list-style: none; margin: var(--s2) 0; padding: 0; max-height: 22em; overflow: auto; }
+.ref-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); min-height: var(--tap); padding: var(--s1) 0; border-top: 1px solid var(--line); }
+.ref-name { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.ref-name small, .ref-no { color: var(--dim); font-size: var(--t-s); }
+.ref-no { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.cmp-pick { min-width: 0; flex: 0 1 auto; min-height: var(--tap); }
+.cmp-of { position: absolute; z-index: 2; left: var(--s2); top: var(--s2); max-width: calc(100% - 9.5em); padding: 2px var(--s2); border-radius: var(--r1);
+  font-size: var(--t-xs); background: #15181ed9; pointer-events: none; }
+.cmp-of ~ .player-status { top: auto; bottom: calc(var(--tap) + 4 * var(--s2)); }
+.cmp-badge[data-pair]::before { content: attr(data-pair) "  "; font-weight: 400; color: var(--dim); }

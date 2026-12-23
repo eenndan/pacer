@@ -230,7 +230,7 @@ export function attach(sync: PassSync): () => void {
   const paint = (t = shown): void => {
     const s = store.get().session
     if (!full || !s) return
-    const two = pickedRef(store.get()) !== null
+    const two = pickedRef(store.get()) !== null || !!store.get().cross
     plate.hidden = !readout || two
     cv.hidden = !dialOn || two || !s.g?.t.length
     const p = subject()

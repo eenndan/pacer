@@ -22,7 +22,7 @@ import type { DemoPlayerProps } from '../demo/DemoPlayer'
 import { setLapClickHandler, setRefHintHandler, setSpaceHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { pickedRef, selectedLap, store, useStore } from './store'
-import type { ComparePaneProps } from './ComparePane'
+import type { ComparePaneProps, CrossPane } from './ComparePane'
 
 // WEB-37: compare's second pane, its own chunk. WEB-58: fetched when the page is idle after pane A's
 // first frame (or by a "vs" hint, or the pick), so the first pick does not wait for it.
@@ -32,6 +32,9 @@ const loadCompare = (): Promise<typeof import('./ComparePane')> => (compareP ??=
 type PassMod = typeof import('./pass')
 // WEB-155: the video on the whole screen, its readout and dial: fetched with them too.
 type FullMod = typeof import('./fullscreen')
+// WEB-155: a lap of another recording as the reference, fetched last.
+type RefMod = typeof import('./reference')
+const NONE: ProxySource[] = []
 function CompareSlot(props: ComparePaneProps) {
   const [P, setP] = useState<ComponentType<ComparePaneProps> | null>(null)
   useEffect(() => {
@@ -218,6 +221,9 @@ export default function VideoPanel() {
   useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo])
   const [full, setFull] = useState<FullMod | null>(null)
   useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo])
+  const [refs, setRefs] = useState<RefMod | null>(null)
+  const [cross, setCross] = useState<CrossPane | null>(null)
+  useEffect(() => (refs && session && !demo && !session.videoOnly ? refs.attach(session, files, setCross) : undefined), [refs, session, files, demo])
   /** Once, when the page is idle after the first frame: compare's chunk (WEB-58) and the passes'. */
   const idle = (): void => {
     if (idled.current) return
@@ -226,13 +232,14 @@ export default function VideoPanel() {
       if (!demo) void loadCompare()
       void import('./pass').then((m) => setPasses(() => m))
       void import('./fullscreen').then((m) => setFull(() => m))
+      if (!demo) void import('./reference').then((m) => setRefs(() => m))
     })
   }
 
   debug().alternates = alternates
   if (!session) return null
   // WEB-83: in a compare the seek bar spans lap A (the desktop's _set_slider_window)
-  const lapA = refN !== null && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
+  const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
   if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
   return (
@@ -263,8 +270,10 @@ export default function VideoPanel() {
           wantRef.current('dropped frames')
         }}
       />
-      {refN !== null && lapN !== null && (
-        <CompareSlot session={session} files={files} alternates={alternates} aN={lapN} bN={refN} syncA={api} />
+      {cross && lapN !== null ? (
+        <CompareSlot key="cross" session={session} files={files} alternates={NONE} aN={lapN} bN={cross.bN} syncA={api} cross={cross} />
+      ) : refN !== null && lapN !== null && (
+        <CompareSlot key="own" session={session} files={files} alternates={alternates} aN={lapN} bN={refN} syncA={api} />
       )}
     </>
   )

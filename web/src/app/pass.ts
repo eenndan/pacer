@@ -225,7 +225,7 @@ function play(s: Session, key: number, lapN: number, clip: readonly [number, num
     win: w && framed([w[0] * f, w[1] * f], key), quick }
   followed = lapAt(s, from) // a lead-in from the lap before is not a way back into it
   own(() => {
-    store.set({ selectedLapN: lapN, refLapN: null }) // one video, one lap: a comparison is left first
+    store.set({ selectedLapN: lapN, refLapN: null, cross: false }) // one video, one lap: a comparison is left first
     lapClicked(lapN, [from, to])
   })
   begin()
@@ -300,7 +300,7 @@ function onKey(e: KeyboardEvent): void {
     if (e.altKey) stepCorner(way)
     else if (on === ui.rate || ownsSideways(on)) return
     else {
-      const st = store.get(), m = st.session!.mediaT, a = pickedRef(st) === null ? undefined : st.session!.laps.find((l) => l.n === st.selectedLapN)
+      const st = store.get(), m = st.session!.mediaT, a = pickedRef(st) === null && !st.cross ? undefined : st.session!.laps.find((l) => l.n === st.selectedLapN)
       // in a compare, within lap A, as the seek bar
       ui.sync.seek(Math.min(a?.endMediaT ?? m[m.length - 1]!, Math.max(a?.startMediaT ?? m[0]!, ui.sync.aimT + way * (e.shiftKey ? 5 : 1))))
     }
@@ -363,7 +363,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
     if (sel && t < sel.startMediaT && t > sel.startMediaT - 0.1) return
-    if (n !== st.selectedLapN && (pass || pickedRef(st) !== null)) return
+    if (n !== st.selectedLapN && (pass || pickedRef(st) !== null || st.cross)) return
     followed = n
     if (n === st.selectedLapN) return
     endZoom()
