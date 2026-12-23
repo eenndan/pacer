@@ -10,7 +10,7 @@ import { api } from './api'
 import type { CornersProps } from './CornersLater'
 import { askCorners } from './askCorners'
 import { type Corner, type CornerRow, type Learner, type Pass, byLoss, takeaway } from './learn'
-import { telemetryOf } from './refs'
+import { type Ref, telemetryOf } from './refs'
 import { Failed, useAsync } from './ui'
 
 const TOP = 5
@@ -21,9 +21,9 @@ export default function Corners(props: CornersProps) {
   const { post, vs, mine, isMine, at } = props
   const [track, setTrack] = useState(false), [all, setAll] = useState(false)
   const load = useAsync(async () => {
-    const [a, b] = await Promise.all([api.telemetry(post.id), vs ? telemetryOf(vs) : null])
+    const [a, b] = props.both ?? await Promise.all([api.telemetry(post.id), vs ? telemetryOf(vs as Ref) : null])
     return askCorners({ a, b, outline: props.outline })
-  }, [post.id, vs?.id])
+  }, [post.id, vs?.id, props.both])
   const d = load.data
   useEffect(() => { if (d) props.onCorners(d.corners) }, [d])
   const theirs = mine ? 'your lap' : props.other ?? 'the record'

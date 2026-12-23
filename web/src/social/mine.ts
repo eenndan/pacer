@@ -6,13 +6,13 @@ import type { Lap, Session } from '../contracts'
 import { get, write } from '../store/db'
 
 /** One recording: its key and size, hashed (FNV-1a, 32 bit). */
-export function tokenOf(s: Session): string {
+export function tokenOf(s: Pick<Session, 'key' | 'bytes'>): string {
   let h = 0x811c9dc5
   for (const c of `${s.key}|${s.bytes}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0
   return h.toString(16)
 }
 
-interface From { id: string; from: string; lapN: number }
+export interface From { id: string; from: string; lapN: number }
 interface At { id: string; at: string }
 const heard = new Set<() => void>()
 export const onShared = (f: () => void): void => void heard.add(f)

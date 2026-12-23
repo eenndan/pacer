@@ -10,6 +10,7 @@
 import './nav.css'
 import type { Lap, Session } from '../contracts'
 import { store } from '../app/store'
+import { COUNT_KEY } from '../store/sessions'
 import { onShared, trackOf } from './mine'
 import './openFile'
 import { parseRoute, to } from './routes'
@@ -36,6 +37,9 @@ const activity = link('#/activity', 'Activity')
 activity.className = 'activity'
 const analyse = link('#/analyse', 'Analyse')
 const me = link('#/me', 'Me')
+// WEB-127: my recordings, from the open one; the drop screen's Recent list has its own way there.
+const library = link('#/library', 'Library')
+library.className = 'library'
 const share = document.createElement('button')
 share.type = 'button'
 share.textContent = 'Share lap…'
@@ -49,12 +53,14 @@ records.className = 'wide'
 // The mark index.html painted, in the same place, so the bar's arrival over it shows nothing.
 const brand = document.querySelector('.brand')?.cloneNode(true)
 if (brand) nav.append(brand)
-nav.append(home, explore, tracks, records, activity, analyse, me, others, share, day)
+nav.append(home, explore, tracks, records, activity, analyse, library, me, others, share, day)
 
 const social = document.createElement('div')
 social.id = 'social'
 app.after(social)
 
+/** Whether a recording was ever kept here: the count the drop screen's list goes by. */
+const any = (): boolean => { try { return !!Number(localStorage.getItem(COUNT_KEY)) } catch { return false } }
 const loadPages = () => import('./SocialApp')
 let shown = false
 /** The session whose track `others` leads to. */
@@ -78,12 +84,13 @@ function sync(): void {
   const band = page === 'home' && !!document.getElementById('drop')
   document.body.classList.toggle('home', band)
   document.body.classList.toggle('social', shown && !band)
-  for (const [a, on] of [[home, page === 'home'], [explore, /^(ex|cl|ch)/.test(page)], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [me, page === 'me']] as const) {
+  for (const [a, on] of [[home, page === 'home'], [explore, /^(ex|cl|ch)/.test(page)], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [library, page === 'library' || page === 'mine'], [me, page === 'me']] as const) {
     if (on) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
   const s = store.get().session
   activity.hidden = explore.hidden = !shown
+  library.hidden = !s && !any()
   others.hidden = shown || !s || at !== s
   const laps = shown || !s || s.videoOnly ? 0 : s.laps.filter((l) => l.valid).length
   share.hidden = !laps
@@ -138,7 +145,7 @@ addEventListener('drop', (e) => {
   if (shown && !document.body.classList.contains('home') && e.dataTransfer?.types.includes('Files')) location.hash = '#/analyse'
 })
 
-for (const a of [home, explore, tracks, records, activity, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
+for (const a of [home, explore, tracks, records, activity, library, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
 for (const b of [share, day]) b.addEventListener('click', () => {
   void import('./ShareSheet').then((m) => m.openShareSheet(b, b === day)).catch((e) => {
     console.error(e)
@@ -159,3 +166,5 @@ addEventListener('pacer:post', (e) => {
 
 sync()
 locate()
+// The app as something installed, and what the system opens with it (WEB-127).
+void import('./installed').catch(() => {})
