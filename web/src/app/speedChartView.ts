@@ -4,7 +4,7 @@
 // drags (mouse or touch, captured) scrub along the primary lap through onScrub.
 
 import type { Lap, Session } from '../contracts'
-import { DELTA_GRID_N, type LapDelta, lapDelta } from '../analysis/delta'
+import { type LapDelta, lapDelta } from '../analysis/delta'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
 import { HUE, U, gap } from './format'
 import {
@@ -28,21 +28,27 @@ export class SpeedChartView {
 
   private readonly canvas: HTMLCanvasElement
   private readonly stopObserving: () => void
-  private size: CanvasSize = { w: 0, h: 0, dpr: 1 }
-  private layer: HTMLCanvasElement | null = null
-  private session: Session | null = null
-  private primary: Lap | null = null
-  private secondary: Lap | null = null
-  private marker: number | null = null
+  size: CanvasSize = { w: 0, h: 0, dpr: 1 }
+  layer: HTMLCanvasElement | null = null
+  session: Session | null = null
+  primary: Lap | null = null
+  secondary: Lap | null = null
+  marker: number | null = null
   /** The corner labels drawn on the layer, CSS px (WEB-38: the readout keeps off them). */
   cornerLabels: { l: number; r: number; t: number; b: number }[] = []
   // data → CSS px
-  private xMax = 1
-  private xLo = 0
+  xMax = 1
+  xLo = 0
   /** WEB-113 (app/pass.ts): the metres of the primary lap shown, null for the whole lap, and what it
    *  draws over the static layer (the played corner's label). rebuild() after a change. */
   win: [number, number] | null = null
   over: ((ctx: CanvasRenderingContext2D, bottom: number) => void) | null = null
+  /** WEB-169 (app/chartHands.ts): the other laps ticked in the lap table and their Δ curves, which it draws on the layer after
+   *  rebuild(): the axes are fitted to them here. */
+  more: Lap[] = []
+  moreD: ArrayLike<number>[] = []
+  /** Their colours, for the marks on them (app/chartInk.ts). */
+  declare inks?: readonly string[]
   private vMin = 0
   private vMax = 1
   // WEB-31: Δ of the primary lap to the secondary (the fastest, Views.tsx), drawn as a strip under
@@ -50,9 +56,9 @@ export class SpeedChartView {
   delta: LapDelta | null = null
   // WEB-35: the secondary is a reference the user picked — drawn dashed, the Δ the pair's
   // (compare.ts, the desktop's delta_between); `neutral`: a flagged lap in the pair, no verdict.
-  private compare = false
+  compare = false
   private neutral = false
-  private strip = 0
+  strip = 0
   /** WEB-168 (app/chartInk.ts): the Δ the strip reaches down to at least, for the ideal lap's line. */
   floor = 0
   private dMin = -1
@@ -64,8 +70,6 @@ export class SpeedChartView {
     canvas.style.touchAction = 'none'
     canvas.addEventListener('pointerdown', this.onPointerDown)
     canvas.addEventListener('pointermove', this.onPointerMove)
-    canvas.addEventListener('pointerup', this.onPointerUp)
-    canvas.addEventListener('pointercancel', this.onPointerUp)
     this.stopObserving = observeCanvasSize(canvas, (size) => {
       this.size = size
       this.rebuild()
@@ -139,9 +143,7 @@ export class SpeedChartView {
     const py = this.yPx(v)
     const top = M.t
     const bottom = this.size.h - M.b
-    const dv = lap !== this.primary ? null
-      : this.compare && this.secondary ? deltaBetween(s, lap.n, this.secondary.n, s.t[sampleIdx]! - lap.startT)
-        : this.deltaAtSample(s, lap, sampleIdx)
+    const dv = lap === this.primary ? this.deltaAtSample(s, lap, sampleIdx) : null
     ctx.strokeStyle = 'rgba(255, 90, 54, 0.8)'
     ctx.lineWidth = 1
     ctx.beginPath()
@@ -187,17 +189,16 @@ export class SpeedChartView {
     }
   }
 
-  /** Δ at a sample of the primary lap: its odometer fraction read off the 400-point grid. */
-  private deltaAtSample(s: Session, lap: Lap, i: number): number | null {
-    const d = this.delta
-    if (!d || !(lap.distanceM > 0)) return null
-    const f = Math.min(1, Math.max(0, (s.dist[i]! - s.dist[lap.startIdx]!) / lap.distanceM))
-    const u = f * (DELTA_GRID_N - 1)
-    const k = Math.min(DELTA_GRID_N - 2, Math.floor(u))
-    return d.deltaS[k]! + (u - k) * (d.deltaS[k + 1]! - d.deltaS[k]!)
+  /** Δ at a sample of the primary lap: against the lap beside it its own (Session.lap_delta_shown), against the ideal the curve's. */
+  deltaAtSample(s: Session, lap: Lap, i: number): number | null {
+    const d = this.delta?.deltaS, t = s.t[i]! - lap.startT
+    if (!d) return null
+    if (this.secondary) return deltaBetween(s, lap.n, this.secondary.n, t)
+    const u = Math.min(1, Math.max(0, (s.dist[i]! - s.dist[lap.startIdx]!) / lap.distanceM)) * (d.length - 1), k = Math.floor(u)
+    return d[k]! + (u - k) * ((d[k + 1] ?? d[k]!) - d[k]!)
   }
 
-  private dPx(v: number): number {
+  dPx(v: number): number {
     const b = this.size.h - M.b
     return b - ((v - this.dMin) / (this.dMax - this.dMin)) * this.strip
   }
@@ -206,8 +207,6 @@ export class SpeedChartView {
     this.stopObserving()
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     this.canvas.removeEventListener('pointermove', this.onPointerMove)
-    this.canvas.removeEventListener('pointerup', this.onPointerUp)
-    this.canvas.removeEventListener('pointercancel', this.onPointerUp)
     this.onScrub = null
     this.layer = null
     this.session = null
@@ -217,7 +216,7 @@ export class SpeedChartView {
     return M.l + ((d - this.xLo) / (this.xMax - this.xLo)) * (this.size.w - M.l - M.r)
   }
 
-  private yPx(v: number): number {
+  yPx(v: number): number {
     const b = M.b + (this.strip ? this.strip + STRIP_GAP : 0)
     return this.size.h - b - ((v - this.vMin) / (this.vMax - this.vMin)) * (this.size.h - M.t - b)
   }
@@ -225,7 +224,7 @@ export class SpeedChartView {
   rebuild(): void {
     const s = this.session
     const { w, h, dpr } = this.size
-    const laps = [this.primary, this.secondary].filter((l): l is Lap => l !== null)
+    const laps = [this.primary, this.secondary, ...this.more].filter((l): l is Lap => l !== null)
     if (!s || laps.length === 0 || w <= M.l + M.r || h <= M.t + M.b) {
       this.layer = null
       this.setMarker(this.marker)
@@ -252,7 +251,7 @@ export class SpeedChartView {
     this.strip = dl ? Math.round(Math.min(70, Math.max(36, (h - M.t - M.b) * 0.3))) : 0
     if (dl) {
       let lo = this.floor, hi = 0
-      for (const v of dl.deltaS) { if (v < lo) lo = v; if (v > hi) hi = v }
+      for (const d of [dl.deltaS, ...this.moreD]) for (let i = 0; i < d.length; i++) { const v = d[i]!; if (v < lo) lo = v; if (v > hi) hi = v }
       const pad = Math.max(0.05, (hi - lo) * 0.1)
       this.dMin = lo - pad
       this.dMax = hi + pad
@@ -469,7 +468,7 @@ export class SpeedChartView {
     ctx.fillStyle = THEME.dim
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText(`Δ to ${this.secondary ? nameOf(this.secondary) : 'ideal lap'}`, x0 + 4, yt + 1)
+    ctx.fillText(`Δ to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`, x0 + 4, yt + 1)
     const end = dl.deltaS[n - 1]!
     ctx.font = THEME.fontBold
     ctx.textAlign = 'right'
@@ -477,12 +476,12 @@ export class SpeedChartView {
     const ew = ctx.measureText(et).width
     ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
     ctx.fillRect(x1 - ew - 6, yt, ew + 6, 16)
-    ctx.fillStyle = this.neutral ? THEME.fg : end > 0 ? HUE.behind : HUE.ahead
+    ctx.fillStyle = this.neutral || !end ? THEME.fg : end > 0 ? HUE.behind : HUE.ahead
     ctx.fillText(et, x1 - 2, yt + 1)
     ctx.font = THEME.font
   }
 
-  private polyline(s: Session, l: Lap): Float32Array {
+  polyline(s: Session, l: Lap): Float32Array {
     const n = l.endIdx - l.startIdx + 1
     const xy = new Float32Array(2 * n)
     const d0 = s.dist[l.startIdx]!
@@ -513,7 +512,7 @@ export class SpeedChartView {
     return lo
   }
 
-  private scrub(e: PointerEvent): void {
+  scrub(e: PointerEvent): void {
     const i = this.sampleAt(e.clientX)
     if (i === null) return
     this.setMarker(i)
@@ -529,10 +528,6 @@ export class SpeedChartView {
 
   private readonly onPointerMove = (e: PointerEvent) => {
     if (this.canvas.hasPointerCapture(e.pointerId)) this.scrub(e)
-  }
-
-  private readonly onPointerUp = (e: PointerEvent) => {
-    if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId)
   }
 }
 

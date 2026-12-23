@@ -2405,6 +2405,7 @@ if (inkFx) {
   }
   same('tips', [I.gainTip(false, ['green', 'red']), I.gainTip(true, ['green', 'red'])], inkFx.tips.map((t) => t.replace(/ Distance axis only:.*$/, '')))
   same('reasons', [I.IDEAL_WHY.baseline, I.IDEAL_WHY.one, I.IDEAL_WHY.none], inkFx.ideal)
+  same('a lap\'s shape by its place', I.SHAPES, inkFx.shapes)
   for (const [k, pts] of Object.entries(inkFx.symbols)) same(`glyph ${k}`, I.GLYPHS[k], pts.map((p) => p.map((v) => Number(v.toFixed(4)))))
   for (const [best, k, chart, map, fill, edge] of inkFx.styles) same(`style ${best} ${k}`, [I.glyphShape(best, k), I.glyphShape(best, k), k ? I.MAP_PLATE : I.MAP_BRAKE, k ? I.MAP_BRAKE : I.RIM], [chart, map, fill, edge])
   same('gate, floor, alpha', [I.GAIN_GATE_KMH, Math.round(I.GAIN_ALPHA * 255)], [inkFx.gate, inkFx.alpha])
@@ -2684,6 +2685,72 @@ if (tableFx) {
   for (const [, rows] of ROWS) for (const [keys, what, as] of rows) if (as !== '' && runs(keys) !== (theirs.get(as ?? what) || cmds.menu.includes(as ?? what))) fail(`⌘K ${runs(keys) ? 'runs' : 'does not run'} "${what}", the desktop's does otherwise`)
   console.log(`⌘K: ${cmds.asked.length} searches of ${named.length} commands in the desktop's order, and the same rows run`)
   console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
+}
+
+// WEB-169: the readout under the charts, the datum's interval, the curves' names, colours and the cap on several laps
+// (fixtures/chart_hands.json, dump_chart_hands.py: the real PlotsView over the same sessions), word for word.
+const handsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'chart_hands.json'), 'utf8')) : null
+if (handsFx) {
+  const H = await import(pathToFileURL(join(here, 'chartHands.ts')).href), { deltaBetween } = await import('./compare.ts'), { pyFixed } = await import('./ideal.ts')
+  const eq = (what, g, w) => { if (JSON.stringify(g) !== JSON.stringify(w)) fail(`chart hands, ${what}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`) }
+  const say = { unit: 'km/h', base: 'Δ to best' }, m = (x) => `${pyFixed(x, 0)} m`
+  let lines = 0, spans = 0, refused = 0, worst = 0
+  for (const [name, want] of Object.entries(handsFx.sessions)) {
+    const s = htmlSeen.get(name)?.[0]
+    if (!s) { fail(`chart hands: no session for ${name}`); continue }
+    const best = s.corners?.refLapN ?? s.summary.fastestN, laps = s.laps.filter((l) => l.valid)
+    eq(`${name}: the names`, laps.map((l) => [l.n, l.n === best, H.curveName(l, best, s.track.provisional)]), want.names)
+    const of = new Map(), get = (n) => { if (!of.has(n)) of.set(n, H.curves(s, laps.find((l) => l.n === n), 3.6)); return of.get(n) }
+    // the speed the desktop prints at an instant: the nearest fix's
+    const speedAt = (l, t) => { let k = l.startIdx; for (let i = l.startIdx; i <= l.endIdx; i++) if (Math.abs(s.t[i] - l.startT - t) < Math.abs(s.t[k] - l.startT - t)) k = i; return s.speed[k] * 3.6 }
+    for (const [n, win, t, stat, text] of want.window) {
+      const k = get(n), l = laps.find((x) => x.n === n), [lo, hi] = win ?? [0, k.x[399]], now = stat === 'current'
+      const v = now ? speedAt(l, t) : H.windowStat(k.x, k.speed, lo, hi, stat), d = now ? (n === best ? 0 : deltaBetween(s, n, best, t)) : H.windowStat(k.x, k.delta, lo, hi, stat)
+      eq(`${name} lap ${n} ${stat} over ${win}`, H.windowLine(n, win && [m(lo), m(hi)], stat, v, d, say), text)
+      lines++
+    }
+    for (const [n, ta, tb, xa, xb, born, text] of want.datum) {
+      const k = get(n), l = laps.find((x) => x.n === n), a = H.place(k, H.ownAt(k, ta)), b = H.place(k, H.ownAt(k, tb))
+      worst = Math.max(worst, Math.abs(a - xa), Math.abs(b - xb))
+      const iv = H.interval(k.x, k.speed, a, b, Math.abs(H.clockAt(k, b) - H.clockAt(k, a)), Math.abs(b - a), speedAt(l, ta), speedAt(l, tb))
+      const [one, two, three] = H.datumLines(iv, H.deltaOn(k, k.delta, a, b), `${pyFixed(iv.dd, 1)} m`, say)
+      eq(`${name} lap ${n} from ${ta} to ${tb}`, `${one}\n${two}   ·   ${three}`, text)
+      eq(`${name} lap ${n}: dropped`, H.datumBorn(m(a)), born)
+      spans++
+      if (iv.slope === null) refused++
+    }
+    eq(`${name}: no datum`, H.NO_DATUM, want.no)
+  }
+  if (!(worst < 1e-6)) fail(`chart hands: a cursor is ${worst} m from the desktop's`)
+  if (!refused || refused === spans) fail(`chart hands: ${refused} of ${spans} slopes refused: one road is not tried`)
+  for (const [times, ids, kept, notice] of handsFx.caps) {
+    const laps = ids.map((n) => ({ n, timeS: times[n - 1] }))
+    eq(`the cap on ${ids}`, H.capped(laps, null), kept)
+    if (ids.length > handsFx.max) {
+      eq('its notice', H.capNotice(laps, kept), notice)
+      const slow = [...laps].sort((a, b) => b.timeS - a.timeS || b.n - a.n)[0].n, with_ = H.capped(laps, slow)
+      if (with_.length !== handsFx.max || !with_.includes(slow) || with_.filter((n) => kept.includes(n)).length !== handsFx.max - 1) fail(`the cap on ${ids} with lap ${slow} selected: ${with_}`)
+      if (!H.capNotice(laps, with_).includes('showing the selected lap and the 5 fastest of')) fail(H.capNotice(laps, with_))
+    }
+  }
+  eq('the cap', H.MAX_LAPS, handsFx.max)
+  eq('the colours after the selected lap\'s, which is the page\'s accent', H.SERIES.slice(1).map((c) => c.toUpperCase()), handsFx.series.slice(1).map((c) => c.toUpperCase()))
+  eq('the dashes', H.DASH, handsFx.dash)
+  eq('the statistics', H.STATS.map((k) => [k, H.STAT_SHORT[k]]), handsFx.stats)
+  eq('their hover', H.STAT_TIP, handsFx.statTip)
+  for (const [unit, k, tip] of handsFx.tips) eq(`the readout's hover in ${unit}`, H.readoutTip(unit, k), tip)
+  // the window: never past the lap's ends, never closer than its least, and what is under the pointer stays there
+  let seed = 7, wide = 0, near = 0
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  for (let i = 0; i < 4000; i++) {
+    const whole = 60 + rnd() * 3000, a = H.held(rnd() * whole, rnd() * whole, whole) ?? [0, whole], about = a[0] + rnd() * (a[1] - a[0]), f = Math.exp((rnd() - 0.5) * 4), z = H.zoomed(a, f, about, whole)
+    if (!z) { wide++; continue }
+    const span = z[1] - z[0], inside = z[0] > 0 && z[1] < whole
+    if (z[0] < -1e-9 || z[1] > whole + 1e-9 || span < H.MIN_SPAN_M - 1e-9) fail(`window ${z} of ${whole}`)
+    if (inside) { near++; if (Math.abs((about - z[0]) / span - (about - a[0]) / (a[1] - a[0])) > 1e-9) fail(`zooming by ${f} about ${about}: ${a} → ${z}`) }
+  }
+  if (!wide || near < 500) fail(`windows: ${wide} whole, ${near} inside`)
+  console.log(`chart hands: ${lines} window lines and ${spans} datum intervals word for word (${refused} slopes refused), cursors within ${worst.toExponential(1)} m; ${handsFx.caps.length} selections capped; 4000 windows`)
 }
 
 // WEB-154: the start/finish line moved (fixtures/timing_line.json, dump_timing_line.py: the real CentralView's edits, undos and

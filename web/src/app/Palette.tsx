@@ -13,7 +13,7 @@ import { forKeys, MAC, ROWS, runs, WALK } from './shortcutRows'
 
 interface Entry extends Named { key: string; off?: string | undefined; run: () => void }
 
-const NAMES: Record<string, string> = { Space: ' ', Comma: ',', Period: '.', '←': 'ArrowLeft', '→': 'ArrowRight' }
+const NAMES: Record<string, string> = { Space: ' ', Comma: ',', Period: '.', '−': '-', '←': 'ArrowLeft', '→': 'ArrowRight' }
 /** A key pressed on the page itself; the frame step is the player's own. */
 function press(cell: string): void {
   const last = cell.replace(/^[⌥⇧⌘]+/, ''), key = NAMES[last] ?? last, on = (g: string) => cell.includes(g), cmd = on('⌘')

@@ -21,4 +21,13 @@
 .lap-out ul:focus-visible { outline-offset: -2px; }
 @media (hover: none) { .lap-out button { min-height: 44px; } }
 @media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } }
+/* WEB-96: the slow-lap finder under the rows, stuck to the box's bottom (LapNotes.tsx). */
+.slow-find { position: sticky; bottom: 0; left: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
+  padding-left: var(--s3); border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); font-size: var(--t-xs); }
+.slow-find[hidden] { display: none; }
+.slow-find button { min-width: 0; min-height: 28px; padding: 0 var(--s3); border: 0; background: none; font-size: inherit; }
+@media (hover: none) { .slow-find button { min-height: 44px; } }
 .lap-out.diary button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lap-out.diary b { display: inline; color: var(--fg); }
+/* WEB-169: the narrow table beside the map: a tick stays on its lap's line, or it lies over "vs" and the rows grow when it comes. */
+.laps td:first-child { white-space: nowrap; }
+@media (min-width: 701px) and (max-width: 1100px) { .laps :is(td, th) { padding-inline: 6px; } .laps .vs { margin-left: 2px; padding-inline: 4px; } .laps td .lay { margin-left: 4px; } .laps td .lay::after { left: 0; right: -4px; } }
