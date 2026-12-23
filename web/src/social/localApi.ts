@@ -219,8 +219,8 @@ export class LocalApi implements SocialApi {
     this.count = count
     this.as = as
     tabs?.addEventListener('message', (e: MessageEvent<string[]>) => this.took(e.data, false))
-    // A page brought back, from behind another or from the history, may have been told nothing meanwhile: it looks (WEB-156).
-    for (const back of ['visibilitychange', 'pageshow']) addEventListener(back, () => { if (this.made && !document.hidden) void this.state().catch(() => {}) })
+    // A page brought back, from behind another or from the history, may have been told nothing meanwhile: it looks (WEB-156). Not on a server.
+    for (const back of ['visibilitychange', 'pageshow']) globalThis.addEventListener?.(back, () => { if (this.made && !document.hidden) void this.state().catch(() => {}) })
   }
   /** The id of the reader, also while signed out. */
   get reader(): string {
