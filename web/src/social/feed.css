@@ -1,15 +1,16 @@
 /* Home's laps (WEB-114). A card has one height at a given width, whatever is in it: every row's room is stated, so the
-   skeleton is the card and the list (FeedList.tsx) can leave out what is out of sight. */
+   skeleton is the card and the list (FeedList.tsx) can leave out what is out of sight. The room is stated in em of the text in it: a
+   browser that enlarges the text alone makes the rows as much higher, and leaves the pictures as they are (WEB-143). */
 /* Chrome's scroll anchoring off: held to the button under the list, it took the window to the end as each page came. */
 /* The size of an h1, which on Home is the drop screen's. */
 .soc h2.soc-top { margin: 0; font-size: clamp(20px, 3.4vw, 26px); line-height: 1.25; color: inherit; text-transform: none; letter-spacing: 0; }
 .soc-home { overflow-anchor: none; }
 .soc-list { position: relative; }
 .soc-slot { position: absolute; left: 0; right: 0; }
-.soc-card, .soc-skel.card { padding: var(--s3) var(--s4) var(--s2); display: flex; flex-direction: column; gap: var(--s2); }
+.soc-card, .soc-skel.card { padding: var(--s3) var(--s4) var(--s2); display: flex; flex-direction: column; gap: var(--s2); container-type: inline-size; }
 .soc-card:focus { outline: none; } .soc-card:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .soc-skel.card { border: 1px solid transparent; } .soc-skel.card + .soc-skel.card { margin-top: 16px; }
-.soc-card .soc-by, .soc-skel .soc-by, .soc-card .soc-acts, .soc-skel .soc-acts { height: var(--tap); flex: none; } .soc-card .soc-by { min-width: 0; } .soc-card .soc-by .soc-who { min-width: 0; }
+.soc-card .soc-by, .soc-skel .soc-by, .soc-card .soc-acts, .soc-skel .soc-acts { height: max(var(--tap), 2em); flex: none; } .soc-card .soc-by > .note { flex: none; } .soc-card .soc-by { min-width: 0; } .soc-card .soc-by .soc-who { min-width: 0; }
 .soc-card .soc-acts { position: relative; flex-wrap: nowrap; margin: 0 calc(-1 * var(--s3)); white-space: nowrap; } .soc-card .soc-err { overflow: hidden; text-overflow: ellipsis; }
 .soc-card-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s4); }
 .soc-media { position: relative; height: 240px; border-radius: var(--r2); background: var(--bg); overflow: hidden; } .soc-skel .soc-media { background: var(--raise); }
@@ -19,15 +20,15 @@
 /* Stops the previews, all of them: beside the link, not in it. */
 .soc-quiet { position: absolute; z-index: 2; left: 0; bottom: 0; width: var(--tap); padding: 0; border: 0; background: none; color: #fff; }
 .soc-quiet svg { display: block; width: 28px; height: 28px; margin: 8px; padding: 6px; border-radius: 50%; background: #15181ecc; fill: currentColor; } .soc-quiet:hover svg { background: var(--raise); }
-.soc-card-facts { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; height: 240px; overflow: hidden; }
+.soc-card-facts { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; min-height: 16em; }
 .soc-card-facts > * { flex: none; }
-.soc .soc-card-time { display: flex; align-items: baseline; gap: 0 var(--s3); margin: 0; height: 33px; overflow: hidden; white-space: nowrap; } .soc-gap { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
-.soc-card .soc-track { height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc .soc-card-time { display: flex; align-items: baseline; gap: 0 var(--s3); margin: 0; height: 2.2em; overflow: hidden; white-space: nowrap; } .soc-gap { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+.soc-card .soc-track { height: 1.4667em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Two rows of tags; one that has no room is left out whole, the record and who may see it the last. */
-.soc-card .soc-tags { height: 48px; overflow: hidden; align-content: flex-start; } .soc-card .soc-tag { height: 22px; } .soc-card .soc-tag.own { order: -1; }
-.soc-card .soc-spark { height: 40px; margin: 0; } .soc-card .soc-card-facts > .note { height: 19px; overflow: hidden; white-space: nowrap; }
-.soc-card .soc-caption { font-size: 14px; line-height: 20px; max-height: 40px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.soc-skel .soc-by { width: 45%; } .soc-skel .soc-by, .soc-skel .soc-card-facts i { background: var(--raise); border-radius: var(--r1); } .soc-skel .soc-card-facts i { height: 22px; } .soc-skel .soc-card-facts i:first-child { height: 33px; width: 60%; }
+.soc-card .soc-tags { height: 3.2em; overflow: hidden; align-content: flex-start; } .soc-card .soc-tag { height: 1.8334em; } .soc-card .soc-tag.own { order: -1; }
+.soc-card .soc-spark { height: 40px; margin: 0; } .soc-card .soc-card-facts > .note { height: 1.4616em; overflow: hidden; white-space: nowrap; }
+.soc-card .soc-caption { font-size: 14px; line-height: 1.4286em; max-height: 2.8572em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.soc-skel .soc-by { width: 45%; } .soc-skel .soc-by, .soc-skel .soc-card-facts i { background: var(--raise); border-radius: var(--r1); } .soc-skel .soc-card-facts i { height: 1.4667em; } .soc-skel .soc-card-facts i:first-child { height: 2.2em; width: 60%; }
 
 /* New laps wait behind this; it lies over the list and moves nothing. */
 .soc-fresh { position: sticky; z-index: 6; top: calc(52px + var(--s3)); height: 0; display: flex; justify-content: center; }
@@ -41,7 +42,7 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 
 @media (max-width: 700px) {
   .soc-card-main { grid-template-columns: minmax(0, 1fr); gap: var(--s2); } .soc-media { height: auto; aspect-ratio: 16 / 9; }
-  .soc-card-facts { height: 201px; } .soc-card .soc-tags { height: 22px; } .soc-card .soc-spark { height: 40px; }
+  .soc-card-facts { min-height: 13.4em; } .soc-card .soc-tags { height: 1.4667em; }
   .soc-fresh { top: var(--s3); }
 }
 .soc-card .soc-gap .note { font-weight: 400; }

@@ -91,7 +91,7 @@ export default function SessionPage(props: { id: string }) {
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
   if (!post || !session) return <div aria-busy="true" aria-label="Loading the session"><div class="soc-skel head" /><div class="soc-skel map" /></div>
   const { bestS, medianS, spreadS, sigmaS, of } = countLaps(session), n = session.laps.length
-  const facts: [string, string][] = [['Best lap', lapTime(bestS)], ['Typical lap', lapTime(medianS)], ...(spreadS === null ? [] : [['Typical − best', `${spreadS.toFixed(3)} s`], ['σ', `${sigmaS!.toFixed(3)} s`]] as [string, string][])]
+  const facts: [string, string][] = [['Best lap', lapTime(bestS)], ['Typical lap', lapTime(medianS)], ...(spreadS === null ? [] : [['Typical − best', `${spreadS.toFixed(3)} s`], ['Spread (σ)', `${sigmaS!.toFixed(3)} s`]] as [string, string][])]
   return (
     <article class="soc-session">
       <header class="soc-session-head">

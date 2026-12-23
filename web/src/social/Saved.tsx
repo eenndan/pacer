@@ -35,7 +35,7 @@ export default function Saved() {
         </section>
       ) : null}
       <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
-        empty={<p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p>} />
+        empty={<><p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p><p><a class="soc-btn" href="#/">See the laps</a></p></>} />
     </>
   )
 }

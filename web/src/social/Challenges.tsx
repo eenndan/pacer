@@ -39,7 +39,9 @@ function Podium(props: { rows: LeaderboardEntry[] }) {
 function OneChallenge(props: { id: string }) {
   const d = useAsync(async () => {
     const [c, me] = await Promise.all([api.challenge(props.id), api.me()])
-    return { c, me, track: (await api.track(c.track.id)).track }
+    // With no lap in it yet: the last one like it that had any, for a time to look at and to beat (WEB-143).
+    const [{ track }, all] = await Promise.all([api.track(c.track.id), c.drivers ? [] : api.challenges(c.club?.id).catch(() => [])])
+    return { c, me, track, last: all.find((x) => x.leader && x.state === 'finished' && x.track.id === c.track.id && x.vehicleClass === c.vehicleClass && x.conditions === c.conditions) }
   }, [props.id])
   const c = d.data?.c, now = useNow(c ? [c.startsAt, c.endsAt] : []), state = c && stateAt(c, now), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false)
   const again = () => { if (d.data) { const was = d.data; api.challenge(props.id).then((x) => d.set({ ...was, c: x }), (e) => say(lineOf(e))) } }
@@ -47,7 +49,7 @@ function OneChallenge(props: { id: string }) {
   useEffect(() => { if (c && state !== c.state) again() }, [state])
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!c || !state) return <div aria-busy="true" aria-label="Loading the challenge"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { me, track } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), top = c.standings.filter((r) => r.rank <= 3)
+  const { me, track, last } = d.data!, others = c.standings.some((r) => r.post.author.id !== me?.id), top = c.standings.filter((r) => r.rank <= 3)
   const takeBack = () => { if (!sure) return setSure(true); api.dropChallenge(c.id).then(() => (location.hash = '#/challenges'), (e) => say(failed(e))) }
   return (
     <div class="soc-group">
@@ -74,6 +76,7 @@ function OneChallenge(props: { id: string }) {
       <section class="soc-panel" aria-labelledby="ch-all">
         <h2 id="ch-all">{state === 'finished' ? 'Result' : 'Standings'}</h2>
         {c.standings.length ? <Standings rows={c.standings} me={me} label={`${STATE[state]}: ${c.title}`} /> : <p class="soc-empty">{state === 'finished' ? 'It ended with no lap in it.' : state === 'upcoming' ? 'It has not started.' : 'No lap in it yet: the first one leads.'}</p>}
+        {last?.leader && !c.standings.length ? <p>The last one: <a class="soc-link" href={to.challenge(last.id)}>{last.title}</a>, won by {last.leader.author.name} with <a class="soc-link tnum" href={to.lap(last.leader.id)}>{lapTime(last.leader.lapTimeS)}</a>.</p> : null}
         <p class="note">Each driver's best public {c.vehicleClass} lap{c.conditions ? `, ${c.conditions.toLowerCase()},` : ''} at {c.track.name} counts if it was <b>shared</b> in this time. When a lap was driven is not in it, so nobody here can tell. A lap opened from a file never counts; one that is deleted, hidden or changed to another class is out at once, also after the end.</p>
       </section>
     </div>
