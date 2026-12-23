@@ -4605,6 +4605,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     const mine = async () => (await rows()).filter((r) => r.tip.endsWith('You wrote this.'))
     const until = (f, arg, what) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(() => expect(false, what))
     const tab = async () => {
+      await page.waitForSelector('details.stats')   // it comes after the marks, on idle (WEB-163)
       if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
       await page.click('#stats-tab-marks')
       await page.waitForSelector('.mark-bar')
