@@ -37,7 +37,7 @@ export function failed(e: unknown): string {
   return lineOf(e)
 }
 
-export interface Loaded<T> { data: T | null; error: string | null; code: string | null; set: (v: T) => void; retry: () => void }
+export interface Loaded<T> { data: T | null; error: string | null; code: string | null; /** A function is given what is shown by then: a lap may have gone from it since it was drawn (WEB-156). */ set: (v: T | ((was: T) => T)) => void; retry: () => void }
 /** Runs `load` when `deps` change; an answer that arrives after the next question is dropped. A lap that the reader may see no
  *  more leaves the answer before the next frame, and the question is asked again behind what is left of it (WEB-142). `from`: the
  *  answer is without the muted, as Home is; 'still': it has nobody's lap in it, or is asked for by the ids of its `deps`. */
@@ -67,7 +67,11 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[], from?: Wher
     })
     return () => { now.turn++; off?.() }
   }, [...deps, n])
-  return { ...s, set: (data) => set({ ...none, data }), retry: () => again(n + 1) }
+  const put = (v: T | ((was: T) => T)) => {
+    const data = typeof v !== 'function' ? v : now.s.data === null ? null : (v as (was: T) => T)(now.s.data)
+    if (data !== null) set({ ...none, data })
+  }
+  return { ...s, set: put, retry: () => again(n + 1) }
 }
 
 export function Failed(props: { line: string; retry?: () => void; label?: string }) {

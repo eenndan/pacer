@@ -10,6 +10,7 @@ import { store } from '../app/store'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
 import { InstallEntry } from './Install'
+import { standing } from './gone'
 import { refreshFeed, refreshFollowing } from './kept'
 import { to, type MeTab } from './routes'
 import { shareALap } from './shareFirst'
@@ -155,7 +156,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
   if (!p.data || (!teach.data && !props.tab && !editing)) return <Waiting />   // a form being filled in stays
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data
-  const again = () => { refreshFeed(); api.user(props.handle).then(p.set, p.retry) }
+  const again = () => { refreshFeed(); standing(() => api.user(props.handle)).then(p.set, p.retry) }
   const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), { found, part } = teach.data?.of ?? {}
   const changed = () => { edit(false); (props.onMe ?? p.retry)() }
   return (

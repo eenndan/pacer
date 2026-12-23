@@ -297,14 +297,13 @@ unless it says so):
 | the chart's datum cursor (D) and window statistics, its ideal-Δ overlay, a time axis; panning and zooming the charts or the map by hand; dragging the marker on the map | WEB-113's inventory; WEB-113.6 |
 | compare at a corner and its loop in both videos | WEB-113.4 |
 | the lap channels CSV; exporting a pass with its run-up, all laps or the whole session | WEB-150.6; WEB-97.3 |
-| in the lap table: sorting, the gap bar and the strip of excluded laps with their reasons | found by WEB-150 |
+| in the lap table: the Dist and Entry columns, View ▸ Show excluded laps (their list opens under the table instead) | WEB-161.8 |
 | the live brake points (▼) on the map and chart, gain and loss shading on the Δ chart, more than two laps on the charts, the g-meter over the full-screen video, the grip envelope | found by WEB-150 |
 | the video full screen (F) and its live readout (I); a lap race (R); several laps selected at once; ⌘K | WEB-113's inventory |
 | of the slow-lap finder: the ↓ key walking on from the landed row, the ⌘K command | WEB-96.2 |
 | of the comparison video: the "This pass" scope, laps from two recordings, the size-and-time line | WEB-97.3, WEB-113.11 |
 | of the report's map and chart: the speed range widened for a legend inside the plot, the two panes' x axes up to ~11 m out of line, the desktop's label placement | WEB-93.2 |
 | the seek bar's wheel (on a page it would trap the page's scroll) | WEB-85.5 |
-| the colour-blind palette | WEB-59.5, WEB-61.5 |
 | "Snap to track" for sector handles; redo | WEB-55.4, WEB-54.8 |
 | saving the moved start/finish line as a track of one's own | WEB-154.6 |
 | the lap ⚠ sentence for an unread chapter, the chapter chip | #1030 "Known, not fixed" |
