@@ -371,7 +371,15 @@ async function deployed() {
       writeFileSync(join(copy, 'core.wasm'), `core ${n}`)
       const next = manifest.filter((e) => !assets.includes(e.url)).map((e) => (e.url === core ? { ...e, url: `core.wasm?v=0000000${n}` } : e))
       writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(next)}\n`).replace(/"pacer-[0-9a-f]{12}"/, `"pacer-deploy0000${n}"`))
-      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => { window.__was = r.active; return r.update() }).then(() => {}))
+      // The page goes on asking for its files meanwhile, as one still at its later chunks does (WEB-174): after a change of versions in the
+      // middle of that, Chrome sent its requests past the service worker.
+      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => {
+        const mine = document.querySelector('script[src]').src, until = performance.now() + 1500
+        const ask = () => { if (performance.now() < until) { void fetch(mine).then((x) => x.text()).catch(() => {}); setTimeout(ask, 7) } }
+        window.__was = r.active
+        ask()
+        return r.update()
+      }).then(() => {}))
       await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`)
     } }
 }
@@ -1317,7 +1325,9 @@ const cases = {
       await page.close()
       page = await context.newPage()
       await page.goto(own.url)
-      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away')
+      // A tab closed this very moment can still be among the worker's clients, and then it is the next page opened that tidies (WEB-174).
+      const tidied = () => until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 5000)
+      await tidied().catch(async (e) => { console.log('RELOADED', e.message); await page.reload(); await tidied() })
       return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; closed, 4 versions become 2`
     } finally {
       await context.close()
@@ -2488,7 +2498,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   async 'a11y-analysis'(page) {
     const out = foreign(page), key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab', on = () => page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))
     expect(await open(page, gp(), '?r') === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 3, null, { timeout: 30000 })
+    // All four of them (where the time is, Stats, the g-meter, the reference recording). Three was the number for a moment only, once the
+    // fourth had come (WEB-155), and a slow machine was past it at the first look (WEB-174).
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 4, null, { timeout: 30000 })
     expect(await page.evaluate(() => document.querySelectorAll('main').length === 1 && document.querySelectorAll('h1').length && document.activeElement.matches('main h1')), 'no one main part whose h1 has the focus')
     for (const s of await page.$$('.secondary summary')) { await page.keyboard.press(key); await s.focus(); await page.keyboard.press('Enter') }
     await page.waitForSelector('.where-rows button')
