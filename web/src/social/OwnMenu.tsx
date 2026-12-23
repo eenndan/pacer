@@ -1,5 +1,5 @@
 // What an author can do with their own lap or session, behind "More" on its page (WEB-145): change its words and tags (WEB-117), say
-// who sees it (WEB-111), take it as a picture, a clip (WEB-128) or a file (WEB-115), and delete it. Fetched at the first press.
+// who sees it (WEB-111); take it as a picture, a clip (WEB-128) or a file (WEB-115); delete it: a row for each (WEB-178). Fetched at the first press.
 
 import { useState } from 'preact/hooks'
 import { api } from './api'
@@ -37,7 +37,7 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
   }
   return (
     <>
-      <select aria-label="Who can see it" value={v} onChange={(e) => void pick(e.currentTarget.value as Visibility)}>{VISIBILITIES.map((x) => <option key={x} value={x}>{WHO[x]}</option>)}</select>
+      <span class="note" aria-hidden="true">Who can see it</span><select aria-label="Who can see it" value={v} onChange={(e) => void pick(e.currentTarget.value as Visibility)}>{VISIBILITIES.map((x) => <option key={x} value={x}>{WHO[x]}</option>)}</select>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </>
   )
@@ -46,9 +46,10 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
 export default function OwnMenu(props: { post: LapPost; onChange: () => void; vs?: LapPost; whole?: boolean }) {
   const { post, onChange, whole } = props
   return (
-    <div class="soc-acts soc-own" role="group" aria-label={whole ? 'Your session' : 'Your lap'}>
-      <Edit post={post} onChange={onChange} /><ToPicture post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />
-      <SaveButton post={post} /><Audience post={post} onChange={onChange} /><Remove post={post} />
+    <div class="soc-own" role="group" aria-label={whole ? 'Your session' : 'Your lap'}>
+      <div class="soc-acts"><Edit post={post} onChange={onChange} /><Audience post={post} onChange={onChange} /></div>
+      <div class="soc-acts"><ToPicture post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />{post.savedByMe ? <SaveButton post={post} /> : null}</div>
+      <div class="soc-acts"><Remove post={post} /></div>
     </div>
   )
 }

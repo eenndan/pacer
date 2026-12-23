@@ -5,7 +5,7 @@ import { useMemo } from 'preact/hooks'
 import { store } from '../app/store'
 import type { Lap, Session } from '../contracts'
 import { api } from './api'
-import type { LapPost, LapStanding, LapTelemetry, Track, User } from './contracts'
+import type { LapPost, LapStanding, LapTelemetry, Track, User, UserProfile } from './contracts'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { sectorsOf } from './maths'
 import { lapOf, trackOf } from './mine'
@@ -39,15 +39,17 @@ export interface Refs {
   /** The challenges it counts in (WEB-126). */
   counts: LapStanding[]
   me: User | null
+  /** Its driver, where that is somebody else (WEB-178: followed from the lap's page). */
+  who: UserProfile | null
 }
 
 const refOf = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
 
 export async function loadRefs(id: string): Promise<Refs> {
   const post = await api.post(id)
-  const [track, book, shared, me, open, counts] = await Promise.all([api.track(post.track.id), api.recordBook(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post), api.challengesOf(id).catch(() => [])])
+  const [track, book, shared, me, open, counts, who] = await Promise.all([api.track(post.track.id), api.recordBook(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post), api.challengesOf(id).catch(() => []), api.user(post.author.handle).catch(() => null)])
   const best = book[0]?.classes.find((c) => c.vehicleClass === post.vehicleClass)?.lap, record = !best ? null : best.id === post.id ? post : await api.post(best.id)
-  return { post, outline: track.track.outline, record: record && refOf(record, record.author.name), first: track.record?.id === post.id, open, me, counts, isMine: me?.id === post.author.id,
+  return { post, outline: track.track.outline, record: record && refOf(record, record.author.name), first: track.record?.id === post.id, open, me, counts, isMine: me?.id === post.author.id, who: me?.id === post.author.id ? null : who,
     mine: shared.filter((p) => p.id !== post.id).map((p) => refOf(p, day(p.createdAt))) }
 }
 
@@ -59,6 +61,13 @@ export function useOther(d: Refs | null, vs: string | null): { other: Ref | null
   const post = got.data?.id === id ? got.data.other : null
   const other = useMemo(() => (post && post.track.id === d!.post.track.id ? refOf(post, post.author.name) : null), [post])
   return { other, wait: !!id && got.data?.id !== id }
+}
+
+/** For a reader with no lap there (WEB-178): the record of its class, or beside the record itself the next driver's best. */
+export async function bestBeside(d: Refs): Promise<Ref | null> {
+  if (d.record && d.record.id !== d.post.id) return d.record
+  const next = (await api.leaderboard(d.post.track.id, { vehicleClass: d.post.vehicleClass })).find((e) => e.post.author.id !== d.post.author.id)
+  return next ? refOf(await api.post(next.post.id), next.post.author.name) : null
 }
 
 /** The one the address names, among the user's own and the open recording's; and what is shown: it, or else
