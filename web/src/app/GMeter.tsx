@@ -109,7 +109,7 @@ function Circle(props: { s: Session; g: NonNullable<Session['g']>; lapN: number 
         const text = gReadout(g.lat[i], g.long[j])
         if (readout.current) readout.current.textContent = text
         if (summary?.current) summary.current.textContent = text
-        stats.lat = g.lat[i]; stats.long = g.long[j]
+        if (summary) { stats.lat = g.lat[i]; stats.long = g.long[j] }
       }
       ctx.globalAlpha = 1
       stats.n++; stats.ms += performance.now() - t0
