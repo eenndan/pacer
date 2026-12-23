@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-118): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -14,6 +14,7 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), where the time goes corner by corner, thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png); two videos side by side: [1280](pair-1280.png) · [390](pair-390.png); the corners: [1280](corners-1280.png) · [390](corners-390.png); comments pinned to a place: [1280](pinned-1280.png) · [390](pinned-390.png) |
 | `#/session/:id` | a shared session: its lap times as a chart and a table, how even they were, its best lap (which opens as any lap does), comments. The id is the best lap's; a lap shared alone leads to its own page | [1280](session-1280.png) · [390](session-390.png) |
 | `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only, with the comments pinned to a place | [1280](analysis-1280.png) · [390](analysis-390.png); with its video: [1280](analysis-video-1280.png) · [390](analysis-video-390.png) |
+| `#/learn/:lap`, `#/learn/:lap/vs/:mine` | learn from a lap: a step per corner, my biggest loss first or in the track's order, each with that stretch alone: both lines, both speeds, what was measured, the video round and round, the driver's notes; on my own lap, the notes to write. `?c=4` is the corner open | [1280](learn-1280.png) · [390](learn-390.png); one's own lap: [1280](learn-notes-1280.png) · [390](learn-notes-390.png); studied, under Saved: [1280](studied-1280.png) · [390](studied-390.png) |
 | `#/records` | the best lap of each class at every track: holder, date, margin, who held it before | [1280](records-1280.png) · [390](records-390.png) |
 | `#/track/:id?class=&cond=&when=` | the outline with its corners' numbers, facts; the leaderboard by class, conditions and period with my place in it; the best of everyone; the record's history; who drives there most; recent laps | [1280](track-1280.png) · [390](track-390.png); the best of everyone: [1280](best-of-1280.png) · [390](best-of-390.png) |
 | `#/vs/:a/:b` | two drivers: every track they share, their best laps there, who is quicker in how many corners, a link to compare the two laps | [1280](versus-1280.png) · [390](versus-390.png) |
@@ -79,6 +80,15 @@ and the one it is compared with (lap 2), and the app's own `TrackMap`, `SpeedCha
 markers of their own: the open session behind the page is not touched. What a shared lap cannot say (the
 ideal lap, coaching, statistics) is left out of that `Session`, and off the page. Its corners are marks only: the Δ pairs
 equal fractions of the two laps, as the lap's page does; `check.mjs` holds the two equal at every sample of every sample lap.
+
+**Learning a lap corner by corner** (`LearnLap.tsx`, its own chunk; WEB-120). The corners and figures are `cornerWork.ts`'s, asked
+of the same worker, which also says (`lessonWork.ts`) whether the two laps go the same way round and where the GPS was away. `lesson.ts` cuts the stretch
+(from 12 m before the earlier braking to 12 m past the exit) and words the facts. They are facts only: where each lap brakes, never "brake later", which was
+measured and refused (`studio/docs/refused-2026-09.md` §16), and no cause. The chart's Δ starts at 0 with the stretch; the video's is the lap's.
+The video loops by `Clip.stretch` in `clipSync.ts` and `pairSync.ts`, at rest until Play. A driver's note is a comment of theirs pinned to the corner's apex
+(`Comment.atM`), so it is on the lap's page too; it cannot be edited, as no comment can.
+A gap is told from the trace alone, there being no flag for one in a shared lap: 0.35 s or longer where the line is dead straight while the speed changes or the
+line turns at its ends. `check.mjs`: none is seen on the 96 sample laps, and every one of 1.5 s put into a corner is; of gaps under about 0.8 s most are not.
 
 **The cursor and the picture** (`clipSync.ts`). A place on the lap is a time in the clip by `ClipVideo.t`, one time
 per sample of the trace, taken from the camera's clock. The cursor seeks the clip; a playing clip moves the
@@ -152,6 +162,10 @@ what the reader may not see before anything is counted, so every method agrees; 
 a reader is stored beside mine, under `by:<their id>:`. The invented likes, comments and followers of a lap of mine come only for the time it was
 public. `Moderate.tsx` (the sheet behind "⋯") and `Privacy.tsx` (the tab on Me) are chunks of their own, fetched at the click.
 
+**Words** (WEB-117). `Comments.tsx` is the thread, a chunk of its own at the end of a lap's page; `EditPost.tsx` the edit sheet; `OwnPost.tsx` what an author can do
+with a post; `Rewrite.tsx` one's own comment changed and the undo of a delete, also beside a corner's notes (`LearnLap.tsx`: they are comments). `MentionInput.tsx` is the one line of text in which `@` offers names (the ARIA combobox pattern), `mention.ts` the one rule of what a name in a text is, and
+`Words` in `ui.tsx` shows a text with its names as links, as text nodes. The store's side of writing is `words.ts`, which Home does not fetch.
+
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 
 ## The contract, for the backend
@@ -217,13 +231,16 @@ each method's guarantees, what the interface still lacks and what only the owner
   read time.
 - **`search(text)`**: drivers by name or handle, tracks by name or country; without accents or capitals; a word that begins so before
   a match inside one (`maths.ts` `matches`). It is asked at every letter: answer the newest, and cap the lists (here they are whole).
-- **`activity(cursor)`, `unread()`, `seen(at)`**: six kinds, `like`, `comment`, `follow`, `beaten` and, for one's own goals and rivals, `goal` and `rival` (WEB-119); but for `goal`, never one's own. A like taken back takes its item with it;
+- **`activity(cursor)`, `unread()`, `seen(at)`**: eight kinds, `reply` and `mention` (WEB-117), whose lap may be anybody's, `like`, `comment`, `follow`, `beaten` and, for one's own goals and rivals, `goal` and `rival` (WEB-119); but for `goal`, never one's own. A like taken back takes its item with it;
   one `beaten` per record of mine lost to someone else, naming the lap that took it. `seen` only moves forward, and is per account, not
   per browser. `unread()` is asked after each page and once a minute while one is open: keep it cheap, or push it. Leave out `sample`.
 - **`Comment.atM`** (WEB-107): the place a comment is about, metres from the line along that lap; absent, the whole lap (every comment
   stored before). `comment(postId, text, atM?)`: refuse one off the lap; it is kept to 0.1 m. `Comment.sample` marks a sample driver's: leave it out.
 - **`save(postId, on)`, `saved(cursor)`, `LapPost.savedByMe`** (WEB-107): a shelf of the reader's own. `save` sets a state, like `like`; the list is newest
   saved first; nobody else is told who, the lap's author included; `explore()` tells how many, from three up. A deleted lap leaves every shelf; one the reader may no longer see is left out.
+- **`lesson(postId)`, `tryCorner(postId, corner, of, on)`, `lessons(cursor)`** (WEB-120): the corners of a lap the reader marked as tried, by the track's numbers,
+  with how many there are, and the laps with at least one, the last newly marked first. Nobody else is told, the author included. Each corner is a record of its
+  own, so two marks at once are both kept. A deleted lap takes them with it; one the reader may no longer see is left out, and back when it is seen again.
 - **`LapPost.session`, `ShareDraft.session`** (WEB-109): the laps of a shared session, two to 500, ascending by `n`, times to the millisecond;
   `bestN` is the post's own lap. Refuse one whose lap `bestN` has another time than `lapTimeS`. About 60 bytes of JSON a lap; lists need it for
   the card. A comment, a like or a save of the session is one of the lap. No time of day is in it: keep it so.
@@ -236,6 +253,11 @@ each method's guarantees, what the interface still lacks and what only the owner
   oldest first, with the telemetry's `t` alone (801 numbers a lap, about 6 KB of JSON). For a track with thousands of laps a server should cut them at the outline's
   corners once, on `share`, and keep the least of each part; the page then needs those and the reader's own.
 - **`versus(a, b)`** (WEB-112): two drivers, and the best lap of each per shared track and class; with no class in common there, their best of any and `vehicleClass: null`.
+- **`editPost(id, change)`, `LapPost.editedAt`** (WEB-117): caption, class and conditions, and nothing that was driven. The class moves the lap to the other class's
+  ranks with its old date, so recompute both classes' records.
+- **`Comment.replyTo`, `editedAt`, `likeCount`, `likedByMe`; `editComment`, `deleteComment`, `restoreComment`, `likeComment`** (WEB-117): one level of answers in one flat
+  list. A delete is a mark for a minute, then an erasure: the page's "Undo" (8 s) calls `restoreComment`; nothing waits in the page, so closing it cannot lose a delete.
+- **`mentions`, `mentionable(text)`** (WEB-117): who an `@handle` is, for this reader. Asked at every letter after an `@`. The rules: [BACKEND.md](BACKEND.md), "Names in a text".
 - **`explore()`** (WEB-112): one answer for the page. How many saved a lap is told from `SAVES_TOLD` (three) up, never who.
 - **`progress(handle)`** (WEB-119): every lap of a driver that the reader may see, by track and class, with only what a chart needs of each.
 - **`goals()`, `setGoal(draft)`, `dropGoal(id)`, `LapPost.goal`** (WEB-119): kept are the track, the class, the time, when, and the lap if it was one; the rest is derived at

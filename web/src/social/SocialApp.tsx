@@ -10,6 +10,7 @@ import { askUnread } from './unread'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
 const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus'), watch = () => import('./Watch')
+const learn = () => import('./LearnLap')
 const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
 
 function page(r: Route) {
@@ -20,6 +21,7 @@ function page(r: Route) {
     case 'activity': return <Later key="activity" load={activity} with={{}} />
     case 'lap': return <LapPage key={r.id} id={r.id} vs={r.vs} />
     case 'study': return <Later key={`study ${r.id}`} load={study} with={{ id: r.id, vs: r.vs }} />
+    case 'learn': return <Later key={`learn ${r.id}`} load={learn} with={{ id: r.id, vs: r.vs, q: r.q }} />
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'explore': return <Later key="explore" load={explore} with={{}} />
     case 'watch': return <Later key={`watch ${r.id}`} load={watch} with={{ id: r.id }} />

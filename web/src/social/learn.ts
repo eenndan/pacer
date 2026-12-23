@@ -19,7 +19,7 @@ export const lossOf = (who: Learner, dMs: number): number => (who.is === 'a' ? d
 export const byLoss = (rows: readonly CornerRow[], who: Learner): CornerRow[] => [...rows].sort((p, q) => lossOf(who, q.dMs) - lossOf(who, p.dMs) || p.n - q.n)
 
 const SHARE = 0.6, MOST = 3          // the fewest corners that hold this much of what the corners lose, no more than three
-const BRAKE_M = 3                    // less than two fixes of a 10 Hz GPS at speed: not said
+export const BRAKE_M = 3                    // less than two fixes of a 10 Hz GPS at speed: not said
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 const COUNT = ['', 'one corner', 'two corners', 'three corners']
 const list = (a: string[]) => (a.length < 2 ? a.join() : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)

@@ -3,7 +3,7 @@
 // defect there would otherwise be its own witness. web/docs/social/BACKEND.md says the same in words.
 
 import {
-  CAPTION_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, REPORT_REASONS, RIVALS_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
+  CAPTION_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, RIVALS_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
   type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
 } from '../../src/social/contracts'
 import { FILM, film, still } from './film'
@@ -12,8 +12,8 @@ import type { Target } from './targets'
 /** Every method there is: one added to the interface fails the type check here, and then the run until a case calls it. */
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
-  user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, share: true, setMedia: true, myLaps: true,
-  setVisibility: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, me: true, updateMe: true, signIn: true, signOut: true,
+  user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, lesson: true, tryCorner: true, lessons: true, share: true, setMedia: true, myLaps: true,
+  setVisibility: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
 
 // ---- the tools ----------------------------------------------------------------------------------------------------
@@ -500,9 +500,9 @@ const suite: Record<string, Run> = {
       tracks: [...ids(await r.tracks()), ...(await r.trackPages()).map((t) => t.track.id), ...(await r.search('For')).tracks.map((t) => t.track.id)] })
     const shut = async (r: SocialApi, p: LapPost, who: string) => {
       for (const [where, l] of Object.entries(await everywhere(r))) ok(!l.includes(p.id) && !l.includes(p.track.id), `${where} shows ${who} a lap for ${p.visibility}`)
-      for (const [what, f] of Object.entries({ post: () => r.post(p.id), telemetry: () => r.telemetry(p.id), comments: () => r.comments(p.id), track: () => r.track(p.track.id) })) await refused(f(), 'not-found', `${what}() of a lap for ${p.visibility}, by ${who}`)
+      for (const [what, f] of Object.entries({ post: () => r.post(p.id), telemetry: () => r.telemetry(p.id), comments: () => r.comments(p.id), lesson: () => r.lesson(p.id), track: () => r.track(p.track.id) })) await refused(f(), 'not-found', `${what}() of a lap for ${p.visibility}, by ${who}`)
       const code = await r.me() ? 'not-found' : 'signed-out'
-      for (const [what, f] of Object.entries({ like: () => r.like(p.id), save: () => r.save(p.id), comment: () => r.comment(p.id, 'x'), report: () => r.report('lap', p.id, 'Spam'), 'share there': async () => r.share(await draftOf(r, like, 40, { track: { id: p.track.id } })),
+      for (const [what, f] of Object.entries({ like: () => r.like(p.id), save: () => r.save(p.id), tryCorner: () => r.tryCorner(p.id, 1, 9), comment: () => r.comment(p.id, 'x'), report: () => r.report('lap', p.id, 'Spam'), 'share there': async () => r.share(await draftOf(r, like, 40, { track: { id: p.track.id } })),
         remove: () => r.remove(p.id), setVisibility: () => r.setVisibility(p.id, 'public') })) await refused(f(), code, `${what}() of a lap for ${p.visibility}, by ${who}`)
       if (code === 'not-found') await refused(r.setMedia(p.id, { state: 'failed', line: 'x' }), code, `setMedia() of a lap for ${p.visibility}, by ${who}`)
       await agree(r, `to ${who}`)
@@ -831,11 +831,13 @@ const suite: Record<string, Run> = {
     await api.like(like.id)
     await api.save(like.id)
     await api.save(hid.id)
+    for (const q of [hid, like]) await api.tryCorner(q.id, 2, 9)
     await api.follow(like.author.handle)
     same(await api.removeAll(), { laps: 3, comments: 2 }, 'removeAll()')
     for (const a of [api, target.open()]) {
       same([sorted(ids(await lapsOf(a))), sorted(ids(await a.tracks()))], [sorted([...ids(before), ...(theirs ? [theirs.id] : [])]), sorted([...tracks, ...(theirs ? [both.track.id] : [])])], 'the laps and tracks then')
       same([(await a.post(like.id)).commentCount, (await a.post(like.id)).likedByMe, ids(await every((c) => a.saved(c), 'saved')), (await a.user(like.author.handle)).following, await a.me()], [counts, true, [like.id], true, me], 'what stays')
+      same((await a.lessons()).items.map((l) => [l.post.id, l.tried]), [[like.id, [2]]], 'the laps being learned from')
     }
     await agree(api, 'after')
     for (const p of [film, both, hid]) { await refused(api.post(p.id), 'not-found', 'a lap deleted with the rest'); same(await target.filesOf?.(p.id) ?? [], [], 'its files') }
@@ -878,15 +880,16 @@ const suite: Record<string, Run> = {
     await api.setMedia(p.id, { state: 'ready', video: await target.clip(p.id, new Uint8Array(64)), bytes: 64, width: 64, height: 36, durationS: 12, fps: 30, t: p.trace.t })
     await api.like(p.id)
     await api.save(p.id)
+    await api.tryCorner(p.id, 1, 9)
     await api.comment(p.id, 'mine')
     if (target.filesOf) ok((await target.filesOf(p.id)).length, 'the clip is not where the target looks for it')
     await api.remove(p.id)
     const lists: Record<string, string[]> = { feed: ids(await lapsOf(api)), pace: ids(await lapsOf(api, { sort: 'pace' })), video: ids(await lapsOf(api, { video: true })), track: ids(await every((c) => api.trackLaps(p.track.id, c), 'trackLaps')),
-      mine: ids(await mine(api)), myLaps: ids(await api.myLaps(p.track.id)), saved: ids(await every((c) => api.saved(c), 'saved')), records: ids(await api.records()), leaderboard: ids((await api.leaderboard(p.track.id)).map((r) => r.post)),
+      mine: ids(await mine(api)), myLaps: ids(await api.myLaps(p.track.id)), saved: ids(await every((c) => api.saved(c), 'saved')), lessons: (await api.lessons()).items.map((l) => l.post.id), records: ids(await api.records()), leaderboard: ids((await api.leaderboard(p.track.id)).map((r) => r.post)),
       book: (await api.recordBook()).flatMap((b) => b.classes.flatMap((c) => c.history.map((h) => h.lap.id))), activity: (await every((c) => api.activity(c), 'activity')).flatMap((i) => [i.lap?.id ?? '', i.by?.id ?? '']) }
     for (const [what, l] of Object.entries(lists)) ok(!l.includes(p.id), `a deleted lap is still in ${what}`)
     same((await agree(api, 'after')).length, counted.length - 1, 'laps after one is deleted')
-    for (const [what, f] of Object.entries({ post: () => api.post(p.id), telemetry: () => api.telemetry(p.id), like: () => api.like(p.id), save: () => api.save(p.id), comment: () => api.comment(p.id, 'late'), setMedia: () => api.setMedia(p.id, { state: 'failed', line: 'late' }), remove: () => api.remove(p.id) })) await refused(f(), 'not-found', `${what}() of a deleted lap`)
+    for (const [what, f] of Object.entries({ post: () => api.post(p.id), telemetry: () => api.telemetry(p.id), like: () => api.like(p.id), save: () => api.save(p.id), lesson: () => api.lesson(p.id), tryCorner: () => api.tryCorner(p.id, 1, 9), comment: () => api.comment(p.id, 'late'), setMedia: () => api.setMedia(p.id, { state: 'failed', line: 'late' }), remove: () => api.remove(p.id) })) await refused(f(), 'not-found', `${what}() of a deleted lap`)
     same(await api.comments(p.id).catch((e: SocialError) => (e.code === 'not-found' ? [] : [e.code])), [], 'the comments of a deleted lap')
     same(await target.filesOf?.(p.id) ?? [], [], 'files of a deleted lap')
     if (p.media?.posterUrl) ok(!(await fetch(p.media.posterUrl).catch(() => null))?.ok, 'its poster is still served')
@@ -953,6 +956,223 @@ const suite: Record<string, Run> = {
     for (const until = performance.now() + 60_000; seen?.state === 'preparing' && performance.now() < until;) { await new Promise((r) => setTimeout(r, 200)); seen = (await api.post(theirs!.id)).media }
     if (seen) ok(seen.state === 'ready' ? seen.video?.url && seen.video.t.length === theirs!.trace.t.length : seen.state === 'failed' && seen.line, `a listed video, opened: ${JSON.stringify(seen).slice(0, 200)}`)
     return `preparing, with a poster, ready and failed, each said twice; the clip's bytes whole and by range, wherever they came from; ${bad.length} whose figures are wrong refused; the filter follows; another's, opened, is ${seen?.state ?? 'not there'}`
+  },
+
+  // WEB-117. The words and tags of a lap after its share; never what was driven.
+  async 'a lap edited'(api, target) {
+    const laps = await agree(api, 'before'), rec = (await api.recordBook()).flatMap((t) => t.classes)[0]!, like = laps.find((p) => p.id === rec.lap.id)!
+    const to = VEHICLE_CLASSES.find((c) => c !== like.vehicleClass)!, wet = CONDITIONS.find((c) => c !== like.conditions)!
+    // The quickest there in any class, so each class it is in is its record.
+    const own = await sharing(api, like, secs(like.lapTimeS / 2), { caption: 'as shared' }), said = await api.comment(own.id, 'before')
+    await api.like(own.id)
+    await api.save(own.id)
+    const was = await api.post(own.id), tele = await api.telemetry(own.id), listed = async (c: VehicleClass) => [(await api.leaderboard(own.track.id, { vehicleClass: c })).some((r) => r.post.id === own.id), (await api.recordBook(own.track.id))[0]!.classes.find((x) => x.vehicleClass === c)?.lap.id === own.id, (await lapsOf(api, { vehicleClass: c, trackId: own.track.id })).some((p) => p.id === own.id), (await api.lapClocks(own.track.id, c)).some((l) => l.id === own.id)]
+    same([was.editedAt, await listed(was.vehicleClass), await listed(to)], [undefined, [true, true, true, true], [false, false, false, false]], 'before the edit')
+    for (const same_ of [{}, { caption: ' as shared ', vehicleClass: was.vehicleClass, conditions: was.conditions }]) same(await api.editPost(own.id, same_), was, 'an edit that changes nothing')
+    const t0 = Date.now(), now = await api.editPost(own.id, { caption: `  ${'e'.repeat(CAPTION_MAX + 5)}`, vehicleClass: to, conditions: wet })
+    same([now.caption, now.vehicleClass, now.conditions], ['e'.repeat(CAPTION_MAX), to, wet], 'editPost()')
+    ok(now.editedAt! >= t0 && now.editedAt! <= Date.now(), `edited at ${now.editedAt}`)
+    const rest_ = ({ caption: _, vehicleClass: __, conditions: ___, editedAt: ____, honour: _____, toRecordS: ______, ...p }: LapPost) => p
+    same(rest_(now), rest_(was), 'what was not edited')
+    same(await api.telemetry(own.id), tele, 'its telemetry')
+    same([await listed(was.vehicleClass), await listed(to), now.honour?.kind], [[false, false, false, false], [true, true, true, true], 'record'], 'its class, in the leaderboard, the record book, the feed and the clocks')
+    const all = await agree(api, 'edited')
+    for (const p of [all.find((x) => x.id === own.id), (await target.open().post(own.id)), (await api.saved()).items[0]]) same(p, now, 'the edited lap, where else it is')
+    ok((await lapsOf(api, { conditions: wet })).some((p) => p.id === own.id) && !(await lapsOf(api, { conditions: was.conditions })).some((p) => p.id === own.id), 'the filter by conditions')
+    same((await api.comments(own.id)).map((c) => c.id), [said.id], 'its comments')
+    same((await api.editPost(own.id, { caption: '' })).caption, '', 'a caption taken away')
+    const kept = await api.post(own.id), bad: [string, object][] = [['a time', { lapTimeS: 1 }], ['a trace', { trace: own.trace }], ['thirds', { sectorsS: own.sectorsS }], ['a session', { session: null }], ['a track', { track: { id: 'x' } }], ['a date', { createdAt: 1 }], ['a class there is not', { vehicleClass: 'Rocket' }], ['weather there is not', { conditions: 'Snow' }]]
+    for (const [what, d] of bad) await refused(api.editPost(own.id, { caption: 'slipped in', ...d }), 'invalid', `an edit with ${what}`)
+    same(await api.post(own.id), kept, 'after the refusals')
+    await refused(api.editPost(like.id, { caption: 'mine now' }), 'forbidden', "another's lap")
+    await refused(api.editPost('no-such-lap', { caption: 'x' }), 'not-found', 'no lap')
+    const other = target.as?.(like.author.handle)
+    if (other) {
+      same((await other.post(own.id)).editedAt, kept.editedAt, 'that it was edited, to another')
+      await refused(other.editPost(own.id, { caption: 'x' }), 'forbidden', 'my lap, by another')
+      await api.setVisibility(own.id, 'private')
+      await refused(other.editPost(own.id, { caption: 'x' }), 'not-found', 'my private lap, by another')
+      await api.editPost(own.id, { vehicleClass: was.vehicleClass })
+      ok(!(await other.recordBook(own.track.id))[0]!.classes.some((c) => c.lap.id === own.id), 'a private lap is ranked once it is edited')
+    }
+    // Progress, goals and rivals (WEB-119) are counted from the laps, so they follow the class too.
+    const c0 = (await api.post(own.id)).vehicleClass, c1 = VEHICLE_CLASSES.find((c) => c !== c0)!, me = (await api.me())!, g = await api.setGoal({ trackId: own.track.id, vehicleClass: c1, timeS: secs(own.lapTimeS + 1) })
+    const mine = await api.setGoal({ postId: own.id })
+    await api.rival(like.author.handle)
+    const told = async () => {
+      const goals = await api.goals(), one = (id: string) => goals.find((x) => x.id === id)!, p = (await api.progress(me.handle)).filter((t) => t.track.id === own.track.id && t.laps.some((l) => l.id === own.id))
+      const v = (await api.rivals())[0]!
+      same(v, await api.versus(me.handle, like.author.handle), 'a rival, and the head-to-head')
+      return [one(g.id).reached?.id, one(mine.id).lap?.id, one(mine.id).best?.id === own.id, (await api.post(own.id)).goal, p.map((t) => t.vehicleClass), v.tracks.filter((t) => t.a.id === own.id).map((t) => t.vehicleClass), (await every((c) => api.activity(c), 'activity')).filter((i) => i.kind === 'goal').map((i) => i.lap!.id)]
+    }
+    const faced = (c: VehicleClass) => (all.some((p) => p.author.id === like.author.id && p.track.id === own.track.id && p.vehicleClass === c && p.visibility === 'public') ? [c] : [null])
+    await api.setVisibility(own.id, 'public')
+    same(await told(), [undefined, own.id, true, mine.id, [c0], faced(c0), []], 'goals, progress and rivals before the class is changed')
+    await api.editPost(own.id, { vehicleClass: c1 })
+    const after = await told()
+    same(after, [undefined, undefined, false, undefined, [c1], faced(c1), []], 'goals, progress and rivals with another class')
+    const late = await sharing(api, like, secs(own.lapTimeS + 0.5), { vehicleClass: c0 })
+    same((await api.goals()).find((x) => x.id === g.id)!.reached, undefined, 'a goal, with a lap of another class')
+    await api.editPost(late.id, { vehicleClass: c1 })
+    same([(await api.goals()).find((x) => x.id === g.id)!.reached?.id, (await every((c) => api.activity(c), 'activity')).filter((i) => i.kind === 'goal').map((i) => i.lap!.id)], [late.id, [late.id]], 'a goal reached by an edit')
+    await api.editPost(late.id, { vehicleClass: c0 })
+    same((await api.goals()).find((x) => x.id === g.id)!.reached, undefined, 'the edit taken back')
+    return `caption, class and conditions; every rank, record and filter with them at once; a time, a trace and ${bad.length - 2} more refused; ${other ? "another's refused" : 'SKIP by another: the target cannot sign in as another'}`
+  },
+
+  // WEB-117. Answers, one's own words changed, one comment deleted and brought back, a comment liked.
+  async 'a thread'(api, target) {
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id && p.commentCount)!, n = like.commentCount, len = like.trace.lengthM
+    const top = await api.comment(like.id, 'the top'), a = await api.comment(like.id, 'an answer', undefined, undefined, top.id), b = await api.comment(like.id, 'to the answer', undefined, undefined, a.id), first = (await api.comments(like.id))[0]!
+    same([top.replyTo, a.replyTo, b.replyTo, (await api.comment(like.id, 'to theirs', undefined, undefined, first.id)).replyTo], [undefined, top.id, top.id, first.id], 'what the answers answer: one level')
+    const elsewhere = laps.find((p) => p.id !== like.id && p.author.id !== me.id)!
+    await refused(api.comment(like.id, 'x', undefined, undefined, 'no-such-comment'), 'not-found', 'an answer to nothing')
+    await refused(api.comment(elsewhere.id, 'x', undefined, undefined, top.id), 'invalid', 'an answer on another lap')
+    await refused(api.comment(like.id, 'x', 5, undefined, top.id), 'invalid', 'an answer with a place')
+    // One's own words.
+    const at = await api.comment(like.id, 'here', len / 2), t0 = Date.now(), now = await api.editComment(at.id, '  not here  ')
+    ok(now.editedAt! >= t0 && now.editedAt! <= Date.now(), `edited at ${now.editedAt}`)
+    same({ ...now, editedAt: undefined }, { ...at, text: 'not here' }, 'editComment()')
+    same((await target.open().comments(like.id)).find((c) => c.id === at.id), now, 'an edited comment, read again')
+    same((await api.editComment(top.id, ' the top ')).editedAt, undefined, 'the same words again')
+    for (const t of ['', '  ', 'x'.repeat(COMMENT_MAX + 1)]) await refused(api.editComment(at.id, t), 'invalid', `editing to ${t.length} characters`)
+    await refused(api.editComment(first.id, 'x'), 'forbidden', "another's comment, edited")
+    await refused(api.deleteComment(first.id), 'forbidden', "another's comment on another's lap, deleted")
+    for (const f of [() => api.editComment('nope', 'x'), () => api.deleteComment('nope'), () => api.restoreComment('nope'), () => api.likeComment('nope'), () => api.restoreComment(top.id)]) await refused(f(), 'not-found', 'no comment, or none deleted')
+    // Liked: a state.
+    same([await api.likeComment(first.id), await api.likeComment(first.id)], Array(2).fill({ likedByMe: true, likeCount: (first.likeCount ?? 0) + 1 }), 'likeComment()')
+    same((await api.comments(like.id))[0], { ...first, likedByMe: true, likeCount: (first.likeCount ?? 0) + 1 }, 'a liked comment')
+    await api.likeComment(first.id, false)
+    same((await api.comments(like.id))[0], first, 'a like taken back')
+    await api.likeComment(top.id)
+    // Deleted with its answers, for everyone, and back as it was.
+    const before = await api.comments(like.id), gone = [top.id, a.id, b.id], left = before.filter((c) => !gone.includes(c.id))
+    same(before.length, n + 5, 'the comments')
+    await api.deleteComment(top.id)
+    for (const r of [api, target.open(), ...(target.as ? [target.as(like.author.handle)] : [])]) same([ids(await r.comments(like.id)), (await r.post(like.id)).commentCount, (await lapsOf(r)).find((p) => p.id === like.id)!.commentCount], [ids(left), left.length, left.length], 'a comment deleted, with its answers')
+    for (const f of [() => api.deleteComment(top.id), () => api.editComment(a.id, 'x'), () => api.likeComment(a.id), () => api.comment(like.id, 'x', undefined, undefined, top.id), () => api.report('comment', first.id === top.id ? 'nope' : top.id, 'Spam')]) await refused(f(), 'not-found', 'something done to a deleted comment')
+    if (target.as) await refused(target.as(like.author.handle).restoreComment(top.id), 'not-found', "another's delete, taken back")
+    same(await api.restoreComment(top.id), before.find((c) => c.id === top.id), 'restoreComment()')
+    same(await api.comments(like.id), before, 'the comments after an undo')
+    // For good: after a minute nobody has the words any more.
+    await api.deleteComment(top.id)
+    let late = 'SKIP the minute after: the target cannot let time pass'
+    if (target.later) {
+      target.later(1000 * (UNDO_S + 1))
+      await refused(api.restoreComment(top.id), 'not-found', 'an undo too late')
+      same(ids(await api.comments(like.id)), ids(left), 'the comments a minute later')
+      late = 'not after a minute'
+      if (target.holds) {
+        for (let i = 0; i < 40 && (await target.holds('to the answer')); i++) await new Promise((r) => setTimeout(r, 50))
+        same([await target.holds('the top'), await target.holds('an answer'), await target.holds('not here')], [false, false, true], 'the words in storage, a minute later')
+      }
+    }
+    if (!target.as) return `one level; edited and deleted only by who may; undone within ${UNDO_S} s, ${late} (SKIP others: the target cannot sign in as another)`
+    // On my own lap: their comment is mine to delete, and not mine to change.
+    const own = await sharing(api, like, secs(like.lapTimeS + 9)), [x, y] = await twoOthers(target, laps, me)
+    const theirs = await x.api.comment(own.id, 'theirs'), under = await y.api.comment(own.id, 'under it', undefined, undefined, theirs.id)
+    await x.api.likeComment(under.id)
+    await refused(api.editComment(theirs.id, 'I said this'), 'forbidden', "another's comment on my lap, edited")
+    await refused(y.api.deleteComment(theirs.id), 'forbidden', "another's comment on another's lap, deleted")
+    await api.deleteComment(theirs.id)
+    same([ids(await x.api.comments(own.id)), (await y.api.post(own.id)).commentCount], [[], 0], 'what I deleted on my lap, to others')
+    await refused(x.api.restoreComment(theirs.id), 'not-found', 'my delete, taken back by its writer')
+    await api.restoreComment(theirs.id)
+    same((await api.comments(own.id)).map((c) => [c.id, c.likeCount]), [[theirs.id, undefined], [under.id, 1]], 'brought back')
+    // Between the two of them: the answer goes with what it answers, for whoever does not see that.
+    const third = laps.find((p) => ![me.id, x.user.id, y.user.id].includes(p.author.id))!.author, z = target.as(third.handle)
+    await z.block(x.user.handle)
+    same([ids(await z.comments(own.id)), (await z.post(own.id)).commentCount], [[], 0], 'an answer to somebody I blocked')
+    same((await y.api.comments(own.id)).length, 2, 'the same, to others')
+    await z.block(x.user.handle, false)
+    // Closed to new words, it is closed to changed ones; a delete stays possible.
+    await api.setPrivacy({ comments: 'nobody' })
+    await refused(y.api.editComment(under.id, 'slipped in'), 'forbidden', 'a comment changed where nobody may comment')
+    await refused(y.api.comment(own.id, 'x', undefined, undefined, theirs.id), 'forbidden', 'an answer where nobody may comment')
+    await y.api.deleteComment(under.id)
+    same(ids(await api.comments(own.id)), [theirs.id], 'deleted by its writer, on a closed lap')
+    // And a lap that is closed takes all of it along.
+    await api.setVisibility(own.id, 'private')
+    for (const f of [() => x.api.editComment(theirs.id, 'x'), () => x.api.deleteComment(theirs.id), () => x.api.likeComment(theirs.id), () => y.api.restoreComment(under.id)]) await refused(f(), 'not-found', 'a comment on a lap they may not see')
+    await agree(api, 'after')
+    return `one level; edited by its writer alone, deleted by its writer or the lap's author, with its answers; undone within ${UNDO_S} s by who did it, ${late}; a hidden comment hides its answers`
+  },
+
+  // WEB-117. `@handle`: whom it names, to whom, and who is told. A lap somebody may not see is not told them by a mention.
+  async mentions(api, target) {
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id)!, [u, v] = [...new Map(laps.filter((p) => p.author.id !== me.id && p.author.id !== like.author.id).map((p) => [p.author.id, p.author])).values()] as [User, User]
+    const who = (c: { mentions?: { handle: string; user: { id: string } }[] }) => (c.mentions ?? []).map((m) => [m.handle, m.user.id])
+    const c = await api.comment(like.id, `@${u.handle.toUpperCase()}, and (@${v.handle})! again @${u.handle}; <b>@${me.handle}</b> x@${v.handle} @@${v.handle} @no_such_driver @${u.handle}x`)
+    same(who(c), [[u.handle, u.id], [v.handle, v.id], [me.handle, me.id]], 'who a comment names')
+    same(c.mentions![0]!.user, { id: u.id, handle: u.handle, name: u.name }, 'one of them')
+    same((await target.open().comments(like.id)).find((x) => x.id === c.id), c, 'read again')
+    same(who(await api.editComment(c.id, `only @${v.handle}`)), [[v.handle, v.id]], 'after an edit')
+    same((await api.editComment(c.id, 'nobody')).mentions, undefined, 'nobody named')
+    const own = await sharing(api, like, secs(like.lapTimeS + 9), { caption: `with @${u.handle}` })
+    same([who(own), who((await lapsOf(api)).find((p) => p.id === own.id)!), who(await api.editPost(own.id, { caption: `with @${v.handle}` })), who(await api.editPost(own.id, { conditions: 'Damp' }))], [[[u.handle, u.id]], [[u.handle, u.id]], [[v.handle, v.id]], [[v.handle, v.id]]], 'who a caption names')
+    const crowd = [...new Map(laps.map((p) => [p.author.id, p.author.handle])).values()], many = await api.comment(like.id, crowd.map((h) => `@${h}`).join(' '))
+    ok(crowd.length < 11 || many.mentions!.length === MENTIONS_MAX, `${many.mentions?.length} of ${crowd.length} named at once`)
+    await api.deleteComment(many.id)
+    // Whom to offer.
+    const offer = async (t: string) => (await api.mentionable(t)).map((x) => x.id)
+    ok((await offer(u.handle)).includes(u.id) && (await offer(u.name.slice(0, 3).toUpperCase())).length && !(await offer(me.handle)).includes(me.id), 'mentionable() by handle or name, and not myself')
+    same([(await offer('zzzz_nobody')).length, (await offer('')).length > 0], [0, true], 'mentionable() of nobody and of anybody')
+    await api.follow(v.handle)
+    same((await offer(''))[0], v.id, 'whom I follow, first')
+    await api.mute(v.handle)
+    ok(!(await offer(v.handle)).includes(v.id), 'somebody muted is offered')
+    await api.mute(v.handle, false)
+    await api.block(u.handle)
+    ok(!(await offer(u.handle)).includes(u.id), 'somebody blocked is offered')
+    same((await api.comment(like.id, `@${u.handle}`)).mentions, undefined, 'somebody I blocked, named')
+    await api.block(u.handle, false)
+    if (!target.as) return 'found, in a comment and a caption (SKIP who is told: the target cannot sign in as another)'
+
+    const U = target.as(u.handle), V = target.as(v.handle)
+    const news = async (a: SocialApi) => (await every((cur) => a.activity(cur), 'activity')).filter((i) => i.kind === 'mention' || i.kind === 'reply').map((i) => [i.kind, i.who.id, i.lap!.id, i.text])
+    for (const a of [api, U, V]) { await a.follow(me.handle, false).catch(() => {}); await a.seen(Date.now()) }
+    const shut = await sharing(api, like, secs(like.lapTimeS + 8), { caption: `for @${u.handle}`, visibility: 'private' })
+    const mine = await news(U)
+    ok(!mine.some((i) => i[2] === shut.id), 'a private lap is told to whom it names')
+    await api.comment(shut.id, `and here @${u.handle}`)
+    same([await news(U), await U.unread()], [mine, 0], 'a comment on it, to whom it names')
+    await api.setVisibility(shut.id, 'followers')
+    same(await news(U), mine, 'a lap for followers, to one who is none')
+    await U.follow(me.handle)
+    same((await news(U)).filter((i) => i[2] === shut.id).map((i) => i[3]).sort(), [`and here @${u.handle}`, `for @${u.handle}`], 'to a follower')
+    await api.setVisibility(shut.id, 'private')
+    same(await news(U), mine, 'closed again')
+    // On an open lap: one item for one comment, whatever it is.
+    const hello = await api.comment(like.id, `hello @${u.handle}`), back = await U.comment(like.id, `back @${me.handle}`, undefined, undefined, hello.id)
+    ok(flat((await news(U))[0]) === flat(['mention', me.id, like.id, hello.text]) && (await U.unread()) > 0, 'a mention is not told')
+    same(await news(api), [['reply', u.id, like.id, back.text]], 'an answer that names me, once')
+    same((await every((cur) => target.as!(like.author.handle).activity(cur), 'activity')).filter((i) => i.text === hello.text).map((i) => i.kind), ['comment'], 'to whose lap it is')
+    const tells = await V.comment(like.id, `see @${me.handle}`)
+    same((await news(api))[0], ['mention', v.id, like.id, tells.text], 'a mention of me')
+    await V.editComment(tells.id, 'nothing')
+    same((await news(api)).length, 1, 'taken out by an edit')
+    await V.editComment(tells.id, `see @${me.handle} again`)
+    await api.mute(v.handle)
+    same((await news(api)).length, 1, 'by somebody muted')
+    await api.mute(v.handle, false)
+    same((await news(api)).length, 2, 'by somebody muted no more')
+    await V.deleteComment(tells.id)
+    same((await news(api)).length, 1, 'deleted')
+    await V.restoreComment(tells.id)
+    await V.comment(own.id, `on yours @${me.handle}`)
+    same((await news(api)).filter((i) => i[2] === own.id), [], 'on my own lap it is a comment')
+    // A block: no item, no name, no word of the other.
+    await api.block(v.handle)
+    same(await news(api), [['reply', u.id, like.id, back.text]], 'by somebody blocked')
+    const byU = await U.comment(like.id, `@${v.handle} and @${me.handle}`)
+    same([who((await api.comments(like.id)).find((x) => x.id === byU.id)!), who((await V.comments(like.id)).find((x) => x.id === byU.id)!), who(byU)], [[[me.handle, me.id]], [[v.handle, v.id]], [[v.handle, v.id], [me.handle, me.id]]], 'who is named, to either of the two and to a third')
+    ok(!(await V.mentionable(me.handle)).some((x) => x.id === me.id) && !(await V.comment(like.id, `@${me.handle}`)).mentions, 'I am there for somebody I blocked')
+    await api.block(v.handle, false)
+    // Another handle: whom it meant is who it still means.
+    const now = await api.updateMe({ handle: 'renamed_since', name: 'Renamed' })
+    same((await U.comments(like.id)).find((x) => x.id === byU.id)!.mentions!.find((m) => m.user.id === me.id), { handle: me.handle, user: { id: me.id, handle: now.handle, name: now.name } }, 'a mention after its handle changed')
+    same(who(await U.editComment(byU.id, `@${me.handle} still`)), [[me.handle, me.id]], 'the old handle, kept by an edit')
+    return 'in a comment and a caption, by handle, at most ten; told to whom it names once, only on a lap they may see, not by somebody muted or blocked; a changed handle still leads to who was meant'
   },
 
   async activity(api, target) {
@@ -1054,25 +1274,65 @@ const suite: Record<string, Run> = {
     return 'a handle is trimmed, lower case, its own and one\'s only; a new name is on my laps and comments at once'
   },
 
+  // WEB-120. The corners of a lap marked as tried: the reader's alone, and the laps they are marked on.
+  async 'learning a lap'(api, target) {
+    const laps = await lapsOf(api), me = (await api.me())!, [a, b, c] = laps.filter((p) => p.author.id !== me.id) as [LapPost, LapPost, LapPost]
+    const list = async (r: SocialApi) => { const out: { id: string; tried: number[]; of: number }[] = []; await every(async (q) => { const p = await r.lessons(q); out.push(...p.items.map((l) => ({ id: l.post.id, tried: l.tried, of: l.of }))); return { items: p.items.map((l) => l.post), next: p.next } }, 'lessons'); return out }
+    same([await api.lesson(a.id), await list(api)], [{ tried: [], of: 0 }, []], 'before anything is marked')
+    const gap = () => new Promise((done) => setTimeout(done, 5))   // two marks of one millisecond have no order
+    same(await api.tryCorner(a.id, 10, 12), { tried: [10], of: 12 }, 'one marked')
+    same(await api.tryCorner(a.id, 2, 12), { tried: [2, 10], of: 12 }, 'two: by number, not as text')
+    await gap()
+    same(await api.tryCorner(b.id, 1, 9), { tried: [1], of: 9 }, 'another lap\'s')
+    await gap()
+    same(await api.tryCorner(a.id, 2, 12), { tried: [2, 10], of: 12 }, 'marked again')
+    same(await list(api), [{ id: b.id, tried: [1], of: 9 }, { id: a.id, tried: [2, 10], of: 12 }], 'the last newly marked first; marked again it keeps its place')
+    same((await api.lessons()).items[0]!.post, await api.post(b.id), 'its lap')
+    await Promise.all([3, 4, 5].map((n) => api.tryCorner(c.id, n, 9)))
+    same((await api.lesson(c.id)).tried, [3, 4, 5], 'three at once')
+    same([await api.tryCorner(b.id, 1, 9, false), await api.tryCorner(b.id, 1, 9, false)], [{ tried: [], of: 0 }, { tried: [], of: 0 }], 'taken back, twice')
+    same((await list(api)).map((l) => l.id), [c.id, a.id], 'a lap with none marked is not being learned from')
+    for (const [n, of] of [[0, 9], [10, 9], [1.5, 9], [-1, 9], [NaN, 9], [1, 0], [1, CORNERS_MAX + 1], [1, 9.5]] as const) await refused(api.tryCorner(a.id, n, of), 'invalid', `corner ${n} of ${of}`)
+    await refused(api.lesson('no-such-lap'), 'not-found', 'no lap')
+    await refused(api.tryCorner('no-such-lap', 1, 9), 'not-found', 'a corner of no lap')
+    same(await api.post(a.id), a, 'the lap itself, marked')
+    await api.block(a.author.handle)
+    ok(!(await list(api)).some((l) => l.id === a.id), 'the lap of a driver I blocked is listed')
+    await refused(api.lesson(a.id), 'not-found', 'a blocked driver\'s lap')
+    await api.block(a.author.handle, false)
+    same((await list(api)).map((l) => l.id), [c.id, a.id], 'unblocked, it is back')
+    for (const p of laps.filter((q) => q.id !== a.id).slice(0, 26)) await api.tryCorner(p.id, 1, 9)
+    ok((await list(api)).length >= 27, 'the pages of many')
+    const other = target.as && (await twoOthers(target, laps, me))[0]
+    if (other) same([await list(other.api), await other.api.lesson(a.id)], [[], { tried: [], of: 0 }], 'what I marked, to another')
+    return `marked, twice and three at once, taken back, by number and paged; ${other ? 'nobody else\'s to see' : 'SKIP what another sees'}; a blocked driver\'s lap goes and comes back`
+  },
+
   async 'signed out'(api, target) {
     const p = (await shareMany(api, 1))[0]!, me = (await api.me())!, other = (await lapsOf(api)).find((q) => q.author.id !== me.id && !q.media)!
     await api.follow(other.author.handle)
     await api.save(other.id)
+    const words = await api.comment(other.id, 'mine')
+    await api.tryCorner(other.id, 3, 9)
     await api.rival(other.author.handle)
     const goal = await api.setGoal({ postId: other.id })
     await api.signOut()
     same([await api.me(), await target.open().me()], [null, null], 'me() signed out')
     const draft = await draftOf(api, other, 50)
-    for (const [what, f] of Object.entries({ like: () => api.like(other.id), unlike: () => api.like(other.id, false), save: () => api.save(other.id), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(p.id), removeAll: () => api.removeAll(), setVisibility: () => api.setVisibility(p.id, 'private'), mute: () => api.mute(other.author.handle), block: () => api.block(other.author.handle), rival: () => api.rival(other.author.handle), setGoal: () => api.setGoal({ postId: other.id }), dropGoal: () => api.dropGoal(goal.id),
+    for (const [what, f] of Object.entries({ like: () => api.like(other.id), unlike: () => api.like(other.id, false), save: () => api.save(other.id), tryCorner: () => api.tryCorner(other.id, 1, 9), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(p.id), removeAll: () => api.removeAll(), setVisibility: () => api.setVisibility(p.id, 'private'), mute: () => api.mute(other.author.handle), block: () => api.block(other.author.handle), rival: () => api.rival(other.author.handle), setGoal: () => api.setGoal({ postId: other.id }), dropGoal: () => api.dropGoal(goal.id),
       report: () => api.report('lap', other.id, 'Spam'), unreport: () => api.unreport('x'), setPrivacy: () => api.setPrivacy({ comments: 'nobody' }), updateMe: () => api.updateMe({ handle: 'by_the_back', name: 'X' }) })) await refused(f(), 'signed-out', `${what}() signed out`)
+    for (const [what, f] of Object.entries({ editPost: () => api.editPost(p.id, { caption: 'x' }), editComment: () => api.editComment(words.id, 'x'), deleteComment: () => api.deleteComment(words.id), restoreComment: () => api.restoreComment(words.id), likeComment: () => api.likeComment(words.id) })) await refused(f(), 'signed-out', `${what}() signed out`)
+    same(await api.mentionable(''), [], 'mentionable() signed out')
     same([await api.me(), await api.hidden(), await api.reports(), await api.privacy()], [null, { muted: [], blocked: [] }, [], { visibility: 'public', comments: 'everyone' }], 'updateMe() signed in, or what is mine is told')
     same([(await api.feed(null, { scope: 'following' })).items, (await api.saved()).items, (await api.activity()).items, await api.unread(), await api.myLaps(p.track.id)], [[], [], [], 0, []], 'what is mine, signed out')
     same([await api.goals(), await api.rivals(), (await api.post(other.id)).goal, (await api.user(other.author.handle)).rival], [[], [], undefined, undefined], 'my goals and rivals, signed out')
+    same([(await api.lessons()).items, await api.lesson(other.id)], [[], { tried: [], of: 0 }], 'what I marked, signed out')
     ok((await lapsOf(api)).some((q) => q.id === other.id) && (await api.post(other.id)) && (await api.leaderboard(other.track.id)).length && (await api.user(other.author.handle)), 'signed out there is nothing to read')
     // A card links to its driver, whoever is reading.
     for (const a of new Map((await lapsOf(api)).map((q) => [q.author.id, q.author])).values()) same([(await api.user(a.handle)).user.id, (await api.user(a.handle)).isMe], [a.id, false], `the page of @${a.handle}, signed out`)
     const back = await api.signIn({ handle: 'back_again', name: 'Back' })
     same([await api.me(), (await api.post(p.id)).author, ids((await api.saved()).items), ids(await api.goals()), (await api.rivals()).length], [back, back, [other.id], [goal.id], 1], 'signed in again')
+    same(await api.lesson(other.id), { tried: [3], of: 9 }, 'what I marked, signed in again')
     await refused(api.signIn({ handle: other.author.handle, name: 'X' }), 'taken', 'signing in as another')
     return 'everything can be read, nothing written, nothing is mine; signed in again it is all there'
   },
@@ -1272,13 +1532,14 @@ const suite: Record<string, Run> = {
     await api.like(other.id)
     await api.save(own[0]!.id)
     await api.save(other.id)
+    await api.tryCorner(other.id, 4, 9)
     await api.follow(other.author.handle)
     await api.comment(other.id, 'kept', 10)
-    const all = async (a: SocialApi) => ({ me: await a.me(), feed: await lapsOf(a), following: ids(await lapsOf(a, { scope: 'following' })), saved: ids(await every((c) => a.saved(c), 'saved')), comments: await a.comments(other.id),
+    const all = async (a: SocialApi) => ({ me: await a.me(), feed: await lapsOf(a), following: ids(await lapsOf(a, { scope: 'following' })), saved: ids(await every((c) => a.saved(c), 'saved')), comments: await a.comments(other.id), lessons: (await a.lessons()).items,
       book: await a.recordBook(), pages: await a.trackPages(), unread: await a.unread(), author: await a.user(other.author.handle), telemetry: await a.telemetry(own[0]!.id) })
     const before = await all(api), after = await all(target.open())
     for (const k of Object.keys(before) as (keyof typeof before)[]) same(after[k], before[k], `after a reload, ${k}`)
-    ok(before.saved.length === 2 && before.following.length && before.comments.some((c) => c.atM === 10), 'nothing was kept to begin with')
+    ok(before.saved.length === 2 && before.lessons.length === 1 && before.following.length && before.comments.some((c) => c.atM === 10), 'nothing was kept to begin with')
     return `${Object.keys(before).length} answers the same from a second client`
   },
 
@@ -1304,14 +1565,17 @@ const suite: Record<string, Run> = {
   async 'storage off'(api, target) {
     if (!target.breakStorage) return 'SKIP: the target cannot break its storage'
     const own = await sharing(api, (await lapsOf(api))[0]!, 50, { video: true, track: { name: 'In Haste' } }), other = (await lapsOf(api)).find((p) => !p.media && p.author.id !== own.author.id)!, draft = await draftOf(api, other, 50), { lap: given } = await api.exportPost(own.id), n = (await lapsOf(api)).length
+    const words = await api.comment(other.id, 'mine'), gone = await api.comment(other.id, 'deleted')
+    await api.deleteComment(gone.id)
     target.breakStorage()
-    for (const [what, f] of Object.entries({ like: () => api.like(other.id), save: () => api.save(other.id), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(own.id), renameTrack: () => api.renameTrack(own.track.id, 'Nope'),
+    for (const [what, f] of Object.entries({ like: () => api.like(other.id), save: () => api.save(other.id), tryCorner: () => api.tryCorner(other.id, 1, 9), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(own.id), renameTrack: () => api.renameTrack(own.track.id, 'Nope'),
       updateMe: () => api.updateMe({ handle: 'nope', name: 'Nope' }), signIn: () => api.signIn({ handle: 'nope', name: 'Nope' }), signOut: () => api.signOut(), seen: () => api.seen(Date.now()),
       setVisibility: () => api.setVisibility(own.id, 'private'), removeAll: () => api.removeAll(), mute: () => api.mute(other.author.handle), block: () => api.block(other.author.handle), report: () => api.report('lap', other.id, 'Spam'), unreport: () => api.unreport('x'), setPrivacy: () => api.setPrivacy({ comments: 'nobody' }), rival: () => api.rival(other.author.handle), setGoal: () => api.setGoal({ postId: other.id }), dropGoal: () => api.dropGoal('x'),
       'share with a key': () => api.share({ ...draft, key: 'a-key-of-mine' }), 'comment with a key': () => api.comment(other.id, 'hi', undefined, 'a-key-of-mine'),
+      editPost: () => api.editPost(own.id, { caption: 'x' }), editComment: () => api.editComment(words.id, 'x'), deleteComment: () => api.deleteComment(words.id), restoreComment: () => api.restoreComment(gone.id), likeComment: () => api.likeComment(words.id),
       setMedia: () => api.setMedia(own.id, { state: 'failed', line: 'x' }), importPost: () => api.importPost({ ...given, sharedAt: given.sharedAt + 1 }), 'setMedia, a poster': () => api.setMedia(own.id, { state: 'preparing', poster: new Blob(['p']) }) })) await refused(f(), 'unavailable', `${what}() with the storage off`)
-    same([(await lapsOf(api)).length, (await api.post(other.id)).likedByMe, (await api.me())?.handle], [n, false, own.author.handle], 'what is there after 26 writes that failed')
-    return '26 writes refused with a line, nothing half done, everything still read'
+    same([(await lapsOf(api)).length, (await api.post(other.id)).likedByMe, (await api.me())?.handle], [n, false, own.author.handle], 'what is there after 32 writes that failed')
+    return '32 writes refused with a line, nothing half done, everything still read'
   },
 }
 

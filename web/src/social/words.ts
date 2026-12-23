@@ -1,0 +1,70 @@
+// The writing of words for `localApi.ts` (WEB-117): what a comment or a caption may be, whom it names, and the changes the store is
+// to make when one is edited, deleted or brought back. Its own chunk: Home only reads.
+
+import { CAPTION_MAX, COMMENT_MAX, CONDITIONS, SocialError, UNDO_S, VEHICLE_CLASSES, type Comment, type LapPost, type PostEdit, type User } from './contracts'
+import { has, invented, type KeptComment, type KeptPost, type Named, type Op, type State } from './localApi'
+import { matches } from './maths'
+import { handlesIn } from './mention'
+
+type SignedIn = State & { me: User }
+/** How many names are offered while one is typed. */
+const OFFERED = 5
+
+/** Somebody who is here, and not only in a file, with no block between them and the reader. */
+const known = (s: SignedIn, u: User): boolean => !s.friends.includes(u) && !has(s.acts.block, s.me.id, u.id) && !has(s.acts.block, u.id, s.me.id)
+
+/** Whom `text` names: those in `was` as they were, anybody else from now on. */
+export function names(s: SignedIn, text: string, was: Named[] = []): { mentions?: Named[] } {
+  const mentions = handlesIn(text).flatMap((handle): Named[] => {
+    const kept = was.find((n) => n.handle === handle), u = kept ? null : s.people.find((p) => p.handle === handle)
+    if (kept) return [kept]
+    return u && known(s, u) ? [{ handle, id: u.id, at: was.find((n) => n.id === u.id)?.at ?? Date.now() }] : []
+  })
+  return mentions.length ? { mentions } : {}
+}
+
+export function mentionable(s: SignedIn, text: string): User[] {
+  const follows = (u: User) => (has(s.acts.follow, s.me.id, u.id) ? 1 : 0)
+  return s.people.flatMap((u) => {
+    const m = Math.max(matches(u.handle, text), matches(u.name, text))
+    return m && u.id !== s.me.id && known(s, u) && !has(s.acts.mute, s.me.id, u.id) ? [{ u, m }] : []
+  }).sort((a, b) => follows(b.u) - follows(a.u) || b.m - a.m || a.u.name.localeCompare(b.u.name)).slice(0, OFFERED).map(({ u }) => u)
+}
+
+export function checked(text: string): string {
+  const said = text.trim()
+  if (!said || said.length > COMMENT_MAX) throw new SocialError('invalid', `A comment is 1 to ${COMMENT_MAX} characters.`)
+  return said
+}
+export function mayComment({ commentsFor, author }: LapPost): void {
+  if (commentsFor) throw new SocialError('forbidden', commentsFor === 'nobody' ? `${author.name} takes no comments.` : `Only ${author.name}'s followers can comment.`)
+}
+
+export function editComment(s: SignedIn, c: Comment, p: LapPost, text: string): Op[] {
+  const said = checked(text)
+  // What an invented driver said is in no record (`as`): there is nothing to change.
+  if (c.author.id !== s.me.id || invented(c.id)) throw new SocialError('forbidden', 'Only its writer can change a comment.')
+  mayComment(p)
+  return said === c.text ? [] : [{ edit: [`comment:${c.id}`, ({ comment: { mentions, ...was }, ...r }: { id: string; comment: KeptComment }) =>
+    ({ ...r, comment: { ...was, text: said, editedAt: Date.now(), ...names(s, said, mentions) } })] }]
+}
+export function deleteComment({ me }: SignedIn, c: Comment, p: LapPost): Op[] {
+  if (c.author.id !== me.id && p.author.id !== me.id) throw new SocialError('forbidden', "Only its writer, or the lap's author, can delete a comment.")
+  return [{ put: { id: `gone:${c.id}`, gone: c.postId, by: me.id, at: Date.now() } }]
+}
+export function restoreComment({ me, gone }: SignedIn, id: string): Op[] {
+  const g = gone.get(id)
+  if (g?.by !== me.id || Date.now() - g.at > UNDO_S * 1000) throw new SocialError('not-found', "That comment can't be brought back any more.")
+  return [{ del: `gone:${id}` }]
+}
+
+export function editPost(s: SignedIn, id: string, { caption, vehicleClass, conditions, ...more }: PostEdit): Op[] {
+  if (Object.keys(more).length || (vehicleClass && !VEHICLE_CLASSES.includes(vehicleClass)) || (conditions && !CONDITIONS.includes(conditions))) {
+    throw new SocialError('invalid', 'Only the caption, the class and the conditions of a lap can be changed.')
+  }
+  return [{ edit: [`post:${id}`, (r: { id: string; post: KeptPost }) => {
+    const { mentions, ...was } = r.post, now = { caption: caption?.trim().slice(0, CAPTION_MAX) ?? was.caption, vehicleClass: vehicleClass ?? was.vehicleClass, conditions: conditions ?? was.conditions }
+    if (now.caption === was.caption && now.vehicleClass === was.vehicleClass && now.conditions === was.conditions) return r
+    return { ...r, post: { ...was, ...now, first: was.first ?? was.vehicleClass, editedAt: Date.now(), ...names(s, now.caption, mentions) } }
+  }] }]
+}

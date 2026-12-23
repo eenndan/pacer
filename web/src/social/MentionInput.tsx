@@ -1,0 +1,72 @@
+// A line of text in which `@` offers whom to name (WEB-117): the ARIA combobox pattern over a short list. ↑ and ↓ choose, Enter or
+// a press takes, Esc closes the list alone. What is typed is never held up: the answer to the last letter is the one shown.
+
+import { useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
+import { api } from './api'
+import type { User } from './contracts'
+import './mention.css'
+import { typingAt } from './mention'
+import { Avatar } from './ui'
+
+/** Each list has an id of its own. (Preact's `useId` would be one more thing in the first chunk of all.) */
+let made = 0
+
+/** `up`: the list opens above the line, for one at the end of a page. */
+export function MentionInput(props: { value: string; onValue: (v: string) => void; max: number; label?: string; placeholder?: string; up?: boolean; field?: MutableRef<HTMLInputElement | null> }) {
+  const { value, onValue } = props, [id] = useState(() => `soc-names-${++made}`)
+  const own = useRef<HTMLInputElement>(null), field = props.field ?? own
+  const [offer, set] = useState<User[]>([]), [on, setOn] = useState(0)
+  const asked = useRef(0), caret = useRef<number | null>(null)
+  const close = () => { asked.current++; set([]) }
+  const typing = () => { const e = field.current; return e && document.activeElement === e ? typingAt(e.value, e.selectionStart ?? 0) : null }
+  const look = () => {
+    const n = ++asked.current, t = typing()
+    if (!t) return set([])
+    api.mentionable(t.said).then((l) => { if (n === asked.current && typing()) { set(l); setOn(0) } }, () => n === asked.current && set([]))
+  }
+  const take = (u: User) => {
+    const t = typing()
+    if (!t) return close()
+    const before = `${value.slice(0, t.from)}@${u.handle} `, next = before + value.slice(t.from + 1 + t.said.length).replace(/^ /, '')
+    close()
+    if (next.length > props.max) return
+    caret.current = before.length
+    onValue(next)
+  }
+  useLayoutEffect(() => {
+    if (caret.current !== null) field.current?.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [value])
+  const key = (e: KeyboardEvent) => {
+    if (!offer.length || e.isComposing) return
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (step) setOn((on + step + offer.length) % offer.length)
+    else if (e.key === 'Escape') close()
+    // Typed out already, there is nothing to take: Enter is the form's.
+    else if (e.key === 'Enter' && typing()?.said.toLowerCase() !== offer[on]!.handle) take(offer[on]!)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const open = offer.length > 0
+  // In a dialog Chrome asks to close it before, or without, telling of the key; so from the frame the names are in.
+  useLayoutEffect(() => {
+    const box = open ? field.current?.closest('dialog') : null, stay = (e: Event) => { e.preventDefault(); close() }
+    box?.addEventListener('cancel', stay)
+    return () => box?.removeEventListener('cancel', stay)
+  }, [open])
+  return (
+    <span class="soc-naming">
+      <input type="text" ref={field} aria-label={props.label} placeholder={props.placeholder} maxLength={props.max} value={value} autocomplete="off"
+        role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id} aria-activedescendant={open ? `${id}-${on}` : undefined}
+        onInput={(e) => { onValue(e.currentTarget.value); look() }} onClick={look} onKeyDown={key} onBlur={close} />
+      <ul id={id} role="listbox" aria-label="Drivers" class={props.up ? 'up' : undefined} hidden={!open}>
+        {offer.map((u, i) => (
+          <li key={u.id} id={`${id}-${i}`} role="option" aria-selected={i === on} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); take(u) }}>
+            <Avatar user={u} /><span>{u.name} <span class="note">@{u.handle}</span></span>
+          </li>
+        ))}
+      </ul>
+    </span>
+  )
+}

@@ -9,13 +9,12 @@ import './watch.css'
 import { lapTime } from '../app/format'
 import { api } from './api'
 import { ClipSync } from './clipSync'
-import { Comments } from './Comments'
 import type { LapPost, User, UserProfile } from './contracts'
 import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, type Watching } from './kept'
 import { ICON, Icon } from './LapVideo'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, LikeButton, More, SaveButton, Tags, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
+import { Avatar, LikeButton, Later, More, SaveButton, Tags, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
 import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
 
 /** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
@@ -144,19 +143,22 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
   )
 }
 
+const thread = () => import('./Comments')
+
 function Said(props: { post: LapPost; me: User | null; place: () => number; onGo: (f: number) => void; onHidden: () => void; close: () => void }) {
   const { post } = props
   const list = useAsync(() => api.comments(post.id), [post.id])
   const [pin, setPin] = useState<number | null>(null)
   const say = useRef<HTMLInputElement>(null), end = useRef<HTMLButtonElement>(null)
   useEffect(() => end.current?.focus(), [])
+  const onHidden = () => { props.onHidden(); list.retry() }
   return (
     <aside class="w-side" aria-label="Comments">
       <div class="w-side-head">
         {post.commentsFor ? null : <button type="button" class="soc-act" onClick={() => { setPin(props.place()); say.current?.focus() }}>Comment on this place</button>}
         <button type="button" ref={end} class="soc-act" aria-label="Close the comments" onClick={props.close}><Icon d={CROSS} /></button>
       </div>
-      <Comments post={post} me={props.me} onHidden={() => { props.onHidden(); list.retry() }} list={list} corners={[]} pin={pin} setPin={setPin} say={say} onGo={props.onGo} />
+      <Later load={thread} with={{ post, me: props.me, onHidden, list, corners: [], pin, setPin, say, onGo: props.onGo }} />
     </aside>
   )
 }
@@ -377,9 +379,9 @@ export default function Watch(props: { id: string | null }) {
   const closeTalk = () => { setTalk(false); root.current!.focus({ preventScroll: true }) }
   const key = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement
-    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === 'Escape') { e.preventDefault(); return talk ? closeTalk() : back() }
-    if (el.matches('input[type=text]')) return
+    if (el.matches('input[type=text], textarea')) return
     if (e.key === ' ' && !el.closest('button, a')) { e.preventDefault(); if (!e.repeat) toggle(); return }
     if (el.closest('.w-side')) return
     if (e.key === 'm') return setSound(!sound)

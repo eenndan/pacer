@@ -53,7 +53,7 @@ export function goalsOf(goals: readonly KeptGoal[], me: string, posts: readonly 
     const track = tracks.find((t) => t.id === g.trackId), there = posts.filter((p) => p.track.id === g.trackId && p.vehicleClass === g.vehicleClass)
     if (!track) return []
     const own = there.filter((p) => p.author.id === me && !p.source).sort(inTime), best = quickest(own), did = own.find((p) => p.createdAt >= g.setAt && ms(p.lapTimeS) < ms(g.targetS))
-    const lap = g.lap ? posts.find((p) => p.id === g.lap) : undefined
+    const lap = g.lap ? there.find((p) => p.id === g.lap) : undefined   // changed to another class (WEB-117), it is not the one to beat
     const quicker = there.filter((p) => ranked(p) && p.author.id !== me && !hides(p.author.id) && ms(p.lapTimeS) < ms(g.targetS)).sort((a, b) => b.lapTimeS - a.lapTimeS || inTime(a, b))[0]
     const against = did ? null : lap && lap.author.id !== me ? lap : quicker
     return [{ id: g.id, track: { id: track.id, name: track.name, country: track.country, lengthM: track.lengthM }, vehicleClass: g.vehicleClass, targetS: g.targetS, setAt: g.setAt,
