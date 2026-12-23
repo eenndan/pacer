@@ -2974,6 +2974,8 @@ if (!realFiles.length) {
   FM.setUnits(true)
   eq('its facts in mph', words(lr, 'you').slice(0, 3), ['Brakes: from 98 ft before the apex; you from 121 ft, 23 ft earlier', 'Entry: 45 mph; you 45, the same', 'Slowest: 34 mph; you 30, 4 slower'])
   FM.setUnits(false)
+  eq('the library\'s addresses', ['#/library', '#/library/compare', '#/library/compare/1f.3', '#/library/compare/1f.3/2a.7', '#/library/x', '#/library/compare/a/b/c'].map((h) => RT.parseRoute(h)),
+    [{ page: 'library' }, { page: 'mine', a: null, b: null }, { page: 'mine', a: '1f.3', b: null }, { page: 'mine', a: '1f.3', b: '2a.7' }, { page: 'lost' }, { page: 'lost' }])
   eq('its address', ['#/learn/a%2Fb', '#/learn/a/vs/open-2?c=4', '#/learn', '#/learn/a/vs', '#/learn/a/vs/b/c'].map((h) => RT.parseRoute(h)), [{ page: 'learn', id: 'a/b', vs: null, q: '' }, { page: 'learn', id: 'a', vs: 'open-2', q: 'c=4' }, { page: 'lost' }, { page: 'lost' }, { page: 'lost' }])
   console.log(`social: ${nSteps} steps of ${full.size} laps to learn from, each holding its corner and the braking for it; no GPS gap where there is none, ${nHoles} of ${nCut} gaps of 1.5 s noticed; a lap turned about noticed on every one`)
   // WEB-112: the best of everyone. By hand: three laps, two drivers, one corner; b is the reader. Then every class at every
@@ -3033,6 +3035,19 @@ if (!realFiles.length) {
     worst = Math.max(worst, LF.apart(line, w.tracks.find((t) => t.id === p.track.id)) / (10 + 0.003 * line.lengthM))
     if (LF.trackLike(line, w.tracks)?.id !== p.track.id) fail(`social: ${p.id}'s own line is not taken for ${p.track.id}`)
   }
+  // WEB-127: two laps of one's own, by the same measure: one layout, the same turned about, the same from another line, and any two tracks apart.
+  const LY = await import('../social/layouts.ts'), kinds = { same: 0, turned: 0, line: 0, other: 0 }
+  const says = (what, a, b, want) => { const got = LY.layouts(a, b); kinds[got]++; if (got !== want || LY.layouts(b, a) !== want) fail(`social: ${what}: ${got}, not ${want}`) }
+  for (const t of w.tracks) {
+    const laps = w.posts.filter((p) => p.track.id === t.id).map((p) => p.trace), [a, b] = [LY.shapeOf(laps[0]), LY.shapeOf(laps[1])], cut = Math.round(laps[1].x.length / 3)
+    const from = (v) => [...v.slice(cut), ...v.slice(1, cut + 1)], l = laps[1]
+    says(`two laps of ${t.id}`, a, b, 'same')
+    says(`${t.id} the other way round`, a, LY.shapeOf({ ...l, x: [...l.x].reverse(), y: [...l.y].reverse() }), 'turned')
+    says(`${t.id} from another line`, a, LY.shapeOf({ ...l, x: from(l.x), y: from(l.y) }), 'line')
+    says(`${t.id} made longer`, a, LY.shapeOf({ ...l, lengthM: 1.2 * l.lengthM }), 'other')
+    for (const k of w.tracks) if (k !== t) says(`${t.id} and ${k.id}`, a, LY.shapeOf(w.posts.find((p) => p.track.id === k.id).trace), 'other')
+  }
+  console.log(`social: two laps of one's own, told apart by shape: ${JSON.stringify(kinds)}`)
   console.log(`social: a lap from a file finds its track by shape: ${w.posts.length} laps' own lines, at most ${worst.toFixed(2)} of the limit from theirs; the nearest other circuit ${nearest.toFixed(1)} times it`)
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }

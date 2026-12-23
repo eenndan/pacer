@@ -8,6 +8,7 @@ import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
+import { InstallEntry } from './Install'
 import { refreshFeed, refreshFollowing } from './kept'
 import { to, type MeTab } from './routes'
 import { shareALap } from './shareFirst'
@@ -174,7 +175,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
         {editing ? <ProfileForm user={user} onDone={changed} onCancel={() => edit(false)} /> : null}
-        {isMe && props.onMe ? <Units /> : null}
+        {isMe && props.onMe ? <><Units /><InstallEntry /></> : null}
         {isMe ? (
           <p class="note soc-local">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
         ) : null}
@@ -210,6 +211,7 @@ function SignIn(props: { onDone: () => void }) {
       <p class="note">{NOT_CONNECTED}</p>
       <ProfileForm user={null} onDone={props.onDone} />
       <Units />
+      <InstallEntry />
     </div>
   )
 }
