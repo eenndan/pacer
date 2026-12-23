@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { SearchResults } from './contracts'
-import { onGone, spared } from './gone'
+import { onGone, spared, standing } from './gone'
 import { to } from './routes'
 import { Country, Avatar, Failed, Heading, TrackOutline, lineOf, plural } from './ui'
 
@@ -17,7 +17,7 @@ export default function Search(props: { q: string }) {
   useEffect(() => {
     let live = true
     say(null)
-    api.search(text).then((r) => live && set(r), (e) => live && say(lineOf(e)))
+    standing(() => api.search(text)).then((r) => live && set(r), (e) => live && say(lineOf(e)))
     return () => void (live = false)
   }, [text, turn])
   useLayoutEffect(() => onGone((gone) => { set((was) => was && spared(was, gone)!); again((n) => n + 1) }), [])

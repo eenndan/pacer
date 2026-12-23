@@ -40,7 +40,11 @@ type Tables = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' 
 const KEYS = ['sectors', 'splits', 'lapS', 'sectorGuides', 'quickestS'] as const
 
 let worker: Worker | null = null
-let workerKey: string | null = null
+/** Whose laps the worker holds. By the Session, not its key (WEB-162): two cards' GX010070 have one key, and the same files opened again
+ *  are another Session, which the answers are for. */
+let workerOf: Session | null = null
+/** Whether it was given what the late message brought: a cut needs that. */
+let workerWhole = false
 let seq = 0
 /** The last tables applied, by session: the late message replaces Session.stats wholesale. */
 let applied: { session: Session; tables: Tables | null } | null = null
@@ -72,7 +76,7 @@ const hasLap = (s: Session): boolean => s.laps.some((l) => l.valid)
 
 /** Nothing of the demo, nobody's session (WEB-22), nor of lines that leave no lap: the last good ones stay (_save_sidecar). */
 function persist(s: Session, cut = false): void {
-  if (store.get().demo || !hasLap(s)) return
+  if (store.get().demo || !hasLap(s) || cutting?.s === s) return   // the cut on its way is kept with its laps
   const files = store.get().files
   requestAnimationFrame(() => setTimeout(() => void saveLines(s, files).then(async (rec) => {
     if (!cut || !rec) return
@@ -83,7 +87,10 @@ function persist(s: Session, cut = false): void {
 
 type Track = Session['track']
 /** A start line on its way to the worker: what was there, whether one that leaves no lap is refused, and what then follows. */
-let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined } | null = null
+let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; seq?: number; req?: Lines } | null = null
+type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[] }
+/** One that may be refused is still being answered: nothing else is done with the lines. Another recording's holds nobody up (WEB-162). */
+const busy = (s: Session): boolean => cutting?.s === s && cutting.guard
 
 /** The late message has been in: until then the g-meter and the brake threshold are the scan's to bring. */
 const settled = (s: Session): boolean => !!s.stats?.trust
@@ -96,32 +103,41 @@ const whenSettled = (s: Session, f: () => void): void => {
   })
 }
 
-function ask(s: Session, req: { lines?: Line4[]; suggest?: number; keep?: Line4[] }, warm = false): void {
+function ask(s: Session, req: Lines, warm = false): void {
+  const cut = !warm && cutting?.s === s ? cutting : null, whole = settled(s)
+  if (cut && !whole) return void (cut.req = req)   // cut before the late message, the laps would have the old line's figures put on them by it
   const n = warm ? 0 : ++seq
-  const fresh = !worker || workerKey !== s.key
+  if (cut) cut.seq = n
+  const fresh = !worker || workerOf !== s || (cut && !workerWhole)
   let w = worker
   if (!w || fresh) {
     w?.terminate()
     w = worker = new Worker(scanWorkerUrl, { type: 'module' })
-    workerKey = s.key
+    workerOf = s
+    workerWhole = whole
     w.onmessage = (e: MessageEvent<SectorsWorkerMessage>) => onAnswer(s, e.data)
-    w.onerror = (e) => console.error('[sectors]', e.message)
+    w.onerror = (e) => {
+      console.error('[sectors]', e.message)
+      if (worker !== w) return
+      worker = null
+      if (cutting?.s === s) refuse(s)
+    }
   }
   const msg: ScanRequest = { files: [], coreUrl: coreUrl(), sectors: { seq: n, key: s.key, ...(fresh ? { raw: s.raw, kept: { imu: s.kept, g: s.g, thetaB: s.thetaB, lagS: s.gpsLagS ?? 0 } } : {}),
-    ...(s.track.fitted ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cutting ? { retime: true } : {}), ...req } }
+    ...(s.track.fitted ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...req } }
   w.postMessage(msg)
 }
 
 function onAnswer(s: Session, m: SectorsWorkerMessage): void {
   if (m.seq !== seq || store.get().session !== s) return
   if ('needRaw' in m) return // a fresh worker always gets the raw GPS with its first request
-  if (cutting && m.cut) {
-    const { was, guard, done } = cutting, ok = !guard || m.cut.laps.some((l) => l.valid)
+  if (cutting?.s === s && cutting.seq === m.seq) {
+    const { guard, done } = cutting
+    if (!m.cut || (guard && !m.cut.laps.some((l) => l.valid))) return refuse(s)
     cutting = null
-    if (ok) take(s, m.cut, m.tables)
-    else { s.track = was; bump(); mapSectors.current?.rebuild() }
-    done?.(ok)
-    if (ok) persist(s, true)
+    take(s, m.cut, m.tables)
+    done?.(true)
+    persist(s, true)
     return
   }
   if (!s.sectorLines?.length && m.lines.length) s.sectorLines = m.lines as Line4[] // the worker placed them
@@ -129,6 +145,16 @@ function onAnswer(s: Session, m: SectorsWorkerMessage): void {
   setTables(s, m.tables)
   bump()
   persist(s)
+}
+
+/** The line goes back to where it was: it leaves no lap, or no answer came. */
+function refuse(s: Session): void {
+  const { was, done } = cutting!
+  cutting = null
+  s.track = was
+  bump()
+  mapSectors.current?.rebuild()
+  done?.(false)
 }
 
 /** The Session as the new line cuts it, onto the shown one (a new object would rebuild the player). */
@@ -151,25 +177,24 @@ let passes: typeof import('./pass') | null = null
 /** The worker's first answer needs the recording read once: before the hand lets go of the line. */
 function warm(s: Session): void {
   void import('./pass').then((m) => (passes = m)).catch(() => {})
-  if (settled(s) && (!worker || workerKey !== s.key)) ask(s, {}, true)
+  if (settled(s) && (!worker || workerOf !== s)) ask(s, {}, true)
 }
 
 /** Draws the line at once and has the laps cut by it. */
 function retime(s: Session, line: Line4, confirmed: boolean, guard = false, done?: (ok: boolean) => void): void {
   const t = s.track, was = cutting?.s === s ? cutting.was : t
   cutting = { s, was, guard, done }
-  s.track = { ...t, line, fitted: t.fitted ?? t.line, confirmed }
+  s.track = { ...t, line, fitted: t.fitted ?? t.line, confirmed, due: true }
   if (store.get().refLapN != null) store.set({ refLapN: null })   // the pair goes before its laps do
   bump()
   mapSectors.current?.rebuild()
-  const lines = s.sectorLines ?? []
-  whenSettled(s, () => { if (cutting?.s === s) ask(s, { lines }) })
+  whenSettled(s, () => { if (cutting?.s === s) ask(s, cutting.req ?? { lines: s.sectorLines ?? [] }) })
 }
 
 /** Session.revert_timing_to_fitted: the loader's start line, unconfirmed; the sector lines stay. */
 export function revert(s: Session): void {
   const home = s.track.fitted
-  if (!home || near(s.track.line, home) || cutting?.guard) return
+  if (!home || near(s.track.line, home) || busy(s)) return
   lastKey = null
   push(s, true)
   retime(s, home, false, true, (ok) => {
@@ -253,7 +278,7 @@ export function resetSectors(s: Session): void {
 export function undoSector(s: Session): boolean {
   const stack = history(s), prev = stack[stack.length - 1]
   if (!prev) return false
-  if (cutting?.guard) return true   // the last one is still being answered
+  if (busy(s)) return true   // the last one is still being answered
   lastKey = null
   const was = s.track, delta = prev.sectors.length - (s.sectorLines?.length ?? 0)
   const told = (): void => { stack.pop(); say(undoLine(spread(prev.line, was.line) > 0.05, delta)) }
@@ -277,6 +302,7 @@ function clear(s: Session): void {
   s.sectorLines = []
   setTables(s, null)
   bump()
+  if (cutting?.s === s) ask(s, { lines: [] })   // the laps are still to come
   persist(s)
 }
 
@@ -308,7 +334,7 @@ const lineAt = (s: Session, i: number): Line4 | undefined => i < 0 ? s.track.lin
 /** A pointer drag of one end: the line follows every move on the canvas; the release commits. */
 function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
   const view = mapSectors.current, el = ev.currentTarget as HTMLElement, from = lineAt(s, i)
-  if (ev.button !== 0 || !view || !from || cutting?.guard) return
+  if (ev.button !== 0 || !view || !from || busy(s)) return
   if (i < 0) warm(s)
   ev.preventDefault()
   el.focus()
@@ -357,7 +383,7 @@ function nudge(ev: KeyboardEvent, s: Session, i: number, e: number): void {
   if (!d || !l || ev.metaKey || ev.ctrlKey || ev.altKey) return
   ev.preventDefault()
   ev.stopPropagation()   // the arrows also step laps (keys.ts): not from a handle
-  if (cutting?.guard) return
+  if (busy(s)) return
   const m = ev.shiftKey ? 5 : 1
   const id = `${i}:${e}`
   if (lastKey !== id) push(s)

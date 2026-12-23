@@ -708,6 +708,18 @@ const reader = async (page, handle, more = '', at = '#/', there = '.soc-card') =
   await p.waitForSelector(there)
   return p
 }
+/** Waits until a social record whose id ends so is in the store, and says its id: a button shows a press before it is kept. */
+const keptAs = async (page, end) => {
+  for (let i = 0; i < 300; i++) {
+    const id = await page.evaluate((end) => new Promise((ok) => {
+      const o = indexedDB.open('pacer')
+      o.onsuccess = () => { const k = o.result.transaction('social').objectStore('social').getAllKeys(); k.onsuccess = () => { o.result.close(); ok(k.result.find((x) => x.endsWith(end)) ?? null) } }
+    }), end)
+    if (id) return id
+    await page.waitForTimeout(100)
+  }
+  throw new Error(`no record …${end} was kept`)
+}
 /** Its author changes, on its own page, who sees lap `id`. */
 const seenBy = async (page, id, v) => {
   await hash(page, `#/lap/${id}`)
@@ -3072,6 +3084,239 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect(!b.provisional && !b.confirmed && b.times === a.times && b.stars === 1, `reverted: ${JSON.stringify(b)}`)
     expect(!out.length, `requests elsewhere: ${out}`)
     return `"${pb}" and a ★ from the start; the line moved 20 m and back to the track's, verified by its place; 0 foreign requests`
+  },
+
+  // WEB-162. The start line belongs to its recording. In one page, one after the other: the same files dropped again get their moved line back;
+  // another card's recording of the same number is timed on its own GPS; one left while its line was still being put back takes nothing along.
+  async 'timing-line-next-recording'(page) {
+    const out = foreign(page)
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const nudge = async (e = 0) => {
+      const was = (await lineState(page)).line.join()
+      await page.focus(`.sector-h.start[data-end="${e}"]`)
+      for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+      await page.waitForFunction((l) => window.__pacerProxy.sync().session.track.line.join() !== l, was, { timeout: 5000 })
+      await lineSettled(page)
+    }
+    const next = async (files) => {
+      await page.evaluate(() => { window.__was = window.__pacerProxy.sync()?.session })
+      await drop(page, files)
+      await page.waitForFunction(() => { const s = window.__pacerProxy?.sync()?.session; return s && s !== window.__was && document.querySelector('section.laps tbody tr') }, null, { timeout: 30000 })
+    }
+    await nudge()
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await step('the same files again', async () => {
+      await next(gp3())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('section.laps .star'), null, { timeout: 8000 })
+      await lineSettled(page)
+      const b = await lineState(page)
+      expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    })
+    await step('another recording of its number', async () => {
+      const key = await page.evaluate(() => window.__pacerProxy.sync().session.key)
+      await next(gp())
+      expect(await page.evaluate(() => window.__pacerProxy.sync().session.key) === key, 'the two recordings have two numbers: this proves nothing')
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await lineSettled(page)
+      const was = await lineState(page), n = was.times.split(' ').length
+      await nudge()
+      const b = await lineState(page)
+      expect(b.confirmed && b.times.split(' ').length === n, `${n} laps before, now ${b.times}`)
+    })
+    await step('left while its line was put back', async () => {
+      // its late message is held back: the line waits for it
+      await page.evaluate(() => {
+        const W = window.Worker, set = Object.getOwnPropertyDescriptor(W.prototype, 'onmessage').set
+        Object.defineProperty(W.prototype, 'onmessage', { configurable: true, get() { return null }, set(f) { set.call(this, (e) => { if (e.data?.type === 'late' && window.__hold) return; f.call(this, e) }) } })
+        window.__hold = true
+      })
+      await next(gp3())
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.fitted && document.querySelector('.sector-hs'), null, { timeout: 8000 })
+      await page.evaluate(() => { window.__hold = false })
+      await next(slower())
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.trust)
+      await nudge()
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'the same files again have their line and laps; another recording of the same number keeps its own laps; a recording left half-way leaves the next one free; 0 foreign requests'
+  },
+
+  // WEB-162. A line is kept with the frame it was placed in: a recording opened once without its first chapter has another one,
+  // is timed on its own line meanwhile, and leaves the whole recording's where it was.
+  async 'timing-line-missing-chapter'(page) {
+    const out = foreign(page), all = gp3()
+    const ready = async (files) => {
+      expect((await open(page, files)) === 'laps', 'no laps')
+      await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+      await lineSettled(page)
+      await page.waitForTimeout(500)
+    }
+    await ready(all)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await step('one chapter fewer', async () => {
+      await ready(all.slice(0, 2))
+      const b = await lineState(page)
+      expect(b.times.split(' ').length < a.times.split(' ').length, `as many laps: ${b.times}`)
+    })
+    await step('all of them again', async () => {
+      await ready(all)
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed, null, { timeout: 5000 })
+      await lineSettled(page)
+      const b = await lineState(page)
+      expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'opened with a chapter missing in between, the whole recording still has its moved line and its laps; 0 foreign requests'
+  },
+
+  // WEB-162. A line moved as soon as it is reached: the recording is still being read for the first of the requests, and every one after it is answered too.
+  async 'timing-line-at-once'(page) {
+    const out = foreign(page)
+    // The analysis core takes its time: every key is in before the recording is read.
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage, held = new WeakMap()
+      Worker.prototype.postMessage = function (m, ...r) {
+        if (!m?.sectors) return post.call(this, m, ...r)
+        const q = held.get(this) ?? []
+        held.set(this, q)
+        if (!q.push([m, ...r]) || q.length > 1) return
+        setTimeout(() => { for (const x of held.get(this)) post.apply(this, x); held.delete(this) }, 600)
+      }
+    })
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const was = await lineState(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await page.waitForFunction(() => document.querySelector('.sector-hs').dataset.cutting === undefined, null, { timeout: 8000 })
+    const now = await lineState(page)
+    expect(now.times !== was.times && now.stars === 1, `the laps are the old line's: ${now.times}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'three moves sent while the recording was still being read: the laps are the last one\'s; 0 foreign requests'
+  },
+
+  // WEB-162. The page closed while a recording's own line was still being put back: opened again from Recent, it has that line and its laps.
+  async 'timing-line-closed-early'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (m, ...r) { if (!(m?.sectors && sessionStorage.__hold)) return post.call(this, m, ...r) }
+    })
+    await page.goto(`${page.base}?perf`)
+    await keepIn(page, 'gp3', gp3())
+    await openFrom(page, 'gp3')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    const a = await lineState(page)
+    await page.evaluate(() => { sessionStorage.__hold = '1' })
+    await openFrom(page, 'gp3')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.trust)
+    await page.waitForTimeout(500)
+    await page.evaluate(() => { delete sessionStorage.__hold })
+    await page.goto(`${page.base}?perf`)
+    await page.click('#recent .recent-open')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed, null, { timeout: 8000 })
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const b = await lineState(page)
+    expect(b.times === a.times && b.line.join() === a.line.join(), `other laps: ${b.times} | ${a.times}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'closed while its line was being put back, opened from Recent: the line and its laps; 0 foreign requests'
+  },
+
+  // WEB-162. The share sheet open while the recording's own line is being put back under it: the lap that is shared is one lap, its time
+  // that of its trace.
+  async 'timing-line-under-sheet'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage, held = []
+      Worker.prototype.postMessage = function (m, ...r) { if (m?.sectors && window.__hold) held.push(() => post.call(this, m, ...r)); else post.call(this, m, ...r) }
+      window.__hold = /hold/.test(location.search)
+      window.__free = () => { window.__hold = false; for (const f of held.splice(0)) f() }
+    })
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(500)
+    expect((await open(page, gp3(), '?perf&hold')) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
+    await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+    await page.click('#nav >> text=Share lap')
+    await sheetReady(page)
+    const was = (await lineState(page)).times
+    await page.evaluate(() => window.__free())
+    await lineSettled(page)
+    expect((await lineState(page)).times !== was, 'the same laps: this proves nothing')
+    await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('Under Loop')
+    await page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input').fill('one lap')
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    const id = (await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')).slice('#/lap/'.length)
+    const [t, end] = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const s = o.result.transaction('social').objectStore('social'), a = s.get(`post:${id}`), b = s.get(`~trace:${id}`)
+      b.onsuccess = () => { o.result.close(); ok([a.result.post.lapTimeS, b.result.trace.t.at(-1)]) } } }), id)
+    expect(Math.abs(t - end) < 0.00101, `a lap of ${t} s whose trace ends at ${end} s`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return `${t} s, and its trace ends there; 0 foreign requests`
+  },
+
+  // WEB-162. The video of a shared lap is of that lap: with the start line moved since, "Try again" makes none of another lap under
+  // the same number, and says what to do.
+  async 'timing-line-shared-lap'(page) {
+    const out = foreign(page)
+    expect((await open(page, marked())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+    await page.click('#nav >> text=Share lap')
+    await sheetReady(page)
+    await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('Moved Loop')
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    const id = await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')
+    await page.goto(page.base + '?x' + id)            // before its video is done
+    await page.waitForSelector('.soc-wait button')
+    await open(page, marked())
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const was = await lineState(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    const now = await lineState(page)
+    expect(now.times.split(' ')[2] !== was.times.split(' ')[2], `the third lap is the same one: ${now.times}`)
+    await hash(page, id)
+    await page.click('.soc-wait button')
+    await page.waitForSelector('.soc-wait [role=alert]', { timeout: 5000 })
+    expect(/^The start\/finish line was moved since/.test(await text(page, '.soc-wait [role=alert]')), await text(page, '.soc-wait [role=alert]'))
+    await fits(page, 'the line in the video')
+    await page.setViewportSize({ width: 360, height: 760 })
+    await page.waitForTimeout(100)
+    await fits(page, 'the line in the video at 360 px')
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'no video of another lap after the start line moved: a line says to put it back; whole at 360 px; 0 foreign requests'
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
@@ -7839,7 +8084,8 @@ print(json.dumps({
     await first.click('.soc-save')
     await first.waitForSelector('.soc-save[aria-pressed=true]')
 
-    /** What is on the page of the lap: a link to it, or its time; `only`: where to look, or what alone to look for. */
+    /** What is on the page of the lap: a link to it, or its time; `only`: where to look, or what alone to look for.
+     *  A dialog by its `open`: closed, it is out of sight at once, and leaves the document in a task of its own, which may come after this one (WEB-156). */
     const shows = (p, only, t = time) => p.evaluate(([id, time, only]) => {
       window.__shows = () => only ? !!document.querySelector(only) : !!document.querySelector(`main.soc a[href*="${id}"]`) || !!document.querySelector('main.soc')?.textContent.includes(time)
       return window.__shows()
@@ -7878,7 +8124,17 @@ print(json.dumps({
         const p = await newt(h)
         tabs.push([name, p])
         if (name === 'side by side') await p.click('.soc-pair-on')
-        if (name === 'a picture of the two') { await more(p); await p.click('.soc-lap >> text="Save a picture…"') }
+        if (name === 'a picture of the two') {
+          // A closed dialog is told so in a task of its own, before or after the case's: here always after it (WEB-156).
+          await p.evaluate(() => addEventListener('close', (e) => {
+            if (e.target.late) return
+            e.stopImmediatePropagation()
+            e.target.late = true
+            setTimeout(() => e.target.dispatchEvent(new Event('close')), 300)
+          }, true))
+          await more(p)
+          await p.click('.soc-lap >> text="Save a picture…"')
+        }
         for (let i = 0; !(await shows(p, only, t)); i++) {
           expect(i < 300, `${name}: the lap is not on it to begin with`)
           await p.waitForTimeout(100)
@@ -7972,7 +8228,7 @@ print(json.dumps({
     const kept = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(); g.onsuccess = () => { o.result.close(); ok(JSON.stringify(g.result.filter((r) => !('rev' in r)))) } } }))
     await page.click('.soc-like')
     await page.waitForSelector('.soc-like[aria-pressed=true]')
-    await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get('like:s9'); g.onsuccess = () => { o.result.close(); ok(!!g.result) } } }))
+    await keptAs(page, 'like:s9')
     await page.fill('.soc-say input', 'Half a thought')
     expect(!(await page.$('#pacer-old')), 'it says so with no newer build')
     // The newer build, in a tab of its own: the next number, and a record as only it writes them.
@@ -8017,6 +8273,201 @@ print(json.dumps({
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'a store with a higher number: taken at once; this tab says it in one line, once, closed by the keyboard; a comment and a like refused with the same words, the newer record as it was, the comment still in its field; inside 360, 768 and 1280 px; a tab opened later says it too and still reads a recording; 0 foreign requests'
+  },
+
+  // WEB-156. A lap that goes in between: after a press and before what it asked for is here. What opens then, or is written behind the
+  // answer, is of the page as it is by now, and not as it was at the press.
+  async 'social-gone-meanwhile'() {
+    // Without the service worker, which would have the chunks at once.
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page), time = '0:44.865'
+    try {
+    page.setDefaultTimeout(60000)
+    await page.goto(page.base + '?one')
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' })
+    /** Holds a chunk of the page until it is let go; `asked`: it was asked for. */
+    const hold = async (p, name) => {
+      let go
+      const held = new Promise((ok) => (go = ok)), asked = p.waitForRequest((x) => x.url().includes(`assets/${name}-`))
+      await p.route(new RegExp(`assets/${name}-[^/]*\\.js$`), async (r) => { await held; await r.continue().catch(() => {}) })
+      return { asked, go: async () => {
+        const [r] = await Promise.all([p.waitForResponse((x) => x.url().includes(`assets/${name}-`)), go()])
+        await r.finished()
+      } }
+    }
+    const newt = async (h) => { const p = await reader(page, 'slipstream_newt', '&social-latency=1500', h, 'main.soc'); p.setDefaultTimeout(60000); return p }
+    const has = (p) => p.waitForFunction(([id, time]) => !!document.querySelector(`main.soc a[href*="${id}"]`) || document.querySelector('main.soc').textContent.includes(time), [id, time])
+    const without = (p) => p.waitForFunction(([id, time]) => !document.querySelector(`main.soc a[href*="${id}"]`) && !document.querySelector('main.soc').textContent.includes(time), [id, time])
+    /** From now on, each time the page changes: whether the lap is on it again. */
+    const eye = (p) => p.evaluate(([id, time]) => {
+      window.__again = 0
+      const main = document.querySelector('main.soc')
+      new MutationObserver(() => { if (main.querySelector(`a[href*="${id}"]`) || main.textContent.includes(time)) window.__again++ }).observe(main, { subtree: true, childList: true, characterData: true, attributes: true })
+    }, [id, time])
+    const never = async (p, what) => { const n = await p.evaluate(() => window.__again); expect(n === 0, `${what}: the lap came back, ${n} time(s)`) }
+
+    const pics = await newt('#/lap/s3')
+    await step('closed while the picture dialog loads', async () => {
+      await has(pics)
+      await more(pics)
+      const chunk = await hold(pics, 'Picture')
+      await pics.click('.soc-lap >> text="Save a picture…"')
+      await chunk.asked
+      await seenBy(page, id, 'private')
+      await without(pics)
+      await chunk.go()
+      await pics.waitForSelector('.card-dialog[open] canvas')
+      const on = await pics.$eval('.card-sheet', (d) => d.textContent)
+      expect(!on.includes('The two laps'), 'a picture beside the lap that is gone is offered')
+    })
+    await pics.close()
+    await seenBy(page, id, 'public')
+
+    // Nine laps studied, the gone one the latest of them: "More" is answered after it went.
+    const saved = await newt(`#/lap/${id}`)
+    await step('closed while more is asked for', async () => {
+      await saved.click('.soc-save')
+      await saved.waitForSelector('.soc-save[aria-pressed=true]')
+      // Pressed at the click, kept 1.5 s later; how the reader's own records are named is read from that one.
+      const by = await keptAs(saved, `saved:${id}`)
+      await saved.evaluate(([by, id]) => new Promise((ok) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => {
+          const t = o.result.transaction('social', 'readwrite'), st = t.objectStore('social')
+          ;[id, 's66', 's90', 's9', 's17', 's54', 's59', 's32', 's62', 's5', 's6'].forEach((l, i) => st.put({ id: `${by}:tried:1:${l}`, at: Date.now() - i * 1000, of: 9 }))
+          st.put({ id: 'rev', rev: crypto.randomUUID() })   // as every change does (WEB-148)
+          t.oncomplete = () => { o.result.close(); ok() }
+        }
+      }), [by.split(':').slice(0, 2).join(':'), id])
+      await hash(saved, '#/me?saved')
+      await saved.waitForSelector(`.soc-studied a[href*="${id}"]`)
+      const n = await saved.$$eval('.soc-studied li', (l) => l.length)
+      await saved.waitForSelector('main.soc:not(:has([aria-busy=true], .soc-skel))')
+      await saved.click('.soc-studied button >> text="More"')
+      await seenBy(page, id, 'private')
+      await without(saved)
+      await eye(saved)
+      // The rest of them, or, asked for again since, the first of them.
+      await saved.waitForTimeout(3500)
+      await never(saved, 'Saved')
+      expect(await saved.$$eval('.soc-studied li', (l) => l.length) >= n - 1, 'what was studied went with it')
+    })
+    await saved.close()
+    await seenBy(page, id, 'public')
+
+    // My own, in another tab of mine: nothing opens over a page that has its lap no more.
+    const mine = await page.context().newPage()
+    Object.assign(mine, { base: page.base, errors: page.errors })
+    mine.out = foreign(mine)
+    mine.setDefaultTimeout(60000)
+    await step('deleted while its dialog loads', async () => {
+      await mine.goto(`${page.base}#/lap/${id}`)
+      await mine.waitForSelector('.soc-lap .soc-fold')
+      await more(mine)
+      await mine.waitForSelector('.soc-lap .soc-acts >> text="Save a vertical clip…"')
+      const chunk = await hold(mine, 'Clip')
+      await mine.click('.soc-lap .soc-acts >> text="Save a vertical clip…"')
+      await chunk.asked
+      await more(page)
+      await page.click('.soc-lap .soc-acts >> text=Delete')
+      await page.click('.soc-lap .soc-acts >> text=Delete for good?')
+      await mine.waitForSelector('main.soc .soc-failed')
+      await chunk.go()
+      await mine.waitForTimeout(500)
+      expect(!(await mine.$('dialog')), 'a dialog opened for a lap that was deleted')
+    })
+    await mine.close()
+    expect(!page.errors.length, `errors: ${page.errors.join(' | ')}`)
+    const sent = [...out, ...pics.out, ...saved.out, ...mine.out]
+    expect(!sent.length, `requests beyond the origin: ${sent.join(' ')}`)
+    return 'a lap closed in another tab after "Save a picture…" was pressed: the dialog opens without it; while more of the laps studied were asked for: it did not come back with the answer; deleted while the clip\'s dialog loaded: none opened; 0 foreign requests'
+    } finally {
+      await page.context().close()
+    }
+  },
+
+  // WEB-156. A tab that is told nothing, as one kept in the history or frozen may be: it sees what went when it is come back to, however
+  // much was changed meanwhile, and so do the lists it keeps, when it only asks for something else.
+  async 'social-missed-message'(page) {
+    const time = '0:44.865'
+    page.setDefaultTimeout(60000)
+    await page.goto(page.base + '?one')
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' }), card = `.soc-card a[href*="${id}"]`
+    // With its clip made: a card whose clip is under way looks every 3 s how it stands, and would find out so.
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap video')
+    await page.context().addInitScript(() => {
+      if (!/social-as/.test(location.search)) return
+      window.BroadcastChannel = class extends BroadcastChannel { addEventListener() {} }
+      // Nor does it look by itself, as each page does once a minute; and it says when it last did.
+      const every = window.setInterval, get = IDBObjectStore.prototype.get
+      window.setInterval = (f, ms, ...a) => (ms >= 30000 ? 0 : every(f, ms, ...a))
+      IDBObjectStore.prototype.get = function (...a) { window.__asked = performance.now(); return get.apply(this, a) }
+    })
+    const out = foreign(page), tabs = []
+    const deaf = async (h, there) => { const p = await reader(page, 'slipstream_newt', '', h, there); p.setDefaultTimeout(20000); tabs.push(p); return p }
+    const back = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+    const shown = (p) => p.evaluate(([id, time]) => !!document.querySelector(`main.soc a[href*="${id}"]`) || document.querySelector('main.soc').textContent.includes(time), [id, time])
+    const off = (p, what) => p.waitForFunction(([id, time]) => !document.querySelector(`main.soc a[href*="${id}"]`) && !document.querySelector('main.soc').textContent.includes(time), [id, time]).catch(() => { throw new Error(`${what}: the lap is still there`) })
+    const home = await deaf('#/', card), vs = await deaf('#/lap/s3', `main.soc a[href*="${id}"]`), board = await deaf('#/track/marrow-bay?class=Rental', `main.soc a[href*="${id}"]`)
+    await vs.fill('.soc-say input', 'half a word')
+    // What a page asks for at its leisure is behind it: asked later, that would tell it too.
+    const quiet = (p) => p.waitForFunction(() => performance.now() - window.__asked > 1500)
+    for (const p of tabs) await quiet(p)
+
+    await step('come back to', async () => {
+      await seenBy(page, id, 'private')
+      await page.waitForTimeout(500)
+      expect(await shown(vs) && await shown(board), 'the tabs were told: nothing is tried')
+      await back(vs)
+      await off(vs, 'a lap against it')
+      expect(await vs.inputValue('.soc-say input') === 'half a word', 'a comment half written went')
+    })
+    await step('come back to, more changes behind than the log holds', async () => {
+      await page.evaluate(() => new Promise((ok, no) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => {
+          const t = o.result.transaction('social', 'readwrite'), st = t.objectStore('social'), g = st.get('rev')
+          g.onsuccess = () => {
+            let { rev, log } = g.result
+            for (let i = 0; i < 45; i++) { log = [...log, [rev, ['like:s9']]].slice(-40); rev = crypto.randomUUID() }
+            st.put({ id: 'rev', rev, log })
+          }
+          t.oncomplete = () => { o.result.close(); ok() }
+          t.onerror = () => no(t.error)
+        }
+      }))
+      await back(board)
+      await off(board, 'the leaderboard')
+    })
+    await step('Home as it was kept, once something else was asked for', async () => {
+      expect(await shown(home), 'Home was told: nothing is tried')
+      await hash(home, '#/explore')
+      await home.waitForSelector('main.soc:not(:has([aria-busy=true], .soc-skel)) h1')
+      await off(home, 'Explore')
+      await home.evaluate((q) => { window.__n = 0; const look = () => { if (document.querySelector(q)) window.__n++; requestAnimationFrame(look) }; look() }, card)
+      await home.goBack()
+      await home.waitForSelector('.soc-card')
+      await home.waitForTimeout(300)
+      expect(await home.evaluate(() => window.__n) === 0, 'the lap is on Home after Back')
+    })
+    await step('muted', async () => {
+      await seenBy(page, id, 'public')
+      await home.reload()
+      await home.waitForSelector(card)
+      await quiet(home)
+      await hash(vs, '#/u/you')
+      await moderate(vs, '.soc-profile-head .soc-more-act')
+      await vs.click('.soc-mod li button:has-text("Mute")')
+      await vs.waitForSelector('.soc-mod [role=status]')
+      expect(!!(await home.$(card)), 'Home was told: nothing is tried')
+      await back(home)
+      await home.waitForSelector(card, { state: 'detached' })
+    })
+    const sent = [...out, ...tabs.flatMap((p) => p.out)]
+    expect(!sent.length, `requests beyond the origin: ${sent.join(' ')}`)
+    return 'three tabs that hear no message: a lap closed in another is gone once they are come back to, also 45 changes later, a comment half written stays; from Home as it was kept too, after another page; muted: from Home; 0 foreign requests'
   },
 
   // WEB-111. Mute, block, report, from a lap, a comment and a driver's page: what goes, from where, at once; what says that

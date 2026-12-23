@@ -10,13 +10,13 @@ import { SaveButton, WHO, failed } from './ui'
 
 /** `onChange`: also what it ranks with, and what it is compared with, may be others. */
 const Edit = (props: { post: LapPost; onChange: () => void }) => (
-  <Opens label="Edit…" load={() => import('./EditPost').then((m) => (from) => m.openEdit(from, props.post, props.onChange))} />
+  <Opens label="Edit…" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
 )
 /** The user's own lap or session, as a file to send. */
-const ToFile = (props: { post: LapPost }) => <Opens label="Save as file…" load={() => import('./SaveFile').then((m) => (from) => m.openSave(from, props.post))} />
+const ToFile = (props: { post: LapPost }) => <Opens label="Save as file…" load={() => import('./SaveFile')} open={(m, from) => m.openSave(from, props.post)} />
 
 const ToClip = (props: { post: LapPost }) => (
-  <Opens label="Save a vertical clip…" load={() => import('../cards/Clip').then((m) => (from) => m.clipOf(from, props.post))} />
+  <Opens label="Save a vertical clip…" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
 )
 /** Who sees one's own post, changed in place (WEB-111). `onChange`: what is ranked, and what it is compared with, may be others. */
 function Audience(props: { post: LapPost; onChange: () => void }) {
