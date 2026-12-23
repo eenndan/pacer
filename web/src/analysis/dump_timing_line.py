@@ -29,6 +29,7 @@ from studio.central_view import CentralView, undo_summary  # noqa: E402
 from studio.session import Seg  # noqa: E402
 
 dt, dr, ds = rh.dt, rh.dr, rh.ds
+GENERATOR = re.compile(r'<meta name="generator" content="[^"]*"/>')
 
 
 def view_on(session, path):
@@ -92,7 +93,7 @@ def state(session, view, names, tokens, step):
             "laps": laps, "best": None if best is None else best + 1,
             "none": None if session.valid_lap_ids() else data_quality.no_laps_body_for(session),
             "table": lap_table(session), "rotation": rot and [rot.n, rot.loop_n, rot.loop_ratio_gyro, rot.loop_ratio_path, rot.corner_corr, bool(rot.ok), rot.gps_lag_s],
-            "page": page and [zlib.crc32(x.encode()) for x in re.split(r"(?<=>)", page)]}
+            "page": page and [zlib.crc32(x.encode()) for x in GENERATOR.sub("", page).split("\n")]}
 
 
 def shifted(seg, dx, dy):

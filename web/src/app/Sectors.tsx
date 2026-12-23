@@ -27,7 +27,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { suggestFromSession, type Line4 } from '../analysis/sectorSuggest'
-import { near, sameLaps, spread, startMoved, undoLine } from '../analysis/retime'
+import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingState } from '../analysis/retime'
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
 import { saveLines, type StoredLines } from '../store/sessions'
@@ -188,8 +188,7 @@ function say(text: string): void {
 }
 
 // The undo stack (Session._timing_undo): the lines before each edit, for one recording: opened again, it has them still.
-interface State { line: Line4; confirmed: boolean; sectors: Line4[] }
-const DEPTH = 32
+type State = TimingState<Line4>
 let undo: { s: Session; stack: State[] } | null = null
 let lastKey: string | null = null   // a run of arrow keys on one end is one edit
 const moved = new WeakSet<Session>()  // a drag happened where no main-thread suggestion answers
@@ -199,12 +198,8 @@ function history(s: Session): State[] {
   if (u !== s) undo = { s, stack: u && u.key === s.key && u.x.length === s.x.length && u.x[0] === s.x[0] ? undo!.stack : [] }
   return undo!.stack
 }
-/** The state before an edit; one with no lap is not worth going back to, and is left out unless `always`. */
 function push(s: Session, always = false): void {
-  const stack = history(s)
-  if (!always && !hasLap(s)) return
-  stack.push({ line: s.track.line, confirmed: !!s.track.confirmed, sectors: (s.sectorLines ?? []).map((l) => [...l] as Line4) })
-  if (stack.length > DEPTH) stack.shift()
+  pushState(history(s), { line: s.track.line, confirmed: !!s.track.confirmed, sectors: (s.sectorLines ?? []).map((l) => [...l] as Line4) }, always || hasLap(s))
 }
 
 function setLines(s: Session, lines: Line4[]): void {
