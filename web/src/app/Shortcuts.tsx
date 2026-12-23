@@ -119,11 +119,10 @@ const toPair = (until: number): void => {
  *  too (app.css), until a panel or a tab is opened to be read. The row pressed is not left under it. */
 function follow(e: MouseEvent): void {
   const t = e.target as Element, page = t.closest?.<HTMLElement>('.session'), row = t.closest?.<HTMLElement>('.where-rows li, tr:has(.stats-go)')
+  // Two pictures at a pass scroll with the page: they are gone to, as soon as the second is there.
+  if (page && t.closest('.where-cmp:not([aria-disabled=true])') && matchMedia('(max-width: 700px)').matches) toPair(performance.now() + 3000)
   if (!page || !t.closest('.secondary')) return
-  if (t.closest('.where-cmp:not([aria-disabled=true])')) {
-    // Two pictures at a pass scroll with the page: they are gone to, as soon as the second is there.
-    if (matchMedia('(max-width: 700px)').matches) toPair(performance.now() + 3000)
-  } else if (row) {
+  if (row) {
     page.dataset.follow = ''
     requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest' }))
   } else if (t.closest('summary, .stats-tab')) delete page.dataset.follow

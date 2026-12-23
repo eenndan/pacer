@@ -20,6 +20,7 @@ import type { QuickestRow } from '../analysis/quickest'
 import type { VideoSync } from '../video/videoSync'
 import type { AtPass } from './atPass'
 import { THEME } from './canvas'
+import { type InSight, inSight } from './inSight'
 import { lapClicked } from './keys'
 import { mapSectors, scrubTo } from './marker'
 import './pass.css'
@@ -34,10 +35,10 @@ const NOT_WHOLE = 'Loop needs a corner: a whole-lap compare has no pass to loop.
 const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Quickest passes"
 
 /** What is driven: VideoSync, or the demo's VirtualClockSync (no sound). */
-export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'onFrame' | 'lapN'> & { toggleMute?(): boolean }
+export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'toggle' | 'onFrame' | 'lapN'> & { toggleMute?(): boolean }
 
 interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean; quick: boolean }
-interface Ui { vs: HTMLElement; sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
+interface Ui { sight: InSight; vs: HTMLElement; sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
 
 let ui: Ui | null = null
 let pass: Pass | null = null // what Loop and Slow are about
@@ -380,6 +381,7 @@ function onKey(e: KeyboardEvent): void {
   else if (key === 'n') nextLoss()
   else if (key === 'escape' && store.get().at) back(true)
   else if (key === 'escape' && (zoom || pass || tour)) out()
+  else if (key === 'escape' && ui.sight.close()) { /* WEB-191 */ }
   else return
   e.preventDefault()
 }
@@ -397,14 +399,17 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const [say, ctl] = host.children as unknown as [HTMLElement, HTMLElement]
   const [whole, l, s, vs, rate] = ctl.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLSelectElement]
   document.querySelector('.slot-video .player')?.append(host)
-  const me = (ui = { sync, onLap, loop: l, slow: s, vs, whole, rate, say })
+  const sight = inSight(sync)
+  const me = (ui = { sight, sync, onLap, loop: l, slow: s, vs, whole, rate, say })
   whole.onmousedown = l.onmousedown = s.onmousedown = vs.onmousedown = (e) => e.preventDefault() // the keyboard stays where it was
   whole.onclick = () => back(false)
   vs.onclick = () => { const p = pass, of = store.get().session; if (p && of) void import('./atPass').then((m) => m.compareTypical(of, p.lapN, p.key)) }
   l.onclick = () => setLoop(!loop)
   s.onclick = () => setSlow(slowWas === null)
   rate.onchange = () => setRate(Number(rate.value))
+  let again = false
   sync.onDrive = (played) => {
+    if (!again) sight.moved()
     if (mine) return
     if (played && loop) sync.stopAtT = Infinity // ▶ on a paused loop goes on looping
     else {
@@ -416,7 +421,9 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const off = sync.onFrame((_i, t) => {
     // the end is on screen (and no seek is on its way): back to the start, still playing
     if (loop && pass && sync.stopAtT === Infinity && t >= pass.to && sync.aimT >= pass.to) {
+      again = true
       quietly(() => sync.seek(pass!.from))
+      again = false
       sync.stopAtT = Infinity
     }
     look(t)
@@ -476,6 +483,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   return () => {
     off()
     unsub()
+    sight.stop()
     removeEventListener('keydown', onKey)
     removeEventListener('pointerdown', down, true)
     removeEventListener('pointerup', up, true)

@@ -2301,7 +2301,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await page.evaluate(() => { window.__long.length = 0 })
         await page.mouse.move(r.x + r.width / 2, r.y + 70)
         await page.keyboard.down('Control')
-        for (let i = 0; i < 24; i++) { await page.mouse.wheel(0, i < 12 ? -20 : 20); await page.waitForTimeout(16) }
+        for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, i < 12 ? -20 : 20); await page.waitForTimeout(16) }
         await page.keyboard.up('Control')
         await page.keyboard.press('+')
         for (let i = 0; i < 16; i++) { await page.mouse.wheel(i < 8 ? 40 : -40, 0); await page.waitForTimeout(16) }
@@ -2645,14 +2645,16 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         for (const height of [843, 844]) await page.setViewportSize({ width: 390, height })   // one it has set already is not set again
       })
       await step('a corner, pressed under the laps', async () => {
-        await page.locator('.where:not(.stats, .gmeter, .ref-panel) > summary').tap()
-        const go = page.locator('.where-rows li > button:first-child')
+        await page.locator('.stats > summary').tap()   // "Where the time is" stands after the video since WEB-191 (phone-lost-time)
+        const go = page.locator('.stats-panel tr:has(.stats-go:not(:disabled)) .stats-go')
         await go.first().waitFor()
         await go.nth(await go.count() - 1).tap()
         await page.waitForFunction(() => document.querySelector('.session').hasAttribute('data-follow'))
         await drawn()
         const v = await box('.slot-video'), at = await go.nth(await go.count() - 1).boundingBox()
         expect(await seen() && at.y >= v.b, `the video ends at ${v.b}, the row pressed is at ${at.y}`)
+        await page.locator('.stats > summary').tap()
+        await page.locator('.where:not(.stats, .gmeter, .ref-panel) > summary').tap()
         await page.locator('.where-cmp:not([aria-disabled=true])').first().tap()
         await page.waitForSelector('.cmp-pane')
         await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 }, null, { timeout: 5000 })   // both pictures, gone to
@@ -2737,6 +2739,219 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       })
       expect(!out.length, `foreign: ${out}`)
       return 'the video from the first third, in sight for a lap and a corner; the page, the chart and the strip keep their height; one row of tabs; two pictures scroll; 1280 as before; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-191. On a wide page a press far below the video plays it where it is seen: the video itself, small, in a corner of the window.
+  // The page stays under the pointer, the row pressed and what Tab reaches are not under it, Esc and its button take it away and stop it,
+  // and scrolled back to its place it is as it was.
+  async 'video-in-sight'() {
+    const page = await newPage(site.url, { viewport: { width: 1400, height: 900 } }), out = foreign(page)
+    const look = () => page.evaluate(() => {
+      const r = (q) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && b.width ? { x: b.x, y: b.y, w: b.width, b: b.bottom, r: b.right, h: b.height } : null }
+      const v = r('.slot-video'), S = window.__pacerProxy.sync(), p = r('.slot-video .player-pic')
+      return { v, p, small: getComputedStyle(document.querySelector('.slot-video')).position === 'fixed', whole: v.y >= 0 && v.b <= innerHeight && v.x >= 0 && v.r <= innerWidth, y: scrollY, playing: S.playing, lap: S.lapN,
+        videos: document.querySelectorAll('.slot-video video').length, onTop: document.querySelector('.slot-video').contains(document.elementFromPoint(p.x + p.w / 2, p.y + p.h / 2)), map: r('.slot-map'), said: document.querySelector('.aside-said')?.textContent }
+    })
+    const drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    const small = (on) => page.waitForFunction((on) => (getComputedStyle(document.querySelector('.slot-video')).position === 'fixed') === on, on, { timeout: 8000 })
+      .catch(async () => { throw new Error(`the small video is ${on ? 'not there' : 'there still'}: ${JSON.stringify(await look())}`) })
+    const apart = (a, b) => a.x >= b.r || a.r <= b.x || a.y >= b.b || a.b <= b.y
+    const rect = (q) => page.$eval(q, (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, b: r.bottom, r: r.right } })
+    const quick = (k) => `table.stats-quickest tbody tr:nth-child(${k})`
+    const at = (q, block) => page.$eval(q, (e, block) => e.scrollIntoView({ block }), block).then(drawn)
+    const shot = async (n) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${n}.png` })
+    /** Nothing a hand needs in it is covered or cut. */
+    const reach = async (what) => {
+      const bad = await page.$$eval('.slot-video :is(button, select, .seek)', (a) => a.filter((e) => e.checkVisibility({ visibilityProperty: true })).filter((e) => { const r = e.getBoundingClientRect(), m = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e.contains(m) || r.height < 43 }).map((e) => e.ariaLabel ?? e.textContent))
+      expect(!bad.length, `${what}: out of reach in the small video: ${bad.join(', ')}`)
+    }
+    try {
+      expect((await open(page, slow(), '')) === 'laps', 'no laps')
+      await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+      const first = await look()
+      expect(!first.small && first.v.h > 240, `the first screen: ${JSON.stringify(first)}`)
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      for (const [width, height] of [[1400, 900], [1280, 800], [768, 1024]]) {
+        await step(`a corner at ${width}`, async () => {
+          await page.setViewportSize({ width, height })
+          await at(quick(2), 'center')
+          const was = await look()
+          expect(was.v.b < 0 && !was.small, `the video is in sight already: ${JSON.stringify(was)}`)
+          await page.click(`${quick(2)} button`)
+          await small(true)
+          await page.waitForFunction(() => window.__pacerProxy.sync().playing)
+          await drawn()
+          const now = await look()
+          await shot(`corner-${width}`)
+          expect(now.whole && now.onTop && now.videos === 1 && now.p.w > 280 && now.v.h < height * 0.45, `the small video: ${JSON.stringify(now)}`)
+          expect(now.y === was.y && Math.abs(now.map.h - was.map.h) < 0.5 && Math.abs(now.map.x - was.map.x) < 0.5, `the page moved: ${was.y} to ${now.y}, the map ${JSON.stringify([was.map, now.map])}`)
+          expect(apart(await rect(quick(2)), now.v), 'it lies over the row pressed')
+          expect(/corner of the window/.test(now.said), `nothing is said of it: "${now.said}"`)
+          await reach(`at ${width}`)
+          await fits(page, `the small video at ${width}`)
+          await page.keyboard.press('Escape')   // the pass's own: the whole lap
+          expect((await look()).small, 'Esc for the whole lap took the video too')
+          await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.currentT); S.play() })   // on past the pass, whose end would stop it
+          await page.waitForFunction(() => window.__pacerProxy.sync().playing)
+          await page.keyboard.press('Escape')
+          await small(false)
+          await page.waitForFunction(() => !window.__pacerProxy.sync().playing, null, { timeout: 3000 }).catch(() => { throw new Error('closed, it plays on unseen') })
+          expect((await look()).y === was.y, 'the page moved as it closed')
+        })
+      }
+      await step('a wide row at the window\'s end', async () => {
+        await page.click('#stats-tab-perlap')
+        const row = '.stats-perlap tbody tr:nth-child(2)'
+        await page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); scrollBy(0, r.bottom - innerHeight + 30) }, row)
+        await drawn()
+        await page.click(`${row} button`)
+        await small(true)
+        await drawn()
+        const now = await look()
+        await shot('perlap')
+        expect(now.whole && apart(await rect(row), now.v) && now.v.y < 40, `it lies over the row pressed: ${JSON.stringify([await rect(row), now.v])}`)
+      })
+      await step('the keyboard', async () => {
+        await page.click('.aside-x')
+        await small(false)
+        await page.click('#stats-tab-corners')
+        await at(quick(1), 'center')
+        await page.focus(`${quick(1)} button`)
+        await page.keyboard.press('Enter')
+        await small(true)
+        for (let i = 0; i < 12; i++) {
+          await page.keyboard.press(TAB)
+          await drawn()
+          const under = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(), v = document.querySelector('.slot-video'); return !v.contains(e) && r.height < 300 && v.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) ? e.outerHTML.slice(0, 90) : null })
+          expect(!under, `under the small video, with the keyboard on it: ${under}`)
+        }
+        await small(true)
+        await page.focus('.aside-x')
+        await page.keyboard.press('Enter')
+        await small(false)
+        expect(await page.evaluate((q) => document.activeElement === document.querySelector(q), `${quick(1)} button`), `the keyboard went to ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`)
+      })
+      await step('the page\'s last rows come clear of it', async () => {
+        await at(quick(1), 'center')
+        await page.click(`${quick(1)} button`)
+        await small(true)
+        await page.evaluate(() => scrollTo(0, 1e6))
+        await drawn()
+        const now = await look(), end = { b: await page.$$eval('.secondary > *', (a) => Math.max(...a.map((e) => e.getBoundingClientRect().bottom))) }
+        expect(now.v.y > 40 && end.b <= now.v.y, `the page ends at ${end.b}, the video is from ${now.v.y}`)
+      })
+      await step('back at its place', async () => {
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.evaluate(() => window.__pacerProxy.sync().play())
+        await page.waitForFunction(() => window.__pacerProxy.sync().playing)
+        await page.evaluate(() => scrollTo(0, 0))
+        await small(false)
+        const now = await look()
+        expect(['x', 'y', 'w', 'h'].every((k) => Math.abs(now.v[k] - first.v[k]) < 1) && now.playing, `it was ${JSON.stringify(first.v)}, it is ${JSON.stringify(now.v)}, playing ${now.playing}`)
+        await page.waitForFunction(() => !document.querySelector('.secondary').style.paddingBottom)
+        await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+        await drawn()
+        expect(!(await look()).small, 'small with its place in sight')
+      })
+      await step('not pressed for', async () => {
+        await at(quick(2), 'center')
+        await page.waitForTimeout(2100)   // the last press is over
+        await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.currentT - 1); S.play() })
+        await drawn()
+        expect(!(await look()).small, 'a video nobody pressed for came up over the page')
+      })
+      await step('two laps at a corner', async () => {
+        await page.click('details.stats > summary')
+        await page.click('details.where:not(.stats, .gmeter, .ref-panel) > summary')
+        const cmp = '.where-cmp[aria-disabled=false]'
+        for (const [width, height] of [[1280, 800], [768, 700]]) {
+          await page.setViewportSize({ width, height })
+          await page.waitForSelector(cmp)
+          await page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); scrollBy(0, r.top - 100) }, cmp)
+          await drawn()
+          if (!(await look()).small) await page.click(cmp)
+          await small(true)
+          await page.waitForSelector('.slot-video > .cmp-seam')
+          await drawn()
+          const now = await look(), [a, b] = [now.p, await page.$eval('.cmp-pane .player-pic', (e) => { const r = e.getBoundingClientRect(); return { y: r.y, w: r.width, x: r.x } })]
+          await shot(`pair-${width}`)
+          expect(now.whole && now.videos === 2 && Math.abs(a.y - b.y) < 1 && a.w > 200 && b.w > 200, `the two: ${JSON.stringify([now, b])}`)
+          await reach(`two at ${width}`)
+          const cut = await page.$$eval('.slot-video .player', (ps) => ps.filter((p) => p.querySelector('.player-clock').getBoundingClientRect().right > p.getBoundingClientRect().right + 0.5).length)
+          expect(!cut, `a clock is cut in the small pair at ${width}`)
+          await fits(page, `two small videos at ${width}`)
+        }
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.cmp-pane', { state: 'detached' })
+      })
+      await step('a phone\'s width', async () => {
+        await page.setViewportSize({ width: 700, height: 844 })
+        await small(false)
+      })
+      expect(!out.length, `foreign: ${out}`)
+      return 'a corner 1,900 px down plays in the window\'s corner at 1400, 1280 and 768, the page still; not over the row nor what Tab reaches; Esc and × stop it; at the top as it was; two at a corner; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-191. A phone: "Where the time is" right after the video, for the Tab key too, open still as the phone is turned; the reference's lap,
+  // time and word whole under its picture; at 1280 the panel is under the laps as before.
+  async 'phone-lost-time'() {
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 390, height: 844 } }), out = foreign(page)
+    const WHERE = '.where:not(.stats, .gmeter, .ref-panel)'
+    const order = () => page.evaluate((w) => ['.slot-video', w, '.slot-map', '.slot-chart', '.laps', '.stats'].map((q) => [q, document.querySelector(q)]).sort(([, a], [, b]) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)).map(([q, e]) => [q, Math.round(e.getBoundingClientRect().top + scrollY)]), WHERE)
+    try {
+      expect((await open(page, slow())) === 'laps', 'no laps')
+      for (const q of ['.stats', '.slot-video .pass select', '#nav.dock']) await page.waitForSelector(q, { state: 'attached', timeout: 30000 })
+      await step('after the video', async () => {
+        const got = await order(), at = await page.locator(`${WHERE} > summary`).boundingBox(), dock = await page.locator('#nav.dock').boundingBox()
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/phone.png` })
+        expect(got.map(([q]) => q).join() === ['.slot-video', WHERE, '.slot-map', '.slot-chart', '.laps', '.stats'].join() && got.every(([, y], i) => !i || y > got[i - 1][1]), `the page's order: ${JSON.stringify(got)}`)
+        expect(at.y + at.height <= dock.y && at.height >= 43.9, `not on the first screen: ${JSON.stringify([at, dock])}`)
+      })
+      await step('a corner there', async () => {
+        await page.locator(`${WHERE} > summary`).tap()
+        const go = page.locator('.where-rows li > button:first-child')
+        await go.first().waitFor()
+        await go.last().scrollIntoViewIfNeeded()
+        await go.last().tap()
+        await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.seekBusy && !S.firstFrameAim })
+        const [v, row] = [await page.locator('.slot-video').boundingBox(), await go.last().boundingBox()]
+        expect(v.y > -120 && v.y + v.height > 150 && row.y >= v.y + v.height - 1, `the video ${JSON.stringify(v)}, the row ${JSON.stringify(row)}`)
+        await fitsAll(page, (w) => `the lost time open at ${w}`)
+      })
+      await step('at 1280, and turned back', async () => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.waitForFunction((w) => document.querySelector(w)?.closest('.secondary') && document.querySelector(w).open, WHERE)
+        const got = (await order()).map(([q]) => q)
+        expect(got[4] === WHERE && got[5] === '.stats', `at 1280: ${got}`)
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.waitForFunction((w) => document.querySelector(w)?.closest('.main') && document.querySelector(w).open, WHERE)
+      })
+      await step('the reference\'s words', async () => {
+        await page.locator('.laps .vs:not(:disabled)').first().tap()
+        await page.waitForSelector('.slot-video > .cmp-seam')
+        for (const width of [390, 360]) {
+          await page.setViewportSize({ width, height: 844 })
+          for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+            const bad = await page.evaluate(async (font) => {
+              document.documentElement.style.fontFamily = document.body.style.fontFamily = font
+              await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+              const row = document.querySelector('.cmp-pane .player-row'), box = row.getBoundingClientRect(), t = document.createTreeWalker(row, 4), all = [], r = document.createRange()
+              while (t.nextNode()) { r.selectNodeContents(t.currentNode); const b = r.getBoundingClientRect(); if (b.width) all.push([t.currentNode.data, b]) }
+              const over = all.filter(([, b]) => b.left < box.left - 0.5 || b.right > box.right + 0.5 || b.top < box.top - 0.5 || b.bottom > box.bottom + 0.5 || row.querySelector('.cmp-cap').scrollWidth > row.querySelector('.cmp-cap').clientWidth + 1)
+              const cross = all.flatMap(([a, p], i) => all.slice(i + 1).filter(([, q]) => p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 2 && q.top < p.bottom - 2).map(([b]) => `${a} over ${b}`))
+              document.documentElement.style.fontFamily = document.body.style.fontFamily = ''
+              return { over: over.map(([d]) => d), cross, said: all.map(([d]) => d).join('|') }
+            }, font)
+            expect(!bad.over.length && !bad.cross.length && /lap/.test(bad.said) && /\d:\d\d\.\d{3}/.test(bad.said) && /reference/.test(bad.said), `at ${width} ${font}: ${JSON.stringify(bad)}`)
+          }
+        }
+        if (process.env.SHOTS) { await page.$eval('.slot-chart', (e) => e.scrollIntoView({ block: 'end' })); await page.screenshot({ path: `${process.env.SHOTS}/phone-pair.png` }) }
+      })
+      expect(!out.length, `foreign: ${out}`)
+      return 'the lost time after the video on the first screen, in the Tab key\'s order; open still when turned; the reference\'s words whole at 390 and 360; at 1280 under the laps; 0 foreign requests'
     } finally { await page.context().close() }
   },
 
@@ -5572,6 +5787,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       whole(await look(), 'a comparison')
       const left = await press('from a comparison')
       expect(!(await page.$('.vs-chip')), 'the pass did not leave the comparison')
+      await page.evaluate(() => scrollTo(0, 0))   // the small video has no room for it (WEB-191)
       await page.click('.pass-ctl button:nth-child(1)')
       whole(await look(), 'Whole lap')
       // N: a slower lap's losses, worst first, then the whole lap
@@ -5596,6 +5812,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       // the three widths in both fonts, the longest line showing
       for (const width of [360, 768, 1280]) {
         await page.setViewportSize({ width, height: 800 })
+        await page.evaluate(() => scrollTo(0, 0))   // at its place: small, in the window's corner, is video-in-sight's
         await page.evaluate((q) => document.querySelector(q).click(), row)
         await until(`a pass at ${width} px`, () => document.querySelector('.pass-say').textContent && document.querySelector('.map-scale'))
         await fits(page, `a pass at ${width} px`)

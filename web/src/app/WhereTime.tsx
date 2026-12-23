@@ -18,12 +18,13 @@ export function sampleAtLapDist(s: Session, lapN: number, d: number): number | n
   return b - 1
 }
 
+let open = false   // kept as a phone is turned: the panel moves in the page (WEB-191)
 export function WhereTime(props: { session: Session }) {
   const c = props.session.coaching
   if (!c) return null
   const head = c.empty ? c.empty.title : c.headline.replace(/^Whole session · /, '')
   return (
-    <details class="where">
+    <details class="where" open={open} onToggle={(e) => (open = e.currentTarget.open)}>
       <summary>
         <span class="where-title">Where the time is</span>
         <span class="where-head">{head}</span>
