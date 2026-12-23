@@ -187,7 +187,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
       <Later load={thread} with={{ post, me: d.me, onHidden, list: said, corners, pin, setPin, say, onGo: go }} />
-      <Later load={teachers} with={{ post }} />
+      <Later quiet load={teachers} with={{ post }} />
     </article>
   )
 }
