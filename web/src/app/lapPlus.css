@@ -21,3 +21,4 @@
 .lap-out ul:focus-visible { outline-offset: -2px; }
 @media (hover: none) { .lap-out button { min-height: 44px; } }
 @media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } }
+.lap-out.diary button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lap-out.diary b { display: inline; color: var(--fg); }
