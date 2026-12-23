@@ -41,7 +41,7 @@ for (const [what, b] of Object.entries({ 'no frame': jpeg(0xff, 0xda, 0, 3, 0), 
 {
   const kept: string[] = [], heard: Record<string, (e: unknown) => void> = {}, types: Record<string, string> = { '/': 'text/html', '/assets/a-12345678.js': 'text/html; charset=utf-8', '/assets/late-12345678.js': 'text/html', '/core.wasm': 'application/wasm' }
   const cache = { put: async (k: string) => void kept.push(new URL(k).pathname), match: async () => undefined }
-  const self = { location: { href: 'https://pacer.test/sw.js' }, addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] = f), skipWaiting: async () => {}, clients: { claim: async () => {} } }
+  const self = { location: { href: 'https://pacer.test/sw.js' }, addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] = f), skipWaiting: async () => {}, registration: {}, clients: { claim: async () => {} } }
   class Req { url: string; method = 'GET'; mode = 'cors'; headers = new Headers(); constructor(u: string) { this.url = u } }
   const box = { self, URL, Set, Headers, Response, Request: Req, Object, Promise, Error, caches: { open: async () => cache, keys: async () => [], match: async () => undefined },
     fetch: async (r: Req) => new Response('x', { headers: { 'content-type': types[new URL(r.url).pathname]! } }) }
