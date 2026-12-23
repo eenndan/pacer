@@ -3160,7 +3160,8 @@ try {
   console.error(e)
   code = 1
 } finally {
-  await browser.close()
+  // WEB-130: on CI's Linux, WebKit and Firefox do not always close after a failure; the exit below ends them.
+  await Promise.race([browser.close(), new Promise((ok) => setTimeout(ok, 10000))])
   server.kill()
 }
 process.exit(code)

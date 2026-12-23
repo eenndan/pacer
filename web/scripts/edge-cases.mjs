@@ -6,11 +6,14 @@
 // for the GoPro files, ffmpeg for a clip with no GPS.
 //
 //   npm run build && npm run edge [-- --only name,name] [--dist DIR] [--repeat N] [--throttle X]
+//                                 [--jobs N] [--shard I/N] [--list] [--record]
 //   PACER_PYTHON=<python with numpy>  (default python3)
 //
 // --dist previews another build (e.g. the base branch's, to see a case fail before its fix).
 // --repeat runs each chosen case N times, --throttle slows each page's CPU X× (CDP): a flake that
 // shows only on a slow runner (CI's 3-core software decode) is reproduced with both, as WEB-46's.
+// --jobs runs N cases side by side, --shard one part of the suite, --list neither: edge-runner.mjs, which
+// also turns a failure into the line and the wait it happened on.
 // --browser webkit (WEB-49) drives Playwright's WebKit instead (no --throttle: that is CDP). A
 // local mode, not CI's: its Linux WebKit decodes through GStreamer, not the Mac's AVFoundation that
 // the WebKit-only checks (compare-video-pane's) were measured on.
@@ -19,9 +22,9 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
+import { options, runAll, serve, shared } from './edge-runner.mjs'
 
 const args = process.argv.slice(2)
 let only = null
@@ -39,7 +42,9 @@ for (let i = 0; i < args.length; i++) {
 const web = new URL('..', import.meta.url).pathname
 const root = join(web, '..')
 const python = process.env.PACER_PYTHON || 'python3'
-const tmp = mkdtempSync(join(tmpdir(), 'pacer-edge-'))
+// WEB-130: this file is the parent (no browser, no directory: it hands out the cases) or one of its workers.
+const worker = JSON.parse(process.env.PACER_EDGE_WORKER ?? 'null')
+const tmp = worker?.tmp, fixtures = worker?.fixtures   // the worker's own; the recordings, made once for all of them
 
 // ---- the recordings -----------------------------------------------------------------------------
 
@@ -123,17 +128,16 @@ for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
 const gen = (name, laps, chapters, still = false, park = 0, env = {}) =>
-  execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0',
+  execFileSync(python, ['-c', GEN, root, join(fixtures, name), String(laps), String(chapters), still ? '1' : '0',
     ...(park ? [String(park)] : [])], { encoding: 'utf8', env: { ...process.env, ...env } })
     .trim().split('\n').filter(Boolean)
 const ffmpeg = process.env.PACER_FFMPEG || execFileSync(python, ['-c',
   "import os, shutil, sys; print(shutil.which('ffmpeg') or shutil.which('ffmpeg', path=os.path.join(sys.prefix, 'bin')) or '')"],
 { encoding: 'utf8' }).trim()
-if (!ffmpeg) throw new Error('ffmpeg not found (PACER_FFMPEG, PATH or the python env)')
+if (!ffmpeg && !args.includes('--list')) throw new Error('ffmpeg not found (PACER_FFMPEG, PATH or the python env)')
 
-const want = (n) => !only || only.has(n)
 const rec = {}
-const need = (k, f) => (rec[k] ??= f())
+const need = (k, f) => (rec[k] ??= shared(fixtures, k, f))
 const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapters, laps to time
 const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
 const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
@@ -147,7 +151,7 @@ const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_K
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
-  const p = join(tmp, 'VID_20261219.mp4')
+  const p = join(fixtures, 'VID_20261219.mp4')
   execFileSync(ffmpeg, ['-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30', '-t', '4',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', p])
   const later = new Date(Date.now() + 3600e3)
@@ -157,7 +161,7 @@ const clip = () => need('clip', () => {
 const cut = () => need('cut', () => {
   // The first chapter, copied to 60 % of its bytes under its own name (the card pulled mid-copy).
   const src = gp()[0]
-  const dir = join(tmp, 'cut')
+  const dir = join(fixtures, 'cut')
   execFileSync('mkdir', ['-p', dir])
   const b = readFileSync(src)
   writeFileSync(join(dir, basename(src)), b.subarray(0, Math.floor(b.length * 0.6)))
@@ -183,7 +187,7 @@ function stretchGpmd(b, factor) {
   throw new Error('no meta trak')
 }
 const damaged = (name, edit) => need(name, () => {
-  const dir = join(tmp, name)
+  const dir = join(fixtures, name)
   execFileSync('mkdir', ['-p', dir])
   return gp3().map((src, k) => {
     const b = edit(k, readFileSync(src))
@@ -268,8 +272,8 @@ async function preview(outDir) {
 const LAPS = 'section.laps tbody tr'
 if (!['chrome', 'webkit'].includes(browserName)) throw new Error(`--browser chrome|webkit, not ${browserName}`)
 if (browserName === 'webkit' && throttle > 1) throw new Error('--throttle is Chrome-only (CDP)')
-const browser = browserName === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
-let site = null
+const browser = !worker ? null : browserName === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+const site = worker && { url: worker.url }
 
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. */
@@ -405,7 +409,7 @@ const step = async (label, f) => {
   try {
     return await f()
   } catch (e) {
-    throw new Error(`[${label}] ${e.message}`)
+    throw new Error(`[${label}] ${e.message}`, { cause: e })
   }
 }
 const hash = (page, h) => page.evaluate((x) => { location.hash = x }, h)
@@ -8270,30 +8274,22 @@ print(json.dumps({
   },
 }
 
-let failed = 0
-try {
-  site = await preview(dist)
-  for (const [name, run] of Object.entries(cases).flatMap((c) => Array(repeat).fill(c))) {
-    if (!want(name)) continue
-    const page = run.length ? await newPage() : null
-    try {
-      const said = await run(page)
-      const csp = page && !page.isClosed() ? await page.evaluate(() => window.__csp ?? []) : []
-      expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
-      if (page && !page.isClosed()) await page.waitForTimeout(300)
-      expect(!page?.errors.length, page?.errors.join(' | '))
-      console.log(`ok    ${name}: ${said}`)
-    } catch (e) {
-      failed++
-      console.log(`FAIL  ${name}: ${e.message.split('\n')[0]}`)
-    } finally {
-      await page?.context().close()
-    }
+/** One case on a page of its own; resolves to its line. */
+async function runCase(name) {
+  const run = cases[name]
+  const page = run.length ? await newPage() : null
+  try {
+    const said = await run(page)
+    const csp = page && !page.isClosed() ? await page.evaluate(() => window.__csp ?? []) : []
+    expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
+    if (page && !page.isClosed()) await page.waitForTimeout(300)
+    expect(!page?.errors.length, page?.errors.join(' | '))
+    return said
+  } finally {
+    await page?.context().close()
   }
-} finally {
-  await browser.close()
-  site?.server.kill()
-  rmSync(tmp, { recursive: true, force: true })
 }
-console.log(failed ? `${failed} case(s) failed` : 'all cases passed')
-process.exit(failed ? 1 : 0)
+
+if (worker) await serve(runCase, () => browser.close())
+process.exit(await runAll({ script: new URL(import.meta.url).pathname, names: Object.keys(cases), only, repeat, throttle,
+  preview: () => preview(dist), env: { PACER_FFMPEG: ffmpeg }, o: options(args) }).catch((e) => (console.error(e.message), 2)))

@@ -350,9 +350,11 @@ try {
       let out = ''
       try {
         out = execFileSync('node', [join(web, 'scripts', 'journey.mjs'), '--browser', name, '--full', '--no-export', '--clicks', '10', ...recs['2ch'].files],
-          { cwd: web, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000 })
+          { cwd: web, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 })
       } catch (e) {
-        console.error(`  ${name} journey: ${String(e.stderr || e.message).split('\n').filter(Boolean).at(-1)}`)
+        // The line that names the error, not the last one (a stack's closing brace), and how far it had got.
+        const said = `${e.stderr ?? ''}\n${e.message}`.split('\n').filter((l) => l.trim())
+        console.error(`  ${name} journey${e.code === 'ETIMEDOUT' ? ' (stopped after 120 s)' : ''}: ${said.find((l) => /Error/.test(l)) ?? said[0]}; after "${String(e.stdout ?? '').trim().split('\n').at(-1)}"`)
       }
       const perfLine = /perf \(ms from drop\): (\{.*\})/.exec(out)
       const firstLap = perfLine ? JSON.parse(perfLine[1])['first-lap'] : NaN
