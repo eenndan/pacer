@@ -5779,7 +5779,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         const o = indexedDB.open('pacer')
         o.onsuccess = () => {
           const s = o.result.transaction('social', 'readwrite').objectStore('social')
-          s.getAll().onsuccess = (e) => { for (const r of e.target.result) if (r.track?.name === 'Kink End') s.put({ ...r, track: { ...r.track, outline: Array.from({ length: 200 }, (_, i) => [8 * i, 0]) } }) }
+          s.getAll().onsuccess = (e) => { for (const r of e.target.result) if (r.track?.name === 'Kink End') s.put({ ...r, track: { ...r.track, outline: Array.from({ length: 200 }, (_, i) => [8 * i, 0]) } }); s.put({ id: 'rev', rev: crypto.randomUUID() }) }
           s.transaction.oncomplete = () => { o.result.close(); ok() }
         }
       }))
@@ -6638,11 +6638,12 @@ print(json.dumps({
       // An answer read before the change that comes after it: held here until the change has been told.
       await again()
       await other.evaluate(() => {
-        const get = IDBObjectStore.prototype.getAll
+        const get = IDBObjectStore.prototype.get   // of `rev`: whether what was read still stands (WEB-148)
         window.__held = 0
-        const free = new Promise((ok) => (window.__free = () => { IDBObjectStore.prototype.getAll = get; ok() }))
-        IDBObjectStore.prototype.getAll = function (...a) {
+        const free = new Promise((ok) => (window.__free = () => { IDBObjectStore.prototype.get = get; ok() }))
+        IDBObjectStore.prototype.get = function (...a) {
           const r = get.apply(this, a), late = {}
+          if (a[0] !== 'rev') return r
           r.onsuccess = () => { window.__held++; free.then(() => { late.result = r.result; late.onsuccess() }) }
           return late
         }
@@ -6945,12 +6946,12 @@ print(json.dumps({
     // The newer build, in a tab of its own: the next number, and a record as only it writes them.
     const newer = await page.context().newPage()
     await newer.goto(page.base + 'manifest.webmanifest')
-    await step('the newer build takes the store at once', () => newer.evaluate(() => new Promise((ok, no) => {
-      const o = indexedDB.open('pacer', 3)
+    await step('the newer build takes the store at once', () => newer.evaluate(async () => (await indexedDB.databases()).find((d) => d.name === 'pacer').version).then((v) => newer.evaluate((next) => new Promise((ok, no) => {
+      const o = indexedDB.open('pacer', next)
       o.onblocked = () => no(new Error('the older tab holds it'))
       o.onerror = () => no(o.error)
       o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'like:s9', at: 5, newer: 'field' }); t.oncomplete = () => { o.result.close(); ok() } }
-    })))
+    }), v + 1)))
     await page.waitForSelector('#pacer-old')
     const said = await text(page, '#pacer-old')
     expect(/^Pacer was updated in another tab\. Copy what you have typed here, then reload: this page saves nothing more\. ?Close$/.test(said), said)
@@ -8841,6 +8842,7 @@ print(json.dumps({
         const trace = { lengthM: 1000, t: line((f) => 60 * f), speed: line(() => 16.67), x: line((f) => 150 * Math.cos(6.283 * f)), y: line((f) => 150 * Math.sin(6.283 * f)), minSpeed: 16, maxSpeed: 17 }
         const t = o.result.transaction('social', 'readwrite')
         t.objectStore('social').put({ id: `post:${id}`, post: { id, trackId: 'quillmere', lapTimeS: 60, createdAt: Date.now(), vehicleClass: 'Other', conditions: 'Dry', caption, visibility: 'public', sectorsS: [20, 20, 20], trace } })
+        t.objectStore('social').put({ id: 'rev', rev: crypto.randomUUID() })   // as every change does: what tells the open page (WEB-148)
         t.oncomplete = () => { o.result.close(); ok() }
         t.onerror = () => no(t.error)
       }
@@ -9458,7 +9460,7 @@ print(json.dumps({
       const o = indexedDB.open('pacer')
       o.onsuccess = () => {
         const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), spoil = (x) => Object.assign(x, { lat: [51.501], lon: [-0.1419], file: 'GX010042.MP4', recordedAt: '2026-06-01T10:00:00Z', camera: 'HERO11 Black' })
-        for (const k of [`post:${id}`, `~tele:${id}`]) { const g = s.get(k); g.onsuccess = () => { const r = g.result; for (const x of [r.post, r.post?.trace, r.post?.session, r.post?.session?.laps[0], r.post?.media.video, r.telemetry, r.telemetry?.g]) if (x) spoil(x); s.put(r) } }
+        for (const k of [`post:${id}`, `~trace:${id}`, `~tele:${id}`]) { const g = s.get(k); g.onsuccess = () => { const r = g.result; for (const x of [r.post, r.trace, r.post?.session, r.post?.session?.laps[0], r.post?.media.video, r.telemetry, r.telemetry?.g]) if (x) spoil(x); s.put(r) } }
         t.oncomplete = () => { o.result.close(); ok() }
       }
     }), id)
@@ -10361,7 +10363,7 @@ print(json.dumps({
       return { name, w, h, b, px: execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 26 }) }
     }
     const at = (p, x, y) => [...p.px.subarray(3 * (y * p.w + x), 3 * (y * p.w + x) + 3)], off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
-    const lap = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`post:${id}`); g.onsuccess = () => { o.result.close(); ok(g.result.post.trace) } } }), id)
+    const lap = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`~trace:${id}`); g.onsuccess = () => { o.result.close(); ok(g.result.trace) } } }), id)
     /** The lap's line found on the picture by its colours alone, then every sample of the lap looked up at its place there. */
     const onLine = (p, from, to) => {
       const ramp = Array.from({ length: 16 }, (_, i) => { const a = [[232, 116, 107], [239, 228, 90], [93, 214, 160]], t = (i / 15) * 2, k = Math.min(1, Math.floor(t)); return a[k].map((v, c) => v + (a[k + 1][c] - v) * (t - k)) })
@@ -11090,10 +11092,10 @@ print(json.dumps({
       window.__fail = true
       Array.prototype.filter = function (...a) { if (window.__fail && new Error().stack.split('\n').some((l) => /\bleaderboard\b/.test(l) && !/\basync\b/.test(l))) { window.__failed = true; throw new Error('no answer') } return real.apply(this, a) }
       // The next look into the social store waits for `__go`.
-      const all = IDBObjectStore.prototype.getAll, gate = new Promise((ok) => (window.__go = ok))
-      IDBObjectStore.prototype.getAll = function (...a) {
-        const r = all.apply(this, a)
-        if (!window.__hold || this.name !== 'social') return r
+      const one = IDBObjectStore.prototype.get, gate = new Promise((ok) => (window.__go = ok))
+      IDBObjectStore.prototype.get = function (...a) {
+        const r = one.apply(this, a)
+        if (!window.__hold || a[0] !== 'rev') return r
         window.__hold = false
         Object.defineProperty(r, 'onsuccess', { set: (f) => r.addEventListener('success', (e) => { window.__held = true; gate.then(() => f.call(r, e)) }) })
         return r
