@@ -2272,7 +2272,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       return { more: v.more.map((l) => l.n), sel: v.primary.n, ticks: [...document.querySelectorAll('.lay input:checked')].map((i) => +i.closest('tr').id.slice(3)), aim: S.aimT, playing: S.playing,
         names: [...document.querySelectorAll('.hands-key > *')].map((e) => e.textContent), note: document.querySelector('.hands-note').textContent, label: document.querySelector(q).getAttribute('aria-label') } }, C) }
     const inks = (hex) => page.evaluate(([q, h]) => {
-      const v = document.querySelector(q).__view, c = v.layer, d = c.getContext('2d').getImageData(0, 0, c.width, Math.floor(c.height - (18 + v.strip) * v.size.dpr)).data,, t = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+      const v = document.querySelector(q).__view, c = v.layer, d = c.getContext('2d').getImageData(0, 0, c.width, Math.floor(c.height - (18 + v.strip) * v.size.dpr)).data, t = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
       let n = 0
       for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && t.every((v, k) => Math.abs(d[i + k] - v) < 12)) n++
       return n
