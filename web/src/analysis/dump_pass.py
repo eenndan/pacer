@@ -88,6 +88,10 @@ def lap_lines(s):
     out = []
     for lap in m.lap_ids if m is not None else []:
         for cid in m.cids:
+            why = CentralView.lap_pass_refusal(SimpleNamespace(session=s, _corner_label=lambda c: f"C{c}", _uncounted_why=None), lap, cid)
+            if why is not None:   # nothing plays: the line says why
+                out.append([lap + 1, cid, why])
+                continue
             said = []
             CentralView.play_lap_pass(SimpleNamespace(lap_pass_refusal=lambda *_a: None, session=s, _corner_label=lambda c: f"C{c}",
                                                       play_corner_pass=lambda _l, _c, text, export_hint, said=said: said.append(text)), lap, cid)

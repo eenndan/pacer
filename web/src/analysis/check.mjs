@@ -2200,7 +2200,13 @@ if (passFx) {
     }
     for (const [n, cid, want] of fx.laps) {
       const k = s0.corners.list.findIndex((c) => c.n === cid)
-      same(`${name} lap ${n} C${cid}`, P.lapStatus(n, cid, s0.laps.find((l) => l.n === n)?.corners?.[k]?.timeS ?? NaN), want)
+      same(`${name} lap ${n} C${cid}`, P.lapRefusal(s0, n, cid) ?? P.lapStatus(n, cid, s0.laps.find((l) => l.n === n)?.corners?.[k]?.timeS ?? NaN), want)
+    }
+    // No synthetic pass is unmatched at an edge; the real recording's are (--real), so here one is made so.
+    const row = s0.stats.byLap?.rows[0]
+    if (row) {
+      const held = { ...s0, stats: { ...s0.stats, byLap: { ...s0.stats.byLap, rows: [{ ...row, muted: row.muted.map(() => true) }] } } }, cid = s0.corners.list[0].n
+      if (!/not matched on track at both edges/.test(P.lapRefusal(held, row.n, cid)) || !/^Lap 999 is not counted/.test(P.lapRefusal(held, 999, cid))) fail(`pass ${name}: an uncounted pass is not refused`)
     }
     for (const [n, want] of fx.losses) {
       const d = n === s0.summary.fastestN ? null : lapDelta(s0, n, s0.summary.fastestN), got = d ? P.losses(d.deltaS) : []
