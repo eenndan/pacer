@@ -4162,7 +4162,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     const till = (what, f, arg, ms = 15000) => page.waitForFunction(f, arg, { timeout: ms * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
     const stopped = (what) => till(what, () => { const A = window.__pacerProxy.sync(), C = window.__pacerCompare; return C && !A.playing && !A.firstFrameAim && !C.bPlaying() && !(C.sync?.firstFrameAim) }).then(() => page.waitForTimeout(350)).then(look)
     const neutral = (b, re, what) => expect(re.test(b[0]) && b[1] === 'cmp-badge', `${what}: ${b}`)
-    /** Everything both videos show from now on, until the page's `__stop`. */
+    /** Everything both videos show from now on. */
     const film = () => page.evaluate(() => { const f = (window.__film = { a: [], b: [] }); clearInterval(window.__filming); window.__filming = setInterval(() => { const A = window.__pacerProxy.sync(), C = window.__pacerCompare; if (C) { f.a.push(A.currentT); f.b.push(C.bT()) } }, 8) })
     const seen = () => page.evaluate(() => window.__film)
     const row = await page.$$eval('.where-rows li', (li) => li.map((x) => [x.querySelector('.where-c').textContent, x.querySelector('.where-lost').textContent, x.querySelector('.where-cmp').getAttribute('aria-disabled')]))
@@ -4496,6 +4496,22 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.keyboard.press('i')
       await page.keyboard.press('g')
       await till('I and G again', () => ['.fs-read', '.fs-dial'].every((q) => !document.querySelector(q).hidden))
+    })
+    await step('a seek: the old picture keeps its own words', async () => {
+      const [was, during] = await page.evaluate(async () => {
+        const S = window.__pacerProxy.sync(), all = () => `${document.querySelector('.fs-read').textContent} ${document.querySelector('.fs-dial').dataset.g}`
+        for (let k = 0; ; k++) {
+          const was = all(), during = []
+          S.seek(S.currentT + (k % 2 ? -3 : 3))
+          dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })) // any key: it is painted anew before the picture comes
+          do { await new Promise(requestAnimationFrame); if (S.firstFrameAim) during.push(all()) } while (S.firstFrameAim)
+          if (during.length || k > 9) return [was, during]
+        }
+      })
+      expect(during.length && during.every((x) => x === was), `over the old picture ${JSON.stringify(during)}, it was "${was}"`)
+      await landed()
+      await till('the readout did not follow', (w) => !w.startsWith(document.querySelector('.fs-read').textContent), was)
+      await says('km/h')
     })
     await step('a compare keeps both panes', async () => {
       await page.keyboard.press('c')

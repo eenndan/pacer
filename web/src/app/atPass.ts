@@ -122,7 +122,8 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
         else for (const i of [0, 1]) if (!parked[i]) play(i)
       }
       const read = (): void => {
-        const in2 = ([0, 1] as const).every((i) => anchor.inside(i, tel(t[i]!)))
+        // a slow machine's last picture can be well past the end it was stopped at: still that pass
+        const in2 = ([0, 1] as const).every((i) => parked[i] || anchor.inside(i, tel(t[i]!)))
         if (in2) armed = true
         else if (armed && !wait) return void store.set({ at: null }) // one of them left the pass
         for (const i of [0, 1] as const) {
