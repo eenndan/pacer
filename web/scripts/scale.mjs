@@ -8,6 +8,7 @@
 //                          [--long DIR] [--only cold,pages,…]     times a copy of it; --long: the long recording's files
 //
 // Each run has a copy-on-write copy of the profile (macOS `cp -c`), so the runs and the two builds compared start alike. The
+// The profile's service worker is taken out: it would go on serving the build that the store was seeded with. The
 // port is fixed: a store belongs to an origin. `first` is from the press to the frame with the page's first content.
 
 import { execFileSync, spawn } from 'node:child_process'
@@ -24,7 +25,7 @@ const long = opt('long', '')
 
 const server = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1', '--outDir', opt('dist', 'dist')], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
 await new Promise((ok, no) => { server.stdout.on('data', (d) => String(d).includes(String(PORT)) && ok()); server.on('exit', (c) => no(new Error(`vite preview exited ${c}`))) })
-const open = (dir) => chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, viewport: { width: 1280, height: 900 }, locale: 'en-GB', args: ['--enable-precise-memory-info'] })
+const open = (dir) => chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, serviceWorkers: 'block', viewport: { width: 1280, height: 900 }, locale: 'en-GB', args: ['--enable-precise-memory-info'] })
 
 /** In the page: the tasks over 50 ms, the longest gap between frames while asked, and `until(selector)`: the frame that shows it. */
 const watch = () => {
@@ -87,7 +88,7 @@ async function once(dir) {
       await quiet(page)
     }
     if (want('home')) {
-      await page.evaluate(() => { window.__gaps = []; window.__long.length = 0; let last = 0; const f = (t) => { if (last) window.__gaps.push(t - last); last = t; if (window.__gaps) requestAnimationFrame(f) }; requestAnimationFrame(f) })
+      await page.evaluate(() => { window.__gaps = []; window.__long.length = 0; let last = 0; const f = (t) => { if (!window.__gaps) return; if (last) window.__gaps.push(t - last); last = t; requestAnimationFrame(f) }; requestAnimationFrame(f) })
       for (let i = 0; i < 4; i++) await cdp.send('Input.synthesizeScrollGesture', { x: 500, y: 600, yDistance: -12000, speed: 8000, gestureSourceType: 'mouse' })
       add('Home scrolled: longest task', await longest(page, 0))
       add('Home scrolled: longest gap', await page.evaluate(() => { const g = window.__gaps; window.__gaps = null; return Math.max(...g) }))
@@ -195,6 +196,7 @@ try {
     for (let i = 0; i < runs; i++) {
       const dir = join(tmp, `run${i}`)
       execFileSync('cp', ['-cR', opt('profile'), dir])
+      rmSync(join(dir, 'Default/Service Worker'), { recursive: true, force: true })
       await once(dir).catch((e) => console.error(`  run ${i + 1}: ${e.message.split('\n').slice(0, 3).join(' ')}`))
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
       loads.push(loadavg())
