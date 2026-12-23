@@ -227,13 +227,16 @@ const watchFeed = () => {
 }
 const firstCard = async (page) => { await page.waitForFunction(() => window.__card, null, { timeout: 20000 }); return page.evaluate(() => window.__card) }
 
-/** To the last of the 500 as a finger would, ~10 000 px/s: the longest task and the longest wait for a frame. */
+/** To the last of the 500 at ~10 000 px/s: the longest task and the longest wait for a frame. By the wheel's gesture,
+ *  not a finger's (WEB-116): off the Mac Chrome hands DevTools' touches past its gesture recognizer
+ *  (synthetic_gesture_target_aura.cc, kFromDebugger), so on Linux the page got them and never scrolled. */
 async function scrollFeed(page, cdp) {
   await firstCard(page)
   await page.waitForTimeout(500)
   await page.evaluate(() => { window.__long.length = 0; window.__gaps = []; window.__ids = new Set(); const look = () => { for (const a of document.querySelectorAll('.soc-card .soc-thumb')) window.__ids.add(a.hash); if (window.__gaps) requestAnimationFrame(look) }; look() })
   for (let i = 0; i < 80; i++) {
-    await cdp.send('Input.synthesizeScrollGesture', { x: 500, y: 600, yDistance: -12000, speed: 10000, gestureSourceType: 'touch' })
+    await cdp.send('Input.synthesizeScrollGesture', { x: 500, y: 600, yDistance: -12000, speed: 10000, gestureSourceType: 'mouse' })
+    if (!await page.evaluate(() => scrollY)) throw new Error('the gesture did not scroll the page')
     if (await page.evaluate(() => !document.querySelector('.soc-more button') && scrollY + innerHeight > document.documentElement.scrollHeight - 4)) break
   }
   const r = await page.evaluate(() => { const g = window.__gaps; window.__gaps = null; return { long: Math.max(0, ...window.__long), n: window.__long.length, gap: Math.max(...g), late: g.filter((x) => x > 25).length, frames: g.length, ids: window.__ids.size, dom: document.getElementsByTagName('*').length } })
@@ -246,6 +249,7 @@ const cardsInSight = () => [...document.querySelectorAll('.soc-card')].map((c) =
 /** From the middle of it: a tap on a card until the lap's page is drawn and painted, then Back until the same cards are
  *  painted at the same places. A skeleton on the way, or another card, is a failure. */
 async function openAndBack(page) {
+  const late = (what) => async () => { throw new Error(`${what} was not there in 10 s: ${await page.evaluate(() => `${location.hash || '#'}, scrolled ${scrollY} of ${document.documentElement.scrollHeight}, ${document.querySelectorAll('.soc-card').length} cards`)}`) }
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2))
   await page.waitForTimeout(700)
   const was = await page.evaluate(cardsInSight), y = await page.evaluate(() => scrollY)
@@ -258,7 +262,7 @@ async function openAndBack(page) {
     }, { capture: true, once: true })
   })
   await page.mouse.click(...box)
-  await page.waitForFunction(() => window.__open, null, { timeout: 10000 })
+  await page.waitForFunction(() => window.__open, null, { timeout: 10000 }).catch(late('the lap page'))
   await page.waitForTimeout(500)
   await page.evaluate(([y, cards]) => {
     window.__back = null
@@ -269,7 +273,7 @@ async function openAndBack(page) {
     history.back()
     look()
   }, [y, String(cardsInSight)])
-  await page.waitForFunction(() => window.__back, null, { timeout: 10000 })
+  await page.waitForFunction(() => window.__back, null, { timeout: 10000 }).catch(late('Back'))
   const back = await page.evaluate(() => window.__back)
   if (back.cards !== was || back.flash) console.error(`  Back in ${back.ms.toFixed(0)} ms: ${back.flash ? 'a skeleton was shown' : `other cards: ${back.cards} for ${was}`}`)
   return { open: await page.evaluate(() => window.__open), back: back.cards === was && !back.flash ? back.ms : NaN }

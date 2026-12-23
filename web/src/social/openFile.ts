@@ -1,6 +1,8 @@
 // A lap file dropped anywhere, or chosen from Home (WEB-115): in the navigation's chunk, so the drop is answered at once; the
-// reading is lapFile.ts, fetched then. main.ts, on the critical path, knows nothing of it: a drop with a lap file and no
-// recording is taken here before it gets there, and any other is left alone.
+// reading is lapFile.ts, fetched then. A drop with a lap file and no recording is taken here before it gets to main.ts, on the
+// critical path, which only keeps one that came before this chunk did (WEB-116); any other is left alone.
+
+import { store } from '../app/store'
 
 const isLap = (f: File) => /\.pacerlap$/i.test(f.name)
 
@@ -60,3 +62,8 @@ addEventListener('drop', (e) => {
   dispatchEvent(new DragEvent('dragleave'))   // main.ts counts the drags over the window: this one is over
   void openLapFiles(laps)
 }, true)
+// Dropped before this chunk was there (WEB-116): main.ts kept them. Not over a recording dropped since.
+if (window.__laps && !document.body.classList.contains('acked') && !store.get().session) {
+  document.getElementById('msg')!.textContent = ''
+  void openLapFiles(window.__laps)
+}

@@ -94,52 +94,64 @@ const KIT: Record<string, { v: number; lat: number; acc: number; brk: number }> 
 const GRIP: Record<Conditions, number> = { Dry: 1, Damp: 0.84, Wet: 0.68 }
 const GRID = 360
 
-/** A smooth closed wobble, about ±1. */
-function wobble(r: () => number, terms: number): (f: number) => number {
-  const w = Array.from({ length: terms }, (_, k) => [k + 1, r() * 2 * Math.PI, (0.5 + r()) / Math.sqrt(terms)] as const)
-  return (f) => w.reduce((s, [k, p, a]) => s + a * Math.sin(2 * Math.PI * k * f + p), 0)
+/** The sine and cosine of 1, 2, … 9 turns at each step of the grid: a wobble is sums of these, not 5 000 sines a lap. */
+const TERMS = 9
+const waves = (f: (a: number) => number) => Array.from({ length: TERMS }, (_, k) => Float64Array.from({ length: GRID }, (_, i) => f(2 * Math.PI * (k + 1) * (i / GRID))))
+let SIN: Float64Array[] = [], COS: Float64Array[] = []
+
+/** A smooth closed wobble, about ±1, at each step of the grid. */
+function wobble(r: () => number, terms: number): Float64Array {
+  if (!SIN.length) { SIN = waves(Math.sin); COS = waves(Math.cos) }
+  const out = new Float64Array(GRID)
+  for (let k = 0; k < terms; k++) {
+    const p = r() * 2 * Math.PI, a = (0.5 + r()) / Math.sqrt(terms), c = a * Math.cos(p), d = a * Math.sin(p), sin = SIN[k]!, cos = COS[k]!
+    for (let i = 0; i < GRID; i++) out[i]! += sin[i]! * c + cos[i]! * d
+  }
+  return out
+}
+
+/** What every lap of a track shares: the way across the line at each step, and how sharply it turns there. */
+function wayOf({ line, lengthM }: { line: P[]; lengthM: number }) {
+  const n = line.length, ds = lengthM / n, nx = new Float64Array(n), ny = new Float64Array(n), bend = new Float64Array(n)
+  const at = (i: number) => line[(i + n) % n]!
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = at(i - 1), [bx, by] = at(i + 1), l = Math.hypot(bx - ax, by - ay) || 1
+    nx[i] = -(by - ay) / l
+    ny[i] = (bx - ax) / l
+    // The heading's change over ±2 steps of the centre line.
+    const [px, py] = at(i - 2), [x, y] = at(i), [qx, qy] = at(i + 2)
+    let turn = Math.atan2(qy - y, qx - x) - Math.atan2(y - py, x - px)
+    if (turn > Math.PI) turn -= 2 * Math.PI
+    if (turn < -Math.PI) turn += 2 * Math.PI
+    bend[i] = Math.max(Math.abs(turn) / (2 * ds), 1e-4)
+  }
+  return { line, ds, nx, ny, bend }
 }
 
 /** A flying lap: corner speeds from the line's curvature, joined by what the kit can brake and pull. */
-function drive(track: { line: P[]; lengthM: number }, kit: string, grip: number, skill: number, r: () => number) {
+function drive({ line, ds, nx, ny, bend }: ReturnType<typeof wayOf>, kit: string, grip: number, skill: number, r: () => number) {
   const { v: top, lat, acc, brk } = KIT[kit]!
-  const n = track.line.length
-  const at = (i: number) => track.line[((i % n) + n) % n]!
+  const n = line.length
   const off = wobble(r, 5), feel = wobble(r, 9)
-  const x: number[] = [], y: number[] = []
-  for (let i = 0; i < n; i++) {
-    const [ax, ay] = at(i - 1), [bx, by] = at(i + 1), l = Math.hypot(bx - ax, by - ay) || 1, o = 1.1 * off(i / n)
-    x.push(at(i)[0] - ((by - ay) / l) * o)
-    y.push(at(i)[1] + ((bx - ax) / l) * o)
-  }
-  const ds = track.lengthM / n
-  const cap: number[] = []
-  for (let i = 0; i < n; i++) {
-    // The heading's change over ±2 steps of the centre line.
-    const [ax, ay] = at(i - 2), [bx, by] = at(i), [cx, cy] = at(i + 2)
-    let turn = Math.atan2(cy - by, cx - bx) - Math.atan2(by - ay, bx - ax)
-    if (turn > Math.PI) turn -= 2 * Math.PI
-    if (turn < -Math.PI) turn += 2 * Math.PI
-    const k = Math.abs(turn) / (2 * ds)
-    const g = lat * grip * skill * (1 + 0.035 * feel(i / n))
-    cap.push(Math.min(top * (0.97 + 0.03 * skill), Math.sqrt(g / Math.max(k, 1e-4))))
-  }
-  const v = cap.slice()
+  const v = new Float64Array(n), most = top * (0.97 + 0.03 * skill)
+  for (let i = 0; i < n; i++) v[i] = Math.min(most, Math.sqrt((lat * grip * skill * (1 + 0.035 * feel[i]!)) / bend[i]!))
+  const pull = 2 * acc * grip * skill, stop = 2 * brk * grip * skill * ds, end = top * 1.06
   for (let i = 1; i < 2 * n; i++) {
-    const p = v[(i - 1) % n]!
-    v[i % n] = Math.min(v[i % n]!, Math.sqrt(p * p + 2 * acc * grip * skill * Math.max(0, 1 - (p / (top * 1.06)) ** 2) * ds))
+    const p = v[(i - 1) % n]!, q = p / end
+    v[i % n] = Math.min(v[i % n]!, Math.sqrt(p * p + pull * Math.max(0, 1 - q * q) * ds))
   }
   for (let i = 2 * n - 2; i >= 0; i--) {
     const p = v[(i + 1) % n]!
-    v[i % n] = Math.min(v[i % n]!, Math.sqrt(p * p + 2 * brk * grip * skill * ds))
+    v[i % n] = Math.min(v[i % n]!, Math.sqrt(p * p + stop))
   }
-  const c = { dist: [0], t: [0], speed: [v[0]!], x: [x[0]!], y: [y[0]!] }
-  for (let i = 1; i <= n; i++) {
-    c.dist.push(i * ds)
-    c.t.push(c.t[i - 1]! + (2 * ds) / (v[i - 1]! + v[i % n]!))
-    c.speed.push(v[i % n]!)
-    c.x.push(x[i % n]!)
-    c.y.push(y[i % n]!)
+  const col = () => new Float64Array(n + 1), c = { dist: col(), t: col(), speed: col(), x: col(), y: col() }
+  for (let i = 0; i <= n; i++) {
+    const j = i % n, o = 1.1 * off[j]!
+    c.dist[i] = i * ds
+    c.t[i] = i ? c.t[i - 1]! + (2 * ds) / (v[i - 1]! + v[j]!) : 0
+    c.speed[i] = v[j]!
+    c.x[i] = line[j]![0] + nx[j]! * o
+    c.y[i] = line[j]![1] + ny[j]! * o
   }
   return c
 }
@@ -151,7 +163,7 @@ function telemetryOf(c: Drive, lapTimeS: number): LapTelemetry {
   const n = c.x.length - 1, ds = c.dist[1]!, G = 9.80665
   const i = (k: number) => ((k % n) + n) % n
   const head = (a: number, b: number) => Math.atan2(c.y[i(b)]! - c.y[i(a)]!, c.x[i(b)]! - c.x[i(a)]!)
-  const at = c.x.map((_, k) => {
+  const at = Array.from(c.x, (_, k) => {
     let turn = head(k, k + 3) - head(k - 3, k)
     if (turn > Math.PI) turn -= 2 * Math.PI
     if (turn < -Math.PI) turn += 2 * Math.PI
@@ -249,7 +261,7 @@ export function makeWorld(seed = SEED, count = POSTS): World {
 export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>, count = POSTS): Generator<void, World> {
   const r = rng(seed)
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!
-  const shapes = SHAPES.map((s) => ({ s, ...outlineOf(s, GRID) }))
+  const shapes = SHAPES.map((s) => { const o = outlineOf(s, GRID); return { s, ...o, way: wayOf(o) } })
   yield
   const tracks: Track[] = shapes.map(({ s, line, lengthM }) => {
     const cx = line.reduce((a, p) => a + p[0], 0) / line.length, cy = line.reduce((a, p) => a + p[1], 0) / line.length
@@ -270,7 +282,7 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     const wx = r()
     const conditions: Conditions = wx < 0.78 ? 'Dry' : wx < 0.92 ? 'Damp' : 'Wet'
     const vehicleClass = PEOPLE[w]![2]
-    const lap = drive(shapes[q]!, vehicleClass, GRIP[conditions], skill[w]! * (0.97 + 0.03 * r()), r)
+    const lap = drive(shapes[q]!.way, vehicleClass, GRIP[conditions], skill[w]! * (0.97 + 0.03 * r()), r)
     const lapTimeS = Math.round(lap.t[lap.t.length - 1]! * 1000) / 1000
     const trace = makeTrace(lap, lapTimeS)!
     const { id, name, country, lengthM } = tracks[q]!
@@ -296,7 +308,7 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     when -= Math.floor((4 + r4() * 16) * 86400e3)
     const w = (5 * k + Math.floor(k / 12)) % users.length, home = tracks.findIndex((t) => t.id === users[w]!.homeTrackId), q = (home + 1 + Math.floor(k / 12)) % tracks.length
     const conditions: Conditions = r4() < 0.8 ? 'Dry' : 'Damp', vehicleClass = PEOPLE[w]![2]
-    const lap = drive(shapes[q]!, vehicleClass, GRIP[conditions], skill[w]! * (0.95 + 0.045 * r4()), r4)
+    const lap = drive(shapes[q]!.way, vehicleClass, GRIP[conditions], skill[w]! * (0.95 + 0.045 * r4()), r4)
     const lapTimeS = Math.round(lap.t[lap.t.length - 1]! * 1000) / 1000, trace = makeTrace(lap, lapTimeS)!
     const { id, name, country, lengthM } = tracks[q]!
     posts.push({ id: `s${posts.length + 1}`, author: users[w]!, track: { id, name, country, lengthM }, lapTimeS, createdAt: when, vehicleClass, conditions,
