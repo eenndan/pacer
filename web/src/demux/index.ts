@@ -74,7 +74,8 @@ export async function hasGpmfTrack(rec: Recording): Promise<boolean> {
 
 /** WEB-151: no chapter of the recording can be read; each one, in chapter order, with why. */
 export class UnreadError extends Error {
-  constructor(readonly chapters: [ChapterFile, SkipReason][]) { super('no readable chapter') }
+  readonly chapters: [ChapterFile, SkipReason][]
+  constructor(chapters: [ChapterFile, SkipReason][]) { super('no readable chapter'); this.chapters = chapters }
 }
 
 export async function readRecording(
