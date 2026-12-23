@@ -7383,6 +7383,7 @@ print(json.dumps({
         o.onsuccess = () => {
           const t = o.result.transaction('social', 'readwrite'), st = t.objectStore('social')
           ;[id, 's66', 's90', 's9', 's17', 's54', 's59', 's32', 's62', 's5', 's6'].forEach((l, i) => st.put({ id: `${by}:tried:1:${l}`, at: Date.now() - i * 1000, of: 9 }))
+          st.put({ id: 'rev', rev: crypto.randomUUID() })   // as every change does (WEB-148)
           t.oncomplete = () => { o.result.close(); ok() }
         }
       }), [by.split(':').slice(0, 2).join(':'), id])
