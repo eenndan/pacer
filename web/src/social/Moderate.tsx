@@ -51,7 +51,8 @@ function Sheet(props: { about: About; onHidden: (blocked: boolean) => void; clos
   const wait = !p || busy
   return (
     <div class="soc-sheet soc-mod" ref={box}>
-      <h2>{aboutWhat(about)}</h2>
+      {/* The first two choices wait for an answer: without this the focus began at the third (WEB-149). */}
+      <h2 tabIndex={-1} autofocus>{aboutWhat(about)}</h2>
       {comment ? <blockquote>{comment.text}</blockquote> : null}
       {done ? (
         <>

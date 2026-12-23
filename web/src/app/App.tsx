@@ -63,7 +63,7 @@ export function App(props: AppProps) {
   }, [session])
 
   return (
-    <div class="session">
+    <main class="session">
       {/* WEB-42: the one live region of the view — the error line and the session's notice are
           announced from here, politely; it is always in the DOM so a change is heard. */}
       <div class="live" aria-live="polite">
@@ -100,7 +100,7 @@ export function App(props: AppProps) {
       ) : session ? (
         <>
           <header class="track">
-            <h2 class="track-name" ref={heading} tabIndex={-1}>{session.track.name ?? 'Unknown track'}</h2>
+            <h1 class="track-name" ref={heading} tabIndex={-1}>{session.track.name ?? 'Unknown track'}</h1>
             {session.track.provisional ? <span class="note">(provisional timing)</span> : null}
             <span class="note file">· {session.name}</span>
             {demo ? (
@@ -139,6 +139,6 @@ export function App(props: AppProps) {
       ) : error ? null : (
         <Scanning />
       )}
-    </div>
+    </main>
   )
 }
