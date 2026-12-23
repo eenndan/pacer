@@ -12,10 +12,10 @@ import { cornerAt } from './CornersLater'
 import { COMMENT_MAX, type Comment, type LapPost, type LapTelemetry } from './contracts'
 import { M, drawChart, readout } from './draw'
 import { patchFeed, requestKey } from './kept'
-import { type CornerRow, type Learner, byLoss } from './learn'
+import type { CornerRow } from './learn'
 import './learnLap.css'
 import { drawBrakes, drawStretch } from './learnDraw'
-import { blindIn, factsOf, leadOf, sliceOf, stretchOf } from './lesson'
+import { factsOf, leadOf, sliceOf, stepsOf } from './lesson'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
 import { MentionInput } from './MentionInput'
@@ -24,7 +24,6 @@ import { type Ref, type Refs, chosen, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
 import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, plural, useAsync, Words } from './ui'
 
-const LEARNER: Learner = { is: 'b', name: 'your lap', other: 'this lap' }   // the lap that learns is the reader's
 const SWIPE = 60   // px sideways, and twice as far as up or down
 
 /** The lap it is held to: the one the address names, or else the reader's quickest here. One's own lap is opened to write on it. */
@@ -165,14 +164,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
   const name = post?.author.name ?? '', held = w?.b ? mine : null, me = held ? (refs!.isMine ? 'your other lap' : 'you') : null
   const rows = useMemo(() => {
     if (!w) return []
-    const all = w.compared.rows.map((r) => {
-      const part = stretchOf(r, w.a.lengthM, w.b?.lengthM)
-      return { ...r, part, blind: [blindIn(part, w.holes.a), blindIn(part, w.holes.b)] as const }
-    })
-    if (byTrack || !w.b) return all
-    // Where a lap has no GPS its loss is not known: those come last.
-    const sorted = byLoss(all, LEARNER) as typeof all, seen = (r: (typeof all)[number]) => !r.blind[0] && !r.blind[1]
-    return [...sorted.filter(seen), ...sorted.filter((r) => !seen(r))]
+    return stepsOf(w, w.a.lengthM, w.b?.lengthM, byTrack || !w.b)
   }, [w, byTrack])
   const i = Math.max(0, rows.findIndex((r) => r.n === n)), row = rows[i]
   const part = useMemo((): Stretch | null => (row ? [row.part[0], row.part[1]] : null), [row?.part[0], row?.part[1]])
