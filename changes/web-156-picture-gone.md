@@ -1,3 +1,3 @@
 ### Fixed
-- Web: a lap that goes in another tab while a picture, more studied laps or a note is still on its
-  way no longer comes back with it.
+- Web: a lap that goes in another tab while "Save a picture…" or more studied laps are still on
+  their way no longer comes back with them.

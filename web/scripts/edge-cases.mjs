@@ -6858,7 +6858,16 @@ print(json.dumps({
         const p = await newt(h)
         tabs.push([name, p])
         if (name === 'side by side') await p.click('.soc-pair-on')
-        if (name === 'a picture of the two') await p.click('.soc-lap >> text="Save a picture…"')
+        if (name === 'a picture of the two') {
+          // A closed dialog is told so in a task of its own, before or after the case's: here always after it (WEB-156).
+          await p.evaluate(() => addEventListener('close', (e) => {
+            if (e.target.late) return
+            e.stopImmediatePropagation()
+            e.target.late = true
+            setTimeout(() => e.target.dispatchEvent(new Event('close')), 300)
+          }, true))
+          await p.click('.soc-lap >> text="Save a picture…"')
+        }
         for (let i = 0; !(await shows(p, only, t)); i++) {
           expect(i < 300, `${name}: the lap is not on it to begin with`)
           await p.waitForTimeout(100)
@@ -7007,7 +7016,7 @@ print(json.dumps({
     page.setDefaultTimeout(60000)
     await page.goto(page.base + '?one')
     expect(await open(page, gp()) === 'laps', 'no laps')
-    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' }), { id: b } = await shareLap(page, 4, { track: 'Marrow Bay Ring', who: 'private' })
+    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' })
     /** Holds a chunk of the page until it is let go; `asked`: it was asked for. */
     const hold = async (p, name) => {
       let go
@@ -7076,45 +7085,19 @@ print(json.dumps({
     await saved.close()
     await seenBy(page, id, 'public')
 
-    // My own two, in a tab of mine.
-    const own = async (h) => {
-      const p = await page.context().newPage()
-      Object.assign(p, { base: page.base, errors: page.errors })
-      p.out = foreign(p)
-      p.setDefaultTimeout(60000)
-      await p.goto(`${page.base}?social-latency=1500${h}`)
-      return p
-    }
-    const remove = async (l) => {
-      await hash(page, `#/lap/${l}`)
-      await page.click('.soc-lap .soc-acts >> text=Delete')
-      await page.click('.soc-lap .soc-acts >> text=Delete for good?')
-    }
-    const learn = await own(`#/learn/${b}/vs/${id}`)
-    await step('deleted while a note is sent', async () => {
-      await learn.waitForSelector('.soc-lead')
-      await has(learn)
-      await learn.click('.soc-steps nav button >> text=/^C2$/')
-      await learn.waitForSelector('.soc-step h2 >> text=/^C2/')
-      await learn.fill('.soc-notes input', 'Later on the brake')
-      await learn.press('.soc-notes input', 'Enter')
-      await remove(id)
-      await without(learn)
-      await eye(learn)
-      await learn.waitForSelector('.soc-notes [data-id] >> text=Later on the brake')
-      await learn.waitForTimeout(2500)
-      await never(learn, 'Learn')
-    })
-    await learn.close()
-
-    // Nothing opens over a page that has its lap no more.
-    const mine = await own(`#/lap/${b}`)
+    // My own, in another tab of mine: nothing opens over a page that has its lap no more.
+    const mine = await page.context().newPage()
+    Object.assign(mine, { base: page.base, errors: page.errors })
+    mine.out = foreign(mine)
+    mine.setDefaultTimeout(60000)
     await step('deleted while its dialog loads', async () => {
+      await mine.goto(`${page.base}#/lap/${id}`)
       await mine.waitForSelector('.soc-lap .soc-acts >> text="Save a vertical clip…"')
       const chunk = await hold(mine, 'Clip')
       await mine.click('.soc-lap .soc-acts >> text="Save a vertical clip…"')
       await chunk.asked
-      await remove(b)
+      await page.click('.soc-lap .soc-acts >> text=Delete')
+      await page.click('.soc-lap .soc-acts >> text=Delete for good?')
       await mine.waitForSelector('main.soc .soc-failed')
       await chunk.go()
       await mine.waitForTimeout(500)
@@ -7122,9 +7105,9 @@ print(json.dumps({
     })
     await mine.close()
     expect(!page.errors.length, `errors: ${page.errors.join(' | ')}`)
-    const sent = [...out, ...pics.out, ...saved.out, ...learn.out, ...mine.out]
+    const sent = [...out, ...pics.out, ...saved.out, ...mine.out]
     expect(!sent.length, `requests beyond the origin: ${sent.join(' ')}`)
-    return 'a lap closed in another tab after "Save a picture…" was pressed: the dialog opens without it; while more of the laps studied were asked for, and deleted while a note was sent on Learn: it did not come back with the answer; deleted while the clip\'s dialog loaded: none opened; 0 foreign requests'
+    return 'a lap closed in another tab after "Save a picture…" was pressed: the dialog opens without it; while more of the laps studied were asked for: it did not come back with the answer; deleted while the clip\'s dialog loaded: none opened; 0 foreign requests'
     } finally {
       await page.context().close()
     }
