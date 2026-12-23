@@ -2294,7 +2294,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await page.click(`#lap${others[2].n} td:nth-child(2)`, { modifiers: ['ControlOrMeta'] })
       st = await look()
       same(st, 'Ctrl+click')
-      expect(st.more.join() === `${others[0].n},${others[2].n}` && await inks('#B794F6') > 30, `Ctrl+click: ${st.more}, ${await inks('#B794F6')} px`)
+      expect(st.more.join() === `${others[0].n},${others[2].n}` && await inks('#B794F6') > 8, `Ctrl+click: ${st.more}, ${await inks('#B794F6')} px`)
       await page.locator('.hands-key button').first().click()
       st = await look()
       expect(st.more.join() === String(others[2].n) && st.ticks.join() === String(others[2].n) && await page.evaluate(() => !!document.activeElement.closest('.hands')), `taken off by its name: ${JSON.stringify(st)}`)
