@@ -803,6 +803,50 @@ async function quickestPasses(page) {
   return `Quickest passes ${a.rows.length} rows (${a.rows.filter((r) => r[1].endsWith('★')).length} ★), ${a.rows[k][0]} click → lap ${lap1}, again → "${c.rows[k][3]}"`
 }
 
+// ---- WEB-127: the library -----------------------------------------------------------------------
+/** `files` into a folder of the page's OPFS, whose handles stand for the user's own. */
+const keepIn = async (page, dir, files) => {
+  await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: '__keep', hidden: true })))
+  await page.setInputFiles('#__keep', files)
+  await page.evaluate(async (name) => {
+    const i = document.getElementById('__keep'), dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
+    for (const f of i.files) await f.stream().pipeTo(await (await dir.getFileHandle(f.name, { create: true })).createWritable())
+    i.remove()
+  }, dir)
+}
+/** That folder dropped with its handle on a page opened anew, and kept in the library. */
+const openFrom = async (page, dir) => {
+  await page.goto(`${page.base}?from=${dir}`)
+  await page.evaluate(async (name) => {
+    const h = await (await navigator.storage.getDirectory()).getDirectoryHandle(name), e = new DragEvent('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(e, 'dataTransfer', { value: { files: [], types: ['Files'], items: [{ kind: 'file', getAsFileSystemHandle: async () => h }] } })
+    window.__t0 = Date.now()
+    dispatchEvent(e)
+  }, dir)
+  await page.waitForSelector(LAPS, { timeout: 30000 })
+  // kept: its record is newer than the drop
+  await page.evaluate(async () => {
+    const newest = () => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(Math.max(0, ...g.result.map((r) => r.savedAt))) } } })
+    for (const until = Date.now() + 30000; await newest() < window.__t0;) { if (Date.now() > until) throw new Error('not kept'); await new Promise((ok) => setTimeout(ok, 50)) }
+  })
+  return { laps: await lapCount(page), valid: await page.$$eval(`${LAPS}:not(.invalid)`, (r) => r.length), track: await text(page, '.track-name') }
+}
+/** known() and slower(), two days at one named track, and hurt(), whose track has no name. */
+const threeKept = async (page) => {
+  await page.goto(page.base)
+  const got = []
+  for (const [dir, files] of [['known', known()], ['slower', slower()], ['hurt', hurt()]]) { await keepIn(page, dir, files); got.push(await openFrom(page, dir)) }
+  expect(got[0].track === got[1].track && got[0].laps !== got[1].laps, `two recordings at one track, told apart by their laps: ${JSON.stringify(got)}`)
+  return { track: got[0].track, laps: got.map((g) => g.laps) }
+}
+/** `n` recordings in the library, each one's files looked for and its Session read. */
+const listed = (page, n) => page.waitForFunction((n) => document.querySelectorAll('.lib-list > li').length === n && !document.querySelector('.lib-list [data-files=""], .lib-list span:not([data-files])[title=""]')
+  && /used by Pacer/.test(document.querySelector('.lib-count').textContent), n, { timeout: 20000 })
+/** What the store has of the recordings: each record without what is derived, whose Session is there, the best times. */
+const kept127 = (page) => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+  const tx = o.result.transaction(['sessions', 'cache', 'pbs']), s = tx.objectStore('sessions').getAll(), c = tx.objectStore('cache').getAllKeys(), p = tx.objectStore('pbs').getAll()
+  tx.oncomplete = () => { o.result.close(); ok({ sessions: Object.fromEntries(s.result.map((r) => [r.id, JSON.stringify({ ...r, lib: undefined })])), cache: c.result, pbs: JSON.stringify(p.result) }) } } }))
+
 const cases = {
   // 1. A GoPro recording plus a NEWER clip with no GPS: the GoPro one opens.
   async 'mixed-drop-newer-clip'(page) {
@@ -8472,6 +8516,388 @@ print(json.dumps({
     expect(!left.length, `left behind: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
+  },
+
+  // WEB-127. The library: every recording opened here, with the day it was driven by the GPS's clock, not its file's date; found by a
+  // word, a track and an order; named, the name kept over a reload and a reopen; its files' state; what was shared from it. A
+  // click opens it from the cache within the reopen budget, unscanned, over an open session too.
+  async 'library-list'(page) {
+    const out = foreign(page)
+    const names = await threeKept(page)
+    await page.goto(`${page.base}?perf&r=1#/library`)
+    await listed(page, 3)
+    const rows = () => page.$$eval('.lib-list > li', (l) => l.map((e) => ({ name: e.querySelector('.lib-open')?.textContent, when: e.querySelector('.note').textContent.split(' · ')[0], text: e.textContent, best: e.querySelector('.lib-best b').textContent, note: e.querySelector('.lib-best .note')?.textContent })))
+    const all = await rows(), date = (e) => Date.parse(e.when)
+    await step('order', async () => {
+      // slower() was driven two days before the other two, and opened after known()
+      expect(date(all[2]) === Math.min(...all.map(date)) && date(all[0]) - date(all[2]) >= 47 * 3600e3 && /4 laps/.test(all[2].text), `newest first by the day driven: ${all.map((r) => r.text).join(' | ')}`)
+      await page.selectOption('.lib-bar [aria-label=Order]', 'best')
+      const best = (await rows()).map((r) => secs(r.best))
+      expect(best.every((v, i) => !i || v >= best[i - 1]), `best lap first: ${best}`)
+    })
+    const track = names.track
+    await step('a track', async () => {
+      await page.selectOption('.lib-bar [aria-label=Track]', track)
+      const two = await rows()
+      expect(two.length === 2 && two[0].note === 'best here' && two[1].note === `+${((secs(two[1].best) - secs(two[0].best)) / 1000).toFixed(3)}`, `at ${track}: ${JSON.stringify(two.map((r) => [r.best, r.note]))}`)
+      expect(/^2 of 3 recordings/.test(await text(page, '.lib-count')), await text(page, '.lib-count'))
+    })
+    await step('a name', async () => {
+      const row = page.locator('.lib-list > li').nth(1)
+      await row.locator('[data-do=name]').click()
+      expect(await page.evaluate(() => document.activeElement.name === 'title' && getSelection().toString().length > 0), 'the name is not ready to be typed over')
+      await page.keyboard.type('  Rainy   Tuesday ')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => [...document.querySelectorAll('.lib-open')].some((b) => b.textContent === 'Rainy Tuesday') && document.activeElement?.dataset.do === 'name')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('No')
+      await page.keyboard.press('Escape')
+      expect(await text(page, '.lib-list > li:nth-child(2) .lib-open') === 'Rainy Tuesday', 'Escape kept the new name')
+      await page.selectOption('.lib-bar [aria-label=Track]', '')
+      await page.fill('.lib-bar input', 'TUESDAY rainy')
+      expect((await rows()).length === 1, `found by its name: ${(await rows()).length}`)
+      await page.fill('.lib-bar input', 'nowhere')
+      expect(/No recordings match “nowhere”/.test(await text(page, '.soc-library .soc-empty')), await text(page, '.soc-library .soc-empty'))
+      for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `nothing found, at ${w}`) }
+      await page.click('.soc-library .soc-empty button')
+      await listed(page, 3)
+    })
+    /** From the click to the painted lap table, by the page's own marks, as budgets.mjs has it. */
+    const lapsAfter = async () => { await page.waitForFunction(() => window.__pacerPerf()['first-lap'] !== undefined && window.__pacerPerf().reopen !== undefined); return Math.round((await page.evaluate(() => window.__pacerPerf()['first-lap']))) }
+    const opened = async (label, from) => step(label, async () => {
+      if (from) { await page.goto(`${page.base}?perf&r=${label.length}${from}`); await listed(page, 3) }
+      await page.evaluate(() => { document.querySelectorAll('.session').forEach((e) => (e.dataset.old = '1')) })
+      await page.click('.lib-open >> text=Rainy Tuesday')
+      await page.waitForSelector(`.session:not([data-old]) ${LAPS}, .session ${LAPS}`, { state: 'visible', timeout: 30000 })
+      await page.waitForFunction((n) => document.querySelectorAll('section.laps tbody tr').length === n, names.laps[1])
+      const ms = await lapsAfter()
+      expect(ms < 1000 * throttle, `the lap table ${ms} ms after the click`)
+      expect(await page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /scan\.worker/.test(e.name) && e.initiatorType === 'other').length) === 0, 'the files were scanned again')
+      expect(await page.evaluate(() => location.hash) === '#/analyse', 'not at the analysis')
+      return ms
+    })
+    const first = await opened('from the page as it opened', '#/library')
+    await step('its name after a reopen', async () => {
+      await page.waitForTimeout(500)   // kept again after its first frame
+      // The navigation alone: the strip of figures under it is 12 px too wide at 768 in the wide font with this recording's texts, and was before the library.
+      for (const w of [360, 768, 1100, 1280]) {
+        await sized(page, w)
+        for (const font of ['', WIDE]) {
+          const [out, lib] = await page.evaluate((f) => {
+            const root = document.documentElement, nav = document.querySelector('#nav')
+            f ? root.style.setProperty('--font', f) : root.style.removeProperty('--font')
+            const seen = [...nav.querySelectorAll('a, button')].filter((e) => e.getClientRects().length)
+            const got = [seen.filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent), seen.some((e) => e.textContent === 'Library')]
+            root.style.removeProperty('--font')
+            return got
+          }, font)
+          expect(!out.length, `the navigation at ${w}${font && ', a wide font'}: ${out.join()} past the edge`)
+          expect(lib === w > 1080, `Library ${lib ? 'in' : 'not in'} the navigation at ${w}`)
+        }
+      }
+      await page.click('#nav >> text=Library')
+      await listed(page, 3)
+      await page.waitForSelector('.lib-open >> text=Rainy Tuesday')
+      expect(/Open now/.test(await page.locator('.lib-list > li', { hasText: 'Rainy Tuesday' }).textContent()), 'the open one is not marked')
+    })
+    const second = await step('another over the open one', async () => {
+      const other = page.locator('.lib-list > li', { hasText: `${names.laps[2]} laps` }).first()
+      await other.locator('.lib-open').click()
+      await page.waitForFunction((n) => document.querySelectorAll('section.laps tbody tr').length === n, names.laps[2])
+      return lapsAfter()
+    })
+    await step('what was shared, and files that are gone', async () => {
+      await page.waitForTimeout(500)
+      const { id } = await shareLap(page, 1, { name: 'Lib Oval', who: 'private' })
+      await page.evaluate(async (n) => (await navigator.storage.getDirectory()).removeEntry(n, { recursive: true }), 'slower')
+      await hash(page, '#/library')
+      await listed(page, 3)
+      expect(await page.$eval(`.lib-list a[href="#/lap/${id}"]`, (a) => a.textContent) === 'Lap 1', 'the shared lap is not under its recording')
+      const state = await page.$$eval('.lib-list > li', (l) => l.map((e) => [e.querySelector('.lib-open').textContent, e.querySelector('[data-files]').dataset.files]))
+      expect(state.filter(([, f]) => f === 'here').length === 2 && state.find(([n]) => n === 'Rainy Tuesday')[1] === 'gone', JSON.stringify(state))
+      await page.click('.lib-open >> text=Rainy Tuesday')
+      await page.waitForSelector('.lib-line')
+      expect(/Can't find .*MP4 — drop it again/.test(await text(page, '.lib-line')), await text(page, '.lib-line'))
+      for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `#/library at ${w}`) }
+    })
+    await step('on the drop screen', async () => {
+      await page.goto(`${page.base}?r=9`)
+      await page.waitForSelector('#recent .recent-open')
+      expect((await page.$$eval('.r-name', (e) => e.map((x) => x.textContent))).includes('Rainy Tuesday'), 'the Recent list has the old name')
+      const h = await page.evaluate(() => [document.getElementById('recent').style.minHeight, document.querySelector('.recent-h').offsetHeight])
+      expect(h[0] === '174px' && h[1] === 24, `the list's room: ${h}`)
+      await page.click('.recent-all')
+      await listed(page, 3)
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `3 recordings by the day driven, "Rainy Tuesday" kept over a reopen, opened in ${first} ms and over another in ${second} ms with no scan; its lap shared, its files missed; 0 foreign requests`
+  },
+
+  // WEB-127. Taking one out says what goes and what stays, and can be undone whole; what it says stays does. Past twenty recordings none
+  // is lost, and a full store gives up the oldest kept Session, never a recording.
+  async 'library-remove'(page) {
+    const out = foreign(page)
+    const names = await threeKept(page)
+    await page.goto(`${page.base}?r=1#/library`)
+    await listed(page, 3)
+    const row = () => page.locator('.lib-list > li', { hasText: `${names.laps[1]} laps` })
+    const id = await row().getAttribute('data-id'), was = await kept127(page)
+    await row().locator('[data-do=remove]').click()
+    const says = await text(page, '.lib-remove')
+    expect(/Goes: its laps and telemetry in this browser \([\d.]+ MB\)/.test(says) && says.includes(`your best time at ${names.track}`), says)
+    for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `about to remove, at ${w}`) }
+    await page.click('.lib-remove >> text=Keep it')
+    await page.waitForFunction(() => document.activeElement?.dataset.do === 'remove')
+    await row().locator('[data-do=remove]').click()
+    await page.click('.lib-remove >> text=Remove it')
+    await page.waitForSelector('.lib-gone')
+    const left = await kept127(page)
+    expect(!left.sessions[id] && !left.cache.includes(id) && Object.keys(left.sessions).length === 2 && left.pbs === was.pbs, 'it is still in the store, or its best time went')
+    expect(await page.evaluate(() => localStorage.getItem('pacer.recent')) === '2', 'the drop screen keeps room for three')
+    await step('the focus on Undo', () => page.waitForFunction(() => document.activeElement?.textContent === 'Undo', null, { timeout: 5000 }))
+    await page.keyboard.press('Enter')
+    await listed(page, 3)
+    const back = await kept127(page)
+    expect(back.sessions[id] === was.sessions[id] && back.cache.includes(id), 'Undo did not bring it back as it was')
+    await step('it opens after Undo', async () => {
+      await row().locator('.lib-open').click()
+      await page.waitForFunction((n) => document.querySelectorAll('section.laps tbody tr').length === n, names.laps[1], { timeout: 30000 })
+      await page.waitForTimeout(500)
+    })
+    await step('for good', async () => {
+      await hash(page, '#/library')
+      await listed(page, 3)
+      await row().locator('[data-do=remove]').click()
+      await page.click('.lib-remove >> text=Remove it')
+      await page.waitForSelector('.lib-gone')
+      await page.reload()
+      await listed(page, 2)
+      expect(await page.evaluate(async () => { for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle('slower')).keys()) return true; return false }), 'the video files went with it')
+    })
+    await step('more than twenty, and a full store', async () => {
+      await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+        const tx = o.result.transaction(['sessions', 'cache'], 'readwrite'), s = tx.objectStore('sessions'), c = tx.objectStore('cache'), g = s.getAll(), h = c.getAll()
+        h.onsuccess = () => { for (let i = 0; i < 25; i++) { s.put({ ...g.result[0], id: `old${i}`, bytes: i, name: `Old ${i}`, savedAt: 1000 + i, lib: undefined }); c.put({ ...h.result[0], id: `old${i}` }) } }
+        tx.oncomplete = () => { o.result.close(); ok() } } }))
+      await page.addInitScript(() => {
+        let full = 2
+        const put = IDBObjectStore.prototype.put
+        IDBObjectStore.prototype.put = function (v) { if (this.name === 'cache' && full && full--) throw new DOMException('full', 'QuotaExceededError'); return put.apply(this, arguments) }
+      })
+      await openFrom(page, 'slower')
+      const now = await kept127(page)
+      expect(Object.keys(now.sessions).length === 28, `${Object.keys(now.sessions).length} recordings of 28`)
+      expect(now.cache.length === 26 && !now.cache.includes('old0') && !now.cache.includes('old1'), `${now.cache.length} kept Sessions: ${now.cache}`)
+      await page.goto(`${page.base}?r=7`)
+      await page.waitForSelector('#recent .recent-open')
+      expect(await page.$$eval('.recent-open', (b) => b.length) === 20 && await text(page, '.recent-all') === 'Library (28)', `Recent: ${await text(page, '.recent-all')}`)
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `"${says.slice(0, 60)}…", undone whole, then for good; 28 recordings kept, the oldest 2 Sessions gone for a full store; 0 foreign requests`
+  },
+
+  // WEB-127. What an earlier build kept: a record without the fields the library added, a Session without those later builds added. It is
+  // listed by the day its GPS says, compared, named and opened from its cache. An empty library, and one whose store is gone, say so.
+  async 'library-old-cache'(page) {
+    const out = foreign(page)
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.soc-library .soc-empty')
+    expect(/No recordings here yet/.test(await text(page, '.soc-library .soc-empty')) && await page.$eval('#nav', (n) => [...n.children].find((a) => a.textContent === 'Library').hidden), 'an empty library, or a way there from everywhere')
+    for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `an empty library at ${w}`) }
+    const names = await threeKept(page)
+    await page.waitForTimeout(300)
+    // The record of WEB-20 and no more; two Sessions of before the crossings, the corners, the g-meter and all that was counted since,
+    // one of a later build, whose GPS clock alone says that it was driven first.
+    await page.evaluate((laps) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const tx = o.result.transaction(['sessions', 'cache'], 'readwrite'), s = tx.objectStore('sessions'), c = tx.objectStore('cache'), g = s.getAll(), h = c.getAll()
+      const only = (v, keys) => Object.fromEntries(keys.filter((k) => k in v).map((k) => [k, v[k]]))
+      g.onsuccess = () => { for (const r of g.result) s.put(only(r, ['id', 'key', 'name', 'date', 'bytes', 'track', 'lapCount', 'fastestS', 'fastestN', 'lapTimes', 'chapters', 'dir', 'savedAt', 'cached'])) }
+      h.onsuccess = () => { for (const r of h.result) c.put({ ...r, session: r.session.laps.length === laps ? { ...r.session, stats: { ...r.session.stats, marks: undefined }, thetaB: undefined, alt: undefined } : only(r.session, ['key', 'name', 'bytes', 't', 'mediaT', 'x', 'y', 'dist', 'speed', 'laps', 'track', 'summary', 'raw']) }) }
+      tx.oncomplete = () => { o.result.close(); ok() } } }), names.laps[1])
+    await page.goto(`${page.base}?perf&r=2#/library`)
+    await listed(page, 3)
+    const texts = await page.$$eval('.lib-list > li', (l) => l.map((e) => e.textContent))
+    expect(new RegExp(`${names.laps[1]} laps`).test(texts[2]), `the one driven first is not last: ${texts.join(' | ')}`)
+    await page.locator('.lib-list > li').nth(2).locator('text=Compare').click()
+    await step('compared', () => page.waitForSelector('.lib-differ .slower, .lib-differ .faster', { timeout: 15000 }))
+    await page.click('text=Back to the library')
+    await listed(page, 3)
+    await page.locator('.lib-list > li').nth(2).locator('.lib-open').click()
+    await page.waitForFunction((n) => document.querySelectorAll('section.laps tbody tr').length === n, names.laps[1], { timeout: 30000 })
+    expect(await page.evaluate(() => !performance.getEntriesByType('resource').some((e) => /scan\.worker/.test(e.name) && e.initiatorType === 'other')), 'the old session was scanned again')
+    expect(!out.length, `foreign: ${out}`)
+    return `an empty library says so; 3 records of the first build listed by the day driven, compared and opened with no scan; 0 foreign requests`
+  },
+
+  // WEB-127. A lap of one recording against a lap of another, nothing shared: the difference in words is the Δ at the line and the corner
+  // table's last row, and a swap turns its sign. Laps of two layouts, or round opposite ways, get a sentence and no Δ.
+  async 'library-compare'(page) {
+    const out = foreign(page)
+    const names = await threeKept(page)
+    await page.goto(`${page.base}?r=1#/library`)
+    await listed(page, 3)
+    await page.locator('.lib-list > li', { hasText: `${names.laps[1]} laps` }).locator('text=Compare').click()
+    const line = () => text(page, '.lib-differ'), signed = (t) => { const m = t.match(/([\d.]+) s (quicker|slower)/); return Math.round(m[1] * 1000) * (m[2] === 'slower' ? 1 : -1) }
+    const read = async () => {
+      await page.waitForSelector('.lib-differ .faster, .lib-differ .slower', { timeout: 15000 })
+      await page.waitForFunction(() => /Lap[+−]/.test(document.querySelector('.soc-corners tbody tr:last-child')?.textContent), null, { timeout: 15000 })
+      await page.focus('.soc-chart')
+      await page.keyboard.press('End')
+      await page.waitForFunction(() => +document.querySelector('.soc-chart').ariaValueNow === +document.querySelector('.soc-chart').ariaValueMax)
+      const said = signed(await line()), delta = thouOf((await text(page, '.soc-legend b')).match(/Δ ([+−][\d.]+)/)[1]), row = thouOf(await text(page, '.soc-corners tbody tr:last-child td'))
+      expect(Math.abs(said - delta) <= 1 && Math.abs(said - row) <= 1, `in words ${said} ms, Δ at the line ${delta}, the corners' sum ${row}`)
+      return said
+    }
+    const a = await step('the slower day against the best', read)
+    const [ta, tb] = [await line(), await page.$$eval('.lib-sides select', (s) => s.map((x) => x.selectedOptions[0].textContent))]
+    expect(a > 0 && tb.length === 4, `${ta}; ${tb}`)
+    await drawn(page, '.soc-lap-map canvas', 8, 'the map')
+    await drawn(page, '.soc-lap-chart canvas', 8, 'the chart')
+    for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `two laps of mine at ${w}`) }
+    await page.click('text=Swap the two')
+    await page.waitForFunction((t) => { const e = document.querySelector('.lib-differ'); return e && e.textContent !== t }, ta)
+    expect(await step('swapped', read) === -a, 'the swap did not turn the sign')
+    await step('another lap, kept by the address', async () => {
+      const lap = page.locator('.lib-sides [aria-label="Compared with: lap"]'), was = await line()
+      await lap.selectOption({ index: (await lap.evaluate((s) => s.selectedIndex)) ? 0 : 1 })
+      await page.waitForFunction((t) => document.querySelector('.lib-differ')?.textContent !== t, was)
+      const now = await line()
+      await page.reload()
+      await page.waitForSelector('.lib-differ')
+      expect(await line() === now, `after a reload: ${await line()}, not ${now}`)
+    })
+    // The same circuit made another by hand: half as long again one way, then driven the other way round, then begun elsewhere.
+    const odd = await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const tx = o.result.transaction(['sessions', 'cache'], 'readwrite'), s = tx.objectStore('sessions'), c = tx.objectStore('cache'), g = s.getAll(), h = c.getAll()
+      g.onsuccess = () => { h.onsuccess = () => {
+        const r = g.result.find((x) => x.track), v = h.result.find((x) => x.id === r.id)
+        const put = (name, bytes, edit) => { const x = structuredClone(v.session); edit(x); s.put({ ...r, id: name, name, title: name, bytes, lib: undefined }); c.put({ ...v, id: name, session: x }) }
+        const turn = (x, f) => { for (const l of x.laps) { const [i, n] = [l.startIdx, l.endIdx - l.startIdx + 1], cut = [x.x.slice(i, i + n), x.y.slice(i, i + n)]; for (let k = 0; k < n; k++) { const j = f(k, n); x.x[i + k] = cut[0][j]; x.y[i + k] = cut[1][j] } } delete x.lapEdges }
+        put('Long layout', 1, (x) => { for (let i = 0; i < x.x.length; i++) { x.x[i] *= 1.8; x.dist[i] *= 1.4 } for (const l of x.laps) l.distanceM *= 1.4; delete x.lapEdges })
+        put('Backwards', 2, (x) => turn(x, (k, n) => n - 1 - k))
+        put('Other line', 3, (x) => turn(x, (k, n) => (k + (n >> 2)) % n))
+        tx.oncomplete = () => { o.result.close(); ok(true) } } } } }))
+    expect(odd, 'no odd ones')
+    const said = []
+    for (const [name, want] of [['Long layout', /two different layouts: \d+ m round, and \d+ m/], ['Backwards', /opposite ways/], ['Other line', /one circuit timed from two different places/]]) {
+      await step(name, async () => {
+        await page.goto(`${page.base}?r=${name.length}#/library`)
+        await listed(page, 6)
+        await page.locator('.lib-list > li', { hasText: names.track, has: page.locator('.lib-open', { hasText: /^GX/ }) }).first().locator('text=Compare').click()
+        await page.waitForSelector('.lib-differ')
+        const pick = page.locator('.lib-sides [aria-label="Compared with: recording"]')
+        expect(!/Same layout/.test(await pick.locator('optgroup', { hasText: name }).getAttribute('label')), 'offered as the same layout')
+        await pick.selectOption({ label: await pick.locator('option', { hasText: name }).textContent() })
+        await page.waitForFunction(() => /no Δ/i.test(document.querySelector('.lib-differ')?.textContent))
+        expect(want.test(await line()) && !(await page.$('.soc-chart, .soc-corners')), `${await line()}, or a Δ all the same`)
+        await page.waitForFunction(() => document.querySelectorAll('.lib-apart canvas').length === 2)
+        if (name === 'Long layout') for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `two layouts at ${w}`) }
+        said.push(name)
+      })
+    }
+    await step('best at the track, layouts apart', async () => {
+      await page.goto(`${page.base}?r=77#/library`)
+      await listed(page, 6)
+      await page.selectOption('.lib-bar [aria-label=Track]', names.track)
+      await page.waitForFunction(() => [...document.querySelectorAll('.lib-best .note')].filter((e) => e.textContent === 'another layout').length >= 1)
+    })
+    await step('one that is not there', async () => {
+      await hash(page, '#/library/compare/nope.3')
+      await page.waitForSelector('.soc-study .soc-empty')
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `${ta} Its Δ and its corners say the same, swapped the opposite; no Δ for ${said.join(', ')}; 0 foreign requests`
+  },
+
+  // WEB-127. Pacer installed: a manifest Chrome takes with no complaint, its pictures the sizes they say, all of it there offline; an MP4 the
+  // system opens is a drop with its handles kept, over an open session too, held under an export; a lap file opens; a shortcut moves the page,
+  // the bare address does not. The offer to install is kept for the one button on Me. No share_target: without its worker a share would be a request with the video in it.
+  async 'install-app'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'launchQueue', { value: { setConsumer: (f) => { window.__launch = f } } })
+    })
+    await page.goto(page.base)
+    const cdp = await page.context().newCDPSession(page)
+    await page.waitForSelector('link[rel=manifest]', { state: 'attached' })
+    const m = await cdp.send('Page.getAppManifest'), app = JSON.parse(m.data)
+    expect(!m.errors.length, `the manifest: ${JSON.stringify(m.errors)}`)
+    expect(!('share_target' in app), 'a share_target: its files would go to the server where no worker answers')
+    const bad = await page.evaluate(async (icons) => (await Promise.all(icons.map(async (i) => { const b = await createImageBitmap(await (await fetch(i.src)).blob()); return `${b.width}x${b.height}` === i.sizes ? null : `${i.src} is ${b.width}x${b.height}` }))).filter(Boolean), [...app.icons, ...app.shortcuts.flatMap((s) => s.icons)])
+    expect(!bad.length, bad.join())
+    const errors = (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.map((e) => e.errorId).filter((e) => e !== 'in-incognito')
+    expect(!errors.length, `not installable: ${errors}`)
+    await page.waitForFunction(() => window.__launch)
+    await keepIn(page, 'known', known())
+    await keepIn(page, 'gp', gp())
+    const launch = (dir, targetURL) => page.evaluate(async ([dir, targetURL]) => {
+      const files = []
+      if (dir) for await (const h of (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir)).values()) files.push(h)
+      window.__launch({ files, targetURL: new URL(targetURL, document.baseURI).href })
+    }, [dir, targetURL])
+    await step('a recording', async () => {
+      await launch('known', './#/analyse')
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await page.waitForFunction(() => localStorage.getItem('pacer.recent') === '1')
+      const [r] = await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(g.result.map((x) => x.chapters.map((c) => !!c.handle))) } } }))
+      expect(r.length === known().length && r.every(Boolean), `its handles were not kept: ${r}`)
+    })
+    await step('another, over the open one', async () => {
+      const was = await text(page, '.track-name')
+      await launch('gp', './#/analyse')
+      await page.waitForFunction((t) => { const e = document.querySelector('.track-name'); return e && e.textContent !== t }, was, { timeout: 30000 })
+      await page.waitForSelector(LAPS)
+    })
+    await step('a lap file, and shortcuts', async () => {
+      const p = await newPage(), path = join(tmp, `launch-${Date.now()}.pacerlap`)
+      try {
+        await lapToSave(p, gp(), { caption: 'launched' })
+        await p.evaluate(() => { window.showSaveFilePicker = undefined })
+        writeFileSync(path, await download(p))
+      } finally { await p.context().close() }
+      await keepIn(page, 'lap', [path])
+      await hash(page, '#/tracks')
+      await launch('lap', './')
+      await page.waitForFunction(() => document.querySelector('#lapnote') || /^#\/lap\//.test(location.hash))
+      await page.waitForFunction(() => /^#\/lap\//.test(location.hash), null, { timeout: 10000 })
+      await launch(null, './#/library')
+      await page.waitForSelector('.soc-library h1')
+      await launch(null, './')
+      await page.waitForTimeout(200)
+      expect(await page.evaluate(() => location.hash) === '#/library', 'opening the app again left the page')
+    })
+    await step('the entry on Me', async () => {
+      await hash(page, '#/me')
+      const b = '.soc-install button'
+      await page.waitForSelector(b)
+      await page.click(b)
+      await page.waitForFunction(() => /own menu/.test(document.querySelector('.soc-install .note').textContent))
+      const shown = await page.evaluate(() => {
+        const e = new Event('beforeinstallprompt', { cancelable: true })
+        window.__asked = 0
+        e.prompt = async () => { window.__asked++ }
+        e.userChoice = Promise.resolve({ outcome: 'accepted' })
+        dispatchEvent(e)
+        return [e.defaultPrevented, window.__asked]
+      })
+      expect(shown[0] && shown[1] === 0, 'the browser asks by itself')
+      await page.click(b)
+      await page.waitForFunction(() => /^Installed/.test(document.querySelector('.soc-install .note').textContent))
+      expect(await page.evaluate(() => window.__asked) === 1, 'not asked once')
+      for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `Me with the entry at ${w}`) }
+    })
+    await step('offline', async () => {
+      await page.waitForFunction(async () => (await navigator.serviceWorker?.getRegistration())?.active?.state === 'activated' && navigator.serviceWorker.controller, null, { timeout: 30000 })
+      await page.context().setOffline(true)
+      await page.goto(`${page.base}#/library`).catch(() => {})
+      await page.reload()
+      await listed(page, 2)
+      const got = await page.evaluate(async () => { const l = document.querySelector('link[rel=manifest]').href, m = await (await fetch(l)).json(); return (await Promise.all(m.icons.map((i) => fetch(new URL(i.src, l)).then((r) => r.ok)))).every(Boolean) })
+      expect(got, 'the manifest or an icon is not there offline')
+      await page.context().setOffline(false)
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `${app.icons.length} icons, ${app.file_handlers.length} kinds of file, ${app.shortcuts.length} shortcuts; an MP4 opens with its handles kept, over an open session too; a lap file opens; asked to install once, at the button; there offline; 0 foreign requests`
   },
 
   // WEB-132. Watch, and the world changing under it: the next lap's driver blocked in another tab takes the next lap away and not

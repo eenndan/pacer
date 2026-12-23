@@ -28,6 +28,8 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/me?privacy` | who sees a new lap, who may comment, what a shared lap holds, whom I muted, blocked and reported, and the delete of everything I shared | [1280](privacy-1280.png) · [390](privacy-390.png) |
 | `#/me?progress`, `#/u/:handle?progress` | a driver's laps by date at each track and class, the best so far as a line that steps down, what the best lap has over the first, part by part, and every lap in a table | [1280](progress-1280.png) · [390](progress-390.png) |
 | `#/me?goals` | my goals: a time or a lap to beat, the gap left and the corners with the most of it; my rivals, track by track | [1280](goals-1280.png) · [390](goals-390.png) |
+| `#/library` | every recording opened in this browser: day, track, laps, best lap, whether its files are there, what was shared from it; search, order, rename, remove (WEB-127) | [1280](library-1280.png) · [390](library-390.png) |
+| `#/library/compare/:rec.:lap/:rec.:lap` | a lap of one recording against a lap of another, nothing shared; two layouts get a sentence and no Δ. `:rec` is `mine.ts` `tokenOf`: a hash, no file name | [1280](library-compare-1280.png) · [390](library-compare-390.png) |
 | "⋯" on a lap, a comment or a driver's page | mute, block, report | [1280](moderate-1280.png) · [390](moderate-390.png) |
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
 
@@ -60,6 +62,12 @@ width) the card at the top stays there. `kept.ts` holds the laps, the scroll and
 places in its first frame, with the focus on the card that was left. The list is an ARIA feed: a card says which it is of how many, Page Down and Page Up
 go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
 the cards that are there.
+
+**The library and the installed app** (WEB-127) are of this browser alone: neither asks `SocialApi` for anything, and a backend changes neither. `libraryWork.ts`
+reads the recordings' records (`store/sessions.ts`) and, once for each, its kept Session: its size, its day, the shape of its best lap (`SessionRecord.lib`, good for one
+`savedAt`). A record of an older build has none of it and is read the same way. `layouts.ts` says whether two laps are of one layout. `installed.ts`, fetched by
+`nav.ts`, adds the manifest's link (so the first bytes of the page are as they were), keeps the browser's offer to install for the button on Me, and hands
+what the system opens (`file_handlers`) to the page as a drop, handles and all. There is no `share_target` (DECISIONS WEB-127.10). The icons are `scripts/make_icons.mjs`'s.
 
 **A card's video** plays muted, one at a time: the one nearest the middle of the window of those at least 60 % in sight, once the scroll has rested for
 250 ms. It lies over the poster (or the map) and moves nothing. Never with reduced motion or data saving asked for; the button in its corner stops all of
