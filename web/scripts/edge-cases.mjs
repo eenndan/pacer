@@ -2592,6 +2592,38 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         expect(await seen(), 'the video it plays is out of sight')
         await page.evaluate(() => { window.__pacerProxy.sync().pause?.() })
       })
+      // WEB-182: with Safari's bars there, and gone (the window is that much higher): the video is where it was, and the page is.
+      await step('it stays, and what is under it is in reach', async () => {
+        const last = await page.evaluate(() => document.querySelector('.laps').getBoundingClientRect().bottom + scrollY)
+        // Playwright makes the screen as high as the window; only Chrome can be told of a phone's own under its bars.
+        const cdp = browserName === 'chrome' ? await page.context().newCDPSession(page) : null
+        const tall = (height) => (cdp ? cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height, screenWidth: 390, screenHeight: 844, deviceScaleFactor: 2, mobile: true }) : page.setViewportSize({ width: 390, height: height + 108 }))
+        for (const height of [560, 640, 736]) {
+          await tall(height)
+          for (let y = 400; y < last - 500; y += 230) {
+            const st = await page.evaluate(async (y) => {
+              scrollTo(0, y)
+              await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+              const v = document.querySelector('.slot-video'), end = v.getBoundingClientRect().bottom, dock = document.querySelector('#nav').getBoundingClientRect().top, lost = []
+              for (const e of document.querySelectorAll('.main > :not(.slot-video) :is(button, select, input, tbody tr)')) {
+                const r = e.getBoundingClientRect(), x = r.x + r.width / 2, m = r.y + r.height / 2, h = document.elementFromPoint(x, m)
+                if (r.width && getComputedStyle(e).visibility === 'visible' && !e.disabled && e.offsetParent && r.top > end + 6 && r.bottom < dock - 6 && v.contains(h)) lost.push(e.outerHTML.slice(0, 80))
+              }
+              return { y: scrollY, top: v.getBoundingClientRect().top, lost }
+            }, y)
+            expect(Math.abs(st.y - y) < 1 && Math.abs(st.top) < 1 && !st.lost.length, `at ${y} in a window of ${height}: ${JSON.stringify(st)}`)
+          }
+        }
+        const at = await page.evaluate(() => scrollY)
+        for (const height of [560, 640, 560, 736]) {   // no scroll of its own as the bars go and come
+          await tall(height)
+          await drawn()
+          const now = await page.evaluate(() => [scrollY, document.querySelector('.slot-video').getBoundingClientRect().top])
+          expect(Math.abs(now[0] - at) < 1 && Math.abs(now[1]) < 1, `the bars moved the page from ${at} to ${now[0]}, the video to ${now[1]}`)
+        }
+        await cdp?.detach()
+        for (const height of [843, 844]) await page.setViewportSize({ width: 390, height })   // one it has set already is not set again
+      })
       await step('a corner, pressed under the laps', async () => {
         await page.locator('.where:not(.stats, .gmeter, .ref-panel) > summary').tap()
         const go = page.locator('.where-rows li > button:first-child')

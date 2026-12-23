@@ -311,8 +311,10 @@
 }
 
 /* WEB-183: on a phone the video stays in sight over the map, the chart and the laps, which all move it; over the panels below them
-   once a row there has (Shortcuts.tsx: data-follow). Two pictures are too tall for that, and so is one in a low window. */
-@media (max-width: 700px) and (min-height: 600px) {
+   once a row there has (Shortcuts.tsx: data-follow). Two pictures are too tall for that, and so is one in a low window or on a small phone.
+   A phone's window grows by up to 80 px as the browser's bars go: one that is under 600 with them and over without would get the video
+   in the middle of a scroll. So a phone is told by its screen, which stays (WEB-182). */
+@media (max-width: 700px) and (min-height: 500px) and (min-device-height: 668px) {
   .slot-video:where(:not(:has(.cmp-pane))) { position: sticky; top: 0; z-index: 4; box-shadow: 0 0 0 6px var(--bg); }
   .session[data-follow] > .main { display: contents; }
   .session[data-follow] > .secondary > details { scroll-margin-top: calc(var(--vid) + 8px); }
