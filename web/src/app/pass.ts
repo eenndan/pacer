@@ -433,6 +433,8 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     // nor a frame the seek before it left behind, further on than playing from that place can have come (WEB-176)
     if (sync.aimT !== aim) { aim = sync.aimT; since = performance.now() }
     if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
+    // nor before the player is sent to the lap picked: a key pressed as the lap clicked before it lands was undone by that lap's picture (WEB-190)
+    if (sync.lapN !== st.selectedLapN) return
     if (!s || !n || n === followed) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap

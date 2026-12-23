@@ -112,7 +112,8 @@ function shrink(): void {
   if (v.style.getPropertyValue('--cut') !== cut) v.style.setProperty('--cut', cut)
 }
 const toPair = (until: number): void => {
-  if ($('.cmp-pane')) $('.slot-video')!.scrollIntoView({ block: 'start' })
+  // with the pass's controls the video no longer stays in sight (app.css): gone to before them, it was left far above (WEB-190)
+  if ($('.slot-video:has(> .cmp-pane) .pass[data-pair]')) $('.slot-video')!.scrollIntoView({ block: 'start' })
   else if (performance.now() < until) requestAnimationFrame(() => toPair(until))
 }
 /** WEB-183: on a phone a row of the panels under the laps moves a video far above it: from then on the video stays in sight there

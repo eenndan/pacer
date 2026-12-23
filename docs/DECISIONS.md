@@ -704,6 +704,7 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-188.3 | "vs" and the tick on a phone | "vs" is a pill, and a line over the table says "vs: both videos, ☐: drawn on the chart" | default applied 2026-12-23 | There is no hover to ask. |
 | WEB-188.4 | The map's buttons on a phone (replaces WEB-183.5 for Reset sectors) | in a row under the map, Reset sectors dimmed while it is off | default applied 2026-12-23 | They lay on the track. |
 | WEB-188.5 | The export's "More" on a phone | opens inside the strip and moves the page down | default applied 2026-12-23 | It lay over the video and the map. |
+| WEB-190.1 | Home's row of filters and its line about the samples on a phone | the line is 12 px, and the buttons share the row's width with less room inside, so each is one line in a wider font too | default applied 2026-12-23 | In Linux's font, as an Android phone's may be, both wrapped and the first lap's time went under the dock. At 320 px in a wide font the row still wraps. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

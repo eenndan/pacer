@@ -2151,6 +2151,23 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await page.keyboard.press('ArrowDown')
       await page.waitForFunction((n) => { const r = document.getElementById(`lap${n}`), f = document.querySelector('.lap-foot').getBoundingClientRect(); return r.classList.contains('sel') && r.getBoundingClientRect().bottom <= f.top + 1 }, last, { timeout: 5000 })
         .catch(async () => expect(false, `the foot lies on lap ${last}: ${await page.evaluate((n) => { const r = document.getElementById(`lap${n}`), f = document.querySelector('.lap-foot').getBoundingClientRect(), b = document.querySelector('section.laps'); return JSON.stringify([document.querySelector('tr.sel').id, r.getBoundingClientRect().bottom, f.top, f.height, b.scrollTop, b.scrollHeight, b.clientHeight, window.__pacerProxy.sync().playing]) }, last)}`))
+      // WEB-190: the lap clicked lands after ↓ and before the page has sent the player on, as on a slow machine: ↓ holds.
+      const [was, now] = await page.evaluate(async ([from, to]) => {
+        const S = window.__pacerProxy.sync(), row = document.getElementById(`lap${from}`), sel = () => document.querySelector('section.laps tr.sel').id, rest = () => new Promise((ok) => setTimeout(ok, 300))
+        document.getElementById(`lap${to}`).click()   // the playhead is in another lap than the one clicked next
+        S.pause()
+        while (S.seekBusy || S.loading || S.firstFrameAim) await rest()
+        const was = sel()
+        row.click()
+        S.pause()
+        const land = S.firstFrameAim?.localT
+        document.querySelector('section.laps > table').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+        if (land === undefined) return [was, 'the picture came too soon']
+        S.frame(land - (S.alt?.startLocal ?? 0))
+        await rest()
+        return [was, sel()]
+      }, [first.at(-2).n, last])
+      expect(was === `lap${last}` && now === was, `↓ from the lap clicked, its picture landing after: ${now}, not lap${last} (it was ${was})`)
       await page.click(b)
       expect(!(await lines()).length, 'does not close')
       return `${head}`
@@ -2657,6 +2674,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await page.waitForSelector('.cmp-pane')
         await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 }, null, { timeout: 5000 })   // both pictures, gone to
         await page.waitForSelector('.corner-ring')
+        await page.waitForSelector('.pass[data-pair] > .pass-ctl', { state: 'attached', timeout: 5000 })   // a part of its own (WEB-190: `press-before-chunk` has it come whatever the video does)
         const [ring, map] = [await box('.corner-ring'), await box('.slot-map canvas')]
         const off = await page.evaluate(() => { const m = document.querySelector('.slot-map canvas'), r = document.querySelector('.corner-ring'), c = window.__pacerProxy.sync().session.corners.list.find((x) => `C${x.n}` === r.dataset.corner), p = m.__map.toPx(c.x, c.y), a = r.getBoundingClientRect(), b = m.getBoundingClientRect(); return Math.hypot(a.x + 10 - b.x - p[0], a.y + 10 - b.y - p[1]) })
         const play = await box('.pass-ctl'), pics = await box('.slot-video > .player:not(.cmp-pane) .player-pic')
@@ -6002,10 +6020,27 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.waitForTimeout(300)
       say((await picked()) === later && !(await page.$eval('.pass-say', (e) => e.textContent)), `a pass asked for before lap ${later} was picked took its place: lap ${await picked()}`)
 
+      // WEB-190: a pass played, and a corner compared, while the page has had no idle moment: Loop, Slow and the speed are over the video all the same
+      for (const [name, press] of [['a pass played', async () => { await page.click('details.stats > summary'); await page.click('#stats-tab-corners'); await page.click('table.stats-quickest tbody tr button') }],
+        ['a corner compared', async () => { await page.click('.where:not(.stats, .gmeter, .ref-panel) > summary'); await page.click('.where-rows li > button:first-child'); await page.click('.where-cmp:not([aria-disabled=true])'); await page.waitForSelector('.cmp-pane') }]]) {
+        await fresh()
+        await page.addInitScript(() => { window.requestIdleCallback = () => 0 })
+        const phone = name === 'a corner compared'
+        if (phone) await page.setViewportSize({ width: 390, height: 844 })
+        expect((await open(page, slow())) === 'laps', 'no laps')
+        await page.waitForSelector('.slot-video .player-btn')
+        await page.waitForFunction(() => window.__pacerProxy?.sync?.())
+        await press()
+        say(await page.waitForSelector('.slot-video .pass-ctl [aria-label="Loop this pass"]:not([hidden])', { timeout: 8000 }).then(() => true, () => false), `${name} on a busy page has no controls`)
+        // and there, where the controls end the video's staying in sight, it is gone to with them
+        const top = () => page.$eval('.slot-video', (v) => v.getBoundingClientRect().top)
+        if (phone) say(await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 && document.querySelector('.pass[data-pair]') }, null, { timeout: 5000 }).then(() => true, () => false), `${name} on a phone: its two videos are at ${await top()} px`)
+      }
+
       expect(!bad.length, bad.join('; '))
       expect(!errors.flat().length, errors.flat().join(' | '))
       expect(!out.flat().length, `requests beyond the origin: ${out.flat().join(' ')}`)
-      return 'pressed before its part is there: a row and Space play once the player comes, a lap picked since is left alone; five sheets stay off a page gone to since; ⌘K keeps what is typed; an export too late asks again; a pass gives way to a later pick; 0 foreign requests'
+      return 'pressed before its part is there: a row and Space play once the player comes, a lap picked since is left alone; five sheets stay off a page gone to since; ⌘K keeps what is typed; an export too late asks again; a pass gives way to a later pick; a pass has its controls on a page never idle; 0 foreign requests'
     } finally { await page.context().close() }
   },
 
@@ -10290,7 +10325,7 @@ print(json.dumps({
     })
 
     const found = () => page.$$eval('.soc-search section', (s) => s.map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent)))
-    const finds = (d, t) => page.waitForFunction(([d, t]) => { const s = [...document.querySelectorAll('.soc-search section')].map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent).join()); return s[0] === d && s[1] === t }, [d, t]).catch(async () => { throw new Error(`found ${JSON.stringify(await found())}`) })
+    const finds = (d, t) => page.waitForFunction(([d, t]) => { const s = [...document.querySelectorAll('.soc-search section')].map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent).join()); return s[0] === d && s[1] === t }, [d, t]).catch(async () => { throw new Error(`found ${JSON.stringify(await found())} at ${await page.evaluate(() => `${location.hash}, "${document.querySelector('.soc-search input')?.value}" typed`)}`) })
     await step('the search', async () => {
       await hash(page, '#/')
       await page.fill('.soc-bar1 input', 'hollow')
@@ -10304,6 +10339,9 @@ print(json.dumps({
       await page.fill('.soc-search input', '')
       await page.waitForFunction(() => document.querySelectorAll('.soc-search li').length > 14)
       await page.fill('.soc-search input', 'turn')
+      // WEB-190: the answer first. The page gives itself the address in the letter's own task, but a reload in the same moment can still
+      // be of the address before it: the browser's business, and with it everyone is there, as asked.
+      await finds('Turbo Turnip', '')
       await page.reload()
       await finds('Turbo Turnip', '')
       await page.click('.soc-search li a')
@@ -17452,6 +17490,9 @@ print(json.dumps({
         const [card, time, bar, cls] = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return [r('.soc-card').top, r('.soc-card-time').bottom, r('#nav').top, window.__cls] })
         expect(card < h / 2 + 30 && time < bar && cls === 0, `at ${w} × ${h} the first lap starts at ${card}, its time ends at ${time}, the bar is at ${bar}; layout shift ${cls}`)
         expect(!(await page.$('.soc-rail')) && await page.isVisible('#choose') && await page.isVisible('#demo'), 'the band or the records')
+        // WEB-190: a phone's own font may be wider: a line that wraps there puts the time under the dock. (After the shift is read: this is one.)
+        const wide = await page.evaluate((f) => { document.documentElement.style.setProperty('--font', f); const r = (s) => document.querySelector(s).getBoundingClientRect(); return [r('.soc-card').top, r('.soc-card-time').bottom, r('#nav').top, r('.soc-bar1').height] }, WIDE)
+        expect(wide[0] < h / 2 + 30 && wide[1] < wide[2] && wide[3] < 50, `at ${w} × ${h} in a wide font the first lap starts at ${wide[0]}, its time ends at ${wide[1]}, the bar is at ${wide[2]}; the row of filters is ${wide[3]} px high`)
       }
       await fits(page, 'Home at 360')
       await page.evaluate(() => { window.showOpenFilePicker = undefined })

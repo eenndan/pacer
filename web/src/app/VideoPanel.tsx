@@ -101,6 +101,8 @@ export default function VideoPanel() {
   // WEB-185: a lap pressed before the player was there; it plays once it is, if it is the one selected still.
   const wanted = useRef<[number?, [number, number]?]>([])
   const start = useRef<(n: number, clip?: [number, number]) => void>(() => {})
+  // WEB-190: a pass asked for has its controls at once: the page may not have been idle yet, nor the video drawn (`idle` below).
+  const withPasses = (): void => { if (api.current) void import('./pass').then((m) => setPasses(() => m)) }
   const there = (): void => { const [n, clip] = wanted.current; wanted.current = []; if (n && n === store.get().selectedLapN) start.current(n, clip) }
   const idled = useRef(false)
 
@@ -114,6 +116,7 @@ export default function VideoPanel() {
       mark('play')
       played.current = lap.n
       sync.playLap(lap, clip)
+      if (clip) withPasses()
     }
     // Called synchronously inside the row's pointerdown, before the store's re-render reaches
     // the Player: playLap sets sync.lapN, so the Player's lap effect does not re-show it paused.
@@ -247,6 +250,8 @@ export default function VideoPanel() {
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
   useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo, over])
+  const paired = useStore((s) => !!s.at)
+  useEffect(() => { if (paired) withPasses() }, [paired])
   const [full, setFull] = useState<FullMod | null>(null)
   useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo, over])
   const [refs, setRefs] = useState<RefMod | null>(null)
