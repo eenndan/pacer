@@ -483,6 +483,13 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-152.5 | A recording whose tables cannot be true | telemetry larger than the file, or over a day in one chapter: the line for telemetry that could not be read | default applied 2026-12-23 | A camera starts a new chapter long before that. |
 | WEB-152.6 | `?social-latency=` | at most 10 s | default applied 2026-12-23 | It is for looking at slow answers, and a link can hold it. |
 | WEB-152.7 | The page in another site's frame; the address it was reached from | never shown in one; not passed on | default applied 2026-12-23 | Nothing of ours is embedded anywhere, and a press in a hidden frame could delete a lap. |
+| WEB-157.1 | What a backup leaves out | the camera recordings, the telemetry computed from them, the links to their files, the sample content; the laps' videos if the user says so, never their pictures | default applied 2026-12-23 | The computed telemetry is a few MB for each recording and comes back when one is opened. The file says so before it is written. |
+| WEB-157.2 | What is not the same here as in the backup | what is here stays; one choice for all of it takes the backup's instead | default applied 2026-12-23 | For most things kept here nothing says when they changed, so which is newer can't be told. |
+| WEB-157.3 | What was deleted after the backup was made | comes back with a restore, and the sheet says so | default applied 2026-12-23 | The store keeps no list of what was deleted, and a restore is mostly wanted for just that. |
+| WEB-157.4 | A thing in a backup that can't be read | left out and counted; the rest is restored. A file that is damaged or cut short is refused whole | default applied 2026-12-23 | It may be the only copy. A lap file, which can be asked for again, is refused for one wrong field. |
+| WEB-157.5 | When the library says that there is no backup | from ten recordings or three shared laps on, in the line beside the two buttons, on that page only; after a backup it gives its date | default applied 2026-12-23 | No dialog and nothing to dismiss. |
+| WEB-157.6 | When the browser is asked to keep the storage for good | when a lap is shared (since WEB-123), and when a backup is restored | default applied 2026-12-23 | Firefox asks the user, so it comes with a press that puts something there. |
+| WEB-157.7 | Whether a backup is encrypted | no; the sheet says that whoever has the file can read it | default applied 2026-12-23 | A lost password would be a lost backup. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

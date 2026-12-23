@@ -120,6 +120,7 @@ async function strays(id: string, names: string[]): Promise<string[]> {
 /** Deletes the files a page left that was closed, or stopped, between a file and its record. Nothing another tab is at: whoever writes a lap's
  *  files holds its lock, and what is to go is looked up again under that lock. A record without its file is told so when it is read. */
 export async function sweep(): Promise<number> {
+  if (await get('social', '~restoring').catch(() => null)) await import('./backup').then((m) => m.tidy())   // a restore cut short (WEB-157)
   if (!navigator.locks || !canWriteFiles()) return 0
   const by = new Map<string, string[]>()
   let gone = 0

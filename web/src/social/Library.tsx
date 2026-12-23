@@ -102,6 +102,22 @@ function Row(props: RowProps) {
   )
 }
 
+/** WEB-157: the two sheets, fetched at the press; and when the last backup was made (backup.ts), one line and never more than that. Said to be missing
+ *  only where much would be lost. */
+const MUCH = { recordings: 10, shared: 3 }
+const lastBackup = (): number => { try { return Number(localStorage.getItem('pacer.backup')) || 0 } catch { return 0 } }
+function Keep(props: { all: Kept[]; onDone: () => void }) {
+  const last = lastBackup(), { all } = props, [line, say] = useState('')
+  const press = (what: 'openBackup' | 'openRestore') => (e: MouseEvent) => { const b = e.currentTarget as HTMLElement; say(''); import('./BackupSheets').then((m) => m[what](b, props.onDone)).catch((err) => { console.error(err); say("This didn't load — check the connection and try again.") }) }
+  return (
+    <div class="lib-keep">
+      <button type="button" onClick={press('openBackup')}>Back up…</button><button type="button" onClick={press('openRestore')}>Restore…</button>
+      <span class="note">{last ? `Last backup: ${day(last)}.` : all.length >= MUCH.recordings || all.reduce((n, k) => n + k.shared.length, 0) >= MUCH.shared ? 'No backup yet: all of this is in this browser only, and a browser may clear it.' : ''}</span>
+      {line ? <p class="soc-err" role="alert">{line}</p> : null}
+    </div>
+  )
+}
+
 /** The page's storage as the browser counts it: the app and the shared videos with it. */
 const usage = () => navigator.storage?.estimate?.().then((e) => e.usage ?? 0, () => 0) ?? Promise.resolve(0)
 
@@ -180,6 +196,7 @@ export default function Library() {
               </select>
             </div>
           ) : null}
+          <Keep all={all} onDone={() => void again()} />
           <div role="status">
             {gone ? (
               <p class="lib-gone">Removed {nameOf(gone.rec)}. Its video files are untouched.

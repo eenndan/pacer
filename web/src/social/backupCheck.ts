@@ -1,0 +1,150 @@
+// What a backup may bring into the store (WEB-157). The file may be anybody's, so a record is made anew out of what is known
+// here: each field by its name, held to its range; what is not named is not kept, and a record that does not hold is left out and
+// counted. Laps and tracks go through the very check a lap file does (lapFile.ts), every text through `plainText` (outside.ts).
+
+import type { PbRecord, PbRow } from '../store/pbs'
+import { type SessionRecord, sessionId } from '../store/sessions'
+import { sessionOf } from './checks'
+import {
+  ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
+  type ClipFigures, type LapTelemetry, type Report, type SharedLap, type User,
+} from './contracts'
+import { checkLap } from './lapFile'
+import { ME, TRACK_NAME_MAX, invented, type KeptChallenge, type KeptClub, type KeptComment, type KeptGoal, type KeptPost, type Named, type Rec, type Span } from './localApi'
+import { plainText } from './outside'
+
+/** Thrown at a record that does not hold; it never leaves this file. */
+const no = (): never => { throw new Error('no') }
+const held = <T,>(f: () => T): T | null => { try { return f() } catch { return null } }
+type Obj = Record<string, unknown>
+const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : no())
+const num = (v: unknown, lo: number, hi: number): number => (typeof v === 'number' && v >= lo && v <= hi ? v : no())
+const int = (v: unknown, lo: number, hi: number): number => (Number.isInteger(v) ? num(v, lo, hi) : no())
+const one = <T extends string>(v: unknown, all: readonly T[]): T => (all.includes(v as T) ? v as T : no())
+const list = <T,>(v: unknown, max: number, f: (x: unknown) => T): T[] => (Array.isArray(v) && v.length <= max ? v.map(f) : no())
+const maybe = <K extends string, T>(k: K, v: unknown, f: (v: unknown) => T): { [P in K]?: T } => (v === undefined || v === null ? {} : { [k]: f(v) } as { [P in K]?: T })
+const text = (v: unknown, max: number, min = 0): string => {
+  const s = typeof v === 'string' && v.length <= 16 * max ? plainText(v).slice(0, max) : no()   // its length before it is gone through
+  return s.length < min ? no() : s
+}
+/** What is here, as it would come out of a file: so that the same is the same. */
+export const shown = (s: string): string => plainText(s).replace(/\p{Zs}+/gu, ' ')
+/** A name: its blanks are all one blank, as a lap file's. */
+const name = (v: unknown, max: number): string => text(v, max, 1).replace(/\p{Zs}+/gu, ' ')
+const key = (v: unknown, re: RegExp): string => (typeof v === 'string' && re.test(v) ? v : no())
+/** Any id: it is only ever compared. In one line, or the record of a block could not be read back (WEB-152). */
+const ANY = /^[^\p{Cc}\p{Zl}\p{Zp}]{1,200}$/u
+/** A lap of the user's own, or one out of a lap file. It names files, and must never be a sample lap's. */
+export const LAP = /^[uf]-[0-9a-z-]{1,80}$/
+const FAR_MS = 1e13, FAR_M = 1e5, DAY_S = 86400
+/** Nothing here happened later than now: it would stand above everything for good. */
+const when = (v: unknown): number => Math.min(int(v, 0, FAR_MS), Date.now())
+const ids = (v: unknown) => key(v, ANY)
+const HUE = 2 ** 32
+
+function user(v: unknown, id: RegExp): User {
+  const u = obj(v)
+  return { id: key(u.id, id), handle: key(u.handle, HANDLE_RE), name: name(u.name, 40), avatarSeed: num(u.avatarSeed, -HUE, HUE), homeTrackId: u.homeTrackId === null ? null : ids(u.homeTrackId), bio: text(u.bio ?? '', 160),
+    ...(u.vehicleClass === null ? { vehicleClass: null } : maybe('vehicleClass', u.vehicleClass, (c) => one(c, VEHICLE_CLASSES))), ...maybe('kart', u.kart, (k) => text(k, KART_MAX)) }
+}
+/** The driver of a lap out of a file: nobody but the reader is "You". */
+const friend = (v: unknown): User => { const u = user(v, /^f:[^\p{Cc}\p{Zl}\p{Zp}]{1,80}$/u); return { id: u.id, handle: u.handle, name: /^you$/i.test(u.name) ? 'A friend' : u.name, avatarSeed: u.avatarSeed, homeTrackId: null, bio: '' } }
+const named = (v: unknown): Named[] => list(v, MENTIONS_MAX, (x) => { const n = obj(x); return { handle: key(n.handle, HANDLE_RE), id: ids(n.id), at: when(n.at) } })
+const from = (v: unknown): [number, number?] => { const [a, b] = list(v, 2, when); return b === undefined ? [a ?? no()] : [a ?? no(), b] }
+
+/** What `checkLap` asks for beside the part that is to be checked: a lap of 1 s, by nobody. */
+const NOBODY = { author: { handle: 'nobody', name: 'x', avatarSeed: 0 }, track: { name: 'x', country: '', lengthM: 100, outline: [[0, 0], [50, 0]] }, lapTimeS: 1, sharedAt: Date.UTC(2026, 0), vehicleClass: VEHICLE_CLASSES[0], conditions: CONDITIONS[0],
+  visibility: VISIBILITIES[0], caption: '', trace: { lengthM: 100, t: [0, 1], speed: [1, 1], x: [0, 50], y: [0, 0] } }
+
+/** One lap: the post as it is kept, its telemetry, and what its video says of itself. */
+export interface Lap { post: KeptPost & Pick<SharedLap, 'trace'>; telemetry?: LapTelemetry; clip?: ClipFigures }
+export const lap = (v: unknown): Lap | null => held(() => {
+  const { post, telemetry } = obj(v), p = obj(post), media = p.media === undefined ? null : obj(p.media)
+  // Its words apart: a tag in one's own caption is no reason to lose the lap.
+  const all = { ...NOBODY, ...p, author: NOBODY.author, track: NOBODY.track, caption: '', sharedAt: p.createdAt, telemetry: telemetry ?? undefined, clip: media?.video ?? undefined }
+  // Nor is telemetry that does not hold: the line and the times are there without it.
+  const l = held(() => checkLap(all)) ?? checkLap({ ...all, telemetry: undefined }), session = l.session && (sessionOf(l.session, l.lapTimeS) ?? no())
+  const by = p.source === undefined && p.by === undefined ? null : one(p.source, ['file']) && friend(p.by)
+  return { ...(l.telemetry ? { telemetry: l.telemetry } : {}), ...(l.clip ? { clip: l.clip } : {}), post: {
+    id: key(p.id, LAP), trackId: ids(p.trackId), lapTimeS: l.lapTimeS, createdAt: when(p.createdAt), vehicleClass: l.vehicleClass, conditions: l.conditions, visibility: l.visibility, caption: text(p.caption, CAPTION_MAX),
+    sectorsS: l.sectorsS, trace: l.trace, ...(session ? { session } : {}), ...maybe('mentions', p.mentions, named), ...maybe('editedAt', p.editedAt, when), ...maybe('open', p.open, from), ...maybe('first', p.first, (c) => one(c, VEHICLE_CLASSES)),
+    ...maybe('tags', p.tags, (t) => list(t, 1000, (x) => { const [at, c, d] = list(x, 3, (y) => y); return [when(at), one(c, VEHICLE_CLASSES), one(d, CONDITIONS)] as [number, KeptPost['vehicleClass'], KeptPost['conditions']] })),
+    ...(by ? { source: 'file' as const, by } : {}),
+    // Whether it has a video again is known once the file has shown one.
+    ...(media ? { media: { state: 'failed' as const, ...maybe('line', media.line, (s) => text(s, 300)), ...(media.poster === true ? { poster: true } : {}) } } : {}),
+  } }
+})
+
+const atLeast = <T,>(n: number, all: T[]): T[] => (all.length < n ? no() : all)
+const spans = (v: unknown): Span[] => atLeast(1, list(v, 1000, from))
+/** The kinds of record by the start of their id; `what`: the rest of it. */
+const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
+  profile: (r, id) => ({ id, user: r.user === null ? null : user(r.user, /^me$/) }),
+  privacy: (r, id) => { const p = obj(r.privacy); return { id, privacy: { visibility: one(p.visibility, VISIBILITIES), comments: one(p.comments, COMMENTERS) }, since: when(r.since) } },
+  seen: (r, id) => ({ id, at: when(r.at) }),
+  track: (r, id, what) => {
+    const t = obj(r.track), { lengthM, outline } = checkLap({ ...NOBODY, track: { ...NOBODY.track, lengthM: t.lengthM, outline: t.outline } }).track
+    return { id, track: { id: key(what, /^u-[0-9a-z-]{1,80}$/), name: name(t.name, TRACK_NAME_MAX), country: text(t.country, 60), lengthM, outline } }
+  },
+  comment: (r, id, what) => {
+    const c = obj(r.comment), comment: KeptComment = { id: invented(what) ? no() : key(what, /^[0-9a-z][\w-]{7,63}$/i), postId: ids(c.postId), text: text(c.text, COMMENT_MAX, 1), createdAt: when(c.createdAt),
+      ...maybe('atM', c.atM, (m) => num(m, 0, FAR_M)), ...maybe('replyTo', c.replyTo, ids), ...maybe('mentions', c.mentions, named), ...maybe('editedAt', c.editedAt, when) }
+    return { id, comment }
+  },
+  // That something an invented driver said was deleted: of one's own there is nothing left to say it of.
+  gone: (r, id, what) => ({ id: invented(what) ? id : no(), gone: ids(r.gone), by: one(r.by, [ME]), at: when(r.at) }),
+  report: (r, id, what) => {
+    const p = obj(r.report), l = p.lap === undefined ? null : obj(p.lap)
+    const report: Report = { id: what, kind: one(p.kind, ['driver', 'lap', 'comment']), reason: one(p.reason, REPORT_REASONS), at: when(p.at), who: user(p.who, ANY),
+      ...(l ? { lap: { id: ids(l.id), trackName: text(l.trackName, TRACK_NAME_MAX), lapTimeS: num(l.lapTimeS, 0, DAY_S) } } : {}), ...maybe('text', p.text, (t) => text(t, COMMENT_MAX)) }
+    return { id, report }
+  },
+  goal: (r, id, what) => {
+    const g = obj(r.goal), goal: KeptGoal = { id: key(what, /^(lap|time)-/), trackId: ids(g.trackId), vehicleClass: one(g.vehicleClass, VEHICLE_CLASSES), targetS: num(g.targetS, 0.001, DAY_S), setAt: when(g.setAt), ...maybe('lap', g.lap, ids) }
+    return { id, goal }
+  },
+  club: (r, id) => { const c = obj(r.club), club: KeptClub = { name: name(c.name, CLUB_NAME_MAX), about: text(c.about, ABOUT_MAX), homeTrackId: c.homeTrackId === null ? null : ids(c.homeTrackId), createdAt: when(c.createdAt) }; return { id, club } },
+  member: (r, id) => ({ id, spans: spans(r.spans) }),
+  challenge: (r, id) => {
+    const c = obj(r.challenge), startsAt = int(c.startsAt, 0, FAR_MS), challenge: KeptChallenge = { title: text(c.title, TITLE_MAX, 1), trackId: ids(c.trackId), vehicleClass: one(c.vehicleClass, VEHICLE_CLASSES), ...maybe('conditions', c.conditions, (d) => one(d, CONDITIONS)),
+      ...maybe('clubId', c.clubId, ids), startsAt, endsAt: int(c.endsAt, startsAt, FAR_MS), by: one(c.by, [ME]) }
+    return { id, challenge }
+  },
+  saved: (r, id) => ({ id, savedAt: when(r.savedAt) }),
+  tried: (r, id, what) => ({ id: /^\d{1,3}:/.test(what) ? id : no(), at: when(r.at), of: int(r.of, 1, CORNERS_MAX) }),
+  // Which recording a lap was shared from, and which track that is (mine.ts).
+  from: (r, id) => ({ id, from: key(r.from, /^[0-9a-f]{1,8}$/), lapN: int(r.lapN, 0, 1e6) }),
+  at: (r, id, what) => ({ id: /^[0-9a-f]{1,8}$/.test(what) ? id : no(), at: ids(r.at) }),
+}
+for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival']) KINDS[k] = (r, id) => ({ id, ...maybe('at', r.at, when) })
+const ALONE = ['profile', 'privacy', 'seen']
+/** The records of the social store that a backup has, but for the laps: the kind, and the rest of the id. Null: none of them. */
+export function kindOf(id: string): [kind: string, what: string] | null {
+  const [, kind = '', what] = /^([a-z]+)(?::(.+))?$/.exec(id) ?? []
+  return Object.hasOwn(KINDS, kind) && ALONE.includes(kind) === (what === undefined) ? [kind, what ?? ''] : null
+}
+export const record = (v: unknown): Rec | null => held(() => { const r = obj(v), id = ids(r.id), [kind, what] = kindOf(id) ?? no(); return KINDS[kind]!(r, id, what) as Rec })
+
+/** A recording: what is said of it, without the computed Session and without the way to its files, which no file can hold. */
+export const recording = (v: unknown): SessionRecord | null => held(() => {
+  const r = obj(v), timeS = (x: unknown) => num(x, 0, DAY_S), n = (x: unknown) => int(x, 0, 1e6), pair = (x: unknown) => { const [a, b] = list(x, 2, (k) => num(k, -FAR_M, FAR_M)); return [a ?? no(), b ?? no()] as [number, number] }
+  const chapters = list(r.chapters, 1000, (x) => { const c = obj(x); return { name: text(c.name, 255, 1), size: int(c.size, 0, 1e15), lastModified: num(c.lastModified, -FAR_MS, FAR_MS) } })
+  const k = text(r.key, 200, 1), lib = r.lib === undefined ? null : obj(r.lib), savedAt = when(r.savedAt), shape = lib?.shape ? obj(lib.shape) : null, line = (x: unknown) => { const l = list(x, 4, (y) => num(y, -1e7, 1e7)); return l.length === 4 ? l as [number, number, number, number] : no() }
+  const frame = r.sectorFrame === undefined ? [] : list(r.sectorFrame, 3, (x) => num(x, -1e9, 1e9))
+  return { id: sessionId(k, chapters[0] ?? no()) === r.id ? r.id : no(), key: k, name: text(r.name, 255, 1), date: num(r.date, -FAR_MS, FAR_MS), bytes: int(r.bytes, 0, 1e15), track: r.track === null ? null : text(r.track, 120, 1),
+    lapCount: n(r.lapCount), fastestS: r.fastestS === null ? null : timeS(r.fastestS), fastestN: r.fastestN === null ? null : n(r.fastestN), lapTimes: list(r.lapTimes, 5000, timeS), chapters, savedAt, cached: false,
+    ...(r.sectorLines !== undefined && frame.length === 3 ? { sectorLines: list(r.sectorLines, 50, line), sectorFrame: frame as [number, number, number] } : {}),
+    ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)),
+    // Its shape is laid over others point by point: as few as layouts.ts makes.
+    ...(lib && lib.at === savedAt ? { lib: { at: savedAt, bytes: num(lib.bytes, 0, 1e12), wall: num(lib.wall, 0, FAR_MS), shape: shape && { lengthM: num(shape.lengthM, 1, FAR_M), outline: atLeast(2, list(shape.outline, 256, pair)) } } } : {}) } as SessionRecord
+})
+
+export const best = (v: unknown): PbRecord | null => held(() => {
+  const p = obj(v), row = (x: unknown): PbRow => { const r = obj(x); return { key: text(r.key, 200, 1), timeS: num(r.timeS, 0.001, DAY_S), startMs: num(r.startMs, 0, FAR_MS), way: int(r.way, -1, 1), laps: int(r.laps, 0, 1e6) } }
+  return { track: text(p.track, 120, 1), timeS: num(p.timeS, 0.001, DAY_S), date: num(p.date, -FAR_MS, FAR_MS), sessionId: text(p.sessionId, 300, 1), ...maybe('rows', p.rows, (r) => list(r, 20_000, row)) }
+})
+
+/** The settings of this browser, by their names in localStorage, and what each may say. */
+export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.previews': /^off$/, 'pacer.compare-export': /^\d( \d){0,9}$/ }
+export const setting = (v: unknown): [string, string] | null =>
+  (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && Object.hasOwn(SETTINGS, v[0]) && typeof v[1] === 'string' && SETTINGS[v[0]]!.test(v[1]) ? [v[0], v[1]] : null)
