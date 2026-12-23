@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { observeCanvasSize, type CanvasSize } from './canvas'
+import { HUE } from './format'
 import { bandsChart, BAND_BAR_FRAC, chartsInput, ggChart, sparkChart, GG_AXIS_X, GG_AXIS_Y,
   type BandChart, type ChartsInput, type GG, type Spark } from '../analysis/statsCharts'
 
@@ -70,7 +71,7 @@ function useCanvas(name: string, data: unknown, draw: (ctx: CanvasRenderingConte
       draw(ctx, z, ink(cv))
       tally(name, performance.now() - t0)
     })
-  }, [data])
+  }, [data, HUE.cb])
   return ref
 }
 

@@ -7,14 +7,14 @@
 // reads the same. Legibility comes from a dark halo under every glyph, not from boxes. Runs in a
 // worker on an OffscreenCanvas and on the main thread alike: no DOM.
 
-import { U } from '../app/format'
+import { HUE, U } from '../app/format'
 
 export const HALO = '#0A0C10'
 export const TEXT = '#FFFFFF'
 export const ACCENT = '#FFB21E'
 export const MARKER = '#FF5A36'
-export const AHEAD = '#26E07A'   // export_palette's vivid ahead / behind
-export const BEHIND = '#FF4D4D'
+/** export_video.export_semantic_pair: [ahead, behind], vivid over footage, in the chosen palette. */
+export const burnt = (): [string, string] => (HUE.cb ? ['#2E90FF', '#FF9A1F'] : ['#26E07A', '#FF4D4D'])
 /** library.PB_PRECISION_S: a printed Δ closer to zero than this is level, drawn white. */
 const LEVEL_S = 0.07
 
@@ -172,7 +172,7 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
     const v = Math.round(frame.deltaS * 100) / 100
     ctx.font = font(38 * k)
     drawTabular(ctx, `Δbest ${fmtDelta(frame.deltaS)}`, m, base + 56 * k,
-      Math.abs(v) < LEVEL_S ? TEXT : v < 0 ? AHEAD : BEHIND, halo)
+      Math.abs(v) < LEVEL_S ? TEXT : burnt()[v < 0 ? 0 : 1], halo)
   }
 
   // ---- speed, bottom-left: big number, small unit (the choice of unit is the page's) ---------------

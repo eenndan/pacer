@@ -34,7 +34,7 @@ const MODES: [LineMode, string][] = [
 ]
 /** map_view.LEGEND_STRIP_MIN_SHARE: the colour strip keeps at least this share of the row. */
 const LEGEND_STRIP_MIN_SHARE = 0.45
-const RAMP = rainbowColors()
+let RAMP = rainbowColors()
 const speedIn = (): Colourer => (_s, _l, line) => speedColour(line, U.speed, U.mph ? 0.621371 : 1)
 /** A new one when the unit changes (WEB-105): the map keeps what a colourer gave it. */
 let bySpeed = speedIn()
@@ -87,7 +87,7 @@ export default function MapLine(props: { session: Session }) {
   const late = useStore((x) => x.late)
   const [units, setUnits] = useState(0)     // chosen on Me while a session is open here (WEB-105)
   useEffect(() => {
-    const on = () => { bySpeed = speedIn(); setUnits((n) => n + 1) }
+    const on = () => { bySpeed = speedIn(); setUnits((n) => n + 1); registerLine({ lapLine, ramp: (RAMP = rainbowColors()), speed: bySpeed }) }   // WEB-161: or the palette
     addEventListener('pacer-units', on)
     return () => removeEventListener('pacer-units', on)
   }, [])

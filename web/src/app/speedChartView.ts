@@ -6,7 +6,7 @@
 import type { Lap, Session } from '../contracts'
 import { DELTA_GRID_N, type LapDelta, lapDelta } from '../analysis/delta'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
-import { U, gap } from './format'
+import { HUE, U, gap } from './format'
 import {
   type CanvasSize,
   THEME,
@@ -180,7 +180,7 @@ export class SpeedChartView {
       const ty = bottom - 18
       ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
       ctx.fillRect(dx - 4, ty, dw + 8, 18)
-      ctx.fillStyle = this.neutral ? THEME.fg : dv > 0 ? THEME.behind : THEME.ahead
+      ctx.fillStyle = this.neutral ? THEME.fg : dv > 0 ? HUE.behind : HUE.ahead
       ctx.fillText(dl, dx, ty + 9)
     }
   }
@@ -444,7 +444,7 @@ export class SpeedChartView {
     for (let i = 0; i < n; i++) path.lineTo(this.xPx((i / (n - 1)) * lap.distanceM), this.dPx(dl.deltaS[i]!))
     path.lineTo(this.xPx(lap.distanceM), z)
     path.closePath()
-    for (const [y, h, c] of [[yt, z - yt, THEME.behind], [z, yb - z, THEME.ahead]] as const) {
+    for (const [y, h, c] of [[yt, z - yt, HUE.behind], [z, yb - z, HUE.ahead]] as const) {
       ctx.save()
       ctx.beginPath()
       ctx.rect(x0, y, x1 - x0, h)
@@ -475,7 +475,7 @@ export class SpeedChartView {
     const ew = ctx.measureText(et).width
     ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
     ctx.fillRect(x1 - ew - 6, yt, ew + 6, 16)
-    ctx.fillStyle = this.neutral ? THEME.fg : end > 0 ? THEME.behind : THEME.ahead
+    ctx.fillStyle = this.neutral ? THEME.fg : end > 0 ? HUE.behind : HUE.ahead
     ctx.fillText(et, x1 - 2, yt + 1)
     ctx.font = THEME.font
   }

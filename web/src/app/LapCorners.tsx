@@ -31,7 +31,7 @@ export default function LapCorners({ session: s, lapN }: { session: Session; lap
               </th>
               {r.cells.slice(1).map((c, k) => (
                 <td key={k} title={c.tip} class={c.muted ? 'muted' : undefined}
-                  style={c.best ? { color: '#b794f6', fontWeight: 650 } : c.tone && !c.muted ? { color: TONE[c.tone], fontWeight: 650 } : undefined}>{c.text}</td>
+                  style={c.best ? { color: 'var(--best, #b794f6)', fontWeight: 650 } : c.tone && !c.muted ? { color: TONE[c.tone], fontWeight: 650 } : undefined}>{c.text}</td>
               ))}
             </tr>
           ))}
