@@ -9,7 +9,7 @@ import { placeName } from './CornersLater'
 import { patchFeed, requestKey } from './kept'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
-import { Rewrite, Undo, type Gone } from './Rewrite'
+import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
 import { to } from './routes'
 import { Avatar, Edited, Failed, More, Words, type Loaded, day, failed, plural } from './ui'
 
@@ -31,7 +31,7 @@ interface Props {
 
 export default function Comments(props: Props) {
   const { post, list, pin, corners, me } = props, len = post.trace.lengthM, all = list.data ?? []
-  const [text, setText] = useState('')
+  const [text, setText, sent] = useDraft(post.id)
   const [error, say] = useState<string | null>(null), [wrong, tell] = useState<{ id: string; line: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
@@ -53,7 +53,7 @@ export default function Comments(props: Props) {
       const c = await api.comment(post.id, text, atM, key.of([post.id, text, atM, top]), top)
       key.forget()
       show([...latest.current.filter((x) => x.id !== c.id), c])
-      setText('')
+      sent(text)
       answer(null)
       props.setPin(null)
     } catch (err) {
@@ -70,7 +70,7 @@ export default function Comments(props: Props) {
     props.say.current?.focus()
   }
   /** Puts the focus on a comment's own button, once it is drawn. */
-  const back = (id: string, what: string) => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-id="${id}"] .soc-does [data-do=${what}]`)?.focus())
+  const back = (id: string, what: string) => requestAnimationFrame(() => typing() || box.current?.querySelector<HTMLElement>(`[data-id="${id}"] .soc-does [data-do=${what}]`)?.focus())
   const cheer = (c: Comment) => {
     const on = !c.likedByMe, put = (x: Pick<Comment, 'likedByMe' | 'likeCount'>) => list.set((latest.current = latest.current.map((q) => (q.id === c.id ? { ...q, ...x } : q))))
     tell(null)

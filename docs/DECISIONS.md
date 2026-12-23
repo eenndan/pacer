@@ -443,6 +443,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-134.3 | When files left by a closed page are deleted | 10 s after the social pages are first shown, those over an hour old that no lap points to and no tab is writing | default applied 2026-12-23 | Pages of an older build take in a lap without the lock; the hour is for them. |
 | WEB-134.4 | What a full storage costs a recording | computed Sessions, the oldest first, then its own, one from before included; never the record | default applied 2026-12-23 | As WEB-127.1. A Session of an earlier reading beside a newer record would show two answers. |
 | WEB-134.5 | A class record that could not be had in Watch | asked for again each time the scroll rests on a lap; nothing is said | default applied 2026-12-23 | The gap is left out until then. This browser's own store does not fail so; a server may. |
+| WEB-137.1 | A comment or a note not sent yet | kept for its lap (a note: its corner) while the page is open, in memory only; the form of a club or a challenge from its first press of "Make" until it is made | default applied 2026-12-23 | The way to sign in, another corner and another lap to compare with threw it away. It is not stored, so a reload forgets it. |
+| WEB-137.2 | A field that has the keyboard as an answer comes | keeps it: "Undo" is offered without taking the focus | default applied 2026-12-23 | The offer is read out all the same, and stays its 8 s. |
+| WEB-137.3 | A still asked for while the page is being left | asked for once the page is shown again; the security policy stays as it was | default applied 2026-12-23 | A browser sends it as a ping, under `connect-src`, which refuses a `blob:`. `blob:` there would allow nothing anybody needs. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

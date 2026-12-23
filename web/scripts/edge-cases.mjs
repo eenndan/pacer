@@ -4005,7 +4005,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.setViewportSize({ width: 360, height: 740 })
     for (const h of ['#/', id, await page.evaluate(() => location.hash), '#/track/marrow-bay', '#/me', who, '#/records', `${id}/analysis`]) {
       await hash(page, h)
-      await page.waitForSelector(h === id ? '.soc-lap .soc-table' : h === '#/records' ? '.soc-record' : h.endsWith('/analysis') ? '.soc-study .gmeter-canvas' : '.soc h1')
+      await page.waitForSelector(h === id ? '.soc-lap .soc-table' : h === '#/records' ? '.soc-record' : h.endsWith('/analysis') ? '.soc-study .gmeter-canvas' : '.soc h1, .soc-top')
       await page.waitForTimeout(150)
       await fits(page, h)
       if (h !== id) continue
@@ -5276,6 +5276,13 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       for (const w of [360, 768, 1280]) { await p.bringToFront(); await sized(p, w); await fits(p, `my notes at ${w}`) }
       await at(p, 'C5')
       expect(!(await notes(p)).length, 'C4\'s note on C5')
+      // WEB-137: a note half written is there again when its corner is, and nowhere else.
+      await p.fill('.soc-notes input', 'Half a no')
+      await at(p, 'C4')
+      expect(await p.inputValue('.soc-notes input') === '', 'C5\'s words on C4')
+      await at(p, 'C5')
+      expect(await p.inputValue('.soc-notes input') === 'Half a no', 'a note half written went as another corner was looked at')
+      await p.fill('.soc-notes input', '')
     })
     await step('changed, deleted and brought back', async () => {
       const said = (t) => p.waitForFunction((x) => [...document.querySelectorAll('.soc-notes [data-id] > p')].map((e) => e.firstChild.data).join() === x, t)
@@ -6164,13 +6171,13 @@ print(json.dumps({
     expect(all(await everywhere(other), false), 'a lap for followers, to one who is not')
     await other.goto(other.base + '#/u/you')
     await other.click('.soc-profile-head >> text="Follow"')
-    await other.waitForSelector('.soc-profile-head button[aria-pressed=true]')
+    await other.waitForSelector('.soc-profile-head >> text="Following"')
     const fan = await everywhere(other)
     expect(fan.Home && fan['the driver'] && fan['its address'], `a lap for followers, to a follower: ${JSON.stringify(fan)}`)
     expect(await linksTo(other, '#/following', '.soc-card', id), 'a lap for followers is not in Following')
     await other.goto(other.base + '#/u/you')
-    await other.click('.soc-profile-head button[aria-pressed=true]')
-    await other.waitForSelector('.soc-profile-head button[aria-pressed=false]')
+    await other.click('.soc-profile-head >> text="Following"')
+    await other.waitForSelector('.soc-profile-head >> text="Follow"')   // by its words: "Pin as rival" beside it is not pressed either
     expect(all(await everywhere(other), false), 'a lap for followers, to one who follows no more')
     await change(id, 'public')
     expect(all(await everywhere(other), true), 'a lap opened again')
@@ -7806,7 +7813,7 @@ print(json.dumps({
     })
     await page.evaluate(() => scrollTo(0, 1e7))
     await page.click('.soc-end button')
-    await page.waitForFunction(() => scrollY === 0 && document.activeElement.tagName === 'H1' && document.querySelector('.soc-card')?.ariaPosInSet === '1')
+    await page.waitForFunction(() => scrollY === 0 && document.activeElement.matches('.soc-top') && document.querySelector('.soc-card')?.ariaPosInSet === '1')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${N} laps in order, at most ${seen.cards} in the page, none missing in any frame; Tab, Page Down and Page Up from card to card; the same card at the top at 768, 360 and 1280 px; 0 foreign requests`
   },
@@ -9038,6 +9045,8 @@ print(json.dumps({
           await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
         })
         bad.push(...(await complaints(page, browserName === 'chrome')).map((x) => `${h} at ${width}: ${x}`))
+        const tops = await page.$$eval('h1', (l) => l.filter((e) => e.checkVisibility()).map((e) => e.textContent))
+        if (tops.length > 1 || (!tops.length && h !== '#/nope')) bad.push(`${h} at ${width}: ${tops.length} h1 (${tops.join(' | ')})`)   // WEB-137
       }
     }
     expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
@@ -10276,6 +10285,124 @@ print(json.dumps({
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
       return 'a script and a style that failed once: nothing said, the page there with its style; one that never comes: one line; a part of the analysis: one line, the laps stay; a page left under way says nothing; 0 foreign requests'
     } finally { await page.context().close() }
+  },
+
+  // WEB-137. What is typed stays, however late the answers come (`?social-latency`) and wherever the page goes for them: the heading takes the
+  // focus before anybody can have a field; one's own page shows no form that is taken away again; words not sent are there after
+  // the way to sign in and back, and what is typed while something is on its way is not wiped by its answer.
+  async 'social-typed-stays'(page) {
+    const out = foreign(page), late = (h) => page.goto(`${page.base}?social-latency=500${h}`), box = '.soc-say input[aria-label="Add a comment"]'
+    await page.addInitScript(() => {
+      window.__forms = 0
+      new MutationObserver((l) => {
+        for (const m of l) for (const n of m.addedNodes) {
+          if (n.nodeType !== 1) continue
+          const form = n.matches('.soc-form') ? n : n.querySelector('.soc-form')
+          if (!form) continue
+          window.__forms++
+          // As quick as anybody can be: the field has the focus in the frame it came in.
+          form.elements.handle.focus()
+          window.__at = form.elements.handle
+        }
+      }).observe(document, { subtree: true, childList: true })
+    })
+    await step('my page, asked for and not there yet', async () => {
+      await late('#/me')
+      await page.waitForSelector('.soc-profile-id')
+      expect(await page.evaluate(() => window.__forms) === 0, 'the form to sign in was shown to one who is, and taken away')
+    })
+    await step('signed out: a comment, the way to sign in, and back', async () => {
+      await page.click('text=Sign out')
+      await page.waitForSelector('.soc-signin')
+      await page.waitForTimeout(300)   // past the frame a heading once took the focus in
+      expect(await page.evaluate(() => document.activeElement === window.__at), `the field just clicked lost the focus to ${await page.evaluate(() => document.activeElement.nodeName)}`)
+      await hash(page, '#/lap/s1')
+      await page.fill(box, 'Late on the brakes')
+      await page.click('.soc-say >> text=Post')
+      await page.waitForSelector('.soc-signin')
+      await page.keyboard.type('back_again')
+      await page.fill('input[name=name]', 'Back Again')
+      await page.waitForTimeout(700)   // the tracks are in by now
+      expect(await page.inputValue('input[name=handle]') === 'back_again', `the handle typed is "${await page.inputValue('input[name=handle]')}"`)
+      await page.click('.soc-form >> text=Start')
+      await page.waitForSelector('.soc-profile-id >> text=@back_again')
+      await hash(page, '#/lap/s1')
+      await page.waitForSelector(box)
+      expect(await page.inputValue(box) === 'Late on the brakes', 'the comment went on the way to sign in')
+    })
+    await step('typed while another is on its way', async () => {
+      await page.click('.soc-say >> text=Post')
+      await page.fill(box, 'And early on the')
+      await page.waitForSelector('.soc-comments >> text=Late on the brakes')
+      await page.waitForTimeout(100)
+      expect(await page.inputValue(box) === 'And early on the', `the next comment is "${await page.inputValue(box)}"`)
+      await page.click('[aria-label="Delete your comment"]')
+      await page.focus(box)
+      await page.waitForSelector('.soc-toast button')
+      await page.waitForTimeout(100)
+      expect(await page.evaluate((b) => document.activeElement === document.querySelector(b), box), 'Undo took the keyboard from the comment being written')
+      await page.fill(box, '')
+    })
+    await step('a goal', async () => {
+      await hash(page, '#/me?goals')
+      const time = page.locator('.soc-goal-new input')
+      await time.fill('58.5')
+      await page.click('.soc-goal-new button')
+      await time.fill('57.9')
+      await page.waitForSelector('.soc-goals li')
+      expect(await time.inputValue() === '57.9', `the next goal is "${await time.inputValue()}"`)
+    })
+    await step('a club and a challenge, signed out', async () => {
+      const forms = [['#/club/new', 'input[name=name]', 'Night Owls'], ['#/challenge/new', '.soc-group-form label.full input', 'Night Cup']]
+      await hash(page, '#/me')
+      await page.click('text=Sign out')
+      await page.waitForSelector('.soc-signin')
+      for (const [h, field, said] of forms) {
+        await hash(page, h)
+        await page.fill(field, said)
+        await page.click('.soc-group-form button[type=submit]')
+        await page.waitForSelector('.soc-signin')
+        await hash(page, h)
+        await page.waitForSelector(field)
+        expect(await page.inputValue(field) === said, `${h}: the name went on the way to sign in`)
+      }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'every answer 0.5 s late: no form shown and taken away, the field keeps the focus from the heading; a comment, a goal, a club and a challenge keep what was typed; 0 foreign requests'
+  },
+
+  // WEB-137. A picture asked for while the page is being left is sent as a ping, which connect-src refuses for a blob:, and WebKit says so on the
+  // next page; the picture is then missing if Back brings the page again. So none is asked for then, and each is when it is back.
+  async 'social-leaving'(page) {
+    const out = foreign(page), stills = '.soc-thumb img'
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    await shareLap(page, 2, { track: 'Tinder Hollow', who: 'public' })
+    await hash(page, '#/')
+    await page.waitForSelector(`${stills}[src^="blob:"]`, { timeout: 60000 })
+    await hash(page, '#/tracks')
+    await page.waitForSelector('.soc-tile')
+    const [mid, back] = await page.evaluate(async (sel) => {
+      const until = async (f) => { for (let i = 0; i < 500 && !f(); i++) await new Promise((ok) => setTimeout(ok, 10)); return [...document.querySelectorAll(sel)].map((i) => [i.getAttribute('src')?.slice(0, 5) ?? null, i.naturalWidth > 0]) }
+      dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+      location.hash = '#/'   // drawn while it is being left
+      const mid = await until(() => document.querySelector(sel))
+      dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      for (const i of document.querySelectorAll(sel)) if (!i.getAttribute('src')) return [mid, []]   // with the page, not when its card is next drawn
+      return [mid, await until(() => [...document.querySelectorAll(sel)].every((i) => i.naturalWidth > 0))]
+    }, stills)
+    expect(mid.length && mid.every(([src]) => src === null), `pictures asked for while the page was left: ${JSON.stringify(mid)}`)
+    expect(back.length === mid.length && back.every(([src, there]) => src === 'blob:' && there), `pictures once it is back: ${JSON.stringify(back)}`)
+    // And truly left, over and over, just as its cards are drawn.
+    for (let i = 0; i < 8; i++) {
+      await page.goto(page.base + '#/tracks')
+      await page.waitForSelector('.soc-tile')
+      await page.goto(page.base + '#/')
+      await page.reload()
+    }
+    await page.waitForSelector(`${stills}[src^="blob:"]`)
+    expect(!page.errors.length, page.errors.join(' | '))
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${mid.length} still(s) not asked for while the page is left, there again with it; left 8 times as its cards were drawn: nothing refused; 0 foreign requests`
   },
 
   // WEB-133. A mouse at rest over the map is no pointing at it: WebKit tells of a move whenever the page under it is laid out
