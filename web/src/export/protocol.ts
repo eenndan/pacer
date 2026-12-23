@@ -117,3 +117,7 @@ export type ExportFromWorker =
 // Said only when a lap spans two chapters whose streams cannot be joined (different codec setup);
 // GoPro's own chapters of one recording join, and those laps export normally.
 export const CROSSES_FILES = 'This lap crosses two video files; export of such laps is coming.'
+// WEB-180: the room ran out part way, on a picked disk or in the browser's own storage. The unfinished file is removed by then.
+// One line for a picked disk: Chrome names a full one in two tries of five, else it says "Failed to write data to data pipe".
+export const NOT_WRITTEN = 'The disk is full, was taken out, or takes no file this big: the video was not finished, and nothing of it is left there. Free some room, or pick another disk, and export again.'
+export const FULL_BROWSER = 'This browser has no more room for the video, so it was not finished and nothing of it is left. Free some room, or export one lap at a time.'

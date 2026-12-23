@@ -3,14 +3,14 @@
 // nothing here names a lap of somebody blocked, or one that is not theirs to see; whom they muted is offered nowhere.
 
 import type { Comment, LapPost, LapRef, LapPlace, LearnFrom } from './contracts'
-import { ranked } from './maths'
+import { driven, ranked } from './maths'
 
 const ms = (s: number): number => Math.round(s * 1000)
 const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
 const inTime = (a: LapPost, b: LapPost): number => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)
 const byTime = (a: LapPost, b: LapPost): number => a.lapTimeS - b.lapTimeS || inTime(a, b)
 const beside = (p: LapPost) => (q: LapPost): boolean => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass
-const own = (me: string) => (p: LapPost): boolean => p.author.id === me && !p.source
+const own = (me: string) => (p: LapPost): boolean => p.author.id === me && driven(p)
 
 /** How many laps are offered, and what "a little quicker" is, as a part of one's own time: 0.9 s on a lap of 47 s. */
 export const OFFERED = 3

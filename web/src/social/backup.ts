@@ -12,6 +12,7 @@ import { FIELDS, LAP, SETTINGS, best, kindOf, lap, record, recording, setting, s
 import { damaged, head, listOf, part, read, write, type Part } from './backupFile'
 import { holding } from './clipState'
 import { canWriteFiles, clipFile, removeClip } from './clipStore'
+import type { Circuit, CircuitRec } from '../store/tracks'
 import { RIVALS_MAX, type ClipFigures, type LapTelemetry, type LapTrace, type Track, type User } from './contracts'
 import { refreshFeed } from './kept'
 import { checkClip, checkPoster, free, trackLike } from './lapFile'
@@ -261,7 +262,11 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
       const g = r.goal, trackId = at(g.trackId), id = g.id.startsWith(`time-${g.trackId}-`) ? `time-${trackId}-${g.id.slice(6 + g.trackId.length)}` : g.id, goal: KeptGoal = { ...g, id, trackId }
       if (!known.has(trackId) || lost(g.lap ?? '')) p.out++
       else if (!now.has(`goal:${id}`)) plus({ id: `goal:${id}`, goal })
-    } else if (was) continue
+    } else if (was) {
+      // WEB-184: a track saved here by other lines is timed by those: the file's are taken where the file is, and said.
+      const lies = ({ start, sectors = [], centroid }: Circuit) => JSON.stringify([start, sectors, centroid])
+      if ('circuit' in r && lies(r.circuit) !== lies((was as CircuitRec).circuit) && other('the lines of a saved track')) put(r)
+    }
     else if ('club' in r) plus({ ...r, club: { ...r.club, homeTrackId: home(r.club.homeTrackId) } })
     else if ('challenge' in r) { if (known.has(at(r.challenge.trackId))) plus({ ...r, challenge: { ...r.challenge, trackId: at(r.challenge.trackId) } }); else p.out++ }
     else if (kind === 'at') { const t = (r as unknown as { at: string }).at; if (known.has(at(t))) put({ id: r.id, at: at(t) }) }

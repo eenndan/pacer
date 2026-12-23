@@ -297,6 +297,7 @@ export function Tags(props: { post: LapPost }) {
   const { post } = props
   return (
     <span class="soc-tags">
+      {post.demo ? <span class="soc-tag own" title="Made up, driven by nobody: it counts for no record, best or goal">Demo</span> : null}
       {post.session ? <span class="soc-tag">Session, {plural(post.session.laps.length, 'lap')}</span> : null}
       <span class="soc-tag">{post.vehicleClass}</span>
       <span class="soc-tag">{post.conditions}</span>

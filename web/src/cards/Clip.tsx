@@ -11,7 +11,7 @@ import { setExporting } from '../exporting'
 import type { LapPost } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { Check, ShareButton, mb, openSheet, why } from './dialog'
-import { type ClipShown, type Layout, PARTS, CLIP_PARTS, layOut, partsOf } from './paint'
+import { type ClipShown, type Layout, PARTS, CLIP_PARTS, layOut, optional, partsOf } from './paint'
 import { type Film, type Reel, openReel, reelOf } from './reel'
 
 const MP4 = 'video/mp4'
@@ -68,7 +68,7 @@ function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
   const [layout, setLayout] = useState<Layout>(film ? 'over' : 'map')
   const [show, setShow] = useState<ClipShown>({ track: true, tags: true, driver: true, record: false, map: true, speed: true })
   const [crop, setCrop] = useState<Crop>({ x: 0.5, y: 0.5, zoom: 1 })
-  const [sound, setSound] = useState(true)
+  const [sound, setSound] = useState(!facts.demo)
   const [corners, setCorners] = useState<Awaited<ReturnType<Reel['corners']>>>([])
   const [which, pick] = useState('')
   const [at, setAt] = useState(0.25)   // of the stretch
@@ -154,14 +154,14 @@ function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
             {slide('Up and down', crop.y, (y) => setCrop({ ...crop, y }), slack.y <= 1)}
           </> : null}
           <fieldset class="card-parts"><legend>Shown</legend>
-            {CLIP_PARTS.filter((k) => partsOf(facts).includes(k)).map((k) => <Check key={k} on={show[k]} off={making} set={(on) => setShow({ ...show, [k]: on })}>{PARTS[k]}</Check>)}
+            {CLIP_PARTS.filter((k) => partsOf(facts).includes(k) && optional(facts)(k)).map((k) => <Check key={k} on={show[k]} off={making} set={(on) => setShow({ ...show, [k]: on })}>{PARTS[k]}</Check>)}
             <Check on={show.speed} off={making} set={(speed) => setShow({ ...show, speed })}>Speed</Check>
             {filmed ? <Check on={show.map} off={making} set={(map) => setShow({ ...show, map })}>Map</Check> : null}
-            {filmed ? <Check on={sound} off={making} set={setSound}>Sound</Check> : null}
+            {filmed && !facts.demo ? <Check on={sound} off={making} set={setSound}>Sound</Check> : null}
           </fieldset>
         </div>
       </div>
-      <p class="note">{secs} s, 1080 × 1920. Made here and saved on this computer; nothing is sent.{filmed ? ` In it: what the camera saw${sound ? ' and heard' : ''}.` : ''}{screen?.bad && filmed ? " This browser can't show the video here, so check the clip once it is saved." : ''}</p>
+      <p class="note">{secs} s, 1080 × 1920. Made here and saved on this computer; nothing is sent.{filmed ? (facts.demo ? " In it: the demo's drawn film, which has no sound." : ` In it: what the camera saw${sound ? ' and heard' : ''}.`) : ''}{screen?.bad && filmed ? " This browser can't show the video here, so check the clip once it is saved." : ''}</p>
       <div class="soc-acts">
         {making ? <>
           <div class="card-run" role="progressbar" aria-label="Making the clip" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ width: `${part * 100}%` }} />

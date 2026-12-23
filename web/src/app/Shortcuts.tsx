@@ -1,6 +1,6 @@
 // WEB-161: the desktop's keys that the web lacked and a browser leaves free, and the button that opens the shortcut card
 // (ShortcutCard.tsx, fetched when it is first opened). Mounted with the Stats panel: G the g-meter, 1–5 the panels, PgUp / PgDn
-// a page of the Laps table, ? the card, ⌘K the commands (Palette.tsx). A key typed into a field, or with a modifier, is left alone.
+// a page of the Laps table, R the lap race (Race.tsx), ? the card, ⌘K the commands (Palette.tsx). A key typed into a field, or with a modifier, is left alone.
 
 import { useEffect } from 'preact/hooks'
 import { moveSelection } from './keys'
@@ -35,6 +35,7 @@ function page(way: number): void {
 
 const openCard = (from: HTMLElement): Promise<void> => open(async () => (await import('./ShortcutCard')).openCard(from))
 const openPalette = (): Promise<void> => open(async () => (await import('./Palette')).openPalette())
+const race = (): Promise<void> => open(async () => (await import('./Race')).toggleRace())
 async function open(it: () => Promise<void>): Promise<void> {
   try {
     await it()
@@ -58,6 +59,7 @@ function onKey(e: KeyboardEvent): void {
     /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') || $('.slot-video.fs') || !$('section.laps')?.getClientRects().length) return
   if (k === '?') void openCard(on && on !== document.body ? on : $('.keys-hint')!)
   else if (e.shiftKey) return
+  else if (k === 'r' || k === 'R') { if (!$('.slot-video.fs')) void race() }
   else if (k === 'PageDown' || k === 'PageUp') {
     if (!on?.closest('section.laps') || on.closest('.lap-foot')) return   // anywhere else it scrolls the page
     page(k === 'PageDown' ? 1 : -1)
@@ -83,5 +85,6 @@ export function Shortcuts() {
   return <div class="keys-hints">
     <button type="button" class="keys-hint" aria-keyshortcuts="?" onClick={(e) => void openCard(e.currentTarget)}>Keyboard shortcuts <kbd>?</kbd></button>
     <button type="button" class="keys-hint" aria-keyshortcuts={MAC ? 'Meta+K' : 'Control+K'} onClick={() => void openPalette()}>Commands <kbd>{MAC ? '⌘K' : 'Ctrl + K'}</kbd></button>
+    <button type="button" class="keys-hint race-hint" aria-keyshortcuts="R" onClick={() => void race()}>Lap race <kbd>R</kbd></button>
   </div>
 }
