@@ -50,12 +50,9 @@ const done = <T>(req: IDBRequest<T>): Promise<T> =>
     req.onerror = () => reject(req.error)
   })
 
-const finished = (tx: IDBTransaction): Promise<void> =>
-  new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-    tx.onabort = () => reject(tx.error ?? new Error('aborted'))
-  })
+/** One change of the store. `edit` puts back what it makes of the record under its key, if there is one; an `add` whose key is
+ *  taken undoes the whole transaction. */
+export interface Write { store: StoreName; put?: unknown; add?: unknown; del?: IDBValidKey; edit?: [IDBValidKey, (was: never) => unknown] }
 
 export async function get<T>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
   const db = await open()
@@ -67,23 +64,37 @@ export async function getAll<T>(store: StoreName, range?: IDBKeyRange): Promise<
   return done(db.transaction(store).objectStore(store).getAll(range)) as Promise<T[]>
 }
 
-/** Puts and deletes across stores in one transaction: all or nothing. `edit` puts back what it makes of the record
- *  under its key, if there is one; an `add` whose key is taken undoes them all. */
-export async function write(
-  ops: { store: StoreName; put?: unknown; add?: unknown; del?: IDBValidKey; edit?: [IDBValidKey, (was: never) => unknown] }[],
-): Promise<void> {
-  if (!ops.length) return
-  const db = await open()
-  const tx = db.transaction([...new Set(ops.map((o) => o.store))], 'readwrite')
-  for (const o of ops) {
-    const s = tx.objectStore(o.store)
-    if (o.put !== undefined) s.put(o.put)
-    if (o.add !== undefined) s.add(o.add)
-    if (o.del !== undefined) s.delete(o.del)
-    if (o.edit) {
-      const [key, f] = o.edit, r = s.get(key)
-      r.onsuccess = () => r.result && s.put(f(r.result as never))
+/** WEB-134: reads, decides and writes in ONE transaction over `stores`, so nothing another tab does comes between the three.
+ *  `decide` gets what `reads` found (a range: all of it), and answers at once: a transaction ends while it waits for anything
+ *  else. All of it is kept or none; what `decide` throws undoes it, and is what the caller gets. */
+export async function change(stores: StoreName[], reads: [StoreName, IDBValidKey | IDBKeyRange | null, 'count'?][], decide: (...found: any[]) => Write[]): Promise<void> {
+  const tx = (await open()).transaction(stores, 'readwrite')
+  // Of a request that failed, the transaction knows the reason only once it is undone: not `onerror`.
+  const end = new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error ?? why ?? new Error('aborted')) })
+  let why: unknown
+  const asked = reads.map(([store, k, count]) => { const s = tx.objectStore(store); return count ? s.count(k!) : k === null || k instanceof IDBKeyRange ? s.getAll(k) : s.get(k) })
+  const act = () => {
+    try {
+      for (const o of decide(...asked.map((r) => r.result))) {
+        const s = tx.objectStore(o.store)
+        if (o.put !== undefined) s.put(o.put)
+        if (o.add !== undefined) s.add(o.add)
+        if (o.del !== undefined) s.delete(o.del)
+        if (o.edit) {
+          const [key, f] = o.edit, r = s.get(key)
+          r.onsuccess = () => r.result && s.put(f(r.result as never))
+        }
+      }
+    } catch (e) {
+      why = e
+      try { tx.abort() } catch { /* it is undone already */ }
     }
   }
-  await finished(tx)
+  // Requests are answered in the order they were made.
+  if (asked.length) asked[asked.length - 1]!.onsuccess = act
+  else act()
+  return end
 }
+
+/** Changes that need nothing read first. */
+export const write = async (ops: Write[]): Promise<void> => { if (ops.length) await change([...new Set(ops.map((o) => o.store))], [], () => ops) }

@@ -212,6 +212,15 @@ other contexts are private windows. A swipe can be made only in Chrome (`finger`
 
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 
+**What is stored, and two tabs** (WEB-134). `store/db.ts` `change` reads, decides and writes in one transaction; nothing that belongs
+together is written any other way. What `localApi.ts` decides needs more than a transaction can wait for, so it looks first, and `keep(ops, s)`
+holds the write to that look `s`: every change puts another `rev` in the store, and a write whose `rev`, or number of records (an older
+build puts no `rev`), is not the look's comes to nothing and the method runs again. So a method that writes passes `s` and stands in the list at the
+end of the file; one that only edits a record by itself needs neither. An older build open in another tab can still overwrite a record that
+is there already. A lap's files are written under its lock (`clipState.ts` `LOCK`) before its record; `inOut.ts` `sweep` deletes what a page left that was closed
+between the two. A record whose file is gone says so. What each earlier build wrote is in `scripts/contract/shapes.ts`: a change
+of a record's shape adds a step there.
+
 ## The contract, for the backend
 
 `contracts.ts` is the boundary. Write a class that implements `SocialApi` over HTTP, and change the
