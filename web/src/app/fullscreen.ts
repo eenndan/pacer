@@ -52,6 +52,7 @@ function enter(slot: Slot): void {
     if (was && was !== document.body && was.isConnected) was.focus({ preventScroll: true })
     else if (document.activeElement === slot) slot.blur()
   } }
+  const y = scrollY
   full = me
   slot.classList.add('fs')
   if (!slot.contains(was)) { // the keys go on working, and Space plays
@@ -65,7 +66,10 @@ function enter(slot: Slot): void {
     slot.classList.add('fs-page')
     const html = document.documentElement, o = html.style.overflow
     html.style.overflow = 'hidden'
-    me.undo.push(() => (html.style.overflow = o))
+    me.undo.push(() => { // the page was shorter without the video, and may have been moved for it
+      html.style.overflow = o
+      scrollTo({ top: y, behavior: 'instant' })
+    })
     ui?.draw()
   }
   // a phone turns on its side, where it lets a page ask

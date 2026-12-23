@@ -4745,13 +4745,13 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     await step('a seek: the old picture keeps its own words', async () => {
       const [was, during] = await page.evaluate(async () => {
         const S = window.__pacerProxy.sync(), all = () => `${document.querySelector('.fs-read').textContent} ${document.querySelector('.fs-dial').dataset.g}`
-        for (let k = 0; ; k++) {
-          const was = all(), during = []
-          S.seek(S.currentT + (k % 2 ? -3 : 3))
-          dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })) // any key: it is painted anew before the picture comes
-          do { await new Promise(requestAnimationFrame); if (S.firstFrameAim) during.push(all()) } while (S.firstFrameAim)
-          if (during.length || k > 9) return [was, during]
-        }
+        // the video takes 250 ms to begin the seek, as over a slow disk (`clock-on-picture`'s): the old frame stays on the screen
+        const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'), v = S.video, was = all(), during = []
+        let begun = false
+        Object.defineProperty(v, 'currentTime', { configurable: true, get() { return time.get.call(this) }, set(t) { setTimeout(() => { begun = true; delete v.currentTime; time.set.call(v, t) }, 250) } })
+        S.seek(S.currentT + 3)
+        dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })) // any key: it is painted anew before the picture comes
+        for (;;) { await new Promise(requestAnimationFrame); if (begun) return [was, during]; during.push(all()) }
       })
       expect(during.length && during.every((x) => x === was), `over the old picture ${JSON.stringify(during)}, it was "${was}"`)
       await landed()
