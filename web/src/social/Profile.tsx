@@ -3,12 +3,15 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import './profile.css'
+import { hasMph } from '../analysis/mph'
 import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
+import { InstallEntry } from './Install'
 import { refreshFeed, refreshFollowing } from './kept'
 import { to, type MeTab } from './routes'
+import { shareALap } from './shareFirst'
 import { Avatar, Failed, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
 
 const NOT_CONNECTED = 'Accounts are not connected yet: this profile lives in this browser only, with no password, and nobody else can see it.'
@@ -90,12 +93,32 @@ function Unblock(props: { profile: UserProfile; set: (p: UserProfile) => void })
   const click = () => api.block(props.profile.user.handle, false).then((p) => { refreshFeed(); props.set(p) }, (e) => say(failed(e)))
   return <><button type="button" onClick={click}>Unblock</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
-const privacy = () => import('./Privacy')
+/** Pinned as a rival, or not (WEB-119). */
+function RivalButton(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
+  const { profile } = props, [error, say] = useState<string | null>(null)
+  const click = () => { say(null); api.rival(profile.user.handle, !profile.rival).then(props.set, (e) => say(failed(e))) }
+  return <><button type="button" aria-pressed={!!profile.rival} onClick={click}>{profile.rival ? 'Rival pinned' : 'Pin as rival'}</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
+}
+const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
+const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Privacy']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
+const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Privacy' }
 
 /** The two of us, track by track (WEB-112). */
 function WithMe(props: { handle: string }) {
   const me = useAsync(() => api.me(), [])
   return <a class="soc-btn" href={to.versus(me.data?.handle ?? 'you', props.handle)}>Head to head</a>
+}
+
+/** A session an older build cached has its speeds in km/h only (WEB-106.4): read again from its files (WEB-121), once
+ *  an export has ended (read off its button: importing exporting.ts here costs the entry chunk bytes). With the files
+ *  out of reach it stays as it is. */
+function reread(): void {
+  const { session: s, files } = store.get()
+  if (!U.mph || !s?.stats?.perLap?.[0] || hasMph(s) || !files?.length) return
+  const busy = () => !!document.querySelector('[data-export=running]')
+  if (busy()) return void setTimeout(reread, 1000)
+  Promise.all(files.map((f) => f.file.slice(0, 1).arrayBuffer())).then(() => import('../app/boot')).then((m) => { if (U.mph && store.get().session === s && !busy()) void m.reboot(files) })
+    .catch((e) => console.warn('[units] not read again:', e))
 }
 
 /** km/h or mph (WEB-105): this browser's, whoever is signed in. */
@@ -107,6 +130,7 @@ export function Units() {
     try { localStorage.setItem('pacer.units', on ? 'mph' : 'kmh') } catch { /* not kept: until this page closes */ }
     dispatchEvent(new Event('pacer-units'))
     store.set({ late: (store.get().late ?? 0) + 1 })   // WEB-106: the open session's panels are drawn again
+    reread()
   }
   return (
     <div class="soc-units" role="group" aria-label="Units">
@@ -117,14 +141,18 @@ export function Units() {
   )
 }
 
-/** `tab`: on one's own page, in place of one's own laps: those saved to study (WEB-107), who sees what (WEB-111). */
+/** `tab`: on one's own page, in place of one's own laps: those saved to study (WEB-107), who sees what (WEB-111), goals and
+ *  rivals; on anybody's, their progress (WEB-119). */
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab }) {
   const p = useAsync(() => api.user(props.handle), [props.handle])
   const [editing, edit] = useState(false)
+  // Whose lap to learn from (WEB-131), over my laps: waited for with the page, so it moves nothing; without it the page is whole.
+  const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).catch(() => null) } : { of: null }), [props.handle])
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
-  if (!p.data) return <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
+  if (!p.data || (!teach.data && !props.tab)) return <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data
   const again = () => { refreshFeed(); api.user(props.handle).then(p.set, p.retry) }
+  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), [found, part] = teach.data?.of ?? []
   const changed = () => { edit(false); (props.onMe ?? p.retry)() }
   return (
     <div class="soc-profile">
@@ -142,26 +170,27 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </dl>
           ) : null}
         </div>
-        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
+        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
         {editing ? <ProfileForm user={user} onDone={changed} onCancel={() => edit(false)} /> : null}
-        {isMe && props.onMe ? <Units /> : null}
+        {isMe && props.onMe ? <><Units /><InstallEntry /></> : null}
         {isMe ? (
           <p class="note soc-local">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
         ) : null}
       </header>
       <section aria-labelledby="soc-laps">
-        <h2 id="soc-laps" class={props.onMe ? 'soc-sr' : undefined}>{props.tab === 'saved' ? 'Saved laps' : props.tab ? 'Privacy' : 'Laps'}</h2>
-        {props.onMe ? (
-          <nav class="soc-filter" aria-label="My page">
-            {([[undefined, 'My laps'], ['saved', 'Saved'], ['privacy', 'Privacy']] as const).map(([t, name]) => <a key={name} href={t ? `#/me?${t}` : '#/me'} aria-current={props.tab === t ? 'page' : undefined}>{name}</a>)}
+        <h2 id="soc-laps" class="soc-sr">{tab ? TITLES[tab] : 'Laps'}</h2>
+        {blocked ? null : (
+          <nav class="soc-filter" aria-label={own ? 'My page' : `${user.name}'s page`}>
+            {(own ? MINE : THEIRS).map(([t, name]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={tab === t ? 'page' : undefined}>{name}</a>)}
           </nav>
-        ) : null}
-        {props.tab === 'privacy' ? <Later load={privacy} with={{ onGone: again }} /> : props.tab ? <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
-          empty={<p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p>} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
-          empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap… or Share session….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></>
+        )}
+        {own && !tab && found && part ? <part.Teachers found={found} /> : null}
+        {tab === 'privacy' ? <Later key="privacy" load={privacy} with={{ onGone: again }} /> : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
+          : tab === 'progress' && !blocked ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} /> : tab === 'saved' ? <Later key="saved" load={saved} with={{}} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
+          empty={isMe ? <><p>Nothing shared yet. Choose a recording, and its fastest lap is ready to share.</p><p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
       </section>
     </div>
@@ -182,6 +211,7 @@ function SignIn(props: { onDone: () => void }) {
       <p class="note">{NOT_CONNECTED}</p>
       <ProfileForm user={null} onDone={props.onDone} />
       <Units />
+      <InstallEntry />
     </div>
   )
 }

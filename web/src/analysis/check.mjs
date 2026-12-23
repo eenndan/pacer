@@ -1954,6 +1954,48 @@ if (realExtra?.qbar) {
     `${Object.keys(realExtra.qbar.widths).join('/')} px, ${nTip} hovers and the resting tooltip string-equal${failures > before ? ' — NOT EQUAL' : ''}`)
 }
 
+// WEB-113: the derived marks, the band over the seek bar and the , / . jumps (fixtures/marks.json,
+// dump_marks.py: the desktop's Session.auto_marks, _MarksBand.runs / describe_at / _refresh_tooltip, the
+// Marks page's line on the runs too short to mark, StudioWindow._jump_to_mark), against marks.ts and
+// video/marksBand.ts. On the sessions the web's OWN marks (Session.stats.marks, from the worker); on the
+// seeded ones autoMarks() over the same strip, laps and exclusions. Kind, colour and words identical, times
+// within 1e-6 s; the ink [x, width, mark] at three widths over the whole bar and over a lap's window; the
+// hovers; every jump's target and status line. A --real oracle carries its own.
+const marksFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'marks.json'), 'utf8')) : realExtra?.marks ? { sessions: { real: realExtra.marks } } : null
+if (marksFx) {
+  const B = await import(pathToFileURL(join(web, 'src', 'video', 'marksBand.ts')).href)
+  const { autoMarks } = await import(pathToFileURL(join(here, 'marks.ts')).href)
+  const KIND = ['degraded', 'dropout', 'excluded'], count = { cases: 0, marks: 0, short: 0, ink: 0, hovers: 0, jumps: 0 }
+  const one = (name, got, want) => {
+    const bad = [], same = (what, a, b) => JSON.stringify(a) === JSON.stringify(b) || (bad.push(`${what}: web ${JSON.stringify(a)?.slice(0, 220)} ≠ desktop ${JSON.stringify(b)?.slice(0, 220)}`), false)
+    if (!got) { fail(`marks "${name}": no Session.stats.marks on the web`); return }
+    const { list } = got
+    same('runs too short', [got.short, got.short ? B.shortNote(got.short) : ''], [want.short, want.shortNote])
+    same('marks', list.map((m) => [KIND[m[0]], m[0] === 0 && m[3][0] === 2 ? 'warn' : 'bad', B.line(m).replace(/^.*? · /, '')]), want.marks.map(([k, , , c, w]) => [k, c, w]))
+    list.forEach((m, k) => { for (const e of [1, 2]) if (!(Math.abs(m[e] - want.marks[k]?.[e]) <= 1e-6)) bad.push(`mark ${k}: ${m[e]} s, desktop ${want.marks[k]?.[e]} s`) })
+    // the desktop's own tooltip less the key the web does not have (WEB-113.22)
+    same('resting text', B.restTip({ list, short: 0 }), want.rest.replace('B adds one at the playhead; , and . jump', ', and . jump'))
+    for (const b of want.bands) for (const [w, ww] of Object.entries(b.widths)) {
+      const ink = B.runs(list, b.t0, b.t1, Number(w))
+      if (same(`${w} px over ${b.t0}…${b.t1}`, ink, ww.runs)) count.ink += ink.length
+      for (const [x, text] of ww.hover) if (same(`hover at ${x} of ${w} px over ${b.t0}…${b.t1}`, B.describeAt(list, ink, x), text)) count.hovers++
+    }
+    for (const [t, dir, to, said] of want.jumps) {
+      const m = B.neighbour(list, t, dir)
+      if (!(m ? to !== null && Math.abs(m[1] - to) <= 1e-6 : to === null)) bad.push(`${dir > 0 ? '.' : ','} at ${t} s: to ${m?.[1] ?? 'nowhere'}, desktop ${to ?? 'nowhere'}`)
+      else if (same(`status at ${t} s`, m ? B.line(m, true) : dir > 0 ? 'no more marks ahead' : 'no marks before here', said)) count.jumps++
+    }
+    if (bad.length) { fail(`marks "${name}": ${bad.slice(0, 4).join('; ')}`); return }
+    count.cases++; count.marks += list.length; count.short += got.short
+  }
+  for (const [name, want] of Object.entries(marksFx.sessions)) one(name, statsSeen.get(name)?.stats?.marks, want)
+  for (const { name, input: c, want } of marksFx.seeded ?? []) one(name, autoMarks({ cls: Int8Array.from(c.cls), cellS: c.cellS },
+    c.laps.map(([i, from, to, spans]) => ({ i, from, to, spans })), c.excluded.map(([, from, to, why]) => ({ from, to, why })), (t) => t + c.lag), want)
+  const total = Object.keys(marksFx.sessions).length + (marksFx.seeded ?? []).length
+  console.log(`marks: ${count.cases} of ${total} cases equal (${Object.keys(marksFx.sessions).length} sessions with the web's own marks): ${count.marks} marks and ` +
+    `${count.short} runs too short, ${count.ink} pieces of ink, ${count.hovers} hovers, ${count.jumps} jumps with their status lines`)
+}
+
 // WEB-88: the copied stats summary (fixtures/report.json, dump_report.py: the desktop's real
 // export_data.stats_summary_text, never the clipboard) — every synthetic session through
 // report.reportInput on the web's own Session (its loaded chapters' names from the dump: the title
@@ -2114,6 +2156,72 @@ if (slowFx) {
   })
   console.log(`slow-lap table: ${tables} tables, ${tips} hovers and footers string-equal; ${landings} landings of next › equal; ` +
     `${clips} pass clips within ${worst.toExponential(1)} s`)
+}
+
+// WEB-113: a played pass (fixtures/pass.json, dump_pass.py: the real desktop code). Per session, with no
+// sector line and with two sets of them: every Quickest passes row's clips (withClips, seconds from the
+// lap's start), its window on the best lap and the chart's framing of it, the map's square and the
+// status line; every grid cell's "Playing lap …" line; and the N walk on every valid lap — the stops in
+// order, the framing as fractions of the axis, the readout's head. A --real oracle carries its own.
+const passFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'pass.json'), 'utf8')) : realExtra?.pass
+if (passFx) {
+  const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const { lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  let passes = 0, strings = 0, stops = 0, frames = 0
+  const worst = { clip: 0, frame: 0, box: 0, walk: 0 }
+  const near = (what, at, got, want, tol) => {
+    const off = !got && !want ? 0 : !got || !want ? Infinity : Math.max(...want.map((v, i) => Math.abs(v - got[i])))
+    worst[what] = Math.max(worst[what], off)
+    if (!(off <= tol)) fail(`pass ${at}: ${what} ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`)
+  }
+  const same = (at, got, want) => { strings++; if (got !== want) fail(`pass ${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  for (const [name, fx] of Object.entries(passFx.sessions)) {
+    const s0 = statsSeen.get(name), a = analysisSeen.get(name)
+    if (!s0 || !a) { fail(`pass: no session for ${name}`); continue }
+    for (const st of fx.states) {
+      const t = st.lines.length ? a.sectors(st.lines) : null
+      const s = { ...s0, stats: { ...s0.stats, sectorGuides: t?.guides ?? undefined } }
+      const rows = [...(s.stats.quickest?.corners?.rows ?? []), ...(t?.quickest?.rows ?? [])]
+      if (rows.length !== st.rows.length) fail(`pass ${name} "${st.label}": ${rows.length} rows, desktop ${st.rows.length}`)
+      st.rows.forEach((w, i) => {
+        const r = rows[i], at = `${name} "${st.label}" ${P.label(w.key)}`, win = P.window(s, w.key)
+        if (r?.key !== w.key) return fail(`pass ${at}: row ${r?.key}`)
+        frames++
+        near('frame', at, win, w.window, 1e-6)
+        near('frame', at, win && P.framed(win, w.key), w.frame, 1e-6)
+        w.passes.forEach((q, k) => {
+          passes++
+          const clip = r.clips?.[k] ?? null, l = s.laps.find((x) => x.n === q.lap)
+          near('clip', `${at} lap ${q.lap}`, clip && clip.map((v) => v - l.startT), q.clip, 1e-6)
+          near('box', `${at} lap ${q.lap}`, clip && P.box(s, ...clip), q.box, 1e-6)
+          same(`${at} step ${k + 1}`, P.quickestStatus(r, k), q.say)
+        })
+      })
+    }
+    for (const [n, cid, want] of fx.laps) {
+      const k = s0.corners.list.findIndex((c) => c.n === cid)
+      same(`${name} lap ${n} C${cid}`, P.lapRefusal(s0, n, cid) ?? P.lapStatus(n, cid, s0.laps.find((l) => l.n === n)?.corners?.[k]?.timeS ?? NaN), want)
+    }
+    // No synthetic pass is unmatched at an edge; the real recording's are (--real), so here one is made so.
+    const row = s0.stats.byLap?.rows[0]
+    if (row) {
+      const held = { ...s0, stats: { ...s0.stats, byLap: { ...s0.stats.byLap, rows: [{ ...row, muted: row.muted.map(() => true) }] } } }, cid = s0.corners.list[0].n
+      if (!/not matched on track at both edges/.test(P.lapRefusal(held, row.n, cid)) || !/^Lap 999 is not counted/.test(P.lapRefusal(held, 999, cid))) fail(`pass ${name}: an uncounted pass is not refused`)
+    }
+    for (const [n, want] of fx.losses) {
+      const d = n === s0.summary.fastestN ? null : lapDelta(s0, n, s0.summary.fastestN), got = d ? P.losses(d.deltaS) : []
+      if (got.length !== want.length) fail(`pass ${name} lap ${n}: ${got.length} losses, desktop ${want.length}`)
+      want.forEach(([lo, hi, head], k) => {
+        if (!got[k]) return
+        stops++
+        near('walk', `${name} lap ${n} loss ${k + 1}`, P.framed([got[k][0] / 399, got[k][1] / 399]), [lo, hi], 1e-9)
+        same(`${name} lap ${n} loss ${k + 1}`, P.lossStatus(k, got.length, n, got[k][2]), head)
+      })
+    }
+  }
+  for (const [v, want] of passFx.lengths) same(`scale bar under ${v} m`, String(P.niceLength(v)), String(want))
+  console.log(`passes: ${passes} clips within ${worst.clip.toExponential(1)} s and squares within ${worst.box.toExponential(1)} m, ${frames} framings within ` +
+    `${worst.frame.toExponential(1)} m; ${stops} stops of the N walk in order; ${strings} strings equal`)
 }
 
 // WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real
@@ -2402,7 +2510,8 @@ if (docFx) {
   const D = await import(pathToFileURL(join(here, 'reportDoc.ts')).href)
   const R = await import(pathToFileURL(join(here, 'report.ts')).href), H = await import(pathToFileURL(join(here, 'reportHtml.ts')).href)
   const F = await import(pathToFileURL(join(here, 'reportFigures.ts')).href)
-  let strings = 0, ranges = 0, widened = 0, pages = 0, tags = 0
+  const PM = await import(pathToFileURL(join(here, 'reportPaint.ts')).href)
+  let marks = 0, strings = 0, ranges = 0, widened = 0, pages = 0, tags = 0
   const is = (where, got, want) => { strings++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(`report doc ${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
   const range = (where, got, want, tol) => { ranges++; if (!got || !want || Math.abs(got[0] - want[0]) > tol || Math.abs(got[1] - want[1]) > tol) fail(`report doc ${where}: web ${got} ≠ desktop ${want}`) }
   const chart = (where, m, w, title, caption) => {
@@ -2437,6 +2546,25 @@ if (docFx) {
     is(`${name} map`, [mm.lap - 1, mm.lo, mm.hi, mm.brakes.length, mm.key, mm.caption], [c.state.map.lap, c.state.map.lo, c.state.map.hi, c.state.map.brakes, c.state.map.key, c.figures[0].caption])
     range(`${name} map x`, mm.box.slice(0, 2), c.state.map.box.slice(0, 2), 0.01)
     range(`${name} map y`, mm.box.slice(2), c.state.map.box.slice(2), 0.01)
+    // WEB-113.15: the start/finish mark: its place, direction and geometry, and what paintMap draws of it
+    const wf = c.state.map.finish, tie = (w) => [false, true].some((last) => { const f = D.mapModel(s, last).finish; return f && f.every((v, k) => Math.abs(v - w.at[k]) < 1e-6) })
+    if (!wf !== !mm.finish || (wf && !tie(wf))) fail(`report doc ${name}: start/finish mark at ${mm.finish}, the desktop's at ${wf?.at}`)
+    if (wf) {
+      const g = F.finishGeometry(wf.at[2], wf.at[3]), quads = [wf.backing, ...wf.squares, wf.arrow]
+      near(`${name} finish mark`, [g.backing, ...g.squares, g.arrow].flat(2).concat(g.reach), quads.flat(2).concat(wf.reach))
+      const fills = []
+      let path = []
+      const pen = new Proxy({ measureText: (t) => ({ width: 7 * t.length }), createLinearGradient: () => ({ addColorStop() {} }),
+        beginPath() { path = [] }, lineTo(x, y) { path.push([x, y]) }, fill() { fills.push([pen.fillStyle, path]) } }, { get: (o, k) => (k in o ? o[k] : () => {}) })
+      PM.paintMap(pen, { ...mm, finish: wf.at }, s)
+      const k = fills.findIndex(([, q], j) => q.length === 4 && fills[j + 1]?.[1].length === 4), seen = fills.slice(k, k + quads.length)
+      const [ox, oy] = [0, 1].map((a) => (seen[0][1][0][a] + seen[0][1][2][a]) / 2)
+      near(`${name} finish mark as painted`, seen.flatMap(([, q]) => q.flatMap(([x, y]) => [x - ox, y - oy])), quads.flat(2))
+      is(`${name} finish mark's colours`, seen.map(([c]) => c), [F.FIGURE_COLOURS.canvas, ...Array(7).fill(F.FIGURE_COLOURS.text)])
+      const m = mm.box, scale = Math.min((960 - 24) / ((m[1] - m[0]) * 1.04), (600 - 64) / ((m[3] - m[2]) * 1.04))
+      near(`${name} finish mark's place`, [ox, oy], [480 + (wf.at[0] - (m[0] + m[1]) / 2) * scale, 280 - (wf.at[1] - (m[2] + m[3]) / 2) * scale])
+      marks++
+    }
     const [pair, one, coast] = c.seededCharts, valid = s.laps.map((l) => l.valid), keep = { ideal: s.ideal, coast: s.coast }
     s.ideal = undefined
     chart(`${name} "${pair.name}"`, D.chartModel(s), pair.state, pair.title, pair.caption)
@@ -2464,7 +2592,7 @@ if (docFx) {
     if (/(?:src|href)="(?!data:)|url\((?!data:)|@import|https?:\/\//.test(page)) fail(`report doc ${name}: the page names something outside itself`)
     strings += ww.length; tags += wb.length; pages++
   }
-  console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend)`)
+  console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend); ${marks} start/finish marks equal, as drawn`)
 }
 
 // WEB-97: the comparison video's plan (export/comparePlan.ts) against the desktop's own renderer's
@@ -2500,10 +2628,23 @@ if (!realFiles.length) {
   if (!(dT <= 1e-6)) fail(`compare export: pane A's times off by ${dT} s`)
   if (!(dF <= 1e-6)) fail(`compare export: the track fraction off by ${dF}`)
   for (const g of fx.geometry) {
-    const got = P.compareGeometry(...g.src)
-    same(`compare export frame of ${g.src}`, [got.outW, got.outH, got.paneW, got.paneH].join(), [...g.out, ...g.pane].join())
-    same(`compare export bitrate of ${g.src}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r)).join(), g.bitrate.join())
+    const got = P.compareGeometry(...g.src, { layout: g.layout, short: g.short }), where = `${g.src} ${g.layout} ${g.short}`
+    same(`compare export frame of ${where}`, [got.outW, got.outH, got.paneW, got.paneH, got.side].join(), [...g.out, ...g.pane, g.layout === 'side'].join())
+    for (const [q, want] of Object.entries(g.bitrate)) same(`compare export bitrate of ${where} ${q}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r, q)).join(), want.join())
   }
+  // WEB-113.10: where the painter puts everything, and the choices' words, order and first answers
+  let dBox = 0
+  for (const b of fx.boxes) {
+    const got = P.compareBoxes(P.compareGeometry(...b.src, { layout: b.layout, short: 1080 }), ...b.widths)
+    const [x, y, w, h] = got.seam, halo = b.layout === 'side' ? [x - w, y, w * 3, h] : [x, y - h, w, h * 3]
+    const pairs = [[got.captions, b.captions], [got.speeds, b.speeds], [got.delta, b.delta], [got.seam, b.seam], [halo, b.halo], [got.bar, b.bar]]
+    for (const [g, w] of pairs) { const f = w.flat(); g.flat().forEach((v, i) => { dBox = Math.max(dBox, Math.abs(v - f[i])) }) }
+  }
+  if (!(dBox <= 1e-6)) fail(`compare export: a box is ${dBox} px off the desktop's`)
+  const O = await import(pathToFileURL(join(web, 'src', 'export', 'compareOptions.ts')).href)
+  same('compare export choices', JSON.stringify(O.KEYS.map((k) => { const c = O.CHOICES[k]; return [c.label, c.options.map((o) => o[0]), c.first, c.options.map((o) => o[1])] })), JSON.stringify(fx.choices))
+  same('compare export defaults', JSON.stringify(O.configOf(O.parseChoices(null))), JSON.stringify(P.COMPARE_DEFAULTS))
+  for (const [kept, want] of [['1 3 1', '1,3,1'], ['1 9 0', '1,1,0'], ['x', '0,1,0'], ['', '0,1,0']]) same(`compare export kept "${kept}"`, O.parseChoices(kept).join(), want)
   // the H.264 level covers the frame and its rate (Table A-1: MaxFS, MaxMBPS), 1080p's levels as they were
   const LEVELS = { 28: [8192, 245760], '2a': [8704, 522240], 33: [36864, 983040], 34: [36864, 2073600] }
   for (const [w, h] of fx.geometry.map((g) => g.out)) for (const src of [24, 30000 / 1001, 50, 60000 / 1001, 120000 / 1001, 240000 / 1001]) {
@@ -2512,7 +2653,26 @@ if (!realFiles.length) {
   }
   same('single-lap codecs', [30000 / 1001, 60000 / 1001].map((r) => P.avcCodec(1920, 1080, r)).join(), 'avc1.640028,avc1.64002a')
   for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
-  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.names.length} names`)
+  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.boxes.length} layouts' boxes |Δ| ${dBox.toExponential(1)} px, the choices, ${fx.names.length} names`)
+}
+
+// ---- WEB-113.17: the lap card's "NEW PB" (store/pbMark.ts) against LibraryController._decide_card and
+// share_card.pb_mark on seeded libraries (dump_pb_mark.py), then the web's own refusals (WEB-113.18).
+{
+  const { judge } = await import(pathToFileURL(join(web, 'src', 'store', 'pbMark.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'pb_mark.json'), 'utf8'))
+  const of = ([key, timeS, startMs, way]) => ({ key, timeS, startMs, way, laps: 10 })
+  let marks = 0
+  fx.cases.forEach((c, k) => { const rows = c.rows.map(of); marks += !!c.want; same(`PB mark of library ${k}`, judge(rows, rows[c.me]), c.want) })
+  const noon = (d) => Date.UTC(2026, 7, d, 12), me = of(['GX0009', 44, noon(30), 1]), was = of(['GX0001', 44.1, noon(2), 1])
+  const said = (...rows) => judge([me, ...rows], me)
+  same('PB mark', said(was), 'NEW PB · −0.10 s vs 2 Aug')
+  same('PB mark, a row with no clock', said(was, of(['GX0002', 45, 0, 0])), '')
+  same('PB mark, no clock here', judge([was], { ...me, startMs: 0 }), '')
+  same('PB mark, another chapter of this recording', said(was, { ...of(['GX0009', 44.5, noon(30) + 9e5, 1]), laps: 4 }), 'NEW PB · −0.10 s vs 2 Aug')
+  same('PB mark, part of a fuller recording', said(was, { ...of(['GX0009', 44.5, noon(30) - 9e5, 1]), laps: 14 }), '')
+  same('PB mark, the same number on another day', said(of(['GX0009', 44.2, noon(3), 1])), 'NEW PB · −0.20 s vs 3 Aug')
+  console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 
 // ---- WEB-98: the social app's sample world and its arithmetic ------------------------------------
@@ -2639,7 +2799,31 @@ if (!realFiles.length) {
   eq('search', [['Björn Åke', 'bjorn'], ['Björn Åke', ' AKE '], ['Björn Åke', 'orn'], ['Björn Åke', 'x'], ['a', '']].map(([a, b]) => Q.matches(a, b)), [2, 2, 1, 0, 2])
   const F = await import('../social/filters.ts')
   eq('filters', ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'sort=pace&class=Junior', 'class=Rocket&when=9y&video=2&sort=x&x=1'].map((s) => F.writeFilters(F.readFilters(s))), ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'class=Junior&sort=pace', ''])
-  eq('my page\'s tabs', ['#/me?saved', '#/me?privacy', '#/me?x'].map((h) => RT.parseRoute(h)), [{ page: 'me', tab: 'saved' }, { page: 'me', tab: 'privacy' }, { page: 'me' }])
+  eq('my page\'s tabs', ['#/me?saved', '#/me?privacy', '#/me?x', '#/me?progress', '#/me?goals', '#/u/a?progress', '#/u/a?goals'].map((h) => RT.parseRoute(h)), [{ page: 'me', tab: 'saved' }, { page: 'me', tab: 'privacy' }, { page: 'me' }, { page: 'me', tab: 'progress' }, { page: 'me', tab: 'goals' }, { page: 'user', handle: 'a', tab: 'progress' }, { page: 'user', handle: 'a' }])
+  // WEB-119: what is counted of a driver's laps, and a time as typed.
+  {
+    const ST = await import('../social/strive.ts'), lap = (id, lapTimeS, d) => ({ id, lapTimeS, createdAt: new Date(2026, 5, d, 12).getTime(), conditions: 'Dry', timed: 3 })
+    eq('a lap time typed', ['47.2', '47,2', ' 1:02.345 ', '47', '0:47.200', '1:75', '1:5', '47.2345', 'x', '', '0', '-4', '1:'].map(ST.readTime), [47.2, 47.2, 62.345, 47, 47.2, null, null, null, null, null, null, null, null])
+    const l = [lap('a', 50, 1), lap('b', 51, 1), lap('c', 49, 3), lap('d', 49, 4), lap('e', 48.5, 9)], c = ST.climbOf(l)
+    eq('the steps of a driver', [c.steps.map((s) => s.id), c.gainedMs, c.days, c.timed], [['a', 'c', 'e'], 1500, 4, 15])
+    eq('a slower lap is no step', [ST.climbOf(l.slice(0, 2)).best.id, ST.climbOf(l.slice(0, 2)).gainedMs], ['a', 0])
+    const cmp = { rows: [100, -300, 69, -70, 5].map((dMs, i) => ({ n: i + 1, dMs })), straightsMs: -500, lapMs: -696 }
+    eq('the parts of two laps', ST.partsBetween(cmp), [{ name: 'Straights', ms: -500 }, { name: 'C2', ms: -300 }, { name: 'C1', ms: 100 }, { name: 'C4', ms: -70 }, { name: 'The rest', ms: 74 }])
+    eq('level laps name no part', ST.partsBetween({ rows: [{ n: 1, dMs: 40 }], straightsMs: -20, lapMs: 20 }), [{ name: 'All of the lap', ms: 20 }])
+    eq('the corners a best loses in', ST.cornersLost(cmp), [{ n: 1, ms: 100 }])
+  }
+  // WEB-131: what the share sheet starts from, and the caption it offers: this lap beside the best of the last recording shared there.
+  {
+    const P = await import('../social/prefill.ts'), lap = (id, lapTimeS, d, more = {}) => ({ id, lapTimeS, createdAt: d, vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', ...more })
+    eq('who sees the next lap', [['public'], ['public', 'private'], ['followers', 'public'], ['private', 'followers'], ['followers', 'private']].map((a) => P.audience(...a)), ['public', 'private', 'followers', 'private', 'private'])
+    const mine = [lap('a', 47.2, 1), lap('b', 47.6, 2), lap('c', 46, 0), lap('now', 40, 9)], from = new Map([['a', 'r1'], ['b', 'r1'], ['c', 'r0'], ['now', 'r2']])
+    const say = (more = {}, l = mine) => P.captionOf({ lapTimeS: 46.812, maxSpeed: 20, laps: 0, vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', ...more }, l, from, 'r2')
+    eq('the caption offered', [say(), say({ laps: 12 }), say({ lapTimeS: 47.25 }), say({ lapTimeS: 47.8 }), say({}, []), say({}, [mine[3]])],
+      ['0:46.812, 0.4 s quicker than last time here', '12 laps, the best 0:46.812, 0.4 s quicker than last time here', '0:47.250, level with last time here', '0:47.800, 0.6 s slower than last time here', '0:46.812, top speed 72 km/h', '0:46.812, top speed 72 km/h'])
+    // In the wet, in another class, or to people who may not see the lap it is held to: nothing is compared.
+    eq('a caption with nothing to hold it to', [say({ conditions: 'Wet' }), say({ vehicleClass: 'Car' }), say({}, [lap('a', 47.2, 1, { visibility: 'private' })]), say({ visibility: 'private' }, [lap('a', 47.2, 1, { visibility: 'private' })])].map((t) => /last time/.test(t)), [false, false, false, true])
+    for (const p of w.posts.slice(0, 40)) if (P.trackOfLine(p.trace, w.tracks)?.id !== p.track.id) fail(`social: ${p.id} is not known by its line`)
+  }
   eq('routes with a question', ['#/?class=Junior', '#/following?sort=pace', '#/search?q=a%20b', '#/search', '#/activity', '#/activity/x', '#/track/q?x=1'].map((h) => RT.parseRoute(h)),
     [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q', q: 'x=1' }])
   eq('routes of WEB-112', ['#/explore', '#/explore/x', '#/vs/a/b%2Fc', '#/vs/a', '#/vs/a/b/c', '#/track/q'].map((h) => RT.parseRoute(h)), [{ page: 'explore' }, { page: 'lost' }, { page: 'vs', a: 'a', b: 'b/c' }, { page: 'lost' }, { page: 'lost' }, { page: 'track', id: 'q' }])
@@ -2652,7 +2836,7 @@ if (!realFiles.length) {
   if (!(later.likes.length >= 3 && count(later).slice(1).join() === '1,3,1' && new Set(later.likes.map((l) => l.user.id)).size === later.likes.length)) fail(`social reactions: ${count(later)}`)
   eq('the same again', JSON.stringify(by(1e5)), JSON.stringify(later))
   for (const m of [3, 9, 13, 60]) if (!by(m).likes.every((l) => later.likes.some((k) => k.at === l.at && k.user.id === l.user.id && l.at <= t0 + m * 6e4))) fail(`social reactions at ${m} min`)
-  const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true)
+  const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true, [], () => false)
   const beat = acts.filter((i) => i.kind === 'beaten')
   if (!(beat.length === 1 && beat[0].by.id === later.laps[0].id && beat[0].by.lapTimeS < 20 && beat[0].lap.id === 'u-1' && acts.length === count(later).reduce((a, b) => a + b) && acts.every((a, i) => !i || a.at <= acts[i - 1].at))) fail(`social activity: ${JSON.stringify(beat)}, ${acts.length} items`)
   // WEB-111: closed after 9 minutes, it is answered by nobody later on
@@ -2752,6 +2936,48 @@ if (!realFiles.length) {
   const pinned = w.comments.filter((c) => c.atM !== undefined)
   if (!(pinned.length === 8 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
   console.log(`social: ${nRows} corners on ${full.size} laps against the records, the same on every lap of a track (within ${near.toFixed(1)} m of the lap's own, ${stray} apart), each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
+  // WEB-120: "Learn this lap". No sample lap is said to have lost its GPS, or to go the other way round; one with a second
+  // or more taken out of a corner is, and one turned about is; and every stretch holds its corner and both brakings.
+  const LW = await import('../social/lessonWork.ts'), LE = await import('../social/lesson.ts')
+  let nSteps = 0, nHoles = 0, nCut = 0
+  const flip = (l) => { const end = l.t.at(-1), r = (v) => [...v].reverse(); return { ...l, t: r(l.t).map((v) => end - v), speed: r(l.speed), x: r(l.x), y: r(l.y) } }
+  for (const [id, f] of full) {
+    const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)(), line = w.tracks.find((t) => t.id === p.track.id).outline
+    const k = LW.walkOf(b, a, line)
+    if (k.lapTurned || k.mineTurned || k.holes.a.length || k.holes.b.length) fail(`learn ${id}: ${JSON.stringify([k.lapTurned, k.mineTurned, k.holes])}`)
+    if (!LW.walkOf(b, flip(a), line).mineTurned || !LW.walkOf(flip(b), null, line).lapTurned) fail(`learn ${id}: turned about, it is not noticed`)
+    for (const r of k.compared.rows) {
+      const [from, to] = LE.stretchOf(r, b.lengthM, a.lengthM), cut = LE.sliceOf(b, [from, to]); nSteps++
+      if (!(from >= 0 && to <= 1 && from <= r.enter && to >= r.exit && (from === 0 || [[r.a, b], [r.b, a]].every(([v, l]) => v.brakeM === null || r.apex - v.brakeM / l.lengthM > from)))) fail(`learn ${id}: C${r.n}'s stretch ${from} to ${to}`)
+      const want = Q.atFraction(b.t, to) - Q.atFraction(b.t, from)
+      if (cut.t[0] !== 0 || Math.abs(cut.t.at(-1) - want) > 1e-9 || Math.abs(cut.lengthM - (to - from) * b.lengthM) > 1e-9 || cut.minSpeed > r.a.min + 0.15) fail(`learn ${id}: C${r.n} cut to ${cut.lengthM} m, ${cut.t.at(-1)} s, from ${cut.minSpeed} m/s`)
+      // the GPS away for 1.5 s from where the corner starts
+      const l = structuredClone(b), i = Math.round(r.enter * 800); let j = i
+      while (j < 800 && l.t[j] - l.t[i] < 1.5) j++
+      for (const c of ['t', 'x', 'y', 'speed']) for (let q = i + 1; q < j; q++) l[c][q] = +(l[c][i] + ((l[c][j] - l[c][i]) * (q - i)) / (j - i)).toFixed({ t: 3, speed: 2 }[c] ?? 1)
+      nCut++
+      if (LE.blindIn([from, to], LW.holesOf(l))) nHoles++
+    }
+  }
+  if (nHoles < 0.95 * nCut) fail(`learn: ${nHoles} of ${nCut} gaps of 1.5 s in a corner are noticed`)
+  const lr = { n: 4, enter: 0.4, apex: 0.45, exit: 0.5, left: true, turnDeg: 90, dMs: -120, a: { entry: 20, min: 15, exit: 18, brakeM: 30 }, b: { entry: 20, min: 13.6, exit: 18.3, brakeM: 37 } }
+  const words = (r, me) => LE.factsOf(r, 2.5, me).map((x) => `${x.what}: ${x.text}`)
+  eq('a step\'s stretch', LE.stretchOf(lr, 1000).map((v) => +v.toFixed(6)), [0.388, 0.512])
+  eq('...from before the braking', +LE.stretchOf({ ...lr, enter: 0.44 }, 1000)[0].toFixed(6), 0.401)
+  eq('its facts', words(lr, 'you'), ['Brakes: from 30 m before the apex; you from 37 m, 7 m earlier', 'Entry: 72 km/h; you 72, the same', 'Slowest: 54 km/h; you 49, 5 slower', 'Exit: 65 km/h; you 66, 1 quicker', 'Time: 2.500 s; you 2.620 s'])
+  eq('...of one lap', words(lr, null), ['Brakes: from 30 m before the apex', 'Entry: 72 km/h', 'Slowest: 54 km/h', 'Exit: 65 km/h', 'Time: 2.500 s'])
+  const brk = (a, b) => LE.factsOf({ ...lr, a: { ...lr.a, brakeM: a }, b: { ...lr.b, brakeM: b } }, 2.5, 'you')[0].text
+  eq('its braking', [brk(30, 32), brk(30, 22), brk(null, 20), brk(20, null), brk(null, null)], ['from 30 m before the apex; you from 32 m, about the same place', 'from 30 m before the apex; you from 22 m, 8 m later', 'none found; you: from 20 m before it', 'from 20 m before the apex; you: none found', 'none found; you: none found'])
+  eq('its first line', [-120, 80, -45, 45, 4, -4].map((dMs) => LE.leadOf({ ...lr, dMs }, 2.5, 'you')), ['You lose 0.12 s here.', 'You are 0.08 s quicker here.', 'You lose 0.05 s here.', 'You are 0.05 s quicker here.', ...Array(2).fill('Both laps take the same time here, to a hundredth.')])
+  eq('...of one lap', LE.leadOf(lr, 2.5, null), '2.50 s from entry to exit.')
+  eq('...of one\'s own two', LE.leadOf(lr, 2.5, 'your other lap'), 'Your other lap loses 0.12 s here.')
+  FM.setUnits(true)
+  eq('its facts in mph', words(lr, 'you').slice(0, 3), ['Brakes: from 98 ft before the apex; you from 121 ft, 23 ft earlier', 'Entry: 45 mph; you 45, the same', 'Slowest: 34 mph; you 30, 4 slower'])
+  FM.setUnits(false)
+  eq('the library\'s addresses', ['#/library', '#/library/compare', '#/library/compare/1f.3', '#/library/compare/1f.3/2a.7', '#/library/x', '#/library/compare/a/b/c'].map((h) => RT.parseRoute(h)),
+    [{ page: 'library' }, { page: 'mine', a: null, b: null }, { page: 'mine', a: '1f.3', b: null }, { page: 'mine', a: '1f.3', b: '2a.7' }, { page: 'lost' }, { page: 'lost' }])
+  eq('its address', ['#/learn/a%2Fb', '#/learn/a/vs/open-2?c=4', '#/learn', '#/learn/a/vs', '#/learn/a/vs/b/c'].map((h) => RT.parseRoute(h)), [{ page: 'learn', id: 'a/b', vs: null, q: '' }, { page: 'learn', id: 'a', vs: 'open-2', q: 'c=4' }, { page: 'lost' }, { page: 'lost' }, { page: 'lost' }])
+  console.log(`social: ${nSteps} steps of ${full.size} laps to learn from, each holding its corner and the braking for it; no GPS gap where there is none, ${nHoles} of ${nCut} gaps of 1.5 s noticed; a lap turned about noticed on every one`)
   // WEB-112: the best of everyone. By hand: three laps, two drivers, one corner; b is the reader. Then every class at every
   // track: whole milliseconds, each lap's parts its time, the best's parts the total, and no lap quicker anywhere.
   const SG = await import('../social/segments.ts'), TF = await import('../social/trackFilters.ts'), DC = await import('../social/discover.ts')
@@ -2809,6 +3035,19 @@ if (!realFiles.length) {
     worst = Math.max(worst, LF.apart(line, w.tracks.find((t) => t.id === p.track.id)) / (10 + 0.003 * line.lengthM))
     if (LF.trackLike(line, w.tracks)?.id !== p.track.id) fail(`social: ${p.id}'s own line is not taken for ${p.track.id}`)
   }
+  // WEB-127: two laps of one's own, by the same measure: one layout, the same turned about, the same from another line, and any two tracks apart.
+  const LY = await import('../social/layouts.ts'), kinds = { same: 0, turned: 0, line: 0, other: 0 }
+  const says = (what, a, b, want) => { const got = LY.layouts(a, b); kinds[got]++; if (got !== want || LY.layouts(b, a) !== want) fail(`social: ${what}: ${got}, not ${want}`) }
+  for (const t of w.tracks) {
+    const laps = w.posts.filter((p) => p.track.id === t.id).map((p) => p.trace), [a, b] = [LY.shapeOf(laps[0]), LY.shapeOf(laps[1])], cut = Math.round(laps[1].x.length / 3)
+    const from = (v) => [...v.slice(cut), ...v.slice(1, cut + 1)], l = laps[1]
+    says(`two laps of ${t.id}`, a, b, 'same')
+    says(`${t.id} the other way round`, a, LY.shapeOf({ ...l, x: [...l.x].reverse(), y: [...l.y].reverse() }), 'turned')
+    says(`${t.id} from another line`, a, LY.shapeOf({ ...l, x: from(l.x), y: from(l.y) }), 'line')
+    says(`${t.id} made longer`, a, LY.shapeOf({ ...l, lengthM: 1.2 * l.lengthM }), 'other')
+    for (const k of w.tracks) if (k !== t) says(`${t.id} and ${k.id}`, a, LY.shapeOf(w.posts.find((p) => p.track.id === k.id).trace), 'other')
+  }
+  console.log(`social: two laps of one's own, told apart by shape: ${JSON.stringify(kinds)}`)
   console.log(`social: a lap from a file finds its track by shape: ${w.posts.length} laps' own lines, at most ${worst.toFixed(2)} of the limit from theirs; the nearest other circuit ${nearest.toFixed(1)} times it`)
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }

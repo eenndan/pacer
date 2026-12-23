@@ -7,6 +7,7 @@ import { api } from './api'
 import { COMMENTERS, VISIBILITIES, type Commenters, type Privacy as Rules, type Report, type User } from './contracts'
 import { refreshFeed } from './kept'
 import './privacy.css'
+import { told } from './mine'
 import { to } from './routes'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
@@ -69,6 +70,7 @@ export default function Privacy(props: { onGone: () => void }) {
     await run(async () => {
       const n = await api.removeAll()
       setGone(n.laps + n.comments ? `Deleted: ${plural(n.laps, 'lap')} and ${plural(n.comments, 'comment')}.` : 'There was nothing to delete.')
+      told()
       props.onGone()
     })
   }

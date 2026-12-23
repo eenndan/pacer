@@ -1,11 +1,11 @@
-// What a lap can be compared with (WEB-98, WEB-100): the track record, one of the user's own shared laps
-// there, or a lap of the open recording, never shared. The lap's page and its analysis (WEB-102) share it.
+// What a lap can be compared with (WEB-98, WEB-100): the record of its class at its track (WEB-121: the one Home's
+// card and the Records page name; a rental against a shifter says nothing), one of the user's own shared laps there, or a lap of the open recording, never shared. The lap's page and its analysis (WEB-102) share it.
 
 import { useMemo } from 'preact/hooks'
 import { store } from '../app/store'
 import type { Lap, Session } from '../contracts'
 import { api } from './api'
-import type { LapPost, LapTelemetry, Track, User } from './contracts'
+import type { LapPost, LapStanding, LapTelemetry, Track, User } from './contracts'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { sectorsOf } from './maths'
 import { lapOf, trackOf } from './mine'
@@ -29,10 +29,15 @@ export interface Refs {
   post: LapPost
   /** The track's, which its corners are numbered on (cornerWork.ts). */
   outline: Track['outline']
+  /** Of the lap's class there. */
   record: Ref | null
+  /** The lap is the quickest of any class there. */
+  first: boolean
   mine: Ref[]
   open: { laps: Ref[]; sure: boolean }
   isMine: boolean
+  /** The challenges it counts in (WEB-126). */
+  counts: LapStanding[]
   me: User | null
 }
 
@@ -40,8 +45,9 @@ const refOf = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTi
 
 export async function loadRefs(id: string): Promise<Refs> {
   const post = await api.post(id)
-  const [track, shared, me, open] = await Promise.all([api.track(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post)])
-  return { post, outline: track.track.outline, record: track.record ? refOf(track.record, track.record.author.name) : null, open, me, isMine: me?.id === post.author.id,
+  const [track, book, shared, me, open, counts] = await Promise.all([api.track(post.track.id), api.recordBook(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post), api.challengesOf(id).catch(() => [])])
+  const best = book[0]?.classes.find((c) => c.vehicleClass === post.vehicleClass)?.lap, record = !best ? null : best.id === post.id ? post : await api.post(best.id)
+  return { post, outline: track.track.outline, record: record && refOf(record, record.author.name), first: track.record?.id === post.id, open, me, counts, isMine: me?.id === post.author.id,
     mine: shared.filter((p) => p.id !== post.id).map((p) => refOf(p, day(p.createdAt))) }
 }
 

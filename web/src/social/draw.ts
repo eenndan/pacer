@@ -89,16 +89,26 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     for (const c of marks.corners) {
       // On the inside of the turn, where the map has room.
       const f = 0.004, dx = X(atFraction(mx, c.apex + f)) - X(atFraction(mx, c.apex - f)), dy = Y(atFraction(my, c.apex + f)) - Y(atFraction(my, c.apex - f))
-      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = X(atFraction(mx, c.apex)) + (dy / l) * 15, y = Y(atFraction(my, c.apex)) - (dx / l) * 15
+      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = Math.min(size.w - 12, Math.max(12, X(atFraction(mx, c.apex)) + (dy / l) * 15)), y = Math.min(size.h - 8, Math.max(8, Y(atFraction(my, c.apex)) - (dx / l) * 15))
       ctx.strokeText(`C${c.n}`, x, y)
       ctx.fillText(`C${c.n}`, x, y)
     }
     for (const f of marks.pins) pin(ctx, X(atFraction(xs, f)), Y(atFraction(ys, f)))
   }
-  if (at === null || !lap) return
+  if (at !== null && lap) dot(ctx, X(atFraction(xs, at)), Y(atFraction(ys, at)))
+}
+
+/** Where a place on the lap is on the map `drawMap` draws at this size and width: for a dot that moves over a map drawn once (WEB-118). */
+export function placeOn(size: Pick<CanvasSize, 'w' | 'h'>, lap: LapTrace, width: number): (f: number) => [number, number] {
+  const { X, Y } = fit(lap.x, lap.y, size, width)
+  return (f) => [X(atFraction(lap.x, f)), Y(atFraction(lap.y, f))]
+}
+
+/** The lap's cursor. */
+export function dot(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   for (const [c, rad] of [['rgba(8, 10, 12, 0.7)', 8], [THEME.marker, 5]] as const) {
     ctx.beginPath()
-    ctx.arc(X(atFraction(xs, at)), Y(atFraction(ys, at)), rad, 0, Math.PI * 2)
+    ctx.arc(x, y, rad, 0, Math.PI * 2)
     ctx.fillStyle = c
     ctx.fill()
   }

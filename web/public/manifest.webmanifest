@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Pacer",
+  "short_name": "Pacer",
+  "description": "Lap times, track map and synced video from your GoPro. Your video never leaves this computer.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#15181e",
+  "theme_color": "#15181e",
+  "categories": ["sports", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "launch_handler": { "client_mode": "focus-existing" },
+  "file_handlers": [
+    { "action": "./#/analyse", "accept": { "video/mp4": [".mp4"] } },
+    { "action": "./", "accept": { "application/x-pacerlap": [".pacerlap"] } }
+  ],
+  "shortcuts": [
+    { "name": "Analyse a recording", "short_name": "Analyse", "url": "./#/analyse", "icons": [{ "src": "icons/analyse-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "My recordings", "short_name": "Library", "url": "./#/library", "icons": [{ "src": "icons/library-96.png", "sizes": "96x96", "type": "image/png" }] }
+  ]
+}

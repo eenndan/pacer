@@ -8,7 +8,7 @@ import type { ChapterFile } from '../contracts'
 import { lapTime } from '../app/format'
 import { mark } from '../perf'
 import type { BootOptions } from './keep'
-import { forget, hasHandles, listSessions, type SessionRecord } from './sessions'
+import { MAX_RECENT, forget, hasHandles, listSessions, nameOf, type SessionRecord } from './sessions'
 
 type Open = (files: ChapterFile[], opts: BootOptions) => void
 
@@ -19,6 +19,9 @@ interface PermHandle extends FileSystemHandle {
 }
 
 class Unreachable extends Error {}
+
+/** main.ts's way in, for the library (WEB-127): it is where a first recording of the page goes. */
+export let opener: Open | null = null
 
 async function granted(h: FileSystemHandle): Promise<boolean> {
   const p = h as PermHandle
@@ -61,31 +64,34 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
   return e
 }
 
-export async function mountRecent(box: HTMLElement, say: (line: string) => void, open: Open): Promise<void> {
-  let list = await listSessions()
-  let busy = false
-
-  async function reopen(rec: SessionRecord): Promise<void> {
-    if (busy) return
-    mark('reopen')
-    say('')
-    if (!hasHandles(rec)) {
-      say(`Drop ${rec.chapters[0]?.name ?? 'the file'} again to reopen — this browser keeps no link to it.`)
-      return
-    }
-    busy = true
-    try {
-      const files = await reacquire(rec)
-      const unchanged = files.every(
-        (f, i) => f.file.size === rec.chapters[i]?.size && f.file.lastModified === rec.chapters[i]?.lastModified,
-      )
-      open(files, { dir: rec.dir, cachedId: unchanged && rec.cached ? rec.id : undefined })
-    } catch (e) {
-      say(e instanceof Unreachable ? e.message : `Couldn't reopen ${rec.name} — drop it again.`)
-    } finally {
-      busy = false
-    }
+let busy = false
+/** At the click on a recording kept here, in the list or in the library: its files again, handed to `open`. */
+export async function reopen(rec: SessionRecord, say: (line: string) => void, open: Open): Promise<void> {
+  if (busy) return
+  mark('reopen')
+  say('')
+  if (!hasHandles(rec)) {
+    say(`Choose ${rec.chapters[0]?.name ?? 'the file'} again to reopen — this browser keeps no link to it.`)
+    document.getElementById('choose')!.click()   // while the press still counts: a phone has nothing to drop (WEB-123)
+    return
   }
+  busy = true
+  try {
+    const files = await reacquire(rec)
+    const unchanged = files.every(
+      (f, i) => f.file.size === rec.chapters[i]?.size && f.file.lastModified === rec.chapters[i]?.lastModified,
+    )
+    open(files, { dir: rec.dir, cachedId: unchanged && rec.cached ? rec.id : undefined })
+  } catch (e) {
+    say(e instanceof Unreachable ? e.message : `Couldn't reopen ${nameOf(rec)} — drop it again.`)
+  } finally {
+    busy = false
+  }
+}
+
+export async function mountRecent(box: HTMLElement, say: (line: string) => void, open: Open): Promise<void> {
+  opener = open
+  let list = await listSessions()
 
   function draw(): void {
     box.textContent = ''
@@ -94,25 +100,30 @@ export async function mountRecent(box: HTMLElement, say: (line: string) => void,
       box.style.minHeight = ''
       return
     }
-    box.append(el('h2', 'recent-h', 'Recent'))
+    // WEB-127: the way to all of them, in the heading's own line: the room index.html keeps does not change.
+    const h = el('h2', 'recent-h', 'Recent'), all = el('a', 'recent-all', `Library (${list.length})`)
+    all.href = '#/library'
+    h.append(all)
+    box.append(h)
     const ul = el('ul', 'recent-list')
-    for (const rec of list) {
+    for (const rec of list.slice(0, MAX_RECENT)) {
+      const name = nameOf(rec)
       const li = el('li', 'recent-row')
       const b = el('button', 'recent-open')
       b.type = 'button'
       b.dataset.id = rec.id
       b.append(
-        el('span', 'r-name', rec.name),
+        el('span', 'r-name', name),
         el('span', 'r-track', rec.track ?? 'Unknown track'),
         el('span', 'r-date', dateOf(rec.date)),
         el('span', 'r-laps', `${rec.lapCount} lap${rec.lapCount === 1 ? '' : 's'}`),
         el('span', 'r-best', rec.fastestS === null ? '—' : lapTime(rec.fastestS)),
       )
-      b.title = `Reopen ${rec.name}`
-      b.addEventListener('click', () => void reopen(rec))
+      b.title = `Reopen ${name}`
+      b.addEventListener('click', () => void reopen(rec, say, open))
       const x = el('button', 'recent-x', '×')
       x.type = 'button'
-      x.setAttribute('aria-label', `Forget ${rec.name}`)
+      x.setAttribute('aria-label', `Forget ${name}`)
       x.title = 'Forget this session (the video files are not touched)'
       x.addEventListener('click', async () => {
         list = list.filter((r) => r.id !== rec.id)

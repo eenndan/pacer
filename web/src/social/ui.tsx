@@ -8,8 +8,9 @@ import { type CanvasSize, observeCanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
-import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Track, type User, type Visibility } from './contracts'
+import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
+import { piecesOf } from './mention'
 import { patchFeed, playOnOpen } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
@@ -18,8 +19,8 @@ import { to } from './routes'
 export { telemetryOfLap, traceOfLap } from './fromSession'
 export { lapsOfSession } from './sessionLaps'
 
-export const day = (ms: number): string =>
-  new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+export const day = (ms: number): string => DAY.format(ms)
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
 /** What to print for a failed call: the contract's own line, or a plain one. */
@@ -49,26 +50,39 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> 
   return { ...s, set: (data) => set({ data, error: null, code: null }), retry: () => again(n + 1) }
 }
 
-export function Failed(props: { line: string; retry?: () => void }) {
+export function Failed(props: { line: string; retry?: () => void; label?: string }) {
+  // In place of a whole page: its title is not the last page's.
+  useEffect(() => { if (!props.retry) document.title = `${props.line.replace(/\.$/, '')} — Pacer` }, [props.line])
   return (
     <p class="soc-failed" role="alert">
       <span>{props.line}</span>
-      {props.retry ? <button type="button" onClick={props.retry}>Try again</button> : <a href="#/">Back to Home</a>}
+      {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a href="#/">Back to Home</a>}
     </p>
   )
 }
 
 /** A page, or a part of one, in a chunk of its own, fetched when it is opened. */
-export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P }) {
+export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P; /** Nothing holds its place: for the end of a page, where what is above it still comes in. */ quiet?: boolean }) {
   const [P, set] = useState<ComponentType<P> | null>(null)
   const [error, say] = useState(false)
   useEffect(() => { props.load().then((m) => set(() => m.default), (e) => { console.error(e); say(true) }) }, [])
   if (error) return <Failed line="This page didn't load — check the connection and try again." />
-  return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
+  return P ? <P {...props.with} /> : props.quiet ? null : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
+
+/** What cannot be done yet: under a mouse its title says why, at a press the page does, for a finger has no hover (WEB-123). */
+export const NotYet = (props: { label: string; why?: string; say: (why: string | null) => void }) => (
+  <button type="button" class="soc-act" aria-disabled="true" title={props.why} onClick={() => props.say(props.why ?? null)}>{props.label}</button>
+)
 
 /** Who may see a lap, in words. */
 export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
+
+/** "Counts in Winter Cup: 2nd of 5" (WEB-126), on a lap's page and in the sheet that shared it. */
+export function Counts(props: { in: LapStanding[]; onGo?: () => void }) {
+  return <>{props.in.map(({ challenge: c, rank, of }) => <p key={c.id} class="soc-counts">Counts in <a class="soc-link" href={to.challenge(c.id)} onClick={props.onGo}>{c.title}</a>{c.state === 'finished' ? ' (finished)' : ''}: {rank === null ? 'a quicker lap of the same driver stands there' : `${nth(rank)} of ${of}`}.</p>)}</>
+}
+export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 
 /** What is to be muted, blocked or reported: a driver, their lap, or what they said (WEB-111). */
 export interface About { user: User; post?: LapPost; comment?: Comment }
@@ -155,15 +169,26 @@ export function Tags(props: { post: LapPost }) {
   )
 }
 
+/** What somebody wrote, as text, each `@handle` in it that is somebody (WEB-117) a link to them. */
+export function Words(props: { text: string; mentions?: Mention[] }) {
+  const { text, mentions } = props
+  if (!mentions) return <>{text}</>
+  return <>{piecesOf(text).map((p, i) => {
+    const m = p.handle && mentions.find((x) => x.handle === p.handle)
+    return m ? <a key={i} class="soc-named" href={to.user(m.user.handle)} title={m.user.name}>{p.text}</a> : p.text
+  })}</>
+}
+export const Edited = (props: { at?: number }) => (props.at ? <span class="note" title={`Edited ${day(props.at)}`}> · edited</span> : null)
+
 export function Byline(props: { post: LapPost }) {
-  const { author, createdAt } = props.post
+  const { author, createdAt, editedAt } = props.post
   return (
     <div class="soc-by">
       <a class="soc-who" href={to.user(author.handle)}>
         <Avatar user={author} />
         <span><b>{author.name}</b> <span class="note">@{author.handle}</span></span>
       </a>
-      <time class="note" dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time>
+      <span class="note"><time dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time><Edited at={editedAt} /></span>
     </div>
   )
 }
@@ -246,7 +271,9 @@ export function useMedia(post: LapPost): { media: LapMedia | undefined; fraction
       if (isMaking(id) && post.media?.state === 'preparing' && post.media.posterUrl) draw((n) => n + 1)
       else void look()
     })
-    return () => { live = false; off() }
+    // Another tab makes it: nothing tells this one, so it asks (WEB-121).
+    const t = setInterval(() => { if (post.media?.state === 'preparing' && !isMaking(post.id)) void look() }, 3000)
+    return () => { live = false; off(); clearInterval(t) }
   }, [post.id, post.media?.state])
   return { media: post.media, fraction: fractionOf(post.id) }
 }

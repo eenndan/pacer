@@ -6,14 +6,14 @@ import type { CanvasSize } from '../app/canvas'
 import { THEME, niceStep } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
-import { Audience, Comments, FromFile, Remove, ToFile } from './Comments'
+import { Audience, Edit, FromFile, Remove, ToFile, ToPicture } from './OwnPost'
 import type { LapPost, SessionLaps } from './contracts'
 import { drawDay } from './draw'
 import { patchFeed, refreshFeed } from './kept'
 import { to } from './routes'
 import './session.css'
 import { countLaps, rangeOf } from './sessionLaps'
-import { Byline, Canvas, Failed, Heading, LikeButton, More, SaveButton, Tags, Thumb, plural, useAsync } from './ui'
+import { Byline, Canvas, Failed, Heading, Later, LikeButton, More, SaveButton, Tags, Thumb, Words, plural, useAsync } from './ui'
 
 const M = { l: 52, r: 8, t: 12, b: 26 }
 /** The lap times over the laps, the typical one dashed. */
@@ -75,6 +75,8 @@ function Laps(props: { post: LapPost; session: SessionLaps }) {
   )
 }
 
+const thread = () => import('./Comments')
+
 export default function SessionPage(props: { id: string }) {
   const load = () => Promise.all([api.post(props.id), api.me()])
   const page = useAsync(load, [props.id])
@@ -96,11 +98,11 @@ export default function SessionPage(props: { id: string }) {
         <Byline post={post} />
         <Heading title={`${plural(n, 'lap')} at ${post.track.name}`}>{plural(n, 'lap')} at <a href={to.track(post.track.id)}>{post.track.name}</a></Heading>
         <Tags post={post} /> <FromFile post={post} />
-        {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
+        {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
-          {me?.id === post.author.id ? <><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
+          {me?.id === post.author.id ? <><Edit post={post} onChange={again} /><ToPicture post={post} first="session" /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
           {me?.id === post.author.id || post.source ? <Remove post={post} /> : null}
           {me?.id === post.author.id ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
@@ -119,7 +121,7 @@ export default function SessionPage(props: { id: string }) {
         <p class="note">Its corners, its video if it has one, and what to compare it with.</p>
       </section>
       <Laps post={post} session={session} />
-      <Comments post={post} me={me ?? null} onHidden={onHidden} list={said} corners={[]} pin={pin} setPin={setPin} say={say} />
+      <Later load={thread} with={{ post, me: me ?? null, onHidden, list: said, corners: [], pin, setPin, say }} />
     </article>
   )
 }

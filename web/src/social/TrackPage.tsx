@@ -10,14 +10,13 @@ import { api } from './api'
 import { BestOfEveryone } from './BestOf'
 import { CONDITIONS, type ClassRecord, type LeaderboardEntry, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
 import type { Marks } from './draw'
+import { GoalButton } from './GoalButton'
 import { refreshFeed } from './kept'
 import type { Corner } from './learn'
 import { plain } from './maths'
 import { to } from './routes'
 import { type BoardFilters, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
-import { Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, plural, useAsync } from './ui'
-
-const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+import { Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
 
 /** Where the reader stands, in the table's own figures. */
 function standing(rows: LeaderboardEntry[], mine: LeaderboardEntry | undefined, has: boolean): string {
@@ -34,7 +33,7 @@ const WHOLE = 12, FIRST = 8
 function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass[]; me: User | null; has: boolean }) {
   const { id, f, me } = props
   const rows = useAsync(() => api.leaderboard(id, boardQuery(f, Date.now())), [id, f.class, f.cond, f.when])
-  const [all, showAll] = useState(false)
+  const [all, showAll] = useState(false), [refused, refuse] = useState<string | null>(null)
   // From the address, not from `f`: a second choice made before this one is drawn adds to it.
   const go = (patch: BoardFilters) => location.replace(to.track(id, writeBoard({ ...readBoard(location.hash.split('?')[1]), ...patch })))
   const list = rows.data ?? [], at = list.findIndex((r) => r.post.author.id === me?.id), mine = list[at]
@@ -65,7 +64,7 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
       ) : (
         <div class="soc-scroll" aria-busy={!rows.data}>
           <table class="soc-table soc-board">
-            <thead><tr><th scope="col">#</th><th scope="col">Driver</th><th scope="col">Time</th><th scope="col">Gap</th><th scope="col" class="wide">Class</th><th scope="col" class="wide">Date</th>{mine ? <th scope="col" class="wide"><span class="soc-sr">Head to head</span></th> : null}</tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">Driver</th><th scope="col">Time</th><th scope="col">Gap</th><th scope="col" class="wide">Class</th><th scope="col" class="wide">Date</th>{mine ? <th scope="col" class="wide"><span class="soc-sr">Head to head</span></th> : null}<th scope="col"><span class="soc-sr">Goal</span></th></tr></thead>
             <tbody>
               {list.map(({ rank, gapS, post }, i) => (kept(i) ? (
                 <tr key={post.id} class={i === at ? 'mine' : undefined}>
@@ -76,12 +75,14 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
                   <td class="wide">{post.vehicleClass}</td>
                   <td class="wide">{day(post.createdAt)}</td>
                   {mine ? <td class="wide">{i === at ? null : <a class="soc-link" href={to.versus(me!.handle, post.author.handle)} aria-label={`You and ${post.author.name}, head to head`}>vs you</a>}</td> : null}
+                  <td class="aim">{post.goal || !mine || post.vehicleClass !== mine.post.vehicleClass || post.lapTimeS <= mine.post.lapTimeS ? <GoalButton post={post} small onError={refuse} /> : null}</td>
                 </tr>
-              ) : kept(i - 1) ? <tr key="more" class="more"><td colSpan={7}><button type="button" class="link" onClick={() => showAll(true)}>Show all {list.length}</button></td></tr> : null))}
+              ) : kept(i - 1) ? <tr key="more" class="more"><td colSpan={8}><button type="button" class="link" onClick={() => showAll(true)}>Show all {list.length}</button></td></tr> : null))}
             </tbody>
           </table>
         </div>
       )}
+      {refused ? <p class="soc-err" role="alert">{refused}</p> : null}
     </section>
   )
 }

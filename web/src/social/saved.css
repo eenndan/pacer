@@ -1,0 +1,4 @@
+/* The laps being studied, on the Saved tab (WEB-120). */
+.soc-studied { margin-bottom: var(--s4); padding-bottom: var(--s2); } .soc-studied h3 { margin: 0 0 var(--s1); font-size: 14px; } .soc-studied ul { list-style: none; margin: 0; padding: 0; }
+.soc-studied li + li { border-top: 1px solid var(--line); } .soc-studied a { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-height: 52px; padding: var(--s1) 0; }
+.soc-studied a > :nth-child(2) { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }

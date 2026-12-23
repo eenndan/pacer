@@ -9,7 +9,7 @@ import { drawDay, drawSpark } from './draw'
 import { playOnOpen } from './kept'
 import { to } from './routes'
 import { countLaps } from './sessionLaps'
-import { Byline, Canvas, LapMap, LikeButton, PLAY, SaveButton, Tags, plural, preparing, useMedia } from './ui'
+import { Byline, Canvas, LapMap, LikeButton, PLAY, SaveButton, Tags, Words, plural, preparing, useMedia } from './ui'
 
 /** The lap's video, muted, over its picture from its first frame on. Its file is in this browser: nothing is fetched. */
 function Preview(props: { url: string; onLive: () => void; onFail: () => void }) {
@@ -46,6 +46,7 @@ function Picture(props: { post: LapPost; preview: Previewing; onPreview: (on: bo
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span>
           : ready && media.posterUrl && !live ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={PLAY} /></svg> : null}
       </a>
+      <a class="soc-watch" href={to.watch(post.id)} aria-label={`Watch from this lap: ${lapTime(post.lapTimeS)} by ${post.author.name}`} title="Watch laps from this one"><span>Watch</span></a>
       {preview ? (
         <button type="button" class="soc-quiet" aria-label={on ? 'Stop video previews' : 'Play video previews'} title={on ? 'Stop video previews' : 'Play video previews'} onClick={() => props.onPreview(!on)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={on ? 'M7 5h4v14H7zM13 5h4v14h-4z' : PLAY} /></svg>
@@ -87,7 +88,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; preview: P
               <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} {U.speed}</span>
             </>
           )}
-          {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
+          {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         </div>
       </div>
       <div class="soc-acts">

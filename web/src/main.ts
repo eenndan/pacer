@@ -20,6 +20,8 @@ declare global {
       multiple?: boolean
       types?: { description?: string; accept: Record<string, string[]> }[]
     }) => Promise<FileSystemFileHandle[]>
+    /** WEB-116: lap files dropped before the navigation, which opens them (social/openFile.ts), was there. */
+    __laps?: File[]
     /** `?perf` only: opens OPFS files as if picked, so a script can test the reopen (journey.mjs). */
     __pacerOpenOpfs?: (names: string[]) => Promise<void>
   }
@@ -30,6 +32,9 @@ const msg = document.getElementById('msg') as HTMLElement
 const input = document.getElementById('file') as HTMLInputElement
 /** WEB-102: an opened recording is at #/analyse, so Back leads to Home and the laps still loading there stop. */
 const toAnalysis = (): void => void (location.hash = '#/analyse')
+const asked = new URLSearchParams(location.search)
+/** The boot chunk: asked for in one place, so the import is written once. */
+const theApp = () => import('./app/boot')
 const isMp4 = (name: string) => /\.mp4$/i.test(name)
 let busy = false
 
@@ -112,9 +117,9 @@ function fromFileList(list: FileList | null): ChapterFile[] {
 
 /** WEB-41: the folder is part of a recording's key only when the files came from two or more
  *  folders (two cards' GX010070); from one, the key stays what it always was. */
-function keepDirsIfMany(files: ChapterFile[]): void {
-  if (new Set(files.map((f) => f.dir ?? '')).size > 1) return
-  for (const f of files) delete f.dir
+function inOrder(files: ChapterFile[]): void {
+  if (new Set(files.map((f) => f.dir ?? '')).size < 2) for (const f of files) delete f.dir
+  files.sort((a, b) => a.name.localeCompare(b.name))
 }
 
 // ---- the hand-off ----------------------------------------------------------------------
@@ -135,8 +140,7 @@ async function start(collect: Promise<Collected>): Promise<void> {
     msg.textContent = 'No .MP4 file in what you chose — drop the GoPro video or its folder.'
     return
   }
-  keepDirsIfMany(files)
-  files.sort((a, b) => a.name.localeCompare(b.name))
+  inOrder(files)
   showAck(
     files.map((f) => f.name),
     files.reduce((s, f) => s + f.file.size, 0),
@@ -145,7 +149,7 @@ async function start(collect: Promise<Collected>): Promise<void> {
   requestAnimationFrame(() => mark('ack'))
   toAnalysis()
   try {
-    const { boot } = await import('./app/boot')
+    const { boot } = await theApp()
     await boot(files, root, opts)
   } catch (err) {
     console.error(err)
@@ -176,7 +180,7 @@ addEventListener('dragover', (e) => {
 let held: Promise<Collected> | null = null
 /** A drop on an open session: the old view torn down, the new recording scanned. */
 function reopenWith(collect: Promise<Collected>): Promise<void> {
-  return import('./app/boot').then(async (m) => {
+  return theApp().then(async (m) => {
     if (!m.booted()) return // still loading the first: that one wins, as before
     let files: ChapterFile[] = []
     let opts: BootOptions = {}
@@ -187,8 +191,7 @@ function reopenWith(collect: Promise<Collected>): Promise<void> {
     }
     toAnalysis()
     if (!files.length) return m.say('No .MP4 file in what you dropped — drop the GoPro video or its folder.')
-    keepDirsIfMany(files)
-    files.sort((a, b) => a.name.localeCompare(b.name))
+    inOrder(files)
     mark('drop')
     await m.reboot(files, opts)
   })
@@ -198,6 +201,13 @@ addEventListener('drop', (e) => {
   depth = 0
   document.body.classList.remove('over')
   if (!e.dataTransfer) return
+  // Once the navigation is there it takes such a drop before this listener (social/openFile.ts).
+  const { files } = e.dataTransfer, laps = [...files].filter((f) => /\.pacerlap$/i.test(f.name))
+  if (laps[0] && !fromFileList(files)[0]) {
+    window.__laps = laps
+    msg.textContent = 'Opening the lap…'
+    return
+  }
   if (busy) {
     // WEB-41: a drop on an open session opens the new recording, as "Open another" then a drop
     // would — but never under a running export (it would lose the export): one line, and the
@@ -207,7 +217,7 @@ addEventListener('drop', (e) => {
     if (exporting()) {
       held = collect
       afterExport(() => { if (held === collect) { held = null; void reopenWith(collect) } })
-      void import('./app/boot').then((m) => m.say('Export in progress — the new recording opens when it finishes or you cancel.'))
+      void theApp().then((m) => m.say('Export in progress — the new recording opens when it finishes or you cancel.'))
       return
     }
     held = null
@@ -280,7 +290,7 @@ async function startDemo(): Promise<void> {
   requestAnimationFrame(() => mark('ack'))
   toAnalysis()
   try {
-    const { bootDemo } = await import('./app/boot')
+    const { bootDemo } = await theApp()
     await bootDemo(root, data)
   } catch (err) {
     console.error(err)
@@ -293,7 +303,7 @@ const demoButton = document.getElementById('demo') as HTMLButtonElement
 demoButton.disabled = false
 demoButton.removeAttribute('title')
 demoButton.addEventListener('click', () => void startDemo())
-if (new URLSearchParams(location.search).has('demo')) void startDemo()
+if (asked.has('demo')) void startDemo()
 
 // ---- the Recent list (WEB-20): a lazy chunk, right after first paint ----------------------
 
@@ -320,7 +330,7 @@ if (kept > 0) {
   )
 }
 
-if (new URLSearchParams(location.search).has('perf')) {
+if (asked.has('perf')) {
   // Inert unless a script calls it: OPFS handles stand in for picked ones (a picker can't be scripted).
   window.__pacerOpenOpfs = async (names) => {
     const dir = await navigator.storage.getDirectory()
@@ -332,12 +342,12 @@ if (new URLSearchParams(location.search).has('perf')) {
 
 // ---- dev fixture: ?fixture boots the stub view on a synthetic session -------------------
 
-if (new URLSearchParams(location.search).has('fixture')) {
+if (asked.has('fixture')) {
   void import('./fixtures/session').then(async ({ makeFixtureSession }) => {
     const s = makeFixtureSession()
     window.__fixtureSession = s
     toAnalysis()
-    const { boot } = await import('./app/boot')
+    const { boot } = await theApp()
     await boot([], root)
   })
 }
@@ -358,7 +368,7 @@ requestAnimationFrame(() =>
   idle(() => {
     // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
     // worker and core.wasm; it is loaded already when a drop beat the idle callback.
-    void import('./app/boot')
+    void theApp()
       .then((m) => {
         m.prefetchScan()
         m.prefetchPanels()

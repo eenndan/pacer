@@ -2,17 +2,28 @@
 # or pacer/, whose laps/geometry/datatypes sources are compiled into web/public/core.wasm.
 name: web
 
+# WEB-130: one run per head. A branch runs through its pull request only; main and web/main also on a
+# push. web/main is itself the head of a pull request, so its push and that run share a group with the
+# branch's name: the later of the two, or the next head's, cancels the one before it. A draft's jobs are
+# skipped until it is marked ready, and its run has a group of its own: it must not cancel one that works.
 on:
   push:
+    branches: [main, web/main]
     paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
 
 permissions:
   contents: read
 
+concurrency:
+  group: web-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}${{ github.event.pull_request.draft && '-draft' || '' }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -34,15 +45,81 @@ jobs:
       - run: npm run check
       # WEB-110: every method of the social contract, asked in the runner's preinstalled Chrome.
       - run: npm run contract
+      - run: npm run lighthouse
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-report
+          path: web/dist-report/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The journey's budgets (WEB-24, WEB-PLAN §1 and §3.8), web/budgets.json: the journey in the
   # runner's preinstalled Chrome on synthetic recordings (2 and 3 chapters with real video, one
-  # sparse 4.2 GB chapter, a small one for reopen), cold/warm × 1×/4×, then Lighthouse on the drop
-  # screen. The generators need numpy only (studio/dev/synth_gopro.py) and ffmpeg (libx264 +
-  # drawtext) for the picture. On this runner video decodes in software and timing is noisy:
-  # budgets.json says which budgets CI enforces and which it only reports.
-  journey:
+  # sparse 4.2 GB chapter, a small one for reopen) and the feed, cold/warm × 1×/4×. The generators
+  # need numpy only (studio/dev/synth_gopro.py) and ffmpeg (libx264 + drawtext) for the picture. On
+  # this runner video decodes in software and timing is noisy: budgets.json says which budgets CI
+  # enforces and which it only reports. Each part has a runner to itself, one page at a time (WEB-130).
+  budgets:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 2-chapter, only: 2ch, browsers: true }   # WEB-42: and report-only WebKit and Firefox passes
+          - { part: 3-chapter, only: '3ch,4gb,small' }
+          - { part: feed, only: feed }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        if: matrix.part != 'feed'
+        with:
+          python-version: '3.13'
+      - if: matrix.part != 'feed'
+        run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: npm ci
+      # The browsers of the locked Playwright, kept between runs; their system libraries are apt's.
+      - uses: actions/cache@v4
+        if: matrix.browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - if: matrix.browsers
+        run: npx playwright install --with-deps webkit firefox
+      - run: df -h "$RUNNER_TEMP" /tmp
+      - run: npm run budgets -- --only ${{ matrix.only }}
+        env:
+          PACER_PYTHON: python
+      - run: df -h /tmp
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: budgets-report-${{ matrix.part }}
+          path: web/dist-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # WEB-41: one case per defect the independent verifier found. WEB-130: in three parts by the seconds of
+  # scripts/edge-times.json, two cases at a time, the ones that measure time after them and alone.
+  edge:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     defaults:
       run:
         working-directory: web
@@ -56,32 +133,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install numpy
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: npm ci
-      # WEB-42: budgets.mjs adds report-only WebKit and Firefox passes of the default journey.
-      - run: npx playwright install --with-deps webkit firefox
-      - run: df -h "$RUNNER_TEMP" /tmp
-      - run: npm run budgets
+      - run: npm run build
+      - run: npm run edge -- --jobs 2 --shard ${{ matrix.part }}/3
         env:
           PACER_PYTHON: python
-      # WEB-41: one case per defect the independent verifier found, on the build budgets made.
-      - run: npm run edge
-        env:
-          PACER_PYTHON: python
-      - run: npm run lighthouse
-      - run: df -h /tmp
-        if: always()
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: budgets-report
-          path: web/dist-report/
-          retention-days: 14
 
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
   core:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     env:
       EMSDK: ${{ github.workspace }}/.emsdk

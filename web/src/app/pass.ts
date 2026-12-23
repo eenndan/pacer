@@ -1,0 +1,339 @@
+// WEB-113: playing a pass (studio/central_view.py play_corner_pass, player_pane.py's pass, loop and
+// rate) — a lazy chunk, fetched when the page is idle after the first frame. A click on Stats ▸ Corners'
+// Quickest passes, or on a slow lap's "▼ C5", plays that lap's pass; then
+//   * the chart shows the corner and its own width either side, the map the pass and its surroundings,
+//     while the playhead is in the clip; a seek out of it, another lap, a compare or Esc puts both back;
+//   * Loop goes back to the pass's start each time its end is on screen; Slow plays it at 0.25×. Both
+//     stay on for the next pass, and end with a seek, a lap pick, a compare or Esc;
+//   * a line over the foot of the picture says what plays, in the desktop's words.
+// And always: the speed (0.25× … 2×, [ and ]), M for the sound, N for the lap's next biggest Δ loss.
+//
+// VideoSync tells `onDrive` of every seek and play; `mine` marks the ones made here.
+
+import type { Session } from '../contracts'
+import { box, framed, label, lapRefusal, lapStatus, losses, lossStatus, mediaAt, niceLength, quickestStatus, window as stretch } from '../analysis/pass'
+import type { QuickestRow } from '../analysis/quickest'
+import type { VideoSync } from '../video/videoSync'
+import { THEME } from './canvas'
+import { lapClicked } from './keys'
+import { mapSectors, scrubTo } from './marker'
+import './pass.css'
+import type { SpeedChartView } from './speedChartView'
+import { type AppState, store } from './store'
+import { sampleAtLapDist } from './WhereTime'
+
+const RATES = [0.25, 0.5, 1, 2], SLOW = 0.25
+const SLACK_S = 0.25, PARK_S = 2 // CentralView._PASS_ZOOM_SLACK_S, _PASS_PARK_MAX_S
+const SCALE_BAR_MAX_PX = 96, HINT_MS = 6000
+const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Quickest passes"
+
+/** What is driven: VideoSync, or the demo's VirtualClockSync (no sound). */
+export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'onFrame'> & { toggleMute?(): boolean }
+
+interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean }
+interface Ui { sync: PassSync; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
+
+let ui: Ui | null = null
+let pass: Pass | null = null // what Loop and Slow are about
+let zoom: { from: number; to: number; seen: boolean; left: boolean } | null = null
+let loop = false
+let slowWas: number | null = null // the speed Slow replaced, while Slow is on
+let mine = 0
+let drag = false
+let hush = 0
+let tour: { of: unknown; k: number } | null = null
+let dropRing: (() => void) | null = null
+let dropScale: (() => void) | null = null
+let picked: [Session | null, number | null, number | null | undefined, number | undefined] = [null, null, null, 0]
+
+const mark = (s: AppState): typeof picked => [s.session, s.selectedLapN, s.refLapN ?? null, s.sectorsRev]
+const chart = (): SpeedChartView | undefined => document.querySelector<HTMLCanvasElement & { __view?: SpeedChartView }>('.slot-chart canvas')?.__view
+const own = (f: () => void): void => { mine++; try { f() } finally { mine-- } }
+
+function draw(): void {
+  if (!ui) return
+  const { sync, loop: l, slow: s, whole, rate } = ui
+  whole.hidden = !zoom && !tour
+  l.hidden = s.hidden = !pass
+  l.setAttribute('aria-pressed', String(loop))
+  s.setAttribute('aria-pressed', String(slowWas !== null))
+  rate.value = String(sync.rate)
+}
+/** The line over the picture; a hint goes by itself, what plays stays while it is framed. */
+function tell(text: string, hint = false): void {
+  clearTimeout(hush)
+  if (hint) hush = window.setTimeout(tell, HINT_MS, '')
+  if (ui) ui.say.textContent = text
+}
+
+/** A mark over the map at a place that follows its zoom and size; returns its remover. */
+function pin(cls: string, place: (el: HTMLElement) => void): () => void {
+  const canvas = document.querySelector<HTMLCanvasElement>('.slot-map canvas')
+  if (!canvas) return () => {}
+  const el = document.createElement('i')
+  el.className = cls
+  canvas.parentElement!.append(el)
+  // Its observer runs after the map view's own (made first), so the fit it reads is the new one.
+  const ro = new ResizeObserver(() => place(el))
+  ro.observe(canvas)
+  place(el)
+  pins.set(el, place)
+  return () => { ro.disconnect(); el.remove(); pins.delete(el) }
+}
+const pins = new Map<HTMLElement, (el: HTMLElement) => void>()
+
+/** The chart on `win` metres of the lap (null: all of it), the map on `sq` (null: the whole track). */
+function frame(win: [number, number] | null, sq: [number, number, number] | null, redraw = true): void {
+  const c = chart(), m = mapSectors.current
+  if (c) { c.win = win; if (redraw) c.rebuild() }
+  if (m) {
+    const had = Object.hasOwn(m, 'fit')
+    // the instance's own fit over the class's: the square in the canvas; deleted, the whole trace again
+    if (sq) m.fit = () => {
+      const { w, h } = m.size, k = (m.k = Math.min(w, h) / (2 * sq[2]))
+      m.ox = w / 2 - k * sq[0]
+      m.oy = h / 2 + k * sq[1]
+    }
+    else if (had) delete (m as Partial<typeof m>).fit
+    if (sq || had) m.rebuild()
+  }
+  dropScale?.()
+  dropScale = sq ? pin('map-scale', (el) => {
+    const k = mapSectors.current!.k, m = niceLength(SCALE_BAR_MAX_PX / k)
+    el.style.width = `${m * k}px`
+    el.dataset.m = `${m} m`
+  }) : null
+  for (const [el, place] of pins) place(el)
+}
+
+/** plots_view.set_corner_emphasis: the played corner's label in the text ink over a dotted guide. */
+const hot = (s: Session, c: SpeedChartView, p: Pass, apex: number) => (g: CanvasRenderingContext2D, bottom: number): void => {
+  const x = Math.round(c.xPx((apex * lapM(s, p.lapN)) / s.corners!.refDistM)) + 0.5
+  const at = c.cornerLabels.find((b) => Math.abs((b.l + b.r) / 2 - x) < 0.1)
+  if (!at) return
+  g.font = THEME.font
+  g.textAlign = 'center'
+  g.textBaseline = 'top'
+  g.fillStyle = g.strokeStyle = THEME.fg
+  g.fillText(label(p.key), x, at.t)
+  g.setLineDash([1, 3])
+  g.beginPath()
+  g.moveTo(x, at.b)
+  g.lineTo(x, bottom)
+  g.stroke()
+  g.setLineDash([])
+}
+const lapM = (s: Session, n: number): number => { const l = s.laps.find((x) => x.n === n)!; return s.dist[l.endIdx]! - s.dist[l.startIdx]! }
+
+/** The ring on the map and the chart's hot corner go: another lap, or a click in the Laps table. */
+export function clearRing(): void {
+  dropRing?.()
+  dropRing = null
+  const c = chart()
+  if (c?.over) { c.over = null; c.rebuild() }
+}
+function endZoom(): void {
+  if (!zoom && !tour) return
+  zoom = tour = null
+  frame(null, null)
+  tell('')
+  draw()
+}
+function endPass(): void {
+  pass = null
+  loop = false
+  if (slowWas !== null) setRate(slowWas)
+  draw()
+}
+
+/** The rate, picked by the driver (or given back): Slow lets go of it. */
+function setRate(r: number): void {
+  slowWas = null
+  if (ui) ui.sync.rate = r
+  draw()
+}
+function setSlow(on: boolean): void {
+  if (!ui || on === (slowWas !== null)) return
+  if (!on) return setRate(slowWas!)
+  slowWas = ui.sync.rate
+  ui.sync.rate = SLOW
+  draw()
+}
+function setLoop(on: boolean): void {
+  if (!ui) return
+  if (!pass) return tell(NO_PASS, true)
+  const { sync } = ui, { from, to } = pass
+  loop = on
+  if (!on) { if (sync.playing) sync.stopAtT = to }
+  else {
+    if (!sync.playing) own(() => {
+      if (sync.currentT < from || sync.currentT >= to - 0.05) sync.seek(from)
+      sync.play()
+    })
+    sync.stopAtT = Infinity
+  }
+  draw()
+}
+
+/** The pass the player was just sent to: framed, ringed and named. */
+function begin(): void {
+  if (!ui || !pass) return
+  const p = pass
+  if (loop) ui.sync.stopAtT = Infinity
+  tour = null
+  zoom = { from: p.from, to: p.to, seen: false, left: false }
+  clearRing()
+  const c = chart()
+  const s = store.get().session, at = s?.corners?.list.find((x) => x.n === p.key)
+  if (c && at) c.over = hot(s!, c, p, at.apexDist)
+  frame(p.win, p.box, !p.fresh) // another lap: the chart is about to be drawn for it
+  if (at) {
+    dropRing = pin('corner-ring', (el) => {
+      const q = mapSectors.current?.toPx(at.x, at.y)
+      el.dataset.corner = label(p.key)
+      if (q) el.style.translate = `${q[0]}px ${q[1]}px`
+    })
+  }
+  tell(`${p.text} · Esc: whole lap`)
+  draw()
+}
+
+/** Play lap `lapN`'s pass through `key` (a corner, or a sector below 0). Called inside the click: the
+ *  player starts before this returns. */
+function play(s: Session, key: number, lapN: number, clip: readonly [number, number], text: string): void {
+  const lap = s.laps.find((l) => l.n === lapN), w = stretch(s, key), best = key > 0 ? s.corners?.refDistM : s.stats?.sectorGuides?.refDistM
+  const { chapterMediaStartS: st, chapterDurationS: d } = s.raw
+  if (!lap) return
+  // short of the last frame: past it the player ends without one to stop or loop on
+  const end = (st[st.length - 1] ?? 0) + (d[d.length - 1] ?? Infinity) - 0.1
+  const from = mediaAt(s, clip[0]), to = Math.min(mediaAt(s, clip[1]), end)
+  const was = store.get()
+  const f = lapM(s, lapN) / (best || 1)
+  pass = { key, lapN, from, to, text, box: box(s, ...clip as [number, number]), fresh: was.selectedLapN !== lapN || was.refLapN != null,
+    win: w && framed([w[0] * f, w[1] * f], key) }
+  own(() => {
+    store.set({ selectedLapN: lapN, refLapN: null }) // one video, one lap: a comparison is left first
+    lapClicked(lapN, [from, to])
+  })
+  begin()
+}
+/** Stats ▸ Corners ▸ Quickest passes: row `r`'s play-order step `k`. */
+export const playQuickest = (s: Session, r: QuickestRow, k: number): void => play(s, r.key, r.laps[k]!, r.clips![k]!, quickestStatus(r, k))
+/** A slow lap's cue: `media` is its note's clip. */
+export function playCue(s: Session, lapN: number, cid: number, media: readonly [number, number]): void {
+  const no = lapRefusal(s, lapN, cid)
+  if (no) return tell(no, true)
+  const i = s.corners?.list.findIndex((c) => c.n === cid) ?? -1, lap = s.laps.find((l) => l.n === lapN)
+  const off = (t: number): number => lap!.startT + ((t - lap!.startMediaT) * (lap!.endT - lap!.startT)) / (lap!.endMediaT - lap!.startMediaT)
+  if (lap) play(s, cid, lapN, [off(media[0]), off(media[1])], lapStatus(lapN, cid, lap.corners?.[i]?.timeS ?? NaN))
+}
+
+/** N: the next biggest Δ loss of the lap on the chart; after the last, the whole lap. */
+function nextLoss(): void {
+  const c = chart(), s = store.get().session, n = store.get().selectedLapN, d = c?.delta
+  const lap = s?.laps.find((l) => l.n === n)
+  if (!c || !s || !lap) return
+  const all = d ? losses(d.deltaS) : []
+  if (!d || !all.length) return tell('N walks where a lap lost time to the fastest: pick another lap', true)
+  const k = tour?.of === d ? tour.k + 1 : 0
+  if (k >= all.length) return endZoom()
+  zoom = null
+  const [a, b, lost] = all[k]!, m = lap.distanceM / (d.deltaS.length - 1)
+  frame(framed([a * m, b * m]), null)
+  const i = sampleAtLapDist(s, lap.n, a * m)
+  if (i !== null) scrubTo(i) // a seek of the driver's own: a pass ends
+  tour = { of: d, k }
+  tell(`${lossStatus(k, all.length, lap.n, lost)} · N: ${k + 1 < all.length ? 'next' : 'whole lap'}`)
+  draw()
+}
+
+/** Esc: back to the whole lap, and the pass is over (CentralView.escape_pass). */
+function out(): void {
+  endZoom()
+  endPass()
+}
+
+function onKey(e: KeyboardEvent): void {
+  const on = e.target as HTMLElement | null
+  if (!ui || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable ||
+    /^(INPUT|TEXTAREA)$/.test(on?.tagName ?? '') || (on?.tagName === 'SELECT' && on !== ui.rate) || !ui.rate.getClientRects().length) return
+  const key = e.key.toLowerCase()
+  if (key === '[' || key === ']') setRate(RATES[Math.min(3, Math.max(0, RATES.indexOf(ui.sync.rate) + (key === ']' ? 1 : -1)))]!)
+  else if (key === 'l') setLoop(!loop)
+  else if (key === 'm') ui.sync.toggleMute?.()
+  else if (key === 'n') nextLoss()
+  else if (key === 'escape' && (zoom || pass || tour)) out()
+  else return
+  e.preventDefault()
+}
+
+/** The controls on the player that is up, driving `sync`; returns what takes them off. */
+export function attach(sync: PassSync): () => void {
+  const host = document.createElement('div')
+  host.className = 'pass'
+  host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl"><button type="button" hidden title="Show the whole lap and the whole track (Esc)">Whole lap</button><button type="button" aria-label="Loop this pass" hidden ' +
+    'title="Loop this pass (L): play it again from its lead-in each time it ends. Stays on for the next pass you pick; a seek, a lap pick or a comparison stops it.">Loop</button>' +
+    '<button type="button" aria-label="Slow motion for this pass, 0.25×" hidden title="Slow motion: play the pass at 0.25×. Stays on for the next pass you pick; leaving the pass gives back your speed.">Slow</button>' +
+    `<select aria-label="Playback speed" title="Playback speed ([ slower, ] faster)">${RATES.map((r) => `<option value="${r}">${r}×</option>`).join('')}</select></div>`
+  const [say, ctl] = host.children as unknown as [HTMLElement, HTMLElement]
+  const [whole, l, s, rate] = ctl.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLSelectElement]
+  document.querySelector('.slot-video .player')?.append(host)
+  const me = (ui = { sync, loop: l, slow: s, whole, rate, say })
+  whole.onmousedown = l.onmousedown = s.onmousedown = (e) => e.preventDefault() // the keyboard stays where it was
+  whole.onclick = out
+  l.onclick = () => setLoop(!loop)
+  s.onclick = () => setSlow(slowWas === null)
+  rate.onchange = () => setRate(Number(rate.value))
+  sync.onDrive = (played) => {
+    if (mine) return
+    if (played && loop) sync.stopAtT = Infinity // ▶ on a paused loop goes on looping
+    else {
+      if (zoom) zoom.left = true
+      if (pass) endPass()
+    }
+  }
+  const off = sync.onFrame((_i, t) => {
+    // the end is on screen (and no seek is on its way): back to the start, still playing
+    if (loop && pass && sync.stopAtT === Infinity && t >= pass.to && sync.aimT >= pass.to) {
+      own(() => sync.seek(pass!.from))
+      sync.stopAtT = Infinity
+    }
+    look(t)
+  })
+  /** CentralView._check_pass_zoom: the zoom lasts while the playhead is in the clip — and where the
+   *  clip's own pause landed, however late. A drag on the chart is let finish first. */
+  const look = (t: number): void => {
+    if (!zoom || drag) return
+    if (t >= zoom.from - SLACK_S && t <= zoom.to + (zoom.left ? SLACK_S : PARK_S)) zoom.seen = true
+    else if (zoom.seen) endZoom()
+  }
+  picked = mark(store.get())
+  const unsub = store.subscribe((st) => {
+    const now = mark(st), moved = now.some((v, i) => v !== picked[i])
+    picked = now
+    if (moved && !mine) { endZoom(); endPass(); clearRing() }
+  })
+  const down = (e: PointerEvent): void => { drag = !!(e.target as Element).closest?.('.slot-chart') }
+  const up = (): void => { drag = false; look(sync.currentT) }
+  addEventListener('keydown', onKey)
+  addEventListener('pointerdown', down, true)
+  addEventListener('pointerup', up, true)
+  addEventListener('pointercancel', up, true)
+  if (pass) begin() // a pass asked for before the player was up
+  else draw()
+  return () => {
+    off()
+    unsub()
+    removeEventListener('keydown', onKey)
+    removeEventListener('pointerdown', down, true)
+    removeEventListener('pointerup', up, true)
+    removeEventListener('pointercancel', up, true)
+    if (ui !== me) return
+    endZoom()
+    endPass()
+    clearRing()
+    sync.onDrive = null
+    ui = null
+    host.remove()
+  }
+}

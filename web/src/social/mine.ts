@@ -6,27 +6,33 @@ import type { Lap, Session } from '../contracts'
 import { get, write } from '../store/db'
 
 /** One recording: its key and size, hashed (FNV-1a, 32 bit). */
-export function tokenOf(s: Session): string {
+export function tokenOf(s: Pick<Session, 'key' | 'bytes'>): string {
   let h = 0x811c9dc5
   for (const c of `${s.key}|${s.bytes}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0
   return h.toString(16)
 }
 
-interface From { id: string; from: string; lapN: number }
+export interface From { id: string; from: string; lapN: number }
 interface At { id: string; at: string }
 const heard = new Set<() => void>()
 export const onShared = (f: () => void): void => void heard.add(f)
+/** What was shared changed: the open recording's way to its track is looked up again. */
+export const told = (): void => { for (const f of heard) f() }
 
 export async function remember(s: Session, lapN: number, postId: string, trackId: string): Promise<void> {
   const from = tokenOf(s)
   await write([{ store: 'social', put: { id: `from:${postId}`, from, lapN } satisfies From },
     { store: 'social', put: { id: `at:${from}`, at: trackId } satisfies At }]).catch((e) => console.warn('[social] not kept:', e))
-  for (const f of heard) f()
+  told()
 }
 
 /** The track the user shared this recording to last, or null. */
 export const trackOf = (s: Session): Promise<string | null> =>
   get<At>('social', `at:${tokenOf(s)}`).then((r) => r?.at ?? null, () => null)
+
+/** Which recording each of these posts was made from (WEB-131), by its token; one from elsewhere is not in it. */
+export const sourcesOf = (ids: readonly string[]): Promise<Map<string, string>> =>
+  Promise.all(ids.map((id) => get<From>('social', `from:${id}`).catch(() => undefined))).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
 
 /** The lap a post was made from, when its recording is `s`. */
 export async function lapOf(s: Session, postId: string): Promise<Lap | null> {

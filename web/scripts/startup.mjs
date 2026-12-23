@@ -40,7 +40,7 @@ const freePort = () =>
 const port = await freePort()
 const origin = `http://127.0.0.1:${port}`
 const web = new URL('..', import.meta.url).pathname
-const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
+const server = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
   cwd: web,
   stdio: ['ignore', 'pipe', 'inherit'],
 })

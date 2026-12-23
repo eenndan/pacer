@@ -253,6 +253,14 @@ export function Player(props: PlayerProps) {
   // WEB-82: the strip arrives with the late message: drawn once then (and on every resize).
   useEffect(() => qRedraw.current?.(), [props.quality])
 
+  // WEB-113: the marks band with its hover and , / . keys (marksBand.ts), with the late message too.
+  useEffect(() => {
+    const bar = barRef.current, sync = syncRef.current, marks = props.session.stats?.marks
+    let off: (() => void) | null | undefined
+    if (bar && sync && marks) void import('./marksBand').then((m) => (off = off === null ? off : m.attach(bar, sync, marks, () => !!propsRef.current.window)))
+    return () => { off?.(); off = null }
+  }, [props.quality, props.session, props.files])
+
   // New proxy files: the sync moves onto them, keeping its position.
   useEffect(() => {
     syncRef.current?.setAlternates(props.alternates ?? [])
