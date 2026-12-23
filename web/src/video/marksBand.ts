@@ -85,7 +85,7 @@ declare global {
 export function attach(bar: SeekBar, sync: VideoSync, marks: Marks, comparing: () => boolean): () => void {
   const { list } = marks, el = bar.el, tip = el.querySelector<HTMLElement>('.qbar-tip')
   const cv = document.createElement('canvas')
-  cv.className = 'mband'
+  cv.className = cv.id = 'mband'
   cv.style.cssText = `position:absolute;left:0;top:0;width:100%;height:${INK_H}px;pointer-events:none`
   cv.setAttribute('role', 'img')
   cv.setAttribute('aria-label', restTip(marks))

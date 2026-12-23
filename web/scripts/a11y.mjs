@@ -43,6 +43,14 @@ function faint() {
     const e = w.currentNode.parentElement
     if (w.currentNode.data.trim() && !/SCRIPT|STYLE|OPTION/.test(e.tagName) && visible(e) && !e.closest(':disabled, [aria-disabled=true], .soc-sr')) look(e, getComputedStyle(e).color, w.currentNode.data)
   }
+  // A field is known by its edge (WCAG 1.4.11, 3:1, WEB-149); a checkbox and a slider are the browser's own.
+  for (const e of document.querySelectorAll('select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])')) {
+    if (!visible(e) || e.closest('[inert], :disabled')) continue
+    let p = e.parentElement
+    while (p && rgba(getComputedStyle(p).backgroundColor)[3] < 1) p = p.parentElement
+    const r = ratio(rgba(getComputedStyle(e).borderTopColor), p ? rgba(getComputedStyle(p).backgroundColor) : [21, 24, 30])
+    if (r < 3) out.add(`the edge of <${e.tagName.toLowerCase()} class="${e.className}"> at ${r.toFixed(2)}:1`)
+  }
   for (const e of document.querySelectorAll('input[placeholder]')) if (visible(e) && !e.value && !e.closest('[inert]')) look(e, getComputedStyle(e, '::placeholder').color, e.placeholder)
   return [...out]
 }
@@ -60,3 +68,44 @@ async function unnamed(page) {
 }
 /** `tree` false: a browser that does not show its accessibility tree (all but Chrome), so contrast alone. */
 export const complaints = async (page, tree = true) => [...await page.evaluate(faint), ...tree ? await unnamed(page) : []]
+
+/** Where the Tab key goes from the top of the page (`back`: from its end, with Shift), up to `max` stops (WEB-149): what is
+ *  wrong with one, which is that nothing shows it has the focus, or that it lies under the navigation. */
+export async function walk(page, { max = 40, back = false, key = 'Tab' } = {}) {
+  const bad = []
+  let n = 0
+  await page.evaluate((back) => {
+    window.__stops = new Set()
+    window.__stop = null
+    document.activeElement?.blur()
+    scrollTo(0, back ? 1e6 : 0)
+    if (!back) return
+    const end = document.body.appendChild(document.createElement('span'))
+    end.id = 'walk-end'
+    end.tabIndex = -1
+    end.style.cssText = 'position:absolute;bottom:0'
+    end.focus({ preventScroll: true })
+  }, back)
+  for (; n < max; n++) {
+    await page.keyboard.press(back ? `Shift+${key}` : key)
+    const said = await page.evaluate(() => {
+      const e = document.activeElement, seen = window.__stops
+      if (e && e === window.__stop) return []   // a date has stops of its own inside
+      if (!e || e === document.body || seen.has(e)) return null
+      seen.add(window.__stop = e)
+      const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim(), c = document.createElement('i').style
+      c.color = acc
+      const lit = (x, pseudo) => { const s = getComputedStyle(x, pseudo); return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2) || s.boxShadow.includes(c.color) || (pseudo && s.borderTopColor === c.color) }
+      const name = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${(e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 30)}"`
+      const ring = [e, e.parentElement, e.nextElementSibling, ...e.children].some((x) => x && lit(x)) || lit(e, '::after')
+      const nav = document.getElementById('nav'), a = e.getBoundingClientRect(), b = nav?.getBoundingClientRect()
+      const under = nav && !nav.contains(e) && !nav.inert && /dock|top/.test(nav.className) && a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : 0
+      return [ring ? '' : `${name} has the focus and nothing shows it`, under > 1 && a.height < innerHeight - b.height ? `${name} is ${Math.round(under)} px under the navigation` : '',
+        a.bottom <= 0 || a.top >= innerHeight ? `${name} has the focus out of sight` : ''].filter(Boolean)
+    })
+    if (!said) break
+    bad.push(...said)
+  }
+  await page.evaluate(() => document.getElementById('walk-end')?.remove())
+  return { n, bad }
+}

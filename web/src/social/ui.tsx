@@ -58,7 +58,15 @@ export function Failed(props: { line: string; retry?: () => void; label?: string
   // In place of a whole page: its title is not the last page's, from its first frame on. In a page that has a heading it is a part of it (WEB-144).
   useLayoutEffect(() => {
     const page = box.current!.closest('.soc')
-    if (!props.retry && page && !page.querySelector('h1')) document.title = `${props.line.replace(/\.$/, '')} — Pacer`
+    if (props.retry || !page || page.querySelector('h1')) return
+    document.title = `${props.line.replace(/\.$/, '')} — Pacer`
+    // It is the page's heading then, and has the focus as every page's does: said by that, not once more as an alert (WEB-149).
+    const p = box.current!, line = p.firstElementChild as HTMLElement
+    p.removeAttribute('role')
+    line.role = 'heading'
+    line.ariaLevel = '1'
+    line.tabIndex = -1
+    line.focus({ preventScroll: true })
   }, [props.line])
   return (
     <p class="soc-failed" role="alert" ref={box}>
@@ -455,6 +463,12 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
       busy.current = false
     }
   }
+  const grid = useRef<HTMLDivElement>(null)
+  const press = async () => {
+    const n = k.items.length
+    await load()
+    requestAnimationFrame(() => { if (document.activeElement === more.current) (grid.current?.children[n] as HTMLElement | undefined)?.focus() })
+  }
   useEffect(() => {
     live.current = true
     void load()
@@ -462,9 +476,10 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     return () => { live.current = false; heard() }
   }, [])
   useEffect(() => {
-    // Re-observed after every page: a button still in view then asks for the next at once.
+    // Re-observed after every page: a button still in view then asks for the next at once. Not while it has the focus: what came
+    // then came before it, and the Tab key went past it (WEB-149); its press goes on to the first that came.
     if (!more.current || k.done || error) return
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && void load(), { rootMargin: '600px' })
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && document.activeElement !== more.current && void load(), { rootMargin: '600px' })
     io.observe(more.current)
     return () => io.disconnect()
   }, [k.items.length, k.done, error])
@@ -474,7 +489,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   return (
     <>
       {k.items.length ? (
-        <div class="soc-grid">{k.items.map((p) => <LapTile key={p.id} post={p} by={props.by} />)}</div>
+        <div class="soc-grid" ref={grid}>{k.items.map((p) => <LapTile key={p.id} post={p} by={props.by} />)}</div>
       ) : (
         <div class="soc-grid" aria-busy="true" aria-label="Loading laps">
           {[0, 1, 2].map((i) => <div key={i} class="soc-skel tile" />)}
@@ -483,7 +498,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
       {k.items.length && !k.done ? (
         <div class="soc-more">
           {error ? <span class="soc-err" role="alert">{error}</span> : null}
-          <button type="button" ref={more} onClick={() => void load()}>Load more</button>
+          <button type="button" ref={more} onClick={press}>Load more</button>
         </div>
       ) : null}
     </>

@@ -24,7 +24,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, trun
 import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
-import { complaints } from './a11y.mjs'
+import { complaints, walk } from './a11y.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
 
 const args = process.argv.slice(2)
@@ -1805,7 +1805,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   //    and the Quick clip says it may start early and end late (WEB-48: both ends are keyframes).
   async 'a11y-session'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
-    const focused = await page.evaluate(() => document.activeElement?.matches('h2.track-name') ?? false)
+    const focused = await page.evaluate(() => document.activeElement?.matches('h1.track-name') ?? false)
     expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
       (l) => l.filter((e) => !e.closest('.slot-video, .export')).map((e) => e.className))
@@ -9437,6 +9437,79 @@ print(json.dumps({
     expect(on !== off, `in high contrast the chosen class looks as the others: ${on}`)
     expect(!out.length, `foreign: ${out}`)
     return `${pages.length} pages at 390 and 1280 px: every text at 4.5:1 or more (3:1 when large), every control named; the sheet keeps the Tab and gives the focus back; 0 foreign requests`
+  },
+
+  // WEB-149. By the keyboard alone: on every page each stop of the Tab key shows that it has the focus and is clear of the
+  // navigation (down a phone's page, up a desk's); what goes at its own press leaves the focus where it was, not at the top of
+  // the page (keepPlace.ts); a page that is not there has a heading, with the focus.
+  async 'social-keyboard'(page) {
+    const out = foreign(page), bad = [], key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
+    let stops = 0
+    const pages = [['#/', '.soc-card canvas'], ['#/explore', '.soc-new li'], ['#/tracks', '.soc-tile'], ['#/track/tinder-hollow', '.soc-board tbody tr'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity'],
+      ['#/search?q=o', '.soc-search li'], ['#/lap/s1', '.soc-corners[aria-busy=false] tbody tr'], ['#/lap/s1/analysis', '.soc-study canvas'], ['#/learn/s1', '.soc-step h2'], ['#/session/s6', '.soc-session-laps tbody tr'],
+      ['#/watch/s1', '.w-lap:not([inert]) .w-facts'], ['#/vs/apex_otter/slipstream_newt', '.soc-duel'], ['#/u/oversteer_owl?progress', '.soc-climb'], ['#/me', '.soc-profile .soc-empty'], ['#/clubs', '.soc-clubs li'],
+      ['#/club/c-six-speed', '.soc-stand tbody tr'], ['#/challenges', '.soc-chals li'], ['#/challenge/new', '.soc-group-form'], ['#/library', '.soc-library .soc-empty']]
+    const there = async (h, sel) => {
+      await hash(page, h)
+      await page.waitForSelector(sel)
+      await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
+    }
+    const style = () => page.waitForFunction(() => { const s = getComputedStyle(document.documentElement); return parseFloat(s.scrollPaddingBottom) > 0 || parseFloat(s.scrollPaddingTop) > 0 })
+    await page.goto(page.base + '#/')
+    for (const [width, back] of [[390, false], [1280, true]]) {
+      await sized(page, width)
+      await style()   // keepPlace.ts comes on idle
+      for (const [h, sel] of pages) await step(`${h} at ${width}`, async () => {
+        await there(h, sel)
+        const w = await walk(page, { back, key })
+        expect(w.n > 4, `the Tab key stopped ${w.n} times`)
+        stops += w.n
+        bad.push(...w.bad.map((x) => `${h} at ${width}: ${x}`))
+      })
+    }
+    expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
+
+    // What goes at its press. `goes`: the thing pressed; `then`: what has the focus after it.
+    const goes = (h, sel, goes, then) => step(`${goes} on ${h}`, async () => {
+      await there(h, sel)
+      await page.keyboard.press(key)   // the last press is the keyboard's, whatever came before
+      await page.locator('#social').locator(goes).first().focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction((s) => document.activeElement.matches(s), then, { timeout: 5000 }).catch(async () => { throw new Error(`the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
+    })
+    await goes('#/lap/s1', '.soc-corners[aria-busy=false] tbody tr', '.soc-corners button.link >> text=/ more$/', '.soc-corners tr:nth-child(6) button.link')
+    await goes('#/track/tinder-hollow', '.soc-board tbody tr', 'tr button.link >> text=/ more$/', 'tr *')
+    await goes('#/track/tinder-hollow', '.soc-grid a', '.soc-more button', '.soc-grid a:nth-child(n + 5)')
+    await goes('#/me', '.soc-profile .soc-empty', 'button >> text="Edit profile"', '.soc-form input')
+    await goes('#/me', '.soc-profile .soc-form', 'button >> text="Cancel"', '.soc-profile *')
+
+    await step('a page that is not there', async () => {
+      await hash(page, '#/nope')
+      await page.waitForFunction(() => document.activeElement.matches('.soc-failed [role=heading]'), null, { timeout: 5000 })
+      expect(!(await page.$('.soc-failed[role=alert]')), 'it is said twice: by the focus and as an alert')
+    })
+    // A sheet whose "⋯" goes with what it was opened for: the driver of the first comment is blocked, and their comments with them.
+    await step('a sheet whose opener is gone', async () => {
+      await there('#/lap/s1', '.soc-comments li')
+      const by = await text(page, '.soc-comments li a b')
+      await page.keyboard.press(key)
+      await page.focus('.soc-comments li .soc-more-act')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => !document.querySelector('.soc-mod li:nth-child(2) button')?.disabled)
+      await page.focus('.soc-mod li:nth-child(2) button')
+      for (const say of ['for sure?', null]) { await page.keyboard.press('Enter'); await page.waitForSelector(say ? `.soc-mod >> text=${say}` : '.soc-mod >> text=Done') }
+      await page.waitForFunction((by) => ![...document.querySelectorAll('.soc-comments li a b')].some((b) => b.textContent === by), by)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement.matches('.soc-comments *, .soc-say *'), null, { timeout: 5000 }).catch(async () => { throw new Error(`the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
+    })
+    // Under a mouse nothing is watched, and the focus is left alone.
+    await there('#/lap/s1', '.soc-corners[aria-busy=false] tbody tr')
+    await page.click('.soc-corners button.link >> text=/ more$/')
+    await page.waitForSelector('.soc-corners tbody tr:nth-child(8)')
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => !document.activeElement.matches('.soc-corners *')), 'a press of the mouse moved the focus')
+    expect(!out.length, `foreign: ${out}`)
+    return `${pages.length} pages, ${stops} stops: each shows its focus, none under the navigation; 5 buttons and a sheet's that go leave the focus in their place; a missing page has its heading; 0 foreign requests`
   },
 
   // WEB-124. Two laps of one time: neither quicker nor slower, by colour or by word. And the map's key clear of its map.
