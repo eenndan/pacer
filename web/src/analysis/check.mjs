@@ -2299,6 +2299,7 @@ const passFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'pass.jso
 if (passFx) {
   const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
   const { lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  const { ownDelta } = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
   let passes = 0, strings = 0, stops = 0, frames = 0
   const worst = { clip: 0, frame: 0, box: 0, walk: 0 }
   const near = (what, at, got, want, tol) => {
@@ -2341,7 +2342,8 @@ if (passFx) {
       if (!/not matched on track at both edges/.test(P.lapRefusal(held, row.n, cid)) || !/^Lap 999 is not counted/.test(P.lapRefusal(held, 999, cid))) fail(`pass ${name}: an uncounted pass is not refused`)
     }
     for (const [n, want] of fx.losses) {
-      const d = n === s0.summary.fastestN ? null : lapDelta(s0, n, s0.summary.fastestN), got = d ? P.losses(d.deltaS) : []
+      // the fastest lap is walked along its Δ to the ideal, as its strip draws it (WEB-168)
+      const d = n === s0.summary.fastestN ? ownDelta(s0, n) : lapDelta(s0, n, s0.summary.fastestN).deltaS, got = d ? P.losses(d) : []
       if (got.length !== want.length) fail(`pass ${name} lap ${n}: ${got.length} losses, desktop ${want.length}`)
       want.forEach(([lo, hi, head], k) => {
         if (!got[k]) return
@@ -2354,6 +2356,65 @@ if (passFx) {
   for (const [v, want] of passFx.lengths) same(`scale bar under ${v} m`, String(P.niceLength(v)), String(want))
   console.log(`passes: ${passes} clips within ${worst.clip.toExponential(1)} s and squares within ${worst.box.toExponential(1)} m, ${frames} framings within ` +
     `${worst.frame.toExponential(1)} m; ${stops} stops of the N walk in order; ${strings} strings equal`)
+}
+
+// WEB-168: the brake points, the gain shading and the ideal line (fixtures/chart_ink.json, dump_chart_ink.py: the real desktop code):
+// every onset's place, size and glyph; every shaded run of every pair and the legend's words; the ideal's curve, and what
+// becomes of its button. A --real oracle carries its own.
+const inkFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'chart_ink.json'), 'utf8')) : realExtra?.chart_ink
+if (inkFx) {
+  const I = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
+  const { setCues, HUE } = await import(pathToFileURL(join(web, 'src', 'app', 'format.ts')).href)
+  const { interp } = await import(pathToFileURL(join(here, 'lag.ts')).href)
+  let marks = 0, shaded = 0, points = 0, worst = 0
+  const near = (at, got, want, tol = 1e-6) => { const off = Math.abs(got - want); worst = Math.max(worst, off); if (!(off <= tol)) fail(`chart ink ${at}: ${got}, desktop ${want}`) }
+  const same = (at, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g !== w) fail(`chart ink ${at}: ${g} ≠ desktop ${w}`) }
+  for (const [name, fx] of Object.entries(inkFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`chart ink: no session for ${name}`); continue }
+    same(`${name} fastest`, s.summary.fastestN, fx.best)
+    for (const [n, want] of fx.brakes) {
+      const got = I.brakePoints(s, n), lap = s.laps.find((l) => l.n === n), w = lap.warpToBest
+      same(`${name} lap ${n} brake points`, got.length, want.length)
+      want.forEach(([x, y, decel, plot, size], i) => {
+        const p = got[i]
+        if (!p) return
+        marks++
+        near(`${name} lap ${n} ▼${i + 1} x`, p.x, x); near(`${name} lap ${n} ▼${i + 1} y`, p.y, y); near(`${name} lap ${n} ▼${i + 1} g`, p.decel, decel)
+        near(`${name} lap ${n} ▼${i + 1} on the best lap`, n === fx.best ? p.dist : w ? interp([p.dist], w.lap, w.best)[0] : p.dist * s.corners.refDistM / lap.distanceM, plot, w || n === fx.best ? 1e-6 : 1e-3)
+        near(`${name} lap ${n} ▼${i + 1} px`, I.glyphSize(p.decel), size)
+      })
+    }
+    for (const [a, b, want, rows] of fx.gain) {
+      const g = I.gainSigns(s, a, b), at = `${name} lap ${a} against ${b}`
+      const runs = [1, -1].flatMap((way) => I.runsOf(g.sign, way).map(([i, j]) => [way, i, g.sign[j] === way ? j : j - 1])).sort((x, y) => x[1] - y[1])
+      shaded += want.length
+      same(at, runs, want)
+      same(`${at}, the legend`, [1, -1].filter((way) => want.some((r) => r[0] === way)).map((way) => I.gainWords(I.lapName(s, a), way)), rows)
+    }
+    for (const w of fx.ideal) {
+      const state = I.idealState(s, w.lap), y = state === 'baseline' ? I.ownDelta(s, w.lap) : I.idealLine(s)
+      same(`${name} lap ${w.lap} the button`, [state === 'ok', state === 'ok' ? '' : I.IDEAL_WHY[state], state === 'baseline' ? 'ideal' : 'best'], [w.live, w.why, w.kind])
+      if (!y !== !w.y) fail(`chart ink ${name} lap ${w.lap}: ${y ? 'a' : 'no'} curve to the ideal`)
+      w.y?.forEach((v, i) => { points++; near(`${name} lap ${w.lap} ideal ${i}`, y[i * 19], v) })
+    }
+    // The two states no synthetic session has: one lap quickest everywhere, and no corners.
+    const one = { ...s, stats: { ...s.stats, idealSegs: s.stats.idealSegs.map((g) => [g[0], g[1] === null ? null : 0, g[2], g[3]]) } }, none = { ...s, corners: undefined }
+    same(`${name} one donor, no corners`, [I.idealState(one, 1), I.ownDelta(one, fx.best), I.idealState(none, 1), I.ownDelta(none, fx.best)], ['one', null, 'none', null])
+    same(`${name} no threshold yet`, I.brakePoints({ ...s, thetaB: undefined }, fx.best), [])
+  }
+  same('tips', [I.gainTip(false, ['green', 'red']), I.gainTip(true, ['green', 'red'])], inkFx.tips.map((t) => t.replace(/ Distance axis only:.*$/, '')))
+  same('reasons', [I.IDEAL_WHY.baseline, I.IDEAL_WHY.one, I.IDEAL_WHY.none], inkFx.ideal)
+  same('a lap\'s shape by its place', I.SHAPES, inkFx.shapes)
+  for (const [k, pts] of Object.entries(inkFx.symbols)) same(`glyph ${k}`, I.GLYPHS[k], pts.map((p) => p.map((v) => Number(v.toFixed(4)))))
+  for (const [best, k, chart, map, fill, edge] of inkFx.styles) same(`style ${best} ${k}`, [I.glyphShape(best, k), I.glyphShape(best, k), k ? I.MAP_PLATE : I.MAP_BRAKE, k ? I.MAP_BRAKE : I.RIM], [chart, map, fill, edge])
+  same('gate, floor, alpha', [I.GAIN_GATE_KMH, Math.round(I.GAIN_ALPHA * 255)], [inkFx.gate, inkFx.alpha])
+  for (const [d, want] of inkFx.sizes) near(`size at ${d} g`, I.glyphSize(d), want, 1e-12)
+  setCues(true)
+  same('colour-blind palette', [HUE.ahead, HUE.behind, HUE.best, I.MAP_BRAKE].map((c) => c.toLowerCase()), inkFx.colours.colorblind)
+  setCues(false)
+  same('ideal hue, violet', [HUE.best.toLowerCase(), I.MAP_BRAKE], inkFx.colours.standard.slice(2))
+  console.log(`chart ink: ${marks} brake points, ${shaded} shaded runs and ${points} points of the ideal within ${worst.toExponential(1)}`)
 }
 
 // WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real

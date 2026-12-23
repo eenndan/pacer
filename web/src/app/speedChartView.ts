@@ -47,6 +47,8 @@ export class SpeedChartView {
    *  rebuild(): the axes are fitted to them here. */
   more: Lap[] = []
   moreD: ArrayLike<number>[] = []
+  /** Their colours, for the marks on them (app/chartInk.ts). */
+  declare inks?: readonly string[]
   private vMin = 0
   private vMax = 1
   // WEB-31: Δ of the primary lap to the secondary (the fastest, Views.tsx), drawn as a strip under
@@ -57,6 +59,8 @@ export class SpeedChartView {
   compare = false
   private neutral = false
   strip = 0
+  /** WEB-168 (app/chartInk.ts): the Δ the strip reaches down to at least, for the ideal lap's line. */
+  floor = 0
   private dMin = -1
   private dMax = 1
 
@@ -185,10 +189,13 @@ export class SpeedChartView {
     }
   }
 
-  /** Δ at a sample of the primary lap against the lap beside it (Session.lap_delta_shown): its own, not the drawn curve's,
-   *  which is that on 400 points. */
+  /** Δ at a sample of the primary lap: against the lap beside it its own (Session.lap_delta_shown), against the ideal the curve's. */
   deltaAtSample(s: Session, lap: Lap, i: number): number | null {
-    return this.delta && this.secondary && deltaBetween(s, lap.n, this.secondary.n, s.t[i]! - lap.startT)
+    const d = this.delta?.deltaS, t = s.t[i]! - lap.startT
+    if (!d) return null
+    if (this.secondary) return deltaBetween(s, lap.n, this.secondary.n, t)
+    const u = Math.min(1, Math.max(0, (s.dist[i]! - s.dist[lap.startIdx]!) / lap.distanceM)) * (d.length - 1), k = Math.floor(u)
+    return d[k]! + (u - k) * ((d[k + 1] ?? d[k]!) - d[k]!)
   }
 
   dPx(v: number): number {
@@ -243,7 +250,7 @@ export class SpeedChartView {
     const dl = this.delta
     this.strip = dl ? Math.round(Math.min(70, Math.max(36, (h - M.t - M.b) * 0.3))) : 0
     if (dl) {
-      let lo = 0, hi = 0
+      let lo = this.floor, hi = 0
       for (const d of [dl.deltaS, ...this.moreD]) for (let i = 0; i < d.length; i++) { const v = d[i]!; if (v < lo) lo = v; if (v > hi) hi = v }
       const pad = Math.max(0.05, (hi - lo) * 0.1)
       this.dMin = lo - pad
@@ -461,7 +468,7 @@ export class SpeedChartView {
     ctx.fillStyle = THEME.dim
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText(`Δ to ${nameOf(this.secondary ?? lap)}`, x0 + 4, yt + 1)
+    ctx.fillText(`Δ to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`, x0 + 4, yt + 1)
     const end = dl.deltaS[n - 1]!
     ctx.font = THEME.fontBold
     ctx.textAlign = 'right'

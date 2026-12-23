@@ -91,6 +91,7 @@ export function attach(s: Session): Hands | null {
     // the best lap has no Δ of its own: with others beside it, it is their level line
     if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = lapDelta(s, best, best)
     v!.more = over
+    v!.inks = SERIES.slice(1)
     v!.moreD = v!.delta ? over.flatMap((l) => { const d = deltaOf(l.n); return d ? [d] : [] }) : []
   }
   /** After it: their lines on its layer, under what is there. */
@@ -107,6 +108,8 @@ export function attach(s: Session): Hands | null {
     g.lineWidth = 1.5
     g.lineJoin = 'round'
     v!.more.forEach((l, k) => {
+      // the fastest lap ticked: its own line, not hidden under the grey one it has anyway
+      g.globalCompositeOperation = l.n === v!.secondary?.n ? 'source-over' : 'destination-over'
       g.strokeStyle = SERIES[k + 1]!
       g.setLineDash(DASH[k + 1]!.map((d) => d * 1.5))
       strokePolyline(g, v!.polyline(v!.session!, l))
@@ -186,14 +189,15 @@ export function attach(s: Session): Hands | null {
     if (!l || !k) return put(say, '')
     const c = cursor(), w = v!.win, o = cap0(l), ref = v!.secondary?.n === -1 // app/reference.tsx: its Δ is along this lap's own metres
     const grid = (m: number): number => place(k, m + o), dx = ref ? (m: number) => m + o : grid
-    const words = { unit: U.speed, base: ref ? 'Δ to ref' : v!.compare ? `Δ to lap ${v!.secondary!.n}` : 'Δ to best' }
+    const words = { unit: U.speed, base: ref ? 'Δ to ref' : !v!.secondary && !v!.more.length ? 'Δ to ideal' : v!.compare ? `Δ to lap ${v!.secondary!.n}` : 'Δ to best' }
     let speed: number | null = null, delta: number | null = null
     if (stat === 'current') {
-      if (c !== null) { speed = s.speed[i!]! * U.kmh; delta = d && (v!.secondary ? v!.deltaAtSample(v!.session!, l, i!) : 0) }
+      if (c !== null) { speed = s.speed[i!]! * U.kmh; delta = d && v!.deltaAtSample(v!.session!, l, i!) }
     } else {
       const [lo, hi] = w ? [grid(w[0]), grid(w[1])] : [0, k.x[k.x.length - 1]!]
       speed = windowStat(k.x, k.speed, lo, hi, stat)
-      delta = d && windowStat(d.dist, d.deltaS, w ? dx(w[0]) : 0, w ? dx(w[1]) : d.dist[d.dist.length - 1]!, stat)
+      const along = d && ref ? d.dist : k.x // against the ideal, the curve carries no metres of its own
+      delta = d && windowStat(along, d.deltaS, w ? dx(w[0]) : 0, w ? dx(w[1]) : along[along.length - 1]!, stat)
     }
     put(say, windowLine(l.n, w && [fmt(w[0]), fmt(w[1])], stat, speed, delta, words))
 
@@ -246,11 +250,12 @@ export function attach(s: Session): Hands | null {
   }
 
   // ---- on the view, the marker and the store ---------------------------------------------------------------------------
-  const build = v.rebuild, words = v.describe, marker = chartMarker.current
+  // The prototype's, asked each time: app/chartInk.ts puts its own there, before this chunk or after it.
+  const proto = Object.getPrototypeOf(v) as SpeedChartView, marker = chartMarker.current
   let shown = ''
   v.rebuild = () => {
     fit()
-    build.call(v)
+    proto.rebuild.call(v)
     paint()
     v.setMarker(v.marker)
     furniture()
@@ -258,7 +263,7 @@ export function attach(s: Session): Hands | null {
     if (k !== shown) { shown = k; legend() }
     read()
   }
-  v.describe = () => words.call(v) + (v.more.length ? `; with ${v.more.map((l) => curveName(l, best, s.track.provisional)).join(', ')} laid over it` : '')
+  v.describe = () => proto.describe.call(v) + (v.more.length ? `; with ${v.more.map((l) => curveName(l, best, s.track.provisional)).join(', ')} laid over it` : '')
   chartMarker.current = (i) => { marker?.(i); read() }
   // Another lap is shown whole, as the desktop refits its charts, unless a pass has framed it; a tick is a tick until it is taken off.
   const off = store.subscribe((st) => {
@@ -385,7 +390,7 @@ export function attach(s: Session): Hands | null {
   // On the document, so before the pass's (on the window): the window is let go before the pass is.
   const keys = (e: KeyboardEvent): void => {
     const on = e.target as HTMLElement | null, k = e.key.toLowerCase()
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') ||
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') && !on?.closest('.lay')) ||
       on?.closest('dialog') || document.fullscreenElement || !canvas.getClientRects().length) return
     if (k === '+' || k === '=') step(STEP)
     else if (k === '-' || k === '_') step(1 / STEP)
@@ -433,8 +438,8 @@ export function attach(s: Session): Hands | null {
       off()
       if (v.win && v.win === mine) v.win = null
       Object.assign(v, { more: [], moreD: [] })
-      v.rebuild = build // as it was, whoever else had it
-      v.describe = words
+      Reflect.deleteProperty(v, 'rebuild')
+      Reflect.deleteProperty(v, 'describe')
       if (chartMarker.current) chartMarker.current = marker
       canvas.removeEventListener('pointerdown', down, true)
       canvas.removeEventListener('pointermove', drag, true)

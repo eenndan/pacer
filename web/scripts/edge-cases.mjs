@@ -2231,6 +2231,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       const ids = await page.$$eval(LAPS, (r) => r.filter((x) => !x.classList.contains('sel')).slice(0, 5).map((x) => x.id))
       for (const id of ids) await page.locator(`#${id} .lay`).click()
       expect(await page.evaluate((q) => document.querySelector(q).__view.more.length, C) === Math.min(5, ids.length), 'the laps are not on the chart')
+      await page.waitForFunction(([q, n]) => new Set((document.querySelector(q).dataset.brakes ?? '').split(' ').map((b) => b.split(',')[0])).size === n, [C, ids.length + 1], { timeout: 15000 })   // each with its brake points (WEB-168)
       const cdp = await page.context().newCDPSession(page), took = []
       await page.evaluate(() => { window.__long = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] }) })
       const r = await page.locator(C).boundingBox()
@@ -2507,6 +2508,107 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       expect(!out.length, `foreign: ${out}`)
       return 'two fingers zoom and move it, one scrubs, a tap seeks; the datum and two ticks by a finger; 44 px targets; 0 foreign requests'
     } finally { await page.context().close() }
+  },
+
+  // WEB-169 with WEB-168: the ▼ and the shading on a zoomed and moved chart are at the metres they had, and end with the plot; of several
+  // laps each has its own ▼ by colour and shape, and a pair alone is shaded, as on the desktop.
+  async 'chart-hands-marks'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, known())) === 'laps', 'no laps')
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    await page.waitForSelector('.lay')
+    const C = '.slot-chart canvas', drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    const best = await page.$eval(`${LAPS}.fastest`, (r) => +r.id.slice(3)), [a, b, c] = await page.$$eval(`${LAPS}:not(.fastest)`, (r) => r.map((x) => +x.id.slice(3)))
+    const choose = async (n) => { await page.click(`#lap${n} td:nth-child(2)`); await page.evaluate(() => window.__pacerProxy.sync().pause()); await page.waitForFunction(([q, k]) => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading && document.querySelector(q).dataset.brakes?.startsWith(`${k},`) }, [C, n], { timeout: 15000 }) }
+    // Off the layer, which has no cursor on it: the marks by lap and metre with the ink at their middle; the metres and columns that are shaded.
+    const look = async () => { await drawn(); return page.evaluate((q) => {
+      const cv = document.querySelector(q), v = cv.__view, L = v.layer, g = L.getContext('2d'), k = v.size.dpr, x0 = v.xPx(0), per = v.xPx(1) - x0, d = g.getImageData(0, 0, L.width, L.height).data
+      const hex = (x, y) => '#' + [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')
+      const cols = new Set(), hues = ['26e07a', 'ff4d4d'].map((h) => [0, 2, 4].map((j) => parseInt(h.slice(j, j + 2), 16)))
+      const key = (cv.dataset.inkKey ?? '0,0').split(' ')[0].split(',').map(Number)
+      for (let y = 24 * k; y < L.height - (30 + v.strip) * k; y++) for (let x = 0; x < L.width; x++) { const i = 4 * (Math.floor(y) * L.width + x)
+        if (Math.abs(d[i + 3] - 110) < 3 && hues.some((h) => h.every((c, j) => Math.abs(d[i + j] - c) < 4)) && Math.abs(y / k - key[1] - 6) > 14) cols.add(x) }
+      return { marks: (cv.dataset.brakes ?? '').split(' ').filter(Boolean).map((t) => { const [n, shape, x, y] = t.split(','); return { n: +n, shape, x: +x, y: +y, m: (x - x0) / per, ink: hex(+x, +y) } }),
+        shaded: [...cols].map((x) => ({ x: x / k, m: (x / k - x0) / per })), per, gain: cv.dataset.gain ?? '', win: v.win, lo: v.xPx(v.xLo), hi: v.xPx(v.xMax), label: v.describe() }
+    }, C) }
+    // `now`, against the whole lap as it was drawn: the same marks and shading at the same metres, none beyond the plot, none lost.
+    const held = (now, whole, what) => {
+      const seen = whole.marks.filter((k) => k.m > now.win[0] + 1 && k.m < now.win[1] - 1)
+      expect(seen.length > 0 && seen.every((k) => now.marks.some((j) => j.n === k.n && j.shape === k.shape && Math.abs(j.m - k.m) < 0.6)), `${what}: marks at ${JSON.stringify(now.marks)}, the whole lap's ${JSON.stringify(seen)}`)
+      expect([...now.marks, ...now.shaded].every((k) => k.x >= now.lo - 1 && k.x <= now.hi + 1), `${what}: beyond the plot`)
+      // a sliver thinner than a pixel on the whole lap is wider here, so more may be seen; what was seen is all there
+      const was = whole.shaded.filter((k) => k.m > now.win[0] + 3 && k.m < now.win[1] - 3), near = (list, m) => list.some((j) => Math.abs(j.m - m) < 2.5 / whole.per)
+      const lost = was.filter((k) => !near(now.shaded, k.m)), far = now.shaded.filter((k) => !near(whole.shaded, k.m))
+      expect(was.length > 5 && lost.length <= 0.05 * was.length && far.length <= 0.2 * now.shaded.length, `${what}: of ${was.length} shaded columns ${lost.length} are lost, of ${now.shaded.length} now ${far.length} are elsewhere`)
+    }
+    // Laps this level brake within metres of each other: the zoom tells their marks apart. In on lap `n`'s, the furthest from the others', until it is clear of them.
+    const clear = async (n, colour) => {
+      const st = await look(), alone = (k) => Math.min(...st.marks.filter((j) => j.n !== n).map((j) => Math.abs(j.m - k.m))), it = st.marks.filter((k) => k.n === n).sort((p, q) => alone(q) - alone(p))[0]
+      const r = await page.locator(C).boundingBox()
+      let got
+      for (let i = 0; i < 9; i++) {
+        const now = await look()
+        got = now.marks.filter((k) => k.n === n).sort((p, q) => Math.abs(p.m - it.m) - Math.abs(q.m - it.m))[0]
+        if (got.ink === colour) break
+        await page.mouse.move(r.x + got.x, r.y + 70)
+        await page.keyboard.down('Control')
+        await page.mouse.wheel(0, -40)
+        await page.keyboard.up('Control')
+      }
+      expect(got.ink === colour && Math.abs(got.m - it.m) < 0.6, `lap ${n}'s mark at ${it.m} m is ${JSON.stringify(got)}, not ${colour}`)
+      await page.mouse.move(r.x + got.x, r.y + got.y)
+      await page.waitForFunction(([q, t]) => document.querySelector(q).title.startsWith(t), [C, `Brake point, lap ${n}: `], { timeout: 5000 }).catch(async () => expect(false, `the hover on lap ${n}'s says "${await page.getAttribute(C, 'title')}"`))
+      await page.keyboard.press('0')
+    }
+    let whole
+    await step('zoomed and moved', async () => {
+      await choose(a)
+      await page.waitForFunction((q) => document.querySelector(q).dataset.gain, C, { timeout: 15000 })
+      whole = await look()
+      expect(whole.shaded.length > 10 && whole.marks.every((k) => k.n === a && k.ink === '#ffb21e'), JSON.stringify([whole.shaded.length, whole.marks]))
+      const mid = whole.shaded[Math.floor(whole.shaded.length / 2)], r = await page.locator(C).boundingBox()   // where there is something to see
+      await page.mouse.move(r.x + mid.x, r.y + 70)
+      await page.keyboard.down('Control')
+      for (let i = 0; i < 2; i++) await page.mouse.wheel(0, -40)
+      await page.keyboard.up('Control')
+      const near = await look()
+      expect(near.win && near.per > 2 * whole.per && near.gain === whole.gain, `${near.per / whole.per}× in`)
+      held(near, whole, 'zoomed')
+      await page.mouse.wheel(40, 0)
+      const moved = await look()
+      expect(moved.win[0] !== near.win[0], 'not moved')
+      held(moved, whole, 'moved')
+    })
+    await step('one lap laid over: the two are the pair', async () => {
+      await page.keyboard.press('0')
+      await page.locator(`#lap${b} .lay`).click()
+      const st = await look(), theirs = st.marks.filter((k) => k.n === b)
+      expect(st.gain && st.gain !== whole.gain && st.label.includes(`shaded where lap ${a} is quicker or slower than lap ${b}`), `shaded as ${st.gain}: ${st.label}`)
+      expect(theirs.length > 2 && theirs.every((k) => k.shape === 'star') && st.marks.filter((k) => k.n === a).every((k) => k.shape === 't' && k.ink === '#ffb21e'), JSON.stringify(st.marks))
+      await clear(b, '#5bc8e0')
+    })
+    await step('two laid over: no pair, no shading', async () => {
+      await page.locator(`#lap${c} .lay`).click()
+      const st = await look()
+      expect(!st.gain && !st.shaded.length && !/shaded/.test(st.label), `shaded: ${st.gain}, ${st.label}`)
+      expect([[a, 't'], [b, 'star'], [c, 's']].every(([n, s]) => st.marks.some((k) => k.n === n) && st.marks.every((k) => k.n !== n || k.shape === s) && new RegExp(`brake points? of lap ${n} marked`).test(st.label)), JSON.stringify([st.marks, st.label]))
+      await clear(c, '#b794f6')
+    })
+    await fitsAll(page, (w) => `the marks of three laps at ${w}`)
+    await step('the fastest lap, with one beside it and alone', async () => {
+      await page.locator(`#lap${c} .lay`).click()
+      await choose(best)
+      const r = await page.locator(C).boundingBox()
+      await page.mouse.click(r.x + r.width / 2, r.y + 70)   // the cursor into the lap: a lap chosen starts a picture before its line
+      let st = await look()
+      expect(!/ideal lap/.test(st.label) && await page.getAttribute('.ideal-btn', 'aria-disabled') === 'false' && /Δ to best 0\.000 s/.test(await page.textContent('.hands-say')), `beside another: ${st.label}; ${await page.textContent('.hands-say')}`)
+      await page.locator('.hands-key button').click()
+      st = await look()
+      expect(/Δ to the ideal lap \+/.test(st.label) && await page.getAttribute('.ideal-btn', 'aria-disabled') === 'true' && /Δ to ideal \+?\d/.test(await page.textContent('.hands-say')), `alone: ${st.label}; ${await page.textContent('.hands-say')}`)
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `the ▼ and the shading at their metres zoomed and moved, inside the plot; a pair shaded, three laps not; each lap's ▼ in its colour and shape; the fastest lap against the ideal only when alone; 0 foreign requests`
   },
 
   // WEB-161. The shortcut card and the desktop's keys that the web lacked. Its words are check.mjs's.
@@ -8552,6 +8654,109 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await step('no Activity in the analysis', () => page.waitForSelector('#nav .activity', { state: 'hidden', timeout: 5000 }))
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `two followers at first, the dot gone once read; a lap shared: none at once, then ${likes.length} likes, a comment, a follower and the record lost, each once, the same after a reload; the lap's page and the record book agree; inside 360 px; 0 foreign requests`
+  },
+  // WEB-168. Where time is won and lost: the ▼, the shading, the fastest lap's Δ to the ideal with its N walk, "Ideal lap", each read off
+  // the canvas's own pixels where the page says it drew them; then in a comparison, and at three widths.
+  async 'chart-marks'(page) {
+    const out = foreign(page)
+    expect(await open(page, known(), '?perf') === 'laps', 'no laps')
+    await lineSettled(page)
+    const CHART = '.slot-chart canvas', MAP = '.slot-map canvas', IDEAL = '.ideal-btn'
+    const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 15000 * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    // Each glyph as it is on the canvas: the colour at its middle, and whether that is the colour asked for.
+    const look = () => page.evaluate(() => {
+      const read = (sel) => {
+        const c = document.querySelector(sel), g = c.getContext('2d'), k = c.width / c.getBoundingClientRect().width
+        const at = (x, y) => [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')
+        return (c.dataset.brakes ?? '').split(' ').filter(Boolean).map((b) => { const [n, shape, x, y, size] = b.split(','); return { n: +n, shape, x: +x, y: +y, size: +size, ink: at(+x, +y),
+          part: [[0, 0], [-0.25, -0.3], [0.25, -0.3], [0, 0.2]].map(([u, v]) => at(+x + u * size, +y + v * size)) } })
+      }
+      const c = document.querySelector('.slot-chart canvas'), b = document.querySelector('.ideal-btn'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      // the shading is drawn on nothing, so its pixels are the hue itself at the desktop's alpha
+      const shade = { '26e07a': 0, ff4d4d: 0, '4c9bff': 0, f0902b: 0 }, best = { b794f6: 0 }
+      for (let i = 0; i < d.length; i += 4) {
+        for (const h in shade) if (Math.abs(d[i + 3] - 110) < 3 && [0, 2, 4].every((j) => Math.abs(d[i + j / 2] - parseInt(h.slice(j, j + 2), 16)) < 4)) shade[h]++
+        if (d[i + 3] > 200 && [0, 2, 4].every((j) => Math.abs(d[i + j / 2] - parseInt('b794f6'.slice(j, j + 2), 16)) < 4)) best.b794f6++
+      }
+      const s = window.__pacerProxy.sync().session
+      return { chart: read('.slot-chart canvas'), map: read('.slot-map canvas'), shade, best: best.b794f6, gain: c.dataset.gain ?? '', ideal: c.dataset.ideal ?? '', key: c.dataset.inkKey ?? '', label: c.getAttribute('aria-label'),
+        fast: s.summary.fastestN, win: c.__view.win, say: document.querySelector('.pass-say')?.textContent ?? '',
+        button: b && !b.hidden ? { off: b.getAttribute('aria-disabled') === 'true', on: b.getAttribute('aria-pressed') === 'true', why: b.title } : null }
+    })
+    const row = (n) => page.locator(LAPS).filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^\\s*${n}(?!\\d)`) }) })
+    let st, end
+    await step('the fastest lap', async () => {
+      await till('no ▼', () => document.querySelector('.slot-chart canvas').dataset.brakes && document.querySelector('.slot-map canvas').dataset.brakes)
+      st = await look()
+      expect(st.chart.length > 3 && st.chart.length === st.map.length && st.chart.every((b) => b.n === st.fast && b.shape === 't' && b.size >= 9 && b.size <= 18), `the ▼: ${JSON.stringify(st.chart)} and ${st.map.length} on the map`)
+      expect(st.chart.every((b) => b.ink === 'ffb21e') && st.map.every((b) => b.ink === '8a5cff'), `their ink: ${st.chart.map((b) => b.ink)} on the chart, ${st.map.map((b) => b.ink)} on the map`)
+      expect(!st.gain && Object.values(st.shade).every((n) => n === 0), `shaded against nothing: ${JSON.stringify(st.shade)}`)
+      end = Number(/Δ to the ideal lap (\+\d+\.\d+) s at the line/.exec(st.label)?.[1])
+      expect(end > 0 && st.label.includes(`${st.chart.length} brake points of lap ${st.fast} marked`), `the chart says "${st.label}"`)
+      expect(st.button?.off && /ALREADY Δ to the ideal/.test(st.button.why), `the button: ${JSON.stringify(st.button)}`)
+    })
+    await step('N walks its gap to the ideal', async () => {
+      await page.locator('section.laps table').focus()
+      let seen = 0
+      for (; seen < 9; seen++) {
+        await page.keyboard.press('n')
+        const said = await look()
+        if (!said.win) break
+        const [, k, n, lap] = /^Δ loss (\d) of (\d) · lap (\d+) · \+\d\.\d{3} s/.exec(said.say) ?? []
+        expect(+k === seen + 1 && +lap === st.fast && n, `press ${seen + 1} says "${said.say}"`)
+      }
+      expect(seen >= 1 && seen <= 5, `${seen} stops`)
+    })
+    const other = await page.$$eval(LAPS, (r) => r.filter((x) => !x.matches('.fastest, .invalid')).map((x) => parseInt(x.querySelector('td').textContent)))
+    await step('another lap: shaded against the fastest', async () => {
+      await row(other[0]).locator('td.num').first().click()
+      await till('no shading', (n) => document.querySelector('.slot-chart canvas').dataset.gain && document.querySelector('.slot-map canvas').dataset.brakes?.startsWith(`${n},`), other[0])
+      st = await look()
+      expect(st.chart.length > 3 && [...st.chart, ...st.map].every((b) => b.n === other[0]), 'the ▼ are not this lap\'s alone')
+      const ways = [st.gain.includes('-1:'), /(^| )1:/.test(st.gain)]
+      expect((st.shade.ff4d4d > 30) === ways[0] && (st.shade['26e07a'] > 30) === ways[1] && (ways[0] || ways[1]) && !st.shade.f0902b, `${st.gain} drew ${JSON.stringify(st.shade)}`)
+      expect(st.label.includes(`shaded where lap ${other[0]} is quicker or slower than lap ${st.fast}`) && /uicker|lower/.test(st.key), `"${st.label}", key "${st.key}"`)
+    })
+    await step('Ideal lap', async () => {
+      expect(st.button && !st.button.off && !st.button.on && st.best === 0, `the button before: ${JSON.stringify(st.button)}, ${st.best} pixels`)
+      await page.focus(IDEAL)
+      await page.keyboard.press('Enter')
+      st = await look()
+      expect(st.button.on && st.best > 20 && Math.abs(Number(st.ideal) + end) < 0.0015 && /the ideal lap dashed, −/.test(st.label), `it ends at ${st.ideal}, the fastest lap ${end} behind it; ${st.best} pixels; "${st.label}"`)
+    })
+    await step('at every width', async () => {
+      for (const w of [360, 768, 1280]) {
+        await sized(page, w)
+        await fits(page, `the marks at ${w}`)
+        const [b, slot, c, key] = await page.evaluate(() => [...['.ideal-btn', '.slot-chart', '.slot-chart canvas'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()), document.querySelector('.slot-chart canvas').dataset.inkKey])
+        const [x, y] = key.split(' ')[0].split(',').map(Number)
+        expect(b.left >= slot.left && b.right <= slot.right && b.width > 40, `the button at ${w}: ${b.left} to ${b.right}`)
+        expect(y > 20 || c.left + x >= b.right, `at ${w} the key starts at ${x}, under the button that ends at ${b.right - c.left}`)
+        const now = await look()
+        expect(now.chart.every((g) => g.ink === 'ffb21e') && now.map.every((g) => g.part.includes('8a5cff')), `the ▼ at ${w}: ${now.chart.map((g) => g.ink)}; ${now.map.map((g) => g.part)}`) // a corner's name may lie over the middle of one
+      }
+    })
+    await step('blue and orange', async () => {
+      await page.click('details.stats > summary')
+      await page.check('.stats .cues input')
+      await till('still red or green', () => document.querySelector('.slot-chart canvas').dataset.gain)
+      st = await look()
+      expect(!st.shade['26e07a'] && !st.shade.ff4d4d && st.shade['4c9bff'] + st.shade.f0902b > 30, JSON.stringify(st.shade))
+      await page.uncheck('.stats .cues input')
+    })
+    await step('two laps compared', async () => {
+      const [a, b] = other
+      await row(b).locator('button.vs').click()
+      await till('no second lap\'s marks', (n) => [...document.querySelectorAll('.slot-chart canvas, .slot-map canvas')].every((c) => c.dataset.brakes?.includes(` ${n},star,`)), b)
+      st = await look()
+      const [ours, theirs] = [a, b].map((n) => [st.chart, st.map].map((l) => l.filter((g) => g.n === n)))
+      expect(ours[0].length > 3 && theirs[0].length > 3 && theirs[0].every((g) => g.shape === 'star' && g.ink === 'c8cdd4' || ours[0].some((o) => Math.hypot(o.x - g.x, o.y - g.y) < 18)), `the reference's on the chart: ${JSON.stringify(theirs[0])}`)
+      expect(ours[1].every((g) => g.shape === 't') && theirs[1].every((g) => g.shape === 'star') && theirs[1].some((g) => g.ink === '21252e'), `on the map: ${JSON.stringify(theirs[1])}`)
+      expect(!st.button && !st.ideal, `the ideal in a comparison: ${JSON.stringify(st.button)} ${st.ideal}`)
+      for (const w of [360, 1280]) { await sized(page, w); await fits(page, `the comparison at ${w}`) }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${st.chart.length} marks of two laps on the chart and the map, the shading in both palettes, the fastest lap +${end} s behind its ideal and walked, the ideal's line; at 360, 768 and 1280; 0 foreign requests`
   },
 
   // WEB-161. The colour-blind palette: ticked at the foot of Stats, the open analysis is drawn in it at once (the map's
