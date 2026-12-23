@@ -203,6 +203,56 @@ const damaged = (name, edit) => need(name, () => {
 const unread = () => damaged('unread', (k, b) => k === 1 ? b.subarray(0, Math.floor(b.length * 0.6)) : b)
 const desync = () => damaged('desync', (k, b) => k === 0 ? stretchGpmd(b, 1.05) : b)
 
+// WEB-151: what else a card holds, {name: [paths]}
+const odd = () => need('odd', () => JSON.parse(execFileSync(python, [join(web, 'scripts', 'make_odd_gopro.py'), join(fixtures, 'odd-files')],
+  { encoding: 'utf8', env: { ...process.env, PACER_FFMPEG: ffmpeg } })))
+/** WEB-151: the desktop's answer for each of `sets` (how many valid laps, or its load failure) and for each of `drops`
+ *  ([[recordings opened first], [skip codes of the refused, by name]]); null where it cannot be imported. */
+function desktopOdd(sets, drops) {
+  try {
+    return JSON.parse(execFileSync(python, ['-c', `
+import json, logging, os, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio import chapters, ingest
+from studio.app import StudioWindow
+from studio.session import Session
+logging.disable(50)
+sets, drops = json.loads(sys.argv[2])
+def one(paths):
+    try:
+        return len(Session.load(paths).valid_lap_ids())
+    except Exception as e:
+        return StudioWindow._load_failure_message(paths, e)
+def many(paths):
+    c = chapters.open_candidates(chapters.group_into_recordings(paths), list, ingest.load_refusals)
+    order = [i for i, x in enumerate(c) if x.refused is None]
+    return chapters.opened_notice(c, order[0], {}) if order else chapters.none_opened_message(c, {})
+print(json.dumps([{k: one(v) for k, v in sets.items()}, {k: many(v) for k, v in drops.items()}], ensure_ascii=False))
+`, root, JSON.stringify([sets, drops])], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+  } catch (e) {
+    if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    return null
+  }
+}
+/** WEB-151: drops on the page as it stands, and waits for what the drop comes to: the valid laps, the lines, and how long it took. */
+async function dropped(page, act) {
+  await page.evaluate(() => { document.querySelector('.session')?.setAttribute('data-was', ''); window.__at = performance.now() })
+  await act()
+  const h = await page.waitForFunction(() => {
+    const s = document.querySelector('.session:not([data-was])')
+    if (!s?.querySelector('section.laps, .error, .video-only-line')) return null
+    const line = (q) => s.querySelector(q)?.textContent ?? null
+    return { ms: Math.round(performance.now() - window.__at), laps: s.querySelectorAll('section.laps tbody tr:not(.invalid)').length,
+      file: line('.track .file'), error: line('.error span'), video: line('.video-only-line span'),
+      notices: [...s.querySelectorAll('.notice:not(.video-only-line) span')].map((e) => e.textContent) }
+  }, null, { timeout: 30000, polling: 20 })
+  return h.jsonValue()
+}
+
 /** WEB-74: the desktop's own answer for `files` — its valid laps, its status-line skip and desync
  *  clauses, and its DATA TRUST rows named `terms` — or null where the desktop cannot be imported
  *  (CI's journey Python has numpy only: the case then holds the web to its kept answer). */
@@ -949,7 +999,9 @@ const cases = {
   async 'mixed-drop-newer-clip'(page) {
     const got = await open(page, [...gp(), ...clip()])
     expect(got === 'laps', `showed ${got}: ${await text(page, '.error')}`)
-    return `${await lapCount(page)} laps from ${basename(gp()[0])}; the newer clip listed, not opened`
+    const line = await text(page, '.notice span')
+    expect(line === 'Opened recording 9001 · 2 chapters; set aside VID_20261219.mp4 (no GoPro telemetry).', `notice: ${line}`)
+    return `${await lapCount(page)} laps from ${basename(gp()[0])}; "${line}"`
   },
 
   // 2. No GPS: the line, and the video it promises — no numbers, no export, a way out.
@@ -957,7 +1009,7 @@ const cases = {
     const got = await open(page, clip())
     expect(got === 'video-only', `showed ${got}: ${await text(page, '.error')}`)
     const line = await text(page, '.video-only-line span')
-    expect(/^No GPS in this recording \(.+\), so no lap can be timed; the video still plays\.$/.test(line), `line: ${line}`)
+    expect(line === "VID_20261219.mp4: This doesn't look like a GoPro recording with GPS metadata — open the original .MP4 the camera wrote. The video still plays.", `line: ${line}`)
     await page.waitForFunction(() => document.querySelector('.slot-video video')?.duration > 0, null, { timeout: 15000 })
     expect(!(await page.$('.strip')) && !(await page.$('[data-export]')), 'summary or export shown')
     expect(await page.isVisible('.video-only-line .again'), '"Choose another file" not visible')
@@ -1153,11 +1205,11 @@ const cases = {
     return `${was} → ${now}`
   },
 
-  // 8. A cut-short GoPro file says so, not "This isn't a GoPro MP4".
+  // 8. A cut-short GoPro file says so, in the desktop's words (WEB-151).
   async 'incomplete-file'(page) {
     const got = await open(page, cut())
     const line = await text(page, '.error span')
-    const want = `${basename(cut()[0])} looks incomplete — copy it from the card again.`
+    const want = `${basename(cut()[0])}: This is a GoPro file, but its telemetry track couldn't be read — the copy is probably incomplete. Copy it off the SD card again.`
     expect(got === 'error' && line === want, `showed ${got}: ${line}`)
     return `"${line}"`
   },
@@ -1762,6 +1814,151 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const line = await text(page, '.notice span')
     expect(line === null, `notice on a whole recording: ${line}`)
     return `${await lapCount(page)} laps, no notice`
+  },
+
+  // 13f. WEB-151: one file of each kind a card can hold, dropped one after another on the same page: the desktop's laps for
+  //    it, or its sentence with the file's name before it; the video plays on where there is one. Nothing hangs.
+  async 'odd-files'(page) {
+    const o = odd(), out = foreign(page)
+    const NOT = "This doesn't look like a GoPro recording with GPS metadata — open the original .MP4 the camera wrote."
+    const WHOLE = 'This is a complete video, but it carries no GoPro telemetry — it may be an edited or exported copy. Open the original .MP4 the camera wrote.'
+    const CUT = "This is a GoPro file, but its telemetry track couldn't be read — the copy is probably incomplete. Copy it off the SD card again."
+    // the desktop's: how many valid laps, or its sentence
+    const KEPT = { hero7: 4, twelve: 4, renamed: 3, late: 2, jump: 2, standstill: 1, fps24: 3, tall240: 3, big: 3, unplayable: 3, nolock: 0, gpsoff: 0,
+      timelapse: WHOLE, phone: NOT, pcm: NOT, cut: CUT, cutmoov: CUT, copying: CUT, noise: WHOLE, apple: NOT,
+      empty: "That file is empty (0 bytes) — copy it off the camera's SD card again.",
+      junk: "That file has a GoPro chapter name but its contents aren't video — it has been overwritten or replaced. Open another chapter of this recording." }
+    const desk = desktopOdd(Object.fromEntries(Object.keys(KEPT).map((k) => [k, o[k]])), {})?.[0]
+    expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
+    await page.goto(page.base + '?perf')
+    await drop(page, o.photo)
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder.', null, { timeout: 5000 })
+    let slow = [0, '']
+    for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
+      const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])
+      if (got.ms > slow[0]) slow = [got.ms, name]
+      if (want) expect(got.laps === (typeof want === 'number' ? want : 0), `${got.laps} valid laps, the desktop ${want}: ${JSON.stringify(got)}`)
+      else expect(got.video?.startsWith(`${file}: This recording has no GPS, so no lap can be timed; the video still plays. `), `says ${JSON.stringify(got)}`)
+      if (typeof want === 'string') {
+        const line = ['timelapse', 'phone', 'pcm'].includes(name) ? got.video : got.error
+        expect(line === `${file}: ${want}${got.video ? ' The video still plays.' : ''}`, `says ${JSON.stringify(got)}`)
+      }
+      expect(!got.notices.length, `a notice: ${got.notices}`)
+      if (name === 'unplayable') await page.waitForFunction(() => /^This browser can't play this video \(.*Laps, map and chart still work/.test(document.querySelector('.player-fail')?.textContent), null, { timeout: 15000 })
+      else if (['big', 'tall240', 'timelapse'].includes(name)) await videoPlays(page)
+      if (name === 'junk') for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `its line at ${w}`) }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${Object.keys(KEPT).length} kinds of file as on the desktop${desk ? '' : ' (kept answers)'}; the slowest, ${slow[1]}, in ${slow[0]} ms; 0 foreign requests`
+  },
+
+  // 13g. WEB-151: several things at once: one recording opens, never two on one clock, and one line says which, what was set
+  //    aside and why, in the desktop's words. A card's own folder says nothing of its other files.
+  async 'odd-together'(page) {
+    const o = odd(), out = foreign(page), [a, b, c] = o.hero13
+    const drops = {   // the one that opens first, as the desktop opens the first it is given
+      'two recordings': [...o.hero13, ...o.other],
+      'a HERO5, whose first chapter is named apart': [...o.hero5.slice(1), o.hero5[0]],
+      'a good one among bad': [...o.hero13, ...o.empty, ...o.junk, ...o.cut, ...o.phone],
+      'none good': [...o.junk, ...o.cut] }
+    const KEPT = { 'two recordings': 'Opened recording 0070 · 3 chapters; set aside GX010071.MP4 (another recording — open it separately).',
+      'a HERO5, whose first chapter is named apart': 'Opened recording 0042 · 2 chapters; set aside GOPR0042.MP4 (another recording — open it separately).',
+      'a good one among bad': 'Opened recording 0070 · 3 chapters; set aside GX010086.MP4, GX010088.MP4 (not video); GX010085.MP4 (incomplete copy); VID_20261219.mp4 (no GoPro telemetry).',
+      'none good': 'None of these could be opened: GX010088.MP4 (not video); GX010085.MP4 (incomplete copy).' }
+    const desk = desktopOdd({}, drops)?.[1]
+    expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
+    // The newest opens (WEB-7): each file a minute older than the one before it. Shuffled: a drop has no order to keep.
+    const dated = (files, name) => files.map((f, k) => {
+      const to = join(tmp, 'dated', name, basename(f)), t = new Date(Date.UTC(2026, 11, 1) - k * 60e3)
+      cpSync(f, to)
+      utimesSync(to, t, t)
+      return to
+    })
+    await page.goto(page.base + '?perf')
+    for (const [name, files] of Object.entries(drops)) await step(name, async () => {
+      const got = await dropped(page, () => drop(page, dated(files, name).reverse()))
+      const sorted = (x) => x.replace(/set aside (.*)\.$|opened: (.*)\.$/, (m, p, q) => (p ?? q).split('; ').sort().join('; '))
+      expect(sorted(got.error ?? got.notices.join(' ')) === sorted(KEPT[name]), `says ${JSON.stringify(got)}, the desktop "${KEPT[name]}"`)
+      expect(name === 'none good' || got.laps === (name.startsWith('a HERO5') ? 3 : 4), `${got.laps} laps`)
+      if (name === 'a good one among bad') for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `its line at ${w}`) }
+    })
+    // Folders: a whole card, then two cards with one number on both.
+    const pick = (tree, deny = '') => async () => {
+      await page.evaluate(() => { document.getElementById('__tree')?.remove(); document.body.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: '__tree', hidden: true })) })
+      await page.setInputFiles('#__tree', tree.map(([f]) => f))
+      await page.evaluate(async ({ to, deny }) => {
+        const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(`card-${Math.random()}`, { create: true }), files = [...document.getElementById('__tree').files]
+        for (const [k, path] of to.entries()) {
+          const at = path.split('/'), name = at.pop()
+          let d = root
+          for (const x of at) d = await d.getDirectoryHandle(x, { create: true })
+          await files[k].stream().pipeTo(await (await d.getFileHandle(name, { create: true })).createWritable())
+        }
+        const get = (window.__getFile ??= FileSystemFileHandle.prototype.getFile)
+        FileSystemFileHandle.prototype.getFile = function () { return this.name === deny ? Promise.reject(new DOMException('gone', 'NotFoundError')) : get.call(this) }
+        // a drop of the folder's own handle, as Chrome gives it
+        const e = new DragEvent('drop', { bubbles: true, cancelable: true })
+        Object.defineProperty(e, 'dataTransfer', { value: { files: [], items: [{ kind: 'file', getAsFileSystemHandle: () => Promise.resolve(root) }] } })
+        window.__at = performance.now()
+        dispatchEvent(e)
+      }, { to: tree.map(([, t]) => t), deny })
+    }
+    const at = 'DCIM/100GOPRO/'
+    await step('a whole card', async () => {
+      const got = await dropped(page, pick([[a, `${at}GX010070.MP4`], [b, `${at}GX020070.MP4`], [c, `${at}GX030070.MP4`], [o.lrv[0], `${at}GL010070.LRV`],
+        [o.thm[0], `${at}GX010070.THM`], [o.photo[0], `${at}GOPR0001.JPG`], [o.apple[0], `${at}._GX010070.MP4`], [o.phone[0], `${at}GX010070_export.mp4`]]))
+      expect(got.laps === 4 && !got.notices.length, JSON.stringify(got))
+    })
+    await step('two cards', async () => {
+      const got = await dropped(page, pick([[a, 'A/GX010070.MP4'], [b, 'A/GX020070.MP4'], [c, 'A/GX030070.MP4'], [o.other[0], 'B/GX010070.MP4']]))
+      const one = got.file.includes('+2') ? [4, '0070 · 3 chapters; set aside GX010070.MP4'] : [3, '0070; set aside recording 0070 · 3 chapters']
+      expect(got.laps === one[0] && got.notices.join() === `Opened recording ${one[1]} (another recording — open it separately).`, JSON.stringify(got))
+    })
+    await step('a file of the folder that cannot be had', async () => {
+      const got = await dropped(page, pick([[a, 'GX010070.MP4'], [b, 'GX020070.MP4'], [c, 'GX030070.MP4']], 'GX020070.MP4'))
+      expect(got.laps === 2 && got.notices.join() === 'Skipped GX020070.MP4 (not there any more): the recording jumps across it, so a lap timed across the gap is wrong.', JSON.stringify(got))
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${Object.keys(drops).length} mixed drops as on the desktop${desk ? '' : ' (kept answers)'}; a card's folder opens in silence; two cards' 0070 stay two; 0 foreign requests`
+  },
+
+  // 13h. WEB-151: the card pulled out: before the scan (the files are gone), and with chapters half read (their bytes stop
+  //    coming): the chapters still there open, else the next recording, else one line names the file.
+  async 'odd-pulled-card'() {
+    // With no service worker: it would hand out the kept worker script, past the route below.
+    const page = await newPage(site.url, { serviceWorkers: 'block' })
+    const o = odd(), out = foreign(page), dir = join(tmp, 'card')
+    mkdirSync(dir, { recursive: true })
+    const card = o.hero13.map((f) => { cpSync(f, join(dir, basename(f))); return join(dir, basename(f)) })
+    // The worker's reads: after a dozen from a file whose name starts so, no more come (what Chrome says of a card pulled out).
+    await page.route(/scan\.worker-[^/]*\.js$/, async (r) => {
+      const res = await r.fetch()
+      await r.fulfill({ response: res, body: `{const s=Blob.prototype.slice,n={},bad=(f)=>f==='GX020070.MP4'||f==='GX010071.MP4';Blob.prototype.slice=function(...a){
+        if(bad(this.name)&&(n[this.name]=(n[this.name]??0)+1)>12)return{arrayBuffer:()=>Promise.reject(new DOMException('The requested file could not be read','NotReadableError'))};return s.apply(this,a)}}\n${await res.text()}` })
+    })
+    await page.goto(page.base + '?perf')
+    const said = {}
+    const drops = {
+      'one chapter stops': [o.hero13, 2, 'Skipped GX020070.MP4 (unreadable): the recording jumps across it, so a lap timed across the gap is wrong.'],
+      'the only one stops': [o.other, 0, "GX010071.MP4: Couldn't read that file — check it has finished copying and that you have permission to open it."],
+      'the newest stops': [[...o.renamed, ...o.other], 3, 'Opened Sunday race (1).mp4; set aside GX010071.MP4 (unreadable).'],
+    }
+    const later = new Date(Date.now() + 3600e3)
+    utimesSync(o.other[0], later, later)
+    for (const [name, [files, laps, line]] of Object.entries(drops)) await step(name, async () => {
+      const got = await dropped(page, () => drop(page, files))
+      expect(got.laps === laps && (got.error ?? got.notices.join(' ')) === line, JSON.stringify(got))
+      said[name] = got.ms
+    })
+    await step('gone before the scan', async () => {
+      await stageDrop(page, card)
+      rmSync(dir, { recursive: true })
+      const got = await dropped(page, () => page.evaluate(() => window.__fireDrop()))
+      expect(got.error === "GX010070.MP4: Couldn't find that file — it may have been moved, renamed or deleted. Open it again from where it is now.", JSON.stringify(got))
+    })
+    expect(!out.length && !page.errors.length, `requests beyond the origin: ${out.join(' ')}; ${page.errors.join(' | ')}`)
+    await page.context().close()
+    return `a chapter lost while it was read leaves the others' laps; the next recording opens; what is gone is named (${Object.values(said).join(', ')} ms); 0 foreign requests`
   },
 
   // 14. GX010070 from two folders is two recordings; one name twice in a folder keeps the larger.
