@@ -2971,7 +2971,7 @@ async function shareFeature(page, open, url) {
     await page.click('.soc-sheet button.primary')
     await page.waitForSelector('text=Shared on this browser')
     const posted = Date.now() - t0
-    await page.click('.soc-sheet >> text=See it')
+    await page.click('.soc-sheet >> text="See it"')
     await page.waitForSelector('.soc-lap h1')
     const waiting = !!(await page.$('.soc-lap [role=progressbar]'))
     const id = await page.evaluate(() => location.hash)

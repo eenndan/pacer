@@ -104,7 +104,8 @@ export class ClipSync implements Clip {
     const v = this.video, gone = this.off.signal
     const frame = (at: number) => {
       // Only a playing picture moves the cursor. One that a seek brought is where the user put it already.
-      if (v.paused || v.seeking || this.want !== null) return
+      // (`loop` seeks by itself: its first frame, told of before that seek is over, had the end's clock over it. WEB-139)
+      if (v.paused || (v.seeking && this.busy) || this.want !== null) return
       const f = fractionAt(this.t, at)
       this.moved(f)
       if (this.until !== null && f >= this.until) v.pause()

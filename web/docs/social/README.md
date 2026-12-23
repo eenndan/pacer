@@ -155,6 +155,8 @@ keeps its own until the scroll rests, then its `src` is taken away and the decod
 wheel glides 220 ms. `clipSync.ts` ties the picture to the lap, as on the lap's page; each frame it reports is one blit of a map drawn once, a dot and three figures on
 one canvas, with no component drawn again. A lap without a video runs on a clock of its own (`Replay`). The edge case `watch-video` reads the frame number off the
 picture against the clock over it, times the press to the next lap's first frame, and holds every `<video>` ever made to see that it was let go of.
+A film that is ready only after its lap has been driven on the map goes on from there: the map stays over the `<video>`, at rest, until a frame of that place has
+been told of, and the clock takes that frame's time (WEB-139; `watch-film-late`, which also goes round the end of a film: `loop` is a seek of the browser's own).
 
 **The best of everyone** (`BestOf.tsx` in `TrackPage.tsx`'s chunk; `segments.ts`; WEB-112). `lapClocks()` gives every lap's time at 801 places, and
 `cornerWork.ts` `partsOf` cuts each at the edges of the track's corners, in `corners.worker.ts`, by the code of the corner table. The edges are whole

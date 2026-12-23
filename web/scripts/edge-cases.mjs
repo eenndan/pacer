@@ -710,14 +710,14 @@ function readPacerlap(b) {
   return { m, parts }
 }
 /** A lap (or the whole session) of `files` shared at Tinder Hollow by Anna Öz, its page open and its video made. */
-async function lapToSave(page, files, { session = false, video = false, caption = '', lapN = 2, kart = '' } = {}) {
+async function lapToSave(page, files, { session = false, video = false, caption = '', lapN = 2, kart = '', latency = 0 } = {}) {
   await page.goto(`${page.base}#/me`)
   await page.click('text=Edit profile')
   await page.fill('input[name=name]', 'Anna Öz')
   await page.fill('input[name=handle]', 'anna_oz')
   await page.click('.soc-form >> text=Save')
   await page.waitForFunction(() => document.querySelector('.soc-profile h1')?.textContent === 'Anna Öz' && !document.querySelector('.soc-form'))
-  expect(await open(page, files, '?tosave') === 'laps', 'no laps')
+  expect(await open(page, files, `?tosave&social-latency=${latency}`) === 'laps', 'no laps')
   if (!session) await page.click(`${LAPS}:nth-child(${lapN}) td:nth-child(2)`)
   await page.click(`#nav >> text=Share ${session ? 'session' : 'lap'}`)
   await sheetReady(page)
@@ -727,7 +727,8 @@ async function lapToSave(page, files, { session = false, video = false, caption 
   await page.setChecked('.soc-check input', video)
   const made = video ? page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 60000 }) : null
   await page.click('.soc-sheet button.primary')
-  await page.click('.soc-sheet >> text=See it')
+  // Its whole text: "Who can see it" is there from the start, and pressed while the lap was still being shared it opened nothing (WEB-139).
+  await page.click('.soc-sheet >> text="See it"')
   await made
   const id = await page.evaluate(() => location.hash.split('/')[2])
   await hash(page, `#/lap/${id}`)
@@ -4158,7 +4159,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.waitForSelector('text=Shared on this browser')
     }
     await post('New track…', 'Edge Case Oval', 'From the edge run', 'private')
-    await page.click('.soc-sheet >> text=See it')
+    await page.click('.soc-sheet >> text="See it"')
     await page.waitForSelector('.soc-lap h1')
     expect((await text(page, '.soc-lap h1')) === lap && /Edge Case Oval.*Only me/.test(await text(page, '.soc-lap-what')) && !/Track record/.test(await text(page, '.soc-lap-what')), `the post: ${await text(page, '.soc-lap-head')}`)
     await page.click('.soc-lap >> text=Compare with my lap')   // WEB-100: with the open recording's laps
@@ -4271,7 +4272,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const lap = await page.$eval(`${LAPS}:nth-child(3) .t`, (e) => e.textContent)
     await step('share lap 3', () => share(3, 'Marked Loop'))
     await step('the post before its clip', async () => {
-      await page.click('.soc-sheet >> text=See it')
+      await page.click('.soc-sheet >> text="See it"')
       await page.waitForSelector('.soc-lap [role=progressbar]')
       expect((await text(page, '.soc-lap h1')) === lap && /^Preparing video/.test(await text(page, '.soc-wait [role=status]')), `the page: ${await text(page, '.soc-lap')}`)
       await hash(page, '#/')
@@ -4389,7 +4390,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await step('deleted while it is made', async () => {
       await open(page, marked())
       await share(1)
-      await page.click('.soc-sheet >> text=See it')
+      await page.click('.soc-sheet >> text="See it"')
       await page.waitForSelector('.soc-wait [role=progressbar]')
       // The clip's own file is there, and its job held: the delete falls inside the making.
       for (let i = 0; i < 200 && (await files()).length !== 3; i++) await page.waitForTimeout(50)
@@ -4415,7 +4416,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       // Known beforehand, where the browser says so. (Chrome's estimate() is its usage + 10 GB whatever the quota.)
       await page.evaluate(() => { window.__go(); navigator.storage.estimate = async () => ({ quota: 1e6, usage: 9e5 }) })
       await share(2)
-      await page.click('.soc-sheet >> text=See it')
+      await page.click('.soc-sheet >> text="See it"')
       room = await line('estimated')
       // Found out while writing: the quota really is too small for the clip.
       const used = await page.evaluate(async () => { delete navigator.storage.estimate; return (await navigator.storage.estimate()).usage })
@@ -6099,7 +6100,7 @@ print(json.dumps({
       await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
       await page.click('.soc-sheet button.primary')
-      await page.click('.soc-sheet >> text=See it')
+      await page.click('.soc-sheet >> text="See it"')
       await page.waitForSelector('.soc-lap video', { timeout: 60000 })
       await page.click('text=Open in analysis')
       await page.waitForSelector('.soc-study video')
@@ -6601,7 +6602,7 @@ print(json.dumps({
       await page.click('#nav >> text=Share lap')
       await page.click('.soc-sheet button.primary')
       await page.waitForSelector('text=Shared on this browser')
-      await page.click('.soc-sheet >> text=See it')
+      await page.click('.soc-sheet >> text="See it"')
       await page.waitForSelector('.soc-lap-what')
       const what = await text(page, '.soc-lap-what')
       expect(/^Haste Lane.*Shifter.*Wet.*Only me/.test(what) && await text(page, '.soc-lap h1') === quick && !(await page.$('.soc-caption')), what)
@@ -6850,7 +6851,7 @@ print(json.dumps({
     for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(100); await fits(page, `the sheet at ${w}`) }
     await page.click('.soc-sheet button.primary')
     await page.waitForSelector('text=Shared on this browser')
-    await page.click('.soc-sheet >> text=See it')
+    await page.click('.soc-sheet >> text="See it"')
     /** The page's table and figures. */
     const read = async () => {
       await page.waitForSelector('.soc-session .soc-session-laps tbody tr')
@@ -8565,7 +8566,7 @@ print(json.dumps({
     const laps = [], save = async (more) => {
       const p = await newPage()
       try {
-        await lapToSave(p, gp(), more)
+        await lapToSave(p, gp(), { ...more, latency: 300 })   // a share that takes a while, as on GitHub's runner (WEB-139)
         await p.evaluate(() => { window.showSaveFilePicker = undefined })
         const path = join(tmp, `drop-${laps.length}-${Date.now()}.pacerlap`)
         writeFileSync(path, await download(p))
@@ -8833,7 +8834,7 @@ print(json.dumps({
       await page.goto(`${page.base}#/?video=1`)
       await page.waitForSelector('.soc-card canvas')
       await page.click('text="Watch"')
-      const N = 5, up = (j) => page.waitForFunction((j) => { const v = document.querySelector(`.w-lap:not([inert])[aria-posinset="${j}"] video`); return v && !v.paused && v.currentTime > 0.1 }, j, { timeout: 90000 })
+      const N = 5, up = (j) => page.waitForFunction((j) => { const v = document.querySelector(`.w-lap:not([inert])[aria-posinset="${j}"] video`); return v && !v.paused && v.currentTime > 0.1 && !v.closest('.map') }, j, { timeout: 90000 })   // on the screen: not still under the map (WEB-139)
       for (let j = 1; j <= N; j++) { await step(`the film of lap ${j}`, () => up(j)); if (j < N) { await page.keyboard.press('ArrowDown') } }
       const right = ([k, ms]) => Math.abs(k - (ms * 30) / 1000) <= 1.02 && k <= (ms * 30) / 1000 + 0.04
       await step('playing', async () => {
@@ -8916,6 +8917,92 @@ print(json.dumps({
       await page.waitForFunction(() => window.__films(true).alive === 0, null, { timeout: 5000 }).catch(async () => { throw new Error(`left behind: ${JSON.stringify(await page.evaluate(() => window.__films(true)))}`) })
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
       return `press → first frame ${film.join(', ')} ms, the lap in place after ${Math.max(...full)} ms at most; clock and frame agree in 60 frames playing (${page.dropped} dropped) and at 3 places at rest; at most ${rest.most} videos, ${rest.alive} at rest, 0 of ${seen.made} left behind; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-139. A film that is ready only after its lap has been driven on the map for a while (GitHub's runner took 8.6 s to draw one):
+  // the film's first frame came up under the clock of the map's lap. Whatever film is on the screen, at every frame the browser
+  // tells of the clock is that frame's: as it comes, playing and at rest, and round its end.
+  async 'watch-film-late'() {
+    const out = [], errors = []
+    let page
+    /** A browser that has no film yet, on a lap driven for two seconds. */
+    const driven = async () => {
+      page = await newPage(site.url, { viewport: { width: 1280, height: 800 } })
+      out.push(foreign(page))
+      errors.push(page.errors)
+      await page.addInitScript(WATCHED)
+      await page.addInitScript(() => {
+        // The sample's film is done when `__go` says so.
+        const held = [], message = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')
+        let going = false
+        window.__go = () => { going = true; for (const f of held.splice(0)) f() }
+        window.__held = () => held.length
+        Object.defineProperty(Worker.prototype, 'onmessage', { ...message, set(f) { message.set.call(this, (e) => (e.data?.type === 'done' && !going ? held.push(() => f(e)) : f(e))) } })
+        // Every frame of a film in sight, once all that listens to it has run.
+        window.__looks = []
+        const watch = (v) => {
+          // A page that is busy as a film is ready, and as it seeks: the browser shows, and tells of, the film's first frame before the seek is over.
+          for (const e of ['loadedmetadata', 'seeking']) v.addEventListener(e, () => { const t = performance.now(); while (!window.__round && performance.now() - t < 120); })
+          // Round its end the browser seeks by itself, and may tell of the first frame before it says that seek is over: here, always.
+          const seeking = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'seeking').get
+          let late = false
+          v.addEventListener('seeking', () => { late = !!window.__round })
+          Object.defineProperty(v, 'seeking', { get() { return late || seeking.call(v) } })
+          const next = (_, m) => { v.requestVideoFrameCallback(next); setTimeout(() => {
+            late = false
+            const lap = v.closest('.w-lap:not([inert])'), r = lap?.querySelector('.w-pic').getBoundingClientRect()
+            if (r) window.__looks.push([document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 3).find((e) => /^(VIDEO|CANVAS|IMG)$/.test(e.tagName))?.tagName, m.mediaTime * 30, window.__clock(), v.paused])
+          }) }
+          v.requestVideoFrameCallback(next)
+        }
+        for (const name of ['createElement', 'createElementNS']) { const was = Document.prototype[name]; Document.prototype[name] = function (...a) { const e = was.apply(this, a); if (e.tagName === 'VIDEO') watch(e); return e } }
+      })
+      await page.goto(`${page.base}?x#/?video=1`)
+      await page.waitForSelector('.soc-card canvas')
+      await page.click('text="Watch"')
+      await page.waitForFunction(() => window.__held() > 0 && window.__clock() > 2000, null, { timeout: 30000 })
+      expect(!(await page.$('.w-lap:not([inert]) video')), 'the film is there already')
+    }
+    try {
+      const agree = async (what, n) => {
+        await page.waitForFunction((n) => window.__looks.filter((l) => l[0] === 'VIDEO').length >= n, n, { timeout: 20000 }).catch(async () => { throw new Error(`${what}: the film did not come: ${JSON.stringify(await page.evaluate(() => [window.__looks.slice(-5), window.__lapsNow()]))}`) })
+        const all = (await page.evaluate(() => window.__looks.splice(0))).filter((l) => l[0] === 'VIDEO')
+        const apart = all.findIndex(([, k, ms]) => Math.abs(k - ms * 0.03) > 1.02)
+        expect(apart < 0, `${what}: look ${apart} of ${all.length}: frame ${all[apart]?.[1].toFixed(2)} on the screen, the clock over it ${all[apart]?.[2]} ms`)
+        return all
+      }
+      let from
+      await step('as it comes, playing', async () => {
+        await driven()
+        const was = await page.evaluate(() => { const c = window.__clock(); window.__go(); return c })
+        const all = await agree('playing', 30)
+        from = all[0][2]
+        expect(from > was - 100, `the lap was at ${was} ms, its film starts at ${from}`)
+      })
+      await step('round its end', async () => {
+        await page.$eval('.w-bar input', (e) => { e.value = 985; e.dispatchEvent(new Event('input', { bubbles: true })) })
+        await page.waitForFunction(() => { const v = document.querySelector('.w-lap:not([inert]) video'); return !v.seeking && v.currentTime > v.duration * 0.97 })
+        await page.waitForTimeout(200)
+        await page.evaluate(() => { window.__looks.length = 0; window.__round = true })
+        await page.waitForFunction(() => window.__looks.some((l, i, a) => i && l[1] < a[i - 1][1]), null, { timeout: 20000 })
+        await agree('round the end', 10)
+      })
+      await step('as it comes, at rest', async () => {
+        await page.context().close()
+        await driven()
+        await page.keyboard.press(' ')
+        await page.waitForSelector('.w-bar [aria-label=Play]')
+        const was = await page.evaluate(() => { const c = window.__clock(); window.__go(); return c })
+        await page.waitForSelector('.w-lap:not([inert]) .w-pic:not(.map) video')
+        await page.waitForFunction(() => { const v = document.querySelector('.w-lap:not([inert]) video'); return v.paused && !v.seeking && v.readyState >= 2 })
+        await page.waitForTimeout(150)
+        const [k, ms] = await page.evaluate(() => [window.__frame(), window.__clock()])
+        expect(Math.abs(ms - was) < 40 && Math.abs(k - ms * 0.03) <= 1.02, `the lap stood at ${was} ms; its film shows frame ${k} under ${ms} ms`)
+      })
+      expect(!errors.flat().length, errors.flat().join(' | '))
+      expect(!out.flat().length, `requests beyond the origin: ${out.flat().join(' ')}`)
+      return `a film ready after its lap was driven for 2 s: on from ${from} ms, clock and frame agree at every frame; so round its end, and at rest; 0 foreign requests`
     } finally { await page.context().close() }
   },
 
@@ -9329,7 +9416,7 @@ print(json.dumps({
       await sound('the share sheet')
       await page.tap('.soc-sheet button.primary')
       await page.waitForSelector('text=Shared on this browser')
-      await page.tap('.soc-sheet >> text=See it')
+      await page.tap('.soc-sheet >> text="See it"')
       for (const what of ['Save a picture…', 'Save a vertical clip…']) await step(what, async () => {
         await page.tap(`.soc-acts >> text=${what}`)
         await page.waitForSelector('.card-dialog canvas')
@@ -9427,7 +9514,7 @@ print(json.dumps({
           await page.tap('.soc-sheet button.primary')
           await page.waitForSelector('text=Shared on this browser')
           await page.waitForSelector('.soc-may-go')
-          await page.tap('.soc-sheet >> text=See it')
+          await page.tap('.soc-sheet >> text="See it"')
           await page.waitForSelector('.soc-lap .soc-hero')
           expect(!await page.$('.soc-wait, .soc-lap .soc-err'), 'the lap has a video that failed')
           expect(!page.errors.length, page.errors.join(' | '))
@@ -9757,7 +9844,7 @@ print(json.dumps({
         await sheetReady(page)
         if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
         await page.click('.soc-sheet button.primary')
-        await page.click('.soc-sheet >> text=See it')
+        await page.click('.soc-sheet >> text="See it"')
         return { id: await page.evaluate(() => location.hash.split('/')[2]) }
       })()
       expect(bare !== id, 'the same lap')

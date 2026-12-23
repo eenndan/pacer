@@ -13,6 +13,7 @@ import type { LapPost, User, UserProfile } from './contracts'
 import { onGone, standing } from './gone'
 import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, whereOf, without, type Watching } from './kept'
 import { ICON, Icon } from './LapVideo'
+import { fractionAt } from './maths'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
 import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
@@ -35,7 +36,10 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   const { post, now, play, sound, record, bar } = props, lap = post.trace
   const { media, fraction } = useMedia(post)
   const [bad, spoilt] = useState(false)
-  const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, filmed = !!video
+  const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, has = !!video
+  // Driven on its map until its film was ready: the map stays, at rest, until the film shows that place. Its first frame had
+  // come up under the map's clock where the seek there took a while (WEB-139).
+  const driven = useRef(false), [there, come] = useState(false), filmed = has && (there || !driven.current)
   const film = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null), map = useRef<HTMLCanvasElement>(null)
   const drawn = useRef<Live[]>([]), at = useRef(0), clip = useRef<Playing | null>(null), inSight = useRef(now)
   inSight.current = now
@@ -60,7 +64,29 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
     clip.current = s
     v.muted = true
     if (now && at.current) s.seek(at.current)   // it was made while its lap was driven on the map: on from there
+    let off = !driven.current, told = NaN
+    const look = () => {
+      if (off || !s.settled || v.seeking || !(Math.abs(told - v.currentTime) < 0.5)) return
+      off = true
+      const f = fractionAt(video!.t, told)
+      show(f)
+      if (inSight.current) bar.at(f)
+      come(true)
+    }
+    const next = (_: number, m: VideoFrameCallbackMetadata) => { told = m.mediaTime; look(); if (!off) v.requestVideoFrameCallback(next) }
+    const frames = 'requestVideoFrameCallback' in v
+    if (!off && frames) v.requestVideoFrameCallback(next)
+    // The frame may be told of before the seek is; and at rest Chrome does not always tell of it, though it is there: two frames on, it is taken so.
+    const landed = () => {
+      look()
+      if (!off && (!frames || v.paused)) requestAnimationFrame(() => requestAnimationFrame(() => { if (!frames || v.paused) told = (v as HTMLVideoElement).currentTime; look() }))
+    }
+    for (const e of ['seeked', 'playing']) v.addEventListener(e, landed)
     return () => {
+      off = true
+      for (const e of ['seeked', 'playing']) v.removeEventListener(e, landed)
+      driven.current = false
+      come(false)
       s.close()
       clip.current = null
       v.pause()
@@ -70,11 +96,12 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   }, [url])
 
   useEffect(() => {
-    if (filmed || !now) return
+    if (has || !now) return
+    driven.current = true
     const r = clip.current = new Replay(lap.t, moved)
     r.seek(at.current)
     return () => { r.close(); clip.current = null }
-  }, [filmed, now, lap])
+  }, [has, now, lap])
 
   // A lap that comes into sight starts at its line.
   useEffect(() => {
@@ -95,7 +122,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
       if (e.name !== 'NotAllowedError' || !inSight.current) return
       bar.refused(!v.muted)
     })
-  }, [url, filmed, now, play, sound])
+  }, [url, has, now, play, sound])
 
   return (
     <article class="w-lap" data-id={post.id} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`} inert={!now}>
