@@ -125,7 +125,8 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
       <header class="soc-head">
         <Open />
         <Heading title="">Laps</Heading>
-        <p class="note">Open a lap to see where its time comes from. These are samples, by invented drivers, and the laps you share; all of it stays in this browser. <button type="button" class="link soc-file" onClick={shareALap}>Share a lap…</button> <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></p>
+        {/* Each sentence a block of its own: as one, they were the largest text of Home and, painted after the drop screen's, its LCP (WEB-136). */}
+        <p class="note soc-what"><span>Open a lap to see where its time comes from.</span> <span>These are samples, by invented drivers, and the laps you share; all of it stays in this browser.</span> <button type="button" class="link soc-file" onClick={shareALap}>Share a lap…</button> <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></p>
         <div class="soc-bar1">
           <nav class="soc-filter" aria-label="Whose laps">
             <a href={to.home('everyone', q)} aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>

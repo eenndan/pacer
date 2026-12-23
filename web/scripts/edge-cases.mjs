@@ -464,6 +464,8 @@ const readable = async (page, what) => {
   await page.setViewportSize({ width: 1280, height: 800 })
 }
 const fits = async (page, what) => {
+  // The navigation takes its place for a new width a moment after the resize (nav.ts): under load, after any fixed wait (WEB-136).
+  await page.waitForFunction(() => { const n = document.getElementById('nav'); return !n || n.classList.contains('dock') === matchMedia('(max-width: 700px)').matches }, null, { timeout: 5000 }).catch(() => {})
   for (const font of ['', WIDE]) {
     const [w, vw, worst, ratio] = await page.evaluate((f) => {
       const root = document.documentElement
@@ -990,7 +992,7 @@ const cases = {
 
   // 4a. WEB-39: the export counts as in progress from the click that starts it — a drop at 0, 10,
   //    50 or 200 ms after the click, on a CPU throttled 8x, is refused with the line. Each delay
-  //    runs twice: on the real button, and on the lazy stand-in whose chunk is held back 1.5 s
+  //    runs twice: on the real button, and on the lazy stand-in whose chunk is held back
   //    (its click only queues the export, which the chunk starts on mount). Service workers are
   //    blocked here: a cached chunk would not pass through the route that holds it back.
   async 'export-drop-right-after-click'() {
@@ -1000,8 +1002,11 @@ const cases = {
     const bad = []
     for (const standIn of [false, true]) {
       for (const ms of [0, 10, 50, 200]) {
-        if (standIn) await page.route(/ExportPanel-[^/]*\.js$/, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue() })
-        else await page.unrouteAll()
+        // Held until the drop is made, however slow the page is (WEB-136: 1.5 s was over before the click at load 30).
+        let release
+        const dropped = new Promise((ok) => { release = ok })
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+        if (standIn) await page.route(/ExportPanel-[^/]*\.js$/, async (r) => { await dropped; await r.continue().catch(() => {}) })
         expect((await open(page, gp())) === 'laps', 'no laps')
         const before = await lapCount(page)
         // The real button is a chunk of its own, a moment behind the laps when others share the machine (WEB-130).
@@ -1015,6 +1020,7 @@ const cases = {
           if (wait) await new Promise((ok) => setTimeout(ok, wait))
           window.__fireDrop()
         }, ms)
+        release()
         await page.waitForSelector('.error', { timeout: 10000 }).catch(() => null)
         const line = await text(page, '.error span')
         const at = `${standIn ? 's' : 'b'}${ms}`
@@ -3617,6 +3623,17 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         key: k ? k.right <= m.right + 0.5 : false }
     })
     expect(geo.h >= 44 && geo.w >= 44 && geo.inside && geo.key, `control at 360: ${JSON.stringify(geo)}`)
+    // The longest entry it can have, one that says why it is off, in a wide font (WEB-136: past the map in CI's fonts).
+    const wide = await page.evaluate((f) => {
+      const c = document.querySelector('.line-ctl select'), o = new Option('Line: Pedal (est) — after the g-meter')
+      c.append(o)
+      document.documentElement.style.setProperty('--font', f)
+      const r = c.getBoundingClientRect(), m = document.querySelector('.slot-map').getBoundingClientRect()
+      document.documentElement.style.removeProperty('--font')
+      o.remove()
+      return [r.left - m.left, m.right - r.right]
+    }, WIDE)
+    expect(wide.every((x) => x >= 0), `in a wide font the control leaves ${wide} px beside it on the map`)
     let tabs = 0
     while (tabs++ < 60 && !(await page.evaluate(() => document.activeElement?.matches('.line-ctl select')))) await page.keyboard.press('Tab')
     expect(tabs <= 60, 'Tab never reached the line control')
@@ -4904,6 +4921,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!/Edit…/.test(await text(other, '.soc-lap-head')) && /edited/.test(await text(other, '.soc-by')), "another reader is offered an edit, or not told of one")
     // Only the words, then: Home stays where it was, with the new ones on the card.
     await page.goto(page.base + at)
+    await page.waitForSelector('.soc-lap h1:focus')   // the page gives its heading the focus once: not between the button's and the key (WEB-136)
     await edit.press('Enter')
     await page.waitForSelector('.soc-dialog input')
     await page.fill('.soc-dialog input', 'Again')
@@ -7693,6 +7711,7 @@ print(json.dumps({
     await page.click('.soc-tile:first-child')
     await page.waitForSelector('.soc-track-page')
 
+    // Nothing shared: the way to a first lap is the file chooser itself (WEB-131).
     await page.click('#nav >> text="Me"')
     await page.evaluate(() => { window.showOpenFilePicker = undefined })
     await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.click('.soc-empty >> text="Share a lap…"')])   // WEB-131
