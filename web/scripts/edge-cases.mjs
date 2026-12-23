@@ -7726,6 +7726,7 @@ print(json.dumps({
     const drivers = () => page.$$eval('.soc-group .soc-people li .soc-who > span:last-child', (s) => s.map((x) => x.firstChild.textContent.trim())), count = () => text(page, '.soc-group-head .soc-stats dd')
     const club = await drivers()
     expect(club.length === 4 && await count() === '4', `its drivers: ${club}`)
+    await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=cl-laps] .soc-tile').length > 3)   // asked for apart from the board (WEB-143)
     const laps = await page.$$eval('[aria-labelledby=cl-laps] .soc-tile', (t) => t.map((x) => x.textContent))
     expect(laps.length > 3 && laps.every((t) => club.some((n) => t.includes(n))), `a lap of somebody else: ${laps.filter((t) => !club.some((n) => t.includes(n))).slice(0, 3)}`)
     const board = () => page.$$eval('.soc-stand tbody th', (t) => t.map((x) => x.querySelector('.soc-who > span:last-child').textContent))
