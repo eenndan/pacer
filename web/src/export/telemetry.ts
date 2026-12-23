@@ -43,8 +43,9 @@ export function makeTelemetry(job: Omit<LapJob, 'type' | 'mode' | 'chapters' | '
   const lapAt = (lap: LapSpan, t: number): { elapsedS: number; deltaS: number | null } => {
     // the lap's last frame (the one the finish falls inside or after) shows the lap's own time,
     // not the media-clock span, so the clip ends on the number in the lap table
-    const elapsedS = laps ? Math.min((t - lap.startMediaT) * lap.timeS / (lap.endMediaT - lap.startMediaT), lap.timeS) // on the clock the lap was timed on
-      : t + 1 / fps >= lap.endMediaT - EPS ? lap.timeS : Math.min(t - lap.startMediaT, lap.timeS - 0.001)
+    // on the clock the lap was timed on, which the camera's runs a few parts in 100 000 past (_strip_runs)
+    const run = (t - lap.startMediaT) * lap.timeS / (lap.endMediaT - lap.startMediaT)
+    const elapsedS = laps ? Math.min(run, lap.timeS) : t + 1 / fps >= lap.endMediaT - EPS ? lap.timeS : Math.min(run, lap.timeS - 0.001)
     // Δ to the fastest lap (WEB-31): none before the start line; the lap table's gap at the flag
     const dl = lap.delta
     return { elapsedS, deltaS: !dl || t < lap.startMediaT ? null : elapsedS >= lap.timeS ? dl.gapS : interpAt(elapsedS, dl.elapsed, dl.deltaS, guess) }

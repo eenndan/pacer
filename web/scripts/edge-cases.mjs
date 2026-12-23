@@ -767,6 +767,8 @@ const moderate = async (page, sel) => {
 /** The page's day is the one after the newest sample lap, whenever this runs; `days` later. */
 const dayAfter = (page, days = 0) => page.addInitScript((d) => { const Real = Date, off = Date.UTC(2026, 11, 21 + d, 12) - Real.now(), now = () => Real.now() + off
   window.Date = new Proxy(Real, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }) }, days)
+/** WEB-170: marked()'s passes, "lap-corner": the clip's ends, media seconds: the desktop's (export-scopes asks it again). */
+const PASS_CLIPS = {"1-1":[52.5376,58.6207],"1-2":[57.6207,62.8287],"1-3":[64.8394,70.199],"1-4":[69.199,74.7702],"1-5":[75.7022,82.0992],"1-6":[81.9067,87.7913],"1-7":[86.7913,92.9539],"2-1":[98.0481,104.1423],"2-2":[103.1423,108.3242],"2-3":[110.3304,115.7022],"2-4":[114.7022,120.2825],"2-5":[121.2323,127.7323],"2-6":[127.5826,133.4644],"2-7":[132.4644,138.6164],"3-1":[143.6847,149.765],"3-2":[148.765,153.9373],"3-3":[155.941,161.207],"3-4":[160.207,165.7561],"3-5":[166.698,173.2086],"3-6":[173.0473,178.9009],"3-7":[177.9009,183.9968],"4-1":[189.0505,195.0695],"4-2":[194.0695,199.2301],"4-3":[201.224,206.5511],"4-4":[205.5511,211.1572],"4-5":[212.133,218.4894],"4-6":[218.2739,224.1711],"4-7":[223.1711,229.2763],"5-1":[234.3053,240.3644],"5-2":[239.3644,244.528],"5-3":[246.506,251.7801],"5-4":[250.7801,256.2555],"5-5":[257.1533,263.4142],"5-6":[263.1776,269.0168],"5-7":[268.0168,274.136],"6-1":[279.1752,285.234],"6-2":[284.234,289.3818],"6-3":[291.3658,296.6776],"6-4":[295.6776,301.2226],"6-5":[302.1949,311.4731],"6-6":[312.4124,319.1183],"6-7":[318.2893,324.7489]}
 /** Opens the synthetic recording and shares its `n` quickest laps at a sample track, slowest of them first. */
 /** Opens `files` again and the sheet, and says who would see the lap. */
 async function shareAgain(page, files) {
@@ -6139,7 +6141,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
   // files say which frames they hold; the windows are the desktop's own (export_video.build_scope_specs), asked where it can be imported.
   async 'export-scopes'(page) {
     const files = marked(), out = foreign(page), FPS = 30000 / 1001, stem = basename(files[0]).replace(/\.[^.]*$/, '')
-    const KEPT = {"session":[0,11220],"laps":[[1,1611,2974],[2,2974,4343],[3,4343,5702],[4,5702,7059],[5,7059,8404],[6,8404,9921]],"best":5,"names":["X_session_overlay.mp4","X_lap1_overlay.mp4","X_lap1_C1_overlay.mp4"],"passes":{"1-1":[52.5376,58.6207],"1-2":[57.6207,62.8287],"1-3":[64.8394,70.199],"1-4":[69.199,74.7702],"1-5":[75.7022,82.0992],"1-6":[81.9067,87.7913],"1-7":[86.7913,92.9539],"2-1":[98.0481,104.1423],"2-2":[103.1423,108.3242],"2-3":[110.3304,115.7022],"2-4":[114.7022,120.2825],"2-5":[121.2323,127.7323],"2-6":[127.5826,133.4644],"2-7":[132.4644,138.6164],"3-1":[143.6847,149.765],"3-2":[148.765,153.9373],"3-3":[155.941,161.207],"3-4":[160.207,165.7561],"3-5":[166.698,173.2086],"3-6":[173.0473,178.9009],"3-7":[177.9009,183.9968],"4-1":[189.0505,195.0695],"4-2":[194.0695,199.2301],"4-3":[201.224,206.5511],"4-4":[205.5511,211.1572],"4-5":[212.133,218.4894],"4-6":[218.2739,224.1711],"4-7":[223.1711,229.2763],"5-1":[234.3053,240.3644],"5-2":[239.3644,244.528],"5-3":[246.506,251.7801],"5-4":[250.7801,256.2555],"5-5":[257.1533,263.4142],"5-6":[263.1776,269.0168],"5-7":[268.0168,274.136],"6-1":[279.1752,285.234],"6-2":[284.234,289.3818],"6-3":[291.3658,296.6776],"6-4":[295.6776,301.2226],"6-5":[302.1949,311.4731],"6-6":[312.4124,319.1183],"6-7":[318.2893,324.7489]}}
+    const KEPT = {"session":[0,11220],"laps":[[1,1611,2974],[2,2974,4343],[3,4343,5702],[4,5702,7059],[5,7059,8404],[6,8404,9921]],"best":5,"names":["X_session_overlay.mp4","X_lap1_overlay.mp4","X_lap1_C1_overlay.mp4"],"passes":PASS_CLIPS}
     let desk = null
     try {
       desk = JSON.parse(execFileSync(python, ['-c', `
@@ -6328,6 +6330,70 @@ print(json.dumps({
     })
     expect(!out.length, `asked ${out.slice(0, 3)}`)
     return `the whole recording (${KEPT.session[1]} frames, 2 chapters), ${laps.length} laps in a folder and lap ${studied}'s C1 hold the desktop's own frames${desk ? '' : ' (the desktop not importable here: its kept answer)'}, by the number in each; ${ratio}x real time; stopped: whole laps stay, no partial file`
+  },
+
+  // WEB-170. The comparison's video at one pass (Where the time is ▸ Compare): "This pass" is offered first and never kept; each pane
+  // plays its own clip from its lead-in, the shorter one holding its last frame, by the number in each frame (the clips: KEPT of
+  // export-scopes, the desktop's; the strings: check.mjs). Then the lap channels file, for the lap that is selected.
+  async 'export-compare-pass'(page) {
+    const files = marked(), out = foreign(page), FPS = 30000 / 1001, stem = basename(files[0]).replace(/\.[^.]*$/, '')
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.click('details.where > summary')
+    await page.waitForSelector('.where-cmp', { timeout: 15000 })
+    await page.click('.where-cmp[aria-disabled=false]')
+    await page.waitForSelector('[data-compare-pane]', { timeout: 15000 })
+    await page.click('.export summary')
+    await page.waitForSelector('[data-compare=scope]')
+    const rows = await page.$$eval('[data-compare=scope] option', (o) => o.map((x) => x.textContent)), m = /^This pass — C(\d), lap (\d) against lap (\d)$/.exec(rows[0])
+    expect(m && rows[1] === `Both whole laps — lap ${m[2]} against lap ${m[3]}` && await page.$eval('[data-compare=scope]', (s) => s.value) === '0', `the rows: ${rows.join('|')}`)
+    const [, c, a, b] = m, clips = [a, b].map((n) => PASS_CLIPS[`${n}-${c}`])
+    await fitsAll(page, (w) => `the choices at ${w}`)
+    await sized(page, 1280)
+    if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+    const said = page.waitForEvent('console', { predicate: (x) => x.text().startsWith('[export]'), timeout: 120000 })
+    await page.click('.export .more-body button:has-text("Export comparison video")')
+    await said
+    await page.waitForSelector('.export .more-body button:has-text("Comparison saved ✓")')
+    const name = await page.evaluate(() => window.__savedAs)
+    expect(name === `${stem}_lap${a}_vs_lap${b}_C${c}_compare.mp4`, `named ${name}`)
+    const file = join(tmp, `pass-${Date.now()}.mp4`)
+    writeFileSync(file, Buffer.from(await page.evaluate(async (n) => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()
+      return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f) })
+    }, name), 'base64'))
+    const N = clips.map(([t0, t1]) => Math.ceil((t1 - t0) * FPS - 1e-3)), n = Math.max(...N)
+    const streams = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' })).streams
+    const v = streams.find((x) => x.codec_type === 'video'), au = streams.find((x) => x.codec_type === 'audio')
+    expect(v.width === 320 && v.height === 360 && Math.abs(Number(v.nb_read_frames) - n) <= 1, `${v.width}×${v.height}, ${v.nb_read_frames} frames, planned ${n}`)
+    expect(au && Math.abs(Number(au.duration) - N[0] / FPS) < 0.06, `the sound is ${au?.duration} s, lap ${a}'s pass ${(N[0] / FPS).toFixed(3)}`)
+    const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 29 })
+    const number = (i, k) => Array.from({ length: 16 }, (_, j) => (px[i * 320 * 360 + (k * 180 + 90) * 320 + 20 * j + 10] > 128 ? 1 << j : 0)).reduce((x, y) => x + y, 0)
+    const wrong = []
+    for (let i = 0; i < Number(v.nb_read_frames); i++) for (const k of [0, 1]) {
+      const t = clips[k][0] + Math.min(i, N[k] - 1) / FPS, want = Math.floor(t * FPS + 1e-3), got = number(i, k)
+      // the clip's length is kept to 0.1 ms, so its last frame may be one off
+      if (Math.abs(got - want) > (i >= N[k] - 1 ? 1 : 0)) wrong.push(`frame ${i}, pane ${'AB'[k]}: ${got}, not ${want}`)
+    }
+    expect(!wrong.length, `${wrong.length} pictures of another moment: ${wrong.slice(0, 3).join('; ')}`)
+    expect(await page.evaluate(() => localStorage.getItem('pacer.compare-export')) === null, 'the pass was remembered')
+
+    await step('the lap channels file', async () => {
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[data-compare-pane]', { state: 'detached' })
+      await page.click('details.stats > summary')
+      await page.waitForSelector('[data-report=channels]')
+      const n = Number(await page.$eval(`${LAPS}.sel td, section.laps tr.sel td`, (e) => e.firstChild.textContent))
+      expect(await text(page, '[data-report=channels]') === `Save lap ${n}'s channels (CSV)…`, `the button: ${await text(page, '[data-report=channels]')}`)
+      await page.click('[data-report=channels]')
+      await page.waitForFunction(() => /_channels\.csv$/.test(document.querySelector('[data-report=said]').textContent))
+      const [name, csv] = await page.evaluate(async () => [window.__savedAs, await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text()])
+      const rows = csv.trimEnd().split('\r\n'), last = rows.at(-1).split(',')
+      expect(name === `${stem}_lap${n}_channels.csv` && /^t_telemetry_s,t_video_s,elapsed_s,lat_deg,lon_deg,x_m,y_m,dist_m,speed_mps,speed_kmh,g_long,g_lat,lap,flag,quality$/.test(rows[0]), `${name}: ${rows[0]}`)
+      const shown = await page.$eval('section.laps tr.sel .t', (e) => e.textContent), [mm, ss] = shown.split(':')
+      expect(rows.length > 300 && Math.abs(Number(last[2]) - (60 * mm + +ss)) < 0.0006 && last[12] === String(n), `${rows.length} rows, the last ${last} for a lap of ${shown}`)
+    })
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `C${c}, lap ${a} (${N[0]} frames) over lap ${b} (${N[1]}): ${v.nb_read_frames} frames, each pane its own clip, the shorter held; the sound ends with lap ${a}'s`
   },
 
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.

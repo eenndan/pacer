@@ -1,15 +1,11 @@
 // WEB-170: what an export can be of — the desktop's Scope row (export_controller._EXPORT_SCOPE_OPTIONS, export_video.build_scope_specs):
 // a lap, the best lap, every counted lap as a file each, the whole recording, or the pass being studied — and the overlay's
-// two options. DOM-free but for the pickers; ExportScopes.tsx shows it, check.mjs holds it to the desktop (dump_export_scopes.py).
-import type { ChapterFile, Lap, Session } from '../contracts'
-import { HUE, U } from '../app/format'
-import { deltaAlongLap } from '../analysis/delta'
+// two options. DOM-free: scopesRun.ts starts it, ExportScopes.tsx shows it, check.mjs holds it to the desktop (dump_export_scopes.py).
+import type { Lap, Session } from '../contracts'
+import { deltaAlongLap } from './deltaAlong'
 import { label, mediaAt } from '../analysis/pass'
 import { stretchOf } from '../analysis/typical'
-import type { ExportHandle } from './index'
-import type { ExportProgress, LapJob, LapSpan } from './protocol'
-import { chaptersOf, runExport, type Done } from './run'
-import { overlayName, stemOf } from './saveTo'
+import type { LapJob, LapSpan } from './protocol'
 
 export type Scope = 'lap' | 'best' | 'laps' | 'session' | 'pass'
 /** The rows, their words and order; the pass's comes last and only while one is studied, and is never remembered. */
@@ -26,6 +22,8 @@ export const parseKept = (v: string | null): [number, number, number] => {
 const BITS = 15.2e6 // the worker's video rate and a GoPro's sound
 const USUAL = 3 // × real time, until this visit has timed an export: a laptop made 3.4 to 6.8
 let timed: number | null = null
+/** An export ran at `x` times real time. */
+export const took = (x: number): void => { timed = x }
 
 /** export_video.pass_window_for_export, media seconds, and the time printed for it; null where the lap has no timed pass there. */
 export function passOf(s: Session, { lapN, key }: Pass): { cut: { from: number; to: number }; pass: NonNullable<LapJob['pass']> } | null {
@@ -87,79 +85,4 @@ export function expect(s: Session, scope: Scope, lap: Lap, pass: Pass | null): [
     : scope === 'session' ? 'The whole recording; the overlay follows the laps.'
       : scope === 'laps' ? `${laps.length} laps, one file each${out ? ` · ⚠ ${out} not counted` : ''}.` : `Lap ${laps[0]!.n}${out ? ' · ⚠ not counted' : ''}.`
   return [what, `${long(seconds)} of video: about ${size(seconds * BITS / 8)}, about ${long(seconds / (timed ?? USUAL))} to make.`, seconds * BITS / 8]
-}
-
-type DirPicker = (o?: { id?: string; mode?: 'readwrite'; startIn?: string }) => Promise<FileSystemDirectoryHandle>
-const LEFT_OUT = / has no video track$|^This lap crosses two video files/
-
-/** Starts it, inside the click: the save dialog, or for all laps the folder's, needs its activation. `said`: how a batch ended. */
-export function startScope(s: Session, files: ChapterFile[], scope: Scope, lap: Lap, pass: Pass | null, o: Options,
-  onProgress: (p: ExportProgress) => void, said: (line: string) => void): ExportHandle {
-  const one = (name: string, what: Lap | Pass | null, seconds: number, to: (() => Promise<FileSystemFileHandle | null>) | undefined, tell: typeof onProgress) => runExport({
-    name, to, onProgress: tell,
-    job: (out) => {
-      const t = telemetryOf(s, what, o), { from, to: end } = t.cut ?? { from: t.lap.startMediaT, to: t.lap.endMediaT }
-      const chapters = chaptersOf(s, files, from, end)
-      if (!chapters.length) throw new Error('There is no video there.')
-      return { job: { type: 'start', mode: 'overlay', chapters, ...t, out, mph: U.mph, cb: HUE.cb }, move: [t.mediaT.buffer, t.x.buffer, t.y.buffer, t.speed.buffer] }
-    },
-    said: (m: Done) => {
-      timed = seconds / m.wallS
-      return `[export] ${name}: ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}), ${timed.toFixed(2)}x real time`
-    },
-  })
-  const first = files[0]!.name
-  if (scope !== 'laps') {
-    const p = scope === 'pass' ? passOf(s, pass!) : null, l = lapsOf(s, scope, lap)[0] ?? null
-    if (scope === 'pass' && !p) throw new Error(`Lap ${pass!.lapN} has no timed pass through ${label(pass!.key)} to export.`)
-    const run = one(overlayName(first, scope === 'session' ? null : p ? pass!.lapN : l!.n, p?.pass.label), p ? pass : l,
-      p ? p.cut.to - p.cut.from : l ? l.endMediaT - l.startMediaT : footageS(s), undefined, onProgress)
-    return { done: run.done.then(() => {}), cancel: run.cancel }
-  }
-
-  // a file per lap, one after another into the folder picked (or as downloads): a stop keeps the laps that are whole
-  const laps = lapsOf(s, scope, lap), total = laps.reduce((a, l) => a + l.timeS, 0)
-  const pick = (window as unknown as { showDirectoryPicker?: DirPicker }).showDirectoryPicker
-  let stop = false, now: { cancel(): void } | null = null, saved = 0
-  const left: string[] = []
-  const kept = () => `${saved} of ${laps.length} laps ${saved === 1 ? 'is' : 'are'} saved`
-  const done = (async () => {
-    const dir = window.showSaveFilePicker && pick ? await pick.call(window, { id: 'pacer-laps', mode: 'readwrite', startIn: 'videos' }) : null
-    let past = 0
-    const t0 = performance.now()
-    for (const [k, l] of laps.entries()) {
-      if (stop) break
-      const tell = (p: ExportProgress): void => {
-        const at = (past + (p.done / p.total) * l.timeS) / total
-        onProgress({ done: at, total: 1, etaS: at > 0 ? ((performance.now() - t0) / 1000) * (1 - at) / at : NaN, of: `Lap ${l.n}, file ${k + 1} of ${laps.length}` })
-      }
-      const name = overlayName(first, l.n), run = one(name, l, l.endMediaT - l.startMediaT, () => (dir ? unused(dir, name) : Promise.resolve(null)), tell)
-      now = run
-      try {
-        await run.done
-        saved++
-      } catch (e) {
-        const line = e instanceof Error ? e.message : String(e)
-        if ((e as Error).name === 'AbortError') {
-          if (!saved) throw e
-          throw new Error(`Stopped: ${kept()}.`)
-        }
-        if (!LEFT_OUT.test(line)) throw new Error(saved ? `${line} (${kept()})` : line)
-        left.push(`lap ${l.n} (${line.replace(/^Export failed: |\.$/g, '')})`)
-      }
-      past += l.timeS
-    }
-    if (!saved) throw new Error(`No lap could be exported: ${left.join(', ')}.`)
-    said(`${saved} lap${saved === 1 ? '' : 's'} saved${dir ? ` in ${dir.name}` : ''}.${left.length ? ` Left out: ${left.join(', ')}.` : ''}`)
-  })()
-  return { done, cancel() { stop = true; now?.cancel() } }
-}
-
-/** A new file in the folder: one already there keeps its name and its content. */
-async function unused(dir: FileSystemDirectoryHandle, name: string): Promise<FileSystemFileHandle> {
-  for (let k = 1; ; k++) {
-    const n = k === 1 ? name : `${stemOf(name)} (${k}).mp4`
-    const there = await dir.getFileHandle(n).then(() => true, (e: Error) => { if (e.name === 'NotFoundError') return false; if (e.name === 'TypeMismatchError') return true; throw e })
-    if (!there) return dir.getFileHandle(n, { create: true })
-  }
 }

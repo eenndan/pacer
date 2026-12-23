@@ -1,7 +1,7 @@
 // startExport: an export of the open session's lap, or of two compared; run.ts asks where to save and runs the worker.
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { HUE, U } from '../app/format'
-import { deltaAlongLap } from '../analysis/delta'
+import { deltaAlongLap } from './deltaAlong'
 import { fmtLapTime } from './overlay'
 import type { CompareJob, ExportMode, ExportProgress, LapJob } from './protocol'
 import { chaptersOf, runExport } from './run'
