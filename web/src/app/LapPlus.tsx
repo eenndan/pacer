@@ -106,7 +106,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
     let live = true
     ;(window.requestIdleCallback ?? setTimeout)(() => {
       if (live) void import('./chartHands').then((m) => { if (live) hands.current = m.attach(s) })
-        .then(() => import('./mapHands')).then((m) => { if (live) mapStop.current = m.attach(s) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
+        .then(() => import('./mapHands')).then((m) => { if (live) mapStop.current = m.attach(s, hands.current?.dash ?? []) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
     })
     return () => { live = false; hands.current?.stop(); hands.current = null; mapStop.current?.(); mapStop.current = null }
   }, [s])

@@ -5,7 +5,6 @@
 //   * the whole track again: a double-click, or the one button there is, which is there only while the map is zoomed.
 // The view is TrackMapView.hand, which a played pass or the race puts aside and gives back; one drawing a frame, however many events.
 import type { Session } from '../contracts'
-import { DASH } from '../analysis/chartHands'
 import './mapHands.css'
 import { markerIdx } from './marker'
 import { store } from './store'
@@ -16,7 +15,8 @@ const STEP = 1.5, MIN_SPAN_M = 20, MOVE = 0.15
 /** The ground metres the view spans in its smaller side, and its middle. */
 interface At { x: number; y: number; m: number }
 
-export function attach(s: Session): (() => void) | null {
+/** `dash`: the chart's dashes by a lap's place on it (from chartHands.ts, whose chunk an import would split). */
+export function attach(s: Session, dash: readonly (readonly number[])[]): (() => void) | null {
   const canvas = document.querySelector<HTMLCanvasElement & { __map?: TrackMapView }>('.slot-map > canvas'), v = canvas?.__map, slot = canvas?.parentElement
   if (!canvas || !v || !slot || !s.x.length) return null
   const proto = Object.getPrototypeOf(v) as TrackMapView
@@ -49,6 +49,7 @@ export function attach(s: Session): (() => void) | null {
     else { delete v!.hand; if (was) delete (v as Partial<TrackMapView>).fit }
     // a pass that has framed the map lets go of it, and its chart goes back to the lap (CentralView, passZoomTaken)
     if (document.querySelector('.map-scale')) void import('./pass').then((m) => m.mapTaken())
+    hand() // at once: the next event may come before the drawing
     frame ||= requestAnimationFrame(() => { frame = 0; v!.rebuild(); canvas!.dispatchEvent(new Event('fit')) })
   }
   /** The view as it is now, in the hands' own terms: also a pass's, from which a hand goes on. */
@@ -130,7 +131,7 @@ export function attach(s: Session): (() => void) | null {
       g.lineWidth = 1.5
       c.more.forEach((l, i) => {
         g.strokeStyle = c.inks?.[i] ?? '#fff'
-        g.setLineDash(DASH[i + 1]!.map((d) => d * 1.5))
+        g.setLineDash((dash[i + 1] ?? []).map((d) => d * 1.5))
         g.beginPath()
         for (let j = l.startIdx; j <= l.endIdx; j++) g.lineTo(ox + k * s.x[j]!, oy - k * s.y[j]!)
         g.stroke()
