@@ -44,6 +44,8 @@ function Picture(props: { post: LapPost; preview: Previewing; onPreview: (on: bo
         {on && media?.video ? <Preview url={media.video.url} onLive={() => setLive(true)} onFail={props.onFail} /> : null}
         {media?.posterUrl || live ? <LapMap trace={post.trace} class="soc-inset" width={2} /> : null}
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span>
+          // A sample's is drawn by this browser the first time its lap is opened (WEB-143): until then the picture is the map.
+          : ready && !media.video ? <span class="soc-badge">Video: open to make it</span>
           : ready && media.posterUrl && !live ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={PLAY} /></svg> : null}
       </a>
       <a class="soc-watch" href={to.watch(post.id)} aria-label={`Watch from this lap: ${lapTime(post.lapTimeS)} by ${post.author.name}`} title="Watch laps from this one"><span>Watch</span></a>

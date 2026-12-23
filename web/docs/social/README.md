@@ -43,6 +43,10 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 long (the newest 60 of the usual 96 first, then on into the past), 0 an empty one. `?social-as=kerb_heron` opens the pages as that sample driver, over the
 same store: what another reader sees of my laps (WEB-111).
 
+What a newcomer needs is said where it is missed (WEB-143): an empty tab on Me and a challenge with no lap yet each hold a link or
+button to the next step, and a sample whose video this browser has not made says so on its card. The card's rows are as high as
+their text in em, so a browser that enlarges the text alone cuts nothing; `edge -- --only social-newcomer` holds all of it.
+
 ## The code
 
 `boot.ts` fetches `social/nav.ts` on idle, once the drop screen is interactive. That adds the

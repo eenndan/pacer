@@ -84,6 +84,8 @@ export interface Corner {
   direction: 'left' | 'right'
   turnDeg: number
   x: number; y: number
+  /** WEB-143: how far from there its name is written on the map, CSS px; absent: on the line, as the desktop has it. */
+  dx?: number; dy?: number
 }
 
 export interface Summary {

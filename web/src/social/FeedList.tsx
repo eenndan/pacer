@@ -193,6 +193,8 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
         const top = list.current.getBoundingClientRect().top + scrollY
         scrollTo(0, k.y > k.top ? k.y + top - k.top : k.y)
       }
+      // In the page's first frame: a key pressed before the card had the focus again went on from the page's heading (WEB-144).
+      if (k.left) list.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .soc-thumb`)?.focus({ preventScroll: true })
     }
     settle()
   })
@@ -201,7 +203,6 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     live.current = true
     const wider = over.current ? 0 : setTimeout(widen, 150)
     if (!k.items.length) void load()
-    else if (k.left) list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .soc-thumb`)?.focus({ preventScroll: true })
     k.left = null
     addEventListener('scroll', look, { passive: true })
     addEventListener('resize', settle)

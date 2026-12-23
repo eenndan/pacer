@@ -1,9 +1,11 @@
 /* Two drivers head to head (WEB-112), with its chunk. */
 .soc-versus { display: flex; flex-direction: column; gap: var(--s4); } .soc-versus ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
 .soc-pick { display: flex; align-items: center; gap: var(--s3); margin: var(--s3) 0; } .soc-pick select { flex: 0 1 260px; } .soc-versus .soc-lead { margin: 0; min-height: 1.5em; font-size: var(--t-l); font-weight: 650; }
-.soc-versus li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); } .soc-versus li h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: 16px; color: var(--fg); text-transform: none; letter-spacing: 0; }
+.soc-versus li { container-type: inline-size; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); } .soc-versus li h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: 16px; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .soc-duel { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s3); } .soc-duel > b { font-size: var(--t-l); }
-.soc-duel .side { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 var(--s2); margin: 0; } .soc-duel .side a { font-size: 20px; } .soc-duel .won a { font-weight: 650; color: var(--acc); } .soc-duel .side .note { grid-column: 1 / -1; }
+.soc-duel .side { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 var(--s2); margin: 0; } .soc-duel .side a { font-size: 20px; white-space: nowrap; } .soc-duel .won a { font-weight: 650; color: var(--acc); } .soc-duel .side .note { grid-column: 1 / -1; }
 .soc-duel-in { margin: 0; min-height: 4.5em; font-size: 14px; } .soc-versus li > .soc-btn { margin-top: auto; }
 @media (max-width: 860px) { .soc-versus ul { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 420px) { .soc-duel { gap: var(--s2); } .soc-duel .side a { font-size: 16px; } .soc-duel > b { font-size: 16px; } .soc-pick { gap: var(--s2); } .soc-pick select { flex: 1 1 0; } }
+@media (max-width: 420px) { .soc-duel { gap: var(--s2) var(--s1); } .soc-duel .side { gap: 0 var(--s1); } .soc-duel .side a { font-size: 16px; } .soc-duel > b { font-size: 16px; } .soc-pick { gap: var(--s2); } .soc-pick select { flex: 1 1 0; } }
+/* The text alone enlarged (WEB-143): one under the other. */
+@container (max-width: 14em) { .soc-duel { grid-template-columns: minmax(0, 1fr); } }
