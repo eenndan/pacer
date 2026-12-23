@@ -17,7 +17,7 @@ import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, useAsync } from './ui'
+import { Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, NotYet, SaveButton, Tags, Words, useAsync } from './ui'
 
 /** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
 const thread = () => import('./Comments')
@@ -107,7 +107,8 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const d = page.data
   const { other, wait } = useOther(d, props.vs), { picked, vs } = chosen(d, props.vs, other)
   useEffect(() => { thread().catch(() => {}) }, [])
-  useEffect(() => setAt(null), [props.id])
+  const [whyNot, setWhyNot] = useState<string | null>(null)
+  useEffect(() => { setAt(null); setWhyNot(null) }, [props.id])
   const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
@@ -153,7 +154,8 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <div class="soc-acts">
           <a class="soc-act accent" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
           <a class="soc-act" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
-          {picked || !own.length ? null : <a class="soc-act" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>}
+          {picked ? null : own.length ? <a class="soc-act" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
+            : <NotYet label="Compare with my lap" why={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare.`} say={setWhyNot} />}
           {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
@@ -165,6 +167,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {!d.isMine && post.source ? <Remove post={post} /> : null}
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
+        {whyNot ? <p class="note" role="status">{whyNot}</p> : null}
         {d.isMine ? (
           <div class="soc-acts" role="group" aria-label="Your lap">
             <Edit post={post} onChange={again} /><ToPicture post={post} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /><ToClip post={post} /><ToFile post={post} />

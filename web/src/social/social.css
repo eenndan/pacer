@@ -38,6 +38,7 @@
 .soc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .soc-act { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--r2);
   background: none; color: var(--dim); font-size: 14px; }
+.soc-act[aria-disabled="true"] { opacity: .5; cursor: default; }
 a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); background: var(--raise); text-decoration: none; }
 .soc a.soc-act:hover, .soc a.note:hover { color: var(--fg); }
 .soc a.soc-act.accent { color: var(--acc); }
@@ -114,6 +115,8 @@ body.home .soc { padding-top: var(--s5); }
 :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: -10px; gap: 0; } :is(.soc-lap-head, .soc-session-head) .soc-act { padding: 0 10px; } :is(.soc-lap-head, .soc-session-head) .soc-acts select { margin: 0 10px; }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
   background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2); min-width: 0; }
+/* WebKit draws a menu of its own at 22 px, whatever its height is said to be: so every browser gets this one (WEB-123). */
+.soc select, .soc-sheet select { appearance: none; padding-right: 26px; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
 .soc-acts select { font-size: 14px; }
 /* With a video: the picture beside the map, the chart under both, being what seeks it. */
@@ -190,7 +193,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-pane figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); padding: var(--s1) var(--s3); font-size: 14px; } .soc-pane .now { margin-left: auto; }
 .soc .soc-scrub { display: block; width: calc(100% - 2 * var(--s3)); min-height: 32px; margin: 0 var(--s3); padding: 0; border: 0; background: none; accent-color: var(--acc); }
 .soc-pair > .note { padding: 0 var(--s3) var(--s2); }
-.soc-pair .soc-controls { flex-wrap: wrap; } .soc-controls select { font-size: 14px; padding: 0 var(--s2); max-width: 150px; }
+.soc-pair .soc-controls { flex-wrap: wrap; } .soc-controls select { font-size: 14px; padding-left: var(--s2); max-width: 150px; }
 .soc-controls .soc-pair-on, .soc-controls .soc-pair-off { width: auto; white-space: nowrap; padding: 0 var(--s3); color: var(--acc); } .soc-pair-on { margin-left: auto; } .soc-pair-on + .sound { margin-left: 0 !important; }
 .soc-pair-d { margin-left: auto; padding: 0 var(--s2); }
 
@@ -296,4 +299,16 @@ body.home .soc { padding-top: var(--s5); }
 @media (forced-colors: active) {
   .soc canvas, .soc-map, .soc-key i, .soc-bar i, .soc .by i, .soc-av, .soc-play, .soc-badge { forced-color-adjust: none; } .soc canvas, .soc-map { background: var(--panel); }
   [aria-pressed="true"], [aria-current], .soc tr.mine { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; } .soc tr.mine * { color: HighlightText; }
+}
+/* Under a finger (WEB-123). iOS zooms the page into a field whose text is under 16 px, and leaves it so. What is pressed is
+   44 px high: by its row where there is room, else by a reach over what does nothing. A name or a link in a sentence stays a line. */
+@media (pointer: coarse) {
+  .soc .soc-filters select, .soc-acts select, .soc-controls select { font-size: 16px; }
+  .soc-table td > a, .soc-record li > a, .soc .soc-file { display: inline-flex; align-items: center; min-height: var(--tap); }
+  :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a) { position: relative; }
+  :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a)::after { content: ""; position: absolute; inset: -13px 0; }
+  .soc .soc-card .soc-track { position: relative; height: var(--tap); margin: -8px 0 -14px; padding: 8px 0 14px; }
+  .soc .soc-scrub { min-height: var(--tap); }
+  .soc-rail li { padding-block: 0; } .soc-rail li > .soc-rec-track, .soc-rail li > .soc-rec-time { line-height: var(--tap); } .soc-rail .soc-rec-who { min-height: var(--tap); }
+  .soc-rail .soc-skel.rec { height: 88px; }
 }

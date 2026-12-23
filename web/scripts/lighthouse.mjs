@@ -34,7 +34,7 @@ const freePort = () =>
   })
 const port = await freePort()
 const url = `http://127.0.0.1:${port}/`
-const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
+const server = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
 await new Promise((res, rej) => {
   server.stdout.on('data', (d) => String(d).includes(String(port)) && res())
   server.on('exit', (c) => rej(new Error(`vite preview exited ${c}`)))

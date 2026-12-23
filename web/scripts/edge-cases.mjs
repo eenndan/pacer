@@ -6,11 +6,14 @@
 // for the GoPro files, ffmpeg for a clip with no GPS.
 //
 //   npm run build && npm run edge [-- --only name,name] [--dist DIR] [--repeat N] [--throttle X]
+//                                 [--jobs N] [--shard I/N] [--list] [--record]
 //   PACER_PYTHON=<python with numpy>  (default python3)
 //
 // --dist previews another build (e.g. the base branch's, to see a case fail before its fix).
 // --repeat runs each chosen case N times, --throttle slows each page's CPU X× (CDP): a flake that
 // shows only on a slow runner (CI's 3-core software decode) is reproduced with both, as WEB-46's.
+// --jobs runs N cases side by side, --shard one part of the suite, --list neither: edge-runner.mjs, which
+// also turns a failure into the line and the wait it happened on.
 // --browser webkit (WEB-49) drives Playwright's WebKit instead (no --throttle: that is CDP). A
 // local mode, not CI's: its Linux WebKit decodes through GStreamer, not the Mac's AVFoundation that
 // the WebKit-only checks (compare-video-pane's) were measured on.
@@ -19,10 +22,10 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
 import { complaints } from './a11y.mjs'
+import { options, runAll, serve, shared } from './edge-runner.mjs'
 
 const args = process.argv.slice(2)
 let only = null
@@ -40,7 +43,9 @@ for (let i = 0; i < args.length; i++) {
 const web = new URL('..', import.meta.url).pathname
 const root = join(web, '..')
 const python = process.env.PACER_PYTHON || 'python3'
-const tmp = mkdtempSync(join(tmpdir(), 'pacer-edge-'))
+// WEB-130: this file is the parent (no browser, no directory: it hands out the cases) or one of its workers.
+const worker = JSON.parse(process.env.PACER_EDGE_WORKER ?? 'null')
+const tmp = worker?.tmp, fixtures = worker?.fixtures   // the worker's own; the recordings, made once for all of them
 
 // ---- the recordings -----------------------------------------------------------------------------
 
@@ -124,17 +129,16 @@ for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
 const gen = (name, laps, chapters, still = false, park = 0, env = {}) =>
-  execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0',
+  execFileSync(python, ['-c', GEN, root, join(fixtures, name), String(laps), String(chapters), still ? '1' : '0',
     ...(park ? [String(park)] : [])], { encoding: 'utf8', env: { ...process.env, ...env } })
     .trim().split('\n').filter(Boolean)
 const ffmpeg = process.env.PACER_FFMPEG || execFileSync(python, ['-c',
   "import os, shutil, sys; print(shutil.which('ffmpeg') or shutil.which('ffmpeg', path=os.path.join(sys.prefix, 'bin')) or '')"],
 { encoding: 'utf8' }).trim()
-if (!ffmpeg) throw new Error('ffmpeg not found (PACER_FFMPEG, PATH or the python env)')
+if (!ffmpeg && !args.includes('--list')) throw new Error('ffmpeg not found (PACER_FFMPEG, PATH or the python env)')
 
-const want = (n) => !only || only.has(n)
 const rec = {}
-const need = (k, f) => (rec[k] ??= f())
+const need = (k, f) => (rec[k] ??= shared(fixtures, k, f))
 const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapters, laps to time
 const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
 const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
@@ -148,7 +152,7 @@ const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_K
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
-  const p = join(tmp, 'VID_20261219.mp4')
+  const p = join(fixtures, 'VID_20261219.mp4')
   execFileSync(ffmpeg, ['-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30', '-t', '4',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', p])
   const later = new Date(Date.now() + 3600e3)
@@ -158,7 +162,7 @@ const clip = () => need('clip', () => {
 const cut = () => need('cut', () => {
   // The first chapter, copied to 60 % of its bytes under its own name (the card pulled mid-copy).
   const src = gp()[0]
-  const dir = join(tmp, 'cut')
+  const dir = join(fixtures, 'cut')
   execFileSync('mkdir', ['-p', dir])
   const b = readFileSync(src)
   writeFileSync(join(dir, basename(src)), b.subarray(0, Math.floor(b.length * 0.6)))
@@ -184,7 +188,7 @@ function stretchGpmd(b, factor) {
   throw new Error('no meta trak')
 }
 const damaged = (name, edit) => need(name, () => {
-  const dir = join(tmp, name)
+  const dir = join(fixtures, name)
   execFileSync('mkdir', ['-p', dir])
   return gp3().map((src, k) => {
     const b = edit(k, readFileSync(src))
@@ -257,7 +261,7 @@ const freePort = () =>
 
 async function preview(outDir) {
   const port = await freePort()
-  const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1',
+  const server = spawn(process.execPath, [`${web}node_modules/vite/bin/vite.js`, 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1',
     ...(outDir ? ['--outDir', outDir] : [])], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
   await new Promise((res, rej) => {
     server.stdout.on('data', (d) => String(d).includes(String(port)) && res())
@@ -269,13 +273,15 @@ async function preview(outDir) {
 const LAPS = 'section.laps tbody tr'
 if (!['chrome', 'webkit'].includes(browserName)) throw new Error(`--browser chrome|webkit, not ${browserName}`)
 if (browserName === 'webkit' && throttle > 1) throw new Error('--throttle is Chrome-only (CDP)')
-const browser = browserName === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
-let site = null
+const browser = !worker ? null : browserName === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+const site = worker && { url: worker.url }
 
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
- *  OPFS, as journey.mjs does, and every CSP violation recorded. */
+ *  OPFS, as journey.mjs does, and every CSP violation recorded. Dates read the same on every machine (en-GB). */
 async function newPage(base = site.url, ctxOpts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, ...ctxOpts })
+  const opts = { viewport: { width: 1400, height: 900 }, hasTouch: true, locale: 'en-GB', ...ctxOpts }
+  // WebKit's own contexts are private windows, which have no private file system (WEB-123): a profile on disk is an ordinary one.
+  const ctx = browserName === 'webkit' ? await webkit.launchPersistentContext(mkdtempSync(join(tmp, 'profile-')), { headless: true, ...opts }) : await browser.newContext(opts)
   const page = await ctx.newPage()
   if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
@@ -295,6 +301,17 @@ async function newPage(base = site.url, ctxOpts = {}) {
   })
   page.base = base
   return page
+}
+
+/** WEB-123: an iPhone's window under Safari's bars, and its pointer. */
+const PHONE = { viewport: { width: 393, height: 659 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+/** A finger put down at `from`, moved by `by` and lifted: the browser's own touch, that may scroll (CDP, so Chrome alone). */
+async function finger(page, [x, y], [dx, dy], steps = 12) {
+  const cdp = await page.context().newCDPSession(page), send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await send('touchStart', [{ x, y }])
+  for (let i = 1; i <= steps; i++) { await send('touchMove', [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }]); await page.waitForTimeout(16) }
+  await send('touchEnd', [])
+  await cdp.detach()
 }
 
 /** Opens `files` through the file input; resolves to what the page showed. */
@@ -406,7 +423,7 @@ const step = async (label, f) => {
   try {
     return await f()
   } catch (e) {
-    throw new Error(`[${label}] ${e.message}`)
+    throw new Error(`[${label}] ${e.message}`, { cause: e })
   }
 }
 const hash = (page, h) => page.evaluate((x) => { location.hash = x }, h)
@@ -983,6 +1000,8 @@ const cases = {
         else await page.unrouteAll()
         expect((await open(page, gp())) === 'laps', 'no laps')
         const before = await lapCount(page)
+        // The real button is a chunk of its own, a moment behind the laps when others share the machine (WEB-130).
+        if (!standIn) await page.waitForSelector('.export[data-export] button.primary', { timeout: 15000 })
         const cdp = await page.context().newCDPSession(page)
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 })
         expect(!!(await page.$('.export:not([data-export]) button.primary')) === standIn, `stand-in shown: ${!standIn}`)
@@ -996,12 +1015,19 @@ const cases = {
         const line = await text(page, '.error span')
         const at = `${standIn ? 's' : 'b'}${ms}`
         if (line !== 'Export in progress — the new recording opens when it finishes or you cancel.') bad.push(`${at}: line ${line}`)
-        else if (!(await page.waitForSelector('[data-export=running] button', { timeout: 15000 }).catch(() => null))) bad.push(`${at}: no export running`)
-        else if ((await lapCount(page)) !== before) bad.push(`${at}: the drop replaced the session`)
         else {
-          await page.click('[data-export=running] button')
-          await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 15000 })
-          seen.push(at)
+          // Cancel is pressed in the task that finds it (WEB-130): a pointer's way there could take longer than the export.
+          const laps = await page.waitForFunction((sel) => {
+            const b = document.querySelector('[data-export=running] button'), n = document.querySelectorAll(sel).length
+            b?.click()
+            return b && { n }
+          }, LAPS, { timeout: 15000 }).then((h) => h.jsonValue(), () => null)
+          if (!laps) bad.push(`${at}: no export running`)
+          else if (laps.n !== before) bad.push(`${at}: the drop replaced the session`)
+          else {
+            await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 15000 })
+            seen.push(at)
+          }
         }
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
         await cdp.detach()
@@ -2843,7 +2869,9 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       return t
     }
     const mid = cues[1], one = await pass(mid, `lap ${mid}'s cue`)
+    await page.keyboard.press(']')   // at 2×: the pass is nine seconds long
     const end1 = await stopped(one.clip, `lap ${mid}'s pass`)
+    await page.keyboard.press('[')
     // ▶ after it carries on with the lap
     await page.evaluate(() => document.activeElement?.blur?.())
     await page.keyboard.press('Space')
@@ -5937,8 +5965,13 @@ print(json.dumps({
     expect(await open(page, marked(), '?a') === 'laps', 'no laps')
     await page.waitForSelector('details.gmeter', { state: 'attached', timeout: 20000 })   // the late message: Session.g
     await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
-    await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2)
+    // At rest on lap 2: read before the click's seek had landed, the marker was still the fastest lap's (WEB-130).
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return document.querySelector('video')?.readyState >= 2 && !S.firstFrameAim && !S.seekBusy && !S.loading })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
     const idx = () => page.evaluate(() => window.__pacerMarkerIdx())
+    const inLap2 = () => page.evaluate(() => { const l = window.__pacerProxy.sync().session.laps.find((x) => x.n === 2), i = window.__pacerMarkerIdx(); return i >= l.startIdx - 1 && i <= l.endIdx })
+    await page.waitForFunction(() => { const i = window.__pacerMarkerIdx(), same = i === window.__was; window.__was = i; return same && !document.querySelector('video').seeking }, null, { polling: 200 })
+    expect(await inLap2(), `the marker is at ${await idx()}, not on lap 2`)
     const mark = await idx()
     await hash(page, other + '/vs/open-2')
     await page.waitForSelector('.soc-legend >> text=Your lap')
@@ -6107,6 +6140,7 @@ print(json.dumps({
     const other = await reader(page, theirs.slice(4))
     await other.goto(other.base + '#/u/you')
     await other.waitForSelector('.soc-failed')
+    await other.close()   // left in front, it slows this page's frames to one a second on Linux (WEB-130)
 
     // Muted from the lap: off Home, still at the track and at its address.
     await hash(page, '#/lap/s9')
@@ -7916,13 +7950,13 @@ print(json.dumps({
   },
 
   // WEB-100. A social address opened cold never shows the drop screen: every frame from the start of the
-  // document is looked at, the lazy chunks held back 400 ms so there are frames to see it in. Home's and the
+  // document is looked at, the lazy chunks held back 150 ms so there are frames to see it in. Home's and the
   // app's own addresses show it from the first; and it comes back when the navigation's chunk does not load.
   async 'social-direct-link'() {
     // (no service worker: its cache would answer for the chunks held back here)
     const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
     try {
-    await page.route(/assets\/(boot|nav|SocialApp|ui)-.*\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue().catch(() => {}) })
+    await page.route(/assets\/(boot|nav|SocialApp|ui)-.*\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 150)); await r.continue().catch(() => {}) })
     await page.addInitScript(() => {
       window.__seen = []
       const look = () => {
@@ -8362,7 +8396,8 @@ print(json.dumps({
       await page.waitForTimeout(300)
       await page.evaluate(async () => { const el = document.querySelector('.w-laps'); for (let d = 60; d > 1; d *= 0.93) { el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 16)) } })
       await on(++j, 'a glide of a trackpad')
-      const cdp = browserName === 'chrome' ? await page.context().newCDPSession(page) : null
+      // Not on Linux: Chrome there hands DevTools' touches to the page and makes no scroll of them (WEB-116.2).
+      const cdp = browserName === 'chrome' && process.platform !== 'linux' ? await page.context().newCDPSession(page) : null
       if (cdp) for (const d of [1, -1]) {
         await cdp.send('Input.synthesizeScrollGesture', { x: 640, y: 400, yDistance: -d * 420, speed: 2400, gestureSourceType: 'touch', preventFling: false })
         await on(j += d, `a finger ${d > 0 ? 'up' : 'down'}`)
@@ -8428,7 +8463,7 @@ print(json.dumps({
       await page.waitForSelector(".w-top >> text=That lap isn't here")
       await page.waitForSelector('.w-lap:not([inert])[data-id]')
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-      return `${order.length} laps in Home's order; key, button, wheel, a trackpad's glide and a finger each go one lap; the clock keeps time, the gap at the finish is the card's; Back finds the lap, then the same cards; 0 foreign requests${sight === again ? '' : ''}`
+      return `${order.length} laps in Home's order; key, button, wheel, a trackpad's glide${cdp ? ' and a finger' : ''} each go one lap${cdp ? '' : ' (a finger: not tried here)'}; the clock keeps time, the gap at the finish is the card's; Back finds the lap, then the same cards; 0 foreign requests${sight === again ? '' : ''}`
     } finally { await page.context().close() }
   },
 
@@ -8832,6 +8867,223 @@ print(json.dumps({
     }
     expect(!out.length, `foreign: ${out}`)
     return `${seen.says} in the text's own colour; the key under the map at 360, 390, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-123. A phone, by touch: an iPhone's window and pointer in either browser. Every menu and field is 44 px high (WebKit drew a
+  // <select> at 22 px) and in 16 px text (iOS zooms the page into a smaller one); what is pressed answers 22 px above and below its
+  // middle, or to its neighbour; a thing that cannot be done yet says why at a tap; a recent session with no link opens the chooser.
+  async 'touch-phone'() {
+    const page = await newPage(site.url, PHONE), out = foreign(page)
+    try {
+      const sound = (what) => step(what, async () => {
+        const bad = await page.evaluate(() => {
+          const said = [], seen = (e) => { const s = getComputedStyle(e); return e.getClientRects().length && s.visibility !== 'hidden' && !e.closest('[inert]') }
+          for (const e of document.querySelectorAll('select, textarea, input:not([type=checkbox], [type=range], [type=file])')) {
+            if (!seen(e)) continue
+            const h = e.getBoundingClientRect().height, f = parseFloat(getComputedStyle(e).fontSize)
+            if (h < 43.5 || f < 16) said.push(`${e.tagName} "${e.ariaLabel ?? e.closest('label')?.textContent.slice(0, 20)}": ${h.toFixed(1)} px high, text ${f} px`)
+          }
+          return said
+        })
+        expect(!bad.length, bad.join('; '))
+        await fits(page, what)
+      })
+      /** How far up and down from its middle a tap still finds it, after it was brought to the middle of the window. */
+      const reach = (sel) => step(`the reach of ${sel}`, async () => {
+        await page.waitForSelector(sel)
+        const h = await page.$eval(sel, (e) => {
+          e.scrollIntoView({ block: 'center' })
+          const r = e.getClientRects()[0], x = r.left + r.width / 2, y = r.top + r.height / 2, on = (d) => { const t = document.elementFromPoint(x, y + d); return !!t && e.contains(t) }
+          let a = 0, b = 0
+          while (a < 40 && on(-a - 1)) a++
+          while (b < 40 && on(b + 1)) b++
+          return a + b + 1
+        })
+        expect(h >= 43, `${h} px`)
+      })
+      await page.goto(page.base)
+      await page.waitForSelector('.soc-card')
+      await page.tap('.soc-bar1 button >> text=Filters')
+      await page.waitForSelector('.soc-filters select')
+      await sound('Home and its filters')
+      for (const s of ['.soc-file', '.soc-card .soc-track', '.soc-rec-track', '.soc-rec-who']) await reach(s)
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      await page.tap('.soc-record summary .soc-tag')
+      await reach('.soc-record[open] li a')
+      await hash(page, '#/me?goals')
+      await page.waitForSelector('.soc-goal-new select')
+      await sound('my goals')
+      for (const h of ['#/club/new', '#/challenge/new']) {
+        await hash(page, h)
+        await page.waitForSelector('.soc-group-form select')
+        await sound(h)
+      }
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap')
+      await reach('.soc-here')
+      await reach('.soc-lap-what .soc-track')
+      await step('why not', async () => {
+        await page.dispatchEvent('.soc-acts >> text=Compare with my lap', 'click')
+        await page.waitForSelector('.soc-lap-head >> text=Open a recording under Analyse, or share a lap', { timeout: 3000 })
+      })
+      expect(await open(page, gp(), '?p') === 'laps', 'no laps')
+      await page.waitForSelector('.line-ctl select')
+      await sound('the analysis')
+      await reach(`${LAPS}:not(.sel) .vs:not(:disabled)`)
+      await page.tap('#nav >> text=Share lap')
+      await sheetReady(page)
+      await sound('the share sheet')
+      await page.tap('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.tap('.soc-sheet >> text=See it')
+      for (const what of ['Save a picture…', 'Save a vertical clip…']) await step(what, async () => {
+        await page.tap(`.soc-acts >> text=${what}`)
+        await page.waitForSelector('.card-dialog canvas')
+        await sound(what)
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.card-dialog', { state: 'detached' })
+      })
+      await step('a recent session', async () => {
+        await page.goto(`${page.base}?again`)
+        await page.evaluate(() => { delete window.showOpenFilePicker; window.showOpenFilePicker = undefined })
+        const [asked] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.tap('.recent-open')])
+        expect(/^Choose GX\d+\.MP4 again/.test(await text(page, '#msg')), `it says ${await text(page, '#msg')}`)
+        await asked.setFiles(gp())
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+      })
+      await step('the library', async () => {
+        await page.goto(`${page.base}?library`)
+        await page.evaluate(() => { delete window.showOpenFilePicker; window.showOpenFilePicker = undefined })
+        await hash(page, '#/library')
+        await page.waitForSelector('.lib-open')
+        await sound('the library')
+        const [asked] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.tap('.lib-open')])
+        await asked.setFiles(gp())
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+      })
+      if (browserName === 'chrome') await step('a finger on the chart', async () => {
+        await page.goto(`${page.base}?finger#/lap/s4`)
+        const c = await page.waitForSelector('.soc-chart'), at = () => page.getAttribute('.soc-chart', 'aria-valuenow').then(Number)
+        await c.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+        await page.waitForTimeout(200)
+        const r = await c.boundingBox(), y0 = await page.evaluate(() => scrollY)
+        await finger(page, [r.x + 90, r.y + r.height / 2], [180, 3])
+        const a = await at(), y1 = await page.evaluate(() => scrollY)
+        expect(a > 300 && y1 === y0, `across: the cursor is at ${a} m, the page went ${y1 - y0} px`)
+        await finger(page, [r.x + 200, r.y + r.height / 2], [2, -200])
+        await page.waitForFunction((y) => scrollY > y + 80, y1, { timeout: 5000 })
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `menus and fields 44 px high in 16 px text on 9 pages, which fit; 8 targets answer 44 px of finger; a tap says why not, and reopens by the chooser${browserName === 'chrome' ? '; across the chart moves the cursor, up it the page' : ''}; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-123. Safari's rule, put into either browser: a <video> may sound, or on a phone saving its battery start at all, only while
+  // a press is being handled. Watch then plays and sounds at the press; refused, it says so by its button.
+  async 'touch-watch-sound'() {
+    const page = await newPage(site.url, PHONE), out = foreign(page)
+    try {
+      await page.addInitScript(() => {
+        const M = HTMLMediaElement.prototype, { play } = M, muted = Object.getOwnPropertyDescriptor(M, 'muted'), free = new WeakSet()
+        let pressed = false
+        addEventListener('click', () => { pressed = true }, true)
+        addEventListener('click', () => { pressed = false })
+        M.play = function () {
+          if (pressed) free.add(this)
+          return free.has(this) ? play.call(this) : Promise.reject(new DOMException('not in a press', 'NotAllowedError'))
+        }
+        Object.defineProperty(M, 'muted', { ...muted, set(on) { if (!on && this.muted) { if (pressed) free.add(this); else this.pause() } muted.set.call(this, on) } })
+      })
+      await page.goto(`${page.base}#/watch/s4`)
+      const film = '.w-lap:not([inert]) video', state = () => page.$eval(film, (v) => [v.paused, v.muted].join())
+      await page.waitForSelector(film, { timeout: 60000 })
+      await step('refused', () => page.waitForSelector('.w-bar button[aria-label=Play]', { timeout: 5000 }))
+      await page.tap('.w-bar button[aria-label=Play]')
+      await step('Play', () => page.waitForFunction((q) => document.querySelector(q).currentTime > 0.2, film, { timeout: 8000 }))
+      await page.tap('.w-bar button[aria-label=Sound]')
+      await page.waitForTimeout(400)
+      expect(await state() === 'false,false', `after Sound, paused and muted: ${await state()}`)
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return 'refused, it shows Play; a press plays it, another gives it its sound and it plays on; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-123. No room for files: a private window (Safari's has no private file system) and a Safari before 26 (no way to write to
+  // it). No video is offered, the sheet says why, the lap is shared without; and a browser that promises nothing for what it keeps says so.
+  async 'no-room-for-files'() {
+    const said = []
+    for (const [kind, why] of [['private', 'this browser keeps no files in a private window'], ['old', 'Safari can from version 26']]) {
+      const page = await newPage(site.url, PHONE), out = foreign(page)
+      try {
+        await page.addInitScript((kind) => {
+          if (kind === 'old') delete FileSystemFileHandle.prototype.createWritable
+          else StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException('The operation failed for an unknown transient reason (e.g. out of memory).', 'UnknownError'))
+          StorageManager.prototype.persist = () => Promise.resolve(false)
+        }, kind)
+        await step(kind, async () => {
+          if (kind === 'private') {
+            await page.goto(`${page.base}#/lap/s4`)
+            await page.waitForSelector(`.soc-wait >> text=${why}`, { timeout: 20000 })
+          }
+          expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+          await page.tap('#nav >> text=Share lap')
+          await sheetReady(page)
+          await page.waitForSelector(`.soc-sheet >> text=${why}`, { timeout: 5000 })
+          expect(!await page.$('.soc-check input'), 'a video is offered')
+          await page.tap('.soc-sheet button.primary')
+          await page.waitForSelector('text=Shared on this browser')
+          await page.waitForSelector('.soc-may-go')
+          await page.tap('.soc-sheet >> text=See it')
+          await page.waitForSelector('.soc-lap .soc-hero')
+          expect(!await page.$('.soc-wait, .soc-lap .soc-err'), 'the lap has a video that failed')
+          expect(!page.errors.length, page.errors.join(' | '))
+          expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+        })
+        said.push(kind)
+      } finally { await page.context().close() }
+    }
+    return `${said.join(' and ')}: no video offered, one line why; the lap is shared; what may be deleted is said; 0 foreign requests`
+  },
+
+  // WEB-123. A phone lying down, its notch 59 px at either side and the home bar under the page (CDP says so to Chrome; no other
+  // browser here can be told): nothing pressed or read lies under them.
+  async 'safe-areas'() {
+    if (browserName !== 'chrome') return 'skipped: only Chrome can be told of a notch'
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 844, height: 390 } }), out = foreign(page)
+    try {
+      await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, bottom: 21, top: 0 } })
+      const clear = (what) => step(what, async () => {
+        await page.waitForTimeout(300)
+        const [env, bad] = await page.evaluate(() => {
+          const p = document.body.appendChild(Object.assign(document.createElement('i'), { id: 'inset' })), w = (p.style.cssText = 'position:fixed;width:env(safe-area-inset-left)', p.getBoundingClientRect().width), bad = []
+          p.remove()
+          for (const e of document.querySelectorAll('a[href], button, input, select, h1, h2, p, canvas')) {
+            const r = e.getBoundingClientRect(), s = getComputedStyle(e)
+            if (r.width < 2 || s.visibility === 'hidden' || e.closest('[inert]') || e.closest('.soc-rail, .soc-filters')) continue
+            if (r.left < 58.5 || r.right > innerWidth - 58.5) bad.push(`<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${(e.ariaLabel || e.textContent).trim().slice(0, 24)}" ${Math.round(r.left)}–${Math.round(r.right)}`)
+          }
+          return [w, bad]
+        })
+        expect(env === 59, `the browser says ${env} px, not 59`)
+        expect(!bad.length, `under the notch: ${bad.slice(0, 4).join('; ')}`)
+      })
+      await page.goto(page.base)
+      await page.waitForSelector('.soc-card')
+      await clear('Home')
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap h1')
+      await clear('a lap')
+      await hash(page, '#/watch/s4')
+      await page.waitForSelector('.w-lap:not([inert]) .w-say')
+      await clear('Watch')
+      const foot = await page.$eval('.w-bar button', (b) => innerHeight - b.getBoundingClientRect().bottom)
+      expect(foot >= 21, `Watch's bar ends ${foot} px over the window's end`)
+      expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+      await clear('the analysis')
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return 'Home, a lap, Watch and the analysis are clear of a 59 px notch at either side; 0 foreign requests'
+    } finally { await page.context().close() }
   },
 
   // WEB-128. "Save a picture…": the file is the preview, at its three sizes; its line is the lap's, each place in its speed's colour; what is
@@ -9661,30 +9913,26 @@ print(json.dumps({
   },
 }
 
-let failed = 0
-try {
-  site = await preview(dist)
-  for (const [name, run] of Object.entries(cases).flatMap((c) => Array(repeat).fill(c))) {
-    if (!want(name)) continue
-    const page = run.length ? await newPage() : null
-    try {
-      const said = await run(page)
-      const csp = page && !page.isClosed() ? await page.evaluate(() => window.__csp ?? []) : []
-      expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
-      if (page && !page.isClosed()) await page.waitForTimeout(300)
-      expect(!page?.errors.length, page?.errors.join(' | '))
-      console.log(`ok    ${name}: ${said}`)
-    } catch (e) {
-      failed++
-      console.log(`FAIL  ${name}: ${e.message.split('\n')[0]}`)
-    } finally {
-      await page?.context().close()
-    }
+/** One case on a page of its own; resolves to its line. */
+async function runCase(name) {
+  const run = cases[name]
+  const page = run.length ? await newPage() : null
+  try {
+    const said = await run(page)
+    const csp = page && !page.isClosed() ? await page.evaluate(() => window.__csp ?? []) : []
+    expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
+    if (page && !page.isClosed()) await page.waitForTimeout(300)
+    expect(!page?.errors.length, page?.errors.join(' | '))
+    return said
+  } catch (e) {
+    // What the page itself complained of is often why a wait never ended.
+    if (page?.errors.length && !e.message.includes(page.errors[0])) e.beside = page.errors.slice(0, 3)
+    throw e
+  } finally {
+    await page?.context().close()
   }
-} finally {
-  await browser.close()
-  site?.server.kill()
-  rmSync(tmp, { recursive: true, force: true })
 }
-console.log(failed ? `${failed} case(s) failed` : 'all cases passed')
-process.exit(failed ? 1 : 0)
+
+if (worker) await serve(runCase, () => browser.close())
+process.exit(await runAll({ script: new URL(import.meta.url).pathname, names: Object.keys(cases), only, repeat, throttle,
+  preview: () => preview(dist), env: { PACER_FFMPEG: ffmpeg }, o: options(args) }).catch((e) => (console.error(e.message), 2)))

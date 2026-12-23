@@ -18,3 +18,5 @@
 .lib-differ { font-weight: 600; margin: 0; } .lib-apart { height: 280px; }
 @media (max-width: 900px) { .lib-list > li { grid-template-columns: minmax(0, 1fr) auto; } .lib-list > li > .soc-acts { grid-column: 1 / -1; margin-left: calc(-1 * var(--s2)); } }
 @media (max-width: 700px) { .soc-library .lib-bar select { flex: 1 1 140px; } .lib-count { min-height: 4.4em; } .lib-sides { grid-template-columns: minmax(0, 1fr); } }
+/* iOS zooms the page into a smaller field (WEB-123). */
+@media (pointer: coarse) { .soc-library .lib-bar select, .lib-sides select { font-size: 16px; } }
