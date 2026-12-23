@@ -265,12 +265,12 @@ export default function Watch(props: { id: string | null }) {
   const glide = useRef(0), rest = useRef(0)
   const stop = () => { cancelAnimationFrame(glide.current); glide.current = 0; laps.current?.style.removeProperty('scroll-snap-type') }
   const rested = () => { clearTimeout(rest.current); rest.current = window.setTimeout(() => settle(true), REST) }
+  /** Whether it plays is said with it: a render later, the lap that comes had begun for a reader who asked for less motion. */
+  const come = (j: number) => { settle(false); setTalk(false); setI(j); setPlay(!still.matches) }
   const go = (j: number) => {
     if (j < 0 || j > n || j === i) return
     dragged.current = false
-    settle(false)
-    setTalk(false)
-    setI(j)
+    come(j)
   }
   // Put where the lap is, over a moment when it was asked for by a key.
   const towards = useRef(-1)
@@ -298,9 +298,7 @@ export default function Watch(props: { id: string | null }) {
     rested()
     if (j === i) return
     dragged.current = true
-    settle(false)
-    setTalk(false)
-    setI(j)
+    come(j)
   }
   useEffect(() => { if (settled) dragged.current = false }, [settled])
 
