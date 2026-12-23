@@ -1,5 +1,5 @@
 // One shared lap in full (WEB-98): its video, map and speed trace on one cursor, against a reference —
-// the track record, one of the user's own shared laps there, or a lap of the open recording — the
+// the record of its class there, one of the user's own shared laps there, or a lap of the open recording — the
 // thirds, the comments. WEB-107: where the time goes between the two, corner by corner; comments pinned to a
 // place on the lap; the shelf of laps to study.
 
@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { Audience, Comments, FromFile, Remove, ToFile } from './Comments'
+import { Audience, Edit, FromFile, Remove, ToFile } from './OwnPost'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
@@ -17,7 +17,10 @@ import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Failed, Heading, LapMap, LikeButton, More, MyLaps, SaveButton, Tags, useAsync } from './ui'
+import { Byline, Canvas, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, useAsync } from './ui'
+
+/** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
+const thread = () => import('./Comments')
 
 /** A mouse moves the cursor by hovering, anything else by a drag; under a playing video only a drag
  *  does, or the picture and the pointer would pull it two ways. */
@@ -102,6 +105,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const page = useAsync(() => loadRefs(props.id), [props.id])
   const d = page.data
   const { other, wait } = useOther(d, props.vs), { picked, vs } = chosen(d, props.vs, other)
+  useEffect(() => { thread().catch(() => {}) }, [])
   useEffect(() => setAt(null), [props.id])
   const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
@@ -141,13 +145,13 @@ export function LapPage(props: { id: string; vs: string | null }) {
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
           <span class="note">{[post.track.country, metres(post.track.lengthM)].filter(Boolean).join(' · ')}</span>
           <Tags post={post} /><FromFile post={post} />
-          {record?.id === post.id ? <span class="soc-tag own">Track record</span> : null}
+          {d.first ? <span class="soc-tag own">Track record</span> : null}
         </div>
-        {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
+        {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
-          {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id} post={post} /> : null}
+          {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
           {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
           {picked ? null : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
               : <button type="button" class="soc-act" disabled title={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare`}>Compare with my lap</button>}
@@ -157,7 +161,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
-          {d.isMine ? <><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
+          {d.isMine ? <><Edit post={post} onChange={again} /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
           {d.isMine || post.source ? <Remove post={post} /> : null}
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
@@ -170,7 +174,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <p class="soc-legend">
           <span><i class="sw solid" />This lap</span>
           {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked || other ? '' : ` · ${vs.label}`}</a>
-            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? 'This lap is the track record: nothing quicker to compare it with.' : 'No public lap here to compare it with.'}</span>}
+            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? `This lap is the ${post.vehicleClass} record here: nothing quicker to compare it with.` : `No public ${post.vehicleClass} lap here to compare it with.`}</span>}
           {vs ? <b class={`tnum ${post.lapTimeS > vs.lapTimeS ? 'slower' : 'faster'}`}>{gap(post.lapTimeS - vs.lapTimeS)}</b> : null}
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
         </p>
@@ -180,7 +184,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
       <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
-      <Comments post={post} me={d.me} onHidden={onHidden} list={said} corners={corners} pin={pin} setPin={setPin} say={say} onGo={go} />
+      <Later load={thread} with={{ post, me: d.me, onHidden, list: said, corners, pin, setPin, say, onGo: go }} />
     </article>
   )
 }

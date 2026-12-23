@@ -20,6 +20,8 @@ function What({ item }: { item: ActivityItem }) {
   switch (item.kind) {
     case 'like': return <>liked your {mine}</>
     case 'comment': return <>on your {mine}: “{item.text}”</>
+    case 'reply': return <>replied to you on <a href={to.lap(lap!.id)}>{lapTime(lap!.lapTimeS)} at {lap!.trackName}</a>: “{item.text}”</>
+    case 'mention': return <>mentioned you on <a href={to.lap(lap!.id)}>{lapTime(lap!.lapTimeS)} at {lap!.trackName}</a>: “{item.text}”</>
     case 'follow': return <>follows you now</>
     case 'beaten': return <>beat your {lap!.vehicleClass} record at {lap!.trackName} with <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker</>
     case 'goal': return <>reached your goal at {at}: <a href={to.lap(lap!.id)}>{lapTime(lap!.lapTimeS)}</a> beats {lapTime(item.targetS)}. <a href="#/me?goals">My goals</a></>

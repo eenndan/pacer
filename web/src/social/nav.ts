@@ -62,9 +62,9 @@ let at: Session | null = null
 function locate(): void {
   const s = store.get().session
   if (s) void trackOf(s).then((id) => {
-    if (!id || store.get().session !== s) return
-    at = s
-    others.href = to.track(id)
+    if (store.get().session !== s) return
+    at = id ? s : null   // WEB-121: the track may have gone with "Delete everything I shared"
+    if (id) others.href = to.track(id)
     sync()
   })
 }

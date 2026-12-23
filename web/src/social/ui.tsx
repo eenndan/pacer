@@ -8,8 +8,9 @@ import { type CanvasSize, observeCanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
-import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Track, type User, type Visibility } from './contracts'
+import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
+import { piecesOf } from './mention'
 import { patchFeed, playOnOpen } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
@@ -49,11 +50,13 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> 
   return { ...s, set: (data) => set({ data, error: null, code: null }), retry: () => again(n + 1) }
 }
 
-export function Failed(props: { line: string; retry?: () => void }) {
+export function Failed(props: { line: string; retry?: () => void; label?: string }) {
+  // In place of a whole page: its title is not the last page's.
+  useEffect(() => { if (!props.retry) document.title = `${props.line.replace(/\.$/, '')} — Pacer` }, [props.line])
   return (
     <p class="soc-failed" role="alert">
       <span>{props.line}</span>
-      {props.retry ? <button type="button" onClick={props.retry}>Try again</button> : <a href="#/">Back to Home</a>}
+      {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a href="#/">Back to Home</a>}
     </p>
   )
 }
@@ -155,15 +158,26 @@ export function Tags(props: { post: LapPost }) {
   )
 }
 
+/** What somebody wrote, as text, each `@handle` in it that is somebody (WEB-117) a link to them. */
+export function Words(props: { text: string; mentions?: Mention[] }) {
+  const { text, mentions } = props
+  if (!mentions) return <>{text}</>
+  return <>{piecesOf(text).map((p, i) => {
+    const m = p.handle && mentions.find((x) => x.handle === p.handle)
+    return m ? <a key={i} class="soc-named" href={to.user(m.user.handle)} title={m.user.name}>{p.text}</a> : p.text
+  })}</>
+}
+export const Edited = (props: { at?: number }) => (props.at ? <span class="note" title={`Edited ${day(props.at)}`}> · edited</span> : null)
+
 export function Byline(props: { post: LapPost }) {
-  const { author, createdAt } = props.post
+  const { author, createdAt, editedAt } = props.post
   return (
     <div class="soc-by">
       <a class="soc-who" href={to.user(author.handle)}>
         <Avatar user={author} />
         <span><b>{author.name}</b> <span class="note">@{author.handle}</span></span>
       </a>
-      <time class="note" dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time>
+      <span class="note"><time dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time><Edited at={editedAt} /></span>
     </div>
   )
 }
@@ -246,7 +260,9 @@ export function useMedia(post: LapPost): { media: LapMedia | undefined; fraction
       if (isMaking(id) && post.media?.state === 'preparing' && post.media.posterUrl) draw((n) => n + 1)
       else void look()
     })
-    return () => { live = false; off() }
+    // Another tab makes it: nothing tells this one, so it asks (WEB-121).
+    const t = setInterval(() => { if (post.media?.state === 'preparing' && !isMaking(post.id)) void look() }, 3000)
+    return () => { live = false; off(); clearInterval(t) }
   }, [post.id, post.media?.state])
   return { media: post.media, fraction: fractionOf(post.id) }
 }

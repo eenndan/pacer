@@ -106,7 +106,7 @@ export default function Study(props: { id: string; vs: string | null }) {
           {record || own ? (
             <label class="soc-against">Compared with
               <select value={(picked ?? named)?.id ?? ''} onChange={(e) => (location.hash = to.study(post.id, e.currentTarget.value || null))}>
-                <option value="">{record && record.id !== post.id ? `${lapTime(record.lapTimeS)} · Record, ${record.label}` : 'Nothing: it is the record'}</option>
+                <option value="">{record && record.id !== post.id ? `${lapTime(record.lapTimeS)} · Record, ${record.label}` : record ? 'Nothing: it is the record' : 'Nothing: no record here yet'}</option>
                 {named ? <option value={named.id}>{lapTime(named.lapTimeS)} · {named.label}</option> : null}
                 <MyLaps refs={refs} />
               </select>

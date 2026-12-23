@@ -12,7 +12,7 @@ import { atFraction } from './maths'
 import { PairSync } from './pairSync'
 import type { Ref } from './refs'
 import { to } from './routes'
-import { useAsync, useMedia } from './ui'
+import { Failed, useAsync, useMedia } from './ui'
 
 type Sound = 'off' | 'a' | 'b'
 const STEP_BACK = 'M17.5 6v12l-8-6zM6.5 6H9v12H6.5z', STEP_ON = 'M6.5 6v12l8-6zM15 6h2.5v12H15z'
@@ -37,7 +37,7 @@ export default function SideBySide(props: { post: LapPost; fraction: number | nu
   const theirs = useAsync(() => api.post(vs.id), [vs.id])
   return (
     <section class="soc-video soc-pair" aria-label="Two laps side by side">
-      {theirs.data ? <Two {...props} at={at} other={theirs.data} sync={sync} /> : <Pane name={post.author.name} lapTimeS={post.lapTimeS} trace={post.trace} at={at} post={null} fraction={null} el={{ current: null }} onError={() => {}} onClick={() => {}} />}
+      {theirs.error ? <Failed line={theirs.error} retry={props.onClose} label="One video" /> : theirs.data ? <Two {...props} at={at} other={theirs.data} sync={sync} /> : <Pane name={post.author.name} lapTimeS={post.lapTimeS} trace={post.trace} at={at} post={null} fraction={null} el={{ current: null }} onError={() => {}} onClick={() => {}} />}
     </section>
   )
 }

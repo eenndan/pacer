@@ -455,6 +455,15 @@ const fits = async (page, what) => {
     expect(w <= vw && !worst, `${what}, ${font ? 'a wide font' : 'its own font'}: ${w} px wide at ${vw}: ${worst ?? 'no element found past the edge'}`)
   }
 }
+/** Inside a phone's, a tablet's and a desk's width, each once the navigation has taken its place there. */
+const fitsAll = async (page, what) => {
+  for (const w of [360, 768, 1280]) {
+    await page.setViewportSize({ width: w, height: 800 })
+    await page.waitForFunction((phone) => !!document.querySelector('#nav.dock') === phone, w <= 700)
+    await page.waitForTimeout(80)
+    await fits(page, what(w))
+  }
+}
 /** The window this wide, and its media queries asked again: they are with the next frame, not with the size. */
 const sized = async (page, width) => {
   await page.setViewportSize({ width, height: 800 })
@@ -4724,6 +4733,215 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     return `two sample comments ringed at their places and followed by the cursor; mine at ${own.join(' and ')}, from the cursor and from a row, the same after a reload; one freed of its place; one from an older build still there; 0 foreign requests`
   },
 
+  // WEB-117. One's own shared lap after its share: its words and tags changed by the keyboard; every rank, filter and card with it at
+  // once; "edited" where it is shown; its time nowhere to be changed. Another's lap offers none of it.
+  async 'social-edit-post'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'Edit Lane', who: 'public', caption: 'As shared' }), at = `#/lap/${id}`, lane = (await reader(page, 'kerb_heron')), track = await lane.evaluate((l) => [...document.querySelectorAll('.soc-card')].find((c) => c.querySelector(`a[href="${l}"]`)).querySelector('.soc-track').hash, at)
+    await lane.close()
+    const board = async (p, q) => { await linksTo(p, `${track}?${q}`, '.soc-board, .soc-panel .soc-empty', id); return p.evaluate((l) => !!document.querySelector(`.soc-board a[href="${l}"]`), at) }
+    await hash(page, at)
+    const edit = page.locator('.soc-lap-head .soc-acts >> text=Edit…')
+    await edit.waitFor()
+    const was = await text(page, '.soc-tags .soc-tag'), time = await text(page, '.soc-hero')
+    expect(!/edited/.test(await text(page, '.soc-by')), 'edited before it was')
+    await edit.press('Enter')
+    await page.waitForSelector('.soc-dialog input')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.soc-dialog', { state: 'detached' })
+    expect(await edit.evaluate((e) => e === document.activeElement), 'Esc lost the focus')
+    await edit.press('Enter')
+    await page.waitForSelector('.soc-dialog input')
+    expect((await page.$$('.soc-dialog input')).length === 1 && await page.inputValue('.soc-dialog input') === 'As shared' && /stay as they were driven/.test(await text(page, '.soc-dialog')), 'the sheet offers more than the words and tags')
+    await fitsAll(page, (w) => `the sheet at ${w}`)
+    const cls = was === 'Shifter' ? 'Junior' : 'Shifter'
+    await page.fill('.soc-dialog input', 'Now <b>edited</b> & true')
+    await page.locator('.soc-dialog select').nth(0).selectOption(cls)
+    await page.locator('.soc-dialog select').nth(1).selectOption('Wet')
+    expect(new RegExp(`count it as ${cls}`).test(await text(page, '.soc-dialog')), 'another class, and no word of the records')
+    await page.locator('.soc-dialog input').press('Enter')
+    await page.waitForFunction(() => document.querySelector('.soc-lap .soc-caption')?.textContent === 'Now <b>edited</b> & true' && !document.querySelector('.soc-dialog'))
+    const tags = await page.$$eval('.soc-lap-what .soc-tags .soc-tag', (t) => t.map((x) => x.textContent))
+    expect(tags.includes(cls) && tags.includes('Wet') && !tags.includes('Dry') && /edited/.test(await text(page, '.soc-by')) && await text(page, '.soc-hero') === time, `after the edit: ${tags}, "${await text(page, '.soc-by')}"`)
+    await hash(page, '#/')
+    await page.waitForFunction(() => document.querySelector('.soc-card .soc-caption')?.textContent === 'Now <b>edited</b> & true')
+    expect(/edited/.test(await text(page, '.soc-card .soc-by')), 'its card does not say so')
+    await fitsAll(page, (w) => `its card at ${w}`)
+    const other = await reader(page, 'kerb_heron')
+    for (const p of [page, other]) {
+      expect(await board(p, `class=${cls}`) && !(await board(p, `class=${was}`)), 'the leaderboards of the two classes')
+      const card = async (c) => { await linksTo(p, `#/?class=${c}`, '.soc-card', id); return p.evaluate((l) => !!document.querySelector(`.soc-card a[href="${l}"]`), at) }
+      expect(await card(cls) && !(await card(was)), 'Home under each class')
+    }
+    await other.goto(other.base + at)
+    await other.waitForSelector('.soc-lap h1')
+    expect(!/Edit…/.test(await text(other, '.soc-lap-head')) && /edited/.test(await text(other, '.soc-by')), "another reader is offered an edit, or not told of one")
+    // Only the words, then: Home stays where it was, with the new ones on the card.
+    await page.goto(page.base + at)
+    await edit.press('Enter')
+    await page.waitForSelector('.soc-dialog input')
+    await page.fill('.soc-dialog input', 'Again')
+    await page.click('.soc-dialog >> text="Save"')
+    await page.waitForFunction(() => document.querySelector('.soc-lap .soc-caption')?.textContent === 'Again')
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('.soc-lap .soc-caption')?.textContent === 'Again')
+    expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
+    return `the caption, ${was} → ${cls} and Wet, by the keyboard; "edited" on its page and card; both leaderboards and Home's filter follow, for another reader too; no time to change; 0 foreign requests`
+  },
+
+  // WEB-117. A thread: an answer, an answer to it, one's own words changed, a comment liked, one deleted with its answers and
+  // brought back, and one of somebody else's on one's own lap deleted for good.
+  async 'social-thread'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '#/lap/s9')
+    await page.waitForSelector('.soc-comments li')
+    const li = (t) => page.locator('.soc-comments li', { has: page.locator(`:scope > div > p:text-is("${t}")`) }), count = () => page.$$eval('.soc-comments li', (l) => l.length), n0 = await count()
+    const head = (n) => page.waitForFunction((k) => document.querySelector('#soc-com')?.textContent === `${k} comment${k === 1 ? '' : 's'}` && document.querySelectorAll('.soc-comments li').length === k, n)
+    const say = async (t) => { await page.keyboard.type(t); await page.keyboard.press('Enter'); await li(t).waitFor() }
+    await page.focus('.soc-say input')
+    await say('The <i>top</i>')
+    const top = li('The <i>top</i>'), does = (l, name) => l.locator(':scope > div > .soc-does button', { hasText: new RegExp(`^${name}`) })
+    await does(top, 'Reply').press('Enter')
+    expect(/^Replying to/.test(await text(page, '.soc-say .soc-pin')) && await page.evaluate(() => document.activeElement === document.querySelector('.soc-say input')), 'Reply does not lead to the line to write in')
+    await say('under it')
+    expect(!(await page.$('.soc-say .soc-pin')) && await top.locator('ul li').count() === 1, 'the answer is not under what it answers')
+    await does(li('under it'), 'Reply').click()
+    await say('under it too')
+    expect(await top.locator('ul li').count() === 2 && !(await page.$('.soc-comments ul ul')), 'an answer to an answer is deeper')
+    // A sample driver's: to be answered and liked, not to be changed or deleted.
+    const first = page.locator('.soc-comments > li').first()
+    expect(await does(first, 'Edit').count() + await does(first, 'Delete').count() === 0, "another's comment offers an edit or a delete")
+    await does(first, 'Like').click()
+    await page.waitForFunction(() => document.querySelector('.soc-does [aria-pressed=true]')?.textContent === 'Like 1')
+    // Esc leaves the words as they were; Enter keeps the new ones.
+    await does(top, 'Edit').press('Enter')
+    await page.waitForFunction(() => document.activeElement?.matches('.soc-rewrite input'))
+    await page.keyboard.type('!')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement?.dataset.do === 'edit')
+    expect(await top.count() === 1, 'Esc changed it')
+    await does(top, 'Edit').press('Enter')
+    await page.waitForFunction(() => document.activeElement?.matches('.soc-rewrite input'))
+    await fitsAll(page, (w) => `a comment being changed at ${w}`)
+    await page.fill('.soc-rewrite input', 'The new top')
+    await page.keyboard.press('Enter')
+    const now = li('The new top')
+    await now.waitFor()
+    expect(/· edited/.test(await now.locator(':scope > div > .note').allTextContents().then((t) => t.join(' '))), 'an edited comment does not say so')
+    // Deleted at once, with its answers; the keyboard is on Undo; undone it is all there, also after a reload.
+    await head(n0 + 3)
+    await does(now, 'Delete').press('Enter')
+    await head(n0)
+    await page.waitForFunction(() => document.activeElement?.matches('.soc-toast button'))
+    expect(/^Comment deleted, with 2 replies\./.test(await text(page, '.soc-toast')), `the toast: "${await text(page, '.soc-toast')}"`)
+    await fitsAll(page, (w) => `the toast at ${w}`)
+    const other = await reader(page, 'kerb_heron'), there = async (n) => { await other.goto(other.base + '#/lap/s9'); await other.reload(); await other.waitForSelector('.soc-comments li'); expect(await other.$$eval('.soc-comments li', (l) => l.length) === n, `to another reader there are ${await other.$$eval('.soc-comments li', (l) => l.length)}, not ${n}`) }
+    await there(n0)
+    await page.keyboard.press('Enter')
+    await head(n0 + 3)
+    expect(!(await page.$('.soc-toast p')), 'the toast stays after the undo')
+    await page.reload()
+    await head(n0 + 3)
+    expect(await now.locator('ul li').count() === 2, 'after a reload the answers are not under it')
+    // By the pointer, and left alone: the word goes by itself, the comment stays deleted.
+    await does(li('under it'), 'Delete').click()
+    await page.waitForSelector('.soc-toast p')
+    await page.mouse.move(1, 1)
+    await page.waitForSelector('.soc-toast p', { state: 'detached', timeout: 20000 })
+    await page.reload()
+    await head(n0 + 2)
+    await there(n0 + 2)
+    // On my own lap theirs is mine to delete.
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'My Lane', who: 'public' })
+    await other.goto(other.base + `#/lap/${id}`)
+    await other.waitForSelector('.soc-say input')
+    await other.fill('.soc-say input', 'uninvited')
+    await other.keyboard.press('Enter')
+    await other.waitForSelector('.soc-comments li')
+    await hash(page, `#/lap/${id}`)
+    await li('uninvited').waitFor()
+    expect(await does(li('uninvited'), 'Edit').count() === 0, "another's words are mine to change")
+    await does(li('uninvited'), 'Delete').click()
+    await head(0)
+    await other.reload()
+    await other.waitForFunction(() => document.querySelector('#soc-com')?.textContent === '0 comments')
+    expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
+    return 'an answer and one to it on one level; liked; changed with Enter, not with Esc, "edited"; deleted with its answers, undone from the keyboard, the same after a reload and for another reader; the word goes by itself; theirs on my lap deleted; inside 360, 768 and 1280 px; 0 foreign requests'
+  },
+
+  // WEB-117. `@` offers names, by the keyboard and the pointer; the name leads to the driver; who is named is told in Activity, once the
+  // lap is theirs to see and never before. What is typed is text: a tag in it is letters.
+  async 'social-mentions'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'Quiet Lane', who: 'private', caption: 'With @kerb_heron <img src=x onerror=alert(1)>' })
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap .soc-caption')
+    expect(await text(page, '.soc-caption') === 'With @kerb_heron <img src=x onerror=alert(1)>' && !(await page.$('.soc-caption img')) && await page.getAttribute('.soc-caption a', 'href') === '#/u/kerb_heron', `the caption: ${await page.innerHTML('.soc-caption')}`)
+    const names = () => page.$$eval('.soc-say [role=option]', (l) => l.map((x) => x.querySelector('.note').textContent))
+    const field = page.locator('.soc-say input'), offered = (h) => page.waitForFunction((x) => document.querySelector('.soc-say [role=option][aria-selected=true] .note')?.textContent === x, h)
+    await field.click()
+    await page.keyboard.type('mail me@ke, or ask @')
+    await page.waitForFunction(() => document.querySelectorAll('.soc-say [role=option]').length === 5)
+    await fitsAll(page, (w) => `the names offered at ${w}`)
+    const five = await names()
+    expect(!five.includes('@you'), 'I am offered to myself')
+    await page.keyboard.press('ArrowDown')
+    await offered(five[1])
+    expect(await field.evaluate((e) => e.getAttribute('aria-expanded') === 'true' && document.getElementById(e.getAttribute('aria-activedescendant'))?.getAttribute('aria-selected') === 'true'), 'a screen reader is not told which name is chosen')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('.soc-say [role=option]'))
+    expect(await field.inputValue() === 'mail me@ke, or ask @', 'Esc took what was typed')
+    await page.keyboard.type('KERB')
+    await offered('@kerb_heron')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('.soc-say input').value === 'mail me@ke, or ask @kerb_heron ')
+    expect(!(await page.$('.soc-comments li')), 'the Enter that took a name sent the comment')
+    await page.keyboard.type('<b>now</b>')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.soc-comments li')
+    expect(await text(page, '.soc-comments li p') === 'mail me@ke, or ask @kerb_heron <b>now</b>' && await page.$$eval('.soc-comments li p a', (a) => a.map((x) => x.textContent).join()) === '@kerb_heron' && !(await page.$('.soc-comments li p b')), `the comment: ${await page.innerHTML('.soc-comments li p')}`)
+    // In the sheet Esc closes the names, not the sheet; the pointer takes one.
+    await page.click('.soc-lap-head .soc-acts >> text=Edit…')
+    await page.fill('.soc-dialog input', '')
+    await page.locator('.soc-dialog input').pressSequentially('To @kerb')
+    await page.waitForSelector('.soc-dialog [role=option]')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('.soc-dialog input')?.getAttribute('aria-expanded') === 'false').catch(() => { throw new Error('Esc closed the sheet with the names') })
+    await page.keyboard.type('_')
+    await page.click('.soc-dialog [role=option]')
+    await page.waitForFunction(() => document.querySelector('.soc-dialog input').value === 'To @kerb_heron ')
+    await page.click('.soc-dialog >> text="Save"')
+    await page.waitForFunction(() => document.querySelector('.soc-lap .soc-caption')?.textContent === 'To @kerb_heron')
+
+    // A private lap is no news; opened, it is, and each item leads to it.
+    const other = await reader(page, 'kerb_heron')
+    const told = async () => { await other.goto(other.base + '#/activity'); await other.reload(); await other.waitForSelector('.soc-activity ol, .soc-activity .soc-empty'); return other.$$eval('.soc-activity li p', (l) => l.map((x) => x.textContent).filter((t) => /mentioned you/.test(t))) }
+    expect((await told()).length === 0, `told of a private lap: ${await told()}`)
+    await page.selectOption('.soc-lap-head select[aria-label="Who can see it"]', 'public')
+    await page.waitForFunction(() => !/Only me/.test(document.querySelector('.soc-lap-what').textContent))
+    const items = await told()
+    expect(items.length === 2 && items.some((t) => /“To @kerb_heron”/.test(t)) && items.some((t) => /“mail me@ke/.test(t)), `told: ${items}`)
+    await fitsAll(other, (w) => `Activity at ${w}`)
+    await other.click('.soc-activity li:has-text("mentioned you") p a >> nth=1')
+    await other.waitForSelector('.soc-comments li')
+    // They answer me, by name: one item.
+    await other.click('.soc-does >> text=Reply')
+    await other.keyboard.type('hi @you')
+    await other.waitForSelector('.soc-say [role=option]')
+    await other.keyboard.press('Enter')
+    await other.waitForFunction(() => document.querySelectorAll('.soc-comments li').length === 2)
+    await hash(page, '#/activity')
+    await page.waitForFunction(() => [...document.querySelectorAll('.soc-activity li p')].filter((x) => /hi @you/.test(x.textContent)).length === 1)
+    await hash(page, `#/lap/${id}`)
+    await page.click('.soc-comments li p a >> nth=0')
+    await page.waitForFunction(() => location.hash === '#/u/kerb_heron' && document.querySelector('.soc-profile-head'))
+    expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
+    return 'five names at "@", none in an address; chosen with ↓ and Enter, closed with Esc, taken with the pointer; a link each, tags are letters; told of a private lap: nothing, once it is open: twice; an answer is told once; inside 360, 768 and 1280 px; 0 foreign requests'
+  },
+
   // WEB-120. "Learn this lap", from its page: a step for each corner, in the order and with the figures of the lap page's
   // own table; by button, key and finger; the corner in the address; both videos round and round the stretch and no
   // further, at rest until Play and playing on into the next step; corners marked, kept and listed under Saved; without a
@@ -4867,7 +5085,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
     const [rec, by, other] = await page.$$eval('.soc-board tbody tr', (r) => [r[0].querySelector('a[href^="#/lap/"]').hash.slice(6), ...[0, 1].map((i) => r[i].querySelector('a[href^="#/u/"]').hash.slice(4))])
     const p = await reader(page, by), at = async (q, c) => { await q.waitForSelector('.soc-lead'); await q.click(`.soc-steps nav button >> text=/^${c}$/`); await q.waitForFunction((x) => document.querySelector('.soc-step h2').textContent.startsWith(`${x} `), c) }
-    const notes = (q) => q.$$eval('.soc-notes > p', (l) => l.map((x) => x.firstChild.data))
+    const notes = (q) => q.$$eval('.soc-notes [data-id] > p', (l) => l.map((x) => x.firstChild.data))
     await step('written on one\'s own lap', async () => {
       await hash(p, `#/lap/${rec}`)
       await p.click('.soc-acts >> text=Notes by corner')
@@ -4880,11 +5098,34 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       expect(/^C4 /.test(await text(p, '.soc-step h2')) && await p.inputValue('.soc-notes input') === 'no pain, no gain', 'typing turned the page')
       await p.fill('.soc-notes input', 'Brake at the 50 board')
       await p.keyboard.press('Enter')
-      await p.waitForSelector('.soc-notes > p')
+      await p.waitForSelector('.soc-notes [data-id] > p')
       expect((await notes(p)).join() === 'Brake at the 50 board' && await p.inputValue('.soc-notes input') === '', `the notes on C4: ${await notes(p)}`)
       for (const w of [360, 768, 1280]) { await p.bringToFront(); await sized(p, w); await fits(p, `my notes at ${w}`) }
       await at(p, 'C5')
       expect(!(await notes(p)).length, 'C4\'s note on C5')
+    })
+    await step('changed, deleted and brought back', async () => {
+      const said = (t) => p.waitForFunction((x) => [...document.querySelectorAll('.soc-notes [data-id] > p')].map((e) => e.firstChild.data).join() === x, t)
+      await at(p, 'C4')
+      await p.locator('.soc-notes >> text="Edit"').press('Enter')
+      await p.waitForFunction(() => document.activeElement?.matches('.soc-rewrite input'))
+      await p.fill('.soc-rewrite input', 'Brake at the 60 board')
+      await p.keyboard.press('Enter')
+      await said('Brake at the 60 board')
+      expect(/· edited/.test(await text(p, '.soc-notes')), 'a changed note does not say so')
+      await p.locator('.soc-notes >> text="Delete"').press('Enter')
+      await said('')
+      await p.waitForFunction(() => document.activeElement?.matches('.soc-toast button'))
+      await fitsAll(p, (w) => `the toast at ${w}`)
+      await p.keyboard.press('Enter')
+      await said('Brake at the 60 board')
+      await p.reload()
+      await at(p, 'C4')
+      await said('Brake at the 60 board')
+      await p.locator('.soc-notes >> text="Edit"').click()
+      await p.fill('.soc-rewrite input', 'Brake at the 50 board')
+      await p.click('.soc-rewrite >> text="Save"')
+      await said('Brake at the 50 board')
     })
     await step('a pinned comment', async () => {
       await hash(p, `#/lap/${rec}`)
@@ -4923,7 +5164,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       expect(!(await q.$('.soc-learn')), 'a blocked driver\'s lap to learn from')
     })
     expect(!out.length && !p.out.length && !q.out.length, 'requests beyond the origin')
-    return 'a note on C4 by the driver, a pinned comment on the lap\'s page, read at C4 alone by another; typing turns no page; another\'s comment is none; a blocked driver\'s lap is gone; 0 foreign requests'
+    return 'a note on C4 by the driver, a pinned comment on the lap\'s page, read at C4 alone by another; changed, deleted and undone beside the corner; typing turns no page; another\'s comment is none; a blocked driver\'s lap is gone; 0 foreign requests'
   },
 
   // WEB-120. The laps that do not lend themselves: no corner, a GPS dropout in one, the other way round, a comparison that
@@ -5454,8 +5695,16 @@ print(json.dumps({
     await unit('kmh')
     await step('an older cache in km/h', reopen)
     expect(await scans() === 0 && JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session did not open as it was')
-    await step('an older cache, then mph', () => pick('mph, feet'))
-    expect(JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session, open: half in mph')
+    // WEB-121: chosen while it is open, it is read from its files once more (it kept km/h until reopened)
+    await step('an older cache, then mph', async () => {
+      await pick('mph, feet')
+      await page.waitForFunction(() => window.__scans === 1, null, { timeout: 20000 })
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await ready()
+    })
+    await all('an older cache, mph chosen while open')
+    await page.waitForTimeout(500)
+    expect(await scans() === 1 && await age() === 1, `${await scans()} scans, or not kept again`)
     await step('an older cache in mph', reopen)
     expect(await scans() === 1, `an older cached session with mph chosen: ${await scans()} scans`)
     await all('read again')
@@ -5673,7 +5922,7 @@ print(json.dumps({
       await page.waitForFunction((w) => { const t = document.querySelector('.soc-lap-what').textContent; return w === 'public' ? !/Only me|Followers/.test(t) : t.includes(w === 'private' ? 'Only me' : 'Followers') }, who)
     }
     await change(solo.id, 'private')
-    expect(!/Track record/.test(await text(page, '.soc-lap-what')) && /No public lap here/.test(await text(page, '.soc-legend')), `a private lap: ${await text(page, '.soc-lap-what')}; ${await text(page, '.soc-legend')}`)
+    expect(!/Track record/.test(await text(page, '.soc-lap-what')) && /No public Rental lap here/.test(await text(page, '.soc-legend')), `a private lap: ${await text(page, '.soc-lap-what')}; ${await text(page, '.soc-legend')}`)
     await step('a private lap in the records', async () => { for (const p of [page, other]) expect((await book(p)).every((x) => !x), 'it is there') })
     await linksTo(other, '#/tracks', '.soc-tile', id)
     expect(!/Closed Circuit/.test(await text(other, '.soc-tracks')), 'a track with only a private lap is listed')
@@ -6812,7 +7061,7 @@ print(json.dumps({
     await page.waitForFunction(() => document.querySelector('.soc-filter [aria-current]').textContent === 'Following')
     await page.click('.soc-card:first-child .soc-who')
     await page.click('.soc-profile-head button[aria-pressed=true]')
-    await page.waitForSelector('.soc-profile-head button[aria-pressed=false]')
+    await page.waitForSelector('.soc-profile-head button[aria-pressed=true]', { state: 'detached' })   // "Pin as rival" is not pressed all along
     await hash(page, '#/following')
     await step('unfollowed', () => page.waitForSelector('.soc-people a'))
 
@@ -7557,6 +7806,148 @@ print(json.dumps({
     expect(Math.abs(m.lap.sharedAt - Date.now()) < 36e5, 'its date is not that of the share')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${b.length} bytes: no place, date of the recording, file or camera name, though what is kept was made to have them; ${names.size} names, all in the format; the clip a picture and a sound, its clocks of its making; 0 foreign requests`
+  },
+
+  // WEB-121. "The record" is one lap wherever it is named: the card's gap, the lap page's, the analysis's option and the
+  // Records page agree, class by class (the lap page compared a rental with the track's shifter: +14.8 s beside +1.5 s).
+  // A private lap on a track of one's own has no record to be or to be behind. And at 390 px the corners' names on the
+  // lap's map are inside its canvas.
+  async 'social-one-record'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => {
+      window.__cut = []
+      const f = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (s, x, y, ...a) {
+        const c = this.canvas
+        if (/^C\d+$/.test(s) && c.matches('.soc-lap-map canvas')) { window.__drawn = (window.__drawn ?? 0) + 1; if (x < 10 || y < 6 || x > c.clientWidth - 10 || y > c.clientHeight - 6) window.__cut.push(`${s} at ${Math.round(x)}, ${Math.round(y)} of ${c.clientWidth} × ${c.clientHeight}`) }
+        return f.call(this, s, x, y, ...a)
+      }
+    })
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { track: 'Tinder Hollow' }), said = []
+    await hash(page, '#/')
+    await page.waitForSelector(`.soc-card a[href="#/lap/${id}"]`)
+    const card = await page.evaluate((h) => [...document.querySelectorAll('.soc-card')].find((c) => c.querySelector(`a[href="${h}"]`)).textContent.match(/([+−][\d.]+) to the record/)?.[1], `#/lap/${id}`)
+    await hash(page, '#/records')
+    await page.waitForSelector('.soc-record')
+    const book = await page.evaluate(() => [...document.querySelectorAll('.soc-records section, .soc-records .soc-panel')].find((s) => /^Tinder Hollow/i.test(s.textContent)).textContent.match(/Rental(\d+:\d\d\.\d{3})/)?.[1])
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-legend b')
+    const legend = await text(page, '.soc-legend'), row = await page.$$eval('.soc-lap-sectors tbody tr:last-child td', (t) => t.map((x) => x.textContent))
+    expect(card && book && legend.includes(`Record ${book}`) && legend.includes(card), `the card says ${card}, Records ${book}, the lap page "${legend}"`)
+    expect(row[1] === String((Number(book.split(':')[0]) * 60 + Number(book.split(':')[1])).toFixed(3)) && row[2] === card, `the sectors' last row: ${row}`)
+    await page.waitForFunction(() => window.__drawn, null, { timeout: 20000 })
+    expect(!(await page.evaluate(() => window.__cut.length)), `corners past the map's edge: ${await page.evaluate(() => window.__cut)}`)
+    await hash(page, `#/lap/${id}/analysis`)
+    await page.waitForSelector('.soc-against select')
+    const opt = () => page.$eval('.soc-against option', (o) => o.textContent)
+    expect((await opt()).startsWith(`${book} · Record`), `the analysis: ${await opt()}`)
+    said.push(`${card} to ${book} on the card, the lap page, its sectors, the analysis and Records`)
+    const own = await shareLap(page, 3, { name: 'Own Oval', who: 'private' })
+    await hash(page, `#/lap/${own.id}/analysis`)
+    await page.waitForFunction(() => /Own Oval/.test(document.querySelector('.soc-study h1')?.textContent) && document.querySelector('.soc-against option'), null, { timeout: 10000 })
+    expect((await opt()) === 'Nothing: no record here yet', `a private lap with no record there: "${await opt()}"`)
+    expect(!out.length, `foreign: ${out}`)
+    return `${said.join('; ')}; 0 foreign requests`
+  },
+
+  // WEB-121. The longest name, handle and track the forms take, on every page at 360 px in both fonts.
+  async 'social-long-names'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`${page.base}#/me`)
+    await page.click('text=Edit profile')
+    const name = 'W'.repeat(40), handle = 'w'.repeat(20)
+    for (const [k, v] of [['name', name], ['handle', handle], ['bio', 'M'.repeat(160)], ['kart', 'M'.repeat(60)]]) await page.fill(`.soc-form [name=${k}]`, v)
+    await page.click('.soc-form >> text=Save')
+    await page.waitForFunction((n) => document.querySelector('.soc-profile h1')?.textContent === n, name, { timeout: 10000 })
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'T'.repeat(60), caption: 'C'.repeat(280) })
+    await hash(page, `#/lap/${id}`)
+    await page.fill('.soc-say input', 'Z'.repeat(400))
+    await page.click('.soc-say button[type=submit]')
+    await page.waitForSelector('.soc-comments li')
+    const track = await page.$eval('.soc-lap a.soc-track', (a) => a.getAttribute('href')), bad = []
+    const pages = [[`#/lap/${id}`, '.soc-comments li'], ['#/', '.soc-card'], ['#/me', '.soc-tile'], ['#/me?privacy', '.soc-privacy'], ['#/records', '.soc-record'], ['#/tracks', '.soc-tile'], ['#/explore', '.soc-new li'],
+      ['#/search?q=ww', '.soc-people li'], [`#/lap/${id}/analysis`, '.soc-against select'], [`#/vs/${handle}/apex_otter`, '.soc-versus select'], [track, '.soc-board tbody tr'], ['#/activity', '.soc-activity']]
+    for (const [h, there] of pages) {
+      await hash(page, h)
+      await step(h.slice(0, 12), () => page.waitForSelector(there, { timeout: 10000 }))
+      await fits(page, h.slice(0, 12)).catch((e) => bad.push(e.message))
+    }
+    expect(!bad.length, bad.join('; '))
+    expect(!out.length, `foreign: ${out}`)
+    return `${pages.length} pages inside 360 px in both fonts; 0 foreign requests`
+  },
+
+  // WEB-121. Two tabs of one browser: a video one tab makes arrives in the other (it said "Preparing video…" for good),
+  // a lap deleted in one is said to be gone in the other's side by side, a page that is not there has a title of its own,
+  // and a browser that cleared the site's data under an open page takes the next click.
+  async 'social-two-tabs'(page) {
+    const out = foreign(page)
+    expect(await open(page, marked()) === 'laps', 'no laps')
+    const share = async (n) => `#/lap/${(await shareLap(page, n, { track: 'Tinder Hollow' })).id}`
+    const a = await share(2), two = await page.context().newPage(), errors = []
+    two.on('pageerror', (e) => errors.push(e.message))
+    const out2 = foreign(Object.assign(two, { base: page.base }))
+    await two.goto(`${page.base}${a}`)
+    await two.waitForSelector('.soc-lap .soc-wait, .soc-lap video')
+    const waited = !!(await two.$('.soc-lap .soc-wait'))
+    await hash(page, a)
+    await step('made in the first tab', () => page.waitForSelector('.soc-lap video', { timeout: 60000 }))
+    await step('seen in the second', () => two.waitForSelector('.soc-lap video', { timeout: 10000 }))
+    const b = await share(3)
+    await hash(page, b)
+    await page.waitForSelector('.soc-lap video', { timeout: 60000 })
+    // The second tab has the pair's choice before it; the first deletes that lap.
+    await two.reload()
+    await two.waitForSelector('.soc-lap video')
+    await page.click('.soc-lap .soc-acts >> text=Delete')
+    await page.click('.soc-lap .soc-acts >> text=Delete for good?')
+    await page.waitForFunction((h) => location.hash !== h, b, { timeout: 10000 })
+    await hash(two, `${a}/vs/${b.slice(6)}`)
+    await step('the deleted lap, side by side', () => two.waitForFunction(() => /isn't here any more/.test(document.querySelector('.soc-pair')?.textContent), null, { timeout: 10000 }))
+    await two.click('.soc-pair >> text=One video')
+    await two.waitForSelector('.soc-lap .soc-pair', { state: 'detached' })
+    await hash(two, '#/lap/nope')
+    await two.waitForSelector('.soc-failed')
+    expect((await two.title()) === "That lap isn't here any more — Pacer", `the title of a page that is not there: ${await two.title()}`)
+    await two.close()
+    // the site's data cleared under the page
+    await page.goto(`${page.base}?cleared#/lap/s2`)
+    await page.waitForSelector('.soc-lap .soc-comments li')
+    await page.waitForFunction(() => !document.querySelector('[aria-busy=true]'))
+    await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: new URL(page.base).origin, storageTypes: 'indexeddb' })
+    await page.click('.soc-lap .soc-like')
+    // The count is the store's answer once the button has settled; a refusal is a line beside it, and the like taken back.
+    await page.waitForTimeout(500)
+    expect(!(await page.$('.soc-lap .soc-acts .soc-err')), `a like after the data was cleared: ${await page.$$eval('.soc-lap .soc-acts .soc-err', (e) => e.map((x) => x.textContent))}`)
+    await page.reload()
+    await page.waitForSelector('.soc-lap .soc-like')
+    expect(await page.$eval('.soc-lap .soc-like', (b) => b.ariaPressed) === 'true', 'the like after the data was cleared was not kept')
+    expect(!errors.length && !out.length && !out2.length, `errors ${errors}; foreign ${[...out, ...out2]}`)
+    return `the clip arrives in the other tab (${waited ? 'waited for' : 'ready at once'}), a lap deleted there is said to be gone, a like after the data was cleared is kept; 0 foreign requests`
+  },
+
+  // WEB-121. "Delete everything I shared" takes the added track, and with it the way there from the open recording.
+  async 'social-others-gone'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    await shareLap(page, 2, { name: 'Gone Oval' })
+    await hash(page, '#/analyse')
+    await page.waitForSelector('#nav a.others >> text=See others')
+    await hash(page, '#/me?privacy')
+    await page.click('.soc-privacy button >> text=Delete everything I shared')
+    await page.click('text=Delete it all for good?')
+    await page.waitForSelector('text=Deleted: 1 lap')
+    await hash(page, '#/analyse')
+    await page.waitForSelector('#nav button >> text=Share lap')
+    await step('no way to a track that is gone', () => page.waitForSelector('#nav a.others', { state: 'hidden', timeout: 3000 }))
+    const left = (await stored(page)).keys.filter((k) => /^(at|from|track|post):/.test(k))
+    expect(!left.length, `left behind: ${left}`)
+    expect(!out.length, `foreign: ${out}`)
+    return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
   },
 }
 

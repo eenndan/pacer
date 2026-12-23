@@ -165,7 +165,7 @@ export function say(line: string): void {
 
 /** WEB-41: a drop on an open session — the old view torn down (its player revokes its URLs), the
  *  store cleared, the new recording scanned as a first drop would be. */
-export async function reboot(files: ChapterFile[], opts: BootOptions = {}): Promise<void> {
+export async function reboot(files: ChapterFile[], opts = bootOpts): Promise<void> {
   worker?.terminate()
   worker = null
   if (root && mounted) render(null, root)
