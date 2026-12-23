@@ -1,8 +1,22 @@
 // The files of the shared laps' clips (WEB-100): `clips/<post id>.mp4` and `.jpg` in this origin's private
 // file system. Nothing here says where a lap was filmed or what its recording was called.
 
-const folder = async (): Promise<FileSystemDirectoryHandle> =>
-  (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
+/** Why this browser cannot keep a file, in words that end a sentence (WEB-123). */
+export class NoFiles extends Error {}
+
+const folder = async (): Promise<FileSystemDirectoryHandle> => {
+  // Safari had the folder nine versions before a way to write to it from a page.
+  if (!canWriteFiles()) throw new NoFiles('this browser has no way to keep a video. Safari can from version 26')
+  try {
+    return await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
+  } catch (e) {
+    console.warn('[clip] no private file system:', e)
+    throw new NoFiles('this browser keeps no files in a private window')
+  }
+}
+export const canWriteFiles = (): boolean => typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype
+/** null: a clip can be kept here. */
+export const whyNoFiles = (): Promise<string | null> => folder().then(() => null, (e: Error) => e.message)
 
 export async function clipFile(id: string, ext: 'mp4' | 'jpg', create = false): Promise<FileSystemFileHandle> {
   return (await folder()).getFileHandle(`${id}.${ext}`, { create })

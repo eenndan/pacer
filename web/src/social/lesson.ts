@@ -5,7 +5,8 @@
 import { U, kmh, metres } from '../app/format'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
-import { BRAKE_M, type CornerRow, type Pass } from './learn'
+import { BRAKE_M, byLoss, type CornerRow, type Learner, type Pass } from './learn'
+import type { Walk } from './lessonWork'
 import { atFraction } from './maths'
 
 const AROUND_M = 12
@@ -25,6 +26,20 @@ export function sliceOf(l: LapTrace, [from, to]: Stretch): LapTrace {
 
 /** The corners one of the two laps has no GPS in, its braking included. */
 export const blindIn = (r: Stretch, holes: readonly Stretch[]): boolean => holes.some(([a, b]) => a < r[1] && b > r[0])
+
+export const LEARNER: Learner = { is: 'b', name: 'your lap', other: 'this lap' }   // the lap that learns is the reader's
+export interface Step extends CornerRow { part: Stretch; blind: readonly [boolean, boolean] }
+/** The corners of a walk in the track's order, or the reader's biggest loss first: where a lap has no GPS its loss is not known,
+ *  so those come last. */
+export function stepsOf(w: Pick<Walk, 'compared' | 'holes'>, aM: number, bM: number | undefined, byTrack: boolean): Step[] {
+  const all = w.compared.rows.map((r): Step => {
+    const part = stretchOf(r, aM, bM)
+    return { ...r, part, blind: [blindIn(part, w.holes.a), blindIn(part, w.holes.b)] }
+  })
+  if (byTrack) return all
+  const sorted = byLoss(all, LEARNER) as Step[], seen = (r: Step) => !r.blind[0] && !r.blind[1]
+  return [...sorted.filter(seen), ...sorted.filter((r) => !seen(r))]
+}
 
 /** What the reader loses there, first of all. `me`: what their lap is called; null: there is none to compare with. */
 export function leadOf(r: CornerRow, timeS: number, me: string | null): string {

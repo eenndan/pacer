@@ -12,14 +12,14 @@
 import { get, getAll, write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
-import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, clipFile, removeClip, sampleFrames } from './clipStore'
+import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
   CAPTION_MAX, COMMENTERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
-  type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding,
+  type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
@@ -82,7 +82,7 @@ interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean;
  *  there is another to watch beside it. A list says they have one; it is made when one is opened. */
 const FILMED = 2
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
-const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!navigator.storage?.getDirectory
+const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && canWriteFiles()
 
 const TRACK_NAME_MAX = 60
 const DEFAULTS: Privacy = { visibility: 'public', comments: 'everyone' }
@@ -92,6 +92,7 @@ const discover = () => import('./discover')
 const words = () => import('./words')
 /** Progress, goals and rivals (WEB-119): not fetched for a reader who has none. */
 const strive = () => import('./strive')
+const standing = () => import('./standing')   // WEB-131
 /** Clubs and challenges (WEB-126): not fetched for a reader with no lap that could be in one, until a page asks. */
 const groups = () => import('./groups')
 
@@ -561,6 +562,15 @@ export class LocalApi implements SocialApi {
     return this.goalsOf(await this.state())
   }
 
+  async learnFrom(postId?: string): Promise<LearnFrom | null> {
+    const s = await this.state(), lap = postId === undefined ? undefined : this.find(s, postId), me = s.me?.id
+    return me === undefined ? null : (await standing()).learnFromOf(me, s.posts, s.comments, (id) => has(s.acts.mute, me, id), lap)
+  }
+  async standing(postId: string): Promise<LapPlace> {
+    const s = await this.signedIn(), p = this.ownLap(s, postId, 'Only its author is told where a lap stands.')
+    return { ...(await standing()).standingOf(p, s.posts), goals: (await this.goalsOf(s)).filter((g) => g.reached?.id === postId) }
+  }
+
   async userLaps(handle: string, cursor?: string | null): Promise<FeedPage> {
     const s = await this.state(), u = this.userOf(s, handle)
     return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
@@ -610,7 +620,7 @@ export class LocalApi implements SocialApi {
     if (!isMaking(id)) {
       claim(id)
       const make = async () => (await import('./sampleClip')).makeSample(id, this.full.get(id)!())
-      make().catch((e) => { console.warn('[sample]', e); this.filmed.set(id, "This sample's video couldn't be made in this browser.") })
+      make().catch((e) => { console.warn('[sample]', e); this.filmed.set(id, `This sample's video couldn't be made${e instanceof NoFiles ? `: ${e.message}` : ' in this browser'}.`) })
         .finally(() => { release(id); tell(id) })
     }
     return { state: 'preparing', posterUrl: null, video: null }

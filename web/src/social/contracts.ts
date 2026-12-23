@@ -390,6 +390,38 @@ export interface Goal {
 /** So many drivers may be pinned as rivals at once. */
 export const RIVALS_MAX = 5
 
+// ---- WEB-131: what a shared lap says, and whose lap to learn from ----------------------------------------
+
+/** A quicker lap to learn from. */
+export interface Teacher {
+  post: LapPost
+  /** Seconds quicker than `LearnFrom.mine`, to the millisecond, above 0. */
+  byS: number
+  /** How many comments its own driver pinned to a place of it (WEB-120's notes). */
+  notes: number
+}
+export interface LearnFrom {
+  track: LapPost['track']
+  vehicleClass: VehicleClass
+  /** The user's quickest lap there in the class, whoever may see it. */
+  mine: LapRef
+  /** At most three, the nearest first, one a driver; public laps, none by somebody the user muted. Empty: there is none. */
+  laps: Teacher[]
+}
+/** One of the user's own laps among those of its class at its track, as they are now. */
+export interface LapPlace {
+  /** 1 and the other drivers with a strictly quicker public lap; null: the lap is not public, so it has no place. */
+  rank: number | null
+  /** The drivers with a public lap there. */
+  drivers: number
+  /** The user's quickest lap there of those shared before it, whoever may see it; null: it is their first. */
+  best: LapRef | null
+  /** The record as it stands, which may be this very lap; null: there is no public lap. */
+  record: LapRef | null
+  /** The user's goals that this lap reached. */
+  goals: Goal[]
+}
+
 /** Something to look at, for someone who follows nobody yet. Every list is short, whole and the reader's to see. */
 export interface Explore {
   /** The class records that stand now, the last set first. */
@@ -714,6 +746,12 @@ export interface SocialApi {
   setGoal(draft: GoalDraft): Promise<Goal>
   /** One that is not there is no error. */
   dropGoal(id: string): Promise<void>
+  /** Laps a little quicker than the user's best (WEB-131), at the track and in the class of lap `postId`, itself not among them; without one, of
+   *  the lap they shared last. The nearest is always there; the others are within 2 %, those with a video or notes first. Null: the
+   *  user has no lap there, or is signed out. */
+  learnFrom(postId?: string): Promise<LearnFrom | null>
+  /** Where one of the user's own laps stands (WEB-131); another's: 'forbidden'. */
+  standing(postId: string): Promise<LapPlace>
   /** Every club with somebody in it the reader may know of (WEB-126): the reader's own first, then the most members, then by name. */
   clubs(): Promise<Club[]>
   club(id: string): Promise<ClubPage>

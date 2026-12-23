@@ -13,7 +13,7 @@ import type { Target } from './targets'
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
   user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, lesson: true, tryCorner: true, lessons: true, share: true, setMedia: true, myLaps: true,
-  setVisibility: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, clubs: true, club: true, makeClub: true, joinClub: true, challenges: true, challenge: true, makeChallenge: true, dropChallenge: true, challengesOf: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
+  setVisibility: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, learnFrom: true, standing: true, clubs: true, club: true, makeClub: true, joinClub: true, challenges: true, challenge: true, makeChallenge: true, dropChallenge: true, challengesOf: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
 
 const DAY = 864e5
@@ -651,6 +651,56 @@ const suite: Record<string, Run> = {
     for (let i = 0; i < 2; i++) await api.dropGoal(t.id)
     same([ids(await api.goals()), await news(), (await api.post(record.id)).goal], [[g.id], [], g.id], 'a goal dropped')
     return 'by lap and by time, level, reached, deleted, muted, blocked; told to nobody'
+  },
+
+  async 'whose lap to learn from'(api, target) {
+    const me = (await api.me())!, laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== me.id && p.visibility === 'public')!, { track: { id: trackId }, vehicleClass } = like
+    same(await api.learnFrom(), null, 'nothing shared, and somebody to learn from')
+    same(await api.learnFrom(like.id), null, 'no lap of mine there, and somebody to learn from')
+    await refused(api.learnFrom('nothing'), 'not-found', 'a lap there is not')
+    await refused(api.standing(like.id), 'forbidden', 'where another\'s lap stands')
+    await refused(api.standing('nothing'), 'not-found', 'where a lap there is not stands')
+    const there = open(laps).filter((p) => p.track.id === trackId && p.vehicleClass === vehicleClass && p.author.id !== me.id), slowest = Math.max(...there.map((p) => p.lapTimeS)), ref = (p: LapPost) => ({ id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt })
+    const own = await sharing(api, like, secs(slowest + 0.2)), got = (await api.learnFrom())!
+    const each = [...new Set(there.map((p) => p.author.id))].map((id) => there.filter((p) => p.author.id === id).sort((a, b) => b.lapTimeS - a.lapTimeS)[0]!).sort((a, b) => b.lapTimeS - a.lapTimeS)
+    same([got.track, got.vehicleClass, got.mine, got.laps[0]!.post.lapTimeS], [own.track, vehicleClass, ref(own), each[0]!.lapTimeS], 'the nearest quicker lap')
+    same(got.laps.length, Math.min(3, 1 + each.slice(1).filter((p) => own.lapTimeS - p.lapTimeS <= 0.02 * own.lapTimeS).length), 'how many are offered')
+    got.laps.forEach((t, i) => ok(each.some((p) => p.id === t.post.id) && ms(t.byS) === ms(own.lapTimeS) - ms(t.post.lapTimeS) && t.byS > 0 && (!i || t.byS >= got.laps[i - 1]!.byS), `teacher ${i}: ${JSON.stringify([t.post.id, t.byS])}`))
+    same(await api.learnFrom(got.laps[0]!.post.id).then((x) => x!.laps.some((t) => t.post.id === got.laps[0]!.post.id)), false, 'the lap one is on is offered')
+    // Where it stands: the drivers, not their laps, and mine of before.
+    const st = await api.standing(own.id), record = there.reduce((b, p) => (p.lapTimeS < b.lapTimeS ? p : b))
+    same([st.rank, st.drivers, st.best, st.record, st.goals], [each.length + 1, each.length + 1, null, ref(record), []], 'the last place')
+    const goal = await api.setGoal({ trackId, vehicleClass, timeS: secs(slowest + 0.1) }), quick = secs(record.lapTimeS - 1)
+    const hid = await sharing(api, like, quick, { visibility: 'private' }), h = await api.standing(hid.id)
+    same([h.rank, h.drivers, h.best, h.record?.id, ids(h.goals)], [null, each.length + 1, ref(own), record.id, [goal.id]], 'a lap for me alone')
+    same([(await api.learnFrom())!.laps, (await api.learnFrom(own.id))!.mine.id], [[], hid.id], 'quicker than everyone, and somebody to learn from')
+    same((await api.standing(own.id)).best, null, 'a lap shared later is a best before')
+    const first = await sharing(api, like, quick), f = await api.standing(first.id)
+    same([f.rank, f.best, f.record?.id, f.goals], [1, ref(hid), first.id, []], 'the first place, level with my own')
+    if (!target.as) return 'the nearest quicker lap of each driver, the place, the best before, the record, the goals; SKIP videos, notes, mutes and blocks'
+
+    const who = [...new Map(laps.filter((p) => p.author.id !== me.id).map((p) => [p.author.id, p.author])).values()].slice(0, 5).map((u) => ({ u, api: target.as!(u.handle) })), [a, b, c, d, e] = who
+    const mine_ = await sharing(api, like, 50, { track: { name: 'Teacher Ring' } }), at = { track: { id: mine_.track.id } }, offered = async (id?: string) => (await api.learnFrom(id))!.laps.map((t) => [t.post.id, ms(t.byS), t.notes])
+    same(await offered(), [], 'alone at a track')
+    const far = await sharing(e!.api, like, 47, at)
+    same(await offered(), [[far.id, 3000, 0]], 'the nearest, however far')
+    await sharing(a!.api, like, 49.5, at)
+    const near = await sharing(a!.api, like, 49.9, at), next = await sharing(b!.api, like, 49.8, at), third = await sharing(c!.api, like, 49.7, at), last = await sharing(d!.api, like, 49, at)
+    for (const [t, more] of [[50, {}], [49.95, { visibility: 'followers' }], [49.95, { visibility: 'private' }], [49.95, { vehicleClass: VEHICLE_CLASSES.find((x) => x !== vehicleClass)! }]] as [number, Partial<ShareDraft>][]) await sharing(e!.api, like, t, { ...at, ...more })
+    same(await offered(), [[near.id, 100, 0], [next.id, 200, 0], [third.id, 300, 0]], 'the three nearest')
+    await d!.api.comment(last.id, 'Turn in late here.', 9)
+    await d!.api.comment(last.id, 'Of the whole lap.')
+    await a!.api.comment(third.id, 'Not my lap.', 9)
+    same(await offered(mine_.id), [[near.id, 100, 0], [next.id, 200, 0], [last.id, 1000, 1]], 'its own driver\'s notes first')
+    same((await offered(near.id)).map(([id]) => id), [next.id, third.id, last.id], 'on the nearest lap itself')
+    await api.mute(a!.u.handle)
+    same((await offered()).map(([id]) => id), [next.id, third.id, last.id], 'a driver I muted')
+    await api.mute(a!.u.handle, false)
+    await api.block(b!.u.handle)
+    same([(await offered()).map(([id]) => id), (await api.standing(mine_.id)).rank], [[near.id, third.id, last.id], 5], 'a driver I blocked')
+    await api.block(b!.u.handle, false)
+    await refused(a!.api.standing(mine_.id), 'forbidden', 'where my lap stands, to another')
+    return 'the nearest quicker lap of each driver, those with their own notes first, three at most; never one muted, blocked, hidden or of another class; the place, the best before, the record, the goals'
   },
 
   async rivals(api, target) {
@@ -1599,12 +1649,12 @@ const suite: Record<string, Run> = {
     await api.signOut()
     same([await api.me(), await target.open().me()], [null, null], 'me() signed out')
     const draft = await draftOf(api, other, 50)
-    for (const [what, f] of Object.entries({ like: () => api.like(other.id), unlike: () => api.like(other.id, false), save: () => api.save(other.id), tryCorner: () => api.tryCorner(other.id, 1, 9), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(p.id), removeAll: () => api.removeAll(), setVisibility: () => api.setVisibility(p.id, 'private'), mute: () => api.mute(other.author.handle), block: () => api.block(other.author.handle), rival: () => api.rival(other.author.handle), setGoal: () => api.setGoal({ postId: other.id }), dropGoal: () => api.dropGoal(goal.id),
+    for (const [what, f] of Object.entries({ like: () => api.like(other.id), unlike: () => api.like(other.id, false), save: () => api.save(other.id), tryCorner: () => api.tryCorner(other.id, 1, 9), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(p.id), removeAll: () => api.removeAll(), setVisibility: () => api.setVisibility(p.id, 'private'), mute: () => api.mute(other.author.handle), block: () => api.block(other.author.handle), rival: () => api.rival(other.author.handle), setGoal: () => api.setGoal({ postId: other.id }), dropGoal: () => api.dropGoal(goal.id), standing: () => api.standing(p.id),
       report: () => api.report('lap', other.id, 'Spam'), unreport: () => api.unreport('x'), setPrivacy: () => api.setPrivacy({ comments: 'nobody' }), updateMe: () => api.updateMe({ handle: 'by_the_back', name: 'X' }) })) await refused(f(), 'signed-out', `${what}() signed out`)
     for (const [what, f] of Object.entries({ editPost: () => api.editPost(p.id, { caption: 'x' }), editComment: () => api.editComment(words.id, 'x'), deleteComment: () => api.deleteComment(words.id), restoreComment: () => api.restoreComment(words.id), likeComment: () => api.likeComment(words.id) })) await refused(f(), 'signed-out', `${what}() signed out`)
     same(await api.mentionable(''), [], 'mentionable() signed out')
     same([await api.me(), await api.hidden(), await api.reports(), await api.privacy()], [null, { muted: [], blocked: [] }, [], { visibility: 'public', comments: 'everyone' }], 'updateMe() signed in, or what is mine is told')
-    same([(await api.feed(null, { scope: 'following' })).items, (await api.saved()).items, (await api.activity()).items, await api.unread(), await api.myLaps(p.track.id)], [[], [], [], 0, []], 'what is mine, signed out')
+    same([(await api.feed(null, { scope: 'following' })).items, (await api.saved()).items, (await api.activity()).items, await api.unread(), await api.myLaps(p.track.id), await api.learnFrom(), await api.learnFrom(p.id)], [[], [], [], 0, [], null, null], 'what is mine, signed out')
     same([await api.goals(), await api.rivals(), (await api.post(other.id)).goal, (await api.user(other.author.handle)).rival], [[], [], undefined, undefined], 'my goals and rivals, signed out')
     same([(await api.lessons()).items, await api.lesson(other.id)], [[], { tried: [], of: 0 }], 'what I marked, signed out')
     ok((await lapsOf(api)).some((q) => q.id === other.id) && (await api.post(other.id)) && (await api.leaderboard(other.track.id)).length && (await api.user(other.author.handle)), 'signed out there is nothing to read')

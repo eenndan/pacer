@@ -62,13 +62,18 @@ export function Failed(props: { line: string; retry?: () => void; label?: string
 }
 
 /** A page, or a part of one, in a chunk of its own, fetched when it is opened. */
-export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P }) {
+export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P; /** Nothing holds its place: for the end of a page, where what is above it still comes in. */ quiet?: boolean }) {
   const [P, set] = useState<ComponentType<P> | null>(null)
   const [error, say] = useState(false)
   useEffect(() => { props.load().then((m) => set(() => m.default), (e) => { console.error(e); say(true) }) }, [])
   if (error) return <Failed line="This page didn't load — check the connection and try again." />
-  return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
+  return P ? <P {...props.with} /> : props.quiet ? null : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
+
+/** What cannot be done yet: under a mouse its title says why, at a press the page does, for a finger has no hover (WEB-123). */
+export const NotYet = (props: { label: string; why?: string; say: (why: string | null) => void }) => (
+  <button type="button" class="soc-act" aria-disabled="true" title={props.why} onClick={() => props.say(props.why ?? null)}>{props.label}</button>
+)
 
 /** Who may see a lap, in words. */
 export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }

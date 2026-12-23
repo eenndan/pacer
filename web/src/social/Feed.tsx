@@ -11,6 +11,7 @@ import { FeedList, type FeedHandle } from './FeedList'
 import { beside, homeList, refreshFollowing } from './kept'
 import { chooseLapFile } from './openFile'
 import { to } from './routes'
+import { shareALap } from './shareFirst'
 import { Avatar, Failed, Heading, failed, useAsync, type Loaded } from './ui'
 
 /** `load`, with its last answer shown until the new one is there: Back to Home flashes nothing (WEB-114). */
@@ -69,9 +70,9 @@ function NoLaps() {
   const press = (id: string) => () => document.getElementById(id)?.click()
   return (
     <>
-      <p>No laps here yet. Yours can be the first: open a recording and share a lap from it.</p>
+      <p>No laps here yet. Yours can be the first: choose a recording, and its fastest lap is ready to share.</p>
       {document.getElementById('drop') ? (
-        <p class="soc-next"><button type="button" class="primary" onClick={press('choose')}>Open a recording</button> <button type="button" onClick={press('demo')}>Try the demo</button> <a class="soc-btn" href={to.search('')}>Find a driver</a></p>
+        <p class="soc-next"><button type="button" class="primary" onClick={shareALap}>Share a lap…</button> <button type="button" onClick={press('demo')}>Try the demo</button> <a class="soc-btn" href={to.search('')}>Find a driver</a></p>
       ) : <p class="soc-next"><a class="soc-btn primary" href="#/analyse">Back to the open recording</a></p>}
     </>
   )
@@ -124,7 +125,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
       <header class="soc-head">
         <Open />
         <Heading title="">Laps</Heading>
-        <p class="note">Sample laps by invented drivers on invented tracks, plus the ones you share. All of it stays in this browser. <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></p>
+        <p class="note">Sample laps by invented drivers on invented tracks, plus the ones you share. All of it stays in this browser. <button type="button" class="link soc-file" onClick={shareALap}>Share a lap…</button> <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></p>
         <div class="soc-bar1">
           <nav class="soc-filter" aria-label="Whose laps">
             <a href={to.home('everyone', q)} aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>

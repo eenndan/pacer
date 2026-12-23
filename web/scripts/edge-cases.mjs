@@ -20,7 +20,7 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
@@ -278,7 +278,9 @@ const site = worker && { url: worker.url }
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. Dates read the same on every machine (en-GB). */
 async function newPage(base = site.url, ctxOpts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, locale: 'en-GB', ...ctxOpts })
+  const opts = { viewport: { width: 1400, height: 900 }, hasTouch: true, locale: 'en-GB', ...ctxOpts }
+  // WebKit's own contexts are private windows, which have no private file system (WEB-123): a profile on disk is an ordinary one.
+  const ctx = browserName === 'webkit' ? await webkit.launchPersistentContext(mkdtempSync(join(tmp, 'profile-')), { headless: true, ...opts }) : await browser.newContext(opts)
   const page = await ctx.newPage()
   if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
@@ -298,6 +300,17 @@ async function newPage(base = site.url, ctxOpts = {}) {
   })
   page.base = base
   return page
+}
+
+/** WEB-123: an iPhone's window under Safari's bars, and its pointer. */
+const PHONE = { viewport: { width: 393, height: 659 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+/** A finger put down at `from`, moved by `by` and lifted: the browser's own touch, that may scroll (CDP, so Chrome alone). */
+async function finger(page, [x, y], [dx, dy], steps = 12) {
+  const cdp = await page.context().newCDPSession(page), send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await send('touchStart', [{ x, y }])
+  for (let i = 1; i <= steps; i++) { await send('touchMove', [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }]); await page.waitForTimeout(16) }
+  await send('touchEnd', [])
+  await cdp.detach()
 }
 
 /** Opens `files` through the file input; resolves to what the page showed. */
@@ -524,6 +537,13 @@ const moderate = async (page, sel) => {
 const dayAfter = (page, days = 0) => page.addInitScript((d) => { const Real = Date, off = Date.UTC(2026, 11, 21 + d, 12) - Real.now(), now = () => Real.now() + off
   window.Date = new Proxy(Real, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }) }, days)
 /** Opens the synthetic recording and shares its `n` quickest laps at a sample track, slowest of them first. */
+/** Opens `files` again and the sheet, and says who would see the lap. */
+async function shareAgain(page, files) {
+  expect(await open(page, files, '?again') === 'laps', 'no laps')
+  await page.click('#nav >> text=Share lap')
+  await sheetReady(page)
+  return page.locator('.soc-sheet label', { hasText: 'Who can see it' }).locator('select').inputValue()
+}
 async function shareSome(page, n, track, cls) {
   expect(await open(page, gp(), '?r') === 'laps', 'no laps')
   const order = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [secs(t), i + 1]).sort((a, b) => a[0] - b[0]).slice(0, n).reverse()
@@ -6222,6 +6242,233 @@ print(json.dumps({
     return 'a new lap starts at the setting; nobody, followers and everyone may comment as set, I always; what a lap holds is said; two laps, a comment and a track deleted at the second press, the profile kept; inside 360, 768 and 1280 px; 0 foreign requests'
   },
 
+  // WEB-131. The sheet filled in, so that one press is enough: another recording of the same circuit is known by its line, with the
+  // class and the conditions of the last lap there and who saw it; the caption is only offered, and what it says holds.
+  async 'social-share-one-press'(page) {
+    const out = foreign(page), field = (l) => page.locator('.soc-sheet label', { hasText: l }).locator('select'), at = field(/^Track(?! name)/)
+    const now = async () => ({ track: await at.evaluate((s) => s.selectedOptions[0].textContent), cls: await field('Class').inputValue(), cond: await field('Conditions').inputValue(), who: await field('Who can see it').inputValue() })
+    const sheet = async () => { await page.click('#nav >> text=Share lap'); await sheetReady(page); await page.waitForFunction(() => /Suggested/.test(document.querySelector('.soc-offer')?.textContent)) }
+    const offer = () => text(page, '.soc-offer .tnum'), caption = page.locator('.soc-sheet input[role=combobox]')
+    const is = async (want, what) => { const g = JSON.stringify(await now()); expect(g === JSON.stringify(want), `${what}: ${g}`) }
+    expect(await open(page, gp(), '?one') === 'laps', 'no laps')
+    const order = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [t, i + 1]).sort((a, b) => secs(a[0]) - secs(b[0])), [quick] = order[0], [slow, sn] = order[order.length - 1]
+    await step('the first lap here', async () => {
+      await page.click(`${LAPS}:nth-child(${sn}) td:nth-child(2)`)
+      await sheet()
+      expect(await offer().then((t) => t.startsWith(`${slow}, top speed `)), `offered ${await offer()}`)
+      await page.fill('.soc-where input', 'Haste Lane')
+      await field('Class').selectOption('Shifter')
+      await field('Conditions').selectOption('Wet')
+      await field('Who can see it').selectOption('private')
+      await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.click('.soc-sheet >> text=Done')
+      await sheet()
+      expect(!/last time/.test(await offer()), `the same recording is "last time": ${await offer()}`)
+      await page.click('.soc-sheet >> text=Cancel')
+    })
+    // The same drive under other names: to the app another recording.
+    const dir = join(tmp, 'again'), files = gp().map((f) => join(dir, basename(f).replace(/\d{4}(?=\.)/, '0777')))
+    mkdirSync(dir, { recursive: true })
+    gp().forEach((f, i) => cpSync(f, files[i]))
+    const start = { track: 'Haste Lane', cls: 'Shifter', cond: 'Wet', who: 'private' }, said = `${quick}, ${((secs(slow) - secs(quick)) / 1000).toFixed(1)} s quicker than last time here`
+    await step('another recording', async () => {
+      expect(await open(page, files, '?two') === 'laps', 'no laps')
+      await sheet()
+      await is(start, 'the sheet starts at')
+      expect(await text(page, '.soc-sheet .soc-time') === quick && /Known by the line/.test(await text(page, '.soc-where')), `not the fastest, or not known by its line: ${await text(page, '.soc-where')}`)
+      expect(await offer() === said && await caption.inputValue() === '', `offered "${await offer()}", not "${said}", or put in unasked`)
+      for (const w of [360, 768, 1280]) {
+        await sized(page, w)
+        await fits(page, `the sheet at ${w}`)
+        expect(await page.$eval('.soc-sheet button.primary', (b) => { b.closest('dialog').scrollTop = 0; const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b && r.bottom <= innerHeight }), `Share is out of sight at ${w}`)
+      }
+    })
+    await step('the caption', async () => {
+      await caption.fill('New tyres.')
+      await page.click('.soc-offer button')
+      expect(await caption.inputValue() === `New tyres. ${said}` && await page.isDisabled('.soc-offer button'), await caption.inputValue())
+      await field('Conditions').selectOption('Dry')
+      await page.waitForFunction(() => document.querySelector('.soc-sheet input[role=combobox]').value === 'New tyres.')
+      expect(/top speed/.test(await offer()), `a dry lap beside a wet one: ${await offer()}`)
+      await field('Conditions').selectOption('Wet')
+      await field('Who can see it').selectOption('public')
+      await page.waitForFunction(() => /top speed/.test(document.querySelector('.soc-offer').textContent)).catch(() => { throw new Error('the time of a lap only I see is offered to everyone') })
+      await page.click('.soc-sheet >> text=Cancel')
+    })
+    await step('another track, and back', async () => {
+      await sheet()
+      await at.selectOption({ label: 'Tinder Hollow' })
+      await page.waitForFunction(() => /Rental/.test([...document.querySelectorAll('.soc-sheet label')].find((l) => /^Class/.test(l.textContent)).querySelector('select').value))
+      await is({ ...start, track: 'Tinder Hollow', cls: 'Rental', cond: 'Dry' }, 'where I have no lap')
+      await field('Class').selectOption('Junior')
+      await at.selectOption({ label: 'Haste Lane' })
+      await page.waitForFunction(() => [...document.querySelectorAll('.soc-sheet label')].find((l) => /^Conditions/.test(l.textContent)).querySelector('select').value === 'Wet')
+      await is({ ...start, cls: 'Junior' }, 'what was picked by hand')
+      await page.click('.soc-sheet >> text=Cancel')
+    })
+    await step('one press, before anything is in', async () => {
+      expect(await open(page, files, '?three&social-latency=600') === 'laps', 'no laps')
+      await page.click('#nav >> text=Share lap')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.click('.soc-sheet >> text=See it')
+      await page.waitForSelector('.soc-lap-what')
+      const what = await text(page, '.soc-lap-what')
+      expect(/^Haste Lane.*Shifter.*Wet.*Only me/.test(what) && await text(page, '.soc-lap h1') === quick && !(await page.$('.soc-caption')), what)
+    })
+    await step('never wider than the setting', async () => {
+      await page.goto(page.base + '?four#/me?privacy')
+      await page.locator('.soc-privacy label', { hasText: 'Who sees a new lap' }).locator('select').selectOption('followers')
+      await page.waitForTimeout(150)
+      const l = await step('again', () => shareAgain(page, files))
+      expect(l === 'private', `the last was only for me, and it starts at ${l}`)
+      await page.locator('.soc-sheet label', { hasText: 'Who can see it' }).locator('select').selectOption('public')
+      if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await step('done', () => page.click('.soc-sheet >> text="Done"'))
+      await step('and once more', sheet)
+      expect((await now()).who === 'followers', `the setting says followers, and it starts at ${(await now()).who}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `another recording known by its line, with its last class, conditions and audience; "${said}" offered, put in when asked and gone when no longer so; pressed at once it shares the same; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-131. What a shared lap says, held to the leaderboard and to "Learn this lap" itself; the same laps to learn from on Me and on
+  // a lap's page, none of them a muted driver's.
+  async 'social-shared-says'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?s') === 'laps', 'no laps')
+    const order = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [t, i + 1]).sort((a, b) => secs(a[0]) - secs(b[0])), [quick, qn] = order[0], [slow, sn] = order[order.length - 1]
+    const says = async () => {
+      await page.waitForSelector('.soc-says dl[aria-busy=false]', { timeout: 30000 })
+      return page.$$eval('.soc-says dl > div', (d) => Object.fromEntries(d.map((x) => [x.children[0].textContent, x.children[1].textContent])))
+    }
+    const share = async (n, track, who) => {
+      await hash(page, '#/analyse')
+      await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`)
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      const f = (l) => page.locator('.soc-sheet label', { hasText: l }).locator('select')
+      await f(/^Track(?! name)/).selectOption({ label: track })
+      await f('Class').selectOption('Rental')
+      await f('Who can see it').selectOption(who)
+      if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      return { ...(await says()), id: (await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')).slice('#/lap/'.length) }
+    }
+    const said = (d) => `${(Math.abs(d) / 1000).toFixed(3)} s ${d < 0 ? 'quicker' : 'slower'} than `
+    const a = await step('a first lap', () => share(sn, 'Tinder Hollow', 'public'))
+    for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `what it says at ${w}`) }
+    const link = await page.locator('.soc-says a', { hasText: 'Learn this lap' }).getAttribute('href')
+    await page.click('.soc-says a >> text=Learn this lap')
+    await step('the corner is the lesson\'s first', async () => {
+      await page.waitForSelector('.soc-learn .soc-steps [aria-current]', { timeout: 30000 })
+      const n = link.match(/^#\/learn\/[^/]+\/vs\/([^?]+)(?:\?c=(\d+))?$/), on = await text(page, '.soc-learn .soc-steps [aria-current]'), first = await text(page, '.soc-learn .soc-steps nav button'), lead = await text(page, '.soc-lead')
+      expect(!(await page.$('.soc-dialog')) && n[1] === a.id && on.includes(n[2]) && first.includes(n[2]) && a['Most time lost'].startsWith(`C${n[2]}: ${lead.match(/You lose ([\d.]+ s)/)?.[1]} beside `), `${link} says "${a['Most time lost']}", the lesson is on ${on} of ${first}…: ${lead}`)
+    })
+    await hash(page, '#/track/tinder-hollow?class=Rental')
+    await page.waitForSelector('.soc-board tr.mine')
+    const rows = await page.$$eval('.soc-board tbody tr', (r) => r.map((x) => ({ who: x.querySelector('.soc-who > span:last-child').textContent, link: x.querySelector('.soc-who').hash, t: x.children[2].textContent, mine: x.classList.contains('mine') })))
+    const me = rows.findIndex((r) => r.mine), top = rows[0]
+    expect(me > 1, `too few quicker laps for the case: ${JSON.stringify(rows)}`)
+    expect(a['In Rental'] === `${me + 1} of ${rows.length} drivers at Tinder Hollow` && a['My best before'] === 'None: my first Rental lap here' && a['Class record'] === `${said(secs(slow) - secs(top.t))}${top.t}, ${top.who}`, `${JSON.stringify(a)}, the board ${JSON.stringify(rows)}`)
+    const teachers = async (h) => {
+      await hash(page, h)
+      await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-teachers') && !document.querySelector('main [aria-busy=true]'), h)
+      return page.$$eval('.soc-teachers li a', (l) => l.map((x) => ({ who: x.querySelector('b').textContent, t: x.querySelector('.tnum').textContent, by: x.querySelector('.note').textContent, to: x.hash })))
+    }
+    const near = await step('the same on Me', async () => {
+      const l = await teachers('#/me'), by = l.map((x) => secs(slow) - secs(x.t))
+      expect(l.length >= 1 && l.length <= 3 && new Set(l.map((x) => x.who)).size === l.length && by.every((d, i) => d > 0 && (!i || d >= by[i - 1]) && l[i].by.startsWith(`${(d / 1000).toFixed(3)} s quicker`) && (!i || d <= 0.02 * secs(slow))), JSON.stringify(l))
+      expect(secs(l[0].t) >= secs(rows[me - 1].t), `the nearest offered is ${l[0].t}, the board has ${rows[me - 1].t} right above mine`)
+      expect(l[0].to === link.split('?')[0] && a['Most time lost'].includes(` beside ${l[0].who}'s ${l[0].t}`) && l.every((x) => x.to.endsWith(`/vs/${a.id}`)), `Me offers ${l[0].to}, the sheet ${link}`)
+      await fitsAll(page, (w) => `Me at ${w}`)
+      return l
+    })
+    await step('on a lap\'s page', async () => {
+      const own = await teachers(`#/lap/${a.id}`)
+      expect(JSON.stringify(own) === JSON.stringify(near), `my lap offers ${JSON.stringify(own)}, Me ${JSON.stringify(near)}`)
+      await fitsAll(page, (w) => `the lap at ${w}`)
+      const id = near[0].to.split('/')[2], there = await teachers(`#/lap/${id}`)
+      expect(!there.some((x) => x.to.includes(`/${id}/`)), 'the lap one is on is offered on its own page')
+      await hash(page, '#/lap/s1')
+      await page.waitForFunction(() => location.hash === '#/lap/s1' && document.querySelector('.soc-lap h1') && document.querySelector('.soc-teachers'))
+    })
+    await step('a driver I muted', async () => {
+      await hash(page, rows.find((r) => r.who === near[0].who).link)
+      await page.click('.soc-profile-head .soc-more-act')
+      await page.click('.soc-dialog >> text=/^Mute/')
+      await page.waitForSelector('.soc-mod [role=status]')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.soc-profile-head .soc-tag >> text=Muted')
+      const l = await teachers('#/me')
+      expect(!l.some((x) => x.who === near[0].who), `${near[0].who}, muted, is still offered`)
+    })
+    await step('a private lap, quicker', async () => {
+      const b = await share(qn, 'Tinder Hollow', 'private')
+      expect(b['In Rental'] === 'No place: only public laps have one' && b['My best before'] === `${said(secs(quick) - secs(slow))}${slow}`, JSON.stringify(b))
+      await page.click('.soc-sheet >> text=Done')
+    })
+    await step('alone at a track', async () => {
+      const c = await share(sn, 'New track…', 'public')
+      expect(c['In Rental'] === '1 of 1 driver at My track' && c['Class record'] === 'This lap' && c['Most time lost'] === 'No quicker public Rental lap here to learn from', JSON.stringify(c))
+      await page.click('.soc-sheet >> text=Done')
+      expect((await teachers('#/me')).length === 0 && await text(page, '.soc-teachers p') === `Nobody else has a public Rental lap at My track quicker than my ${slow}.`, await text(page, '.soc-teachers'))
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${a['In Rental']}, ${a['Class record']}; ${a['Most time lost']}, the lesson's own first corner; ${near.length} laps to learn from on Me and on my lap, none by a driver I muted; a private lap has no place; alone, one line; 0 foreign requests`
+  },
+
+  // WEB-131. From Home to one's first shared lap: "Share a lap…", the file, Share. (Before: Choose files, the file, Share lap…, Share.)
+  // The sheet comes by itself for that file alone, not for one opened after the dialog was given up.
+  async 'social-first-lap'(page) {
+    const out = foreign(page)
+    let presses = 0, turn = 0
+    const press = async (sel) => { presses++; await page.click(sel) }
+    const from = async (h, sel) => {
+      await page.goto(`${page.base}?t${turn++}#/${h}`)
+      await page.evaluate(() => { window.showOpenFilePicker = undefined })
+      await page.waitForSelector(sel)
+      const [ask] = await Promise.all([page.waitForEvent('filechooser'), press(sel)])
+      return ask
+    }
+    await step('given up', async () => {
+      await from('', '.soc-head button >> text=Share a lap')
+      await page.mouse.click(5, 300)
+      await page.setInputFiles('#file', gp())
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await page.waitForTimeout(700)
+      expect(!(await page.$('.soc-dialog')), 'a recording opened to be looked at is offered to be shared')
+      await hash(page, '#/')
+      await page.waitForSelector('.soc-open')
+      await page.click('.soc-head button >> text=Share a lap')
+      await page.waitForSelector('.soc-dialog .soc-time')
+      expect(await page.evaluate(() => location.hash) === '#/analyse', 'the open recording is not where it is shared from')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.soc-dialog', { state: 'detached' })
+    })
+    for (const [h, sel] of [['', '.soc-head button >> text=Share a lap'], ['me', '.soc-profile .soc-empty button >> text=Share a lap']]) await step(h || 'Home', async () => {
+      presses = 0
+      if (h) { await page.goto(page.base + '?m#/me'); await page.waitForSelector(sel); await fitsAll(page, (w) => `an empty Me at ${w}`) }
+      const ask = await from(h, sel)
+      await ask.setFiles(gp())
+      await page.waitForSelector('.soc-dialog .soc-time', { timeout: 30000 })
+      const best = Math.min(...(await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map(secs))
+      expect(secs(await text(page, '.soc-dialog .soc-time')) === best, 'not the fastest lap')
+      if (h) return
+      await press('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      expect(presses === 2, `${presses} presses beside the file`)
+      await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').clear(); t.oncomplete = () => { o.result.close(); ok() } } }))
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'two presses and the file, from Home and from an empty Me, with the fastest lap ready; a dialog given up is forgotten; with a recording open one press is the sheet; 0 foreign requests'
+  },
+
   // WEB-109. Share never refuses: pressed the moment the sheet is up, with the list of tracks 900 ms away, it waits,
   // says so (not before a quarter of a second), and shares; the same recording again finds its track, not a second
   // one; when the tracks come nothing in the sheet moves; a name left empty is given.
@@ -6480,8 +6727,10 @@ print(json.dumps({
       expect(await open(page, gp(), '?r2') === 'laps', 'no laps')
       await page.click('#nav >> text=Share lap')
       await sheetReady(page)
-      const cls = await page.locator('.soc-sheet label', { hasText: 'Class' }).locator('select').inputValue()
-      expect(cls === 'Shifter', `the sheet starts from ${cls}`)
+      const cls = page.locator('.soc-sheet label', { hasText: 'Class' }).locator('select')
+      expect(await cls.inputValue() === 'Rental', `where the last lap was a Rental's it starts from ${await cls.inputValue()}`)   // WEB-131
+      await page.locator('.soc-where select').selectOption({ label: 'New track…' })
+      await page.waitForFunction(() => [...document.querySelectorAll('.soc-sheet label')].find((l) => /^Class/.test(l.textContent)).querySelector('select').value === 'Shifter').catch(() => { throw new Error('a new track does not start from my class') })
       await page.click('.soc-sheet >> text=Cancel')
     })
     for (const h of ['#/u/apex_otter', '#/u/turbo_turnip', '#/u/kerb_heron']) {
@@ -7647,7 +7896,7 @@ print(json.dumps({
     expect(/No laps here yet/.test(await text(page, '.soc-empty')) && /None yet/.test(await text(page, '.soc-rail')) && !(await page.$('.soc-home .soc-skel')), `Home: ${await text(page, '.soc-home')}`)
     await step('a file is asked for', async () => {
       await page.evaluate(() => { window.showOpenFilePicker = async () => { window.__asked = true; throw new DOMException('', 'AbortError') } })
-      await page.click('.soc-empty button >> text=Open a recording')
+      await page.click('.soc-empty button >> text=Share a lap')
       await page.waitForFunction(() => window.__asked)
     })
     for (const width of [360, 768, 1280]) {
@@ -8538,6 +8787,223 @@ print(json.dumps({
     expect(!left.length, `left behind: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
+  },
+
+  // WEB-123. A phone, by touch: an iPhone's window and pointer in either browser. Every menu and field is 44 px high (WebKit drew a
+  // <select> at 22 px) and in 16 px text (iOS zooms the page into a smaller one); what is pressed answers 22 px above and below its
+  // middle, or to its neighbour; a thing that cannot be done yet says why at a tap; a recent session with no link opens the chooser.
+  async 'touch-phone'() {
+    const page = await newPage(site.url, PHONE), out = foreign(page)
+    try {
+      const sound = (what) => step(what, async () => {
+        const bad = await page.evaluate(() => {
+          const said = [], seen = (e) => { const s = getComputedStyle(e); return e.getClientRects().length && s.visibility !== 'hidden' && !e.closest('[inert]') }
+          for (const e of document.querySelectorAll('select, textarea, input:not([type=checkbox], [type=range], [type=file])')) {
+            if (!seen(e)) continue
+            const h = e.getBoundingClientRect().height, f = parseFloat(getComputedStyle(e).fontSize)
+            if (h < 43.5 || f < 16) said.push(`${e.tagName} "${e.ariaLabel ?? e.closest('label')?.textContent.slice(0, 20)}": ${h.toFixed(1)} px high, text ${f} px`)
+          }
+          return said
+        })
+        expect(!bad.length, bad.join('; '))
+        await fits(page, what)
+      })
+      /** How far up and down from its middle a tap still finds it, after it was brought to the middle of the window. */
+      const reach = (sel) => step(`the reach of ${sel}`, async () => {
+        await page.waitForSelector(sel)
+        const h = await page.$eval(sel, (e) => {
+          e.scrollIntoView({ block: 'center' })
+          const r = e.getClientRects()[0], x = r.left + r.width / 2, y = r.top + r.height / 2, on = (d) => { const t = document.elementFromPoint(x, y + d); return !!t && e.contains(t) }
+          let a = 0, b = 0
+          while (a < 40 && on(-a - 1)) a++
+          while (b < 40 && on(b + 1)) b++
+          return a + b + 1
+        })
+        expect(h >= 43, `${h} px`)
+      })
+      await page.goto(page.base)
+      await page.waitForSelector('.soc-card')
+      await page.tap('.soc-bar1 button >> text=Filters')
+      await page.waitForSelector('.soc-filters select')
+      await sound('Home and its filters')
+      for (const s of ['.soc-file', '.soc-card .soc-track', '.soc-rec-track', '.soc-rec-who']) await reach(s)
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      await page.tap('.soc-record summary .soc-tag')
+      await reach('.soc-record[open] li a')
+      await hash(page, '#/me?goals')
+      await page.waitForSelector('.soc-goal-new select')
+      await sound('my goals')
+      for (const h of ['#/club/new', '#/challenge/new']) {
+        await hash(page, h)
+        await page.waitForSelector('.soc-group-form select')
+        await sound(h)
+      }
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap')
+      await reach('.soc-here')
+      await reach('.soc-lap-what .soc-track')
+      await step('why not', async () => {
+        await page.dispatchEvent('.soc-acts >> text=Compare with my lap', 'click')
+        await page.waitForSelector('.soc-lap-head >> text=Open a recording under Analyse, or share a lap', { timeout: 3000 })
+      })
+      expect(await open(page, gp(), '?p') === 'laps', 'no laps')
+      await page.waitForSelector('.line-ctl select')
+      await sound('the analysis')
+      await reach(`${LAPS}:not(.sel) .vs:not(:disabled)`)
+      await page.tap('#nav >> text=Share lap')
+      await sheetReady(page)
+      await sound('the share sheet')
+      await page.tap('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.tap('.soc-sheet >> text=See it')
+      for (const what of ['Save a picture…', 'Save a vertical clip…']) await step(what, async () => {
+        await page.tap(`.soc-acts >> text=${what}`)
+        await page.waitForSelector('.card-dialog canvas')
+        await sound(what)
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.card-dialog', { state: 'detached' })
+      })
+      await step('a recent session', async () => {
+        await page.goto(`${page.base}?again`)
+        await page.evaluate(() => { delete window.showOpenFilePicker; window.showOpenFilePicker = undefined })
+        const [asked] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.tap('.recent-open')])
+        expect(/^Choose GX\d+\.MP4 again/.test(await text(page, '#msg')), `it says ${await text(page, '#msg')}`)
+        await asked.setFiles(gp())
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+      })
+      await step('the library', async () => {
+        await page.goto(`${page.base}?library`)
+        await page.evaluate(() => { delete window.showOpenFilePicker; window.showOpenFilePicker = undefined })
+        await hash(page, '#/library')
+        await page.waitForSelector('.lib-open')
+        await sound('the library')
+        const [asked] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.tap('.lib-open')])
+        await asked.setFiles(gp())
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+      })
+      if (browserName === 'chrome') await step('a finger on the chart', async () => {
+        await page.goto(`${page.base}?finger#/lap/s4`)
+        const c = await page.waitForSelector('.soc-chart'), at = () => page.getAttribute('.soc-chart', 'aria-valuenow').then(Number)
+        await c.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+        await page.waitForTimeout(200)
+        const r = await c.boundingBox(), y0 = await page.evaluate(() => scrollY)
+        await finger(page, [r.x + 90, r.y + r.height / 2], [180, 3])
+        const a = await at(), y1 = await page.evaluate(() => scrollY)
+        expect(a > 300 && y1 === y0, `across: the cursor is at ${a} m, the page went ${y1 - y0} px`)
+        await finger(page, [r.x + 200, r.y + r.height / 2], [2, -200])
+        await page.waitForFunction((y) => scrollY > y + 80, y1, { timeout: 5000 })
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `menus and fields 44 px high in 16 px text on 9 pages, which fit; 8 targets answer 44 px of finger; a tap says why not, and reopens by the chooser${browserName === 'chrome' ? '; across the chart moves the cursor, up it the page' : ''}; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-123. Safari's rule, put into either browser: a <video> may sound, or on a phone saving its battery start at all, only while
+  // a press is being handled. Watch then plays and sounds at the press; refused, it says so by its button.
+  async 'touch-watch-sound'() {
+    const page = await newPage(site.url, PHONE), out = foreign(page)
+    try {
+      await page.addInitScript(() => {
+        const M = HTMLMediaElement.prototype, { play } = M, muted = Object.getOwnPropertyDescriptor(M, 'muted'), free = new WeakSet()
+        let pressed = false
+        addEventListener('click', () => { pressed = true }, true)
+        addEventListener('click', () => { pressed = false })
+        M.play = function () {
+          if (pressed) free.add(this)
+          return free.has(this) ? play.call(this) : Promise.reject(new DOMException('not in a press', 'NotAllowedError'))
+        }
+        Object.defineProperty(M, 'muted', { ...muted, set(on) { if (!on && this.muted) { if (pressed) free.add(this); else this.pause() } muted.set.call(this, on) } })
+      })
+      await page.goto(`${page.base}#/watch/s4`)
+      const film = '.w-lap:not([inert]) video', state = () => page.$eval(film, (v) => [v.paused, v.muted].join())
+      await page.waitForSelector(film, { timeout: 60000 })
+      await step('refused', () => page.waitForSelector('.w-bar button[aria-label=Play]', { timeout: 5000 }))
+      await page.tap('.w-bar button[aria-label=Play]')
+      await step('Play', () => page.waitForFunction((q) => document.querySelector(q).currentTime > 0.2, film, { timeout: 8000 }))
+      await page.tap('.w-bar button[aria-label=Sound]')
+      await page.waitForTimeout(400)
+      expect(await state() === 'false,false', `after Sound, paused and muted: ${await state()}`)
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return 'refused, it shows Play; a press plays it, another gives it its sound and it plays on; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-123. No room for files: a private window (Safari's has no private file system) and a Safari before 26 (no way to write to
+  // it). No video is offered, the sheet says why, the lap is shared without; and a browser that promises nothing for what it keeps says so.
+  async 'no-room-for-files'() {
+    const said = []
+    for (const [kind, why] of [['private', 'this browser keeps no files in a private window'], ['old', 'Safari can from version 26']]) {
+      const page = await newPage(site.url, PHONE), out = foreign(page)
+      try {
+        await page.addInitScript((kind) => {
+          if (kind === 'old') delete FileSystemFileHandle.prototype.createWritable
+          else StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException('The operation failed for an unknown transient reason (e.g. out of memory).', 'UnknownError'))
+          StorageManager.prototype.persist = () => Promise.resolve(false)
+        }, kind)
+        await step(kind, async () => {
+          if (kind === 'private') {
+            await page.goto(`${page.base}#/lap/s4`)
+            await page.waitForSelector(`.soc-wait >> text=${why}`, { timeout: 20000 })
+          }
+          expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+          await page.tap('#nav >> text=Share lap')
+          await sheetReady(page)
+          await page.waitForSelector(`.soc-sheet >> text=${why}`, { timeout: 5000 })
+          expect(!await page.$('.soc-check input'), 'a video is offered')
+          await page.tap('.soc-sheet button.primary')
+          await page.waitForSelector('text=Shared on this browser')
+          await page.waitForSelector('.soc-may-go')
+          await page.tap('.soc-sheet >> text=See it')
+          await page.waitForSelector('.soc-lap .soc-hero')
+          expect(!await page.$('.soc-wait, .soc-lap .soc-err'), 'the lap has a video that failed')
+          expect(!page.errors.length, page.errors.join(' | '))
+          expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+        })
+        said.push(kind)
+      } finally { await page.context().close() }
+    }
+    return `${said.join(' and ')}: no video offered, one line why; the lap is shared; what may be deleted is said; 0 foreign requests`
+  },
+
+  // WEB-123. A phone lying down, its notch 59 px at either side and the home bar under the page (CDP says so to Chrome; no other
+  // browser here can be told): nothing pressed or read lies under them.
+  async 'safe-areas'() {
+    if (browserName !== 'chrome') return 'skipped: only Chrome can be told of a notch'
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 844, height: 390 } }), out = foreign(page)
+    try {
+      await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, bottom: 21, top: 0 } })
+      const clear = (what) => step(what, async () => {
+        await page.waitForTimeout(300)
+        const [env, bad] = await page.evaluate(() => {
+          const p = document.body.appendChild(Object.assign(document.createElement('i'), { id: 'inset' })), w = (p.style.cssText = 'position:fixed;width:env(safe-area-inset-left)', p.getBoundingClientRect().width), bad = []
+          p.remove()
+          for (const e of document.querySelectorAll('a[href], button, input, select, h1, h2, p, canvas')) {
+            const r = e.getBoundingClientRect(), s = getComputedStyle(e)
+            if (r.width < 2 || s.visibility === 'hidden' || e.closest('[inert]') || e.closest('.soc-rail, .soc-filters')) continue
+            if (r.left < 58.5 || r.right > innerWidth - 58.5) bad.push(`<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${(e.ariaLabel || e.textContent).trim().slice(0, 24)}" ${Math.round(r.left)}–${Math.round(r.right)}`)
+          }
+          return [w, bad]
+        })
+        expect(env === 59, `the browser says ${env} px, not 59`)
+        expect(!bad.length, `under the notch: ${bad.slice(0, 4).join('; ')}`)
+      })
+      await page.goto(page.base)
+      await page.waitForSelector('.soc-card')
+      await clear('Home')
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap h1')
+      await clear('a lap')
+      await hash(page, '#/watch/s4')
+      await page.waitForSelector('.w-lap:not([inert]) .w-say')
+      await clear('Watch')
+      const foot = await page.$eval('.w-bar button', (b) => innerHeight - b.getBoundingClientRect().bottom)
+      expect(foot >= 21, `Watch's bar ends ${foot} px over the window's end`)
+      expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+      await clear('the analysis')
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return 'Home, a lap, Watch and the analysis are clear of a 59 px notch at either side; 0 foreign requests'
+    } finally { await page.context().close() }
   },
 
   // WEB-128. "Save a picture…": the file is the preview, at its three sizes; its line is the lap's, each place in its speed's colour; what is

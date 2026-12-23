@@ -38,6 +38,7 @@
 .soc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .soc-act { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--r2);
   background: none; color: var(--dim); font-size: 14px; }
+.soc-act[aria-disabled="true"] { opacity: .5; cursor: default; }
 a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); background: var(--raise); text-decoration: none; }
 .soc a.soc-act:hover, .soc a.note:hover { color: var(--fg); }
 .soc a.soc-act.accent { color: var(--acc); }
@@ -117,6 +118,8 @@ body.home .soc { padding-top: var(--s5); }
 .soc-lap-head .soc-acts { margin-left: calc(-1 * var(--s3)); }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
   background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2); min-width: 0; }
+/* WebKit draws a menu of its own at 22 px, whatever its height is said to be: so every browser gets this one (WEB-123). */
+.soc select, .soc-sheet select { appearance: none; padding-right: 26px; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
 .soc-acts select { font-size: 14px; }
 /* With a video: the picture beside the map, the chart under both, being what seeks it. */
@@ -193,7 +196,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-pane figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); padding: var(--s1) var(--s3); font-size: 14px; } .soc-pane .now { margin-left: auto; }
 .soc .soc-scrub { display: block; width: calc(100% - 2 * var(--s3)); min-height: 32px; margin: 0 var(--s3); padding: 0; border: 0; background: none; accent-color: var(--acc); }
 .soc-pair > .note { padding: 0 var(--s3) var(--s2); } .soc-pair > .note a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
-.soc-pair .soc-controls { flex-wrap: wrap; } .soc-controls select { font-size: 14px; padding: 0 var(--s2); max-width: 150px; }
+.soc-pair .soc-controls { flex-wrap: wrap; } .soc-controls select { font-size: 14px; padding-left: var(--s2); max-width: 150px; }
 .soc-controls .soc-pair-on, .soc-controls .soc-pair-off { width: auto; white-space: nowrap; padding: 0 var(--s3); color: var(--acc); } .soc-pair-on { margin-left: auto; } .soc-pair-on + .sound { margin-left: 0 !important; }
 .soc-pair-d { margin-left: auto; padding: 0 var(--s2); }
 
@@ -252,7 +255,13 @@ body.home .soc { padding-top: var(--s5); }
 .soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; } .soc-sheet .soc-filter { margin: 0; }
 /* One row, a known track or a new one with its name: nothing under it moves when the tracks are in. */
 .soc-where { grid-column: 1 / -1; display: flex; gap: var(--s3); } .soc-where label { flex: 1 1 0; }
+.soc-where > .note { flex: 1 1 0; align-self: end; padding-bottom: var(--s3); }
 .soc-whole { display: flex; flex-direction: column; min-height: 64px; }
+/* Share is in sight whatever the window's height (WEB-131): one press is enough only if it can be seen. */
+.soc-share > .soc-acts { position: sticky; bottom: 0; margin: calc(-1 * var(--s2)) 0 calc(-1 * var(--s5)); padding: var(--s3) 0 var(--s4); background: var(--panel); }
+.soc-room { min-height: 206px; } @media (max-width: 480px) { .soc-room { min-height: 256px; } }
+/* The caption offered (WEB-131): room for two lines of it, so that nothing moves when it is there. */
+.soc-offer { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); } .soc-offer .note { flex: 1; min-width: 0; min-height: 2.8em; overflow-wrap: anywhere; }
 
 /* Two fifths of a page this wide is less than the table of thirds needs: halves. */
 @media (max-width: 900px) { .soc-corners { min-height: 600px; } .soc-lap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
@@ -288,3 +297,15 @@ body.home .soc { padding-top: var(--s5); }
   .soc-corners .soc-table thead th { text-transform: none; letter-spacing: 0; } .soc-corners .say, .soc-corners .say button { width: 32px; } .soc-corners .say button { padding: 12px 6px; }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); } }
+/* Under a finger (WEB-123). iOS zooms the page into a field whose text is under 16 px, and leaves it so. What is pressed is
+   44 px high: by its row where there is room, else by a reach over what does nothing. A name or a link in a sentence stays a line. */
+@media (pointer: coarse) {
+  .soc .soc-filters select, .soc-acts select, .soc-controls select { font-size: 16px; }
+  .soc-table td > a, .soc-record li > a, .soc .soc-file { display: inline-flex; align-items: center; min-height: var(--tap); }
+  :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a) { position: relative; }
+  :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a)::after { content: ""; position: absolute; inset: -13px 0; }
+  .soc .soc-card .soc-track { position: relative; height: var(--tap); margin: -8px 0 -14px; padding: 8px 0 14px; }
+  .soc .soc-scrub { min-height: var(--tap); }
+  .soc-rail li { padding-block: 0; } .soc-rail li > .soc-rec-track, .soc-rail li > .soc-rec-time { line-height: var(--tap); } .soc-rail .soc-rec-who { min-height: var(--tap); }
+  .soc-rail .soc-skel.rec { height: 88px; }
+}
