@@ -6,7 +6,6 @@ import './profile.css'
 import { hasMph } from '../analysis/mph'
 import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
-import { afterExport, exporting } from '../exporting'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
 import { refreshFeed, refreshFollowing } from './kept'
@@ -100,17 +99,19 @@ function WithMe(props: { handle: string }) {
   return <a class="soc-btn" href={to.versus(me.data?.handle ?? 'you', props.handle)}>Head to head</a>
 }
 
-/** km/h or mph (WEB-105): this browser's, whoever is signed in. */
 /** A session an older build cached has its speeds in km/h only (WEB-106.4): read again from its files (WEB-121), once
- *  an export has ended. With the files out of reach it stays as it is. */
+ *  an export has ended (read off its button: importing exporting.ts here costs the entry chunk bytes). With the files
+ *  out of reach it stays as it is. */
 function reread(): void {
   const { session: s, files } = store.get()
   if (!U.mph || !s?.stats?.perLap?.[0] || hasMph(s) || !files?.length) return
-  if (exporting()) return afterExport(reread)
-  Promise.all(files.map((f) => f.file.slice(0, 1).arrayBuffer())).then(() => import('../app/boot')).then((m) => { if (U.mph && store.get().session === s && !exporting()) void m.reboot(files) })
+  const busy = () => !!document.querySelector('[data-export=running]')
+  if (busy()) return void setTimeout(reread, 1000)
+  Promise.all(files.map((f) => f.file.slice(0, 1).arrayBuffer())).then(() => import('../app/boot')).then((m) => { if (U.mph && store.get().session === s && !busy()) void m.reboot(files) })
     .catch((e) => console.warn('[units] not read again:', e))
 }
 
+/** km/h or mph (WEB-105): this browser's, whoever is signed in. */
 export function Units() {
   const [mph, set] = useState(U.mph)
   const pick = (on: boolean) => {
