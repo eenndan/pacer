@@ -8,7 +8,7 @@
 /* A person's link underlines the name, not the picture. */
 .soc a.soc-who:hover, .soc a.soc-rec-who:hover { text-decoration: none; } .soc a.soc-who:hover b, .soc-board a.soc-who:hover > span:last-child { text-decoration: underline; }
 .soc a.note, .soc a.soc-act { color: var(--dim); }
-.soc p, .soc-tile, .soc-comments li, .soc-track-page li a, .soc-new a, .soc-record li, .soc h1, .soc h2, .soc h3, .soc-track, .soc-legend, .soc-tag, .soc-stats dd, .soc-board th { overflow-wrap: anywhere; }
+.soc p, .soc-tile-what, .soc-tile-name, .soc-comments li, .soc-track-page li a, .soc-new a, .soc-record li, .soc h1, .soc h2, .soc h3, .soc-track, .soc-legend, .soc-tag, .soc-stats dd, .soc-board th { overflow-wrap: anywhere; }
 /* A long name (40 letters, a track 60) ends in dots or on the next line, never past the page (WEB-121). */
 .soc-by, .soc-by .soc-who, .soc-lap-what > *, .soc-legend > *, .soc-acts > * { min-width: 0; max-width: 100%; } .soc select { max-width: 100%; text-overflow: ellipsis; }
 .soc .faster { color: var(--faster); } .soc .slower { color: var(--slower); } .soc .accent { color: var(--acc); }
@@ -54,7 +54,7 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-rail li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s2); padding: var(--s2) var(--s4); }
 .soc-rail li + li { border-top: 1px solid var(--line); }
 .soc-rec-track { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.soc .soc-rec-time { color: var(--acc); font-weight: 650; }
+.soc .soc-rec-time { color: var(--acc); font-weight: 650; } .soc-rec-time, .soc-rec-track { line-height: 24px; }
 .soc-rec-who { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); min-height: 32px; }
 .soc-rec-who .soc-av { width: 22px; height: 22px; font-size: 9px; }
 .soc-thumb { display: block; position: relative; height: 210px; border-radius: var(--r2); background: var(--bg); }
@@ -102,7 +102,7 @@ body.home .soc { padding-top: var(--s5); }
 /* Loading: the shape of what is coming, so nothing moves when it does. */
 .soc-skel { border-radius: var(--r3); background: var(--panel); animation: soc-pulse 1.4s ease-in-out infinite alternate; }
 .soc-skel.tile { height: 236px; } .soc-skel.head { height: 120px; margin-bottom: var(--s4); } .soc-skel.map { height: 320px; }
-.soc-rail .soc-skel.rec { box-sizing: content-box; height: 53.75px; border-radius: 0; }
+.soc-rail .soc-skel.rec { box-sizing: content-box; height: 56px; border-radius: 0; }
 @keyframes soc-pulse { from { opacity: 1; } to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .soc-skel { animation: none; } }
 
@@ -111,7 +111,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-lap-head, .soc-lap > .soc-skel.head { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s2); }
 .soc h1.soc-hero { font-size: clamp(44px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -.01em; }
 .soc-lap-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-.soc-lap-head .soc-acts { margin-left: calc(-1 * var(--s3)); gap: 0; } .soc-lap-head .soc-acts select { margin: 0 var(--s3); }
+.soc-lap-head .soc-acts { margin-left: -10px; gap: 0; } .soc-lap-head .soc-act { padding: 0 10px; } .soc-lap-head .soc-acts select { margin: 0 10px; }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
   background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2); min-width: 0; }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
@@ -123,7 +123,7 @@ body.home .soc { padding-top: var(--s5); }
   /* The picture and the trace that seeks it on one screen of a laptop: the head gives up its height. */
   .has-video > .soc-lap-head { flex-flow: row wrap; align-items: center; gap: 0 var(--s4); }
   .has-video > .soc-lap-head .soc-by, .has-video > .soc-lap-head .soc-caption { flex-basis: 100%; }
-  .soc .has-video h1.soc-hero { font-size: 40px; } .has-video > .soc-lap-head .soc-acts { margin: 0 0 0 auto; }
+  .soc .has-video h1.soc-hero { font-size: 40px; } .has-video > .soc-lap-head .soc-acts { flex-basis: 100%; }
 } .soc-lap.has-video > .soc-video { grid-area: video; } .soc-lap.has-video > .soc-lap-map { grid-area: map; } .has-video > .soc-lap-map { height: 100%; min-height: 240px; }
 .soc-lap.has-video > .soc-lap-chart { grid-area: chart; } .has-video > .soc-lap-chart { height: 240px; }
 .soc-video { min-width: 0; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
@@ -155,7 +155,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-table thead th { height: 32px; color: var(--dim); font-size: var(--t-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 /* The thirds' headings wrap where a wide system font leaves them no room: on one line they held the table
    wider than a 360 px page, and than its panel at any width under 900. The leaderboard scrolls in its own box. */
-.soc-lap-sectors thead th { white-space: normal !important; }
+.soc-lap-sectors { overflow-x: auto; } .soc-lap-sectors thead th { white-space: normal !important; }
 .soc-table tr > :first-child { text-align: left; } .soc-table tbody tr:last-child > * { border-bottom: 0; }
 .soc-lap-sectors tbody tr:last-child > *, .soc-corners tbody tr:last-child > *, .soc-between tbody tr:last-child > * { font-weight: 650; border-top: 1px solid var(--line-2); }
 .soc-board tr > :nth-child(2) { text-align: left; width: 99%; max-width: 0; } .soc-board .soc-who { max-width: 100%; }
@@ -287,7 +287,6 @@ body.home .soc { padding-top: var(--s5); }
 /* Windows' high contrast (WEB-124): it takes the backgrounds and the borders' colours away. What is chosen, and what is a
    picture of a figure, keep theirs. */
 @media (forced-colors: active) {
-  .soc canvas, .soc-dialog canvas, .soc-key i, .soc-bar i, .soc-by i, .soc-av, .soc-play, .soc-badge { forced-color-adjust: none; }
-  .soc canvas, .soc-dialog canvas { background: var(--panel); }
-  .soc [aria-pressed="true"], .soc-dialog [aria-pressed="true"], .soc .soc-filter a[aria-current], .soc-steps [aria-current], .soc tr.mine { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; } .soc tr.mine * { color: HighlightText; }
+  .soc canvas, .soc-map, .soc-key i, .soc-bar i, .soc .by i, .soc-av, .soc-play, .soc-badge { forced-color-adjust: none; } .soc canvas, .soc-map { background: var(--panel); }
+  [aria-pressed="true"], [aria-current], .soc tr.mine { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; } .soc tr.mine * { color: HighlightText; }
 }

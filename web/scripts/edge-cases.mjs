@@ -22,6 +22,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
+import { complaints } from './a11y.mjs'
 
 const args = process.argv.slice(2)
 let only = null
@@ -8267,6 +8268,71 @@ print(json.dumps({
     expect(!left.length, `left behind: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
+  },
+
+  // WEB-124. Every page of the social part on a phone and on a desk: each text readable against what is behind it, each control
+  // with a name (a11y.mjs); what is chosen told apart in Windows' high contrast; the sheet of a lap's "⋯" keeping the Tab
+  // key and giving the focus back. Page errors are the runner's own check.
+  async 'social-a11y'(page) {
+    const out = foreign(page), bad = []
+    const pages = [['#/', '.soc-card canvas'], ['#/following', '.soc-people li'], ['#/?class=Junior&cond=Wet&when=1d', '.soc-empty, .soc-end'], ['#/explore', '.soc-new li'], ['#/tracks', '.soc-tile'],
+      ['#/track/tinder-hollow', '.soc-board tbody tr'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity'], ['#/search?q=o', '.soc-search li'], ['#/search?q=zzz', '.soc-search .soc-empty'],
+      ['#/lap/s1', '.soc-corners[aria-busy=false] tbody tr'], ['#/lap/s1/analysis', '.soc-study canvas'], ['#/learn/s1', '.soc-step h2'], ['#/session/s6', '.soc-session-laps tbody tr'], ['#/watch/s1', '.w-lap:not([inert]) .w-facts'],
+      ['#/vs/apex_otter/slipstream_newt', '.soc-duel'], ['#/u/oversteer_owl', '.soc-tile'], ['#/u/oversteer_owl?progress', '.soc-climb'], ['#/me', '.soc-profile .soc-empty'], ['#/me?goals', '.soc-goal-new'],
+      ['#/me?saved', '.soc-profile .soc-empty'], ['#/me?privacy', '.soc-privacy'], ['#/nope', '.soc-failed']]
+    await page.goto(page.base + '#/')
+    for (const width of [390, 1280]) {
+      await sized(page, width)
+      for (const [h, there] of pages) {
+        await step(`${h} at ${width}`, async () => {
+          await hash(page, h)
+          await page.waitForSelector(there)
+          await page.waitForFunction(() => !document.querySelector('#social [aria-busy=true]'))
+        })
+        bad.push(...(await complaints(page)).map((x) => `${h} at ${width}: ${x}`))
+      }
+    }
+    expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
+
+    await hash(page, '#/lap/s1')
+    const more = '.soc-lap-head .soc-more-act', inside = () => page.evaluate(() => !!document.activeElement.closest('dialog[open]') || document.activeElement === document.body)
+    await page.waitForSelector(more)
+    await page.focus(more)
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('dialog[open]')
+    expect(!(await complaints(page)).length, `the sheet: ${(await complaints(page)).join('; ')}`)
+    // Past its last control the Tab goes to the browser's own, which here is the body: never to the page under it.
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await inside(), 'the Tab key left the sheet for the page under it') }
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog[open]', { state: 'detached' })
+    expect(await page.evaluate((s) => document.activeElement === document.querySelector(s), more), 'the focus did not come back to the button')
+
+    await hash(page, '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody tr')
+    await page.emulateMedia({ forcedColors: 'active' })
+    const [on, off] = await page.evaluate(() => ['true', 'false'].map((x) => getComputedStyle(document.querySelector(`.soc-board-by [aria-pressed=${x}]`)).backgroundColor))
+    expect(on !== off, `in high contrast the chosen class looks as the others: ${on}`)
+    expect(!out.length, `foreign: ${out}`)
+    return `${pages.length} pages at 390 and 1280 px: every text at 4.5:1 or more (3:1 when large), every control named; the sheet keeps the Tab and gives the focus back; 0 foreign requests`
+  },
+
+  // WEB-124. Two laps of one time: neither quicker nor slower, by colour or by word. And the map's key clear of its map.
+  async 'social-even'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const { id: a } = await shareLap(page, 2, { name: 'Even Oval' }), { id: b } = await shareLap(page, 2, { track: 'Even Oval' })
+    await hash(page, `#/lap/${b}/vs/${a}`)
+    const d = await page.waitForSelector('.soc-legend b')
+    const seen = await d.evaluate((e) => ({ says: e.textContent, colour: getComputedStyle(e).color, plain: getComputedStyle(e.parentElement).color }))
+    expect(/^[+−]?0\.000$/.test(seen.says) && seen.colour === seen.plain, `an even time: ${JSON.stringify(seen)}`)
+    for (const width of [360, 390, 768, 1280]) {
+      await sized(page, width)
+      const [map, key] = await page.evaluate(() => [document.querySelector('.soc-lap-map canvas').getBoundingClientRect().bottom, document.querySelector('.soc-key').getBoundingClientRect().top])
+      expect(key >= map, `at ${width} the key lies ${(map - key).toFixed(1)} px over the map`)
+      await fits(page, `a lap against its even at ${width}`)
+    }
+    expect(!out.length, `foreign: ${out}`)
+    return `${seen.says} in the text's own colour; the key under the map at 360, 390, 768 and 1280 px; 0 foreign requests`
   },
 }
 
