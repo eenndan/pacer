@@ -5,9 +5,9 @@
 import { useRef, useState } from 'preact/hooks'
 import './groups.css'
 import { api } from './api'
-import { ChallengeList, ClubList, GroupMore } from './ChallengeList'
+import { ChallengeList, ClubList, GroupMore, stateAt } from './ChallengeList'
 import { Standings } from './Standings'
-import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Club, type ClubDraft, type ClubPage, type Track, type User } from './contracts'
+import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, type ClubDraft, type ClubPage, type Track, type User } from './contracts'
 import { standing } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
@@ -42,7 +42,7 @@ function OneClub(props: { id: string; q?: string }) {
   const [error, say] = useState<string | null>(null), [sure, setSure] = useState(false), [all, showAll] = useState(false), [turn, setTurn] = useState(0), [editing, edit] = useState(false), [closing, close] = useState(false)
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />
   if (!d.data) return <div aria-busy="true" aria-label="Loading the club"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { club, challenges, me, home } = d.data, last = club.member && club.members === 1 && !club.sample
+  const { club, challenges, me, home } = d.data, ended = (c: Challenge) => stateAt(c, Date.now()) === 'finished', on = challenges.filter((c) => !ended(c)), over = challenges.filter(ended), last = club.member && club.members === 1 && !club.sample
   const again = async (more?: () => void) => {
     const [now, theirs] = await standing(() => Promise.all([api.club(club.id), api.challenges(club.id)]))
     const track = !now.homeTrack ? null : now.homeTrack.id === home?.id ? home : (await api.track(now.homeTrack.id)).track
@@ -101,7 +101,8 @@ function OneClub(props: { id: string; q?: string }) {
       </div>
       <section class="soc-panel" aria-labelledby="cl-ch">
         <h2 id="cl-ch">Challenges</h2>
-        {challenges.length ? <ChallengeList list={challenges} club /> : <p class="note">None yet.</p>}
+        {on.length ? <ChallengeList list={on} club /> : <p class="note">{over.length ? 'None running.' : 'None yet.'}</p>}
+        {over.length ? <details class="soc-over"><summary>{over.length} finished</summary><ChallengeList list={over} club state /></details> : null}
         {club.member ? <p><a class="soc-btn" href={to.challenge('new', `club=${encodeURIComponent(club.id)}`)}>New challenge for the club</a></p> : null}
       </section>
       <section aria-labelledby="cl-laps">

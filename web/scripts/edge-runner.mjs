@@ -23,7 +23,7 @@ const TIMES = new URL('./edge-times.json', import.meta.url)
 // are in this file too, with the seconds GitHub's runner took (WEB-163), or one part of the suite would get card-clip as if it were short.
 const LINUX_TIMES = new URL('./edge-times-linux.json', import.meta.url)
 const SERIAL = new Set(['report-save', 'seek-ruler', 'play-pass', 'home-drop-during-feed', 'social-video',
-  'social-side-by-side', 'watch-feed', 'watch-video'])
+  'social-side-by-side', 'watch-feed', 'watch-video', 'chart-zoom'])
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const readTimes = (from = TIMES) => { try { return JSON.parse(readFileSync(from, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return {}; throw e } }
 

@@ -126,7 +126,7 @@ def constants():
 
     from studio import map_render, plots_view
     sym = {}
-    for k in ("t", "star"):
+    for k in theme.SERIES_SYMBOL:
         path = Symbols[k]
         pts = [[path.elementAt(i).x, path.elementAt(i).y] for i in range(path.elementCount())]
         sym[k] = pts[:-1] if pts[0] == pts[-1] else pts
@@ -139,7 +139,7 @@ def constants():
     finally:
         theme.set_palette(was)
     decels = [0.0, 0.1, 0.16, 0.2371, 0.3, 0.45, 0.9]
-    return {"styles": styles(), "symbols": sym, "colours": colours, "gate": chart_stats.GAIN_GATE_KMH, "rate": map_render.RATE_FLAT_EPS_SS,
+    return {"styles": styles(), "symbols": sym, "shapes": theme.SERIES_SYMBOL, "colours": colours, "gate": chart_stats.GAIN_GATE_KMH, "rate": map_render.RATE_FLAT_EPS_SS,
             "alpha": plots_view.GAIN_FILL_ALPHA, "tips": [plots_view.gain_tip(None), plots_view.gain_tip("mph")],
             "ideal": [plots_view.IDEAL_IS_BASELINE_TIP, plots_view.IDEAL_IS_ONE_LAP_TIP, plots_view.NO_IDEAL_TIP],
             "sizes": [[d, theme.brake_glyph_size(d)] for d in decels]}

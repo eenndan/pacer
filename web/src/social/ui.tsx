@@ -113,11 +113,6 @@ export const Fold = (props: { open: boolean; set: (open: boolean) => void; class
   <button type="button" class={`${props.class ?? 'soc-act'} soc-fold`} aria-expanded={props.open} onClick={() => props.set(!props.open)}>{props.children}</button>
 )
 
-/** What cannot be done yet: under a mouse its title says why, at a press the page does, for a finger has no hover (WEB-123). */
-export const NotYet = (props: { label: string; why?: string; say: (why: string | null) => void }) => (
-  <button type="button" class="soc-act" aria-disabled="true" title={props.why} onClick={() => props.say(props.why ?? null)}>{props.label}</button>
-)
-
 /** Who may see a lap, in words. */
 export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
 
@@ -333,7 +328,8 @@ const YOU = 'You'
 export const whose = (p: { author: User; mine?: boolean }): string => (p.mine ? YOU : p.author.name)
 /** Beside the name. A lap of one's own says so, once the name does not. */
 export const Handle = ({ of: { mine, author } }: { of: LapPost }) => <span class="note">{mine && author.name !== YOU ? 'You · ' : ''}@{author.handle}</span>
-export function Byline(props: { post: LapPost }) {
+/** `children`: what is done about its driver. */
+export function Byline(props: { post: LapPost; children?: ComponentChildren }) {
   const { author, createdAt, editedAt } = props.post
   return (
     <div class="soc-by">
@@ -341,6 +337,7 @@ export function Byline(props: { post: LapPost }) {
         <Avatar user={author} />
         <span><b>{author.name}</b> <Handle of={props.post} /></span>
       </a>
+      {props.children}
       <span class="note"><time dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time><Edited at={editedAt} /></span>
     </div>
   )

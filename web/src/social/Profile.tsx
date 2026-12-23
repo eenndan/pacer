@@ -9,12 +9,13 @@ import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
+import { Follow } from './Follow'
 import { InstallEntry } from './Install'
 import { standing } from './gone'
-import { follow, refreshFeed } from './kept'
+import { refreshFeed } from './kept'
 import { to, type MeTab } from './routes'
 import { shareALap } from './shareFirst'
-import { Avatar, Failed, Fold, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
+import { Avatar, Failed, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
 
 const NOT_CONNECTED = 'Accounts are not connected yet: this profile is in this browser only, and nobody else sees it.'
 
@@ -76,20 +77,6 @@ function ProfileForm(props: { user: User | null; onDone: () => void; onCancel?: 
   )
 }
 
-function FollowButton(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
-  const { profile } = props
-  const [error, say] = useState<string | null>(null)
-  const click = () => follow(profile.user.handle, !profile.following).then((p) => props.set(p), (e) => say(failed(e)))
-  return (
-    <>
-      <button type="button" class={profile.following ? undefined : 'primary'} aria-pressed={profile.following} onClick={click}>
-        {profile.following ? 'Following' : 'Follow'}
-      </button>
-      {error ? <span class="soc-err" role="alert">{error}</span> : null}
-    </>
-  )
-}
-
 function Unblock(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
   const [error, say] = useState<string | null>(null)
   const click = () => api.block(props.profile.user.handle, false).then((p) => { refreshFeed(); props.set(p) }, (e) => say(failed(e)))
@@ -102,8 +89,8 @@ function RivalButton(props: { profile: UserProfile; set: (p: UserProfile) => voi
   return <><button type="button" aria-pressed={!!profile.rival} onClick={click}>{profile.rival ? 'Rival pinned' : 'Pin as rival'}</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
 const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
-const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Privacy']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
-const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Privacy' }
+const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Settings']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
+const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Settings' }
 
 /** The two of us, track by track (WEB-112). */
 function WithMe(props: { handle: string }) {
@@ -150,7 +137,7 @@ const Waiting = () => <div aria-busy="true" aria-label="Loading the profile"><di
  *  rivals; on anybody's, their progress (WEB-119). */
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab }) {
   const p = useAsync(() => api.user(props.handle), [props.handle])
-  const [editing, edit] = useState(false), [more, fold] = useState(false)
+  const [editing, edit] = useState(false)
   // Whose lap to learn from (WEB-131), over my laps: waited for with the page, so it moves nothing; without it the page is whole.
   const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).then(([found, part]) => ({ found, part }), () => null) } : { of: null }), [props.handle], 'feed')
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
@@ -175,7 +162,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </dl>
           ) : null}
         </div>
-        {isMe ? null : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
+        {isMe ? null : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><Follow profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
@@ -183,10 +170,6 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
         {isMe && !editing ? (
           <div class="soc-acts soc-local">
             <button type="button" onClick={() => edit(true)}>Edit profile</button><a class="soc-btn" href="#/library">Library</a>
-            <Fold class="" open={more} set={fold}>Settings</Fold>
-            {more ? <div class="soc-own"><Units /><InstallEntry />
-              <p class="note">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
-            </div> : null}
           </div>
         ) : null}
       </header>
@@ -198,7 +181,11 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           </nav>
         )}
         {own && !tab && found && part ? <part.Teachers found={found} /> : null}
-        {tab === 'privacy' ? <Later key="privacy" load={privacy} with={{ onGone: again }} /> : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
+        {tab === 'privacy' ? <>
+          <div class="soc-panel soc-set"><Units /><InstallEntry />
+            <p class="note soc-local">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
+          </div>
+          <Later key="privacy" load={privacy} with={{ onGone: again }} /></> : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
           : tab === 'progress' && !blocked ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} /> : tab === 'saved' ? <Later key="saved" load={saved} with={{}} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
           empty={isMe ? <><p>Nothing shared yet. Choose a recording, and its fastest lap is ready to share.</p><p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
