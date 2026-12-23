@@ -69,7 +69,7 @@ function onKey(e: KeyboardEvent): void {
   } else if (k === '1') laps()
   else if (k === '2') show('.stats', 'lapcorners')
   else if (k === '3') show('.stats')
-  else if (k === '4') show('.where:not(.stats, .gmeter)')
+  else if (k === '4') show('.where:not(.stats, .gmeter, .ref-panel)')
   else if (k === '5') show('.stats', 'marks')
   else return
   e.preventDefault()

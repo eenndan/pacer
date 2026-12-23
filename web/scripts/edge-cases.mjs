@@ -3547,6 +3547,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     page.on('console', (m) => { if (/has lost its trace/.test(m.text())) warned.push(m.text()) })
     expect((await open(page, gp())) === 'laps', 'no laps')
     const { id } = await shareLap(page, 2, { name: 'Torn Loop', who: 'public' }), { id: whole } = await shareLap(page, 3, { track: 'Torn Loop', who: 'public' })
+    const saved = join(mkdtempSync(join(tmp, 'torn-')), 'whole.pacerbackup')
+    writeFileSync(saved, await savedBackup(page))
     await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
       const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social')
       s.delete(`~trace:${id}`)
@@ -3563,8 +3565,24 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await hash(page, `#/lap/${whole}`)
     await page.waitForSelector('.soc-lap h1')
     expect(warned.length === 1, `said ${warned.length} times: ${warned}`)
+    // WEB-175: a backup from before has it, and brings it back; whom its driver shows it to since then stays.
+    await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social')
+      s.get(`post:${id}`).onsuccess = (e) => { const r = e.target.result; r.post.visibility = 'private'; s.put(r) }
+      t.oncomplete = () => { o.result.close(); ok() } } }), id)
+    await openRestoring(page, saved)
+    expect(/^Will be added: 1 shared lap\./.test(await text(page, '[data-adds]')), await text(page, '[data-adds]'))
+    await restoring(page)
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap h1')
+    const back = (await allKept(page)).social[`post:${id}`].post
+    expect(!(await page.$('.soc-failed')) && back.trace.x.length > 10, 'it is still without its trace')
+    expect(back.visibility === 'private', `the backup made a private lap ${back.visibility}`)
+    await openRestoring(page, saved)
+    expect(/^Nothing to do/.test(await text(page, '[data-adds]')), `again: ${await text(page, '[data-adds]')}`)
+    await page.click('.soc-sheet >> text=Close')
     expect(!out.length, `requests elsewhere: ${out}`)
-    return 'one of two laps without its trace: the other and the sample on Home and on Me, one line in the console; 0 foreign requests'
+    return 'one of two laps without its trace: the other and the sample on Home and on Me, one line in the console; a backup brings it back, as private as it is now; 0 foreign requests'
   },
 
   // WEB-165. Where a best lap is shown its timing is said to be provisional until the start/finish line is confirmed: Recent, the library, the share
@@ -5863,6 +5881,147 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     const d = await page.evaluate(() => ({ settles: window.__pacerCompare?.settles, bT: window.__pacerCompare?.bT(), src: !!document.querySelectorAll('video')[1]?.src, playing: window.__pacerCompare?.bPlaying() }))
     expect(got, `no pane B frame after a pick in pane A's chapter switch (A's clock read ${picked.aT.toFixed(2)} s then): ${JSON.stringify(d)}`)
     return `picked with pane A between chapter ${chB + 1}'s and ${aCh + 1}'s first frames (its clock ${picked.aT.toFixed(2)} s); pane B framed and ${d.playing ? 'playing' : 'NOT playing'}, ${d.settles} seek(s)`
+  },
+
+  // WEB-175. What came with WEB-155 and WEB-161, together: a reference cleared and another loaded; a mark jumped to out of a comparison with
+  // another recording, which has to end as one of two own laps does (leave_compare_for_seek); C under the shortcut card; 4 with nothing to coach.
+  async 'reference-marks-keys'(page) {
+    const out = foreign(page)
+    await page.goto(page.base)
+    await keepIn(page, 'slower', slower())
+    await keepIn(page, 'known', known())
+    await openFrom(page, 'slower')
+    await openFrom(page, 'known')
+    await page.waitForSelector('.ref-panel', { timeout: 30000 })
+    await page.waitForSelector('[data-mark-status]', { state: 'attached', timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerMarks, null, { timeout: 30000 })
+    await lineSettled(page)
+    const label = () => page.getAttribute('.slot-chart canvas', 'aria-label')
+    const look = () => page.evaluate(() => { const S = window.__pacerProxy.sync(), v = document.querySelector('.slot-chart canvas').__view
+      return { sel: parseInt(document.querySelector('section.laps tr.sel').id.slice(3)), t: S.currentT, panes: document.querySelectorAll('[data-compare-pane]').length, badges: document.querySelectorAll('.cmp-badge').length,
+        said: document.querySelector('[data-mark-status]').textContent, own: v.session === S.session, label: v.canvas.getAttribute('aria-label') } })
+    const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 15000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    // one mark of his, 8 s into a lap that is not the best
+    const best = (await look()).sel
+    const [n, at] = await page.evaluate((best) => { const S = window.__pacerProxy.sync(), l = S.session.laps.filter((l) => l.valid && l.n > best)[0]; S.seek(l.startMediaT + 8); return [l.n, l.startMediaT + 8] }, best)
+    await landed()
+    await page.keyboard.press('b')
+    await page.waitForSelector('.mark-dialog[open]')
+    await page.keyboard.type('kerb')
+    await page.keyboard.press('Enter')
+    await till('no mark', () => document.querySelector('[data-mark-status]').textContent === 'mark added')
+    await page.keyboard.press('Shift+F')
+    await till('not the best lap', (n) => document.querySelector('section.laps tr.sel').id === `lap${n}`, best)
+    await landed()
+    await page.click('.ref-panel > summary')
+    await step('loaded, cleared, loaded again', async () => {
+      const plain = await label()
+      await page.click('.ref-rows button')
+      await till('no Δ to it', () => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('against ref lap'))
+      const first = await label()
+      await page.click('text=Clear reference')
+      await till('it stayed', () => !document.querySelector('.ref-chip'))
+      expect(await label() === plain && (await look()).own, `cleared, the chart is "${await label()}", its own session ${(await look()).own}`)
+      await page.click('.ref-rows button')
+      await page.waitForSelector('.ref-chip')
+      await till('the panel names a reference that the chart is not against', () => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('against ref lap'))
+      expect(await label() === first, `"${await label()}", the first time "${first}"`)
+    })
+    const compared = async () => { await till('no second pane', () => document.querySelector('[data-compare-pane]') && document.querySelectorAll('.cmp-badge').length === 2); await landed() }
+    await step('C under the shortcut card', async () => {
+      await page.click('text=Compare vs reference recording')
+      await compared()
+      await page.locator('section.laps > table').focus()
+      await page.keyboard.press('?')
+      await page.waitForSelector('.keys-card[open]')
+      await page.keyboard.press('c')
+      await page.waitForTimeout(200)
+      expect((await look()).panes === 1, 'C reached the page under the card')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.keys-card', { state: 'detached' })
+    })
+    await step('to a mark in another lap', async () => {
+      await page.keyboard.press('.')
+      await till('the comparison goes on over a lap that is not its own', () => !document.querySelector('[data-compare-pane], .cmp-badge'))
+      await landed()
+      const st = await look()
+      expect(st.sel === n && Math.abs(st.t - at) < 0.1 && /^compare ended; .* — kerb$/.test(st.said) && st.label.startsWith(`Speed against distance, lap ${n} (solid) against ref lap`), `the mark is in lap ${n} at ${at}: ${JSON.stringify(st)}`)
+      await page.keyboard.press('c')
+      await compared()
+      // inside the lap compared it is a seek of the pane's own
+      await page.evaluate((t) => window.__pacerProxy.sync().seek(t), at - 3)
+      await landed()
+      await page.keyboard.press('.')
+      await till('no jump', (t) => Math.abs(window.__pacerProxy.sync().currentT - t) < 0.1, at)
+      expect((await look()).panes === 1 && /^\d+:\d\d · Note — kerb$/.test((await look()).said), `inside the lap: ${JSON.stringify(await look())}`)
+    })
+    await step('4 with nothing to coach', async () => {
+      await page.goto(`${page.base}?parked`)
+      await page.setInputFiles('#file', parked())   // no lap: open() would wait for one
+      await page.waitForSelector('.keys-hint', { timeout: 30000 })
+      await page.waitForSelector('.ref-panel', { timeout: 30000 })
+      expect(!(await page.$('.where:not(.stats, .gmeter, .ref-panel)')), 'it is coached: this proves nothing')
+      await page.keyboard.press('4')
+      await page.waitForTimeout(200)
+      expect(!(await page.$eval('.ref-panel', (d) => d.open)), '4 opened the reference recording')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `a reference again after Clear is on the chart; "." from lap ${best} to the mark in lap ${n} ends the comparison, inside the lap it does not; C and 4 stay where they belong; 0 foreign requests`
+  },
+
+  // WEB-175. The way out of the full screen by the page's address (Back on a phone): the page gone to is in reach, and at its own top; and Esc in the
+  // mark editor is the editor's. Both where the browser has a full screen and where the video fills the page. A lap picked against itself has one
+  // video, and its readout.
+  async 'full-screen-away'(page) {
+    const out = foreign(page)
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.fs-btn', { timeout: 30000 })
+    await page.waitForSelector('[data-mark-status]', { state: 'attached', timeout: 30000 })
+    const look = () => page.evaluate(() => ({ fs: document.querySelector('.slot-video')?.className, native: !!document.fullscreenElement, inert: [...document.querySelectorAll('[inert]')].map((e) => e.id || e.className || e.tagName), over: document.documentElement.style.overflow,
+      y: scrollY, read: !!document.querySelector('.fs-read')?.getClientRects().length, dialogs: document.querySelectorAll('dialog[open]').length, focus: document.activeElement?.className || document.activeElement?.tagName }))
+    const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    // a real screen takes its time to go back, longer than Home takes to come
+    await page.evaluate(() => { const go = Document.prototype.exitFullscreen; Document.prototype.exitFullscreen = async function () { await go.call(this); await new Promise((ok) => setTimeout(ok, 400)); window.__exited = (window.__exited ?? 0) + 1 } })
+    for (const native of [true, false]) await step(native ? "the browser's full screen" : 'the page filled', async () => {
+      if (!native) await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('not allowed')) })
+      const up = () => till('not full', (native) => (native ? document.fullscreenElement?.matches('.slot-video.fs') : document.querySelector('.slot-video.fs-page')), native)
+      await page.setViewportSize({ width: 1280, height: 500 })
+      await page.evaluate(() => scrollTo(0, 200))
+      await page.focus('section.laps > table')
+      await page.keyboard.press('f')
+      await up()
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.mark-dialog', { state: 'detached', timeout: 5000 }).catch(async () => expect(false, `Esc left the editor open: ${JSON.stringify(await look())}`))
+      expect(/ fs/.test((await look()).fs), "the editor's Esc left the full screen")
+      await page.evaluate(() => { location.hash = '#/' })
+      await page.waitForSelector('main.soc a[href^="#/lap/"]', { state: 'attached', timeout: 15000 })
+      await till('Home is out of reach', () => !document.fullscreenElement && !document.querySelector('.fs, [inert]') && document.documentElement.style.overflow !== 'hidden')
+      if (native) await page.waitForFunction(() => window.__exited)
+      await page.waitForTimeout(200)
+      const st = await look()
+      expect(st.y === 0 && st.focus !== 'TABLE', `Home at ${st.y}, the focus on ${st.focus}`)
+      await page.locator('main.soc a[href^="#/lap/"]').first().click({ timeout: 5000 }).catch(() => expect(false, 'a lap on Home cannot be pressed'))
+      await page.waitForFunction(() => location.hash.startsWith('#/lap/'))
+      await page.evaluate(() => { location.hash = '#/analyse' })
+      await page.waitForSelector('section.laps > table', { state: 'visible' })
+      expect(!/ fs/.test((await look()).fs), 'full again')
+    })
+    await step('a lap against itself', async () => {
+      const vs = page.locator(`${LAPS}:not(.sel):not(.invalid)`).first(), id = await vs.getAttribute('id')
+      await vs.locator('button.vs').click()
+      await page.waitForSelector('[data-compare-pane]')
+      await page.click(`#${id} td:nth-child(2)`)
+      await till('two videos of one lap', () => !document.querySelector('[data-compare-pane]') && document.querySelector('.vs-chip'))
+      await page.focus('section.laps > table')
+      await page.keyboard.press('f')
+      await till('one video without its readout', () => document.querySelector('.fs .fs-read')?.getClientRects().length && document.querySelector('.fs .fs-dial').getClientRects().length)
+      await page.keyboard.press('Escape')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return "Home from the full screen, the browser's and the filled page: in reach, at its top; Esc in the mark editor closes that alone; a lap against itself keeps the readout; 0 foreign requests"
   },
 
   // WEB-97. Two compared laps exported as one video (the desktop's File ▸ Export comparison video…):
