@@ -16,3 +16,5 @@
 .soc .soc-group-form input, .soc .soc-group-form select { width: 100%; color: var(--fg); } .soc-group-form input[type="datetime-local"] { appearance: none; color-scheme: dark; } .soc-group-form input[type="datetime-local"]:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
 @media (max-width: 700px) { .soc-group-head { grid-template-columns: minmax(0, 1fr); } .soc-group-head > .soc-map { height: 150px; } .soc-group-form, .soc-podium, .soc-club-two { grid-template-columns: minmax(0, 1fr); } .soc-podium li { flex-flow: row wrap; align-items: center; gap: 0 var(--s3); padding: 0 var(--s3); } .soc-podium .soc-who { flex: 1; } }
 @media (max-width: 480px) { .soc-stand .soc-av { display: none; } }
+/* A club's finished rounds, folded (WEB-178). */
+.soc-over { margin-top: var(--s2); } .soc-over summary { min-height: var(--tap); line-height: var(--tap); color: var(--dim); cursor: pointer; } .soc-over summary:hover { color: var(--fg); }
