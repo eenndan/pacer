@@ -10,7 +10,7 @@
 // marks are kept until the Session's laps, corners, threshold or ideal change.
 
 import type { Lap, Session } from '../contracts'
-import { type BrakePoint, brakePoints, GAIN_ALPHA, type Gain, gainSigns, gainTip, gainWords, GLYPHS, type Glyph, glyphShape, glyphSize, IDEAL_WHY,
+import { type BrakePoint, brakePoints, GAIN_ALPHA, type Gain, gainSigns, gainToRef, gainTip, gainWords, GLYPHS, type Glyph, glyphShape, glyphSize, IDEAL_WHY,
   idealLine, type IdealState, idealState, lapName, MAP_BRAKE, MAP_PLATE, ownDelta, RIM, runsOf, SHAPES } from '../analysis/chartInk'
 import { bestLap, cols } from '../analysis/compare'
 import type { LapDelta } from '../analysis/delta'
@@ -53,6 +53,16 @@ function keep<T>(s: Session, key: string, make: () => T): T {
 const real = (v: { session: Session | null }): Session | null => (v.session && store.get().session?.laps === v.session.laps ? store.get().session : null)
 const brakesOf = (s: Session, l: Lap): BrakePoint[] => keep(s, `b${l.n}`, () => brakePoints(s, l.n))
 const gainOf = (s: Session, a: Lap, b: Lap): Gain | null => keep(s, `g${a.n} ${b.n}`, () => gainSigns(s, a.n, b.n))
+/** WEB-171: the lap of another recording on the chart (reference.tsx's `ref lap N`), shaded against as the desktop does. The desktop
+ *  marks no brake points of it: its rule asks only this recording's laps. */
+let refGain: { r: unknown; n: number; g: Gain | null } | null = null
+function gainToOther(a: Lap): Gain | null {
+  const r = store.get().reference
+  if (!r) return null
+  if (refGain?.r !== r || refGain.n !== a.n) { const c = r.curves(a.n); refGain = { r, n: a.n, g: c && gainToRef(c) } }
+  return refGain.g
+}
+const pairGain = (s: Session, a: Lap, b: Lap | null): Gain | null => (!b ? null : b.n > 0 ? gainOf(s, a, b) : gainToOther(a))
 const isBest = (s: Session, l: Lap): boolean => bestLap(s)?.n === l.n
 /** Where the chart puts metre `d` of a lap's odometer: its curve starts at the lap's first fix, not at the line. */
 const zero = (s: Session, l: Lap): number => colsOf(s, l)?.dist[1] ?? 0
@@ -70,7 +80,7 @@ const whose = (v: Chart, s: Session): Who[] => [
   ...marked(v, v.compare).map((l, k) => ({ l, shape: glyphShape(isBest(s, l), k), ink: k ? REF_INK : THEME.accent })),
   ...v.more.map((l, k) => ({ l, shape: SHAPES[k + 1]!, ink: v.inks?.[k] ?? REF_INK }))]
 /** The lap the selected one is shaded against (PlotsView.gain_pair): the one laid over it, else the line beside it; none of several. */
-const other = (v: Chart): Lap | null => (v.more.length ? (v.more.length > 1 ? null : v.more[0]!) : v.secondary && v.secondary.n > 0 ? v.secondary : null)
+const other = (v: Chart): Lap | null => (v.more.length ? (v.more.length > 1 ? null : v.more[0]!) : v.secondary)
 /** The fastest lap with others laid over it is the level line of their Δ, so the ideal has its place there. */
 const idealOn = (v: Chart, s: Session): IdealState => { const w = idealState(s, v.primary!.n); return w === 'baseline' && v.more.length ? 'ok' : w }
 
@@ -120,10 +130,10 @@ function after(v: Chart): void {
   ctx.rect(x0, M.t - 4, x1 - x0, foot - M.t + 4)
   ctx.clip()
   // The shading, under the curves already there.
-  const q = other(v), g = q && gainOf(s, p, q)
+  const q = other(v), g = pairGain(s, p, q)
   const ways: number[] = []
   if (g && q) {
-    const za = zero(s, p), zb = zero(s, q)
+    const za = zero(s, p), zb = q.n > 0 ? zero(s, q) : 0 // the other recording's curve starts at its line
     ctx.globalCompositeOperation = 'destination-over'
     ctx.globalAlpha = GAIN_ALPHA
     for (const way of [1, -1]) {
@@ -274,7 +284,7 @@ function more(v: Chart): string {
   if (low) out.push(`the ideal lap dashed, ${end(low)}`)
   for (const { l } of whose(v, s)) { const n = brakesOf(s, l).length; if (n) out.push(`${n} brake point${n === 1 ? '' : 's'} of ${lapName(s, l.n)} marked`) }
   const q = other(v)
-  if (q && gainOf(s, p, q)?.sign.some((k) => k)) out.push(`shaded where ${lapName(s, p.n)} is quicker or slower than ${lapName(s, q.n)}`)
+  if (q && pairGain(s, p, q)?.sign.some((k) => k)) out.push(`shaded where ${lapName(s, p.n)} is quicker or slower than ${q.n > 0 ? lapName(s, q.n) : q.label}`)
   return out.map((t) => `; ${t}`).join('')
 }
 const relabel = (v: Chart): void => v.canvas.setAttribute('aria-label', v.describe())

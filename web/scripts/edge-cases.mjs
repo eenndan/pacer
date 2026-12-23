@@ -5357,6 +5357,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       const ctl = (n) => { const b = document.querySelector(`.pass-ctl button[aria-label="${n}"]`); return b.hidden ? null : b.getAttribute('aria-pressed') ?? b.getAttribute('aria-disabled') }
       const a = C && at(A.currentT), b = C && at(C.bT()), v = document.querySelectorAll('.slot-video video')
       return { a: A.currentT, b: C?.bT(), pa: A.playing, pb: C?.bPlaying(), pair: C && [C.aN, C.bN], apart: C && Math.hypot(a[0] - b[0], a[1] - b[1]), dt: A.frameDt, rates: [...v].map((x) => x.playbackRate),
+        big: document.querySelector('.cmp-seam-d')?.textContent, bigOf: document.querySelector('.cmp-seam-of')?.textContent, bigIn: document.querySelector('.cmp-seam-d b')?.className,
         A: badge('a') && [badge('a').textContent, badge('a').className], B: badge('b') && [badge('b').textContent, badge('b').className],
         cap: document.querySelector('.cmp-cap')?.textContent, say: document.querySelector('.pass-say').textContent, win: document.querySelector('.slot-chart canvas').__view.win, scale: !!document.querySelector('.map-scale'),
         ring: document.querySelector('.corner-ring')?.dataset.corner, loop: ctl('Loop this pass'), slow: ctl('Slow motion for this pass, 0.25×'), vs: ctl('Compare with my typical pass'), sel: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent) }
@@ -5381,6 +5382,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(st.ring === m[5] && st.win && !st.scale && st.loop === 'false' && st.slow === 'false' && st.vs === null, `the page: ${JSON.stringify(st)}`)
       for (const b of [st.A, st.B]) neutral(b, /^Δ ([+−]0\.01|0\.00) s$/, 'at the entry')
       expect(st.apart < 4, `the karts are ${st.apart} m apart at the entry`)
+      expect(st.bigOf === st.cap && st.big === `Δbest${st.A[0].slice(1)} since ${m[5]} entry` && !st.bigIn, `the big gap: "${st.bigOf}", "${st.big}" (${st.bigIn})`)
       own = { ea: st.a, eb: st.b, pa: Number(m[2]), pb: Number(m[4]), c: m[5], a: Number(m[1]), b: Number(m[3]) }
     })
     const gap = (own.pa - own.pb).toFixed(2), held = [new RegExp(`^Δ ${gap < 0 ? '−' : '\\+'}${Math.abs(gap).toFixed(2)} s$`), new RegExp(`^Δ ${gap < 0 ? '\\+' : '−'}${Math.abs(gap).toFixed(2)} s$`)]
@@ -5446,6 +5448,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(m && st.say === `Comparing lap 14 (${m[1]}) with your typical pass, lap ${m[2]} (${m[3]}): ${(m[1] - m[3]).toFixed(2)} s slower through C7 as timed · C or Esc: back to lap 14` && st.ring === 'C7' && st.win && st.A[0] === 'Δ —', `"${st.cap}", "${st.say}", ${st.A}`)
       st = await stopped('it did not stop')
       neutral(st.A, new RegExp(`^Δ \\+${(m[1] - m[3]).toFixed(2)} s$`), 'held')
+      expect(st.bigOf === st.cap && st.big === `Δtyp +${(m[1] - m[3]).toFixed(2)} s since C7 entry` && !st.bigIn, `the big gap: "${st.bigOf}", "${st.big}" (${st.bigIn})`)
       expect(st.pair, 'the comparison is gone')
     })
     await step('out of the pass: the laps from the line again', async () => {
@@ -5454,7 +5457,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.keyboard.press('l')
       expect((await look()).say.startsWith('Loop needs a corner: a whole-lap compare has no pass to loop.'), `L in a whole-lap compare: "${(await look()).say}"`)
       st = await stopped('it plays')
-      expect(st.apart < 4 && /^Δ/.test(st.A[0]), `whole laps: ${st.apart} m apart`)
+      expect(st.apart < 4 && /^Δ/.test(st.A[0]) && st.bigOf === `lap 14 vs lap ${st.pair[1]}` && /^Δ [^a-z]*s( [▲▼])?$/.test(st.big), `whole laps: ${st.apart} m apart, "${st.bigOf}" "${st.big}"`)
       await page.keyboard.press('c')
       await till('C did not leave', () => !document.querySelector('[data-compare-pane]'))
     })
@@ -6565,7 +6568,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       const n = Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), ghost = m.dataset.ghost ? m.dataset.ghost.split(' ').map(Number) : null
       return { n, lapS: s.laps.find((l) => l.n === n).timeS, said: document.querySelector('.ref-said').textContent, chip: document.querySelector('.ref-chip')?.textContent ?? null, label: c.getAttribute('aria-label'),
         end: v.delta ? v.delta.deltaS[v.delta.deltaS.length - 1] : null, fast: s.summary.fastestS, panes: document.querySelectorAll('[data-compare-pane]').length, cap: document.querySelector('.cmp-of')?.textContent ?? null,
-        pair: document.querySelector('[data-badge=a]')?.dataset.pair ?? null, badges: [...document.querySelectorAll('.cmp-badge')].map((b) => b.textContent), off: ghost && Math.hypot(ghost[0] - s.x[i], ghost[1] - s.y[i]),
+        pair: [...document.querySelectorAll('[data-seam]')].filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => e.firstElementChild.textContent)[0] ?? null, badges: [...document.querySelectorAll('.cmp-badge')].map((b) => b.textContent), off: ghost && Math.hypot(ghost[0] - s.x[i], ghost[1] - s.y[i]),
         b: d && { n: d.bN, playing: d.bPlaying(), t: d.bT(), target: d.settle?.target, f: d.frameS }, a: window.__pacerProxy.sync().playing, line: String(s.track.line) }
     })
     const till = (what, f, arg, timeout = 15000) => page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
@@ -6592,6 +6595,10 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(st.chip.startsWith('▶ reference: ') && st.chip.endsWith(`best lap ${best[1]}`) && !st.said, `the chip "${st.chip}", its best lap is ${best}; "${st.said}"`)
       expect(st.n === before.n && st.label.includes(`against ref lap ${best[0]} (dashed)`) && Math.abs(st.end - (st.lapS - secs(best[1]) / 1000)) < 0.002, `the chart says "${st.label}", Δ ${st.end} at the line; lap ${st.lapS}, the reference ${best}`)
       expect(st.panes === 0, 'a second video before it is asked for')
+      // WEB-171: every lap here is quicker than that one: shaded so, between the two curves, and none of its brake points
+      await till('no shading', () => document.querySelector('.slot-chart canvas').dataset.gain)
+      const ink = await page.$eval('.slot-chart canvas', (c) => ({ gain: c.dataset.gain, brakes: c.dataset.brakes ?? '', key: c.dataset.inkKey, label: c.getAttribute('aria-label') }))
+      expect(/^1:\d+-\d+/.test(ink.gain) && !ink.brakes.includes('star') && ink.brakes.split(' ').every((b) => b.startsWith(`${st.n},`)) && /uicker/.test(ink.key) && ink.label.includes(`quicker or slower than ref lap ${best[0]}`), JSON.stringify(ink))
       expect(await picture() !== was && !/not drawn/.test(await text(page, '.ref-panel')), 'the map drew no line for it')
     })
     await step('compared', async () => {
@@ -6621,7 +6628,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.selectOption('.cmp-pick', String(other[0]))
       await till('its lap did not change', (n) => window.__pacerCompare?.bN === n, other[0])
       st = await settled('another lap')
-      expect(st.pair === null && st.cap.includes(`this pane only; the Δ charts and lap table still compare against lap ${best[0]}`) && st.end === end && st.off < 6, JSON.stringify(st))
+      expect(st.pair === null && st.cap.includes(`this pane only; the Δ chart and the corners' Δ still compare against lap ${best[0]}`) && st.end === end && st.off < 6, JSON.stringify(st))
     })
     await step('C leaves it and comes back; "vs" is a pair of its own', async () => {
       await page.locator('section.laps table').focus()
@@ -6691,6 +6698,168 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `lap ${st.n} against lap ${best[0]} of another day: Δ, line, ghost and picture at one place; its laps, C, "vs", a refusal, a moved line, no link`
+  },
+
+  // WEB-171: a reference from another recording, everywhere the desktop has it: Stats ▸ Lap corners (its Δ against that lap's own
+  // corner times), the gap between the two videos, the second g circle, the full screen's Δref; the lap table is left alone and
+  // says so; and a sector line added and moved meanwhile ends the comparison only.
+  async 'cross-everywhere'(page) {
+    const out = foreign(page)
+    const corners = async () => { if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary'); await page.click('#stats-tab-lapcorners'); await page.waitForSelector('table.stats-lapcorners tbody tr') }
+    const table = () => page.$eval('table.stats-lapcorners', (t) => ({ head: t.tHead.rows[0].cells[2].textContent, tip: t.tHead.rows[0].cells[2].title, cap: document.querySelector('#stats-cap-lapcorners').textContent, rows: [...t.tBodies[0].rows].map((r) => [...r.cells].map((c) => c.textContent.trim())) }))
+    const num = (t) => parseFloat(t.replace('−', '-'))
+    await page.goto(page.base)
+    await keepIn(page, 'slower', slower())
+    await keepIn(page, 'known', known())
+    await openFrom(page, 'slower')
+    await lineSettled(page)
+    // the reference as its own page has it: the best lap's corners, and its g
+    const theirs = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, a = (x) => [...x]; return { n: s.summary.fastestN, g: s.g && { t: a(s.g.t), lat: a(s.g.lat), long: a(s.g.long), src: s.g.source }, t: a(s.t), m: a(s.mediaT), lag: s.gpsLagS ?? 0 } })
+    await page.keyboard.press('Shift+F')
+    await corners()
+    const ref = await table() // its own page: against itself
+    expect(ref.head === 'Δbest' && ref.rows.every((r) => r[2] === '—'), `the other recording's best lap: ${JSON.stringify(ref.rows[0])}`)
+    await openFrom(page, 'known')
+    await page.waitForSelector('.ref-panel', { timeout: 30000 })
+    await lineSettled(page)
+    const till = (what, f, arg, timeout = 15000) => page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }).catch(async (e) => expect(false, `${what}: ${String(e).slice(0, 80)}`))
+    const laps = () => page.$$eval(LAPS, (r) => r.map((x) => `${x.cells[2].textContent}|${x.cells[2].dataset.bar ?? ''}|${x.cells[2].title}`).join('\n'))
+    await page.click(`${LAPS}:not(.sel):not(.invalid) td:nth-child(2)`)
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await corners()
+    const own = await table(), table0 = await laps()
+    let st
+    await step('the corners against that lap, the lap table as it was', async () => {
+      await page.click('.ref-panel > summary')
+      await page.click('.ref-rows button')
+      await till('no reference', () => document.querySelector('.ref-chip'))
+      await till('the corners are not against it', () => document.querySelector('table.stats-lapcorners thead th:nth-child(3)').textContent === 'Δref')
+      st = await table()
+      const label = (await text(page, '.ref-chip')).replace('▶ reference: ', '')
+      expect(st.tip.includes(`the reference recording's lap — ${label}`) && st.cap.includes(`Δref is against the reference recording: ${label}.`), `it does not say what it is against: "${st.cap}", "${st.tip}"`)
+      expect(st.rows.every((r, i) => r[1] === own.rows[i][1]), 'a corner time changed')
+      expect(st.rows.some((r, i) => r[2] !== own.rows[i][2]), 'no Δ changed')
+      expect((await laps()) === table0, 'the lap table changed')
+      expect((await text(page, '.lap-ref')) === 'Δbest and its bars are against your own best lap, not the reference.', 'the lap table does not say what it is against')
+      await fitsAll(page, (w) => `the corners against the reference at ${w}`)
+      await sized(page, 1280)
+    })
+    await step('the best lap itself has gaps to it', async () => {
+      await page.keyboard.press('Shift+F')
+      await till('not the best lap', () => { const n = window.__pacerProxy.sync().session.summary.fastestN; return document.querySelector('.stats-h')?.parentElement && [...document.querySelectorAll('.stats-h')].some((h) => h.textContent === `LAP ${n} · CORNERS`) && document.querySelector('.slot-chart canvas').__view.primary?.n === n })
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      const b = await table()
+      expect(b.rows.every((r) => /^[+−]?\d+\.\d\d$/.test(r[2]) && /^[+−]?\d+\.\d$/.test(r[4])) && !/against itself/.test(b.cap), `the best lap: ${JSON.stringify(b.rows[0])}, "${b.cap}"`)
+      // what the chart's Δ to it gains from the corner's entry to its exit
+      const gains = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, { dist, deltaS } = document.querySelector('.slot-chart canvas').__view.delta, at = (d) => { let i = 1; while (i < dist.length - 1 && dist[i] < d) i++; return deltaS[i - 1] + (deltaS[i] - deltaS[i - 1]) * (d - dist[i - 1]) / (dist[i] - dist[i - 1]) }; return s.corners.list.map((c) => at(c.endDist) - at(c.startDist)) })
+      b.rows.forEach((r, i) => expect(Math.abs(num(r[2]) - gains[i]) < 0.02, `C${i + 1}: Δref ${r[2]}, the chart gains ${gains[i].toFixed(3)}`))
+    })
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.playing && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    await step('full screen: "vs ideal", and off it the reference', async () => {
+      await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.session.laps.find((l) => l.n === S.lapN || l.n === S.session.summary.fastestN).startMediaT + 20) })
+      await landed()
+      await page.locator('section.laps table').focus()
+      await page.keyboard.press('f')
+      await till('not full', () => document.fullscreenElement?.matches('.slot-video.fs'))
+      const first = await text(page, '.fs-big b'), at = await page.$eval('.fs-lead', (b) => ({ on: b.ariaPressed, off: b.ariaDisabled, h: b.offsetHeight, w: b.offsetWidth }))
+      expect(/^Δideal /.test(first) && at.on === 'true' && at.off === 'false' && at.h >= 44 && at.w >= 44, `it opens on "${first}", ${JSON.stringify(at)}`)
+      await page.click('.fs-lead')
+      await till('no Δref', () => /^Δref /.test(document.querySelector('.fs-big b').textContent))
+      const [says, want] = await page.evaluate(() => { const S = window.__pacerProxy.sync(), s = S.session, v = document.querySelector('.slot-chart canvas').__view, t = S.currentT, l = s.laps.find((x) => t >= x.startMediaT && t < x.endMediaT); let i = 0; while (s.mediaT[i] < t) i++; return [document.querySelector('.fs-big b').textContent, v.deltaAtSample(s, l, i)] })
+      expect(Math.abs(num(says.slice(5)) - want) < 0.03, `"${says}", the chart has ${want}`)
+      for (let i = 0; i < 40 && !(await page.evaluate(() => document.activeElement.matches('.fs-lead'))); i++) await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await till('the keyboard does not bring Δideal back', () => /^Δideal /.test(document.querySelector('.fs-big b').textContent) && document.querySelector('.fs-lead').matches(':focus-visible'))
+      await page.keyboard.press('Escape')
+      await till('still full', () => !document.fullscreenElement && !document.querySelector('.fs'))
+    })
+    const pane = async (what) => {
+      await till(what, () => { const d = window.__pacerCompare; return d?.settle?.doneAt > 0 && !d.bPlaying() && Math.abs(d.bT() - d.settle.target) <= d.frameS })
+      await page.waitForTimeout(150)
+      return page.evaluate(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom] }, m = document.querySelector('[data-seam]')
+        return { seam: getComputedStyle(m).visibility === 'visible' ? m.textContent : null, tip: m.title, big: m.querySelector('b').textContent, px: parseFloat(getComputedStyle(m.querySelector('b')).fontSize), cls: m.querySelector('b').className, badge: document.querySelector('[data-badge=a]').textContent, m: r('[data-seam]'), a: r('.slot-video > .player'), b: r('.cmp-pane'),
+          bT: window.__pacerCompare.bT(), bN: window.__pacerCompare.bN, gA: document.querySelector('.gmeter-readout')?.textContent, gB: document.querySelector('[data-pane-g=b] .gmeter-text p')?.textContent ?? null, sel: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), slot: r('.slot-video') } })
+    }
+    /** The gap printed once more, coloured by the timing step alone, in its own place clear of both pictures. */
+    const between = (x, what, stacked) => {
+      const d = num(x.big.slice(2)), clear = stacked ? x.m[1] >= x.a[3] - 0.5 && x.m[3] <= x.b[1] + 0.5 : x.m[1] >= Math.max(x.a[3], x.b[3]) - 0.5 && x.m[3] <= x.slot[3] + 0.5 && Math.abs(x.a[3] - x.b[3]) < 1
+      expect(x.big.replace(/ [▲▼]$/, '') === x.badge.replace(/ [▲▼]$/, '') && x.cls === (Math.abs(d) < 0.07 ? '' : d < 0 ? 'ahead' : 'behind'), `${what}: "${x.big}" (${x.cls}) beside the badge's "${x.badge}"`)
+      expect(clear && x.m[3] - x.m[1] >= 40 && x.b[3] - x.b[1] > 100, `${what}: the row ${x.m}, the panes ${x.a} and ${x.b}`)
+    }
+    await step('the two videos: the gap between them, and the second circle', async () => {
+      await page.click('details.gmeter > summary')
+      await page.click('text=Compare vs reference recording')
+      st = await pane('no second picture')
+      const box = await page.locator('.slot-chart canvas').boundingBox()
+      await page.mouse.click(box.x + box.width * 0.7, box.y + box.height / 2)
+      await till('pane B did not move', (t) => Math.abs(window.__pacerCompare.bT() - t) > 1, st.bT)
+      st = await pane('the scrub')
+      expect(st.seam.startsWith(`lap ${st.sel} vs ref lap ${theirs.n}`) && st.tip.startsWith(`The Δ is lap ${st.sel} against the reference lap at the same place on track`), `"${st.seam}", "${st.tip}"`)
+      between(st, 'side by side', false)
+      expect(theirs.g && st.gB?.startsWith(`Reference lap ${theirs.n} · `), `the second circle: "${st.gB}", g ${!!theirs.g}`)
+      const near = (v, x) => { let b = 0; for (let i = 0; i < v.length; i++) if (Math.abs(v[i] - x) < Math.abs(v[b] - x)) b = i; return b }
+      const i = near(theirs.m, st.bT), read = (i) => { const accl = theirs.g.src === 'accl', p = near(theirs.g.t, accl ? theirs.m[i] + theirs.lag : theirs.t[i]), q = accl ? near(theirs.g.t, theirs.t[i]) : p; return `${Math.abs(theirs.g.lat[p]).toFixed(2)} g lat · ${Math.abs(theirs.g.long[q]).toFixed(2)} g` }
+      const may = [-1, 0, 1].map((k) => read(i + k))
+      expect(may.some((x) => st.gB.includes(x)) && await page.$eval('[data-pane-g=b] canvas', inksOf) > 3, `the second circle says "${st.gB}", that recording ${may} at ${st.bT}`)
+      for (const w of [360, 768]) { await sized(page, w); await fits(page, `the two videos at ${w}`); between(await pane(`at ${w}`), `at ${w}`, w === 360) }
+      await sized(page, 1280)
+    })
+    await step('in full screen', async () => {
+      const was = st.px
+      await page.locator('section.laps table').focus()
+      await page.keyboard.press('f')
+      await till('not full', () => document.fullscreenElement?.matches('.slot-video.fs'))
+      await page.waitForTimeout(200)
+      const x = await pane('full screen')
+      between(x, 'full screen', false)
+      expect(x.px >= was + 6, `the gap is ${x.px} px there, ${was} on the page`)
+      await page.keyboard.press('Escape')
+      await till('still full', () => !document.fullscreenElement && !document.querySelector('.fs'))
+    })
+    await step('another of its laps: no gap said, nothing moves', async () => {
+      const other = await page.$$eval('.cmp-pick option', (o) => o.map((x) => x.value)), was = await pane('again')
+      await page.selectOption('.cmp-pick', other.find((n) => Number(n) !== theirs.n))
+      await till('its lap did not change', (n) => window.__pacerCompare?.bN !== n, theirs.n)
+      const x = await pane('another lap')
+      expect(x.seam === null && String(x.a) === String(was.a) && String(x.b) === String(was.b), `"${x.seam}"; the panes ${x.a} ${x.b}, they were ${was.a} ${was.b}`)
+    })
+    await step('a sector line added, then moved: only the comparison ends', async () => {
+      const kept = JSON.stringify((await table()).rows), chip = await text(page, '.ref-chip')
+      const same = async (what) => {
+        await till(`${what}: the comparison stayed`, () => !document.querySelector('[data-compare-pane]') && !document.querySelector('[data-pane-g]'))
+        await lineSettled(page)
+        await till(`${what}: the chart is not against the reference`, () => document.querySelector('.slot-chart canvas').getAttribute('aria-label').includes('ref lap'))
+        const now = await table()
+        expect((await text(page, '.ref-chip')) === chip && now.head === 'Δref' && JSON.stringify(now.rows) === kept && await page.$('.lap-ref'), `${what}: ${JSON.stringify(now.rows[0])}, it was ${kept.slice(0, 80)}`)
+      }
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await same('added')
+      await page.click('text=Compare vs reference recording')
+      await pane('compared again')
+      const lines = await page.getAttribute('.slot-map canvas', 'data-sector-lines')
+      await page.locator('.sector-h:not(.start)').first().focus()
+      for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowRight')
+      await till('the line did not move', (l) => document.querySelector('.slot-map canvas').dataset.sectorLines !== l, lines)
+      await same('moved')
+      await page.click('text=Compare vs reference recording')
+      await pane('compared after the move')
+      await page.keyboard.press('Escape')
+    })
+    await step('two laps of one recording: its own g, and the gap', async () => {
+      await page.click(`${LAPS}:not(.sel):not(.invalid) button.vs`)
+      await till('no pair of its own', () => window.__pacerCompare && !document.querySelector('.cmp-pick'))
+      const x = await pane('its own pair')
+      expect(x.seam.startsWith(`lap ${x.sel} vs lap ${x.bN}`) && x.gB?.startsWith(`Lap ${x.bN}, the second video · `), `"${x.seam}", "${x.gB}"`)
+      between(x, 'its own pair', false)
+      await page.keyboard.press('c')
+      await till('the pair stayed', () => !document.querySelector('[data-compare-pane]') && !document.querySelector('[data-pane-g]') && !document.querySelector('[data-seam]'))
+    })
+    await step('cleared: the best lap again', async () => {
+      await page.click('text=Clear reference')
+      await till('the corners stayed', () => document.querySelector('table.stats-lapcorners thead th:nth-child(3)').textContent === 'Δbest' && !document.querySelector('.lap-ref'))
+    })
+    expect(!page.errors.length && !out.length, page.errors.join(' | ') || `requests beyond the origin: ${out.join(' ')}`)
+    return `each corner's Δref is what the chart's Δ gains through it; the lap table untouched and says so; "${st.seam}" between the videos at three widths and in full screen; "${st.gB}"; "vs ideal" by mouse and key; a sector line added and moved kept the reference; 0 foreign requests`
   },
 
   async 'compare-export'(page) {
@@ -13666,6 +13835,22 @@ print(json.dumps({
       await page.waitForFunction(() => document.activeElement.textContent === 'Done')   // it has the focus a moment after it is there
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => document.activeElement.matches('.soc-comments *, .soc-say *'), null, { timeout: 5000 }).catch(async () => { throw new Error(`the focus is on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`) })
+    })
+    // WEB-171: a list come back to is where it was left, though the card with the focus is half out of sight there.
+    await step('back on a list left half way down a card', async () => {
+      await there('#/', '.soc-card canvas')
+      await page.keyboard.press(key)
+      const y = await page.evaluate(() => { const a = document.querySelectorAll('.soc-card .soc-thumb')[1]; a.focus(); scrollTo(0, a.getBoundingClientRect().top + scrollY + 40); return scrollY })
+      expect(y > 100, `the page is at ${y}`)
+      await page.waitForTimeout(150)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => /^#\/(lap|watch|session)\//.test(location.hash), null, { timeout: 5000 }).catch(async () => expect(false, `Enter opened ${page.url()}, on ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 120))}`))
+      await page.waitForTimeout(300)
+      await page.goBack()
+      await page.waitForFunction(() => document.activeElement.matches('.soc-card .soc-thumb'), null, { timeout: 5000 })
+      await page.waitForTimeout(300)
+      const now = await page.evaluate(() => scrollY)
+      expect(Math.abs(now - y) <= 2, `left at ${y}, back at ${now}`)
     })
     // Under a mouse nothing is watched, and the focus is left alone.
     await there('#/lap/s1', '.soc-corners[aria-busy=false] tbody tr')
