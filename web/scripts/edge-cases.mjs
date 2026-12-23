@@ -10247,6 +10247,7 @@ print(json.dumps({
       expect(!(await page.$('text=Clear the filters')) && !(await page.evaluate(() => location.hash)).includes('?'), 'what it opens with is a filter')
       await page.click('.soc-board-by >> text=All')
       await page.waitForFunction((x) => location.hash === x, `#/track/${id}?class=all`)
+      await page.waitForSelector('.soc-board .more')   // the long table itself: the short one stands until it has come
     })
     await step('a long table', async () => {
       await settled()
