@@ -3155,7 +3155,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction((t) => document.querySelector('section.laps tbody').textContent.includes(t), a.timesFirst)
     const c = await lineState(page)
     expect(c.provisional && c.times === a.times && c.cue && c.say === 'Reverted the last start/finish-line edit.', `undo: ${JSON.stringify(c)}`)
-    expect(!(await page.$('.line-edit')), 'Undo is offered with nothing to undo')
+    expect(!(await page.$('.line-edit >> text=Undo')), 'Undo is offered with nothing to undo')
     await timed()
     await pull(1, -12, 6)
     await page.mouse.up()
@@ -3164,7 +3164,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const ms = Math.min(...took)   // of two: one may meet a busy machine
     expect(ms < 400 * throttle, `the laps came ${took.map((t) => t.toFixed(0))} ms after the line was let go`)   // under 100 ms on a Mac nobody else uses
     const d = await lineState(page)
-    await lineEditClear(page, 2, 'at 1280 px')
+    await lineEditClear(page, 3, 'at 1280 px')
     await page.click('.line-edit button:has-text("Revert")')
     await page.waitForFunction(() => window.__pacerProxy.sync().session.track.provisional && !document.querySelector('section.laps .star'))
     const e = await lineState(page)
@@ -3214,9 +3214,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect(Math.abs(b.line[2] - a.line[2] - 3) < 1e-9 && Math.abs(b.line[3] - a.line[3] + 5) < 1e-9 && b.line[0] === a.line[0], `keys: ${a.line} → ${b.line}`)
     expect(await page.evaluate(() => document.activeElement?.matches('.sector-h.start[data-end="1"]')), 'the focus left the handle')
     expect(b.confirmed && b.sel !== null && sel !== null && b.cols === a.cols, `keys: ${JSON.stringify(b)}`)
-    await lineEditClear(page, 2, 'at 360 px')
+    await lineEditClear(page, 3, 'at 360 px')
     await page.evaluate((f) => document.documentElement.style.setProperty('--font', f), WIDE)
-    await lineEditClear(page, 2, 'at 360 px in a wide font')
+    await lineEditClear(page, 3, 'at 360 px in a wide font')
     await page.evaluate(() => document.documentElement.style.removeProperty('--font'))
     // a finger takes both ends off the track: no lap, and the line still in reach
     await touch(0, 14, 8)
@@ -13563,7 +13563,7 @@ print(json.dumps({
     const names = await threeKept(page)
     await page.goto(`${page.base}?perf&r=1#/library`)
     await listed(page, 3)
-    const rows = () => page.$$eval('.lib-list > li', (l) => l.map((e) => ({ name: e.querySelector('.lib-open')?.textContent, when: e.querySelector('.note').textContent.split(' · ')[0], text: e.textContent, best: e.querySelector('.lib-best b').textContent, note: e.querySelector('.lib-best .note')?.textContent })))
+    const rows = () => page.$$eval('.lib-list > li', (l) => l.map((e) => ({ name: e.querySelector('.lib-open')?.textContent, when: e.querySelector('.note').textContent.split(' · ')[0], text: e.textContent, best: e.querySelector('.lib-best b').textContent, note: e.querySelector('.lib-best .note:not(.lib-ideal)')?.textContent })))
     const all = await rows(), date = (e) => Date.parse(e.when)
     await step('order', async () => {
       // slower() was driven two days before the other two, and opened after known()
