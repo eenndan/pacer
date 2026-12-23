@@ -66,7 +66,7 @@ function OneChallenge(props: { id: string }) {
         <p class="soc-standing" role="status">{standing(c, state, me)}</p>
         <div class="soc-acts">
           {c.club && !c.club.member && state !== 'finished' ? <button type="button" class="primary" onClick={() => api.joinClub(c.club!.id).then(again, (e) => say(failed(e)))}>Join {c.club.name}</button> : state === 'running' ? <a class="soc-btn" href="#/analyse">Share a lap from a recording</a> : null}
-          {c.mine && state !== 'finished' && !others ? <button type="button" class="link" onClick={takeBack} onBlur={() => setSure(false)}>{sure ? 'Take it back for good?' : 'Take it back'}</button> : null}
+          {c.mine && state !== 'finished' && !others ? <button type="button" class="link" onClick={takeBack} onBlur={() => setSure(false)}>{sure ? 'Delete it for good?' : 'Delete the challenge'}</button> : null}
           {error ? <span class="soc-err" role="alert">{error}</span> : null}
         </div>
       </header>

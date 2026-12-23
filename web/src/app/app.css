@@ -218,9 +218,9 @@
 .laps .vs { margin: 0 0 0 var(--s1); padding: 0 5px; min-width: 0; min-height: 0; height: 20px; line-height: 18px;
   vertical-align: middle;
   border: 1px solid transparent; border-radius: var(--r2); background: none; color: var(--dim); font: inherit;
-  font-size: var(--t-xs); cursor: pointer; opacity: 0.55; }
-.laps .vs:hover, .laps .vs:focus-visible { opacity: 1; border-color: var(--line); }
-.laps .vs[aria-pressed="true"] { opacity: 1; color: var(--fg); border: 1px dashed var(--dim); }
+  font-size: var(--t-xs); cursor: pointer; }
+.laps .vs:hover, .laps .vs:focus-visible { border-color: var(--line); }
+.laps .vs[aria-pressed="true"] { color: var(--fg); border: 1px dashed var(--dim); }
 .laps .vs:disabled { visibility: hidden; }
 .slot-chart { position: relative; }
 /* WEB-54: Add sector / Reset sectors over the map's lower right, full 44 px targets. */
@@ -266,7 +266,7 @@
 
 /* ---- medium: the strip wraps onto two rows ------------------------------------------- */
 @media (max-width: 1100px) {
-  .strip { grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: var(--s2) var(--s5); }
+  .strip { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: var(--s2) var(--s5); }
   .strip-action { grid-column: 1 / -1; display: flex; }
   .export { flex-direction: row; align-items: center; gap: var(--s3); }
   .export > .primary, .export > .export-run { width: auto; flex: 0 0 260px; }
