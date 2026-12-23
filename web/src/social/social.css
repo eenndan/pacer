@@ -72,7 +72,7 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-tile { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s2); align-items: baseline; padding: var(--s3); }
 .soc a.soc-tile:hover { text-decoration: none; border-color: var(--line-2); background: var(--raise); }
 .soc-tile .soc-map { grid-column: 1 / -1; height: 130px; margin-bottom: var(--s2); }
-.soc-tile-time { font-size: var(--t-l); font-weight: 650; }
+.soc-tile-time { font-size: var(--t-l); font-weight: 650; white-space: nowrap; }
 .soc-tile-what { grid-column: 1 / -1; grid-row: 3; font-size: 14px; }
 .soc-tile .soc-tags { grid-column: 1 / -1; margin-top: var(--s1); }
 
@@ -281,8 +281,8 @@ body.home .soc { padding-top: var(--s5); }
   .soc-lap-map, .soc-lap-chart { height: 300px; }
   .soc-lap.has-video { grid-template: "head" "video" "chart" "map" / minmax(0, 1fr); } .has-video > .soc-lap-map { height: 280px; }
   .soc-table .wide { display: none; } .soc-table th, .soc-table td { padding: 0 4px; } .soc .soc-table thead th { text-transform: none; letter-spacing: 0; }
-  .soc-people .soc-who > span:last-child { white-space: normal; }
-  .soc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .soc-people .soc-who > span:last-child { white-space: normal; } .soc-people .soc-who .note { display: block; }
+  .soc-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(50% - 6px, 8.5em)), 1fr)); }   /* two; one where the text is enlarged (WEB-143) */
   .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
   .soc-thumb.film { height: auto; aspect-ratio: 16 / 9; }
   .soc-bar1 form { flex: 1 1 160px; } .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
@@ -291,9 +291,17 @@ body.home .soc { padding-top: var(--s5); }
   .soc-corners { min-height: 720px; padding: var(--s3); } .soc-takeaway { min-height: 7.25em; } .soc-corners .soc-table th, .soc-corners .soc-table td:not(.say) { padding: 0 3px; }
   .soc-corners .say, .soc-corners .say button { width: 32px; } .soc-corners .say button { padding: 12px 6px; }
 }
-@media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-sheet-lap { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
   .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); }
   :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: calc(-1 * var(--s2)); } :is(.soc-lap-head, .soc-session-head) .soc-act, .soc-profile-head .soc-acts > * { padding: 0 var(--s2); font-size: var(--t-s); } }
+
+/* Home's cards where the browser enlarges the text alone (WEB-143): it goes under the picture, and past half as much again on a
+   phone each row is as high as its words. By em of the card, which grow with the text; at its own size no window is as narrow. */
+@media (min-width: 701px) { @container (max-width: 30em) { .soc .soc-card-main { grid-template-columns: minmax(0, 1fr); } } }
+@container (max-width: 15em) {
+  .soc .soc-card :is(.soc-by, .soc-card-time, .soc-track, .soc-tags, .soc-card-facts > .note) { height: auto; white-space: normal; flex-wrap: wrap; }
+  .soc .soc-card .soc-caption { display: block; max-height: none; }
+}
 
 /* Windows' high contrast (WEB-124): it takes the backgrounds and the borders' colours away. What is chosen, and what is a
    picture of a figure, keep theirs. */
@@ -308,7 +316,7 @@ body.home .soc { padding-top: var(--s5); }
   .soc-table td > a, .soc-record li > a, .soc .soc-file { display: inline-flex; align-items: center; min-height: var(--tap); }
   :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a) { position: relative; }
   :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a)::after { content: ""; position: absolute; inset: -13px 0; }
-  .soc .soc-card .soc-track { position: relative; height: var(--tap); margin: -8px 0 -14px; padding: 8px 0 14px; }
+  .soc .soc-card .soc-track { position: relative; height: calc(1.4667em + 22px); margin: -8px 0 -14px; padding: 8px 0 14px; }
   .soc .soc-scrub { min-height: var(--tap); }
   .soc-rail li { padding-block: 0; } .soc-rail li > .soc-rec-track, .soc-rail li > .soc-rec-time { line-height: var(--tap); } .soc-rail .soc-rec-who { min-height: var(--tap); }
   .soc-rail .soc-skel.rec { height: 88px; }

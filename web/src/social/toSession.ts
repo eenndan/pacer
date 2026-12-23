@@ -65,7 +65,12 @@ export function toSession(key: string, name: string, track: string, laps: readon
   }
   if (corners.length) {
     const m = first.lengthM
-    s.corners = { refLapN: 1, refDistM: m, list: corners.map((c) => ({ n: c.n, startDist: c.enter * m, apexDist: c.apex * m, endDist: c.exit * m,
+    // Its name on the inside of the turn, as on the lap's own page (draw.ts).
+    const name = ({ apex, left }: Corner): { dx: number; dy: number } => {
+      const go = (v: number[]) => atFraction(v, apex + 0.004) - atFraction(v, apex - 0.004), x = go(first.x), y = go(first.y), l = (Math.hypot(x, y) || 1) * (left ? 1 : -1)
+      return { dx: (-15 * y) / l, dy: (-15 * x) / l }
+    }
+    s.corners = { refLapN: 1, refDistM: m, list: corners.map((c) => ({ ...name(c), n: c.n, startDist: c.enter * m, apexDist: c.apex * m, endDist: c.exit * m,
       direction: c.left ? 'left' : 'right', turnDeg: c.turnDeg, x: atFraction(first.x, c.apex), y: atFraction(first.y, c.apex) })) }
   }
   const g = first.g

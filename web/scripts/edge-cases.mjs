@@ -902,6 +902,33 @@ const openFrom = async (page, dir) => {
   return { laps: await lapCount(page), valid: await page.$$eval(`${LAPS}:not(.invalid)`, (r) => r.length), track: await text(page, '.track-name') }
 }
 /** known() and slower(), two days at one named track, and hurt(), whose track has no name. */
+/** Every C1… last written on a track map (its layer, a canvas that is not in the page), with how far it is from the line drawn there, px (WEB-143). Before the page is loaded. */
+const watchNames = (page) => page.addInitScript(() => {
+  const P = CanvasRenderingContext2D.prototype, { lineTo, strokeText, clearRect } = P
+  P.clearRect = function (...a) { this.canvas.__line = []; this.canvas.__names = {}; return clearRect.apply(this, a) }
+  P.lineTo = function (x, y) { (this.canvas.__line ??= []).push([x, y]); return lineTo.call(this, x, y) }
+  const to = Path2D.prototype.lineTo
+  Path2D.prototype.lineTo = function (x, y) { (this.__line ??= []).push([x, y]); return to.call(this, x, y) }
+  const stroke = P.stroke
+  P.stroke = function (...a) { if (a[0]?.__line) (this.canvas.__line ??= []).push(...a[0].__line); return stroke.apply(this, a) }
+  P.strokeText = function (t, x, y, ...r) { if (/^C\d+$/.test(t)) { (this.canvas.__names ??= {})[t] = [x, y]; window.__named = this.canvas }; return strokeText.call(this, t, x, y, ...r) }
+})
+const namesOff = (page, what) => page.evaluate(() => Object.entries(window.__named?.__names ?? {}).map(([n, [x, y]]) => ({ n, off: Math.round(Math.min(...window.__named.__line.map(([a, b]) => Math.hypot(a - x, b - y)))) }))).then((all) => {
+  expect(all.length >= 4 && all.every((c) => c.off >= 8), `${what}: names on the line, px from it: ${JSON.stringify(all)}`)
+  return Math.min(...all.map((c) => c.off))
+})
+/** The text of the page alone enlarged, as a browser's text-only zoom does: each stated size and line, and no other length. */
+const enlarge = (page, k) => page.evaluate((k) => {
+  const px = (v) => /^[\d.]+px$|^(clamp|max|min)\(/.test(v)
+  const go = (rules) => { for (const r of rules) {
+    if (r.style) {
+      for (const n of [...r.style]) if (n.startsWith('--t-')) r.style.setProperty(n, `calc(${r.style.getPropertyValue(n)} * ${k})`)
+      for (const n of ['font-size', 'line-height']) { const v = r.style.getPropertyValue(n); if (px(v)) r.style.setProperty(n, `calc(${v} * ${k})`, r.style.getPropertyPriority(n)) }
+    }
+    if (r.cssRules) go(r.cssRules)
+  } }
+  for (const s of document.styleSheets) if (!s.__larger) { s.__larger = true; go(s.cssRules) }
+}, k)
 const threeKept = async (page) => {
   await page.goto(page.base)
   const got = []
@@ -10077,6 +10104,7 @@ print(json.dumps({
   // table's last row, and a swap turns its sign. Laps of two layouts, or round opposite ways, get a sentence and no Δ.
   async 'library-compare'(page) {
     const out = foreign(page)
+    await watchNames(page)
     const names = await threeKept(page)
     await page.goto(`${page.base}?r=1#/library`)
     await listed(page, 3)
@@ -10097,7 +10125,7 @@ print(json.dumps({
     expect(a > 0 && tb.length === 4, `${ta}; ${tb}`)
     await drawn(page, '.soc-lap-map canvas', 8, 'the map')
     await drawn(page, '.soc-lap-chart canvas', 8, 'the chart')
-    for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `two laps of mine at ${w}`) }
+    for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `two laps of mine at ${w}`); await namesOff(page, `two laps of mine at ${w}`) }
     await readable(page, 'two laps of mine')
     await page.click('text=Swap the two')
     await page.waitForFunction((t) => { const e = document.querySelector('.lib-differ'); return e && e.textContent !== t }, ta)
@@ -10703,6 +10731,89 @@ print(json.dumps({
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'the map and the chart under a mouse at rest: no cursor on a page just opened, the arrow keys keep theirs; a move of it points again; 0 foreign requests'
+  },
+
+  // WEB-143. What somebody new meets. The text alone enlarged to twice its size cuts nothing on Home's cards and breaks no lap time;
+  // the names of the corners stand beside the line; a time is on one line head to head on a phone; an empty tab, and a week's
+  // challenge nobody drove in yet, say where to go next; a sample's video that is not made yet says so on its card.
+  async 'social-newcomer'(page) {
+    const out = foreign(page)
+    await watchNames(page)
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card canvas')
+    const cards = () => page.evaluate(() => {
+      const cut = [], lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size }
+      for (const c of document.querySelectorAll('.soc-card')) {
+        for (const e of c.querySelectorAll('.soc-card-facts, .soc-card-facts *')) if (!e.closest('svg, canvas') && getComputedStyle(e).overflow !== 'visible' && (e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2) && e.clientHeight) cut.push(`.${e.className} ${e.scrollWidth} × ${e.scrollHeight} in ${e.clientWidth} × ${e.clientHeight}`)
+        const t = c.querySelector('.soc-card-time a')
+        if (t && lines(t) > 1) cut.push(`a time on ${lines(t)} lines`)
+      }
+      return { cut, n: document.querySelectorAll('.soc-card').length, wide: document.documentElement.scrollWidth - innerWidth }
+    })
+    for (const w of [360, 1280]) await step(`text twice as large at ${w}`, async () => {
+      await sized(page, w)
+      await page.goto(`${page.base}?x${w}`)
+      await page.waitForSelector('.soc-card canvas')
+      await page.waitForFunction((phone) => !!document.querySelector('#nav.dock') === phone, w === 360)
+      const heights = await page.$$eval('.soc-card', (c) => [...new Set(c.map((e) => Math.round(e.getBoundingClientRect().height)))])
+      expect(heights.length === 1, `at its own size the cards are ${heights} px high`)
+      await enlarge(page, 2)
+      await page.waitForFunction(() => getComputedStyle(document.body).fontSize === '30px')
+      await page.waitForTimeout(200)
+      const { cut, n, wide } = await cards()
+      expect(n && !cut.length && wide <= 0, `at ${w}, ${wide} px too wide; cut: ${cut.join('; ')}`)
+    })
+    let off = 0
+    await step('the corners\' names', async () => {
+      await page.goto(`${page.base}?n#/lap/s1/analysis/vs/s3`)
+      for (const w of [360, 1280]) {
+        await sized(page, w)
+        await page.waitForFunction(() => Object.keys(window.__named?.__names ?? {}).length >= 4)
+        off = await namesOff(page, `a lap in the analysis at ${w}`)
+      }
+    })
+    await step('head to head', async () => {
+      await sized(page, 360)
+      await hash(page, '#/vs/apex_otter/slipstream_newt')
+      await page.waitForSelector('.soc-duel .side a')
+      const broken = await page.evaluate((wide) => {
+        const root = document.documentElement, out = []
+        for (const font of ['', wide]) {
+          if (font) root.style.setProperty('--font', font)
+          for (const e of document.querySelectorAll('.soc-duel .side a')) { const r = document.createRange(); r.selectNodeContents(e); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) out.push(`${e.textContent} ${font}`) }
+        }
+        root.style.removeProperty('--font')
+        return out
+      }, WIDE)
+      expect(!broken.length, `times on two lines: ${broken}`)
+      await fitsAll(page, (w) => `head to head at ${w}`)
+    })
+    for (const [tab, next] of [['progress', 'button'], ['saved', 'a[href="#/"]']]) await step(`an empty ${tab}`, async () => {
+      await hash(page, `#/me?${tab}`)
+      await page.waitForSelector(`.soc-profile .soc-empty ${next}`)
+      await fitsAll(page, (w) => `an empty ${tab} at ${w}`)
+    })
+    await step('a week with no lap in it', async () => {
+      await hash(page, '#/challenges')
+      const now = page.locator('.soc-chals li', { hasText: 'Running' }).filter({ hasText: 'No lap in it yet' }).first()
+      await now.locator('a.name').click()
+      const last = page.locator('.soc-group p', { hasText: 'The last one:' })
+      await last.waitFor()
+      await fitsAll(page, (w) => `an empty challenge at ${w}`)
+      const time = await last.locator('a[href^="#/lap/"]').textContent()
+      await last.locator('a[href^="#/challenge/"]').click()
+      await page.waitForSelector('.soc-podium li')
+      expect((await text(page, '.soc-podium li')).includes(time), `it was not won with ${time}`)
+    })
+    await step('a video not made yet', async () => {
+      await page.goto(`${page.base}?v`)
+      await page.waitForSelector('.soc-card canvas')
+      const card = page.locator('.soc-card', { has: page.locator('a[href="#/lap/s4"]') })
+      for (let i = 0; i < 40 && !(await card.count()); i++) { await page.evaluate(() => scrollBy(0, 400)); await page.waitForTimeout(100) }
+      await card.locator('.soc-badge', { hasText: 'Video: open to make it' }).waitFor()
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `text twice as large cuts nothing on the cards at 360 and 1280; corner names ≥ ${off} px off the line; no time in two; three empty places say where next; a video not made yet says so; 0 foreign requests`
   },
 }
 

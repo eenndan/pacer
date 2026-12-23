@@ -29,7 +29,7 @@
 /* A window just made narrow: gone from the header at once, before the script puts it at the bottom. */
 @media (max-width: 700px) { #nav.in { display: none; } }
 .video-only-line > #nav { margin-left: auto; }
-#nav.dock { position: sticky; z-index: 10; bottom: 0; justify-content: space-around; gap: 0; padding-bottom: env(safe-area-inset-bottom);
+#nav.dock { position: sticky; z-index: 10; bottom: 0; flex-wrap: wrap; justify-content: space-around; gap: 0; padding-bottom: env(safe-area-inset-bottom);
   background: var(--panel); border-top: 1px solid var(--line); }
 /* Beside a lap's own page it is a convenience: it goes where the line has no room for it. */
 @media (max-width: 1080px) { #nav .others, #nav .library, #nav.in a.wide { display: none; } }
