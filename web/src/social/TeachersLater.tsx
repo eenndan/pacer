@@ -7,7 +7,7 @@ import { Teachers } from './Teachers'
 import { useAsync } from './ui'
 
 export default function TeachersLater(props: { post: LapPost }) {
-  const { post } = props, r = useAsync(async () => ({ found: await api.learnFrom(post.id) }), [post.id])
+  const { post } = props, r = useAsync(async () => ({ found: await api.learnFrom(post.id) }), [post.id], 'feed')
   if (r.error || !r.data) return null   // a suggestion: the page is whole without it
   return r.data.found ? <Teachers found={r.data.found} /> : (
     <section class="soc-panel soc-teachers" aria-labelledby="soc-teach">

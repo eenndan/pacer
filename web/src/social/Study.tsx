@@ -36,7 +36,7 @@ export default function Study(props: { id: string; vs: string | null }) {
   const places = useMemo(() => (tele ? pins!.map((c) => c.atM! / tele.lengthM) : []), [pins, tele])
   const { other: named, wait } = useOther(refs, props.vs), { picked, vs } = chosen(refs, props.vs, named)
   // Which lap an answer is of: the views wait for it rather than draw the lap that was there before.
-  const other = useAsync(async () => ({ id: vs?.id, tele: vs ? await telemetryOf(vs) : null }), [refs, vs?.id])
+  const other = useAsync(async () => ({ id: vs?.id, tele: vs ? await telemetryOf(vs) : null }), [refs?.post.id, vs?.id], 'still')
   const ready = !!refs && !wait && other.data?.id === vs?.id && !!other.data
   const name = refs?.post.author.name ?? ''
   const vsName = !vs ? '' : picked ? (vs.post ? 'your lap' : `your ${vs.label.toLowerCase()}`) : named ? `${vs.label}'s lap` : `${vs.label}'s record`

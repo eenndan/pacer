@@ -46,7 +46,7 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
   const tile = (name: string, ms: number, note: string, href?: string) => (
     <div><dt>{name}</dt><dd class="tnum">{href ? <a href={href}>{lapTime(ms / 1000)}</a> : lapTime(ms / 1000)}</dd><dd class="note tnum">{note}</dd></div>
   )
-  const recordMs = best ? Math.round(best.record.lapTimeS * 1000) : 0, mineMs = mine ? Math.round(mine.lap.lapTimeS * 1000) : 0
+  const recordMs = best ? Math.round(best.held.lapTimeS * 1000) : 0, mineMs = mine ? Math.round(mine.lap.lapTimeS * 1000) : 0
   return (
     <section class="soc-panel soc-bestof" aria-labelledby="soc-bestof" aria-busy={!d && !load.error}>
       <div class="soc-bestof-head">
@@ -63,7 +63,7 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
         <>
           <dl class="soc-stats">
             {tile('Best of everyone', best.totalMs, `${plural(d.n, 'lap')}, parts of ${plural(people, 'driver')}`)}
-            {tile('Record', recordMs, `${gap((recordMs - best.totalMs) / 1000)} · ${best.record.author.name}`, to.lap(best.record.id))}
+            {tile('Record', recordMs, `${gap((recordMs - best.totalMs) / 1000)} · ${best.held.author.name}`, to.lap(best.held.id))}
             {mine ? tile('Your best parts', mine.totalMs, `${gap((mine.totalMs - best.totalMs) / 1000)} · of ${plural(mine.laps, 'lap')}`) : null}
             {mine ? tile('Your best lap', mineMs, `${gap((mineMs - best.totalMs) / 1000)}`, to.lap(mine.lap.id)) : null}
           </dl>
