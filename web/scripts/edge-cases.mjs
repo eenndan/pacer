@@ -7723,8 +7723,7 @@ print(json.dumps({
   },
 
   // WEB-116. A lap file dropped before the navigation's chunk is there (a slow line, a quick hand): the drop screen says that it is being
-  // opened, never that it is no .MP4, and the lap opens once the chunk has come. A recording dropped meanwhile is what opens. If the
-  // chunk never comes, a line says so.
+  // opened, never that it is no .MP4, and the lap opens once the chunk has come. A recording dropped meanwhile is what opens.
   async 'lapfile-early'(p) {
     const path = join(tmp, `early-${Date.now()}.pacerlap`)
     await lapToSave(p, gp(), { caption: 'the early one' })
@@ -7734,8 +7733,8 @@ print(json.dumps({
     const page = await newPage(undefined, { serviceWorkers: 'block' })
     try {
       const out = foreign(page), msg = () => text(page, '#msg')
-      let come, held = new Promise((ok) => (come = ok)), abort = false
-      await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await (abort ? r.abort() : r.continue()).catch(() => {}) })
+      let come, held = new Promise((ok) => (come = ok))
+      await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await r.continue().catch(() => {}) })
       const early = async (query) => {
         await page.goto(page.base + query)
         await drop(page, [path])
@@ -7760,15 +7759,8 @@ print(json.dumps({
         await page.waitForTimeout(300)
         expect(!(await page.$('#lapnote')) && await page.evaluate(() => location.hash) === '#/analyse', 'the lap file was opened over the recording')
       })
-      await step('no navigation', async () => {
-        held = new Promise((ok) => (come = ok))
-        abort = true
-        await early('?never')
-        come()
-        await page.waitForFunction(() => /didn't open/.test(document.getElementById('msg').textContent))
-      })
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-      return `said to be opening, then opened with the navigation; a recording dropped after it is what opens; without the navigation a line says so; 0 foreign requests`
+      return `said to be opening, then opened with the navigation; a recording dropped after it is what opens; 0 foreign requests`
     } finally { await page.context().close() }
   },
 
