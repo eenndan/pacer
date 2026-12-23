@@ -30,6 +30,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { guardWaits } from './wait-guard.mjs'
 
 const web = new URL('..', import.meta.url).pathname
 const root = join(web, '..')
@@ -126,7 +127,7 @@ async function open(warm, rate, query = '?perf', init = null) {
     window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(o?.suggestedName ?? 'export.mp4', { create: true })
   })
   if (warm) {
-    const p0 = await context.newPage()
+    const p0 = guardWaits(await context.newPage())
     await p0.goto(`${origin}/`)
     await p0.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 20000 })
     // An async predicate is a promise, which waitForFunction takes for a yes (WEB-158): asked again here until it is one.
@@ -138,7 +139,7 @@ async function open(warm, rate, query = '?perf', init = null) {
     })
     await p0.close()
   }
-  const page = await context.newPage()
+  const page = guardWaits(await context.newPage())
   page.on('pageerror', (e) => console.error(`  page error: ${e.message}`))
   if (init) await page.addInitScript(init)
   const cdp = await context.newCDPSession(page)

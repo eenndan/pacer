@@ -37,8 +37,10 @@ recording computes it again), the sample's laps, drivers and videos, and what wa
 1. The head, the parts against the file's end, the seal. The first thing wrong is one line, and nothing is changed.
 2. Every record is made anew by field name and range (`backupCheck.ts`): laps and tracks by `checkLap`, texts by `plainText`, videos by `checkClip`, pictures by
    `checkPoster`. One that does not hold is left out and counted, not a reason to refuse the rest: it may be the only copy there is.
-3. The sheet says what the file holds, what would be added, what is left out and what differs.
-4. Traces, telemetry and videos are written first, where nothing shows them, and listed in the record `~restoring`. Then every record in one transaction, `LocalApi.commitAll`, which
+3. What this build knows nothing of (a kind of part or record, a field, a setting) is counted and said on the sheet, with the advice to reload first: a newer
+   version may have made the file. A record is restored without the field. `FIELDS` in `backupCheck.ts` has the names.
+4. The sheet says what the file holds, what would be added, what is left out and what differs.
+5. Traces, telemetry and videos are written first, where nothing shows them, and listed in the record `~restoring`. Then every record in one transaction, `LocalApi.commitAll`, which
    open pages and other tabs hear of, decided from what is there at that moment. If anything fails the first are deleted again; after a closed page, by the next restore or the clean-up (`inOut.ts`).
 
 What becomes of it:
@@ -59,5 +61,11 @@ What becomes of it:
 ## Changing the format
 
 A new kind of part or record: the minor version, and readers of 1.0 leave it out. What is there changes: the major one. The records are those of the store, so when one
-changes there, `backupCheck.ts` has to go on reading the older shape. `readBackup` and `pacerbackup` in `scripts/edge-cases.mjs` are a second
+changes there, `backupCheck.ts` has to go on reading the older shape.
+
+Nothing new is left out in silence (WEB-164). A new field of a stored type fails `npm run typecheck` until it stands in `scripts/contract/backup.ts`; then `npm run
+check` fails until `backupCheck.ts` takes it, or the list there says why not. A new kind of record fails `npm run contract`, which puts all that its cases
+left in the store through the same. A new name in localStorage fails `npm run check`.
+
+ `readBackup` and `pacerbackup` in `scripts/edge-cases.mjs` are a second
 implementation, written from this page.
