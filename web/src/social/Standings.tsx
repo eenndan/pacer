@@ -21,7 +21,7 @@ export function Standings(props: { rows: LeaderboardEntry[]; me: User | null; la
                 <td class="tnum">{rank}</td>
                 <th scope="row"><a class="soc-who" href={to.user(post.author.handle)}><Avatar user={post.author} /><span>{post.author.name}</span></a></th>
                 <td><a class="tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a></td>
-                <td class={rank === 1 ? 'faster' : 'slower'}>{rank === 1 ? 'best' : gap(gapS)}</td>
+                <td class={gapS ? 'slower' : 'faster'}>{gapS ? gap(gapS) : 'best'}</td>
                 <td class="wide">{day(post.createdAt)}</td>
                 <td class="aim">{post.goal || !mine || post.lapTimeS <= mine.post.lapTimeS ? <GoalButton key={post.id} post={post} small onError={say} /> : null}</td>
               </tr>

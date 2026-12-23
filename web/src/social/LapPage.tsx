@@ -135,6 +135,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   if (!d || wait) return <div class="soc-lap" aria-busy="true" aria-label="Loading the lap"><div class="soc-skel head" /><div class="soc-skel map" /><div class="soc-skel map" /></div>
   const { post, record, mine, open } = d
   const vsName = picked ? 'Your lap' : other ? other.label : 'Record', own = [...mine, ...open.laps]
+  const off = vs ? Math.round((post.lapTimeS - vs.lapTimeS) * 1000) / 1000 : 0   // the same to a thousandth is neither
   const unsure = !!picked && !picked.post && !open.sure
   return (
     <article ref={root} class={post.media ? 'soc-lap has-video' : 'soc-lap'}>
@@ -146,29 +147,33 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <div class="soc-lap-what">
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
           <span class="note">{[post.track.country, metres(post.track.lengthM)].filter(Boolean).join(' · ')}</span>
-          <Tags post={post} /><FromFile post={post} />
-          {d.first ? <span class="soc-tag own">Track record</span> : null}
+          <span class="soc-tags"><Tags post={post} />{d.first ? <span class="soc-tag own">Track record</span> : null}</span><FromFile post={post} />
         </div>
         {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <Counts in={d.counts} />
         <div class="soc-acts">
-          <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
-          <SaveButton post={post} />
-          {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
-          {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
-          {picked ? null : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
-              : <NotYet label="Compare with my lap" why={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare.`} say={setWhyNot} />}
-          <a class="soc-act accent" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
           <a class="soc-act accent" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
-          {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
+          <a class="soc-act" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
+          {picked ? null : own.length ? <a class="soc-act" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
+            : <NotYet label="Compare with my lap" why={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare.`} say={setWhyNot} />}
+          {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
-          {d.isMine ? <><Edit post={post} onChange={again} /><ToPicture post={post} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /><ToClip post={post} /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
-          {d.isMine || post.source ? <Remove post={post} /> : null}
+          {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
+          <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
+          <SaveButton post={post} />
+          {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
+          {!d.isMine && post.source ? <Remove post={post} /> : null}
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
         {whyNot ? <p class="note" role="status">{whyNot}</p> : null}
+        {d.isMine ? (
+          <div class="soc-acts" role="group" aria-label="Your lap">
+            <Edit post={post} onChange={again} /><ToPicture post={post} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /><ToClip post={post} /><ToFile post={post} />
+            <Audience key={post.id} post={post} onChange={again} /><Remove post={post} />
+          </div>
+        ) : null}
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />
@@ -179,7 +184,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           <span><i class="sw solid" />This lap</span>
           {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked || other ? '' : ` · ${vs.label}`}</a>
             : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? `This lap is the ${post.vehicleClass} record here: nothing quicker to compare it with.` : `No public ${post.vehicleClass} lap here to compare it with.`}</span>}
-          {vs ? <b class={`tnum ${post.lapTimeS > vs.lapTimeS ? 'slower' : 'faster'}`}>{gap(post.lapTimeS - vs.lapTimeS)}</b> : null}
+          {vs ? <b class={`tnum ${off > 0 ? 'slower' : off < 0 ? 'faster' : ''}`}>{gap(off)}</b> : null}
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
         </p>
         {unsure ? <p class="note soc-unsure">Whether the open recording is from this track hasn't been checked.</p> : null}

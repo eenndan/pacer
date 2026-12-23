@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-126, WEB-128): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-124, WEB-126, WEB-128): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -49,6 +49,11 @@ same store: what another reader sees of my laps (WEB-111).
 navigation and follows the hash; the pages (`SocialApp`) and the sheet (`ShareSheet`) are fetched
 when asked for. The analysis app is hidden under a social page, not unmounted. Views import `api`
 from `api.ts` and types from `contracts.ts`, never an implementation.
+
+**For every reader** (WEB-124). The edge case `social-a11y` opens each page at 390 and 1280 px and holds every text to 4.5:1 (3:1 when large) and every control to
+a name (`scripts/a11y.mjs`): a new route belongs in its list. Faster and slower always have a sign beside the colour; two laps of one time have neither. In Windows' high
+contrast the maps and charts keep their own ground, because they are drawn in fixed greys. Known limit: with the text alone enlarged, Home's cards, whose
+height is fixed, cut it off; the browser's own zoom is fine.
 
 **Home is the first screen, and costs the first paint nothing** (WEB-102). `index.html` paints the drop screen as a
 band (`body.home`); the laps come below it once `nav.ts` is in, after first paint, and move nothing above them. A
