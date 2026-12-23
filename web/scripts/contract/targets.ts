@@ -4,7 +4,7 @@
 // other people act, show what storage holds, write what an older version wrote, break the storage. A hook left out
 // makes the checks that need it a skip, reported by name.
 
-import { clipFile } from '../../src/social/clipStore'
+import { clipFile, removeClip } from '../../src/social/clipStore'
 import { SocialError, type LapPost, type SocialApi, type SocialErrorCode } from '../../src/social/contracts'
 import { LocalApi } from '../../src/social/localApi'
 import * as mineOf from '../../src/social/mine'
@@ -12,6 +12,9 @@ import * as library from '../../src/social/libraryWork'
 import { getAll, write } from '../../src/store/db'
 import * as pbs from '../../src/store/pbs'
 import * as sessions from '../../src/store/sessions'
+import { httpApi } from '../reference/httpApi'
+import { PATH, inPlace, pack, placed, unpack } from '../reference/wire'
+import { draftOf, lapsOf } from './suite'
 
 export interface Target {
   /** A client of the same reader over the same content. Opened again, it is what a reload sees. */
@@ -22,6 +25,8 @@ export interface Target {
   clip(postId: string, bytes: Uint8Array<ArrayBuffer>): Promise<Blob>
   /** Other people like, comment on and beat each of the laps shared so far, and someone follows their author. */
   othersReact?(): Promise<void>
+  /** A lap they beat one of mine with is made up for it, and goes when mine does (reactions.ts). Not of a target whose others are people. */
+  answersGo?: true
   /** The names of the files storage holds for a lap. */
   filesOf?(postId: string): Promise<string[]>
   /** Puts in storage what the first version wrote of a lap like `like`, a comment, a like and a follow (of the
@@ -42,6 +47,8 @@ export interface Target {
   sweep?(): Promise<number>
   /** A file of a lap `id` as a page leaves it that is closed before it wrote the lap's record. */
   orphan?(id: string, ext: 'mp4' | 'jpg'): Promise<void>
+  /** A lap's files are lost, and its record is not. */
+  lose?(id: string): Promise<void>
   /** Holds a lap's files as the page does that is writing them; what it answers with lets go. */
   busy?(id: string): Promise<() => void>
   /** The other stores of this browser, which `SocialApi` says nothing of. */
@@ -67,6 +74,7 @@ const local: Target = {
     const now = Date.now
     Date.now = () => now() + 3 * DAY
   },
+  answersGo: true,
   later(ms) {
     const now = Date.now
     Date.now = () => now() + ms
@@ -139,6 +147,7 @@ const local: Target = {
     await w.write(new Uint8Array(9))
     await w.close()
   },
+  lose: (id) => removeClip(id),
   busy: (id) => new Promise((held) => void navigator.locks.request(`pacer-clip:${id}`, () => new Promise<void>((free) => held(free)))),
   own: { pbs, sessions, library, mine: mineOf },
   async records() {
@@ -148,20 +157,17 @@ const local: Target = {
   },
 }
 
-/** `target` as if over HTTP: every question and answer is JSON text on its way (the bytes of a clip apart), an error a
+/** `target` as if over HTTP: every question and answer is JSON text on its way (the bytes of a clip beside it, as in a form), an error a
  *  code and a line, and answers take a moment and may overtake each other. */
 const overJson = (target: Target): Target => {
-  /** As text and back; a Blob in it (LapFiles, WEB-115) goes beside the text, as in a form. */
-  const text = (v: unknown): unknown => {
-    if (v === undefined) return undefined
-    const blobs: Blob[] = []
-    return JSON.parse(JSON.stringify(v, (_, x: unknown) => (x instanceof Blob ? { $blob: blobs.push(x) - 1 } : x)), (_, x: { $blob?: number } | null) => (x && typeof x === 'object' && x.$blob !== undefined ? blobs[x.$blob] : x))
-  }
+  /** As the reference server's client sends it and the server reads it (WEB-146, reference/wire.ts), or the other way round. */
+  const text = (v: unknown): Promise<unknown> => unpack(new Response(pack(v)))
   const far = (api: SocialApi): SocialApi => new Proxy(api, {
     get: (_, name: keyof SocialApi) => async (...args: unknown[]) => {
       await new Promise((r) => setTimeout(r, Math.random() * 3))
       try {
-        return text(await (api[name] as (...a: unknown[]) => Promise<unknown>)(...(name === 'setMedia' ? args : args.map(text))))
+        const value = await (api[name] as (...a: unknown[]) => Promise<unknown>)(...inPlace(await text(placed(args)) as Record<string, unknown>))
+        return (await text({ value }) as { value?: unknown }).value
       } catch (e) {
         if (!(e instanceof SocialError)) throw e
         const { code, message } = JSON.parse(JSON.stringify({ code: e.code, message: e.message })) as { code: SocialErrorCode; message: string }
@@ -169,10 +175,58 @@ const overJson = (target: Target): Target => {
       }
     },
   })
-  return { ...target, open: () => far(target.open()), ...(target.as ? { as: (handle: string) => far(target.as!(handle)) } : {}) }
+  // The bytes it is sent are a copy: a file of the page's own disk would be stale once the answer has written over it.
+  return { ...target, clip: async (_, bytes) => new Blob([bytes], { type: 'video/mp4' }), open: () => far(target.open()), ...(target.as ? { as: (handle: string) => far(target.as!(handle)) } : {}) }
+}
+
+/** The reference server over HTTP (WEB-146), one for each case, started with --test. What the hooks ask of it goes one after the other,
+ *  and before the next call of any client. The other stores of this browser (`own`) and what older builds wrote in it are no server's. */
+const reference = (): Target => {
+  let asked: Promise<unknown> = Promise.resolve()
+  const post = async (hook: string, a: object): Promise<any> => (await fetch(`${PATH}test/${hook}`, { method: 'POST', body: JSON.stringify(a) })).json()
+  const ask = (hook: string, a: object = {}): Promise<any> => { const p = asked.then(() => post(hook, a)); asked = p.catch(() => {}); return p }
+  const client = (as?: string) => httpApi({ as, before: () => asked })
+  return {
+    open: () => client(),
+    as: client,
+    clip: async (_, bytes) => new Blob([bytes], { type: 'video/mp4' }),
+    // Nobody is made up here: they come and do it, each a client of their own.
+    async othersReact() {
+      const laps = await lapsOf(client()), me = (await client().me())!, others = [...new Map(laps.filter((p) => p.author.id !== me.id).map((p) => [p.author.id, p.author])).values()].map((u) => client(u.handle))
+      for (const [i, p] of laps.filter((q) => q.author.id === me.id).reverse().entries()) {
+        const who = (k: number) => others[(i + k) % others.length]!
+        for (const k of [0, 1, 2]) await who(k).like(p.id)
+        await who(3).comment(p.id, `Tidy lap, number ${i}.`)
+        await who(4).follow(me.handle)
+        if (p.honour?.kind === 'record' && p.honour.stands) await who(5).share(await draftOf(client(), p, Math.round(p.lapTimeS * 996) / 1000))
+      }
+    },
+    later(ms) {
+      const now = Date.now
+      Date.now = () => now() + ms
+      void ask('later', { ms })
+    },
+    filesOf: (id) => ask('files', { id }),
+    holds: (text) => ask('holds', { text }),
+    breakStorage: () => void ask('break'),
+    hold() {
+      void ask('hold')
+      return { reached: asked.then(() => post('reached', {})), go: () => void ask('go') }
+    },
+    fullAfter(records) {
+      void ask('room', { records })
+      return { mend: () => void ask('room', {}) }
+    },
+    sweep: () => ask('sweep'),
+    orphan: (id, ext) => ask('orphan', { id, ext }),
+    lose: (id) => ask('lose', { id }),
+    async busy(id) { await ask('busy', { id }); return () => void ask('free', { id }) },
+    records: () => ask('records'),
+  }
 }
 
 export const targets: Record<string, Target> = {
   local,
   'local-over-json': overJson(local),
+  reference: reference(),
 }

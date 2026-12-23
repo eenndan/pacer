@@ -43,6 +43,16 @@ export function LazyStats(props: { session: Session }) {
   return <P session={props.session} />
 }
 
+// WEB-150: what "Where the time is" holds when open.
+let whereP: Promise<PanelMod> | null = null
+const loadWhere = (): Promise<PanelMod> => (whereP ??= import('./WhereBody'))
+export function LazyWhere(props: { session: Session }) {
+  const mod = useLoaded(loadWhere)
+  if (!mod) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
+
 // WEB-54: the map's Add sector / Reset sectors, a chunk of its own; only on a session with a lap.
 type SectorsMod = typeof import('./Sectors')
 let sectorsP: Promise<SectorsMod> | null = null

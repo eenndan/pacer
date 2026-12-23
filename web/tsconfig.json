@@ -16,5 +16,5 @@
     "jsxImportSource": "preact",
     "types": ["vite/client"]
   },
-  "include": ["src", "scripts/contract", "vite.config.ts"]
+  "include": ["src", "scripts/contract", "scripts/reference", "vite.config.ts"]
 }
