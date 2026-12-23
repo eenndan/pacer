@@ -448,6 +448,7 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-137.3 | A still asked for while the page is being left | asked for once the page is shown again; the security policy stays as it was | default applied 2026-12-23 | A browser sends it as a ping, under `connect-src`, which refuses a `blob:`. `blob:` there would allow nothing anybody needs. |
 | WEB-138.1 | A lap that another tab took from the reader, while a list with it is open | it goes from the list at once, without a word; the other cards stay where they are | default applied 2026-12-23 | A line that says a lap went would say what its author chose not to. |
 | WEB-138.2 | Another page that is open meanwhile | made anew if nothing can be half written on it; a lap's own page only if it is that lap; clubs, challenges and the forms on Me stay until they are opened again | default applied 2026-12-23 | What somebody is typing is worth more than a list that is a moment old. |
+| WEB-139.1 | A lap driven on its map in Watch when its video becomes ready | the map stands still where it is until the video shows that very place, then the video goes on from there | default applied 2026-12-23 | Its first frame had come up under the map's clock, 8.6 s on; for a tenth of a second nothing moves, and nothing shown is wrong. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
