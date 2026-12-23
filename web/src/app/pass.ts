@@ -396,3 +396,5 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     host.remove()
   }
 }
+/** What the full screen's readout names (app/fullscreen.ts). */
+export const subject = (): { key: number; lapN: number; loop: boolean } | null => pass && { key: pass.key, lapN: pass.lapN, loop }

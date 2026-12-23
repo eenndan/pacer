@@ -1,5 +1,6 @@
 // The session view's keyboard: ↑/↓ move the lap selection, Space is whatever the video
-// package registers (play/pause), `f` jumps to the fastest lap, `c` toggles a compare (WEB-35, the
+// package registers (play/pause), Shift+F jumps to the fastest lap (F, the desktop's key, fills the
+// screen with the video: WEB-155, app/fullscreen.ts), `c` toggles a compare (WEB-35, the
 // desktop's C). Keys typed into a field are left alone.
 
 import { pickedRef, setRef, store } from './store'
@@ -104,6 +105,7 @@ function onKey(e: KeyboardEvent): void {
       break
     case 'f':
     case 'F': {
+      if (!e.shiftKey) return
       const n = store.get().session?.summary.fastestN ?? null
       if (n !== null) store.set({ selectedLapN: n })
       break

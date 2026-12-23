@@ -3237,5 +3237,65 @@ if (oi < 0) {
   console.log(`mph: ${Object.keys(fx.sessions).length} sessions and the seeded cases: ${texts} texts change from km/h and ${nums} figures of the speed distribution, each to the desktop's; no other text moves`)
 }
 
+// WEB-155: the readout and the g dial over a video that fills the screen (fixtures/fullscreen.json, dump_fullscreen.py: the
+// real _update_diff_box, _push_live_lap, _live_pass_line, Session.g_at_time and DialFilter). Every text is string-equal.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'fullscreen.json'), 'utf8'))
+  const { convexHull, Dial, dialGeom, dialSize, gapRun, gAt, linesAt, onDial, passLine } = await import(pathToFileURL(join(here, 'readout.ts')).href)
+  const { mediaAt } = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const same = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const near = (where, got, want, tol = 2e-9) => { const a = [got].flat(9), b = [want].flat(9); if (a.length !== b.length || a.some((v, i) => !(Math.abs(v - b[i]) <= tol))) fail(`${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const TONE = { ahead: -1, '': 0, behind: 1 }
+  const heads = new Set()
+  let places = 0, passes = 0, gs = 0
+  for (const [name, w] of Object.entries(fx.sessions)) {
+    if (!w) continue
+    const s0 = htmlSeen.get(name)?.[0]
+    if (!s0) { fail(`fullscreen: no session for ${name}`); continue }
+    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
+    const cut = lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null
+    const s = cut ? { ...s0, stats: { ...s0.stats, lapS: cut.lapS, splits: cut.splits ?? undefined } } : { ...s0 }
+    const seed = htmlFx.seeded.find((c) => name === `seeded "${c.name}"`)?.extra   // the dim lap line reads its timing
+    if (seed) { s.timing = seed.timing; s.track = { ...s.track, provisional: !seed.verified } }
+    const segs = s.stats?.idealSegs?.map(([b, donor, ...x]) => [b, donor === null ? null : 0, ...x])   // one lap donates it all
+    const flat = { ...s, stats: { ...s.stats, idealSegs: segs } }
+    const said = (m, rest) => { const k = linesAt(s, m, false, rest), mi = linesAt(s, m, true, rest); same(`readout, ${name}: the lap is dim`, k.dim, w.dim); return [k.lap, k.delta, TONE[k.tone], k.tail, mi.tail] }
+    for (const [n, off, want, g, best] of w.rows) {
+      const m = mediaAt(s, s.laps.find((l) => l.n === n).startT + off)
+      same(`readout, ${name} lap ${n} at ${off} s`, said(m), want)
+      const b = linesAt(flat, m, false)
+      same(`readout against the best lap, ${name} lap ${n} at ${off} s`, [b.delta, TONE[b.tone]], best)
+      heads.add(want[1].split(' ')[0] + want[2]).add(best[0].split(' ')[0] + best[1])
+      places++
+      if (s.g && g) { near(`dial g, ${name} lap ${n} at ${off} s`, gAt(s, m), g, 1e-6); gs++ }
+    }
+    if (w.rest) same(`readout at rest, ${name}`, said(mediaAt(s, s.laps.find((l) => l.n === w.rest[0]).startT + 0.01), true), w.rest[1])
+    if (w.rest) same(`readout of a lone lap, ${name}`, linesAt({ ...flat, laps: s.laps.filter((l) => l.n === w.rest[0]) }, s.laps.find((l) => l.n === w.rest[0]).startMediaT + 0.01, false).delta, w.rest[2])
+    if (w.none) same(`readout between laps, ${name}`, said(mediaAt(s, s.laps.find((l) => l.valid).startT - 1)), w.none)
+    for (const [lapN, key, loop, want] of w.passes) { same(`pass line, ${name}`, passLine(s, { lapN, key, loop }), want); passes++ }
+  }
+  for (const [ideal, v, ms, flagged, text, tone] of fx.runs) { const r = gapRun(!!ideal, v, ms, flagged); same(`gap run ${v} ${ms ?? ''} ${flagged}`, [r.delta, TONE[r.tone]], [text, tone]) }
+  const d = new Dial(), wants = new Map(fx.dial.want.map((x) => [x[0], x]))
+  fx.dial.feed.forEach(([lap, g, settle], k) => {
+    d.setLap(lap)
+    d.feed(g, settle)
+    const w = wants.get(k)
+    if (!w) return
+    near(`dial dot at tick ${k}`, [d.x, d.y], [w[1], w[2]])
+    same(`dial at tick ${k}`, [d.have, d.text], [w[3], w[4]])
+    near(`dial trail at tick ${k}`, d.trail, w[5])
+    near(`dial peaks at tick ${k}`, d.peaks, w[6])
+    near(`dial hull at tick ${k}`, convexHull(d.hull), w[7])
+  })
+  for (const [w, cw, ch, cx, cy, r, pts] of fx.dial.sizes) {
+    same(`dial size over ${w} px`, dialSize(w), [cw, ch])
+    near(`dial geometry over ${w} px`, dialGeom(cw, ch).slice(0, 3), [cx, cy, r])
+    for (const [x, y, dx, dy] of pts) near(`dial point over ${w} px`, onDial(r, [x, y]), [dx, dy])
+  }
+  for (const h of ['Δideal0', 'Δideal1', 'Δbest0', 'Δbest1']) if (!heads.has(h)) fail(`readout: no place says ${h}`)
+  if (!gs || !passes) fail('readout: no g or no pass compared')
+  console.log(`full screen: ${places} places of the readout and ${passes} pass lines string-equal in km/h and mph, ${fx.runs.length} gaps, ${gs} g samples, ${wants.size} states of the dial over ${fx.dial.feed.length} ticks and ${fx.dial.sizes.length} sizes`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)
