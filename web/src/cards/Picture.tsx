@@ -15,12 +15,12 @@ const KIND = { lap: 'The lap', session: 'The session', pair: 'The two laps' } as
 
 /** The file without Firefox's `deBG` block: a number made from the picture and this run of the browser. Nothing goes in but the picture. */
 async function bare(b: Blob): Promise<Blob> {
-  const d = new DataView(await b.arrayBuffer()), parts: BlobPart[] = [b.slice(0, 8)]
-  for (let p = 8, end; p < b.size; p = end) {
-    end = p + 12 + d.getUint32(p)
-    if (d.getUint32(p + 4) !== 0x64654247) parts.push(b.slice(p, end))
+  const d = new DataView(await b.arrayBuffer())
+  for (let p = 8, n; p < b.size; p += n) {
+    n = 12 + d.getUint32(p)
+    if (d.getUint32(p + 4) === 0x64654247) return new Blob([b.slice(0, p), b.slice(p + n)], { type: PNG })
   }
-  return new Blob(parts, { type: PNG })
+  return b
 }
 
 /** `laps`: the shared ones it is of. When one of them may be seen no more, there is no picture of it (WEB-142). */

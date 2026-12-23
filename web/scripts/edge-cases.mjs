@@ -4561,8 +4561,11 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.goto(`${page.base}?w=${width}&social-latency=600#/`, { waitUntil: 'commit' })
       // The skeleton is the card (WEB-114): every box of it as tall, where the first card then is.
       const boxes = (sel) => page.$$eval(sel, (l) => [...l.slice(0, 2), document.querySelector('.soc-rail ul')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() }))
-      await page.waitForSelector('.soc-list[aria-busy=true] .soc-skel')
-      const was = await boxes('.soc-skel.card')
+      // Seen and measured in one go: they are there for 600 ms, and a busy machine takes that long to ask a second time.
+      const was = await page.waitForFunction(() => {
+        const l = [...document.querySelectorAll('.soc-list[aria-busy=true] .soc-skel.card')].slice(0, 2), rail = document.querySelector('.soc-rail ul')
+        return l.length && rail && [...l, rail].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() })
+      }).then((h) => h.jsonValue())
       await page.waitForSelector('.soc-card')
       await page.waitForSelector('.soc-rec-time')
       await page.waitForTimeout(100)
