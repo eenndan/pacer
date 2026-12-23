@@ -708,6 +708,18 @@ const reader = async (page, handle, more = '', at = '#/', there = '.soc-card') =
   await p.waitForSelector(there)
   return p
 }
+/** Waits until a social record whose id ends so is in the store, and says its id: a button shows a press before it is kept. */
+const keptAs = async (page, end) => {
+  for (let i = 0; i < 300; i++) {
+    const id = await page.evaluate((end) => new Promise((ok) => {
+      const o = indexedDB.open('pacer')
+      o.onsuccess = () => { const k = o.result.transaction('social').objectStore('social').getAllKeys(); k.onsuccess = () => { o.result.close(); ok(k.result.find((x) => x.endsWith(end)) ?? null) } }
+    }), end)
+    if (id) return id
+    await page.waitForTimeout(100)
+  }
+  throw new Error(`no record …${end} was kept`)
+}
 /** Its author changes, on its own page, who sees lap `id`. */
 const seenBy = async (page, id, v) => {
   await hash(page, `#/lap/${id}`)
@@ -7323,7 +7335,8 @@ print(json.dumps({
     await first.click('.soc-save')
     await first.waitForSelector('.soc-save[aria-pressed=true]')
 
-    /** What is on the page of the lap: a link to it, or its time; `only`: where to look, or what alone to look for. */
+    /** What is on the page of the lap: a link to it, or its time; `only`: where to look, or what alone to look for.
+     *  A dialog by its `open`: closed, it is out of sight at once, and leaves the document in a task of its own, which may come after this one (WEB-156). */
     const shows = (p, only, t = time) => p.evaluate(([id, time, only]) => {
       window.__shows = () => only ? !!document.querySelector(only) : !!document.querySelector(`main.soc a[href*="${id}"]`) || !!document.querySelector('main.soc')?.textContent.includes(time)
       return window.__shows()
@@ -7362,7 +7375,17 @@ print(json.dumps({
         const p = await newt(h)
         tabs.push([name, p])
         if (name === 'side by side') await p.click('.soc-pair-on')
-        if (name === 'a picture of the two') { await more(p); await p.click('.soc-lap >> text="Save a picture…"') }
+        if (name === 'a picture of the two') {
+          // A closed dialog is told so in a task of its own, before or after the case's: here always after it (WEB-156).
+          await p.evaluate(() => addEventListener('close', (e) => {
+            if (e.target.late) return
+            e.stopImmediatePropagation()
+            e.target.late = true
+            setTimeout(() => e.target.dispatchEvent(new Event('close')), 300)
+          }, true))
+          await more(p)
+          await p.click('.soc-lap >> text="Save a picture…"')
+        }
         for (let i = 0; !(await shows(p, only, t)); i++) {
           expect(i < 300, `${name}: the lap is not on it to begin with`)
           await p.waitForTimeout(100)
@@ -7456,7 +7479,7 @@ print(json.dumps({
     const kept = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(); g.onsuccess = () => { o.result.close(); ok(JSON.stringify(g.result.filter((r) => !('rev' in r)))) } } }))
     await page.click('.soc-like')
     await page.waitForSelector('.soc-like[aria-pressed=true]')
-    await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get('like:s9'); g.onsuccess = () => { o.result.close(); ok(!!g.result) } } }))
+    await keptAs(page, 'like:s9')
     await page.fill('.soc-say input', 'Half a thought')
     expect(!(await page.$('#pacer-old')), 'it says so with no newer build')
     // The newer build, in a tab of its own: the next number, and a record as only it writes them.
@@ -7501,6 +7524,201 @@ print(json.dumps({
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return 'a store with a higher number: taken at once; this tab says it in one line, once, closed by the keyboard; a comment and a like refused with the same words, the newer record as it was, the comment still in its field; inside 360, 768 and 1280 px; a tab opened later says it too and still reads a recording; 0 foreign requests'
+  },
+
+  // WEB-156. A lap that goes in between: after a press and before what it asked for is here. What opens then, or is written behind the
+  // answer, is of the page as it is by now, and not as it was at the press.
+  async 'social-gone-meanwhile'() {
+    // Without the service worker, which would have the chunks at once.
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page), time = '0:44.865'
+    try {
+    page.setDefaultTimeout(60000)
+    await page.goto(page.base + '?one')
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' })
+    /** Holds a chunk of the page until it is let go; `asked`: it was asked for. */
+    const hold = async (p, name) => {
+      let go
+      const held = new Promise((ok) => (go = ok)), asked = p.waitForRequest((x) => x.url().includes(`assets/${name}-`))
+      await p.route(new RegExp(`assets/${name}-[^/]*\\.js$`), async (r) => { await held; await r.continue().catch(() => {}) })
+      return { asked, go: async () => {
+        const [r] = await Promise.all([p.waitForResponse((x) => x.url().includes(`assets/${name}-`)), go()])
+        await r.finished()
+      } }
+    }
+    const newt = async (h) => { const p = await reader(page, 'slipstream_newt', '&social-latency=1500', h, 'main.soc'); p.setDefaultTimeout(60000); return p }
+    const has = (p) => p.waitForFunction(([id, time]) => !!document.querySelector(`main.soc a[href*="${id}"]`) || document.querySelector('main.soc').textContent.includes(time), [id, time])
+    const without = (p) => p.waitForFunction(([id, time]) => !document.querySelector(`main.soc a[href*="${id}"]`) && !document.querySelector('main.soc').textContent.includes(time), [id, time])
+    /** From now on, each time the page changes: whether the lap is on it again. */
+    const eye = (p) => p.evaluate(([id, time]) => {
+      window.__again = 0
+      const main = document.querySelector('main.soc')
+      new MutationObserver(() => { if (main.querySelector(`a[href*="${id}"]`) || main.textContent.includes(time)) window.__again++ }).observe(main, { subtree: true, childList: true, characterData: true, attributes: true })
+    }, [id, time])
+    const never = async (p, what) => { const n = await p.evaluate(() => window.__again); expect(n === 0, `${what}: the lap came back, ${n} time(s)`) }
+
+    const pics = await newt('#/lap/s3')
+    await step('closed while the picture dialog loads', async () => {
+      await has(pics)
+      await more(pics)
+      const chunk = await hold(pics, 'Picture')
+      await pics.click('.soc-lap >> text="Save a picture…"')
+      await chunk.asked
+      await seenBy(page, id, 'private')
+      await without(pics)
+      await chunk.go()
+      await pics.waitForSelector('.card-dialog[open] canvas')
+      const on = await pics.$eval('.card-sheet', (d) => d.textContent)
+      expect(!on.includes('The two laps'), 'a picture beside the lap that is gone is offered')
+    })
+    await pics.close()
+    await seenBy(page, id, 'public')
+
+    // Nine laps studied, the gone one the latest of them: "More" is answered after it went.
+    const saved = await newt(`#/lap/${id}`)
+    await step('closed while more is asked for', async () => {
+      await saved.click('.soc-save')
+      await saved.waitForSelector('.soc-save[aria-pressed=true]')
+      // Pressed at the click, kept 1.5 s later; how the reader's own records are named is read from that one.
+      const by = await keptAs(saved, `saved:${id}`)
+      await saved.evaluate(([by, id]) => new Promise((ok) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => {
+          const t = o.result.transaction('social', 'readwrite'), st = t.objectStore('social')
+          ;[id, 's66', 's90', 's9', 's17', 's54', 's59', 's32', 's62', 's5', 's6'].forEach((l, i) => st.put({ id: `${by}:tried:1:${l}`, at: Date.now() - i * 1000, of: 9 }))
+          st.put({ id: 'rev', rev: crypto.randomUUID() })   // as every change does (WEB-148)
+          t.oncomplete = () => { o.result.close(); ok() }
+        }
+      }), [by.split(':').slice(0, 2).join(':'), id])
+      await hash(saved, '#/me?saved')
+      await saved.waitForSelector(`.soc-studied a[href*="${id}"]`)
+      const n = await saved.$$eval('.soc-studied li', (l) => l.length)
+      await saved.waitForSelector('main.soc:not(:has([aria-busy=true], .soc-skel))')
+      await saved.click('.soc-studied button >> text="More"')
+      await seenBy(page, id, 'private')
+      await without(saved)
+      await eye(saved)
+      // The rest of them, or, asked for again since, the first of them.
+      await saved.waitForTimeout(3500)
+      await never(saved, 'Saved')
+      expect(await saved.$$eval('.soc-studied li', (l) => l.length) >= n - 1, 'what was studied went with it')
+    })
+    await saved.close()
+    await seenBy(page, id, 'public')
+
+    // My own, in another tab of mine: nothing opens over a page that has its lap no more.
+    const mine = await page.context().newPage()
+    Object.assign(mine, { base: page.base, errors: page.errors })
+    mine.out = foreign(mine)
+    mine.setDefaultTimeout(60000)
+    await step('deleted while its dialog loads', async () => {
+      await mine.goto(`${page.base}#/lap/${id}`)
+      await mine.waitForSelector('.soc-lap .soc-fold')
+      await more(mine)
+      await mine.waitForSelector('.soc-lap .soc-acts >> text="Save a vertical clip…"')
+      const chunk = await hold(mine, 'Clip')
+      await mine.click('.soc-lap .soc-acts >> text="Save a vertical clip…"')
+      await chunk.asked
+      await more(page)
+      await page.click('.soc-lap .soc-acts >> text=Delete')
+      await page.click('.soc-lap .soc-acts >> text=Delete for good?')
+      await mine.waitForSelector('main.soc .soc-failed')
+      await chunk.go()
+      await mine.waitForTimeout(500)
+      expect(!(await mine.$('dialog')), 'a dialog opened for a lap that was deleted')
+    })
+    await mine.close()
+    expect(!page.errors.length, `errors: ${page.errors.join(' | ')}`)
+    const sent = [...out, ...pics.out, ...saved.out, ...mine.out]
+    expect(!sent.length, `requests beyond the origin: ${sent.join(' ')}`)
+    return 'a lap closed in another tab after "Save a picture…" was pressed: the dialog opens without it; while more of the laps studied were asked for: it did not come back with the answer; deleted while the clip\'s dialog loaded: none opened; 0 foreign requests'
+    } finally {
+      await page.context().close()
+    }
+  },
+
+  // WEB-156. A tab that is told nothing, as one kept in the history or frozen may be: it sees what went when it is come back to, however
+  // much was changed meanwhile, and so do the lists it keeps, when it only asks for something else.
+  async 'social-missed-message'(page) {
+    const time = '0:44.865'
+    page.setDefaultTimeout(60000)
+    await page.goto(page.base + '?one')
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' }), card = `.soc-card a[href*="${id}"]`
+    // With its clip made: a card whose clip is under way looks every 3 s how it stands, and would find out so.
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap video')
+    await page.context().addInitScript(() => {
+      if (!/social-as/.test(location.search)) return
+      window.BroadcastChannel = class extends BroadcastChannel { addEventListener() {} }
+      // Nor does it look by itself, as each page does once a minute; and it says when it last did.
+      const every = window.setInterval, get = IDBObjectStore.prototype.get
+      window.setInterval = (f, ms, ...a) => (ms >= 30000 ? 0 : every(f, ms, ...a))
+      IDBObjectStore.prototype.get = function (...a) { window.__asked = performance.now(); return get.apply(this, a) }
+    })
+    const out = foreign(page), tabs = []
+    const deaf = async (h, there) => { const p = await reader(page, 'slipstream_newt', '', h, there); p.setDefaultTimeout(20000); tabs.push(p); return p }
+    const back = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+    const shown = (p) => p.evaluate(([id, time]) => !!document.querySelector(`main.soc a[href*="${id}"]`) || document.querySelector('main.soc').textContent.includes(time), [id, time])
+    const off = (p, what) => p.waitForFunction(([id, time]) => !document.querySelector(`main.soc a[href*="${id}"]`) && !document.querySelector('main.soc').textContent.includes(time), [id, time]).catch(() => { throw new Error(`${what}: the lap is still there`) })
+    const home = await deaf('#/', card), vs = await deaf('#/lap/s3', `main.soc a[href*="${id}"]`), board = await deaf('#/track/marrow-bay?class=Rental', `main.soc a[href*="${id}"]`)
+    await vs.fill('.soc-say input', 'half a word')
+    // What a page asks for at its leisure is behind it: asked later, that would tell it too.
+    const quiet = (p) => p.waitForFunction(() => performance.now() - window.__asked > 1500)
+    for (const p of tabs) await quiet(p)
+
+    await step('come back to', async () => {
+      await seenBy(page, id, 'private')
+      await page.waitForTimeout(500)
+      expect(await shown(vs) && await shown(board), 'the tabs were told: nothing is tried')
+      await back(vs)
+      await off(vs, 'a lap against it')
+      expect(await vs.inputValue('.soc-say input') === 'half a word', 'a comment half written went')
+    })
+    await step('come back to, more changes behind than the log holds', async () => {
+      await page.evaluate(() => new Promise((ok, no) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => {
+          const t = o.result.transaction('social', 'readwrite'), st = t.objectStore('social'), g = st.get('rev')
+          g.onsuccess = () => {
+            let { rev, log } = g.result
+            for (let i = 0; i < 45; i++) { log = [...log, [rev, ['like:s9']]].slice(-40); rev = crypto.randomUUID() }
+            st.put({ id: 'rev', rev, log })
+          }
+          t.oncomplete = () => { o.result.close(); ok() }
+          t.onerror = () => no(t.error)
+        }
+      }))
+      await back(board)
+      await off(board, 'the leaderboard')
+    })
+    await step('Home as it was kept, once something else was asked for', async () => {
+      expect(await shown(home), 'Home was told: nothing is tried')
+      await hash(home, '#/explore')
+      await home.waitForSelector('main.soc:not(:has([aria-busy=true], .soc-skel)) h1')
+      await off(home, 'Explore')
+      await home.evaluate((q) => { window.__n = 0; const look = () => { if (document.querySelector(q)) window.__n++; requestAnimationFrame(look) }; look() }, card)
+      await home.goBack()
+      await home.waitForSelector('.soc-card')
+      await home.waitForTimeout(300)
+      expect(await home.evaluate(() => window.__n) === 0, 'the lap is on Home after Back')
+    })
+    await step('muted', async () => {
+      await seenBy(page, id, 'public')
+      await home.reload()
+      await home.waitForSelector(card)
+      await quiet(home)
+      await hash(vs, '#/u/you')
+      await moderate(vs, '.soc-profile-head .soc-more-act')
+      await vs.click('.soc-mod li button:has-text("Mute")')
+      await vs.waitForSelector('.soc-mod [role=status]')
+      expect(!!(await home.$(card)), 'Home was told: nothing is tried')
+      await back(home)
+      await home.waitForSelector(card, { state: 'detached' })
+    })
+    const sent = [...out, ...tabs.flatMap((p) => p.out)]
+    expect(!sent.length, `requests beyond the origin: ${sent.join(' ')}`)
+    return 'three tabs that hear no message: a lap closed in another is gone once they are come back to, also 45 changes later, a comment half written stays; from Home as it was kept too, after another page; muted: from Home; 0 foreign requests'
   },
 
   // WEB-111. Mute, block, report, from a lap, a comment and a driver's page: what goes, from where, at once; what says that
