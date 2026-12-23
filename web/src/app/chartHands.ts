@@ -144,6 +144,7 @@ export function attach(s: Session): Hands | null {
         const e = el(`<label class="lay"><input type="checkbox" aria-label="Lap ${n} on the chart"></label>`)
         input = e.firstElementChild as HTMLInputElement
         e.onclick = (ev) => ev.stopPropagation() // the row's click plays the lap
+        e.onmousedown = (ev) => ev.preventDefault() // nor does the keyboard leave the page's keys for a box pressed
         input.onchange = () => lay(n, (e.firstElementChild as HTMLInputElement).checked)
         tr.cells[0]!.append(e)
       }
