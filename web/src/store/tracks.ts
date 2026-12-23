@@ -23,9 +23,11 @@ export class NoTrack extends Error {}
 /** track_db.save_track: refused over a track of that name somewhere else; at the same place it takes the older one's. */
 export async function saveCircuit(c: TrackSeed): Promise<'saved' | 'replaced'> {
   let did: 'saved' | 'replaced' = 'saved'
-  await change(['social'], [['social', idOf(c.name)]], (was?: CircuitRec) => {
+  await change(['social', 'sessions'], [['social', idOf(c.name)], ['sessions', null]], (was?: CircuitRec, all: SessionRecord[] = []) => {
     const there: TrackSeed | undefined = was?.circuit ?? SEED.find((t) => t.name === c.name)
-    if (there && equirectMetres(there.centroid[0], there.centroid[1], c.centroid[0], c.centroid[1]) > DETECT_RADIUS_M) throw new NoTrack(`“${c.name}” is already saved for a different circuit. Choose another name.`)
+    const far = ([lat, lon]: readonly [number, number]): boolean => equirectMetres(lat, lon, c.centroid[0], c.centroid[1]) > DETECT_RADIUS_M
+    // WEB-184: a deleted track's recordings and best keep its name: another circuit under it would be judged against them.
+    if (there ? far(there.centroid) : all.some((r) => r.track === c.name && r.earth?.start && far(r.earth.start[0]))) throw new NoTrack(`“${c.name}” is already saved for a different circuit. Choose another name.`)
     if (was) did = 'replaced'
     return [{ store: 'social', put: { id: idOf(c.name), circuit: { ...c, savedAt: Date.now() } } satisfies CircuitRec }]
   })

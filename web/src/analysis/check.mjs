@@ -3280,8 +3280,92 @@ if (oi < 0) {
   for (const [n, corner, want] of fx.names) same('export name', overlayName('GX010067.MP4', n, corner ?? undefined), want)
   same('export scopes', X.SCOPES.map((x) => x[1]).join('|'), fx.words.join('|'))
   for (const [kept, want] of [['3 1 0', '3,1,0'], ['9 1 1', '0,1,1'], [null, '0,0,0'], ['x', '0,0,0']]) same(`export kept "${kept}"`, X.parseKept(kept).join(), want)
+  for (const [bytes, room, want] of [[6.9e9, 1.2e9, ' This browser has room for about 1.2 GB more, so it may not fit: free some, or export fewer laps.'], [6.9e9, 1e10, ''], [6.9e9, Infinity, ''],
+    [6.9e9, null, ' Pick a disk with that much free: the browser cannot see how full it is.'], [1e8, null, '']]) same(`room ${room} for ${bytes}`, X.roomLine(bytes, room), want)
   if (pairs < 4 || files < 4 || passes < 20) fail(`export scopes: only ${pairs} pairs, ${files} files, ${passes} passes`)
   console.log(`export scopes (WEB-170): ${passes} passes, ${frames} frames' strings and every lap's Δ bar scale equal (the Δ within ${(dD * 1000).toFixed(1)} ms: ${turned} hundredths round the other way), windows within ${win.toExponential(1)} s, ${pairs} pairs at a pass; ${files} lap channels files: header, rows and text equal, ${cells} numbers within ${Object.entries(worst).map(([k, v]) => `${k} ${v.toExponential(0)}`).join(', ')}`)
+}
+
+// ---- WEB-180: a long export's file (export/longMp4.ts) against mediabunny's own ordinary MP4 of the same made-up packets, read back
+// by mediabunny: every packet's time, length, kind, bytes and place in the order equal, in five shapes. Then an hour of them: what is
+// held may grow by 10 MB from the 10th minute to the 60th (measured 3; the ordinary file's 50), 45 at the end (20; 138).
+if (oi < 0) {
+  const { longMp4 } = await import(pathToFileURL(join(web, 'src', 'export', 'longMp4.ts')).href)
+  const { setFlagsFromString } = await import('node:v8'), { runInNewContext } = await import('node:vm')
+  setFlagsFromString('--expose-gc')
+  const gc = runInNewContext('gc'), used = () => { const m = process.memoryUsage(); return m.heapUsed + m.arrayBuffers }
+  const FPS = 60000 / 1001, SR = 48000, AAC = 1024 / SR, MB = 1048576
+  const avcC = Uint8Array.from(atob('AWQAKP/hABtnZAAorNlAeAIn5cBEAAADAAQAAAMA8DxgxlgBAARo7jyA'), (c) => c.charCodeAt(0))
+  const make = async (long, { min, sound = true, late = 0, gap = 0, b = false, before = 0, tight = false, at }) => {
+    const n = Math.round(min * 60 * FPS), an = sound ? Math.floor(min * 60 / AAC) : 0
+    const room = { v: Math.ceil((min * 60 + 10) * FPS * 1.2) + 64, a: Math.ceil((min * 60 + 10) / AAC * 1.33) + 64 }
+    let file = new Uint8Array(at ? 0 : MB), size = 0
+    const put = (d, p) => {
+      size = Math.max(size, p + d.length)
+      if (at) return
+      while (p + d.length > file.length) { const g = new Uint8Array(file.length * 2); g.set(file); file = g }
+      file.set(d, p)
+    }
+    const l = long ? longMp4(tight ? { v: -5400, a: 0 } : room, put) : null
+    const ws = new WritableStream({ write: async (c) => { await (l ? l.write(c.data, c.position) : put(c.data, c.position)) }, close: () => l?.finish() })
+    const out = new MP.Output({ format: l ? l.format : new MP.Mp4OutputFormat({ fastStart: 'reserve' }), target: new MP.StreamTarget(ws, { chunked: true, chunkSize: at ? 65536 : 4 * MB }) })
+    const v = new MP.EncodedVideoPacketSource('avc'), a = new MP.EncodedAudioPacketSource('aac')
+    out.addVideoTrack(v, { frameRate: FPS, maximumPacketCount: room.v })
+    if (sound) out.addAudioTrack(a, { maximumPacketCount: room.a })
+    await out.start()
+    let k = 0
+    for (let i = 0; i < n; i++) {
+      const g = i % 120, x = b && g && g < 118 ? i + [2, -1, -1][(g - 1) % 3] : i
+      for (; k < an && k * AAC <= i / FPS + 0.25; k++) {
+        await a.add(new MP.EncodedPacket(new Uint8Array(20 + k % 90).fill(k), 'key', late + k * AAC + (k > 500 ? gap : 0), AAC), k ? undefined : { decoderConfig: { codec: 'mp4a.40.2', sampleRate: SR, numberOfChannels: 2, description: new Uint8Array([0x11, 0x90]) } })
+      }
+      await v.add(new MP.EncodedPacket(new Uint8Array(g ? 40 + (i * 7919) % 120 : 500).fill(i), g ? 'delta' : 'key', x / FPS - before, 1 / FPS), i ? undefined : { decoderConfig: { codec: 'avc1.640028', codedWidth: 1920, codedHeight: 1080, description: avcC } })
+      const wait = at?.(i / FPS / 60)
+      if (wait) await wait
+    }
+    await at?.(min)
+    await out.finalize()
+    await at?.(Infinity)
+    return file.subarray(0, size)
+  }
+  const MP = await import('mediabunny')
+  const read = async (file) => {
+    const input = new MP.Input({ source: new MP.BufferSource(file), formats: [MP.MP4] }), out = []
+    for (const t of await input.getTracks()) {
+      out.push([t.type, await t.getCodec(), await t.computeDuration(), await t.getFirstTimestamp()].join(' '))
+      for await (const p of new MP.EncodedPacketSink(t).packets()) {
+        let h = 0
+        for (const x of p.data) h = (h * 31 + x) | 0
+        out.push([p.timestamp.toFixed(6), p.duration.toFixed(6), p.type, p.data.length, h].join(' '))
+      }
+    }
+    return out
+  }
+  const top = (f) => { const d = new DataView(f.buffer, f.byteOffset, f.byteLength), k = []; for (let p = 0; p + 8 <= f.length;) { k.push(String.fromCharCode(...f.subarray(p + 4, p + 8))); p += d.getUint32(p) === 1 ? Number(d.getBigUint64(p + 8)) : d.getUint32(p) } return k.join(' ') }
+  let packets = 0
+  const SHAPES = { 'an export': { min: 0.4 }, 'no sound': { min: 0.2, sound: false }, 'sound late, with a hole': { min: 0.4, late: 0.013, gap: 0.03 }, 'frames out of order': { min: 0.4, b: true, late: 0.005 }, 'frames before 0': { min: 0.2, before: 4 / FPS }, 'no room at the head': { min: 0.2, tight: true } }
+  for (const [what, shape] of Object.entries(SHAPES)) {
+    const mine = await make(true, shape), got = await read(mine), want = await read(await make(false, shape))
+    const boxes = shape.tight ? 'ftyp free mdat moov' : 'ftyp moov free mdat'
+    if (top(mine) !== boxes) fail(`WEB-180, ${what}: the file is ${top(mine)}, not ${boxes}`)
+    const i = want.findIndex((x, k) => x !== got[k])
+    if (i >= 0 || got.length !== want.length) fail(`WEB-180, ${what}: ${got.length} lines of ${want.length}; the first other: ${got[i]}, not ${want[i]}`)
+    packets += want.length
+  }
+  // What is let go of is counted out some time after a collection, so each figure is the least of a few.
+  const settled = async () => { let least = Infinity; for (let i = 0; i < 6; i++) { gc(); await new Promise((r) => setTimeout(r, 15)); least = Math.min(least, used()) } return least }
+  const zero = await settled()
+  let ten = NaN, held = NaN, most = NaN
+  await make(true, { min: 60, async at(m) {
+    if (m === Infinity) most = used() - zero
+    else if (m === 60) held = (await settled()) - zero
+    else if (m >= 10 && Number.isNaN(ten)) ten = (await settled()) - zero
+  } })
+  // (The writer's own blocks, 4 MB in the page, are small here: what is left is what grows.)
+  const grew = (held - ten) / MB
+  if (grew > 10) fail(`WEB-180: ${grew.toFixed(1)} MB more held at 60 min than at 10`)
+  if (most / MB > 45) fail(`WEB-180: the index of an hour took ${(most / MB).toFixed(1)} MB`)
+  console.log(`long export (WEB-180): ${packets} packets in ${Object.keys(SHAPES).length} shapes equal to an ordinary MP4's; an hour at 60 fps holds ${(held / MB).toFixed(1)} MB (${grew.toFixed(1)} more than 10 min), ${(most / MB).toFixed(1)} at the end`)
 }
 
 // ---- WEB-113.17: the lap card's "NEW PB" (store/pbMark.ts) against LibraryController._decide_card and
