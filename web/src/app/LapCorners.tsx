@@ -1,24 +1,25 @@
 // WEB-150: Stats ▸ Lap corners, the desktop's Corners ▸ "Lap N" view (lap_table.CornerTable) for the selected lap: how
-// that lap took each corner against the best lap. Its cells are analysis/lapCorners.ts's; a row plays that lap's pass
+// that lap took each corner against the best lap, or against the lap of another recording loaded as the reference (WEB-171). Its cells are analysis/lapCorners.ts's; a row plays that lap's pass
 // (./pass.ts), as there. Its own chunk, fetched when the tab is first shown.
 
 import type { Session } from '../contracts'
-import { LAP_CORNER_COLUMNS, lapCorners } from '../analysis/lapCorners'
+import { lapCorners } from '../analysis/lapCorners'
 import { playLapPass } from './pass'
+import { useStore } from './store'
 
 const TONE = { 1: 'var(--slower)', [-1]: 'var(--faster)' } as Record<number, string>
 
 export default function LapCorners({ session: s, lapN }: { session: Session; lapN: number }) {
-  const v = lapCorners(s, lapN)
+  const ref = useStore((x) => x.reference), v = lapCorners(s, lapN, ref)
   return <>
     <h3 class="stats-h">LAP {lapN} · CORNERS</h3>
     <p class="note stats-cap" id="stats-cap-lapcorners">{v
-      ? <>{v.self ? <>{v.self} </> : null}{v.caption}. ★ marks the session's quickest pass; a bold Δ is a gap past the timing's own step. A row plays this lap's pass through that corner.</>
+      ? <>{v.self ? <>{v.self} </> : null}{ref ? v.heads.includes('Δref') ? `Δref is against the reference recording: ${ref.label}. ` : 'Against your own best lap, not the reference. ' : null}{v.caption}. ★ marks the session's quickest pass; a bold Δ is a gap past the timing's own step. A row plays this lap's pass through that corner.</>
       : `Lap ${lapN} has no corner times: only complete laps are timed through the corners.`}</p>
     {v ? <div class="stats-scroll" tabIndex={0} role="region" aria-label="This lap's corners table, scrolls sideways">
       <table class="stats-table stats-lapcorners" aria-describedby="stats-cap-lapcorners">
         <thead>
-          <tr>{LAP_CORNER_COLUMNS.map((c, k) => <th scope="col" key={c} title={v.tips[k]}>{c}</th>)}</tr>
+          <tr>{v.heads.map((c, k) => <th scope="col" key={c} title={v.tips[k]}>{c}</th>)}</tr>
         </thead>
         <tbody>
           {v.rows.map((r) => (
