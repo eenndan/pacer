@@ -647,9 +647,9 @@ const fits = async (page, what) => {
       const width = (x) => { c.font = `16px ${x}`; return c.measureText('This lap (s) Record').width }
       const boxed = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false }
       let worst = null, right = innerWidth + 0.5
-      for (const e of document.body.querySelectorAll('*')) {
+      for (const e of document.body.querySelectorAll('*')) {   // seen ones: Firefox lays out what a closed panel holds too
         const r = e.getBoundingClientRect()
-        if (r.width && r.right > right && !boxed(e)) { right = r.right; worst = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${e.textContent.trim().slice(0, 40)}" ends at ${right.toFixed(1)}` }
+        if (r.width && r.right > right && !boxed(e) && e.checkVisibility()) { right = r.right; worst = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${e.textContent.trim().slice(0, 40)}" ends at ${right.toFixed(1)}` }
       }
       const out = [root.scrollWidth, innerWidth, worst, f ? width(f) / width('Arial, "Liberation Sans"') : 1]
       for (const t of document.querySelectorAll('.soc-panel > .soc-table')) {
