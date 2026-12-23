@@ -2793,9 +2793,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
           await fits(page, `the small video at ${width}`)
           await page.keyboard.press('Escape')   // the pass's own: the whole lap
           expect((await look()).small, 'Esc for the whole lap took the video too')
+          await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.currentT); S.play() })   // on past the pass, whose end would stop it
+          await page.waitForFunction(() => window.__pacerProxy.sync().playing)
           await page.keyboard.press('Escape')
           await small(false)
-          await page.waitForFunction(() => !window.__pacerProxy.sync().playing)
+          await page.waitForFunction(() => !window.__pacerProxy.sync().playing, null, { timeout: 3000 }).catch(() => { throw new Error('closed, it plays on unseen') })
           expect((await look()).y === was.y, 'the page moved as it closed')
         })
       }
@@ -2832,16 +2834,19 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         expect(await page.evaluate((q) => document.activeElement === document.querySelector(q), `${quick(1)} button`), `the keyboard went to ${await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))}`)
       })
       await step('the page\'s last rows come clear of it', async () => {
+        await at(quick(1), 'center')
         await page.click(`${quick(1)} button`)
         await small(true)
         await page.evaluate(() => scrollTo(0, 1e6))
         await drawn()
-        const [now, end] = [await look(), await rect('.secondary > :last-child')]
-        expect(end.b <= now.v.y || now.v.y < 40, `the page ends at ${end.b}, the video is from ${now.v.y}`)
+        const now = await look(), end = { b: await page.$$eval('.secondary > *', (a) => Math.max(...a.map((e) => e.getBoundingClientRect().bottom))) }
+        expect(now.v.y > 40 && end.b <= now.v.y, `the page ends at ${end.b}, the video is from ${now.v.y}`)
       })
       await step('back at its place', async () => {
         await page.setViewportSize({ width: 1400, height: 900 })
-        await page.evaluate(() => { window.__pacerProxy.sync().play(); scrollTo(0, 0) })
+        await page.evaluate(() => window.__pacerProxy.sync().play())
+        await page.waitForFunction(() => window.__pacerProxy.sync().playing)
+        await page.evaluate(() => scrollTo(0, 0))
         await small(false)
         const now = await look()
         expect(['x', 'y', 'w', 'h'].every((k) => Math.abs(now.v[k] - first.v[k]) < 1) && now.playing, `it was ${JSON.stringify(first.v)}, it is ${JSON.stringify(now.v)}, playing ${now.playing}`)
@@ -2849,6 +2854,13 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
         await drawn()
         expect(!(await look()).small, 'small with its place in sight')
+      })
+      await step('not pressed for', async () => {
+        await at(quick(2), 'center')
+        await page.waitForTimeout(2100)   // the last press is over
+        await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.currentT - 1); S.play() })
+        await drawn()
+        expect(!(await look()).small, 'a video nobody pressed for came up over the page')
       })
       await step('two laps at a corner', async () => {
         await page.click('details.stats > summary')
@@ -5775,6 +5787,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       whole(await look(), 'a comparison')
       const left = await press('from a comparison')
       expect(!(await page.$('.vs-chip')), 'the pass did not leave the comparison')
+      await page.evaluate(() => scrollTo(0, 0))   // the small video has no room for it (WEB-191)
       await page.click('.pass-ctl button:nth-child(1)')
       whole(await look(), 'Whole lap')
       // N: a slower lap's losses, worst first, then the whole lap
