@@ -2988,9 +2988,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect((await open(page, gp())) === 'laps', 'no laps')
     const focused = await page.evaluate(() => document.activeElement?.matches('h1.track-name') ?? false)
     expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
-    // (the player, an export, the map and the reference recording say what they themselves did)
+    // (the player, an export, the map, the chart's keys and the reference recording say what they themselves did)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
-      (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say, .ref-panel')).map((e) => e.className))
+      (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say, .ref-panel, .hands-note')).map((e) => e.className))
     expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
     await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
     await page.waitForTimeout(100)
