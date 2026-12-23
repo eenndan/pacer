@@ -133,12 +133,17 @@ line turns at its ends. `check.mjs`: none is seen on the 96 sample laps, and eve
 per sample of the trace, taken from the camera's clock. The cursor seeks the clip; a playing clip moves the
 cursor by each presented frame's `mediaTime`. The edge case `social-video` reads the frame number painted
 in a synthetic recording off the page: within one frame, by hand and playing.
+Moved by hand, the cursor is at the new place in the next frame, and the picture is there when its seek is over. Until then the clock beside the picture
+is still that picture's: `ClipSync` tells of the place whose picture is on the screen (`shown`) apart from the cursor's (`moved`), and the clocks of the lap's
+page, of each video side by side and of Watch take the first (WEB-141; `clock-on-picture`, in which every seek takes 250 ms to begin).
 
 **Two videos side by side** (`pairSync.ts`, `SideBySide.tsx`, their own chunk; WEB-105). Both clips are tied to one place on
 the track. The page's lap plays in real time; the other's playback rate is that of its lap through this place relative to
 the first's, plus a fifth-of-a-second correction of the error measured from the frames both have just shown
 (`requestVideoFrameCallback`); an error past 0.2 s is closed by a seek. At rest both are sought to the middle of the
-frame shown, so the lock is exact. The edge case `social-side-by-side` reads the frame numbers off both
+frame shown, so the lock is exact. A frame is told of up to a refresh late, now more and now less, so each video has a clock in `pairSync.ts` that
+runs on at its rate and that a frame puts right by a tenth: a rate that shook with every telling made Chrome drop frames, however fast it decodes (WEB-141;
+`npm run check:pair` holds how steady the rate is, and the lock, on two made-up laps). The edge case `social-side-by-side` reads the frame numbers off both
 pictures: at most one frame out while playing, none at rest.
 
 **Where the time goes** (`Corners.tsx`, its own chunk; `cornerWork.ts` in `corners.worker.ts`; WEB-107). The worker finds the corners of the
