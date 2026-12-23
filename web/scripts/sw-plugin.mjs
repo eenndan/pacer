@@ -8,6 +8,9 @@ import { join, relative, sep } from 'node:path'
 
 // Never precached: the service worker itself, Cloudflare's header rules.
 const SKIP = new Set(['sw.js', '_headers'])
+// The file whose name is the same in every build, though the page's code and it belong together (WEB-158): asked for by its hash.
+const NAMED = 'core.wasm'
+const versioned = (dir) => `${NAMED}?v=${sha(readFileSync(join(dir, NAMED))).slice(0, 8)}`
 // Precached after the rest, and allowed to fail at install: the export and proxy workers
 // (mediabunny), both heavy and both optional to the journey, and the installed app's icons (WEB-127).
 const LATE = /^assets\/(export|proxy)\.worker-|^icons\//
@@ -30,7 +33,7 @@ export function precacheManifest(dist) {
     .sort()
     .map((f) => ({
       // index.html is served (and cached) as the scope URL itself: see src/sw.js.
-      url: f === 'index.html' ? './' : f,
+      url: f === 'index.html' ? './' : f === NAMED ? versioned(dist) : f,
       hash: sha(readFileSync(join(dist, f))).slice(0, 16),
       ...(LATE.test(f) ? { late: true } : {}),
     }))
@@ -39,15 +42,19 @@ export function precacheManifest(dist) {
 export function swPlugin() {
   let outDir = 'dist'
   let root = process.cwd()
+  let built = false
   return {
     name: 'pacer-sw',
-    apply: 'build',
+    // Not in dev, where nothing is kept.
+    config: (_, { command }) => ({ define: { __CORE__: JSON.stringify(command === 'build' ? versioned(join(process.cwd(), 'public')) : NAMED) } }),
     configResolved(c) {
       root = c.root
+      built = c.command === 'build'
       outDir = join(c.root, c.build.outDir)
     },
     // closeBundle runs after the chunks are written and public/ (core.wasm) is copied.
     closeBundle() {
+      if (!built) return
       const manifest = precacheManifest(outDir)
       const cache = `pacer-${sha(JSON.stringify(manifest)).slice(0, 12)}`
       const src = readFileSync(join(root, 'src/sw.js'), 'utf8')
@@ -56,7 +63,7 @@ export function swPlugin() {
         .replace('self.__PACER_CACHE__', JSON.stringify(cache))
       if (out.includes('__PACER_')) throw new Error('sw-plugin: a placeholder was not replaced')
       writeFileSync(join(outDir, 'sw.js'), out)
-      const bytes = manifest.reduce((s, e) => s + statSync(join(outDir, e.url === './' ? 'index.html' : e.url)).size, 0)
+      const bytes = manifest.reduce((s, e) => s + statSync(join(outDir, e.url === './' ? 'index.html' : e.url.split('?')[0])).size, 0)
       console.log(`sw.js: ${manifest.length} files precached, ${(bytes / 1024).toFixed(1)} KB, cache ${cache}`)
     },
   }

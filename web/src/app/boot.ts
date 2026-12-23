@@ -78,8 +78,10 @@ export function prefetchScan(): void {
   }
 }
 
-/** core.wasm sits beside index.html (public/), in dev, preview and the built site alike. */
-export const coreUrl = (): string => new URL('core.wasm', document.baseURI).href
+/** core.wasm sits beside index.html (public/), in dev, preview and the built site alike. In a build its address has its hash
+ *  (sw-plugin.mjs): a tab left open over a deploy gets the core its own code was made for (WEB-158). */
+declare const __CORE__: string
+export const coreUrl = (): string => new URL(__CORE__, document.baseURI).href
 
 function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
   worker?.terminate()

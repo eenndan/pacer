@@ -328,6 +328,39 @@ async function preview(outDir) {
   return { url: `http://127.0.0.1:${port}/`, server }
 }
 
+/** Waits until `fn` says yes in the page. For what has to be awaited there: `waitForFunction` takes the promise of an async
+ *  function for a yes, and waits for nothing (WEB-158). */
+async function until(page, fn, what, timeout = 30000) {
+  for (const end = Date.now() + timeout; !(await page.evaluate(fn)); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error(what)
+}
+let deploys = 0
+/** The site at an address of its own, to deploy anew under an open page: each deploy takes every hashed file of the one before off the
+ *  server, and has another core.wasm. */
+async function deployed() {
+  const copy = join(tmp, `site-${++deploys}`)
+  cpSync(dist ?? join(web, 'dist'), copy, { recursive: true })
+  const own = await preview(copy), sw = readFileSync(join(copy, 'sw.js'), 'utf8')
+  const manifest = JSON.parse(sw.match(/const MANIFEST = (\[.*?\])\n/)[1]), assets = manifest.map((e) => e.url).filter((u) => u.startsWith('assets/'))
+  const sha = (f) => createHash('sha256').update(readFileSync(join(copy, f))).digest('hex')
+  const core = manifest.find((e) => e.url.startsWith('core.wasm')).url
+  const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.startsWith('core') ? 'wasm' : 'javascript'])
+  return { ...own, assets, files,
+    /** The first version is kept whole: until then there is nothing of it but what the server has. */
+    kept: (page) => until(page, async () => {
+      if (!navigator.serviceWorker.controller) return false
+      const n = JSON.parse((await (await fetch('./sw.js', { cache: 'no-store' })).text()).match(/const MANIFEST = (\[.*?\])\n/)[1]).length
+      return (await (await caches.open((await caches.keys()).find((k) => k.startsWith('pacer-')))).keys()).length >= n
+    }, 'the first version was not kept'),
+    async deploy(page, n) {
+      for (const f of assets) rmSync(join(copy, f), { force: true })
+      writeFileSync(join(copy, 'core.wasm'), `core ${n}`)
+      const next = manifest.filter((e) => !assets.includes(e.url)).map((e) => (e.url === core ? { ...e, url: `core.wasm?v=0000000${n}` } : e))
+      writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(next)}\n`).replace(/"pacer-[0-9a-f]{12}"/, `"pacer-deploy0000${n}"`))
+      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => { window.__was = r.active; return r.update() }).then(() => {}))
+      await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`)
+    } }
+}
+
 const LAPS = 'section.laps tbody tr'
 if (!['chrome', 'webkit', 'firefox'].includes(browserName)) throw new Error(`--browser chrome|webkit|firefox, not ${browserName}`)
 if (browserName !== 'chrome' && throttle > 1) throw new Error('--throttle is Chrome-only (CDP)')
@@ -1091,47 +1124,92 @@ const cases = {
   // 3. A deploy while a tab is open: its export worker (gone from the server and from the new
   //    manifest) still comes from the previous cache.
   async 'sw-old-deploy-export'() {
-    const copy = join(tmp, 'site')
-    cpSync(dist ?? join(web, 'dist'), copy, { recursive: true })
-    const own = await preview(copy)
+    const own = await deployed()
     const page = await newPage(own.url)
     try {
       await page.goto(own.url + '?perf')
-      await page.waitForFunction(async () => {
-        if (!navigator.serviceWorker.controller) return false
-        for (const k of await caches.keys())
-          if ((await (await caches.open(k)).keys()).some((r) => /export\.worker-/.test(r.url))) return true
-        return false
-      }, null, { timeout: 30000, polling: 250 })
+      await own.kept(page)
       await page.setInputFiles('#file', gp())
       await page.waitForSelector(LAPS, { timeout: 30000 })
-      // The deploy: a new sw.js (new cache, a manifest without the old export worker), the old file gone.
-      const worker = readdirSync(join(copy, 'assets')).find((f) => /^export\.worker-/.test(f))
-      rmSync(join(copy, 'assets', worker))
-      const sw = readFileSync(join(copy, 'sw.js'), 'utf8')
-      const manifest = JSON.parse(sw.match(/const MANIFEST = (\[.*?\])\n/)[1]).filter((e) => e.url !== `assets/${worker}`)
-      writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(manifest)}\n`)
-        .replace(/"pacer-[0-9a-f]{12}"/, '"pacer-deploy00002"'))
-      await page.evaluate(async () => {
-        const r = await navigator.serviceWorker.getRegistration()
-        await r.update()
-      })
-      await page.waitForFunction(async () => (await caches.keys()).includes('pacer-deploy00002') &&
-        navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 30000, polling: 250 })
-      await page.waitForFunction(async () => {
-        const r = await navigator.serviceWorker.getRegistration()
-        return r.active && !r.installing && !r.waiting
-      }, null, { timeout: 30000, polling: 250 })
+      await own.deploy(page, 1)
       await page.click('text=Export fastest lap')
       await page.waitForFunction(() => window.__pacerPerf()['export-done'] !== undefined || !!document.querySelector('[data-export=error]'),
         null, { timeout: 120000 })
       const err = await text(page, '[data-export=error] [role=alert]')
       expect(!err, `export after the deploy: ${err}`)
-      return `${worker} deleted and dropped from the new manifest; the open tab still exported`
+      return `${own.assets.length} files deleted and dropped from the new manifest; the open tab still exported`
     } finally {
       await page.context().close()
       own.server.kill()
     }
+  },
+
+  // WEB-158. Three deploys while a tab stays open: every file of its own build, each lazy chunk, style and worker, and the core.wasm
+  // its code was made for, still comes, byte for byte, and a recording dropped then opens. Another tab opened beside it takes nothing
+  // away. Once both are closed, the next page opened leaves two versions kept, not four.
+  async 'sw-old-tab-keeps-all'() {
+    const own = await deployed()
+    let page = await newPage(own.url)
+    const context = page.context()
+    try {
+      await page.goto(own.url)
+      await own.kept(page)
+      for (const n of [1, 2, 3]) await own.deploy(page, n)
+      const two = await context.newPage()
+      await two.goto(own.url)
+      await page.waitForTimeout(300)   // a tidying it began is over; none is what is checked
+      const wrong = await page.evaluate(async (files) => {
+        const bad = []
+        for (const [url, hash, type] of files) {
+          const r = await fetch(url), got = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
+          if (got !== hash || !(r.headers.get('content-type') ?? '').includes(type)) bad.push(url)
+        }
+        return bad
+      }, own.files)
+      expect(!wrong.length, `${wrong.length} of ${own.files.length} files of the open tab's build are gone or another's: ${wrong.slice(0, 4).join(' ')}`)
+      // Workers are asked for in another way than a fetch: each is started.
+      const dead = await page.evaluate((urls) => Promise.all(urls.map((u) => new Promise((ok) => {
+        const w = new Worker(u, { type: 'module' }), end = (v) => { w.terminate(); ok(v) }
+        w.onerror = (e) => end(e.message ? null : u)   // a script that did not come has no message
+        setTimeout(() => end(null), 3000)
+      }))), own.assets.filter((f) => /\.worker-/.test(f)))
+      expect(!dead.filter(Boolean).length, `workers that did not start: ${dead.filter(Boolean)}`)
+      await page.setInputFiles('#file', gp())
+      await page.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
+      expect(await page.$(LAPS), `a recording dropped after the deploys: ${await text(page, '.error')}`)
+      const versions = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length)
+      expect(await versions() === 4, `${await versions()} versions kept while the tab is open`)
+      await two.close()
+      await page.close()
+      page = await context.newPage()
+      await page.goto(own.url)
+      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away')
+      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; closed, 4 versions become 2`
+    } finally {
+      await context.close()
+      own.server.kill()
+    }
+  },
+
+  // WEB-158. A recording whose telemetry reads but puts the kart nowhere on the globe: the file is what is wrong, not the app.
+  async 'damaged-scale'(page) {
+    const says = []
+    for (const [what, at, to] of [['height over nought', 2, 0], ['degrees by the ten million', 0, 1]]) {
+      const b = Buffer.from(readFileSync(short()[0])), path = join(mkdtempSync(join(tmp, 'scale-')), 'GX010158.MP4')
+      let n = 0
+      for (const key of ['GPS9', 'GPS5']) for (let i = b.indexOf(key, 0, 'latin1'); i >= 0; i = b.indexOf(key, i + 4, 'latin1')) {
+        const s = b.lastIndexOf('SCAL', i, 'latin1')
+        if (s > 0 && i - s < 200) { b.writeInt32BE(to, s + 8 + 4 * at); n++ }
+      }
+      expect(n > 1, `${n} scales found`)
+      writeFileSync(path, b)
+      await page.goto(page.base)
+      expect(await open(page, [path]) === 'error', `${what}: opened`)
+      const line = await text(page, '.error span')
+      expect(/^GX010158\.MP4: This is a GoPro file, but its telemetry track couldn't be read/.test(line), `${what}: "${line}"`)
+      says.push(what)
+    }
+    return `${says.join(', ')}: its telemetry could not be read`
   },
 
   // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left, and
@@ -11603,7 +11681,7 @@ print(json.dumps({
       for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `Me with the entry at ${w}`) }
     })
     await step('offline', async () => {
-      await page.waitForFunction(async () => (await navigator.serviceWorker?.getRegistration())?.active?.state === 'activated' && navigator.serviceWorker.controller, null, { timeout: 30000 })
+      await until(page, async () => (await navigator.serviceWorker?.getRegistration())?.active?.state === 'activated' && !!navigator.serviceWorker.controller, 'no service worker')
       await page.context().setOffline(true)
       await page.goto(`${page.base}#/library`).catch(() => {})
       await page.reload()
