@@ -55,6 +55,7 @@ export class VideoSync {
   private alt: ProxySource | null = null // the alternate source loaded for it, null = the original
   private alts: ProxySource[] = []
   private loading = false // a source switch is in flight: seeks wait for loadedmetadata
+  private fromStart = false // WEB-174: a new source, its seek's picture not seen yet (frame())
   private seekBusy = false // a currentTime seek is in flight: the next one waits for `seeked`
   private pending: { chapter: number; localT: number; alt: ProxySource | null } | null = null
   private wantPlay = false // play once the pending seek lands (a lap seek, or a chapter roll)
@@ -392,7 +393,7 @@ export class VideoSync {
         this.lastStep = NaN
         this.chapter = p.chapter
         this.alt = p.alt
-        this.loading = true
+        this.loading = this.fromStart = true
         this.roughWin = []
         this.seenPrev = null
         this.heldFrame = null
@@ -556,6 +557,11 @@ export class VideoSync {
   private frame(mediaTime: number, presented = true, shownAt = Infinity): void {
     if (this.loading) return // a stale frame of the previous source
     const localT = mediaTime + (this.alt?.startLocal ?? 0)
+    const aim = this.firstFrameAim
+    // WEB-174: a new file shows its start until its seek lands, long enough to be told of where decoding is slow. Nobody went there: the
+    // marker would jump to the chapter's start, and a pass being watched as its lighter copy came would be over.
+    if (this.fromStart && aim && aim.chapter === this.chapter && localT < aim.localT - this.frameDt - 1e-3) return
+    this.fromStart = false
     const t = chainedT(this.table, this.chapter, localT)
     const now = performance.now()
     const step = localT - this.lastLocal
@@ -566,7 +572,6 @@ export class VideoSync {
       this.shownLocal = localT
       this.shownChapter = this.chapter
     }
-    const aim = this.firstFrameAim
     // A frame is the seek's first only once it shows the target: one presented before the seek
     // lands (playback still running, the old chapter, or a frame before the target) must not stop
     // the clock. A frame starting up to one interval before the target covers it.

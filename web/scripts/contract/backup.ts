@@ -25,7 +25,7 @@ const laps: Full<SessionLap>[] = [{ n: 1, timeS: S + 1, sectorsS: [17, 17, 17], 
 const media: Full<KeptMedia> = { state: 'ready', line: 'It said this.', poster: true, video: { bytes: 9, width: 320, height: 180, durationS: S, fps: 30, t: line.t } }
 /** `by` and `source`: of a lap out of a file. */
 const post: Full<KeptPost> = { id: 'f-1', trackId: 'u-track', lapTimeS: S, createdAt: AT, vehicleClass: 'Junior', conditions: 'Dry', caption: 'Late', visibility: 'public', sectorsS: [S / 3, S / 3, S / 3], trace: line, media, session: { bestN: 2, laps },
-  mentions, editedAt: AT, first: 'Senior', tags: [[AT, 'Senior', 'Wet']], source: 'file', by: user('f:bo:1'), holder: 's-1', open: [AT, AT],
+  mentions, editedAt: AT, first: 'Senior', tags: [[AT, 'Senior', 'Wet']], source: 'file', demo: true, by: user('f:bo:1'), holder: 's-1', open: [AT, AT],
   savedByMe: true, goal: 'x', honour: { kind: 'best', byS: 1, stands: true }, toRecordS: 1, commentsFor: 'nobody', offRecord: 1 }
 const comment: Full<KeptComment> = { id: '3f2b8c1e-aaaa', postId: 'f-1', text: 'Brake', createdAt: AT, atM: 5, replyTo: 'c', mentions, editedAt: AT, sample: true }
 const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-track', vehicleClass: 'Junior', targetS: 45, setAt: AT, lap: 'f-1' }

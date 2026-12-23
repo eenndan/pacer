@@ -1,0 +1,23 @@
+/* WEB-181: the lap race (Race.tsx): its dots over the map, its card under it. What else lies on the map waits. */
+.slot-map.racing { display: flex; flex-direction: column; }
+.slot-map.racing > canvas:first-of-type { flex: 1 1 0; min-height: 0; height: 0 !important; }
+.slot-map.racing > :not(canvas, .race-card) { visibility: hidden; }
+.race-dots { position: absolute; left: 0; top: 0; pointer-events: none; }
+.race-card { flex: none; padding: 0 var(--s2) var(--s2); border-top: 1px solid var(--line); font-size: var(--t-xs); color: var(--dim); background: var(--panel); outline-offset: -2px; }
+.race-card:focus:not(:focus-visible) { outline: none; }
+.race-top { display: flex; align-items: center; }
+.race-top h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-s); color: var(--fg); }
+.race-top h2 span { color: var(--dim); font-weight: 400; margin-left: var(--s1); }
+.race-top button { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--fg); font-size: var(--t-s); }
+.race-top button:hover { background: var(--raise); }
+.race-card p { margin: 0; overflow-wrap: anywhere; }
+.race-card input { display: block; width: 100%; min-height: 24px; margin: 0; accent-color: var(--acc); }
+.race-card table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; color: var(--fg); }
+.race-card th { color: var(--dim); font-weight: 400; text-align: left; padding: 0; height: 22px; }
+.race-card td { padding: 0; height: 22px; white-space: nowrap; }
+.race-card :is(td, th):first-child { width: 2.6em; } .race-card :is(td, th):nth-child(n + 3) { text-align: right; }
+.race-card tr.on td { background: var(--sel); } .race-card .sel { font-weight: 600; }
+.race-card td i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; }
+.race-card .race-sel { min-height: 1.4em; color: var(--fg); } .race-card .race-sel.slower { color: var(--slower); } .race-card .race-sel.faster { color: var(--faster); }
+.race-card .race-why { color: var(--fg); padding: var(--s1) 0; }
+@media (max-width: 767px) { .slot-map.racing { height: auto; padding-top: 0; } .slot-map.racing > canvas:first-of-type { flex: none; height: min(72vw, 300px) !important; } }
