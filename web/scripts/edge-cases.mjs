@@ -7889,7 +7889,12 @@ print(json.dumps({
     await step('the laps ticked', async () => {
       for (const n of [2, 6]) await (await (await lapRowOf(page, n)).$('.lay')).click()
       await until1(() => /^2:#5BC8E0,6:#B794F6$/i.test(document.querySelector('.slot-map > canvas').dataset.laid), null, 'the laps are not on the map')
-      const ink = () => page.$eval(M, (c) => { const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < g.length; i += 4) if (g[i + 3] > 200 && g[i] < 120 && g[i + 1] > 150 && g[i + 2] > 180) n++; return n })
+      const ink = () => page.waitForFunction(() => {
+        const c = document.querySelector('.slot-map > canvas'), g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+        let n = 0
+        for (let i = 0; i < g.length; i += 4) if (g[i + 3] > 200 && g[i] < 120 && g[i + 1] > 150 && g[i + 2] > 180) n++
+        return n > 20
+      }, null, { timeout: 5000 }).catch(() => expect(false, "lap 2's line is not to be seen on the zoomed map"))
       await page.focus(M)
       if (await page.isVisible('.map-all')) await page.keyboard.press('Escape')
       await page.waitForSelector('.map-all', { state: 'hidden' })
@@ -7898,7 +7903,7 @@ print(json.dumps({
       for (let i = 0; i < 6; i++) await page.keyboard.press('+')   // about the kart: the start line, where the laps lie metres apart
       await until1((k) => Math.abs(document.querySelector('.slot-map > canvas').__map.k / k - 1.5 ** 6) < 1e-3, fit.k, 'six steps in')
       mine = await at()
-      expect(await ink() > 20, `${await ink()} pixels of lap 2's colour on the zoomed map`)
+      await ink()
       await page.keyboard.press('c')
       await until1(() => document.querySelector('.slot-map > canvas').dataset.laid === '', null, 'they stay under a comparison')
       await page.keyboard.press('c')
@@ -7936,6 +7941,7 @@ print(json.dumps({
       await page.waitForFunction(() => document.querySelector('.race-follow')?.getAttribute('aria-pressed') === 'true')   // remembered
       await page.click('.race-follow')
       await page.waitForFunction(() => !document.querySelector('.race-dots').dataset.view)
+      await until1((m) => { const v = document.querySelector('.slot-map > canvas').__map; return Math.abs(Math.min(v.size.w, v.size.h) / v.k - m) < 1e-6 * m }, Math.min(own.w, own.h) / own.k, 'Follow left, the race not')
       await page.keyboard.press('r')
       await page.waitForSelector('.race-card', { state: 'detached' })
       await same(own, 'the view after Follow was left')
