@@ -2231,6 +2231,7 @@ if (passFx) {
 // (analysis/reportHtml.ts) is compared string-equal, the generator <meta>'s version set aside, in the
 // desktop's order; the blocks not built yet are named. Seeded stand-ins (timing, track, day and
 // unread chapters patched) compare the meta header, SLOW LAPS and the Laps table, the blocks those patches reach.
+const htmlSeen = new Map()   // WEB-150 reads the same sessions
 const htmlFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_html.json'), 'utf8')) : realExtra?.reportHtml
 if (htmlFx) {
   const R = await import(pathToFileURL(join(here, 'report.ts')).href)
@@ -2260,6 +2261,7 @@ if (htmlFx) {
   let cases = 0, equal = 0, left = new Set()
   const cmp = (where, s, input, want, only) => {
     cases++
+    htmlSeen.set(where, [s, input])
     const h = s && input && H.reportHtmlInput(s, input)
     if (!want || !h) {
       if (Boolean(want) !== Boolean(h)) fail(`report html ${where}: web ${h ? 'writes a page' : 'writes none'}, desktop ${want ? 'writes one' : 'writes none'}`)
@@ -2345,6 +2347,66 @@ if (htmlFx) {
     }
   }
   console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
+}
+
+// WEB-150: the lap times file, the selected lap's corners and the corner walk (fixtures/parity.json, dump_parity.py:
+// the real write_laps_csv, CornerTable and step_corner_pass over the same sessions as the block above). The file is
+// compared byte for byte; the table cell by cell in km/h and in mph; the walk by what it plays, or says.
+const parityFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'parity.json'), 'utf8')) : null
+if (parityFx) {
+  const { lapsCsv } = await import(pathToFileURL(join(here, 'lapsCsv.ts')).href)
+  const { LAP_CORNER_COLUMNS, lapCorners } = await import(pathToFileURL(join(here, 'lapCorners.ts')).href)
+  const { inMph } = await import(pathToFileURL(join(here, 'mph.ts')).href)
+  const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  let files = 0, rows = 0, cells = 0, steps = 0
+  const marks = new Set(), said = new Set()
+  for (const [name, want] of Object.entries(parityFx.sessions)) {
+    const [s, input] = htmlSeen.get(name) ?? []
+    if (!s) { fail(`parity: no session for ${name}`); continue }
+    const got = lapsCsv(s, input)
+    if ((got ?? null) !== (want?.csv ?? null)) {
+      const g = (got ?? '').split('\r\n'), w = (want?.csv ?? '').split('\r\n'), k = w.findIndex((l, i) => g[i] !== l)
+      fail(`lap times file, ${name}: line ${k + 1}: web ${JSON.stringify(g[k])} ≠ desktop ${JSON.stringify(w[k])}`)
+    }
+    if (want) { files++; rows += want.csv.split('\r\n').length }
+    for (const [unit, t] of Object.entries(want?.corners ?? {})) {
+      const x = unit === 'mph' ? inMph(s) : s
+      for (const [n, [self, wantRows]] of Object.entries(t.laps)) {
+        const v = lapCorners(x, Number(n)), at = `lap corners, ${name} lap ${n} (${unit})`
+        if (!v) { if (wantRows.length) fail(`${at}: no table`); continue }
+        if (v.caption !== t.caption || v.self !== self) fail(`${at}: web ${JSON.stringify([v.caption, v.self])} ≠ desktop ${JSON.stringify([t.caption, self])}`)
+        v.tips.forEach((tip, k) => { if (tip !== t.tips[k]) fail(`${at}: the hover of ${LAP_CORNER_COLUMNS[k]}: web ${JSON.stringify(tip)} ≠ desktop ${JSON.stringify(t.tips[k])}`) })
+        if (v.rows.length !== wantRows.length) fail(`${at}: ${v.rows.length} rows, desktop ${wantRows.length}`)
+        wantRows.forEach((r, i) => r.forEach((c, k) => {
+          const q = v.rows[i]?.cells[k], mark = !q ? '' : q.best ? 'b' : q.muted ? 'm' : q.tone ? (q.tone > 0 ? '-' : '+') : ''
+          const g = q && (mark || q.tip ? [q.text, mark, q.tip ?? ''] : q.text)
+          cells++
+          marks.add(mark)
+          if (JSON.stringify(g) !== JSON.stringify(c)) fail(`${at} C${i + 1} ${LAP_CORNER_COLUMNS[k]}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(c)}`)
+        }))
+      }
+    }
+    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
+    const t = lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null
+    const w = t ? { ...s, stats: { ...s.stats, sectorGuides: t.guides ?? undefined, quickestS: t.quickest } } : s
+    for (const [[n, a, quick], step, answer] of want?.walk ?? []) {
+      const lap = s.laps.find((l) => l.n === n)
+      const to = quick === undefined ? P.walk(w, step, null, P.mediaAt(s, lap.startT + a)) : P.walk(w, step, { lapN: n, key: a, quick: !!quick }, 0)
+      steps++
+      // a lap that is no row of the grid: the desktop adds its ⚠ kind in brackets, which the Laps table gives here (lapRefusal)
+      const wanted = typeof answer === 'string' ? answer.replace(/(not counted in the corner times) \([^)]*\)/, '$1') : answer
+      if ('say' in to) said.add(to.say.replace(/[\d.]+/g, '#'))
+      if (JSON.stringify('say' in to ? to.say : [to.lapN, to.key]) !== JSON.stringify(wanted))
+        fail(`corner walk, ${name} from ${JSON.stringify([n, a, quick])} ${step > 0 ? '⌥→' : '⌥←'}: web ${JSON.stringify(to.say ?? [to.lapN, to.key])} ≠ desktop ${JSON.stringify(wanted)}`)
+    }
+  }
+  if (!realFiles.length) {
+    const all = Object.values(parityFx.sessions).map((w) => w?.csv ?? '').join('')
+    for (const what of ['Theoretical best,', 'excluded-stopped', 'excluded-band', 'excluded-open', 'S2_s', ',gps-dropout,', 'summary: quality [p]', 'quality [e]', 'quality [u]', 'quality [b]', 'break in series', 'summary: corners_interpolated'])
+      if (!all.includes(what)) fail(`lap times file: no case writes "${what}"`)
+    if (marks.size !== 5) fail(`lap corners: only the marks ${JSON.stringify([...marks])} are drawn by any case`)
+  }
+  console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences`)
 }
 
 // WEB-92: the report's lap card and lap strip (fixtures/report_figures.json, dump_report_figures.py:
@@ -2989,7 +3051,7 @@ if (!realFiles.length) {
   const clk = (id, who, s, when) => ({ id, author: { id: who, name: who.toUpperCase() }, lapTimeS: s, createdAt: when, t: [0, s] })
   const three = [clk('1', 'a', 10, 1), clk('2', 'b', 10.5, 2), clk('3', 'b', 10.4, 3)], parts = [[3000, 4000, 3000], [2900, 4300, 3300], [3100, 4000, 3300]]
   const b3 = SG.bestOf(three, [{ n: 1 }], parts, 'b')
-  eq('best of everyone', [b3.totalMs, b3.record.id, b3.segments.map((s) => [s.name, s.bestMs, s.lap.id, s.recordMs, s.mineMs, s.hiddenMs, s.mineLap.id])],
+  eq('best of everyone', [b3.totalMs, b3.held.id, b3.segments.map((s) => [s.name, s.bestMs, s.lap.id, s.recordMs, s.mineMs, s.hiddenMs, s.mineLap.id])],
     [9900, '1', [['Line – C1', 2900, '2', 100, 0, 200, '2'], ['C1', 4000, '1', 0, 0, 0, '3'], ['C1 – line', 3000, '1', 0, 300, 0, '2']]])
   eq('my best parts', [b3.mine.lap.id, b3.mine.totalMs, b3.mine.laps], ['3', 10200, 2])
   eq('where it hides', [SG.hiding(b3), SG.hiding(SG.bestOf(three.slice(0, 2), [{ n: 1 }], parts, 'b')), SG.hiding(SG.bestOf(three, [{ n: 1 }], parts, null)), SG.hiding(SG.bestOf([three[0], three[1], clk('4', 'b', 11, 4)], [{ n: 1 }], [parts[0], parts[1], [3000, 4500, 3500]], 'b'))],
@@ -3002,12 +3064,12 @@ if (!realFiles.length) {
     eq(`${t.name}: the parts' corners`, at(corners), at(found[t.id]))
     ms.forEach((m, i) => { if (m.length !== 2 * corners.length + 1 || !m.every(Number.isInteger) || m.reduce((a, b) => a + b) !== Math.round(1000 * of[i].lapTimeS)) fail(`social ${of[i].id}: its parts ${m}`) })
     if (best.segments.reduce((a, s) => a + s.bestMs, 0) !== best.totalMs || best.segments.some((s, k) => ms.some((m) => m[k] < s.bestMs))) fail(`social ${t.id} ${cls}: the best of everyone is not`)
-    if (best.segments.reduce((a, s) => a + s.recordMs, 0) !== Math.round(1000 * best.record.lapTimeS) - best.totalMs || best.record.id !== Q.rankLaps(of)[0].post.id) fail(`social ${t.id} ${cls}: the record's losses`)
+    if (best.segments.reduce((a, s) => a + s.recordMs, 0) !== Math.round(1000 * best.held.lapTimeS) - best.totalMs || best.held.id !== Q.rankLaps(of)[0].post.id) fail(`social ${t.id} ${cls}: the record's losses`)
     if (best.segments.reduce((a, s) => a + s.hiddenMs, 0) !== Math.round(1000 * best.mine.lap.lapTimeS) - best.mine.totalMs || best.segments.some((s) => s.hiddenMs < 0 || s.mineMs < 0)) fail(`social ${t.id} ${cls}: what hides`)
     // the same parts as the lap's page has: two laps' difference in a corner is its row there, to the rounding of one edge
     if (of.length > 1) CW.compareLaps(full.get(of[0].id)(), full.get(of[1].id)(), t.outline).compared.rows.forEach((r, i) => { const d = ms[0][2 * i + 1] - ms[1][2 * i + 1]; if (Math.abs(d - r.dMs) > 2) fail(`social ${of[0].id}: C${r.n} is ${d} ms here, ${r.dMs} on its page`) })
     nParts += best.segments.length
-    gained = Math.max(gained, Math.round(1000 * best.record.lapTimeS) - best.totalMs)
+    gained = Math.max(gained, Math.round(1000 * best.held.lapTimeS) - best.totalMs)
   }
   eq('no parts without a corner', CW.partsOf([[0, 0], [100, 0]], [[0, 1]]), { corners: [], ms: [] })
   eq('a leaderboard\'s address', ['class=Senior&cond=Dry&when=month', 'when=year&class=Junior', 'when=7d&class=Rocket&cond=x', ''].map((s) => TF.writeBoard(TF.readBoard(s))), ['class=Senior&cond=Dry&when=month', 'class=Junior&when=year', '', ''])

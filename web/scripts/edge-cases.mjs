@@ -152,6 +152,7 @@ const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: 
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
+const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -202,6 +203,56 @@ const damaged = (name, edit) => need(name, () => {
 })
 const unread = () => damaged('unread', (k, b) => k === 1 ? b.subarray(0, Math.floor(b.length * 0.6)) : b)
 const desync = () => damaged('desync', (k, b) => k === 0 ? stretchGpmd(b, 1.05) : b)
+
+// WEB-151: what else a card holds, {name: [paths]}
+const odd = () => need('odd', () => JSON.parse(execFileSync(python, [join(web, 'scripts', 'make_odd_gopro.py'), join(fixtures, 'odd-files')],
+  { encoding: 'utf8', env: { ...process.env, PACER_FFMPEG: ffmpeg } })))
+/** WEB-151: the desktop's answer for each of `sets` (how many valid laps, or its load failure) and for each of `drops`
+ *  ([[recordings opened first], [skip codes of the refused, by name]]); null where it cannot be imported. */
+function desktopOdd(sets, drops) {
+  try {
+    return JSON.parse(execFileSync(python, ['-c', `
+import json, logging, os, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio import chapters, ingest
+from studio.app import StudioWindow
+from studio.session import Session
+logging.disable(50)
+sets, drops = json.loads(sys.argv[2])
+def one(paths):
+    try:
+        return len(Session.load(paths).valid_lap_ids())
+    except Exception as e:
+        return StudioWindow._load_failure_message(paths, e)
+def many(paths):
+    c = chapters.open_candidates(chapters.group_into_recordings(paths), list, ingest.load_refusals)
+    order = [i for i, x in enumerate(c) if x.refused is None]
+    return chapters.opened_notice(c, order[0], {}) if order else chapters.none_opened_message(c, {})
+print(json.dumps([{k: one(v) for k, v in sets.items()}, {k: many(v) for k, v in drops.items()}], ensure_ascii=False))
+`, root, JSON.stringify([sets, drops])], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+  } catch (e) {
+    if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    return null
+  }
+}
+/** WEB-151: drops on the page as it stands, and waits for what the drop comes to: the valid laps, the lines, and how long it took. */
+async function dropped(page, act) {
+  await page.evaluate(() => { document.querySelector('.session')?.setAttribute('data-was', ''); window.__at = performance.now() })
+  await act()
+  const h = await page.waitForFunction(() => {
+    const s = document.querySelector('.session:not([data-was])')
+    if (!s?.querySelector('section.laps, .error, .video-only-line')) return null
+    const line = (q) => s.querySelector(q)?.textContent ?? null
+    return { ms: Math.round(performance.now() - window.__at), laps: s.querySelectorAll('section.laps tbody tr:not(.invalid)').length,
+      file: line('.track .file'), error: line('.error span'), video: line('.video-only-line span'),
+      notices: [...s.querySelectorAll('.notice:not(.video-only-line) span')].map((e) => e.textContent) }
+  }, null, { timeout: 30000, polling: 20 })
+  return h.jsonValue()
+}
 
 /** WEB-74: the desktop's own answer for `files` — its valid laps, its status-line skip and desync
  *  clauses, and its DATA TRUST rows named `terms` — or null where the desktop cannot be imported
@@ -553,16 +604,24 @@ const shareLap = async (page, n, { track, name, who = null, caption = '' }) => {
   return { id: to.slice('#/lap/'.length), was }
 }
 /** The page as `handle` reads it, in the same browser (WEB-111: `?social-as`). */
-const reader = async (page, handle, more = '') => {
+const reader = async (page, handle, more = '', at = '#/', there = '.soc-card') => {
   const p = await page.context().newPage()
   p.errors = page.errors
   p.on('pageerror', (e) => page.errors.push(`page error (${handle}): ${e.message}`))
   p.on('console', (m) => m.type() === 'error' && page.errors.push(`console error (${handle}): ${m.text()}`))
   p.base = `${page.base}?social-as=${handle}${more}`
   p.out = foreign(p)
-  await p.goto(p.base + '#/')
-  await p.waitForSelector('.soc-card')
+  await p.goto(p.base + at)
+  await p.waitForSelector(there)
   return p
+}
+/** Its author changes, on its own page, who sees lap `id`. */
+const seenBy = async (page, id, v) => {
+  await hash(page, `#/lap/${id}`)
+  const pick = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
+  await pick.waitFor()
+  await pick.selectOption(v)
+  await page.waitForFunction((w) => { const t = document.querySelector('.soc-lap-what').textContent; return w === 'public' ? !/Only me|Followers/.test(t) : t.includes(w === 'private' ? 'Only me' : 'Followers') }, v)
 }
 /** Opens `h` afresh and waits for what settles it; whether it links to lap `id`. */
 const linksTo = async (page, h, settled, id) => {
@@ -949,7 +1008,9 @@ const cases = {
   async 'mixed-drop-newer-clip'(page) {
     const got = await open(page, [...gp(), ...clip()])
     expect(got === 'laps', `showed ${got}: ${await text(page, '.error')}`)
-    return `${await lapCount(page)} laps from ${basename(gp()[0])}; the newer clip listed, not opened`
+    const line = await text(page, '.notice span')
+    expect(line === 'Opened recording 9001 · 2 chapters; set aside VID_20261219.mp4 (no GoPro telemetry).', `notice: ${line}`)
+    return `${await lapCount(page)} laps from ${basename(gp()[0])}; "${line}"`
   },
 
   // 2. No GPS: the line, and the video it promises — no numbers, no export, a way out.
@@ -957,7 +1018,7 @@ const cases = {
     const got = await open(page, clip())
     expect(got === 'video-only', `showed ${got}: ${await text(page, '.error')}`)
     const line = await text(page, '.video-only-line span')
-    expect(/^No GPS in this recording \(.+\), so no lap can be timed; the video still plays\.$/.test(line), `line: ${line}`)
+    expect(line === "VID_20261219.mp4: This doesn't look like a GoPro recording with GPS metadata — open the original .MP4 the camera wrote. The video still plays.", `line: ${line}`)
     await page.waitForFunction(() => document.querySelector('.slot-video video')?.duration > 0, null, { timeout: 15000 })
     expect(!(await page.$('.strip')) && !(await page.$('[data-export]')), 'summary or export shown')
     expect(await page.isVisible('.video-only-line .again'), '"Choose another file" not visible')
@@ -1153,11 +1214,11 @@ const cases = {
     return `${was} → ${now}`
   },
 
-  // 8. A cut-short GoPro file says so, not "This isn't a GoPro MP4".
+  // 8. A cut-short GoPro file says so, in the desktop's words (WEB-151).
   async 'incomplete-file'(page) {
     const got = await open(page, cut())
     const line = await text(page, '.error span')
-    const want = `${basename(cut()[0])} looks incomplete — copy it from the card again.`
+    const want = `${basename(cut()[0])}: This is a GoPro file, but its telemetry track couldn't be read — the copy is probably incomplete. Copy it off the SD card again.`
     expect(got === 'error' && line === want, `showed ${got}: ${line}`)
     return `"${line}"`
   },
@@ -1764,6 +1825,151 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `${await lapCount(page)} laps, no notice`
   },
 
+  // 13f. WEB-151: one file of each kind a card can hold, dropped one after another on the same page: the desktop's laps for
+  //    it, or its sentence with the file's name before it; the video plays on where there is one. Nothing hangs.
+  async 'odd-files'(page) {
+    const o = odd(), out = foreign(page)
+    const NOT = "This doesn't look like a GoPro recording with GPS metadata — open the original .MP4 the camera wrote."
+    const WHOLE = 'This is a complete video, but it carries no GoPro telemetry — it may be an edited or exported copy. Open the original .MP4 the camera wrote.'
+    const CUT = "This is a GoPro file, but its telemetry track couldn't be read — the copy is probably incomplete. Copy it off the SD card again."
+    // the desktop's: how many valid laps, or its sentence
+    const KEPT = { hero7: 4, twelve: 4, renamed: 3, late: 2, jump: 2, standstill: 1, fps24: 3, tall240: 3, big: 3, unplayable: 3, nolock: 0, gpsoff: 0,
+      timelapse: WHOLE, phone: NOT, pcm: NOT, cut: CUT, cutmoov: CUT, copying: CUT, noise: WHOLE, apple: NOT,
+      empty: "That file is empty (0 bytes) — copy it off the camera's SD card again.",
+      junk: "That file has a GoPro chapter name but its contents aren't video — it has been overwritten or replaced. Open another chapter of this recording." }
+    const desk = desktopOdd(Object.fromEntries(Object.keys(KEPT).map((k) => [k, o[k]])), {})?.[0]
+    expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
+    await page.goto(page.base + '?perf')
+    await drop(page, o.photo)
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder.', null, { timeout: 5000 })
+    let slow = [0, '']
+    for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
+      const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])
+      if (got.ms > slow[0]) slow = [got.ms, name]
+      if (want) expect(got.laps === (typeof want === 'number' ? want : 0), `${got.laps} valid laps, the desktop ${want}: ${JSON.stringify(got)}`)
+      else expect(got.video?.startsWith(`${file}: This recording has no GPS, so no lap can be timed; the video still plays. `), `says ${JSON.stringify(got)}`)
+      if (typeof want === 'string') {
+        const line = ['timelapse', 'phone', 'pcm'].includes(name) ? got.video : got.error
+        expect(line === `${file}: ${want}${got.video ? ' The video still plays.' : ''}`, `says ${JSON.stringify(got)}`)
+      }
+      expect(!got.notices.length, `a notice: ${got.notices}`)
+      if (name === 'unplayable') await page.waitForFunction(() => /^This browser can't play this video \(.*Laps, map and chart still work/.test(document.querySelector('.player-fail')?.textContent), null, { timeout: 15000 })
+      else if (['big', 'tall240', 'timelapse'].includes(name)) await videoPlays(page)
+      if (name === 'junk') for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `its line at ${w}`) }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${Object.keys(KEPT).length} kinds of file as on the desktop${desk ? '' : ' (kept answers)'}; the slowest, ${slow[1]}, in ${slow[0]} ms; 0 foreign requests`
+  },
+
+  // 13g. WEB-151: several things at once: one recording opens, never two on one clock, and one line says which, what was set
+  //    aside and why, in the desktop's words. A card's own folder says nothing of its other files.
+  async 'odd-together'(page) {
+    const o = odd(), out = foreign(page), [a, b, c] = o.hero13
+    const drops = {   // the one that opens first, as the desktop opens the first it is given
+      'two recordings': [...o.hero13, ...o.other],
+      'a HERO5, whose first chapter is named apart': [...o.hero5.slice(1), o.hero5[0]],
+      'a good one among bad': [...o.hero13, ...o.empty, ...o.junk, ...o.cut, ...o.phone],
+      'none good': [...o.junk, ...o.cut] }
+    const KEPT = { 'two recordings': 'Opened recording 0070 · 3 chapters; set aside GX010071.MP4 (another recording — open it separately).',
+      'a HERO5, whose first chapter is named apart': 'Opened recording 0042 · 2 chapters; set aside GOPR0042.MP4 (another recording — open it separately).',
+      'a good one among bad': 'Opened recording 0070 · 3 chapters; set aside GX010086.MP4, GX010088.MP4 (not video); GX010085.MP4 (incomplete copy); VID_20261219.mp4 (no GoPro telemetry).',
+      'none good': 'None of these could be opened: GX010088.MP4 (not video); GX010085.MP4 (incomplete copy).' }
+    const desk = desktopOdd({}, drops)?.[1]
+    expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
+    // The newest opens (WEB-7): each file a minute older than the one before it. Shuffled: a drop has no order to keep.
+    const dated = (files, name) => files.map((f, k) => {
+      const to = join(tmp, 'dated', name, basename(f)), t = new Date(Date.UTC(2026, 11, 1) - k * 60e3)
+      cpSync(f, to)
+      utimesSync(to, t, t)
+      return to
+    })
+    await page.goto(page.base + '?perf')
+    for (const [name, files] of Object.entries(drops)) await step(name, async () => {
+      const got = await dropped(page, () => drop(page, dated(files, name).reverse()))
+      const sorted = (x) => x.replace(/set aside (.*)\.$|opened: (.*)\.$/, (m, p, q) => (p ?? q).split('; ').sort().join('; '))
+      expect(sorted(got.error ?? got.notices.join(' ')) === sorted(KEPT[name]), `says ${JSON.stringify(got)}, the desktop "${KEPT[name]}"`)
+      expect(name === 'none good' || got.laps === (name.startsWith('a HERO5') ? 3 : 4), `${got.laps} laps`)
+      if (name === 'a good one among bad') for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `its line at ${w}`) }
+    })
+    // Folders: a whole card, then two cards with one number on both.
+    const pick = (tree, deny = '') => async () => {
+      await page.evaluate(() => { document.getElementById('__tree')?.remove(); document.body.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: '__tree', hidden: true })) })
+      await page.setInputFiles('#__tree', tree.map(([f]) => f))
+      await page.evaluate(async ({ to, deny }) => {
+        const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(`card-${Math.random()}`, { create: true }), files = [...document.getElementById('__tree').files]
+        for (const [k, path] of to.entries()) {
+          const at = path.split('/'), name = at.pop()
+          let d = root
+          for (const x of at) d = await d.getDirectoryHandle(x, { create: true })
+          await files[k].stream().pipeTo(await (await d.getFileHandle(name, { create: true })).createWritable())
+        }
+        const get = (window.__getFile ??= FileSystemFileHandle.prototype.getFile)
+        FileSystemFileHandle.prototype.getFile = function () { return this.name === deny ? Promise.reject(new DOMException('gone', 'NotFoundError')) : get.call(this) }
+        // a drop of the folder's own handle, as Chrome gives it
+        const e = new DragEvent('drop', { bubbles: true, cancelable: true })
+        Object.defineProperty(e, 'dataTransfer', { value: { files: [], items: [{ kind: 'file', getAsFileSystemHandle: () => Promise.resolve(root) }] } })
+        window.__at = performance.now()
+        dispatchEvent(e)
+      }, { to: tree.map(([, t]) => t), deny })
+    }
+    const at = 'DCIM/100GOPRO/'
+    await step('a whole card', async () => {
+      const got = await dropped(page, pick([[a, `${at}GX010070.MP4`], [b, `${at}GX020070.MP4`], [c, `${at}GX030070.MP4`], [o.lrv[0], `${at}GL010070.LRV`],
+        [o.thm[0], `${at}GX010070.THM`], [o.photo[0], `${at}GOPR0001.JPG`], [o.apple[0], `${at}._GX010070.MP4`], [o.phone[0], `${at}GX010070_export.mp4`]]))
+      expect(got.laps === 4 && !got.notices.length, JSON.stringify(got))
+    })
+    await step('two cards', async () => {
+      const got = await dropped(page, pick([[a, 'A/GX010070.MP4'], [b, 'A/GX020070.MP4'], [c, 'A/GX030070.MP4'], [o.other[0], 'B/GX010070.MP4']]))
+      const one = got.file.includes('+2') ? [4, '0070 · 3 chapters; set aside GX010070.MP4'] : [3, '0070; set aside recording 0070 · 3 chapters']
+      expect(got.laps === one[0] && got.notices.join() === `Opened recording ${one[1]} (another recording — open it separately).`, JSON.stringify(got))
+    })
+    await step('a file of the folder that cannot be had', async () => {
+      const got = await dropped(page, pick([[a, 'GX010070.MP4'], [b, 'GX020070.MP4'], [c, 'GX030070.MP4']], 'GX020070.MP4'))
+      expect(got.laps === 2 && got.notices.join() === 'Skipped GX020070.MP4 (not there any more): the recording jumps across it, so a lap timed across the gap is wrong.', JSON.stringify(got))
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${Object.keys(drops).length} mixed drops as on the desktop${desk ? '' : ' (kept answers)'}; a card's folder opens in silence; two cards' 0070 stay two; 0 foreign requests`
+  },
+
+  // 13h. WEB-151: the card pulled out: before the scan (the files are gone), and with chapters half read (their bytes stop
+  //    coming): the chapters still there open, else the next recording, else one line names the file.
+  async 'odd-pulled-card'() {
+    // With no service worker: it would hand out the kept worker script, past the route below.
+    const page = await newPage(site.url, { serviceWorkers: 'block' })
+    const o = odd(), out = foreign(page), dir = join(tmp, 'card')
+    mkdirSync(dir, { recursive: true })
+    const card = o.hero13.map((f) => { cpSync(f, join(dir, basename(f))); return join(dir, basename(f)) })
+    // The worker's reads: after a dozen from a file whose name starts so, no more come (what Chrome says of a card pulled out).
+    await page.route(/scan\.worker-[^/]*\.js$/, async (r) => {
+      const res = await r.fetch()
+      await r.fulfill({ response: res, body: `{const s=Blob.prototype.slice,n={},bad=(f)=>f==='GX020070.MP4'||f==='GX010071.MP4';Blob.prototype.slice=function(...a){
+        if(bad(this.name)&&(n[this.name]=(n[this.name]??0)+1)>12)return{arrayBuffer:()=>Promise.reject(new DOMException('The requested file could not be read','NotReadableError'))};return s.apply(this,a)}}\n${await res.text()}` })
+    })
+    await page.goto(page.base + '?perf')
+    const said = {}
+    const drops = {
+      'one chapter stops': [o.hero13, 2, 'Skipped GX020070.MP4 (unreadable): the recording jumps across it, so a lap timed across the gap is wrong.'],
+      'the only one stops': [o.other, 0, "GX010071.MP4: Couldn't read that file — check it has finished copying and that you have permission to open it."],
+      'the newest stops': [[...o.renamed, ...o.other], 3, 'Opened Sunday race (1).mp4; set aside GX010071.MP4 (unreadable).'],
+    }
+    const later = new Date(Date.now() + 3600e3)
+    utimesSync(o.other[0], later, later)
+    for (const [name, [files, laps, line]] of Object.entries(drops)) await step(name, async () => {
+      const got = await dropped(page, () => drop(page, files))
+      expect(got.laps === laps && (got.error ?? got.notices.join(' ')) === line, JSON.stringify(got))
+      said[name] = got.ms
+    })
+    await step('gone before the scan', async () => {
+      await stageDrop(page, card)
+      rmSync(dir, { recursive: true })
+      const got = await dropped(page, () => page.evaluate(() => window.__fireDrop()))
+      expect(got.error === "GX010070.MP4: Couldn't find that file — it may have been moved, renamed or deleted. Open it again from where it is now.", JSON.stringify(got))
+    })
+    expect(!out.length && !page.errors.length, `requests beyond the origin: ${out.join(' ')}; ${page.errors.join(' | ')}`)
+    await page.context().close()
+    return `a chapter lost while it was read leaves the others' laps; the next recording opens; what is gone is named (${Object.values(said).join(', ')} ms); 0 foreign requests`
+  },
+
   // 14. GX010070 from two folders is two recordings; one name twice in a folder keeps the larger.
   async 'two-cards-one-number'() {
     const { tsImport } = await import('tsx/esm/api')
@@ -1954,6 +2160,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       `WEB-65 tab order: ${ids}`)
     expect(at('moments') > 0 && at('ideal') > 0, `the journey has Moments and Ideal lap tabs: ${ids}`)
     for (let k = 0; k < ids.length; k++) {
+      await page.waitForSelector('[role="tabpanel"] .stats-cap', { timeout: 15000 })   // WEB-150: Lap corners is a chunk of its own
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
         const panel = document.querySelector('[role="tabpanel"]')
@@ -3432,6 +3639,138 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     } finally {
       await page.context().close()
     }
+  },
+
+  // WEB-150: the desktop's Corners ▸ "Lap N" view, its corner walk, its lap times file and every coaching row
+  // (the cells, the sentences and the file themselves: check.mjs against the real desktop code).
+  async 'lap-corners'(page) {
+    const out = foreign(page), files = slow()
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.waitForSelector('[data-report="csv"]', { timeout: 30000 })
+    const rowsOf = () => page.$$eval('table.stats-lapcorners tbody tr', (r) => r.map((x) => [...x.cells].map((c) => c.textContent.trim())))
+    const say = () => text(page, '.pass-say')
+    const said = (re, what) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.pass-say').textContent), re.source, { timeout: 10000 })
+      .catch(async () => expect(false, `${what}: "${await say()}"`))
+    const sel = () => page.evaluate(() => Number(document.querySelector('section.laps tr.sel td').firstChild.textContent))
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForSelector('table.stats-lapcorners tbody tr')
+    const best = await sel(), own = await rowsOf()
+    expect(own.length >= 5 && own.every((r) => r.length === 8 && r[2] === '—' && r[4] === '—') && (await text(page, '#stats-cap-lapcorners')).startsWith('Lap '.concat(best, ' is the session best')) ||
+      own.every((r) => r[2] === '—') && /^The best lap, \d:\d\d\.\d{3}, is this lap/.test(await text(page, '#stats-cap-lapcorners')), `the best lap's table: ${JSON.stringify(own[0])}, "${await text(page, '#stats-cap-lapcorners')}"`)
+    // lap 3 lost its time at C3 (the fixture's own): its Δ is a loss, printed bold and in the loss colour
+    await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+    await page.waitForFunction(() => document.querySelector('#stats-panel-lapcorners h3')?.textContent === 'LAP 3 · CORNERS')
+    const three = await rowsOf(), lost = Math.max(...three.map((r) => parseFloat(r[2].replace('−', '-')))), k = three.findIndex((r) => parseFloat(r[2]) === lost)
+    const ink = await page.$eval(`table.stats-lapcorners tbody tr:nth-child(${k + 1}) td:nth-child(3)`, (c) => [getComputedStyle(c).fontWeight, c.style.color])
+    expect(lost > 0.2 && ink[0] === '650' && ink[1] === 'var(--slower)', `lap 3's biggest loss: ${lost} s at C${k + 1}, ${ink}`)
+    // its row plays its own pass, by keyboard too
+    await page.focus(`table.stats-lapcorners tbody tr:nth-child(${k + 1}) button`)
+    await page.keyboard.press('Enter')
+    await said(new RegExp(`^Playing lap 3 through C${k + 1} \\(${three[k][1].replace(' ★', '').replace('.', '\\.')}\\)`), 'a row')
+    // the corner walk: one pass a press, the same lap, to the end and what it says there
+    const walk = []
+    for (let i = k + 2; i <= three.length; i++) { await page.keyboard.press('Alt+ArrowRight'); await said(new RegExp(`^Playing lap 3 through C${i} `), `⌥→ to C${i}`); walk.push(i) }
+    await page.keyboard.press('Alt+ArrowRight')
+    await said(/^No later corner to play: this is the last one with a pass on lap 3$/, '⌥→ at the last corner')
+    await page.keyboard.press('Alt+ArrowLeft')
+    await said(new RegExp(`^Playing lap 3 through C${three.length - 1} `), '⌥← from the last corner')
+    // a time of CORNERS BY LAP plays that lap's pass; the lap's own cell only selects it
+    await page.click('#stats-tab-bylap')
+    const at = await page.$$eval('table.stats-bylap tbody tr', (r) => r.findIndex((x) => x.cells[0].textContent.trim().startsWith('5')))
+    await page.click(`table.stats-bylap tbody tr:nth-child(${at + 1}) td:nth-child(4)`)
+    await said(/^Playing lap 5 through C2 /, 'a time in the grid')
+    expect((await sel()) === 5, `the grid's time selected lap ${await sel()}`)
+    // the file: asked for by the desktop's name, one line a lap in km/h, the summary after a blank one
+    await page.click('[data-report="csv"]')
+    await page.waitForFunction(() => /^exported /.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 15000 })
+    const csv = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+    const lines = csv.split('\r\n'), blank = lines.indexOf(''), laps = await page.$$eval(`${LAPS}:not(.invalid)`, (r) => r.length)
+    expect((await text(page, '[data-report="said"]')) === `exported ${basename(files[0]).replace(/\.[^.]*$/, '')}_laps.csv`, `said "${await text(page, '[data-report="said"]')}"`)
+    expect(lines[0].startsWith('lap,time_s,dist_m,entry_kmh,flag,C1_time_s,C1_apex_kmh') && blank === laps + 1 && lines[blank + 1] === 'summary,time_s,over_laps,note', `the file: ${JSON.stringify(lines.slice(0, 2))}, ${blank} lines for ${laps} laps`)
+    // every corner under "Where the time is", the ones not ranked with their reason
+    await page.click('details.where:not(.stats) > summary')
+    const where = await page.$$eval('.where-rows li', (r) => r.map((x) => x.textContent))
+    expect(new Set(where.map((w) => /^C\d+/.exec(w)[0])).size === where.length && where.length > 3 && where.some((w) => w.includes('Not ranked: ')), `the coaching rows: ${JSON.stringify(where)}`)
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForSelector('table.stats-lapcorners')
+    await fitsAll(page, (w) => `Lap corners and the coaching rows at ${w} px`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `lap 3 lost ${lost.toFixed(2)} s at C${k + 1}; its row plays it, ⌥→ on to C${walk.join(', C')}, then says so; a grid time plays lap 5; ${laps} laps in the file; ${where.length} coaching rows; 0 foreign requests`
+  },
+
+  // WEB-150: playback that runs into the next lap takes the page with it, and moves nothing else; ← → step the video.
+  async 'follow-lap'(page) {
+    const out = foreign(page)
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    const look = () => page.evaluate(() => { const S = window.__pacerProxy.sync()
+      return { n: Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), t: S.currentT, aim: S.aimT, playing: S.playing, clock: document.querySelector('.player-clock').textContent } })
+    const pick = async (n) => { await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`); await landed() }
+    const near = (n, off) => page.evaluate(([n, off]) => { const S = window.__pacerProxy.sync(), l = S.session.laps.find((x) => x.n === n); S.seek(l.endMediaT + off); return l.endMediaT }, [n, off])
+    const reach = (t) => page.waitForFunction((t) => window.__pacerProxy.sync().currentT >= t, t, { timeout: 30000 })
+    await pick(4)
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); window.__ts = []; S.onFrame((_i, t) => window.__ts.push(t)) })
+    let end = await near(4, -1)
+    await landed()
+    await page.evaluate(() => { window.__ts.length = 0 })
+    await reach(end + 0.5)
+    await page.waitForFunction(() => document.querySelector('section.laps tr.sel td').firstChild.textContent.trim() === '5', null, { timeout: 5000 }).catch(() => {})
+    let st = await look()
+    const ts = await page.evaluate(() => window.__ts)
+    expect(st.n === 5 && st.playing && /^0:0[0-9]\./.test(st.clock), `past the line: lap ${st.n}, playing ${st.playing}, the clock ${st.clock}`)
+    expect(ts.every((t, i) => !i || t >= ts[i - 1]), 'following the playhead moved the video back')
+    // Space pauses where it is: the lap followed into is the one playing
+    await page.evaluate(() => document.activeElement?.blur?.())
+    await page.keyboard.press('Space')
+    const was = (await look()).t
+    await page.waitForTimeout(200)
+    st = await look()
+    expect(!st.playing && Math.abs(st.t - was) < 0.3, `Space after the line: playing ${st.playing}, from ${was} to ${st.t}`)
+    // ← → a second, Shift five, from anywhere on the page; a tab keeps its own arrows
+    const from = st.aim
+    for (const [key, by] of [['ArrowRight', 1], ['Shift+ArrowRight', 6], ['ArrowLeft', 5], ['Shift+ArrowLeft', 0]]) {
+      await page.keyboard.press(key)
+      const { aim } = await look()
+      expect(Math.abs(aim - from - by) < 0.1, `${key}: ${(aim - from).toFixed(2)} s from the start, not ${by}`)
+      await landed()
+    }
+    await page.click('details.stats > summary')
+    await page.focus('#stats-tab-corners')
+    const still = (await look()).aim
+    await page.keyboard.press('ArrowRight')
+    expect((await look()).aim === still && (await page.$eval('#stats-tab-corners', (t) => t.getAttribute('aria-selected'))) === 'false', 'the tabs lost their arrow keys to the video')
+    // a pick while another lap plays is the pick's
+    await pick(8)
+    await page.waitForTimeout(400)
+    expect((await look()).n === 8, `picked lap 8 while playing: lap ${(await look()).n}`)
+    // a comparison keeps its two laps
+    await page.click(`${LAPS}:nth-child(4) td:nth-child(2)`)
+    await page.click(`${LAPS}:nth-child(6) button.vs`)
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    end = await near(4, 0.4)
+    await landed()
+    await page.waitForTimeout(300)
+    expect((await look()).n === 4 && (await page.$('.vs-chip')), `a comparison went on to lap ${(await look()).n}`)
+    // a corner that ends at the line: its pass runs on into the next lap, and the page stays on the lap being studied
+    expect((await open(page, lineCornerLong())) === 'laps', 'no laps with a corner at the line')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await pick(2)
+    if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+    await page.click('#stats-tab-lapcorners')
+    await page.waitForFunction(() => document.querySelector('#stats-panel-lapcorners h3')?.textContent === 'LAP 2 · CORNERS').catch(async () => expect(false, `Lap corners shows ${await text(page, '#stats-panel-lapcorners')}`))
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); window.__ts = []; S.onFrame((_i, t) => window.__ts.push(t)) })
+    await page.click('table.stats-lapcorners tbody tr:last-child button')
+    await page.waitForFunction(() => document.querySelector('.pass-say').textContent, null, { timeout: 10000 }).catch(async () => expect(false, `the last corner of lap 2: "${await text(page, '.pass-say')}"`))
+    expect(/^Playing lap 2/.test(await text(page, '.pass-say')), `the last corner of lap 2: "${await text(page, '.pass-say')}"`)
+    const over = await page.waitForFunction(() => { const S = window.__pacerProxy.sync(), end = S.session.laps.find((l) => l.n === 2).endMediaT
+      const past = window.__ts.length ? Math.max(...window.__ts) - end : -9
+      return !S.playing && window.__ts.length ? { past } : null }, null, { timeout: 30000 }).then((h) => h.jsonValue())
+    expect(over.past > 0.3 && (await look()).n === 2, `the pass that ran ${over.past.toFixed(2)} s past the line left the page on lap ${(await look()).n}`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `lap 4 → 5 at the line with the video left alone, Space pauses there; ← → 1 s, Shift 5 s; a pick, a pass ${over.past.toFixed(1)} s over the line and a comparison keep their lap; 0 foreign requests`
   },
 
   // WEB-113: the demo's drawn player takes the same pass: played, looped, slowed.
@@ -5834,7 +6173,7 @@ print(json.dumps({
   'speed': [[t.caption.text(), t.value.text()] for t in (v.t_vmax, v.t_vmin)],
   'bands': [v.speed_bands.getPlotItem().getAxis('bottom').labelText, [x for _p, x in v.speed_bands.getPlotItem().getAxis('bottom')._tickLevels[0]]],
   'hovers': [v.t_vmin.toolTip(), v.straights.table.toolTip()],
-  'coaching': [coaching.reason_sentence(r, 'mph', reach=False, one_off=False) for r in coaching.shortlist(s.coaching_opportunities())],
+  'coaching': [coaching.reason_sentence(r, 'mph', reach=False) for r in coaching.shortlist(s.coaching_opportunities())],
   'summary': export_data.stats_summary_text(s, 'mph', title=chapters.loaded_label(s.chapters, sys.argv[2:])),
   'report': d.page(s, d.dr.loaded_names(s), d.figures(s))[0]}, ensure_ascii=False))
 `, root, ...files], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
@@ -5878,7 +6217,7 @@ print(json.dumps({
       await page.click('#nav >> text=Analyse')
       await page.waitForSelector('section.laps', { state: 'visible' })
     }
-    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent))
+    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent).filter((t) => !t.startsWith('Not ranked: ')))
     // opened through its handles, so that the Recent list can open it again
     await page.goto(`${page.base}?perf`)
     await keepFiles(page, files)
@@ -6236,13 +6575,13 @@ print(json.dumps({
     const other = await reader(page, 'kerb_heron', '&social-latency=400')
     const link = `main.soc a[href="#/lap/${id}"], main.soc a[href="#/watch/${id}"], .w-lap[data-id="${id}"]`, card = `.soc-slot[data-id="${id}"]`, rail = `.soc-rail a[href="#/lap/${id}"]`
     /** Counts the frames that show the lap: from now on, or once another tab's change is told. */
-    const watch = (p, told) => p.evaluate(([q, wait]) => new Promise((ready) => {
+    const watch = (p, told, what = link) => p.evaluate(([q, wait]) => new Promise((ready) => {
       window.__n = window.__on = 0
       const run = (window.__run = {}), tick = () => { if (window.__run !== run) return; window.__on++; if (document.querySelector(q)) window.__n++; requestAnimationFrame(tick) }
       if (!wait) tick()
       else { const c = new BroadcastChannel('pacer.gone'); c.onmessage = () => { c.close(); tick() } }
       ready()
-    }), [link, !!told])
+    }), [what, !!told])
     const never = async (p, what) => {
       await p.waitForFunction(() => window.__on > 3)
       await p.waitForFunction(() => !document.querySelector('[aria-busy=true], .soc-skel'))
@@ -6251,13 +6590,7 @@ print(json.dumps({
       expect(!n, `${what}: on ${n} of ${of} frames after it`)
     }
     const home = async (p, v = 'public') => { await hash(p, '#/'); await p.waitForSelector(card); await p.waitForSelector(v === 'public' ? rail : '.soc-rail a') }
-    const who = async (v) => {
-      await hash(page, `#/lap/${id}`)
-      const pick = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
-      await pick.waitFor()
-      await pick.selectOption(v)
-      await page.waitForFunction((w) => { const t = document.querySelector('.soc-lap-what').textContent; return w === 'public' ? !/Only me|Followers/.test(t) : t.includes(w === 'private' ? 'Only me' : 'Followers') }, v)
-    }
+    const who = (v) => seenBy(page, id, v)
     const profile = async (p) => { await hash(p, '#/u/you'); await p.waitForSelector('.soc-profile-head button') }
     const follow = async () => { await profile(other); await other.click('.soc-profile-head >> text="Follow"'); await other.waitForSelector('.soc-profile-head >> text="Following"') }
 
@@ -6351,6 +6684,34 @@ print(json.dumps({
       await third.close()
     })
 
+    await step('muted', async () => {
+      const mute = async (p, act) => {
+        await profile(p)
+        await moderate(p, '.soc-profile-head .soc-more-act')
+        await p.click(`.soc-mod li button:has-text("${act}")`)
+        await p.waitForSelector('.soc-mod [role=status]')
+        await p.click('.soc-mod >> text="Done"')
+      }
+      await who('public')
+      await other.goto(other.base + '#/')
+      await other.reload()
+      await home(other)
+      await mute(other, 'Mute')
+      // The records beside the laps are everybody's: a mute takes nothing from them.
+      await watch(other, false, card)
+      await hash(other, '#/')
+      await never(other, 'Home, its driver muted')
+      await mute(other, 'Unmute')
+      await other.reload()
+      await home(other)
+      const third = await reader(page, 'kerb_heron')
+      await watch(other, true, card)
+      await mute(third, 'Mute')
+      await never(other, 'Home, open while its driver was muted in another tab')
+      await mute(third, 'Unmute')
+      await third.close()
+    })
+
     await step('blocked, signed out, deleted', async () => {
       await who('public')
       await other.goto(other.base + '#/')
@@ -6376,12 +6737,26 @@ print(json.dumps({
       await page.click('text="Sign out"')
       await never(mine, 'Home, signed out in another tab')
       await mine.close()
+      // And in this one, with Home kept from before.
+      const profileOf = async () => {
+        await hash(page, '#/me')
+        await page.fill('input[name=handle]', 'you')
+        await page.fill('input[name=name]', 'You')
+        await page.click('.soc-form >> text=Start')
+        await page.waitForSelector('.soc-profile-id >> text=@you')
+      }
+      await profileOf()
+      await page.goto(page.base + '?social-latency=400#/')
+      await page.waitForSelector(card)
+      await hash(page, '#/me')
+      await page.click('text="Sign out"')
+      await page.waitForSelector('.soc-signin')
+      await watch(page)
+      await hash(page, '#/')
+      await never(page, 'Home, signed out in this tab')
       await other.close()
       const last = await reader(page, 'apex_otter', '&social-latency=400')
-      await page.fill('input[name=handle]', 'you')
-      await page.fill('input[name=name]', 'You')
-      await page.click('.soc-form >> text=Start')
-      await page.waitForSelector('.soc-profile-id >> text=@you')
+      await profileOf()
       await who('public')
       await last.reload()
       await home(last)
@@ -6392,7 +6767,225 @@ print(json.dumps({
       expect(!last.out.length, `requests beyond the origin: ${last.out.join(' ')}`)
     })
     expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
-    return 'unfollowed or blocked in this tab; closed, deleted or signed out in another: on no frame of Home, its records, Watch or its own page after that, with every answer 400 ms late; the other cards, and a comment half written, stay; 0 foreign requests'
+    return 'unfollowed, muted, blocked or signed out in this tab; closed, muted, deleted or signed out in another: on no frame of Home, its records, Watch or its own page after that, with every answer 400 ms late; the other cards, and a comment half written, stay; 0 foreign requests'
+  },
+
+  // WEB-142. Every page that shows somebody's lap, each in a tab of its own, when another tab takes that lap away: it is on none of
+  // them once they have heard, nor at any moment after, with every answer 400 ms late; what is left of a page stays, a comment half
+  // written with it. Not by frames: a tab behind another has none.
+  async 'social-gone-everywhere'(page) {
+    const out = foreign(page), tabs = []
+    page.setDefaultTimeout(60000)
+    // I am in a club and make a challenge, and my lap is then the record of its class, of the reader's own.
+    await page.goto(page.base + '#/club/c-early-grid')
+    await page.click('.soc-group-head button:has-text("Join the club")')
+    await page.waitForSelector('.soc-group-head button:has-text("Leave the club")')
+    await hash(page, '#/challenge/new?track=marrow-bay')
+    const field = (l) => page.locator('.soc-group-form label', { hasText: l })
+    await field('Name').locator('input').fill('Rentals at the Ring')
+    await field('Class').locator('select').selectOption('Rental')
+    await page.click('.soc-group-form button.primary')
+    await page.waitForSelector('.soc-group-head h1 >> text=Rentals at the Ring')
+    const challenge = await page.evaluate(() => location.hash)
+    await page.goto(page.base + '?one')
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' }), time = '0:44.865'
+    // And the one lap of a track of its own: where a track is listed, it says the quickest lap of any class.
+    const alone = await shareLap(page, 4, { name: 'Closed Circuit', who: 'public' }), its = '0:45.273'
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap video')
+    await hash(page, '#/lap/s66')
+    await page.fill('.soc-say input', 'Braked late?')
+    await page.click('.soc-say button[type=submit]')
+    await page.waitForSelector('.soc-comments li >> text=Braked late?')
+
+    const newt = async (h) => { const p = await reader(page, 'slipstream_newt', '&social-latency=400', h, 'main.soc'); p.setDefaultTimeout(60000); return p }
+    const first = await newt('#/u/you')
+    await first.click('.soc-profile-head >> text="Pin as rival"')
+    await first.waitForSelector('text="Rival pinned"')
+    await hash(first, `#/lap/${id}`)
+    await first.click('.soc-lap >> text="Beat this lap"')
+    await first.waitForSelector('.soc-lap .soc-goal[aria-pressed=true]')
+    await first.click('.soc-save')
+    await first.waitForSelector('.soc-save[aria-pressed=true]')
+
+    /** What is on the page of the lap: a link to it, or its time; `only`: where to look, or what alone to look for. */
+    const shows = (p, only, t = time) => p.evaluate(([id, time, only]) => {
+      window.__shows = () => only ? !!document.querySelector(only) : !!document.querySelector(`main.soc a[href*="${id}"]`) || !!document.querySelector('main.soc')?.textContent.includes(time)
+      return window.__shows()
+    }, [id, t, only])
+    const listen = (p) => p.evaluate(() => {
+      window.__was = null
+      const c = new BroadcastChannel('pacer.gone')
+      c.onmessage = () => {
+        c.close()
+        // The page's own channel is the older one: it has heard, and is drawn by now.
+        window.__was = window.__shows() ? ['at once'] : []
+        window.__eye?.disconnect()
+        window.__eye = new MutationObserver(() => { if (window.__shows()) window.__was.push('after it') })
+        window.__eye.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+      }
+    })
+    const link = (at) => `${at} a[href*="${id}"]`, bad = []
+    const settle = async (name, p) => {
+      await p.waitForFunction(() => window.__was)
+      await p.waitForTimeout(900)
+      await p.waitForFunction(() => !document.querySelector('main.soc [aria-busy=true], main.soc .soc-skel'))
+      const was = await p.evaluate(() => window.__was)
+      if (was.length) bad.push(`${name}: ${was[0]}, ${was.length} time(s)`)
+    }
+    const VIEWS = {
+      'its page': [`#/lap/${id}`], 'its session': [`#/session/${id}`], 'its analysis': [`#/lap/${id}/analysis`], 'its corners': [`#/learn/${id}`],
+      "my lap's page, against the record": ['#/lap/s3'], 'a lap against it': [`#/lap/s66/vs/${id}`], 'an analysis against it': [`#/lap/s66/analysis/vs/${id}`],
+      'side by side': [`#/lap/s90/vs/${id}`, '.soc-pair'], 'a picture of the two': ['#/lap/s3', '.card-sheet'],
+      'the club': ['#/club/c-early-grid?track=marrow-bay&class=Rental'], 'the challenge': [challenge], 'the challenges': ['#/challenges'], 'the records': ['#/records'],
+      'the track': ['#/track/marrow-bay?class=Rental'], 'its driver': ['#/u/you'], 'their progress': ['#/u/you?progress'], 'head to head': ['#/vs/slipstream_newt/you'],
+      'my page': ['#/me'], 'my goals': ['#/me?goals', link('.soc-goals')], 'my rivals': ['#/me?goals', link('.soc-rivals')], 'saved': ['#/me?saved'],
+      'activity': ['#/activity'], 'explore': ['#/explore'], 'the tracks': ['#/tracks', null, its], 'search': ['#/search?q=closed', null, its],
+    }
+    await step('opened', async () => {
+      const open = async ([name, [h, only, t]]) => {
+        const p = await newt(h)
+        tabs.push([name, p])
+        if (name === 'side by side') await p.click('.soc-pair-on')
+        if (name === 'a picture of the two') await p.click('.soc-lap >> text="Save a picture…"')
+        for (let i = 0; !(await shows(p, only, t)); i++) {
+          expect(i < 300, `${name}: the lap is not on it to begin with`)
+          await p.waitForTimeout(100)
+        }
+        await p.waitForFunction(() => !document.querySelector('main.soc [aria-busy=true], main.soc .soc-skel'))
+      }
+      const all = Object.entries(VIEWS)
+      while (all.length) await Promise.all(all.splice(0, 5).map(open))
+    })
+    const tab = (name) => tabs.find(([n]) => n === name)[1], half = tab("my lap's page, against the record")
+    await half.fill('.soc-say input', 'half a word')
+    await half.evaluate(() => { document.querySelector('.soc-say input').__same = true })
+    await step('closed in another tab', async () => {
+      for (const [, p] of tabs) await listen(p)
+      const other = tabs.filter(([n]) => VIEWS[n][2])
+      await seenBy(page, id, 'private')
+      await Promise.all(tabs.filter((t) => !other.includes(t)).map(([name, p]) => settle(name, p)))
+      for (const [, p] of other) await listen(p)
+      await seenBy(page, alone.id, 'private')
+      await Promise.all(other.map(([name, p]) => settle(name, p)))
+      expect(!bad.length, `the lap stayed: ${bad.join('; ')}`)
+      expect(await half.evaluate(() => { const i = document.querySelector('.soc-say input'); return i.__same && i.value }) === 'half a word', 'a comment half written went, or its field was made anew')
+      for (const [name, p] of tabs) expect(!!(await p.$('main.soc .soc-failed')) === /^its (page|session|analysis|corners)$/.test(name), `${name}: ${await text(p, 'main.soc .soc-failed')}`)
+      expect(/0:48\.841/.test(await text(tab('the challenge'), '.soc-stand') ?? '') || /No lap in it yet/.test(await text(tab('the challenge'), 'main.soc')), 'the challenge was not asked for again')
+      expect(!/Closed Circuit/.test(await text(tab('the tracks'), 'main.soc') + await text(tab('search'), 'main.soc')), 'a track with no lap left to see is still listed')
+    })
+    for (const [name, p] of tabs) if (!/^(the club|my page|a lap against it)$/.test(name)) await p.close()
+
+    await step('muted', async () => {
+      await seenBy(page, id, 'public')
+      for (const [name, q] of [['the club', link('[aria-labelledby=cl-laps]')], ['my page', link('.soc-teachers')]]) {
+        const p = tab(name)
+        await p.reload()
+        await p.waitForSelector(q)
+        await shows(p, q)
+        await listen(p)
+      }
+      await hash(first, '#/u/you')
+      await moderate(first, '.soc-profile-head .soc-more-act')
+      await first.click('.soc-mod li button:has-text("Mute")')
+      await first.waitForSelector('.soc-mod [role=status]')
+      for (const name of ['the club', 'my page']) await settle(`${name}, muted`, tab(name))
+      expect(!bad.length, `the lap stayed: ${bad.join('; ')}`)
+      expect(!!(await tab('the club').$(link('.soc-club-board'))), 'a mute took a lap from a leaderboard')
+    })
+
+    // In this very tab: who wrote on another's lap is blocked there, and their own lap, which it is compared with, goes under the open dialog.
+    await step('blocked in this tab', async () => {
+      const p = tab('a lap against it')
+      await p.reload()
+      await p.waitForSelector(`.soc-legend a[href*="${id}"]`)
+      await p.waitForSelector('.soc-comments li >> text=Braked late?')
+      await shows(p, link('.soc-legend'))
+      await p.locator('.soc-comments li', { hasText: 'Braked late?' }).locator('.soc-more-act').click()
+      await p.waitForFunction(() => document.querySelector('.soc-mod li:nth-child(2) button')?.disabled === false)
+      await p.click('.soc-mod li button:has-text("Block")')
+      await p.click('.soc-mod li:nth-child(2) button')
+      await p.waitForSelector('.soc-mod [role=status]')
+      expect(!(await p.evaluate(() => window.__shows())), 'the lap compared with stays when its driver is blocked')
+      await p.click('.soc-mod >> text="Done"')
+      await p.waitForSelector('.soc-lap h1')
+    })
+
+    // My own lap beside the one I learn from, when I am signed out in another tab.
+    await step('signed out in another tab', async () => {
+      await seenBy(page, id, 'private')
+      const mine = await page.context().newPage()
+      mine.errors = page.errors
+      await mine.goto(`${page.base}?social-latency=400#/learn/s17/vs/${id}`)
+      await mine.waitForSelector('.soc-learn .soc-legend')
+      expect(await shows(mine), 'my lap is not on Learn')
+      await listen(mine)
+      await hash(page, '#/me')
+      await page.click('text="Sign out"')
+      await settle('Learn, against my own', mine)
+      expect(!bad.length, `the lap stayed: ${bad.join('; ')}`)
+      await mine.waitForSelector('.soc-learn h1')
+      await mine.close()
+    })
+    const sent = [...out, ...first.out, ...tabs.flatMap(([, p]) => p.out)]
+    expect(!sent.length, `requests beyond the origin: ${sent.join(' ')}`)
+    return `${tabs.length} pages open at once, the lap closed in another tab: on none of them from then on, the rest of each in its place, a comment half written too; muted: out of the club's laps and "whose lap to learn from", still on the leaderboard; blocked in this tab, under its open dialog; signed out in another, from Learn; 0 foreign requests`
+  },
+
+  // WEB-142. The store taken over by a build with a higher number: this tab says so once, writes and reads nothing more, and keeps what is typed.
+  async 'store-newer-build'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '#/lap/s9')
+    await page.waitForSelector('.soc-comments li')
+    const kept = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(); g.onsuccess = () => { o.result.close(); ok(JSON.stringify(g.result.filter((r) => !('rev' in r)))) } } }))
+    await page.click('.soc-like')
+    await page.waitForSelector('.soc-like[aria-pressed=true]')
+    await page.waitForFunction(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get('like:s9'); g.onsuccess = () => { o.result.close(); ok(!!g.result) } } }))
+    await page.fill('.soc-say input', 'Half a thought')
+    expect(!(await page.$('#pacer-old')), 'it says so with no newer build')
+    // The newer build, in a tab of its own: the next number, and a record as only it writes them.
+    const newer = await page.context().newPage()
+    await newer.goto(page.base + 'manifest.webmanifest')
+    await step('the newer build takes the store at once', () => newer.evaluate(() => new Promise((ok, no) => {
+      const o = indexedDB.open('pacer', 3)
+      o.onblocked = () => no(new Error('the older tab holds it'))
+      o.onerror = () => no(o.error)
+      o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'like:s9', at: 5, newer: 'field' }); t.oncomplete = () => { o.result.close(); ok() } }
+    })))
+    await page.waitForSelector('#pacer-old')
+    const said = await text(page, '#pacer-old')
+    expect(/^Pacer was updated in another tab\. Copy what you have typed here, then reload: this page saves nothing more\. ?Close$/.test(said), said)
+    const was = await kept()
+    await step('nothing is written', async () => {
+      await page.click('.soc-say button[type=submit]')
+      await page.waitForSelector('[aria-labelledby=soc-com] > .soc-err >> text=this page saves nothing more')
+      await page.click('.soc-like')
+      await page.waitForSelector('.soc-acts .soc-err >> text=this page saves nothing more')
+      expect(await page.getAttribute('.soc-like', 'aria-pressed') === 'true', 'a like taken back that was not')
+      expect(await kept() === was && /"newer":"field"/.test(was), 'the newer record was written over')
+    })
+    expect(await page.inputValue('.soc-say input') === 'Half a thought', 'what was typed went')
+    expect((await page.$$('#pacer-old')).length === 1, 'it says so more than once')
+    await fitsAll(page, (w) => `the line at ${w}`)
+    await page.focus('#pacer-old button')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#pacer-old', { state: 'detached' })
+    await step('another page says why', async () => {
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-failed >> text=this page saves nothing more')
+      expect(!(await page.$('#pacer-old')), 'it says so a second time')
+    })
+    // Opened from then on, as an older build still in a cache is: the same line, and the analysis works on.
+    await step('opened after it', async () => {
+      await page.goto(page.base + '?later')
+      expect(await open(page, gp()) === 'laps', 'no laps')
+      await page.waitForSelector('#pacer-old')
+      const n = await newer.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const c = o.result.transaction('sessions').objectStore('sessions').count(); c.onsuccess = () => { o.result.close(); ok(c.result) } } }))
+      expect(n === 0, 'a recording was kept')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a store with a higher number: taken at once; this tab says it in one line, once, closed by the keyboard; a comment and a like refused with the same words, the newer record as it was, the comment still in its field; inside 360, 768 and 1280 px; a tab opened later says it too and still reads a recording; 0 foreign requests'
   },
 
   // WEB-111. Mute, block, report, from a lap, a comment and a driver's page: what goes, from where, at once; what says that
@@ -9442,9 +10035,11 @@ print(json.dumps({
     await page.click('.soc-lap .soc-acts >> text=Delete for good?')
     await page.waitForFunction((h) => location.hash !== h, b, { timeout: 10000 })
     await hash(two, `${a}/vs/${b.slice(6)}`)
-    await step('the deleted lap, side by side', () => two.waitForFunction(() => /isn't here any more/.test(document.querySelector('.soc-pair')?.textContent), null, { timeout: 10000 }))
-    await two.click('.soc-pair >> text=One video')
-    await two.waitForSelector('.soc-lap .soc-pair', { state: 'detached' })
+    // It left this tab's choice as it was deleted (WEB-142): the page compares with the record, and there is no pair to open.
+    await step('compared with the deleted lap', async () => {
+      await two.waitForSelector('.soc-legend a >> text=/^Record /')
+      expect(!(await two.$(`.soc-pair, .soc-lap a[href*="${b.slice(6)}"], .soc-lap option[value="${b.slice(6)}"]`)), 'the deleted lap is still offered')
+    })
     await hash(two, '#/lap/nope')
     await two.waitForSelector('.soc-failed')
     await step('the title of a page that is not there', () => two.waitForFunction(() => document.title === "That lap isn't here any more — Pacer", null, { timeout: 5000 }))

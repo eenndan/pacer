@@ -36,36 +36,28 @@ const child = (dv: DataView, box: Box | null, type: string): Box | null => {
   return null;
 };
 
-export class NotMp4Error extends Error {}
-/** An MP4 that starts right but stops short (a copy cut off, a card pulled): no whole moov. */
-export class IncompleteMp4Error extends NotMp4Error {
-  /** The chapter it was read from, set by the reader that knows (demux/index.ts readChapter). */
-  fileName?: string
-}
-
 /** The whole `moov` box, found by walking the top-level boxes (a GoPro writes it last). */
 export async function readMoov(blob: Blob): Promise<DataView> {
   let pos = 0;
   let first = true;
-  while (pos + 8 <= blob.size) {
+  for (let k = 0; k < 64 && pos + 8 <= blob.size; k++) {   // as refusalOf's: a damaged file can be boxes of 8 bytes to its end
     const h = await readRange(blob, pos, Math.min(pos + 16, blob.size));
     let size = h.getUint32(0);
     const type = fourcc(h, 4);
     let hdr = 8;
-    if (first && !/^[a-z0-9 ]{4}$/i.test(type)) throw new NotMp4Error('not an MP4 container');
+    if (first && !/^[a-z0-9 ]{4}$/i.test(type)) throw new Error('not an MP4 container');
     first = false;
     if (size === 1) { size = Number(h.getBigUint64(8)); hdr = 16 }
     else if (size === 0) size = blob.size - pos;
-    if (size < hdr) throw new NotMp4Error(`bad box ${type} at ${pos}`);
+    if (size < hdr) throw new Error(`bad box ${type} at ${pos}`);
     if (type === 'moov') {
-      if (pos + size > blob.size) throw new IncompleteMp4Error('moov is cut short (incomplete copy?)');
+      if (pos + size > blob.size) throw new Error('moov is cut short (incomplete copy?)');
       return readRange(blob, pos, pos + size);
     }
     pos += size;
   }
-  // Boxes ran to the end (or past it) with no moov: a GoPro writes it last, so the tail is gone.
-  if (!first) throw new IncompleteMp4Error('no moov box (incomplete copy?)');
-  throw new NotMp4Error('no moov box (incomplete copy?)');
+  // Boxes ran to the end (or past it) with no moov: a GoPro writes it last, so the tail is gone (refusalOf says which).
+  throw new Error('no moov box (incomplete copy?)');
 }
 
 // WEB-74: why a chapter cannot be chained — studio/chapters.py SKIP_* codes. Asked only of a chapter
@@ -77,8 +69,11 @@ const ISO_BOX = new Set(['ftyp', 'moov', 'mdat', 'free', 'skip', 'junk', 'wide',
  *  bytes not arriving (a File the browser can no longer read), else chapters.mp4_shape's walk —
  *  complete: a video with no GoPro telemetry; cut: an incomplete copy; anything else: unreadable. */
 export async function refusalOf(blob: Blob): Promise<SkipReason> {
+  // One the page could not get at all: main.ts lost().
+  if ((blob as File).lastModified === -1) return 'gone';
   try {
-    const head = await readRange(blob, 0, Math.min(8, blob.size));
+    // A file that is gone can read as one of no bytes: asked for all of itself, it says so (WEB-151).
+    const head = blob.size ? await readRange(blob, 0, Math.min(8, blob.size)) : new DataView(await blob.arrayBuffer());
     if (head.byteLength < 8 || !ISO_BOX.has(fourcc(head, 4))) return 'not_video';
     const end = blob.size;
     let at = 0, moov = false;
@@ -98,8 +93,14 @@ export async function refusalOf(blob: Blob): Promise<SkipReason> {
     }
     return 'unreadable';
   } catch (e) {
-    return (e as { name?: string })?.name === 'NotFoundError' ? 'gone' : 'unreadable';
+    return whyNot(e);
   }
+}
+
+/** What a read that failed says of the file: moved or deleted, no permission, or only that the bytes did not come. */
+export function whyNot(e: unknown): SkipReason {
+  const name = (e as { name?: string })?.name;
+  return name === 'NotFoundError' ? 'gone' : name === 'NotAllowedError' ? 'no_permission' : 'unreadable';
 }
 
 export interface Trak {
@@ -108,8 +109,8 @@ export interface Trak {
   format: string            // the first stsd entry's fourcc
   width: number; height: number         // from the visual sample entry (0 if not video)
   sttsCount: Uint32Array; sttsDelta: Uint32Array
-  sizes: Uint32Array        // stsz, per sample
-  offsets: Float64Array     // per-sample file offsets (stsc + stco/co64)
+  sizes: Uint32Array        // stsz, per sample; empty but on a metadata track, the one that is read
+  offsets: Float64Array     // per-sample file offsets (stsc + stco/co64); likewise
   /** Edit-list offset in movie-timescale units, as gpmf-parser accumulates it for this trak. */
   editOffset: number
 }
@@ -128,6 +129,9 @@ function parseTrak(dv: DataView, trak: Box, movieTimescale: number): Trak {
     duration = v1 ? Number(dv.getBigUint64(mdhd.start + 24)) : dv.getUint32(mdhd.start + 16);
   }
   const stbl = child(dv, child(dv, mdia, 'minf'), 'stbl');
+  /** WEB-151: a table's entries as counted, but never more than its box holds: a damaged count allocated gigabytes. */
+  const count = (box: Box, at: number, size: number): number =>
+    Math.min(dv.getUint32(box.start + at), Math.max(0, Math.floor((box.end - box.start - at - 4) / size)));
   const stsd = child(dv, stbl, 'stsd');
   let format = '', width = 0, height = 0;
   if (stsd && dv.getUint32(stsd.start + 4) > 0) {
@@ -137,23 +141,24 @@ function parseTrak(dv: DataView, trak: Box, movieTimescale: number): Trak {
   }
   // stts
   const stts = child(dv, stbl, 'stts');
-  const nt = stts ? dv.getUint32(stts.start + 4) : 0;
+  const nt = stts ? count(stts, 4, 8) : 0;
   const sttsCount = new Uint32Array(nt), sttsDelta = new Uint32Array(nt);
   for (let e = 0; e < nt; e++) {
     sttsCount[e] = dv.getUint32(stts!.start + 8 + 8 * e);
     sttsDelta[e] = dv.getUint32(stts!.start + 12 + 8 * e);
   }
   // stsz
-  const stsz = child(dv, stbl, 'stsz');
-  const n = stsz ? dv.getUint32(stsz.start + 8) : 0;
+  // WEB-151: only the metadata track's samples are read: plain sound (PCM) has one per moment, 29 million in ten minutes.
+  const stsz = handler === 'meta' ? child(dv, stbl, 'stsz') : null;
   const fixed = stsz ? dv.getUint32(stsz.start + 4) : 0;
+  const n = !stsz ? 0 : fixed ? Math.min(dv.getUint32(stsz.start + 8), 1e6) : count(stsz, 8, 4);
   const sizes = new Uint32Array(n);
   for (let i = 0; i < n; i++) sizes[i] = fixed || dv.getUint32(stsz!.start + 12 + 4 * i);
   // stco / co64
   let co = child(dv, stbl, 'co64');
   const wide = !!co;
   if (!co) co = child(dv, stbl, 'stco');
-  const nc = co ? dv.getUint32(co.start + 4) : 0;
+  const nc = co && n ? count(co, 4, wide ? 8 : 4) : 0;
   const chunkOff = new Float64Array(nc);
   for (let i = 0; i < nc; i++) {
     chunkOff[i] = wide ? Number(dv.getBigUint64(co!.start + 8 + 8 * i)) : dv.getUint32(co!.start + 8 + 4 * i);
@@ -161,8 +166,8 @@ function parseTrak(dv: DataView, trak: Box, movieTimescale: number): Trak {
   // stsc -> per-sample offsets
   const offsets = new Float64Array(n);
   const stsc = child(dv, stbl, 'stsc');
-  if (stsc) {
-    const ne = dv.getUint32(stsc.start + 4);
+  if (stsc && n) {
+    const ne = count(stsc, 4, 12);
     let s = 0;
     for (let e = 0; e < ne; e++) {
       const first = dv.getUint32(stsc.start + 8 + 12 * e) - 1;

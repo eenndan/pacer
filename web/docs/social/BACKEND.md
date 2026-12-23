@@ -1,9 +1,9 @@
-# What a backend must provide (WEB-110, WEB-111, WEB-117, WEB-126)
+# What a backend must provide (WEB-110, WEB-111, WEB-117, WEB-126, WEB-146)
 
 What it takes to put something real behind the social pages in place of `src/social/localApi.ts`: the
 guarantees each method owes, what a post holds and does not, what the interface lacks, and what only
-the owner can decide. Facts and gaps as of 2026-12-22. No vendor is chosen here, no server is designed,
-and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98.5 in
+the owner can decide. Facts and gaps as of 2026-12-23. No vendor is chosen here, no server for anybody is designed,
+and nothing may be deployed: "nothing leaves the machine" stands (WEB-1, WEB-98.5 in
 [DECISIONS.md](../../../docs/DECISIONS.md)).
 
 - The interface: `SocialApi` in [contracts.ts](../../src/social/contracts.ts). It is chosen in one line, in
@@ -13,6 +13,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
   what an interface cannot do (other people acting, the files kept). A hook left out is a skip that
   says so. Every guarantee in bold below is one the suite checks. Who sees what needs `as(handle)`: the same
   content read by another of its people. Without it, the case "another reader" is a skip, and so are its lines in five others.
+- A server to try it on, for developers alone: `npm run reference`, see "The reference server" below.
 - Why each rule is as it is, sizes to store and what a query needs: [README.md](README.md), "The contract".
 
 ## Rules for every method
@@ -25,7 +26,8 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
   pages read again right after a write.
 - **A refused write leaves nothing behind**, not a track of a lap that was refused either.
 - **What a reader may see no more is told** (WEB-138): the pages show what they kept before they ask again, so an implementation calls `tellGone`
-  (`gone.ts`) after its own change and when it hears of another client's. Not in the contract's suite: it is no answer to a question.
+  (`gone.ts`) after its own change and when it hears of another client's. It is asked by a lap's id alone (WEB-142: a record or a goal has no more of it),
+  so it remembers whose each lap it answered with is, and who may see it. Not in the contract's suite: it is no answer to a question.
 - **Two clients at once** (WEB-134): what a change was decided from still stands when it is kept, in one transaction, or it is decided anew.
   So there are never more than `RIVALS_MAX` rivals or two things of one name, nothing is kept about a lap deleted meanwhile, and two halves of
   one record (`setPrivacy`, `updateMe`) are both kept. The cases "two clients: …" hold one client between its read and its write (`hold`).
@@ -210,6 +212,64 @@ into the browser alone, as today, or into an upload.
 **Moving over**
 - Laps already kept in a browser have ids, dates and tracks of that browser's own. A lap file (below) carries one of them whole, by hand.
 - The sample drivers, their laps, reactions and `sample` tags belong to the local build.
+
+## The reference server (WEB-146)
+
+`web/scripts/reference/`: `SocialApi` over HTTP on 127.0.0.1, one SQLite file (`node:sqlite`) and the clips in a temporary directory, no dependency.
+It is there to try the seam, not to grow into a service: no password, no encryption, no limits, and everything is deleted when it ends.
+
+    npm run reference                 the app over the server; each browser profile that opens the address is another driver; Ctrl-C ends it
+    npm run reference -- --check      two profiles: one shares a lap, the other sees it, likes it and answers, and loses it when it is closed
+    npm run contract -- --target reference
+
+- **The rules are not written twice.** The server runs `localApi.ts` itself, over a store of its own (`store.ts`, `files.ts`) and for the reader who asks
+  (`reader.ts`). So it shows what lies *between* a page and a server; it is no second opinion on the rules, and a defect of `localApi.ts` is one here too.
+- **The client** (`httpApi.ts`) is put in place of `src/social/api.ts` by the build of `run.mjs` alone. Nothing under `src/` names it, and `npm run size`
+  fails when any of it is in `dist/`. It asks its page's own origin and has no address to set.
+- **The wire** (`wire.ts`) is the one the target `local-over-json` sends every call through without a network.
+- **What it refuses**: every Host but `127.0.0.1:<port>`, every Origin but its own, every request a browser marks as another site's. It listens on no other
+  address, and has no option to.
+
+What the contract's suite says of it: of 62 cases 48 run and hold, 14 are skips. Twelve of these are of this browser's own stores (what older builds wrote, the
+best times, the recordings), one of the laps the first version wrote, and one is of the sample alone (6 below).
+
+### What the exercise showed
+
+**Missing in the contract**
+
+1. *Who a newcomer is.* The suite and the pages begin with somebody signed in: `me()` is a user, who may like and share before giving a name. A server has to make an
+   account for whoever asks first, also for one who only looks. The reference does. The pages know a driver without a name by the handle `you`
+   (`ShareSheet`, `SaveFile`, `cards/facts.ts`), which only one can have: the second is `you_2`, and is never asked for a name.
+2. *The same driver in a second browser.* There is no call for it. `signIn` with the handle one has is `taken`.
+3. *What goes, told to others.* `tellGone` is a page's function, not a part of `SocialApi`, so nothing says how a server's word reaches it. The reference keeps for each open
+   page which laps it could see, looks again after every change, and sends the ids that are missing, with no word of whose doing it was. A write's own answer carries them too, or
+   the page would show the lap until the stream came. That is one more look per open page and change. The stream takes one of the six connections a browser has to
+   a server over HTTP/1.1: with six tabs open nothing else gets through.
+4. *When a clip's page is gone.* Here: 15 minutes without a word, or a restart of the server. The contract has no sign of life while a clip is being made, so a longer one would fail.
+5. *A server's check of a file.* `checkClip` and `checkPoster` play the video and decode the picture. The reference reads the index of the MP4 and the ends of the JPEG: a file
+   whose pictures are damaged passes. `share` and `setMedia` do not ask even that much, here or in `localApi`; only `importPost` does.
+
+**Ambiguous**
+
+6. *A lap that answers mine goes with mine* (case "a lap answered and deleted") holds for the invented drivers alone. Another person's lap is theirs and stays, so it is a skip where
+   nobody is invented (`Target.answersGo`).
+7. *An argument left out.* JSON has no `undefined`; as `null` it is another question (`comment(id, text, undefined, key)` is refused for its place). The wire sends arguments by their place.
+8. *Signing in again.* What stays of the profile is not said: `localApi` starts from an empty one, the reference keeps what was not given.
+9. *A copy out of a file* is the reader's alone, but over HTTP it is uploaded, with somebody else's video. "In the page" and "in an upload" (above) are different promises.
+10. *Nowhere in storage.* A database leaves deleted words in its file until the place is used again; the reference has SQLite overwrite them (`secure_delete`). Copies and logs are not thought of.
+11. *Whose clock.* "The last 30 days", the state of a challenge and an Undo's minute are counted by the page's clock in one place and by the answering one's in another.
+
+**Costly**
+
+12. *Every answer reads the whole store.* That is `localApi`'s way (`state()`), not the contract's, but the contract invites it: honours, `toRecordS` and the counts are on every lap of every list,
+    and each depends on all other laps. Median of 15 on a busy Mac: `me()` 2.3 ms and a page of the feed 3.6 ms on the sample; with 300 laps shared, 14 and 17 ms. A real server has to
+    keep these figures, and change them with each write.
+13. *Bytes and trips.* Home: 4 requests, 65 KB of JSON, not compressed. A lap's page: 13 requests, 76 KB, `post` and `telemetry` asked for twice each. The first request of a page has to end before any
+    other begins, or each would be a newcomer of its own.
+14. *A clip is kept twice*: `clips.ts` writes it into the author's browser and then sends it. The copy goes with the clean-up an hour later at the earliest. It is sent whole and held in the server's memory.
+15. *The words.* "Shared on this browser", "sharing is local" and about twenty other lines in the pages are untrue over a server. They are not behind the interface.
+
+Not tried: a slow or lost connection in the pages, many readers at once, two servers over one store, the installed app without a network, Safari.
 
 ## What only the owner can decide
 

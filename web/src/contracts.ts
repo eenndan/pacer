@@ -13,7 +13,7 @@ import type { IdealSectionView } from './analysis/statsIdeal'
 export interface ChapterFile {
   file: File; name: string; handle?: FileSystemFileHandle
   /** The folder it came from, when the pick or drop said (a folder dropped, webkitRelativePath):
-   *  part of the recording's key, so GX010070 from two cards stays two recordings (WEB-41). */
+   *  files of two folders are never one recording, so GX010070 from two cards stays two (WEB-41). */
   dir?: string
 }
 export interface Recording { key: string; chapters: ChapterFile[] }   // chained, in order
@@ -249,7 +249,8 @@ export interface Session {
     /** WEB-55: the lap table's S columns (lap_table's split cells, " ★" on a session best), per lap
      *  number; and the speed chart's boundary guides (the best lap's boundary odometer metres and
      *  its length). Both with the sector tables, only with sector lines. */
-    lapS?: { cols: number; byN: Record<number, string[]> }
+    /** WEB-150: `raw`, the same splits unrounded (s), for the lap times file; absent from an older cached Session. */
+    lapS?: { cols: number; byN: Record<number, string[]>; raw?: Record<number, number[]> }
     sectorGuides?: { d: number[]; refDistM: number }
     /** WEB-61: Corners ▸ Quickest passes (analysis/quickest.ts): the corner rows off the CORNERS BY
      *  LAP grid (null without it) and the consistency-lap count its empty state names; with sector
