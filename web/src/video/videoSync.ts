@@ -13,6 +13,7 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { mark } from '../perf'
 import { type ChapterTable, chainedT, chapterAt, chapterEnd, sampleIdxAt } from './mediaClock'
 import type { ProxySource } from './proxy.protocol'
+import { frameAt } from './shownFrame'
 
 /** The desktop's LAP_SEEK_NUDGE_S: a lap seek lands 10 ms past the lap start so the frame shown
  * (and the sample it looks up) is already inside the lap, not the last frame of the one before. */
@@ -526,10 +527,7 @@ export class VideoSync {
       this.seen = { total: 0, dropped: 0 } // quality() counts from rVFC from the start, never mixed
       const cb = (_now: number, meta: FrameMeta): void => {
         if (this.destroyed) return
-        // WEB-147: Firefox, 4 times in 929 frames of play, named a frame it had only decoded, 9 or 10 ahead of the
-        // picture (measured against numbered frames): the marker jumped 0.3 s, and a pass ended early. No browser's clock
-        // is behind the frame it shows, so one far ahead of the clock is not on the screen.
-        if (v.paused || v.seeking || meta.mediaTime - v.currentTime < 4 * this.frameDt) {
+        if (frameAt(v, meta.mediaTime, this.frameDt) !== null) {
           this.countFrames(meta)
           this.frame(meta.mediaTime, true, meta.presentationTime)
         }
