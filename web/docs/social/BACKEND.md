@@ -25,7 +25,8 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
   pages read again right after a write.
 - **A refused write leaves nothing behind**, not a track of a lap that was refused either.
 - **What a reader may see no more is told** (WEB-138): the pages show what they kept before they ask again, so an implementation calls `tellGone`
-  (`gone.ts`) after its own change and when it hears of another client's. Not in the contract's suite: it is no answer to a question.
+  (`gone.ts`) after its own change and when it hears of another client's. It is asked by a lap's id alone (WEB-142: a record or a goal has no more of it),
+  so it remembers whose each lap it answered with is, and who may see it. Not in the contract's suite: it is no answer to a question.
 - **Two clients at once** (WEB-134): what a change was decided from still stands when it is kept, in one transaction, or it is decided anew.
   So there are never more than `RIVALS_MAX` rivals or two things of one name, nothing is kept about a lap deleted meanwhile, and two halves of
   one record (`setPrivacy`, `updateMe`) are both kept. The cases "two clients: …" hold one client between its read and its write (`hold`).

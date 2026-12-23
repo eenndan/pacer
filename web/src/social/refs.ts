@@ -55,8 +55,8 @@ export async function loadRefs(id: string): Promise<Refs> {
  *  `wait`: it is asked for and not here yet, so nothing is drawn against the record meanwhile. */
 export function useOther(d: Refs | null, vs: string | null): { other: Ref | null; wait: boolean } {
   const id = d && vs && vs !== d.post.id && vs !== d.record?.id && !vs.startsWith('open-') && !d.mine.some((p) => p.id === vs) ? vs : null
-  const got = useAsync(async () => ({ id, post: id ? await api.post(id).catch(() => null) : null }), [id])
-  const post = got.data?.id === id ? got.data.post : null
+  const got = useAsync(async () => ({ id, other: id ? await api.post(id).catch(() => null) : null }), [id])
+  const post = got.data?.id === id ? got.data.other : null
   const other = useMemo(() => (post && post.track.id === d!.post.track.id ? refOf(post, post.author.name) : null), [post])
   return { other, wait: !!id && got.data?.id !== id }
 }

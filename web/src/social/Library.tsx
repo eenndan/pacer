@@ -111,7 +111,7 @@ export default function Library() {
     // What an older build kept says only in its Session when it was driven: read before the list is ordered by it, once.
     for (const { rec } of all) if (rec.wall === undefined) await look(rec)
     return all
-  }, [])
+  }, [], 'still')
   const all = page.data
   const [files, setFiles] = useState<Record<string, Files>>({}), [used, setUsed] = useState(0), [, draw] = useState(0)
   const [gone, setGone] = useState<Removed | null>(null), [line, say] = useState('')
