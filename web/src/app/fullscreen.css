@@ -1,4 +1,4 @@
-/* WEB-155: the video on the whole screen (app/fullscreen.ts). The button's place in the player bar is app.css's, so its
+/* WEB-155: the video on the whole screen (app/fullscreen.ts). The button's place in the player bar is VideoPanel.tsx's, so its
    arrival moves nothing. */
 .fs-btn { position: absolute; z-index: 3; right: var(--s1); bottom: var(--s1); min-height: var(--tap); padding: 0; }
 @media (min-width: 701px) and (max-width: 1000px) { .slot-video:not(.fs) .fs-btn { top: var(--s2); right: var(--s2); bottom: auto; background: #15181ed9; } }

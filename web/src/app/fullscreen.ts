@@ -291,7 +291,7 @@ export function attach(sync: PassSync): () => void {
     if (key === 'f') toggle()
     else if (key === 'i') { readout = !readout; if (!full) say(SAYS[+readout]!) }
     else if (key === 'g' && full) dialOn = !dialOn
-    else return
+    else if (!full || !/^([1-5]|page(up|down))$/.test(key)) return // those are for the page behind (Shortcuts.tsx)
     e.preventDefault()
   }
   const onDbl = (e: Event): void => { if ((e.target as Element).matches('.player-pic')) toggle() }

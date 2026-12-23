@@ -4708,6 +4708,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${own.c}: lap ${own.a} beside the best, ${own.b}, each at its entry; each stopped at its own end with ${gap} s held; both looped and slowed together; lap 14's C7 beside the typical one; Esc, C, a seek, a lap pick and a moved line each did their part; 0 foreign requests`
+  },
+
   // WEB-161: the driver's own marks (the desktop's B, its Marks page and its band; the values: check.mjs): written at the
   // playhead by the keyboard alone, drawn over the seek bar, listed, extended, edited, deleted and brought back, walked by
   // , and ., there again after a reload and with one chapter of the recording alone, and in nothing that is shared.
@@ -5252,6 +5254,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         const y = await page.evaluate(() => scrollY)
         await page.keyboard.press('f')
         await page.waitForSelector('.fs-page')
+        await page.keyboard.press('3')
+        expect(!(await page.$eval('details.stats', (d) => d.open)), '3 opened Stats on the page behind')
         await page.keyboard.press('Escape')
         await page.waitForFunction(() => !document.querySelector('.fs-page'))
         expect(y > 0 && Math.abs(await page.evaluate(() => scrollY) - y) < 2, `the page came back at ${await page.evaluate(() => scrollY)}, not ${y}`)
