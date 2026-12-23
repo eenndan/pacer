@@ -12,6 +12,7 @@ import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
 import { GoalButton } from './GoalButton'
+import { standing } from './gone'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
@@ -120,7 +121,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const go = (f: number) => { showStage(root.current); scrub(f) }
   // Read again in place: who sees the lap changed, or whom the reader sees. A lap of somebody blocked is not there any more.
   const again = () => {
-    loadRefs(props.id).then(page.set, () => (location.hash = '#/'))
+    standing(() => loadRefs(props.id)).then(page.set, () => (location.hash = '#/'))
     api.comments(props.id).then(said.set, () => {})
   }
   const onHidden = () => { refreshFeed(); again() }

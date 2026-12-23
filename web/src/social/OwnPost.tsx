@@ -1,6 +1,6 @@
 // What an author can do with their own post, on its page: what other pages use of it too is here, the rest with its menu (OwnMenu.tsx).
 
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { api } from './api'
 import type { LapPost } from './contracts'
 import { refreshFeed } from './kept'
@@ -13,17 +13,19 @@ export function Own(props: { post: LapPost; onChange: () => void; vs?: LapPost; 
   return <><Fold open={open} set={set}>More</Fold>{open ? <Later quiet load={menu} with={props} /> : null}</>
 }
 
-/** Opens a dialog that is a chunk of its own, from a button that keeps the focus for it. */
-export function Opens(props: { label: string; load: () => Promise<(from: HTMLElement) => void> }) {
-  const [error, say] = useState(false)
-  const open = (e: MouseEvent) => {
+/** Opens a dialog that is a chunk of its own, from a button that keeps the focus for it: on what the page shows by the time the
+ *  chunk is here. A lap may have gone from it since the press, or the page with its button (WEB-156). */
+export function Opens<M>(props: { label: string; load: () => Promise<M>; open: (m: M, from: HTMLElement) => void }) {
+  const [error, say] = useState(false), now = useRef(props)
+  now.current = props
+  const press = (e: MouseEvent) => {
     const from = e.currentTarget as HTMLElement
     say(false)
-    props.load().then((f) => f(from), (err) => { console.error(err); say(true) })
+    props.load().then((m) => { if (from.isConnected) now.current.open(m, from) }, (err) => { console.error(err); say(true) })
   }
   return (
     <>
-      <button type="button" class="soc-act" aria-haspopup="dialog" onClick={open}>{props.label}</button>
+      <button type="button" class="soc-act" aria-haspopup="dialog" onClick={press}>{props.label}</button>
       {error ? <span class="soc-err" role="alert">This didn't load — check the connection and try again.</span> : null}
     </>
   )
@@ -31,7 +33,7 @@ export function Opens(props: { label: string; load: () => Promise<(from: HTMLEle
 /** One's own lap as a picture or an upright clip, to post somewhere else (WEB-128). `vs`: the lap it is compared with on the
  *  page, if it may be on a picture beside it (`mayShow`). */
 export const ToPicture = (props: { post: LapPost; vs?: LapPost; first?: 'session' | 'pair' }) => (
-  <Opens label="Save a picture…" load={() => import('../cards/Picture').then((m) => (from) => m.pictureOf(from, props.post, props.vs, props.first))} />
+  <Opens label="Save a picture…" load={() => import('../cards/Picture')} open={(m, from) => m.pictureOf(from, props.post, props.vs, props.first)} />
 )
 /** Another's lap goes on a picture of mine only when everyone may see it already. */
 export const mayShow = (p: LapPost, me: string | null): boolean => p.author.id === me || (p.visibility === 'public' && !p.source)

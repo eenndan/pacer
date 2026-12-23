@@ -212,7 +212,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
   // From the notes as they are when an answer comes (WEB-132): another may have come while it was on its way.
   const noted = (id: string, now: Comment[]) => {
     latest.current = [...latest.current.filter((k) => k.id !== id), ...now].sort((a, b) => a.atM! - b.atM!)
-    page.set({ ...d, notes: latest.current })
+    page.set((was) => ({ ...was, notes: latest.current }))
     void api.post(post.id).then((p) => patchFeed(p.id, { commentCount: p.commentCount }), () => {})
   }
   const here = d.notes.filter((c) => cornerAt(w.corners, c.atM! / w.a.lengthM, w.a.lengthM)?.n === row?.n)

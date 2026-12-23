@@ -21,7 +21,7 @@ import {
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
   type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
-import { tellGone } from './gone'
+import { type Gone, type Where, tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
 import { POSTS, SEED, type World, worldInSteps } from './synthetic'
@@ -219,6 +219,8 @@ export class LocalApi implements SocialApi {
     this.count = count
     this.as = as
     tabs?.addEventListener('message', (e: MessageEvent<string[]>) => this.took(e.data, false))
+    // A page brought back, from behind another or from the history, may have been told nothing meanwhile: it looks (WEB-156). Not on a server.
+    for (const back of ['visibilitychange', 'pageshow']) globalThis.addEventListener?.(back, () => { if (this.made && !document.hidden) void this.state().catch(() => {}) })
   }
   /** The id of the reader, also while signed out. */
   get reader(): string {
@@ -263,7 +265,21 @@ export class LocalApi implements SocialApi {
     if (recs && s && s.rev === recs.rev && Date.now() < s.until) return s
     const made = await inSlices(this.derive(recs?.recs ?? new Map(), recs?.rev))
     // What was made without the store does not stand once the store answers again.
-    return recs ? (this.made = made) : made
+    if (!recs) return made
+    this.made = made
+    if (s) this.missed(s, made)
+    return made
+  }
+  /** What took laps from the reader since the last look, as the pages were told it. */
+  private toldOf: Gone[] = []
+  /** Laps went between two looks and no message said so, however far apart the two are (WEB-156): the pages are told now. */
+  private missed(was: State, now: State): void {
+    const said = this.toldOf.splice(0), there = new Set(now.posts.map((p) => p.id)), id = this.reader, out = !!was.me && !now.me
+    const gone: Gone = (lap, from) => {
+      const p = this.known.get(lap.id.replace(/^s-/, '')), a = p?.author.id ?? ''
+      return !!p && (!there.has(p.id) || (!!from && (out || (has(now.acts.mute, id, a) && !has(was.acts.mute, id, a)))) || (from === 'following' && has(was.acts.follow, id, a) && !has(now.acts.follow, id, a)))
+    }
+    if (was.posts.some((p) => ([undefined, 'feed', 'following'] as (Where | undefined)[]).some((from) => gone(p, from) && !said.some((g) => g(p, from))))) tellGone(gone, false)
   }
   /** The store's records as they are now: those that changed since the last look, or else all of them. */
   private async stored(): Promise<{ recs: Map<string, Rec>; rev: string | undefined }> {
@@ -532,7 +548,7 @@ export class LocalApi implements SocialApi {
     const me = this.reader, all = ids.flatMap((id) => { const m = TAKES.exec(id); return m ? [m] : [] })   // a newer tab may know a kind this one does not
     // Another tab deleted its files; the same lap taken in again there has the same id and others (WEB-144).
     if (!here) for (const [, , kind, what] of all) if (kind === 'post') { this.forget(what!, 'jpg'); this.forget(what!, 'mp4') }
-    tellGone(({ id }, from) => all.some(([, by = ME, kind, what]) => {
+    const gone: Gone = ({ id }, from) => all.some(([, by = ME, kind, what]) => {
       if (kind === 'post') return id === what || id === `s-${what}`
       const p = this.known.get(id), a = p?.author.id
       if (!p) return false
@@ -541,7 +557,9 @@ export class LocalApi implements SocialApi {
       if (kind === 'shut') return p.id === what && a !== me
       if (by !== me) return kind === 'block' && what === me && a === by
       return a === what && (kind === 'block' || (kind === 'mute' ? !!from : from === 'following' || p.visibility === 'followers'))
-    }), here)
+    })
+    this.toldOf.push(gone)
+    tellGone(gone, here)
   }
   async keep(ops: Op[], s?: State): Promise<void> {
     await this.commit(ops, s).catch((e) => this.notKept(e))
