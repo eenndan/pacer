@@ -128,6 +128,8 @@ task they were what Lighthouse's phone counted as blocking.
 sheet starts with its conditions and shows the rest as not shared. `analysis/pbChart.ts` says which recordings count for a best and draws nothing itself (`Logbook.tsx` does).
 A saved track is a record `circuit:<name>` in the social store (`store/tracks.ts`): its lines are in latitude and longitude, so it must never go into anything shared or to a
 backend. The scan worker reads them itself (`worker/saved.ts`). `localApi.ts` skips them.
+A recording's own lines are kept twice (WEB-179): in the frame they were set in, and as `earth` in latitude and longitude for any other set of its chapters. That is as
+private as a saved track. `sum` is the ideal lap and how far the laps are to be trusted, kept with the row when its Session goes.
 
 **The library and the installed app** (WEB-127) are of this browser alone: neither asks `SocialApi` for anything, and a backend changes neither. `libraryWork.ts`
 reads the recordings' records (`store/sessions.ts`) and, once for each, its kept Session: its size, its day, the shape of its best lap (`SessionRecord.lib`, good for one

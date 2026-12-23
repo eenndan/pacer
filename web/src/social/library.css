@@ -22,4 +22,4 @@
 /* iOS zooms the page into a smaller field (WEB-123). */
 @media (pointer: coarse) { .soc-library .lib-bar select, .lib-sides select { font-size: 16px; } }
 /* WEB-172 */
-.lib-diary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .lib-chart { min-height: 280px; } .lib-like { font-style: italic; }
+.lib-diary p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .lib-chart { min-height: 280px; } .lib-like { font-style: italic; }

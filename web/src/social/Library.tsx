@@ -98,7 +98,7 @@ function Row(props: RowProps) {
         <p class="note">{day(drivenAt(rec))} · {trackOf(rec)} · {plural(rec.lapCount, 'lap')}{rec.title ? ` · ${rec.name}` : ''}</p>
         <p class="note"><span class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : undefined} data-files={props.files} title={more}>{said}</span>
           {shared.length ? <> · Shared: {shared.map((s, i) => <>{i ? ', ' : ''}<a class="soc-link" href={s.href}>{s.label}</a></>)}</> : null}{props.open ? <> · <span class="accent">Open now</span></> : null}</p>
-        {written || note ? <p class="note lib-diary">{written}{note ? <span title={note}>{written ? ' — ' : ''}“{note.replace(/\s+/g, ' ')}”</span> : null}</p> : null}
+        {written || note ? <div class="note lib-diary">{written ? <p>{written}</p> : null}{note ? <p title={note}>“{note.replace(/\s+/g, ' ')}”</p> : null}</div> : null}
         {props.like ? <p class="note lib-like">{props.like}</p> : null}
       </div>
       <p class="lib-best tnum"><b class={unsure(rec) ? 'prov' : undefined}>{lapTime(rec.fastestS)}</b>{trust ? <span class="note" title={TRUST[trust]}>{trust}</span> : null}
