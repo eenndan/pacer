@@ -24,7 +24,7 @@ import {
 } from './contracts'
 import { type Gone, type Where, tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
-import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
+import { driven, feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
 import { POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
@@ -805,9 +805,9 @@ export class LocalApi implements SocialApi {
     return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
   }
 
-  async myLaps(trackId: string, only: { open?: boolean; limit?: number } = {}): Promise<LapPost[]> {
+  async myLaps(trackId: string, only: { ranked?: boolean; limit?: number } = {}): Promise<LapPost[]> {
     const s = await this.state()
-    return s.me ? s.posts.filter((p) => p.author.id === s.me!.id && p.track.id === trackId && (!only.open || p.visibility === 'public')).sort((a, b) => a.lapTimeS - b.lapTimeS).slice(0, only.limit) : []
+    return s.me ? s.posts.filter((p) => p.author.id === s.me!.id && p.track.id === trackId && (!only.ranked || ranked(p))).sort((a, b) => a.lapTimeS - b.lapTimeS).slice(0, only.limit) : []
   }
 
   async saved(cursor?: string | null): Promise<FeedPage> {
@@ -922,7 +922,7 @@ export class LocalApi implements SocialApi {
     // Its id says what it is about, so the same one asked for twice, or at once, is one.
     const id = lap ? `lap-${lap.id}-${vehicleClass}` : `time-${trackId}-${vehicleClass}-${ms(targetS)}`
     if (!s.goals.some((g) => g.id === id)) {
-      const best = s.posts.filter((p) => p.author.id === s.me.id && !p.source && p.track.id === trackId && p.vehicleClass === vehicleClass).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
+      const best = s.posts.filter((p) => p.author.id === s.me.id && driven(p) && p.track.id === trackId && p.vehicleClass === vehicleClass).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
       if (best && best.lapTimeS < targetS) throw new SocialError('invalid', `Your best ${vehicleClass} lap there, ${best.lapTimeS.toFixed(3)} s, is quicker already.`)
       const goal: KeptGoal = { id, trackId, vehicleClass, targetS, setAt: Date.now(), ...(lap ? { lap: lap.id } : {}) }
       await this.keep([{ put: { id: this.mine('goal', id), goal } }], s)
@@ -1108,7 +1108,7 @@ export class LocalApi implements SocialApi {
     const caption = typed(d.caption, CAPTION_MAX)
     const post: KeptPost = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: ms(d.lapTimeS) / 1000, createdAt: Date.now(), ...by,
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption, visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.demo ? { demo: true as const } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } }, { put: { id: `~trace:${post.id}`, trace: d.trace } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read

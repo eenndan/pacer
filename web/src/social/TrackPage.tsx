@@ -13,7 +13,7 @@ import type { Marks } from './draw'
 import { GoalButton } from './GoalButton'
 import { refreshFeed } from './kept'
 import type { Corner } from './learn'
-import { plain } from './maths'
+import { plain, ranked } from './maths'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
 import { type BoardFilters, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
@@ -31,7 +31,7 @@ function standing(rows: LeaderboardEntry[], mine: LeaderboardEntry | undefined, 
 
 /** So many rows are shown; of a longer table the first eight, and the reader's own with its neighbours. */
 const WHOLE = 12, FIRST = 8
-function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass[]; me: User | null; mine: VehicleClass | null }) {
+function Leaderboard(props: { id: string; laps: number; f: BoardFilters; classes: VehicleClass[]; me: User | null; mine: VehicleClass | null }) {
   const { id, me } = props, f: BoardFilters = { ...props.f, class: props.f.class ?? props.mine ?? 'all' }
   const rows = useAsync(() => api.leaderboard(id, boardQuery(f, Date.now())), [id, f.class, f.cond, f.when])
   const [all, showAll] = useState(false), [refused, refuse] = useState<string | null>(null)
@@ -61,7 +61,7 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
       </div>
       <p class="soc-standing" role="status">{rows.data && list.length ? standing(list, mine, !!props.mine) : ''}</p>
       {rows.error ? <Failed line={rows.error} retry={rows.retry} /> : rows.data && !list.length ? (
-        <p class="note soc-empty">{writeBoard(props.f) ? <>No lap like that here. <a href={to.track(id)}>Clear the filters</a></> : 'No laps here yet.'}</p>
+        <p class="note soc-empty">{writeBoard(props.f) ? <>No lap like that here. <a href={to.track(id)}>Clear the filters</a></> : props.laps ? 'Nobody has a place here yet: only public laps have one, and no lap of the demo.' : 'No laps here yet.'}</p>
       ) : (
         <div class="soc-scroll" aria-busy={!rows.data}>
           <table class="soc-table soc-board">
@@ -175,8 +175,8 @@ interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regul
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
-    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { open: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
-    return { page, me, mine: mine.find((p) => p.visibility === 'public')?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
+    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
+    return { page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
   }, [id])
   const [corners, setCorners] = useState<Corner[]>([])
   const marks = useMemo((): Marks => ({ corners, pins: [] }), [corners])
@@ -200,7 +200,7 @@ export default function TrackView(props: { id: string; q?: string }) {
           </dl>
         </div>
       </header>
-      <Leaderboard id={id} f={f} classes={classes} me={me} mine={t.data.mine} />
+      <Leaderboard id={id} laps={laps} f={f} classes={classes} me={me} mine={t.data.mine} />
       <BestOfEveryone track={track} cls={cls} chosen={!!f.class && f.class !== 'all'} me={me} onCorners={setCorners} />
       {held ? <div class="soc-two"><History r={held} /><Regulars list={regulars} /></div> : null}
       <section aria-labelledby="soc-recent">
