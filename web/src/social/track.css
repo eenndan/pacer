@@ -1,7 +1,7 @@
 /* A track's page (WEB-112), with its chunk. */
 .soc-board-by { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); } .soc-board-by .soc-filter { margin: 0; } .soc-board-by .soc-filters { max-width: 100%; }
 .soc-standing { margin: var(--s2) 0; min-height: 1.5em; font-weight: 600; }
-.soc-board tr.mine { background: var(--sel); } .soc-board tr.mine .slower { color: #ff7070; } .soc-board tr.more td { text-align: center; } .soc-board .link { min-height: var(--tap); }
+ .soc-board tr.more td { text-align: center; } .soc-board .link { min-height: var(--tap); }
 .soc-board .aim { width: var(--tap); padding: 0; } .soc-board .soc-goal { padding: 0 12px; }
 .soc-bestof { min-height: 620px; } .soc-bestof-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--tap); } .soc-bestof-head h2, .soc-bestof-head .soc-filter { margin: 0; }
 .soc-bestof .soc-stats { margin: var(--s3) 0; } .soc-bestof .soc-stats .note { font-size: var(--t-s); font-weight: 400; } .soc-bestof .soc-stats > :first-child dd:not(.note) { color: var(--acc); }

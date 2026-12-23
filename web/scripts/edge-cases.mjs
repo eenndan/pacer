@@ -7049,7 +7049,7 @@ print(json.dumps({
       // Two hours go by with the page open: it ends by itself.
       await page.evaluate(() => { const D = Date, now = () => D.now() + 2 * 3600e3; window.Date = new Proxy(D, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }) })
       await page.waitForSelector('text=It ended with no lap in it.', { timeout: 15000 })
-      expect(await page.$('text=Take it back') === null && await page.$eval('.soc-group-head .soc-tag', (t) => t.textContent) === 'Finished', 'it ended, and may be taken back')
+      expect(await page.$('text=Delete the challenge') === null && await page.$eval('.soc-group-head .soc-tag', (t) => t.textContent) === 'Finished', 'it ended, and may be taken back')
     })
     await step('the end of the month', async () => {
       await dayAfter(page, 12)
@@ -8484,7 +8484,8 @@ print(json.dumps({
       ['#/track/tinder-hollow', '.soc-board tbody tr'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity'], ['#/search?q=o', '.soc-search li'], ['#/search?q=zzz', '.soc-search .soc-empty'],
       ['#/lap/s1', '.soc-corners[aria-busy=false] tbody tr'], ['#/lap/s1/analysis', '.soc-study canvas'], ['#/learn/s1', '.soc-step h2'], ['#/session/s6', '.soc-session-laps tbody tr'], ['#/watch/s1', '.w-lap:not([inert]) .w-facts'],
       ['#/vs/apex_otter/slipstream_newt', '.soc-duel'], ['#/u/oversteer_owl', '.soc-tile'], ['#/u/oversteer_owl?progress', '.soc-climb'], ['#/me', '.soc-profile .soc-empty'], ['#/me?goals', '.soc-goal-new'],
-      ['#/me?saved', '.soc-profile .soc-empty'], ['#/me?privacy', '.soc-privacy'], ['#/nope', '.soc-failed']]
+      ['#/me?saved', '.soc-profile .soc-empty'], ['#/me?privacy', '.soc-privacy'], ['#/clubs', '.soc-clubs li'], ['#/club/c-six-speed', '.soc-stand tbody tr'],
+      ['#/club/new', '.soc-group-form'], ['#/challenges', '.soc-chals li'], ['#/challenge/new', '.soc-group-form'], ['#/nope', '.soc-failed']]
     await page.goto(page.base + '#/')
     for (const width of [390, 1280]) {
       await sized(page, width)
