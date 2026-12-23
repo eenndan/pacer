@@ -110,8 +110,8 @@ def walks(s):
             pv._place(float(t[len(t) // 2]))   # the playhead in it: the readout then has its interval
             total = float(pv._delta_curves[0][1][-1]) if pv._delta_curves else 0.0
             steps = []
-            # the fastest lap alone is drawn against the ideal, which the web's chart has not
-            while lap != s.best_lap_id() and len(steps) < 9:
+            # the fastest lap alone is drawn against the ideal, and walks its gap to that (WEB-168)
+            while len(steps) < 9:
                 pv.jump_to_next_loss()
                 k = pv.loss_index()
                 if k < 0:

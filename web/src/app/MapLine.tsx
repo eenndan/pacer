@@ -81,6 +81,8 @@ function colourer(mode: LineMode, refN: number | null): Colourer | null {
 
 export default function MapLine(props: { session: Session }) {
   const s = props.session
+  // WEB-168: the brake points, the gain shading and the ideal line, over the chart and the map once both are up.
+  useEffect(() => void import('./chartInk').then((m) => m.dress()).catch(() => {}), [])
   const [mode, setMode] = useState<LineMode>(() => modeOf(s))
   const [colour, setColour] = useState<LineColour | null>(() => mapSectors.current?.colour ?? null)
   const refN = useStore(refLapOf)
