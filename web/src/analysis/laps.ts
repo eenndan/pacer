@@ -149,12 +149,12 @@ export function lapHasDropout(times: Float64Array, steps: Steps): boolean {
 }
 
 /** WEB-68, Session.lap_dropout_kinds: [a hole at a crossing (DROPOUT_AT_LINE), a gap inside the
- *  lap (DROPOUT_IN_LAP)] — what the GPS-quality lap vote words. */
+ *  lap (DROPOUT_IN_LAP)] — what the GPS-quality lap vote words. A gap that is both is inside (WEB-154). */
 export function lapDropoutKinds(times: Float64Array, steps: Steps): [boolean, boolean] {
-  return [holeAtLine(times, steps), hasGap(times)]
+  return [holeAtLine(times, steps, true), hasGap(times)]
 }
 
-function holeAtLine(times: Float64Array, steps: Steps): boolean {
+function holeAtLine(times: Float64Array, steps: Steps, notInside = false): boolean {
   const { t0, t1, period } = steps
   if (t0.length && times.length >= 2) {
     for (const c of [times[0], times[times.length - 1]]) {
@@ -162,7 +162,8 @@ function holeAtLine(times: Float64Array, steps: Steps): boolean {
         const end = !Number.isFinite(t0[k]) || !Number.isFinite(t1[k])
         const reach = (end ? SMOOTH_REACH_FIXES : LINE_HOLE_REACH_FIXES) * period
         const closes = !end && t1[k] - t0[k] < LINE_HOLE_PERIODS * period
-        if (t1[k] > c - reach && t0[k] < c + reach && !closes) return true
+        if (t1[k] > c - reach && t0[k] < c + reach && !closes
+          && !(notInside && t0[k] >= times[0] && t1[k] <= times[times.length - 1] && t1[k] - t0[k] > GAP_TIME_S)) return true
       }
     }
   }

@@ -321,11 +321,11 @@ export interface SessionChannels { thetaB: number; laps: Map<number, LapChannels
 
 /** The threshold and each lap of `ids`' channels; null without a speed trace to measure on. */
 export function sessionChannels(sc: SessionCorners, ids: number[], traceT: Float64Array, traceSpeedMs: Float64Array,
-  accl?: { t: Float64Array }): SessionChannels | null {
+  accl?: { t: Float64Array }, held?: number): SessionChannels | null {
   const kmh = Float64Array.from(traceSpeedMs, (v) => v * 3.6)
   // gmeter.compute's have_imu: more than 10 ACCL samples (GRAV and CORI assumed beside them).
   const grid: [number, number] | undefined = accl && accl.t.length > 10 ? [accl.t[0], accl.t[accl.t.length - 1]] : undefined
-  const thetaB = sessionTheta(traceT, kmh, grid)
+  const thetaB = held ?? sessionTheta(traceT, kmh, grid)
   if (thetaB === null) return null
   const laps = new Map<number, LapChannels>()
   for (const id of ids) {

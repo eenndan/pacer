@@ -17,7 +17,7 @@ function Row(props: { r: ClassRecord }) {
         <a class="soc-who" href={to.user(lap.author.handle)}><Avatar user={lap.author} /><span><b>{lap.author.name}</b></span></a>
         <span class="note">{day(lap.createdAt)}</span>
         <span class="note tnum">{marginS === null ? 'No other driver yet' : marginS === 0 ? `Level with ${second!.name}` : `${marginS.toFixed(3)} s ahead of ${second!.name}`}</span>
-        <span class="note soc-held">{history.length === 1 ? 'Never beaten' : `Set ${history.length} times`}</span>
+        <span class="note soc-held">{history.length === 1 ? 'Never broken' : history.length === 2 ? 'Broken once' : `Broken ${history.length - 1} times`}</span>
       </summary>
       <ol>
         {history.map(({ lap: l, byS, until }) => (

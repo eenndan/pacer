@@ -146,7 +146,10 @@ export interface Session {
    *  points' altitude), for the map's Elevation line; absent from an older cached Session. */
   alt?: Float64Array
   laps: Lap[]
-  track: { name: string | null; provisional: boolean; line: [number, number, number, number] }
+  /** `line`: the start/finish line in local metres. WEB-154: once it was moved (or a moved one was restored),
+   *  `fitted` is the loader's own and `confirmed` says that the user placed the one in use. */
+  track: { name: string | null; provisional: boolean; line: [number, number, number, number]
+    fitted?: [number, number, number, number]; confirmed?: boolean }
   summary: Summary
   raw: RawTelemetry
   /** The GPS stamps' latency behind the picture (s), measured from the gyro and already folded
@@ -293,6 +296,9 @@ export interface Session {
     tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null; env?: number | null
       /** WEB-77: the tiles' hovers' worker-only figures (statsTiles.StatsTiles.tip); absent from an older cached Session. */
       tip?: { kept: number | null; slow: [number, number, number] | null; mute?: string } } }
+  /** WEB-154: what laps cut anew by a moved start/finish line still need of the IMU, which stays in the worker
+   *  (analysis/retime.ts); arrives with the late message. Absent on a Session an older build kept. */
+  kept?: import('./analysis/retime').Kept
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string
     /** WEB-71: GpsCoverage.refusal() — why a partial-GPS recording's accelerometer is not shown. */
     notShown?: string }

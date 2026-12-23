@@ -61,12 +61,11 @@ export function MapView() {
   const rev = useStore((s) => s.sectorsRev)
   useLapStartMarker()
   useSectorRedraw()
-  // WEB-54: never before the first lap — the controls exist only on a session with a valid lap.
   return session ? (
     <>
       <TrackMap session={session} lapN={lapN} secondaryLapN={best} ghost={picked} markerRef={mapMarker} sectorsRef={mapSectors}
         sectors={session.sectorLines} sectorsRev={rev} />
-      {session.summary.fastestN != null && !session.videoOnly ? <LazySectors session={session} /> : null}
+      {!session.videoOnly ? <LazySectors session={session} /> : null}
       {session.laps.length && !session.videoOnly ? <LazyMapLine session={session} /> : null}
     </>
   ) : null

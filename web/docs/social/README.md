@@ -49,6 +49,9 @@ What a newcomer needs is said where it is missed (WEB-143): an empty tab on Me a
 button to the next step, and a sample whose video this browser has not made says so on its card. The card's rows are as high as
 their text in em, so a browser that enlarges the text alone cuts nothing; `edge -- --only social-newcomer` holds all of it.
 
+One's own things are behind one button (WEB-145): "More" on one's lap or session (`OwnMenu.tsx`, fetched at the press), "Settings" on Me.
+A lap with no video says "No video", on its page and in Watch: its map is the picture. On a phone Records is on Explore and Library on Me.
+
 ## The code
 
 `boot.ts` fetches `social/nav.ts` on idle, once the drop screen is interactive. That adds the
@@ -185,7 +188,7 @@ loses to their own best parts.
 rival; WEB-119). Facts of the laps there are, and no more: `studio/docs/refused-2026-09.md` §8, §10 and §38 measured that what a driver learned cannot be told
 from what the day gave, nor a corner's change from the scatter. So the parts of the best lap against the first are called the difference of two laps, a part
 nearer than 70 ms is not named but summed into "The rest", and nothing is forecast, scored or praised. The rows add up to the lap's Δ exactly. A lap keeps the day it was
-*shared*; when it was driven is not in a post. `GoalButton.tsx` is "Beat this lap", on a lap's page and in each leaderboard row not slower than one's own.
+*shared*; when it was driven is not in a post. `GoalButton.tsx` is "Beat this lap", on the page of another's lap and in each leaderboard row not slower than one's own.
 
 **Explore** (`Explore.tsx`; counted in `discover.ts`, a chunk Home does not fetch). `discover.ts` is the reference for a backend. Its "now" is the clock's, and
 the sample laps end on 20 December 2026: a week later it shows the latest records and says that none is new.
@@ -207,6 +210,10 @@ steps that "Learn this lap" has (`lesson.ts` `stepsOf`), so the link opens on th
 
 **The first lap** (`shareFirst.ts`). "Share a lap…" presses the drop screen's own button and opens the sheet when that file's laps are there. From Home: that, the
 file, Share. Before WEB-131 it was Choose files, the file, "Share lap…", Share. The edge case `social-first-lap` counts them.
+
+**Everything as a file** (`BackupSheets.tsx`, `backup.ts`, `backupCheck.ts`, `backupFile.ts`; WEB-157). "Back up…" and "Restore…" in the library.
+[BACKUP.md](BACKUP.md) has the format and what a restore does. **A new kind of record, or a new field in one, has to be added to `backupCheck.ts`**: it makes every
+record anew from the fields it knows, so another is left out of a restore without a word.
 
 **A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
 friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in

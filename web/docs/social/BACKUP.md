@@ -26,7 +26,7 @@ Both ways the file goes through memory 1 MiB at a time; the lists are held, the 
 
 ## What is in it
 
-The recordings' records (name, laps' times, sector lines), the best times, the shared laps and those from lap files with telemetry, picture and, unless left out,
+The recordings' records (name, laps' times, the start/finish and sector lines), the best times, the shared laps and those from lap files with telemetry, picture and, unless left out,
 video; tracks, comments, likes, follows, saved laps, marks, goals, rivals, clubs, challenges, reports, the profile, who sees what, and the settings.
 
 **Not in it:** the camera recordings, the link to them (no file can hold one), the telemetry computed from them (a few MB each; opening the
@@ -45,8 +45,10 @@ What becomes of it:
 
 - **Missing here**: added. That holds for what was deleted since, too; the sheet says so.
 - **Here and the same**: nothing. A second restore has nothing to do.
-- **Here and another** (a caption, the profile, a comment, a track's or a recording's name, sector lines, a setting): what is here stays, unless the user picks the
+- **Here and another** (a caption, the profile, a comment, a track's or a recording's name, a recording's lines, a setting): what is here stays, unless the user picks the
   backup's. Which is newer is not known for most, so it is asked.
+- **A recording's moved start/finish line** brings the laps it makes. Where the computed Session is here and its files are not linked, both stay until
+  the files are chosen again: a new scan is what times by the line.
 - **A best time**: the quicker one, and every recording of both.
 - **A track** the user added here under another id is found by its shape, as for a lap file. What was on it moves along.
 - **A lap here without its video** gets it, if the file has it.

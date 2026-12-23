@@ -123,7 +123,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
       {held && p ? (
         <>
           <p data-holds><b>It holds:</b> {counted(held.counts) || 'nothing'}.</p>
-          <p data-adds><b>{idle ? 'Nothing to do:' : 'Will be added:'}</b> {news || (idle ? 'all of it is here already' : 'small things only')}.{idle ? '' : ' What is here stays, and what you deleted since comes back.'}</p>
+          <p data-adds><b>{idle ? 'Nothing to do:' : 'Will be added:'}</b> {news || (idle ? 'all of it is here already' : 'small things only')}.{idle ? '' : ` ${take ? '' : 'What is here stays. '}What you deleted since comes back.`}</p>
           {left ? <p class="note" data-left>{left === 1 ? '1 thing' : `${left} things`} in it can't be read or belong to nothing here, and {left === 1 ? 'is' : 'are'} left out.</p> : null}
           {p.differ.length ? (
             <fieldset class="bak-differ" disabled={done !== null}>

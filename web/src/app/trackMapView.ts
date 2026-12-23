@@ -129,7 +129,7 @@ export class TrackMapView {
 
   /** WEB-55: start (index) or end (null) dragging sector line i: one layer rebuild either way. */
   setDrag(i: number | null): void {
-    this.drag = i === null ? null : { i, l: this.sectors[i] ?? [0, 0, 0, 0] }
+    this.drag = i === null ? null : { i, l: this.sectors[i] ?? this.session!.track.line }
     this.rebuild()
   }
 
@@ -309,7 +309,7 @@ export class TrackMapView {
     }
 
     // Start/finish: the line's own segment, stretched to a visible minimum about its centre.
-    const [ax, ay, bx, by] = s.track.line
+    const [ax, ay, bx, by] = (this.drag?.i === -1 ? [] : s.track.line) as number[]   // WEB-154: in hand, it is setMarker's
     let sx0 = ox + k * ax
     let sy0 = oy - k * ay
     let sx1 = ox + k * bx
