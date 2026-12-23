@@ -46,6 +46,7 @@ export function App(props: AppProps) {
   const session = useStore((s) => s.session)
   const error = useStore((s) => s.error)
   const demo = useStore((s) => !!s.demo)
+  const aside = useStore((s) => s.aside)
   useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
   useStore((s) => s.sectorsRev)   // WEB-54: the Sectors / Splits tabs come and go with the lines
 
@@ -89,6 +90,7 @@ export function App(props: AppProps) {
           <span>{session.notice}</span>
         </div>
       ) : null}
+      {aside ? <div class="notice"><span>{aside}</span></div> : null}
       </div>
       {session?.videoOnly ? (
         // WEB-41: nothing to time (no GPS, or the kart never moved): the reason, the video, a way out.
