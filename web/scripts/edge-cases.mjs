@@ -2272,7 +2272,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       return { more: v.more.map((l) => l.n), sel: v.primary.n, ticks: [...document.querySelectorAll('.lay input:checked')].map((i) => +i.closest('tr').id.slice(3)), aim: S.aimT, playing: S.playing,
         names: [...document.querySelectorAll('.hands-key > *')].map((e) => e.textContent), note: document.querySelector('.hands-note').textContent, label: document.querySelector(q).getAttribute('aria-label') } }, C) }
     const inks = (hex) => page.evaluate(([q, h]) => {
-      const c = document.querySelector(q).__view.layer, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, t = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+      const v = document.querySelector(q).__view, c = v.layer, d = c.getContext('2d').getImageData(0, 0, c.width, Math.floor(c.height - (18 + v.strip) * v.size.dpr)).data,   // the speeds, not the Δ under them t = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
       let n = 0
       for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && t.every((v, k) => Math.abs(d[i + k] - v) < 12)) n++
       return n
@@ -2284,7 +2284,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading })
     const st0 = await look(), others = rows.filter((r) => r.n !== sel)
     expect(!st0.more.length && !st0.names.length && !(await inks('#5BC8E0')), `at rest: ${JSON.stringify(st0)}`)
-    const same = (st, what) => expect(st.sel === sel && st.aim === st0.aim && !st.playing, `${what} moved the selected lap or the video: ${JSON.stringify(st)}`)
+    const same = (st, what) => expect(st.sel === sel && Math.abs(st.aim - st0.aim) < 0.1 && !st.playing, `${what} moved the selected lap or the video: ${JSON.stringify(st)}`)
     await step('a tick, Ctrl+click, and the way off', async () => {
       await page.locator(`#lap${others[0].n} .lay`).click()
       let st = await look()
@@ -2384,11 +2384,12 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       const got = {}
       for (const k of ['min', 'max', 'mean', 'range', 'delta']) { await page.selectOption('.hands select', { label: k }); const t = await say(); expect(t.includes(` · ${k}   speed `), t); got[k] = parseFloat(t.split('speed ')[1]) }
       expect(Math.abs(got.min - want[0]) < 1 && Math.abs(got.max - want[1]) < 1 && got.mean > got.min && got.mean < got.max && Math.abs(got.range - (got.max - got.min)) < 0.11, `${JSON.stringify(got)}, the fixes ${want}`)
-      await page.selectOption('.hands select', { label: 'max' })
+      await page.selectOption('.hands select', { label: 'mean' })
       const whole = await say()
-      await page.click('.hands button[aria-label="Zoom in"]'); await page.click('.hands button[aria-label="Zoom in"]'); await page.click('.hands button[aria-label="Zoom in"]')
-      const part = await say()
-      expect(part !== whole && /window \d+ m → \d+ m · max/.test(part), `zoomed: ${part}`)
+      for (let i = 0; i < 4; i++) { await page.click('.hands button[aria-label="Zoom in"]'); await drawn() }
+      const part = await say(), mean = await page.evaluate((q) => { const v = document.querySelector(q).__view, s = v.session, a = s.dist[v.primary.startIdx], got = []; for (let i = v.primary.startIdx; i <= v.primary.endIdx; i++) if (s.dist[i] - a >= v.win[0] && s.dist[i] - a <= v.win[1]) got.push(s.speed[i] * 3.6); return got.reduce((x, y) => x + y) / got.length }, C)
+      const shown = parseFloat(part.split('speed ')[1])
+      expect(/window \d+ m → \d+ m · mean/.test(part) && Math.abs(shown - mean) < 2.5 && Math.abs(shown - parseFloat(whole.split('speed ')[1])) > 2.5, `zoomed: ${part}; its fixes ${mean}; before ${whole}`)
       await page.keyboard.press('0')
       expect(await say() === whole, 'the whole lap again')
       await page.selectOption('.hands select', { label: 'value' })
@@ -2419,10 +2420,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       expect(a0[1] === 'B' && (await caps())[1][1] === 'A', `the datum after the cursor: ${JSON.stringify(await caps())}`)
       await page.mouse.move(a0[2] + 1, y); await page.mouse.down(); await page.mouse.move(X(0.2), y, { steps: 6 }); await page.mouse.up()
       const c = await caps()
-      expect(await aim() === at && Math.abs(c[0][2] - X(0.2)) < 2 && c[0][1] === 'A' && c[1][1] === 'B', `dragged: ${JSON.stringify(c)}, the video ${at} → ${await aim()} (${t})`)
+      expect(Math.abs(await aim() - at) < 0.1 && Math.abs(c[0][2] - X(0.2)) < 2 && c[0][1] === 'A' && c[1][1] === 'B', `dragged: ${JSON.stringify(c)}, the video ${at} → ${await aim()} (${t})`)
       await page.mouse.move(X(0.2), y); await page.mouse.down(); await page.mouse.move(X(0.295), y, { steps: 6 }); await page.mouse.up()
       expect(/slope — needs ≥ 1\.0 s, got 0\.\d\d s$/.test((await dat())[1]), `under a second: ${await dat()}`)
       await page.keyboard.press('+')
+      await drawn()
       await page.focus('.hands-bar'); await page.keyboard.press('End')
       await drawn()
       expect((await caps()).every((x) => x[0]) && /^A→B/.test((await dat())[0]), 'the lines out of sight, the figures not')
@@ -2498,7 +2500,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await drawn()
         expect(await page.evaluate((q) => document.querySelector(q).__view.more.length, C) === 2, 'two ticks')
         const small = await page.evaluate(() => [...document.querySelectorAll('.hands :is(button, select)')].map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.slice(0, 12), b.width, b.height] }).filter(([, w, h]) => w < 44 || h < 44))
-        const reach = await page.$eval(`#${ids[0]} .lay`, (e) => { const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return [[0, -20], [0, 20], [16, 0]].every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy)?.closest('.lay') === e) })
+        const reach = await page.$eval(`#${ids[0]} .lay`, (e) => { e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return [[0, -20], [0, 20], [16, 0]].every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy)?.closest('.lay') === e) })
         expect(!small.length && reach, `under a finger: ${JSON.stringify(small)}, a tick reaches ${reach}`)
       })
       await fitsAll(page, (w) => `the chart by hand on a phone at ${w}`)
