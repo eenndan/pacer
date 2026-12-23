@@ -1,4 +1,4 @@
-// The demo's telemetry file (WEB-22), public/demo/demo.bin: the RawTelemetry the real demuxer read
+// The demo's telemetry file (WEB-22), demo.bin beside this file: the RawTelemetry the real demuxer read
 // from the desktop's synthetic GoPro (web/scripts/make_demo.py), stored as integer columns at the
 // GPS9 stream's own resolution, so decoding gives back the demuxer's arrays and `analyze` runs on
 // them exactly as on a dropped file. Pure TypeScript, no DOM: the scan worker and Node both use it.

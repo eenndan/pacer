@@ -1,0 +1,17 @@
+/* WEB-176: ⌘K (Palette.tsx). It keeps its place at the top while the list gets shorter. */
+.palette { width: min(576px, calc(100vw - 2 * var(--s3))); margin: min(12vh, 96px) auto auto; padding: 0; overflow: hidden; color: var(--fg); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r3); }
+.palette::backdrop { background: #0b0d11b3; }
+.palette > div { display: flex; flex-direction: column; max-height: min(480px, 76vh); max-height: min(480px, 76dvh); }
+.palette input { flex: none; min-width: 0; min-height: var(--tap); margin: var(--s3); padding: 0 var(--s3); color: var(--fg); background: var(--bg); border: 1px solid var(--dim); border-radius: var(--r2); font: inherit; font-size: 16px; }
+.palette input::placeholder { color: var(--dim); opacity: 1; }
+.palette ul { flex: 1; min-height: 0; margin: 0; padding: 0 var(--s2); overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.palette li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; min-height: var(--tap); padding: var(--s1) var(--s2); border-radius: var(--r2); cursor: pointer; scroll-margin: var(--s1); }
+.palette li > span { overflow-wrap: anywhere; }
+.palette li:hover { background: var(--raise); }
+.palette li[aria-selected=true] { background: var(--raise); box-shadow: inset 3px 0 var(--acc); }
+.palette li[aria-disabled=true] { color: var(--dim); background: none; cursor: default; }
+.palette small { color: var(--dim); font-size: var(--t-xs); }
+.palette kbd { padding: 0 6px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--dim); font: inherit; font-size: var(--t-xs); white-space: nowrap; }
+.palette p { flex: none; margin: 0; padding: var(--s2) var(--s4) var(--s3); color: var(--dim); font-size: var(--t-xs); overflow-wrap: anywhere; }
+.palette [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 480px) { .palette small { display: none; } }

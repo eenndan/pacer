@@ -603,11 +603,11 @@ function checkCompare(name, s, cf) {
     + `ghost ${ghosts} samples, max off ${ghostOff}; ${cf.refusals.length} refusals equal; ≤ ${ms.toFixed(2)} ms/pair`
 }
 
-// WEB-32's planted habit: the demo itself (public/demo/demo.bin, make_demo.py's habit at C1),
+// WEB-32's planted habit: the demo itself (src/demo/demo.bin, make_demo.py's habit at C1),
 // against the desktop's load of the same synthetic GoPro (corners.json "habit": its laps prove
 // the two are the same recording).
 if (cornersFx.corners.habit && !realFiles.length) {
-  const buf = readFileSync(join(web, 'public', 'demo', 'demo.bin'))
+  const buf = readFileSync(join(web, 'src', 'demo', 'demo.bin'))
   const raw = decodeDemo(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
   const { session: s, analysis } = analyzeDetailed(raw, core, { key: 'demo', name: 'demo', bytes: 0 }, { gpsLagS: 0 })
   const ce = cornersFx.corners.habit
@@ -2676,6 +2676,13 @@ if (tableFx) {
     last = k
   }
   console.log(`shortcut card: ${rowsN} rows in the desktop's groups, order and words`)
+  // WEB-176. ⌘K: the order of what it finds is the desktop's (dump_commands.py), and it runs the rows the desktop's runs.
+  const cmds = JSON.parse(readFileSync(join(here, 'fixtures', 'commands.json'), 'utf8')), { matches } = await import('../app/paletteRank.ts'), { runs } = await import('../app/shortcutRows.ts')
+  const named = cmds.entries.map(([title, group]) => ({ title, group }))
+  for (const [q, want] of cmds.asked) eq(`⌘K "${q}"`, matches(named, q).map((e) => named.indexOf(e)), want)
+  const theirs = new Map(cmds.runs)
+  for (const [, rows] of ROWS) for (const [keys, what, as] of rows) if (as !== '' && runs(keys) !== (theirs.get(as ?? what) || cmds.menu.includes(as ?? what))) fail(`⌘K ${runs(keys) ? 'runs' : 'does not run'} "${what}", the desktop's does otherwise`)
+  console.log(`⌘K: ${cmds.asked.length} searches of ${named.length} commands in the desktop's order, and the same rows run`)
   console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
 }
 
