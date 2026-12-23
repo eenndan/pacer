@@ -29,7 +29,7 @@ Both ways the file goes through memory 1 MiB at a time; the lists are held, the 
 The recordings' records (name, laps' times, the start/finish and sector lines, the marks you made on it, its session record), the tracks you saved, the best times, the shared laps and those from lap files with telemetry, picture and, unless left out,
 video; tracks, comments, likes, follows, saved laps, marks, goals, rivals, clubs, challenges, reports, the profile, who sees what, and the settings.
 
-A saved track is the one thing in it that says where on Earth it is (its lines, in latitude and longitude): nothing shared or put in a lap file is made from it.
+A saved track and a recording's own start/finish and sector lines say where on Earth they are (latitude and longitude): nothing shared or put in a lap file is made from them.
 
 **Not in it:** the camera recordings, the link to them (no file can hold one), the telemetry computed from them (a few MB each; opening the
 recording computes it again), the sample's laps, drivers and videos, and what was done as a sample driver (`?social-as=`). It is not encrypted.

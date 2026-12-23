@@ -17,10 +17,10 @@ const INTERPOLATED_NOTE = 'corners_interpolated lists the corners this lap did n
   'written; the column says which ones the app\'s own corner tables leave out.'
 
 /** csv.writer's excel dialect: quoted only where the cell needs it, \r\n after every row. */
-const line = (cells: string[]): string => cells.map((c) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',') + '\r\n'
+export const line = (cells: string[]): string => cells.map((c) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',') + '\r\n'
 const f3 = (v: number): string => (Number.isFinite(v) ? pyFixed(v, 3) : '')
 /** The kind of a ⊘ lap, off its reason in words (_signal.exclusion_detail over EXCLUDED_*). */
-const kindOf = (why: string): string => (why === 'the kart stopped during it' ? 'stopped' : why === 'off the session median' ? 'band' : 'open')
+export const kindOf = (why: string): string => (why === 'the kart stopped during it' ? 'stopped' : why === 'off the session median' ? 'band' : 'open')
 
 /** The file's text; null where the desktop greys the action out (no valid lap) or the stats have not arrived. `s`: the
  *  session itself, not its copy in mph. */

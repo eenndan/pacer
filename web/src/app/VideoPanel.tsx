@@ -55,9 +55,9 @@ function CompareSlot(props: ComparePaneProps) {
 }
 
 /** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
-type SyncApi = Pick<VideoSync, 'pause' | 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
+export type SyncApi = Pick<VideoSync, 'pause' | 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
 
-/** The demo's drawn player: its own chunk, fetched only when the demo is open. */
+/** The demo's drawn player, there until its film is (demo/film.ts): its own chunk, fetched only when the demo is open. */
 function DemoSlot(props: DemoPlayerProps) {
   const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
   useEffect(() => {
@@ -84,6 +84,10 @@ export default function VideoPanel() {
     probe: null, nativeFailed: false, proxy: null, asked: false,
   })
   const demo = useStore((s) => !!s.demo)
+  // WEB-176: the demo without its film, and what the film's player goes on from.
+  const drawn = demo && !files.length
+  const carry = useRef<((to: SyncApi) => void) | null>(null)
+  const noFilm = useRef(false)
   useStore((s) => s.late) // WEB-82: the late message carries the quality strip (stats.qbar)
   // WEB-37: the picked reference, while it is not the selected lap itself; null = no second pane.
   const refN = useStore((s) => {
@@ -128,7 +132,7 @@ export default function VideoPanel() {
     // WEB-58: a "vs" hint makes pane B ready ahead of the pick (ComparePane's hint).
     setRefHintHandler((n) => void loadCompare().then((m) => {
       const st = store.get()
-      if (st.session && !st.demo) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
+      if (st.session && st.files.length) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
     }))
     return () => {
       setRefHintHandler(null)
@@ -150,6 +154,7 @@ export default function VideoPanel() {
   const wantProxy = (why: string): void => {
     const r = run.current
     const dbg = debug()
+    if (demo) return   // no copy of the demo's film: it is light as it is
     if (!r.probe) { r.asked = true; return } // decided when the probe lands
     if (!r.probe.canProxy) {
       if (r.nativeFailed || r.probe.native === 'no') setFailLine(cantPlay)
@@ -203,7 +208,7 @@ export default function VideoPanel() {
     setStatus(null)
     setFailLine(null)
     const info = video?.[0]
-    // The demo draws its picture (WEB-22): nothing to probe, no proxy.
+    // The demo's film (WEB-176) is what every browser that plays H.264 plays: nothing to probe, no proxy.
     if (demo || !session || !files.length || !info) return
     let live = true
     const dbg = debug()
@@ -225,23 +230,32 @@ export default function VideoPanel() {
     }
   }, [session, files, video, demo])
 
+  // After every render, until the film's player is there: a lap clicked meanwhile renders this again, and then its effects come before
+  // the new player's own. What had been attached to the drawn view's clock by then is attached anew (`over`).
+  const [over, setOver] = useState(0)
+  useEffect(() => {
+    if (!carry.current || !api.current || !('sourceKind' in api.current)) return
+    carry.current(api.current)
+    carry.current = null
+    setOver(over + 1)
+  })
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
-  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo])
+  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo, over])
   const [full, setFull] = useState<FullMod | null>(null)
-  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo])
+  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo, over])
   const [refs, setRefs] = useState<RefMod | null>(null)
   const [cross, setCross] = useState<CrossPane | null>(null)
   useEffect(() => (refs && session && !demo && !session.videoOnly ? refs.attach(session, files, setCross) : undefined), [refs, session, files, demo])
   // WEB-161: B, and the driver's own marks.
   const [mine, setMine] = useState<typeof import('./myMarks') | null>(null)
-  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo])
+  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo, over])
   /** Once, when the page is idle after the first frame: compare's chunk (WEB-58), the passes' and the marks'. */
   const idle = (): void => {
     if (idled.current) return
     idled.current = true
     ;(window.requestIdleCallback ?? setTimeout)(() => {
-      if (!demo) void loadCompare()
+      void loadCompare()
       void import('./pass').then((m) => setPasses(() => m))
       void import('./fullscreen').then((m) => setFull(() => m))
       if (!demo) void import('./reference').then((m) => setRefs(() => m))
@@ -254,7 +268,7 @@ export default function VideoPanel() {
   // WEB-83: in a compare the seek bar spans lap A (the desktop's _set_slider_window)
   const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
-  if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
+  if (drawn) return <DemoSlot session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
   return (
     <>
       <Player
@@ -275,6 +289,10 @@ export default function VideoPanel() {
         fps={fps}
         onUnsupported={(reason) => {
           debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
+          if (demo) {
+            noFilm.current = true
+            return store.set({ files: [], video: undefined })
+          }
           run.current.nativeFailed = true
           wantRef.current('error')
         }}

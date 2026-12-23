@@ -95,7 +95,10 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
     site?.server.kill()
     rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
-  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(sig, () => void clean().finally(() => process.exit(code)))
+  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(sig, () => {
+    side.length = alone.length = 0   // or the next case, and its server, would begin as the others are taken down
+    void clean().finally(() => process.exit(code))
+  })
   const answer = (u, ms, ok, said) => {
     u.answers++
     done.push({ name: u.name, ms, ok })
