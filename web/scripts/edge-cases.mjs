@@ -8599,8 +8599,9 @@ print(json.dumps({
           }
           v.requestVideoFrameCallback(next)
         }))
-        const apart = all.find(([k, ms]) => Math.abs(ms * 0.03 - k) > 0.04)
-        expect(!apart, `the browser says frame ${apart?.[0]}, the clock over it ${apart?.[1]} ms`)
+        // Until the first frame played, the clock stands where the film was sought to: inside the frame shown, not at its start.
+        const apart = all.findIndex(([k, ms]) => Math.abs(ms * 0.03 - k) > 0.04 && !(ms === all[0][1] && ms * 0.03 > k && ms * 0.03 < k + 1))
+        expect(apart < 0, `look ${apart} of 60: the browser says frame ${all[apart]?.[0]}, the clock over it ${all[apart]?.[1]} ms (at first ${all[0]})`)
         // The picture itself: on that frame, or already on the next.
         const ahead = Math.max(...all.map(([k, , px]) => Math.abs(px - k)))
         expect(ahead <= 1.1 * throttle, `the picture is ${ahead} frames from what the browser says`)
@@ -8904,7 +8905,7 @@ print(json.dumps({
     await two.waitForSelector('.soc-lap .soc-pair', { state: 'detached' })
     await hash(two, '#/lap/nope')
     await two.waitForSelector('.soc-failed')
-    expect((await two.title()) === "That lap isn't here any more — Pacer", `the title of a page that is not there: ${await two.title()}`)
+    await step('the title of a page that is not there', () => two.waitForFunction(() => document.title === "That lap isn't here any more — Pacer", null, { timeout: 5000 }))
     await two.close()
     // the site's data cleared under the page
     await page.goto(`${page.base}?cleared#/lap/s2`)
@@ -9981,10 +9982,10 @@ print(json.dumps({
   async 'watch-late-answers'(page) {
     const out = foreign(page)
     await page.addInitScript(() => {
-      // The leaderboard fails, as a server's may: this browser's own does not, so its counting is made to.
+      // The leaderboard fails, as a server's may: this browser's own does not, so its counting is made to; not what it waits for, which WebKit names in the stack too.
       const real = Array.prototype.filter
       window.__fail = true
-      Array.prototype.filter = function (...a) { if (window.__fail && /\bleaderboard\b/.test(new Error().stack)) { window.__failed = true; throw new Error('no answer') } return real.apply(this, a) }
+      Array.prototype.filter = function (...a) { if (window.__fail && new Error().stack.split('\n').some((l) => /\bleaderboard\b/.test(l) && !/\basync\b/.test(l))) { window.__failed = true; throw new Error('no answer') } return real.apply(this, a) }
       // The next look into the social store waits for `__go`.
       const all = IDBObjectStore.prototype.getAll, gate = new Promise((ok) => (window.__go = ok))
       IDBObjectStore.prototype.getAll = function (...a) {
