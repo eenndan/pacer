@@ -327,13 +327,19 @@ export const Edited = (props: { at?: number }) => (props.at ? <span class="note"
 /** A track's country before its figures: one in Arabic would else have the first of them put on its other side (WEB-152). */
 export const Country = (props: { of: string }) => (props.of ? <><bdi>{props.of}</bdi> · </> : null)
 
+/** The name one has until one gives another. */
+const YOU = 'You'
+/** Whose lap it is, in a list: one's own among the others' (WEB-173). */
+export const whose = (p: { author: User; mine?: boolean }): string => (p.mine ? YOU : p.author.name)
+/** Beside the name. A lap of one's own says so, once the name does not. */
+export const Handle = ({ of: { mine, author } }: { of: LapPost }) => <span class="note">{mine && author.name !== YOU ? 'You · ' : ''}@{author.handle}</span>
 export function Byline(props: { post: LapPost }) {
   const { author, createdAt, editedAt } = props.post
   return (
     <div class="soc-by">
       <a class="soc-who" href={to.user(author.handle)}>
         <Avatar user={author} />
-        <span><b>{author.name}</b> <span class="note">@{author.handle}</span></span>
+        <span><b>{author.name}</b> <Handle of={props.post} /></span>
       </a>
       <span class="note"><time dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time><Edited at={editedAt} /></span>
     </div>
@@ -459,7 +465,7 @@ export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
     <a class="soc-tile" href={post.session && props.by !== 'both' ? to.session(post.id) : to.lap(post.id)}>
       <LapMap trace={post.trace} class="soc-map" width={3} />
       <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
-      <span class="soc-tile-what">{props.by === 'both' ? `${post.author.name} · ${post.track.name}` : props.by ? post.author.name : post.track.name}</span>
+      <span class="soc-tile-what">{props.by === 'both' ? `${whose(post)} · ${post.track.name}` : props.by ? whose(post) : post.track.name}</span>
       <span class="note">{day(post.createdAt)}</span>
       <Tags post={post} />
     </a>
