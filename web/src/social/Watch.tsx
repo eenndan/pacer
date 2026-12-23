@@ -17,7 +17,7 @@ import { ICON, Icon } from './LapVideo'
 import { fractionAt } from './maths'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
+import { Avatar, Handle, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
 import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
 
 /** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
@@ -161,7 +161,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
   return (
     <div class="w-facts">
       <div class="w-who">
-        <a class="soc-who" href={to.user(author.handle)}><Avatar user={author} /><span><b>{author.name}</b> <span class="note">@{author.handle}</span></span></a>
+        <a class="soc-who" href={to.user(author.handle)}><Avatar user={author} /><span><b>{author.name}</b> <Handle of={post} /></span></a>
         <button type="button" class={who && !mine ? undefined : 'none'} aria-pressed={!!who?.following} aria-label={`Follow ${author.name}`} onClick={follow}>{who?.following ? 'Following' : 'Follow'}</button>
       </div>
       <p class="w-what"><a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a> <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>{post.media ? null : <span class="note">No video</span>}</p>

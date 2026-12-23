@@ -578,7 +578,7 @@ export interface LapSegments { times: Float64Array; spans: Float64Array; edgeOk:
 
 /** corners.lap_corner_stats, the deltas left to the reader (they are one subtraction), and the
  *  lap's partition (segment_times over [0, …edges, total], one interpolation shared). */
-function lapCornerStats(list: DetectedCorner[], totalRef: number, L: LapArrays, align: Alignment):
+export function lapCornerStats(list: Pick<DetectedCorner, 'enter' | 'exit'>[], totalRef: number, L: LapArrays, align: Alignment):
   { stats: CornerStat[]; seg: LapSegments } {
   const totalLap = L.d[L.d.length - 1]
   const interior: number[] = []

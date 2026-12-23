@@ -606,6 +606,7 @@ def real_extra_of(s, paths):
     MOMENTS and IDEAL LAP; WEB-68 the GPS timing quality; WEB-73 the rotation cross-check; WEB-74 the
     skipped / desynced chapters; WEB-84 the GPS quality bar; WEB-90 the slow-lap notes."""
     sys.path.insert(0, HERE)
+    import dump_chart_ink as dci
     import dump_charts as dc
     import dump_gmeter as dg
     import dump_hovers as dh
@@ -669,6 +670,8 @@ def real_extra_of(s, paths):
             "marks": dmk.real_of(s),
             # WEB-113: the played passes' clips, framing and lines, and the N walk (dump_pass.real_of)
             "pass": dps.real_of(s),
+            # WEB-168: the brake points, the gain shading and the ideal line (dump_chart_ink.real_of)
+            "chart_ink": dci.real_of(s),
             # WEB-67: the PACE sparkline, DISTRIBUTIONS and the friction circle (dump_charts.real_of)
             "charts": dc.real_of(s),
             # WEB-68: Session.timing_quality with its census counts and printed words (dump_timing)

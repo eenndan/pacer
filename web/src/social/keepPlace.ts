@@ -22,6 +22,12 @@ const page = (): string => location.hash.split('?')[0]!
 const able = (e: HTMLElement): boolean => e.isConnected && !e.matches(':disabled') && !e.closest('[inert]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'
 
 let spot: Spot | null = null, asked = false
+/** The focus is moving by a key that moves it, or by settle(): only then is what gets it scrolled to. Who puts it somewhere without
+ *  moving the page (`preventScroll`: a list come back to, a heading, the full screen given back) means that (WEB-171). */
+let going = false
+const goTo = (el: HTMLElement | undefined): void => { going = true; el?.focus(); going = false }
+addEventListener('keydown', (e) => { going = /^(Tab|Arrow|Home|End|Page)/.test(e.key) }, true)
+addEventListener('keyup', () => { going = false }, true)
 
 function walk(root: HTMLElement, from: HTMLElement): TreeWalker {
   const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, (e) =>
@@ -47,14 +53,14 @@ function settle(): void {
   const now = performance.now(), { el, root } = spot, back = able(el)
   if (back && !spot.since) return   // let go of on purpose
   spot.since ||= now
-  if (back) return el.focus()
+  if (back) return goTo(el)
   const waited = now - spot.since
   if (el.isConnected && el.matches(':disabled') && waited < OFF_MS) return later()
   if (waited < LOAD_MS && root.querySelector('[aria-busy=true]')) return later()
   const last = spot.before.find(able), box = spot.boxes.find((b) => b.isConnected), from = last && (!box || box.contains(last)) ? last : box ?? last, w = from && walk(root, from)
   let next: HTMLElement | null = null
   while (w && (next = w.nextNode() as HTMLElement | null) && !able(next));
-  (next ?? last ?? root.querySelector<HTMLElement>('h1[tabindex]'))?.focus()
+  goTo(next ?? last ?? root.querySelector<HTMLElement>('h1[tabindex]') ?? undefined)
 }
 
 const watch = new MutationObserver(look)
@@ -62,7 +68,8 @@ addEventListener('focusin', (e) => {
   const el = e.target as HTMLElement
   if (!el.matches(':focus-visible')) return drop()
   // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
-  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  if (going) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  going = false
   const root = el.closest('dialog') ?? document.body, w = walk(root, el), before: HTMLElement[] = [], boxes: HTMLElement[] = []
   for (let b = el.parentElement; b && b !== root; b = b.parentElement) boxes.push(b)
   while (before.length < BEFORE && w.previousNode()) before.push(w.currentNode as HTMLElement)

@@ -1,0 +1,11 @@
+/* WEB-168: "Ideal lap" over the chart, where the reference's chip is while there is one (.vs-chip): it covers no ink. */
+.ideal-btn { position: absolute; top: 1px; left: 40px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+  min-height: 0; height: 18px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise);
+  color: var(--fg); font: inherit; font-size: var(--t-xs); white-space: nowrap; cursor: pointer; }
+.ideal-btn[hidden] { display: none; }
+.ideal-btn:hover { border-color: var(--dim); }
+.ideal-btn[aria-disabled=true] { color: var(--dim); cursor: default; }
+.ideal-btn i { width: 14px; height: 0; border-top: 2px dashed var(--dim); }
+.ideal-btn[aria-pressed=true] { border-color: var(--best, #b794f6); }
+.ideal-btn[aria-pressed=true] i { border-color: var(--best, #b794f6); }
+@media (pointer: coarse) { .ideal-btn::after { content: ""; position: absolute; inset: -13px -10px; } }

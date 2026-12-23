@@ -30,6 +30,7 @@ import { suggestFromSession, type Line4 } from '../analysis/sectorSuggest'
 import { near, pushState, sameLaps, spread, startMoved, undoLine, type TimingState } from '../analysis/retime'
 import type { Cut, ScanRequest, SectorsWorkerMessage } from '../worker/scan.worker'
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
+import type { TrackSeed } from '../analysis/track'
 import { saveLines, type StoredLines } from '../store/sessions'
 import { coreUrl } from './boot'
 import { refLapOf, store, useStore } from './store'
@@ -88,7 +89,7 @@ function persist(s: Session, cut = false): void {
 type Track = Session['track']
 /** A start line on its way to the worker: what was there, whether one that leaves no lap is refused, and what then follows. */
 let cutting: { s: Session; was: Track; guard: boolean; done?: ((ok: boolean) => void) | undefined; seq?: number; req?: Lines } | null = null
-type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[] }
+type Lines = { lines?: Line4[]; suggest?: number; keep?: Line4[]; asTrack?: boolean }
 /** One that may be refused is still being answered: nothing else is done with the lines. Another recording's holds nobody up (WEB-162). */
 const busy = (s: Session): boolean => cutting?.s === s && cutting.guard
 
@@ -104,9 +105,9 @@ const whenSettled = (s: Session, f: () => void): void => {
 }
 
 function ask(s: Session, req: Lines, warm = false): void {
-  const cut = !warm && cutting?.s === s ? cutting : null, whole = settled(s)
+  const cut = !warm && !req.asTrack && cutting?.s === s ? cutting : null, whole = settled(s)
   if (cut && !whole) return void (cut.req = req)   // cut before the late message, the laps would have the old line's figures put on them by it
-  const n = warm ? 0 : ++seq
+  const n = warm || req.asTrack ? 0 : ++seq
   if (cut) cut.seq = n
   const fresh = !worker || workerOf !== s || (cut && !workerWhole)
   let w = worker
@@ -123,14 +124,15 @@ function ask(s: Session, req: Lines, warm = false): void {
       if (cutting?.s === s) refuse(s)
     }
   }
-  const msg: ScanRequest = { files: [], coreUrl: coreUrl(), sectors: { seq: n, key: s.key, ...(fresh ? { raw: s.raw, kept: { imu: s.kept, g: s.g, thetaB: s.thetaB, lagS: s.gpsLagS ?? 0 } } : {}),
-    ...(s.track.fitted ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...req } }
+  const msg: ScanRequest = { files: [], coreUrl: coreUrl(), sectors: { seq: n, key: s.key, ...(fresh ? { raw: s.raw, kept: { imu: s.kept, g: s.g, thetaB: s.thetaB, lagS: s.gpsLagS ?? 0 }, home: { name: s.track.name, line: s.track.fitted ?? s.track.line } } : {}),
+    ...(s.track.fitted || req.asTrack ? { start: s.track.line, confirmed: s.track.confirmed } : {}), ...(cut ? { retime: true } : {}), ...req } }
   w.postMessage(msg)
 }
 
 function onAnswer(s: Session, m: SectorsWorkerMessage): void {
-  if (m.seq !== seq || store.get().session !== s) return
   if ('needRaw' in m) return // a fresh worker always gets the raw GPS with its first request
+  if (m.circuit) return void placed?.(m.circuit)
+  if (m.seq !== seq || store.get().session !== s) return
   if (cutting?.s === s && cutting.seq === m.seq) {
     const { guard, done } = cutting
     if (!m.cut || (guard && !m.cut.laps.some((l) => l.valid))) return refuse(s)
@@ -146,6 +148,32 @@ function onAnswer(s: Session, m: SectorsWorkerMessage): void {
   bump()
   persist(s)
 }
+
+// ---- WEB-172: the lines as a track of the user's own (saveTrack.ts) -----------------------------------------
+
+let placed: ((c: Omit<TrackSeed, 'name'>) => void) | null = null
+/** Where the lines are on the Earth. The worker has the recording's frame. */
+export const placeOf = (s: Session): Promise<Omit<TrackSeed, 'name'>> => new Promise((ok, no) => {
+  const late = setTimeout(() => no(new Error('no answer')), 20_000)
+  placed = (c) => { clearTimeout(late); placed = null; ok(c) }
+  ask(s, { lines: s.sectorLines ?? [], asTrack: true })
+})
+/** The recording is of that track now, timed by its line as it lies (Session.adopt_track); then `done`. */
+export function adopt(s: Session, name: string, done: () => void): void {
+  const as = (): void => {
+    s.track = { name, line: s.track.line, provisional: false }
+    if (undo?.s === s) undo.stack = []
+    if (workerOf === s) { worker?.terminate(); worker = workerOf = null }   // it knows the recording by the line it had
+    store.set({ late: (store.get().late ?? 0) + 1 })
+    bump()
+    mapSectors.current?.rebuild()
+    done()
+  }
+  if (!s.track.provisional) return as()
+  retime(s, s.track.line, true, false, () => as())
+}
+/** Whether there is anything to save: lines of a recording with laps that no track has already. */
+const savable = (s: Session): boolean => !store.get().demo && hasLap(s) && (!s.track.name || (!!s.track.fitted && !near(s.track.line, s.track.fitted)))
 
 /** The line goes back to where it was: it leaves no lap, or no answer came. */
 function refuse(s: Session): void {
@@ -205,7 +233,7 @@ export function revert(s: Session): void {
 
 // What the last undo or revert did, over the map's foot for 6 s (map_view.NOTICE_MS).
 let said = '', hush = 0
-function say(text: string): void {
+export function say(text: string): void {
   clearTimeout(hush)
   said = text
   if (text) hush = window.setTimeout(say, 6000, '')
@@ -487,13 +515,19 @@ export default function SectorControls(props: { session: Session }) {
     {prov ? <p id="start-why" class="start-why" title={PROVISIONAL_TIP}>{PROVISIONAL}</p> : null}
     <p class="map-say" role="status">{said}</p>
     <div class="map-ctl">
-    {undoable || away ? (
+    {undoable || away || savable(s) ? (
       <div class="line-edit" role="group" aria-label="Timing lines">
         {undoable ? <button type="button" onClick={() => undoSector(s)} title="Undo the last start/finish or sector line edit (⌘Z)">Undo</button> : null}
         {away ? (
           <button type="button" onClick={() => revert(s)} aria-label={`Revert start/finish line to ${s.track.name ? "the track's line" : 'auto-fitted'}`}
             title={'Put the start/finish line back where it was placed when this recording was opened' + (s.track.name ? '' : ', and go back to treating the lap times as provisional') + '. Sector lines are not affected.'}>
             Revert
+          </button>
+        ) : null}
+        {savable(s) ? (
+          <button type="button" disabled={busy(s) || cutting?.s === s} title="Give this start/finish line, and the sector lines, a name: later recordings here are timed by them without asking"
+            onClick={(e) => { const b = e.currentTarget; void import('./saveTrack').then((m) => m.saveAsTrack(s, b)).catch((x) => { console.error(x); say("That didn't load — try again.") }) }}>
+            Save as track…
           </button>
         ) : null}
       </div>
