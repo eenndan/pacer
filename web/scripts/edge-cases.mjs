@@ -3563,18 +3563,24 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await hash(page, `#/lap/${whole}`)
     await page.waitForSelector('.soc-lap h1')
     expect(warned.length === 1, `said ${warned.length} times: ${warned}`)
-    // WEB-175: a backup from before has it, and brings it back.
+    // WEB-175: a backup from before has it, and brings it back; whom its driver shows it to since then stays.
+    await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social')
+      s.get(`post:${id}`).onsuccess = (e) => { const r = e.target.result; r.post.visibility = 'private'; s.put(r) }
+      t.oncomplete = () => { o.result.close(); ok() } } }), id)
     await openRestoring(page, saved)
     expect(/^Will be added: 1 shared lap\./.test(await text(page, '[data-adds]')), await text(page, '[data-adds]'))
     await restoring(page)
     await hash(page, `#/lap/${id}`)
     await page.waitForSelector('.soc-lap h1')
-    expect(!(await page.$('.soc-failed')) && (await allKept(page)).social[`post:${id}`].post.trace.x.length > 10, 'it is still without its trace')
+    const back = (await allKept(page)).social[`post:${id}`].post
+    expect(!(await page.$('.soc-failed')) && back.trace.x.length > 10, 'it is still without its trace')
+    expect(back.visibility === 'private', `the backup made a private lap ${back.visibility}`)
     await openRestoring(page, saved)
     expect(/^Nothing to do/.test(await text(page, '[data-adds]')), `again: ${await text(page, '[data-adds]')}`)
     await page.click('.soc-sheet >> text=Close')
     expect(!out.length, `requests elsewhere: ${out}`)
-    return 'one of two laps without its trace: the other and the sample on Home and on Me, one line in the console; a backup brings it back; 0 foreign requests'
+    return 'one of two laps without its trace: the other and the sample on Home and on Me, one line in the console; a backup brings it back, as private as it is now; 0 foreign requests'
   },
 
   // WEB-165. Where a best lap is shown its timing is said to be provisional until the start/finish line is confirmed: Recent, the library, the share
@@ -5972,6 +5978,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     const look = () => page.evaluate(() => ({ fs: document.querySelector('.slot-video')?.className, native: !!document.fullscreenElement, inert: [...document.querySelectorAll('[inert]')].map((e) => e.id || e.className || e.tagName), over: document.documentElement.style.overflow,
       y: scrollY, read: !!document.querySelector('.fs-read')?.getClientRects().length, dialogs: document.querySelectorAll('dialog[open]').length, focus: document.activeElement?.className || document.activeElement?.tagName }))
     const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    // a real screen takes its time to go back, longer than Home takes to come
+    await page.evaluate(() => { const go = Document.prototype.exitFullscreen; Document.prototype.exitFullscreen = async function () { await go.call(this); await new Promise((ok) => setTimeout(ok, 400)); window.__exited = (window.__exited ?? 0) + 1 } })
     for (const native of [true, false]) await step(native ? "the browser's full screen" : 'the page filled', async () => {
       if (!native) await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('not allowed')) })
       const up = () => till('not full', (native) => (native ? document.fullscreenElement?.matches('.slot-video.fs') : document.querySelector('.slot-video.fs-page')), native)
@@ -5988,6 +5996,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.evaluate(() => { location.hash = '#/' })
       await page.waitForSelector('main.soc a[href^="#/lap/"]', { state: 'attached', timeout: 15000 })
       await till('Home is out of reach', () => !document.fullscreenElement && !document.querySelector('.fs, [inert]') && document.documentElement.style.overflow !== 'hidden')
+      if (native) await page.waitForFunction(() => window.__exited)
       await page.waitForTimeout(200)
       const st = await look()
       expect(st.y === 0 && st.focus !== 'TABLE', `Home at ${st.y}, the focus on ${st.focus}`)
