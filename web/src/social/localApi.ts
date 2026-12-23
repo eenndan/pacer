@@ -71,6 +71,8 @@ export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: n
 /** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB) and its trace (~7 KB) are read by its own id, never with the
  *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. A lap's id is a random one: half of them sort before `u-8`. */
 const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
+/** mine.ts's token of the demo's session (key 'demo', 168408 bytes): FNV-1a of `demo|168408`. */
+const OLD_DEMO = 'b316472d'
 const read = (id: string): boolean => READ.some(([from, below]) => id >= from && id < below)
 /** The traces kept in memory, those asked for last (WEB-148): 7 KB each. */
 const TRACES = 300
@@ -298,6 +300,7 @@ export class LocalApi implements SocialApi {
       const recs = new Map<string, Rec>()
       this.lost.clear()
       let old = false
+      if (await get('social', `at:${OLD_DEMO}`)) this.demos = await inOut().then((m) => m.lapsFrom(OLD_DEMO)).catch(() => undefined)
       // The ranges are read side by side: the store looks for the next part of one while another's is taken in.
       const all = await Promise.all(READ.map(async ([a, b]) => { const got: Rec[] = []; for await (const part of inParts<Rec>('social', a, b, AT_ONCE)) for (const r of part) { old ||= 'post' in r && !!r.post.trace; got.push(this.light(r)) } return got }))
       for (const got of all) for (const r of got) recs.set(r.id, r)
@@ -306,11 +309,15 @@ export class LocalApi implements SocialApi {
       if ((await get<Rev>('social', 'rev'))?.rev === now?.rev) return this.had
     }
   }
+  /** WEB-187: the demo's laps that were shared before a lap said so (WEB-181), by what they were made from (mine.ts). */
+  private demos: Set<string> | undefined
   /** A record without the trace that an older build kept in it: it is asked for when it is shown. */
   private light(r: Rec): Rec {
-    if (!('post' in r) || !r.post.trace) return r
+    if (!('post' in r)) return r
+    const old = !r.post.demo && this.demos?.has(r.post.id)
+    if (!r.post.trace && !old) return r
     const { trace: _, ...post } = r.post
-    return { ...r, post }
+    return { ...r, post: { ...post, ...(old ? { demo: true as const } : {}) } }
   }
 
   private *derive(held: Map<string, Rec>, rev: string | undefined): Generator<void, State> {

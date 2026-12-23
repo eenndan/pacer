@@ -1365,6 +1365,26 @@ const cases = {
     }
   },
 
+  // WEB-187. A tab closed while a new version waits for its moment (WEB-174): the version is there at the next visit all the same, whole.
+  async 'sw-closed-while-waiting'() {
+    const own = await deployed(), page = await newPage(own.url), context = page.context()
+    try {
+      await page.goto(own.url)
+      await own.kept(page)
+      const over = own.deploy(page, 1).then(() => 'took over', () => 'closed')
+      await until(page, async () => (await caches.keys()).includes('pacer-deploy00001') && !!(await navigator.serviceWorker.getRegistration()).installing, 'no new version came')
+      await page.close()
+      expect(await over === 'closed', 'it took over before the tab was closed: this proves nothing')
+      const next = await context.newPage(), from = Date.now()
+      await next.goto(own.url)
+      await until(next, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting && r.active.state === 'activated' && !!(await (await caches.open('pacer-deploy00001')).match('./')) && (await (await fetch('core.wasm?v=00000001')).text()) === 'core 1' }, 'the new version never took over', 20000)
+      return `closed while it waited, the new version is in charge ${((Date.now() - from) / 1000).toFixed(1)} s into the next visit`
+    } finally {
+      await context.close()
+      own.server.kill()
+    }
+  },
+
   // WEB-158. A recording whose telemetry reads but puts the kart nowhere on the globe: the file is what is wrong, not the app.
   async 'damaged-scale'(page) {
     const says = []
@@ -7920,7 +7940,7 @@ print(json.dumps({
       await page.click('details.stats > summary')
       await page.waitForSelector('[data-report=channels]')
       const n = Number(await page.$eval(`${LAPS}.sel td, section.laps tr.sel td`, (e) => e.firstChild.textContent))
-      expect(await text(page, '[data-report=channels]') === `Save lap ${n}'s channels (CSV)…`, `the button: ${await text(page, '[data-report=channels]')}`)
+      expect(await text(page, '[data-report=channels]') === `Save lap ${n}'s channels and GPS coordinates (CSV)…`, `the button: ${await text(page, '[data-report=channels]')}`)
       await page.click('[data-report=channels]')
       await page.waitForFunction(() => /_channels\.csv$/.test(document.querySelector('[data-report=said]').textContent))
       const [name, csv] = await page.evaluate(async () => [window.__savedAs, await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text()])
@@ -8188,6 +8208,16 @@ print(json.dumps({
         await page.waitForSelector('.soc-stats')
         const stats = await text(page, '.soc-stats')
         expect(/Laps\s*1/i.test(stats) && /Records\s*0/i.test(stats), `Me: ${stats}`)
+      })
+      // WEB-187: as a build before WEB-181 kept it, with nothing in the lap that says so.
+      await step('one shared before a lap said so', async () => {
+        await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), g = s.get(`post:${id}`); g.onsuccess = () => { const { demo, ...post } = g.result.post; s.put({ ...g.result, post }) }; t.oncomplete = () => { o.result.close(); ok() } } }), id)
+        await page.goto(`${page.base}?q=2#/me`)
+        await page.waitForSelector('.soc-stats')
+        expect(/Records\s*0/i.test(await text(page, '.soc-stats')), `Me: ${await text(page, '.soc-stats')}`)
+        await hash(page, `#/lap/${id}`)
+        await page.waitForSelector('.soc-lap header')
+        expect(/^Demo,/.test(await tags('.soc-lap header')), `its tags: ${await tags('.soc-lap header')}`)
       })
       expect(!out.length, `requests beyond the page's origin: ${out}`)
       return "said in the sheet, on its page, on Home, in the picture and the clip; no record, place or best"
@@ -15894,6 +15924,7 @@ print(json.dumps({
     const [b, less] = await step('two backups', async () => {
       await openBackingUp(page)
       const said = await text(page, '.soc-sheet'), films = await text(page, '[data-size]')
+      expect(/In it: GPS coordinates of where you drove/.test(await text(page, '[data-private]')), 'nothing says that the file has places')   // WEB-187
       expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 2 settings\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
       await fitsAll(page, (w) => `the backup sheet at ${w}`)
       await page.keyboard.press('Escape')
@@ -17880,6 +17911,66 @@ print(json.dumps({
     expect(s.tracks.join() === 'Home track' && s.pbs.join() === 'Home track' && name.join() === 'Home track,Home track', `${JSON.stringify(s)}, on the page ${name}`)
     expect(!out.length, `requests elsewhere: ${out}`)
     return 'a name that recordings elsewhere still go by is refused; the open recording, its row and its best go by the new name, also after its line is moved again; 0 foreign requests'
+  },
+
+  // WEB-187. A saved track's name: renamed in another tab, the recording open here goes by the new one at its next best; one that the library still
+  // goes by, its track deleted and its place not known, is given to no other; and nothing that nobody sees is kept in one.
+  async 'track-names'(page) {
+    const out = foreign(page), stored = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'pbs', 'social']), s = t.objectStore('sessions').getAll(), p = t.objectStore('pbs').getAll(), c = t.objectStore('social').getAllKeys(IDBKeyRange.bound('circuit:', 'circuit;'))
+      t.oncomplete = () => { o.result.close(); ok({ tracks: s.result.map((r) => r.track), row: s.result.map((r) => r.fastestS), pbs: p.result.map((r) => r.track), best: p.result.map((r) => r.timeS), saved: c.result }) } } }))
+    const move = async () => {
+      const was = await page.evaluate(() => window.__pacerProxy.sync().session.track.line.join())
+      await page.focus('.sector-h.start[data-end="0"]')
+      await page.keyboard.press('Shift+ArrowLeft')
+      await page.waitForFunction((w) => { const t = window.__pacerProxy.sync().session.track; return t.line.join() !== w && !t.due }, was)
+      await lineSettled(page)
+      for (let k = 0; k < 60; k++) { const s = await stored(), best = await page.evaluate(() => window.__pacerProxy.sync().session.summary.fastestS); if (s.row[0] === best && (!s.tracks[0] || s.best.includes(best))) return; await page.waitForTimeout(100) }
+    }
+    const saveAs = async (name) => {
+      if (!await page.$('.form-dialog')) await page.click('.line-edit >> text=Save as track…')
+      await page.fill('.form-dialog [name=name]', name)
+      await page.click('.form-dialog .primary')
+      await page.waitForFunction(() => document.querySelector('.form-err')?.textContent || !document.querySelector('.form-dialog'))
+      return await page.$('.form-dialog') ? text(page, '.form-err') : ''
+    }
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    await lineSettled(page)
+    await move()
+    await step('a name the library still goes by', async () => {
+      const [, lost] = driveRow(3, { track: 'Lost field' })
+      await putRecs(page, [['sessions', lost], ['pbs', { track: 'Lost field', timeS: 40, date: 1, sessionId: lost.id, rows: [] }]])
+      const said = await saveAs('Lost field')
+      expect(/still goes by “Lost field”/.test(said), `it was given: "${said}"`)
+      await page.evaluate((k) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'pbs'], 'readwrite'); t.objectStore('sessions').delete(k); t.objectStore('pbs').delete('Lost field'); t.oncomplete = () => { o.result.close(); ok() } } }), lost.id)
+    })
+    await step('characters nobody sees', async () => {
+      expect(await saveAs('\u200bOur\u200b  field\u202e') === '', 'refused')
+      await page.waitForFunction(() => /field/.test(document.querySelector('.track-name').textContent))
+      expect((await stored()).saved.join() === 'circuit:Our field', JSON.stringify((await stored()).saved))
+      await move()
+      expect((await stored()).pbs.join() === 'Our field', JSON.stringify(await stored()))
+    })
+    const other = await page.context().newPage()
+    await other.goto(`${page.base}#/library`)
+    await other.click('.lib-keep >> text=Your tracks…')
+    await step('renamed in another tab', async () => {
+      await other.click('.your-tracks >> text=Rename')
+      await other.fill('.your-tracks [name=name]', 'Home track')
+      await other.keyboard.press('Enter')
+      await other.waitForSelector('.your-tracks [data-track="Home track"]')
+      await move()
+      const s = await stored()
+      expect(s.pbs.join() === 'Home track' && s.tracks.join() === 'Home track' && s.best[0] === s.row[0], JSON.stringify(s))
+      await page.waitForFunction(() => document.querySelector('.track-name').textContent === 'Home track')
+    })
+    await step('deleted, and saved again from here', async () => {
+      await other.click('.your-tracks >> text=Delete')
+      await other.waitForSelector('.track-undo')
+      expect(await saveAs('Home track') === '', 'its own recording may not have the name again')
+    })
+    await other.close()
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'renamed in another tab, the open recording and its one best follow; a name that recordings of a place not known go by is refused, its own recording has it again; nothing unseen is kept in one; 0 foreign requests'
   },
 
   // WEB-184. What a driver typed (WEB-172) is not lost to another tab.
