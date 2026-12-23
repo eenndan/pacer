@@ -567,6 +567,34 @@ const watchList = () => {
   }
   requestAnimationFrame(look)
 }
+/** WEB-118. In the page from its start: what is written on a canvas since it was last cleared, which frame a sample lap's
+ *  video shows (its strip of 16 cells), and every <video> ever made, held here so that one taken off the page is seen too. */
+const WATCHED = () => {
+  const said = new WeakMap(), P = CanvasRenderingContext2D.prototype, { clearRect, fillText } = P, films = []
+  P.clearRect = function (...a) { said.set(this.canvas, ''); return clearRect.apply(this, a) }
+  P.fillText = function (t, ...a) { said.set(this.canvas, (said.get(this.canvas) ?? '') + t); return fillText.call(this, t, ...a) }
+  const hud = () => document.querySelector('.w-lap:not([inert]) .w-hud')
+  window.__hud = () => said.get(hud()) ?? ''
+  window.__clock = () => { const m = window.__hud().match(/(\d):(\d\d\.\d{3})/); return m ? Math.round(60000 * m[1] + 1000 * m[2]) : null }
+  window.__laps = () => [location.hash, ...[...document.querySelectorAll('.w-lap')].map((l) => { const v = l.querySelector('video'); return `${l.inert ? '' : '*'}${l.ariaPosInSet}:${v ? [v.paused, v.currentTime.toFixed(2), v.readyState].join() : '-'}` })].join(' ')
+  const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+  window.__frame = () => {
+    const v = document.querySelector('.w-lap:not([inert]) video')
+    g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6)
+    const px = g.getImageData(0, 3, 320, 1).data
+    return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
+  }
+  let most = 0
+  const make = Document.prototype.createElementNS, alive = (v) => !!v.getAttribute('src') || v.readyState > 0 || !v.paused
+  Document.prototype.createElementNS = function (ns, tag, ...a) { const e = make.call(this, ns, tag, ...a); if (tag === 'video') films.push(e); return e }
+  const plain = Document.prototype.createElement
+  Document.prototype.createElement = function (tag, ...a) { const e = plain.call(this, tag, ...a); if (tag === 'video') films.push(e); return e }
+  const look = () => { most = Math.max(most, films.filter(alive).length); requestAnimationFrame(look) }
+  requestAnimationFrame(look)
+  // `off`: only those no page shows any more (Home may play a preview of its own).
+  window.__films = (off = false) => { const on = films.filter((v) => alive(v) && !(off && v.isConnected)); return { made: films.length, most, alive: on.length, playing: on.filter((v) => !v.paused).length } }
+}
+const CLOCK = (t) => { const m = t.match(/(\d):(\d\d\.\d{3})/); return m ? Math.round(60000 * m[1] + 1000 * m[2]) : NaN }
 const inSight = () => [...document.querySelectorAll('.soc-card')].map((c) => [c.ariaPosInSet, c.querySelector('.soc-thumb').hash, Math.round(c.getBoundingClientRect().top)]).filter((c) => c[2] > -300 && c[2] < innerHeight).sort((a, b) => a[0] - b[0]).join(' ')
 // ---- WEB-115: lap files ---------------------------------------------------------------------------
 
@@ -6555,6 +6583,282 @@ print(json.dumps({
     expect(Math.abs(m.lap.sharedAt - Date.now()) < 36e5, 'its date is not that of the share')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${b.length} bytes: no place, date of the recording, file or camera name, though what is kept was made to have them; ${names.size} names, all in the format; the clip a picture and a sound, its clocks of its making; 0 foreign requests`
+  },
+
+  // WEB-118. Watch: one lap to a screen. From Home, by its own list and at the lap pressed; to the next by key, button, wheel
+  // and finger, one at a time; what is drawn over a lap without a video is that lap's telemetry by its clock and the gap to
+  // the record of its class; Back finds Home as it was, and Watch as it was after a look at a lap.
+  async 'watch-feed'() {
+    const page = await newPage(site.url, { viewport: { width: 1280, height: 800 } }), out = foreign(page)
+    try {
+      await page.addInitScript(WATCHED)
+      await page.goto(page.base)
+      const order = await everyCard(page, (c) => c.querySelector('.soc-watch').hash.slice('#/watch/'.length)), at = 9
+      const now = () => page.evaluate(() => { const l = document.querySelector('.w-lap:not([inert])'); return l && [l.dataset.id, +l.ariaPosInSet, Math.round(l.getBoundingClientRect().top)] })
+      /** At rest on the lap `j` of the list: filling the screen, its address in the bar, no other in the page but its neighbours. */
+      const on = (j, what) => step(what, async () => {
+        await page.waitForFunction((id) => { const l = document.querySelector('.w-lap:not([inert])'); return l?.dataset.id === id && Math.abs(l.getBoundingClientRect().top) < 1 && location.hash === `#/watch/${id}` }, order[j], { timeout: 15000 })
+          .catch(async () => { throw new Error(`lap ${j} (${order[j]}) is not the one: ${await now()}, ${await page.evaluate(() => location.hash)}`) })
+        const laps = await page.$$eval('.w-lap[data-id]', (l) => l.map((x) => x.dataset.id))
+        expect((await now())[1] === j + 1 && laps.length <= 3 && laps.every((id) => Math.abs(order.indexOf(id) - j) <= 1), `place ${await now()}, in the page: ${laps}`)
+      })
+      await toCard(page, await page.evaluate((id) => document.querySelector(`.soc-watch[href="#/watch/${id}"]`)?.closest('.soc-card').querySelector('.soc-thumb').hash ?? `#/lap/${id}`, order[at])).catch(() => toCard(page, `#/session/${order[at]}`))
+      await page.waitForTimeout(400)
+      const sight = await page.evaluate(inSight)
+      await page.click(`.soc-watch[href="#/watch/${order[at]}"]`)
+      await on(at, 'from a card')
+      expect(await page.evaluate(() => { const b = document.querySelector('.w').getBoundingClientRect(); return b.width === innerWidth && b.height === innerHeight && document.getElementById('nav').inert }), 'it does not fill the window, or the bar under it takes the focus')
+      let j = at
+      for (const [what, go, d] of [['the arrow down', () => page.keyboard.press('ArrowDown'), 1], ['Page Down', () => page.keyboard.press('PageDown'), 1], ['the arrow up', () => page.keyboard.press('ArrowUp'), -1],
+        ['the button', () => page.click('.w-bar >> [aria-label="Next lap"]'), 1], ['the arrow down again, the button having the focus', () => page.keyboard.press('ArrowDown'), 1], ['the button back', () => page.click('.w-bar >> [aria-label="Previous lap"]'), -1],
+        ['a turn of the wheel', async () => { await page.mouse.move(640, 300); await page.mouse.wheel(0, 120) }, 1]]) { await go(); await on(j += d, what) }
+      // A trackpad's glide, 0.7 s of it, is one swipe.
+      await page.waitForTimeout(300)
+      await page.evaluate(async () => { const el = document.querySelector('.w-laps'); for (let d = 60; d > 1; d *= 0.93) { el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 16)) } })
+      await on(++j, 'a glide of a trackpad')
+      const cdp = browserName === 'chrome' ? await page.context().newCDPSession(page) : null
+      if (cdp) for (const d of [1, -1]) {
+        await cdp.send('Input.synthesizeScrollGesture', { x: 640, y: 400, yDistance: -d * 420, speed: 2400, gestureSourceType: 'touch', preventFling: false })
+        await on(j += d, `a finger ${d > 0 ? 'up' : 'down'}`)
+      }
+
+      // Every lap of it, on its clock: the drawn figures against the lap as the api has it.
+      await step('the figures', async () => {
+        while (await page.$('.w-lap:not([inert]) video, .w-lap:not([inert]) .soc-badge') || !(await page.evaluate(() => /[+−]\d/.test(window.__hud())))) { await page.keyboard.press('ArrowDown'); await on(++j, 'on'); await page.waitForTimeout(400); expect(j < at + 30, 'no lap without a video behind a record') }
+        const a = await page.evaluate(() => [performance.now(), window.__hud()]); await page.waitForTimeout(1500)
+        const b = await page.evaluate(() => [performance.now(), window.__hud()]), ran = CLOCK(b[1]) - CLOCK(a[1])
+        expect(Math.abs(ran - (b[0] - a[0])) < 120 * throttle, `the clock ran ${ran} ms in ${b[0] - a[0]} ms: ${a[1]} → ${b[1]}`)
+        await page.keyboard.press(' ')
+        await page.waitForSelector('.w-bar [aria-label=Play]')
+        await page.waitForTimeout(100)
+        const still = await page.evaluate(() => window.__hud()); await page.waitForTimeout(300)
+        expect(await page.evaluate(() => window.__hud()) === still, 'Space does not stop it')
+        const put = async (v) => { await page.$eval('.w-bar input', (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })) }, v); return page.evaluate(() => [window.__hud(), document.querySelector('.w-bar input').ariaValueText ?? document.querySelector('.w-bar input').getAttribute('aria-valuetext')]) }
+        const [end, said] = await put(1000), time = secs(await text(page, '.w-lap:not([inert]) .soc-time'))
+        const id = order[j]
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.soc-list[role=feed]')
+        await toCard(page, `#/lap/${id}`).catch(() => toCard(page, `#/session/${id}`))
+        const card = await page.evaluate((id) => document.querySelector(`.soc-watch[href="#/watch/${id}"]`).closest('.soc-card').querySelector('.soc-gap')?.textContent ?? '', id)
+        expect(CLOCK(end) === time && end.includes(card.split(' ')[0]) && said.includes(card.split(' ')[0]), `at the finish it says ${end} (${said}); the lap ${time}, the card ${card}`)
+        await page.evaluate(() => scrollTo(0, 0))
+      })
+
+      // In again, on, a look at a lap, and all the way back.
+      await toCard(page, `#/lap/${order[at]}`).catch(() => toCard(page, `#/session/${order[at]}`))
+      await page.waitForTimeout(400)
+      const again = await page.evaluate(inSight)
+      await page.click(`.soc-watch[href="#/watch/${order[at]}"]`)
+      await on(at, 'in again')
+      await page.keyboard.press('ArrowDown'); await on(at + 1, 'on')
+      const like = '.w-lap:not([inert]) .soc-like', was = await page.getAttribute(like, 'aria-pressed')
+      await page.click(like)
+      await page.waitForFunction(([s, w]) => document.querySelector(s)?.getAttribute('aria-pressed') !== w, [like, was])
+      await page.click('.w-lap:not([inert]) >> text=Open the lap')
+      await page.waitForSelector('.soc-lap .soc-table')
+      expect(await page.evaluate(() => !document.getElementById('nav').inert && location.hash) === `#/lap/${order[at + 1]}`, 'the lap opened is another, or the bar stays shut')
+      await page.goBack(); await on(at + 1, 'Back from the lap')
+      expect(await page.getAttribute(like, 'aria-pressed') !== was, 'the like is gone')
+      await page.goBack()
+      await page.waitForSelector('.soc-list[role=feed]')
+      await page.waitForTimeout(300)
+      expect(await page.evaluate(inSight) === again, `Home was ${again}, is ${await page.evaluate(inSight)}`)
+      expect(await page.evaluate((id) => document.activeElement.closest('.soc-slot')?.dataset.id === id, order[at]), 'the focus is not on the card that was left')
+      expect(await page.evaluate((id) => document.querySelector(`.soc-slot[data-id="${id}"] .soc-like`)?.getAttribute('aria-pressed'), order[at + 1]) !== was, "the card does not have the like")
+
+      // By its own address, and to the end of a short list.
+      await page.goto(`${page.base}?x#/watch/${order[20]}`)
+      await page.waitForFunction((id) => document.querySelector('.w-lap:not([inert])')?.dataset.id === id, order[20])
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((id) => location.hash === `#/watch/${id}`, order[0])
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.soc-list[role=feed]')
+      await page.goto(`${page.base}?x&social-scale=2#/watch`)
+      for (let i = 0; i < 2; i++) { await page.waitForSelector(`.w-lap:not([inert])[aria-posinset="${i + 1}"]`); await page.keyboard.press('ArrowDown') }
+      await page.waitForSelector('.w-end:not([inert]) >> text=That was every lap here')
+      await page.goto(`${page.base}?x&social-scale=0#/watch`)
+      await page.waitForSelector('.w-end:not([inert]) >> text=No laps here yet')
+      await page.goto(`${page.base}?x#/watch/nope`)
+      await page.waitForSelector(".w-top >> text=That lap isn't here")
+      await page.waitForSelector('.w-lap:not([inert])[data-id]')
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `${order.length} laps in Home's order; key, button, wheel, a trackpad's glide and a finger each go one lap; the clock keeps time, the gap at the finish is the card's; Back finds the lap, then the same cards; 0 foreign requests${sight === again ? '' : ''}`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-118. The videos of Watch. The frame on the screen says its own number: the clock drawn over it is that frame's, at
+  // rest and playing. From the press (or the finger's lift) to the next lap's first frame: under 300 ms. And the <video>s:
+  // never more than three, and each let go of once its lap is out of sight, none left when the page is.
+  async 'watch-video'() {
+    const page = await newPage(site.url, { viewport: { width: 1280, height: 800 } }), out = foreign(page)
+    try {
+      await page.addInitScript(WATCHED)
+      await page.goto(`${page.base}#/?video=1`)
+      await page.waitForSelector('.soc-card canvas')
+      await page.click('text="Watch"')
+      const N = 5, up = (j) => page.waitForFunction((j) => { const v = document.querySelector(`.w-lap:not([inert])[aria-posinset="${j}"] video`); return v && !v.paused && v.currentTime > 0.1 }, j, { timeout: 90000 })
+      for (let j = 1; j <= N; j++) { await step(`the film of lap ${j}`, () => up(j)); if (j < N) { await page.keyboard.press('ArrowDown') } }
+      const right = ([k, ms]) => Math.abs(k - (ms * 30) / 1000) <= 1.02 && k <= (ms * 30) / 1000 + 0.04
+      await step('playing', async () => {
+        const all = await page.evaluate(() => new Promise((ok) => {
+          const v = document.querySelector('.w-lap:not([inert]) video'), got = []
+          const next = (_, m) => setTimeout(() => {
+            got.push([Math.round(m.mediaTime * 30), window.__clock(), v.getVideoPlaybackQuality().droppedVideoFrames])
+            if (got.length < 60) v.requestVideoFrameCallback(next); else ok(got)
+          })
+          v.requestVideoFrameCallback(next)
+        }))
+        // The clock may be of the next frame already where the page is slow; never behind.
+        expect(all.every(([k, ms]) => ms * 0.03 >= k - 0.04 && ms * 0.03 <= k + 1.1 * throttle), `frame and clock apart: ${JSON.stringify(all.find(([k, ms]) => !(ms * 0.03 >= k - 0.04 && ms * 0.03 <= k + 1.1 * throttle)))}`)
+        page.dropped = all.at(-1)[2] - all[0][2]
+      })
+      await step('at rest', async () => {
+        await page.keyboard.press(' ')
+        await page.waitForFunction(() => document.querySelector('.w-lap:not([inert]) video').paused)
+        for (const u of [130, 480, 865]) {
+          await page.$eval('.w-bar input', (e, u) => { e.value = u; e.dispatchEvent(new Event('input', { bubbles: true })) }, u)
+          await page.waitForFunction(() => { const v = document.querySelector('.w-lap:not([inert]) video'); return v.paused && !v.seeking && v.readyState >= 2 })
+          await page.waitForTimeout(150)
+          const got = await page.evaluate(() => [window.__frame(), window.__clock()])
+          expect(right(got), `at ${u / 10}%: frame ${got[0]} under ${got[1]} ms`)
+        }
+      })
+      const swipe = async (d) => {
+        await page.waitForFunction((d) => { const l = document.querySelector('.w-lap:not([inert])'), v = document.querySelector(`.w-lap[aria-posinset="${+l.ariaPosInSet + d}"] video`); return v?.readyState >= 2 }, d, { timeout: 60000 })
+        await page.waitForTimeout(500)
+        return page.evaluate((d) => new Promise((ok, no) => {
+          setTimeout(() => no(new Error(`no first frame in 20 s: ${window.__laps()}`)), 20000)
+          const l = document.querySelector('.w-lap:not([inert])'), v = document.querySelector(`.w-lap[aria-posinset="${+l.ariaPosInSet + d}"] video`), t0 = performance.now()
+          let film = 0, full = 0
+          const done = () => film && full && ok([film, full])
+          v.requestVideoFrameCallback(() => { film = performance.now() - t0; done() })
+          const look = () => { if (Math.abs(v.closest('.w-lap').getBoundingClientRect().top) < 1) { full = performance.now() - t0; done() } else requestAnimationFrame(look) }
+          document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key: d > 0 ? 'ArrowDown' : 'ArrowUp', bubbles: true, cancelable: true }))
+          look()
+        }))
+      }
+      const ms = []
+      for (const d of [-1, -1, -1, -1, 1, 1, 1, 1]) { const x = await step(`swipe ${ms.length + 1}`, async () => {
+        // Turned round, the lap behind has let go of its film: the first of each way starts it anew.
+        await page.waitForTimeout(600)
+        const ready = await page.evaluate((d) => { const l = document.querySelector('.w-lap:not([inert])'); return !!document.querySelector(`.w-lap[aria-posinset="${+l.ariaPosInSet + d}"] video`) }, d)
+        if (ready) return swipe(d)
+        return page.evaluate((d) => new Promise((ok, no) => {
+          setTimeout(() => no(new Error(`no first frame in 20 s: ${window.__laps()}`)), 20000)
+          const l = document.querySelector('.w-lap:not([inert])'), n = +l.ariaPosInSet + d, t0 = performance.now()
+          document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key: d > 0 ? 'ArrowDown' : 'ArrowUp', bubbles: true, cancelable: true }))
+          const look = () => { const v = document.querySelector(`.w-lap[aria-posinset="${n}"] video`); v ? v.requestVideoFrameCallback(() => ok([performance.now() - t0, 0])) : requestAnimationFrame(look) }
+          look()
+        }))
+      }); ms.push(x) }
+      const film = ms.map((x) => Math.round(x[0])), full = ms.map((x) => Math.round(x[1])).filter(Boolean), limit = throttle > 1 ? 600 : 300
+      expect(film.every((x) => x > 0 && x < limit), `from the press to the first frame: ${film} ms`)
+      const seen = await page.evaluate(() => window.__films())
+      expect(seen.most <= 3 && seen.made >= N + 2, `${seen.most} videos at once, ${seen.made} made`)
+      await step('a run through them', async () => { for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown']) { await page.keyboard.press(k); await page.waitForTimeout(90) } })
+      await page.waitForTimeout(700)
+      const rest = await page.evaluate(() => window.__films())
+      expect(rest.most <= 3 && rest.alive <= 2 && rest.playing === 1, `at rest ${JSON.stringify(rest)}`)
+      await step('hidden', async () => {
+        const hide = (on) => page.evaluate((on) => { Object.defineProperty(document, 'hidden', { value: on, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }, on)
+        await hide(true); await page.waitForFunction(() => window.__films().playing === 0)
+        await hide(false); await page.waitForFunction(() => window.__films().playing === 1)
+      })
+      expect(await page.evaluate(() => [...document.querySelectorAll('video')].every((v) => v.muted)), 'it has sound before it was asked for')
+      await page.keyboard.press('m')
+      await page.waitForFunction(() => !document.querySelector('.w-lap:not([inert]) video').muted && [...document.querySelectorAll('.w-lap[inert] video')].every((v) => v.muted))
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.soc-list[role=feed]')
+      await page.waitForFunction(() => window.__films(true).alive === 0, null, { timeout: 5000 }).catch(async () => { throw new Error(`left behind: ${JSON.stringify(await page.evaluate(() => window.__films(true)))}`) })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `press → first frame ${film.join(', ')} ms, the lap in place after ${Math.max(...full)} ms at most; clock and frame agree in 60 frames playing (${page.dropped} dropped) and at 3 places at rest; at most ${rest.most} videos, ${rest.alive} at rest, 0 of ${seen.made} left behind; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-118. Whom the reader does not see is not in Watch: muted from Home's laps, muted or blocked from Watch itself, and a
+  // lap that is gone. Nothing plays by itself with reduced motion. Comments beside the lap, a place of it named; following.
+  // And it fits, upright and lying down.
+  async 'watch-reader'() {
+    const page = await newPage(site.url, { viewport: { width: 1280, height: 800 } }), out = foreign(page)
+    try {
+      await page.addInitScript(WATCHED)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto(`${page.base}#/watch`)
+      const who = () => page.evaluate(() => document.querySelector('.w-lap:not([inert]) .soc-who')?.hash)
+      const rested = () => page.waitForSelector('.w-lap:not([inert]) .w-who button:not(.none)')
+      await rested()
+      await page.waitForTimeout(600)
+      expect(await page.evaluate(() => window.__clock()) === 0 && await page.isVisible('.w-bar [aria-label=Play]'), 'it plays, though less motion was asked for')
+      await page.keyboard.press(' ')
+      await page.waitForFunction(() => window.__clock() > 300)
+      await page.keyboard.press('ArrowDown')
+      await page.waitForSelector('.w-lap:not([inert])[aria-posinset="2"]')
+      expect(await page.evaluate(() => Math.abs(document.querySelector('.w-lap:not([inert])').getBoundingClientRect().top)) < 1, 'it glides, though less motion was asked for')
+      await page.waitForTimeout(500)
+      expect(await page.evaluate(() => window.__clock()) === 0, 'the next one plays by itself')
+
+      await step('following', async () => {
+        await rested()
+        await page.click('.w-lap:not([inert]) .w-who button')
+        await page.waitForSelector('.w-lap:not([inert]) .w-who button[aria-pressed=true]')
+      })
+      await step('a comment on a place', async () => {
+        await page.$eval('.w-bar input', (e) => { e.value = 400; e.dispatchEvent(new Event('input', { bubbles: true })) })
+        const at = await page.evaluate(() => window.__clock())
+        const had = +(await text(page, '.w-lap:not([inert]) .w-say'))
+        await page.click('.w-lap:not([inert]) .w-say')
+        await page.click('.w-side >> text=Comment on this place')
+        await page.keyboard.type('Late on the brakes  m')
+        await page.keyboard.press('Enter')
+        await page.waitForSelector('.w-side li:has-text("Late on the brakes")')
+        expect(await page.evaluate(() => window.__clock()) === at && await page.isVisible('.w-bar [aria-label=Play]') && await page.isVisible('.w-bar [aria-label=Sound][aria-pressed=false]'), 'what is typed drives the player')
+        await page.$eval('.w-bar input', (e) => { e.value = 0; e.dispatchEvent(new Event('input', { bubbles: true })) })
+        await page.click('.w-side li:has-text("Late on the brakes") .soc-pin')
+        expect(Math.abs(await page.evaluate(() => window.__clock()) - at) < 5, 'its place leads elsewhere')
+        for (const [w, h] of [[360, 640], [768, 900], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(80); await fits(page, `the comments at ${w}`) }
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.w-side', { state: 'detached' })
+        expect(+(await text(page, '.w-lap:not([inert]) .w-say')) === had + 1, 'the count is not one more')
+      })
+      await step('it fits', async () => {
+        for (const [w, h] of [[360, 640], [390, 844], [768, 900], [740, 360], [1280, 800]]) {
+          await page.setViewportSize({ width: w, height: h })
+          await page.waitForTimeout(100)
+          await fits(page, `#/watch at ${w}×${h}`)
+          for (const f of ['', WIDE]) {
+            const over = await page.evaluate((f) => {
+              const s = document.documentElement.style
+              f ? s.setProperty('--font', f) : s.removeProperty('--font')
+              const lap = document.querySelector('.w-lap:not([inert])'), L = lap.getBoundingClientRect(), box = (q) => lap.querySelector(q).getBoundingClientRect(), a = box('.w-facts'), b = box('.w-hud'), p = box('.w-pic')
+              const out = Math.abs(L.top) > 1 ? `the lap is at ${L.top}` : a.bottom > L.bottom + 1 || a.top < 0 ? `the facts end at ${a.bottom} of ${L.bottom}` : a.top < b.bottom - 1 && a.right > b.left + 1 ? 'the facts lie over the figures' : b.height < 56 ? `the figures have ${b.height} px` : p.height < 100 ? `the picture has ${p.height} px` : null
+              s.removeProperty('--font')
+              return out
+            }, f)
+            expect(!over, `${w}×${h}${f ? ', a wide font' : ''}: ${over}`)
+          }
+        }
+      })
+      const mutes = async (n, label) => {
+        await rested()
+        const h = await who()
+        await moderate(page, '.w-lap:not([inert]) .soc-more-act')
+        await page.click(`.soc-mod li:nth-child(${n}) button`)
+        if (n === 2) await page.click('.soc-mod li:nth-child(2) button')
+        await page.click('.soc-mod >> text="Done"')
+        await page.waitForFunction((h) => { const w = document.querySelector('.w-lap:not([inert]) .soc-who'); return w && w.hash !== h }, h)
+        const all = new Set()
+        for (let i = 0; i < 12; i++) { all.add(await who()); const p = +(await page.getAttribute('.w-lap:not([inert])', 'aria-posinset')); await page.keyboard.press('ArrowDown'); await page.waitForSelector(`.w-lap:not([inert])[aria-posinset="${p + 1}"]`) }
+        expect(!all.has(h) && all.size > 2, `${label}: ${[...all]} after ${h}`)
+        return h
+      }
+      const muted = await step('muted here', () => mutes(1, 'muted')), blocked = await step('blocked here', () => mutes(2, 'blocked'))
+      await page.goto(`${page.base}?x#/watch`)
+      const all = new Set()
+      for (let i = 1; i <= 20; i++) { await page.waitForSelector(`.w-lap:not([inert])[aria-posinset="${i}"]`); all.add(await who()); await page.keyboard.press('ArrowDown') }
+      expect(!all.has(muted) && !all.has(blocked), `opened anew: ${[...all]}`)
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `less motion: nothing plays or glides until Space; a comment on a place, typed without driving the player; ${muted.slice(4)} muted and ${blocked.slice(4)} blocked are gone at once and when opened anew; fits at 5 sizes in 2 fonts; 0 foreign requests`
+    } finally { await page.context().close() }
   },
 }
 

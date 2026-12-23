@@ -9,7 +9,7 @@ import { Failed, Later } from './ui'
 import { askUnread } from './unread'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
-const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus')
+const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus'), watch = () => import('./Watch')
 const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
 
 function page(r: Route) {
@@ -22,6 +22,7 @@ function page(r: Route) {
     case 'study': return <Later key={`study ${r.id}`} load={study} with={{ id: r.id, vs: r.vs }} />
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'explore': return <Later key="explore" load={explore} with={{}} />
+    case 'watch': return <Later key={`watch ${r.id}`} load={watch} with={{ id: r.id }} />
     case 'vs': return <Later key="vs" load={versus} with={{ a: r.a, b: r.b }} />
     case 'tracks': return <Later key="tracks" load={tracks} with={{}} />
     case 'track': return <Later key={`track ${r.id}`} load={track} with={{ id: r.id, q: r.q }} />
