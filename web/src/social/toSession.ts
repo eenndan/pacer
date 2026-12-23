@@ -17,7 +17,7 @@ const G_HZ = 50   // the g-meter's grid: its trail counts samples (app/GMeter.ts
 
 /** How far `b` lies from `a` on the ground, on average over the lap: each is centred on its own middle, and
  *  two laps of one track have not quite the same one. */
-function offset(a: LapTelemetry, b: LapTelemetry): [number, number] {
+export function offset(a: LapTelemetry, b: LapTelemetry): [number, number] {
   const n = b.x.length, m = a.x.length
   let x = 0, y = 0
   for (let i = 0; i < n; i++) {

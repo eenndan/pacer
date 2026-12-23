@@ -10,13 +10,16 @@ import type { Corner } from './learn'
 import { to } from './routes'
 import { Avatar, Failed, More, WHO, type Loaded, day, failed, plural } from './ui'
 
-/** A place on the lap in words: "C4 · 412 m", or the distance alone. */
-export function placeName(corners: readonly Corner[], f: number, lengthM: number): string {
-  const c = corners.find((k) => k.enter <= f && f <= k.exit) ?? corners.find((k) => k.enter - LEAD_M / lengthM <= f && f < k.enter)
-  return `${c ? `C${c.n} · ` : ''}${metres(f * lengthM)}`
-}
 /** On the way into a corner is at it: as far ahead as the analysis looks for its braking. */
 const LEAD_M = 30
+/** The corner a place on the lap belongs to. */
+export const cornerAt = (corners: readonly Corner[], f: number, lengthM: number): Corner | undefined =>
+  corners.find((k) => k.enter <= f && f <= k.exit) ?? corners.find((k) => k.enter - LEAD_M / lengthM <= f && f < k.enter)
+/** A place on the lap in words: "C4 · 412 m", or the distance alone. */
+export function placeName(corners: readonly Corner[], f: number, lengthM: number): string {
+  const c = cornerAt(corners, f, lengthM)
+  return `${c ? `C${c.n} · ` : ''}${metres(f * lengthM)}`
+}
 
 /** `me`: the reader. `onHidden`: they muted or blocked someone who wrote here. `pin`: the place the next comment is about (0..1 of the lap); null: the whole lap. Without `onGo` (a session's
  *  page, which has no lap to move on) a place is only named. */

@@ -16,7 +16,12 @@ export interface Clip {
   /** Plays from one place to the other, once, at half speed, and stops there. Moved, stopped or given another
    *  speed meanwhile, it is an ordinary playing video again (WEB-107). */
   once(from: number, to: number): void
+  /** The part of the lap it keeps to (WEB-120): at its start at once, and from its end back to its start as long as it
+   *  plays. null: the whole lap, once. */
+  stretch: Stretch | null
 }
+/** From and to, 0..1 of the lap. */
+export type Stretch = readonly [number, number]
 export const ONCE_RATE = 0.5
 
 export class ClipSync implements Clip {
@@ -25,6 +30,7 @@ export class ClipSync implements Clip {
   private raf = 0
   /** Where `once` stops; null: it is not at it. */
   private until: number | null = null
+  private part: Stretch | null = null
   private readonly off = new AbortController()
   /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped). */
   constructor(private readonly video: HTMLVideoElement, private readonly t: readonly number[], private readonly moved: (f: number) => void) {
@@ -35,7 +41,12 @@ export class ClipSync implements Clip {
       if (this.want !== null) this.raf = requestAnimationFrame(() => this.pump())
     })
     on('loadedmetadata', () => this.pump())
-    on('ended', () => moved(1))
+    on('ended', () => {
+      moved(1)
+      if (!this.part) return
+      this.seek(this.part[0])
+      this.toggle()
+    })
     on('pause', () => { if (video.paused) this.left() })
     this.follow()
   }
@@ -58,6 +69,13 @@ export class ClipSync implements Clip {
     this.until = to
     this.video.playbackRate = ONCE_RATE
     void this.video.play().catch(() => this.left())
+  }
+  get stretch(): Stretch | null {
+    return this.part
+  }
+  set stretch(s: Stretch | null) {
+    this.part = s
+    if (s) this.seek(s[0])
   }
   private left(): void {
     if (this.until === null) return
@@ -86,6 +104,7 @@ export class ClipSync implements Clip {
       const f = fractionAt(this.t, at)
       this.moved(f)
       if (this.until !== null && f >= this.until) v.pause()
+      else if (this.part && f >= this.part[1]) this.seek(this.part[0])
     }
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {

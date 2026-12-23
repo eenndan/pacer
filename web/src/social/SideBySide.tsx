@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, gap, kmh, lapTime } from '../app/format'
 import { api } from './api'
-import type { Clip } from './clipSync'
+import type { Clip, Stretch } from './clipSync'
 import type { LapPost, LapTrace } from './contracts'
 import { ICON, Icon, Waiting } from './LapVideo'
 import { atFraction } from './maths'
@@ -32,7 +32,7 @@ function Pane(props: { name: string; lapTimeS: number; trace: LapTrace; at: numb
   )
 }
 
-export default function SideBySide(props: { post: LapPost; fraction: number | null; vs: Ref; vsName: string; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; onClose: () => void }) {
+export default function SideBySide(props: { post: LapPost; fraction: number | null; vs: Ref; vsName: string; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; stretch?: Stretch; onClose: () => void }) {
   const { post, vs, sync } = props, at = props.at ?? 0
   const theirs = useAsync(() => api.post(vs.id), [vs.id])
   return (
@@ -42,7 +42,7 @@ export default function SideBySide(props: { post: LapPost; fraction: number | nu
   )
 }
 
-function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs: Ref; vsName: string; at: number; onAt: (f: number) => void; sync: MutableRef<Clip | null>; onClose: () => void }) {
+function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs: Ref; vsName: string; at: number; onAt: (f: number) => void; sync: MutableRef<Clip | null>; stretch?: Stretch; onClose: () => void }) {
   const { post, other, at, sync } = props
   const their = useMedia(other)
   const a = useRef<HTMLVideoElement>(null), b = useRef<HTMLVideoElement>(null)
@@ -76,6 +76,8 @@ function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs
   }, [ua, ub])
   // A cursor moved in the moment before the two were tied together.
   useEffect(() => { const p = pair.current; if (p && !p.playing && p.place !== at) p.seek(at) }, [at, ua, ub])
+  const { stretch } = props
+  useEffect(() => { if (stretch && pair.current) pair.current.stretch = stretch }, [stretch, ua, ub])
   useEffect(() => { if (pair.current) pair.current.rate = rate }, [rate, ua, ub])
   useEffect(() => {
     if (a.current) a.current.muted = sound !== 'a'
@@ -93,7 +95,7 @@ function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs
         <Pane {...pane} name={names[0]} lapTimeS={post.lapTimeS} trace={post.trace} post={post} fraction={props.fraction} el={a} />
         <Pane {...pane} name={names[1]} lapTimeS={other.lapTimeS} trace={props.vs.trace} post={other} fraction={their.fraction} el={b} />
       </div>
-      <input type="range" class="soc-scrub" min={0} max={1000} value={Math.round(at * 1000)} disabled={!ready} aria-label="Place on the lap, both videos"
+      <input type="range" class="soc-scrub" min={Math.round(1000 * (stretch?.[0] ?? 0))} max={Math.round(1000 * (stretch?.[1] ?? 1))} value={Math.round(at * 1000)} disabled={!ready} aria-label="Place on the lap, both videos"
         aria-valuetext={`${Math.round(at * 100)}% of the lap`} onInput={(e) => scrub(Number(e.currentTarget.value) / 1000)} />
       <div class="soc-controls">
         <button type="button" aria-label="One frame back" disabled={!ready} onClick={() => pair.current?.step(-1)}><Icon d={STEP_BACK} /></button>
