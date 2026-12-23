@@ -205,7 +205,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
       }
     },
   }
-  const alone = !!store.get().demo || !store.get().files.length
+  const alone = !store.get().files.length
   stage(s, at, { key, lapN: laps[0], from: clip[0]![0], to: clip[0]![1], text: say }, rolling, first[0]!, alone)
 }
 

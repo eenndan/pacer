@@ -631,6 +631,16 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-178.7 | "Beat this lap" on one's own row | not in a leaderboard, a club or a challenge either; a goal set there before can be dropped | default applied 2026-12-23 | WEB-145.3 for the lists. |
 | WEB-178.8 | Me's settings | one tab, Settings, in Privacy's place and at its address `#/me?privacy`: units, colours, installing, signing out, then who sees what | default applied 2026-12-23 | Replaces WEB-145.2's fold in the header. Links and a kept address still lead there. |
 | WEB-178.9 | "Whose lap to learn from" with nobody to name; a club's finished rounds | no panel; folded under "3 finished" | default applied 2026-12-23 | Both took the place of what there is to do. |
+| WEB-176.1 | The demo's video | a 2.3 MB file made by a script, not made in the browser | default applied 2026-12-23 | Not every browser can encode H.264, and drawing the laps would take the visitor's machine longer than the download. |
+| WEB-176.2 | What is in it | one lap's pictures under every lap's times; 1280x720, no sound, marked "Synthetic demo: drawn, not filmed" | default applied 2026-12-23 | The simulated kart keeps to one line, so a place on the track has one picture, and the file's index names it once per lap. Each lap drawn on its own was 9 to 17 MB. |
+| WEB-176.3 | Until the video is there, or where there is none to be had | the drawn view as before, saying that the video is loading or that there is none | default applied 2026-12-23 | The first lap waits for nothing. |
+| WEB-176.4 | When the video takes over | at a quiet moment: not while a pass plays, in full screen, or with a field in use. Lap, place, speed, play and focus carry over | default applied 2026-12-23 | The change would take those away. |
+| WEB-176.5 | The demo's video without a connection | not kept by the service worker; the demo then has its drawn view | default applied 2026-12-23 | 2.3 MB for everybody who only opens the page. |
+| WEB-176.6 | A lap of another recording beside the demo's | not offered in the demo, as before | default applied 2026-12-23 | Its track is made up: no recording is from there. |
+| WEB-176.7 | The key for the commands | ⌘K on a Mac, Ctrl+K elsewhere, over the analysis page alone; a sheet or a social page leaves it to the browser, and in full screen it does nothing | default applied 2026-12-23 | The desktop's key. Ctrl+K on a Mac deletes to the end of a field. |
+| WEB-176.8 | What the commands list | the shortcut card's rows, the buttons the page shows now and the quickest passes; one that is off is greyed with its reason. The desktop's ranking | default applied 2026-12-23 | No second list to keep in step. |
+| WEB-176.9 | Finding the commands without the key | a "Commands" button beside "Keyboard shortcuts" | default applied 2026-12-23 | A phone has no ⌘K. |
+| WEB-176.10 | The lap race (R) | not built in this package | default applied 2026-12-23 | Left out for time. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
