@@ -2598,6 +2598,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await page.locator('.where-cmp:not([aria-disabled=true])').first().tap()
         await page.waitForSelector('.cmp-pane')
         await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 }, null, { timeout: 5000 })   // both pictures, gone to
+        await page.waitForSelector('.corner-ring')
+        const [ring, map] = [await box('.corner-ring'), await box('.slot-map canvas')]
+        const off = await page.evaluate(() => { const m = document.querySelector('.slot-map canvas'), r = document.querySelector('.corner-ring'), c = window.__pacerProxy.sync().session.corners.list.find((x) => `C${x.n}` === r.dataset.corner), p = m.__map.toPx(c.x, c.y), a = r.getBoundingClientRect(), b = m.getBoundingClientRect(); return Math.hypot(a.x + 10 - b.x - p[0], a.y + 10 - b.y - p[1]) })
+        const play = await box('.pass-ctl'), pics = await box('.slot-video > .player:not(.cmp-pane) .player-pic')
+        expect(ring.y > map.y - 12 && ring.b < map.b + 12 && off < 1.5 && play.y >= pics.b, `the ring at ${ring.y} of the map ${map.y} to ${map.b}, ${off} px off; the pass's controls at ${play.y} on pictures to ${pics.b}`)
         await page.evaluate(() => document.querySelector('.vs-chip').click())
         await page.waitForSelector('.cmp-pane', { state: 'detached' })
         await page.locator('.stats > summary').tap()
@@ -2618,9 +2623,42 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await step('two laps', async () => {
         await page.locator('.laps .vs:not(:disabled)').first().tap()
         await page.waitForSelector('.cmp-pane')
-        expect(await page.$eval('.slot-video', (e) => getComputedStyle(e).position) === 'static', 'two pictures keep to the top')
+        await page.waitForSelector('.slot-video > .cmp-seam')
+        await drawn()
+        const [a, b, clock, bar] = [await box('.slot-video > .player:not(.cmp-pane) .player-pic'), await box('.cmp-pane .player-pic, .cmp-pane video, .cmp-pane canvas'), await box('.cmp-pane .player-clock'), await box('.slot-video .seek')]
+        expect(await seen() && a.y > -2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.h - b.h) < 2 && b.x >= a.r && a.w > 170, `the two pictures: ${JSON.stringify([a, b])}`)
+        const slot = await box('.slot-video'), full = await box('.slot-video .fs-btn')
+        expect(slot.h < 215 && full.y - a.y < 10, `both take ${slot.h} px, the full screen's button is ${full.y - a.y} px down the picture`)
+        expect(bar.w >= 60 && clock.b <= 791, `the seek bar ${bar.w} px, pane B's clock at ${clock.b}`)
+        await fits(page, 'two videos on a phone')
         await page.evaluate(() => document.querySelector('.vs-chip').click())
         await page.waitForSelector('.cmp-pane', { state: 'detached' })
+      })
+      // WEB-188
+      await step('a short window', async () => {
+        await page.setViewportSize({ width: 393, height: 659 })
+        for (const q of ['.slot-chart', '.slot-map', `${LAPS}:last-child`]) {
+          await page.$eval(q, (e) => e.scrollIntoView({ block: 'end' }))
+          await drawn()
+          await page.waitForFunction(() => { const p = document.querySelector('.slot-video .player').getBoundingClientRect(); return Math.abs(p.top) < 2 && p.bottom < innerHeight * 0.4 - 52 }, null, { timeout: 5000 })
+            .catch(async () => { throw new Error(`at ${q} the video is ${JSON.stringify(await box('.slot-video .player'))} of 659 px`) })
+          expect(await seen(), `its controls are out of reach at ${q}`)
+        }
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('the map and its buttons', async () => {
+        const map = await box('.slot-map canvas'), ctl = await box('.map-ctl')
+        expect(ctl.y >= map.b - 1, `the buttons from ${ctl.y}, the map to ${map.b}`)
+      })
+      await step('More', async () => {
+        await page.evaluate(() => scrollTo(0, 0))
+        await page.locator('.more > summary').tap()
+        await page.waitForSelector('[data-scopes]')
+        await drawn()
+        const [menu, v, strip, up] = [await box('.more-body'), await box('.slot-video'), await box('.strip'), await box('.strip .primary')]
+        expect(menu.b <= strip.b && strip.b <= v.y && menu.x >= strip.x && menu.r <= strip.r && up.h < 50, `the menu ${JSON.stringify(menu)} in ${JSON.stringify(strip)}, the video from ${v.y}`)
+        await fits(page, 'More, open on a phone')
+        await page.locator('.more > summary').tap()
       })
       await step('an export', async () => {
         await page.evaluate(() => { scrollTo(0, 0); const e = document.querySelector('.strip'); window.__tall = new Set(); new ResizeObserver(() => window.__tall.add(e.offsetHeight)).observe(e) })

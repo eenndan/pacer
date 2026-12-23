@@ -1,5 +1,6 @@
 /* WEB-171: the gap between compare's two videos (ComparePane.tsx): a row under both where they are side by side, between them where
-   they are stacked. The slot keeps its size on a wide page; on a phone it is taller by the row. */
+   they are stacked. The slot keeps its size on a wide page; on a phone full screen it is between them. WEB-188: else there the two stand small side by side, over one row of controls as wide as both, and
+   the gap beside pane B's row: no taller than one video, and as that one they stay in sight. */
 .slot-video:has(> .cmp-seam) { --seam: 46px; display: grid; grid-template: minmax(0, 1fr) var(--seam) / minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
 .cmp-seam { grid-area: 2 / 1 / 3 / -1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: var(--panel); font-variant-numeric: tabular-nums; line-height: 1.25; }
@@ -9,9 +10,25 @@
 .cmp-seam .ahead { color: var(--faster); } .cmp-seam .behind { color: var(--slower); }
 .slot-video.fs:has(> .cmp-seam) { --seam: 68px; } .fs .cmp-seam-d { font-size: 30px; }
 @media (max-width: 700px) {
-  .slot-video:has(> .cmp-seam) { grid-template: minmax(0, 1fr) var(--seam) minmax(0, 1fr) / minmax(0, 1fr);
-    height: calc(2 * ((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px) + var(--seam) + 2px); }
-  .slot-video.fs:has(> .cmp-seam) { height: 100%; } .slot-video.fs-page:has(> .cmp-seam) { height: 100dvh; }
+  .slot-video.fs:has(> .cmp-seam) { height: 100%; grid-template: minmax(0, 1fr) var(--seam) minmax(0, 1fr) / minmax(0, 1fr); } .slot-video.fs-page:has(> .cmp-seam) { height: 100dvh; }
 }
 @media (orientation: landscape) { .slot-video.fs:has(> .cmp-seam) { grid-template: minmax(0, 1fr) var(--seam) / minmax(0, 1fr) minmax(0, 1fr); } }
 @media (orientation: landscape) and (max-height: 500px) { .slot-video.fs:has(> .cmp-seam) { --seam: 50px; } .fs .cmp-seam-d { font-size: 22px; } }
+@media (max-width: 700px) {
+  .session:has(.cmp-seam) { --vid: calc((100vw - 2 * var(--s3) - 4px) * 9 / 32 + 105px); }
+  .slot-video:not(.fs):has(> .cmp-seam) { --seam: 46px; height: var(--vid); grid-template: minmax(0, 1fr) 53px var(--seam) / minmax(0, 1fr) minmax(0, 1fr); }
+  .slot-video:not(.fs):has(> .cmp-seam) > .player { grid-area: 1 / 1 / 3 / 2; z-index: 1; }
+  .slot-video:not(.fs):has(> .cmp-seam) > .player:not(.cmp-pane) > .player-row { box-sizing: border-box; width: calc(200% + 2px); gap: 0; padding: var(--s1) 78px var(--s1) 0; }
+  .slot-video:not(.fs):has(> .cmp-seam) .player-clock { font-size: var(--t-m); }
+  .slot-video:not(.fs) > .cmp-seam { grid-area: 3 / 1 / 4 / 2; }
+  .slot-video:not(.fs) > .player.cmp-pane { grid-area: 1 / 2 / 4 / 3; z-index: 0; background: none; }
+  .slot-video:not(.fs) > .cmp-pane > .player-row { box-sizing: border-box; height: 46px; min-height: 0; margin-top: 55px; padding: 0 var(--s1); gap: var(--s1); } .slot-video:not(.fs) > .cmp-pane .player-clock { padding: 0; }
+  .slot-video:not(.fs) .cmp-badge, .slot-video:not(.fs) .cmp-at { display: none; }   /* the gap's own row says both */
+  .slot-video:not(.fs) .cmp-pick { width: 0; flex: 1; }
+  .slot-video:not(.fs):has(.cmp-pane) > .player .fs-btn { top: var(--s1); right: var(--s1); }
+  .slot-video:not(.fs):has(> .cmp-seam) .pass { left: auto; right: calc(-100% + 2px); bottom: var(--s1); align-items: flex-end; width: max-content; max-width: calc(200% - 2 * var(--s2)); }
+  /* At one pass its words and controls have a row of their own under the pictures. */
+  .slot-video:not(.fs):has(> .cmp-seam):has(.pass[data-pair]) { height: calc(var(--vid) + 96px); padding-bottom: 96px; }
+  .slot-video:not(.fs):has(> .cmp-seam) .pass[data-pair] { top: calc(100% + 52px); bottom: auto; left: var(--s2); right: calc(var(--s2) - 100% - 2px); width: auto; max-width: none; align-items: flex-start; }
+  .slot-video:not(.fs):has(.pass[data-pair]) > .player:not(.cmp-pane) > .player-row { padding-right: 0; }
+}

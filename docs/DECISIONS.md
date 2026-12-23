@@ -682,6 +682,11 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-183.5 | What cannot be pressed, on a phone | Reset sectors and "Compare" at a corner are not shown while they are off | default applied 2026-12-23 | One lay on the track, the other narrowed the sentence that says why. As WEB-178.3. |
 | WEB-183.6 | The figures under the chart on a phone | without the lap, "window whole lap" and the figure's name, which the table and the choice under them say | default applied 2026-12-23 | The line became two as the cursor came, and the table moved 18 px under the finger. |
 | WEB-183.7 | The commands on a phone (after WEB-176.9) | the button is there, after the last panel, without the key | default applied 2026-12-23 | It had been hidden with the shortcut card's. |
+| WEB-188.1 | How much of a short phone the video that stays may take (after WEB-183.1) | with the dock, two fifths of the window: 211 px of 659, 258 of 844. The picture gives way as the page is scrolled, the controls keep their size | default applied 2026-12-23 | A smaller whole picture says more than a cropped one, and a finger still finds the buttons. |
+| WEB-188.2 | Two compared videos on a phone | side by side and small, over one row of controls, the gap beside the reference's row: 208 px, and they stay in sight as one video does. At one pass its words and controls have a row under them, and they scroll. Full screen stacks them, as before | default applied 2026-12-23 | One above the other they took 564 px. The two badges are not shown there: the gap's row says the same. |
+| WEB-188.3 | "vs" and the tick on a phone | "vs" is a pill, and a line over the table says "vs: both videos, ☐: drawn on the chart" | default applied 2026-12-23 | There is no hover to ask. |
+| WEB-188.4 | The map's buttons on a phone (replaces WEB-183.5 for Reset sectors) | in a row under the map, Reset sectors dimmed while it is off | default applied 2026-12-23 | They lay on the track. |
+| WEB-188.5 | The export's "More" on a phone | opens inside the strip and moves the page down | default applied 2026-12-23 | It lay over the video and the map. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
