@@ -3994,7 +3994,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(i >= 0, `no row with a level lap: ${JSON.stringify(rows)}`)
       const row = `table.stats-quickest tbody tr:nth-child(${i + 1}) th button`, name = `C${i + 1}`
       // Every picture's time: where a pass was entered and first left is the picture's, not that of a look some time after it (WEB-163).
-      const told = () => page.evaluate(() => { window.__told?.off(); const ts = []; window.__told = { ts, off: window.__pacerProxy.sync().onFrame((_i, t) => ts.push(t)) } })
+      const told = () => page.evaluate(() => { window.__told?.off(); const ts = []; window.__told = { ts, off: window.__pacerProxy.sync().onFrame((_i, t) => ts.push(t)),
+        here: () => ts.slice(ts.findLastIndex((t, k) => !k || Math.abs(t - ts[k - 1]) > 1)) } })   // since the last seek
       const press = async (what) => {
         await told()
         await page.click(row)
@@ -4011,7 +4012,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       }
       st = await press('the first click')
       expect(String(st.n) === rows[i][2] && Number.isFinite(st.stop), `lap ${st.n}, the row says ${rows[i][2]}; it stops at ${st.stop}`)
-      const first = st, end = st.stop, entered = await page.evaluate(() => { const { ts } = window.__told; return ts[ts.findLastIndex((t, k) => !k || Math.abs(t - ts[k - 1]) > 1)] })
+      const first = st, end = st.stop, entered = await page.evaluate(() => window.__told.here()[0])
       // the canvas really is the framed one: the lap's own ink left of the corner is the framed curve's
       const label = await page.evaluate(() => document.querySelector('.slot-chart canvas').dataset.cornerLabels.split(' ').length)
       expect(label < st.corners.list.length, `${label} corner labels on the framed chart, of ${st.corners.list.length}`)
@@ -4083,7 +4084,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         await until(what, (e) => { const S = window.__pacerProxy.sync(); return !S.playing && S.currentT >= e }, e, 30000)
         await page.waitForTimeout(150)
         const q = await look()
-        const past = await page.evaluate((e) => window.__told.ts.find((t) => t >= e) ?? e, e)   // the first picture past it, however late that came
+        const past = await page.evaluate((e) => window.__told.here().find((t) => t >= e) ?? e, e)   // the first picture past it, however late that came
         expect(q.win && q.said && q.t - past < 0.25 && past - e < 1, `${what}: at ${q.t.toFixed(3)} s (its end ${e.toFixed(3)}, passed at ${past.toFixed(3)}), zoomed ${!!q.win}`)
         return q
       }
@@ -4317,7 +4318,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     // at once, not waited for: with the loop let go, the clip played out would end the zoom too
     expect(await page.evaluate(() => !document.querySelector('.slot-chart canvas').__view.win && !document.querySelector('.map-scale') && !document.querySelector('.pass-say').textContent), 'Esc left the pass framed')
     await page.selectOption('.pass-ctl select', '0.25')
-    const slow = await watch(2500), pace = (1000 * (slow.at(-1)[1] - slow[0][1])) / (slow.at(-1)[0] - slow[0][0])
+    // From one step of the marker to another: a sample is a tenth of a second, a sixth of what 2.5 s of this play (WEB-163).
+    const slow = (await watch(2500)).filter(([, t], k, all) => k && t !== all[k - 1][1]), pace = (1000 * (slow.at(-1)[1] - slow[0][1])) / (slow.at(-1)[0] - slow[0][0])
     expect(Math.abs(pace - 0.25) < 0.05, `0.25× runs at ${pace.toFixed(3)}×`)
     for (const width of [360, 768, 1280]) { await page.setViewportSize({ width, height: 800 }); await fits(page, `the demo's controls at ${width} px`) }
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
@@ -10858,7 +10860,7 @@ print(json.dumps({
         constructor(tell, o) {
           super((seen, io) => {
             const b = seen[0].target
-            if (!b.matches('.soc-more button')) return tell(seen, io)
+            if (!b.matches('.soc-more button') || b === document.activeElement) return tell(seen, io)
             if (seen.some((x) => x.isIntersecting)) b.addEventListener('focus', () => io.gone || tell(seen, io), { once: true })
           }, o)
         }
@@ -10878,6 +10880,16 @@ print(json.dumps({
       })
     }
     expect(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`)
+    // "Load more" with the focus, and asked: nothing comes in before it.
+    await step('"Load more" has the focus', async () => {
+      await there('#/track/tinder-hollow', '.soc-more button')
+      const look = () => page.evaluate(() => { const b = document.querySelector('.soc-more button'), r = b?.getBoundingClientRect(); return [document.querySelectorAll('.soc-grid > *').length, !!b && b === document.activeElement && r.top >= 0 && r.bottom <= innerHeight] })
+      await page.focus('.soc-more button')
+      const [n] = await look()
+      await page.waitForTimeout(400)
+      const [now, seen] = await look()
+      expect(now === n && seen, `${n} laps, then ${now}; the button in sight with the focus: ${seen}`)
+    })
 
     // What goes at its press. `goes`: the thing pressed; `then`: what has the focus after it.
     const goes = (h, sel, goes, then) => step(`${goes} on ${h}`, async () => {

@@ -519,6 +519,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-157.7 | Whether a backup is encrypted | no; the sheet says that whoever has the file can read it | default applied 2026-12-23 | A lost password would be a lost backup. |
 | WEB-158.1 | How long the files of an earlier version are kept | until a page is opened with no other page of the app open; then this version and the one before it stay | default applied 2026-12-23 | A tab left open over two updates lost its export and its other lazy parts. A version is under 2 MB. |
 | WEB-158.2 | A GoPro file whose GPS puts the kart nowhere on the globe | the line for telemetry that could not be read | default applied 2026-12-23 | The file is what is wrong. Asked only after the core refused it, so no good recording is judged by it. |
+| WEB-163.1 | How the edge suite's parts are filled on GitHub's runner | by that runner's own seconds for the slowest cases (`edge-times-linux.json`), a Mac's for the rest; still three parts | default applied 2026-12-23 | With no video chip `card-clip` takes 250 s there and 40 on a Mac: dealt by the Mac's seconds, its part was the longest every time. A fourth part would build and install once more for a minute saved. |
+| WEB-163.2 | A case held to a time on a busy machine | three tries at most, and the best one is held to it | default applied 2026-12-23 | A page that is slow by itself is slow each time, a machine that is busy is not. The limits are what they were. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
