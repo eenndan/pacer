@@ -72,4 +72,6 @@ export async function change(_: string[], reads: [string, string | Range, 'count
     throw e
   }
 }
+/** There is one build of a server at a time. */
+export const OLD = '', isOld = (): boolean => false
 export const write = (ops: Write[]): Promise<void> => change([], [], () => ops)
