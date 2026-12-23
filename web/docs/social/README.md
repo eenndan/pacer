@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-126): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -18,7 +18,9 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/records` | the best lap of each class at every track: holder, date, margin, who held it before | [1280](records-1280.png) · [390](records-390.png) |
 | `#/track/:id?class=&cond=&when=` | the outline with its corners' numbers, facts; the leaderboard by class, conditions and period with my place in it; the best of everyone; the record's history; who drives there most; recent laps | [1280](track-1280.png) · [390](track-390.png); the best of everyone: [1280](best-of-1280.png) · [390](best-of-390.png) |
 | `#/vs/:a/:b` | two drivers: every track they share, their best laps there, who is quicker in how many corners, a link to compare the two laps | [1280](versus-1280.png) · [390](versus-390.png) |
-| `#/explore` | the week's records, laps nearest one, the most studied, the busiest tracks, drivers to follow | [1280](explore-1280.png) · [390](explore-390.png) |
+| `#/clubs`, `#/club/:id?track=&class=`, `#/club/new` | clubs; one with its drivers, its leaderboard per track and class, its challenges and its drivers' laps, to join or leave; the form that makes one | [1280](club-1280.png) · [390](club-390.png); the list: [1280](clubs-1280.png) · [390](clubs-390.png) |
+| `#/challenges`, `#/challenge/:id`, `#/challenge/new?club=&track=` | challenges by state; one with its standings, the time left and, once it has ended, its podium; the form that makes one | running: [1280](challenge-1280.png) · [390](challenge-390.png); finished: [1280](challenge-finished-1280.png) · [390](challenge-finished-390.png); the list: [1280](challenges-1280.png) · [390](challenges-390.png); the form: [1280](challenge-new-1280.png) · [390](challenge-new-390.png) |
+| `#/explore` | the week's records, some challenges and clubs, laps nearest one, the most studied, the busiest tracks, drivers to follow | [1280](explore-1280.png) · [390](explore-390.png) |
 | `#/watch`, `#/watch/:id` | Watch: one lap to a screen, the next a swipe, a turn of the wheel or an arrow key away; its video with speed, clock, gap to the class record and the map over it, or the lap driven again on its map | [1280](watch-1280.png) · [390](watch-390.png); without a video: [1280](watch-map-1280.png) · [390](watch-map-390.png); its comments: [1280](watch-talk-1280.png) · [390](watch-talk-390.png) |
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
 | `#/u/:handle` | a driver: class, kart, home track, follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
@@ -148,6 +150,13 @@ friend's lap. The save is the report's: the browser's own dialog, opening on Doc
 about 0.2 s on the dev Mac, 1 MiB in memory at a time. `openFile.ts` listens for the drop ahead of `main.ts`, so the critical path has no code for it: a drop with an MP4
 in it is always a recording's, and a lap file dropped before the navigation is in (the first moments of a cold load) gets the drop screen's "No .MP4 file" line.
 
+**Clubs and challenges** (`Clubs.tsx`, `Challenges.tsx`, each its own chunk, with `ChallengeList.tsx` and `Standings.tsx` between them; counted in `groups.ts`,
+which Home fetches only for a reader who has a public lap; WEB-126). A challenge goes by when a lap was *shared*: a post holds no time of driving (WEB-98.8), and the
+page says so. Nothing of a standing is kept: it is worked out from the laps the reader may see, so one that is deleted, hidden or edited is out at once, also after the
+end. After the end none may come in: a post keeps when it was first public (`open`) and, once edited, its earlier class and conditions with the time (`tags`). The sample
+has four clubs and two rows of rounds without an end, a club's week and everyone's month, both in UTC, so that at any date one is over, one is on and one is to come.
+The sample's laps end in December 2026: later rounds are empty until somebody shares, and one that ended empty is not listed.
+
 **The sample laps' videos** (`export/sampleFrame.ts`, `sampleClip.ts`). The export worker draws the road ahead from the lap's own
 line, with the frame's number in words and in a strip of 16 black or white cells, 640×360 at 30 fps, no sound, when such a lap is
 first opened. Kept in OPFS like any clip.
@@ -238,7 +247,7 @@ each method's guarantees, what the interface still lacks and what only the owner
   read time.
 - **`search(text)`**: drivers by name or handle, tracks by name or country; without accents or capitals; a word that begins so before
   a match inside one (`maths.ts` `matches`). It is asked at every letter: answer the newest, and cap the lists (here they are whole).
-- **`activity(cursor)`, `unread()`, `seen(at)`**: eight kinds, `reply` and `mention` (WEB-117), whose lap may be anybody's, `like`, `comment`, `follow`, `beaten` and, for one's own goals and rivals, `goal` and `rival` (WEB-119); but for `goal`, never one's own. A like taken back takes its item with it;
+- **`activity(cursor)`, `unread()`, `seen(at)`**: eleven kinds, `reply` and `mention` (WEB-117), whose lap may be anybody's, `like`, `comment`, `follow`, `beaten` and, for one's own goals and rivals, `goal` and `rival` (WEB-119), and for the challenges one has a lap in `ending`, `ended` and `passed` (WEB-126); but for `goal`, `ending` and `ended`, never one's own. A like taken back takes its item with it;
   one `beaten` per record of mine lost to someone else, naming the lap that took it. `seen` only moves forward, and is per account, not
   per browser. `unread()` is asked after each page and once a minute while one is open: keep it cheap, or push it. Leave out `sample`.
 - **`Comment.atM`** (WEB-107): the place a comment is about, metres from the line along that lap; absent, the whole lap (every comment
@@ -270,6 +279,10 @@ each method's guarantees, what the interface still lacks and what only the owner
 - **`goals()`, `setGoal(draft)`, `dropGoal(id)`, `LapPost.goal`** (WEB-119): kept are the track, the class, the time, when, and the lap if it was one; the rest is derived at
   read time by `strive.ts` `goalsOf`. The target's time stays when its lap goes.
 - **`rival(handle, on)`, `rivals()`, `UserProfile.rival`** (WEB-119): a private list of at most `RIVALS_MAX` (five). The rival is not told, by anything.
+- **`clubs()`, `club(id)`, `makeClub(draft)`, `joinClub(id, on)`; `clubId` in `FeedQuery` and `LeaderboardFilters`** (WEB-126): who was in when has to be kept, not only who is
+  in: a finished challenge of a club goes by its members at the end.
+- **`challenges(clubId?)`, `challenge(id)`, `makeChallenge(draft)`, `dropChallenge(id)`, `challengesOf(lap)`** (WEB-126): times are epoch milliseconds, the start is in, the end is
+  out; a time zone is the page's matter alone. `activity` has three more kinds: `ending`, `ended` and `passed`.
 - **`exportPost`, `importPost`, `LapPost.source`** (WEB-115): a lap out to a file and in from one. How a file relates to what a server would accept: [BACKEND.md](BACKEND.md).
 - **`ClipVideo.fps`**: the clip's frame rate, for the single-frame buttons; absent, 29.97.
 

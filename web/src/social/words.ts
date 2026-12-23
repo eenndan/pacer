@@ -52,9 +52,10 @@ export function deleteComment({ me }: SignedIn, c: Comment, p: LapPost): Op[] {
   if (c.author.id !== me.id && p.author.id !== me.id) throw new SocialError('forbidden', "Only its writer, or the lap's author, can delete a comment.")
   return [{ put: { id: `gone:${c.id}`, gone: c.postId, by: me.id, at: Date.now() } }]
 }
-export function restoreComment({ me, gone }: SignedIn, id: string): Op[] {
+export function restoreComment({ me, gone, buried, posts }: SignedIn, id: string): Op[] {
   const g = gone.get(id)
-  if (g?.by !== me.id || Date.now() - g.at > UNDO_S * 1000) throw new SocialError('not-found', "That comment can't be brought back any more.")
+  // Nor where it would not be seen again (WEB-132): its lap closed meanwhile, or what it answers deleted.
+  if (g?.by !== me.id || Date.now() - g.at > UNDO_S * 1000 || !buried.has(id) || !posts.some((p) => p.id === g.gone)) throw new SocialError('not-found', "That comment can't be brought back any more.")
   return [{ del: `gone:${id}` }]
 }
 
@@ -65,6 +66,7 @@ export function editPost(s: SignedIn, id: string, { caption, vehicleClass, condi
   return [{ edit: [`post:${id}`, (r: { id: string; post: KeptPost }) => {
     const { mentions, ...was } = r.post, now = { caption: caption?.trim().slice(0, CAPTION_MAX) ?? was.caption, vehicleClass: vehicleClass ?? was.vehicleClass, conditions: conditions ?? was.conditions }
     if (now.caption === was.caption && now.vehicleClass === was.vehicleClass && now.conditions === was.conditions) return r
-    return { ...r, post: { ...was, ...now, first: was.first ?? was.vehicleClass, editedAt: Date.now(), ...names(s, now.caption, mentions) } }
+    const tagged = now.vehicleClass !== was.vehicleClass || now.conditions !== was.conditions
+    return { ...r, post: { ...was, ...now, first: was.first ?? was.vehicleClass, ...(tagged ? { tags: [...was.tags ?? [], [Date.now(), was.vehicleClass, was.conditions]] } : {}), editedAt: Date.now(), ...names(s, now.caption, mentions) } }
   }] }]
 }

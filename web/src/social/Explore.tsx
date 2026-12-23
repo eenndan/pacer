@@ -5,7 +5,8 @@ import { useState } from 'preact/hooks'
 import './explore.css'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import type { UserProfile } from './contracts'
+import { ChallengeList, ClubList } from './ChallengeList'
+import type { Challenge, UserProfile } from './contracts'
 import { refreshFollowing } from './kept'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapTile, TrackOutline, day, failed, plural, useAsync } from './ui'
@@ -24,8 +25,11 @@ function Driver(props: { profile: UserProfile; recent: number }) {
   )
 }
 
+/** Two that are running, one to come and the last that ended (WEB-126). */
+const some = (all: Challenge[]): Challenge[] => ([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n))
+
 export default function Explore() {
-  const all = useAsync(() => api.explore(), [])
+  const all = useAsync(async () => { const [found, clubs, challenges] = await Promise.all([api.explore(), api.clubs(), api.challenges()]); return { ...found, clubs, challenges } }, [])
   const d = all.data
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   const fresh = d?.records.filter((r) => r.lap.createdAt >= Date.now() - WEEK_MS) ?? [], [one, two] = d?.drivers ?? []
@@ -51,6 +55,18 @@ export default function Explore() {
               ))}
             </ul>
           </section>
+          <div class="soc-both">
+            <section class="soc-panel" aria-labelledby="ex-chal">
+              <h2 id="ex-chal">Challenges</h2>
+              <ChallengeList list={some(d.challenges)} />
+              <p><a class="soc-btn" href="#/challenges">All challenges</a> <a class="soc-act" href={to.challenge('new')}>New challenge</a></p>
+            </section>
+            <section class="soc-panel" aria-labelledby="ex-club">
+              <h2 id="ex-club">Clubs</h2>
+              <ClubList list={d.clubs.slice(0, 5)} />
+              <p><a class="soc-btn" href="#/clubs">All clubs</a> <a class="soc-act" href={to.club('new')}>New club</a></p>
+            </section>
+          </div>
           {d.near.length ? (
             <section aria-labelledby="ex-near">
               <h2 id="ex-near">Nearly a record</h2>

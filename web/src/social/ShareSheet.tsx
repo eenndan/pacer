@@ -12,13 +12,13 @@ import { lapTime } from '../app/format'
 import { store } from '../app/store'
 import type { ChapterFile, Session } from '../contracts'
 import { api } from './api'
-import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost, type ShareDraft, type Track, type VehicleClass, type Conditions, type Visibility } from './contracts'
+import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost, type LapStanding, type ShareDraft, type Track, type VehicleClass, type Conditions, type Visibility } from './contracts'
 import { refreshFeed, requestKey } from './kept'
 import { MentionInput } from './MentionInput'
 import { release } from './clipState'
 import { remember, trackOf } from './mine'
 import { to } from './routes'
-import { LapMap, WHO, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
+import { Counts, LapMap, WHO, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
 
 const NEW = ''
 /** The last answers, offered again for the next lap; who sees it starts from the setting on Me each time (WEB-111). */
@@ -69,6 +69,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
   const [size, setSize] = useState<((l: typeof lap) => number) | null>(null)
   const [busy, setBusy] = useState(false), [waiting, wait] = useState(false)
   const [post, setPost] = useState<LapPost | null>(null)
+  const [counts, setCounts] = useState<LapStanding[]>([])
   const done = useRef<HTMLAnchorElement>(null)
   const touched = useRef(false), aimed = useRef(false)   // the class, or who sees it, was picked by hand
   const key = useRef(requestKey()).current   // a retry makes no second lap
@@ -114,6 +115,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       await remember(session, lap.n, p.id, p.track.id)
       if (p.media) loadClips().then((m) => m.makeClip(p.id, session, files, lap)).catch((e) => { console.error(e); release(p.id) })
       setKept(!!await Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]))
+      setCounts(await api.challengesOf(p.id).catch(() => []))
       setPost(p)
     } catch (err) {
       say(lineOf(err))
@@ -128,6 +130,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
         <h2>Shared on this browser</h2>
         <p>{post.session ? `${plural(post.session.laps.length, 'lap')}, the best ` : `Lap ${lap.n}, `}<b class="tnum">{lapTime(post.lapTimeS)}</b> at {post.track.name}, {post.session ? 'are' : 'is'} on Home and on your page.{post.media ? ' Its video is being prepared: keep this tab open until it is done.' : ''}</p>
         {post.honour ? <p class="soc-honour"><b class="soc-tag own">{post.honour.kind === 'record' ? 'New record' : 'Personal best'}</b> {honour(post)}</p> : null}
+        <Counts in={counts} onGo={close} />
         <p><a class="soc-link" href={to.track(post.track.id)} onClick={close}>See others on this track</a></p>
         {post.author.handle === 'you' ? <p class="note">It says “You” for now. <a class="soc-link" href="#/me" onClick={close}>Choose a name and a colour</a> whenever you like.</p> : null}
         {kept ? null : <p class="note soc-may-go">This browser may delete it if you don't open Pacer for a while. “Save as file…” on its page keeps a copy.</p>}

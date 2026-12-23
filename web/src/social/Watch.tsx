@@ -145,7 +145,8 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
 
 const thread = () => import('./Comments')
 
-function Said(props: { post: LapPost; me: User | null; place: () => number; onGo: (f: number) => void; onHidden: () => void; close: () => void }) {
+/** `onSaid`: how many there are is another number now, and it stands on the lap. */
+function Said(props: { post: LapPost; me: User | null; onSaid: () => void; place: () => number; onGo: (f: number) => void; onHidden: () => void; close: () => void }) {
   const { post } = props
   const list = useAsync(() => api.comments(post.id), [post.id])
   const [pin, setPin] = useState<number | null>(null)
@@ -158,7 +159,7 @@ function Said(props: { post: LapPost; me: User | null; place: () => number; onGo
         {post.commentsFor ? null : <button type="button" class="soc-act" onClick={() => { setPin(props.place()); say.current?.focus() }}>Comment on this place</button>}
         <button type="button" ref={end} class="soc-act" aria-label="Close the comments" onClick={props.close}><Icon d={CROSS} /></button>
       </div>
-      <Later load={thread} with={{ post, me: props.me, onHidden, list, corners: [], pin, setPin, say, onGo: props.onGo }} />
+      <Later load={thread} with={{ post, me: props.me, onHidden, list: { ...list, set: (l) => { list.set(l); props.onSaid() } }, corners: [], pin, setPin, say, onGo: props.onGo }} />
     </aside>
   )
 }
@@ -234,16 +235,18 @@ export default function Watch(props: { id: string | null }) {
       if (!on) return
       know({ id: post.id, refs, who })
       if (!post.media?.video) film(post, refs.post.media)
+      // Changed since the list was asked for (WEB-132), in another tab say. Not its trace, which is being played, nor what is counted beside the buttons.
+      const { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor } = refs.post
+      Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor })
+      again()
       const next = k.items[i + way.current.dir]
-      if (next?.media?.state === 'ready' && !next.media.video) film(next, (await api.post(next.id)).media)
-    }).catch((e) => {
-      // Gone since the list was asked for, or not this reader's to see any more.
-      if (!on || (e as { code?: string }).code !== 'not-found') return
-      drop((p) => p.id === post.id)
-    })
+      if (next?.media?.state === 'ready' && !next.media.video) await api.post(next.id).then((p) => film(next, p.media), gone(next))
+    }).catch(gone(post))
     return () => void (on = false)
   }, [settled, post?.id])
 
+  /** Gone since the list was asked for, or not this reader's to see any more: that one alone goes from here. */
+  const gone = (p: LapPost) => (e: unknown) => { if (live.current && k.items[latest.current.i]?.id === post?.id && (e as { code?: string }).code === 'not-found') drop((q) => q.id === p.id) }
   const drop = (gone: (p: LapPost) => boolean) => {
     const at = k.items.slice(0, i).filter((p) => !gone(p)).length
     k.items = k.items.filter((p) => !gone(p))
@@ -293,8 +296,8 @@ export default function Watch(props: { id: string | null }) {
   /** The finger, or whatever else scrolls the page itself. */
   const dragged = useRef(false)
   const onScroll = () => {
-    if (glide.current) return
-    const j = Math.min(n, Math.max(0, Math.round(laps.current!.scrollTop / height())))
+    if (glide.current || !laps.current) return   // its last scroll is told a frame after the page was left (WEB-132)
+    const j = Math.min(n, Math.max(0, Math.round(laps.current.scrollTop / height())))
     rested()
     if (j === i) return
     dragged.current = true
@@ -435,7 +438,7 @@ export default function Watch(props: { id: string | null }) {
         <button type="button" class="line" aria-label="Previous lap" title="Previous lap (↑)" aria-disabled={i === 0} onClick={() => go(i - 1)}><Icon d={UP} /></button>
         <button type="button" class="line" aria-label="Next lap" title="Next lap (↓)" aria-disabled={i >= n} onClick={() => go(i + 1)}><Icon d={DOWN} /></button>
       </div>
-      {talk && post ? <Said key={post.id} post={post} me={d?.refs.me ?? null} place={() => { setPlay(false); return place.current.f }} onGo={seek} onHidden={onHidden} close={closeTalk} /> : null}
+      {talk && post ? <Said key={post.id} post={post} me={d?.refs.me ?? null} onSaid={again} place={() => { setPlay(false); return place.current.f }} onGo={seek} onHidden={onHidden} close={closeTalk} /> : null}
     </div>
   )
 }

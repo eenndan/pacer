@@ -8,7 +8,7 @@ import { type CanvasSize, observeCanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
-import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
+import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
 import { patchFeed, playOnOpen } from './kept'
@@ -77,6 +77,12 @@ export const NotYet = (props: { label: string; why?: string; say: (why: string |
 
 /** Who may see a lap, in words. */
 export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
+
+/** "Counts in Winter Cup: 2nd of 5" (WEB-126), on a lap's page and in the sheet that shared it. */
+export function Counts(props: { in: LapStanding[]; onGo?: () => void }) {
+  return <>{props.in.map(({ challenge: c, rank, of }) => <p key={c.id} class="soc-counts">Counts in <a class="soc-link" href={to.challenge(c.id)} onClick={props.onGo}>{c.title}</a>{c.state === 'finished' ? ' (finished)' : ''}: {rank === null ? 'a quicker lap of the same driver stands there' : `${nth(rank)} of ${of}`}.</p>)}</>
+}
+export const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 
 /** What is to be muted, blocked or reported: a driver, their lap, or what they said (WEB-111). */
 export interface About { user: User; post?: LapPost; comment?: Comment }
