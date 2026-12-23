@@ -4,8 +4,9 @@
 // driven in the installed Chrome, each case in a fresh profile. A request beyond the page's origin fails its case. For the
 // target 'reference' (WEB-146) each case has a server of its own on 127.0.0.1 too, which hands out the same page.
 //
-//   npm run contract [-- --only name,name] [--target name] [--repeat N] [--throttle X] [--list]
+//   npm run contract [-- --only name,name] [--target name] [--repeat N] [--throttle X] [--jobs N] [--list]
 //
+// Four cases at a time (WEB-163: they share nothing, a profile and a store each), told in their order; --jobs 1 for one by one.
 // With every case run, a method no case called fails the run too.
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -17,7 +18,8 @@ import { build, preview } from 'vite'
 import { buildServer, start } from './reference/build.mjs'
 
 const args = process.argv.slice(2), opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d)
-const only = opt('--only', '')?.split(',').filter(Boolean), repeat = Number(opt('--repeat', 1)), throttle = Number(opt('--throttle', 1)), target = opt('--target', '')
+const only = opt('--only', '')?.split(',').filter(Boolean), repeat = Number(opt('--repeat', 1)), throttle = Number(opt('--throttle', 1)), target = opt('--target', ''), jobs = Number(opt('--jobs', 4))
+if (!Number.isInteger(jobs) || jobs < 1) throw new Error('--jobs takes a whole number from 1')
 const root = new URL('..', import.meta.url).pathname, tmp = mkdtempSync(join(tmpdir(), 'pacer-contract-')), outDir = join(tmp, 'page'), code = join(tmp, 'server')
 const TIMEOUT_MS = 120_000
 
@@ -62,19 +64,30 @@ try {
     for (const t of against) for (let n = 0; n < repeat; n++) {
       const called = new Set()
       let bad = 0
-      for (const c of chosen) {
-        const own = t === 'reference' ? await start({ code, site: outDir, tmp, test: true }) : null
+      const said = []
+      let next = 0, told = 0
+      const one = async (c) => {
+        let own = null
         try {
+          own = t === 'reference' ? await start({ code, site: outDir, tmp, test: true }) : null
           const r = await onPage((p) => p.evaluate(([a, b]) => contract.run(a, b), [t, c]), own?.url)
           for (const m of r.called) called.add(m)
-          console.log(`ok    ${t} · ${c}: ${r.said}`)
+          return `ok    ${t} · ${c}: ${r.said}`
         } catch (e) {
           bad++
-          console.log(`FAIL  ${t} · ${c}: ${e.message.split('\n')[0].replace(/^page\.evaluate: (Error: )?/, '')}`)
+          return `FAIL  ${t} · ${c}: ${e.message.split('\n')[0].replace(/^page\.evaluate: (Error: )?/, '')}`
         } finally {
           await own?.stop()
         }
       }
+      await Promise.all(Array.from({ length: Math.min(jobs, chosen.length) }, async () => {
+        while (next < chosen.length) {
+          const i = next++
+          said[i] = await one(chosen[i])
+          for (; said[told]; told++) console.log(said[told])
+        }
+      }))
+      if (told !== chosen.length) throw new Error(`${told} of ${chosen.length} cases have an answer`)
       const not = all.methods.filter((m) => !called.has(m))
       if (!only.length && !bad && not.length) { bad++; console.log(`FAIL  ${t}: no case calls ${not.join(', ')}`) }
       failed += bad

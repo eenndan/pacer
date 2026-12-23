@@ -19,6 +19,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { chromium } from 'playwright'
+import { guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2)
 let runs = 5
@@ -99,7 +100,7 @@ try {
   for (const rate of [1, 4]) {
     for (let i = 0; i < runs; i++) {
       const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-      const p1 = await context.newPage()
+      const p1 = guardWaits(await context.newPage())
       await throttled(context, p1, rate)
       samples[rate].cold.push(await load(p1))
       await swReady(p1)
@@ -116,7 +117,7 @@ try {
 
   // ---- offline --------------------------------------------------------------------------
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-  const page = await context.newPage()
+  const page = guardWaits(await context.newPage())
   page.on('pageerror', (e) => console.error('page error:', e.message))
   await page.goto(`${origin}/?perf`)
   await swReady(page)

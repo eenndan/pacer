@@ -6,7 +6,7 @@
 //                 in edge-times.json; one that file does not know is taken for DEFAULT_S, so a new case needs no entry.
 //   --shard I/N   the I-th of N parts of the chosen cases, filled by the same seconds: every case is in exactly one.
 //   --list        prints what would run, and runs nothing.
-//   --record      writes the seconds of the cases that passed to edge-times.json.
+//   --record      writes the seconds of the cases that passed to edge-times.json (on Linux: to edge-times-linux.json).
 //
 // SERIAL's cases hold a time to a tight limit (long tasks, first frames, frames late): they run after all the others, one
 // at a time. One with room to spare is not here (an export that must beat real time does so 30 times over).
@@ -19,10 +19,13 @@ import { join } from 'node:path'
 
 const DEFAULT_S = 8
 const TIMES = new URL('./edge-times.json', import.meta.url)
+// The seconds are a Mac's. A runner with no video chip encodes and decodes in software, and there some cases take five times as long: those
+// are in this file too, with the seconds GitHub's runner took (WEB-163), or one part of the suite would get card-clip as if it were short.
+const LINUX_TIMES = new URL('./edge-times-linux.json', import.meta.url)
 const SERIAL = new Set(['report-save', 'seek-ruler', 'play-pass', 'home-drop-during-feed', 'social-video',
   'social-side-by-side', 'watch-feed', 'watch-video'])
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
-const readTimes = () => { try { return JSON.parse(readFileSync(TIMES, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return {}; throw e } }
+const readTimes = (from = TIMES) => { try { return JSON.parse(readFileSync(from, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return {}; throw e } }
 
 /** The runner's own options out of `args`; the rest are edge-cases.mjs's. */
 export function options(args) {
@@ -51,7 +54,7 @@ export function deal(names, n, secs) {
 
 /** The parent: runs the chosen cases; resolves to the exit code. `script` is edge-cases.mjs, `preview` its server. */
 export async function runAll({ script, names, only, repeat, throttle, preview, env, o }) {
-  const times = readTimes(), secs = (n) => times[n] ?? DEFAULT_S
+  const linux = process.platform === 'linux', own = readTimes(linux ? LINUX_TIMES : TIMES), times = linux ? { ...readTimes(), ...own } : own, secs = (n) => times[n] ?? DEFAULT_S
   const unknown = [...(only ?? [])].filter((n) => !names.includes(n))
   if (unknown.length) throw new Error(`no such case: ${unknown.join(', ')}`)
   for (const n of SERIAL) if (!names.includes(n)) throw new Error(`edge-runner.mjs's SERIAL names ${n}, which is no case`)
@@ -84,7 +87,7 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
   const answer = (u, ms, ok, said) => {
     u.answers++
     done.push({ name: u.name, ms, ok })
-    console.log(`${ok ? 'ok    ' : 'FAIL  '}${u.name}: ${said}`)
+    console.log(`${ok ? 'ok    ' : 'FAIL  '}${u.name}: ${said} [${(ms / 1000).toFixed(1)} s]`)
   }
 
   /** One worker, from the first case of `queue` until it is empty. One that dies fails its case, and another goes on. */
@@ -144,9 +147,9 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
   console.log(`${what}: ${done.length} answered, ${off.length ? `NOT exactly once: ${off.map((u) => u.name).join(', ')}` : 'each exactly once'}; ` +
     `${(total / 1000).toFixed(0)} s of cases in ${((Date.now() - t0) / 1000).toFixed(0)} s with ${o.jobs} job(s)`)
   if (o.record) {
-    for (const n of Object.keys(times)) if (!names.includes(n)) delete times[n]
-    for (const d of done) if (d.ok) times[d.name] = Math.round(d.ms / 100) / 10
-    writeFileSync(TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(times).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1)}\n`)
+    for (const n of Object.keys(own)) if (!names.includes(n)) delete own[n]
+    for (const d of done) if (d.ok) own[d.name] = Math.round(d.ms / 100) / 10
+    writeFileSync(linux ? LINUX_TIMES : TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(own).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1)}\n`)
   }
   console.log(failed.length ? `${failed.length} case(s) failed: ${[...new Set(failed.map((d) => d.name))].join(', ')}` : 'all cases passed')
   return failed.length || off.length ? 1 : 0

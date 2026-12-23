@@ -15,6 +15,7 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { guardWaits } from '../wait-guard.mjs'
 import { buildApp, buildServer, start } from './build.mjs'
 
 const args = process.argv.slice(2), opt = (n) => (args.includes(n) ? Number(args[args.indexOf(n) + 1]) : 1)
@@ -53,7 +54,7 @@ async function check(browser, url, files, throttle) {
   const out = [], errors = [], origin = new URL(url).origin
   /** A profile of its own. */
   const driver = async (who) => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-GB' }), page = await ctx.newPage()
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-GB' }), page = guardWaits(await ctx.newPage())
     if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     ctx.on('request', (r) => { if (!/^(blob|data):/.test(r.url()) && new URL(r.url()).origin !== origin) out.push(r.url()) })
     page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`))
