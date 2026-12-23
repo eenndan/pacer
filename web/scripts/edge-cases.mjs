@@ -486,6 +486,10 @@ const readable = async (page, what) => {
     expect(!bad.length, `${what} at ${width}: ${bad.slice(0, 4).join('; ')}`)
     const low = await page.evaluate(() => { const b = document.querySelector('dialog[open] .primary'); b?.closest('dialog').scrollTo(0, 0); return b ? b.getBoundingClientRect().bottom - innerHeight : 0 })
     expect(low <= 0, `${what} at ${width}: its main button is ${Math.round(low)} px under the window`)
+    if (width === 390 && await page.$('dialog[open]')) {   // WEB-149: the Tab key's way through the sheet
+      const w = await walk(page, { key: browserName === 'webkit' ? 'Alt+Tab' : 'Tab' })
+      expect(w.n > 1 && !w.bad.length, `${what}, by the keyboard: ${w.n} stops; ${w.bad.slice(0, 3).join('; ')}`)
+    }
   }
   await page.setViewportSize({ width: 1280, height: 800 })
 }
@@ -1830,6 +1834,66 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('#msg')?.textContent || document.querySelector('section.laps'), null, { timeout: 10000 })
     return `focus on the heading; one live region; "${label}"; More + Quick clip and Recent by keyboard (${tabs} Tabs)`
+  },
+
+  // WEB-149. The analysis by the keyboard alone, its panels open: every text and field readable, every control named, each stop of
+  // the Tab key shown; the lap table says the lap ↑/↓ reach, and it is played from its line with Space; the map says in words what it
+  // draws, and the seek bar what its strips show; what goes at its press leaves the focus near; the end of an export is announced.
+  async 'a11y-analysis'(page) {
+    const out = foreign(page), key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab', on = () => page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 3, null, { timeout: 30000 })
+    expect(await page.evaluate(() => document.querySelectorAll('main').length === 1 && document.querySelectorAll('h1').length && document.activeElement.matches('main h1')), 'no one main part whose h1 has the focus')
+    for (const s of await page.$$('.secondary summary')) { await page.keyboard.press(key); await s.focus(); await page.keyboard.press('Enter') }
+    await page.waitForSelector('.where-rows button')
+    await page.waitForSelector('.stats-tab')
+    for (const width of [390, 1400]) {
+      await sized(page, width)
+      const bad = await complaints(page, browserName === 'chrome')
+      expect(!bad.length, `at ${width}: ${bad.slice(0, 4).join('; ')}`)
+    }
+    const w = await walk(page, { max: 150, key })
+    expect(w.n > 30 && !w.bad.length, `${w.n} stops; ${w.bad.slice(0, 4).join('; ')}`)
+
+    // the lap table
+    await page.focus('.laps table')
+    const reached = () => page.$eval('.laps [role=grid]', (t) => { const r = document.getElementById(t.getAttribute('aria-activedescendant')); return r?.matches('tbody tr[aria-selected=true]') ? r.cells[0].firstChild.textContent : null })
+    const was = await reached()
+    await page.keyboard.press(was === '1' ? 'ArrowDown' : 'ArrowUp')
+    await page.waitForTimeout(100)
+    const n = await reached()
+    expect(was && n && n !== was && n === await selected(page), `the arrow went from lap ${was} to ${n}`)
+    await page.waitForFunction((n) => { const s = window.__pacerProxy.sync(); return Math.abs(s.currentT - s.session.laps.find((l) => l.n === n).startMediaT) < 0.1 }, +n, { timeout: 5000 })
+    await page.keyboard.press('Space')
+    await page.waitForSelector('.player-btn[aria-label=Pause]')
+    await page.keyboard.press('Space')
+
+    // in words
+    await page.waitForFunction((n) => new RegExp(`^Track map: lap ${n}'s line, coloured by Speed from \\d+ to \\d+ km/h; corners C1 to C\\d+, `).test(document.querySelector('.slot-map canvas').getAttribute('aria-label')), n, { timeout: 5000 })
+    const strips = await page.$eval('.seek', (e) => e.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id)?.getAttribute('aria-label')).filter(Boolean).join(' '))
+    expect(/GPS/.test(strips), `the seek bar's strips: "${strips}"`)
+
+    // the chip that goes at its press
+    await page.focus('.laps .vs:not(:disabled)')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.vs-chip')
+    await page.focus('.vs-chip')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.vs-chip', { state: 'detached' })
+    await page.waitForFunction(() => document.activeElement !== document.body, null, { timeout: 5000 })
+    const after = await on()
+
+    // an export that ends
+    await page.focus('.export summary')
+    await page.keyboard.press('Enter')
+    const said = page.locator('.export > [role=status]')
+    expect(await said.textContent() === '', `said before anything was saved: ${await said.textContent()}`)
+    await page.focus('.more-body button')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('.export > [role=status]')?.textContent === 'The video is saved', null, { timeout: 60000 })
+    await page.waitForFunction(() => document.activeElement !== document.body, null, { timeout: 5000 })
+    expect(!out.length, `foreign: ${out}`)
+    return `${w.n} stops, each shown; lap ${n} said and played from its line; the map and the strips in words; the chip's focus to ${after.slice(0, 40)}…; the export's end said; 0 foreign requests`
   },
 
   // 17. A click on the lap whose first frame is already on screen (WEB-42): it plays from there

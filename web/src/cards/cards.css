@@ -1,5 +1,5 @@
 /* The sheets that make a picture or a clip (WEB-128): what is made beside what can be chosen; on a phone, above it. */
-.card-dialog { width: min(760px, calc(100vw - 2 * var(--s3))); }
+.card-dialog { width: min(760px, calc(100vw - 2 * var(--s3))); scroll-padding-bottom: 80px; }
 .card-both { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--s5); align-items: start; }
 /* One height for every shape: nothing beside or under it moves when another is chosen. */
 .card-view { height: 480px; display: flex; align-items: center; justify-content: center; min-width: 0; }

@@ -86,7 +86,7 @@ export async function walk(page, { max = 40, back = false, key = 'Tab' } = {}) {
     end.style.cssText = 'position:absolute;bottom:0'
     end.focus({ preventScroll: true })
   }, back)
-  for (; n < max; n++) {
+  for (let blank = 0; n < max; n++) {
     await page.keyboard.press(back ? `Shift+${key}` : key)
     const said = await page.evaluate(() => {
       const e = document.activeElement, seen = window.__stops
@@ -98,11 +98,13 @@ export async function walk(page, { max = 40, back = false, key = 'Tab' } = {}) {
       const lit = (x, pseudo) => { const s = getComputedStyle(x, pseudo); return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2) || s.boxShadow.includes(c.color) || (pseudo && s.borderTopColor === c.color) }
       const name = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${(e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 30)}"`
       const ring = [e, e.parentElement, e.nextElementSibling, ...e.children].some((x) => x && lit(x)) || lit(e, '::after')
-      const nav = document.getElementById('nav'), a = e.getBoundingClientRect(), b = nav?.getBoundingClientRect()
-      const under = nav && !nav.contains(e) && !nav.inert && /dock|top/.test(nav.className) && a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : 0
-      return [ring ? '' : `${name} has the focus and nothing shows it`, under > 1 && a.height < innerHeight - b.height ? `${name} is ${Math.round(under)} px under the navigation` : '',
+      const nav = document.getElementById('nav'), a = e.getBoundingClientRect(), sheet = e.closest('dialog')
+      const bar = sheet ? [...sheet.querySelectorAll('.soc-acts')].find((x) => getComputedStyle(x).position === 'sticky') : nav && !nav.inert && /dock|top/.test(nav.className) ? nav : null, b = bar?.getBoundingClientRect()
+      const under = bar && !bar.contains(e) && !e.contains(bar) && a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : 0
+      return [ring ? '' : `${name} has the focus and nothing shows it`, under > 1 && a.height < innerHeight - b.height ? `${name} is ${Math.round(under)} px under the ${sheet ? "sheet's buttons" : 'navigation'}` : '',
         a.bottom <= 0 || a.top >= innerHeight ? `${name} has the focus out of sight` : ''].filter(Boolean)
     })
+    if (!said && !n && blank++ < 3) { n--; continue }   // from the browser's own controls into the page
     if (!said) break
     bad.push(...said)
   }
