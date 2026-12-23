@@ -474,7 +474,7 @@ const steps = {
 
   async goals() {
     const t = []
-    await goto(`#/lap/${shared[0].id}`, () => document.querySelector('.soc-lap h1'))
+    await goto('#/lap/s1', () => document.querySelector('.soc-lap h1'))   // another's: one's own is no goal (WEB-145)
     await page.locator('.soc-acts >> text=Beat this lap').click({ timeout: 5000 }).catch(() => {})
     const set = await page.waitForSelector('.soc-acts [aria-pressed=true]:has-text("Goal set")', { timeout: 5000 }).then(() => true, () => false)
     const track = await page.evaluate((id) => [...document.querySelectorAll('.soc-lap a[href^="#/track/"]')][0].hash, shared[0].id)
@@ -491,6 +491,7 @@ const steps = {
   async file() {
     const s = shared[0]
     await goto(`#/lap/${s.id}`, () => document.querySelector('.soc-lap video')?.readyState >= 2)
+    await page.click('.soc-fold')   // "More" (WEB-145)
     await page.click('.soc-acts >> text=Save as file…')
     await page.waitForSelector('.soc-sheet button.primary')
     await page.evaluate(() => { window.showSaveFilePicker = undefined })

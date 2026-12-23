@@ -8,10 +8,10 @@
 
 import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts'
 import type { Aside } from './refusals'
-import { AnalysisError, analyzeDetailed, type Analysis, type LatePatch } from '../analysis/index'
+import { AnalysisError, analyzeDetailed, type Analysis, type AnalyzeOptions, type LatePatch } from '../analysis/index'
 import type { SectorLine } from '../analysis/sectors'
 import { summarize } from '../analysis/stats'
-import { loadCore } from '../core/index'
+import { loadCore, type Line } from '../core/index'
 import { shown, WHY_SHORT } from '../analysis/unread'
 import { groupRecordings, hasGpmfTrack, parseGoProName, readRecording, refusalOf, UnreadError, type ChapterVideo } from '../demux/index'
 
@@ -32,6 +32,14 @@ export interface SectorsRequest {
   key: string
   /** Sent with the first request only (and again if the worker answers 'need-raw'). */
   raw?: RawTelemetry
+  /** WEB-154: with it, what the session's own scan measured off the IMU. */
+  kept?: AnalyzeOptions['kept'] & { lagS: number }
+  /** WEB-154: the session's start/finish line where it is not the loader's (with `retime`, the one to cut the laps by) and
+   *  whether the user placed it. */
+  start?: Line | undefined
+  confirmed?: boolean | undefined
+  /** WEB-154: answer with the Session as that line cuts it, too. */
+  retime?: boolean
   lines?: SectorLine[]
   /** Place this many evenly spaced lines (Session.suggest_sectors) instead of `lines`. */
   suggest?: number
@@ -63,8 +71,11 @@ export type ScanWorkerMessage =
 
 /** WEB-54: the answer to a SectorsRequest (a sectors-only worker posts nothing else); `tables`
  *  null when there is nothing to time. */
+/** WEB-154: what of a Session hangs on its start/finish line. */
+export type Cut = Pick<Session, (typeof CUT)[number]>
+const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats'] as const
 export type SectorsWorkerMessage =
-  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number }
+  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
 
 // The DOM lib's Worker has the same postMessage/onmessage shape as the worker scope (whose
@@ -209,17 +220,19 @@ async function scanDemo(buf: ArrayBuffer, coreUrl: string): Promise<void> {
 export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides' | 'quickestS'>
 
 // WEB-54: the one session this worker times sectors for (a sectors worker serves one Session).
-let held: { key: string; analysis: Analysis } | null = null
+let held: { key: string; session: Session; analysis: Analysis; at: string } | null = null
 
 async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   const t0 = performance.now()
   if (held?.key !== r.key) {
     if (!r.raw) { postSectors({ type: 'sectors', seq: r.seq, key: r.key, needRaw: true }); return }
     // The same pipeline as the scan, on the same GPS: the same laps, the same local frame (check.mjs
-    // proves the tables string-equal). No IMU in a stored Session, so no lag: sectors never read it.
-    held = { key: r.key, analysis: analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
-      { key: r.key, name: '', bytes: 0 }, { gpsLagS: 0 }).analysis }
+    // proves the tables string-equal). No IMU in a stored Session: what was measured with it comes along (WEB-154).
+    held = { key: r.key, at: '', ...analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
+      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {} }) }
   }
+  const at = r.start ? `${r.start} ${r.confirmed}` : ''
+  if (r.start && at !== held.at) held = { key: r.key, at, ...held.analysis.recut(r.start, !!r.confirmed) }
   const a = held.analysis
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
   const lines = sug ? (r.keep ? [...r.keep, ...sug.slice(-1)] : sug) : (r.lines ?? [])
@@ -231,6 +244,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
       ...(t.quickest ? { quickestS: t.quickest } : {}) }
   }
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
+    ...(r.retime ? { cut: Object.fromEntries(CUT.map((k) => [k, held!.session[k]])) as Cut } : {}),
     ms: performance.now() - t0 })
 }
 

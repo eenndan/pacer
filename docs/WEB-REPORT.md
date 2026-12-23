@@ -254,6 +254,7 @@ oracle) unless noted:
 | the comparison video's layouts, resolutions and qualities; the report map's chequered start/finish mark; NEW PB on the lap card | #1082 (WEB-113.10 to .19) |
 | the selected lap's corners (the desktop's Corners ▸ "Lap N") as a Stats tab: 9,184 cells with their colours and hovers equal, in km/h and mph; the corner walk ⌥←/→: 2,262 steps land on or say the same; the lap times CSV: 14 files byte-equal | #1115 (WEB-150.2, .3, .5) |
 | playback into the next lap takes the chart, the map and the table along; ← and → move the video from anywhere on the page: edge case `follow-lap`, not a parity check | #1115 (WEB-150.1, .4) |
+| the start/finish line: dragged by mouse, finger or arrow keys, undone, reverted, kept with the recording; while timing is provisional the lap table has no ★, "best" or gap. 88 edits, undos and reverts over 4 sessions, 8 of them with no lap: lines, laps, words and 18,893 report lines equal to the desktop's | #1123 (WEB-154.x) |
 | every corner under "Where the time is", with the reason for each not ranked | #1115 (WEB-150.7) |
 | the analysis in mph: tables, tiles, hovers, coaching, the summary, the report and its pictures: 5 sessions and the seeded cases, 528 texts and 487 figures of the speed distribution equal to the desktop's mph mode, and no other text changes | #1073 (WEB-106.x) |
 
@@ -297,7 +298,7 @@ unless it says so):
 | the chart's datum cursor (D) and window statistics, its ideal-Δ overlay, a time axis; panning and zooming the charts or the map by hand; dragging the marker on the map | WEB-113's inventory; WEB-113.6 |
 | compare at a corner and its loop in both videos | WEB-113.4 |
 | the lap channels CSV; exporting a pass with its run-up, all laps or the whole session | WEB-150.6; WEB-97.3 |
-| in the lap table while the timing is provisional: the desktop drops the ★, "best" and the red gaps; sorting, the gap bar and the strip of excluded laps with their reasons | found by WEB-150 |
+| in the lap table: sorting, the gap bar and the strip of excluded laps with their reasons | found by WEB-150 |
 | the live brake points (▼) on the map and chart, gain and loss shading on the Δ chart, more than two laps on the charts, the g-meter over the full-screen video, the grip envelope | found by WEB-150 |
 | the video full screen (F) and its live readout (I); a lap race (R); several laps selected at once; ⌘K | WEB-113's inventory |
 | of the slow-lap finder: the ↓ key walking on from the landed row, the ⌘K command | WEB-96.2 |
@@ -306,7 +307,7 @@ unless it says so):
 | the seek bar's wheel (on a page it would trap the page's scroll) | WEB-85.5 |
 | the colour-blind palette | WEB-59.5, WEB-61.5 |
 | "Snap to track" for sector handles; redo | WEB-55.4, WEB-54.8 |
-| a start/finish line drag | WEB-73.2 (the web has none) |
+| saving the moved start/finish line as a track of one's own | WEB-154.6 |
 | the lap ⚠ sentence for an unread chapter, the chapter chip | #1030 "Known, not fixed" |
 | delta bar and g-meter in the export overlay | WEB-4 |
 | the focus loop, other sessions' history, race-day features | #979 |
@@ -342,14 +343,12 @@ unless it says so):
 - **Synthetic checks prove only the shapes they have.** The real recording found what every gate had passed: four faults of
   hovers and the seek bar (#1040, #1043), a pass played that the desktop refuses to time (#1090), and a last corner that
   looped from the start of the lap (#1100). A synthetic recording has to have the shape before a case can hold it.
-- **Some timing texts say to drag the start/finish line**, and the web has none to drag. While timing is provisional its lap table keeps
-  the ★ and the red gaps that the desktop drops (#1115).
 - **Little room is left** in `scan.worker.js`, `lapRuler.js` and `SocialApp.js` ("Bundle sizes"). The scan worker has grown from
   11.9 KB (#959); it cost ~4 ms of a ~630 ms first lap in #1015 and 18 ms in #1040.
 - **The reference pick without a hover has no margin**: up to 296 ms against 300 on 4K footage (#1017).
 - **Side by side, the second video drops frames**: 8 to 77 over a lap on the real recording (WEB-140). WEB-141 is on it.
-- **Sessions and tabs of older builds.** A session cached before WEB-93 has no HTML report and one before WEB-113 no played
-  passes until it is scanned again. A tab of an older build is shut out only once a later build raises the store's number,
+- **Sessions and tabs of older builds.** A session cached before WEB-93 has no HTML report, one before WEB-113 no played
+  passes, and one before WEB-154 no Rotation or IMU row once its line is moved, until it is scanned again. A tab of an older build is shut out only once a later build raises the store's number,
   which has not happened: until then it can overwrite a record that is there (WEB-142.3, .4).
 - **Unexplained failures.** `home-drop-during-feed` times out now and then: 1 of 12 runs before WEB-135, 1 of 20 with it (#1105). The WebKit
   compare-pane repeat failed once in 55 (#1017), `social-side-by-side` once, two frames off (#1082). None was explained.

@@ -120,7 +120,7 @@ export default function GMeterPanel(props: { session: Session; lapN?: number; ma
     if (open) { draw(place()); marker.current = draw }
     else marker.current = null
     return () => { if (marker.current === draw) marker.current = null }
-  }, [g, s, lapN, open])
+  }, [g, s.laps, lapN, open])
 
   if (!g) return null
   return (

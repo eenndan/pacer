@@ -51,6 +51,8 @@ export interface SessionRecord {
    *  a re-scan of the same files gets the same numbers back; a mismatch drops the lines. */
   sectorLines?: [number, number, number, number][]
   sectorFrame?: [number, number, number]
+  /** WEB-154: the start/finish line he moved, in the same frame, and 1 where that confirmed the timing. */
+  startLine?: [number, number, number, number, 0 | 1]
   /** WEB-59: the map line's colouring mode last picked for this recording (Session.lineMode). */
   lineMode?: string
   /** WEB-127: the user's own name for it; absent: the files'. */
@@ -115,6 +117,11 @@ const uncache = (all: SessionRecord[], keep: number, but: string): Write[] =>
   all.filter((r) => r.cached && r.id !== but).sort((a, b) => b.savedAt - a.savedAt).slice(keep)
     .flatMap((r) => [{ store: 'cache', del: r.id }, { store: 'sessions', put: { ...r, cached: false } }])
 
+const lapsOf = ({ laps, summary: { lapCount, fastestS, fastestN } }: Session) =>
+  ({ lapCount, fastestS, fastestN, lapTimes: laps.filter((l) => l.valid).map((l) => l.timeS) })
+const startOf = ({ track: { line, confirmed } }: Session): SessionRecord['startLine'] =>
+  confirmed === undefined ? undefined : [...line, confirmed ? 1 : 0]
+
 /** Saves (or refreshes) the record of a session that just became ready; returns its id. */
 export async function remember(
   session: Session,
@@ -124,7 +131,6 @@ export async function remember(
   const first = chapters[0]?.file
   if (!first) return null
   const id = sessionId(session.key, first)
-  const timed = session.laps.filter((l) => l.valid)
   const rec: SessionRecord = {
     id,
     key: session.key,
@@ -132,10 +138,7 @@ export async function remember(
     date: first.lastModified,
     bytes: session.bytes,
     track: session.track.name,
-    lapCount: session.summary.lapCount,
-    fastestS: session.summary.fastestS,
-    fastestN: session.summary.fastestN,
-    lapTimes: timed.map((l) => l.timeS),
+    ...lapsOf(session),
     chapters: chapters.map((c) => ({ name: c.name, size: c.file.size, lastModified: c.file.lastModified, handle: c.handle })),
     dir: extra.dir,
     savedAt: Date.now(),
@@ -145,8 +148,8 @@ export async function remember(
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
   // mode; WEB-127: and its name. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
   const over = (r: SessionRecord, prev?: SessionRecord): SessionRecord => {
-    const lines = session.sectorLines ?? prev?.sectorLines, lineMode = session.lineMode ?? prev?.lineMode
-    return { ...r, ...(lines ? { sectorLines: lines, sectorFrame: frameOf(session) } : {}), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}) }
+    const lines = session.sectorLines ?? prev?.sectorLines, lineMode = session.lineMode ?? prev?.lineMode, startLine = startOf(session) ?? prev?.startLine
+    return { ...r, ...(lines || startLine ? { sectorLines: lines, sectorFrame: frameOf(session), startLine } : {}), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}) }
   }
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
   const both: ['sessions', 'cache'] = ['sessions', 'cache']
@@ -184,7 +187,7 @@ export async function remember(
 
 /** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both
  *  with no work. Nothing for an unkept session, nor for one another tab took out meanwhile (WEB-134). */
-async function saveSet(session: Session, chapters: ChapterFile[], set: Partial<SessionRecord>): Promise<void> {
+async function saveSet(session: Session, chapters: ChapterFile[], set: Partial<SessionRecord>): Promise<{ id: string; date: number } | void> {
   const first = chapters[0]?.file
   if (!first) return
   const id = sessionId(session.key, first)
@@ -192,19 +195,23 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: Partial<S
     { store: 'sessions', edit: [id, (was: SessionRecord) => ({ ...was, ...set })] },
     { store: 'cache', edit: [id, (was: CachedSession) => ({ ...was, session })] },
   ])
+  return { id, date: first.lastModified }
 }
-/** WEB-54: after a sector edit: the lines, and the tables that came of them. */
-export const saveSectors = (session: Session, chapters: ChapterFile[]): Promise<void> =>
-  saveSet(session, chapters, { sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session) })
+/** WEB-54: after an edit of a line: the lines, and all that came of them (WEB-154: the laps, where the start line moved; what
+ *  the library read off the old ones goes). */
+export const saveLines = (session: Session, chapters: ChapterFile[]): ReturnType<typeof saveSet> =>
+  saveSet(session, chapters, { sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session),
+    ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), lib: undefined } : {}) })
 
+export interface StoredLines { start: SessionRecord['startLine']; sectors: [number, number, number, number][] }
 /** WEB-54: the lines a fresh scan of these files should get back, or null. */
-export async function storedSectors(session: Session, chapters: ChapterFile[]): Promise<[number, number, number, number][] | null> {
+export async function storedSectors(session: Session, chapters: ChapterFile[]): Promise<StoredLines | null> {
   const first = chapters[0]?.file
   if (!first || session.sectorLines) return null
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
   const f = rec?.sectorFrame, now = frameOf(session)
-  if (!rec?.sectorLines?.length || !f || f[0] !== now[0] || f[1] !== now[1] || f[2] !== now[2]) return null
-  return rec.sectorLines
+  if (!(rec?.startLine || rec?.sectorLines?.length) || !f || f[0] !== now[0] || f[1] !== now[1] || f[2] !== now[2]) return null
+  return { start: rec.startLine, sectors: rec.sectorLines ?? [] }
 }
 
 /** WEB-59: after a pick of the map line's mode. */
