@@ -46,25 +46,29 @@ globalThis.requestAnimationFrame = (f) => { frames.add(f); return 1 }
 globalThis.cancelAnimationFrame = () => {}
 
 /** B's rate at each second of A's lap. → how far from it the one set was (root mean square, %), and how far apart the two (frames: median, p99). */
-async function drive(rate: (s: number) => number) {
+async function drive(rate: (s: number) => number, speed: number) {
   const N = 201, T = 40, ta: number[] = [], tb: number[] = []
   for (let i = 0, b = 0; i < N; i++) { ta.push((i * T) / (N - 1)); tb.push(b); b += (T / (N - 1)) * rate(((i + 0.5) * T) / (N - 1)) }
   now = 0
   frames.clear()
   const a = new Video(), b = new Video(), p = new PairSync(a as unknown as HTMLVideoElement, b as unknown as HTMLVideoElement, ta, tb, FPS)
-  p.seek(0)
+  p.rate = speed
+  p.seek(0.0127)   // inside a frame, as it is after any pause
   p.toggle()
+  let from = 0
   const off: number[] = [], apart: number[] = []
-  while (a.currentTime < T - 1) {
+  while (a.currentTime < (speed < 1 ? 8 : T - 1)) {
     now += 1000 / HZ
     a.refresh(1 / HZ)
     b.refresh(1 / HZ)
     for (const f of [...frames]) { frames.delete(f); f(now) }
     await new Promise((ok) => setTimeout(ok, a.paused ? 9 : 0))   // the start is waited for by timers
     if (now > 200000) throw new Error('it does not play')
-    if (a.currentTime < 2) continue
+    if (a.paused) continue
+    from ||= now
+    if (now - from < 400) continue
     const x = (a.currentTime / T) * (N - 1), i = Math.floor(x)
-    off.push(b.playbackRate / rate(a.currentTime) - 1)
+    off.push(b.playbackRate / speed / rate(a.currentTime) - 1)
     apart.push(Math.abs(b.currentTime - (tb[i]! + (tb[i + 1]! - tb[i]!) * (x - i))) * FPS)
   }
   p.close()
@@ -73,11 +77,12 @@ async function drive(rate: (s: number) => number) {
 }
 
 let bad = 0
-for (const [name, rate, shake, median, p99] of [
-  ['two laps alike', (s: number) => 1 + 0.12 * Math.sin(s * 0.9) + 0.06 * Math.sin(s * 2.3), 1.2, 0.25, 1],
-  ['0.3 to 3.3 times', (s: number) => 0.95 * Math.exp(0.75 * Math.sin(s * 0.8) + 0.5 * Math.sin(s * 2.1)), 2.5, 0.25, 1.2],
+for (const [name, rate, speed, shake, median, p99] of [
+  ['two laps alike', (s: number) => 1 + 0.12 * Math.sin(s * 0.9) + 0.06 * Math.sin(s * 2.3), 1, 1.2, 0.25, 1],
+  ['0.3 to 3.3 times', (s: number) => 0.95 * Math.exp(0.75 * Math.sin(s * 0.8) + 0.5 * Math.sin(s * 2.1)), 1, 2.5, 0.25, 1.2],
+  ['in slow motion', (s: number) => 1 + 0.12 * Math.sin(s * 0.9) + 0.06 * Math.sin(s * 2.3), 0.25, 5, 0.25, 0.5],
 ] as const) {
-  const r = await drive(rate), ok = r.shake < shake && r.median < median && r.p99 < p99
+  const r = await drive(rate, speed), ok = r.shake < shake && r.median < median && r.p99 < p99
   if (!ok) bad++
   console.log(`${ok ? 'ok   ' : 'FAIL '} ${name}: the rate ${r.shake.toFixed(2)} % off what the laps ask for (limit ${shake}), set ${r.sets} times; apart ${r.median.toFixed(2)} frames at the median, ${r.p99.toFixed(2)} at p99 (limits ${median}, ${p99})`)
 }

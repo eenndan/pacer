@@ -19,18 +19,19 @@ const LEAD_S = 0.04         // a new rate is heard by the decoder about this muc
 const SEEK_S = 0.2          // an error (at real time) past this is sought, not steered
 const SEEK_AGAIN_MS = 600   // a seek takes a while to show; not another meanwhile
 const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decodes
-const HEARD = 0.1           // how much of what a clock is off by one frame puts right
+const HEARD = 0.1           // how much of what a clock is off by one frame puts right; more in slow motion, where they are few and told of as well
 const LOST_S = 0.1          // off by more, it has jumped or stood still: the frame is believed at once
 
-/** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins. */
-interface Seen { t: number; at: number; frame: number }
+/** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins; `n`: how many were told of. */
+interface Seen { t: number; at: number; frame: number; n: number }
 /** The clock at `now`, having run at `rate` since. */
 const on = (c: Seen, now: number, rate: number): Seen => ({ ...c, t: c.t + ((now - c.at) / 1000) * rate, at: now })
 /** The clock, now that the frame `s` was told of. */
 const heard = (c: Seen | null, s: Seen, rate: number): Seen => {
   if (!c) return s
-  const n = on(c, s.at, rate), off = s.t - n.t
-  return Math.abs(off) > LOST_S ? s : { ...s, t: n.t + HEARD * off }
+  // The first is the one it stood on, and says little: the second is believed, then their mean, until that is a tenth.
+  const p = on(c, s.at, rate), off = s.t - p.t, by = Math.max(HEARD, HEARD / Math.max(rate, HEARD), 1 / c.n)
+  return Math.abs(off) > LOST_S ? s : { ...s, t: p.t + by * off, n: c.n + 1 }
 }
 /** What a video runs at now. */
 const rateOf = (v: HTMLVideoElement): number => (v.paused ? 0 : v.playbackRate)
@@ -171,7 +172,7 @@ export class PairSync implements Clip {
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
-        seen({ t: m.mediaTime, at: m.expectedDisplayTime, frame: m.mediaTime })
+        seen({ t: m.mediaTime, at: m.expectedDisplayTime, frame: m.mediaTime, n: 1 })
         v.requestVideoFrameCallback(next)
       }
       v.requestVideoFrameCallback(next)
@@ -179,7 +180,7 @@ export class PairSync implements Clip {
       const next = (now: number) => {
         if (gone.aborted) return
         const t = (v as HTMLVideoElement).currentTime
-        seen({ t, at: now, frame: t })
+        seen({ t, at: now, frame: t, n: 1 })
         requestAnimationFrame(next)
       }
       requestAnimationFrame(next)
