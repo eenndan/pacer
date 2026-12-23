@@ -76,8 +76,11 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
     const next = (_: number, m: VideoFrameCallbackMetadata) => { told = m.mediaTime; look(); if (!off) v.requestVideoFrameCallback(next) }
     const frames = 'requestVideoFrameCallback' in v
     if (!off && frames) v.requestVideoFrameCallback(next)
-    // The frame may be told of before the seek is.
-    const landed = () => { if (!frames) told = (v as HTMLVideoElement).currentTime; look() }
+    // The frame may be told of before the seek is; and at rest Chrome does not always tell of it, though it is there: two frames on, it is taken so.
+    const landed = () => {
+      look()
+      if (!off && (!frames || v.paused)) requestAnimationFrame(() => requestAnimationFrame(() => { if (!frames || v.paused) told = (v as HTMLVideoElement).currentTime; look() }))
+    }
     for (const e of ['seeked', 'playing']) v.addEventListener(e, landed)
     return () => {
       off = true
