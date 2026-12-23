@@ -11,6 +11,9 @@
 .fs-big { font-size: min(22px, 5.2vw); } .fs-big b { font-weight: inherit; }
 .fs-read .ahead { color: var(--faster); } .fs-read .behind { color: var(--slower); }
 .fs-read .fs-dim { color: var(--dim); } .fs-of { color: var(--acc); }
+.fs-lead { display: block; min-width: var(--tap); min-height: var(--tap); margin-top: 4px; padding: 0 var(--s3); font: inherit; font-size: var(--t-s); color: var(--fg);
+  background: #15181ed9; border: 1px solid var(--line-2); border-radius: var(--r2); cursor: pointer; pointer-events: auto; }
+.fs-lead[aria-pressed=true] { color: #15181e; background: var(--acc); border-color: var(--acc); } .fs-lead[aria-disabled=true] { color: var(--dim); }
 .fs-dial { right: 12px; }
 .fs-out { visibility: hidden; }
 .fs-hint { position: absolute; z-index: 3; left: var(--s2); right: var(--s2); top: var(--s2); width: fit-content; padding: var(--s1) var(--s3);

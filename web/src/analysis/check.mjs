@@ -3784,6 +3784,15 @@ if (oi < 0) {
 if (!realFiles.length) {
   const X = await import(pathToFileURL(join(here, 'crossRef.ts')).href)
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'cross.json'), 'utf8'))
+  const { lapCorners } = await import(pathToFileURL(join(here, 'lapCorners.ts')).href)
+  const { inMph } = await import(pathToFileURL(join(here, 'mph.ts')).href)
+  const { badge, seam, seamTip, sinceEntry } = await import(pathToFileURL(join(here, 'badge.ts')).href)
+  const { hasIdeal, LEAD_TIP, leadTip, linesAt } = await import(pathToFileURL(join(here, 'readout.ts')).href)
+  const { mediaAt } = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const { pairFlagged } = await import(pathToFileURL(join(here, 'compare.ts')).href)
+  const TONE = { ahead: -1, '': 0, behind: 1 }
+  const Ink = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
+  const lead = { runs: 0, cells: 0, hero: 0, tones: new Set(), leads: new Set() }
   const edit = (raw, ops) => {
     const r = { ...raw }
     for (const [op, a, b, y0, x0] of ops) {
@@ -3852,10 +3861,45 @@ if (!realFiles.length) {
     }
     for (const [a, b, said] of P.says) {
       says++
-      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b)
+      // WEB-171: the desktop's caption names the lap table; of its two views only the corners follow a reference (`same.laps` below)
+      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b.replace('the Δ charts and lap table still', "the Δ chart and the corners' Δ still"))
+      same(`${w} seam's hover`, seamTip(a, 'the reference lap', X.gapNeutral(c, a)), said.tip)
       same(`${w} picker item`, X.refChoiceLabel(c, b), said.item)
       same(`${w} seam`, X.seamCaption(c, a, b), said.seam)
       same(`${w} lap ${a} vs ${b} neutral`, `${X.gapNeutral(c, a)},${X.gapNeutral(c, a, b)}`, said.neutral.join())
+    }
+    // WEB-171: the corners' Δ against that lap, the readout's, and what the reference leaves alone
+    same(`${w}: what a reference changes in the Laps table, Stats and coaching`, Object.entries(P.same).filter(([, v]) => !v).join(), '')
+    const ref1 = { label: c.label, corners: X.refCorners(c), gap: (n, t) => X.deltaToRefShown(c, n, t) }
+    for (const [unit, t] of Object.entries(P.corners)) for (const [n, [self, want]] of Object.entries(t.laps ?? {})) {
+      const v = lapCorners(unit === 'mph' ? inMph(s) : s, Number(n), ref1), at = `${w} lap corners ${n} (${unit})`
+      if (!v) { if (want.length) fail(`${at}: no table`); continue }
+      same(`${at}: the head`, v.heads[2], P.corners.head)
+      same(`${at}: caption`, JSON.stringify([v.caption, v.self]), JSON.stringify([t.caption, self]))
+      v.tips.forEach((tip, k) => same(`${at}: the hover of ${v.heads[k]}`, tip, t.tips[k]))
+      same(`${at}: rows`, v.rows.length, want.length)
+      want.forEach((r, i) => r.forEach((q, k) => {
+        if (k === 7) return   // Grip reads no reference, and these recordings have no g on this side (held above)
+        const g = v.rows[i]?.cells[k], mark = !g ? '' : g.best ? 'b' : g.muted ? 'm' : g.tone ? (g.tone > 0 ? '-' : '+') : ''
+        lead.cells++
+        if (k === 2 || k === 4) lead.tones.add(mark)
+        same(`${at} C${i + 1} ${v.heads[k]}`, JSON.stringify(g && (mark || g.tip ? [g.text, mark, g.tip ?? ''] : g.text)), JSON.stringify(q))
+      }))
+    }
+    for (const [n, want, rows] of P.shading) {
+      const q = X.refCurves(c, n), g = q && Ink.gainToRef(q), at = `${w} shading of lap ${n}`
+      same(at, JSON.stringify(!g ? [] : [1, -1].flatMap((way) => Ink.runsOf(g.sign, way).map(([i, j]) => [way, i, g.sign[j] === way ? j : j - 1])).sort((x, y) => x[1] - y[1])), JSON.stringify(want))
+      same(`${at}, the legend`, [1, -1].filter((way) => want.some((r) => r[0] === way)).map((way) => Ink.gainWords(Ink.lapName(s, n), way)).join(), rows.join())
+      lead.runs += want.length
+    }
+    for (const [n, t, on, off] of P.hero) {
+      const m = mediaAt(s, s.laps.find((l) => l.n === n).startT + t)
+      for (const [best, want] of [[false, on], [true, off]]) {
+        const l = linesAt(s, m, false, false, { best, ref: ref1 })
+        lead.hero++
+        lead.leads.add(want[0].split(' ')[0])
+        same(`${w} readout of lap ${n} at ${t} s, "vs ideal" ${best ? 'off' : 'on'}`, JSON.stringify([l.delta, TONE[l.tone]]), JSON.stringify(want))
+      }
     }
     for (const [b, rows] of P.ghosts) for (const [t, want] of rows) {
       const g = X.refGhost(c, b, t)
@@ -3866,11 +3910,31 @@ if (!realFiles.length) {
   }
   fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
   for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)
+  for (const [d, neutral, text, tone] of fx.seam) { const r = seam(d, neutral); same(`seam ${d} ${neutral}`, `${r.text}|${TONE[r.cls]}`, `${text}|${tone}`) }
+  for (const [name, a, b, caption, tip, flagged] of fx.own) {
+    const s = made.get(name)
+    same(`seam of laps ${a} and ${b} of ${name}`, `lap ${a} vs lap ${b}|${seamTip(a, `lap ${b}`, pairFlagged(s, a, b))}|${pairFlagged(s, a, b)}`, `${caption}|${tip}|${flagged}`)
+  }
+  for (const [stretch, d, neutral, typical, text, tone, tail] of fx.atPass) {
+    const r = seam(d, neutral, typical ? 'Δtyp' : 'Δbest')
+    same(`the big gap at a pass, ${stretch} ${d} ${neutral}`, `${r.text}|${TONE[r.cls]}|${sinceEntry(stretch)}`, `${text}|${tone}|${tail}`)
+  }
+  same('seam: a dash on both', seam(null, false).text, badge(null, false).text)
+  {
+    const s = [...made.values()].find((x) => x !== none && hasIdeal(x)), [tip, one, no] = fx.leadTips, bare = (x) => ({ ...x, stats: { ...x.stats, idealSegs: undefined } })
+    same('"vs ideal": the hover', `${LEAD_TIP}. The other number is always in the readout's tooltip.`, tip)
+    same('"vs ideal": the hover with an ideal', leadTip(s, false), LEAD_TIP)
+    same('"vs ideal": one lap gave every piece', leadTip({ ...s, stats: { ...s.stats, idealSegs: s.stats.idealSegs.map(([b, , ...x]) => [b, 0, ...x]) } }, false), `${LEAD_TIP}\n\n${one}`)
+    same('"vs ideal": no corners', leadTip(bare(s), false), `${LEAD_TIP}\n\n${no}`)
+    if (/your best (single )?lap/.test(leadTip(bare(s), true).replace(/so your ideal lap IS that lap/, ''))) fail(`"vs ideal" with a reference: ${leadTip(bare(s), true)}`)
+  }
+  if (!['+', '-', ''].every((t) => lead.tones.has(t)) || !['Δideal', 'Δref'].every((t) => lead.leads.has(t))) fail(`cross: a tone or a gap is not reached: ${[...lead.tones, ...lead.leads]}`)
   same('cross: no GPS here', X.NO_GPS_NO_REFERENCE, fx.noGps)
   if (!(ok >= 6 && refused >= 12 && ghosts && undrawn)) fail(`cross: ${ok} accepted, ${refused} refused, ${ghosts} ghosts, ${undrawn} undrawn: a branch is not reached`)
   const bound = { d: 1e-7, shown: 1e-7, place: 1e-7, back: 1e-7, x: 1e-7, speed: 1e-5, ghost: 1e-5, knot: 1e-6 }
   for (const k in bound) if (!(max[k] <= bound[k])) fail(`cross ${k}: max |Δ| ${max[k]}`)
-  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; max|Δ| `
+  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; `
+    + `${lead.cells} cells of the corners against that lap, ${lead.runs} shaded runs, ${lead.hero} readouts and ${fx.seam.length + fx.atPass.length} big gaps equal; max|Δ| `
     + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
 }
 

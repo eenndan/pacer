@@ -9,7 +9,8 @@
 //          best lap ("Δbest −0.31 s ▲"). From the lap's flag on it is the difference of the printed times
 //   tone   ahead / behind; none, and no arrow, inside the 0.07 s timing step or on a lap kept out of the bests
 //   tail   the speed at the nearest fix; "whole lap" while the playhead has not moved since the page showed the lap
-// Not here: the desktop's switch between the two gaps, and a gap to another recording's reference lap.
+//          The driver may ask for the second in place of the first (`Lead.best`, the desktop's "vs ideal"); with a lap of another
+//          recording for a reference it is to that lap, "Δref" (Session.lap_delta_shown)
 
 import type { Lap, Session } from '../contracts'
 import { DELTA_S_GRID, lapColumnsOf } from './delta'
@@ -47,10 +48,28 @@ export function clock(s: number): string {
   return `${m}:${((ms - m * 60000) / 1000).toFixed(3).padStart(6, '0')}`
 }
 
+/** What the gap leads with: the best lap though there is an ideal, and the reference loaded (app/reference.tsx). */
+export interface Lead { best?: boolean; ref?: { gap(lapN: number, tIn: number): number | null } | null }
+/** Whether this recording has an ideal lap to lead with (CentralView._ideal_state "stitched"). */
+export const hasIdeal = (s: Session): boolean => baseOf(s).ideal !== null
+
+/** The switch between the two (central_view._IDEAL_CHIP_TIP less its last sentence: this readout has no hover), and why it is off. */
+export const LEAD_TIP = 'Hero readout reference: ON = Δ to your IDEAL LAP — your quickest time through each corner and each straight, stitched together ' +
+  'into one synthetic lap (not a single lap you have driven); OFF = Δ to your best single lap'
+const LEAD_ONE = 'Unavailable on this recording: one lap was quickest through every corner and every straight, so your ideal lap IS that lap and a Δ ' +
+  'against it would read zero the whole way round. The readout is measured against your best lap instead. It comes back as soon as a different lap is quickest somewhere.'
+const LEAD_NONE = 'Unavailable on this recording: Pacer found no corners here, so there is no corner/straight partition to stitch an ideal lap from. ' +
+  'The readout is measured against your best lap instead.'
+export function leadTip(s: Session, ref: boolean): string {
+  const no = hasIdeal(s) ? '' : s.stats?.idealSegs ? LEAD_ONE : LEAD_NONE
+  const of = (x: string): string => (ref ? x.replace('your best single lap', "the reference recording's lap").replace('against your best lap instead', "against the reference recording's lap instead") : x)
+  return of(LEAD_TIP) + (no && `\n\n${of(no)}`)
+}
+
 /** theme.format_delta_run or format_ideal_run, through central_view._level_readout: no colour and no arrow on a `flagged`
  *  lap or inside the timing step. `ms`: a finished lap's printed gap, which has no dead band. */
-export function gapRun(ideal: boolean, d: number | null, ms: number | null, flagged: boolean): Pick<Lines, 'delta' | 'tone'> {
-  const name = ideal ? 'Δideal' : 'Δbest'
+export function gapRun(ideal: boolean, d: number | null, ms: number | null, flagged: boolean, best = 'Δbest'): Pick<Lines, 'delta' | 'tone'> {
+  const name = ideal ? 'Δideal' : best
   if (d === null) return { delta: `${name} ${DASH}`, tone: '' }
   let v = ms ?? (Math.abs(d) <= EVEN_S ? 0 : d)
   if (ideal) v = Math.max(v, 0)
@@ -61,10 +80,10 @@ export function gapRun(ideal: boolean, d: number | null, ms: number | null, flag
 }
 
 /** The readout at chained media second `media`; `rest`: the page has shown the lap and the playhead has not moved. */
-export function linesAt(s: Session, media: number, mph: boolean, rest = false): Lines {
+export function linesAt(s: Session, media: number, mph: boolean, rest = false, lead: Lead = {}): Lines {
   const g = { j: 0 }, t = interpAt(media, s.mediaT, s.t, g)
   const n = lapAt(s, media), lap = s.laps.find((l) => l.n === n)
-  const unit = mph ? 'mph' : 'km/h', b = baseOf(s), named = b.ideal ? 'Δideal' : 'Δbest'
+  const unit = mph ? 'mph' : 'km/h', b = baseOf(s), ideal = lead.best ? null : b.ideal, plain = lead.ref ? 'Δref' : 'Δbest', named = ideal ? 'Δideal' : plain
   const dim = s.track.provisional || (!!s.timing && degraded(s.timing))
   if (!lap) return { lap: 'No lap', dim, delta: `${named} ${DASH}`, tone: '', tail: `${DASH} ${unit}` }
   const time = lap.endT - lap.startT, into = Math.min(Math.max(t - lap.startT, 0), time)
@@ -81,14 +100,15 @@ export function linesAt(s: Session, media: number, mph: boolean, rest = false): 
     const w = lap === best || (lap.warpToBest?.best.length ?? 0) <= 2 ? null : lap.warpToBest!
     const dist = interpAt(at, c.elapsed, c.dist, { j: 0 }), total = c.dist[c.dist.length - 1]!, bt = bc.dist[bc.dist.length - 1]!
     const place = w ? interpAt(dist, w.lap, w.best, { j: 0 }) : null // on the best lap's odometer
-    const base = b.ideal ? interpAt(place === null ? dist / total : place / w!.best[w!.best.length - 1]!, DELTA_S_GRID, b.ideal, { j: 0 })
+    const base = ideal ? interpAt(place === null ? dist / total : place / w!.best[w!.best.length - 1]!, DELTA_S_GRID, ideal, { j: 0 })
       : interpAt(place ?? (dist / total) * bt, bc.dist, bc.elapsed, { j: 0 })
     d = at - base
   }
+  if (!ideal && lead.ref) d = lead.ref.gap(lap.n, at)
   // the best lap of a session with nothing else to compare it with: no gap at all, not a zero (Session.has_delta_baseline)
-  if (!b.ideal && lap === best && s.laps.filter((l) => l.valid).length < 2) d = null
-  const ms = d !== null && flag && best ? printedMs(lap.timeS) - printedMs(b.ideal ? b.idealS : best.timeS) : null
-  return { ...head, ...gapRun(!!b.ideal, d, ms, lap.valid && !lap.clean) }
+  else if (!ideal && lap === best && s.laps.filter((l) => l.valid).length < 2) d = null
+  const ms = d === null || !flag || !best ? null : !ideal && lead.ref ? Math.round(d * 1000) : printedMs(lap.timeS) - printedMs(ideal ? b.idealS : best.timeS)
+  return { ...head, ...gapRun(!!ideal, d, ms, lap.valid && !lap.clean, plain) }
 }
 
 /** CentralView._live_pass_line: the pass being studied, with that lap's own time through it. */

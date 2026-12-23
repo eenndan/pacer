@@ -15,6 +15,9 @@
 // of play), pane B uses the 720p proxy where there is one, else shows the settled still only and
 // says so in one line. One VideoSync, so its object URLs are revoked when the pane goes.
 //
+// WEB-171: the gap once more, big, between the two videos (video_view._SeamDelta, and at a pass the desktop's big readout too):
+// whose it is, pane A's Δ, and at a pass what it is against and since where. Its row is there as long as the pair is.
+//
 // WEB-58: pane B's first frame is a seek decoded from the keyframe before it, ~3 ms a frame on a
 // 4K HEVC GoPro (a keyframe each 60 frames: 20-200 ms by where the frame falls), and its <video> is
 // made before it is laid out (layout effects: the source loads and the seek goes out before the
@@ -24,13 +27,14 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { comparable, deltaBetween, pairFlagged, refElapsedAt } from '../analysis/compare'
-import { badge } from '../analysis/badge'
+import { badge, seam, seamTip, sinceEntry } from '../analysis/badge'
 import { interpAt } from '../analysis/lag'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { formatLapTime } from '../video/mediaClock'
 import type { ProxySource } from '../video/proxy.protocol'
 import { VideoSync } from '../video/videoSync'
 import { lapTime } from './format'
+import './comparePane.css'
 import { store, useStore } from './store'
 
 /** WEB-155: pane B shows a lap of ANOTHER recording (app/reference.tsx, which alone knows how the two line up). Its lap
@@ -158,6 +162,7 @@ export default function ComparePane(props: ComparePaneProps) {
   const slotRef = useRef<HTMLDivElement>(null)
   const adopted = useRef(NaN) // the target a pane B made ahead was sought to (NaN: none)
   const badgeRef = useRef<HTMLDivElement>(null)
+  const seamRef = useRef<HTMLElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
   const syncRef = useRef<VideoSync | null>(null)
   const [still, setStill] = useState(false)
@@ -240,8 +245,6 @@ export default function ComparePane(props: ComparePaneProps) {
     badgeA.className = 'cmp-badge'
     badgeA.dataset.badge = 'a'
     va.parentElement?.append(badgeA)
-    const pair = cross?.seam(a.n)
-    if (pair) badgeA.dataset.pair = pair
     const paint = (el: HTMLElement | null, d: number | null, flagged: boolean): void => {
       if (!el) return
       const { text, cls } = badge(d, flagged)
@@ -249,10 +252,18 @@ export default function ComparePane(props: ComparePaneProps) {
       const c = `cmp-badge${cls ? ' ' + cls : ''}`
       if (el.className !== c) el.className = c
     }
+    const between = (d: number | null, flagged: boolean): void => {
+      const el = seamRef.current, { text, cls } = seam(d, flagged, at?.name)
+      if (!el) return
+      if (el.textContent !== text) el.textContent = text
+      if (el.className !== cls) el.className = cls
+    }
     // Each pane's Δ vs the OTHER lap at its own place: "Δ —" before its lap's start line.
     const paintA = (tA: number): void => {
       const tIn = telAt(s, tA) - a.startT
-      paint(badgeA, tIn < 0 ? null : cross ? cross.dA(a.n, tIn) : deltaBetween(s, a.n, b.n, tIn), flagA)
+      const d = tIn < 0 ? null : cross ? cross.dA(a.n, tIn) : deltaBetween(s, a.n, b.n, tIn)
+      paint(badgeA, d, flagA)
+      between(d, flagA)
     }
     const paintB = (tB: number): void => {
       const tIn = telAt(sB, tB) - b.startT
@@ -285,7 +296,7 @@ export default function ComparePane(props: ComparePaneProps) {
     }
     if (at) {
       badgeA.title = badgeRef.current!.title = at.tip
-      const pair = at.drive({ A, B, frame: 1 / fpsOf(), place: placeB, show: (i, d, neutral) => paint(i ? badgeRef.current : badgeA, d, neutral),
+      const pair = at.drive({ A, B, frame: 1 / fpsOf(), place: placeB, show: (i, d, neutral) => { paint(i ? badgeRef.current : badgeA, d, neutral); if (!i) between(d, neutral) },
         clock: (t) => void (clockRef.current!.textContent = formatLapTime(Math.max(0, t - b.startMediaT))) })
       if (stillRef.current) pair.still()
       const off = watch(pair.still)
@@ -393,8 +404,25 @@ export default function ComparePane(props: ComparePaneProps) {
     }
   }, [s, sB, files, ok, props.aN, props.bN, cross, at])
 
+  // WEB-171: the second g dial's (GMeter.tsx): this pane's recording, lap and sample
+  useLayoutEffect(() => {
+    const B = syncRef.current
+    if (!B || !b) return
+    let i: number | null = null
+    const paneB = { s: sB, n: b.n, at: () => i, marker: { current: null as ((i: number | null) => void) | null } }
+    const off = B.onFrame((k) => { i = k; paneB.marker.current?.(k) })
+    store.set({ paneB })
+    return () => { off(); if (store.get().paneB === paneB) store.set({ paneB: null }) }
+  }, [s, sB, files, ok, props.bN])
+
   if (!ok || !b) return null
-  return (
+  const pair = at ? at.caption : cross ? cross.seam(a.n) : `lap ${a.n} vs lap ${b.n}`
+  return <>
+    <div class="cmp-seam" data-seam title={at ? at.tip : seamTip(a.n, cross ? 'the reference lap' : `lap ${b.n}`, cross ? cross.flagA(a.n) : pairFlagged(s, a.n, b.n))}
+      style={pair === null ? { visibility: 'hidden' } : undefined}>
+      <span class="cmp-seam-of">{pair}</span>
+      <span class="cmp-seam-d"><b ref={seamRef}>Δ —</b>{at && <small> {sinceEntry(at.stretch)}</small>}</span>
+    </div>
     <div class="player cmp-pane" data-compare-pane>
       {/* pane B's <video>, made in the layout effect (or ahead, by hint): no box of its own */}
       <div ref={slotRef} style={{ display: 'contents' }} />
@@ -417,5 +445,5 @@ export default function ComparePane(props: ComparePaneProps) {
         </div>
       )}
     </div>
-  )
+  </>
 }
