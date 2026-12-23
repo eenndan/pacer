@@ -73,7 +73,7 @@ function draw(): void {
 export function tell(text: string, hint = false): void {
   clearTimeout(hush)
   if (hint) hush = window.setTimeout(tell, HINT_MS, '')
-  if (ui) ui.say.textContent = text
+  if (ui) ui.say.textContent = ui.say.title = text
 }
 
 /** A mark over the map at a place that follows its zoom and size; returns its remover. */
