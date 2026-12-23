@@ -31,7 +31,8 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['↓  ·  ↑', 'The next / previous lap — the video goes to its start', 'Laps table: the next / previous lap — the video goes to its start'],
     ['⇟  ·  ⇞', "Laps table: a page of laps down / up — the video goes to that lap's start"],
     ['D', 'Drop / clear the chart datum cursor (measures the interval between the cursors)'],
-    ['+  ·  −', 'Zoom the chart in / out about its cursor (also Ctrl or ⌘ with the wheel, or two fingers)', ''],
+    ['+', 'Zoom in on the chart at its cursor (also Ctrl or ⌘ with the wheel, or two fingers)', ''],
+    ['−', 'Zoom out of the chart', ''],
     ['0', 'The whole lap on the chart (Esc too)', ''],
     ['⇧Drag', 'Move along the lap while the chart is zoomed (also a sideways wheel, or its axis)', ''],
     ['N', 'Jump to the next-biggest Δ loss (again to walk on, then back to the whole lap)'],
@@ -48,7 +49,12 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['I', 'Live readout over the fullscreen video: lap, lap clock, Δ, speed'],
   ]],
   ['Controls', [['Return', 'Press the button you reached with Tab or ⇧Tab (Space too)']]],
-  ['Help', [['?', 'Show this shortcut reference']]],
+  ['Help', [['⌘K', 'Find and run any command'], ['?', 'Show this shortcut reference']]],
 ]
+/** WEB-176: whether ⌘K lists the row: not a gesture, two keys in one cell, the key of whatever has the focus, nor ⌘K itself. The
+ *  corner walk is one row here and two there, as the desktop's menu has it. */
+export const WALK = '⌥←  ·  ⌥→'
+export const runs = (cell: string): boolean => cell === WALK || !/^(⇧?Drag|⌘Click|Return|⌘K)$| [/·] /.test(cell)
+export const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
 /** The Mac's glyphs in words where there is no Mac: "Alt + Shift + →". */
 export const forKeys = (k: string, mac: boolean): string => (mac ? k : k.replace(/[⌥⇧⌘⇟⇞]/g, (g) => ({ '⌥': 'Alt + ', '⇧': 'Shift + ', '⌘': 'Ctrl + ', '⇟': 'PgDn', '⇞': 'PgUp' })[g]!))

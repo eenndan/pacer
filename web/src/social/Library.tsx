@@ -12,7 +12,7 @@ import { opener, reopen } from '../store/recent'
 import { More } from './grow'
 import { dropHandles } from './installed'
 import { layouts } from './layouts'
-import { type Files, type Kept, type Removed, TITLE_MAX, drivenAt, filesOf, kept, known, look, pbOf, putBack, remove, rename } from './libraryWork'
+import { type Files, type Kept, type Removed, TITLE_MAX, drivenAt, figures, filesOf, kept, known, look, pbOf, putBack, remove, rename } from './libraryWork'
 import { to } from './routes'
 import { Failed, Heading, Later, day, plural, useAsync } from './ui'
 
@@ -82,7 +82,7 @@ function Row(props: RowProps) {
   }
   const record = (b: HTMLElement) => { say(''); import('../app/diaryDialog').then((m) => m.editDiary(b, rec.id)).catch((e) => { console.error(e); say("The session record didn't open — try again.") }) }
   // library_dialog._ideal_cell: nothing where it is the best lap itself.
-  const lib = known(rec) ? rec.lib! : null, ideal = lib?.idealS ?? null, same = ideal !== null && rec.fastestS !== null && Math.abs(ideal - rec.fastestS) < 5e-4, trust = unsure(rec) ? 'provisional' : lib?.trust ?? ''
+  const sum = figures(rec), ideal = sum?.idealS ?? null, same = ideal !== null && rec.fastestS !== null && Math.abs(ideal - rec.fastestS) < 5e-4, trust = unsure(rec) ? 'provisional' : sum?.trust ?? ''
   const written = summaryLine(rec.diary), note = rec.diary?.notes
   const [said, more] = props.files ? FILES[props.files] : ['Files …', '']
   return (
@@ -98,11 +98,12 @@ function Row(props: RowProps) {
         <p class="note">{day(drivenAt(rec))} · {trackOf(rec)} · {plural(rec.lapCount, 'lap')}{rec.title ? ` · ${rec.name}` : ''}</p>
         <p class="note"><span class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : undefined} data-files={props.files} title={more}>{said}</span>
           {shared.length ? <> · Shared: {shared.map((s, i) => <>{i ? ', ' : ''}<a class="soc-link" href={s.href}>{s.label}</a></>)}</> : null}{props.open ? <> · <span class="accent">Open now</span></> : null}</p>
-        {written || note ? <p class="note lib-diary">{written}{note ? <span title={note}>{written ? ' — ' : ''}“{note.replace(/\s+/g, ' ')}”</span> : null}</p> : null}
+        {written || note ? <div class="note lib-diary">{written ? <p>{written}</p> : null}{note ? <p title={note}>“{note.replace(/\s+/g, ' ')}”</p> : null}</div> : null}
         {props.like ? <p class="note lib-like">{props.like}</p> : null}
       </div>
       <p class="lib-best tnum"><b class={unsure(rec) ? 'prov' : undefined}>{lapTime(rec.fastestS)}</b>{trust ? <span class="note" title={TRUST[trust]}>{trust}</span> : null}
-        <span class="note lib-ideal" title={ideal === null ? 'Ideal lap: none for this recording.' : same ? 'Ideal lap: same as the best lap for this recording.' : IDEAL}>ideal {ideal === null || same ? '—' : lapTime(ideal)}</span>{props.behind ? <span class="note">{props.behind}</span> : null}</p>
+        {sum || rec.cached ? <span class="note lib-ideal" title={ideal === null ? 'Ideal lap: none for this recording.' : same ? 'Ideal lap: same as the best lap for this recording.' : IDEAL}>ideal {ideal === null || same ? '—' : lapTime(ideal)}</span>
+          : rec.fastestS !== null ? <span class="note lib-ideal" title="An older version of the app did not keep the ideal lap of this recording. Open it once and it is kept.">ideal: open it once</span> : null}{props.behind ? <span class="note">{props.behind}</span> : null}</p>
       <div class="soc-acts">
         {rec.cached && rec.fastestN !== null && props.many ? <a class="soc-act" href={to.mine(`${token}.${rec.fastestN}`)} aria-label={`Compare laps of ${name}`}>Compare</a> : null}
         <button type="button" class="soc-act" data-do="record" title={written || note ? undefined : 'No session record — nothing written down about the conditions, the tyres or the kart.'} aria-label={`Session record of ${name}`} onClick={(e) => record(e.currentTarget)}>Session record…</button>

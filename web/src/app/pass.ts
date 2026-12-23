@@ -412,11 +412,14 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   // CentralView._follow_current_lap: only a change of the lap the playhead is in moves the selection, so a
   // pick is never undone by a picture of the lap before; none between laps, in a compare or on a pass.
   followed = lapAt(store.get().session!, sync.currentT)
+  let aim = NaN, since = 0
   const follow = (t: number): void => {
     const st = store.get(), s = st.session, n = s && lapAt(s, t)
     // nor on the way to a seek's place: a file just opened shows its own start first, a lap nobody went to
     // (PlayerPane._on_position tells nothing until the switch's seek has landed)
-    if (t < sync.aimT) return
+    // nor a frame the seek before it left behind, further on than playing from that place can have come (WEB-176)
+    if (sync.aimT !== aim) { aim = sync.aimT; since = performance.now() }
+    if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
     if (!s || !n || n === followed) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
