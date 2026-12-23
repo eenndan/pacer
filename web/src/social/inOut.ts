@@ -4,14 +4,11 @@
 
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
-import { LOCK, release } from './clipState'
+import { LOCK, holding, release } from './clipState'
 import { canWriteFiles, clipFile, clipNames, removeClip } from './clipStore'
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
-
-/** Runs `f` while no other page makes or takes in the clip of this lap. */
-const holding = <T,>(id: string, f: () => Promise<T>): Promise<T> => (navigator.locks ? navigator.locks.request(LOCK + id, f) as Promise<T> : f())
 
 export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: still }: LapFiles = {}): Promise<{ post: LapPost; added: boolean }> {
   const poster = clip && still   // a picture of no video is nobody's: it would be a file nothing points to

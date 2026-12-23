@@ -8,7 +8,7 @@ import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
 import { api } from './api'
 import { LAP, SETTINGS, best, kindOf, lap, record, recording, setting, shown, type Lap } from './backupCheck'
 import { damaged, head, listOf, part, read, write, type Part } from './backupFile'
-import { LOCK } from './clipState'
+import { holding } from './clipState'
 import { canWriteFiles, clipFile, removeClip } from './clipStore'
 import { RIVALS_MAX, type ClipFigures, type LapTelemetry, type LapTrace, type Track, type User } from './contracts'
 import { refreshFeed } from './kept'
@@ -34,7 +34,10 @@ const made = (at: number): void => { try { localStorage.setItem(LAST, String(Mat
 /** One backup or restore at a time in this browser. */
 const alone = async <T,>(f: () => Promise<T>): Promise<T> => {
   if (!navigator.locks) return f()
-  return await navigator.locks.request('pacer-backup', { ifAvailable: true }, (lock) => { if (!lock) throw new Refused('another tab is backing up or restoring. Wait until it is done'); return f() }) as T
+  // What fails goes round the lock, as in clipState.ts's `holding`.
+  const r = await navigator.locks.request('pacer-backup', { ifAvailable: true }, async (lock) => (lock ? f().then((v) => ({ v }), (e: unknown) => ({ e })) : { e: new Refused('another tab is backing up or restoring. Wait until it is done') }))
+  if ('e' in r) throw r.e
+  return r.v
 }
 /** Why it was not done, in words that end a sentence. */
 export class Refused extends Error {}
@@ -327,7 +330,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
       // As a lap file's: a picture and at most a sound, and it plays.
       if (await (film ? checkClip(b, h.laps.get(id)!.clip as ClipFigures) : checkPoster(b)).then(() => true, () => false)) {
         const save = async () => { await b.stream().pipeTo(await (await clipFile(id, film ? 'mp4' : 'jpg', true)).createWritable(), { signal }) }
-        await (navigator.locks ? navigator.locks.request(LOCK + id, save) : save())
+        await holding(id, save)
       } else if (film) unplayed.add(id)
       else h.files.delete(f)
       step((done += b.size) / bytes)

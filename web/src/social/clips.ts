@@ -7,7 +7,7 @@ import { lapColumnsOf } from '../analysis/delta'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import type { ExportFromWorker, LapJob } from '../export/protocol'
 import { api } from './api'
-import { LOCK, claim, release, tell } from './clipState'
+import { claim, holding, release, tell } from './clipState'
 import { clipFile, removeClip } from './clipStore'
 import { SocialError, type LapPost } from './contracts'
 import { alongLap } from './maths'
@@ -46,7 +46,7 @@ export function makeClip(id: string, s: Session, files: ChapterFile[], lap: Lap)
       await api.setMedia(id, { state: 'failed', line }).catch(() => {})
     }
   }
-  const p = (navigator.locks ? navigator.locks.request(LOCK + id, work) : work()).then(() => {}, () => {}).finally(() => {
+  const p = holding(id, work).then(() => {}, () => {}).finally(() => {
     release(id)
     tell(id)
   })
