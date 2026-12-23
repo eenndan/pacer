@@ -3345,6 +3345,143 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return 'an older tab that keeps the store and one that hangs: one line says to close it, no empty library; once it is free both recordings and the shared lap are there; whole at 360, 768 and 1280 px; 0 foreign requests'
   },
 
+  // WEB-165. A kept lap that has lost its trace is left out, with one line in the console: Home, its track and its driver's page show the rest.
+  async 'kept-lap-no-trace'(page) {
+    const out = foreign(page), warned = []
+    page.on('console', (m) => { if (/has lost its trace/.test(m.text())) warned.push(m.text()) })
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'Torn Loop', who: 'public' }), { id: whole } = await shareLap(page, 3, { track: 'Torn Loop', who: 'public' })
+    await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => {
+      const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social')
+      s.delete(`~trace:${id}`)
+      s.put({ id: 'rev', rev: 'torn', log: [] })
+      t.oncomplete = () => { o.result.close(); ok() } } }), id)
+    await page.goto(page.base + '?torn#/')
+    await page.waitForSelector(`.soc-card a[href*="${whole}"]`)
+    expect(!(await page.$(`a[href*="${id}"]`)) && (await page.$$('.soc-card')).length > 1 && !(await page.$('.soc-failed')), `Home: ${(await text(page, 'main.soc'))?.slice(0, 300)}`)
+    await hash(page, '#/me')
+    await page.waitForSelector(`main.soc a[href*="${whole}"]`)
+    expect(!(await page.$(`a[href*="${id}"]`)), 'it is on Me')
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-failed')
+    await hash(page, `#/lap/${whole}`)
+    await page.waitForSelector('.soc-lap h1')
+    expect(warned.length === 1, `said ${warned.length} times: ${warned}`)
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'one of two laps without its trace: the other and the sample on Home and on Me, one line in the console; 0 foreign requests'
+  },
+
+  // WEB-165. Where a best lap is shown its timing is said to be provisional until the start/finish line is confirmed: Recent, the library, the share
+  // sheet, a picture; also of a record an older build kept. Confirmed, no place says it.
+  async 'timing-provisional-said'(page) {
+    const out = foreign(page)
+    await page.goto(`${page.base}?perf`)
+    await keepIn(page, 'gp3', gp3())
+    await openFrom(page, 'gp3')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    const sheet = async () => {
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      const got = await page.$eval('.soc-sheet-lap', (e) => [/★/.test(e.textContent), /Provisional timing/.test(e.textContent)])
+      await fits(page, 'the share sheet')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.soc-dialog', { state: 'detached' })
+      return got.join()
+    }
+    const lists = async (said, what) => {
+      await page.goto(`${page.base}?r=${what.length}`)
+      await page.waitForSelector('#recent .recent-open')
+      expect(/provisional/.test(await text(page, '.r-best')) === said, `Recent, ${what}: ${await text(page, '.r-best')}`)
+      if (said) await fitsAll(page, (w) => `Recent at ${w}`)
+      await page.goto(`${page.base}#/library`)
+      await page.waitForSelector('.soc-library li[data-id]')
+      expect(/provisional/.test(await text(page, '.lib-best')) === said, `library, ${what}: ${await text(page, '.lib-best')}`)
+      if (said) await fitsAll(page, (w) => `the library at ${w}`)
+    }
+    expect(await sheet() === 'false,true', 'the share sheet stars a provisional lap, or does not say so')
+    await page.waitForTimeout(500)
+    await lists(true, 'not confirmed')
+    await page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('sessions', 'readwrite'), s = t.objectStore('sessions'), g = s.getAll()
+      g.onsuccess = () => { for (const { provisional: _, ...r } of g.result) s.put(r) }; t.oncomplete = () => { o.result.close(); ok() } } }))
+    await lists(true, "an older build's record")
+    await openFrom(page, 'gp3')
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await lineSettled(page)
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    expect(await sheet() === 'true,false', 'the share sheet, confirmed')
+    await page.waitForTimeout(500)
+    await lists(false, 'confirmed')
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return "Recent, the library and the share sheet say it and star nothing, of an older build's record too; confirmed, none does; whole at 360, 768 and 1280 px; 0 foreign requests"
+  },
+
+  // WEB-165. The kept best is that of the line the user placed: not of the loader's while that is still being put back, nor of one chapter
+  // opened alone.
+  async 'pb-moved-line'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (m, ...r) { if (!(m?.sectors && sessionStorage.__hold)) return post.call(this, m, ...r) }
+    })
+    const kept = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['pbs', 'sessions']), p = t.objectStore('pbs').getAll(), s = t.objectStore('sessions').getAll()
+      t.oncomplete = () => { o.result.close(); ok([p.result[0]?.timeS, s.result[0]?.fastestS]) } } }))
+    const best = () => page.evaluate(() => window.__pacerProxy.sync().session.summary.fastestS)
+    const ready = async (files) => {
+      expect((await open(page, files)) === 'laps', 'no laps')
+      await page.waitForFunction(() => window.__pacerProxy?.sync()?.session.stats?.trust)
+      await page.waitForTimeout(1200)
+    }
+    await ready(known())
+    const first = await best()
+    await page.waitForSelector('.sector-h.start', { timeout: 15000 })
+    await page.focus('.sector-h.start[data-end="0"]')
+    for (let k = 0; k < 3; k++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed)
+    await lineSettled(page)
+    await page.waitForTimeout(800)
+    const moved = await best()
+    expect(moved !== first, 'the same best: this proves nothing')
+    expect((await kept()).join() === [moved, moved].join(), `after the move ${await kept()}, the laps say ${moved}`)
+    await step('closed before its line is put back', async () => {
+      await page.evaluate(() => { sessionStorage.__hold = '1' })
+      await ready(known())
+      expect(await page.evaluate(() => window.__pacerProxy.sync().session.track.due), 'the line is back: this proves nothing')
+      expect((await kept()).join() === [moved, moved].join(), `kept ${await kept()}, its own line says ${moved}, the loader's ${first}`)
+      await page.evaluate(() => { delete sessionStorage.__hold })
+    })
+    await step('one chapter alone', async () => {
+      await ready(known().slice(0, 1))
+      const alone = await best()
+      expect(alone > moved, `its best ${alone}: this proves nothing`)
+      expect((await kept())[0] === moved, `kept ${await kept()} of ${moved}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return `${first} s by the loader's line, ${moved} s by the user's: that is kept, also while it is put back and after one chapter alone; 0 foreign requests`
+  },
+
+  // WEB-165. The Recent list of a page brought back, out of the browser's history or from behind another tab, is what is kept by now.
+  async 'recent-brought-back'(page) {
+    const out = foreign(page)
+    await page.goto(`${page.base}?perf`)
+    for (const [dir, files] of [['known', known()], ['slower', slower()]]) { await keepIn(page, dir, files); await openFrom(page, dir) }
+    await page.goto(`${page.base}?r`)
+    await page.waitForFunction(() => document.querySelectorAll('.recent-open').length === 2)
+    const id = await page.$eval('.recent-row:last-child .recent-open', (b) => b.dataset.id)
+    await page.focus('.recent-row:first-child .recent-open')
+    const other = await page.context().newPage()
+    await other.goto(page.base + 'icons/icon-192.png')
+    await other.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache'], 'readwrite'); t.objectStore('sessions').delete(id); t.objectStore('cache').delete(id); t.oncomplete = () => { o.result.close(); ok() } } }), id)
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await page.waitForFunction(() => document.querySelectorAll('.recent-open').length === 1, null, { timeout: 5000 })
+    expect(await page.evaluate(() => document.activeElement?.className) === 'recent-open' && await text(page, '.recent-all') === 'Library (1)', 'the focus went, or the count is the old one')
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'one removed in another tab is gone when the page is back, the focus where it was; 0 foreign requests'
+  },
+
   // WEB-162. The video of a shared lap is of that lap: with the start line moved since, "Try again" makes none of another lap under
   // the same number, and says what to do.
   async 'timing-line-shared-lap'(page) {

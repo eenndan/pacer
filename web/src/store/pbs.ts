@@ -72,7 +72,7 @@ async function seed(prior: PbRecord, mineId: string): Promise<PbRow[]> {
 /** What a session changes at its track: what the strip says of it, and the record as it is then (undefined: nothing is left of it). `was`: the
  *  rows there are; `kept`: the recordings, for the date of one whose best comes to stand. */
 export function decide(session: Session, sessionId: string, date: number, prior: PbRecord | undefined, was: PbRow[], kept: SessionRecord[]): [PbView | null, PbRecord | undefined] {
-  const track = session.track.name!, mine = cleanBest(session), mineRow = rowOf(session)
+  const track = session.track.name!, mineRow = rowOf(session), mine = mineRow?.timeS ?? null   // of an estimated clock it is no best
   // this open's row in place of the one an earlier open of the same files left
   const own = (r: PbRow) => r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall)
   // library.upsert (WEB-165): some of its chapters opened alone do not displace what all of them measured.

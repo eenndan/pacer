@@ -2857,19 +2857,21 @@ if (!realFiles.length) {
   // WEB-165: the kept best is what the laps say now (library.upsert): cut anew without a clean lap the recording has none, one chapter alone does
   // not displace all of them, and the others' best stands again.
   const { decide } = await import(pathToFileURL(join(web, 'src', 'store', 'pbs.ts')).href)
-  const day = (key, times, files, startMs) => ({ key, track: { name: 'Loop', provisional: false }, timing: { clock: 'gps9' }, raw: { chapterNames: files }, stats: { report: { wall: startMs } }, corners: { list: [] },
+  const day = (key, times, files, startMs, timing = {}) => ({ key, track: { name: 'Loop', provisional: false }, timing: { media: false, droppedFraction: 0, lapDropouts: [0, 2], ...timing }, raw: { chapterNames: files }, stats: { report: { wall: startMs } }, corners: { list: [] },
     laps: times.map((timeS, i) => ({ n: i + 1, timeS, valid: true, clean: timeS < 60 })) })
   const bestOf = (r) => r && [r.timeS, r.sessionId, r.rows.map((x) => `${x.key} ${x.timeS}`).join()]
   const both = ['GX010009.MP4', 'GX020009.MP4'], other = decide(day('GX0001', [45], ['GX010001.MP4'], noon(2)), 'other', 2, undefined, [], [])[1]
   const [v1, first] = decide(day('GX0009', [44, 46], both, noon(3)), 'mine', 3, other, other.rows, [])
-  same('PB kept', [v1.kind, ...bestOf(first)], ['pb', 44, 'mine', 'GX0001 45,GX0009 44'])
+  same('PB kept', JSON.stringify([v1.kind, ...bestOf(first)]), JSON.stringify(['pb', 44, 'mine', 'GX0001 45,GX0009 44']))
   const [v2, slower] = decide(day('GX0009', [44.5, 46], both, noon(3)), 'mine', 3, first, first.rows, [])
-  same('PB kept, a slower cut', [v2.kind, ...bestOf(slower)], ['pb', 44.5, 'mine', 'GX0001 45,GX0009 44.5'])
+  same('PB kept, a slower cut', JSON.stringify([v2.kind, ...bestOf(slower)]), JSON.stringify(['pb', 44.5, 'mine', 'GX0001 45,GX0009 44.5']))
   const [v3, none] = decide(day('GX0009', [70, 71], both, noon(3)), 'mine', 3, first, first.rows, [{ id: 'other', key: 'GX0001', track: 'Loop', fastestS: 45, date: 2 }])
-  same('PB kept, a cut without a clean lap', [v3, ...bestOf(none)], [null, 45, 'other', 'GX0001 45'])
+  same('PB kept, a cut without a clean lap', JSON.stringify([v3, ...bestOf(none)]), JSON.stringify([null, 45, 'other', 'GX0001 45']))
+  const [v5, guess] = decide(day('GX0009', [40], both, noon(3), { media: true }), 'mine', 3, first, first.rows, [])
+  same('PB kept, estimated timing', JSON.stringify([v5, ...bestOf(guess)]), JSON.stringify([null, 45, 'GX0001:', 'GX0001 45']))
   same('PB kept, the only recording cut so', decide(day('GX0009', [70], both, noon(3)), 'mine', 3, { ...first, rows: [] }, [], [])[1], undefined)
   const [v4, part] = decide(day('GX0009', [46], both.slice(0, 1), noon(3)), 'mine', 3, first, first.rows, [])
-  same('PB kept, one chapter alone', [v4.kind, ...bestOf(part)], ['behind', 44, 'mine', 'GX0001 45,GX0009 44'])
+  same('PB kept, one chapter alone', JSON.stringify([v4.kind, ...bestOf(part)]), JSON.stringify(['behind', 44, 'mine', 'GX0001 45,GX0009 44']))
   console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 
