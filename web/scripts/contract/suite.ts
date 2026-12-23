@@ -7,6 +7,7 @@ import {
   type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
 } from '../../src/social/contracts'
 import { FILM, film, still } from './film'
+import { twoClients } from './twoClients'
 import type { Target } from './targets'
 
 /** Every method there is: one added to the interface fails the type check here, and then the run until a case calls it. */
@@ -20,15 +21,15 @@ const DAY = 864e5
 
 // ---- the tools ----------------------------------------------------------------------------------------------------
 
-function ok(cond: unknown, what: string): asserts cond { if (!cond) throw new Error(what) }
+export function ok(cond: unknown, what: string): asserts cond { if (!cond) throw new Error(what) }
 /** As JSON says it: keys in any order, an absent one and an undefined one alike. */
 const flat = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? 'undefined'
-const same = (got: unknown, want: unknown, what: string): void => { const a = flat(got), b = flat(want); ok(a === b, `${what}: ${a.slice(0, 200)}, not ${b.slice(0, 200)}`) }
-const ids = (l: readonly { id: string }[]): string[] => l.map((x) => x.id)
+export const same = (got: unknown, want: unknown, what: string): void => { const a = flat(got), b = flat(want); ok(a === b, `${what}: ${a.slice(0, 200)}, not ${b.slice(0, 200)}`) }
+export const ids = (l: readonly { id: string }[]): string[] => l.map((x) => x.id)
 const ms = (s: number): number => Math.round(s * 1000)
 const sorted = (l: readonly string[]): string[] => [...l].sort()
 
-async function refused(p: Promise<unknown>, code: SocialErrorCode | SocialErrorCode[], what: string): Promise<void> {
+export async function refused(p: Promise<unknown>, code: SocialErrorCode | SocialErrorCode[], what: string): Promise<void> {
   const e = await p.then(() => null, (x: unknown) => x ?? 'nothing')
   ok(e, `${what}: not refused`)
   ok(e instanceof SocialError, `${what}: refused with ${String(e)}, not a SocialError`)
@@ -53,11 +54,11 @@ async function rest<T extends { id: string }>(get: Pages<T>, cursor: string | nu
   return out
 }
 const every = <T extends { id: string }>(get: Pages<T>, what: string): Promise<T[]> => rest(get, null, what)
-const lapsOf = (api: SocialApi, q?: FeedQuery): Promise<LapPost[]> => every((c) => api.feed(c, q), `feed ${JSON.stringify(q ?? {})}`)
+export const lapsOf = (api: SocialApi, q?: FeedQuery): Promise<LapPost[]> => every((c) => api.feed(c, q), `feed ${JSON.stringify(q ?? {})}`)
 const newest = (l: readonly { id: string; createdAt: number }[], what: string): void => l.forEach((p, i) => ok(!i || p.createdAt <= l[i - 1]!.createdAt, `${what}: ${p.id} is newer than the one before it`))
 
 /** A lap to share: `like`'s own telemetry, driven in `timeS`. */
-async function draftOf(api: SocialApi, like: LapPost, timeS: number, more: Partial<ShareDraft> = {}): Promise<ShareDraft & { telemetry: LapTelemetry }> {
+export async function draftOf(api: SocialApi, like: LapPost, timeS: number, more: Partial<ShareDraft> = {}): Promise<ShareDraft & { telemetry: LapTelemetry }> {
   const full = await api.telemetry(like.id), k = timeS / like.lapTimeS, r = (v: number, p: number) => Math.round(v * p) / p
   const last = full.t.length - 1, t = full.t.map((v, i) => (i === last ? timeS : r(v * k, 1000))), speed = full.speed.map((v) => r(v / k, 100))
   const telemetry: LapTelemetry = { ...full, t, speed, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
@@ -65,8 +66,8 @@ async function draftOf(api: SocialApi, like: LapPost, timeS: number, more: Parti
   const trace: LapTrace = { lengthM: full.lengthM, t: pick(t), speed: s, x: pick(full.x), y: pick(full.y), minSpeed: Math.min(...s), maxSpeed: Math.max(...s) }
   return { track: { id: like.track.id }, lapTimeS: timeS, trace, telemetry, vehicleClass: like.vehicleClass, conditions: like.conditions, caption: 'a lap', visibility: 'public', ...more }
 }
-const sharing = async (api: SocialApi, like: LapPost, timeS: number, more: Partial<ShareDraft> = {}): Promise<LapPost> => api.share(await draftOf(api, like, timeS, more))
-const secs = (v: number): number => Math.round(v * 1000) / 1000
+export const sharing = async (api: SocialApi, like: LapPost, timeS: number, more: Partial<ShareDraft> = {}): Promise<LapPost> => api.share(await draftOf(api, like, timeS, more))
+export const secs = (v: number): number => Math.round(v * 1000) / 1000
 const mine = async (api: SocialApi): Promise<LapPost[]> => { const me = await api.me(); return me ? every((c) => api.userLaps(me.handle, c), 'my laps') : [] }
 
 /** Only what everyone may see is ranked, and no copy out of a file (WEB-111). */
@@ -103,7 +104,7 @@ function ranked(laps: readonly LapPost[]): [number, number, string][] {
 }
 
 /** Every derived figure there is, held to the laps of the feed. */
-async function agree(api: SocialApi, when: string): Promise<LapPost[]> {
+export async function agree(api: SocialApi, when: string): Promise<LapPost[]> {
   const laps = await lapsOf(api), { honour, steps } = told(laps), at = (t: string) => laps.filter((p) => p.track.id === t)
   for (const p of laps) {
     same(p.honour, honour.get(p.id), `${when}: the honour of ${p.id}`)
@@ -176,7 +177,7 @@ function lapHolds(p: LapPost): void {
 }
 
 /** Two readers other than me, who do not follow me, as the target signs them in. */
-async function twoOthers(target: Target, laps: LapPost[], me: User): Promise<[{ api: SocialApi; user: User }, { api: SocialApi; user: User }]> {
+export async function twoOthers(target: Target, laps: LapPost[], me: User): Promise<[{ api: SocialApi; user: User }, { api: SocialApi; user: User }]> {
   const users = [...new Map(laps.filter((p) => p.author.id !== me.id).map((p) => [p.author.id, p.author])).values()].slice(0, 2)
   const [a, b] = users.map((user) => ({ user, api: target.as!(user.handle) }))
   for (const x of [a!, b!]) await x.api.follow(me.handle, false)
@@ -1910,7 +1911,7 @@ const suite: Record<string, Run> = {
 }
 
 /** Each case with a client of its own, its calls noted down. */
-export const cases: Record<string, (t: Target, called: Set<string>) => Promise<string>> = Object.fromEntries(Object.entries(suite).map(([name, run]) => [name, (t, called) => {
+export const cases: Record<string, (t: Target, called: Set<string>) => Promise<string>> = Object.fromEntries(Object.entries({ ...suite, ...twoClients }).map(([name, run]) => [name, (t, called) => {
   const api = new Proxy(t.open(), { get: (o, k: keyof SocialApi) => { called.add(k); return (o[k] as (...a: unknown[]) => unknown).bind(o) } })
   return run(api, t)
 }]))

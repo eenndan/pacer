@@ -33,6 +33,14 @@ export function climbOf(laps: readonly ProgressLap[]): Climb {
   return { first, best, steps, gainedMs: ms(first.lapTimeS) - ms(best.lapTimeS), days: new Set(laps.map((l) => new Date(l.createdAt).toDateString())).size, timed: laps.reduce((n, l) => n + l.timed, 0) }
 }
 
+/** Each lap with the best so far when it was shared, the newest first. */
+export function* bestThen(laps: readonly ProgressLap[], { steps }: Climb): Generator<[lap: ProgressLap, best: ProgressLap]> {
+  for (let i = laps.length - 1, k = steps.length - 1; i >= 0; i--) {
+    yield [laps[i]!, steps[k]!]
+    if (laps[i] === steps[k]) k--
+  }
+}
+
 /** The step under which the app calls two times level (refused-2026-09.md §38, studio's timing step). */
 export const LEVEL_MS = 70
 const MOST = 5

@@ -10,7 +10,7 @@ import { api } from './api'
 import { askCorners } from './askCorners'
 import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
-import { type Climb, climbOf, partsBetween } from './strive'
+import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
 const FIRST = 4, L = 66, R = 12, T = 14, B = 26
@@ -117,14 +117,6 @@ function Between(props: { t: TrackProgress; c: Climb }) {
       ) : null}
     </div>
   )
-}
-
-/** Each lap with the best so far when it was shared, the newest first. */
-function* bestThen(laps: readonly ProgressLap[], { steps }: Climb): Generator<[lap: ProgressLap, best: ProgressLap]> {
-  for (let i = laps.length - 1, k = steps.length - 1; i >= 0; i--) {
-    yield [laps[i]!, steps[k]!]
-    if (laps[i] === steps[k]) k--
-  }
 }
 
 function OnTrack(props: { t: TrackProgress }) {

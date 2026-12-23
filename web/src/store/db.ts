@@ -70,7 +70,7 @@ export async function getAll<T>(store: StoreName, range?: IDBKeyRange): Promise<
 export async function change(stores: StoreName[], reads: [StoreName, IDBValidKey | IDBKeyRange | null, 'count'?][], decide: (...found: any[]) => Write[]): Promise<void> {
   const tx = (await open()).transaction(stores, 'readwrite')
   // Of a request that failed, the transaction knows the reason only once it is undone: not `onerror`.
-  const end = new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(why ?? tx.error ?? new Error('aborted')) })
+  const end = new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error ?? why ?? new Error('aborted')) })
   let why: unknown
   const asked = reads.map(([store, k, count]) => { const s = tx.objectStore(store); return count ? s.count(k!) : k === null || k instanceof IDBKeyRange ? s.getAll(k) : s.get(k) })
   const act = () => {
