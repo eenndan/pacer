@@ -1982,7 +1982,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await stageDrop(page, card)
       rmSync(dir, { recursive: true })
       const got = await dropped(page, () => page.evaluate(() => window.__fireDrop()))
-      expect(got.error === "GX010070.MP4: Couldn't find that file — it may have been moved, renamed or deleted. Open it again from where it is now.", JSON.stringify(got))
+      // Firefox calls a file that is gone unreadable, as it does one it may not read.
+      expect(got.error === `GX010070.MP4: ${browserName === 'firefox' ? "Couldn't read that file — check it has finished copying and that you have permission to open it." : "Couldn't find that file — it may have been moved, renamed or deleted. Open it again from where it is now."}`, JSON.stringify(got))
     })
     expect(!out.length && !page.errors.length, `requests beyond the origin: ${out.join(' ')}; ${page.errors.join(' | ')}`)
     await page.context().close()
@@ -6720,7 +6721,7 @@ print(json.dumps({
     const VIEWS = {
       'its page': [`#/lap/${id}`], 'its session': [`#/session/${id}`], 'its analysis': [`#/lap/${id}/analysis`], 'its corners': [`#/learn/${id}`],
       "my lap's page, against the record": ['#/lap/s3'], 'a lap against it': [`#/lap/s66/vs/${id}`], 'an analysis against it': [`#/lap/s66/analysis/vs/${id}`],
-      'side by side': [`#/lap/s90/vs/${id}`, '.soc-pair'], 'a picture of the two': ['#/lap/s3', '.card-sheet'],
+      'side by side': [`#/lap/s90/vs/${id}`, '.soc-pair'], 'a picture of the two': ['#/lap/s3', '[open] .card-sheet'],   // closed, a dialog is on no screen, though in the page until it says so
       'the club': ['#/club/c-early-grid?track=marrow-bay&class=Rental'], 'the challenge': [challenge], 'the challenges': ['#/challenges'], 'the records': ['#/records'],
       'the track': ['#/track/marrow-bay?class=Rental'], 'its driver': ['#/u/you'], 'their progress': ['#/u/you?progress'], 'head to head': ['#/vs/slipstream_newt/you'],
       'my page': ['#/me'], 'my goals': ['#/me?goals', link('.soc-goals')], 'my rivals': ['#/me?goals', link('.soc-rivals')], 'saved': ['#/me?saved'],
@@ -6829,7 +6830,7 @@ print(json.dumps({
     expect(!(await page.$('#pacer-old')), 'it says so with no newer build')
     // The newer build, in a tab of its own: the next number, and a record as only it writes them.
     const newer = await page.context().newPage()
-    await newer.goto(page.base + 'manifest.webmanifest')
+    await newer.goto(page.base + 'icons/icon-192.png')   // no page of the app's; the manifest is a download to Firefox
     await step('the newer build takes the store at once', () => newer.evaluate(() => new Promise((ok, no) => {
       const o = indexedDB.open('pacer', 3)
       o.onblocked = () => no(new Error('the older tab holds it'))
