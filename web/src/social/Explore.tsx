@@ -29,7 +29,7 @@ function Driver(props: { profile: UserProfile; recent: number }) {
 const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))
 
 export default function Explore() {
-  const all = useAsync(async () => { const [found, clubs, challenges] = await Promise.all([api.explore(), api.clubs(), api.challenges()]); return { ...found, clubs, challenges } }, [])
+  const all = useAsync(async () => { const [found, clubs, challenges] = await Promise.all([api.explore(), api.clubs(), api.challenges()]); return { ...found, clubs, challenges } }, [], 'feed')
   const d = all.data
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   const fresh = d?.records.filter((r) => r.lap.createdAt >= Date.now() - WEEK_MS) ?? [], [one, two] = d?.drivers ?? []

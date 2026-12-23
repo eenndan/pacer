@@ -11,7 +11,7 @@ import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
-import { onGone, standing } from './gone'
+import { onGone, spared, standing, type Where } from './gone'
 import { patchFeed, playOnOpen, without } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
@@ -38,19 +38,36 @@ export function failed(e: unknown): string {
 }
 
 export interface Loaded<T> { data: T | null; error: string | null; code: string | null; set: (v: T) => void; retry: () => void }
-/** Runs `load` when `deps` change; an answer that arrives after the next question is dropped. */
-export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
-  const [s, set] = useState<{ data: T | null; error: string | null; code: string | null }>({ data: null, error: null, code: null })
-  const [n, again] = useState(0)
+/** Runs `load` when `deps` change; an answer that arrives after the next question is dropped. A lap that the reader may see no
+ *  more leaves the answer before the next frame, and the question is asked again behind what is left of it (WEB-142). `from`: the
+ *  answer is without the muted, as Home is; 'still': it has nobody's lap in it, or is asked for by the ids of its `deps`. */
+export function useAsync<T>(load: () => Promise<T>, deps: unknown[], from?: Where | 'still'): Loaded<T> {
+  type S = Pick<Loaded<T>, 'data' | 'error' | 'code'>
+  const none: S = { data: null, error: null, code: null }
+  const [s, draw] = useState(none), [n, again] = useState(0)
+  const now = useRef({ s, load, turn: 0, busy: false }).current
+  now.load = load
+  const set = (to: S) => { now.s = to; draw(to) }
   // Asked before the frame is made, not after it: a page made of three questions, one after another, is there two frames sooner (WEB-135).
   useLayoutEffect(() => {
-    let live = true
-    set((was) => (was.data === null && was.error === null ? was : { data: null, error: null, code: null }))
-    load().then((data) => live && set({ data, error: null, code: null }),
-      (e) => live && set({ data: null, error: lineOf(e), code: e instanceof SocialError ? e.code : null }))
-    return () => void (live = false)
+    const ask = () => {
+      const turn = ++now.turn, end = (to?: S) => { if (turn === now.turn) { now.busy = false; if (to) set(to) } }
+      now.busy = true
+      // Asked again behind an answer that is shown, a failure changes nothing.
+      now.load().then((data) => end({ ...none, data }), (e) => end(now.s.data === null ? { data: null, error: lineOf(e), code: e instanceof SocialError ? e.code : null } : undefined))
+    }
+    if (now.s.data !== null || now.s.error !== null) set(none)
+    ask()
+    const off = from === 'still' ? null : onGone((gone, here) => {
+      const { data } = now.s, left = spared(data, gone, from)
+      // The page of a lap that goes by what is done on it sees to itself: it may be saying so.
+      if (here && left === undefined) return
+      if (left !== data) set({ ...none, data: left ?? null })
+      if (now.busy || left !== data || !here) ask()
+    })
+    return () => { now.turn++; off?.() }
   }, [...deps, n])
-  return { ...s, set: (data) => set({ data, error: null, code: null }), retry: () => again(n + 1) }
+  return { ...s, set: (data) => set({ ...none, data }), retry: () => again(n + 1) }
 }
 
 export function Failed(props: { line: string; retry?: () => void; label?: string }) {
@@ -435,7 +452,7 @@ export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
 
 /** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
  *  keyboard, and for a page that failed. Always the grid; Home's cards have a list of their own (FeedList.tsx). */
-export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; grid: true; by?: boolean | 'both'; empty: ComponentChildren }) {
+export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; grid: true; by?: boolean | 'both'; from?: Where; empty: ComponentChildren }) {
   const [k] = useState((): FeedPage & { done: boolean } => ({ items: [], next: null, done: false }))
   const [, draw] = useState(0)
   const [error, say] = useState<string | null>(null)
@@ -463,7 +480,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   useEffect(() => {
     live.current = true
     void load()
-    const heard = onGone((gone) => { without(k, gone); draw((n) => n + 1); if (!k.items.length) void load() })
+    const heard = onGone((gone) => { without(k, gone, props.from); draw((n) => n + 1); if (!k.items.length) void load() })
     return () => { live.current = false; heard() }
   }, [])
   useEffect(() => {

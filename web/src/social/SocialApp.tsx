@@ -2,9 +2,7 @@
 
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
-import { api } from './api'
 import { Feed } from './Feed'
-import { onGone } from './gone'
 import { LapPage } from './LapPage'
 import { breath } from './localApi'
 import { parseRoute, type Route } from './routes'
@@ -45,9 +43,6 @@ function page(r: Route) {
   }
 }
 
-/** Pages with laps and nothing half written, made anew when another tab took one from the reader; Home and Watch see to their own. */
-const ANEW = /^(lap|study|learn|session|track|user|records|explore|search|activity|vs)$/
-
 function SocialApp() {
   const [hash, set] = useState(location.hash)
   // Before the page's own effects: an address it gives itself as it opens (Watch, by replaceState) is not another page (WEB-135).
@@ -72,16 +67,8 @@ function SocialApp() {
     const t = setInterval(askUnread, 60_000)
     return () => clearInterval(t)
   }, [hash])
-  const [turn, anew] = useState(0)
-  useEffect(() => onGone(async (_, here) => {
-    const r = parseRoute(location.hash)
-    if (here || !(ANEW.test(r.page) || (r.page === 'me' && r.tab === 'saved'))) return
-    // A lap's own page, where a comment may be half written, only if it is that lap.
-    if ('id' in r && r.page !== 'track' && await api.post(r.id!).then(() => true, () => false)) return
-    anew((n) => n + 1)
-  }), [])
   const p = page(parseRoute(hash))
-  return p && <main class="soc" key={turn}>{p}</main>
+  return p && <main class="soc">{p}</main>
 }
 
 let mounted = false

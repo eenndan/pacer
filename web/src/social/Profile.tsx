@@ -149,12 +149,12 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   const p = useAsync(() => api.user(props.handle), [props.handle])
   const [editing, edit] = useState(false), [more, fold] = useState(false)
   // Whose lap to learn from (WEB-131), over my laps: waited for with the page, so it moves nothing; without it the page is whole.
-  const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).catch(() => null) } : { of: null }), [props.handle])
+  const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).then(([found, part]) => ({ found, part }), () => null) } : { of: null }), [props.handle], 'feed')
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
   if (!p.data || (!teach.data && !props.tab && !editing)) return <Waiting />   // a form being filled in stays
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data
   const again = () => { refreshFeed(); api.user(props.handle).then(p.set, p.retry) }
-  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), [found, part] = teach.data?.of ?? []
+  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), { found, part } = teach.data?.of ?? {}
   const changed = () => { edit(false); (props.onMe ?? p.retry)() }
   return (
     <div class="soc-profile">
@@ -205,7 +205,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
 }
 
 export function Me(props: { tab?: MeTab }) {
-  const me = useAsync(async () => ({ is: await api.me() }), [])
+  const me = useAsync(async () => ({ is: await api.me() }), [], 'still')   // a form under it may be half filled in
   if (me.error) return <Failed line={me.error} retry={me.retry} />
   // Nobody signed in is an answer; until there is one, a form would be taken away again with what was typed in it (WEB-137).
   if (!me.data) return <Waiting />

@@ -64,7 +64,7 @@ export default function MineCompare(props: { a: string | null; b: string | null 
     const all = (await kept()).filter((k) => k.rec.cached && k.rec.fastestN !== null), seen = new Set<string>(), out: Kept[] = []
     for (const k of all) if (!seen.has(k.token) && await look(k.rec)) { seen.add(k.token); out.push(k) }   // a copy of the same files is the same recording
     return out
-  }, [])
+  }, [], 'still')
   const all = list.data, [ta, na] = partsOf(props.a), [tb, nb] = partsOf(props.b)
   const pair = useAsync(async () => {
     if (!all) return null
