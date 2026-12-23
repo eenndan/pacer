@@ -7,6 +7,8 @@
 //   clip:    overlay's path without the overlay, small, for a shared lap's page (WEB-100)
 //   compare: two laps, one over the other (WEB-97): two such decoders at once, each reading its own
 //            lap forward from one keyframe (never a seek per frame), into one canvas and encoder
+//   vertical: a lap or a part of it upright, to be posted (WEB-128): overlay's path into vertical.ts's frame, or,
+//            of a lap without a video, that frame alone
 //   sample:  the video of a sample lap (WEB-105), each frame drawn, nothing decoded
 //
 // Audio packets are always copied, never decoded. Every stage is bounded (Q_* below), so memory
@@ -26,7 +28,8 @@ import { interpAt } from '../analysis/lag'
 import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
 import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan } from './comparePlan'
-import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob } from './protocol'
+import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob, type VerticalJob } from './protocol'
+import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../social/clipStore'
 import { drawSample } from './sampleFrame'
 
@@ -48,6 +51,10 @@ const CLIP_FPS = 30
 const CLIP_BITS_PER_PIXEL = 0.145
 const CLIP_KEY_S = 1
 const POSTER_LONG = 640
+// WEB-128, an upright clip: every frame up to 60 a second, 0.13 bit a pixel, at most 12 Mb/s: the apps it goes to code it again.
+const VERTICAL_FPS = 60
+const VERTICAL_BITS_PER_PIXEL = 0.13
+const VERTICAL_BITRATE = 12e6
 const REACH_S = 0.05 // past the finish line, for a comparison's finish frame (_FINISH_FRAME_REACH_S)
 
 class Cancelled extends Error {}
@@ -377,6 +384,7 @@ async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; frames: n
   if (job.mode === 'sample') return sample(job)
   setUnits(!!job.mph)
   if (job.mode === 'compare') return compare(job)
+  if (job.mode === 'vertical') return vertical(job)
   const segs = await openSegs(job.chapters, job.lap.startMediaT, job.lap.endMediaT)
   try {
     return job.mode === 'quick' ? await quick(job, segs) : await overlay(job, segs)
@@ -489,60 +497,109 @@ async function overlay(job: LapJob, segs: Seg[]) {
   let inLap = 0, start = NaN
   let poster: Promise<void> | null = null
   const sink = await openSink({ W, H, fps, bitrate, keyS: job.clip && CLIP_KEY_S, durS: T1 - T0, total: Math.max(1, Math.round((T1 - T0) * fps)), segs, to: T1, out: job.out })
-  let decErr: unknown = null
-  const frameQ: { f: VideoFrame; t: number }[] = []
-  const handle = ({ f, t }: { f: VideoFrame; t: number }) => {
-    if (t < T0 - EPS || t >= T1 - EPS || inLap++ % every) { f.close(); return }
+  const handle = (f: VideoFrame, t: number) => {
+    if (t < T0 - EPS || t >= T1 - EPS || inLap++ % every) return
     if (job.clip && !poster) {
       start = t
       poster = makePoster(f)
     }
     sink.ctx.drawImage(f, 0, 0, W, H)
-    f.close()
+    f.close() // before the encoder's turn: a decoder has few buffers
     if (telemetry) drawOverlay(sink.ctx, W, H, telemetry(t))
     sink.encode(t)
   }
-  const pump = async () => {
-    while (frameQ.length) {
-      await sink.room()
-      handle(frameQ.shift()!)
-    }
-  }
 
   try {
-    for (const s of segs) {
-      const packets = new EncodedPacketSink(s.vt)
-      const dec = await openDecoder(s, (f, t) => frameQ.push({ f, t }), (e) => { decErr = e })
-      try {
-        // decode from the keyframe at/before the cut; frames before it are dropped in handle()
-        const key = (await packets.getKeyPacket(s.from)) ?? (await packets.getFirstPacket())
-        if (!key) continue
-        for await (const p of packets.packets(key)) {
-          check()
-          if (p.type === 'key' && p.timestamp >= s.to - EPS) break
-          while (dec.decodeQueueSize >= Q_DECODE || frameQ.length >= Q_FRAMES) {
-            if (decErr) throw decErr
-            check()
-            if (frameQ.length) await pump()
-            else await tick()
-          }
-          dec.decode(p.toEncodedVideoChunk())
-          await pump()
-        }
-        await dec.flush()
-        await pump()
-        if (decErr) throw decErr
-      } finally {
-        while (frameQ.length) frameQ.shift()!.f.close()
-        if (dec.state !== 'closed') dec.close()
-      }
-    }
+    await readThrough(segs, sink.room, handle)
     await poster
     const made = await sink.finish()
     return job.clip ? { ...made, clip: { t0: start, width: W, height: H, fps } } : made
   } catch (e) {
     await sink.abort()
     throw e
+  }
+}
+
+/** Every frame of the segments, in order, from the key frame at or before each one's start: `handle` leaves out what
+ *  is before the cut or after it, and `room` is waited for ahead of each. */
+async function readThrough(segs: Seg[], room: () => Promise<void>, handle: (f: VideoFrame, t: number) => void) {
+  let decErr: unknown = null
+  const frameQ: { f: VideoFrame; t: number }[] = []
+  const pump = async () => {
+    while (frameQ.length) {
+      await room()
+      const { f, t } = frameQ.shift()!
+      try { handle(f, t) } finally { f.close() }
+    }
+  }
+  for (const s of segs) {
+    const packets = new EncodedPacketSink(s.vt)
+    const dec = await openDecoder(s, (f, t) => frameQ.push({ f, t }), (e) => { decErr = e })
+    try {
+      // decode from the keyframe at/before the cut; frames before it are dropped in handle()
+      const key = (await packets.getKeyPacket(s.from)) ?? (await packets.getFirstPacket())
+      if (!key) continue
+      for await (const p of packets.packets(key)) {
+        check()
+        if (p.type === 'key' && p.timestamp >= s.to - EPS) break
+        while (dec.decodeQueueSize >= Q_DECODE || frameQ.length >= Q_FRAMES) {
+          if (decErr) throw decErr
+          check()
+          if (frameQ.length) await pump()
+          else await tick()
+        }
+        dec.decode(p.toEncodedVideoChunk())
+        await pump()
+      }
+      await dec.flush()
+      await pump()
+      if (decErr) throw decErr
+    } finally {
+      while (frameQ.length) frameQ.shift()!.f.close()
+      if (dec.state !== 'closed') dec.close()
+    }
+  }
+}
+
+async function vertical(job: VerticalJob) {
+  const { from, to, look, course, still } = job
+  const segs = job.chapters.length ? await openSegs(job.chapters, from, to) : []
+  try {
+    if (job.sound) await checkJoinable(segs, false)
+    const rate = segs.length ? (await segs[0]!.vt.computePacketStats(200)).averagePacketRate : REPLAY_FPS
+    const every = Math.max(1, Math.round(rate / VERTICAL_FPS)), fps = rate / every, total = Math.max(1, Math.ceil((to - from) * fps - EPS))
+    const sink = await openSink({
+      W: CLIP_W, H: CLIP_H, fps, bitrate: Math.min(VERTICAL_BITRATE, Math.round(CLIP_W * CLIP_H * fps * VERTICAL_BITS_PER_PIXEL)),
+      durS: to - from, total, segs: job.sound ? segs : [], to, out: job.out,
+    })
+    const paint = (t: number, pic: Parameters<typeof paintVertical>[4]) =>
+      paintVertical(sink.ctx, look, course, still, pic, momentAt(course, t, job.finish && t + 1 / fps >= to - EPS))
+    try {
+      if (!segs.length) {
+        for (let k = 0; k < total; k++) {
+          await sink.room()
+          sink.ctx.fillRect(0, 0, CLIP_W, CLIP_H)
+          paint(from + k / fps, null)
+          sink.encode(from + k / fps)
+        }
+      } else {
+        const turn = await segs[0]!.vt.getRotation()
+        let n = 0
+        await readThrough(segs, sink.room, (f, t) => {
+          if (t < from - EPS || t >= to - EPS || n++ % every) return
+          paint(t, { src: f, w: f.displayWidth, h: f.displayHeight, turn })
+          f.close()
+          sink.encode(t)
+        })
+      }
+      return await sink.finish()
+    } catch (e) {
+      await sink.abort()
+      throw e
+    }
+  } finally {
+    still.close()
+    for (const s of segs) s.input.dispose?.()
   }
 }
 
