@@ -1,12 +1,14 @@
-// The demo's video panel (WEB-22): no footage can ship (DECISIONS RUL-9), so the picture is drawn —
-// an "onboard view" of the track ahead, projected from the session's own x/y at the virtual clock's
-// time, with the speed. Same controls and lap clock as the Player; VirtualClockSync stands in for
+// The demo's video panel (WEB-22) until its film is there (film.ts, WEB-176), and for good where that cannot be had: the
+// picture is drawn, an "onboard view" of the track ahead, projected from the session's own x/y at the virtual clock's
+// time, with the speed, in the film's colours. Same controls and lap clock as the Player; VirtualClockSync stands in for
 // VideoSync, so the marker, chart scrub, Space and lap clicks run the code a real file runs.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { U } from '../app/format'
 import { formatLapTime } from '../video/mediaClock'
+import type { SyncApi } from '../app/VideoPanel'
+import { change, film } from './film'
 import { VirtualClockSync } from './virtualClock'
 
 export interface DemoPlayerProps {
@@ -14,6 +16,10 @@ export interface DemoPlayerProps {
   lapN: number | null
   onFrame?: (sampleIdx: number) => void
   apiRef?: { current: VirtualClockSync | null }
+  /** WEB-176: the film is about to take this view's place; what the player it gets is to go on from. */
+  carry: (go: (to: SyncApi) => void) => void
+  /** This browser could not play it. */
+  noFilm: boolean
 }
 
 // The look is app.css's `.player` (WEB-27), the same as the real Player's.
@@ -58,11 +64,11 @@ function draw(c: HTMLCanvasElement, s: Session, idx: number, t: number): void {
   const horizon = H * 0.42
   const F = W * 0.9
   const sky = g.createLinearGradient(0, 0, 0, horizon)
-  sky.addColorStop(0, '#0d1420')
-  sky.addColorStop(1, '#2a3a52')
+  sky.addColorStop(0, '#5f9bd1')
+  sky.addColorStop(1, '#cfe3f0')
   g.fillStyle = sky
   g.fillRect(0, 0, W, horizon)
-  g.fillStyle = '#1d2a1d'
+  g.fillStyle = '#5d9a4c'
   g.fillRect(0, horizon, W, H - horizon)
   // Ground point (wx, wy) → screen, in the kart's frame; null behind the eye.
   const proj = (wx: number, wy: number): [number, number] | null => {
@@ -91,7 +97,7 @@ function draw(c: HTMLCanvasElement, s: Session, idx: number, t: number): void {
     left.forEach(([x, y], q) => (q ? g.lineTo(x, y) : g.moveTo(x, y)))
     for (let q = right.length - 1; q >= 0; q--) g.lineTo(right[q]![0], right[q]![1])
     g.closePath()
-    g.fillStyle = '#4a5262'
+    g.fillStyle = '#585c64'
     g.fill()
     g.lineWidth = 2 * dpr
     g.strokeStyle = '#e8eaed'
@@ -107,7 +113,7 @@ function draw(c: HTMLCanvasElement, s: Session, idx: number, t: number): void {
   g.fillText(`${Math.round(p.v * U.kmh)} ${U.speed}`, 16 * dpr, H - 14 * dpr)
   g.font = `${Math.round(12 * dpr)}px system-ui,-apple-system,sans-serif`
   g.textBaseline = 'top'
-  g.fillStyle = '#c3c8cf'
+  g.fillStyle = '#15181d'
   g.fillText('SYNTHETIC DEMO — drawn from the telemetry, not filmed', 12 * dpr, 10 * dpr)
 }
 
@@ -118,6 +124,7 @@ export default function DemoPlayer(props: DemoPlayerProps) {
   const propsRef = useRef(props)
   propsRef.current = props
   const [playing, setPlaying] = useState(false)
+  const [none, setNone] = useState(props.noFilm)
 
   useEffect(() => {
     const c = canvasRef.current
@@ -139,7 +146,13 @@ export default function DemoPlayer(props: DemoPlayerProps) {
     const ro = new ResizeObserver(() => draw(c, propsRef.current.session, at[0], at[1]))
     ro.observe(c)
     sync.seek(props.session.mediaT[0] ?? 0)
+    let stop: (() => void) | null = null, gone = false
+    if (!props.noFilm) (window.requestIdleCallback ?? setTimeout)(() => {
+      if (!gone) void film().then((f) => { if (gone) return; if (f) stop = change(sync, f, props.carry); else setNone(true) })
+    })
     return () => {
+      gone = true
+      stop?.()
       ro.disconnect()
       off()
       sync.destroy()
@@ -164,7 +177,7 @@ export default function DemoPlayer(props: DemoPlayerProps) {
         <button type="button" class="player-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
           {playing ? PAUSE : PLAY}
         </button>
-        <span class="player-note">No video in the demo</span>
+        <span class="player-note">{none ? 'No video: drawn from the laps' : 'The video is loading…'}</span>
         <span ref={clockRef} class="player-clock" aria-label="lap time">
           0:00.000
         </span>

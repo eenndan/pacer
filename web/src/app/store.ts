@@ -22,7 +22,7 @@ export interface AppState {
   aside?: string
   /** The track's personal best against this session (WEB-20); null on an unnamed track. */
   pb?: PbView | null
-  /** The synthetic demo (WEB-22): no files, no video, nothing kept. */
+  /** The synthetic demo (WEB-22): nothing kept. Its `files` are none, then its film (WEB-176, demo/film.ts). */
   demo?: boolean
   /** WEB-35: the lap the selected lap is compared with, 1-based; null/absent = the fastest lap
    *  (the default, unchanged). Kept across lap selections, dropped with the session. */

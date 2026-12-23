@@ -105,7 +105,7 @@ export function LazyVideo() {
 // The same markup as ExportButton's idle state (export/ExportButton.tsx), styled by app.css's
 // `.export`: the stand-in must not shift the strip when the real one replaces it.
 
-/** The demo has no video to export (WEB-22): one line instead of "More". */
+/** The demo before its video is there, or without it (WEB-176): one line instead of "More". */
 function DemoExport() {
   return (
     <div class="export">
@@ -113,14 +113,14 @@ function DemoExport() {
         Export fastest lap
       </button>
       <div class="export-line wrap">
-        Export needs your own video — drop a GoPro file to try it.
+        Export needs a video. Drop a GoPro file to try your own.
       </div>
     </div>
   )
 }
 
 export function LazyExport() {
-  return useStore((s) => !!s.demo) ? <DemoExport /> : <RealExport />
+  return useStore((s) => s.demo && !s.files[0]) ? <DemoExport /> : <RealExport />
 }
 
 function RealExport() {

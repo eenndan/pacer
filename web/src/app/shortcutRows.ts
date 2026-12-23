@@ -42,7 +42,12 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['I', 'Live readout over the fullscreen video: lap, lap clock, Δ, speed'],
   ]],
   ['Controls', [['Return', 'Press the button you reached with Tab or ⇧Tab (Space too)']]],
-  ['Help', [['?', 'Show this shortcut reference']]],
+  ['Help', [['⌘K', 'Find and run any command'], ['?', 'Show this shortcut reference']]],
 ]
+/** WEB-176: whether ⌘K lists the row: not a gesture, two keys in one cell, the key of whatever has the focus, nor ⌘K itself. The
+ *  corner walk is one row here and two there, as the desktop's menu has it. */
+export const WALK = '⌥←  ·  ⌥→'
+export const runs = (cell: string): boolean => cell === WALK || !/^(Drag|Return|⌘K)$| [/·] /.test(cell)
+export const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
 /** The Mac's glyphs in words where there is no Mac: "Alt + Shift + →". */
 export const forKeys = (k: string, mac: boolean): string => (mac ? k : k.replace(/[⌥⇧⌘⇟⇞]/g, (g) => ({ '⌥': 'Alt + ', '⇧': 'Shift + ', '⌘': 'Ctrl + ', '⇟': 'PgDn', '⇞': 'PgUp' })[g]!))

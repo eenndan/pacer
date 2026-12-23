@@ -6,6 +6,7 @@ import { mark, markInteractive } from './perf'
 import { hideAck, showAck } from './ack'
 import type { BootOptions } from './store/keep'
 import { afterExport, exporting } from './exporting'
+import demoUrl from './demo/demo.bin?url'
 
 // Not yet in TypeScript's DOM lib (Chromium-only APIs).
 interface HandleItem extends DataTransferItem {
@@ -264,13 +265,12 @@ if (window.showDirectoryPicker) {
 // Nothing of it is on the critical path: its ~50 KB (gz) of telemetry is fetched at the click (or
 // prefetched on idle below), the scan worker and core.wasm are the ones a drop uses.
 
-const demoUrl = (): string => new URL('demo/demo.bin', document.baseURI).href
 async function startDemo(): Promise<void> {
   if (busy) return
   busy = true
   mark('drop')
   msg.textContent = ''
-  const data = fetch(demoUrl()).then((r) => {
+  const data = fetch(demoUrl).then((r) => {
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     return r.arrayBuffer()
   })
@@ -346,7 +346,7 @@ if (asked.has('fixture')) {
 function prefetchDemo(): void {
   const l = document.createElement('link')
   l.rel = 'prefetch'
-  l.href = demoUrl()
+  l.href = demoUrl
   document.head.append(l)
 }
 
