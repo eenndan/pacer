@@ -133,9 +133,9 @@
 .more-body .note { padding: 0 var(--s1); }
 
 /* ---- the panels ------------------------------------------------------------------------ */
-.main { flex: 1; display: grid; gap: var(--s3); min-height: 0;
+.main { --hands: 28px; flex: 1; display: grid; gap: var(--s3); min-height: 0;
   grid-template-columns: minmax(0, 16fr) minmax(0, 10fr) minmax(240px, 300px);
-  grid-template-rows: minmax(240px, 1fr) calc(clamp(150px, 24vh, 230px) + var(--hands, 28px));
+  grid-template-rows: minmax(240px, 1fr) calc(clamp(150px, 24vh, 230px) + var(--hands));
   grid-template-areas: "video map laps" "chart chart laps"; }
 .slot { min-width: 0; min-height: 0; border-radius: var(--r3); overflow: hidden; background: var(--panel);
   border: 1px solid var(--line); }
@@ -217,7 +217,7 @@
 .laps .vs:hover, .laps .vs:focus-visible { border-color: var(--line); }
 .laps .vs[aria-pressed="true"] { color: var(--fg); border: 1px dashed var(--dim); }
 .laps .vs:disabled { visibility: hidden; }
-.slot-chart { position: relative; padding-bottom: var(--hands, 28px); }
+.slot-chart { position: relative; padding-bottom: var(--hands); }
 /* WEB-54: Add sector / Reset sectors over the map's lower right, full 44 px targets. */
 .slot-map { position: relative; }
 .sector-ctl { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: flex; gap: 6px; }
@@ -228,7 +228,7 @@
 .line-ctl select { min-height: 44px; }
 /* WebKit draws its own menu at 22 px, whatever its height is said to be (WEB-123); iOS zooms into a field under 16 px. */
 .session select { appearance: none; max-width: 100%; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid #747c8a; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
-@media (pointer: coarse) { .session select { font-size: 16px; } .laps .vs { position: relative; } .vs-chip::after, .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; }
+@media (pointer: coarse) { .main { --hands: 48px; } .session select { font-size: 16px; } .laps .vs { position: relative; } .vs-chip::after, .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; }
   /* In a narrow table "vs" wraps under the ▼ cue: the cue lies over its reach, and has one of its own (WEB-136). */
   .laps th { z-index: 2; } .laps .mark { position: relative; z-index: 1; } .laps .mark::after { content: ""; position: absolute; inset: -14px -4px 0; } }
 .line-key { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding: 2px 6px; font-size: var(--t-s);
@@ -268,8 +268,9 @@
   .export { flex-direction: row; align-items: center; gap: var(--s3); }
   .export > .primary, .export > .export-run { width: auto; flex: 0 0 260px; }
   .export-line { flex: 1; min-width: 0; }
-  .main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(200px, 240px); }
+  .main { --hands: 47px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(200px, 240px); }
 }
+@media (max-width: 1100px) and (pointer: coarse) { .main { --hands: 67px; } }
 
 /* ---- phone: one column — strip, video, map, chart, laps ----------------------------- */
 @media (max-width: 700px) {
@@ -285,13 +286,13 @@
   .export { flex-direction: column; align-items: stretch; gap: var(--s1); }
   .export > .primary, .export > .export-run { width: 100%; flex: none; }
   .more > summary { min-height: var(--tap); }
-  .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto;
+  .main { --hands: 85px; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto;
     grid-template-areas: "video" "map" "chart" "laps"; }
   /* 16:9 picture plus its 53 px control row. */
   .slot-video { height: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
   /* Over the map, not on it: its choice and its key lay over the corners' names (WEB-145). */
   .slot-map { height: calc(min(72vw, 300px) + 80px); padding-top: 80px; } .sector-hs { top: 80px; }
-  .slot-chart { height: calc(220px + var(--hands, 85px)); }
+  .slot-chart { height: calc(220px + var(--hands)); }
   .laps { overflow: visible; }
   .laps th { position: static; }
   .laps.has-s { overflow-x: auto; }   /* WEB-55: many S columns scroll inside the table, not the page */

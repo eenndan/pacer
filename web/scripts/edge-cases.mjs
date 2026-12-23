@@ -2354,7 +2354,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       const [n, h, d] = await strip()
       expect(n === best && h > 0 && d === (await look()).more.length && d > 0, `lap ${n}, a Δ strip of ${h} px with ${d} curves`)
       while (await page.locator('.hands-key button').count()) { await page.locator('.hands-key button').first().click(); await drawn() }
-      expect((await strip())[1] === 0, 'its Δ to itself stays')
+      expect(/Δ to the ideal lap/.test((await look()).label), `alone it is read against the ideal again: ${(await look()).label}`)
     })
     for (const r of others.slice(0, 5)) if (!(await page.locator(`#lap${r.n} input`).isChecked()) && !(await page.locator(`#lap${r.n} input`).isDisabled())) await page.locator(`#lap${r.n} .lay`).click()
     await fitsAll(page, (w) => `the chart of several laps at ${w}`)
@@ -3000,7 +3000,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   async 'a11y-analysis'(page) {
     const out = foreign(page), key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab', on = () => page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))
     expect(await open(page, gp(), '?r') === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 3, null, { timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length >= 3, null, { timeout: 30000 })   // the reference panel comes when the page is idle
     expect(await page.evaluate(() => document.querySelectorAll('main').length === 1 && document.querySelectorAll('h1').length && document.activeElement.matches('main h1')), 'no one main part whose h1 has the focus')
     for (const s of await page.$$('.secondary summary')) { await page.keyboard.press(key); await s.focus(); await page.keyboard.press('Enter') }
     await page.waitForSelector('.where-rows button')
