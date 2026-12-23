@@ -14,10 +14,10 @@
 import type { ChapterFile, RawTelemetry, Recording } from '../contracts';
 import { gapJoins, groupRecordings, missingChapters } from './chapters';
 import { readGpmf, Quats, Vec3s, type GpsKind, type ImuKey } from './gpmf';
-import { gpmfTable, IncompleteMp4Error, parseMoov, readMoov, refusalOf, videoInfo, type GpmfTable, type SkipReason } from './mp4';
+import { gpmfTable, parseMoov, readMoov, refusalOf, videoInfo, whyNot, type GpmfTable, type SkipReason } from './mp4';
 
 export { gapJoins, groupRecordings, parseGoProName } from './chapters';
-export { IncompleteMp4Error, NotMp4Error, type SkipReason } from './mp4';
+export { refusalOf, type SkipReason } from './mp4';
 export { FIX_UNKNOWN } from './gpmf';
 
 export interface ChapterVideo {
@@ -44,48 +44,53 @@ export interface QuatColumns { t: Float64Array; w: Float64Array; x: Float64Array
 export interface ImuColumns { t: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array }
 
 export interface ReadOptions {
+  /** WEB-151: the names a chapter is looked for among before it is called missing (the desktop's folder listing: a HERO5's
+   *  first chapter is a recording of its own there, and is not gone); default: the recording's own. */
+  listed?: string[]
   /** Also decode GYRO + GRAV from the payloads already being read (the GPS-lag measurement's
    *  inputs, WEB-28): no extra I/O, a few ms of decoding. */
   imu?: boolean
 }
 
+/** WEB-152: a chapter whose tables say what cannot be. The reader is told that its telemetry could not be read. */
+class ClaimError extends Error {}
 /** No chapter is as long. */
 const DAY_S = 86400;
 
 async function readChapter(c: ChapterFile): Promise<{ video: ChapterVideo; durationS: number; table: GpmfTable | null }> {
-  let box: DataView;
-  try {
-    box = await readMoov(c.file);
-  } catch (e) {
-    if (e instanceof IncompleteMp4Error) e.fileName = c.name;
-    throw e;
-  }
-  const moov = parseMoov(box);
+  const moov = parseMoov(await readMoov(c.file));
   const table = gpmfTable(moov);
   // WEB-152: a few hundred bytes of tables can say "the whole file" a hundred thousand times over, and all of it would be held.
-  if (table && table.sizes.reduce((a, b) => a + b, 0) > c.file.size) throw new Error('its telemetry is larger than the file');
+  if (table && table.sizes.reduce((a, b) => a + b, 0) > c.file.size) throw new ClaimError('its telemetry is larger than the file');
   // GetVideoDuration falls back to GetTotalDuration, a float in gpmf-parser.
   const v = videoInfo(moov, table ? Math.fround(table.durationS) : 0);
   // The g-meter's grid has 50 points to a second of it: a year of it, by a damaged clock, was 12 GB.
-  if (table && ![v.durationS, table.spanIn[0] ?? 0, table.spanOut[table.n - 1] ?? 0].every((s) => Math.abs(s) <= DAY_S)) throw new Error('its telemetry says it is days long');
+  if (table && ![v.durationS, table.spanIn[0] ?? 0, table.spanOut[table.n - 1] ?? 0].every((s) => Math.abs(s) <= DAY_S)) throw new ClaimError('its telemetry says it is days long');
   const video: ChapterVideo = { codec: v.codec, width: v.width, height: v.height, fps: v.fps, hasAudio: v.hasAudio, hasGpmf: !!table };
   return { video, durationS: v.durationS, table };
 }
 
-/** WEB-41: whether the recording's first chapter carries a GoPro metadata (gpmd) track — its moov
- *  only, a few hundred KB at most. False for a clip that is not an MP4, or is cut short. */
+/** WEB-41: whether a chapter of the recording carries a GoPro metadata (gpmd) track: moovs only, a few hundred KB at most,
+ *  and the first chapter's alone where it does (WEB-151: a first chapter cut short does not hide the good ones after it). */
 export async function hasGpmfTrack(rec: Recording): Promise<boolean> {
-  const first = rec.chapters[0];
-  if (!first) return false;
-  try {
-    return gpmfTable(parseMoov(await readMoov(first.file))) !== null;
-  } catch {
-    return false;
+  for (const c of rec.chapters) {
+    try {
+      if (gpmfTable(parseMoov(await readMoov(c.file)))) return true;
+    } catch { /* not an MP4, cut short, or not readable: ask the next */ }
   }
+  return false;
+}
+
+/** WEB-151: no chapter of the recording can be read; each one, in chapter order, with why. */
+export class UnreadError extends Error {
+  readonly chapters: [ChapterFile, SkipReason][]
+  constructor(chapters: [ChapterFile, SkipReason][]) { super('no readable chapter'); this.chapters = chapters }
 }
 
 export async function readRecording(
   rec: Recording, onProgress?: (done: number, total: number) => void, opts: ReadOptions = {},
+  /** WEB-151: chapters whose bytes stopped coming part-way (the card pulled out): read again without them. */
+  lost = new Map<ChapterFile, SkipReason>(),
 ): Promise<DemuxedRecording> {
   const imuKeys: ImuKey[] = opts.imu ? ['GYRO', 'GRAV', 'ACCL', 'CORI'] : [];
   const done = new Array<number>(rec.chapters.length).fill(0);
@@ -97,20 +102,18 @@ export async function readRecording(
   // metadata track) is SKIPPED with its reason while another carries telemetry; the rest chain as
   // if it were not in the drop. With none chainable, the recording fails (or plays video-only) as
   // before. A healthy recording takes exactly the path it always took.
-  const tried = await Promise.all(rec.chapters.map((c) => readChapter(c).catch((e: unknown) => e)));
-  let chapters = rec.chapters, heads = tried as Awaited<ReturnType<typeof readChapter>>[];
+  const tried = await Promise.all(rec.chapters.map((c) => lost.has(c) ? null : readChapter(c).catch((e: unknown) => { if (e instanceof ClaimError) lost.set(c, 'incomplete'); return null })));
+  type Head = Awaited<ReturnType<typeof readChapter>>;
+  let chapters = rec.chapters, heads = tried as Head[];
   let unread: [string, SkipReason][] | undefined;
-  const ok = (h: unknown): h is Awaited<ReturnType<typeof readChapter>> => !(h instanceof Error) && !!h && typeof h === 'object' && 'durationS' in h;
-  if (tried.some((h) => !ok(h) || !h.table)) {
-    if (tried.some((h) => ok(h) && h.table)) {
-      const keep = tried.map((h) => ok(h) && !!h.table);
-      unread = await Promise.all(rec.chapters.flatMap((c, k) => keep[k] ? [] : [refusalOf(c.file).then((w) => [c.name, w] as [string, SkipReason])]));
-      chapters = rec.chapters.filter((_c, k) => keep[k]);
-      heads = tried.filter((_h, k) => keep[k]) as typeof heads;
-    } else {
-      const bad = tried.find((h) => !ok(h));
-      if (bad !== undefined) throw bad;
-    }
+  const some = tried.some((h) => h?.table);
+  if (tried.some((h) => some ? !h?.table : !h)) {
+    const bad = await Promise.all(rec.chapters.flatMap((c, k) => tried[k]?.table ? []
+      : [Promise.resolve(lost.get(c) ?? refusalOf(c.file)).then((w) => [c, w] as [ChapterFile, SkipReason])]));
+    if (!some) throw new UnreadError(bad);
+    unread = bad.map(([c, w]) => [c.name, w]);
+    chapters = rec.chapters.filter((_c, k) => tried[k]?.table);
+    heads = heads.filter((h) => h?.table);
   }
   heads.forEach((h, k) => { total[k] = h.table?.n ?? 0 });
   const starts: number[] = [];
@@ -118,7 +121,9 @@ export async function readRecording(
   for (const h of heads) { starts.push(acc); acc += h.durationS }
   const gpss = await Promise.all(heads.map((h, k) => h.table
     ? readGpmf(chapters[k].file, h.table, (d, t) => { done[k] = d; total[k] = t; report() }, 16, starts[k], imuKeys)
+      .catch((e: unknown) => { if (!(e instanceof DOMException)) throw e; lost.set(chapters[k], whyNot(e)); return null })
     : Promise.resolve(null)));
+  if (chapters.some((c) => lost.has(c))) return readRecording(rec, onProgress, opts, lost);
   const reads = heads.map((h, k) => ({ ...h, gps: gpss[k] }));
 
   let n = 0;
@@ -176,7 +181,7 @@ export async function readRecording(
   // WEB-74: over every DROPPED name — a skipped chapter is in the drop, so it is never "missing"
   // (the desktop's folder listing has it too); its gap is a join of the chained names above.
   const all = rec.chapters.map(c => c.name);
-  const absent = all.length ? missingChapters(all[0], all) : [];
+  const absent = all.length ? missingChapters(all[0], opts.listed ?? all) : [];
   return {
     t, mediaT, lat, lon, alt, speed, dop, fix, chapterFirstIdx, chapterMediaStartS, chapterDurationS,
     camera, gps: kind, video: reads.map(r => r.video), speed3d, gpsMs,

@@ -1,7 +1,8 @@
 // The conformance suite of the social contract (WEB-110): every method of `SocialApi` (src/social/contracts.ts), asked
 // through the interface alone, held to what the views rely on. contract/suite.ts has the cases, contract/targets.ts the
 // implementations; the page is built into a `mktemp -d` directory (nothing of it is in dist/), served on a free port and
-// driven in the installed Chrome, each case in a fresh profile. A request beyond the page's origin fails its case.
+// driven in the installed Chrome, each case in a fresh profile. A request beyond the page's origin fails its case. For the
+// target 'reference' (WEB-146) each case has a server of its own on 127.0.0.1 too, which hands out the same page.
 //
 //   npm run contract [-- --only name,name] [--target name] [--repeat N] [--throttle X] [--list]
 //
@@ -13,10 +14,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { build, preview } from 'vite'
+import { buildServer, start } from './reference/build.mjs'
 
 const args = process.argv.slice(2), opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d)
 const only = opt('--only', '')?.split(',').filter(Boolean), repeat = Number(opt('--repeat', 1)), throttle = Number(opt('--throttle', 1)), target = opt('--target', '')
-const root = new URL('..', import.meta.url).pathname, outDir = mkdtempSync(join(tmpdir(), 'pacer-contract-'))
+const root = new URL('..', import.meta.url).pathname, tmp = mkdtempSync(join(tmpdir(), 'pacer-contract-')), outDir = join(tmp, 'page'), code = join(tmp, 'server')
 const TIMEOUT_MS = 120_000
 
 const freePort = () => new Promise((res, rej) => {
@@ -30,11 +32,12 @@ try {
   const common = { root, configFile: false, base: './', logLevel: 'warn', worker: { format: 'es' } }
   await build({ ...common, publicDir: false, build: { target: 'es2022', outDir, emptyOutDir: true, reportCompressedSize: false, rollupOptions: { input: join(root, 'scripts/contract/index.html') } } })
   server = await preview({ ...common, build: { outDir }, preview: { port: await freePort(), strictPort: true, host: '127.0.0.1' } })
-  const url = server.resolvedUrls.local[0], origin = new URL(url).origin
+  const local = server.resolvedUrls.local[0]
   browser = await chromium.launch({ channel: 'chrome', headless: true })
 
   /** Runs `f` on the suite's page in a new profile; what the page did wrong meanwhile is a failure. */
-  const onPage = async (f) => {
+  const onPage = async (f, url = local) => {
+    const origin = new URL(url).origin
     const ctx = await browser.newContext()
     try {
       const page = await ctx.newPage(), wrong = []
@@ -55,17 +58,21 @@ try {
   else {
     const chosen = only.length ? all.cases.filter((c) => only.includes(c)) : all.cases, against = target ? all.targets.filter((t) => t === target) : all.targets
     if (!chosen.length || !against.length || chosen.length < only.length) throw new Error(`no such case or target; cases: ${all.cases.join(' ')}; targets: ${all.targets.join(' ')}`)
+    if (against.includes('reference')) await buildServer(code)
     for (const t of against) for (let n = 0; n < repeat; n++) {
       const called = new Set()
       let bad = 0
       for (const c of chosen) {
+        const own = t === 'reference' ? await start({ code, site: outDir, tmp, test: true }) : null
         try {
-          const r = await onPage((p) => p.evaluate(([a, b]) => contract.run(a, b), [t, c]))
+          const r = await onPage((p) => p.evaluate(([a, b]) => contract.run(a, b), [t, c]), own?.url)
           for (const m of r.called) called.add(m)
           console.log(`ok    ${t} · ${c}: ${r.said}`)
         } catch (e) {
           bad++
           console.log(`FAIL  ${t} · ${c}: ${e.message.split('\n')[0].replace(/^page\.evaluate: (Error: )?/, '')}`)
+        } finally {
+          await own?.stop()
         }
       }
       const not = all.methods.filter((m) => !called.has(m))
@@ -77,6 +84,6 @@ try {
 } finally {
   await browser?.close()
   await server?.close()
-  rmSync(outDir, { recursive: true, force: true })
+  rmSync(tmp, { recursive: true, force: true })
 }
 process.exit(failed ? 1 : 0)

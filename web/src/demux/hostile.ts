@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { ChapterFile } from '../contracts';
 import { decodeImu, decodePayload, Fixes, Quats, Vec3s } from './gpmf';
-import { groupRecordings, readRecording } from './index';
+import { groupRecordings, readRecording, UnreadError } from './index';
 
 const u32 = (...v: number[]) => { const b = Buffer.alloc(4 * v.length); v.forEach((x, i) => b.writeUInt32BE(x >>> 0, 4 * i)); return b };
 const box = (type: string, ...parts: Buffer[]) => { const b = Buffer.concat(parts); return Buffer.concat([u32(b.length + 8), Buffer.from(type, 'latin1'), b]) };
@@ -42,7 +42,7 @@ async function read(b: Buffer): Promise<{ bytes: number; fixes: number; error: s
   const slice = (s = 0, e = b.length) => ({ async arrayBuffer() { const c = b.subarray(s, e); bytes += c.length; return c.buffer.slice(c.byteOffset, c.byteOffset + c.length) } });
   const file = { size: b.length, name: 'GX010001.MP4', lastModified: 1, slice } as unknown as File;
   const [rec] = groupRecordings([{ file, name: file.name } as ChapterFile]);
-  return readRecording(rec!, undefined, { imu: true }).then((r) => ({ bytes, fixes: r.lat.length, error: '' }), (e: Error) => ({ bytes, fixes: 0, error: e.message }));
+  return readRecording(rec!, undefined, { imu: true }).then((r) => ({ bytes, fixes: r.lat.length, error: '' }), (e: Error) => ({ bytes, fixes: 0, error: e instanceof UnreadError ? e.chapters.map((c) => c[1]).join() : e.message }));
 }
 const must = (ok: boolean, what: string) => { if (!ok) throw new Error(what) };
 const SMALL = klv('DVNM', 'c', 1, 4, Buffer.from('cam '));
@@ -57,7 +57,7 @@ const cases: Record<string, () => Promise<unknown> | unknown> = {
   'chunks of no samples, without end': () => read(mp4(SMALL, { stsz: u32(0, 0, 3, 4, 4, 4), stsc: u32(0, 64, ...Array.from({ length: 64 }, (_, i) => [i % 2 ? 0xffffffff : 1, 0, 1]).flat()) })),
   async 'a hundred thousand payloads that are each the whole file'() {
     const n = 100_000, data = zero(200_000), r = await read(mp4(data, { stsz: u32(0, data.length, n), stts: u32(0, 1, n, 1), stsc: u32(0, 1, 1, 1, 1), stco: u32(0, n, ...Array<number>(n).fill(24)) }));
-    must(r.bytes < 4e6 && /telemetry/.test(r.error), `${r.bytes} bytes read of a file of ${(1.2e6).toFixed()}: ${r.error}`);
+    must(r.bytes < 4e6 && r.error === 'incomplete', `${r.bytes} bytes read of a file of ${(1.2e6).toFixed()}: ${r.error}`);
   },
   'fixes of no bytes'() {
     const strm = nest('STRM', klv('TYPE', 'c', 1, 9, Buffer.from('lllllllSS')), klv('GPS9', '?', 0, 65535, zero(0)), zero(0));
@@ -80,7 +80,7 @@ const cases: Record<string, () => Promise<unknown> | unknown> = {
   },
   async 'a payload that lasts sixteen days'() {
     const r = await read(mp4(SMALL, { stts: u32(0, 1, 1, 1e10) }));
-    must(/days long/.test(r.error), JSON.stringify(r));
+    must(r.error === 'incomplete', JSON.stringify(r));
   },
   async 'boxes in boxes, 100 000 deep'() {
     const deep = Buffer.alloc(8 * 100_000);

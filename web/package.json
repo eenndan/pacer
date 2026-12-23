@@ -12,6 +12,7 @@
     "budgets": "node scripts/budgets.mjs",
     "edge": "node scripts/edge-cases.mjs",
     "contract": "node scripts/social-contract.mjs",
+    "reference": "node scripts/reference/run.mjs",
     "lighthouse": "node scripts/lighthouse.mjs",
     "check:core": "node core/check.mjs",
     "check:analysis": "node src/analysis/check.mjs",
