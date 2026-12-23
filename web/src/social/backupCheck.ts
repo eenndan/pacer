@@ -37,8 +37,9 @@ const ANY = /^[^\p{Cc}\p{Zl}\p{Zp}]{1,200}$/u
 /** A lap of the user's own, or one out of a lap file. It names files, and must never be a sample lap's. */
 export const LAP = /^[uf]-[0-9a-z-]{1,80}$/
 const FAR_MS = 1e13, FAR_M = 1e5, DAY_S = 86400
-/** Nothing here happened later than now: it would stand above everything for good. */
-const when = (v: unknown): number => Math.min(int(v, 0, FAR_MS), Date.now())
+/** Nothing here happened later than now: it would stand above everything for good. Not always a whole number: `seen` is the time of something a sample
+ *  driver did (WEB-164). */
+const when = (v: unknown): number => Math.min(num(v, 0, FAR_MS), Date.now())
 const ids = (v: unknown) => key(v, ANY)
 const HUE = 2 ** 32
 
@@ -56,12 +57,17 @@ const from = (v: unknown): [number, number?] => { const [a, b] = list(v, 2, when
 const NOBODY = { author: { handle: 'nobody', name: 'x', avatarSeed: 0 }, track: { name: 'x', country: '', lengthM: 100, outline: [[0, 0], [50, 0]] }, lapTimeS: 1, sharedAt: Date.UTC(2026, 0), vehicleClass: VEHICLE_CLASSES[0], conditions: CONDITIONS[0],
   visibility: VISIBILITIES[0], caption: '', trace: { lengthM: 100, t: [0, 1], speed: [1, 1], x: [0, 50], y: [0, 0] } }
 
+/** A lap is kept with its line ending within the same ms as its time (`traceHolds`), and a lap file is held to the very number: then it ends there. */
+const ending = (c: unknown, lapTimeS: unknown): unknown => {
+  const t = (c as Partial<LapTelemetry> | null | undefined)?.t, end = Array.isArray(t) ? t[t.length - 1] : undefined
+  return typeof end === 'number' && typeof lapTimeS === 'number' && end !== lapTimeS && Math.round(end * 1000) === Math.round(lapTimeS * 1000) ? { ...c as object, t: [...t!.slice(0, -1), lapTimeS] } : c
+}
 /** One lap: the post as it is kept, its telemetry, and what its video says of itself. */
 export interface Lap { post: KeptPost & Pick<SharedLap, 'trace'>; telemetry?: LapTelemetry; clip?: ClipFigures }
 export const lap = (v: unknown): Lap | null => held(() => {
   const { post, telemetry } = obj(v), p = obj(post), media = p.media === undefined ? null : obj(p.media)
   // Its words apart: a tag in one's own caption is no reason to lose the lap.
-  const all = { ...NOBODY, ...p, author: NOBODY.author, track: NOBODY.track, caption: '', sharedAt: p.createdAt, telemetry: telemetry ?? undefined, clip: media?.video ?? undefined }
+  const all = { ...NOBODY, ...p, author: NOBODY.author, track: NOBODY.track, caption: '', sharedAt: p.createdAt, trace: ending(p.trace, p.lapTimeS), telemetry: ending(telemetry ?? undefined, p.lapTimeS), clip: media?.video ?? undefined }
   // Nor is telemetry that does not hold: the line and the times are there without it.
   const l = held(() => checkLap(all)) ?? checkLap({ ...all, telemetry: undefined }), session = l.session && (sessionOf(l.session, l.lapTimeS) ?? no())
   const by = p.source === undefined && p.by === undefined ? null : one(p.source, ['file']) && friend(p.by)
@@ -87,7 +93,7 @@ const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
     return { id, track: { id: key(what, /^u-[0-9a-z-]{1,80}$/), name: name(t.name, TRACK_NAME_MAX), country: text(t.country, 60), lengthM, outline } }
   },
   comment: (r, id, what) => {
-    const c = obj(r.comment), comment: KeptComment = { id: invented(what) ? no() : key(what, /^[0-9a-z][\w-]{7,63}$/i), postId: ids(c.postId), text: text(c.text, COMMENT_MAX, 1), createdAt: when(c.createdAt),
+    const c = obj(r.comment), comment: KeptComment = { id: invented(what) ? no() : key(what, /^[0-9a-z][\w-]{0,63}$/i), postId: ids(c.postId), text: text(c.text, COMMENT_MAX, 1), createdAt: when(c.createdAt),
       ...maybe('atM', c.atM, (m) => num(m, 0, FAR_M)), ...maybe('replyTo', c.replyTo, ids), ...maybe('mentions', c.mentions, named), ...maybe('editedAt', c.editedAt, when) }
     return { id, comment }
   },
@@ -118,6 +124,35 @@ const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
 }
 for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival']) KINDS[k] = (r, id) => ({ id, ...maybe('at', r.at, when) })
 const ALONE = ['profile', 'privacy', 'seen']
+/** The names of all fields that a record of each kind may have, at any depth, those left out on purpose too: any other is of a newer build. Held to
+ *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
+export const FIELDS: Record<string, string> = {
+  lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
+  recording: 'at bytes cached chapters date dir fastestN fastestS handle id key lapCount lapTimes lastModified lengthM lib lineMode name outline savedAt sectorFrame sectorLines shape size startLine title track wall',
+  best: 'date key laps rows sessionId startMs timeS track way',
+  profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
+  privacy: 'comments id privacy since visibility',
+  seen: 'at id',
+  track: 'by country id lengthM name outline track',
+  comment: 'at atM by comment createdAt editedAt handle id mentions postId replyTo sample text',
+  gone: 'at by gone id',
+  report: 'at avatarSeed bio handle homeTrackId id kart kind lap lapTimeS name reason report text trackName vehicleClass who',
+  goal: 'goal id lap setAt targetS trackId vehicleClass',
+  club: 'about club createdAt homeTrackId id name',
+  member: 'id spans',
+  challenge: 'by challenge clubId conditions endsAt id startsAt title trackId vehicleClass',
+  saved: 'id on savedAt',
+  tried: 'at id of',
+  from: 'from id lapN',
+  at: 'at id',
+}
+for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival']) FIELDS[k] = 'at id on'
+/** Whether a record has a field, at any depth, that this build knows nothing of. */
+export function strange(kind: string, v: unknown): boolean {
+  const known = new Set(FIELDS[kind]!.split(' '))
+  const look = (x: unknown, deep: number): boolean => typeof x === 'object' && x !== null && deep < 9 && (Array.isArray(x) ? typeof x[0] === 'object' && x.some((y) => look(y, deep + 1)) : Object.entries(x).some(([k, y]) => !known.has(k) || look(y, deep + 1)))
+  return look(v, 0)
+}
 /** The records of the social store that a backup has, but for the laps: the kind, and the rest of the id. Null: none of them. */
 export function kindOf(id: string): [kind: string, what: string] | null {
   const [, kind = '', what] = /^([a-z]+)(?::(.+))?$/.exec(id) ?? []

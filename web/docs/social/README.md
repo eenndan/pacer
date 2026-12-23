@@ -227,7 +227,7 @@ file, Share. Before WEB-131 it was Choose files, the file, "Share lap…", Share
 
 **Everything as a file** (`BackupSheets.tsx`, `backup.ts`, `backupCheck.ts`, `backupFile.ts`; WEB-157). "Back up…" and "Restore…" in the library.
 [BACKUP.md](BACKUP.md) has the format and what a restore does. **A new kind of record, or a new field in one, has to be added to `backupCheck.ts`**: it makes every
-record anew from the fields it knows, so another is left out of a restore without a word.
+record anew from the fields it knows. `typecheck`, `check` and `contract` fail until it is there, or on the list of what is left out (WEB-164).
 
 **A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
 friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in

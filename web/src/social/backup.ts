@@ -6,7 +6,7 @@ import { get, getAll, write as put, type Write } from '../store/db'
 import { sameRecording, type PbRecord, type PbRow } from '../store/pbs'
 import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
 import { api } from './api'
-import { LAP, SETTINGS, best, kindOf, lap, record, recording, setting, shown, type Lap } from './backupCheck'
+import { FIELDS, LAP, SETTINGS, best, kindOf, lap, record, recording, setting, shown, strange, type Lap } from './backupCheck'
 import { damaged, head, listOf, part, read, write, type Part } from './backupFile'
 import { holding } from './clipState'
 import { canWriteFiles, clipFile, removeClip } from './clipStore'
@@ -124,26 +124,35 @@ export const backUp = (h: Here, films: boolean, to: FileSystemFileHandle | null,
 
 // ---- what a file holds ------------------------------------------------------------------------------------
 
-export interface Held { made: number; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; bytes: number }
+export interface Held { made: number; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
+/** Kinds that no backup has, and this build knows. */
+const KNOWN = ['rev', 'key', 'by', 'post']
 /** Reads a file whole, but for the videos, whose bytes stay where they are. Throws `Unreadable`. */
 export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<Held> {
-  const parts = await read(f, step, signal), h: Held = { made: 0, laps: new Map(), recs: new Map(), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), parts: parts.filter((p) => p.kind === 'LAPS'), counts: {}, bad: 0, bytes: f.size }
+  const parts = await read(f, step, signal), h: Held = { made: 0, laps: new Map(), recs: new Map(), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), parts: parts.filter((p) => p.kind === 'LAPS'), counts: {}, bad: 0, strange: 0, bytes: f.size }
   if (parts.reduce((n, p) => n + (p.kind === 'RECS' ? p.size : 0), 0) > RECS_MAX) damaged()
   const first = <T,>(all: Map<string, T>, k: string, v: T) => { if (!all.has(k)) all.set(k, v) }, tracks = new Set<string>(), friends = new Set<string>()
+  const lost = (kind: string, v: unknown) => { if (kind && !KNOWN.includes(kind) && (!Object.hasOwn(FIELDS, kind) || strange(kind, v))) h.strange++; else h.bad++ }
   const room = (all: Set<string>, id: string) => all.has(id) || (all.size < NEW_MAX && !!all.add(id))
   for (const p of parts) {
     signal.throwIfAborted()
+    if (!['RECS', 'LAPS', 'FILE', 'END '].includes(p.kind)) h.strange++
     if (p.kind === 'FILE') { if (/\.(mp4|jpg)$/.test(p.name) && LAP.test(p.name.slice(0, -4))) first(h.files, p.name, p.body()); else h.bad++ }
-    if (p.kind === 'LAPS') for (const v of await listOf(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }) } else h.bad++ }
+    if (p.kind === 'LAPS') for (const v of await listOf(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }); if (strange('lap', v)) h.strange++ } else lost('lap', v) }
     if (p.kind === 'RECS') for (const v of await listOf(p)) {
       const [what, r] = Array.isArray(v) ? v as unknown[] : []
       if (what === 'made') { if (typeof r === 'number' && r > 0) h.made = Math.min(r, Date.now()); continue }
       const s = what === 'setting' ? setting(r) : null, rec = what === 'social' ? record(r) : null, drive = what === 'recording' ? recording(r) : null, b = what === 'best' ? best(r) : null
+      // A kind of its own, by the start of the id; `lost` tells one that nobody knows from one that is known and does not hold.
+      const id = (r as { id?: unknown } | null | undefined)?.id, kind = what === 'social' ? (typeof id === 'string' ? /^[a-z]+(?=:|$)/.exec(id)?.[0] : undefined) ?? '' : typeof what === 'string' ? what : ''
       if (s) first(h.settings, s[0], s[1])
       else if (rec && (!('track' in rec) || room(tracks, rec.id))) first(h.recs, rec.id, rec)
       else if (drive) first(h.recordings, drive.id, drive)
       else if (b) first(h.best, b.track, b)
-      else h.bad++
+      else if (typeof what === 'string' && !['setting', 'social', 'recording', 'best'].includes(what)) h.strange++
+      else if (what === 'setting') { if (Array.isArray(r) && typeof r[0] === 'string' && !Object.hasOwn(SETTINGS, r[0])) h.strange++; else h.bad++ }
+      else lost(kind, r)
+      if ((rec || drive || b) && strange(kind, r)) h.strange++
     }
   }
   add(h.counts, 'recordings', h.recordings.size)

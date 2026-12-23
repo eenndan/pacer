@@ -194,7 +194,9 @@ export async function checkClip(clip: Blob, v: ClipFigures): Promise<void> {
   } finally {
     el.removeAttribute('src')
     el.load()
-    URL.revokeObjectURL(url)
+    // Not at once: WebKit is still reading a long file when its first frame shows, hears of the end a moment later, and logs a file that is gone
+    // meanwhile as an error (WEB-164). The address holds no bytes.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }
 }
 export async function checkPoster(b: Blob): Promise<void> {

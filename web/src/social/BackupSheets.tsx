@@ -125,6 +125,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
           <p data-holds><b>It holds:</b> {counted(held.counts) || 'nothing'}.</p>
           <p data-adds><b>{idle ? 'Nothing to do:' : 'Will be added:'}</b> {news || (idle ? 'all of it is here already' : 'small things only')}.{idle ? '' : ` ${take ? '' : 'What is here stays. '}What you deleted since comes back.`}</p>
           {left ? <p class="note" data-left>{left === 1 ? '1 thing' : `${left} things`} in it can't be read or belong to nothing here, and {left === 1 ? 'is' : 'are'} left out.</p> : null}
+          {held.strange ? <p class="soc-warn" data-strange>{held.strange === 1 ? '1 thing' : `${held.strange} things`} in it {held.strange === 1 ? 'is' : 'are'} new to this version of Pacer, and {held.strange === 1 ? 'is' : 'are'} left out, or a part of {held.strange === 1 ? 'it' : 'them'}. If a newer version made the file, reload this page before you restore.</p> : null}
           {p.differ.length ? (
             <fieldset class="bak-differ" disabled={done !== null}>
               <legend>Not the same here as in the backup: {p.differ.join(', ')}</legend>
@@ -163,10 +164,12 @@ function show(from: HTMLElement, label: string, sheet: (close: () => void, signa
   box.showModal()
 }
 export const openBackup = (from: HTMLElement, onDone: () => void): void => show(from, 'Back up', (close, signal) => <Save close={close} signal={signal} onDone={onDone} />)
+/** The first sheet for this file: it says what the file holds, and nothing is changed yet. */
+export const restoreFrom = (f: File, from: HTMLElement, onDone: () => void): void => show(from, 'Restore', (close, signal) => <Load file={f} close={close} signal={signal} onDone={onDone} />)
 export function openRestore(from: HTMLElement, onDone: () => void): void {
   const i = document.createElement('input')
   i.type = 'file'
   i.accept = '.pacerbackup,application/octet-stream'
-  i.onchange = () => { const f = i.files?.[0]; if (f) show(from, 'Restore', (close, signal) => <Load file={f} close={close} signal={signal} onDone={onDone} />) }
+  i.onchange = () => { const f = i.files?.[0]; if (f) restoreFrom(f, from, onDone) }
   i.click()
 }
