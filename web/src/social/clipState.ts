@@ -14,6 +14,13 @@ const heard = new Set<(id: string) => void>()
 /** Held (Web Locks) by the page that makes a clip, so another tab, or this one after a reload, can tell
  *  "being made" from "the page making it was closed". */
 export const LOCK = 'pacer-clip:'
+/** Runs `f` holding the lock of this lap's clip. What fails goes round the lock: Firefox logs a failure inside one as nobody's, though it is handled. */
+export const holding = async <T>(id: string, f: () => Promise<T>): Promise<T> => {
+  if (!navigator.locks) return f()
+  const r = await navigator.locks.request(LOCK + id, () => f().then((v) => ({ v }), (e: unknown) => ({ e })))
+  if ('e' in r) throw r.e
+  return r.v
+}
 
 export const isMaking = (id: string): boolean => making.has(id)
 export const fractionOf = (id: string): number | null => making.get(id)?.fraction ?? null
