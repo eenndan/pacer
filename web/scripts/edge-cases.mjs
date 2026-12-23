@@ -8980,7 +8980,7 @@ print(json.dumps({
     for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await inside(), 'the Tab key left the sheet for the page under it') }
     await page.keyboard.press('Escape')
     await page.waitForSelector('dialog[open]', { state: 'detached' })
-    expect(await page.evaluate((s) => document.activeElement === document.querySelector(s), more), 'the focus did not come back to the button')
+    await step('the focus back on the button', () => page.waitForFunction((s) => document.activeElement === document.querySelector(s), more, { timeout: 5000 }))
 
     await hash(page, '#/track/tinder-hollow')
     await page.waitForSelector('.soc-board tbody tr')
