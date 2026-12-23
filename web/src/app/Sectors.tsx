@@ -212,8 +212,9 @@ function refuse(s: Session): void {
 
 /** The Session as the new line cuts it, onto the shown one (a new object would rebuild the player). */
 function take(s: Session, cut: Cut, tables: Tables | null): void {
-  const was = s.laps, i = markerIdx(), st = store.get(), into = s as unknown as Record<string, unknown>
+  const was = s.laps, { name } = s.track, i = markerIdx(), st = store.get(), into = s as unknown as Record<string, unknown>
   for (const [k, v] of Object.entries(cut)) if (v === undefined) delete into[k]; else into[k] = v
+  s.track = { ...s.track, name }   // WEB-184: the worker has the one from before the track was renamed (social/Logbook.tsx)
   setTables(s, tables)
   // CentralView._rebuild_keeping_pick: the lap picked stays when no lap moved; else the one the playhead is in, or the best
   const at = i === null ? undefined : s.laps.find((l) => l.valid && i >= l.startIdx && i < l.endIdx)

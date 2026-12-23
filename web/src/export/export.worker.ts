@@ -2,7 +2,7 @@
 // web/spikes/export/src/worker.js, which measured 3.4x real time for 60 s of 1080p60 + overlay).
 //
 //   overlay: File.slice demux (mediabunny) -> VideoDecoder -> OffscreenCanvas (frame + overlay)
-//            -> VideoEncoder (H.264 High, prefer-hardware) -> mediabunny MP4 (fastStart 'reserve')
+//            -> VideoEncoder (H.264 High, prefer-hardware) -> mediabunny MP4 (longMp4.ts)
 //   quick:   keyframe-aligned packet copy of video + audio, nothing decoded
 //   clip:    overlay's path without the overlay, small, for a shared lap's page (WEB-100)
 //   compare: two laps, one over the other (WEB-97): two such decoders at once, each reading its own
@@ -12,7 +12,7 @@
 //   sample:  the video of a sample lap (WEB-105), each frame drawn, nothing decoded
 //
 // Audio packets are always copied, never decoded. Every stage is bounded (Q_* below), so memory
-// stays flat however long the lap is, and the output streams to the save handle's writable: the
+// stays flat however long the export is (WEB-180), and the output streams to the save handle's writable: the
 // clip is held in memory only when there is neither a handle nor private storage (the <a download> fallback).
 //
 // WEB-170: an overlay job's window may be a pass or the whole recording, of any number of chapters; what each frame says
@@ -32,7 +32,8 @@ import { comparePainter } from './compareOverlay'
 import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, passPlan } from './comparePlan'
 import { makeTelemetry } from './telemetry'
 import { openTemp } from './tempFile'
-import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob, type VerticalJob } from './protocol'
+import { longMp4, type Room } from './longMp4'
+import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob, type VerticalJob } from './protocol'
 import { limitedFrames, writesFullRange } from './levels'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../social/clipStore'
@@ -64,6 +65,7 @@ const REACH_S = 0.05 // past the finish line, for a comparison's finish frame (_
 class Cancelled extends Error {}
 
 let cancelled = false
+let toPicked = false
 let toDisk = false // WEB-170: a whole recording is many GB
 let wake: (() => void)[] = [] // several waiters: a comparison's two decoders and its encoder
 const tick = () => new Promise<void>((r) => { wake.push(r) })
@@ -74,6 +76,7 @@ const check = () => { if (cancelled) throw new Cancelled() }
 self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
   const msg = ev.data
   if (msg.type === 'cancel') { cancelled = true; poke(); return }
+  toPicked = !!msg.out
   const t0 = performance.now()
   run(msg).then(
     (r) => post({ type: 'done', blob: r.blob, temp: r.temp, frames: r.frames, wallS: (performance.now() - t0) / 1000, bytes: r.bytes, encoder: r.encoder, clip: r.clip }),
@@ -86,7 +89,8 @@ self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
 
 function oneLine(e: unknown): string {
   const s = e instanceof Error ? e.message : String(e)
-  if (s === CROSSES_FILES) return s
+  if (s === CROSSES_FILES || s === NOT_WRITTEN) return s
+  if (e instanceof Error && e.name === 'QuotaExceededError') return toPicked ? NOT_WRITTEN : FULL_BROWSER
   return `Export failed: ${s.split('\n')[0]}`
 }
 
@@ -105,40 +109,44 @@ function makeProgress(total: number) {
 }
 
 // ---- output: the save handle's writable (streamed); with none, a file of the browser's own storage, or memory ----------
-async function makeTarget(out: FileSystemFileHandle | null) {
-  if (!out) {
-    const file = toDisk ? await openTemp() : null
-    if (file) {
-      let aborted = false
-      const ws = new WritableStream<StreamTargetChunk>({
-        write: (c) => file.write(c.data, c.position),
-        close: () => (aborted ? file.drop() : undefined), // closed on a cancel too, as below
-        abort: () => file.drop(),
-      })
-      return {
-        target: new StreamTarget(ws, { chunked: true, chunkSize: 4 << 20 }) as Target,
-        abort: async () => { aborted = true },
-        blob: () => file.close(),
-        temp: true,
-      }
-    }
+// WEB-180: on a disk it is longMp4.ts's, whose memory does not grow with the length; `plain` (a sound it cannot index) and
+// a clip in memory are mediabunny's own.
+async function makeTarget(out: FileSystemFileHandle | null, room: Room, plain: boolean) {
+  const file = out ? await openPicked(out) : toDisk ? await openTemp() : null
+  if (!file) {
     const t = new BufferTarget()
-    return { target: t as Target, abort: async () => {}, blob: async () => new Blob([t.buffer!], { type: 'video/mp4' }), temp: false }
+    return {
+      target: t as Target, format: new Mp4OutputFormat({ fastStart: 'reserve' }), temp: false,
+      abort: async (o: Output) => { await o.cancel().catch(() => {}) },
+      blob: async (): Promise<Blob | undefined> => new Blob([t.buffer!], { type: 'video/mp4' }),
+    }
   }
-  const fw = await out.createWritable()
+  const long = plain ? null : longMp4(room, file.write)
   let aborted = false
   const ws = new WritableStream<StreamTargetChunk>({
-    write: (c) => fw.write({ type: 'write', position: c.position, data: c.data as Uint8Array<ArrayBuffer> }),
-    // mediabunny closes the stream on finalize AND on cancel: a cancelled export must not leave a
-    // half-written file behind, so the close becomes an abort (Chrome then drops its swap file).
-    close: () => (aborted ? fw.abort() : fw.close()),
-    abort: () => fw.abort(),
+    write: async (c) => { await (long ?? file).write(c.data as Uint8Array<ArrayBuffer>, c.position) },
+    // mediabunny closes the stream on finalize AND on cancel: a cancelled export must not become a file
+    close: async () => { if (!aborted) { await long?.finish(); await file.done() } },
   })
   return {
     target: new StreamTarget(ws, { chunked: true, chunkSize: 4 << 20 }) as Target,
-    abort: async () => { aborted = true },
-    blob: async () => undefined,
-    temp: false,
+    format: long?.format ?? new Mp4OutputFormat({ fastStart: 'reserve' }),
+    temp: !out,
+    // Dropped here, not by the stream: one whose write failed (a full disk) is never told to abort.
+    abort: async (o: Output) => { aborted = true; await o.cancel().catch(() => {}); await file.drop() },
+    blob: async (): Promise<Blob | undefined> => file.made(),
+  }
+}
+
+/** The picked file. Chrome writes a swap file, which becomes the picked one at `done` and goes at `drop`. */
+async function openPicked(out: FileSystemFileHandle) {
+  const fw = await out.createWritable()
+  const told = () => { throw new Error(NOT_WRITTEN) }
+  return {
+    write: (data: Uint8Array<ArrayBuffer>, position: number) => fw.write({ type: 'write', position, data }).catch(told),
+    done: () => fw.close().catch(told),
+    made: async () => undefined,
+    drop: () => fw.abort().catch(() => {}),
   }
 }
 
@@ -150,7 +158,11 @@ interface Seg {
   at: InputAudioTrack | null
   from: number // local seconds, inclusive
   to: number // local seconds, exclusive
+  users: number // who still reads it: its picture, its sound
 }
+
+/** WEB-180: a chapter that nobody reads any more gives back its cache (8 MB) and its index, so an hour holds two at most. */
+const leave = (s: Seg) => { if (!--s.users) s.input.dispose() }
 
 async function openSegs(chapters: ExportChapter[], T0: number, T1: number): Promise<Seg[]> {
   const segs: Seg[] = []
@@ -161,7 +173,7 @@ async function openSegs(chapters: ExportChapter[], T0: number, T1: number): Prom
     const input = new Input({ source: new BlobSource(ch.file), formats: [MP4, QTFF] })
     const vt = await input.getPrimaryVideoTrack()
     if (!vt) throw new Error(`${ch.file.name} has no video track`)
-    segs.push({ ch, input, vt, at: await input.getPrimaryAudioTrack(), from, to })
+    segs.push({ ch, input, vt, at: await input.getPrimaryAudioTrack(), from, to, users: 1 })
   }
   if (!segs.length) throw new Error('the lap is outside the video')
   return segs
@@ -201,7 +213,7 @@ async function* audioPackets(segs: Seg[], from: number, to: number): AsyncGenera
     const off = s.ch.mediaStartS
     const lo = Math.max(s.from, from - off)
     const hi = Math.min(s.ch.durationS, to - off)
-    if (hi <= lo) continue
+    if (hi <= lo) { leave(s); continue }
     const sink = new EncodedPacketSink(s.at)
     let p = await sink.getPacket(lo)
     if (!p) p = await sink.getFirstPacket()
@@ -210,11 +222,12 @@ async function* audioPackets(segs: Seg[], from: number, to: number): AsyncGenera
       yield { p, t: p.timestamp + off }
       p = await sink.getNextPacket(p)
     }
+    leave(s)
   }
 }
 
-function packetBudget(durS: number, fps: number, sampleRate: number) {
-  // an upper bound is required by fastStart 'reserve'; it only sizes the reserved moov
+function packetBudget(durS: number, fps: number, sampleRate: number): Room {
+  // an upper bound: it sizes the room kept for the index at the file's head
   return {
     v: Math.ceil((durS + 10) * fps * 1.2) + 64,
     a: Math.ceil(((durS + 10) * sampleRate) / 1024 * 1.33) + 64,
@@ -248,12 +261,13 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
   }
   const full = writesFullRange(encConf)   // asked while the file is opened
   const budget = packetBudget(durS, fps, aCfg?.sampleRate ?? 48000)
-  const tgt = await makeTarget(out)
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'reserve' }), target: tgt.target })
+  const tgt = await makeTarget(out, budget, !!aCodec && aCodec !== 'aac')
+  const output = new Output({ format: tgt.format, target: tgt.target })
   const vs = new EncodedVideoPacketSource('avc')
   output.addVideoTrack(vs, { frameRate: fps, maximumPacketCount: budget.v })
   const as = aCodec ? new EncodedAudioPacketSource(aCodec) : null
   if (as) output.addAudioTrack(as, { maximumPacketCount: budget.a })
+  if (as) for (const s of segs) s.users++
   await output.start()
   // ---- canvas ----
   const canvas = new OffscreenCanvas(W, H)
@@ -294,13 +308,13 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
       const m = firstEnc ? meta : undefined
       firstEnc = false
       muxPending++
-      if (as) audioChain = audioChain.then(() => feedAudio(p.timestamp + 0.25))
+      if (as) audioChain = audioChain.then(() => feedAudio(p.timestamp + 0.25)).catch((e) => { encErr ??= e; poke() })
       muxChain = muxChain.then(async () => {
         await vs.add(p, m)
         muxPending--; encoded++
         progress(encoded)
         poke()
-      }).catch((e) => { encErr = e; poke() })
+      }).catch((e) => { encErr ??= e; poke() })
     },
     error: (e) => { encErr = e; poke() },
   })
@@ -328,6 +342,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
       await muxChain
       if (encErr) throw encErr
       if (as && outIdx) { audioChain = audioChain.then(() => feedAudio(Infinity)); await audioChain }
+      if (encErr) throw encErr
       check()
       if (outIdx === 0) throw new Error('no video frames inside the lap')
       await output.finalize()
@@ -336,9 +351,8 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
       return { blob: await tgt.blob(), temp: tgt.temp, frames: outIdx, bytes, encoder: encConf.hardwareAcceleration ?? '' }
     },
     async abort() {
-      await tgt.abort()
       if (enc.state !== 'closed') enc.close()
-      await output.cancel().catch(() => {})
+      await tgt.abort(output)
     },
   }
 }
@@ -413,12 +427,13 @@ async function quick(job: LapJob, segs: Seg[]) {
   const endMedia = endKey ? endKey.timestamp + last.ch.mediaStartS : Infinity
 
   const budget = packetBudget(T1 - base, fps, aCfg?.sampleRate ?? 48000)
-  const tgt = await makeTarget(job.out)
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'reserve' }), target: tgt.target })
+  const tgt = await makeTarget(job.out, budget, !!aCodec && aCodec !== 'aac')
+  const output = new Output({ format: tgt.format, target: tgt.target })
   const vs = new EncodedVideoPacketSource(vCodec)
   output.addVideoTrack(vs, { frameRate: fps, maximumPacketCount: budget.v })
   const as = aCodec ? new EncodedAudioPacketSource(aCodec) : null
   if (as) output.addAudioTrack(as, { maximumPacketCount: budget.a })
+  if (as) for (const s of segs) s.users++
   await output.start()
 
   const total = Math.max(1, Math.round((Math.min(endMedia, segs.at(-1)!.ch.mediaStartS + segs.at(-1)!.ch.durationS) - base) * fps))
@@ -444,6 +459,7 @@ async function quick(job: LapJob, segs: Seg[]) {
         vFirst = false
         progress(++n)
       }
+      leave(s)
     }
     while (!a.done) {
       check()
@@ -453,8 +469,7 @@ async function quick(job: LapJob, segs: Seg[]) {
     }
     await output.finalize()
   } catch (e) {
-    await tgt.abort()
-    await output.cancel().catch(() => {})
+    await tgt.abort(output)
     throw e
   }
   progress(total, true)
@@ -539,6 +554,7 @@ async function readThrough(segs: Seg[], room: () => Promise<void>, handle: (f: V
       while (frameQ.length) frameQ.shift()!.f.close()
       if (dec.state !== 'closed') dec.close()
     }
+    leave(s)
   }
 }
 

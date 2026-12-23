@@ -91,3 +91,9 @@ export function expect(s: Session, scope: Scope, lap: Lap, pass: Pass | null, so
       : scope === 'laps' ? `${laps.length} laps, one file each${out ? ` · ⚠ ${out} not counted` : ''}.` : `Lap ${laps[0]!.n}${out ? ' · ⚠ not counted' : ''}.`
   return [what, `${long(seconds)} of video: ${about} ${size(bytes)}, about ${long(seconds / (timed ?? USUAL))} to make.`, bytes]
 }
+
+/** WEB-180: said before it starts. `room`: what the browser says it may still store; null: a place picked by hand, whose room no
+ *  browser tells a page, so a big file says that much. */
+export const roomLine = (bytes: number, room: number | null): string =>
+  room === null ? (bytes >= 2e9 ? ' Pick a disk with that much free: the browser cannot see how full it is.' : '')
+    : bytes > room ? ` This browser has room for about ${size(Math.max(0, room))} more, so it may not fit: free some, or export fewer laps.` : ''

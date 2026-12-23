@@ -27,7 +27,8 @@ let stat: Stat = 'current' // kept from one recording to the next, as the deskto
 const el = <E extends HTMLElement>(html: string): E => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild as E }
 const metresOf = (s: Session, l: Lap): number => s.dist[l.endIdx]! - s.dist[l.startIdx]!
 
-export interface Hands { dash: typeof DASH; marks(): void; stop(): void }
+export { DASH }
+export interface Hands { marks(): void; stop(): void }
 
 export function attach(s: Session): Hands | null {
   const canvas = document.querySelector<HTMLCanvasElement & { __view?: SpeedChartView }>('.slot-chart canvas'), v = canvas?.__view
@@ -84,6 +85,8 @@ export function attach(s: Session): Hands | null {
     return deltas.get(n) ?? null
   }
   let compared = false
+  /** Why no lap is laid over it. A lap of another recording is drawn as the second of two (reference.tsx). */
+  const full = (): string => (store.get().reference ? 'A lap of another recording is the reference: take it off, then laps can be laid over each other' : 'Two laps are compared: C leaves the comparison, then laps can be laid over each other')
   /** Before the view lays its axes: which laps are drawn, and their Δ. */
   function fit(): void {
     const over = v!.primary && !v!.compare ? ticked.filter((n) => n !== v!.primary!.n).flatMap((n) => lapN(n) ?? []) : []
@@ -155,7 +158,7 @@ export function attach(s: Session): Hands | null {
       const k = v!.more.findIndex((x) => x.n === n)
       input.checked = ticked.includes(n)
       input.disabled = compared || n === sel
-      input.parentElement!.title = compared ? 'Two laps are compared: C leaves the comparison, then laps can be laid over each other' : `Lay lap ${n} over the selected lap on the chart (Ctrl or ⌘ click)`
+      input.parentElement!.title = compared ? full() : `Lay lap ${n} over the selected lap on the chart (Ctrl or ⌘ click)`
       input.style.setProperty('--lay', k < 0 ? '' : SERIES[k + 1]!)
     }
   }
@@ -163,7 +166,7 @@ export function attach(s: Session): Hands | null {
   function lay(n: number, on: boolean): void {
     const sel = store.get().selectedLapN
     if (n === sel || !lapN(n)?.valid) return
-    if (compared) return tell('Two laps are compared: C leaves the comparison, then laps can be laid over each other')
+    if (compared) return tell(full())
     ticked = ticked.filter((x) => x !== n)
     if (on) ticked = [...ticked, n].sort((x, y) => x - y)
     const asked = laps.filter((l) => l.n === sel || ticked.includes(l.n)), kept = capped(asked, sel)
@@ -392,7 +395,7 @@ export function attach(s: Session): Hands | null {
   const keys = (e: KeyboardEvent): void => {
     const on = e.target as HTMLElement | null, k = e.key.toLowerCase()
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') && !on?.closest('.lay')) ||
-      on?.closest('dialog') || document.fullscreenElement || !canvas.getClientRects().length) return
+      on?.closest('dialog') || document.fullscreenElement || document.querySelector('.slot-video.fs') || !canvas.getClientRects().length) return
     if (k === '+' || k === '=') step(STEP)
     else if (k === '-' || k === '_') step(1 / STEP)
     else if (k === '0' && v.win) set(null)
@@ -431,7 +434,6 @@ export function attach(s: Session): Hands | null {
   v.rebuild()
 
   return {
-    dash: DASH,
     marks,
     stop() {
       cancelAnimationFrame(frame)

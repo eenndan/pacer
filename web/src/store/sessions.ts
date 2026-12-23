@@ -206,7 +206,9 @@ export async function remember(
     const full = all.find((r) => partOf(as, r))
     if (full) return [{ store: 'sessions', put: kept = { ...full, savedAt: as.savedAt, ...(full.lib?.at === full.savedAt ? { lib: { ...full.lib, at: as.savedAt } } : {}) } }]
     const parts = all.filter((r) => r.id !== id && partOf(r, as)), was = [...all.filter((r) => r.id === id), ...parts], prev = was[0]
-    const marks = [...new Map(was.flatMap((r) => r.marks ?? []).reverse().map((m) => [m.id, m])).values()].reverse(), title = was.find((r) => r.title)?.title, diary = was.find((r) => r.diary)?.diary, earth = was.find((r) => r.earth)?.earth
+    const marks = [...new Map(was.flatMap((r) => r.marks ?? []).reverse().map((m) => [m.id, m])).values()].reverse(), title = was.find((r) => r.title)?.title, diaries = was.flatMap((r) => r.diary ?? []), earth = was.find((r) => r.earth)?.earth
+    // WEB-184: a record of each part: the first one's fields, and what the others' notes say after its own.
+    const notes = [...new Set(diaries.flatMap((d) => d.notes ?? []))].join('\n').slice(0, 10_000), diary = diaries[0] && { ...diaries[0], ...(notes ? { notes } : {}) }
     return [{ store: 'sessions', put: over(as, prev && { ...prev, title, diary, earth, marks: marks.length ? marks : undefined }) }, ...then, ...parts.flatMap((r): Write[] => [{ store: 'sessions', del: r.id }, { store: 'cache', del: r.id }])]
   }
   let kept = rec

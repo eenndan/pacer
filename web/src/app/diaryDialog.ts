@@ -2,7 +2,7 @@
 // words, opened from the library and from the open recording. It is kept in the recording's own record in IndexedDB and nowhere else. A chunk
 // of its own, fetched at the press.
 
-import { carriedLine, INTS, NOTES_MAX, NUMS, num, OWN_KART, prefill, TAG_LABELS, TAGS, TEXT_MAX, TEXTS, tidy, UNITS, type Diary, type Field } from '../analysis/diary'
+import { carriedLine, INTS, NOTES_MAX, NUMS, num, OWN_KART, prefill, summaryLine, TAG_LABELS, TAGS, TEXT_MAX, TEXTS, tidy, UNITS, type Diary, type Field } from '../analysis/diary'
 import { change, getAll } from '../store/db'
 import { nameOf, type SessionRecord, unsure } from '../store/sessions'
 import { form } from './dialog'
@@ -48,11 +48,24 @@ export async function editDiary(from: HTMLElement | null, id: string): Promise<b
   if (!rec) throw new Error('not kept')
   const last = all.reduce<SessionRecord | null>((a, r) => (r !== rec && r.diary && (!a || r.diary.updated > a.diary!.updated) ? r : a), null)
   const start: Partial<Diary> = rec.diary ?? prefill(last?.diary ?? null, last?.lapCount ?? 0)
-  const keep = (diary: Diary | null) => change(['sessions'], [['sessions', id]], (was?: SessionRecord) => {
-    if (!was) throw new Error('not kept')   // taken out in another tab
-    const { diary: _, ...rest } = was
-    return [{ store: 'sessions', put: diary ? { ...rest, diary } : rest }]
-  }).then(() => { dispatchEvent(new Event('pacer-diary')); return '' })
+  let seen = rec.diary?.updated
+  /** Why it was not written, or ''. WEB-184: over what another tab wrote since this was opened, or since it was said, nothing goes unsaid. */
+  const keep = async (diary: Diary | null): Promise<string> => {
+    let why = ''
+    await change(['sessions'], [['sessions', id]], (was?: SessionRecord) => {
+      if (!was) throw new Error('not kept')   // taken out in another tab
+      if (was.diary?.updated !== seen) {
+        seen = was.diary?.updated
+        const said = [summaryLine(was.diary), was.diary?.notes].filter(Boolean).join('  ·  ')
+        why = `This record was ${was.diary ? 'changed' : 'deleted'} in another tab meanwhile${said ? `. It says: ${said.length > 300 ? `${said.slice(0, 300)}…` : said}` : ''}. Press again to go ahead with this one instead.`
+        return []
+      }
+      const { diary: _, ...rest } = was
+      return [{ store: 'sessions', put: diary ? { ...rest, diary } : rest }]
+    })
+    if (!why) dispatchEvent(new Event('pacer-diary'))
+    return why
+  }
   return form(from, `Session record: ${nameOf(rec)}`, BODY, 'Save', (d) => {
     const at = <E extends HTMLElement>(s: string): E => d.querySelector<E>(s)!
     at('[data-context]').textContent = [rec.track, `${rec.lapCount} lap${rec.lapCount === 1 ? '' : 's'}`, rec.fastestS === null ? '' : `best ${lapTime(rec.fastestS)}${unsure(rec) ? ' (provisional)' : ''}`].filter(Boolean).join('  ·  ')
@@ -76,7 +89,7 @@ export async function editDiary(from: HTMLElement | null, id: string): Promise<b
       // The second press does it.
       del.onclick = () => {
         if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Delete it: sure?'; return }
-        void keep(null).then(() => d.close(), (e) => { console.error(e); at('.form-err').textContent = "That wasn't kept. Try again." })
+        void keep(null).then((why) => { if (why) at('.form-err').textContent = why; else d.close() }, (e) => { console.error(e); at('.form-err').textContent = "That wasn't kept. Try again." })
       }
       at('.form-acts').append(del)
     }

@@ -101,14 +101,21 @@ export default function LapPlus({ session: s }: { session: Session }) {
   }, [selected, order])
 
   // WEB-169: the chart by hand, and the ticks that lay laps over each other; fetched when the page is idle.
-  const hands = useRef<Hands | null>(null), mapStop = useRef<(() => void) | null>(null)
+  const hands = useRef<Hands | null>(null)
   useEffect(() => {
     let live = true
     ;(window.requestIdleCallback ?? setTimeout)(() => {
-      if (live) void import('./chartHands').then((m) => { if (live) hands.current = m.attach(s) })
-        .then(() => import('./mapHands')).then((m) => { if (live) mapStop.current = m.attach(s, hands.current?.dash ?? []) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
+      if (live) void import('./chartHands').then((m) => { if (live) hands.current = m.attach(s) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
     })
-    return () => { live = false; hands.current?.stop(); hands.current = null; mapStop.current?.(); mapStop.current = null }
+    return () => { live = false; hands.current?.stop(); hands.current = null }
+  }, [s, s.laps])   // WEB-184: laps cut anew (a start line moved) are put onto the same Session, and all it holds is of the ones before
+  // WEB-186: the map by hand. Not anew with the laps: a line is dragged on the map while it is zoomed.
+  useEffect(() => {
+    let live = true, stop: (() => void) | null = null
+    ;(window.requestIdleCallback ?? setTimeout)(() => {
+      if (live) void Promise.all([import('./mapHands'), import('./chartHands')]).then(([m, c]) => { if (live) stop = m.attach(s, c.DASH) }).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
+    })
+    return () => { live = false; stop?.() }
   }, [s])
   useLayoutEffect(() => hands.current?.marks(), [s, rev, late, order, selected])
 

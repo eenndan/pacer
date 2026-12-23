@@ -91,12 +91,13 @@
 // WEB-87, with --measure: --ruler drives the WEB-85 lap ruler on the seek bar and the ⌥⇧←/→ frame
 // step (rulerStep, frameStepStep).
 //
-// WEB-101: --features LIST (comma-separated: report,copy,slow,compare,share,vertical) drives the newer features on
+// WEB-101: --features LIST (comma-separated: report,copy,slow,compare,share,vertical,session) drives the newer features on
 // the files given (featuresAll), each check a pass / FAIL line, exit 1 on a FAIL. report: Save session
 // report… (click → written, the file opened with the network blocked: requests, pictures, sections,
 // long tasks); copy: Copy stats summary (its lines counted, nothing put on the machine's clipboard);
 // slow: the lap table's ▼ cues, hovers, "next ›" and every cue's click → first frame; compare: the
 // comparison video (speed, memory, the file probed, its frames matched to the source's, a cancel);
+// session (WEB-180): the whole recording as one video (speed, memory, the file probed): twice its size free on --keep-export's disk;
 // share: "Share lap…" with its video for --shares N laps (the post, the clip, the cursor against the
 // picture's mediaTime, a reload, "Compare with my lap", the delete). With --ffprobe BIN (ffmpeg beside
 // it) the written videos are checked too. --keep-export DIR and --profile DIR are yours to make and
@@ -2617,7 +2618,7 @@ async function featuresAll(browser, url) {
     await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats, null, { timeout: 30000 })
   }
   await open()
-  const steps = { report: reportFeature, copy: copyFeature, slow: slowFeature, compare: compareFeature, share: shareFeature, vertical: verticalFeature }
+  const steps = { report: reportFeature, copy: copyFeature, slow: slowFeature, compare: compareFeature, share: shareFeature, vertical: verticalFeature, session: sessionFeature }
   for (const f of features) {
     if (!steps[f]) throw new Error(`--features ${f}: one of ${Object.keys(steps).join(', ')}`)
     try { await steps[f](page, open, url) } catch (e) { verdict(f, false, `stopped: ${String(e.message).split('\n')[0].slice(0, 200)} (at ${String(e.stack).match(/journey\.mjs:\d+/)?.[0]})`) }
@@ -2795,7 +2796,8 @@ async function videoFacts(file) {
   const v = p.streams.find((s) => s.codec_type === 'video'), a = p.streams.find((s) => s.codec_type === 'audio')
   const pts = run('-select_streams', 'v', '-show_entries', 'packet=pts_time').packets.map((x) => Number(x.pts_time)).sort((x, y) => x - y)
   const gaps = pts.slice(1).map((t, i) => t - pts[i])
-  return { codec: v.codec_name, w: v.width, h: v.height, frames: Number(v.nb_read_frames), dur: Number(v.duration), fps: 1 / med(gaps), pts, gap: [Math.min(...gaps), Math.max(...gaps)],
+  return { codec: v.codec_name, w: v.width, h: v.height, frames: Number(v.nb_read_frames), dur: Number(v.duration), fps: 1 / med(gaps), pts, gap: gaps.reduce(([lo, hi], g) => [Math.min(lo, g), Math.max(hi, g)], [Infinity, 0]), // (an hour is too many to spread)
+   
     audio: a?.codec_name ?? 'NONE', audioOff: a ? Number(a.duration) - Number(v.duration) : NaN,
     others: p.streams.length - (a ? 2 : 1), bytes: Number(p.format.size) }
 }
@@ -2828,6 +2830,34 @@ const srcFpsOf = async () => {
   const { execFileSync } = await import('node:child_process')
   const [a, b] = execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=avg_frame_rate', '-of', 'csv=p=0', files[0]], { encoding: 'utf8' }).trim().split('/').map(Number)
   return a / b
+}
+
+/** WEB-180: the whole recording as one video: how long, how much memory (each Chrome process's highest RSS, sampled twice a second;
+ *  GPU counts the decoded frames), and the file read back: every frame there, evenly spaced, the sound as long as the picture. */
+async function sessionFeature(page) {
+  await page.waitForSelector('.export[data-export]')
+  if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+  await page.waitForSelector('[data-scopes]')
+  await page.selectOption('[data-scope=what]', 'session')
+  console.log(`      it says: ${await page.$eval('[data-scope=cost]', (e) => e.textContent.trim())}`)
+  const S = await page.evaluate(() => { const r = window.__pacerProxy.sync().session.raw; return { starts: Array.from(r.chapterMediaStartS), durs: Array.from(r.chapterDurationS) } })
+  const secs = S.starts.at(-1) + S.durs.at(-1), wait = Math.max(600e3, secs * 1500)
+  const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[export]'), timeout: wait }).catch(() => null)
+  const stop = await sampler(page), t0 = Date.now()
+  await page.click('[data-scope=go]')
+  await page.waitForSelector('[data-export=saved], [data-export=error]', { timeout: wait })
+  const wall = (Date.now() - t0) / 1000, mem = await stop(), err = await page.$('[data-export=error] [role=alert]')
+  if (err) return verdict('whole recording', false, `the export says: ${(await err.textContent()).replace(/G[A-Z]\d{6}\.MP4/gi, '<file>').slice(0, 200)}`)
+  const frames = Number(/: (\d+) frames/.exec((await said)?.text() ?? '')?.[1])
+  verdict('whole recording', frames > 0, `${(secs / 60).toFixed(1)} min of ${S.starts.length} chapter(s), ${frames} frames in ${wall.toFixed(0)} s = ${(secs / wall).toFixed(2)}× real time`)
+  console.log(`      memory: ${mem}`)
+  const name = await page.evaluate(() => window.__savedAs)
+  if (keepExport && ffprobe) {
+    const v = await videoFacts(await copyOut(page, null, name, 'session.mp4')), step = 1 / v.fps
+    verdict('whole recording file', v.codec === 'h264' && v.frames === frames && Math.abs(v.dur - secs) < 0.1 + step && v.gap[0] > step / 2 && v.gap[1] < step * 2.5 && Math.abs(v.audioOff) < 0.1,
+      `${v.codec} ${v.w}×${v.h}, ${v.frames - frames} frames off; ${(v.bytes / 1e9).toFixed(2)} GB; ${v.dur.toFixed(2)} s of ${secs.toFixed(2)}; steps ${v.gap.map((g) => (g * 1000).toFixed(1)).join('–')} ms; audio ${v.audio}, ${(v.audioOff * 1000).toFixed(0)} ms off the picture`)
+  }
+  await page.evaluate(async (n) => (await navigator.storage.getDirectory()).removeEntry(n), name)
 }
 
 async function compareFeature(page) {

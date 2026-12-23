@@ -5,7 +5,7 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { subject } from '../app/pass'
 import { store } from '../app/store'
 import type { ExportHandle, ExportProgress } from './index'
-import { expect, KEPT, parseKept, passOf, SCOPES, type Pass, type Scope } from './scopes'
+import { expect, KEPT, parseKept, passOf, roomLine, SCOPES, type Pass, type Scope } from './scopes'
 import { startScope } from './scopesRun'
 import { sweepTemp } from './tempFile'
 import { label } from '../analysis/pass'
@@ -20,7 +20,7 @@ export function ExportScopes({ session, files, lap, saved, onExport }: {
   const [at, setAt] = useState(() => parseKept(kept()))
   const [onPass, setOnPass] = useState<boolean | null>(null) // null: not said, so the pass while there is one
   const [changed, setChanged] = useState(false) // since the last file: the button offers another
-  const [room, setRoom] = useState(Infinity)
+  const [room, setRoom] = useState<number | null>(window.showSaveFilePicker ? null : Infinity)
   const [, look] = useReducer((n: number) => n + 1, 0)
   const box = useRef<HTMLFieldSetElement>(null)
   useEffect(() => {
@@ -72,7 +72,7 @@ export function ExportScopes({ session, files, lap, saved, onExport }: {
       {tick(1, 'Δ bar: the gap to your best lap', scope === 'pass' ? 'A pass shows its own time, and no gap' : undefined)}
       {tick(2, 'G-meter', session.g ? undefined : 'No accelerometer data in this recording')}
       <p class="note" id="scope-cost" data-scope="cost" style={{ margin: 0 }}>
-        {what} {cost}{bytes > room ? ' This browser may not have the room for it.' : ''}
+        {what} {cost}{roomLine(bytes, room)}
       </p>
       <button type="button" data-scope="go" aria-describedby="scope-cost" onClick={go}>{saved && !changed ? 'Saved ✓' : `Export ${name}…`}</button>
       {saved && ended && <p class="note" data-scope="ended" style={{ margin: 0 }}>{ended}</p>}
