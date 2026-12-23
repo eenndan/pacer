@@ -503,6 +503,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-154.8 | The keys on an end of the line | as for sector lines (WEB-55.3): 1 m, 5 m with Shift; a run of presses is one step of undo | default applied 2026-12-23 | The desktop's handles are pointer-only. |
 | WEB-154.9 | Which lap is shown after the line is moved | the one the video is in, the video not touched; a comparison ends | default applied 2026-12-23 | The desktop keeps the pick at the playhead and leaves a compare on a new timing (`_rebuild_keeping_pick`). |
 | WEB-154.10 | Which lap the page follows on a long seek | none until the seek has landed; the first picture of a file opened on the way selects no lap | default applied 2026-12-23 | As on the desktop, where nothing is reported until a chapter switch's seek lands. On a slow machine End left a lap from the middle selected and its clock running. |
+| WEB-158.1 | How long the files of an earlier version are kept | until a page is opened with no other page of the app open; then this version and the one before it stay | default applied 2026-12-23 | A tab left open over two updates lost its export and its other lazy parts. A version is under 2 MB. |
+| WEB-158.2 | A GoPro file whose GPS puts the kart nowhere on the globe | the line for telemetry that could not be read | default applied 2026-12-23 | The file is what is wrong. Asked only after the core refused it, so no good recording is judged by it. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

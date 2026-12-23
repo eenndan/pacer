@@ -133,6 +133,8 @@
  "storage-cleanup": 0.9,
  "store-newer-build": 3.9,
  "strip-texts": 1.1,
+ "sw-old-tab-keeps-all": 9.0,
+ "damaged-scale": 2.0,
  "sw-old-deploy-export": 8.1,
  "touch-phone": 3.5,
  "touch-scroll-no-select": 1.7,
