@@ -2462,16 +2462,16 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect((await open(page, gp())) === 'laps', 'no laps')
     const focused = await page.evaluate(() => document.activeElement?.matches('h1.track-name') ?? false)
     expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
-    // (the player, an export and the map say what they themselves did)
+    // (the player, an export, the map and the reference recording say what they themselves did)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
-      (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say')).map((e) => e.className))
+      (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say, .ref-panel')).map((e) => e.className))
     expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
     await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
     await page.waitForTimeout(100)
     const n = await selected(page)
     const label = await page.$eval('.slot-chart canvas', (c) => c.getAttribute('aria-label'))
     const want = `Speed against distance, lap ${n}; Δ to best (lap `
-    expect(label?.startsWith(want) && /\) [+−]\d+\.\d{3} s at the line(; corners? C\d+(–C\d+)? marked)?$/.test(label), `chart label: ${label}`)
+    expect(label?.startsWith(want) && new RegExp(`\\) [+−]\\d+\\.\\d{3} s at the line(; corners? C\\d+(–C\\d+)? marked)?(; \\d+ brake points? of lap ${n} marked)?(; shaded where lap ${n} is quicker or slower than best lap)?$`).test(label), `chart label: ${label}`)
     await page.focus('.export summary')
     await page.keyboard.press('Enter')
     expect(await page.$eval('.export details', (d) => d.open), '"More" did not open on Enter')
@@ -2494,7 +2494,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   async 'a11y-analysis'(page) {
     const out = foreign(page), key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab', on = () => page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))
     expect(await open(page, gp(), '?r') === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 3, null, { timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 4, null, { timeout: 30000 })
     expect(await page.evaluate(() => document.querySelectorAll('main').length === 1 && document.querySelectorAll('h1').length && document.activeElement.matches('main h1')), 'no one main part whose h1 has the focus')
     for (const s of await page.$$('.secondary summary')) { await page.keyboard.press(key); await s.focus(); await page.keyboard.press('Enter') }
     await page.waitForSelector('.where-rows button')
