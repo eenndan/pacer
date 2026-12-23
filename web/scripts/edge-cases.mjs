@@ -3461,7 +3461,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await lineSettled(page)
     await page.waitForTimeout(500)
     expect((await open(page, gp3(), '?perf&hold')) === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy.sync().session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
+    await page.waitForFunction(() => window.__pacerProxy.sync?.()?.session.track.confirmed && document.querySelector('.sector-hs')?.dataset.cutting === '')
     await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
     await page.click('#nav >> text=Share lap')
     await sheetReady(page)

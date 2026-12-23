@@ -173,7 +173,7 @@ export function adopt(s: Session, name: string, done: () => void): void {
   retime(s, s.track.line, true, false, () => as())
 }
 /** Whether there is anything to save: lines of a recording with laps that no track has already. */
-const savable = (s: Session): boolean => !store.get().demo && hasLap(s) && !busy(s) && cutting?.s !== s && (!s.track.name || (!!s.track.fitted && !near(s.track.line, s.track.fitted)))
+const savable = (s: Session): boolean => !store.get().demo && hasLap(s) && (!s.track.name || (!!s.track.fitted && !near(s.track.line, s.track.fitted)))
 
 /** The line goes back to where it was: it leaves no lap, or no answer came. */
 function refuse(s: Session): void {
@@ -525,7 +525,7 @@ export default function SectorControls(props: { session: Session }) {
           </button>
         ) : null}
         {savable(s) ? (
-          <button type="button" title="Give this start/finish line, and the sector lines, a name: later recordings here are timed by them without asking"
+          <button type="button" disabled={busy(s) || cutting?.s === s} title="Give this start/finish line, and the sector lines, a name: later recordings here are timed by them without asking"
             onClick={(e) => { const b = e.currentTarget; void import('./saveTrack').then((m) => m.saveAsTrack(s, b)).catch((x) => { console.error(x); say("That didn't load — try again.") }) }}>
             Save as track…
           </button>
