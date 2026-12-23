@@ -143,7 +143,8 @@ body.home .soc { padding-top: var(--s5); }
 .soc-controls button { display: inline-flex; align-items: center; justify-content: center; width: var(--tap); padding: 0; border: 0; background: none; color: var(--fg); }
 .soc-controls button:hover { background: var(--raise); } .soc-controls .sound { margin-left: auto; color: var(--dim); } .soc-controls .sound[aria-pressed="true"] { color: var(--fg); }
 .soc-controls svg { width: 24px; height: 24px; fill: currentColor; } .soc-controls .sound svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.soc-map-hit { height: 100%; touch-action: pan-y; cursor: crosshair; } .soc-unsure { padding: 0 var(--s2) var(--s1); }
+/* Out of the flow: WebKit takes a canvas's own size for its height here, and drawing it then moved the page (WEB-133). */
+.soc-map-hit { position: relative; height: 100%; touch-action: pan-y; cursor: crosshair; } .soc-map-hit > .soc-map { position: absolute; inset: 0; } .soc-unsure { padding: 0 var(--s2) var(--s1); }
 .soc-lap-map { height: 340px; position: relative; padding: var(--s2); }
 .soc-key { position: absolute; left: var(--s3); bottom: var(--s2); display: flex; align-items: center; gap: 6px; }
 .soc-key i { width: 72px; height: 6px; border-radius: 1px; background: linear-gradient(90deg, #E8746B, #EFE45A, #5DD6A0); }
