@@ -333,6 +333,18 @@ const steps = {
       swipes.push(await until((a) => document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key: a[0], bubbles: true, cancelable: true })),
         (a) => { const l = document.querySelector('.w-lap:not([inert])'), v = l?.querySelector('video'); return l && l.dataset.id !== a[1] && v?.readyState >= 2 && !v.paused && !v.seeking }, [key, await cur()], 20000))
     }
+    // Over the end of a lap and on from its start, the clock with it.
+    const last = await record(page, await cur()), v = last?.media.video
+    if (v) {
+      await page.$eval('.w-bar input', (e) => { e.value = 960; e.dispatchEvent(new Event('input', { bubbles: true })) })
+      const turn = await page.evaluate(() => new Promise((ok) => {
+        const v = document.querySelector('.w-lap:not([inert]) video'), all = [], t0 = performance.now()
+        const next = (_, m) => { setTimeout(() => all.push([m.mediaTime, window.__hud()])); if (performance.now() - t0 < 5000) v.requestVideoFrameCallback(next); else setTimeout(() => ok(all), 60) }
+        v.requestVideoFrameCallback(next)
+      }))
+      const k = turn.findIndex((x, i) => i && x[0] < turn[i - 1][0] - 1), off = Math.max(...turn.slice(3).filter((x) => x[1] !== null).map(([mt, c]) => Math.abs(interp(v.t, inverse(last.trace.t, c)) - mt) * v.fps))
+      verdict('Watch, round again', k > 0 && turn[k][0] < 0.2 && off <= 1.6, `it starts again at the line: ${k > 0 && turn[k][0] < 0.2}, the clock at most ${off.toFixed(2)} frames off the picture over the end`)
+    }
     verdict('Watch', Math.max(...swipes) < 300 && worst <= 1.6, `${seen.length} of my laps; press → the next video's first frame ${stat(swipes)}; the clock over the picture at most ${worst.toFixed(2)} frames off it; dropped/frames in 6 s: ${seen.join(' ')}; ${(await cost()).line}`)
     await page.keyboard.press('Escape')
   },
