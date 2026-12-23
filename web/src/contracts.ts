@@ -249,7 +249,8 @@ export interface Session {
     /** WEB-55: the lap table's S columns (lap_table's split cells, " ★" on a session best), per lap
      *  number; and the speed chart's boundary guides (the best lap's boundary odometer metres and
      *  its length). Both with the sector tables, only with sector lines. */
-    lapS?: { cols: number; byN: Record<number, string[]> }
+    /** WEB-150: `raw`, the same splits unrounded (s), for the lap times file; absent from an older cached Session. */
+    lapS?: { cols: number; byN: Record<number, string[]>; raw?: Record<number, number[]> }
     sectorGuides?: { d: number[]; refDistM: number }
     /** WEB-61: Corners ▸ Quickest passes (analysis/quickest.ts): the corner rows off the CORNERS BY
      *  LAP grid (null without it) and the consistency-lap count its empty state names; with sector

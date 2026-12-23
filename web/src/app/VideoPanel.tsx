@@ -213,7 +213,7 @@ export default function VideoPanel() {
 
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
-  useEffect(() => (passes && api.current ? passes.attach(api.current) : undefined), [passes, session, files, demo])
+  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo])
   /** Once, when the page is idle after the first frame: compare's chunk (WEB-58) and the passes'. */
   const idle = (): void => {
     if (idled.current) return

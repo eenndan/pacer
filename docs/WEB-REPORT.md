@@ -1,31 +1,54 @@
-# Pacer on the web — the status report (WEB-75, 2026-12-20; brought up to date by WEB-86, WEB-99 and WEB-101, 2026-12-21, and by WEB-110, 2026-12-22)
+# Pacer on the web — the status report
 
-What the browser rebuild (`web/`, owner ruling WEB-1 in [DECISIONS.md](DECISIONS.md)) has
-delivered against its brief, from the merged pull requests, [WEB-PLAN.md](WEB-PLAN.md),
-`web/budgets.json` and the `changes/web-*.md` fragments. Every figure names its pull request or
-file. Figures from the owner's recording are counts, differences and timings only.
+As of 2026-12-23, `web/main` at c0001adf. What the browser rebuild (`web/`, owner ruling WEB-1 in
+[DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
+request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
-## Verdict
+## In one screen
 
-The journey works end to end in Chrome on a local production build. You open the page, drop a
-GoPro recording, see the laps and the fastest lap, play it synced, seek anywhere in it, export it
-with its overlay and reopen it the next day. Every journey budget passes at the median in Chrome 159
-on the dev Mac, on the synthetic recordings and on the owner's 24 GB three-chapter recording: drop →
-first lap took 626 ms median (657 max of 7) on the real recording in the latest pass (WEB-101),
-against 1 s. Beyond the MVP, the desktop's analysis is ported and held string-equal to the
-desktop. That covers corners, Δ to best, the ideal lap and coaching, the channels, compare with a
-second video pane, the g-meter, the whole Stats page with a complete DATA TRUST card and its hovers
-(all but three kinds), sectors, the map's line modes, a seek bar with the GPS quality bar under
-it and the lap ruler on it, and the slow-lap notes. Both of the desktop's reports are there, the
-copied stats summary and the saved HTML session report, and so is the comparison video. The brief's
-done criteria are **not met**. Deploy (WEB-26, Cloudflare Pages) was deferred by the owner, so there
-is no production URL. Everything was measured on `vite preview` over loopback. "Safari" means
-Playwright's WebKit build, never real Safari, and there is no screen recording. One budget line,
-"+10 % with compare on", fails in Chrome on ≤ 30 fps footage, and whether to keep it is the owner's
-call. Batches 1–23 are on `main`, #1072 (WEB-105 to WEB-108) the last. Beside the analysis there is now
-a social front end, local only: Home is the first screen, with lap, track, driver, records and Activity
-pages, and "Share lap…" with its video. It has no backend and no accounts, and nothing leaves the
-machine.
+**What it does.** You open the page and drop a GoPro recording. You see the laps and the fastest one, play
+it synced with the map and the speed chart, and export it with its overlay. The recording is there again
+the next day. The desktop's analysis is ported: corners, Δ to best, the ideal lap and coaching, compare with a
+second video, sectors, Stats, the HTML report. Beside it is a social front end: Home with other drivers'
+laps, sharing with video, leaderboards, Watch, Learn, clubs and challenges. Its people and laps are
+invented sample content plus your own laps, kept in this browser. **There is no backend and no account, nothing
+is uploaded, and nothing is deployed.**
+
+**Run it** (Node 22, Chrome):
+
+```bash
+cd web && npm ci && npm run build && npm run preview     # then open the address it prints
+```
+
+"Try the demo" needs no recording. `npm run dev` is the same with live reload. What checks it: "The
+checks", below.
+
+**Proven**
+
+- The numbers equal the desktop's: lap times within 1.9e-11 s, tables, hovers and report text string for
+  string, on synthetic sessions (`npm run check`) and on one real recording (24 GB, three chapters, 4K HEVC).
+- The journey is within its budgets at the median in Chrome on the dev Mac: the first lap 626 ms after the
+  drop on the real recording, against 1 s. One line is an exception: "+10 % with compare on", in Chrome at ≤ 30 fps.
+- The checks that can fail a run passed on GitHub's slower Linux machine too, on 702df8e1. Export and the first
+  frame at 4× are over their budgets there, and only reported: "On GitHub's machine", below.
+- No social edge case makes a request beyond the page's own origin.
+
+**Not proven**
+
+- **Real Safari, and real Firefox.** "WebKit" and "Firefox" here are always Playwright's builds.
+- **A real phone.** Only iPhone and Android profiles in desktop browsers were walked (WEB-123).
+- **A real install** of the app, and a file opened with it from Finder: driven through stand-ins (WEB-127).
+- **A production host**: every timing is over loopback from `vite preview`.
+- **The newest head as a whole**: the last full local run of the edge cases and budgets was on 278df0c6
+  (batch 26). The eight packages merged since ran the cases they touch. GitHub's last full pass is of 702df8e1, which lacks four of them; on
+  c7616ba2, which lacks only WEB-150, one case failed there: `social-gone-everywhere`.
+
+The brief's done criteria are therefore **not met**: they ask for a production URL, real Safari and a screen
+recording, and the deploy (WEB-26) is deferred by the owner.
+
+**Where the code is.** `main` has batches 1 to 25 (#1104). `web/main` also has batch 26 (#1108, open: WEB-124, 125
+and 133 to 138) and, for the next batch, WEB-139, 140, 142, 143, 144, 146, 150 and 151. The web checks failed on `main`'s own
+head (9fb3eddf: `build` and the three `edge` jobs); what fixes them is in `web/main`.
 
 ## Budgets
 
@@ -89,223 +112,106 @@ What the table does not show:
   step. WEB-101 re-measured all five, the seek bar and 20 s of play on the head that has WEB-100, and
   timed what WEB-88 to WEB-100 added; the other real rows are older passes'.
 - **The export figure swings with load.** Interleaved base and branch runs on a busy Mac gave
-  2.9–6.9× on both builds (#1058), against the 6.75× in the table.
 
 ### Bundle sizes
 
-**Since the table** (gzipped bytes, from the pull requests): `boot.js` 22,025 on the batch 23 head, under
-its 22,300 (#1072), and the critical path unchanged by batch 23 with the chunks' hashed names masked
-(#1072). The social pages are lazy chunks, none fetched before the drop screen is interactive. After
-WEB-107 (#1075): `ui.js` 17,353, `SocialApp.js` 11,041 (1.4 % under its ceiling, the next to run out),
-`ui.css` 5,054, `corners.worker.js` 7,820, `Study.js` 3,501, `SideBySide.js` 3,084, `Corners.js` 2,669,
-`nav.js` 2,455. WEB-106 took `scan.worker.js` from 75,048 to 75,412 and `sessions.js` from 1,838 to 2,084
-(#1073, counted with `gzip -9`).
-
-The table itself is WEB-99's. Bytes, from a fresh `npm ci`, `npm run build` and `npm run size` on `web/main` at ebcd908e (Node
-22.20.0, the major version CI uses). They are gzipped as `scripts/size.mjs` does it (Node's zlib,
-level 9), against the ceilings in `web/budgets.json`. `npm run size` exits 0. It prints KiB labelled
-"KB", so the bytes here come from the same calculation, unrounded. The chunks closest to their
-ceilings, by share, then the ones new since WEB-86 and two others:
+Bytes from `npm ci` and `npm run build` on c0001adf (Node 22.20.0, the major version CI uses), gzipped as
+`scripts/size.mjs` does it (Node's zlib, level 9), against the ceilings in `web/budgets.json`. `npm run size` exits 0;
+it prints KiB labelled "KB". The three size rows of the table above are older (WEB-99's build). Every other chunk of
+the 122 has more than 3 % left, or is a stylesheet.
 
 | file | bytes gz | ceiling | left | |
 |---|---|---|---|---|
-| critical path (`index.html` 3,435 + the entry chunk 4,107) | 7,542 | 51,200 | 43,658 | |
-| `lapRuler.js` | 3,037 | 3,050 | 13 | the tightest |
-| `boot.css` | 4,607 | 4,650 | 43 | |
-| `Stats.js` | 6,911 | 7,000 | 89 | |
-| `scan.worker.js` | 75,455 | 76,900 | 1,445 | |
-| `boot.js` | 21,822 | 22,300 | 478 | |
-| `StatsHovers.js` | 9,397 | 9,750 | 353 | |
-| `ExportPanel.js` | 3,174 | 3,300 | 126 | |
-| `report.js` | 5,878 | 6,250 | 372 | new: the copied summary, and builders the HTML report shares (#1050, #1057) |
-| `reportPaint.js` | 24,002 | 27,600 | 3,598 | new: the HTML report, fetched on its click (#1057) |
-| `mapLineModes.js` | 3,638 | 4,300 | 662 | new: split out of `MapLine.js`, so the Line control loads two files (#1057) |
-| `MapLine.js` | 2,178 | 6,400 | 4,222 | its ceiling was not lowered after the split |
-| `LapNotes.js` | 2,033 | 2,400 | 367 | new: the slow laps' hovers, footer and cue click (#1061) |
-| `export.worker.js` | 80,179 | 87,250 | 7,071 | |
+| critical path (`index.html` 3,394 + the entry chunk 3,730) | 7,124 | 51,200 | 44,076 | 7,542 at WEB-99 |
+| `core.wasm` | 19,437 | 46,080 | 26,643 | |
+| `scan.worker.js` | 76,748 | 76,900 | 152 | full: the next port into it needs a raise or a chunk of its own |
+| `lapRuler.js` | 3,037 | 3,050 | 13 | |
+| `boot.js` | 21,852 | 22,300 | 448 | |
+| `SocialApp.js` | 16,833 | 17,000 | 167 | the social pages' shell |
+| `ui.js` | 29,847 | 30,200 | 353 | what those pages share, the local store included; Home loads it |
+| `ui.css`, `nav.css`, `SocialApp.css` | 5,929, 1,069, 1,511 | 6,100, 1,100, 1,550 | 171, 31, 39 | |
+| `export.worker.js` | 84,037 | 87,250 | 3,213 | fetched for an export, a shared clip, a vertical clip |
+| `proxy.worker.js` | 73,952 | 84,550 | 10,598 | |
 
-**The pull requests do not all count bytes the same way.** #1061 gives `boot.css` as 4,636 B, 14
-under its ceiling. The same file here is 4,636 B from `gzip -9 file`, whose header carries the file's
-name, 4,618 B without the name, and 4,607 B by the gate. #1061's `LapNotes.js` (2,051) and
-`scan.worker.js` (75,048) are reproduced the same way. So the room the gate sees is 43 B, not 14.
-The scan worker reads 74,239 B in #1053 (Node's zlib) and 73,793 B on the base of #1055, the next
-package; its growth is best read inside one pull request, not across them.
+No social chunk is fetched before the drop screen is interactive. Pull requests do not all count bytes alike:
+`gzip -9 file` puts the file's name in the header, and `boot.js` changes by some bytes whenever a chunk it names does
+("hashes masked" leaves that out). Growth is best read inside one pull request.
 
-## Merged pull requests, by wave and batch
+## The checks
 
-As of 2026-12-22: packages merged one PR each into `web/main`, 100 PRs (66 through batch 12, 34
-since). Batches merged `web/main` into `main`: 23 merged, #1072 the last.
-#952 went to `main` directly, and #951 is open. That is 125 pull requests, #951 to #1075. (The first
-edition's "78" counted the 66 packages and 12 batches only.) Waves 1–3 are the plan's (§6). Batches 1–5 carry no "Web batch" number in their
-titles, and the numbering here is by merge order.
+| command (in `web/`) | what it holds | last known result |
+|---|---|---|
+| `npm run check` | the numbers and texts against the desktop's dumped answers | passes in each package; in the web CI |
+| `npm run contract` | the social contract: 62 cases, against the local store, the same behind JSON, and a reference server | the first two all pass; the server 48, with 14 skipped by name (#1120) |
+| `npm run edge` | 148 cases in a real browser (86 at batch 24's head, 125 at 25's, 137 at 26's) | 137 of 137, twice, on 278df0c6 (#1108); 141 of 141 on GitHub on 702df8e1 |
+| `npm run budgets` | the journey's and the feed's times | exit 0 on 278df0c6 (#1108) |
+| `npm run size`, `npm run lighthouse` | the ceilings; the drop screen's score | pass; 100 on GitHub, desktop and mobile |
 
-**Batch 1, #963: the MVP journey** (waves 1–3; plus #952, WEB-1: the plan, the ruling and its defaults)
+`edge` and `budgets` need ffmpeg and a Python with numpy (`PACER_FFMPEG`, `PACER_PYTHON`) for their synthetic recordings.
+The owner asked on 2026-12-23 to merge web work without waiting for the web checks (#1104), so a merge is not itself
+a sign that they passed.
 
-| PR | package |
+### On GitHub's machine
+
+Run 51346861043, on 702df8e1 (WEB-139, 140, 143 and 144 in; not WEB-142, 146, 150 or 151). It has no video hardware. Medians of 5:
+
+| step | budget | 1× | 4× CPU |
+|---|---|---|---|
+| drop → first lap: 2 chapters; 3 chapters; one 4 GB chapter | 1 s; 1 s; 3 s | 291; 350; 993 ms | 422; 562; 1,363 ms |
+| Home → first card, cold; warm | 1 s; 500 ms | 317; 140 ms | 692; 363 ms |
+| back to the same place in 500 laps | 100 ms | 31 ms | 61 ms |
+| scrolling 500 laps, longest gap (reported only) | 50 ms | 17 ms (67 max) | 50 ms (67 max), **over** |
+| play → first frame, 2; 3 chapters (reported only) | 300 ms | 97; 101 ms | 336; 322 ms, **over** |
+| export with overlay (reported only) | > 1× real time | 0.78×, **over** | 0.65×, **over** |
+| Lighthouse blocking time, mobile | < 50 ms | 15 ms | — |
+
+WebKit on Linux is not settled. Its journey shows the first lap (1,562 ms, reported only) and then no frame of the video in
+time; why is not known (#1106). Its job of seven cases may fail without failing the run: it passed on a30093fd, and on
+702df8e1 `social-mouse-at-rest` failed; on c7616ba2 it passed.
+
+**On c7616ba2** (run 51356298029; the 2-chapter budgets were cancelled by a newer head) 145 of 146 cases passed. The other is a question of who sees
+what: `social-gone-everywhere` found a lap that had been closed in another tab still in an open "Save a picture" dialog in
+two of its looks, where it should be gone at once (WEB-142.2). It passed on the Mac (#1111). Whether the page or the case is slow there is not known.
+
+## What was merged
+
+137 pull requests have merged into `web/main`, nearly all one a package, and 25 batches from there into `main`. Each package with
+its pull request is in [WEB-PLAN.md](WEB-PLAN.md) §5 and §10; what each batch brought:
+
+| batch | merged | brought |
+|---|---|---|
+| 1, #963 | 2026-12-19 | the MVP journey: WEB-10 to 18, 20 to 25, 27, 28 |
+| 2 to 5, #978, #983, #986, #989 | 12-20 | corners, Δ, ideal lap, coaching, channels, compare, g-meter, first Stats tables; first run on real footage |
+| 6 to 8, #992, #1002, #1006 | 12-20 | compare's second video pane, the rest of the Stats tables, sectors |
+| 9 to 12, #1010, #1017, #1022, #1030 | 12-20 | sector lines dragged, the map's line modes, Quickest passes, tiles, charts, DATA TRUST |
+| 13 to 17, #1035, #1038, #1042, #1044, #1046 | 12-20, 12-21 | the Stats hovers, the seek bar with the quality bar and the lap ruler, the frame step |
+| 18 to 21, #1049, #1052, #1054, #1064 | 12-21 | the copied summary, slow-lap notes, the HTML report, the comparison video |
+| 22, #1066 | 12-22 | the social front end: Home first, lap, track and driver pages, sharing with video |
+| 23, #1072 | 12-22 | two videos side by side, where the time goes, filters, Activity, mph |
+| 24, #1078 | 12-23 | sessions, profiles, track pages, Explore, lap files, the feed at length, visibility and blocking: WEB-109 to 112, 114, 115 (its title says 109…115; WEB-113 came with batch 25) |
+| 25, #1104 | 12-23 | played passes and the marks band, Watch, Learn, editing and threads, goals and rivals, clubs and challenges, the library, pictures and vertical clips, one-press sharing, phones: WEB-113, 116 to 123, 126 to 128, 130 to 132 |
+| 26, #1108 | open | the design and accessibility pass, safer storage, faster Back, WebKit fixes, a real-recording walk: WEB-124, 125, 133 to 138 |
+| next | in `web/main` | the clock in Watch (139), times on the real recording (140), laps that go from every page (142), a newcomer's walk (143), a review (144), the reference server (146), a lap's corners, the lap times CSV and playback that follows the lap (150), odd files (151) |
+
+#952 (the plan) went to `main` directly. #951, the spikes, stays open as a reference; #1091 was closed in favour of #1104.
+Open against `web/main` as this was written: WEB-141, 145, 148 and 149. No merged package has the ids WEB-19, 26 (the deploy),
+29, 129 or 147.
+
+### Closed since the last edition
+
+| it was open | closed by |
 |---|---|
-| #953 | WEB-10 scaffold: drop screen, perf marks, contracts |
-| #954 | WEB-11 the C++ lap core as WebAssembly |
-| #957 | WEB-12 MP4 + GPMF demux in TypeScript |
-| #958 | WEB-13 the lap pipeline in TypeScript |
-| #955 | WEB-14 session view: store, summary strip, lap table |
-| #956 | WEB-15 track map and speed chart on Canvas 2D |
-| #961 | WEB-16 synced video: media clock, lap seek, frame callback |
-| #960 | WEB-17 export: overlay worker, mediabunny, Quick clip |
-| #959 | WEB-18a drop → laps: scan worker, map and chart wired |
-| #962 | WEB-18b the whole journey: video and export wired |
-| #965 | WEB-20 sessions and PBs kept: the Recent list |
-| #967 | WEB-21 service worker: warm and offline start |
-| #968 | WEB-22 Try the demo |
-| #969 | WEB-23 capability probe and the 720p proxy |
-| #971 | WEB-24 the journey's budgets as a gate |
-| #964 | WEB-25 the parity gates in web CI |
-| #970 | WEB-27 the look: one visual system, phone-width layout |
-| #966 | WEB-28 the GPS-to-video lag, measured from the gyro |
-| #972 | format the web C++ sources (fmt-check) |
-| #973 | web plan status, measured budgets, the changelog fragment |
-
-**Batch 2, #978: corners, Δ, coaching, first real footage, the verifier's fixes** (wave 4 from here on)
-
-| PR | package |
-|---|---|
-| #974 | WEB-30 corners and the clean-lap corridor |
-| #975 | WEB-31 Δ to the best lap |
-| #979 | WEB-32 the ideal lap and the coaching lines |
-| #976 | WEB-40 first run on real footage |
-| #977 | WEB-41 the verifier's 14 defects, a CSP |
-| #980 | WEB-42 small fixes (page errors fail the edge run, WebKit first frame, Quick clip label) |
-| #981 | lint: one import block in the oracle dump |
-
-**Batch 3, #983:** #982 WEB-33 brake and coast channels, and the coaching reasons.
-
-**Batch 4, #986:** #985 WEB-34 the braking-direction test (numpy's PCG64 reproduced); #984 WEB-43
-coaching and channels on real footage.
-
-**Batch 5, #989:** #987 WEB-35 compare, any lap against any other; #988 WEB-36 the g-meter and the
-Stats tables.
-
-**Batch 6, #992**
-
-| PR | package |
-|---|---|
-| #993 | WEB-37 compare: the second video pane |
-| #991 | WEB-38 the rest of the Stats tables, three real-recording fixes |
-| #994 | WEB-39 the export/drop race, COASTING and STRAIGHTS |
-| #990 | WEB-44 compare, g-meter and Stats on real footage |
-| #995 | WEB-45 the video pane and Stats on real footage |
-| #998 | WEB-46 compare pane B's paused-seek races |
-| #997 | WEB-47 Stats PACE and DATA TRUST tabs |
-| #996 | WEB-48 the missing-chapter line from chapter 2; Quick clip label |
-
-**Batch 7, #1002:** #1001 WEB-49 compare pane B in WebKit; #999 WEB-50 fifth real-recording pass;
-#1000 WEB-51 the CORNERS and STRAIGHTS notes.
-
-**Batch 8, #1006:** #1004 WEB-52 a lap click with a reference, and Chrome's 30 Hz traced; #1003
-WEB-53 sector timing, SECTORS and SPLITS; #1005 WEB-54 sector lines on the map, kept per recording.
-
-**Batch 9, #1010:** #1007 WEB-55 S columns, chart guides, line drag, undo; #1008 WEB-56 sixth
-real-footage pass; #1009 WEB-57 the real oracle carries the S cells and guides.
-
-**Batch 10, #1017**
-
-| PR | package |
-|---|---|
-| #1012 | WEB-58 pane B made before layout, and ahead of the pick on a "vs" hint |
-| #1011 | WEB-59 the map's line modes: Speed, Off, Δ, Δ rate, Pedal |
-| #1013 | WEB-60 the Grip (est) and Elevation line modes |
-| #1014 | WEB-61 Quickest passes and the CORNERS BY LAP note |
-| #1016 | WEB-62 pane B aims where pane A is going |
-| #1015 | WEB-63 seventh real-footage pass |
-
-**Batch 11, #1022**
-
-| PR | package |
-|---|---|
-| #1019 | WEB-64 the SESSION, SPEED · G and DRIVING tiles |
-| #1018 | WEB-65 Stints, Moments and Ideal lap |
-| #1020 | WEB-66 one exact Python rounding; PER LAP's g window |
-| #1021 | WEB-67 the PACE sparkline, DISTRIBUTIONS, friction circle |
-| #1023 | WEB-68 GPS timing quality, DATA TRUST Timing, no-laps prose |
-| #1025 | WEB-69 eighth real-footage pass; a drop during export held |
-| #1024 | WEB-70 the tiles fixture runs in UTC |
-| #1026 | WEB-71 GPS quality over time, Video sync, partial-GPS clauses |
-| #1027 | WEB-72 the no-laps edge case without the desktop |
-
-**Batch 12, #1030** (merged 2026-12-20, every check green, both journey runs included):
-#1028 WEB-74, which skips an unreadable chapter and adds DATA TRUST's Break in series and Chapter
-not read; and #1029 WEB-73, the Rotation cross-check.
-
-**Batch 13, #1035** (merged 2026-12-20)
-
-| PR | package |
-|---|---|
-| #1031 | WEB-75 this status report; WEB-PLAN's package tables carry their PRs |
-| #1032 | WEB-76 the Stats page's hovers: the mechanism, DATA TRUST, the tables' explanations |
-| #1033 | WEB-78 the status report says batch 12 merged |
-| #1034 | WEB-77 the tiles' and charts' hovers |
-
-**Batch 14, #1038** (merged 2026-12-21): #1036 WEB-79, per-cell hovers for PER LAP, CORNERS BY LAP,
-STINTS, IDEAL LAP and MOMENTS; #1037 WEB-80, the rest of the per-cell hovers (SECTORS, SPLITS,
-CORNERS, BRAKING, STRAIGHTS, Quickest passes).
-
-**Batch 15, #1042** (merged 2026-12-21)
-
-| PR | package |
-|---|---|
-| #1039 | WEB-83 a whole-session seek bar on the player |
-| #1040 | WEB-81 ninth real-footage pass; three Stats-hover fixes |
-| #1041 | WEB-82 the GPS quality bar under the seek bar |
-
-**Batch 16, #1044** (merged 2026-12-21): #1043 WEB-84, the seek bar and the quality bar on the real
-recording; the clock no longer resizes the bar.
-
-**Batch 17, #1046** (merged 2026-12-21, every check green, both journey runs included): #1045 WEB-85, the lap ruler on the seek bar
-and the ⌥⇧←/→ frame step.
-
-**Batch 18, #1049** (merged 2026-12-21): #1047 WEB-86, this report up to batch 17; #1048 WEB-87, the
-lap ruler and the frame step on the real recording.
-
-**Batch 19, #1052** (merged 2026-12-21): #1050 WEB-88, Copy stats summary; #1051 WEB-89, a keyboard
-focus's Stats tooltip no longer vanishes.
-
-**Batch 20, #1054** (merged 2026-12-21): #1053 WEB-90, the slow-lap notes on the lap ruler and the
-lap table.
-
-**Batch 21, #1064** (merged 2026-12-21)
-
-| PR | package |
-|---|---|
-| #1055 | WEB-91 the HTML session report's text sections |
-| #1056 | WEB-92 the report's lap card and lap strip |
-| #1057 | WEB-93 Save session report…, whole |
-| #1059 | WEB-94 the card map's corner names |
-| #1060 | WEB-95 the report's rare text branches |
-| #1058 | WEB-97 the comparison video |
-| #1061 | WEB-96 the slow-lap table: trust lines, the Time cell's note, the finder footer, the cue click |
-| #1063 | WEB-99 this report up to WEB-97 |
-
-**Batch 22, #1066** (merged 2026-12-22): the social front end, local only
-
-| PR | package |
-|---|---|
-| #1062 | WEB-98 the data contract, the local answer with sample content, feed, lap, track and driver pages, Share lap… |
-| #1065 | WEB-100 video on a shared lap, compare with the open recording, Following, Tracks, direct links |
-| #1067 | WEB-102 Home as the first screen, a shared lap in the analysis views, the lap records |
-| #1068 | WEB-101 the newer features driven on the real recording |
-| #1069 | WEB-103 the lap page's table of thirds fits 360 px in any system font |
-| #1070 | WEB-104 the wide-font check accepts CI's font |
-
-**Batch 23, #1072** (merged 2026-12-22): the social front end, third round
-
-| PR | package |
-|---|---|
-| #1071 | WEB-105 two laps' videos side by side, filters and search, Activity, mph |
-| #1073 | WEB-106 mph in the Stats tables, hovers, coaching and the report |
-| #1074 | WEB-108 the social edge cases wait for the share sheet's tracks (tests only) |
-| #1075 | WEB-107 where the time goes: corners, pinned comments, saved laps |
-
-Not merged: #951, the Phase 1 spikes, kept open as a reference (WEB-PLAN §2). No package used the
-ids WEB-19, WEB-26 (deploy, deferred) or WEB-29.
+| Share pressed before the tracks had loaded needed a second press | WEB-109 (#1077) |
+| mph chosen over a session cached by an older build left its tables in km/h | WEB-121 (#1086): the files are read once more; if they cannot be, it stays, labelled |
+| Quickest passes only moved the marker; no marks band; the comparison video had one layout; no NEW PB on the report | WEB-113 (#1082) |
+| no view of one lap's corners, no lap times CSV; the page stayed on its lap when playback ran into the next | WEB-150 (#1115) |
+| the feed's Back was 119 to 135 ms at 4× on GitHub, over its 100 | WEB-135 (#1105): 61 ms there |
+| WebKit: lost typing, refused `blob:`, parts of a page that did not come, clips in full range | WEB-133 (#1101), WEB-137 (#1106) |
+| two tabs could lose each other's changes | WEB-134 (#1102) |
+| a kept page could show a lap its reader may see no more | WEB-138 (#1107) for Home, its records and Watch; WEB-142 (#1111) for every other page |
+| Home's cards cut enlarged text; Home had two `h1`; the lap table's `vs` was too faint | WEB-143 (#1112); WEB-137; WEB-136 (#1103) |
+| the social journey and vertical clips had not been driven, or timed, on the real recording | WEB-125 (#1100), WEB-140 (#1109) |
+| a card's odd, cut or foreign files opened wrongly or without a word | WEB-151 (#1117), on synthetic files |
 
 ## Ported, deferred, dropped
 
@@ -343,10 +249,13 @@ oracle) unless noted:
 | the report's text: 19 cases, 151 blocks string-equal (7 and 59 when first built) | #1055, #1060 (WEB-91.x, WEB-95.x) |
 | the report's lap card, its map and the lap strip, call for call: 35 renders, 1,991 draw calls and 116 data fields equal synthetic; 11 renders, 755 calls and 29 fields on the real recording | #1056, #1059 (WEB-92.x, WEB-94.1) |
 | the report's track map and Speed · Δ chart: the web's own rendering, with their models compared, not their pixels; the Δ-to-ideal curve's 11,724 samples within 1e-6 of the desktop's, worst 3.1e-8 | #1057 (WEB-93.2, WEB-93.3) |
-| playing a pass: a Quickest passes row or a slow lap's cue plays it, the chart and the map framed on it, with Loop, Slow, the desktop's status lines, the speed ladder and the N walk over the Δ losses. 287 clips within 4.7e-11 s, 60 framings within 9.6e-10 m, 85 stops of the walk in order, 476 strings equal; the edge case `play-pass` measures the loop (back within a frame of the pass's end) and Slow (0.25× by the clock) | WEB-113.1 to .7 |
-| the marks band over the seek bar with the marks Pacer finds, its hover and the , / . jumps: 18 cases string- and pixel-equal | WEB-113.20 to .24 |
-| the comparison video's layouts, resolutions and qualities; the report map's chequered start/finish mark; NEW PB on the lap card | WEB-113.10 to .19 |
-| the analysis in mph: tables, tiles, hovers, coaching, the summary, the report and its pictures: 5 sessions and the seeded cases, 528 texts and 487 figures of the speed distribution equal to the desktop's mph mode, and no other text changes | WEB-106.x |
+| playing a pass: a Quickest passes row or a slow lap's cue plays it, the chart and the map framed on it, with Loop, Slow, the desktop's status lines, the speed ladder and the N walk over the Δ losses. 287 clips within 4.7e-11 s, 60 framings within 9.6e-10 m, 85 stops of the walk in order, 476 strings equal; the edge case `play-pass` measures the loop (back within a frame of the pass's end) and Slow (0.25× by the clock) | #1082 (WEB-113.1 to .7) |
+| the marks band over the seek bar with the marks Pacer finds, its hover and the , / . jumps: 18 cases string- and pixel-equal | #1082 (WEB-113.20 to .24) |
+| the comparison video's layouts, resolutions and qualities; the report map's chequered start/finish mark; NEW PB on the lap card | #1082 (WEB-113.10 to .19) |
+| the selected lap's corners (the desktop's Corners ▸ "Lap N") as a Stats tab: 9,184 cells with their colours and hovers equal, in km/h and mph; the corner walk ⌥←/→: 2,262 steps land on or say the same; the lap times CSV: 14 files byte-equal | #1115 (WEB-150.2, .3, .5) |
+| playback into the next lap takes the chart, the map and the table along; ← and → move the video from anywhere on the page: edge case `follow-lap`, not a parity check | #1115 (WEB-150.1, .4) |
+| every corner under "Where the time is", with the reason for each not ranked | #1115 (WEB-150.7) |
+| the analysis in mph: tables, tiles, hovers, coaching, the summary, the report and its pictures: 5 sessions and the seeded cases, 528 texts and 487 figures of the speed distribution equal to the desktop's mph mode, and no other text changes | #1073 (WEB-106.x) |
 
 **New, not ported: the social front end** (the desktop has none; what it does and its contract:
 [web/docs/social/README.md](../web/docs/social/README.md)). Every edge case of it counts 0 requests
@@ -359,27 +268,37 @@ beyond the page's origin.
 | Home as the first screen, layout shift 0; a shared lap in the analysis views, read only; Records, "New record" and "Personal best" | #1067 (WEB-102.x) |
 | two videos locked to one place on the track: 0 frames apart at rest, at most 1 playing; filters in the address, search, Activity | #1071 (WEB-105.x) |
 | km/h or mph everywhere: 528 texts and 487 distribution figures equal to the desktop's mph mode; switching costs 0 scans | #1071, #1073 (WEB-106.x) |
-| where the time goes: a corner table whose rows and straights are the lap's Δ to the millisecond on all 60 sample laps (502 corners), and one sentence over it; comments pinned to a place; saved laps | #1075 (WEB-107.x) |
-| the contract as a test: `npm run contract` | WEB-110 |
-| who sees a lap, enforced in every list and address; mute, block, report; Privacy on Me; a retry makes no second lap | WEB-111 |
-| a track's leaderboard by class, conditions and period; the best of everyone, whose parts are its time to the millisecond in all 16 classes and tracks; two drivers head to head; Explore | WEB-112 |
-| a driver's progress by track and class, the parts of the best lap against the first adding up to it; goals, with the gap left and the corners with the most of it; up to five rivals, private | WEB-119 |
-| clubs, with a leaderboard per track and class; challenges at a track, in a class, for a time, whose standings follow every lap shared, hidden or edited; nobody runs a club yet | WEB-126 |
+| where the time goes: a corner table whose rows and straights are the lap's Δ to the millisecond on every sample lap, and one sentence over it; comments pinned to a place; saved laps | #1075 (WEB-107.x) |
+| the contract as a test: `npm run contract` | #1076 (WEB-110.x) |
+| a whole session shared; profiles; one numbering of corners per track | #1077 (WEB-109.x) |
+| who sees a lap, enforced in every list and address; mute, block, report; Privacy on Me; a retry makes no second lap | #1080 (WEB-111.x) |
+| a track's leaderboard by class, conditions and period; the best of everyone, whose parts are its time to the millisecond in all 16 classes and tracks; two drivers head to head; Explore | #1079 (WEB-112.x) |
+| Home at any length: 263 elements after 500 laps; a lap as a `.pacerlap` file, saved and opened | #1083, #1081 (WEB-114.x, WEB-115.x) |
+| editing a shared lap, replies, `@` names, undo; Watch, one lap to a screen; Learn, a lap corner by corner | #1087, #1088, #1085 (WEB-117.x, 118.x, 120.x) |
+| a driver's progress by track and class, the parts of the best lap against the first adding up to it; goals, with the gap left and the corners with the most of it; up to five rivals, private | #1084 (WEB-119.x) |
+| clubs, with a leaderboard per track and class; challenges at a track, in a class, for a time, whose standings follow every lap shared, hidden or edited; nobody runs a club yet | #1096 (WEB-126.x) |
+| the library of one's own recordings and two of one's own laps compared, nothing shared; the page as an app to install | #1095 (WEB-127.x) |
+| a lap as a picture (PNG) or an upright clip (MP4), saved as a file for the user to post | #1099 (WEB-128.x) |
+| sharing in one press; what a shared lap says; whose lap to learn from | #1098 (WEB-131.x) |
+| a server for developers on 127.0.0.1, to try the contract over HTTP: `npm run reference`; in no build that ships | #1120 (WEB-146.x) |
 
 **Deferred** (not built; each is a default applied or a "not done" in a PR, not an owner ruling,
 unless it says so):
 
 | what | where recorded |
 |---|---|
-| deploy to Cloudflare Pages, a preview per PR, the production URL | WEB-26; deferred by the owner (WEB-PLAN §9; no DECISIONS row) |
+| deploy to Cloudflare Pages, a preview per PR, the production URL | WEB-26; deferred by the owner (WEB-PLAN §9; there is no DECISIONS row with his words) |
 | the lap table's S-cell hovers and the right-click "Inspect this number" (the lap table is in `boot.js`) | WEB-80.3, WEB-55.2 |
 | the CORNERS phase tile and so its hover (the tile is not on the web page) | WEB-80.4 |
 | Quickest passes' not-counted and legend hovers (not cells) | WEB-61.4; #1037, #1038 "Known, not fixed" |
 | the timing quality's `detail()` as the lap-table and footer hovers, the map banner's `summary()`. Since WEB-96 a noted slow lap's hover does carry `detail()` on a degraded clock | WEB-68.3, WEB-96.1 |
-| Quickest passes' "Every lap" strip, ⌘K rows, right-click menu; "playing" and "looping" in its Level cell | WEB-61.4, WEB-61.3 |
+| Quickest passes' "Every lap" strip, ⌘K rows, right-click menu; "playing" and "looping" in its Level cell | WEB-61.4, WEB-61.3; #1082's inventory |
 | the driver's own marks: B, the Marks page and its store | WEB-85.4, WEB-113.20 |
 | the chart's datum cursor (D) and window statistics, its ideal-Δ overlay, a time axis; panning and zooming the charts or the map by hand; dragging the marker on the map | WEB-113's inventory; WEB-113.6 |
-| the other passes the desktop plays: a Corners lap row, a CORNERS BY LAP cell, the corner walk (⌥←/→); compare at a corner and its loop in both videos | WEB-113.4 |
+| compare at a corner and its loop in both videos | WEB-113.4 |
+| the lap channels CSV; exporting a pass with its run-up, all laps or the whole session | WEB-150.6; WEB-97.3 |
+| in the lap table while the timing is provisional: the desktop drops the ★, "best" and the red gaps; sorting, the gap bar and the strip of excluded laps with their reasons | found by WEB-150 |
+| the live brake points (▼) on the map and chart, gain and loss shading on the Δ chart, more than two laps on the charts, the g-meter over the full-screen video, the grip envelope | found by WEB-150 |
 | the video full screen (F) and its live readout (I); a lap race (R); several laps selected at once; ⌘K | WEB-113's inventory |
 | of the slow-lap finder: the ↓ key walking on from the landed row, the ⌘K command | WEB-96.2 |
 | of the comparison video: the "This pass" scope, laps from two recordings, the size-and-time line | WEB-97.3, WEB-113.11 |
@@ -392,7 +311,10 @@ unless it says so):
 | delta bar and g-meter in the export overlay | WEB-4 |
 | the focus loop, other sessions' history, race-day features | #979 |
 | video in the demo (a drawn view stands in) and the demo's export | WEB-PLAN §9 |
-| phones | WEB-1 ("Phones come later") |
+| phones as a target of their own. The pages fit 360 px and answer to touch, seen in emulation only | WEB-1 ("Phones come later"); #970, #1094 |
+| opening files from the system's share menu (`share_target`): its POST could reach a server | WEB-127.10 |
+| in the library: the desktop's Ideal, Conditions and Tyres columns and PB chart | WEB-127.3 |
+| editing a club or a challenge, inviting, reporting one; a vertical clip that follows the action | #1096; WEB-128.8 |
 
 **Dropped**
 
@@ -407,70 +329,48 @@ unless it says so):
 | mp4-muxer (mediabunny instead) | WEB-PLAN §3.5 |
 | the desktop's 30 fps export cap | WEB-8 |
 
-## Risks
+## Risks and known limits
 
-- **Real Safari, real Firefox, a real phone.** Still not run (WEB-123: the dev Mac has no Xcode, so no
-  iOS Simulator; WebKit with an iPhone's window and Chrome with an Android's were walked by touch).
-  Only Playwright's WebKit and Firefox builds have
-  run the journey, and only Chrome with phone emulation for the narrow layout (#970). In WebKit,
-  two 4K HEVC streams drop frames after ~2.4 s of dual play, and pane B falls back to stills. WebKit
-  has no proxy (WEB-PLAN §9).
-- **The production host is untested.** The COOP/COEP headers (`web/public/_headers`) and the
-  service worker's handling of Pages' `/index.html` redirect (#967) have never run on Cloudflare.
-- **The reference pick without a hover has no margin.** On 4K footage it takes up to 296 ms
-  against 300 ms (#1017), because the decoder works forward from the last keyframe.
-- **WebKit's first lap on the real recording** went over 1 s at its max (1,059 ms), under heavy
-  load (#1025).
-- **CI cannot see the real path.** The real-recording oracle (`--real`) and `journey.mjs`'s real
-  runs never run in CI. Two PRs that merged cleanly broke the oracle together once (#1009).
-  `dump_oracle.py --real` still cannot dump a recording with a cut chapter (its reader raises on
-  it), so the skipped-chapter DATA TRUST rows were compared with the desktop's `Session.load` by
-  hand and the skipped-chapter seek bar against the web's own model only (#1040, #1044).
-- **Bugs that only real data showed.** Every synthetic gate passed four bugs that passes 9 and
-  WEB-84 found on the real recording: Escape left a mouse-rest tooltip up unless the focus was in
-  the panel, a tap on a cell swapped its words for the table's, tall tooltips at 360 px could not be
-  scrolled to their end (#1040), and past 10 minutes the lap clock gained a digit and narrowed the
-  seek bar, so a press missed the pointer by ~3 % and a drag ended 60 s off (#1043). That one was on
-  `main` for one batch (#1042 to #1044). The lesson: a synthetic gate proves only the shapes its
-  recordings and scripts have. No synthetic recording ran past 10 minutes, and the hover edge case
-  never tapped a cell. The guards now: the `stats-hovers` edge case's five new checks and the
-  `seek-clock` edge case on a 13-lap synthetic recording past 10 minutes, each failing on the
-  unfixed build (#1040, #1043); the quality bar and the lap ruler in the `--real` oracle (#1043,
-  #1045); `journey.mjs --hovers`, `--tab-open`, `--late-profile`, `--unread` and `--seek` for the next
-  pass. All of these but the edge cases are manual. The lap ruler and the frame step ran in a
-  browser on the real recording in WEB-87 (#1048); its bracket never shows there (a lap is narrower
-  than the bracket needs at any bar width the layout allows), so the bracket was checked on a
-  forced-wide bar only.
-- **Rare flakes.** The WebKit compare-pane repeat failed once in 55 runs and has not been reproduced
-  since (#1017). `seek-ruler` failed once, on one long task in 20 s of play, in a run with a
-  numpy-only Python, and passed in the final runs (#1057). `stats-hovers` looked like a flake too,
-  26 of 30 runs, but it was a product bug: a keyboard focus's tooltip was hidden 3 ms after it was
-  shown. It is fixed, and passes 100 of 100 (#1051).
-- **The scan worker keeps growing**, from 11.9 KB gz at WEB-18a (#959) to 75,455 B gz now, against
-  a ceiling of 76,900 B (`budgets.json`): 98 % of it, with 1,445 B left. Its ceiling has been raised
-  by each large port, and the next one will need another raise. It costs ~4 ms of a ~630 ms first
-  lap on real footage (#1015), 18 ms in WEB-81's run (#1040).
-- **Several chunks have almost no room.** `lapRuler.js` has 13 B left, `boot.css` 43 (#1061 says 14:
-  see "Bundle sizes"), `Stats.js` 89 and `ExportPanel.js` 126. The next change to any of them will
-  probably need its ceiling raised, or a chunk of its own.
-- **The lazy chunks multiply.** `budgets.json` has 28 chunk rows: `boot.js`, `boot.css`, three
-  workers and 23 other chunks. Four are new since WEB-86: `report.js`, `reportPaint.js`,
-  `mapLineModes.js` and `LapNotes.js`. A cell hover can wait on `StatsHovers.js` and then a cell
-  chunk, fetched one after the other: 1 ms each over loopback (#1040), not measured over a network
-  because there is no production host.
-- **A session cached before a build lacks what the build added.** One stored before WEB-93 does not
-  offer Save session report… (WEB-93.1), and one stored before WEB-96 has no trust lines and a cue
-  click that is only the row's own (WEB-96.1). Scanning the recording again brings them.
-- **The proxy needs OPFS quota**, which a private window may not grant (#976).
+- **Browsers.** In WebKit two 4K HEVC streams drop frames after ~2.4 s of dual play, and pane B falls back to stills; WebKit
+  has no proxy (WEB-PLAN §9). Its first lap on the real recording was 925 ms, 1,059 at most, under load (#1025). A swipe is
+  tested in Chrome only: Playwright's mobile WebKit cannot scroll by touch (#1094).
+- **The production host is untested.** The COOP/COEP headers (`web/public/_headers`) and the service worker's handling
+  of Pages' `/index.html` redirect (#967) have never run on Cloudflare.
+- **CI cannot see the real path.** The real-recording oracle (`--real`), `journey.mjs`'s real runs and `social-walk.mjs` are run
+  by hand. Two PRs that merged cleanly broke the oracle together once (#1009). `dump_oracle.py --real` cannot dump a
+  recording with a cut chapter: its DATA TRUST rows were compared by hand (#1040, #1044).
+- **Synthetic checks prove only the shapes they have.** The real recording found what every gate had passed: four faults of
+  hovers and the seek bar (#1040, #1043), a pass played that the desktop refuses to time (#1090), and a last corner that
+  looped from the start of the lap (#1100). A synthetic recording has to have the shape before a case can hold it.
+- **Some timing texts say to drag the start/finish line**, and the web has none to drag. While timing is provisional its lap table keeps
+  the ★ and the red gaps that the desktop drops (#1115).
+- **Little room is left** in `scan.worker.js`, `lapRuler.js` and `SocialApp.js` ("Bundle sizes"). The scan worker has grown from
+  11.9 KB (#959); it cost ~4 ms of a ~630 ms first lap in #1015 and 18 ms in #1040.
+- **The reference pick without a hover has no margin**: up to 296 ms against 300 on 4K footage (#1017).
+- **Side by side, the second video drops frames**: 8 to 77 over a lap on the real recording (WEB-140). WEB-141 is on it.
+- **Sessions and tabs of older builds.** A session cached before WEB-93 has no HTML report and one before WEB-113 no played
+  passes until it is scanned again. A tab of an older build is shut out only once a later build raises the store's number,
+  which has not happened: until then it can overwrite a record that is there (WEB-142.3, .4).
+- **Unexplained failures.** `home-drop-during-feed` times out now and then: 1 of 12 runs before WEB-135, 1 of 20 with it (#1105). The WebKit
+  compare-pane repeat failed once in 55 (#1017), `social-side-by-side` once, two frames off (#1082). None was explained.
+- **The reference server's checks were not shown to fail on a planted defect** (#1120), though the rule for a new case asks for it.
+- **In the social pages.** Reports go to nobody. A GPS gap in a shared lap is inferred from its trace, and most under about
+  0.8 s are missed (#1085). A lap with no video does not say so on its own page or in Watch (#1112). The analysis and a shared
+  session can differ by 1 ms in a gap, unrounded against printed (#1086). Beside good files, a dropped file that is no `.MP4`
+  is passed over in silence, as on the desktop (#1117). If the navigation never loads, "Opening the lap…" stays (#1089).
+- **The proxy needs OPFS quota**, which a private window may not grant (#976); nor can such a window in Safari keep a lap's
+  video, and the page says so (WEB-123.4).
+
 
 ## What only the owner's footage or hardware can confirm
 
-Checked against the PRs. None of these has been run. Pass 9 and WEB-84 removed two items: the
-seek bar and the quality bar on real files (#1043), and a real unreadable chapter by way of a
-truncated copy (#1040, #1043).
+Checked against the PRs. None of these has been run:
 
 - reads from an SD card or a USB reader: every real figure is from the internal disk (WEB-PLAN §8);
-- real Safari and real Firefox, and a real phone with touch and safe areas (#970, #1002);
+- real Safari and real Firefox, and a real phone with touch and safe areas (#970, #1094);
+- a real install, and a file opened with the installed app (#1095);
+- a card pulled out while it is read, and a HERO5's, HERO7's or HERO13's own files: made up or simulated (#1117);
+- a real screen reader and Windows' own high contrast (#1097);
 - a machine without hardware HEVC, where the proxy path matters: built and tested on synthetic
   files only (WEB-PLAN §8, #969);
 - a slow machine for export (WEB-PLAN §2);
@@ -492,8 +392,8 @@ truncated copy (#1040, #1043).
 - the hovers in WebKit, the 360 px taps on SECTORS and SPLITS, and a tap on the last MOMENTS cell
   at 360 px after the fix (#1040, "Not exercised");
 - two 720p clips decoding side by side on a phone (#1072);
-- the corner table's braking points on real footage: synthetic laps only, a dash in 103 of 502 rows
-  (#1072);
+- the corner table's braking points on real footage: a dash in 103 of 502 rows on sample laps (#1072).
+  WEB-125 walked a lap's corners on the real recording, but nothing there checks where they say it brakes;
 - the real `showSaveFilePicker` dialog: stubbed in the headless runs (#962);
 - the 4K60 proxy speed: the spike's 4.3–5.5× was not re-measured (#969);
 - the STRAIGHTS note and the cross-check's non-"agree" wordings: seeded cases only (#1002).
@@ -520,7 +420,7 @@ origin. Its picture and cursor checks were seen to fail with a planted two-frame
 
 `node scripts/social-walk.mjs --profile DIR` (the social journey) and `node scripts/journey.mjs --features vertical` on the
 owner's three chapters (4K HEVC, 59.94 fps), in headless Chrome 159. The Mac was at load 8 to 54 throughout, so **no
-time measured here is in the table above**: they are further down, taken again later. What does not
+time measured here is in the budgets' table**, but for the side-by-side row: the others were taken again later, below. What does not
 depend on the load:
 
 | step | result |
@@ -561,7 +461,6 @@ walk stopped once at "Side by side": between two of the user's own laps, which o
 for a moment and gone before the press. It is no longer drawn then (`social-side-by-side`).
 
 Closing Watch in mid-swipe threw on this walk as well; WEB-132 had fixed it by then, and `watch-closed-gliding` holds it.
-
 ## Open owner decisions
 
 - **Deploy.** WEB-26 waits for him to authorize Cloudflare. The address default is `*.pages.dev`,
@@ -586,20 +485,14 @@ Closing Watch in mid-swipe threw on this walk as well; WEB-132 had fixed it by t
   needed an axis. The orchestrator added the bar first: WEB-83.1, a default applied 2026-12-21, not
   an owner ruling. Its range, steps, the clock's width and what it leaves out (WEB-83.2 to WEB-83.4,
   WEB-84.1, WEB-85.1 to WEB-85.5) are defaults too.
-- **The defaults applied for him** (WEB-2 to WEB-8, WEB-54.1 to WEB-132.k). Each is a default
-  applied between 2026-12-19 and 2026-12-22, not a ruling, and is his to confirm or overturn.
+- **The defaults applied for him** (WEB-2 to WEB-8, and the rows WEB-54.1 to WEB-151.4). Each is a default
+  applied between 2026-12-19 and 2026-12-23, not a ruling, and is his to confirm or overturn.
 
-## Next direction
-
-The owner has said that accounts and real sharing will be asked for later. Until he lifts "nothing
-leaves the machine" nothing is built that talks to a network, and nothing is deployed. What makes that
-step smaller is in place: one interface (`web/src/social/contracts.ts`), chosen in one line
-(`api.ts`); a suite that holds any implementation of it to what the pages rely on (`npm run contract`,
-WEB-110); and [BACKEND.md](../web/docs/social/BACKEND.md), which lists what a backend must provide, what the
-interface still lacks, and what only he can decide.
-
-Known and not fixed (#1072): Share pressed before the tracks have loaded needs a second press; a session
-cached by an older build and already open when mph is chosen keeps its tables in km/h, labelled so.
+He has said that accounts and real sharing will be asked for later. Until he lifts "nothing leaves the
+machine", nothing is built that talks to a network but the developers' server on 127.0.0.1. What makes the step
+smaller is there: one interface (`web/src/social/contracts.ts`) chosen in one line (`api.ts`), a suite that holds any
+implementation to it, and [BACKEND.md](../web/docs/social/BACKEND.md), which lists what a backend owes and, since
+WEB-146, what trying one showed.
 
 ## Premises that turned out to be wrong
 
@@ -675,11 +568,14 @@ These are the ones that changed a design or a number. Each PR lists its own.
 - The first save of the report held the page 0.2–0.5 s on a cold GPU readback. Its canvases are now
   drawn in memory (#1057).
 - The web player had no scrubber to draw the quality bar under (#1039, #1041).
-
 - Importing the corner code into the social pages was not free: its shared modules moved into `boot.js`
   and put it over its ceiling, so it runs in a small worker (#1075).
 - A `<select>` always on Home made Chrome lay the page out once more at a drop, +0.6 ms to the
   acknowledgement's paint. The filters are there once asked for (#1071).
+- Chrome on Linux scrolls nothing for DevTools' touches: the feed's budget had never scrolled there (#1089).
+- Playwright's ordinary WebKit contexts are private windows, with no private file system (#1094).
+- Back was slow for sizing and drawing canvases, not for reading the store or decoding pictures (#1105).
+- Full-range video is not WebKit's alone: Chrome writes it too when it encodes in software (#1101).
 
 **About the process**
 
@@ -688,11 +584,6 @@ These are the ones that changed a design or a number. Each PR lists its own.
 - An edge case that passes locally may not run on CI, where the desktop cannot be imported
   (#1027). A fixture cut on one machine is not proven machine-independent either (#1024).
 - The drop-during-export line was checked, but nothing checked that the drop then opened (#1025).
-- The hover edge case pressed Escape only with the focus in the panel, and tapped no cell. On real
-  data, Escape after a mouse rest and a tap on a cell both failed (WEB-81).
-- The synthetic seek-bar proof could not catch the clock resizing the bar: no synthetic recording
-  ran past 10 minutes (#1043). The `--real` oracle did not compare the quality bar: #1041 skipped its
-  block under a real oracle (#1043).
 - The lap ruler shipped with its ms range read as seconds. At 1× the next resize hid it; only the 4×
   run, where no resize followed, found it (#1045).
 - The `social-video` failure on CI was not a clip that finished too fast: the step pressed Share before the

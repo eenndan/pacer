@@ -2231,6 +2231,7 @@ if (passFx) {
 // (analysis/reportHtml.ts) is compared string-equal, the generator <meta>'s version set aside, in the
 // desktop's order; the blocks not built yet are named. Seeded stand-ins (timing, track, day and
 // unread chapters patched) compare the meta header, SLOW LAPS and the Laps table, the blocks those patches reach.
+const htmlSeen = new Map()   // WEB-150 reads the same sessions
 const htmlFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_html.json'), 'utf8')) : realExtra?.reportHtml
 if (htmlFx) {
   const R = await import(pathToFileURL(join(here, 'report.ts')).href)
@@ -2260,6 +2261,7 @@ if (htmlFx) {
   let cases = 0, equal = 0, left = new Set()
   const cmp = (where, s, input, want, only) => {
     cases++
+    htmlSeen.set(where, [s, input])
     const h = s && input && H.reportHtmlInput(s, input)
     if (!want || !h) {
       if (Boolean(want) !== Boolean(h)) fail(`report html ${where}: web ${h ? 'writes a page' : 'writes none'}, desktop ${want ? 'writes one' : 'writes none'}`)
@@ -2345,6 +2347,66 @@ if (htmlFx) {
     }
   }
   console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
+}
+
+// WEB-150: the lap times file, the selected lap's corners and the corner walk (fixtures/parity.json, dump_parity.py:
+// the real write_laps_csv, CornerTable and step_corner_pass over the same sessions as the block above). The file is
+// compared byte for byte; the table cell by cell in km/h and in mph; the walk by what it plays, or says.
+const parityFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'parity.json'), 'utf8')) : null
+if (parityFx) {
+  const { lapsCsv } = await import(pathToFileURL(join(here, 'lapsCsv.ts')).href)
+  const { LAP_CORNER_COLUMNS, lapCorners } = await import(pathToFileURL(join(here, 'lapCorners.ts')).href)
+  const { inMph } = await import(pathToFileURL(join(here, 'mph.ts')).href)
+  const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  let files = 0, rows = 0, cells = 0, steps = 0
+  const marks = new Set(), said = new Set()
+  for (const [name, want] of Object.entries(parityFx.sessions)) {
+    const [s, input] = htmlSeen.get(name) ?? []
+    if (!s) { fail(`parity: no session for ${name}`); continue }
+    const got = lapsCsv(s, input)
+    if ((got ?? null) !== (want?.csv ?? null)) {
+      const g = (got ?? '').split('\r\n'), w = (want?.csv ?? '').split('\r\n'), k = w.findIndex((l, i) => g[i] !== l)
+      fail(`lap times file, ${name}: line ${k + 1}: web ${JSON.stringify(g[k])} ≠ desktop ${JSON.stringify(w[k])}`)
+    }
+    if (want) { files++; rows += want.csv.split('\r\n').length }
+    for (const [unit, t] of Object.entries(want?.corners ?? {})) {
+      const x = unit === 'mph' ? inMph(s) : s
+      for (const [n, [self, wantRows]] of Object.entries(t.laps)) {
+        const v = lapCorners(x, Number(n)), at = `lap corners, ${name} lap ${n} (${unit})`
+        if (!v) { if (wantRows.length) fail(`${at}: no table`); continue }
+        if (v.caption !== t.caption || v.self !== self) fail(`${at}: web ${JSON.stringify([v.caption, v.self])} ≠ desktop ${JSON.stringify([t.caption, self])}`)
+        v.tips.forEach((tip, k) => { if (tip !== t.tips[k]) fail(`${at}: the hover of ${LAP_CORNER_COLUMNS[k]}: web ${JSON.stringify(tip)} ≠ desktop ${JSON.stringify(t.tips[k])}`) })
+        if (v.rows.length !== wantRows.length) fail(`${at}: ${v.rows.length} rows, desktop ${wantRows.length}`)
+        wantRows.forEach((r, i) => r.forEach((c, k) => {
+          const q = v.rows[i]?.cells[k], mark = !q ? '' : q.best ? 'b' : q.muted ? 'm' : q.tone ? (q.tone > 0 ? '-' : '+') : ''
+          const g = q && (mark || q.tip ? [q.text, mark, q.tip ?? ''] : q.text)
+          cells++
+          marks.add(mark)
+          if (JSON.stringify(g) !== JSON.stringify(c)) fail(`${at} C${i + 1} ${LAP_CORNER_COLUMNS[k]}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(c)}`)
+        }))
+      }
+    }
+    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
+    const t = lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null
+    const w = t ? { ...s, stats: { ...s.stats, sectorGuides: t.guides ?? undefined, quickestS: t.quickest } } : s
+    for (const [[n, a, quick], step, answer] of want?.walk ?? []) {
+      const lap = s.laps.find((l) => l.n === n)
+      const to = quick === undefined ? P.walk(w, step, null, P.mediaAt(s, lap.startT + a)) : P.walk(w, step, { lapN: n, key: a, quick: !!quick }, 0)
+      steps++
+      // a lap that is no row of the grid: the desktop adds its ⚠ kind in brackets, which the Laps table gives here (lapRefusal)
+      const wanted = typeof answer === 'string' ? answer.replace(/(not counted in the corner times) \([^)]*\)/, '$1') : answer
+      if ('say' in to) said.add(to.say.replace(/[\d.]+/g, '#'))
+      if (JSON.stringify('say' in to ? to.say : [to.lapN, to.key]) !== JSON.stringify(wanted))
+        fail(`corner walk, ${name} from ${JSON.stringify([n, a, quick])} ${step > 0 ? '⌥→' : '⌥←'}: web ${JSON.stringify(to.say ?? [to.lapN, to.key])} ≠ desktop ${JSON.stringify(wanted)}`)
+    }
+  }
+  if (!realFiles.length) {
+    const all = Object.values(parityFx.sessions).map((w) => w?.csv ?? '').join('')
+    for (const what of ['Theoretical best,', 'excluded-stopped', 'excluded-band', 'excluded-open', 'S2_s', ',gps-dropout,', 'summary: quality [p]', 'quality [e]', 'quality [u]', 'quality [b]', 'break in series', 'summary: corners_interpolated'])
+      if (!all.includes(what)) fail(`lap times file: no case writes "${what}"`)
+    if (marks.size !== 5) fail(`lap corners: only the marks ${JSON.stringify([...marks])} are drawn by any case`)
+  }
+  console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences`)
 }
 
 // WEB-92: the report's lap card and lap strip (fixtures/report_figures.json, dump_report_figures.py:
