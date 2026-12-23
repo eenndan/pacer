@@ -8268,6 +8268,290 @@ print(json.dumps({
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
   },
+
+  // WEB-128. "Save a picture…": the file is the preview, at its three sizes; its line is the lap's, each place in its speed's colour; what is
+  // unticked is not on it; nothing in the file but the picture. Copied, it is the same; the system's sheet is offered only where it takes files,
+  // and only a press opens it. A session, two laps, a lap never shared; not another driver's.
+  async 'card-picture'(page) {
+    const out = foreign(page), BG = [0x15, 0x18, 0x1e]
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.addInitScript(() => { window.__shared = []; navigator.canShare = undefined })
+    const { id } = await lapToSave(page, marked(), { session: true, kart: 'Shifter', caption: 'not for the picture' })
+    const opened = async (sel = '.soc-acts >> text=Save a picture…') => { await page.locator(sel).first().click(); await page.waitForSelector('.card-dialog canvas') }
+    const saved = async () => {
+      await page.click('.card-dialog button.primary')
+      const said = await page.waitForFunction(() => document.querySelector('.card-said').textContent.trim()).then((h) => h.jsonValue())
+      expect(/^Saved: pacer-[\w.-]+\.png, [\d.]+ MB$/.test(said), said)
+      const name = await page.evaluate(() => window.__savedAs), file = join(tmp, `${Date.now()}-${name}`), b = await fromStore(page, name)
+      writeFileSync(file, b)
+      const kinds = []
+      for (let p = 8; p < b.length; p += 12 + b.readUInt32BE(p)) kinds.push(b.toString('latin1', p + 4, p + 8))
+      expect(kinds.every((k) => ['IHDR', 'sRGB', 'IDAT', 'IEND'].includes(k)), `the PNG also has ${[...new Set(kinds)]}`)
+      const w = b.readUInt32BE(16), h = b.readUInt32BE(20)
+      return { name, w, h, b, px: execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 26 }) }
+    }
+    const at = (p, x, y) => [...p.px.subarray(3 * (y * p.w + x), 3 * (y * p.w + x) + 3)], off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+    const lap = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`post:${id}`); g.onsuccess = () => { o.result.close(); ok(g.result.post.trace) } } }), id)
+    /** The lap's line found on the picture by its colours alone, then every sample of the lap looked up at its place there. */
+    const onLine = (p, from, to) => {
+      const ramp = Array.from({ length: 16 }, (_, i) => { const a = [[232, 116, 107], [239, 228, 90], [93, 214, 160]], t = (i / 15) * 2, k = Math.min(1, Math.floor(t)); return a[k].map((v, c) => v + (a[k + 1][c] - v) * (t - k)) })
+      let [x0, x1, y0, y1] = [1e9, -1, 1e9, -1]
+      for (let y = from; y < to; y++) for (let x = 0; x < p.w; x++) if (ramp.some((r) => off(at(p, x, y), r) <= 2)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+      const X = [Math.min(...lap.x), Math.max(...lap.x)], Y = [Math.min(...lap.y), Math.max(...lap.y)], k = Math.min((x1 - x0 - 13) / (X[1] - X[0]), (y1 - y0 - 13) / (Y[1] - Y[0]))
+      const place = (i) => [Math.round((x0 + x1) / 2 + k * (lap.x[i] - (X[0] + X[1]) / 2)), Math.round((y0 + y1) / 2 - k * (lap.y[i] - (Y[0] + Y[1]) / 2))]
+      let good = 0, n = 0
+      for (let i = 4; i < lap.t.length - 4; i++) {   // the start line is drawn over the first of them
+        const want = ramp[Math.min(15, Math.floor(((lap.speed[i] - lap.minSpeed) / (lap.maxSpeed - lap.minSpeed)) * 16))], [x, y] = place(i)
+        n++
+        if (off(at(p, x, y), want) <= 40) good++
+      }
+      return { share: good / n, wide: x1 - x0, high: y1 - y0 }
+    }
+    const inked = (p, from, to) => { let n = 0; for (let i = 3 * from * p.w; i < 3 * to * p.w; i += 3) if (off([p.px[i], p.px[i + 1], p.px[i + 2]], BG) > 60) n++; return n }
+    const figures = []
+    await opened()
+    expect(await page.$$eval('.card-dialog button', (b) => b.map((x) => x.textContent).join()) === 'Save…,Copy,Close', 'Share is offered where the system takes no files')
+    const box = (t) => page.locator('.card-parts label', { hasText: t }).locator('input')
+    await box('Speed scale').uncheck()   // the line alone has the ramp's colours then
+    for (const [shape, h] of [['1:1', 1080], ['4:5', 1350], ['9:16', 1920]]) await step(shape, async () => {
+      await page.locator('.card-shapes label', { hasText: shape }).click()
+      const p = await saved()
+      if (process.env.EDGE_KEEP) writeFileSync(join(process.env.EDGE_KEEP, p.name), p.b)
+      expect(p.w === 1080 && p.h === h, `${p.w} × ${p.h}`)
+      for (const [x, y] of [[2, 2], [1077, 2], [2, h - 3], [1077, h - 3]]) expect(off(at(p, x, y), BG) === 0, `its corner ${x}, ${y} is ${at(p, x, y)}`)
+      const line = onLine(p, 0, h)
+      expect(line.share > 0.9 && Math.max(line.wide, line.high) > 280, `the lap's line: ${JSON.stringify(line)}`)
+      figures.push(`${shape} ${(p.b.length / 1024).toFixed(0)} KB, ${(100 * line.share).toFixed(0)}% of the line's places in their speed's colour`)
+    })
+    await step('copied', async () => {
+      await page.click('.card-dialog >> text="Copy"')
+      await page.waitForSelector('.card-said >> text=Copied')
+      const [w, h, same] = await page.evaluate(async () => {
+        const [it] = await navigator.clipboard.read(), b = await createImageBitmap(await it.getType('image/png')), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d')
+        g.drawImage(b, 0, 0)
+        const a = g.getImageData(0, 0, b.width, b.height).data, p = document.querySelector('.card-dialog canvas').getContext('2d').getImageData(0, 0, b.width, b.height).data
+        return [b.width, b.height, a.every((v, i) => Math.abs(v - p[i]) <= 1)]
+      })
+      expect(w === 1080 && h === 1920 && same, `on the clipboard: ${w} × ${h}, ${same ? '' : 'not '}the picture shown`)
+    })
+    await step('what is unticked', async () => {
+      await box('Speed scale').check()
+      const was = await saved()
+      if (process.env.EDGE_KEEP) writeFileSync(join(process.env.EDGE_KEEP, was.name), was.b)
+      for (const t of ['Track', 'Class', 'Driver', 'Speed scale']) await box(t).uncheck()
+      const p = await saved()
+      expect(inked(p, 200, 420) < 0.35 * inked(was, 200, 420) && inked(p, 420, 1920) < inked(was, 420, 1920), `ink at the top ${inked(was, 200, 420)} → ${inked(p, 200, 420)}`)
+      for (const t of ['Track', 'Class', 'Driver', 'Speed scale']) await box(t).check()
+    })
+    await step('three widths', async () => {
+      await fitsAll(page, (w) => `the picture's sheet at ${w}`)
+      expect(await page.$eval('.card-dialog', (d) => d.scrollWidth <= d.clientWidth), 'the sheet scrolls sideways')
+      await page.setViewportSize({ width: 1400, height: 900 })
+    })
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.card-dialog', { state: 'detached' })
+    expect(await page.evaluate(() => document.activeElement?.textContent) === 'Save a picture…', 'the focus did not come back')
+    await step('the system sheet', async () => {
+      await page.evaluate(() => {
+        navigator.canShare = (d) => d.files?.every((f) => f.type === 'image/png')
+        navigator.share = async (d) => { const f = d.files[0]; window.__shared.push([Object.keys(d).join(), f.name, f.size, navigator.userActivation.isActive]) }
+      })
+      await hash(page, `#/session/${id}`)
+      await opened()
+      expect(await page.$eval('.card-set select', (s) => s.selectedOptions[0].textContent) === 'The session', 'a session opens as another')
+      const p = await saved()
+      if (process.env.EDGE_KEEP) writeFileSync(join(process.env.EDGE_KEEP, p.name), p.b)
+      expect(!(await page.evaluate(() => window.__shared.length)), 'shared without a press')
+      await page.click('.card-dialog >> text="Share…"')
+      await page.waitForFunction(() => window.__shared.length === 1)
+      const [keys, name, size, pressed] = await page.evaluate(() => window.__shared[0])
+      expect(keys === 'files' && name === p.name && size === p.b.length && pressed, `handed over: ${keys}, ${name}, ${size} of ${p.b.length} bytes`)
+      await page.click('.card-dialog >> text="Close"')
+    })
+    await step('two laps', async () => {
+      await hash(page, '#/vs/anna_oz/turbo_turnip')
+      await opened('.soc-versus li >> text=Save a picture…')
+      const p = await saved()
+      if (process.env.EDGE_KEEP) writeFileSync(join(process.env.EDGE_KEEP, p.name), p.b)
+      expect(/^pacer-\d\.\d\d\.\d{3}-vs-\d\.\d\d\.\d{3}-4x5\.png$/.test(p.name) && p.h === 1350, p.name)
+      await page.click('.card-dialog >> text="Close"')
+      await hash(page, '#/vs/captain_understeer/slipstream_newt')
+      await page.waitForFunction(() => location.hash.endsWith('newt') && /Captain/.test(document.querySelector('.soc-versus .soc-duel')?.textContent))
+      expect(!(await page.$('.soc-versus >> text=Save a picture…')), "offered for two others' laps")
+    })
+    await step("another's lap", async () => {
+      await hash(page, '#/')
+      await page.waitForSelector('.soc-card .soc-thumb')
+      await hash(page, await page.evaluate((id) => [...document.querySelectorAll('.soc-card .soc-thumb')].map((a) => a.hash).find((h) => !h.includes(id)), id))
+      await page.waitForSelector('.soc-lap h1')
+      expect(!(await page.$('text=Save a picture…')) && !(await page.$('text=Save a vertical clip…')), 'offered')
+    })
+    await step('a lap never shared', async () => {
+      await hash(page, '#/analyse')
+      await page.click(`${LAPS}:nth-child(4) td:nth-child(2)`)
+      await page.click('.export summary')
+      await opened('.more-body >> text=/Save a picture of lap 4…/')
+      await saved()
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${figures.join('; ')}; nothing else in the file; copied as shown; Share only where files are taken, by a press, the same bytes; a session, two laps, an open lap; not another driver's; 0 foreign requests`
+  },
+
+  // WEB-128. "Save a vertical clip…". The recording's frames carry their numbers and a sound (marked()), so the file itself says which moment
+  // each frame shows, and its clock is read off its pixels: the two agree on every frame, and the last one is the lap's own time. Of the open
+  // recording's lap 3, across its chapter seam; then without its sound and moved in its crop, one corner; the shared lap's stored clip; a lap
+  // with no video. Cancel leaves no file; a drop meanwhile is held.
+  async 'card-clip'(page) {
+    const files = marked(), out = foreign(page), FPS = 30000 / 1001, FIRST = 4343   // lap 3's first frame past its start line: compare-export's is the one before, still on the screen as it is crossed
+    short()
+    const { id } = await lapToSave(page, files, { lapN: 3, video: true })
+    const kept = async () => page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) if (/mp4|crswap/.test(n)) k.push(n); return k })
+    const field = (t) => page.locator('.card-set label', { hasText: t })
+    /** The clock's glyphs as this machine draws them, on black. */
+    const glyphs = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), font = '700 120px -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+      c.canvas.width = 120; c.canvas.height = 110; c.font = font
+      const w = (s) => c.measureText(s).width, cell = Math.max(...'0123456789'.split('').map(w))
+      const of = '0123456789'.split('').map((d) => { c.fillStyle = '#000'; c.fillRect(0, 0, 120, 110); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(d, 60, 100); return [...c.getImageData(0, 0, 120, 110).data].filter((_, i) => i % 4 === 0) })
+      return { cell, colon: w(':'), dot: w('.'), of }
+    })
+    /** Makes a clip of what the sheet shows and reads it back. */
+    const make = async (clockY) => {
+      const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[vertical]'), timeout: 180000 }).catch(() => null)
+      await page.click('.card-dialog button.primary')
+      await page.waitForFunction(() => document.querySelector('.card-said')?.textContent.trim(), null, { timeout: 180000 })
+      expect(/^Saved: /.test(await text(page, '.card-said')), await text(page, '.card-said'))
+      const name = await page.evaluate(() => window.__savedAs), file = join(tmp, `${Date.now()}-${name}`), b = await fromStore(page, name)
+      writeFileSync(file, b)
+      if (process.env.EDGE_KEEP) writeFileSync(join(process.env.EDGE_KEEP, name), b)
+      const raw = b.toString('latin1')
+      for (const w of ['GX01', 'GoPro', 'gpmd', 'udta', '\u00a9xyz']) expect(!raw.includes(w), `the clip says ${w}`)
+      const { streams } = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' }))
+      const v = streams.find((s) => s.codec_type === 'video'), a = streams.find((s) => s.codec_type === 'audio'), n = Number(v.nb_read_frames)
+      expect(v.codec_name === 'h264' && v.width === 1080 && v.height === 1920 && v.pix_fmt === 'yuv420p' && streams.length === (a ? 2 : 1), `${v.codec_name} ${v.width}×${v.height} ${v.pix_fmt}, ${streams.length} streams`)
+      expect(raw.indexOf('moov') < raw.indexOf('mdat'), 'its index is at its end')
+      const cut = (w, h, x, y) => { const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-vf', `crop=${w}:${h}:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 30 }); expect(px.length === n * w * h, `${px.length / w / h} frames, not ${n}`); return px }
+      // the clock: M:SS.mmm from x 72 on the baseline clockY, each digit the glyph it is nearest to
+      const cw = 640, ch = 110, px = cut(cw, ch, 60, clockY - 100), { cell, colon, dot, of } = glyphs
+      const places = [0, cell + colon, 2 * cell + colon, 3 * cell + colon + dot, 4 * cell + colon + dot, 5 * cell + colon + dot].map((x) => 12 + x + cell / 2)
+      const clock = Array.from({ length: n }, (_, k) => {
+        let top = 0   // white, or amber at the finish
+        for (let i = k * cw * ch; i < (k + 1) * cw * ch; i += 7) top = Math.max(top, px[i])
+        const d = places.map((mid) => {
+          let best = -1, least = Infinity
+          for (let g = 0; g < 10; g++) {
+            let s = 0
+            for (let y = 8; y < 104; y += 3) for (let x = -34; x <= 34; x += 3) s += Math.abs(Math.max(0, px[k * cw * ch + y * cw + Math.round(mid + x)] - 100) * (255 / (top - 100)) - of[g][y * 120 + 60 + x])
+            if (s < least) { least = s; best = g }
+          }
+          return best
+        })
+        return d[0] * 60000 + (10 * d[1] + d[2]) * 1000 + 100 * d[3] + 10 * d[4] + d[5]
+      })
+      return { name, n, v, a, b, clock, cut, ratio: Number(/([\d.]+)x real time/.exec((await said)?.text() ?? '')?.[1]) }
+    }
+    const steady = (c, fps, last) => { const off = c.clock.map((t, k) => (k === c.n - 1 && last ? 0 : Math.abs(t - c.clock[0] - (1000 * k) / fps))); const w = Math.max(...off); return [w, off.indexOf(w)] }
+    let lapMs = 0, whole, ratio
+    await step('the open lap', async () => {
+      await hash(page, '#/analyse')
+      const n3 = (await page.$$eval(LAPS, (r) => r.map((x) => Number(x.querySelector('td').firstChild.textContent)))).indexOf(3) + 1
+      await page.click(`${LAPS}:nth-child(${n3}) td:nth-child(2)`)
+      lapMs = secs(await text(page, `${LAPS}:nth-child(${n3}) .t`))
+      await page.click('.export summary')
+      await page.click('.more-body >> text=/Save a vertical clip of lap 3…/')
+      await page.waitForSelector('.card-dialog canvas')
+      await field('Picture').locator('select').selectOption('below')
+      await page.waitForFunction(() => !document.querySelectorAll('.card-set input[type=range]')[1].disabled)
+      const slide = (v) => field('Left to right').locator('input').evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })) }, v)
+      await slide(0)
+      if (process.env.EDGE_KEEP) await page.screenshot({ path: join(process.env.EDGE_KEEP, 'sheet.png') })
+      whole = await make(1450)
+      ratio = whole.ratio
+      expect(whole.name === `pacer-lap-${(lapMs / 60000 | 0)}.${((lapMs % 60000) / 1000).toFixed(3).padStart(6, '0')}-vertical.mp4`, whole.name)
+      expect(Math.abs(whole.n - (lapMs / 1000) * FPS) < 1.5 && Math.abs(Number(whole.v.duration) - lapMs / 1000) < 0.05, `${whole.n} frames, ${whole.v.duration} s of a lap of ${lapMs} ms`)
+      expect(whole.a && Math.abs(Number(whole.a.duration) - Number(whole.v.duration)) < 0.06 && Math.abs(Number(whole.a.start_time)) < 0.03, `its sound: ${whole.a?.duration} s from ${whole.a?.start_time}`)
+      // The picture is 180 high in 1140: 6.33 times; from its left edge, columns 0 to 7 are in sight, in the band from 60 to 120.
+      const row = whole.cut(1080, 2, 0, 570), k = 1140 / 180, bits = (f, from) => Array.from({ length: 8 }, (_, i) => (row[f * 2160 + Math.round((20 * i + 10) * k) - from] > 128 ? 1 << i : 0)).reduce((a, b) => a + b, 0)
+      const wrong = Array.from({ length: whole.n }, (_, f) => [f, bits(f, 0), (FIRST + f) & 255]).filter(([, a, b]) => a !== b)
+      expect(!wrong.length, `${wrong.length} frames show another moment: ${JSON.stringify(wrong.slice(0, 3))}`)
+      const [off, where] = steady(whole, FPS, true)
+      expect(whole.clock[0] >= 0 && whole.clock[0] < 1000 / FPS && off <= 2, `the clock starts at ${whole.clock[0]} ms and is ${off} ms from the picture at frame ${where} (${whole.clock[where]})`)
+      expect(whole.clock[whole.n - 1] === lapMs, `the last frame says ${whole.clock[whole.n - 1]}, the lap is ${lapMs}`)
+      if (throttle === 1 && !process.env.CI) expect(ratio > 1, `made at ${ratio}x real time`)
+    })
+    let corner
+    await step('a corner, silent, from the right', async () => {
+      await page.waitForFunction(() => document.querySelector('.card-set select').options.length > 3)
+      await field('Part of the lap').locator('select').selectOption({ label: 'Corner 2' })
+      await field('Sound').locator('input').uncheck()
+      await field('Left to right').locator('input').focus()
+      await page.keyboard.press('End')
+      const secsShown = Number(/^([\d.]+) s,/.exec(await text(page, '.card-sheet > .note'))[1])
+      corner = await make(1450)
+      expect(!corner.a && /-c2-vertical\.mp4$/.test(corner.name), `${corner.name}, ${corner.a ? 'with sound' : ''}`)
+      expect(Math.abs(corner.n / FPS - secsShown) < 0.1 && secsShown > 3 && secsShown < 25, `${corner.n} frames of ${secsShown} s`)
+      const [off] = steady(corner, FPS, false), N = FIRST + Math.round(((corner.clock[0] - whole.clock[0]) * FPS) / 1000)
+      expect(off <= 2 && corner.clock[0] > 0 && corner.clock[corner.n - 1] < lapMs, `its clock from ${corner.clock[0]} to ${corner.clock[corner.n - 1]}, ${off} ms off`)
+      // Now the right edge of the picture is the clip's: columns 8 to 15, the number's high half.
+      const row = corner.cut(1080, 2, 0, 570), k = 1140 / 180, high = Array.from({ length: 8 }, (_, i) => (row[Math.round(1080 - (320 - (20 * (i + 8) + 10)) * k)] > 128 ? 1 << i : 0)).reduce((a, b) => a + b, 0)
+      expect(high === N >> 8, `the first frame's high half is ${high}, of ${N} it is ${N >> 8}`)
+    })
+    await step('cancelled, and a drop meanwhile', async () => {
+      const before = await kept()
+      await page.evaluate(() => { const P = window.showSaveFilePicker; window.showSaveFilePicker = (o) => { window.showSaveFilePicker = P; return P({ ...o, suggestedName: 'cancelled.mp4' }) } })
+      await field('Part of the lap').locator('select').selectOption('')
+      await page.click('.card-dialog button.primary')
+      await page.waitForFunction(() => /[1-9]\d*%/.test(document.querySelector('.card-run')?.textContent ?? ''), null, { timeout: 30000 })
+      await page.keyboard.press('Escape')
+      expect(await page.$('.card-run'), 'Esc lost a clip in the making')
+      await drop(page, short())
+      await page.click('.card-dialog >> text="Cancel"')
+      await page.waitForSelector('.card-run', { state: 'detached' })
+      expect((await kept()).join() === before.join(), `left behind: ${await kept()}`)
+      await page.waitForFunction((sel) => { const n = document.querySelectorAll(sel).length; return n > 0 && n < 4 }, LAPS, { timeout: 30000 })
+    })
+    let stored
+    await step('the shared lap, by its stored clip', async () => {
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.card-dialog', { state: 'detached' })
+      await hash(page, `#/lap/${id}`)
+      await page.click('.soc-acts >> text=Save a vertical clip…')
+      await page.waitForFunction(() => document.querySelector('.card-set') && !document.querySelectorAll('.card-set input[type=range]')[0].disabled)
+      await fitsAll(page, (w) => `the clip's sheet at ${w}`)
+      await page.setViewportSize({ width: 1400, height: 900 })
+      stored = await make(1450)
+      expect(stored.n === whole.n && stored.a, `${stored.n} frames, the recording's own ${whole.n}`)
+      const far = Math.max(...stored.clock.map((t, k) => Math.abs(t - whole.clock[k])))
+      expect(far <= 1, `its clock is ${far} ms from the recording's`)
+      // The whole height of the picture, 10.67 times, from its middle: columns 6 to 9 are whole.
+      const row = stored.cut(1080, 2, 0, 960), k = 1920 / 180, wrong = Array.from({ length: stored.n }, (_, f) => f).filter((f) => [6, 7, 8, 9].some((i) => (row[f * 2160 + Math.round(540 + (20 * i + 10 - 160) * k)] > 128) !== !!((FIRST + f) >> i & 1)))
+      expect(!wrong.length, `${wrong.length} frames of the stored clip show another moment, from ${wrong[0]}`)
+      await page.click('.card-dialog >> text="Close"')
+    })
+    let map
+    await step('a lap with no video', async () => {
+      await hash(page, '#/analyse')
+      const { id: bare } = await (async () => {
+        await page.click('#nav >> text=Share lap')
+        await sheetReady(page)
+        if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+        await page.click('.soc-sheet button.primary')
+        await page.click('.soc-sheet >> text=See it')
+        return { id: await page.evaluate(() => location.hash.split('/')[2]) }
+      })()
+      expect(bare !== id, 'the same lap')
+      await page.waitForFunction((x) => location.hash.includes(x) && document.querySelector('.soc-lap h1'), bare)
+      const ms = secs(await text(page, '.soc-lap h1'))
+      await page.click('.soc-acts >> text=Save a vertical clip…')
+      await page.waitForSelector('.card-set >> text=no video')
+      map = await make(1390)
+      const [off] = steady(map, 30, true)
+      expect(map.n === Math.ceil((ms / 1000) * 30 - 1e-4) && !map.a && map.clock[0] === 0 && off <= 1 && map.clock[map.n - 1] === ms, `${map.n} frames of ${ms} ms, ${off} ms off, ends on ${map.clock[map.n - 1]}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    const mbOf = (c) => `${(c.b.length / 1e6).toFixed(1)} MB`
+    return `lap 3 across the seam: ${whole.n} frames, 1080×1920, ${whole.v.duration} s, ${mbOf(whole)}, ${ratio}x real time, each frame's number and its clock agree, the last says the lap's time; a corner ${corner.n} frames, silent, moved; the stored clip ${mbOf(stored)}, ${stored.ratio}x; the map ${mbOf(map)}, ${map.ratio}x; cancelled: no file, the held drop opened; 0 foreign requests`
+  },
 }
 
 let failed = 0

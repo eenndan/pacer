@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-128): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -30,6 +30,8 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
 
 | "Save as file…" on a lap or session of one's own; a `.pacerlap` dropped anywhere, or "Open a lap file…" on Home | the lap as a file, and a friend's, which opens on its own page | the save sheet: [1280](savefile-1280.png) · [390](savefile-390.png); a friend's lap: [1280](lapfile-1280.png) · [390](lapfile-390.png) |
+| "Save a picture…" on a lap or session of one's own, and on two laps head to head | a PNG to post somewhere: 1:1, 4:5 or 9:16 ([code](../../src/cards)) | [1280](picture-1280.png) · [390](picture-390.png) |
+| "Save a vertical clip…" on a lap of one's own; both also in the export box of the open recording | an upright MP4 of the lap or one corner, by the export worker | [1280](vertical-1280.png) · [390](vertical-390.png) |
 
 `?social-latency=600` delays every answer, to see the loading states. `?social-scale=500` makes the sample world 500 laps
 long (the newest 60 of the usual 96 first, then on into the past), 0 an empty one. `?social-as=kerb_heron` opens the pages as that sample driver, over the
@@ -265,6 +267,7 @@ each method's guarantees, what the interface still lacks and what only the owner
   read time by `strive.ts` `goalsOf`. The target's time stays when its lap goes.
 - **`rival(handle, on)`, `rivals()`, `UserProfile.rival`** (WEB-119): a private list of at most `RIVALS_MAX` (five). The rival is not told, by anything.
 - **`exportPost`, `importPost`, `LapPost.source`** (WEB-115): a lap out to a file and in from one. How a file relates to what a server would accept: [BACKEND.md](BACKEND.md).
+- **Pictures and clips to post** (WEB-128) ask for nothing new: `exportPost` gives the author their clip's bytes, `telemetry` and `track` the corners.
 - **`ClipVideo.fps`**: the clip's frame rate, for the single-frame buttons; absent, 29.97.
 
 Before any of that, two things need the owner: the ruling that nothing leaves the machine (WEB-1,

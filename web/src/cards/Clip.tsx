@@ -79,7 +79,7 @@ function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
   const course = useMemo((): Course => ({ at: filmed ? reel.at : lap.t, t: lap.t, speed: lap.speed }), [filmed])
   const corner = corners.find((c) => String(c.n) === which)
   const [from, to] = useMemo(() => {
-    const a = course.at[0]!, b = course.at[course.at.length - 1]!
+    const a = Math.max(0, course.at[0]!), b = course.at[course.at.length - 1]!
     return corner ? [Math.max(a, atFraction(course.at, corner.enter) - LEAD_S), Math.min(b, atFraction(course.at, corner.exit) + LEAD_S)] : [a, b]
   }, [course, corner])
   const { still, look } = useMemo(() => layOut(facts, layout, show, corner ? `Corner ${corner.n}` : null), [layout, show, corner])

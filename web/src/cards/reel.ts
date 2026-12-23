@@ -22,9 +22,12 @@ export interface Reel {
 }
 
 export function reelOf(p: LapPost): Reel {
-  const v = p.media?.state === 'ready' ? p.media.video : null
+  const v = p.media?.state === 'ready' ? p.media.video : null, at = v ? [...v.t] : p.trace.t
+  // The clip's first frame is a little past the start line, and a time before it is kept as 0 (clips.ts clipTimes): the line is
+  // put back where it is, or the clock would be behind the first frames.
+  if (v) at[0] = Math.min(at[0]!, at[1]! - (p.trace.t[1]! - p.trace.t[0]!))
   return {
-    facts: lapFacts(p), at: v ? v.t : p.trace.t,
+    facts: lapFacts(p), at,
     film: v ? {
       pieces: [{ url: v.url, startS: 0 }], close: () => {},
       chapters: async () => {

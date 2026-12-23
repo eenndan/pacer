@@ -18,7 +18,7 @@
 .card-shapes input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
 .card-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: var(--s3); }
 .card-parts legend { float: left; grid-column: 1 / -1; }
-.soc-sheet .card-set input[type=range] { width: 100%; padding: 0; accent-color: var(--acc); }
+.soc-sheet.card-sheet input[type=range] { width: 100%; padding: 0; accent-color: var(--acc); }
 .card-said { min-height: 1.5em; overflow-wrap: anywhere; }
 .card-run { position: relative; display: flex; align-items: center; min-height: var(--tap); flex: 1 1 200px; border-radius: var(--r2); overflow: hidden; background: var(--bg); }
 .card-run i { position: absolute; inset: 0 auto 0 0; background: var(--acc); opacity: 0.25; }

@@ -68,7 +68,7 @@ function map(c: Ctx, lap: LapTrace, b: Box): void {
 }
 /** The line's colours, and the speeds at their two ends. */
 function scale(c: Ctx, lap: LapTrace, y: number, whose: string | null): void {
-  const ramp = rainbowColors(), w = 300, x = (W - w) / 2
+  const ramp = rainbowColors(), w = 300, x = whose ? M + 100 : (W - w) / 2
   ramp.forEach((ink, i) => { c.fillStyle = ink; c.fillRect(x + (i * w) / ramp.length, y - 20, Math.ceil(w / ramp.length), 14) })
   line(c, kmh(lap.minSpeed), x - 20, y, 200, MIN_PX, THEME.dim, 600, 'right')
   line(c, `${kmh(lap.maxSpeed)} ${U.speed}${whose ? ` · ${whose}` : ''}`, x + w + 20, y, W - M - x - w - 20, MIN_PX, THEME.dim, 600)

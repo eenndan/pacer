@@ -537,7 +537,7 @@ origin. Its picture and cursor checks were seen to fail with a planted two-frame
   needed an axis. The orchestrator added the bar first: WEB-83.1, a default applied 2026-12-21, not
   an owner ruling. Its range, steps, the clock's width and what it leaves out (WEB-83.2 to WEB-83.4,
   WEB-84.1, WEB-85.1 to WEB-85.5) are defaults too.
-- **The defaults applied for him** (WEB-2 to WEB-8, WEB-54.1 to WEB-121.k). Each is a default
+- **The defaults applied for him** (WEB-2 to WEB-8, WEB-54.1 to WEB-128.k). Each is a default
   applied between 2026-12-19 and 2026-12-22, not a ruling, and is his to confirm or overturn.
 
 ## Next direction
