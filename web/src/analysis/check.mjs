@@ -2245,6 +2245,51 @@ if (slowFx) {
     `${clips} pass clips within ${worst.toExponential(1)} s`)
 }
 
+// WEB-155: a compare at one pass (fixtures/typical.json, dump_typical.py: the real desktop code). Per session: every coaching
+// row's Compare (its hover, caption and status); every counted pass, corner and sector, set beside the typical one or
+// refused, in words; and per stretch compared, the edges and clips both videos are read through, and each badge through the clip.
+if (oi < 0) {
+  const T = await import(pathToFileURL(join(here, 'typical.ts')).href)
+  const { badge } = await import(pathToFileURL(join(here, 'badge.ts')).href)
+  let rows = 0, reads = 0, pairs = 0, worst = 0
+  const same = (at, got, want) => { rows++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(`typical ${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  for (const [name, fx] of Object.entries(JSON.parse(readFileSync(join(here, 'fixtures', 'typical.json'), 'utf8')).sessions)) {
+    const s0 = statsSeen.get(name), a = analysisSeen.get(name)
+    if (!s0 || !a) { fail(`typical: no session for ${name}`); continue }
+    const page = new Map((s0.coaching?.page?.rows ?? []).map((r) => [r[0], r]))
+    for (const [cid, tip, caption, say] of fx.coach) {
+      const r = page.get(cid), p = r?.[4] ? T.coachPass(s0, cid) : null
+      same(`${name} C${cid} Compare`, [T.coachTip(cid, p, !!r?.[4]), p && T.coachCaption(p), p && T.coachStatus(p, r[1], T.toSecond(r[3]))], [tip, caption, say])
+    }
+    for (const st of fx.states) {
+      const t = st.lines.length ? a.sectors(st.lines) : null
+      const s = { ...s0, stats: { ...s0.stats, sectorGuides: t?.guides ?? undefined, splits: t?.splits ?? undefined, lapS: t?.lapS ?? undefined, quickestS: t?.quickest ?? undefined } }
+      for (const [n, key, no, caption, say, tip] of st.passes) {
+        const at = `${name} lap ${n} ${key}`, v = T.versus(s, n, key)
+        same(at, T.refusal(s, n, key), no)
+        if (no === null) same(at, v && [T.versusCaption(v), T.versusStatus(v), T.versusTip(v)], [caption, say, tip])
+      }
+      for (const w of st.reads) {
+        const at = `${name} ${w.pair} ${w.key}`, t0 = w.pair.map((n) => s.laps.find((l) => l.n === n).startT)
+        const e = w.pair.map((n) => T.stretchOf(s, n, w.key)), of = T.counted(s, w.key)
+        pairs++
+        const off = Math.max(...e.flatMap((x, i) => x.map((v, k) => Math.abs(v - t0[i] - w.sides[i][k]))))
+        worst = Math.max(worst, off)
+        if (!(off < 1e-6)) fail(`typical ${at}: edges and clips ${off} s off`)
+        const A = new T.Anchor(s, w.pair, w.key, e[0], e[1], of.get(w.pair[0]), of.get(w.pair[1]), w.key > 0 ? 0.07 : T.levelOf(s, w.key))
+        same(at, T.anchorTip(A), w.tip)
+        for (const [i, tIn, text, coloured] of w.at) {
+          const [d, neutral] = A.value(i, t0[i] + tIn), b = badge(d, neutral)
+          reads++
+          if (b.text !== text || !!b.cls !== coloured) fail(`typical ${at} pane ${i} at ${tIn}: web ${JSON.stringify(b)} ≠ desktop ${JSON.stringify([text, coloured])}`)
+        }
+      }
+    }
+  }
+  if (pairs < 8 || rows < 200) fail(`typical: only ${pairs} pairs and ${rows} lines compared`)
+  console.log(`  compare at one pass (WEB-155): ${rows} refusals, captions and status lines string-equal to the desktop's; ${reads} badges through ${pairs} pairs' clips, their edges within ${worst.toExponential(1)} s`)
+}
+
 // WEB-113: a played pass (fixtures/pass.json, dump_pass.py: the real desktop code). Per session, with no
 // sector line and with two sets of them: every Quickest passes row's clips (withClips, seconds from the
 // lap's start), its window on the best lap and the chart's framing of it, the map's square and the
@@ -3499,6 +3544,162 @@ if (oi < 0) {
     })
   }
   console.log(`mph: ${Object.keys(fx.sessions).length} sessions and the seeded cases: ${texts} texts change from km/h and ${nums} figures of the speed distribution, each to the desktop's; no other text moves`)
+}
+
+// WEB-155: the readout and the g dial over a video that fills the screen (fixtures/fullscreen.json, dump_fullscreen.py: the
+// real _update_diff_box, _push_live_lap, _live_pass_line, Session.g_at_time and DialFilter). Every text is string-equal.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'fullscreen.json'), 'utf8'))
+  const { convexHull, Dial, dialGeom, dialSize, gapRun, gAt, linesAt, onDial, passLine } = await import(pathToFileURL(join(here, 'readout.ts')).href)
+  const { mediaAt } = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const same = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const near = (where, got, want, tol = 2e-9) => { const a = [got].flat(9), b = [want].flat(9); if (a.length !== b.length || a.some((v, i) => !(Math.abs(v - b[i]) <= tol))) fail(`${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const TONE = { ahead: -1, '': 0, behind: 1 }
+  const heads = new Set()
+  let places = 0, passes = 0, gs = 0
+  for (const [name, w] of Object.entries(fx.sessions)) {
+    if (!w) continue
+    const s0 = htmlSeen.get(name)?.[0]
+    if (!s0) { fail(`fullscreen: no session for ${name}`); continue }
+    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
+    const cut = lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null
+    const s = cut ? { ...s0, stats: { ...s0.stats, lapS: cut.lapS, splits: cut.splits ?? undefined } } : { ...s0 }
+    const seed = htmlFx.seeded.find((c) => name === `seeded "${c.name}"`)?.extra   // the dim lap line reads its timing
+    if (seed) { s.timing = seed.timing; s.track = { ...s.track, provisional: !seed.verified } }
+    const segs = s.stats?.idealSegs?.map(([b, donor, ...x]) => [b, donor === null ? null : 0, ...x])   // one lap donates it all
+    const flat = { ...s, stats: { ...s.stats, idealSegs: segs } }
+    const said = (m, rest) => { const k = linesAt(s, m, false, rest), mi = linesAt(s, m, true, rest); same(`readout, ${name}: the lap is dim`, k.dim, w.dim); return [k.lap, k.delta, TONE[k.tone], k.tail, mi.tail] }
+    for (const [n, off, want, g, best] of w.rows) {
+      const m = mediaAt(s, s.laps.find((l) => l.n === n).startT + off)
+      same(`readout, ${name} lap ${n} at ${off} s`, said(m), want)
+      const b = linesAt(flat, m, false)
+      same(`readout against the best lap, ${name} lap ${n} at ${off} s`, [b.delta, TONE[b.tone]], best)
+      heads.add(want[1].split(' ')[0] + want[2]).add(best[0].split(' ')[0] + best[1])
+      places++
+      if (s.g && g) { near(`dial g, ${name} lap ${n} at ${off} s`, gAt(s, m), g, 1e-6); gs++ }
+    }
+    if (w.rest) same(`readout at rest, ${name}`, said(mediaAt(s, s.laps.find((l) => l.n === w.rest[0]).startT + 0.01), true), w.rest[1])
+    if (w.rest) same(`readout of a lone lap, ${name}`, linesAt({ ...flat, laps: s.laps.filter((l) => l.n === w.rest[0]) }, s.laps.find((l) => l.n === w.rest[0]).startMediaT + 0.01, false).delta, w.rest[2])
+    if (w.none) same(`readout between laps, ${name}`, said(mediaAt(s, s.laps.find((l) => l.valid).startT - 1)), w.none)
+    for (const [lapN, key, loop, want] of w.passes) { same(`pass line, ${name}`, passLine(s, { lapN, key, loop }), want); passes++ }
+  }
+  for (const [ideal, v, ms, flagged, text, tone] of fx.runs) { const r = gapRun(!!ideal, v, ms, flagged); same(`gap run ${v} ${ms ?? ''} ${flagged}`, [r.delta, TONE[r.tone]], [text, tone]) }
+  const d = new Dial(), wants = new Map(fx.dial.want.map((x) => [x[0], x]))
+  fx.dial.feed.forEach(([lap, g, settle], k) => {
+    d.setLap(lap)
+    d.feed(g, settle)
+    const w = wants.get(k)
+    if (!w) return
+    near(`dial dot at tick ${k}`, [d.x, d.y], [w[1], w[2]])
+    same(`dial at tick ${k}`, [d.have, d.text], [w[3], w[4]])
+    near(`dial trail at tick ${k}`, d.trail, w[5])
+    near(`dial peaks at tick ${k}`, d.peaks, w[6])
+    near(`dial hull at tick ${k}`, convexHull(d.hull), w[7])
+  })
+  for (const [w, cw, ch, cx, cy, r, pts] of fx.dial.sizes) {
+    same(`dial size over ${w} px`, dialSize(w), [cw, ch])
+    near(`dial geometry over ${w} px`, dialGeom(cw, ch).slice(0, 3), [cx, cy, r])
+    for (const [x, y, dx, dy] of pts) near(`dial point over ${w} px`, onDial(r, [x, y]), [dx, dy])
+  }
+  for (const h of ['Δideal0', 'Δideal1', 'Δbest0', 'Δbest1']) if (!heads.has(h)) fail(`readout: no place says ${h}`)
+  if (!gs || !passes) fail('readout: no g or no pass compared')
+  console.log(`full screen: ${places} places of the readout and ${passes} pass lines string-equal in km/h and mph, ${fx.runs.length} gaps, ${gs} g samples, ${wants.size} states of the dial over ${fx.dial.feed.length} ticks and ${fx.dial.sizes.length} sizes`)
+}
+
+// WEB-155: comparing with a lap of another recording (fixtures/cross.json, dump_cross.py: the desktop's real
+// Session.set_reference_session and its reference half, over pairs of the recordings above, their fixes edited by the
+// `ops` the fixture names): every refusal and caption EQUAL, every Δ, place, curve and ghost within the bounds below.
+if (!realFiles.length) {
+  const X = await import(pathToFileURL(join(here, 'crossRef.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'cross.json'), 'utf8'))
+  const edit = (raw, ops) => {
+    const r = { ...raw }
+    for (const [op, a, b, y0, x0] of ops) {
+      if (op === 'reverse') for (const k of ['lat', 'lon', 'alt', 'speed3d', 'speed']) r[k] = r[k].slice().reverse()
+      else if (op === 'day') r.gpsMs = r.gpsMs.map((t) => t + a)
+      else if (op === 'wander') {
+        r.lat = r.lat.map((v, i) => v + a / 111200 * Math.sin(i / 97))
+        r.lon = r.lon.map((v, i) => v + a / 77000 * Math.sin(i / 61))
+      } else if (op === 'scale') {
+        r.lat = r.lat.map((v) => y0 + a * (v - y0))
+        r.lon = r.lon.map((v) => x0 + a * b * (v - x0))
+      } else if (op === 'move') { r.lat = r.lat.map((v) => v + a); r.lon = r.lon.map((v) => v + b) }
+      else if (op === 'cut') for (const k of ['t', 'mediaT', 'lat', 'lon', 'alt', 'speed', 'speed3d', 'gpsMs', 'dop', 'fix']) r[k] = r[k].slice(0, a)
+      else throw new Error(`cross.json: no op ${op}`)
+    }
+    return r
+  }
+  // A recording with no GPS never becomes a Session here (analyze refuses it), so its sentence is asked of an empty one.
+  const none = { t: new Float64Array(0), laps: [], x: new Float64Array(0), y: new Float64Array(0), track: { name: null }, summary: {}, raw: {} }
+  const made = new Map()
+  for (const [name, { base, ops }] of Object.entries(fx.recordings)) {
+    if (ops[0]?.[0] === 'none') { made.set(name, none); continue }
+    const { session } = analyzeDetailed(edit(rawOf(fixture.cases.find((c) => c.name === base).raw), ops), core, { key: `cross ${name}`, name, bytes: 0 }, { gpsLagS: 0 })
+    made.set(name, session)
+    statsSeen.delete(`cross ${name}`); analysisSeen.delete(`cross ${name}`)
+  }
+  const max = { d: 0, shown: 0, place: 0, back: 0, x: 0, speed: 0, ghost: 0, knot: 0 }
+  const near = (k, got, want) => { max[k] = Math.max(max[k], got === null || !Number.isFinite(got) ? Infinity : Math.abs(got - want)) }
+  let refused = 0, ok = 0, says = 0, ghosts = 0, undrawn = 0, ms = 0
+  for (const P of fx.pairs) {
+    const w = `cross ${P.primary} <- ${P.ref}`, s = made.get(P.primary), ref = made.get(P.ref)
+    const t0 = performance.now(), got = X.crossRef(s, ref, { keptLabel: P.kept })
+    same(`${w}: the answer`, got.ok ? null : got.reason, P.refused)
+    if (!got.ok || P.refused !== null) { refused++; continue }
+    ok++; ms = Math.max(ms, performance.now() - t0)
+    const c = got.cross
+    for (const k of ['label', 'geometric']) same(`${w} ${k}`, c[k], P[k])
+    same(`${w} label before the late message`, X.referenceName({ ...ref, stats: { corners: [] } }), P.label)
+    same(`${w} adopted`, c.adopted.n, P.adopted)
+    same(`${w} choices`, c.lapChoices.join(), P.choices.join())
+    same(`${w} drawn`, X.refLine(c) !== null, P.drawn)
+    same(`${w} chip`, X.refChip(c), `▶ reference: ${P.label}${P.geometric ? ' · matched by location — unverified' : ''}`)
+    same(`${w} knots`, c.toRef?.best.length, P.knots?.[0].length)
+    P.knots?.[0].forEach((v, i) => { near('knot', c.toRef.best[i], v); near('knot', c.toRef.lap[i], P.knots[1][i]) })
+    const shownB = [...new Set(P.b.map((r) => r[1]))]
+    for (const [a, rows] of P.a) for (const [t, run, shown, places] of rows) {
+      near('d', X.deltaToRef(c, a, t), run)
+      near('shown', X.deltaToRefShown(c, a, t), shown)
+      places.forEach((v, i) => near('place', X.refElapsedAtPlace(c, a, shownB[i], t), v))
+    }
+    for (const [a, b, rows] of P.b) for (const [t, run, shown] of rows) {
+      near('d', X.refDelta(c, a, b, t), run)
+      near('shown', X.refDeltaShown(c, a, b, t), shown)
+      // pane A's time at pane B's place is the same number the badge subtracts
+      const T = ref.laps.find((l) => l.n === b).timeS
+      near('back', X.elapsedAtRef(c, a, b, t), Math.min(Math.max(t, 0), T) - run)
+    }
+    for (const [a, x, d, v] of P.curves) {
+      const q = X.refCurves(c, a), W = [f64(x), f64(d), f64(v)]
+      same(`${w} curve of lap ${a}`, q.dist.length, W[0].length)
+      W[0].forEach((_, i) => { near('x', q.dist[i], W[0][i]); near('d', q.deltaS[i], W[1][i]); near('speed', q.speed[i] * 3.6, W[2][i]) })
+    }
+    if (P.refSpeed) {
+      const rv = X.refCurves(c, P.curves[0][0]).refSpeed
+      f64(P.refSpeed).forEach((v, i) => near('speed', rv[i] * 3.6, v))
+    }
+    for (const [a, b, said] of P.says) {
+      says++
+      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b)
+      same(`${w} picker item`, X.refChoiceLabel(c, b), said.item)
+      same(`${w} seam`, X.seamCaption(c, a, b), said.seam)
+      same(`${w} lap ${a} vs ${b} neutral`, `${X.gapNeutral(c, a)},${X.gapNeutral(c, a, b)}`, said.neutral.join())
+    }
+    for (const [b, rows] of P.ghosts) for (const [t, want] of rows) {
+      const g = X.refGhost(c, b, t)
+      same(`${w} ghost of lap ${b} drawn`, g !== null, want !== null)
+      if (!want) undrawn++
+      else if (g) { ghosts++; near('ghost', g[0], want[0]); near('ghost', g[1], want[1]) }
+    }
+  }
+  fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
+  for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)
+  same('cross: no GPS here', X.NO_GPS_NO_REFERENCE, fx.noGps)
+  if (!(ok >= 6 && refused >= 12 && ghosts && undrawn)) fail(`cross: ${ok} accepted, ${refused} refused, ${ghosts} ghosts, ${undrawn} undrawn: a branch is not reached`)
+  const bound = { d: 1e-7, shown: 1e-7, place: 1e-7, back: 1e-7, x: 1e-7, speed: 1e-5, ghost: 1e-5, knot: 1e-6 }
+  for (const k in bound) if (!(max[k] <= bound[k])) fail(`cross ${k}: max |Δ| ${max[k]}`)
+  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; max|Δ| `
+    + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

@@ -27,6 +27,10 @@ export interface AppState {
   /** WEB-35: the lap the selected lap is compared with, 1-based; null/absent = the fastest lap
    *  (the default, unchanged). Kept across lap selections, dropped with the session. */
   refLapN?: number | null
+  /** WEB-155: the selected lap is compared with a lap of another recording (app/reference.tsx). */
+  cross?: boolean
+  /** WEB-155: that comparison is at one pass: what drives and names it (app/atPass.ts). */
+  at?: import('./atPass').AtPass | null
   /** WEB-161: the lap table's rows in the order it is sorted in (LapPlus.tsx); absent = lap order. */
   lapOrder?: Lap[]
   /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived

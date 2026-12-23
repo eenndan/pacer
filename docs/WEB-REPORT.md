@@ -256,6 +256,9 @@ oracle) unless noted:
 | playback into the next lap takes the chart, the map and the table along; ← and → move the video from anywhere on the page: edge case `follow-lap`, not a parity check | #1115 (WEB-150.1, .4) |
 | the start/finish line: dragged by mouse, finger or arrow keys, undone, reverted, kept with the recording; while timing is provisional the lap table has no ★, "best" or gap. 88 edits, undos and reverts over 4 sessions, 8 of them with no lap: lines, laps, words and 18,893 report lines equal to the desktop's | #1123 (WEB-154.x) |
 | every corner under "Where the time is", with the reason for each not ranked | #1115 (WEB-150.7) |
+| two laps compared at one pass, in both videos: a corner's typical pass beside the best lap's, and the pass being played beside the typical one; which laps, the refusals, the words and the readout through the clip equal the desktop's | #1128 (WEB-155.1 to .5) |
+| a lap of another recording as the reference: the chart's Δ and dashed lap, the map's line, the second video | #1128 (WEB-155.10 to .17) |
+| the video full screen (F), with the lap clock, Δ, speed and g dial over it; the page filled where a browser has no full screen | #1128 (WEB-155.20 to .25) |
 | the analysis in mph: tables, tiles, hovers, coaching, the summary, the report and its pictures: 5 sessions and the seeded cases, 528 texts and 487 figures of the speed distribution equal to the desktop's mph mode, and no other text changes | #1073 (WEB-106.x) |
 
 **New, not ported: the social front end** (the desktop has none; what it does and its contract:
@@ -295,11 +298,11 @@ unless it says so):
 | the timing quality's `detail()` as the lap-table and footer hovers, the map banner's `summary()`. Since WEB-96 a noted slow lap's hover does carry `detail()` on a degraded clock | WEB-68.3, WEB-96.1 |
 | Quickest passes' "Every lap" strip, ⌘K rows, right-click menu; "playing" and "looping" in its Level cell | WEB-61.4, WEB-61.3; #1082's inventory |
 | the chart's datum cursor (D) and window statistics, its ideal-Δ overlay, a time axis; panning and zooming the charts or the map by hand; dragging the marker on the map | WEB-113's inventory; WEB-113.6 |
-| compare at a corner and its loop in both videos | WEB-113.4 |
+| of the comparisons: the gap at a pass between the two videos and in a big readout (Δtyp); against another recording's lap, the lap table's and the corners' Δ, the export and pane B's g-meter | WEB-155.3, WEB-155.17 |
 | the lap channels CSV; exporting a pass with its run-up, all laps or the whole session | WEB-150.6; WEB-97.3 |
 | in the lap table: the Dist and Entry columns, View ▸ Show excluded laps (their list opens under the table instead) | WEB-161.8 |
-| the live brake points (▼) on the map and chart, gain and loss shading on the Δ chart, more than two laps on the charts, the g-meter over the full-screen video, the grip envelope | found by WEB-150 |
-| the video full screen (F) and its live readout (I); a lap race (R); several laps selected at once; ⌘K | WEB-113's inventory |
+| the live brake points (▼) on the map and chart, gain and loss shading on the Δ chart, more than two laps on the charts, the grip envelope | found by WEB-150 |
+| a lap race (R); several laps selected at once; ⌘K | WEB-113's inventory |
 | of the slow-lap finder: the ↓ key walking on from the landed row, the ⌘K command | WEB-96.2 |
 | of the comparison video: the "This pass" scope, laps from two recordings, the size-and-time line | WEB-97.3, WEB-113.11 |
 | of the report's map and chart: the speed range widened for a legend inside the plot, the two panes' x axes up to ~11 m out of line, the desktop's label placement | WEB-93.2 |

@@ -25,7 +25,7 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
   ['Analysis', [
     ['G', 'Open / close the g-meter', 'Toggle the g-meter overlay'],
     ['C', 'Toggle compare mode (two laps side by side)'],
-    ['F', 'Select the fastest lap', ''],
+    ['⇧F', 'Select the fastest lap', ''],
     ['↓  ·  ↑', 'The next / previous lap — the video goes to its start', 'Laps table: the next / previous lap — the video goes to its start'],
     ['⇟  ·  ⇞', "Laps table: a page of laps down / up — the video goes to that lap's start"],
     ['N', 'Jump to the next-biggest Δ loss (again to walk on, then back to the whole lap)'],
@@ -37,6 +37,10 @@ export const ROWS: readonly (readonly [group: string, rows: readonly Row[]])[] =
     ['⌥←  ·  ⌥→', "Corner walk: play the previous / next corner's pass, one per press"],
   ]],
   ['Editing', [['⌘Z', 'Undo the last timing-line edit']]],
+  ['Layout', [
+    ['F', 'Make the video fill the screen, or double-click the video (Esc / again to restore)', 'Make the video fill the screen, or double-click the video (Esc / again to restore)'],
+    ['I', 'Live readout over the fullscreen video: lap, lap clock, Δ, speed'],
+  ]],
   ['Controls', [['Return', 'Press the button you reached with Tab or ⇧Tab (Space too)']]],
   ['Help', [['?', 'Show this shortcut reference']]],
 ]

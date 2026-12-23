@@ -3,6 +3,7 @@
 // reason it gives (coaching.page_text, the rows the HTML report prints too). A row selects the fastest lap and puts the
 // marker and the video at the corner's entry. A chunk of its own: the closed panel shows none of it.
 
+import { coachPass, coachTip } from '../analysis/typical'
 import type { Session } from '../contracts'
 import { U } from './format'
 import { scrubTo } from './marker'
@@ -42,16 +43,22 @@ export default function WhereBody({ session: s }: { session: Session }) {
       {rows.length ? <>
         <ul class="where-rows" aria-label="Corners by the time lost against your best lap">
           {rows.map(([n, lost, done, why, ranked]) => {
-            const [reason, brake] = why.split('\n'), at = entry(n)
+            const [reason, brake] = why.split('\n'), at = entry(n), pass = ranked ? coachPass(s, n) : null
             return (
-              <li key={n}>
-                <button type="button" disabled={at === null} onClick={() => goToCorner(s, at!)} title={`Show C${n} on your fastest lap`}>
+              <li key={n} style={{ display: 'flex', gap: 'var(--s1)' }}>
+                <button type="button" style={{ flex: 1, minWidth: 0 }} disabled={at === null} onClick={() => goToCorner(s, at!)} title={`Show C${n} on your fastest lap`}>
                   <span class="where-c">C{n}</span>
                   <span class="where-lost" style={ranked ? undefined : { color: 'var(--dim)' }}>{lost}</span>
                   <span class="where-done">{done === 'level' ? 'level with your best' : `matched on ${done}`}</span>
                   {reason ? <span class="where-reason">{reason}</span> : null}
                   {brake ? <span class="where-reason">{brake}</span> : null}
                 </button>
+                {/* WEB-155: the desktop's Compare; one that has nothing to show says why */}
+                <button type="button" class="where-cmp" style={{ width: 'auto', flex: 'none' }} aria-label={`Compare at C${n}`} aria-disabled={!pass} title={coachTip(n, pass, !!ranked)}
+                  onClick={(e) => {
+                    if (e.detail) e.currentTarget.blur() // pressed with the pointer: Space is the two videos'
+                    void import('./atPass').then((m) => m.compareCorner(s, n, lost, why, !!ranked))
+                  }}><span style={pass ? undefined : { opacity: 0.5 }}>Compare</span></button>
               </li>
             )
           })}

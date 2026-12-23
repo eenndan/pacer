@@ -20,6 +20,8 @@ import { groupRecordings, readRecording } from '../demux/index'
 import { loadCore } from '../core/index'
 import { analyzeDetailed, gmeterOf } from './index'
 import { axisRefusal, checkedOver, computeGMeter, coverageRefusal, coverageSummary, notChecked, sourceNote, type GMeter } from './gmeter'
+import { mediaAt } from './pass'
+import { gAt } from './readout'
 import { buildStrip, noFixShare } from './quality'
 import { sessionTheta } from './channels'
 
@@ -100,6 +102,11 @@ try {
   const sg = session.g!
   if (!sg || sg.source !== ours.loaded.source || sg.lat !== ours.loaded.lat) { console.log('Session.g does not carry the loaded meter'); code = 1 }
   if (gmeterOf(raw, t, x, y, speed)?.lat.length !== ours.loaded.lat.length) { console.log('gmeterOf differs'); code = 1 }
+  // WEB-155: what the full screen's dial reads, on both of the accelerometer's clocks (dump_fullscreen.py: Session.g_at_time)
+  const places = (JSON.parse(readFileSync(join(here, 'fixtures', 'fullscreen.json'), 'utf8')) as { accl: [number, number, number][] }).accl
+  const off = places.filter(([o, lat, long]) => { const g = gAt(session, mediaAt(session, t[0] + o)); return !g || Math.abs(g[0] - lat) > 1e-8 || Math.abs(g[1] - long) > 1e-8 })
+  console.log(`${off.length ? 'FAIL' : 'ok  '} g at ${places.length} places of the accelerometer's recording${off.length ? `: ${off.length} are not the desktop's, the first at ${off[0][0]} s` : ' is the desktop\'s'}`)
+  if (off.length) code = 1
   const kmh = Float64Array.from(speed, (s) => s * 3.6)
   for (const [name, c] of Object.entries(ref.cases)) {
     const g = ours[name]
