@@ -1,0 +1,16 @@
+/* WEB-172: the forms of dialog.ts. */
+.form-dialog { box-sizing: border-box; width: min(480px, calc(100vw - 2 * var(--s3))); max-height: calc(100dvh - 2 * var(--s3)); overflow: auto; padding: var(--s5); color: var(--fg);
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r3); box-shadow: 0 8px 28px #0009; }
+.form-dialog::backdrop { background: #0b0d11b3; }
+.form-dialog :is(form, .form-more) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11em), 1fr)); gap: var(--s3); }
+.form-dialog :is(h2, h3, p, details, .full, .form-acts) { margin: 0; grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.form-dialog h2 { font-size: var(--t-l); font-weight: 650; } .form-dialog h3 { font-size: var(--t-s); color: var(--dim); font-weight: 600; }
+.form-dialog :is(label, fieldset) { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s1); min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--t-s); color: var(--dim); }
+.form-dialog legend { padding: 0 0 var(--s1); } .form-dialog fieldset > span { display: flex; align-items: center; gap: var(--s1); }
+.form-dialog :is(input, select, textarea, button) { box-sizing: border-box; min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: var(--t-s); color: var(--fg); background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); }
+.form-dialog :is(input, select, textarea) { width: 100%; min-width: 0; } .form-dialog textarea { min-height: 6em; padding: var(--s2) var(--s3); resize: vertical; }
+.form-dialog summary { min-height: var(--tap); line-height: var(--tap); cursor: pointer; font-size: var(--t-s); }
+.form-dialog button { cursor: pointer; } .form-dialog .primary { color: var(--on-acc); background: var(--acc); border-color: var(--acc); }
+.form-acts { display: flex; flex-wrap: wrap; gap: var(--s2); } .form-acts [data-del] { margin-left: auto; }
+.form-err { color: var(--err); } .form-err:empty { display: none; }
+@media (pointer: coarse) { .form-dialog :is(input, select, textarea) { font-size: 16px; } }

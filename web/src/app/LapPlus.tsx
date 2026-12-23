@@ -22,6 +22,13 @@ function SlowNotes({ session }: { session: Session }) {
   return P ? <P session={session} /> : null
 }
 
+/** WEB-172: its session record; the demo is nobody's recording. */
+function Diary({ session }: { session: Session }) {
+  const [P, set] = useState<Notes['default'] | null>(null)
+  useEffect(() => { void import('./DiaryLine').then((m: Notes) => set(() => m.default)) }, [])
+  return P ? <P session={session} /> : null
+}
+
 export default function LapPlus({ session: s }: { session: Session }) {
   const foot = useRef<HTMLDivElement>(null)
   const [, again] = useState(0)
@@ -108,6 +115,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
           {open && x.laps.length ? <ul tabIndex={0} aria-label="Laps left out">{x.laps.map((l) => <li key={l}>{l}</li>)}</ul> : null}
         </div>
       ) : null}
+      {store.get().demo ? null : <Diary session={s} />}
     </div>
   )
 }

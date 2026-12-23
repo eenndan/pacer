@@ -9,6 +9,7 @@
 // `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
 // `?social-scale=N` makes the sample world N laps long (WEB-114): what a feed of 500 costs, or how an empty one looks.
 
+import type { CircuitRec } from '../store/tracks'
 import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
@@ -45,6 +46,7 @@ export type Rec =
   | { id: string; at: number }                                // `seen`: how far Activity was read
   | { id: string; savedAt: number }
   | Mark
+  | CircuitRec                                                // `circuit:<name>` (WEB-172): of the recordings alone (store/tracks.ts)
   | { id: string; goal: KeptGoal }
   | { id: string; club: KeptClub }                            // `club:<id>` (WEB-126)
   | { id: string; spans: Span[] }                             // `member:<club>`: when they were in it
@@ -68,7 +70,7 @@ export type Span = [from: number, to?: number]
 export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string }
 /** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB) and its trace (~7 KB) are read by its own id, never with the
  *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. A lap's id is a random one: half of them sort before `u-8`. */
-const READ = [['', 'at:'], ['at;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
+const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
 const read = (id: string): boolean => READ.some(([from, below]) => id >= from && id < below)
 /** The traces kept in memory, those asked for last (WEB-148): 7 KB each. */
 const TRACES = 300

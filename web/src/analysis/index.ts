@@ -74,7 +74,7 @@ export interface AnalyzeOptions {
   tracks?: readonly TrackSeed[]
   /** WEB-172: a Session that was opened before is told where its line was put then, and by which track: the track may have been saved,
    *  renamed or deleted since. */
-  home?: { name: string | null; line: Line }
+  home?: { name: string | null; line: Line } | undefined
 }
 
 /** What `analysis.late()` adds to the posted Session: `g`, and — only when the meter refused the
