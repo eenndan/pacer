@@ -7,12 +7,14 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './watch.css'
 import { lapTime } from '../app/format'
+import { frameAt } from '../video/shownFrame'
 import { api } from './api'
-import { ClipSync } from './clipSync'
+import { ClipSync, FPS } from './clipSync'
 import type { LapPost, User, UserProfile } from './contracts'
 import { onGone, standing } from './gone'
-import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, whereOf, without, type Watching } from './kept'
+import { follow as followOne, keepWatching, patchFeed, refreshFeed, watching, whereOf, without, type Watching } from './kept'
 import { ICON, Icon } from './LapVideo'
+import { fractionAt } from './maths'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
 import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
@@ -35,13 +37,18 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   const { post, now, play, sound, record, bar } = props, lap = post.trace
   const { media, fraction } = useMedia(post)
   const [bad, spoilt] = useState(false)
-  const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, filmed = !!video
+  const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, has = !!video
+  // Driven on its map until its film was ready: the map stays, at rest, until the film shows that place. Its first frame had
+  // come up under the map's clock where the seek there took a while (WEB-139).
+  const driven = useRef(false), [there, come] = useState(false), filmed = has && (there || !driven.current)
   const film = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null), map = useRef<HTMLCanvasElement>(null)
-  const drawn = useRef<Live[]>([]), at = useRef(0), clip = useRef<Playing | null>(null), inSight = useRef(now)
+  const drawn = useRef<Live[]>([]), at = useRef(0), seen = useRef(0), clip = useRef<Playing | null>(null), inSight = useRef(now)
   inSight.current = now
   const handed = useRef<Playing | null>(null)
-  const show = (f: number) => { at.current = f; for (const d of drawn.current) d.at(f) }
-  const moved = (f: number) => { if (inSight.current) { show(f); bar.at(f) } }
+  /** A frame of the film is on the screen: until a seek has brought another, the figures are its own (WEB-141). */
+  const pictured = useRef(false)
+  const show = (f: number, pic = pictured.current ? seen.current : f) => { at.current = f; seen.current = pic; for (const d of drawn.current) d.at(f, pic) }
+  const moved = (f: number) => { if (inSight.current) { show(f, f); bar.at(f) } }
 
   useEffect(() => {
     const make = () => {
@@ -56,11 +63,38 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   useEffect(() => {
     const v = film.current
     if (!url || !v) return
-    const s = new ClipSync(v, video!.t, moved)
+    let off = !driven.current, told = NaN
+    if (off && media!.posterUrl) { pictured.current = true; show(at.current, 0) }   // the poster is the film's first frame
+    const s = new ClipSync(v, video!.t, moved, (f) => {
+      if (!off || (pictured.current && seen.current === f)) return
+      pictured.current = true
+      show(inSight.current ? at.current : f, f)
+    }, video!.fps)
     clip.current = s
     v.muted = true
     if (now && at.current) s.seek(at.current)   // it was made while its lap was driven on the map: on from there
+    const look = () => {
+      if (off || !s.settled || v.seeking || !(Math.abs(told - v.currentTime) < 0.5)) return
+      off = pictured.current = true
+      const f = fractionAt(video!.t, told)
+      show(f, f)
+      if (inSight.current) bar.at(f)
+      come(true)
+    }
+    const next = (_: number, m: VideoFrameCallbackMetadata) => { told = frameAt(v, m.mediaTime, 1 / (video!.fps ?? FPS)) ?? told; look(); if (!off) v.requestVideoFrameCallback(next) }
+    const frames = 'requestVideoFrameCallback' in v
+    if (!off && frames) v.requestVideoFrameCallback(next)
+    // The frame may be told of before the seek is; and at rest Chrome does not always tell of it, though it is there: two frames on, it is taken so.
+    const landed = () => {
+      look()
+      if (!off && (!frames || v.paused)) requestAnimationFrame(() => requestAnimationFrame(() => { if (!frames || v.paused) told = (v as HTMLVideoElement).currentTime; look() }))
+    }
+    for (const e of ['seeked', 'playing']) v.addEventListener(e, landed)
     return () => {
+      off = true
+      for (const e of ['seeked', 'playing']) v.removeEventListener(e, landed)
+      driven.current = pictured.current = false
+      come(false)
       s.close()
       clip.current = null
       v.pause()
@@ -70,11 +104,12 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   }, [url])
 
   useEffect(() => {
-    if (filmed || !now) return
+    if (has || !now) return
+    driven.current = true
     const r = clip.current = new Replay(lap.t, moved)
     r.seek(at.current)
     return () => { r.close(); clip.current = null }
-  }, [filmed, now, lap])
+  }, [has, now, lap])
 
   // A lap that comes into sight starts at its line.
   useEffect(() => {
@@ -95,7 +130,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
       if (e.name !== 'NotAllowedError' || !inSight.current) return
       bar.refused(!v.muted)
     })
-  }, [url, filmed, now, play, sound])
+  }, [url, has, now, play, sound])
 
   return (
     <article class="w-lap" data-id={post.id} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`} inert={!now}>
@@ -121,7 +156,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
   const mine = known?.refs.isMine, who = known?.who, own = known ? [...known.refs.mine, ...known.refs.open.laps] : []
   const follow = () => {
     say(null)
-    api.follow(author.handle, !who!.following).then((p) => { refreshFollowing(); props.onWho(p) }, (e) => say(failed(e)))
+    followOne(author.handle, !who!.following).then((p) => props.onWho(p), (e) => say(failed(e)))
   }
   return (
     <div class="w-facts">
@@ -129,7 +164,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
         <a class="soc-who" href={to.user(author.handle)}><Avatar user={author} /><span><b>{author.name}</b> <span class="note">@{author.handle}</span></span></a>
         <button type="button" class={who && !mine ? undefined : 'none'} aria-pressed={!!who?.following} aria-label={`Follow ${author.name}`} onClick={follow}>{who?.following ? 'Following' : 'Follow'}</button>
       </div>
-      <p class="w-what"><a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a> <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a></p>
+      <p class="w-what"><a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a> <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>{post.media ? null : <span class="note">No video</span>}</p>
       <Tags post={post} />
       {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
       <div class="soc-acts">
@@ -202,7 +237,7 @@ export default function Watch(props: { id: string | null }) {
     busy.current = true
     say(null)
     try {
-      const first = !k.items.length && props.id ? await api.post(props.id).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
+      const first = !k.items.length && props.id ? await standing(() => api.post(props.id!)).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
       if (first && live.current) { k.items = [first]; again() }
       const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return
@@ -224,7 +259,7 @@ export default function Watch(props: { id: string | null }) {
     const key = `${p.track.id}|${p.vehicleClass}`, all = records.current
     if (!all.has(key)) {
       all.set(key, undefined)
-      api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass }).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => void unanswered.current.add(key))
+      standing(() => api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass })).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => void unanswered.current.add(key))
     }
     const r = all.get(key)
     return r && r.id === p.id ? 'own' : r
@@ -392,7 +427,8 @@ export default function Watch(props: { id: string | null }) {
     if (k.home) history.back()
     else location.replace('#/')
   }
-  const closeTalk = () => { setTalk(false); root.current!.focus({ preventScroll: true }) }
+  // Back to the button that opened them for a keyboard, which would start again at the page's top (WEB-149).
+  const closeTalk = () => { setTalk(false); (document.activeElement?.matches(':focus-visible') && laps.current!.querySelector<HTMLElement>('.w-lap:not([inert]) .w-say') || root.current!).focus({ preventScroll: true }) }
   const key = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return

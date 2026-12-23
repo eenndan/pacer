@@ -8,7 +8,7 @@ import type { ChapterFile } from '../contracts'
 import { lapTime } from '../app/format'
 import { mark } from '../perf'
 import type { BootOptions } from './keep'
-import { MAX_RECENT, forget, hasHandles, listSessions, nameOf, type SessionRecord } from './sessions'
+import { MAX_RECENT, forget, hasHandles, listSessions, nameOf, type SessionRecord, unsure } from './sessions'
 
 type Open = (files: ChapterFile[], opts: BootOptions) => void
 
@@ -31,7 +31,7 @@ async function granted(h: FileSystemHandle): Promise<boolean> {
 }
 
 /** The chapters' Files again, through the folder's handle or each file's. */
-async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
+export async function reacquire(rec: SessionRecord): Promise<ChapterFile[]> {
   const first = rec.chapters[0]?.name ?? 'the file'
   if (rec.dir && !(await granted(rec.dir))) {
     throw new Unreachable(`No permission to read the folder ${rec.dir.name} — drop ${first} again to reopen.`)
@@ -112,12 +112,14 @@ export async function mountRecent(box: HTMLElement, say: (line: string) => void,
       const b = el('button', 'recent-open')
       b.type = 'button'
       b.dataset.id = rec.id
+      const best = el('span', 'r-best', rec.fastestS === null ? '—' : lapTime(rec.fastestS))
+      if (unsure(rec)) best.append(el('small', '', 'provisional'))
       b.append(
         el('span', 'r-name', name),
         el('span', 'r-track', rec.track ?? 'Unknown track'),
         el('span', 'r-date', dateOf(rec.date)),
         el('span', 'r-laps', `${rec.lapCount} lap${rec.lapCount === 1 ? '' : 's'}`),
-        el('span', 'r-best', rec.fastestS === null ? '—' : lapTime(rec.fastestS)),
+        best,
       )
       b.title = `Reopen ${name}`
       b.addEventListener('click', () => void reopen(rec, say, open))
@@ -136,4 +138,16 @@ export async function mountRecent(box: HTMLElement, say: (line: string) => void,
     box.append(ul)
   }
   draw()
+  // WEB-165: brought back, from behind another tab or out of the browser's history, it shows what is kept by now.
+  const look = async () => {
+    if (document.hidden || busy) return
+    const now = await listSessions(), as = (l: SessionRecord[]) => l.map((r) => `${r.id} ${r.savedAt} ${nameOf(r)}`).join('\n')
+    if (!box.isConnected || as(now) === as(list)) return
+    const at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('#recent button')?.dataset.id
+    list = now
+    draw()
+    if (at) box.querySelector<HTMLElement>(`[data-id="${CSS.escape(at)}"]`)?.focus()
+  }
+  document.addEventListener('visibilitychange', () => void look())
+  addEventListener('pageshow', () => void look())
 }

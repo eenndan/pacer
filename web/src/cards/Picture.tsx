@@ -1,10 +1,11 @@
 // "Save a picture…" (WEB-128): a lap, a session or two laps as a PNG to post somewhere. The preview is the picture itself.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import type { Lap, Session } from '../contracts'
 import { keep } from '../export/saveTo'
 import type { LapPost } from '../social/contracts'
+import { onGone } from '../social/gone'
 import { Check, ShareButton, mb, openSheet, why } from './dialog'
 import { type Facts, factsOf, openFactsOf } from './facts'
 import { PARTS, type Part, SHAPES, type Shape, type Shown, W, paintCard, partsOf } from './paint'
@@ -12,7 +13,18 @@ import { PARTS, type Part, SHAPES, type Shape, type Shown, W, paintCard, partsOf
 const PNG = 'image/png'
 const KIND = { lap: 'The lap', session: 'The session', pair: 'The two laps' } as const
 
-function Picture(props: { all: Facts[]; first: Facts['kind']; close: () => void }) {
+/** The file without Firefox's `deBG` block: a number made from the picture and this run of the browser. Nothing goes in but the picture. */
+async function bare(b: Blob): Promise<Blob> {
+  const d = new DataView(await b.arrayBuffer())
+  for (let p = 8, n; p < b.size; p += n) {
+    n = 12 + d.getUint32(p)
+    if (d.getUint32(p + 4) === 0x64654247) return new Blob([b.slice(0, p), b.slice(p + n)], { type: PNG })
+  }
+  return b
+}
+
+/** `laps`: the shared ones it is of. When one of them may be seen no more, there is no picture of it (WEB-142). */
+function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; close: () => void }) {
   const { all, close } = props, canvas = useRef<HTMLCanvasElement>(null)
   const [i, pick] = useState(Math.max(0, all.findIndex((f) => f.kind === props.first)))
   const [shape, setShape] = useState<Shape>('4:5')
@@ -23,7 +35,8 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; close: () => void 
     paintCard(canvas.current!.getContext('2d')!, h, f, show)
     say({})
   }, [f, h, show])
-  const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(b) : no(new Error("The picture couldn't be made."))), PNG))
+  useLayoutEffect(() => onGone((gone) => { if (props.laps.some((p) => gone(p))) close() }), [])
+  const png = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(bare(b)) : no(new Error("The picture couldn't be made."))), PNG))
   const time = lapTime(f.a.lapTimeS).replace(':', '.')
   const name = `pacer-${f.kind === 'pair' ? `${time}-vs-${lapTime(f.b!.lapTimeS).replace(':', '.')}` : `${f.kind}-${time}`}-${shape.replace(':', 'x')}.png`
   const attempt = async (work: () => Promise<string>) => {
@@ -70,12 +83,12 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; close: () => void 
         <ShareButton name={name} type={PNG} file={png} />
         <button type="button" onClick={close}>Close</button>
       </div>
-      <p class="card-said" role="status">{said.ok}{said.err ? <span class="soc-err" role="alert">{said.err}</span> : null}</p>
+      <p class="card-said"><span role="status">{said.ok}</span>{said.err ? <span class="soc-err" role="alert">{said.err}</span> : null}</p>
     </div>
   )
 }
 
-const open = (from: HTMLElement, all: Facts[], first: Facts['kind']) => openSheet(from, 'Save a picture', (close) => <Picture all={all} first={first} close={close} />)
+const open = (from: HTMLElement, all: Facts[], first: Facts['kind'], laps: LapPost[] = []) => openSheet(from, 'Save a picture', (close) => <Picture all={all} first={first} laps={laps} close={close} />)
 /** Of a shared lap; `vs`: another beside it. */
-export const pictureOf = (from: HTMLElement, p: LapPost, vs?: LapPost, first: Facts['kind'] = 'lap'): void => open(from, factsOf(p, vs), first)
+export const pictureOf = (from: HTMLElement, p: LapPost, vs?: LapPost, first: Facts['kind'] = 'lap'): void => open(from, factsOf(p, vs), first, vs ? [p, vs] : [p])
 export const pictureOfOpen = async (from: HTMLElement, s: Session, lap: Lap): Promise<void> => open(from, await openFactsOf(s, lap), 'lap')

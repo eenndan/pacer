@@ -1,6 +1,6 @@
 // startExport: an export of the open session's lap, or of two compared; run.ts asks where to save and runs the worker.
 import type { ChapterFile, Lap, Session } from '../contracts'
-import { U } from '../app/format'
+import { HUE, U } from '../app/format'
 import { deltaAlongLap } from '../analysis/delta'
 import { fmtLapTime } from './overlay'
 import type { CompareJob, ExportMode, ExportProgress, LapJob } from './protocol'
@@ -36,9 +36,9 @@ export function startExport(opts: ExportOptions): ExportHandle {
     name: pair ? pair.name : suggestedName(lap, mode),
     onProgress: opts.onProgress,
     job: (out) => {
-      if (pair) return { job: { ...pair.job, out, mph: U.mph } }
+      if (pair) return { job: { ...pair.job, out, mph: U.mph, cb: HUE.cb } }
       const job = makeJob(session, lap, files, mode, out)
-      return { job: { ...job, mph: U.mph }, move: [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
+      return { job: { ...job, mph: U.mph, cb: HUE.cb }, move: [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
         ...(job.delta ? [job.delta.elapsed.buffer, job.delta.deltaS.buffer] : [])] }
     },
     said: (m) => `[export] ${mode} lap ${lap.n}: ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}),` +

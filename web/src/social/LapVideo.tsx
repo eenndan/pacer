@@ -23,11 +23,15 @@ function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onA
   const [playing, setPlaying] = useState(false)
   const [muted, mute] = useState(true)
   const [error, say] = useState(false)
-  const onAt = useRef(props.onAt)
+  /** The place whose picture is on the screen: the clock is that one's, while the cursor may be on its way elsewhere (WEB-141). Before the first frame: the poster, which is the clip's first; else nothing. */
+  const [seen, see] = useState(post.media!.posterUrl ? 0 : null)
+  const onAt = useRef(props.onAt), at = useRef(props.at)
   onAt.current = props.onAt
+  at.current = props.at
   useEffect(() => {
-    const v = el.current!, s = new ClipSync(v, video.t, (f) => onAt.current(f))
+    const v = el.current!, s = new ClipSync(v, video.t, (f) => onAt.current(f), see, video.fps)
     sync.current = s
+    if (at.current) s.seek(at.current)   // moved before there was a video, or with two of them
     v.muted = true        // the attribute alone does not mute a <video> a script made
     if (shouldPlay(post.id)) s.toggle()
     return () => {
@@ -51,7 +55,7 @@ function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onA
       </div>
       <div class="soc-controls">
         <button type="button" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon d={playing ? ICON.pause : ICON.play} /></button>
-        <span class="tnum">{lapTime(atFraction(post.trace.t, props.at ?? 0))}</span>
+        <span class="tnum">{lapTime(atFraction(post.trace.t, (error ? null : seen) ?? props.at ?? 0))}</span>
         {stretch ? <select aria-label="Playback speed" value={String(rate)} onChange={(e) => setRate(Number(e.currentTarget.value))}><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select> : null}
         {error ? <span class="soc-err" role="alert">This browser can't play this video.</span> : null}
         {props.onPair ? <button type="button" class="soc-pair-on" onClick={props.onPair}>Side by side</button> : null}
@@ -100,6 +104,7 @@ export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | n
   useEffect(() => { if (pair && !Pair) import('./SideBySide').then((m) => setPair(() => m.default), (e) => { console.error(e); setWant(false) }) }, [pair])
   if (!media) return null
   if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onClose={() => setWant(false)} />
-  if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onPair={can ? () => setWant(true) : undefined} />
+  // Two that open by themselves have no button for it: it would be there for a moment only, and gone under the pointer.
+  if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onPair={can && (want !== null || !props.mine) ? () => setWant(true) : undefined} />
   return <div class="soc-video"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div>
 }

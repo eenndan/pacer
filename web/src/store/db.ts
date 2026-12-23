@@ -11,14 +11,51 @@
 export type StoreName = 'sessions' | 'cache' | 'pbs' | 'social'
 
 const NAME = 'pacer'
-const VERSION = 2
+/** Raised whenever a tab of an earlier build must write no more (WEB-142): what a record says changed, say, not only for a new store.
+ *  The browser itself then closes the store to every such tab, in the middle of nothing: a write under way ends first. */
+const VERSION = 3   // WEB-148: a shared lap's trace is in a record of its own (social/localApi.ts), where an older tab would not look for it
 let opening: Promise<IDBDatabase> | null = null
+
+/** What a tab says once the store is a newer build's. It reads and writes nothing from then on; what is on the page, and typed there, stays. */
+export const OLD = 'Pacer was updated in another tab. Copy what you have typed here, then reload: this page saves nothing more.'
+let old = false
+export const isOld = (): boolean => old
+/** Once: `open` never gets so far again. */
+function outdated(): void {
+  old = true
+  line('pacer-old', OLD)
+}
+function line(id: string, text: string): HTMLElement {
+  const p = document.createElement('p'), b = document.createElement('button')
+  p.id = id
+  p.setAttribute('role', 'alert')
+  // Of this file alone, script and looks: the server may have no other of this build any more. Above an open dialog too.
+  p.popover = 'manual'
+  p.style.cssText = 'position:fixed;inset:auto 0 16px;z-index:99;margin:0 auto;box-sizing:border-box;width:max-content;max-width:calc(100% - 32px);padding:10px 14px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);color:var(--fg)'
+  b.textContent = 'Close'
+  b.onclick = () => p.remove()
+  p.append(text, ' ', b)
+  document.body.append(p)
+  p.showPopover?.()
+  return p
+}
+
+/** A tab of an earlier build that hangs, say, does not let go of the store: every question waits for it, so that no
+ *  page takes the store for an empty one, and goes on by itself (WEB-165). While a tab hangs the browser does not even say so. */
+const HELD = 'Pacer is open in another tab that still runs an older version and holds what is kept in this browser. Close that tab: this page then goes on by itself.'
+const HELD_MS = 2500
+const older = async (): Promise<boolean> => ((await indexedDB.databases?.()) ?? []).some((d) => d.name === NAME && d.version! < VERSION)
 
 function open(): Promise<IDBDatabase> {
   if (opening) return opening
+  if (old) return Promise.reject(new Error(OLD))
   opening = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('no IndexedDB'))
     const req = indexedDB.open(NAME, VERSION)
+    let said: HTMLElement | undefined, over = false
+    const tell = () => { if (!over) said ??= line('pacer-wait', HELD) }
+    const late = setTimeout(() => void older().then((is) => is && tell(), () => {}), HELD_MS)
+    const end = () => { over = true; clearTimeout(late); said?.remove() }
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'id' })
@@ -27,18 +64,25 @@ function open(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('social')) db.createObjectStore('social', { keyPath: 'id' })
     }
     req.onsuccess = () => {
+      end()
       const db = req.result
       // Another tab upgrading the schema: step aside rather than block it.
-      db.onversionchange = () => {
+      db.onversionchange = (e) => {
         db.close()
         opening = null
+        // Null: the whole database is being deleted.
+        if (e.newVersion) outdated()
       }
       // Closed by the browser (its data for the site was cleared): opened anew by the next call.
       db.onclose = () => (opening = null)
       resolve(db)
     }
-    req.onerror = () => reject(req.error)
-    req.onblocked = () => reject(new Error('IndexedDB blocked'))
+    req.onerror = () => {
+      end()
+      if (req.error?.name === 'VersionError') outdated()
+      reject(req.error)
+    }
+    req.onblocked = tell
   })
   opening.catch(() => (opening = null))
   return opening
@@ -62,6 +106,24 @@ export async function get<T>(store: StoreName, key: IDBValidKey): Promise<T | un
 export async function getAll<T>(store: StoreName, range?: IDBKeyRange): Promise<T[]> {
   const db = await open()
   return done(db.transaction(store).objectStore(store).getAll(range)) as Promise<T[]>
+}
+
+/** WEB-148: what is there under each of `keys`, in one transaction; undefined where there is nothing. */
+export async function gets<T>(store: StoreName, keys: readonly IDBValidKey[]): Promise<(T | undefined)[]> {
+  if (!keys.length) return []
+  const s = (await open()).transaction(store).objectStore(store)
+  return Promise.all(keys.map((k) => done(s.get(k)) as Promise<T | undefined>))
+}
+
+/** WEB-148: all of `range`, `n` records to a task, so that a long list holds up no frame. Each part is a transaction of its own: whoever
+ *  needs them of one moment looks afterwards whether anything changed meanwhile. */
+export async function* inParts<T extends { id: string }>(store: StoreName, from: string, below: string, n: number): AsyncGenerator<T[]> {
+  for (let range = IDBKeyRange.bound(from, below, false, true); ;) {
+    const part = await (done((await open()).transaction(store).objectStore(store).getAll(range, n)) as Promise<T[]>)
+    if (part.length) yield part
+    if (part.length < n) return
+    range = IDBKeyRange.bound(part[part.length - 1]!.id, below, true, true)
+  }
 }
 
 /** WEB-134: reads, decides and writes in ONE transaction over `stores`, so nothing another tab does comes between the three.

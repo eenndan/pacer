@@ -5,9 +5,9 @@ import { useState } from 'preact/hooks'
 import './explore.css'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import { ChallengeList, ClubList } from './ChallengeList'
+import { ChallengeList, ClubList, seen } from './ChallengeList'
 import type { Challenge, UserProfile } from './contracts'
-import { refreshFollowing } from './kept'
+import { follow } from './kept'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapTile, TrackOutline, day, failed, plural, useAsync } from './ui'
 
@@ -19,17 +19,17 @@ function Driver(props: { profile: UserProfile; recent: number }) {
   return (
     <li>
       <a class="soc-who" href={to.user(user.handle)}><Avatar user={user} /><span><b>{user.name}</b> <span class="note">{[user.vehicleClass, stats.records ? plural(stats.records, 'record') : null, `${plural(props.recent, 'lap')} in 30 days`].filter(Boolean).join(' · ')}</span></span></a>
-      <button type="button" aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => api.follow(user.handle, !p.following).then((now) => { refreshFollowing(); set(now); say(null) }, (e) => say(failed(e)))}>{p.following ? 'Following' : 'Follow'}</button>
+      <button type="button" aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => follow(user.handle, !p.following).then((now) => { set(now); say(null) }, (e) => say(failed(e)))}>{p.following ? 'Following' : 'Follow'}</button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </li>
   )
 }
 
 /** Two that are running, one to come and the last that ended (WEB-126). */
-const some = (all: Challenge[]): Challenge[] => ([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n))
+const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))
 
 export default function Explore() {
-  const all = useAsync(async () => { const [found, clubs, challenges] = await Promise.all([api.explore(), api.clubs(), api.challenges()]); return { ...found, clubs, challenges } }, [])
+  const all = useAsync(async () => { const [found, clubs, challenges] = await Promise.all([api.explore(), api.clubs(), api.challenges()]); return { ...found, clubs, challenges } }, [], 'feed')
   const d = all.data
   if (all.error) return <Failed line={all.error} retry={all.retry} />
   const fresh = d?.records.filter((r) => r.lap.createdAt >= Date.now() - WEEK_MS) ?? [], [one, two] = d?.drivers ?? []

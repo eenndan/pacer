@@ -15,6 +15,7 @@ import { createServer } from 'node:net'
 import { loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2), files = []
 let profile = null, only = null, repeat = 5, port = 0, headed = false
@@ -65,7 +66,7 @@ const INIT = () => {
 async function launch(name) {
   const ctx = await chromium.launchPersistentContext(join(profile, name), { channel: 'chrome', headless: !headed, viewport: { width: 1400, height: 900 }, acceptDownloads: true })
   await ctx.addInitScript(INIT)
-  const page = ctx.pages()[0] ?? await ctx.newPage()
+  const page = guardWaits(ctx.pages()[0] ?? await ctx.newPage())
   page.out = 0
   page.bad = 0
   page.on('request', (r) => { if (!/^(blob|data):/.test(r.url()) && new URL(r.url()).origin !== new URL(base).origin) page.out++ })
@@ -474,7 +475,7 @@ const steps = {
 
   async goals() {
     const t = []
-    await goto(`#/lap/${shared[0].id}`, () => document.querySelector('.soc-lap h1'))
+    await goto('#/lap/s1', () => document.querySelector('.soc-lap h1'))   // another's: one's own is no goal (WEB-145)
     await page.locator('.soc-acts >> text=Beat this lap').click({ timeout: 5000 }).catch(() => {})
     const set = await page.waitForSelector('.soc-acts [aria-pressed=true]:has-text("Goal set")', { timeout: 5000 }).then(() => true, () => false)
     const track = await page.evaluate((id) => [...document.querySelectorAll('.soc-lap a[href^="#/track/"]')][0].hash, shared[0].id)
@@ -491,6 +492,7 @@ const steps = {
   async file() {
     const s = shared[0]
     await goto(`#/lap/${s.id}`, () => document.querySelector('.soc-lap video')?.readyState >= 2)
+    await page.click('.soc-fold')   // "More" (WEB-145)
     await page.click('.soc-acts >> text=Save as file…')
     await page.waitForSelector('.soc-sheet button.primary')
     await page.evaluate(() => { window.showSaveFilePicker = undefined })

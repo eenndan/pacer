@@ -1,5 +1,6 @@
 /* The library, and one lap of mine against another (WEB-127). */
 .lib-bar input { flex: 1 1 240px; width: auto; } .soc-library .lib-bar select { flex: 0 1 auto; width: 200px; font-size: 14px; }
+.lib-keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s2) 0; } .lib-keep p { flex-basis: 100%; margin: 0; }
 .lib-count { min-height: 2.9em; margin: 0 0 var(--s2); } .lib-count b { color: var(--fg); }
 .lib-list { list-style: none; margin: 0; padding: 0; }
 .lib-list > li { display: grid; grid-template-columns: minmax(0, 1fr) 104px auto; align-items: center; gap: 0 var(--s4); padding: var(--s2) var(--s2) var(--s2) var(--s4); }
@@ -7,7 +8,7 @@
 .lib-list p { margin: 0; } .lib-what { min-width: 0; overflow-wrap: anywhere; }
 .lib-what .lib-open { min-height: 32px; padding: 0; color: var(--fg); font-weight: 650; text-align: left; text-decoration: none; overflow-wrap: anywhere; } .lib-what .lib-open:hover { text-decoration: underline; }
 .lib-warn { color: var(--err); }
-.lib-best { text-align: right; } .lib-best b { color: var(--acc); font-weight: 650; } .lib-best .note { display: block; }
+.lib-best { text-align: right; } .lib-best b { color: var(--acc); font-weight: 650; } .lib-best .prov { color: var(--dim); font-style: italic; } .lib-best .note { display: block; }
 .lib-list .soc-acts { gap: 0; } .lib-list .soc-act { padding: 0 var(--s2); }
 .lib-name { display: flex; flex-wrap: wrap; gap: var(--s2); } .lib-name input { flex: 1 1 160px; }
 .lib-remove, .lib-line { grid-column: 1 / -1; padding: var(--s2) 0; } .lib-remove { font-size: 14px; } .lib-remove .soc-acts { gap: var(--s2); margin-top: var(--s2); }

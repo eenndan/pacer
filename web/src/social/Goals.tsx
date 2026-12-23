@@ -7,6 +7,7 @@ import { gap, lapTime } from '../app/format'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import { VEHICLE_CLASSES, type Goal, type Track, type User, type VehicleClass, type Versus } from './contracts'
+import { standing } from './gone'
 import { takeaway } from './learn'
 import { to } from './routes'
 import { cornersLost, readTime } from './strive'
@@ -19,7 +20,7 @@ function Where({ goal }: { goal: Goal }) {
     const [a, b, page] = await Promise.all([api.telemetry(best.id), api.telemetry(against.id), api.track(goal.track.id)])
     const compared = (await askCorners({ a, b, outline: page.track.outline })).compared!, most = cornersLost(compared)
     return { line: takeaway(compared, { is: 'a', name: 'your best', other: against.author.name }), corners: most.length ? `Corners with the most of it: ${most.map((c) => `C${c.n} ${gap(c.ms / 1000)} s`).join(', ')}.` : 'No single corner has much of it.' }
-  }, [best?.id, against?.id])
+  }, [best?.id, against?.id], 'still')
   if (!best) return null
   if (!against) return <p class="note">No lap you can see here is quicker than that, so there is none to look for the time in.</p>
   return (
@@ -94,7 +95,7 @@ function Rival(props: { v: Versus; onUnpin: () => Promise<void> }) {
 export default function Goals(props: { me: User }) {
   const goals = useAsync(() => api.goals(), []), rivals = useAsync(() => api.rivals(), []), [tracks, setTracks] = useState<Track[]>([])
   useEffect(() => { api.tracks().then(setTracks, () => {}) }, [])     // without them the goals there are still read
-  const again = async () => goals.set(await api.goals())
+  const again = async () => goals.set(await standing(() => api.goals()))
   return (
     <div class="soc-strive">
       <p class="note">Only you see these: they are kept in this browser.</p>
@@ -110,7 +111,7 @@ export default function Goals(props: { me: User }) {
         {rivals.error ? <Failed line={rivals.error} retry={rivals.retry} /> : !rivals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the rivals" />
           : rivals.data.length ? (
             <>
-              <ul class="soc-rivals">{rivals.data.map((v) => <Rival key={v.b.user.id} v={v} onUnpin={async () => { await api.rival(v.b.user.handle, false); rivals.set(await api.rivals()) }} />)}</ul>
+              <ul class="soc-rivals">{rivals.data.map((v) => <Rival key={v.b.user.id} v={v} onUnpin={async () => { await api.rival(v.b.user.handle, false); rivals.set(await standing(() => api.rivals())) }} />)}</ul>
               <p class="note">Each one's best public lap. The gap is yours minus theirs: below zero, you are quicker.</p>
             </>
           ) : <div class="soc-empty"><p>No rival yet. Pin a driver on their page, and Activity says when they beat you. <a href="#/explore">Find a driver</a></p></div>}

@@ -6,9 +6,10 @@ import type { CanvasSize } from '../app/canvas'
 import { THEME, niceStep } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
-import { Audience, Edit, FromFile, Remove, ToFile, ToPicture } from './OwnPost'
+import { FromFile, Own, Remove } from './OwnPost'
 import type { LapPost, SessionLaps } from './contracts'
 import { drawDay } from './draw'
+import { standing } from './gone'
 import { patchFeed, refreshFeed } from './kept'
 import { to } from './routes'
 import './session.css'
@@ -78,20 +79,20 @@ function Laps(props: { post: LapPost; session: SessionLaps }) {
 const thread = () => import('./Comments')
 
 export default function SessionPage(props: { id: string }) {
-  const load = () => Promise.all([api.post(props.id), api.me()])
+  const load = async () => { const [post, me] = await Promise.all([api.post(props.id), api.me()]); return { post, me } }
   const page = useAsync(load, [props.id])
   const said = useAsync(() => api.comments(props.id), [props.id])
   const [pin, setPin] = useState<number | null>(null)
   const say = useRef<HTMLInputElement>(null)
-  const again = () => { load().then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
+  const again = () => { standing(load).then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
   const onHidden = () => { refreshFeed(); again() }
-  const [post, me] = page.data ?? [], session = post?.session
+  const { post, me } = page.data ?? {}, session = post?.session
   // A lap shared alone has no session: its own page.
   useEffect(() => { if (post && !session) location.replace(to.lap(post.id)) }, [post])
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
   if (!post || !session) return <div aria-busy="true" aria-label="Loading the session"><div class="soc-skel head" /><div class="soc-skel map" /></div>
   const { bestS, medianS, spreadS, sigmaS, of } = countLaps(session), n = session.laps.length
-  const facts: [string, string][] = [['Best lap', lapTime(bestS)], ['Typical lap', lapTime(medianS)], ...(spreadS === null ? [] : [['Typical − best', `${spreadS.toFixed(3)} s`], ['σ', `${sigmaS!.toFixed(3)} s`]] as [string, string][])]
+  const facts: [string, string][] = [['Best lap', lapTime(bestS)], ['Typical lap', lapTime(medianS)], ...(spreadS === null ? [] : [['Typical − best', `${spreadS.toFixed(3)} s`], ['Spread (σ)', `${sigmaS!.toFixed(3)} s`]] as [string, string][])]
   return (
     <article class="soc-session">
       <header class="soc-session-head">
@@ -101,15 +102,10 @@ export default function SessionPage(props: { id: string }) {
         {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
-          <SaveButton post={post} />
+          {me?.id === post.author.id ? null : <SaveButton post={post} />}
           {me?.id !== post.author.id && post.source ? <Remove post={post} /> : null}
-          {me?.id === post.author.id ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
+          {me?.id === post.author.id ? <Own key={post.id} post={post} onChange={again} whole /> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
-        {me?.id === post.author.id ? (
-          <div class="soc-acts" role="group" aria-label="Your session">
-            <Edit post={post} onChange={again} /><ToPicture post={post} first="session" /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /><Remove post={post} />
-          </div>
-        ) : null}
       </header>
       <section class="soc-panel soc-trend" aria-labelledby="soc-tr">
         <h2 id="soc-tr">Lap times</h2>

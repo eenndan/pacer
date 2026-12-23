@@ -43,6 +43,16 @@ export function LazyStats(props: { session: Session }) {
   return <P session={props.session} />
 }
 
+// WEB-150: what "Where the time is" holds when open.
+let whereP: Promise<PanelMod> | null = null
+const loadWhere = (): Promise<PanelMod> => (whereP ??= import('./WhereBody'))
+export function LazyWhere(props: { session: Session }) {
+  const mod = useLoaded(loadWhere)
+  if (!mod) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
+
 // WEB-54: the map's Add sector / Reset sectors, a chunk of its own; only on a session with a lap.
 type SectorsMod = typeof import('./Sectors')
 let sectorsP: Promise<SectorsMod> | null = null
@@ -65,19 +75,17 @@ export function LazyMapLine(props: { session: Session }) {
   return <P session={props.session} />
 }
 
-// WEB-96: the Laps table's slow-lap hovers, cue click and finder footer, a chunk of its own, mounted
-// (so fetched) only once the late message has brought a note.
-type LapNotesMod = typeof import('./LapNotes')
-let lapNotesP: Promise<LapNotesMod> | null = null
-const loadLapNotes = (): Promise<LapNotesMod> => (lapNotesP ??= import('./LapNotes'))
-export function LazyLapNotes(props: { session: Session }) {
-  const mod = useLoaded(loadLapNotes)
+// WEB-161: what the Laps table does beyond its cells (its sort, the Δbest bars, the hovers, the laps left out), a chunk of its own.
+let lapPlusP: Promise<PanelMod> | null = null
+const loadLapPlus = (): Promise<PanelMod> => (lapPlusP ??= import('./LapPlus'))
+export function LazyLapPlus(props: { session: Session }) {
+  const mod = useLoaded(loadLapPlus)
   if (!mod) return null
   const P = mod.default
   return <P session={props.session} />
 }
 
-function useLoaded<M>(load: () => Promise<M>): M | null {
+export function useLoaded<M>(load: () => Promise<M>): M | null {
   const [mod, setMod] = useState<M | null>(null)
   useEffect(() => {
     let live = true

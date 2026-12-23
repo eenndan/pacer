@@ -17,7 +17,7 @@ export type Ref = Pick<LapPost, 'id' | 'lapTimeS' | 'sectorsS' | 'trace'> & { la
 async function openLaps(post: LapPost): Promise<{ laps: Ref[]; sure: boolean }> {
   const { session: s } = store.get()
   if (!s || s.videoOnly) return { laps: [], sure: false }
-  const [track, from] = await Promise.all([trackOf(s), lapOf(s, post.id)])
+  const [track, from] = await Promise.all([trackOf(s), lapOf(s, post)])
   const laps = s.laps.filter((l) => l.valid && l !== from).sort((a, b) => a.timeS - b.timeS).flatMap((l): Ref[] => {
     const trace = traceOfLap(s, l)
     return trace ? [{ id: `open-${l.n}`, lapTimeS: Math.round(l.timeS * 1000) / 1000, sectorsS: sectorsOf(trace), trace, label: `Lap ${l.n}`, open: [s, l] }] : []
@@ -55,8 +55,8 @@ export async function loadRefs(id: string): Promise<Refs> {
  *  `wait`: it is asked for and not here yet, so nothing is drawn against the record meanwhile. */
 export function useOther(d: Refs | null, vs: string | null): { other: Ref | null; wait: boolean } {
   const id = d && vs && vs !== d.post.id && vs !== d.record?.id && !vs.startsWith('open-') && !d.mine.some((p) => p.id === vs) ? vs : null
-  const got = useAsync(async () => ({ id, post: id ? await api.post(id).catch(() => null) : null }), [id])
-  const post = got.data?.id === id ? got.data.post : null
+  const got = useAsync(async () => ({ id, other: id ? await api.post(id).catch(() => null) : null }), [id])
+  const post = got.data?.id === id ? got.data.other : null
   const other = useMemo(() => (post && post.track.id === d!.post.track.id ? refOf(post, post.author.name) : null), [post])
   return { other, wait: !!id && got.data?.id !== id }
 }

@@ -17,16 +17,16 @@
   padding: var(--s2) var(--s4); box-shadow: 0 6px 24px #0008; font-size: 14px; }
 .error > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .error.alone { position: static; transform: none; align-self: center; margin-top: 30vh; white-space: normal; }
-.error.alone > span { white-space: normal; }
+.error.alone > span { white-space: normal; overflow-wrap: anywhere; }
 .notice { display: flex; align-items: center; gap: var(--s3); color: var(--fg); font-size: var(--t-s); }
-.notice > span { min-width: 0; }
+.notice > span { min-width: 0; overflow-wrap: anywhere; }
 .main.video-only { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr); grid-template-areas: "video"; }
 .notice .again, .error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
 
 /* ---- header: where this is, and the way out -------------------------------------------- */
 .track { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 28px;
   font-size: 14px; }
-.track-name { font-weight: 650; margin: 0; font-size: inherit; line-height: inherit; }
+.track-name { font-weight: 650; margin: 0; font-size: inherit; line-height: inherit; max-width: none; }
 .track-name:focus { outline: none; } /* focused once by script (App.tsx), not a control */
 /* The live region holds the error and notice lines in the column as if it were not there. */
 .live { display: contents; }
@@ -57,7 +57,7 @@
 .pb-badge { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--acc); color: var(--on-acc);
   font-size: 11px; font-weight: 750; line-height: 16px; vertical-align: 1px; }
 .pb .faster, .laps .faster { color: var(--faster); }
-.pb .slower, .laps .slower { color: var(--slower); }
+.pb .slower, .laps .slower { color: var(--slower); } .laps tr:is(.sel, :hover) .slower { color: var(--behind-lit, #ff7070); }
 .strip-action { min-width: 0; align-self: center; }
 .ideal { color: var(--dim); } .ideal.muted { font-style: italic; }
 
@@ -80,7 +80,7 @@
 .where-rows button { width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: var(--s4);
   padding: 0 var(--s3); text-align: left; background: var(--raise); font-variant-numeric: tabular-nums; }
 .where-c { flex: none; width: 3em; font-weight: 650; }
-.where-lost { flex: none; width: 5em; color: var(--slower); }
+.where-lost { flex: none; width: 5em; color: var(--behind-lit, #ff7070); }
 .where-done { min-width: 0; color: var(--dim); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 /* WEB-33: a row's measured reason wraps onto a second line under its numbers; the cause line sits
@@ -198,13 +198,14 @@
 .laps td.gap { font-size: 14px; }
 /* WEB-55: the S columns, compact; a session-best split in the desktop's best-sector purple, bold. */
 .laps .s { padding: 0 var(--s1); font-size: var(--t-s); white-space: nowrap; } .laps .s:last-child { padding-right: var(--s3); }
-.laps td.sbest { color: #b794f6; font-weight: 650; }
+.laps td.sbest { color: var(--best, #b794f6); font-weight: 650; }
 .laps tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .laps tbody tr:hover td { background: var(--raise); }
 .laps tr.sel td, .laps tbody tr.sel:hover td { background: var(--sel); }
 .laps tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
 .laps tr.fastest td { font-weight: 650; }
 .laps tr.fastest .star { color: var(--acc); }
+.laps.prov tr.fastest td { font-weight: inherit; } .laps.prov td:not(:first-child) { color: var(--dim); font-style: italic; }
 .laps tr.invalid td { color: var(--dim); }
 .laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
 .laps .mark { color: var(--dim); font-size: 0.85em; }
@@ -232,7 +233,7 @@
 .line-ctl { position: absolute; left: 6px; top: 6px; z-index: 2; max-width: calc(100% - 12px); }
 .line-ctl select { min-height: 44px; }
 /* WebKit draws its own menu at 22 px, whatever its height is said to be (WEB-123); iOS zooms into a field under 16 px. */
-.session select { appearance: none; max-width: 100%; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid var(--line-2); background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
+.session select { appearance: none; max-width: 100%; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid #747c8a; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 @media (pointer: coarse) { .session select { font-size: 16px; } .laps .vs { position: relative; } .vs-chip::after, .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; }
   /* In a narrow table "vs" wraps under the ▼ cue: the cue lies over its reach, and has one of its own (WEB-136). */
   .laps th { z-index: 2; } .laps .mark { position: relative; z-index: 1; } .laps .mark::after { content: ""; position: absolute; inset: -14px -4px 0; } }
@@ -257,7 +258,9 @@
 .vs-chip:hover, .vs-chip:focus-visible { border-color: var(--dim); }
 .vs-chip .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--acc); }
 .vs-chip .sw.dash { border-top: 2px dashed var(--dim); }
-.laps:focus-visible { outline-offset: -2px; }
+.laps:has(> table:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; } .laps > table { outline: none; }
+/* Not a scroll-padding of the box: its own footer would scroll it when pressed (WEB-149). */
+.laps .vs { scroll-margin: 36px 0 48px; }
 
 /* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */
 .scanning { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -281,7 +284,7 @@
   .demo-own, .open-other { display: inline-flex; align-items: center; min-height: var(--tap); }
   .strip { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); }
   .stat.hero { grid-column: 1 / -1; border-right: 0; padding-right: 0; }
-  .stat.hero .stat-value { font-size: 52px; }
+  .stat.hero .stat-value { font-size: 52px; white-space: normal; } /* "No timed lap", in a wide font */
   .stat:not(.hero) .stat-value { font-size: 20px; }
   .stat.c-hide { display: none; }
   .strip-action { grid-column: 1 / -1; display: block; }
@@ -292,7 +295,8 @@
     grid-template-areas: "video" "map" "chart" "laps"; }
   /* 16:9 picture plus its 53 px control row. */
   .slot-video { height: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
-  .slot-map { height: min(72vw, 300px); }
+  /* Over the map, not on it: its choice and its key lay over the corners' names (WEB-145). */
+  .slot-map { height: calc(min(72vw, 300px) + 80px); padding-top: 80px; } .sector-hs { top: 80px; }
   .slot-chart { height: 220px; }
   .laps { overflow: visible; }
   .laps th { position: static; }
@@ -322,7 +326,7 @@
 .stats-facts { min-width: 0; } .stats-facts th[scope="row"] { padding: 0 var(--s3); } .stats-facts tbody tr { cursor: default; }
 .stats-trust { white-space: normal; } .stats-trust td { text-align: left; padding: var(--s2) var(--s3); }
 .stats-trust th[scope="row"] { vertical-align: top; padding-top: var(--s2); white-space: nowrap; } .stats-trust tr.caveat th { color: var(--slower); }
-.stats-trust .tone-caution { color: var(--slower); } .stats-trust .tone-bad { color: var(--slower); } .stats-trust .tone-good { color: var(--faster, inherit); }
+.stats-trust .tone-caution { color: var(--mid, #EFE45A); } .stats-trust .tone-bad { color: var(--slower); } .stats-trust .tone-caution::before { content: "⚠ " / ""; } .stats-trust .tone-bad::before { content: "× " / ""; } .stats-trust .tone-good { color: var(--faster, inherit); }
 .stats-table tbody tr { cursor: pointer; }
 .stats-table tbody tr:hover { background: var(--raise); }
 .stats-table tr.marked td:nth-child(5) { color: var(--slower); }
@@ -339,7 +343,7 @@
 .stats-table td.heatn1 { background: color-mix(in srgb, var(--faster) 14%, transparent); }
 .stats-table td.heatn2 { background: color-mix(in srgb, var(--faster) 28%, transparent); }
 /* WEB-61: Quickest passes — the ★ in the best-sector purple, "Level with" words left, a rule over S1. */
-.stats-quickest { min-width: 24em; } .stats-quickest td.q-star { color: #b794f6; font-weight: 650; }
+.stats-quickest { min-width: 24em; } .stats-quickest td.q-star { color: var(--best, #b794f6); font-weight: 650; }
 .stats-quickest td.q-level { text-align: left; } .stats-quickest td.q-dim { color: var(--dim); } .stats-quickest thead th:last-child { text-align: left; }
 .stats-quickest tr.group > * { border-top: 1px solid var(--dim); } .stats-level { white-space: nowrap; }
 

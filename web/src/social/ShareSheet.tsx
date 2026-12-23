@@ -208,9 +208,10 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
           <span class="soc-time tnum">{lapTime(lap.timeS)}</span>
           {whole ? <span class="soc-whole"><b>{plural(laps.length, 'lap')}</b><span class="note">The best is lap {n}. The times of all go with it.</span></span> : <label>Lap
             <select value={n} onChange={(e) => setN(Number(e.currentTarget.value))}>
-              {laps.map((l) => <option key={l.n} value={l.n}>{l.n} · {lapTime(l.timeS)}{l.n === session.summary.fastestN ? ' ★' : ''}</option>)}
+              {laps.map((l) => <option key={l.n} value={l.n}>{l.n} · {lapTime(l.timeS)}{l.n === session.summary.fastestN && !session.track.provisional ? ' ★' : ''}</option>)}
             </select>
           </label>}
+          {session.track.provisional ? <span class="note">Provisional timing: the start/finish line isn't confirmed. Drag it into place under Analyse first.</span> : null}
         </div>
       </div>
       <div class="soc-fields">
@@ -233,7 +234,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       {film ? (
         <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setOwn({ ...own, video: e.currentTarget.checked })} />
           <span>Include video <span class="note">the {whole ? 'best lap' : 'lap'}'s picture and sound, 720p, about {size ? Math.max(1, Math.round(size(lap) / 1e6)) : '…'} MB</span></span></label>
-      ) : noFiles ? <p class="note">Without its video: {noFiles}.</p> : null}
+      ) : noFiles || files.length ? <p class="note">Without its video: {noFiles ?? 'this browser cannot make one'}.</p> : null}
       <p class="note">In this version sharing is local: {whole ? 'the session' : 'the lap'} stays in this browser, nothing is uploaded, and nobody else can see it. No GPS position is kept with it. Only public laps count for records and leaderboards.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="soc-acts">
@@ -262,6 +263,7 @@ export function openShareSheet(from: HTMLElement, whole = false): void {
     if (from.isConnected) from.focus()
   })
   document.body.append(box)
-  render(<Sheet session={session} files={files} lapN={(valid.find((l) => l.n === selectedLapN) ?? best).n} bestN={best.n} whole={whole && valid.length > 1} close={() => box.close()} />, box)
+  // As its laps are cut now: a start line still being put back would change them under the sheet (WEB-162).
+  render(<Sheet session={{ ...session }} files={files} lapN={(valid.find((l) => l.n === selectedLapN) ?? best).n} bestN={best.n} whole={whole && valid.length > 1} close={() => box.close()} />, box)
   box.showModal()
 }

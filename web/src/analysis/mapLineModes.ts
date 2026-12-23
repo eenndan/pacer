@@ -154,7 +154,7 @@ export function gripEnvelope(s: Session, g: GMeter): number {
 
 /** The lap's points on the telemetry axis (Session._lap_columns' times): the start crossing, the
  *  fixes [startIdx, endIdx), the finish crossing. */
-function lapTimes(s: Session, lap: Lap, n: number): Float64Array {
+export function lapTimes(s: Session, lap: Lap, n: number): Float64Array {
   const t = new Float64Array(n)
   t[0] = lap.startT
   for (let j = 1; j < n - 1; j++) t[j] = s.t[lap.startIdx + j - 1]!

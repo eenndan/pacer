@@ -6,10 +6,13 @@
 //             + the error left / TAU_S                                              (the correction)
 //
 // The error is measured, never assumed: requestVideoFrameCallback says which frame of each is on the screen
-// and since when. A gap no rate closes soon (a stalled decoder, a hidden tab, the start) is closed by a seek.
+// and since when. That is told up to a refresh late, now more and now less, and a rate that shook with it lost
+// frames: 32 in 40 s of two laps alike, where one that glides loses 5, however often it is set (WEB-141). So each
+// video has a clock here that runs on at its rate, and a frame told of moves it by a tenth of what it is off. A gap no rate closes soon (a stalled decoder, a hidden tab, the start) is closed by a seek.
 // Paused, both are sought to the middle of the frame A shows, so at rest the lock is exact.
 
-import { ClipSync, ONCE_RATE, type Clip, type Stretch } from './clipSync'
+import { frameAt } from '../video/shownFrame'
+import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from './clipSync'
 import { atFraction, fractionAt } from './maths'
 
 const TAU_S = 0.2           // the error left after this long is a third
@@ -17,11 +20,22 @@ const LEAD_S = 0.04         // a new rate is heard by the decoder about this muc
 const SEEK_S = 0.2          // an error (at real time) past this is sought, not steered
 const SEEK_AGAIN_MS = 600   // a seek takes a while to show; not another meanwhile
 const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decodes
-/** Clips made before they said their rate are GoPro's. */
-const FPS = 30000 / 1001
+const HEARD = 0.1           // how much of what a clock is off by one frame puts right; more in slow motion, where they are few and told of as well
+const LOST_S = 0.04         // off by more (at real time), it has jumped or stood still: the frame is believed at once
 
-/** Where a video is: the frame last on the screen, and when it came. */
-interface Seen { t: number; at: number }
+/** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins; `n`: how many were told of. */
+interface Seen { t: number; at: number; frame: number; n: number }
+/** The clock at `now`, having run at `rate` since. */
+const on = (c: Seen, now: number, rate: number): Seen => ({ ...c, t: c.t + ((now - c.at) / 1000) * rate, at: now })
+/** The clock, now that the frame `s` was told of. */
+const heard = (c: Seen | null, s: Seen, rate: number): Seen => {
+  if (!c) return s
+  // The first is the one it stood on, and says little: the second is believed, then their mean, until that is a tenth.
+  const p = on(c, s.at, rate), off = s.t - p.t, by = Math.max(HEARD, HEARD / Math.max(rate, HEARD), 1 / c.n)
+  return Math.abs(off) > LOST_S * Math.max(rate, 0.5) ? s : { ...s, t: p.t + by * off, n: c.n + 1 }
+}
+/** What a video runs at now. */
+const rateOf = (v: HTMLVideoElement): number => (v.paused ? 0 : v.playbackRate)
 
 export class PairSync implements Clip {
   private readonly ca: ClipSync
@@ -39,7 +53,8 @@ export class PairSync implements Clip {
   private sought = 0
   private starting = 0
   constructor(private readonly va: HTMLVideoElement, private readonly vb: HTMLVideoElement, private readonly ta: readonly number[],
-    private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {}) {
+    private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {},
+    shown: (clip: 0 | 1, f: number) => void = () => {}, fpsB = FPS) {
     this.ca = new ClipSync(va, ta, (f) => {
       this.place = f
       moved(f)
@@ -49,10 +64,10 @@ export class PairSync implements Clip {
         this.go(this.part[0])
         if (va.paused) void this.start()
       }
-    })
-    this.cb = new ClipSync(vb, tb, () => {})
-    this.watch(va, (s) => { this.a = s; this.steer() })
-    this.watch(vb, (s) => { this.b = s; this.steer() })
+    }, (f) => shown(0, f), fps)
+    this.cb = new ClipSync(vb, tb, () => {}, (f) => shown(1, f), fpsB)
+    this.watch(va, fps, (s) => { this.a = va.seeking ? null : heard(this.a, s, rateOf(va)); this.steer() })
+    this.watch(vb, fpsB, (s) => { this.b = vb.seeking ? null : heard(this.b, s, rateOf(vb)); this.steer() })
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.
     va.addEventListener('pause', () => { if (va.paused) { this.left(); this.rest() } }, { signal: this.off.signal })
   }
@@ -66,7 +81,7 @@ export class PairSync implements Clip {
   }
   private go(f: number): void {
     this.place = f
-    this.b = null
+    this.a = this.b = null
     this.sought = performance.now()
     this.ca.seek(f)
     this.cb.seek(f)
@@ -103,6 +118,7 @@ export class PairSync implements Clip {
   }
   private pace(r: number): void {
     this.speed = r
+    if (this.a) this.a = on(this.a, performance.now(), rateOf(this.va))
     this.va.playbackRate = r
     this.steer()
   }
@@ -147,24 +163,26 @@ export class PairSync implements Clip {
     this.vb.pause()
     if (this.off.signal.aborted) return
     // The middle of the frame A shows; past the line, the line.
-    const f = this.place >= 1 || !this.a ? this.place : fractionAt(this.ta, (Math.round(this.a.t * this.fps) + 0.5) / this.fps)
+    const f = this.place >= 1 || !this.a ? this.place : fractionAt(this.ta, (Math.round(this.a.frame * this.fps) + 0.5) / this.fps)
     this.seek(f)
     this.moved(f)
   }
 
-  private watch(v: HTMLVideoElement, seen: (s: Seen) => void): void {
+  private watch(v: HTMLVideoElement, fps: number, seen: (s: Seen) => void): void {
     const gone = this.off.signal
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
-        seen({ t: m.mediaTime, at: m.expectedDisplayTime })
+        const t = frameAt(v, m.mediaTime, 1 / fps)
+        if (t !== null) seen({ t, at: m.expectedDisplayTime, frame: t, n: 1 })
         v.requestVideoFrameCallback(next)
       }
       v.requestVideoFrameCallback(next)
     } else {
       const next = (now: number) => {
         if (gone.aborted) return
-        seen({ t: (v as HTMLVideoElement).currentTime, at: now })
+        const t = (v as HTMLVideoElement).currentTime
+        seen({ t, at: now, frame: t, n: 1 })
         requestAnimationFrame(next)
       }
       requestAnimationFrame(next)
@@ -180,9 +198,9 @@ export class PairSync implements Clip {
     const { a, b, va, vb } = this
     if (!a || !b || va.paused || vb.seeking || va.seeking) return
     const now = performance.now()
-    const ta = a.t + ((now - a.at) / 1000) * va.playbackRate
+    const ta = on(a, now, va.playbackRate).t, b1 = on(b, now, rateOf(vb))
     const want = this.follow(fractionAt(this.ta, ta)).t, ahead = this.follow(fractionAt(this.ta, ta + LEAD_S * va.playbackRate)).rate
-    const err = want - (b.t + ((now - b.at) / 1000) * (vb.paused ? 0 : vb.playbackRate))
+    const err = want - b1.t
     if (Math.abs(err) > SEEK_S * Math.max(this.speed, 0.5)) {
       if (now - this.sought < SEEK_AGAIN_MS) return
       this.sought = now
@@ -192,6 +210,8 @@ export class PairSync implements Clip {
       return
     }
     const rate = Math.min(RATE_MAX, Math.max(RATE_MIN, ahead * 0.5, Math.min(ahead * 2, ahead + err / TAU_S)))
-    if (Math.abs(rate - vb.playbackRate) > 0.01 * this.speed) vb.playbackRate = rate
+    if (Math.abs(rate - vb.playbackRate) <= 0.01 * this.speed) return
+    this.b = b1
+    vb.playbackRate = rate
   }
 }

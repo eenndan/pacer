@@ -13,6 +13,7 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { mark } from '../perf'
 import { type ChapterTable, chainedT, chapterAt, chapterEnd, sampleIdxAt } from './mediaClock'
 import type { ProxySource } from './proxy.protocol'
+import { frameAt } from './shownFrame'
 
 /** The desktop's LAP_SEEK_NUDGE_S: a lap seek lands 10 ms past the lap start so the frame shown
  * (and the sample it looks up) is already inside the lap, not the last frame of the one before. */
@@ -273,7 +274,10 @@ export class VideoSync {
     if (!(rate > 1)) return false
     const period = 1 / rate
     let k = Math.trunc(pos.localT / period + 1e-3)
-    if (heading === null && this.shownChapter === pos.chapter && Number.isFinite(this.shownLocal)) {
+    // WEB-147: Firefox stamps a paused seek's frame with the time asked for, anywhere inside the frame: rounded, that is the
+    // next frame as often as not, and the step was two. Such a time is counted down, as `k` is.
+    const asked = Math.abs(this.shownLocal - (this.alt?.startLocal ?? 0) - this.video.currentTime) < 1e-5
+    if (heading === null && !asked && this.shownChapter === pos.chapter && Number.isFinite(this.shownLocal)) {
       const shown = Math.round(this.shownLocal / period)
       if (Math.abs(shown - k) <= 1) k = shown
     }
@@ -523,8 +527,10 @@ export class VideoSync {
       this.seen = { total: 0, dropped: 0 } // quality() counts from rVFC from the start, never mixed
       const cb = (_now: number, meta: FrameMeta): void => {
         if (this.destroyed) return
-        this.countFrames(meta)
-        this.frame(meta.mediaTime, true, meta.presentationTime)
+        if (frameAt(v, meta.mediaTime, this.frameDt) !== null) {
+          this.countFrames(meta)
+          this.frame(meta.mediaTime, true, meta.presentationTime)
+        }
         this.frameHandle = v.requestVideoFrameCallback!(cb)
       }
       this.frameHandle = v.requestVideoFrameCallback(cb)

@@ -15,7 +15,8 @@ const FIRST_FOLLOWERS = Date.UTC(2026, 11, 20, 18, 40)
 
 export interface Liked { postId: string; user: User; at: number }
 export interface Followed { user: User; at: number }
-export interface Reactions { likes: Liked[]; comments: Comment[]; follows: Followed[]; laps: LapPost[] }
+/** `next`: when there will be more (WEB-148). */
+export interface Reactions { likes: Liked[]; comments: Comment[]; follows: Followed[]; laps: LapPost[]; next: number }
 
 const seedOf = (s: string): number => {
   let h = 2166136261
@@ -26,19 +27,30 @@ const paced = (t: LapTrace, k: number): LapTrace => ({ ...t, t: t.t.map((v) => v
 
 /** What the sample drivers have done by `now` about `mine`, the user's own laps, each from its `createdAt` until `ends` says
  *  that they could no longer see it (WEB-111); `sample` are the sample laps. */
-export function trickle(mine: readonly LapPost[], sample: readonly LapPost[], users: readonly User[], now: number, ends?: ReadonlyMap<string, number>): Reactions {
-  const out: Reactions = { likes: [], comments: [], follows: [], laps: [] }
+export function* trickle(mine: readonly LapPost[], sample: readonly LapPost[], users: readonly User[], now: number, ends?: ReadonlyMap<string, number>): Generator<void, Reactions> {
+  const out: Reactions = { likes: [], comments: [], follows: [], laps: [], next: Infinity }
   if (!users.length) return out
   const fans = [...users]
-  const follow = (user: User | undefined, at: number) => { if (user) out.follows.push({ user, at }) }
+  const wait = (at: number) => { if (at > now && at < out.next) out.next = at }
+  const follow = (user: User | undefined, at: number) => { if (user) { out.follows.push({ user, at }); wait(at) } }
   follow(fans.pop(), FIRST_FOLLOWERS)
   follow(fans.pop(), FIRST_FOLLOWERS + 47 * MIN)
-  for (const p of [...mine].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
-    const r = rng(seedOf(p.id)), left = [...users], end = ends?.get(p.id) ?? now
+  const inTime = (a: LapPost, b: LapPost) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1), classOf = (p: LapPost) => `${p.track.id}|${p.vehicleClass}`, all = [...mine].sort(inTime)
+  // Of each class at each track, the laps as they came and the quickest two so far: the laps are gone through once, not once for each of mine (WEB-148).
+  const groups = new Map<string, { sample: LapPost[]; came: LapPost[]; i: number; first?: LapPost; second?: LapPost }>()
+  const groupOf = (p: LapPost) => { const k = classOf(p); let g = groups.get(k); if (!g) groups.set(k, (g = { sample: [], came: [], i: 0 })); return g }
+  for (const p of sample) { const g = groupOf(p); g.sample.push(p); g.came.push(p) }
+  for (const p of all) groupOf(p).came.push(p)
+  for (const g of groups.values()) g.came.sort(inTime)
+  let step = 0
+  for (const p of all) {
+    if (!(++step % 64)) yield
+    const r = rng(seedOf(p.id)), left = [...users], ended = ends?.get(p.id), end = ended ?? now, soon = (at: number) => { if (ended === undefined) wait(at) }
     const someone = () => left.splice(Math.floor(r() * left.length), 1)[0]
     for (let i = 0, n = 3 + Math.floor(r() * 4), at = p.createdAt + 2 * MIN; i < n; i++, at += (4 + 90 * r() * i) * MIN) {
       const user = someone()
       if (user && at <= end) out.likes.push({ postId: p.id, user, at })
+      soon(at)
     }
     const user = someone()
     if (user && p.createdAt + 5 * MIN <= end) out.comments.push({ id: `~${p.id}`, postId: p.id, author: user, text: SAID[Math.floor(r() * SAID.length)]!, createdAt: p.createdAt + 5 * MIN })
@@ -47,17 +59,24 @@ export function trickle(mine: readonly LapPost[], sample: readonly LapPost[], us
     // A record on one of the sample tracks is answered: by a driver of that class there, in their own lap driven
     // a little quicker. Never on a track the user added: a record there is theirs.
     const at = p.createdAt + 12 * MIN
-    const rivals = sample.filter((q) => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass)
-    const stood = [...mine, ...sample, ...out.laps].filter((q) => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass && q.createdAt < at)
-    const rival = rivals[Math.floor(r() * rivals.length)]
-    if (rival && at <= end && stood.every((q) => q === p || q.lapTimeS > p.lapTimeS)) {
+    for (const min of [5, 8, 12]) soon(p.createdAt + min * MIN)
+    const g = groupOf(p), rival = g.sample[Math.floor(r() * g.sample.length)]
+    for (let q; (q = g.came[g.i]) && q.createdAt < at; g.i++) {
+      if (!g.first || q.lapTimeS < g.first.lapTimeS) { g.second = g.first; g.first = q } else if (!g.second || q.lapTimeS < g.second.lapTimeS) g.second = q
+    }
+    const other = g.first === p ? g.second : g.first
+    if (rival && at <= end && !(other && other.lapTimeS <= p.lapTimeS)) {
       const lapTimeS = Math.round(p.lapTimeS * (0.995 + 0.003 * r()) * 1000) / 1000, trace = paced(rival.trace, lapTimeS / rival.trace.t[rival.trace.t.length - 1]!)
-      out.laps.push({ ...rival, id: `s-${p.id}`, createdAt: at, lapTimeS, trace, sectorsS: sectorsOf(trace), caption: 'Had to answer that one.',
-        likeCount: 3 + Math.floor(r() * 20), commentCount: 0, likedByMe: false, honour: undefined, media: undefined, session: undefined })
+      const answer: LapPost = { ...rival, id: `s-${p.id}`, createdAt: at, lapTimeS, trace, sectorsS: sectorsOf(trace), caption: 'Had to answer that one.',
+        likeCount: 3 + Math.floor(r() * 20), commentCount: 0, likedByMe: false, honour: undefined, media: undefined, session: undefined }
+      out.laps.push(answer)
+      let i = g.i
+      while (i < g.came.length && inTime(g.came[i]!, answer) < 0) i++
+      g.came.splice(i, 0, answer)
     }
   }
   const by = <T,>(all: T[], when: (x: T) => number) => all.filter((x) => when(x) <= now)
-  return { likes: by(out.likes, (x) => x.at), comments: by(out.comments, (x) => x.createdAt), follows: by(out.follows, (x) => x.at), laps: by(out.laps, (x) => x.createdAt) }
+  return { likes: by(out.likes, (x) => x.at), comments: by(out.comments, (x) => x.createdAt), follows: by(out.follows, (x) => x.at), laps: by(out.laps, (x) => x.createdAt), next: out.next }
 }
 
 /** Where `me` is named (WEB-117), and since when. */

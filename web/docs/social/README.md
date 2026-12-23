@@ -1,9 +1,12 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115, WEB-117, WEB-118, WEB-124, WEB-126, WEB-128): what is here, and what a backend must do
+# The social pages: what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
 (invented people, tracks and laps from a seed, `src/social/synthetic.ts`), and what you add is kept
-in this browser's IndexedDB. No request leaves the page's origin; accounts are not connected.
+in this browser's IndexedDB, its videos in the browser's private file system. No request leaves the page's origin; accounts are not connected.
+
+To see them: `npm ci && npm run build && npm run preview` in `web/`, then the address it prints. Seen in Chrome, and in Playwright's WebKit with a
+phone's profile; **not** in real Safari, on a real phone, or as an app really installed. What is proven, with the times: [WEB-REPORT.md](../../../docs/WEB-REPORT.md).
 
 | route | page | |
 |---|---|---|
@@ -34,7 +37,6 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
 | after Share, in the same sheet | what the lap says: its place, my best before, the record, the corner with the most time in it (WEB-131) | [1280](share-says-1280.png) · [390](share-says-390.png) |
 | "Whose lap to learn from", on `#/me` and at the end of a lap's page | up to three laps a little quicker than mine | [1280](teachers-1280.png) · [390](teachers-390.png) |
-
 | "Save as file…" on a lap or session of one's own; a `.pacerlap` dropped anywhere, or "Open a lap file…" on Home | the lap as a file, and a friend's, which opens on its own page | the save sheet: [1280](savefile-1280.png) · [390](savefile-390.png); a friend's lap: [1280](lapfile-1280.png) · [390](lapfile-390.png) |
 | "Save a picture…" on a lap or session of one's own, and on two laps head to head | a PNG to post somewhere: 1:1, 4:5 or 9:16 ([code](../../src/cards)) | [1280](picture-1280.png) · [390](picture-390.png) |
 | "Save a vertical clip…" on a lap of one's own; both also in the export box of the open recording | an upright MP4 of the lap or one corner, by the export worker | [1280](vertical-1280.png) · [390](vertical-390.png) |
@@ -42,6 +44,13 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 `?social-latency=600` delays every answer, to see the loading states. `?social-scale=500` makes the sample world 500 laps
 long (the newest 60 of the usual 96 first, then on into the past), 0 an empty one. `?social-as=kerb_heron` opens the pages as that sample driver, over the
 same store: what another reader sees of my laps (WEB-111).
+
+What a newcomer needs is said where it is missed (WEB-143): an empty tab on Me and a challenge with no lap yet each hold a link or
+button to the next step, and a sample whose video this browser has not made says so on its card. The card's rows are as high as
+their text in em, so a browser that enlarges the text alone cuts nothing; `edge -- --only social-newcomer` holds all of it.
+
+One's own things are behind one button (WEB-145): "More" on one's lap or session (`OwnMenu.tsx`, fetched at the press), "Settings" on Me.
+A lap with no video says "No video", on its page and in Watch: its map is the picture. On a phone Records is on Explore and Library on Me.
 
 ## The code
 
@@ -52,8 +61,14 @@ from `api.ts` and types from `contracts.ts`, never an implementation.
 
 **For every reader** (WEB-124). The edge case `social-a11y` opens each page at 390 and 1280 px and holds every text to 4.5:1 (3:1 when large) and every control to
 a name (`scripts/a11y.mjs`): a new route belongs in its list. Faster and slower always have a sign beside the colour; two laps of one time have neither. In Windows' high
-contrast the maps and charts keep their own ground, because they are drawn in fixed greys. Known limit: with the text alone enlarged, Home's cards, whose
-height is fixed, cut it off; the browser's own zoom is fine.
+contrast the maps and charts keep their own ground, because they are drawn in fixed greys.
+
+**By the keyboard** (WEB-149). `keepPlace.ts` puts the focus where a thing was that went at its own press; a part that sees to the focus itself does so in the same render,
+and is left alone. Do not add a second way for one button. `social-keyboard` walks every page with the Tab key (each stop shown, none under the navigation; `walk` in
+`scripts/a11y.mjs`), `a11y-analysis` the analysis: a new route belongs in the first. What sticks to the edge of a scroller needs a `scroll-padding` there. A message
+is a `role="status"` that was there before its text, or an `alert`, never one in the other.
+A list's "Load more" with the keyboard's focus asks for nothing by itself; a page already on its way comes in above it and the button stays where it is in the
+window. Pressed, the focus goes on to the first lap that came (`onMore` in `ui.tsx`, for Home's list and the grids; WEB-160; `load-more-stays`).
 
 **What is typed stays** (WEB-137). A form is drawn once it is known that it is the page's (`useAsync` has no answer and "nobody" apart: an answer that may be null is put in an
 object). Words not sent are in `Rewrite.tsx` `useDraft`; an answer clears only what was sent, and takes the focus from no field (`typing`). `?social-latency=500` shows what a
@@ -69,12 +84,21 @@ A social address opened cold: a line in `index.html` hides the drop screen befor
 the page stays blank until its code is in; `boot.ts` brings the drop screen back if it does not come.
 
 **Home's laps, at any length** (`FeedList.tsx`, `Card.tsx`, `feed.css`; WEB-114). Only the cards within 600 px of the window are in the page,
-each at its own place in a box as tall as all of them: 263 elements after 500 laps, where it was 14,645. A card has one height at a given width, every
+each at its own place in a box as tall as all of them: 263 elements after 500 laps, where it was 14,645. A card has one height at a given width (but where the text alone is enlarged, WEB-143), every
 row's room stated in `feed.css`; the skeleton is made of the same boxes. The height used is the one measured in the page, and when it changes (another
 width) the card at the top stays there. `kept.ts` holds the laps, the scroll and the heights outside the views, so Back paints the same cards at the same
 places in its first frame, with the focus on the card that was left. The list is an ARIA feed: a card says which it is of how many, Page Down and Page Up
 go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
 the cards that are there.
+
+**The store, at any size** (WEB-148, `localApi.ts`). What the store holds is read once, 400 records to a task, and derived in slices; what was made of it stands
+while `rev` says the same and `State.until` has not come (the next thing a sample driver does, or the end of a minute to undo). `rev` holds the ids of the last
+40 changes, whichever tab made them: whoever is behind reads those alone, and everything only when further behind. **So every change goes through `commit`**; one that
+writes past it is not seen. A lap's trace is in `~trace:<lap>`, beside its `~tele:<lap>`: both sort after what a look reads. `State.posts` is without them; `dress` gives
+an answer its traces and the state of its videos on its way out, on copies, for a page may change its own. An answer with laps that a new method gives must be
+in the list at the end of the file. A store of an older build is read as it is, and its traces are put apart behind the page (`setApart`, `inOut.ts`).
+`scripts/scale.mjs` seeds two seasons (8,000 laps, 20,000 comments and reactions, 300 recordings) and times the pages; `edge -- --only scale-seasons` holds how much
+is read. Long lists of rows end in `<More>` (`grow.tsx`). A canvas put by for Back is taken out of its page first (`putBy`, `ui.tsx`): it had kept all of it in memory.
 
 **What is not done twice** (WEB-135). Every canvas of these pages takes its size from one `ResizeObserver` (`ui.tsx` `Canvas`), so none makes the page be laid
 out to ask for it, and is drawn before the frame that first shows it. A lap's map and trace that leave the page stay in memory (`drawings`, the last 8 million
@@ -85,8 +109,17 @@ adds those past the window's edges 150 ms later. A page opened before is there w
 **What was kept and may be seen no more** (WEB-138, `gone.ts`). Home's lists, the records beside them and Watch's laps are shown before the store is asked again.
 So `LocalApi` says at once which laps an unfollow, a mute, a block, a delete, a lap closed to followers or to its author, or a sign-out took from this reader; the
 other tabs hear it on a `BroadcastChannel` (`pacer.gone`: ids of records, nothing else). Those laps go from every kept and open list before the next frame, and
-the other cards stay where they are. An answer under way meanwhile is asked for again (`standing`). Another tab's page with nothing half written is made anew; a
-lap's own page only if it is that lap. Drawings need no such rule: one is shown only for a lap that a list or a page has.
+the other cards stay where they are. An answer under way meanwhile is asked for again (`standing`). Drawings need no such rule: one is shown only for a lap that
+a list or a page has. **Every other page** (WEB-142) has it from `useAsync` (`ui.tsx`): `spared` (`gone.ts`) takes out of the answer it shows each row that is such
+a lap or is about one, puts null where the contract has null for "none" (`record`, `best`, `against`, `leader`), drops an answer that is about the lap as a whole,
+and the question is asked again behind what is left. Nothing is made anew, so a comment half written stays in its field. What a new page has to do: ask through
+`useAsync`; give a list that is without the muted `'feed'`; say `'still'` where the answer has nobody's lap in it or is asked for by the ids in its `deps`; not
+put a lap that may go in a tuple, or under one of those names where it may not be null. State of a page's own (`Search`, `Activity`, `Picture`) listens itself.
+**In between** (WEB-156): what was asked for before a lap went, and comes after, must not bring it back. An answer got outside `useAsync` is asked for through
+`standing`, and written with `set((was) => …)` where it adds to what is shown; a dialog in a chunk of its own opens on what the page shows by then, or not at all
+if its button is gone (`Opens` in `OwnPost.tsx`). A tab may also miss the message (kept in the history, frozen). As its copy of the store moves on, by
+the log or by reading everything, `missed` (`localApi.ts`) compares the laps before and after and tells the pages what no message did; a tab that is come back to
+looks at once. What it shows until then is as it was left.
 
 **The cold start** (WEB-138). The pages' code is read, Home is made, and the sample laps begin, each in a task of its own, the date format in one after that: in one
 task they were what Lighthouse's phone counted as blocking.
@@ -125,7 +158,7 @@ of the same worker, which also says (`lessonWork.ts`) whether the two laps go th
 (from 12 m before the earlier braking to 12 m past the exit) and words the facts. They are facts only: where each lap brakes, never "brake later", which was
 measured and refused (`studio/docs/refused-2026-09.md` §16), and no cause. The chart's Δ starts at 0 with the stretch; the video's is the lap's.
 The video loops by `Clip.stretch` in `clipSync.ts` and `pairSync.ts`, at rest until Play. A driver's note is a comment of theirs pinned to the corner's apex
-(`Comment.atM`), so it is on the lap's page too; it cannot be edited, as no comment can.
+(`Comment.atM`), so it is on the lap's page too, and is changed, deleted and brought back like any comment of one's own (WEB-117).
 A gap is told from the trace alone, there being no flag for one in a shared lap: 0.35 s or longer where the line is dead straight while the speed changes or the
 line turns at its ends. `check.mjs`: none is seen on the 96 sample laps, and every one of 1.5 s put into a corner is; of gaps under about 0.8 s most are not.
 
@@ -133,12 +166,19 @@ line turns at its ends. `check.mjs`: none is seen on the 96 sample laps, and eve
 per sample of the trace, taken from the camera's clock. The cursor seeks the clip; a playing clip moves the
 cursor by each presented frame's `mediaTime`. The edge case `social-video` reads the frame number painted
 in a synthetic recording off the page: within one frame, by hand and playing.
+Moved by hand, the cursor is at the new place in the next frame, and the picture is there when its seek is over. Until then the clock beside the picture
+is still that picture's: `ClipSync` tells of the place whose picture is on the screen (`shown`) apart from the cursor's (`moved`), and the clocks of the lap's
+page, of each video side by side and of Watch take the first (WEB-141; `clock-on-picture`, in which every seek takes 250 ms to begin).
+Firefox names a frame before it is on the screen now and then, and with `loop` counts on past the film's end. `video/shownFrame.ts` puts both right, for
+these videos and the analysis page's alike (WEB-160; `watch-stamps` tells any browser's frames that way).
 
 **Two videos side by side** (`pairSync.ts`, `SideBySide.tsx`, their own chunk; WEB-105). Both clips are tied to one place on
 the track. The page's lap plays in real time; the other's playback rate is that of its lap through this place relative to
 the first's, plus a fifth-of-a-second correction of the error measured from the frames both have just shown
 (`requestVideoFrameCallback`); an error past 0.2 s is closed by a seek. At rest both are sought to the middle of the
-frame shown, so the lock is exact. The edge case `social-side-by-side` reads the frame numbers off both
+frame shown, so the lock is exact. A frame is told of up to a refresh late, now more and now less, so each video has a clock in `pairSync.ts` that
+runs on at its rate and that a frame puts right by a tenth: a rate that shook with every telling made Chrome drop frames, however fast it decodes (WEB-141;
+`npm run check:pair` holds how steady the rate is, and the lock, on two made-up laps). The edge case `social-side-by-side` reads the frame numbers off both
 pictures: at most one frame out while playing, none at rest.
 
 **Where the time goes** (`Corners.tsx`, its own chunk; `cornerWork.ts` in `corners.worker.ts`; WEB-107). The worker finds the corners of the
@@ -155,6 +195,8 @@ keeps its own until the scroll rests, then its `src` is taken away and the decod
 wheel glides 220 ms. `clipSync.ts` ties the picture to the lap, as on the lap's page; each frame it reports is one blit of a map drawn once, a dot and three figures on
 one canvas, with no component drawn again. A lap without a video runs on a clock of its own (`Replay`). The edge case `watch-video` reads the frame number off the
 picture against the clock over it, times the press to the next lap's first frame, and holds every `<video>` ever made to see that it was let go of.
+A film that is ready only after its lap has been driven on the map goes on from there: the map stays over the `<video>`, at rest, until a frame of that place has
+been told of, and the clock takes that frame's time (WEB-139; `watch-film-late`, which also goes round the end of a film: `loop` is a seek of the browser's own).
 
 **The best of everyone** (`BestOf.tsx` in `TrackPage.tsx`'s chunk; `segments.ts`; WEB-112). `lapClocks()` gives every lap's time at 801 places, and
 `cornerWork.ts` `partsOf` cuts each at the edges of the track's corners, in `corners.worker.ts`, by the code of the corner table. The edges are whole
@@ -169,7 +211,7 @@ loses to their own best parts.
 rival; WEB-119). Facts of the laps there are, and no more: `studio/docs/refused-2026-09.md` §8, §10 and §38 measured that what a driver learned cannot be told
 from what the day gave, nor a corner's change from the scatter. So the parts of the best lap against the first are called the difference of two laps, a part
 nearer than 70 ms is not named but summed into "The rest", and nothing is forecast, scored or praised. The rows add up to the lap's Δ exactly. A lap keeps the day it was
-*shared*; when it was driven is not in a post. `GoalButton.tsx` is "Beat this lap", on a lap's page and in each leaderboard row not slower than one's own.
+*shared*; when it was driven is not in a post. `GoalButton.tsx` is "Beat this lap", on the page of another's lap and in each leaderboard row not slower than one's own.
 
 **Explore** (`Explore.tsx`; counted in `discover.ts`, a chunk Home does not fetch). `discover.ts` is the reference for a backend. Its "now" is the clock's, and
 the sample laps end on 20 December 2026: a week later it shows the latest records and says that none is new.
@@ -191,6 +233,10 @@ steps that "Learn this lap" has (`lesson.ts` `stepsOf`), so the link opens on th
 
 **The first lap** (`shareFirst.ts`). "Share a lap…" presses the drop screen's own button and opens the sheet when that file's laps are there. From Home: that, the
 file, Share. Before WEB-131 it was Choose files, the file, "Share lap…", Share. The edge case `social-first-lap` counts them.
+
+**Everything as a file** (`BackupSheets.tsx`, `backup.ts`, `backupCheck.ts`, `backupFile.ts`; WEB-157). "Back up…" and "Restore…" in the library.
+[BACKUP.md](BACKUP.md) has the format and what a restore does. **A new kind of record, or a new field in one, has to be added to `backupCheck.ts`**: it makes every
+record anew from the fields it knows. `typecheck`, `check` and `contract` fail until it is there, or on the list of what is left out (WEB-164).
 
 **A lap as a file** (`lapFile.ts` and `SaveFile.tsx`, two chunks; `openFile.ts`; WEB-115). [LAPFILE.md](LAPFILE.md) has the format and what becomes of a
 friend's lap. The save is the report's: the browser's own dialog, opening on Documents, or a download. The clip is never held whole: 26 MB are written in
@@ -227,7 +273,9 @@ with a post; `Rewrite.tsx` one's own comment changed and the undo of a delete, a
 the element in the handler, not in an effect (`Watch.tsx` `onFilm`). `clipStore.ts` `NoFiles` is the reason no clip can be kept: a private window has no
 private file system, and Safari can write to it from a page since 26. In CSS, `pointer: coarse` holds the 44 px reach and the 16 px fields (iOS zooms into a
 smaller one), and `env(safe-area-inset-*)` is taken by `body`, and again by whatever is fixed. `npm run edge -- --browser webkit` uses a profile on disk: WebKit's
-other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll.
+other contexts are private windows. A swipe can be made only in Chrome (`finger`): Playwright's mobile WebKit has a tap and no scroll. `--browser firefox` (WEB-147) drives Playwright's
+Firefox: no `isMobile`, no CDP, whole pixels only. Two things to know of its videos: `mediaTime` of a paused seek is the time asked
+for, and with `loop` it runs on past the end instead of starting again.
 
 **Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
 
@@ -235,8 +283,10 @@ other contexts are private windows. A swipe can be made only in Chrome (`finger`
 together is written any other way. What `localApi.ts` decides needs more than a transaction can wait for, so it looks first, and `keep(ops, s)`
 holds the write to that look `s`: every change puts another `rev` in the store, and a write whose `rev`, or number of records (an older
 build puts no `rev`), is not the look's comes to nothing and the method runs again. So a method that writes passes `s` and stands in the list at the
-end of the file; one that only edits a record by itself needs neither. An older build open in another tab can still overwrite a record that
-is there already. A lap's files are written under its lock (`clipState.ts` `LOCK`) before its record; `inOut.ts` `sweep` deletes what a page left that was closed
+end of the file; one that only edits a record by itself needs neither. A tab still open on an older build could overwrite a record that is
+there already: **raise `VERSION` in `db.ts`** whenever such a tab must write no more (WEB-142), and the browser closes the store to it. It then says once, in one
+line, that it needs a reload; it reads and saves nothing from there on, and what is typed stays on the page. Builds from before WEB-142 are shut out too, but
+blame a full storage. The number is still 2: nothing stored has changed since. A lap's files are written under its lock (`clipState.ts` `LOCK`) before its record; `inOut.ts` `sweep` deletes what a page left that was closed
 between the two. A record whose file is gone says so. What each earlier build wrote is in `scripts/contract/shapes.ts`: a change
 of a record's shape adds a step there.
 
@@ -244,7 +294,8 @@ of a record's shape adds a step there.
 
 `contracts.ts` is the boundary. Write a class that implements `SocialApi` over HTTP, and change the
 one line in `api.ts`. `npm run contract` holds an implementation to it (WEB-110); [BACKEND.md](BACKEND.md) has
-each method's guarantees, what the interface still lacks and what only the owner can decide. What it must keep:
+each method's guarantees, what the interface still lacks and what only the owner can decide. `npm run reference` (WEB-146,
+`scripts/reference/`) is such an implementation for developers, on 127.0.0.1 alone and in no build that ships. What it must keep:
 
 - **Plain JSON.** Metres, seconds, m/s; epoch milliseconds. Speeds become km/h only on screen.
 - **Paging.** `Page<T>` with an opaque `next` (null: the end). Use a keyset, not an offset, so a lap
@@ -339,7 +390,7 @@ each method's guarantees, what the interface still lacks and what only the owner
 - **`clubs()`, `club(id)`, `makeClub(draft)`, `joinClub(id, on)`; `clubId` in `FeedQuery` and `LeaderboardFilters`** (WEB-126): who was in when has to be kept, not only who is
   in: a finished challenge of a club goes by its members at the end.
 - **`challenges(clubId?)`, `challenge(id)`, `makeChallenge(draft)`, `dropChallenge(id)`, `challengesOf(lap)`** (WEB-126): times are epoch milliseconds, the start is in, the end is
-  out; a time zone is the page's matter alone. `activity` has three more kinds: `ending`, `ended` and `passed`.
+  out; a time zone is the page's matter alone.
 - **`exportPost`, `importPost`, `LapPost.source`** (WEB-115): a lap out to a file and in from one. How a file relates to what a server would accept: [BACKEND.md](BACKEND.md).
 - **Pictures and clips to post** (WEB-128) ask for nothing new: `exportPost` gives the author their clip's bytes, `telemetry` and `track` the corners.
 - **`ClipVideo.fps`**: the clip's frame rate, for the single-frame buttons; absent, 29.97.

@@ -11,7 +11,7 @@ import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
-import { onGone, standing } from './gone'
+import { onGone, spared, standing, type Where } from './gone'
 import { patchFeed, playOnOpen, without } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
@@ -37,27 +37,60 @@ export function failed(e: unknown): string {
   return lineOf(e)
 }
 
-export interface Loaded<T> { data: T | null; error: string | null; code: string | null; set: (v: T) => void; retry: () => void }
-/** Runs `load` when `deps` change; an answer that arrives after the next question is dropped. */
-export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
-  const [s, set] = useState<{ data: T | null; error: string | null; code: string | null }>({ data: null, error: null, code: null })
-  const [n, again] = useState(0)
+export interface Loaded<T> { data: T | null; error: string | null; code: string | null; /** A function is given what is shown by then: a lap may have gone from it since it was drawn (WEB-156). */ set: (v: T | ((was: T) => T)) => void; retry: () => void }
+/** Runs `load` when `deps` change; an answer that arrives after the next question is dropped. A lap that the reader may see no
+ *  more leaves the answer before the next frame, and the question is asked again behind what is left of it (WEB-142). `from`: the
+ *  answer is without the muted, as Home is; 'still': it has nobody's lap in it, or is asked for by the ids of its `deps`. */
+export function useAsync<T>(load: () => Promise<T>, deps: unknown[], from?: Where | 'still'): Loaded<T> {
+  type S = Pick<Loaded<T>, 'data' | 'error' | 'code'>
+  const none: S = { data: null, error: null, code: null }
+  const [s, draw] = useState(none), [n, again] = useState(0)
+  const now = useRef({ s, load, turn: 0, busy: false }).current
+  now.load = load
+  const set = (to: S) => { now.s = to; draw(to) }
   // Asked before the frame is made, not after it: a page made of three questions, one after another, is there two frames sooner (WEB-135).
   useLayoutEffect(() => {
-    let live = true
-    set((was) => (was.data === null && was.error === null ? was : { data: null, error: null, code: null }))
-    load().then((data) => live && set({ data, error: null, code: null }),
-      (e) => live && set({ data: null, error: lineOf(e), code: e instanceof SocialError ? e.code : null }))
-    return () => void (live = false)
+    const ask = () => {
+      const turn = ++now.turn, end = (to?: S) => { if (turn === now.turn) { now.busy = false; if (to) set(to) } }
+      now.busy = true
+      // Asked again behind an answer that is shown, a failure changes nothing.
+      now.load().then((data) => end({ ...none, data }), (e) => end(now.s.data === null ? { data: null, error: lineOf(e), code: e instanceof SocialError ? e.code : null } : undefined))
+    }
+    if (now.s.data !== null || now.s.error !== null) set(none)
+    ask()
+    const off = from === 'still' ? null : onGone((gone, here) => {
+      const { data } = now.s, left = spared(data, gone, from)
+      // The page of a lap that goes by what is done on it sees to itself: it may be saying so.
+      if (here && left === undefined) return
+      if (left !== data) set({ ...none, data: left ?? null })
+      if (now.busy || left !== data || !here) ask()
+    })
+    return () => { now.turn++; off?.() }
   }, [...deps, n])
-  return { ...s, set: (data) => set({ data, error: null, code: null }), retry: () => again(n + 1) }
+  const put = (v: T | ((was: T) => T)) => {
+    const data = typeof v !== 'function' ? v : now.s.data === null ? null : (v as (was: T) => T)(now.s.data)
+    if (data !== null) set({ ...none, data })
+  }
+  return { ...s, set: put, retry: () => again(n + 1) }
 }
 
 export function Failed(props: { line: string; retry?: () => void; label?: string }) {
-  // In place of a whole page: its title is not the last page's, from its first frame on.
-  useLayoutEffect(() => { if (!props.retry) document.title = `${props.line.replace(/\.$/, '')} — Pacer` }, [props.line])
+  const box = useRef<HTMLParagraphElement>(null)
+  // In place of a whole page: its title is not the last page's, from its first frame on. In a page that has a heading it is a part of it (WEB-144).
+  useLayoutEffect(() => {
+    const page = box.current!.closest('.soc')
+    if (props.retry || !page || page.querySelector('h1')) return
+    document.title = `${props.line.replace(/\.$/, '')} — Pacer`
+    // It is the page's heading then, and has the focus as every page's does: said by that, not once more as an alert (WEB-149).
+    const p = box.current!, line = p.firstElementChild as HTMLElement
+    p.removeAttribute('role')
+    line.role = 'heading'
+    line.ariaLevel = '1'
+    line.tabIndex = -1
+    line.focus({ preventScroll: true })
+  }, [props.line])
   return (
-    <p class="soc-failed" role="alert">
+    <p class="soc-failed" role="alert" ref={box}>
       <span>{props.line}</span>
       {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a href="#/">Back to Home</a>}
     </p>
@@ -74,6 +107,11 @@ export function Later<P extends object>(props: { load: () => Promise<{ default: 
   if (error) return <Failed line="This page didn't load — check the connection and try again." />
   return P ? <P {...props.with} /> : props.quiet ? null : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
+
+/** A button that shows what comes after it in its row, on a line of its own, and stays where it is (WEB-145). */
+export const Fold = (props: { open: boolean; set: (open: boolean) => void; class?: string; children: ComponentChildren }) => (
+  <button type="button" class={`${props.class ?? 'soc-act'} soc-fold`} aria-expanded={props.open} onClick={() => props.set(!props.open)}>{props.children}</button>
+)
 
 /** What cannot be done yet: under a mouse its title says why, at a press the page does, for a finger has no hover (WEB-123). */
 export const NotYet = (props: { label: string; why?: string; say: (why: string | null) => void }) => (
@@ -147,8 +185,8 @@ export const Poster = ({ url, lazy }: { url: string; lazy?: boolean }) => leavin
 
 export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: boolean }) {
   const { user } = props
-  const w = user.name.split(/\s+/).filter(Boolean)
-  const initials = ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase()
+  const w = user.name.split(/\s+/).filter(Boolean), first = (s = '?') => String.fromCodePoint(s.codePointAt(0)!)   // not half an emoji
+  const initials = (first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()
   return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" style={{ background: `hsl(${user.avatarSeed % 360} 42% 34%)` }}>{initials}</span>
 }
 
@@ -173,6 +211,7 @@ otherScreen()
 const drawings: { of: object; as: string; from: HTMLCanvasElement }[] = []
 const PIXELS = 8e6
 function putBy(of: object, as: string, from: HTMLCanvasElement): void {
+  from.remove()   // in its page, which has gone, it would hold all of that (WEB-148)
   drawings.push({ of, as, from })
   let n = 0
   for (let i = drawings.length; i--;) if ((n += drawings[i]!.from.width * drawings[i]!.from.height) > PIXELS) return void drawings.splice(0, i + 1)
@@ -214,6 +253,7 @@ export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: Canv
     const c = ref.current!
     const give = (s: CanvasSize) => {
       size.current = s
+      drawn.current = null   // its size given, it is empty: until it is drawn again there is nothing of it to keep (WEB-144)
       c.width = Math.max(1, Math.round(s.w * s.dpr))
       c.height = Math.max(1, Math.round(s.h * s.dpr))
     }
@@ -283,6 +323,9 @@ export function Words(props: { text: string; mentions?: Mention[] }) {
   })}</>
 }
 export const Edited = (props: { at?: number }) => (props.at ? <span class="note" title={`Edited ${day(props.at)}`}> · edited</span> : null)
+
+/** A track's country before its figures: one in Arabic would else have the first of them put on its other side (WEB-152). */
+export const Country = (props: { of: string }) => (props.of ? <><bdi>{props.of}</bdi> · </> : null)
 
 export function Byline(props: { post: LapPost }) {
   const { author, createdAt, editedAt } = props.post
@@ -423,15 +466,20 @@ export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
   )
 }
 
+/** The keyboard is at a list's "Load more": no page is asked for by itself then, and what comes must not push it away. */
+export const onMore = (): boolean => !!document.activeElement?.matches('.soc-more button:focus-visible')
+
 /** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
  *  keyboard, and for a page that failed. Always the grid; Home's cards have a list of their own (FeedList.tsx). */
-export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; grid: true; by?: boolean | 'both'; empty: ComponentChildren }) {
+export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; grid: true; by?: boolean | 'both'; from?: Where; empty: ComponentChildren }) {
   const [k] = useState((): FeedPage & { done: boolean } => ({ items: [], next: null, done: false }))
   const [, draw] = useState(0)
   const [error, say] = useState<string | null>(null)
   const more = useRef<HTMLButtonElement>(null)
   const busy = useRef(false)
   const live = useRef(true)
+  /** The button had the keyboard's focus as laps came in above it: where it stood, how many there were, and whether it was pressed. */
+  const held = useRef<{ y: number; n: number; on: boolean } | null>(null), pressed = useRef(false)
   const load = async () => {
     if (busy.current || k.done) return
     busy.current = true
@@ -439,6 +487,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     try {
       const p = await standing(() => props.load(k.next))
       if (!live.current) return
+      if (onMore()) held.current = { y: more.current!.getBoundingClientRect().top, n: k.items.length, on: pressed.current }
       const seen = new Set(k.items.map((q) => q.id))
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
       k.next = p.next
@@ -447,19 +496,33 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     } catch (e) {
       if (live.current) say(lineOf(e))
     } finally {
-      busy.current = false
+      busy.current = pressed.current = false
     }
   }
+  const grid = useRef<HTMLDivElement>(null)
+  const press = () => {
+    pressed.current = true   // of a page already on its way too
+    void load()
+  }
+  useLayoutEffect(() => {
+    const h = held.current
+    if (!h) return
+    held.current = null
+    // Pressed, or gone with the last page: on to the first that came. Else the button stays where it was in the window (WEB-160).
+    if (h.on || !more.current) (grid.current?.children[h.n] as HTMLElement | undefined)?.focus()
+    else scrollBy(0, more.current.getBoundingClientRect().top - h.y)
+  })
   useEffect(() => {
     live.current = true
     void load()
-    const heard = onGone((gone) => { without(k, gone); draw((n) => n + 1); if (!k.items.length) void load() })
+    const heard = onGone((gone) => { without(k, gone, props.from); draw((n) => n + 1); if (!k.items.length) void load() })
     return () => { live.current = false; heard() }
   }, [])
   useEffect(() => {
-    // Re-observed after every page: a button still in view then asks for the next at once.
+    // Re-observed after every page: a button still in view then asks for the next at once. Not while it has the focus: what came
+    // then came before it, and the Tab key went past it (WEB-149); its press goes on to the first that came.
     if (!more.current || k.done || error) return
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && void load(), { rootMargin: '600px' })
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && !onMore() && void load(), { rootMargin: '600px' })
     io.observe(more.current)
     return () => io.disconnect()
   }, [k.items.length, k.done, error])
@@ -469,7 +532,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   return (
     <>
       {k.items.length ? (
-        <div class="soc-grid">{k.items.map((p) => <LapTile key={p.id} post={p} by={props.by} />)}</div>
+        <div class="soc-grid" ref={grid}>{k.items.map((p) => <LapTile key={p.id} post={p} by={props.by} />)}</div>
       ) : (
         <div class="soc-grid" aria-busy="true" aria-label="Loading laps">
           {[0, 1, 2].map((i) => <div key={i} class="soc-skel tile" />)}
@@ -478,7 +541,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
       {k.items.length && !k.done ? (
         <div class="soc-more">
           {error ? <span class="soc-err" role="alert">{error}</span> : null}
-          <button type="button" ref={more} onClick={() => void load()}>Load more</button>
+          <button type="button" ref={more} onClick={press}>Load more</button>
         </div>
       ) : null}
     </>

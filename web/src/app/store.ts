@@ -17,6 +17,9 @@ export interface AppState {
   video?: ChapterVideo[]
   /** Keys of the other recordings in the drop, not opened (WEB-7 opens the newest). */
   otherRecordings?: string[]
+  /** WEB-151: which recording of a drop opened, and what was set aside and why (worker/refusals.ts). Of this drop, so
+   *  never kept with the Session. */
+  aside?: string
   /** The track's personal best against this session (WEB-20); null on an unnamed track. */
   pb?: PbView | null
   /** The synthetic demo (WEB-22): no files, no video, nothing kept. */
@@ -24,6 +27,12 @@ export interface AppState {
   /** WEB-35: the lap the selected lap is compared with, 1-based; null/absent = the fastest lap
    *  (the default, unchanged). Kept across lap selections, dropped with the session. */
   refLapN?: number | null
+  /** WEB-155: the selected lap is compared with a lap of another recording (app/reference.tsx). */
+  cross?: boolean
+  /** WEB-155: that comparison is at one pass: what drives and names it (app/atPass.ts). */
+  at?: import('./atPass').AtPass | null
+  /** WEB-161: the lap table's rows in the order it is sorted in (LapPlus.tsx); absent = lap order. */
+  lapOrder?: Lap[]
   /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived
    *  brake / coast / coaching) onto the shown Session, in place. */
   late?: number
@@ -42,7 +51,7 @@ export const store: {
   get: () => state,
   set(patch) {
     // A new session drops the old one's reference (its lap numbers name other laps).
-    if ('session' in patch && patch.session !== state.session && !('refLapN' in patch)) patch = { ...patch, refLapN: null }
+    if ('session' in patch && patch.session !== state.session) patch = { refLapN: null, lapOrder: undefined, ...patch }
     state = { ...state, ...patch }
     for (const fn of [...subs]) fn(state)
   },
@@ -62,6 +71,12 @@ export function useStore<T>(select: (s: AppState) => T): T {
     // Subscribed once: `select` is usually an inline arrow, and the first one is kept.
   }, [])
   return value
+}
+
+/** The lap table's rows, top to bottom, which ↑/↓ walk: the timed laps, or every lap found where none is. */
+export function lapRows(s: AppState): Lap[] {
+  const laps = s.session!.laps, ok = laps.filter((l) => l.valid)
+  return s.lapOrder ?? (ok.length ? ok : laps)
 }
 
 export function selectedLap(s: AppState): Lap | null {

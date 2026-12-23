@@ -34,6 +34,7 @@ process.removeAllListeners('warning') // the type-stripping notice
 // The sources import extensionless (Vite's bundler resolution); resolve './x' to './x.ts' here.
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec.endsWith('.css')) return { url: 'data:text/javascript,', shortCircuit: true }
     if ((spec.startsWith('./') || spec.startsWith('../')) && !/\.[cm]?[jt]s$/.test(spec) && ctx.parentURL) {
       const u = new URL(spec + '.ts', ctx.parentURL)
       if (existsSync(fileURLToPath(u))) return next(u.href, ctx)
@@ -1105,6 +1106,39 @@ if (maplineFx) {
   }
 }
 
+// WEB-161: the colour-blind palette (fixtures/palette.json, dump_palette.py: the real theme accessors under each palette):
+// the ramp, the report's tokens, the figures' hues, the pair burnt into a clip and the note's hue words, each palette
+// chosen in turn as the tick does; the page's CSS variables in the colour-blind one (in the standard one ahead and
+// behind are the web's own vivid pair, WEB-27).
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'palette.json'), 'utf8'))
+  const { HUE, setCues } = await import('../app/format.ts'), { rainbowColors } = await import('./mapLine.ts')
+  const { FIGURE_COLOURS: F } = await import('./reportFigures.ts'), { reportTokens } = await import('./reportHtml.ts')
+  const { burnt } = await import('../export/overlay.ts'), { cornerGridNote, paletteNote } = await import('./statsTables.ts')
+  const bad = [], vars = {}, was = globalThis.document
+  let n = 0
+  const is = (what, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${what}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`) }
+  const note = cornerGridNote(5, [1], [10], [0.3], [[10]], [[true]], { excluded: 0, kinds: [] })
+  globalThis.document = { documentElement: { style: { setProperty: (k, v) => { vars[k] = v } } } }
+  for (const name of ['cb', 'standard']) {
+    const w = fx[name]
+    setCues(name === 'cb')
+    is(`${name} ramp`, rainbowColors(16), w.ramp)
+    is(`${name} report tokens`, Object.fromEntries(reportTokens()), w.tokens)
+    is(`${name} figures`, [F.best, F.ahead, F.behind], [w.bestLap, w.ahead, w.behind])
+    is(`${name} burnt`, burnt(), w.burnt)
+    is(`${name} best sector`, HUE.best.toUpperCase(), w.bestSector)
+    is(`${name} verdicts and marks`, [HUE.ramp[1], HUE.ramp[1], vars['--mid']], [w.verdict.caution[0], w.marks.warn, w.mid])
+    is(`${name} note`, paletteNote(note, HUE.cb).match(/(\w+) slower than usual, (\w+) quicker/)?.slice(1), w.words)
+    is(`${name} variables`, [vars['--lo'], vars['--mid'], vars['--hi'], vars['--best'].toUpperCase()], [w.behind, w.mid, w.ahead, w.bestSector])
+    if (HUE.cb) is('cb page', [vars['--faster'], vars['--slower'], HUE.ahead, HUE.behind], [w.ahead, w.behind, w.ahead, w.behind])
+  }
+  globalThis.document = was
+  if (!readFileSync(join(here, '..', 'app', 'Cues.tsx'), 'utf8').includes(`<span>${fx.item}`)) bad.push(`the tick does not say "${fx.item}"`)
+  if (bad.length) fail(`palette: ${bad.join('; ')}`)
+  else console.log(`palette: ${n} comparisons equal in the standard and the colour-blind palette (ramp, tokens, figures, burnt pair, best sector, verdicts, note words, variables)`)
+}
+
 // WEB-61: Corners ▸ Quickest passes (fixtures/quickest.json, dump_quickest.py): the real
 // QuickestPassTable's cells after refresh() — every row's Corner · Quickest · Lap · Level with, its
 // play order and the "Level with" text at each step of it, the sector rule, "N laps not counted",
@@ -1973,8 +2007,7 @@ if (marksFx) {
     same('runs too short', [got.short, got.short ? B.shortNote(got.short) : ''], [want.short, want.shortNote])
     same('marks', list.map((m) => [KIND[m[0]], m[0] === 0 && m[3][0] === 2 ? 'warn' : 'bad', B.line(m).replace(/^.*? · /, '')]), want.marks.map(([k, , , c, w]) => [k, c, w]))
     list.forEach((m, k) => { for (const e of [1, 2]) if (!(Math.abs(m[e] - want.marks[k]?.[e]) <= 1e-6)) bad.push(`mark ${k}: ${m[e]} s, desktop ${want.marks[k]?.[e]} s`) })
-    // the desktop's own tooltip less the key the web does not have (WEB-113.22)
-    same('resting text', B.restTip({ list, short: 0 }), want.rest.replace('B adds one at the playhead; , and . jump', ', and . jump'))
+    same('resting text', B.restTip({ list, short: 0 }), want.rest)
     for (const b of want.bands) for (const [w, ww] of Object.entries(b.widths)) {
       const ink = B.runs(list, b.t0, b.t1, Number(w))
       if (same(`${w} px over ${b.t0}…${b.t1}`, ink, ww.runs)) count.ink += ink.length
@@ -1994,6 +2027,60 @@ if (marksFx) {
   const total = Object.keys(marksFx.sessions).length + (marksFx.seeded ?? []).length
   console.log(`marks: ${count.cases} of ${total} cases equal (${Object.keys(marksFx.sessions).length} sessions with the web's own marks): ${count.marks} marks and ` +
     `${count.short} runs too short, ${count.ink} pieces of ink, ${count.hovers} hovers, ${count.jumps} jumps with their status lines`)
+}
+
+// WEB-161: the driver's own marks (fixtures/own_marks.json, dump_own_marks.py: the desktop's studio.marks, its MarksPanel and
+// MarkDialog offscreen, _MarksBand, _jump_to_mark and _on_mark_extend) against ownMarks.ts and video/marksBand.ts: what the
+// store holds read back, a new mark, the anchors, his and the derived ones merged, the band with its ink and hovers, every
+// jump, the page's rows with their hovers, filters, searches and orders, what Extend says, and each mark's lap.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'own_marks.json'), 'utf8')), S = fx.seeded
+  const B = await import(pathToFileURL(join(web, 'src', 'video', 'marksBand.ts')).href), O = await import(pathToFileURL(join(here, 'ownMarks.ts')).href)
+  const bad = [], n = { anchors: 0, records: 0, rows: 0, views: 0, ink: 0, hovers: 0, jumps: 0, extends: 0, laps: 0 }
+  const same = (what, a, b, k, by = 1) => { if (JSON.stringify(a) === JSON.stringify(b)) n[k] += by; else bad.push(`${what}: web ${JSON.stringify(a)?.slice(0, 260)} ≠ desktop ${JSON.stringify(b)?.slice(0, 260)}`) }
+  const starts = S.chapters.map((_, k) => S.chapters.slice(0, k).reduce((a, [, d]) => a + d, 0)), clock = { stems: S.chapters.map(([c]) => c), starts, durs: S.chapters.map(([, d]) => d) }
+  for (const [t, c, l] of S.anchors) { const [wc, wl] = O.anchor(clock, t); same(`anchor of ${t}`, [wc, Math.abs(wl - l) < 1e-9], [c, true], 'anchors') }
+  for (const [raw, want] of S.raw) same(`record ${raw.id}`, O.normMark(raw), want, 'records')
+  for (const want of S.new) {
+    const m = O.newMark(want.chapter, want.t, want.type)
+    same(`a new ${want.type}`, [/^[0-9a-f]{12}$/.test(m.id), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(m.created), { ...m, id: '', created: '' }], [true, true, want], 'records')
+  }
+  same('types', O.TYPES.map((t) => [t, O.cap(t)]), S.dialog.types, 'records')
+  same('colours', O.COLOURS.map((c) => [c, O.cap(c)]), S.dialog.colours, 'records')
+  for (const [type, colour, to, want] of S.dialog.turns) same(`${type} in ${colour} to ${to}`, colour === O.typeColour(type) ? O.typeColour(to) : colour, want, 'records')
+  // the desktop's derived marks as the web's tuples, off their own words
+  const autos = (c) => c.merged.filter(([id]) => id === null).map(([, type, t, end, , , , note]) => (type === 'dropout' ? [1, t, end, parseFloat(note)] : [2, t, end, note.replace('lap left out of the times — ', '')]))
+  for (const [name, c] of Object.entries(S.cases)) {
+    const mine = name === 'derived only' ? [] : S.stored, { list, off } = O.merged(autos(c), mine, clock), all = [...list, ...off]
+    same(`${name}: merged`, all.map((m, k) => (k < list.length ? [m[0] === 3 ? m[3].id : null, m[1], m[0] === 3 && m[3].t_end === null ? null : m[2]] : [m.id, null, null])), c.merged.map(([id, , t, end]) => [id, t, end]), 'rows', all.length)
+    same(`${name}: resting text`, B.restTip({ list, short: 0 }), c.rest, 'rows', 0)
+    for (const [t, dir, k] of c.near) { const m = B.neighbour(list, t, dir); same(`${name}: neighbour of ${t}`, m ? all.indexOf(m) : null, k, 'jumps') }
+    for (const [t, dir, to, said] of c.jumps) { const m = B.neighbour(list, t, dir); same(`${name}: jump from ${t}`, [m?.[1] ?? null, m ? B.line(m, true) : dir > 0 ? 'no more marks ahead' : 'no marks before here'], [to, said], 'jumps') }
+    for (const b of c.bands) for (const [w, ww] of Object.entries(b.widths)) {
+      const ink = B.runs(list, b.t0, b.t1, Number(w))
+      same(`${name}: ${w} px over ${b.t0}…${b.t1}`, ink, ww.runs, 'ink', ink.length)
+      for (const [x, text] of ww.hover) same(`${name}: hover at ${x}`, B.describeAt(list, ink, x), text, 'hovers')
+    }
+    // the page; the seeded recording has no laps, so a derived mark's lap is the one of its fixture (the sessions below have the web's own)
+    const P = c.panel, rows = O.rowsOf([], { list, off }, B.words), at = (r) => rows.indexOf(r)
+    rows.forEach((r, k) => { if (c.merged[k][8] !== null) { r.lap = c.merged[k][8] + 1; r.cells[1] = String(r.lap) } })
+    rows.forEach((r, k) => same(`${name}: row ${k}`, [r.cells, r.tip, r.colour], P.cells[k], 'rows'))
+    same(`${name}: buttons`, rows.map((r) => [!!r.own, !!r.own && !!r.mark, !!r.own]), P.allow, 'rows', 0)
+    same(`${name}: headers`, [O.HEADERS, O.FILTERS], [P.headers, P.filters], 'views')
+    same(`${name}: opens on`, O.sorted(rows, 0, true).map(at), P.first, 'views')
+    for (const [f, needle, want] of P.views) { const got = O.shown(rows, f, needle).map(at); same(`${name}: ${f} "${needle}"`, got.length ? got : null, want, 'views') }
+    // its Lap column sorts the digits as text; the web's by number (WEB-161.23)
+    for (const [col, down, want] of P.sorts) if (col !== 1) same(`${name}: by ${P.headers[col]} ${down ? 'down' : 'up'}`, O.sorted(rows, col, !!down).map(at), want, 'views')
+  }
+  for (const [id, t, said, end] of S.extends) { const m = S.stored.find((x) => x.id === id), [text, e] = O.extended(clock, m, t); same(`extend ${id} to ${t}`, [text, e === null ? null : +e.toFixed(6)], [said, end === null ? null : +end.toFixed(6)], 'extends') }
+  for (const [name, want] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { bad.push(`${name}: not seen`); continue }
+    for (const [t, lap] of want.own) same(`${name}: the lap at ${t} s`, O.lapOf(s.laps, [3, t, t, {}]), lap, 'laps')
+    s.stats.marks.list.forEach((m, k) => same(`${name}: mark ${k}'s lap`, O.lapOf(s.laps, m), want.auto[k], 'laps'))
+  }
+  if (bad.length) fail(`own marks: ${bad.length}: ${bad.slice(0, 6).join('; ')}`)
+  console.log(`own marks: ${n.records} records and choices, ${n.anchors} anchors, ${n.rows} rows, ${n.views} filters and orders, ${n.ink} pieces of ink, ${n.hovers} hovers, ${n.jumps} jumps, ${n.extends} extensions, ${n.laps} laps${bad.length ? ' — NOT EQUAL' : ' equal'}`)
 }
 
 // WEB-88: the copied stats summary (fixtures/report.json, dump_report.py: the desktop's real
@@ -2158,6 +2245,51 @@ if (slowFx) {
     `${clips} pass clips within ${worst.toExponential(1)} s`)
 }
 
+// WEB-155: a compare at one pass (fixtures/typical.json, dump_typical.py: the real desktop code). Per session: every coaching
+// row's Compare (its hover, caption and status); every counted pass, corner and sector, set beside the typical one or
+// refused, in words; and per stretch compared, the edges and clips both videos are read through, and each badge through the clip.
+if (oi < 0) {
+  const T = await import(pathToFileURL(join(here, 'typical.ts')).href)
+  const { badge } = await import(pathToFileURL(join(here, 'badge.ts')).href)
+  let rows = 0, reads = 0, pairs = 0, worst = 0
+  const same = (at, got, want) => { rows++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(`typical ${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  for (const [name, fx] of Object.entries(JSON.parse(readFileSync(join(here, 'fixtures', 'typical.json'), 'utf8')).sessions)) {
+    const s0 = statsSeen.get(name), a = analysisSeen.get(name)
+    if (!s0 || !a) { fail(`typical: no session for ${name}`); continue }
+    const page = new Map((s0.coaching?.page?.rows ?? []).map((r) => [r[0], r]))
+    for (const [cid, tip, caption, say] of fx.coach) {
+      const r = page.get(cid), p = r?.[4] ? T.coachPass(s0, cid) : null
+      same(`${name} C${cid} Compare`, [T.coachTip(cid, p, !!r?.[4]), p && T.coachCaption(p), p && T.coachStatus(p, r[1], T.toSecond(r[3]))], [tip, caption, say])
+    }
+    for (const st of fx.states) {
+      const t = st.lines.length ? a.sectors(st.lines) : null
+      const s = { ...s0, stats: { ...s0.stats, sectorGuides: t?.guides ?? undefined, splits: t?.splits ?? undefined, lapS: t?.lapS ?? undefined, quickestS: t?.quickest ?? undefined } }
+      for (const [n, key, no, caption, say, tip] of st.passes) {
+        const at = `${name} lap ${n} ${key}`, v = T.versus(s, n, key)
+        same(at, T.refusal(s, n, key), no)
+        if (no === null) same(at, v && [T.versusCaption(v), T.versusStatus(v), T.versusTip(v)], [caption, say, tip])
+      }
+      for (const w of st.reads) {
+        const at = `${name} ${w.pair} ${w.key}`, t0 = w.pair.map((n) => s.laps.find((l) => l.n === n).startT)
+        const e = w.pair.map((n) => T.stretchOf(s, n, w.key)), of = T.counted(s, w.key)
+        pairs++
+        const off = Math.max(...e.flatMap((x, i) => x.map((v, k) => Math.abs(v - t0[i] - w.sides[i][k]))))
+        worst = Math.max(worst, off)
+        if (!(off < 1e-6)) fail(`typical ${at}: edges and clips ${off} s off`)
+        const A = new T.Anchor(s, w.pair, w.key, e[0], e[1], of.get(w.pair[0]), of.get(w.pair[1]), w.key > 0 ? 0.07 : T.levelOf(s, w.key))
+        same(at, T.anchorTip(A), w.tip)
+        for (const [i, tIn, text, coloured] of w.at) {
+          const [d, neutral] = A.value(i, t0[i] + tIn), b = badge(d, neutral)
+          reads++
+          if (b.text !== text || !!b.cls !== coloured) fail(`typical ${at} pane ${i} at ${tIn}: web ${JSON.stringify(b)} ≠ desktop ${JSON.stringify([text, coloured])}`)
+        }
+      }
+    }
+  }
+  if (pairs < 8 || rows < 200) fail(`typical: only ${pairs} pairs and ${rows} lines compared`)
+  console.log(`  compare at one pass (WEB-155): ${rows} refusals, captions and status lines string-equal to the desktop's; ${reads} badges through ${pairs} pairs' clips, their edges within ${worst.toExponential(1)} s`)
+}
+
 // WEB-113: a played pass (fixtures/pass.json, dump_pass.py: the real desktop code). Per session, with no
 // sector line and with two sets of them: every Quickest passes row's clips (withClips, seconds from the
 // lap's start), its window on the best lap and the chart's framing of it, the map's square and the
@@ -2231,6 +2363,8 @@ if (passFx) {
 // (analysis/reportHtml.ts) is compared string-equal, the generator <meta>'s version set aside, in the
 // desktop's order; the blocks not built yet are named. Seeded stand-ins (timing, track, day and
 // unread chapters patched) compare the meta header, SLOW LAPS and the Laps table, the blocks those patches reach.
+const htmlSeen = new Map()   // WEB-150 reads the same sessions
+let htmlDoc = null           // ...and WEB-154 their pages' writer
 const htmlFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_html.json'), 'utf8')) : realExtra?.reportHtml
 if (htmlFx) {
   const R = await import(pathToFileURL(join(here, 'report.ts')).href)
@@ -2257,9 +2391,11 @@ if (htmlFx) {
   }
   const webDoc = (h) => [...H.headBlock(h.summary, 'Pacer Studio (web)'), ...H.metaBlock(h), ...H.coachingBlock(h), ...H.groupsBlock(h),
     ...H.cornersBlock(h), ...H.slowLapsBlock(h), ...H.lapsBlock(h), '</main></body></html>'].join('\n')
+  htmlDoc = (s, input) => { const h = input && H.reportHtmlInput(s, input); return h ? webDoc(h).replace(GEN, '') : null }
   let cases = 0, equal = 0, left = new Set()
   const cmp = (where, s, input, want, only) => {
     cases++
+    htmlSeen.set(where, [s, input])
     const h = s && input && H.reportHtmlInput(s, input)
     if (!want || !h) {
       if (Boolean(want) !== Boolean(h)) fail(`report html ${where}: web ${h ? 'writes a page' : 'writes none'}, desktop ${want ? 'writes one' : 'writes none'}`)
@@ -2345,6 +2481,240 @@ if (htmlFx) {
     }
   }
   console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
+}
+
+// WEB-150: the lap times file, the selected lap's corners and the corner walk (fixtures/parity.json, dump_parity.py:
+// the real write_laps_csv, CornerTable and step_corner_pass over the same sessions as the block above). The file is
+// compared byte for byte; the table cell by cell in km/h and in mph; the walk by what it plays, or says.
+const parityFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'parity.json'), 'utf8')) : null
+if (parityFx) {
+  const { lapsCsv } = await import(pathToFileURL(join(here, 'lapsCsv.ts')).href)
+  const { LAP_CORNER_COLUMNS, lapCorners } = await import(pathToFileURL(join(here, 'lapCorners.ts')).href)
+  const { inMph } = await import(pathToFileURL(join(here, 'mph.ts')).href)
+  const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  let files = 0, rows = 0, cells = 0, steps = 0, heads = 0
+  const marks = new Set(), said = new Set()
+  // `w`: the session with the sector lines' guides and Quickest passes, which the walk reads
+  const hold = (name, want, s, input, w) => {
+    const got = lapsCsv(s, input)
+    if ((got ?? null) !== (want?.csv ?? null)) {
+      const g = (got ?? '').split('\r\n'), w = (want?.csv ?? '').split('\r\n'), k = w.findIndex((l, i) => g[i] !== l)
+      fail(`lap times file, ${name}: line ${k + 1}: web ${JSON.stringify(g[k])} ≠ desktop ${JSON.stringify(w[k])}`)
+    }
+    if (want) { files++; rows += want.csv.split('\r\n').length }
+    for (const [unit, t] of Object.entries(want?.corners ?? {})) {
+      const x = unit === 'mph' ? inMph(s) : s
+      for (const [n, [self, wantRows]] of Object.entries(t.laps)) {
+        const v = lapCorners(x, Number(n)), at = `lap corners, ${name} lap ${n} (${unit})`
+        if (!v) { if (wantRows.length) fail(`${at}: no table`); continue }
+        if (v.caption !== t.caption || v.self !== self) fail(`${at}: web ${JSON.stringify([v.caption, v.self])} ≠ desktop ${JSON.stringify([t.caption, self])}`)
+        v.tips.forEach((tip, k) => { if (tip !== t.tips[k]) fail(`${at}: the hover of ${LAP_CORNER_COLUMNS[k]}: web ${JSON.stringify(tip)} ≠ desktop ${JSON.stringify(t.tips[k])}`) })
+        if (v.rows.length !== wantRows.length) fail(`${at}: ${v.rows.length} rows, desktop ${wantRows.length}`)
+        wantRows.forEach((r, i) => r.forEach((c, k) => {
+          const q = v.rows[i]?.cells[k], mark = !q ? '' : q.best ? 'b' : q.muted ? 'm' : q.tone ? (q.tone > 0 ? '-' : '+') : ''
+          const g = q && (mark || q.tip ? [q.text, mark, q.tip ?? ''] : q.text)
+          cells++
+          marks.add(mark)
+          if (JSON.stringify(g) !== JSON.stringify(c)) fail(`${at} C${i + 1} ${LAP_CORNER_COLUMNS[k]}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(c)}`)
+        }))
+      }
+    }
+    for (const [[n, a, quick], step, answer] of want?.walk ?? []) {
+      const lap = s.laps.find((l) => l.n === n)
+      const to = quick === undefined ? P.walk(w, step, null, P.mediaAt(s, lap.startT + a)) : P.walk(w, step, { lapN: n, key: a, quick: !!quick }, 0)
+      steps++
+      // a lap that is no row of the grid: the desktop adds its ⚠ kind in brackets, which the Laps table gives here (lapRefusal)
+      const wanted = typeof answer === 'string' ? answer.replace(/(not counted in the corner times) \([^)]*\)/, '$1') : answer
+      if ('say' in to) said.add(to.say.replace(/[\d.]+/g, '#'))
+      if (JSON.stringify('say' in to ? to.say : [to.lapN, to.key]) !== JSON.stringify(wanted))
+        fail(`corner walk, ${name} from ${JSON.stringify([n, a, quick])} ${step > 0 ? '⌥→' : '⌥←'}: web ${JSON.stringify(to.say ?? [to.lapN, to.key])} ≠ desktop ${JSON.stringify(wanted)}`)
+    }
+  }
+  const cutBy = (s, t) => (t ? { ...s, stats: { ...s.stats, sectorGuides: t.guides ?? undefined, quickestS: t.quickest } } : s)
+  for (const [name, want] of Object.entries(parityFx.sessions)) {
+    const [s, input] = htmlSeen.get(name) ?? []
+    if (!s) { fail(`parity: no session for ${name}`); continue }
+    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
+    hold(name, want, s, input, cutBy(s, lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null))
+  }
+  // WEB-165: all of it once more after the start/finish line was moved (fixtures/moved.json, dump_moved.py), on the STORED Session cut anew as the
+  // sectors worker does; and the lap a playhead beside each line is in, by which playing on follows into the next one.
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const movedFx = JSON.parse(readFileSync(join(here, 'fixtures', 'moved.json'), 'utf8'))
+  for (const [name, steps_] of Object.entries(movedFx.sessions)) {
+    const s0 = statsSeen.get(name)
+    if (!s0) { fail(`moved line: no session for ${name}`); continue }
+    const held = analyzeDetailed({ ...s0.raw, imu: undefined }, core, { key: s0.key, name: s0.name, bytes: s0.bytes }, { gpsLagS: s0.gpsLagS ?? 0, kept: { imu: s0.kept, g: s0.g, thetaB: s0.thetaB } })
+    statsSeen.set(name, s0)   // the scan's, for what is compared below
+    for (const { what, line, confirmed, sectors, want, playhead } of steps_) {
+      const { session: s, analysis } = held.analysis.recut(line, confirmed), at = `${name}, ${what}`
+      const t = sectors.length ? analysis.sectors(sectors) : null
+      const x = t ? { ...s, sectorLines: sectors, stats: { ...s.stats, lapS: t.lapS, sectors: t.sectors ?? undefined, splits: t.splits ?? undefined } } : s, input = R.reportInput(x, false)
+      hold(at, want, x, input && { ...input, chapters: htmlFx.sessions[name].chapters }, cutBy(x, t))
+      for (const [when, n] of playhead) { heads++; same(`playhead, ${at}, ${when} s`, P.lapAt(s, P.mediaAt(s, when)), n) }
+    }
+  }
+  if (!realFiles.length) {
+    const all = Object.values(parityFx.sessions).map((w) => w?.csv ?? '').join('')
+    for (const what of ['Theoretical best,', 'excluded-stopped', 'excluded-band', 'excluded-open', 'S2_s', ',gps-dropout,', 'summary: quality [p]', 'quality [e]', 'quality [u]', 'quality [b]', 'break in series', 'summary: corners_interpolated'])
+      if (!all.includes(what)) fail(`lap times file: no case writes "${what}"`)
+    if (marks.size !== 5) fail(`lap corners: only the marks ${JSON.stringify([...marks])} are drawn by any case`)
+  }
+  console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences; ${heads} places of the playhead in the desktop's lap`)
+}
+
+// WEB-161: the Laps table's sort, Δbest bar and hovers, tied ★ and the strip of the laps left out (fixtures/lap_table.json,
+// dump_lap_table.py: the real LapTable, clicked and read offscreen over the same sessions).
+const tableFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'lap_table.json'), 'utf8')) : null
+if (tableFx) {
+  const T = await import(pathToFileURL(join(here, 'lapTable.ts')).href), { gapTo } = await import('../app/format.ts')
+  let cells = 0, sorts = 0, strips = 0
+  const near = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9)
+  const eq = (what, g, w) => { if (JSON.stringify(g) !== JSON.stringify(w)) fail(`lap table, ${what}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`) }
+  const table = (name, s, want) => {
+    const laps = s.laps.filter((l) => l.valid), d = T.deltaCells(s), best = laps.find((l) => l.n === s.summary.fastestN)
+    eq(`${name}: the laps`, laps.map((l) => l.n), want.delta.map((r) => r[0]))
+    for (const [n, text, bar, tip, star] of want.delta) {
+      const l = laps.find((x) => x.n === n), c = d.get(n), at = `${name} lap ${n}`
+      cells++
+      eq(`${at} Δbest`, s.track.provisional || !best || l === best ? '—' : gapTo(l.timeS, best.timeS), text)
+      if (!!c.bar !== !!bar || (bar && !(near(c.bar[0], bar[0]) && c.bar[1] === bar[1] && c.bar[2] === bar[2]))) eq(`${at} bar`, c.bar, bar)
+      eq(`${at} hover`, c.tip, tip)
+      eq(`${at} ★`, T.starTip(s, l).split('\n')[0], star)
+    }
+    eq(`${name}: header hovers`, [...T.HEAD_TIPS.slice(1), ...want.tips.slice(2).map((_, i) => T.splitTip(i + 1))], want.tips)
+    let rows = laps
+    for (const [col, down, order] of want.sort) { rows = T.sorted(s, rows, col, down); sorts++; eq(`${name}: by column ${col}${down ? ', down' : ''}`, rows.map((l) => l.n), order) }
+    const x = T.excludedStrip(s)
+    if (x) strips++
+    eq(`${name}: the strip`, x && [x.head, x.warn, x.note, x.tip, x.laps], want.strip)
+  }
+  for (const [name, want] of Object.entries(tableFx.sessions)) {
+    const s = htmlSeen.get(name)?.[0]
+    if (s) table(name, s, want)
+    else fail(`lap table: no session for ${name}`)
+  }
+  const known = statsSeen.get('known'), ids = known.laps.filter((l) => l.valid).map((l) => l.n)
+  tableFx.seeded.forEach(([w, want], k) => {
+    const more = (i, over) => ({ ...known.laps[0], n: 101 + i, valid: false, clean: false, ...over })
+    table(`seeded ${k + 1}`, { ...known, summary: { ...known.summary, fastestN: ids[w.best] }, stats: { ...known.stats, tiles: { ...known.stats.tiles, tip: undefined }, cellTip: undefined, lapsTbl: { interp: [], excl: Array.from({ length: w.left }, (_, i) => [101 + i, 20.0004 + i, 300.5 + 7 * i, 'off the session median']) } },
+      laps: [...ids.map((n, i) => ({ ...known.laps[0], n, valid: true, clean: !w.flagged.includes(i), timeS: w.times[i], distanceM: 960.5 + i })),
+        ...Array.from({ length: w.left }, (_, i) => more(i, { timeS: 20 })), ...Array.from({ length: w.brief }, (_, i) => more(50 + i, { timeS: 1 }))] }, want)
+  })
+  for (const [list, want] of tableFx.scales) if (!near(T.barScale(list.map((g) => g ?? NaN)), want)) eq(`the bar's scale of ${JSON.stringify(list)}`, T.barScale(list.map((g) => g ?? NaN)), want)
+  for (const [gap, clipped, want] of tableFx.tips) eq(`the hover of ${gap}`, T.deltaTip(gap, clipped), want)
+  // The shortcut card: every row a desktop row, word for word, or one that says which it stands for; in the desktop's order.
+  const { ROWS } = await import('../app/shortcutRows.ts')
+  let rowsN = 0, last = -1
+  for (const [group, rows] of ROWS) for (const [keys, what, as] of rows) {
+    rowsN++
+    if (as === '') continue
+    const k = tableFx.card.findIndex((c) => c[0] === group && c[2] === (as ?? what))
+    if (k < 0) { fail(`shortcut card: the desktop has no "${as ?? what}" under ${group}`); continue }
+    if (as === undefined && tableFx.card[k][1] !== keys && !(keys === '?' && tableFx.card[k][1].endsWith('?'))) fail(`shortcut card, "${what}": ${JSON.stringify(keys)} ≠ desktop ${JSON.stringify(tableFx.card[k][1])}`)
+    if (k < last) fail(`shortcut card: "${what}" is out of the desktop's order`)
+    last = k
+  }
+  console.log(`shortcut card: ${rowsN} rows in the desktop's groups, order and words`)
+  console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
+}
+
+// WEB-154: the start/finish line moved (fixtures/timing_line.json, dump_timing_line.py: the real CentralView's edits, undos and
+// reverts over the same sessions). The web's side is what the page has: the STORED Session's GPS and the few results it keeps of
+// the IMU, held and cut anew, with the undo stack and the words the map's controls use. After every step: the lines, the trust, what is
+// offered, kept and said, every lap, why there is none, the table's rule, the rotation cross-check and the HTML report line by line.
+const lineFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'timing_line.json'), 'utf8')) : null
+if (lineFx) {
+  const { crc32 } = await import('node:zlib')
+  const T = await import(pathToFileURL(join(here, 'retime.ts')).href)
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const { unpackYaw, packYaw } = T
+  const plain = (v) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? [...x] : x))
+  let steps = 0, lines = 0, lapsN = 0, rots = 0, worst = 0
+  const seen = new Set(), took = []
+  for (const [name, wants] of Object.entries(lineFx.sessions)) {
+    const s0 = statsSeen.get(name)
+    if (!s0) { fail(`timing line: no session for ${name}`); continue }
+    const { kept, ...bare } = s0, home = s0.track.line
+    const hold = () => analyzeDetailed({ ...s0.raw, imu: undefined }, core, { key: s0.key, name: s0.name, bytes: s0.bytes },
+      { gpsLagS: s0.gpsLagS ?? 0, kept: { imu: kept, g: s0.g, thetaB: s0.thetaB } })
+    const held = hold(), cut = (line, ok) => { const t0 = performance.now(), r = held.analysis.recut(line, ok); took.push(performance.now() - t0); return r }
+    // held, and cut again by its own line, it is the scan's Session to the last bit
+    const back = held.analysis.recut(home, false).session, { fitted: _f, confirmed: _c, ...track } = back.track
+    for (const [what, x] of [['held', hold().session], ['cut by its own line', { ...back, track }]])
+      for (const k of new Set([...Object.keys(bare), ...Object.keys(x)])) if (plain(x[k]) !== plain(bare[k])) fail(`timing line ${name}: ${what}, Session.${k} is not the scan's`)
+    const stack = []
+    let cur = { line: home, confirmed: false, sectors: [] }, now = { ...held, session: { ...held.session } }, saved = null
+    const has = (r) => r.session.laps.some((l) => l.valid)
+    const go = (to, guard) => { const r = cut(to.line, to.confirmed); if (guard && !has(r)) return false; cur = to; now = r; if (has(r)) saved = to; return true }
+    for (const [k, w] of wants.entries()) {
+      const at = `timing line ${name} step ${k} (${w.do} ${w.what ?? ''})`
+      let say = null, ok
+      if (w.do === 'edit') {
+        T.pushState(stack, cur, has(now))
+        const line = w.line.map((v, e) => (Math.abs(v - cur.line[e]) < 1e-7 ? cur.line[e] : v))
+        go({ line, confirmed: cur.confirmed || T.startMoved(cur.line, line), sectors: w.sectors }, false)
+      } else if (w.do === 'undo') {
+        const to = stack.at(-1), was = cur
+        if ((ok = !!to && go(to, true))) { stack.pop(); say = T.undoLine(T.spread(to.line, was.line) > 0.05, to.sectors.length - was.sectors.length) }
+        else if (to) cut(cur.line, cur.confirmed)
+      } else if (w.do === 'revert') {
+        ok = !T.near(cur.line, home)
+        if (ok) { T.pushState(stack, cur, true); if (!(ok = go({ line: home, confirmed: false, sectors: cur.sectors }, true))) stack.pop() }
+      }
+      steps++
+      if (w.ok !== undefined) same(`${at} done`, ok, w.ok)
+      if (w.do !== 'revert') same(`${at} said`, say, w.say ?? null)
+      if (say) seen.add(say.replace(/\d+/, '#'))
+      const s = now.session, off = (a, b) => (a.length === b.length ? Math.max(0, ...a.map((v, e) => Math.abs(v - b[e]))) : Infinity)
+      if (!(off(cur.line, w.line) <= 1e-4) || !(off(cur.sectors.flat(), w.sectors.flat()) <= 1e-4)) fail(`${at}: lines ${cur.line} | ${cur.sectors} ≠ desktop ${w.line} | ${w.sectors}`)
+      same(`${at} confirmed`, cur.confirmed, w.confirmed)
+      same(`${at} provisional`, s.track.provisional, !w.verified)
+      same(`${at} undo offered`, stack.length, w.undo)
+      same(`${at} revert offered`, !T.near(cur.line, home), w.revert)
+      if (!saved !== !w.kept || (saved && (!(off(saved.line, w.kept[0]) <= 1e-4) || !(off(saved.sectors.flat(), w.kept[1].flat()) <= 1e-4) || saved.confirmed !== w.kept[2]))) fail(`${at}: kept ${JSON.stringify(saved)} ≠ desktop ${JSON.stringify(w.kept)}`)
+      same(`${at} laps`, s.laps.length, w.laps.length)
+      w.laps.forEach(([n, a, b, valid], i) => {
+        const l = s.laps[i]
+        lapsN++
+        if (!l || l.n !== n || l.valid !== valid) return fail(`${at} lap ${n}: ${l?.n} valid ${l?.valid}, desktop ${valid}`)
+        worst = Math.max(worst, Math.abs(l.startT - a), Math.abs(l.endT - b))
+      })
+      same(`${at} best`, s.summary.fastestN, w.best)
+      same(`${at} no laps`, s.noLaps ?? null, w.none)
+      // the Laps table's rule (app/LapTable.tsx): provisional, no star, no gap, all of it muted; else the best lap starred
+      for (const [n, [, gap, star, muted, tip, lapMuted]] of Object.entries(w.table)) {
+        if (lapMuted) fail(`${at} lap ${n}: the desktop mutes the Lap cell`)
+        if (!w.verified && (gap !== '—' || star || !muted || !tip)) fail(`${at} lap ${n}: provisional, the desktop prints ${gap}${star} (${muted}) "${tip}"`)
+        if (w.verified && Number(n) === s.summary.fastestN && !star) fail(`${at} lap ${n}: no star on the desktop's best lap`)
+        if (tip.startsWith('Provisional')) seen.add(tip)
+      }
+      const r = now.analysis.rotation()
+      if (kept?.yaw) {
+        rots++
+        const got = r && [r.n, r.loopN, r.loopRatioGyro, r.loopRatioPath, r.cornerCorr, r.ok, r.gpsLagS]
+        if (!got !== !w.rotation || got?.some((v, e) => (typeof v === 'number' ? !(Math.abs(v - w.rotation[e]) <= 1e-6) : v !== w.rotation[e]))) fail(`${at} rotation: ${got} ≠ desktop ${w.rotation}`)
+      }
+      const t = cur.sectors.length ? now.analysis.sectors(cur.sectors) : null, x = t ? { ...s, sectorLines: cur.sectors, stats: { ...s.stats, lapS: t.lapS } } : s
+      const input = R.reportInput(x, false), page = htmlDoc(x, input && { ...input, chapters: htmlFx.sessions[name].chapters })?.split('\n') ?? null
+      if (!page !== !w.page) fail(`${at}: the report is ${page ? 'written' : 'not written'}`)
+      else if (page) {
+        const bad = w.page.findIndex((c, i) => page[i] === undefined || crc32(page[i]) !== c)
+        lines += page.length
+        if (bad >= 0 || page.length !== w.page.length) fail(`${at}: the report's line ${bad + 1} of ${page.length} (desktop ${w.page.length}) is not the desktop's: ${page[bad]?.slice(0, 300)}`)
+      }
+    }
+  }
+  if (!(worst <= 1e-6)) fail(`timing line: a crossing is off by ${worst} s`)
+  for (const what of ['Reverted the last start/finish-line edit.', 'Reverted the last timing-line edit.', 'Removed # sector lines.', 'Provisional timing — see the map to set the start/finish line.'])
+    if (!seen.has(what)) fail(`timing line: no step says "${what}"`)
+  // the yaw rate as it is kept: stamps that bend at every payload come back
+  const t = Float64Array.from({ length: 2000 }, (_, i) => i * 0.005 + Math.floor(i / 200) * 0.0004), y = t.map((v) => Math.sin(v))
+  const u = unpackYaw(packYaw({ t, yaw: y }))
+  if (t.some((v, i) => Math.abs(v - u.t[i]) > 2e-6 || Math.abs(y[i] - u.yaw[i]) > 1e-7)) fail('timing line: the kept yaw rate does not come back')
+  took.sort((a, b) => a - b)
+  console.log(`timing line: ${steps} steps over ${Object.keys(lineFx.sessions).length} sessions equal, ${lapsN} laps (worst crossing ${worst.toExponential(1)} s), ${rots} rotation cross-checks, ${lines} report lines; ` +
+    `${took.length} cuts, median ${took[took.length >> 1].toFixed(1)} ms, worst ${took.at(-1).toFixed(1)} ms`)
 }
 
 // WEB-92: the report's lap card and lap strip (fixtures/report_figures.json, dump_report_figures.py:
@@ -2672,6 +3042,24 @@ if (!realFiles.length) {
   same('PB mark, another chapter of this recording', said(was, { ...of(['GX0009', 44.5, noon(30) + 9e5, 1]), laps: 4 }), 'NEW PB · −0.10 s vs 2 Aug')
   same('PB mark, part of a fuller recording', said(was, { ...of(['GX0009', 44.5, noon(30) - 9e5, 1]), laps: 14 }), '')
   same('PB mark, the same number on another day', said(of(['GX0009', 44.2, noon(3), 1])), 'NEW PB · −0.20 s vs 3 Aug')
+  // WEB-165: the kept best is what the laps say now (library.upsert): cut anew without a clean lap the recording has none, one chapter alone does
+  // not displace all of them, and the others' best stands again.
+  const { decide } = await import(pathToFileURL(join(web, 'src', 'store', 'pbs.ts')).href)
+  const day = (key, times, files, startMs, timing = {}) => ({ key, track: { name: 'Loop', provisional: false }, timing: { media: false, droppedFraction: 0, lapDropouts: [0, 2], ...timing }, raw: { chapterNames: files }, stats: { report: { wall: startMs } }, corners: { list: [] },
+    laps: times.map((timeS, i) => ({ n: i + 1, timeS, valid: true, clean: timeS < 60 })) })
+  const bestOf = (r) => r && [r.timeS, r.sessionId, r.rows.map((x) => `${x.key} ${x.timeS}`).join()]
+  const both = ['GX010009.MP4', 'GX020009.MP4'], other = decide(day('GX0001', [45], ['GX010001.MP4'], noon(2)), 'other', 2, undefined, [], [])[1]
+  const [v1, first] = decide(day('GX0009', [44, 46], both, noon(3)), 'mine', 3, other, other.rows, [])
+  same('PB kept', JSON.stringify([v1.kind, ...bestOf(first)]), JSON.stringify(['pb', 44, 'mine', 'GX0001 45,GX0009 44']))
+  const [v2, slower] = decide(day('GX0009', [44.5, 46], both, noon(3)), 'mine', 3, first, first.rows, [])
+  same('PB kept, a slower cut', JSON.stringify([v2.kind, ...bestOf(slower)]), JSON.stringify(['pb', 44.5, 'mine', 'GX0001 45,GX0009 44.5']))
+  const [v3, none] = decide(day('GX0009', [70, 71], both, noon(3)), 'mine', 3, first, first.rows, [{ id: 'other', key: 'GX0001', track: 'Loop', fastestS: 45, date: 2 }])
+  same('PB kept, a cut without a clean lap', JSON.stringify([v3, ...bestOf(none)]), JSON.stringify([null, 45, 'other', 'GX0001 45']))
+  const [v5, guess] = decide(day('GX0009', [40], both, noon(3), { media: true }), 'mine', 3, first, first.rows, [])
+  same('PB kept, estimated timing', JSON.stringify([v5, ...bestOf(guess)]), JSON.stringify([null, 45, 'GX0001:', 'GX0001 45']))
+  same('PB kept, the only recording cut so', decide(day('GX0009', [70], both, noon(3)), 'mine', 3, { ...first, rows: [] }, [], [])[1], undefined)
+  const [v4, part] = decide(day('GX0009', [46], both.slice(0, 1), noon(3)), 'mine', 3, first, first.rows, [])
+  same('PB kept, one chapter alone', JSON.stringify([v4.kind, ...bestOf(part)]), JSON.stringify(['behind', 44, 'mine', 'GX0001 45,GX0009 44']))
   console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 
@@ -2833,7 +3221,7 @@ if (!realFiles.length) {
     [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q', q: 'x=1' }])
   eq('routes of WEB-112', ['#/explore', '#/explore/x', '#/vs/a/b%2Fc', '#/vs/a', '#/vs/a/b/c', '#/track/q'].map((h) => RT.parseRoute(h)), [{ page: 'explore' }, { page: 'lost' }, { page: 'vs', a: 'a', b: 'b/c' }, { page: 'lost' }, { page: 'lost' }, { page: 'track', id: 'q' }])
   // ...and what others did about a lap of one's own: each reaction once, at its time, the same whenever it is asked
-  const R = await import('../social/reactions.ts'), t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
+  const reactions = await import('../social/reactions.ts'), R = { ...reactions, trickle: (...a) => { const g = reactions.trickle(...a); for (;;) { const s = g.next(); if (s.done) return s.value } } }, t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
   const own = { ...base, id: 'u-1', author: { id: 'me' }, lapTimeS: 20, createdAt: t0, likeCount: 0 }
   const by = (min) => R.trickle([own], w.posts, w.users, t0 + min * 6e4), count = (r) => [r.likes.length, r.comments.length, r.follows.length, r.laps.length]
   const later = by(1e5)
@@ -2847,6 +3235,27 @@ if (!realFiles.length) {
   // WEB-111: closed after 9 minutes, it is answered by nobody later on
   const ended = R.trickle([own], w.posts, w.users, t0 + 1e5 * 6e4, new Map([['u-1', t0 + 9 * 6e4]]))
   eq('nothing after it was closed', [ended.likes, ended.comments, ended.laps].map((l) => JSON.stringify(l)), [by(9).likes, by(9).comments, by(9).laps].map((l) => JSON.stringify(l)))
+  // WEB-148: a lap is answered only where it was the quickest of its class there when the answer came: held to the plain count, over
+  // many laps of one's own among the sample's; and `next` is the first moment at which anything more is said.
+  {
+    const mine = Array.from({ length: 300 }, (_, i) => { const q = w.posts[(7 * i) % w.posts.length]; return { ...q, id: `u-${i}`, author: { id: 'me' }, createdAt: w.posts.at(-1).createdAt + ((i * 7919) % 300) * 5 * 6e4, lapTimeS: Math.round(q.lapTimeS * (1.02 - (((i * 31) % 97) / 97) * 0.08) * 1000) / 1000 } })
+    const end = Math.max(...mine.map((p) => p.createdAt)) + 1e9, all = R.trickle(mine, w.posts, w.users, end), laps = [...mine, ...w.posts, ...all.laps], answered = new Set(all.laps.map((l) => l.id))
+    for (const p of mine) {
+      const at = p.createdAt + 12 * 6e4, there = laps.filter((q) => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass)
+      const due = there.some((q) => w.posts.includes(q)) && there.every((q) => q === p || q.createdAt >= at || q.lapTimeS > p.lapTimeS)
+      if (due !== answered.has(`s-${p.id}`)) fail(`social: ${p.id} is ${due ? 'not ' : ''}answered`)
+    }
+    if (answered.size < 5) fail(`social: ${answered.size} laps answered`)
+    let now = t0 - 1, steps = 0
+    for (let r = by((now - t0) / 6e4); Number.isFinite(r.next); steps++) {
+      const before = by((r.next - 1 - t0) / 6e4)
+      eq('nothing more is said before `next`', count(before), count(r))
+      now = r.next
+      r = by((now - t0) / 6e4)
+      if (steps > 40) fail('social: `next` has no end')
+    }
+    eq('all has been said after the last `next`', count(by((now - t0) / 6e4)), count(later))
+  }
   const CK = await import('../social/checks.ts')
   for (const p of w.posts) if (!CK.traceHolds(p.trace, p.lapTimeS) || !CK.traceHolds(full.get(p.id)(), p.lapTimeS, true) || CK.traceHolds(p.trace, p.lapTimeS - 0.001) || CK.traceHolds({ ...p.trace, lat: 1 }, p.lapTimeS)) fail(`social ${p.id}: held to its own trace`)
   eq('a slower lap is not answered', R.trickle([{ ...own, lapTimeS: 999 }], w.posts, w.users, t0 + 1e10).laps.length, 0)
@@ -2989,7 +3398,7 @@ if (!realFiles.length) {
   const clk = (id, who, s, when) => ({ id, author: { id: who, name: who.toUpperCase() }, lapTimeS: s, createdAt: when, t: [0, s] })
   const three = [clk('1', 'a', 10, 1), clk('2', 'b', 10.5, 2), clk('3', 'b', 10.4, 3)], parts = [[3000, 4000, 3000], [2900, 4300, 3300], [3100, 4000, 3300]]
   const b3 = SG.bestOf(three, [{ n: 1 }], parts, 'b')
-  eq('best of everyone', [b3.totalMs, b3.record.id, b3.segments.map((s) => [s.name, s.bestMs, s.lap.id, s.recordMs, s.mineMs, s.hiddenMs, s.mineLap.id])],
+  eq('best of everyone', [b3.totalMs, b3.held.id, b3.segments.map((s) => [s.name, s.bestMs, s.lap.id, s.recordMs, s.mineMs, s.hiddenMs, s.mineLap.id])],
     [9900, '1', [['Line – C1', 2900, '2', 100, 0, 200, '2'], ['C1', 4000, '1', 0, 0, 0, '3'], ['C1 – line', 3000, '1', 0, 300, 0, '2']]])
   eq('my best parts', [b3.mine.lap.id, b3.mine.totalMs, b3.mine.laps], ['3', 10200, 2])
   eq('where it hides', [SG.hiding(b3), SG.hiding(SG.bestOf(three.slice(0, 2), [{ n: 1 }], parts, 'b')), SG.hiding(SG.bestOf(three, [{ n: 1 }], parts, null)), SG.hiding(SG.bestOf([three[0], three[1], clk('4', 'b', 11, 4)], [{ n: 1 }], [parts[0], parts[1], [3000, 4500, 3500]], 'b'))],
@@ -3002,12 +3411,12 @@ if (!realFiles.length) {
     eq(`${t.name}: the parts' corners`, at(corners), at(found[t.id]))
     ms.forEach((m, i) => { if (m.length !== 2 * corners.length + 1 || !m.every(Number.isInteger) || m.reduce((a, b) => a + b) !== Math.round(1000 * of[i].lapTimeS)) fail(`social ${of[i].id}: its parts ${m}`) })
     if (best.segments.reduce((a, s) => a + s.bestMs, 0) !== best.totalMs || best.segments.some((s, k) => ms.some((m) => m[k] < s.bestMs))) fail(`social ${t.id} ${cls}: the best of everyone is not`)
-    if (best.segments.reduce((a, s) => a + s.recordMs, 0) !== Math.round(1000 * best.record.lapTimeS) - best.totalMs || best.record.id !== Q.rankLaps(of)[0].post.id) fail(`social ${t.id} ${cls}: the record's losses`)
+    if (best.segments.reduce((a, s) => a + s.recordMs, 0) !== Math.round(1000 * best.held.lapTimeS) - best.totalMs || best.held.id !== Q.rankLaps(of)[0].post.id) fail(`social ${t.id} ${cls}: the record's losses`)
     if (best.segments.reduce((a, s) => a + s.hiddenMs, 0) !== Math.round(1000 * best.mine.lap.lapTimeS) - best.mine.totalMs || best.segments.some((s) => s.hiddenMs < 0 || s.mineMs < 0)) fail(`social ${t.id} ${cls}: what hides`)
     // the same parts as the lap's page has: two laps' difference in a corner is its row there, to the rounding of one edge
     if (of.length > 1) CW.compareLaps(full.get(of[0].id)(), full.get(of[1].id)(), t.outline).compared.rows.forEach((r, i) => { const d = ms[0][2 * i + 1] - ms[1][2 * i + 1]; if (Math.abs(d - r.dMs) > 2) fail(`social ${of[0].id}: C${r.n} is ${d} ms here, ${r.dMs} on its page`) })
     nParts += best.segments.length
-    gained = Math.max(gained, Math.round(1000 * best.record.lapTimeS) - best.totalMs)
+    gained = Math.max(gained, Math.round(1000 * best.held.lapTimeS) - best.totalMs)
   }
   eq('no parts without a corner', CW.partsOf([[0, 0], [100, 0]], [[0, 1]]), { corners: [], ms: [] })
   eq('a leaderboard\'s address', ['class=Senior&cond=Dry&when=month', 'when=year&class=Junior', 'when=7d&class=Rocket&cond=x', ''].map((s) => TF.writeBoard(TF.readBoard(s))), ['class=Senior&cond=Dry&when=month', 'class=Junior&when=year', '', ''])
@@ -3173,6 +3582,162 @@ if (oi < 0) {
     })
   }
   console.log(`mph: ${Object.keys(fx.sessions).length} sessions and the seeded cases: ${texts} texts change from km/h and ${nums} figures of the speed distribution, each to the desktop's; no other text moves`)
+}
+
+// WEB-155: the readout and the g dial over a video that fills the screen (fixtures/fullscreen.json, dump_fullscreen.py: the
+// real _update_diff_box, _push_live_lap, _live_pass_line, Session.g_at_time and DialFilter). Every text is string-equal.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'fullscreen.json'), 'utf8'))
+  const { convexHull, Dial, dialGeom, dialSize, gapRun, gAt, linesAt, onDial, passLine } = await import(pathToFileURL(join(here, 'readout.ts')).href)
+  const { mediaAt } = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const same = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const near = (where, got, want, tol = 2e-9) => { const a = [got].flat(9), b = [want].flat(9); if (a.length !== b.length || a.some((v, i) => !(Math.abs(v - b[i]) <= tol))) fail(`${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const TONE = { ahead: -1, '': 0, behind: 1 }
+  const heads = new Set()
+  let places = 0, passes = 0, gs = 0
+  for (const [name, w] of Object.entries(fx.sessions)) {
+    if (!w) continue
+    const s0 = htmlSeen.get(name)?.[0]
+    if (!s0) { fail(`fullscreen: no session for ${name}`); continue }
+    const lines = htmlFx.sectors.find((c) => name === `sectors "${c.name}"`)
+    const cut = lines ? analysisSeen.get(lines.base).sectors(lines.lines) : null
+    const s = cut ? { ...s0, stats: { ...s0.stats, lapS: cut.lapS, splits: cut.splits ?? undefined } } : { ...s0 }
+    const seed = htmlFx.seeded.find((c) => name === `seeded "${c.name}"`)?.extra   // the dim lap line reads its timing
+    if (seed) { s.timing = seed.timing; s.track = { ...s.track, provisional: !seed.verified } }
+    const segs = s.stats?.idealSegs?.map(([b, donor, ...x]) => [b, donor === null ? null : 0, ...x])   // one lap donates it all
+    const flat = { ...s, stats: { ...s.stats, idealSegs: segs } }
+    const said = (m, rest) => { const k = linesAt(s, m, false, rest), mi = linesAt(s, m, true, rest); same(`readout, ${name}: the lap is dim`, k.dim, w.dim); return [k.lap, k.delta, TONE[k.tone], k.tail, mi.tail] }
+    for (const [n, off, want, g, best] of w.rows) {
+      const m = mediaAt(s, s.laps.find((l) => l.n === n).startT + off)
+      same(`readout, ${name} lap ${n} at ${off} s`, said(m), want)
+      const b = linesAt(flat, m, false)
+      same(`readout against the best lap, ${name} lap ${n} at ${off} s`, [b.delta, TONE[b.tone]], best)
+      heads.add(want[1].split(' ')[0] + want[2]).add(best[0].split(' ')[0] + best[1])
+      places++
+      if (s.g && g) { near(`dial g, ${name} lap ${n} at ${off} s`, gAt(s, m), g, 1e-6); gs++ }
+    }
+    if (w.rest) same(`readout at rest, ${name}`, said(mediaAt(s, s.laps.find((l) => l.n === w.rest[0]).startT + 0.01), true), w.rest[1])
+    if (w.rest) same(`readout of a lone lap, ${name}`, linesAt({ ...flat, laps: s.laps.filter((l) => l.n === w.rest[0]) }, s.laps.find((l) => l.n === w.rest[0]).startMediaT + 0.01, false).delta, w.rest[2])
+    if (w.none) same(`readout between laps, ${name}`, said(mediaAt(s, s.laps.find((l) => l.valid).startT - 1)), w.none)
+    for (const [lapN, key, loop, want] of w.passes) { same(`pass line, ${name}`, passLine(s, { lapN, key, loop }), want); passes++ }
+  }
+  for (const [ideal, v, ms, flagged, text, tone] of fx.runs) { const r = gapRun(!!ideal, v, ms, flagged); same(`gap run ${v} ${ms ?? ''} ${flagged}`, [r.delta, TONE[r.tone]], [text, tone]) }
+  const d = new Dial(), wants = new Map(fx.dial.want.map((x) => [x[0], x]))
+  fx.dial.feed.forEach(([lap, g, settle], k) => {
+    d.setLap(lap)
+    d.feed(g, settle)
+    const w = wants.get(k)
+    if (!w) return
+    near(`dial dot at tick ${k}`, [d.x, d.y], [w[1], w[2]])
+    same(`dial at tick ${k}`, [d.have, d.text], [w[3], w[4]])
+    near(`dial trail at tick ${k}`, d.trail, w[5])
+    near(`dial peaks at tick ${k}`, d.peaks, w[6])
+    near(`dial hull at tick ${k}`, convexHull(d.hull), w[7])
+  })
+  for (const [w, cw, ch, cx, cy, r, pts] of fx.dial.sizes) {
+    same(`dial size over ${w} px`, dialSize(w), [cw, ch])
+    near(`dial geometry over ${w} px`, dialGeom(cw, ch).slice(0, 3), [cx, cy, r])
+    for (const [x, y, dx, dy] of pts) near(`dial point over ${w} px`, onDial(r, [x, y]), [dx, dy])
+  }
+  for (const h of ['Δideal0', 'Δideal1', 'Δbest0', 'Δbest1']) if (!heads.has(h)) fail(`readout: no place says ${h}`)
+  if (!gs || !passes) fail('readout: no g or no pass compared')
+  console.log(`full screen: ${places} places of the readout and ${passes} pass lines string-equal in km/h and mph, ${fx.runs.length} gaps, ${gs} g samples, ${wants.size} states of the dial over ${fx.dial.feed.length} ticks and ${fx.dial.sizes.length} sizes`)
+}
+
+// WEB-155: comparing with a lap of another recording (fixtures/cross.json, dump_cross.py: the desktop's real
+// Session.set_reference_session and its reference half, over pairs of the recordings above, their fixes edited by the
+// `ops` the fixture names): every refusal and caption EQUAL, every Δ, place, curve and ghost within the bounds below.
+if (!realFiles.length) {
+  const X = await import(pathToFileURL(join(here, 'crossRef.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'cross.json'), 'utf8'))
+  const edit = (raw, ops) => {
+    const r = { ...raw }
+    for (const [op, a, b, y0, x0] of ops) {
+      if (op === 'reverse') for (const k of ['lat', 'lon', 'alt', 'speed3d', 'speed']) r[k] = r[k].slice().reverse()
+      else if (op === 'day') r.gpsMs = r.gpsMs.map((t) => t + a)
+      else if (op === 'wander') {
+        r.lat = r.lat.map((v, i) => v + a / 111200 * Math.sin(i / 97))
+        r.lon = r.lon.map((v, i) => v + a / 77000 * Math.sin(i / 61))
+      } else if (op === 'scale') {
+        r.lat = r.lat.map((v) => y0 + a * (v - y0))
+        r.lon = r.lon.map((v) => x0 + a * b * (v - x0))
+      } else if (op === 'move') { r.lat = r.lat.map((v) => v + a); r.lon = r.lon.map((v) => v + b) }
+      else if (op === 'cut') for (const k of ['t', 'mediaT', 'lat', 'lon', 'alt', 'speed', 'speed3d', 'gpsMs', 'dop', 'fix']) r[k] = r[k].slice(0, a)
+      else throw new Error(`cross.json: no op ${op}`)
+    }
+    return r
+  }
+  // A recording with no GPS never becomes a Session here (analyze refuses it), so its sentence is asked of an empty one.
+  const none = { t: new Float64Array(0), laps: [], x: new Float64Array(0), y: new Float64Array(0), track: { name: null }, summary: {}, raw: {} }
+  const made = new Map()
+  for (const [name, { base, ops }] of Object.entries(fx.recordings)) {
+    if (ops[0]?.[0] === 'none') { made.set(name, none); continue }
+    const { session } = analyzeDetailed(edit(rawOf(fixture.cases.find((c) => c.name === base).raw), ops), core, { key: `cross ${name}`, name, bytes: 0 }, { gpsLagS: 0 })
+    made.set(name, session)
+    statsSeen.delete(`cross ${name}`); analysisSeen.delete(`cross ${name}`)
+  }
+  const max = { d: 0, shown: 0, place: 0, back: 0, x: 0, speed: 0, ghost: 0, knot: 0 }
+  const near = (k, got, want) => { max[k] = Math.max(max[k], got === null || !Number.isFinite(got) ? Infinity : Math.abs(got - want)) }
+  let refused = 0, ok = 0, says = 0, ghosts = 0, undrawn = 0, ms = 0
+  for (const P of fx.pairs) {
+    const w = `cross ${P.primary} <- ${P.ref}`, s = made.get(P.primary), ref = made.get(P.ref)
+    const t0 = performance.now(), got = X.crossRef(s, ref, { keptLabel: P.kept })
+    same(`${w}: the answer`, got.ok ? null : got.reason, P.refused)
+    if (!got.ok || P.refused !== null) { refused++; continue }
+    ok++; ms = Math.max(ms, performance.now() - t0)
+    const c = got.cross
+    for (const k of ['label', 'geometric']) same(`${w} ${k}`, c[k], P[k])
+    same(`${w} label before the late message`, X.referenceName({ ...ref, stats: { corners: [] } }), P.label)
+    same(`${w} adopted`, c.adopted.n, P.adopted)
+    same(`${w} choices`, c.lapChoices.join(), P.choices.join())
+    same(`${w} drawn`, X.refLine(c) !== null, P.drawn)
+    same(`${w} chip`, X.refChip(c), `▶ reference: ${P.label}${P.geometric ? ' · matched by location — unverified' : ''}`)
+    same(`${w} knots`, c.toRef?.best.length, P.knots?.[0].length)
+    P.knots?.[0].forEach((v, i) => { near('knot', c.toRef.best[i], v); near('knot', c.toRef.lap[i], P.knots[1][i]) })
+    const shownB = [...new Set(P.b.map((r) => r[1]))]
+    for (const [a, rows] of P.a) for (const [t, run, shown, places] of rows) {
+      near('d', X.deltaToRef(c, a, t), run)
+      near('shown', X.deltaToRefShown(c, a, t), shown)
+      places.forEach((v, i) => near('place', X.refElapsedAtPlace(c, a, shownB[i], t), v))
+    }
+    for (const [a, b, rows] of P.b) for (const [t, run, shown] of rows) {
+      near('d', X.refDelta(c, a, b, t), run)
+      near('shown', X.refDeltaShown(c, a, b, t), shown)
+      // pane A's time at pane B's place is the same number the badge subtracts
+      const T = ref.laps.find((l) => l.n === b).timeS
+      near('back', X.elapsedAtRef(c, a, b, t), Math.min(Math.max(t, 0), T) - run)
+    }
+    for (const [a, x, d, v] of P.curves) {
+      const q = X.refCurves(c, a), W = [f64(x), f64(d), f64(v)]
+      same(`${w} curve of lap ${a}`, q.dist.length, W[0].length)
+      W[0].forEach((_, i) => { near('x', q.dist[i], W[0][i]); near('d', q.deltaS[i], W[1][i]); near('speed', q.speed[i] * 3.6, W[2][i]) })
+    }
+    if (P.refSpeed) {
+      const rv = X.refCurves(c, P.curves[0][0]).refSpeed
+      f64(P.refSpeed).forEach((v, i) => near('speed', rv[i] * 3.6, v))
+    }
+    for (const [a, b, said] of P.says) {
+      says++
+      same(`${w} pane B caption`, X.paneBCaption(c, b), said.b)
+      same(`${w} picker item`, X.refChoiceLabel(c, b), said.item)
+      same(`${w} seam`, X.seamCaption(c, a, b), said.seam)
+      same(`${w} lap ${a} vs ${b} neutral`, `${X.gapNeutral(c, a)},${X.gapNeutral(c, a, b)}`, said.neutral.join())
+    }
+    for (const [b, rows] of P.ghosts) for (const [t, want] of rows) {
+      const g = X.refGhost(c, b, t)
+      same(`${w} ghost of lap ${b} drawn`, g !== null, want !== null)
+      if (!want) undrawn++
+      else if (g) { ghosts++; near('ghost', g[0], want[0]); near('ghost', g[1], want[1]) }
+    }
+  }
+  fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
+  for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)
+  same('cross: no GPS here', X.NO_GPS_NO_REFERENCE, fx.noGps)
+  if (!(ok >= 6 && refused >= 12 && ghosts && undrawn)) fail(`cross: ${ok} accepted, ${refused} refused, ${ghosts} ghosts, ${undrawn} undrawn: a branch is not reached`)
+  const bound = { d: 1e-7, shown: 1e-7, place: 1e-7, back: 1e-7, x: 1e-7, speed: 1e-5, ghost: 1e-5, knot: 1e-6 }
+  for (const k in bound) if (!(max[k] <= bound[k])) fail(`cross ${k}: max |Δ| ${max[k]}`)
+  console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; max|Δ| `
+    + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

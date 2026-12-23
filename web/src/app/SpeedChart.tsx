@@ -37,7 +37,7 @@ export function SpeedChart({
     const view = new SpeedChartView(canvasRef.current!)
     view.onScrub = (i) => scrubRef.current?.(i)
     viewRef.current = view
-    markerRef.current = view.setMarker.bind(view)
+    markerRef.current = (i) => view.setMarker(i)
     return () => {
       if (viewRef.current === view) viewRef.current = null
       markerRef.current = null

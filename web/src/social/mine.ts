@@ -3,7 +3,7 @@
 // recording by a hash: no file name, no place.
 
 import type { Lap, Session } from '../contracts'
-import { change, get } from '../store/db'
+import { change, get, gets } from '../store/db'
 
 /** One recording: its key and size, hashed (FNV-1a, 32 bit). */
 export function tokenOf(s: Pick<Session, 'key' | 'bytes'>): string {
@@ -33,10 +33,12 @@ export const trackOf = (s: Session): Promise<string | null> =>
 
 /** Which recording each of these posts was made from (WEB-131), by its token; one from elsewhere is not in it. */
 export const sourcesOf = (ids: readonly string[]): Promise<Map<string, string>> =>
-  Promise.all(ids.map((id) => get<From>('social', `from:${id}`).catch(() => undefined))).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
+  gets<From>('social', ids.map((id) => `from:${id}`)).catch(() => []).then((all) => new Map(all.flatMap((r, i) => (r ? [[ids[i]!, r.from] as const] : []))))
 
-/** The lap a post was made from, when its recording is `s`. */
-export async function lapOf(s: Session, postId: string): Promise<Lap | null> {
-  const r = await get<From>('social', `from:${postId}`).catch(() => undefined)
-  return (r?.from === tokenOf(s) && s.laps.find((l) => l.n === r.lapN)) || null
+const ms = (s: number): number => Math.round(s * 1000)
+/** The lap a post was made from, when its recording is `s`. By its time too: a start line moved since cuts other laps under the same
+ *  numbers (WEB-162). */
+export async function lapOf(s: Session, post: { id: string; lapTimeS: number }): Promise<Lap | null> {
+  const r = await get<From>('social', `from:${post.id}`).catch(() => undefined)
+  return (r?.from === tokenOf(s) && s.laps.find((l) => l.n === r.lapN && ms(l.timeS) === ms(post.lapTimeS))) || null
 }

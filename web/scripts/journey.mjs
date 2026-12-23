@@ -107,6 +107,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { chromium, firefox, webkit } from 'playwright'
+import { guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2)
 let shot = null
@@ -549,7 +550,7 @@ async function measureRun(browser, url) {
     }
     requestAnimationFrame(poll)
   })
-  const page = await ctx.newPage()
+  const page = guardWaits(await ctx.newPage())
   page.on('pageerror', (e) => { globalThis.__journeyErrors = (globalThis.__journeyErrors ?? 0) + 1; console.error('page error:', e.message) })
   await page.goto(`${url}/?perf`)
   await page.waitForTimeout(500)
@@ -1589,7 +1590,7 @@ async function stressStep(page, want) {
     await (await page.$$('section.laps tbody tr'))[rowI].click()
     await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
     await pauseAll(page)
-    await page.locator('section.laps').focus()
+    await page.locator('section.laps table').focus()
     if (!(await page.$('.vs-chip'))) await page.keyboard.press('c')
     await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length >= 2, null, { timeout: 5000 }).catch(() => {})
     await page.waitForTimeout(800)
@@ -1667,7 +1668,7 @@ async function robustStep(browser, url, want) {
   const fresh = async () => {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
     await ctx.addInitScript(stub)
-    const page = await ctx.newPage()
+    const page = guardWaits(await ctx.newPage())
     const errs = []
     page.on('pageerror', (e) => errs.push(`pageerror ${e.message.slice(0, 100)}`))
     page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 100)))
@@ -1779,7 +1780,7 @@ async function panelsStep(page, want) {
   const a = laps.find((l) => l.valid && l.n !== best && l.n > nRows / 2)?.n ?? 2
   await (await rowsOf())[a - 1].click()
   await page.waitForTimeout(300); await pause()
-  await page.locator('section.laps').focus()
+  await page.locator('section.laps table').focus()
   await page.keyboard.press('c'); await page.waitForTimeout(300)
   let st = await state()
   console.log(`C on lap ${a}:   selected ${st.sel}; chip ${JSON.stringify(st.chip)}; chart ${JSON.stringify(st.chart)}`)
@@ -1984,7 +1985,7 @@ async function compareVideoStep(page) {
   // Space → pane B settled at pane A's place.
   const settle = []
   for (let k = 0; k < 3; k++) {
-    await page.locator('section.laps').focus()
+    await page.locator('section.laps table').focus()
     if (k) { await page.keyboard.press('Space'); await page.waitForTimeout(1500) }
     await page.evaluate(() => { window.__pauseAt = 0; addEventListener('keydown', () => (window.__pauseAt = performance.now()), { capture: true, once: true }) })
     await page.keyboard.press('Space')
@@ -2553,7 +2554,7 @@ async function modesStep(browser, page, extra) {
   await (await page.$$('section.laps tbody tr'))[valid[Math.floor(valid.length / 2)]].click()
   await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
   await pause()
-  await page.locator('section.laps').focus()
+  await page.locator('section.laps table').focus()
   await page.keyboard.press('c')
   await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length >= 2, null, { timeout: 10000 }).catch(() => {})
   await page.waitForTimeout(800)
@@ -2602,7 +2603,7 @@ async function featuresAll(browser, url) {
     if (PerformanceObserver.supportedEntryTypes.includes('longtask')) new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] })
     else window.__long = null
   })
-  const page = ctx.pages()[0] ?? await ctx.newPage()
+  const page = guardWaits(ctx.pages()[0] ?? await ctx.newPage())
   let errors = 0
   const outside = []
   page.on('pageerror', (e) => { errors++; console.error('page error:', e.name, e.message.split('\n')[0]) })
@@ -2971,7 +2972,7 @@ async function shareFeature(page, open, url) {
     await page.click('.soc-sheet button.primary')
     await page.waitForSelector('text=Shared on this browser')
     const posted = Date.now() - t0
-    await page.click('.soc-sheet >> text=See it')
+    await page.click('.soc-sheet >> text="See it"')
     await page.waitForSelector('.soc-lap h1')
     const waiting = !!(await page.$('.soc-lap [role=progressbar]'))
     const id = await page.evaluate(() => location.hash)
@@ -3077,6 +3078,7 @@ async function shareFeature(page, open, url) {
     const f2 = (a) => a.map((x) => x.toFixed(2)).join(' ')
     verdict(`${at} cursor ↔ picture`, hand.every((x) => x > -1 && x < 1.05) && pairs.length > 100 && pairs.every((x) => Math.abs(x) <= 1.05), `clip frames between them: by hand ${f2(hand)}; playing ${f2(five)} (worst of ${pairs.length}: ${Math.max(...pairs.map(Math.abs)).toFixed(2)}); 10 s of play: ${q1[1] - q0[1]} frames, ${q1[0] - q0[0]} dropped`)
 
+    await page.click('.soc-fold')   // "More" (WEB-145)
     await page.click('.soc-acts >> text=Delete')
     await page.click('text=Delete for good?')
     await page.waitForFunction(() => location.hash === '#/me')
@@ -3131,7 +3133,7 @@ if (measure || features) {
   process.exit(code)
 }
 try {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  const page = guardWaits(await browser.newPage({ viewport: { width: 1400, height: 900 } }))
   page.on('pageerror', (e) => console.error('page error:', e.message))
   if (throttle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   if (lateExport) {

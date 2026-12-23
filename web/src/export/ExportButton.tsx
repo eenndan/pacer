@@ -45,7 +45,7 @@ export function ExportButton({ session, files, autoStart, more }: {
     else if (autoStart) setExporting(false) // the stand-in's click set it; nothing to start
   }, [])
 
-  if (!canExport()) return <div class="export-line wrap">Export needs Chrome, Edge or Safari 17+</div>
+  if (!canExport()) return <div class="export-line wrap">Export needs Chrome, Edge, Safari 17+ or Firefox on a computer</div>
 
   const lap = session.laps.find((l) => l.n === session.summary.fastestN) ?? null
   if (!lap) return null
@@ -97,11 +97,15 @@ export function ExportButton({ session, files, autoStart, more }: {
       setState({ kind: 'error', line: 'Still loading — try again in a moment.' })
   }
 
+  // An export goes on in the background for minutes: its end is said, wherever the reader is by then (WEB-149).
+  const end = <span key="end" role="status" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>{state.kind === 'saved' ? 'The video is saved' : ''}</span>
+
   if (state.kind === 'running') {
     const p = state.p
     const frac = p && p.total > 0 ? p.done / p.total : 0
     return (
       <div class="export" data-export="running">
+        {end}
         <div class="export-run" role="progressbar" aria-label="Export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}>
           <i style={{ width: `${(frac * 100).toFixed(1)}%` }} />
           <span>
@@ -116,6 +120,7 @@ export function ExportButton({ session, files, autoStart, more }: {
 
   return (
     <div class="export" data-export={state.kind}>
+      {end}
       <button type="button" class="primary" onClick={() => go('overlay')}>
         {state.kind === 'saved' && state.mode === 'overlay' && !state.sel ? 'Saved ✓' : 'Export fastest lap'}
       </button>

@@ -19,6 +19,7 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { chromium } from 'playwright'
+import { guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2)
 let runs = 5
@@ -74,14 +75,16 @@ async function load(page) {
 async function swReady(page) {
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 20000 })
   // The late entry (the export worker) is put after the essentials: wait for the whole list.
-  await page.waitForFunction(async () => {
+  // An async predicate is a promise, which waitForFunction takes for a yes (WEB-158): asked again here until it is one.
+  const kept = async () => {
     const keys = await caches.keys()
     const c = keys.find((k) => k.startsWith('pacer-'))
     if (!c) return false
     const src = await (await fetch('./sw.js', { cache: 'no-store' })).text()
     const n = JSON.parse(src.match(/const MANIFEST = (\[.*\])/)[1]).length
     return (await (await caches.open(c)).keys()).length >= n
-  }, null, { timeout: 20000, polling: 100 })
+  }
+  for (const end = Date.now() + 20000; !(await page.evaluate(kept)); await new Promise((ok) => setTimeout(ok, 100))) if (Date.now() > end) throw new Error('the service worker did not keep every file')
 }
 
 async function throttled(context, page, rate) {
@@ -97,7 +100,7 @@ try {
   for (const rate of [1, 4]) {
     for (let i = 0; i < runs; i++) {
       const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-      const p1 = await context.newPage()
+      const p1 = guardWaits(await context.newPage())
       await throttled(context, p1, rate)
       samples[rate].cold.push(await load(p1))
       await swReady(p1)
@@ -114,7 +117,7 @@ try {
 
   // ---- offline --------------------------------------------------------------------------
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-  const page = await context.newPage()
+  const page = guardWaits(await context.newPage())
   page.on('pageerror', (e) => console.error('page error:', e.message))
   await page.goto(`${origin}/?perf`)
   await swReady(page)

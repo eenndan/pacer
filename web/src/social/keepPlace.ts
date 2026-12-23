@@ -1,0 +1,76 @@
+// The keyboard keeps its place (WEB-149). What has the focus may go at its own press ("4 more", "Edit profile", a comment
+// deleted, a sheet whose "⋯" went with its lap): the browser then puts the focus on the page itself, and a screen reader starts
+// again at the top. One rule for all of it, here: the focus goes to what took that place, which is the first thing to stop at
+// after the last one before it, in the nearest box that is still there. Who sees to it themselves (a page's heading, "Undo") was there first, and nothing is done.
+// Only for a focus put there by the keyboard; under a mouse or a finger nothing is watched at all.
+
+import './keepPlace.css'
+
+const STOPS = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'
+/** Nothing in these is there to stop at; the first is the open recording, hidden under a page and full of stops. */
+const OUT = '.social > #app, [hidden], [inert]'
+/** How many before it are kept: a comment has five stops of its own, all gone with it. */
+const BEFORE = 12
+/** What is off for a moment (a form being sent) gets the focus back; for longer, it is as good as gone, ms. */
+const OFF_MS = 600
+/** How long what comes in its place may take to load, ms. */
+const LOAD_MS = 2000
+
+interface Spot { el: HTMLElement; before: HTMLElement[]; boxes: HTMLElement[]; root: HTMLElement; page: string; /** Where it was before the sheet opened. */ under: Spot | null; since: number }
+
+const page = (): string => location.hash.split('?')[0]!
+const able = (e: HTMLElement): boolean => e.isConnected && !e.matches(':disabled') && !e.closest('[inert]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'
+
+let spot: Spot | null = null, asked = false
+
+function walk(root: HTMLElement, from: HTMLElement): TreeWalker {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, (e) =>
+    (e as HTMLElement).matches(OUT) ? NodeFilter.FILTER_REJECT : (e as HTMLElement).matches(STOPS) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
+  w.currentNode = from
+  return w
+}
+
+/** After a change of the page: whether the focus was lost by it, once the browser has seen it too. */
+const look = (): void => {
+  if (asked || !spot) return
+  asked = true
+  requestAnimationFrame(() => setTimeout(settle))
+}
+const later = (): void => { asked = true; setTimeout(settle, 100) }
+
+function settle(): void {
+  asked = false
+  if (!spot || document.activeElement !== document.body) return
+  if (!spot.root.isConnected) spot = spot.under   // its sheet is closed, and what opened it is gone
+  if (!spot) return
+  if (spot.page !== page()) return void (spot = null)   // another page sees to its own
+  const now = performance.now(), { el, root } = spot, back = able(el)
+  if (back && !spot.since) return   // let go of on purpose
+  spot.since ||= now
+  if (back) return el.focus()
+  const waited = now - spot.since
+  if (el.isConnected && el.matches(':disabled') && waited < OFF_MS) return later()
+  if (waited < LOAD_MS && root.querySelector('[aria-busy=true]')) return later()
+  const last = spot.before.find(able), box = spot.boxes.find((b) => b.isConnected), from = last && (!box || box.contains(last)) ? last : box ?? last, w = from && walk(root, from)
+  let next: HTMLElement | null = null
+  while (w && (next = w.nextNode() as HTMLElement | null) && !able(next));
+  (next ?? last ?? root.querySelector<HTMLElement>('h1[tabindex]'))?.focus()
+}
+
+const watch = new MutationObserver(look)
+addEventListener('focusin', (e) => {
+  const el = e.target as HTMLElement
+  if (!el.matches(':focus-visible')) return drop()
+  // Firefox leaves what is partly in view where it is, under the navigation too (WEB-147); elsewhere this moves nothing.
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const root = el.closest('dialog') ?? document.body, w = walk(root, el), before: HTMLElement[] = [], boxes: HTMLElement[] = []
+  for (let b = el.parentElement; b && b !== root; b = b.parentElement) boxes.push(b)
+  while (before.length < BEFORE && w.previousNode()) before.push(w.currentNode as HTMLElement)
+  if (!spot) watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open'] })
+  spot = { el, before, boxes, root, page: page(), since: 0, under: root === document.body ? null : spot?.root === root ? spot.under : spot }
+}, true)
+function drop(): void {
+  spot = null
+  watch.disconnect()
+}
+addEventListener('pointerdown', drop, true)

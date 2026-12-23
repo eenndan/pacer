@@ -5,8 +5,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './library.css'
 import { gap, lapTime } from '../app/format'
 import { store } from '../app/store'
-import { type SessionRecord, nameOf, sessionId } from '../store/sessions'
+import { type SessionRecord, nameOf, sessionId, unsure } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
+import { More } from './grow'
 import { dropHandles } from './installed'
 import { layouts } from './layouts'
 import { type Files, type Kept, type Removed, TITLE_MAX, drivenAt, filesOf, kept, known, look, putBack, remove, rename } from './libraryWork'
@@ -35,7 +36,9 @@ const trackOf = (r: SessionRecord): string => r.track ?? UNKNOWN
 export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e6).toFixed(1)} MB`)
 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
-const view: { text: string; track: string; order: Order } = { text: '', track: '', order: 'newest' }
+// `rows`: so many are drawn (WEB-148).
+const ROWS = 40
+const view: { text: string; track: string; order: Order; rows: number } = { text: '', track: '', order: 'newest', rows: ROWS }
 
 /** Opens it as the drop screen's Recent list does; over an open session as a drop does. */
 async function openKept(rec: SessionRecord, say: (line: string) => void): Promise<void> {
@@ -81,7 +84,7 @@ function Row(props: RowProps) {
         <p class="note"><span class={props.files === 'gone' || props.files === 'changed' ? 'lib-warn' : undefined} data-files={props.files} title={more}>{said}</span>
           {shared.length ? <> · Shared: {shared.map((s, i) => <>{i ? ', ' : ''}<a class="soc-link" href={s.href}>{s.label}</a></>)}</> : null}{props.open ? <> · <span class="accent">Open now</span></> : null}</p>
       </div>
-      <p class="lib-best tnum"><b>{lapTime(rec.fastestS)}</b>{props.behind ? <span class="note">{props.behind}</span> : null}</p>
+      <p class="lib-best tnum"><b class={unsure(rec) ? 'prov' : undefined}>{lapTime(rec.fastestS)}</b>{unsure(rec) ? <span class="note" title="Its start/finish line is not confirmed">provisional</span> : null}{props.behind ? <span class="note">{props.behind}</span> : null}</p>
       <div class="soc-acts">
         {rec.cached && rec.fastestN !== null && props.many ? <a class="soc-act" href={to.mine(`${token}.${rec.fastestN}`)} aria-label={`Compare laps of ${name}`}>Compare</a> : null}
         <button type="button" class="soc-act" data-do="name" aria-label={`Rename ${name}`} onClick={() => { say(''); set('name') }}>Rename</button>
@@ -102,6 +105,24 @@ function Row(props: RowProps) {
   )
 }
 
+/** WEB-157: the two sheets, fetched at the press; and when the last backup was made (backup.ts), one line and never more than that. Said to be missing
+ *  only where much would be lost. */
+const MUCH = { recordings: 10, shared: 3 }
+const lastBackup = (): number => { try { return Number(localStorage.getItem('pacer.backup')) || 0 } catch { return 0 } }
+function Keep(props: { all: Kept[]; onDone: () => void }) {
+  const last = lastBackup(), { all } = props, [line, say] = useState('')
+  // A backup that was dropped on the page (openFile.ts).
+  useEffect(() => { addEventListener('pacer-restored', props.onDone); return () => removeEventListener('pacer-restored', props.onDone) }, [props.onDone])
+  const press = (what: 'openBackup' | 'openRestore') => (e: MouseEvent) => { const b = e.currentTarget as HTMLElement; say(''); import('./BackupSheets').then((m) => m[what](b, props.onDone)).catch((err) => { console.error(err); say("This didn't load — check the connection and try again.") }) }
+  return (
+    <div class="lib-keep">
+      <button type="button" onClick={press('openBackup')}>Back up…</button><button type="button" onClick={press('openRestore')}>Restore…</button>
+      <span class="note">{last ? `Last backup: ${day(last)}.` : all.length >= MUCH.recordings || all.reduce((n, k) => n + k.shared.length, 0) >= MUCH.shared ? 'No backup yet: all of this is in this browser only, and a browser may clear it.' : ''}</span>
+      {line ? <p class="soc-err" role="alert">{line}</p> : null}
+    </div>
+  )
+}
+
 /** The page's storage as the browser counts it: the app and the shared videos with it. */
 const usage = () => navigator.storage?.estimate?.().then((e) => e.usage ?? 0, () => 0) ?? Promise.resolve(0)
 
@@ -111,23 +132,18 @@ export default function Library() {
     // What an older build kept says only in its Session when it was driven: read before the list is ordered by it, once.
     for (const { rec } of all) if (rec.wall === undefined) await look(rec)
     return all
-  }, [])
+  }, [], 'still')
   const all = page.data
   const [files, setFiles] = useState<Record<string, Files>>({}), [used, setUsed] = useState(0), [, draw] = useState(0)
   const [gone, setGone] = useState<Removed | null>(null), [line, say] = useState('')
   const [v, setView] = useState({ ...view })
-  const pick = (p: Partial<typeof view>) => { Object.assign(view, p); setView({ ...view }) }
+  const pick = (p: Partial<typeof view>) => { Object.assign(view, { rows: ROWS }, p); setView({ ...view }) }
   const undo = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!all) return
     let live = true
     void (async () => {
-      for (const { rec } of all) {
-        const f = await filesOf(rec)
-        if (!live) return
-        setFiles((was) => ({ ...was, [rec.id]: f }))
-      }
       for (const { rec } of all) { if (!live) return; await look(rec) }
       const n = await usage()
       if (live) { setUsed(n); draw((x) => x + 1) }
@@ -144,19 +160,27 @@ export default function Library() {
 
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
-  if (page.error) return <Failed line={page.error} retry={page.retry} />
   const words = v.text.toLowerCase().split(/\s+/).filter(Boolean)
   const has = ({ rec: r, shared }: Kept) => { const t = [nameOf(r), r.name, trackOf(r), day(drivenAt(r)), ...r.chapters.map((c) => c.name), shared.length ? 'shared' : ''].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }
   const rows = (all ?? []).filter((k) => (!track || trackOf(k.rec) === track) && has(k)).sort(ORDERS[v.order][1])
   // One track's best laps are ranked among those of one layout; an unnamed track is many, so its laps are held to nothing.
-  const at = track && track !== UNKNOWN ? (all ?? []).filter((k) => trackOf(k.rec) === track && k.rec.fastestS !== null).sort(ORDERS.best[1]) : []
+  const at = track && track !== UNKNOWN ? (all ?? []).filter((k) => trackOf(k.rec) === track && k.rec.fastestS !== null && !unsure(k.rec)).sort(ORDERS.best[1]) : []
   const first = at[0]?.rec, form = first && known(first) ? first.lib!.shape : null
   const behind = ({ rec: r }: Kept): string => {
-    if (!first || r.fastestS === null || at.length < 2) return ''
+    if (!first || r.fastestS === null || unsure(r) || at.length < 2) return ''
     if (r.id === first.id) return 'best here'
     const s = known(r) ? r.lib!.shape : null
     return s && form ? (layouts(form, s) === 'same' ? gap(r.fastestS - first.fastestS!) : 'another layout') : ''
   }
+  const drawn = rows.slice(0, v.rows)
+  // Whether its files are there is asked for the rows that are drawn, and told all at once (WEB-148).
+  const asked = drawn.map((k) => `${k.rec.id} ${k.rec.savedAt}`).join('|')
+  useEffect(() => {
+    let live = true
+    void Promise.all(drawn.map(async ({ rec }) => [rec.id, await filesOf(rec)] as const)).then((all) => { if (live) setFiles((was) => ({ ...was, ...Object.fromEntries(all) })) })
+    return () => void (live = false)
+  }, [asked, all])
+  if (page.error) return <Failed line={page.error} retry={page.retry} />
   const open = store.get(), openId = open.session && open.files[0] ? sessionId(open.session.key, open.files[0].file) : ''
   const bytes = (all ?? []).reduce((n, { rec: r }) => n + (r.cached && known(r) ? r.lib!.bytes : 0), 0)
   const again = () => kept().then(page.set, page.retry)
@@ -180,6 +204,7 @@ export default function Library() {
               </select>
             </div>
           ) : null}
+          <Keep all={all} onDone={() => void again()} />
           <div role="status">
             {gone ? (
               <p class="lib-gone">Removed {nameOf(gone.rec)}. Its video files are untouched.
@@ -193,13 +218,14 @@ export default function Library() {
           )}
           {rows.length ? (
             <ul class="lib-list soc-panel" aria-label="Recordings">
-              {rows.map((k) => (
+              {drawn.map((k) => (
                 <Row key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} behind={behind(k)} many={all.length > 1}
                   onGone={(r) => { say(''); setGone(r); page.set(all.filter((x) => x.rec.id !== k.rec.id)); void kept() }}
                   onNamed={(title) => page.set(all.map((x) => { if (x !== k) return x; const { title: _t, ...rec } = x.rec; return { ...x, rec: title ? { ...rec, title } : rec } }))} />
               ))}
             </ul>
           ) : all.length ? <div class="soc-empty"><p>No recordings match{v.text.trim() ? ` “${v.text.trim()}”` : ''}{track ? ` at ${track}` : ''}.</p><p><button type="button" onClick={() => pick({ text: '', track: '' })}>Show all</button></p></div> : null}
+          {drawn.length < rows.length ? <More more={() => pick({ rows: v.rows + ROWS })} /> : null}
         </>
       )}
     </div>

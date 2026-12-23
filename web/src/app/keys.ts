@@ -1,8 +1,9 @@
 // The session view's keyboard: ↑/↓ move the lap selection, Space is whatever the video
-// package registers (play/pause), `f` jumps to the fastest lap, `c` toggles a compare (WEB-35, the
+// package registers (play/pause), Shift+F jumps to the fastest lap (F, the desktop's key, fills the
+// screen with the video: WEB-155, app/fullscreen.ts), `c` toggles a compare (WEB-35, the
 // desktop's C). Keys typed into a field are left alone.
 
-import { pickedRef, setRef, store } from './store'
+import { lapRows, pickedRef, setRef, store } from './store'
 
 let spaceHandler: (() => void) | null = null
 type LapClick = (lapN: number, clip?: [number, number]) => void
@@ -63,8 +64,8 @@ function ownsArrows(t: EventTarget | null): boolean {
 /** Moves the selection by `step` laps (clamped), or to the fastest when none is selected. */
 export function moveSelection(step: number): void {
   const s = store.get()
-  const laps = s.session?.laps
-  if (!laps?.length) return
+  const laps = s.session ? lapRows(s) : []
+  if (!laps.length) return
   const i = laps.findIndex((l) => l.n === s.selectedLapN)
   const from = i < 0 ? Math.max(0, laps.findIndex((l) => l.n === s.session!.summary.fastestN)) : i + step
   const next = laps[Math.min(laps.length - 1, Math.max(0, from))]!
@@ -104,6 +105,7 @@ function onKey(e: KeyboardEvent): void {
       break
     case 'f':
     case 'F': {
+      if (!e.shiftKey) return
       const n = store.get().session?.summary.fastestN ?? null
       if (n !== null) store.set({ selectedLapN: n })
       break

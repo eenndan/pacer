@@ -4,19 +4,18 @@
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import type { StudiedLap } from './contracts'
+import { standing } from './gone'
 import './saved.css'
 import { to } from './routes'
 import { Avatar, Failed, LapList, lineOf, useAsync } from './ui'
 
 export default function Saved() {
   const first = useAsync(() => api.lessons(), [])
-  const [more, setMore] = useState<{ items: StudiedLap[]; next: string | null } | null>(null)
   const [error, say] = useState<string | null>(null)
-  const p = more ?? first.data
+  const p = first.data
   const load = () => {
     say(null)
-    api.lessons(p!.next).then((q) => { const had = new Set(p!.items.map((l) => l.post.id)); setMore({ items: [...p!.items, ...q.items.filter((l) => !had.has(l.post.id))], next: q.next }) }, (e) => say(lineOf(e)))
+    standing(() => api.lessons(p!.next)).then((q) => first.set((was) => { const had = new Set(was.items.map((l) => l.post.id)); return { items: [...was.items, ...q.items.filter((l) => !had.has(l.post.id))], next: q.next } }), (e) => say(lineOf(e)))
   }
   if (first.error) return <Failed line={first.error} retry={first.retry} />
   if (!p) return <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
@@ -37,7 +36,7 @@ export default function Saved() {
         </section>
       ) : null}
       <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
-        empty={<p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p>} />
+        empty={<><p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p><p><a class="soc-btn" href="#/">See the laps</a></p></>} />
     </>
   )
 }

@@ -12,6 +12,8 @@
 .r-name { font-weight: 600; }
 .r-track, .r-date, .r-laps { color: var(--dim); }
 .r-best { text-align: right; font-variant-numeric: tabular-nums; color: var(--acc); font-weight: 600; }
+.r-best small { display: block; font-size: var(--t-xs); font-weight: 400; font-style: italic; }
+.r-best:has(small) { color: var(--dim); font-style: italic; }
 .recent-x { flex: none; width: var(--tap); height: var(--tap); margin: 2px 0; padding: 0; font-size: 22px;
   line-height: 1; background: none; border: 0; color: var(--dim); }
 .recent-x:hover { color: var(--fg); }

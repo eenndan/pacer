@@ -778,6 +778,7 @@ const suite: Record<string, Run> = {
     for (const c of were) await holds(api, c.id, c.name)
     const draft = { name: '  Kerb   Club ', about: ' Hello ', homeTrackId: home.id, key: 'club-key-1' }, made = await Promise.all([api.makeClub(draft), api.makeClub(draft)]), { id } = made[0]!
     same(made[0], { id, name: 'Kerb Club', about: 'Hello', homeTrack: { id: home.id, name: home.name }, members: 1, member: true }, 'makeClub()')
+    await refused(api.makeClub({ name: '\u200b' }), 'invalid', 'a club with a name nobody sees')
     same([made[1]!.id, (await api.makeClub(draft)).id, (await api.clubs()).length, (await api.clubs())[0]!.id], [id, id, were.length + 1, id], 'the same request again, and mine first')
     same((await target.open().club(id)).people, [me], 'the club, reloaded')
     for (const [what, d, code] of [['its name again', { name: 'KERB club' }, 'taken'], ['no name', { name: ' ' }, 'invalid'], ['a long name', { name: 'x'.repeat(CLUB_NAME_MAX + 1) }, 'invalid'], ['a long text', { name: 'Other', about: 'x'.repeat(ABOUT_MAX + 1) }, 'invalid'], ['a home there is not', { name: 'Other', homeTrackId: 'nowhere' }, 'not-found']] as const) await refused(api.makeClub(d), code, what)
@@ -1412,6 +1413,7 @@ const suite: Record<string, Run> = {
 
   // WEB-132. A lap a sample driver answers mine with goes when mine does, and what was done about it goes from the store too.
   async 'a lap answered and deleted'(api, target) {
+    if (!target.answersGo) return 'SKIP: nobody here is made up: another driver\'s lap is theirs, and stays'
     if (!target.othersReact || !target.holds) return 'SKIP: the target has no other people, or cannot show what it holds'
     const before = new Set(ids(await lapsOf(api))), own = await shareMany(api, 8)
     for (const p of own) before.add(p.id)
@@ -1579,6 +1581,17 @@ const suite: Record<string, Run> = {
     same([prof.isMe, prof.following, prof.stats.laps], [true, false, 1], 'my own page')
     const now = await api.updateMe({ handle: ' @New_Name ', name: '  A New Name ', bio: ' fast ' })
     same([now.id, now.handle, now.name, now.bio, now.avatarSeed], [me.id, 'new_name', 'A New Name', 'fast', me.avatarSeed], 'updateMe()')
+    // WEB-162: signs nobody sees, or that turn the text around them, are kept in no name, however it came in.
+    const hid = await api.updateMe({ handle: 'new_name', name: 'A\u202e New\u200b Name', bio: '\u2066fast', kart: 'Kart\u200b 7' })
+    same([hid.name, hid.bio, hid.kart], ['A New Name', 'fast', 'Kart 7'], 'a profile with hidden signs')
+    await refused(api.updateMe({ handle: 'new_name', name: '\u200b\u2060' }), 'invalid', 'a name nobody sees')
+    await api.updateMe({ handle: 'new_name', name: 'A New Name', bio: 'fast', kart: '' })
+    const typed = await api.share({ ...await draftOf(api, own, 50), track: { name: 'Hid\u200bden \u202eLoop' }, caption: 'dry\u202e line' })
+    same([typed.track.name, typed.caption], ['Hidden Loop', 'dry line'], 'a lap shared with hidden signs')
+    await refused(api.share({ ...await draftOf(api, own, 50), track: { name: '\u200b' } }), 'invalid', 'a track nobody can read')
+    same((await api.renameTrack(typed.track.id, 'Plain\u200b Loop')).name, 'Plain Loop', 'renameTrack() with hidden signs')
+    await refused(api.renameTrack(typed.track.id, '\u2060'), 'invalid', 'a new name nobody sees')
+    await api.remove(typed.id)
     for (const u of [await api.me(), await target.open().me(), (await api.post(own.id)).author, (await api.comments(own.id)).find((c) => c.id === said.id)?.author, (await api.user('new_name')).user, (await mine(api))[0]?.author]) same(u, now, 'my name, wherever it stands')
     await refused(api.user(me.handle), 'not-found', 'the handle I had')
     same((await api.updateMe({ handle: 'new_name', name: 'Other' })).bio, 'fast', 'a bio not given stays')

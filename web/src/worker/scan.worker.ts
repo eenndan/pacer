@@ -2,19 +2,21 @@
 // run the lap pipeline on the WASM core, and hand the Session back with its typed arrays
 // transferred. The main thread never computes.
 //
-// In:  { files: { file: File, name: string }[] }   (File only: a FileSystemFileHandle is not
-//      structured-cloneable in every browser, so main.ts strips it)
+// In:  { files: { file: File, name: string, dir?: string }[] }   (File only: a FileSystemFileHandle
+//      is not structured-cloneable in every browser, so boot.ts strips it)
 // Out: ScanWorkerMessage, below.
 
 import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts'
-import { AnalysisError, analyzeDetailed, type Analysis, type LatePatch } from '../analysis/index'
+import type { Aside } from './refusals'
+import { AnalysisError, analyzeDetailed, type Analysis, type AnalyzeOptions, type LatePatch } from '../analysis/index'
 import type { SectorLine } from '../analysis/sectors'
 import { summarize } from '../analysis/stats'
-import { loadCore } from '../core/index'
-import { groupRecordings, hasGpmfTrack, IncompleteMp4Error, NotMp4Error, readRecording, type ChapterVideo } from '../demux/index'
+import { loadCore, type Line } from '../core/index'
+import { shown, WHY_SHORT } from '../analysis/unread'
+import { groupRecordings, hasGpmfTrack, nowhere, parseGoProName, readRecording, refusalOf, UnreadError, type ChapterVideo } from '../demux/index'
 
 export interface ScanRequest {
-  files: { file: File; name: string }[]
+  files: ChapterFile[]
   /** WEB-22: the demo's packed telemetry (src/demo/format.ts) instead of files. */
   demo?: ArrayBuffer
   /** Absolute URL of core.wasm: the page knows its base, a worker in assets/ does not. */
@@ -30,6 +32,14 @@ export interface SectorsRequest {
   key: string
   /** Sent with the first request only (and again if the worker answers 'need-raw'). */
   raw?: RawTelemetry
+  /** WEB-154: with it, what the session's own scan measured off the IMU. */
+  kept?: AnalyzeOptions['kept'] & { lagS: number }
+  /** WEB-154: the session's start/finish line where it is not the loader's (with `retime`, the one to cut the laps by) and
+   *  whether the user placed it. */
+  start?: Line | undefined
+  confirmed?: boolean | undefined
+  /** WEB-154: answer with the Session as that line cuts it, too. */
+  retime?: boolean
   lines?: SectorLine[]
   /** Place this many evenly spaced lines (Session.suggest_sectors) instead of `lines`. */
   suggest?: number
@@ -49,17 +59,23 @@ export type ScanWorkerMessage =
       /** WEB-36: a 'late' message follows (the g-meter, computed after this one is shown). */
       more?: boolean
       video: ChapterVideo[]
-      /** The opened recording's chapter file names, in chapter order. */
-      chapterNames: string[]
+      /** The opened recording's chapters, in chapter order, as places in the request's files: two folders can hold
+       *  files of one name (WEB-151). */
+      chapters: number[]
+      /** WEB-151: with several recordings handed over, which one opened and what was set aside, and why. */
+      aside?: string
       /** Keys of the other recordings in the drop, not opened (WEB-7: open the newest). */
       otherRecordings: string[]
     }
-  | { type: 'error'; code: 'no-gps' | 'not-gopro' | 'read-failed'; line: string }
+  | { type: 'error'; line: string }
 
 /** WEB-54: the answer to a SectorsRequest (a sectors-only worker posts nothing else); `tables`
  *  null when there is nothing to time. */
+/** WEB-154: what of a Session hangs on its start/finish line. */
+export type Cut = Pick<Session, (typeof CUT)[number]>
+const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats'] as const
 export type SectorsWorkerMessage =
-  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number }
+  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
 
 // The DOM lib's Worker has the same postMessage/onmessage shape as the worker scope (whose
@@ -82,14 +98,23 @@ function buffersOf(...objs: object[]): ArrayBuffer[] {
   return [...out]
 }
 
-/** WEB-41: the recording to open — the newest whose first chapter has a GoPro metadata track (a
- *  newer phone clip in the same drop must not hide the GoPro one), else the newest. The moovs
- *  are read newest first and the search stops at the first hit. */
+/** WEB-41: the recording to open — the newest with a GoPro metadata track (a newer phone clip in
+ *  the same drop must not hide the GoPro one), else (WEB-151) the newest that is a whole video. The
+ *  moovs are read newest first and the search stops at the first hit. */
 async function pick(recs: Recording[]): Promise<Recording | undefined> {
   if (recs.length < 2) return recs[0]
   for (const r of recs) if (await hasGpmfTrack(r)) return r
-  return recs[0]
+  for (const r of recs) if ((await refusalOf(r.chapters[0]!.file)) === 'no_telemetry') return r
+  return undefined
 }
+
+/** WEB-151: what is said of files that did not open: a chunk of its own, that a good recording alone never fetches. */
+const words = () => import('./refusals').then((m) => (m.withLib({ WHY_SHORT, shown, parseGoProName }), m))
+const ASIDES = 12   // so many are looked into: of a card's sixty, three are named (`shown`), and the laps wait for no more
+/** A recording that is not the one that opened: null when it could be opened by itself, else why each chapter cannot
+ *  (studio/chapters.py open_candidates). */
+const aside = async (r: Recording): Promise<Aside> =>
+  [r, (await hasGpmfTrack(r)) ? null : await Promise.all(r.chapters.map((c) => refusalOf(c.file)))]
 
 /** WEB-41: no lap can be timed (no GPS, or the kart never moved), but the video plays: a Session
  *  with no laps and the reason as its notice; the view shows the video and that line only. */
@@ -105,14 +130,35 @@ function videoOnly(raw: RawTelemetry, meta: { key: string; name: string; bytes: 
   }
 }
 
+/** WEB-151: opens the first of the recordings that can be; one whose bytes stop coming is set aside, and the next tried. */
 async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   const recs = groupRecordings(files)
-  const rec = await pick(recs)
-  if (!rec) throw new NotMp4Error('no recording')
-  const first = rec.chapters[0]!
   // The core compiles while the file is read.
   const core = loadCore(coreUrl)
-  core.catch(() => {}) // surfaced at the await below
+  let noCore = false // no recording's fault: none is tried after it
+  core.catch(() => (noCore = true))
+  const failed = new Set<Recording>()
+  let err: unknown
+  for (;;) {
+    const rec = await pick(recs.filter((r) => !failed.has(r)))
+    if (!rec) break
+    try {
+      return await openOne(rec, recs, files, core, failed)
+    } catch (e) {
+      if (noCore) throw e
+      if (!(e instanceof UnreadError)) console.error(e)
+      err = e
+      failed.add(rec)
+    }
+  }
+  const say = await words()
+  post({ type: 'error', line: recs.length > 1 ? say.noneOpened(await Promise.all(recs.map(aside)), failed) : say.failure(err instanceof UnreadError ? err.chapters : null) })
+}
+
+async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], core: ReturnType<typeof loadCore>, failed: Set<Recording>): Promise<void> {
+  const first = rec.chapters[0]!
+  // Looked into while the telemetry is read. The desktop's listing is of the folder: here, of what came from the same one.
+  const others = recs.length > 1 ? Promise.all(recs.filter((r) => r !== rec).map((r, k): Aside | Promise<Aside> => k < ASIDES ? aside(r) : [r, null])) : null
 
   let last = 0
   const raw = await readRecording(rec, (done, total) => {
@@ -120,9 +166,10 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
     if (done < total && now - last < 33) return // ~30 messages a second is plenty for a bar
     last = now
     post({ type: 'progress', done, total })
-  }, { imu: true }) // GYRO + GRAV from the same payloads: the GPS lag is measured off them
-  const extra = rec.chapters.length > 1 ? ` +${rec.chapters.length - 1}` : ''
-  const meta = { key: rec.key, name: first.name + extra, bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0) }
+  }, { imu: true, // GYRO + GRAV from the same payloads: the GPS lag is measured off them
+    listed: files.filter((f) => f.dir === first.dir).map((f) => f.name) })
+  const names = raw.chapterNames ?? rec.chapters.map((c) => c.name)   // WEB-74: those it could chain
+  const meta = { key: rec.key, name: names[0] + (names.length > 1 ? ` +${names.length - 1}` : ''), bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0) }
   let session: Session
   let late: (() => LatePatch) | undefined
   try {
@@ -130,9 +177,13 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   } catch (err) {
     // Nothing to time, but the picture is there: the video-only view (only when there is video).
     const plays = raw.video.length > 0 && raw.chapterDurationS.some((d) => d > 0)
-    if (!(err instanceof AnalysisError) || !(err.code === 'no-gps' || err.code === 'never-moved') || !plays) throw err
-    session = videoOnly(raw, meta, err.message)
+    if (!(err instanceof AnalysisError) || !(err.code === 'no-gps' || err.code === 'never-moved') || !plays)
+      // Neither a time nor a picture: with no GoPro track either, the file is what is wrong, not the app.
+      throw !raw.video.some((v) => v.hasGpmf) ? new UnreadError(rec.chapters.map((c) => [c, 'no_telemetry']))
+        : !(err instanceof AnalysisError) && nowhere(raw) ? new UnreadError(rec.chapters.map((c) => [c, 'incomplete'])) : err
+    session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw) : err.message)
   }
+  const said = others && (await words()).opened(names, await others, failed)
   // No gpsLagS: analyze measures it from raw.imu as the desktop does (studio/session.py
   // `_install_gps_lag`), and keeps the pure two-clock map where that measurement refuses.
   post(
@@ -142,7 +193,8 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
       ...(late ? { more: true } : {}),
       video: raw.video,
       // WEB-74: the chained chapters only — the video's clock skips an unread one as the laps do
-      chapterNames: raw.chapterNames ?? rec.chapters.map((c) => c.name),
+      chapters: rec.chapters.flatMap((c) => names.includes(c.name) ? [files.indexOf(c)] : []),
+      ...(said ? { aside: said } : {}),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
     },
     buffersOf(session, session.raw, raw.video),
@@ -162,24 +214,26 @@ async function scanDemo(buf: ArrayBuffer, coreUrl: string): Promise<void> {
   const [{ decodeDemo }, core] = await Promise.all([import('../demo/format'), loadCore(coreUrl)])
   const raw = decodeDemo(buf)
   const { session, analysis: { late } } = analyzeDetailed(raw, core, { key: 'demo', name: 'Synthetic demo', bytes: buf.byteLength }, { gpsLagS: 0, deferG: true })
-  post({ type: 'session', session, more: true, video: [], chapterNames: [], otherRecordings: [] }, buffersOf(session, session.raw, raw))
+  post({ type: 'session', session, more: true, video: [], chapters: [], otherRecordings: [] }, buffersOf(session, session.raw, raw))
   if (late) postLate(session.key, late)
 }
 
 export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides' | 'quickestS'>
 
 // WEB-54: the one session this worker times sectors for (a sectors worker serves one Session).
-let held: { key: string; analysis: Analysis } | null = null
+let held: { key: string; session: Session; analysis: Analysis; at: string } | null = null
 
 async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   const t0 = performance.now()
   if (held?.key !== r.key) {
     if (!r.raw) { postSectors({ type: 'sectors', seq: r.seq, key: r.key, needRaw: true }); return }
     // The same pipeline as the scan, on the same GPS: the same laps, the same local frame (check.mjs
-    // proves the tables string-equal). No IMU in a stored Session, so no lag: sectors never read it.
-    held = { key: r.key, analysis: analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
-      { key: r.key, name: '', bytes: 0 }, { gpsLagS: 0 }).analysis }
+    // proves the tables string-equal). No IMU in a stored Session: what was measured with it comes along (WEB-154).
+    held = { key: r.key, at: '', ...analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
+      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {} }) }
   }
+  const at = r.start ? `${r.start} ${r.confirmed}` : ''
+  if (r.start && at !== held.at) held = { key: r.key, at, ...held.analysis.recut(r.start, !!r.confirmed) }
   const a = held.analysis
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
   const lines = sug ? (r.keep ? [...r.keep, ...sug.slice(-1)] : sug) : (r.lines ?? [])
@@ -191,17 +245,27 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
       ...(t.quickest ? { quickestS: t.quickest } : {}) }
   }
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
+    ...(r.retime ? { cut: Object.fromEntries(CUT.map((k) => [k, held!.session[k]])) as Cut } : {}),
     ms: performance.now() - t0 })
 }
 
+/** One request for lines at a time: the first reads the whole recording, and one that came meanwhile found nothing held (WEB-162). */
+let before: Promise<void> = Promise.resolve()
+
 scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
   if (e.data.sectors) {
+    const turn = before
+    let next!: () => void
+    before = new Promise((ok) => (next = ok))
+    await turn
     try {
       await sectors(e.data.sectors, e.data.coreUrl)
     } catch (err) {
       // No tables: the lines stay drawn; the console says why.
       console.error(err)
       postSectors({ type: 'sectors', seq: e.data.sectors.seq, key: e.data.sectors.key, lines: [], tables: null, ms: 0 })
+    } finally {
+      next()
     }
     return
   }
@@ -209,29 +273,14 @@ scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
     try {
       await scanDemo(e.data.demo, e.data.coreUrl)
     } catch (err) {
-      post({ type: 'error', code: 'read-failed', line: `The demo didn't load: ${err instanceof Error ? err.message : String(err)}` })
+      post({ type: 'error', line: `The demo didn't load: ${err instanceof Error ? err.message : String(err)}` })
     }
     return
   }
-  const files: ChapterFile[] = e.data.files.map((f) => ({ file: f.file, name: f.name }))
   try {
-    await scan(files, e.data.coreUrl)
+    await scan(e.data.files, e.data.coreUrl)
   } catch (err) {
-    if (err instanceof AnalysisError) {
-      post({ type: 'error', code: err.code === 'never-moved' ? 'no-gps' : err.code, line: err.message })
-    } else if (err instanceof IncompleteMp4Error) {
-      post({ type: 'error', code: 'not-gopro', line: `${err.fileName ?? nameOf(files)} looks incomplete — copy it from the card again.` })
-    } else if (err instanceof NotMp4Error) {
-      post({ type: 'error', code: 'not-gopro', line: `This isn't a GoPro MP4 (${nameOf(files)}).` })
-    } else {
-      const m = err instanceof Error ? err.message : String(err)
-      post({ type: 'error', code: 'read-failed', line: `Couldn't read ${nameOf(files)}: ${m}` })
-    }
+    console.error(err)
+    post({ type: 'error', line: 'Something went wrong loading the app — reload the page and try again.' })
   }
-}
-
-/** The file to name in a one-line error: the newest recording's first chapter. */
-function nameOf(files: ChapterFile[]): string {
-  const rec = groupRecordings(files)[0]
-  return rec?.chapters[0]?.name ?? files[0]?.name ?? 'the file'
 }

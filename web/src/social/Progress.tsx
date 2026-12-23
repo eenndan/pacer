@@ -10,10 +10,12 @@ import { api } from './api'
 import { askCorners } from './askCorners'
 import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
+import { More } from './grow'
+import { shareALap } from './shareFirst'
 import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
-const FIRST = 4, L = 66, R = 12, T = 14, B = 26
+const FIRST = 4, ROWS = 40, L = 66, R = 12, T = 14, B = 26
 
 /** Where each lap is on a canvas this big: the slowest at the top. */
 function places(laps: readonly ProgressLap[], { w, h }: Pick<CanvasSize, 'w' | 'h'>) {
@@ -96,7 +98,7 @@ function Between(props: { t: TrackProgress; c: Climb }) {
   const parts = useAsync(async () => {
     const [a, b, page] = await Promise.all([api.telemetry(c.best.id), api.telemetry(c.first.id), api.track(t.track.id)])
     return partsBetween((await askCorners({ a, b, outline: page.track.outline })).compared!)
-  }, [c.best.id, c.first.id])
+  }, [c.best.id, c.first.id], 'still')
   const most = Math.max(1, ...(parts.data ?? []).map((p) => Math.abs(p.ms)))
   const row = (name: string, ms: number, bar: boolean) => (
     <tr key={name}><th scope="row">{name}</th><td class={ms ? ms < 0 ? 'faster' : 'slower' : undefined}>{gap(ms / 1000)}</td>
@@ -120,6 +122,7 @@ function Between(props: { t: TrackProgress; c: Climb }) {
 }
 
 function OnTrack(props: { t: TrackProgress }) {
+  const [rows, setRows] = useState(ROWS)   // of the table: as far as it is looked at (WEB-148)
   const { t } = props, { track, vehicleClass, laps } = t, c = climbOf(laps), n = laps.length
   const stat = (k: string, v: string) => <div><dt>{k}</dt><dd class="tnum">{v}</dd></div>
   return (
@@ -140,8 +143,9 @@ function OnTrack(props: { t: TrackProgress }) {
         <summary>{n === 1 ? 'The lap' : `All ${n} laps`}</summary>
         <table class="soc-table">
           <thead><tr><th scope="col">Shared</th><th scope="col">Lap</th><th scope="col">Best then</th><th scope="col">Track</th></tr></thead>
-          <tbody>{[...bestThen(laps, c)].map(([l, step]) => <tr key={l.id}><th scope="row">{day(l.createdAt)}</th><td><a class="soc-link" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a></td><td class={step === l ? 'accent' : undefined}>{lapTime(step.lapTimeS)}</td><td>{l.conditions}</td></tr>)}</tbody>
+          <tbody>{[...bestThen(laps, c)].slice(0, rows).map(([l, step]) => <tr key={l.id}><th scope="row">{day(l.createdAt)}</th><td><a class="soc-link" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a></td><td class={step === l ? 'accent' : undefined}>{lapTime(step.lapTimeS)}</td><td>{l.conditions}</td></tr>)}</tbody>
         </table>
+        {rows < n ? <More more={() => setRows(rows + ROWS)} /> : null}
       </details>
     </section>
   )
@@ -151,8 +155,10 @@ export default function Progress(props: { handle: string; name: string | null })
   const p = useAsync(() => api.progress(props.handle), [props.handle]), [all, showAll] = useState(false)
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
-  if (!p.data.length) return <p class="soc-empty">{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
-  const shown = all ? p.data : p.data.slice(0, FIRST), more = p.data.length - shown.length
+  if (!p.data.length) return <div class="soc-empty"><p>{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
+    {props.name ? null : <p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p>}</div>
+  const tracks = p.data.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
+  const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
       <p class="note">{props.name ? 'The laps you can see, ' : 'Your shared laps, '}by the day they were shared. A full dot is a dry track, a ring a damp or wet one.</p>

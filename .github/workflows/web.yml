@@ -43,8 +43,6 @@ jobs:
       # core's dumped answers (golden gate part 2), the lap pipeline against the desktop oracle,
       # and the demux against pacer.GPMFSource's dump of the committed synthetic GoPro.
       - run: npm run check
-      # WEB-110: every method of the social contract, asked in the runner's preinstalled Chrome.
-      - run: npm run contract
       - run: npm run lighthouse
       - uses: actions/upload-artifact@v4
         if: always()
@@ -53,6 +51,25 @@ jobs:
           path: web/dist-report/
           if-no-files-found: ignore
           retention-days: 14
+
+  # WEB-110: every method of the social contract, asked in the runner's preinstalled Chrome. A job of its own beside the others
+  # (WEB-163): it builds its own page and server, and needs neither dist/ nor a recording.
+  contract:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run contract
 
   # The journey's budgets (WEB-24, WEB-PLAN §1 and §3.8), web/budgets.json: the journey in the
   # runner's preinstalled Chrome on synthetic recordings (2 and 3 chapters with real video, one
@@ -171,6 +188,38 @@ jobs:
       - run: npx playwright install --with-deps webkit
       - run: npm run build
       - run: npm run edge -- --browser webkit --only chunk-again,social-mouse-at-rest,social-goals,social-mentions,social-progress,social-head-to-head,feed-scale
+        env:
+          PACER_PYTHON: python
+
+  # WEB-147: the same for Firefox: what broke in it, or stands on what it lacks, and is quick. On Linux it decodes H.264 with the
+  # system's libavcodec (apt's ffmpeg brings it). It reports, and fails no run, until it has shown here that it can be trusted.
+  firefox:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-firefox-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - run: npx playwright install --with-deps firefox
+      - run: npm run build
+      - run: npm run edge -- --browser firefox --jobs 2 --only chunk-again,social-mouse-at-rest,social-loading,social-edit-post,no-room-for-files,frame-stamps,no-encoder
         env:
           PACER_PYTHON: python
 

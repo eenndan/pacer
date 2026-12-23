@@ -16,6 +16,9 @@ const abs = (u) => new URL(u, scope).href
 // /index.html to /, and a redirected response cannot answer a navigation.
 const INDEX = scope.href
 const URLS = new Set(MANIFEST.map((e) => abs(e.url)))
+// core.wasm keeps its name from deploy to deploy, so its address says which it is (WEB-158): `?v=` and its hash. A tab of a
+// build before that asks for it without.
+const NAMED = new Set([...URLS].filter((u) => u.includes('?v=')).map((u) => u.split('?')[0]))
 
 // The page is cross-origin isolated (SharedArrayBuffer for the scan and export workers). A
 // response served from here stands in for the server's, so it must carry the same two headers
@@ -34,12 +37,16 @@ function isolated(res) {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
+/** WEB-152: a host that answers for a file it has not with its start page, and "200" (Cloudflare Pages does, between two deploys):
+ *  kept under a script's name, that page would break this version for as long as it is there. */
+const stray = (res, url) => !/(\/|\.html)$/.test(url) && /^text\/html/i.test(res.headers.get('content-type') ?? '')
+
 /** Fetch one manifest entry and store it. Unhashed names (index.html, core.wasm) skip the HTTP cache. */
 async function put(cache, entry) {
   const url = abs(entry.url)
   const hashedName = /-[\w-]{8}\.\w+$/.test(entry.url)
   const res = await fetch(new Request(url, { cache: hashedName ? 'default' : 'reload' }))
-  if (!res.ok || res.redirected) throw new Error(`precache ${url}: HTTP ${res.status}`)
+  if (!res.ok || res.redirected || stray(res, url)) throw new Error(`precache ${url}: HTTP ${res.status}`)
   await cache.put(url, isolated(res))
 }
 
@@ -53,30 +60,38 @@ self.addEventListener('install', (event) => {
       await Promise.all(MANIFEST.filter((e) => !e.late).map((e) => put(cache, e)))
       await Promise.all(MANIFEST.filter((e) => e.late).map((e) => put(cache, e).catch(() => {})))
       // Take over at once: a new version serves the next load with no prompt and no reload.
-      // A page still open on the previous version keeps working: its chunks stay in the
-      // previous cache, which activate keeps.
+      // A page still open on an earlier version keeps working: its chunks stay in that version's
+      // cache, which goes only when no page is open (tidy).
       await self.skipWaiting()
     })(),
   )
 })
 
+/** Deletes the caches of earlier versions but the last, once no page but `but` is open: one left open over two deploys lost its
+ *  chunks and its workers, which the server had not kept either (WEB-158). A page that updates is itself open, so the
+ *  next page opened alone tidies up. A version being installed is newer than this one, and not touched. */
+async function tidy(but) {
+  const all = (await caches.keys()).filter((k) => k.startsWith(PREFIX)), here = all.indexOf(CACHE)   // in creation order
+  const old = all.slice(0, Math.max(0, here)).slice(0, -1)
+  if (!old.length) return
+  const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  if (open.every((c) => c.id === but)) await Promise.all(old.map((k) => caches.delete(k)))
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      // caches.keys() is in creation order: keep this version's cache and the one before it.
-      const ours = (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE)
-      const keep = ours.at(-1)
-      await Promise.all(ours.filter((k) => k !== keep).map((k) => caches.delete(k)))
+      await tidy()
       await self.clients.claim()
     })(),
   )
 })
 
-/** WEB-41: a hashed asset of an EARLIER deploy, asked for by a tab still open on it (its lazy
- *  chunks, its export worker): the earlier cache that activate kept has it; the network may not. */
+/** WEB-41: a file of an EARLIER deploy, asked for by a tab still open on it (its lazy chunks, its workers, its
+ *  core.wasm): the earlier cache that was kept has it; the network may not. The latest first. */
 async function servePrevious(key, request) {
-  for (const name of await caches.keys()) {
-    if (!name.startsWith(PREFIX)) continue
+  for (const name of (await caches.keys()).reverse()) {
+    if (!name.startsWith(PREFIX) || name === CACHE) continue
     const hit = await (await caches.open(name)).match(key)
     if (hit) return isolated(hit)
   }
@@ -90,7 +105,7 @@ async function serve(key, request) {
   // Not cached yet (a late entry that failed at install, or a cache evicted): the network,
   // and keep the answer so the next load is offline-safe.
   const res = await fetch(request)
-  if (res.ok && !res.redirected && URLS.has(key)) await cache.put(key, isolated(res.clone()))
+  if (res.ok && !res.redirected && !stray(res, key) && URLS.has(key)) await cache.put(key, isolated(res.clone()))
   return res
 }
 
@@ -106,11 +121,12 @@ self.addEventListener('fetch', (event) => {
     // The drop screen at any query string (?perf, ?fixture) is the cached index.html.
     if (url.pathname !== scope.pathname && url.pathname !== scope.pathname + 'index.html') return
     key = INDEX
+    event.waitUntil(tidy(event.resultingClientId))
   } else {
-    url.search = ''
+    if (!url.search.startsWith('?v=')) url.search = ''
     url.hash = ''
     if (!URLS.has(url.href)) {
-      if (url.pathname.startsWith(scope.pathname + 'assets/')) event.respondWith(servePrevious(url.href, req))
+      if (url.pathname.startsWith(scope.pathname + 'assets/') || NAMED.has(url.href.split('?')[0])) event.respondWith(servePrevious(url.href, req))
       return
     }
     key = url.href

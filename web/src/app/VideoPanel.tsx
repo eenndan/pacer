@@ -22,7 +22,7 @@ import type { DemoPlayerProps } from '../demo/DemoPlayer'
 import { setLapClickHandler, setRefHintHandler, setSpaceHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { pickedRef, selectedLap, store, useStore } from './store'
-import type { ComparePaneProps } from './ComparePane'
+import type { ComparePaneProps, CrossPane } from './ComparePane'
 
 // WEB-37: compare's second pane, its own chunk. WEB-58: fetched when the page is idle after pane A's
 // first frame (or by a "vs" hint, or the pick), so the first pick does not wait for it.
@@ -30,6 +30,20 @@ let compareP: Promise<typeof import('./ComparePane')> | null = null
 const loadCompare = (): Promise<typeof import('./ComparePane')> => (compareP ??= import('./ComparePane'))
 // WEB-113: playing a pass (zoom, Loop, Slow), the speed and the N walk, its own chunk, fetched with it.
 type PassMod = typeof import('./pass')
+// WEB-155: the video on the whole screen, its readout and dial: fetched with them too.
+type FullMod = typeof import('./fullscreen')
+// WEB-155: a lap of another recording as the reference, fetched last.
+type RefMod = typeof import('./reference')
+const NONE: ProxySource[] = []
+// The full screen button's place in the player's bar (app/fullscreen.css), there with the bar itself: app.css, which the page
+// waits for, has no room for it. A bar too short for it (a small tablet's column, compare's halves) keeps its own, and the
+// button is on the picture.
+const bar = new CSSStyleSheet()   // the page's CSP takes no <style>
+bar.replaceSync(`
+.slot-video:not(:has(.cmp-pane)) .player-row, .slot-video.fs > .player:not(.cmp-pane) > .player-row { padding-right: calc(var(--tap) + var(--s2)); }
+@media (max-width: 700px) { .slot-video .player-row { gap: 0; } }
+@media (min-width: 701px) and (max-width: 1000px) { .slot-video:not(.fs):not(:has(.cmp-pane)) .player-row { padding-right: var(--s2); } }`)
+document.adoptedStyleSheets.push(bar)
 function CompareSlot(props: ComparePaneProps) {
   const [P, setP] = useState<ComponentType<ComparePaneProps> | null>(null)
   useEffect(() => {
@@ -41,7 +55,7 @@ function CompareSlot(props: ComparePaneProps) {
 }
 
 /** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
-type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
+type SyncApi = Pick<VideoSync, 'pause' | 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
 
 /** The demo's drawn player: its own chunk, fetched only when the demo is open. */
 function DemoSlot(props: DemoPlayerProps) {
@@ -97,7 +111,7 @@ export default function VideoPanel() {
     setSpaceHandler(() => {
       const sync = api.current
       const n = store.get().selectedLapN
-      if (!sync || n === null) return
+      if (!sync || n === null || store.get().at?.toggle()) return
       if (played.current !== n || sync.lapN !== n) playFromStart(n)
       else sync.toggle()
     })
@@ -125,7 +139,7 @@ export default function VideoPanel() {
     }
   }, [])
 
-  // A selection that did not come from a click (↑/↓, `f`, scan end) is shown, not played.
+  // A selection that did not come from a click (↑/↓, Shift+F, scan end) is shown, not played.
   useEffect(() => {
     if (played.current !== lapN) played.current = null
   }, [lapN])
@@ -213,21 +227,32 @@ export default function VideoPanel() {
 
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
-  useEffect(() => (passes && api.current ? passes.attach(api.current) : undefined), [passes, session, files, demo])
-  /** Once, when the page is idle after the first frame: compare's chunk (WEB-58) and the passes'. */
+  useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo])
+  const [full, setFull] = useState<FullMod | null>(null)
+  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo])
+  const [refs, setRefs] = useState<RefMod | null>(null)
+  const [cross, setCross] = useState<CrossPane | null>(null)
+  useEffect(() => (refs && session && !demo && !session.videoOnly ? refs.attach(session, files, setCross) : undefined), [refs, session, files, demo])
+  // WEB-161: B, and the driver's own marks.
+  const [mine, setMine] = useState<typeof import('./myMarks') | null>(null)
+  useEffect(() => (mine && api.current ? mine.attach(api.current) : undefined), [mine, session, files, demo])
+  /** Once, when the page is idle after the first frame: compare's chunk (WEB-58), the passes' and the marks'. */
   const idle = (): void => {
     if (idled.current) return
     idled.current = true
     ;(window.requestIdleCallback ?? setTimeout)(() => {
       if (!demo) void loadCompare()
       void import('./pass').then((m) => setPasses(() => m))
+      void import('./fullscreen').then((m) => setFull(() => m))
+      if (!demo) void import('./reference').then((m) => setRefs(() => m))
+      void import('./myMarks').then((m) => setMine(() => m))
     })
   }
 
   debug().alternates = alternates
   if (!session) return null
   // WEB-83: in a compare the seek bar spans lap A (the desktop's _set_slider_window)
-  const lapA = refN !== null && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
+  const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
   if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
   return (
@@ -258,8 +283,10 @@ export default function VideoPanel() {
           wantRef.current('dropped frames')
         }}
       />
-      {refN !== null && lapN !== null && (
-        <CompareSlot session={session} files={files} alternates={alternates} aN={lapN} bN={refN} syncA={api} />
+      {cross && lapN !== null ? (
+        <CompareSlot key="cross" session={session} files={files} alternates={NONE} aN={lapN} bN={cross.bN} syncA={api} cross={cross} />
+      ) : refN !== null && lapN !== null && (
+        <CompareSlot key="own" session={session} files={files} alternates={alternates} aN={lapN} bN={refN} syncA={api} />
       )}
     </>
   )

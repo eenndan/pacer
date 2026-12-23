@@ -14,6 +14,7 @@ import type { MomentsView } from './statsMoments'
 import type { SlowLaps } from './slowLaps'
 import { breakInSeriesParts, desyncedChapters, unreadParts } from './unread'
 import { pyFixed } from './ideal'
+import { HUE } from '../app/format'
 import { unitOf } from './mph'
 import { APP_NAME, DASH, ODOMETER_NOTE, fmtTime, recordingLabel, sessionDate, summaryGroups, timingMeta, type ReportInput, type Row } from './report'
 
@@ -21,9 +22,9 @@ import { APP_NAME, DASH, ODOMETER_NOTE, fmtTime, recordingLabel, sessionDate, su
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#x27;')
 
-/** export_controller.report_tokens(): the app's dark theme, export_data.REPORT_TOKENS' order. */
-export const REPORT_TOKENS: [string, string][] = [['canvas', '#15181E'], ['surface', '#21252E'], ['border', '#2D323C'],
-  ['text', '#DDE1E8'], ['text_dim', '#9AA1AD'], ['accent', '#F5A623'], ['ahead', '#5DD6A0'], ['behind', '#E8746B']]
+/** export_controller.report_tokens(): the app's dark theme in the chosen palette, export_data.REPORT_TOKENS' order. */
+export const reportTokens = (): [string, string][] => [['canvas', '#15181E'], ['surface', '#21252E'], ['border', '#2D323C'],
+  ['text', '#DDE1E8'], ['text_dim', '#9AA1AD'], ['accent', '#F5A623'], ['ahead', HUE.ramp[2]!], ['behind', HUE.ramp[0]!]]
 /** export_data.PAPER_TOKENS: the print variant. */
 const PAPER_TOKENS: [string, string][] = [['canvas', '#FFFFFF'], ['surface', '#FFFFFF'], ['border', '#C8CCD2'],
   ['text', '#1A1A1A'], ['text_dim', '#4A505A'], ['accent', '#8A5A00'], ['ahead', '#0A7D33'], ['behind', '#B3261E']]
@@ -131,7 +132,7 @@ tbody.more tr:first-child td { border-top: 2px solid var(--border); }
 `
 /** export_data.report_css(report_tokens()) */
 export const reportCss = () =>
-  `:root { ${tokenBlock(REPORT_TOKENS)} }\n@media print { :root { ${tokenBlock(PAPER_TOKENS)} } }\n${REPORT_CSS}`
+  `:root { ${tokenBlock(reportTokens())} }\n@media print { :root { ${tokenBlock(PAPER_TOKENS)} } }\n${REPORT_CSS}`
 
 /** stats.SIGMA_TOOLTIP: PACE prints the σ tile's hover when σ holds a number (a page has no hover). */
 const SIGMA_TOOLTIP = 'σ counts every clean lap, a spin included, so one bad lap can carry it; the middle half ' +
@@ -386,12 +387,12 @@ function breakNote(s: Session, i: ReportInput): string | null {
   const p = breakInSeriesParts(i.skipped.map(([n]) => n), new Map(i.skipped), i.chapters, desynced)
   return p ? p[0] + p[1] : null
 }
-const MARK_MEANING: [string, string][] = [
+export const MARK_MEANING: [string, string][] = [
   ['[p]', 'provisional: the start/finish line was auto-fitted and not confirmed, so this time is measured from an arbitrary point and will change if it moves'],
   ['[e]', 'estimated: timing came from the video clock (an older camera with no GPS9), so a lap may read up to ~0.15 s off; not yet checked against official timing on such a camera'],
   ['[b]', 'break in series: the recording is not continuous, so times either side of the break are not on the same footing'],
   ['[u]', 'low reliability: a GPS dropout in this lap or at its line, or a recording whose quality gate rejected a concerning share of fixes or most of whose laps have such a dropout']]
-const FLAGS: [NonNullable<ReportHtmlInput['laps'][number]['kind']>, string, string][] = [
+export const FLAGS: [NonNullable<ReportHtmlInput['laps'][number]['kind']>, string, string][] = [
   ['dropout', 'gps-dropout', 'GPS dropout'], ['off-line', 'off-line', 'left the line the other laps drive'],
   ['missing-chapter', 'chapter-gap', 'timed across a missing chapter']]
 const INTERPOLATED_NOTE = 'Interpolated lists the corners this lap did not match on track: their time and apex cells ' +
@@ -400,6 +401,12 @@ const INTERPOLATED_NOTE = 'Interpolated lists the corners this lap did not match
   'matching and not re-measured since. Every value is still written; the column says which ones the app\'s own ' +
   'corner tables leave out.'
 
+/** data_quality.lap_marks: the Quality codes of a lap that is ⚠ for `kind`. */
+export function lapMarks(h: ReportHtmlInput, kind?: string): string[] {
+  const i = h.summary, q = i.timing
+  const lowGps = !!q && (q.droppedFraction >= 0.08 || (q.lapDropouts[1] > 0 && q.lapDropouts[0] > 0.5 * q.lapDropouts[1]))
+  return [...(!i.verified ? ['[p]'] : []), ...(q?.media ? ['[e]'] : []), ...(h.breakNote ? ['[b]'] : []), ...(lowGps || kind === 'dropout' ? ['[u]'] : [])]
+}
 /** export_data._laps_head over report_laps_header's groups. */
 function lapsHead(h: ReportHtmlInput): string {
   const top = ['Lap', 'Time (s)', 'Dist (m)', `Entry (${h.unit})`, 'Not counted'].map((l) => `<th rowspan="2">${esc(l)}</th>`)
@@ -418,12 +425,10 @@ function lapsHead(h: ReportHtmlInput): string {
  *  the ⊘ laps muted in lap order, the best lap green (verified timing, best_lap_mark_ids), and the
  *  notes that decode it: odometer, quality key, Not counted key, interpolated, break in series. */
 export function lapsBlock(h: ReportHtmlInput): string[] {
-  const i = h.summary, q = i.timing
-  const lowGps = !!q && (q.droppedFraction >= 0.08 || (q.lapDropouts[1] > 0 && q.lapDropouts[0] > 0.5 * q.lapDropouts[1]))
-  const session = [...(!i.verified ? ['[p]'] : []), ...(q?.media ? ['[e]'] : []), ...(h.breakNote ? ['[b]'] : []), ...(lowGps ? ['[u]'] : [])]
+  const i = h.summary
   const interp = new Map(h.interp)
   const rows = h.laps.map((l) => {
-    const marks = session.includes('[u]') || l.kind !== 'dropout' ? session : [...session, '[u]']
+    const marks = lapMarks(h, l.kind)
     const cells = [String(l.n), pyFixed(l.t, 3), pyFixed(l.dist, 0), pyFixed(l.entry, 1), FLAGS.find((f) => f[0] === l.kind)?.[1] ?? '']
     for (let k = 0; k < h.splitCols; k++) { const c = l.splits?.[k]?.replace(' ★', ''); cells.push(c ? c : DASH) }
     for (const c of l.corners) cells.push(...(c ? [pyFixed(c.t, 2), pyFixed(c.v, 1)] : [DASH, DASH]))

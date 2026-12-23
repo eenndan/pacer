@@ -4,15 +4,17 @@
 import { useEffect, useState } from 'preact/hooks'
 import './profile.css'
 import { hasMph } from '../analysis/mph'
+import { Cues } from '../app/Cues'
 import { U, setUnits } from '../app/format'
 import { store } from '../app/store'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type UserProfile } from './contracts'
 import { InstallEntry } from './Install'
-import { refreshFeed, refreshFollowing } from './kept'
+import { standing } from './gone'
+import { follow, refreshFeed } from './kept'
 import { to, type MeTab } from './routes'
 import { shareALap } from './shareFirst'
-import { Avatar, Failed, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
+import { Avatar, Failed, Fold, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
 
 const NOT_CONNECTED = 'Accounts are not connected yet: this profile is in this browser only, and nobody else sees it.'
 
@@ -77,7 +79,7 @@ function ProfileForm(props: { user: User | null; onDone: () => void; onCancel?: 
 function FollowButton(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
   const { profile } = props
   const [error, say] = useState<string | null>(null)
-  const click = () => api.follow(profile.user.handle, !profile.following).then((p) => { refreshFollowing(); props.set(p) }, (e) => say(failed(e)))
+  const click = () => follow(profile.user.handle, !profile.following).then((p) => props.set(p), (e) => say(failed(e)))
   return (
     <>
       <button type="button" class={profile.following ? undefined : 'primary'} aria-pressed={profile.following} onClick={click}>
@@ -137,6 +139,7 @@ export function Units() {
       <b>Units</b>
       {([[false, 'km/h, metres'], [true, 'mph, feet']] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={mph === on} onClick={() => pick(on)}>{t}</button>)}
       <span class="note">For every speed and length in the app. Lengths in the analysis tables and the report stay in metres.</span>
+      <Cues />
     </div>
   )
 }
@@ -147,14 +150,14 @@ const Waiting = () => <div aria-busy="true" aria-label="Loading the profile"><di
  *  rivals; on anybody's, their progress (WEB-119). */
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab }) {
   const p = useAsync(() => api.user(props.handle), [props.handle])
-  const [editing, edit] = useState(false)
+  const [editing, edit] = useState(false), [more, fold] = useState(false)
   // Whose lap to learn from (WEB-131), over my laps: waited for with the page, so it moves nothing; without it the page is whole.
-  const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).catch(() => null) } : { of: null }), [props.handle])
+  const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).then(([found, part]) => ({ found, part }), () => null) } : { of: null }), [props.handle], 'feed')
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
   if (!p.data || (!teach.data && !props.tab && !editing)) return <Waiting />   // a form being filled in stays
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data
-  const again = () => { refreshFeed(); api.user(props.handle).then(p.set, p.retry) }
-  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), [found, part] = teach.data?.of ?? []
+  const again = () => { refreshFeed(); standing(() => api.user(props.handle)).then(p.set, p.retry) }
+  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), { found, part } = teach.data?.of ?? {}
   const changed = () => { edit(false); (props.onMe ?? p.retry)() }
   return (
     <div class="soc-profile">
@@ -162,7 +165,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
         <Avatar user={user} big />
         <div class="soc-profile-id">
           <Heading title={user.name} />
-          <p class="note">@{user.handle} · {plural(followers, 'follower')}{muted || blocked ? <> <span class="soc-tag">{blocked ? 'Blocked' : 'Muted'}</span></> : null}</p>
+          <p class="note">@{user.handle} · {plural(followers, 'follower')}{isMe ? ' · only in this browser' : ''}{muted || blocked ? <> <span class="soc-tag">{blocked ? 'Blocked' : 'Muted'}</span></> : null}</p>
           {user.bio ? <p>{user.bio}</p> : null}
           {user.vehicleClass || user.kart || homeTrack ? (
             <dl class="soc-drives">
@@ -172,14 +175,19 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </dl>
           ) : null}
         </div>
-        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
+        {isMe ? null : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
         {editing ? <ProfileForm user={user} onDone={changed} onCancel={() => edit(false)} /> : null}
-        {isMe && props.onMe ? <><Units /><InstallEntry /></> : null}
-        {isMe ? (
-          <p class="note soc-local">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
+        {isMe && !editing ? (
+          <div class="soc-acts soc-local">
+            <button type="button" onClick={() => edit(true)}>Edit profile</button><a class="soc-btn" href="#/library">Library</a>
+            <Fold class="" open={more} set={fold}>Settings</Fold>
+            {more ? <div class="soc-own"><Units /><InstallEntry />
+              <p class="note">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
+            </div> : null}
+          </div>
         ) : null}
       </header>
       <section aria-labelledby="soc-laps">
@@ -200,7 +208,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
 }
 
 export function Me(props: { tab?: MeTab }) {
-  const me = useAsync(async () => ({ is: await api.me() }), [])
+  const me = useAsync(async () => ({ is: await api.me() }), [], 'still')   // a form under it may be half filled in
   if (me.error) return <Failed line={me.error} retry={me.retry} />
   // Nobody signed in is an answer; until there is one, a form would be taken away again with what was typed in it (WEB-137).
   if (!me.data) return <Waiting />

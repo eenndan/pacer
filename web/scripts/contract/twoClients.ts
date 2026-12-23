@@ -148,7 +148,7 @@ export const twoClients: Record<string, Run> = {
   },
 
   async 'a page closed half-way'(api, target) {
-    if (!target.sweep || !target.orphan || !target.busy || !target.filesOf || !target.later) return 'SKIP: the target has no files of its own to clean up'
+    if (!target.sweep || !target.orphan || !target.busy || !target.filesOf || !target.lose || !target.later) return 'SKIP: the target has no files of its own to clean up'
     const like = (await lapsOf(api)).find((p) => !p.media)!, share = () => sharing(api, like, secs(like.lapTimeS + 9), { video: true })
     const own = await share(), t = own.trace.t, figures = { bytes: 64, width: 64, height: 36, durationS: own.lapTimeS, fps: 30, t }
     await api.setMedia(own.id, { state: 'preparing', poster: new Blob(['poster'], { type: 'image/jpeg' }) })
@@ -166,7 +166,7 @@ export const twoClients: Record<string, Run> = {
     same([await target.sweep(), await left()], [1, { own: 2, half: 0, nobody: 0, coming: 0 }], 'the one nobody holds any more')
     same(await target.sweep(), 0, 'files deleted by one more')
     // The other way round: a record whose file has gone is told so, and the lap stays.
-    for (const n of await target.filesOf(lost.id)) await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).removeEntry(n)
+    await target.lose(lost.id)
     const p = await target.open().post(lost.id)
     ok(p.media?.state === 'failed' && p.media.line && !p.media.video, `a lap whose file has gone: ${JSON.stringify(p.media)}`)
     same((await target.open().post(own.id)).media?.state, 'ready', 'a lap with its files')
@@ -197,11 +197,11 @@ export const twoClients: Record<string, Run> = {
     await open()
     fine(await between(target, () => open(), () => library.rename(id, 'A name'), 'sessions'))
     same((await rec())?.title, 'A name', 'a name given while it was opened again')
-    fine(await between(target, () => sessions.saveSectors({ ...s, sectorLines: [[0, 0, 1, 1]] }, file(s)), () => library.rename(id, 'Another'), 'sessions'))
+    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [[0, 0, 1, 1]] }, file(s)), () => library.rename(id, 'Another'), 'sessions'))
     fine(await between(target, () => sessions.saveLineMode({ ...s, lineMode: 'delta' }, file(s)), () => library.rename(id, 'A third'), 'sessions'))
     same([(await rec())?.title, (await rec())?.lineMode, (await rec())?.sectorLines?.length], ['A third', 'delta', 1], 'lines, a mode and two names')
     // Taken out in the library as its lines are saved: it stays out.
-    fine(await between(target, () => sessions.saveSectors({ ...s, sectorLines: [] }, file(s)), () => sessions.forget(id), 'sessions'))
+    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [] }, file(s)), () => sessions.forget(id), 'sessions'))
     same(Object.keys(await target.records()).filter((k) => k.endsWith(id)), [], 'a recording taken out')
     // Undo brings back what was there when it went.
     await open()
@@ -244,7 +244,7 @@ export const twoClients: Record<string, Run> = {
       await library.look(r)
       await library.rename(r.id, 'named since')
       const { session: s } = (await sessions.loadCached(r.id))!
-      await sessions.saveSectors({ ...s, sectorLines: [[1, 1, 2, 2]] }, [{ name: r.name, file: new File([new Uint8Array(1000)], r.name, { lastModified: 5 }) }])
+      await sessions.saveLines({ ...s, sectorLines: [[1, 1, 2, 2]] }, [{ name: r.name, file: new File([new Uint8Array(1000)], r.name, { lastModified: 5 }) }])
       await library.putBack(await library.remove((await sessions.listSessions()).find((x) => x.id === r.id)!))
     }
     const behind = await pbs.updatePb(recording('GX990000', [90], 9e11), 'GX990000:1:5', 5), all = await target.records(), kept = all['pbs Old Ring'] as { timeS: number; rows: unknown[] }

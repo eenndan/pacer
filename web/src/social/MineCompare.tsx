@@ -51,7 +51,7 @@ function Pick(props: { legend: string; all: Kept[]; same: Set<string> | null; si
         {same ? <>{near.length ? <optgroup label="Same layout">{near.map(option)}</optgroup> : null}{far.length ? <optgroup label="Other layouts and tracks">{far.map(option)}</optgroup> : null}</> : far.map(option)}
       </select>
       <select aria-label={`${props.legend}: lap`} value={side.lap.n} onChange={(e) => props.on(`${side.k.token}.${e.currentTarget.value}`)}>
-        {laps.map((l) => <option key={l.n} value={l.n}>Lap {l.n} · {lapTime(l.timeS)}{l.n === side.session.summary.fastestN ? ' ★' : l.clean ? '' : ` · ${WHY[l.excludedBy ?? 'dropout']}`}</option>)}
+        {laps.map((l) => <option key={l.n} value={l.n}>Lap {l.n} · {lapTime(l.timeS)}{l.n === side.session.summary.fastestN && !side.session.track.provisional ? ' ★' : l.clean ? '' : ` · ${WHY[l.excludedBy ?? 'dropout']}`}</option>)}
       </select>
       <p class="note">{side.k.rec.track ?? 'Unknown track'}, {metres(side.tele.lengthM)}</p>
     </fieldset>
@@ -64,7 +64,7 @@ export default function MineCompare(props: { a: string | null; b: string | null 
     const all = (await kept()).filter((k) => k.rec.cached && k.rec.fastestN !== null), seen = new Set<string>(), out: Kept[] = []
     for (const k of all) if (!seen.has(k.token) && await look(k.rec)) { seen.add(k.token); out.push(k) }   // a copy of the same files is the same recording
     return out
-  }, [])
+  }, [], 'still')
   const all = list.data, [ta, na] = partsOf(props.a), [tb, nb] = partsOf(props.b)
   const pair = useAsync(async () => {
     if (!all) return null

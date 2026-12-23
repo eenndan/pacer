@@ -2,7 +2,7 @@
 // kept. Asked for by the local api the first time such a lap is opened; a server would simply have the file.
 
 import type { ExportFromWorker, SampleJob } from '../export/protocol'
-import { LOCK, claim, tell } from './clipState'
+import { claim, holding, tell } from './clipState'
 import { clipFile } from './clipStore'
 import type { LapTrace } from './contracts'
 
@@ -32,7 +32,7 @@ export function makeSample(id: string, lap: LapTrace): Promise<void> {
       w.terminate()
     }
   }
-  const p = (async () => { await (navigator.locks ? navigator.locks.request(LOCK + id, work) : work()) })()
+  const p = holding(id, work)
   last = p
   return p
 }

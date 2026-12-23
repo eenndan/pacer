@@ -24,13 +24,36 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { comparable, deltaBetween, pairFlagged, refElapsedAt } from '../analysis/compare'
+import { badge } from '../analysis/badge'
 import { interpAt } from '../analysis/lag'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { formatLapTime } from '../video/mediaClock'
 import type { ProxySource } from '../video/proxy.protocol'
 import { VideoSync } from '../video/videoSync'
 import { lapTime } from './format'
-import { store } from './store'
+import { store, useStore } from './store'
+
+/** WEB-155: pane B shows a lap of ANOTHER recording (app/reference.tsx, which alone knows how the two line up). Its lap
+ *  numbers and its clock are that recording's own; every time here is seconds into a lap. */
+export interface CrossPane {
+  ref: Session
+  files: ChapterFile[]
+  fps: number
+  bN: number
+  /** Seconds into lap B where lap `a` is `tIn` seconds in; each pane's Δ at its own place; whether it is no verdict. */
+  settle(a: number, tIn: number): number | null
+  dA(a: number, tIn: number): number | null
+  dB(a: number, tIn: number): number | null
+  flagA(a: number): boolean
+  flagB(a: number): boolean
+  /** The pair pane A's Δ is about ("lap 5 vs ref lap 4"), or null. */
+  seam(a: number): string | null
+  caption: string
+  choices: { n: number; label: string }[]
+  pick(n: number): void
+  /** Pane B's picture is `tIn` seconds into its lap. */
+  shown(tIn: number): void
+}
 
 export interface ComparePaneProps {
   session: Session
@@ -41,23 +64,12 @@ export interface ComparePaneProps {
   bN: number
   /** Pane A's sync (VideoPanel's api ref): B follows it. */
   syncA: { current: unknown }
+  cross?: CrossPane | null
 }
 
-/** theme.DELTA_EVEN_EPS_S: a Δ inside it prints 0.00, uncoloured, with no arrow. */
-const EVEN_S = 0.005
 /** Dropped frames over 3 s of dual play past which pane B stops playing the original. */
 const DUAL_DROP_MAX = 0.05
 const STILL_LINE = 'This pane shows still frames only: two videos at once drop frames here.'
-
-/** theme.format_delta_run: "Δ +0.31 s ▼", "Δ −0.12 s ▲", "Δ 0.00 s", "Δ —"; the class colours it
- *  (none for a flagged pair, whose gap is no verdict: then no arrow either). */
-export function badge(d: number | null, flagged: boolean): { text: string; cls: string } {
-  if (d === null || !Number.isFinite(d)) return { text: 'Δ —', cls: '' }
-  if (Math.abs(d) < EVEN_S) return { text: 'Δ 0.00 s', cls: '' }
-  const v = `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`
-  if (flagged) return { text: `Δ ${v} s`, cls: '' }
-  return d < 0 ? { text: `Δ ${v} s ▲`, cls: 'ahead' } : { text: `Δ ${v} s ▼`, cls: 'behind' }
-}
 
 /** Chained media time → GPS-clock time, through the fixes' own pairs. */
 const telAt = (s: Session, tMedia: number): number => interpAt(tMedia, s.mediaT, s.t, { j: 0 })
@@ -97,12 +109,14 @@ declare global {
   }
 }
 
+const fpsOf = (x?: CrossPane | null): number => (x ? x.fps : store.get().video?.[0]?.fps) || 30
 /** One frame at the recording's rate, halved: a paused seek aims this far past its target. */
-const halfFrame = (): number => 0.5 / (store.get().video?.[0]?.fps || 30)
+const halfFrame = (x?: CrossPane | null): number => 0.5 / fpsOf(x)
 const makeVideo = (): HTMLVideoElement => Object.assign(document.createElement('video'), { className: 'player-pic' })
 
-/** WEB-58: the pane B made ahead of a pick (hint), the reference it shows and where it was sought. */
-let warm: { sync: VideoSync; s: Session; files: ChapterFile[]; bN: number; target: number; shownAt: number | null; off: () => void } | null = null
+/** WEB-58: the pane B made ahead of a pick (hint), the reference it shows and where it was sought: in these laps, for a moved
+ *  line cuts others into the same session (WEB-155). */
+let warm: { sync: VideoSync; s: Session; laps: Lap[]; files: ChapterFile[]; bN: number; target: number; shownAt: number | null; off: () => void } | null = null
 let live = 0 // panes mounted: a hint then makes nothing (a pick moves the pane that is there)
 
 /** Drop the pane B made ahead (its source and object URL with it). */
@@ -115,7 +129,7 @@ export function cool(): void {
 /** The pointer is on (or focus on) the "vs" of lap `n`; null: it left. Pane A paused and no pane
  *  shown: pane B is made detached and sought to where picking `n` would put it. */
 export function hint(n: number | null, s: Session, files: ChapterFile[], alternates: ProxySource[], aN: number | null, syncA: { current: unknown }): void {
-  if (warm && warm.bN === n && warm.s === s && warm.files === files) return
+  if (warm && warm.bN === n && warm.s === s && warm.laps === s.laps && warm.files === files) return
   cool()
   const A = syncA.current as VideoSync | null
   const a = s.laps.find((l) => l.n === aN)
@@ -128,16 +142,19 @@ export function hint(n: number | null, s: Session, files: ChapterFile[], alterna
   // A lap click or a play starts pane A's decoder: this one stops first (WEB-52's rule).
   const offLap = A.onPlayLap(cool)
   A.video.addEventListener('play', cool)
-  const w: NonNullable<typeof warm> = (warm = { sync, s, files, bN: b.n, target, shownAt: null, off: () => (offLap(), A.video.removeEventListener('play', cool)) })
+  const w: NonNullable<typeof warm> = (warm = { sync, s, laps: s.laps, files, bN: b.n, target, shownAt: null, off: () => (offLap(), A.video.removeEventListener('play', cool)) })
   sync.onSeekFrame = () => (w.shownAt = performance.now())
   sync.seek(target + halfFrame())
 }
 
 export default function ComparePane(props: ComparePaneProps) {
-  const { session: s } = props
+  const { session: s, cross } = props
+  const sB = cross ? cross.ref : s, files = cross ? cross.files : props.files
   const a = s.laps.find((l) => l.n === props.aN)
-  const b = s.laps.find((l) => l.n === props.bN)
-  const ok = !!a && !!b && comparable(s, a.n, b.n)
+  const b = sB.laps.find((l) => l.n === props.bN)
+  const ok = !!a && !!b && (cross ? a.valid : comparable(s, a.n, b.n))
+  const st = useStore((x) => x.at)
+  const at = !cross && st?.a === props.aN && st.b === props.bN ? st : null // WEB-155: the two laps at one pass
   const slotRef = useRef<HTMLDivElement>(null)
   const adopted = useRef(NaN) // the target a pane B made ahead was sought to (NaN: none)
   const badgeRef = useRef<HTMLDivElement>(null)
@@ -145,6 +162,7 @@ export default function ComparePane(props: ComparePaneProps) {
   const syncRef = useRef<VideoSync | null>(null)
   const [still, setStill] = useState(false)
   const stillRef = useRef(false)
+  const [dark, setDark] = useState(false) // the other recording's picture can't be played here
 
   // One VideoSync per (session, files): the reference lap shown, paused, at once. Layout effects
   // (here and the pair's below): pane B's source and seek go out before the first paint.
@@ -152,21 +170,23 @@ export default function ComparePane(props: ComparePaneProps) {
     const box = slotRef.current
     if (!box || !ok) return
     live++
-    const w = warm && warm.s === s && warm.files === props.files && warm.bN === props.bN ? warm : null
+    const w = !cross && warm && warm.s === s && warm.laps === s.laps && warm.files === files && warm.bN === props.bN ? warm : null
     if (w) {
       w.off()
       warm = null
     } else cool()
     adopted.current = w ? w.target : NaN
-    const sync = w?.sync ?? new VideoSync(makeVideo(), props.files, s)
+    const sync = w?.sync ?? new VideoSync(makeVideo(), files, sB)
     const v = sync.video
     v.onclick = () => (props.syncA.current as VideoSync | null)?.toggle()
     box.append(v)
     syncRef.current = sync
     sync.setAlternates(props.alternates)
+    setDark(false)
+    if (cross) sync.onUnsupported = () => setDark(true)
     const dbg: CompareDebug = (window.__pacerCompare = {
-      aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: s.raw.chapterMediaStartS,
-      frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, settleLog: [], still: false, firstFrameAt: null,
+      aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: sB.raw.chapterMediaStartS,
+      frameS: 1 / fpsOf(cross), settle: null, settles: 0, settleLog: [], still: false, firstFrameAt: null,
       bT: () => sync.currentT, fallbacks: () => sync.seekFallbacks, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
       quality: () => sync.quality(),
     })
@@ -183,7 +203,7 @@ export default function ComparePane(props: ComparePaneProps) {
       syncRef.current = null
       if (window.__pacerCompare === dbg) window.__pacerCompare = null
     }
-  }, [s, props.files, ok])
+  }, [s, sB, files, ok])
 
   useEffect(() => {
     if (!syncRef.current) return
@@ -202,7 +222,13 @@ export default function ComparePane(props: ComparePaneProps) {
     if (!B || !A || !a || !b || !('video' in A)) return
     const va = A.video
     const dbg = window.__pacerCompare
-    const flagged = pairFlagged(s, a.n, b.n)
+    const flagA = cross ? cross.flagA(a.n) : pairFlagged(s, a.n, b.n), flagB = cross ? cross.flagB(a.n) : flagA
+    /** Pane B's chained media time at pane A's place. */
+    const placeB = (tA: number): number | null => {
+      if (!cross) return settleTarget(s, a, b, tA)
+      const e = cross.settle(a.n, telAt(s, tA) - a.startT)
+      return e === null ? null : interpAt(b.startT + e, sB.t, sB.mediaT, { j: 0 })
+    }
     // A pane B made ahead (hint) is already sought to pane A's place: not again.
     let lastTarget = adopted.current
     adopted.current = NaN
@@ -214,7 +240,9 @@ export default function ComparePane(props: ComparePaneProps) {
     badgeA.className = 'cmp-badge'
     badgeA.dataset.badge = 'a'
     va.parentElement?.append(badgeA)
-    const paint = (el: HTMLElement | null, d: number | null): void => {
+    const pair = cross?.seam(a.n)
+    if (pair) badgeA.dataset.pair = pair
+    const paint = (el: HTMLElement | null, d: number | null, flagged: boolean): void => {
       if (!el) return
       const { text, cls } = badge(d, flagged)
       if (el.textContent !== text) el.textContent = text
@@ -224,22 +252,54 @@ export default function ComparePane(props: ComparePaneProps) {
     // Each pane's Δ vs the OTHER lap at its own place: "Δ —" before its lap's start line.
     const paintA = (tA: number): void => {
       const tIn = telAt(s, tA) - a.startT
-      paint(badgeA, tIn < 0 ? null : deltaBetween(s, a.n, b.n, tIn))
+      paint(badgeA, tIn < 0 ? null : cross ? cross.dA(a.n, tIn) : deltaBetween(s, a.n, b.n, tIn), flagA)
     }
     const paintB = (tB: number): void => {
-      const tIn = telAt(s, tB) - b.startT
-      paint(badgeRef.current, tIn < 0 ? null : deltaBetween(s, b.n, a.n, tIn))
+      const tIn = telAt(sB, tB) - b.startT
+      paint(badgeRef.current, tIn < 0 ? null : cross ? cross.dB(a.n, tIn) : deltaBetween(s, b.n, a.n, tIn), flagB)
+      cross?.shown(tIn)
       if (clockRef.current) clockRef.current.textContent = formatLapTime(Math.max(0, tB - b.startMediaT))
+    }
+
+    // Dual decode: dropped frames over the last 3 s of pane B playing the original.
+    let win: { at: number; total: number; dropped: number }[] = []
+    const watch = (rough: () => void): (() => void) => {
+      const timer = window.setInterval(() => {
+        // WEB-49: VideoSync's count (rVFC), not WebKit's getVideoPlaybackQuality, which called 1×
+        // dual play of a 1080p pair 9-12 % dropped with every frame on screen: still-only for nothing.
+        const q = B.quality()
+        if (!q || stillRef.current || !B.playing || B.sourceKind !== 'original') { win = []; return }
+        const now = performance.now()
+        win.push({ at: now, total: q.total, dropped: q.dropped })
+        while (win.length > 1 && now - win[1]!.at >= 3000) win.shift()
+        const w = win[0]!
+        const total = q.total - w.total
+        if (now - w.at >= 3000 && total > 0 && (q.dropped - w.dropped) / total > DUAL_DROP_MAX) {
+          stillRef.current = true
+          setStill(true)
+          if (dbg) dbg.still = true
+          rough()
+        }
+      }, 500)
+      return () => clearInterval(timer)
+    }
+    if (at) {
+      badgeA.title = badgeRef.current!.title = at.tip
+      const pair = at.drive({ A, B, frame: 1 / fpsOf(), place: placeB, show: (i, d, neutral) => paint(i ? badgeRef.current : badgeA, d, neutral),
+        clock: (t) => void (clockRef.current!.textContent = formatLapTime(Math.max(0, t - b.startMediaT))) })
+      if (stillRef.current) pair.still()
+      const off = watch(pair.still)
+      return () => { off(); pair.stop(); badgeA.remove(); badgeRef.current?.removeAttribute('title') }
     }
 
     /** The one seek that puts pane B at pane A's place (skipped when it is already there). */
     const settle = (tA: number, tol = 1e-4): void => {
-      const target = settleTarget(s, a, b, tA)
+      const target = placeB(tA)
       if (target === null || Math.abs(target - lastTarget) < tol) return
       lastTarget = target
       // A paused seek shows the frame starting at or before its target: aim half a frame past
       // it, so the frame shown is the one NEAREST pane A's place (fanout_seek_b does the same).
-      B.seek(target + halfFrame())
+      B.seek(target + halfFrame(cross))
       if (dbg) {
         dbg.settles++
         dbg.settleLog.push(performance.now())
@@ -260,7 +320,7 @@ export default function ComparePane(props: ComparePaneProps) {
     }
     const start = (t: number): void => {
       startAim = null
-      const here = settleTarget(s, a, b, t)
+      const here = placeB(t)
       const seek = here !== null && !(Math.abs(here - lastTarget) < 0.05) // NaN: never settled
       if (seek) {
         lastTarget = NaN
@@ -314,40 +374,24 @@ export default function ComparePane(props: ComparePaneProps) {
     if (A.playWanted) onPlay()
     else settle(A.currentT)
 
-    // Dual decode: dropped frames over the last 3 s of pane B playing the original.
-    let win: { at: number; total: number; dropped: number }[] = []
-    const timer = window.setInterval(() => {
-      // WEB-49: VideoSync's count (rVFC), not WebKit's getVideoPlaybackQuality, which called 1×
-      // dual play of a 1080p pair 9-12 % dropped with every frame on screen: still-only for nothing.
-      const q = B.quality()
-      if (!q || stillRef.current || !B.playing || B.sourceKind !== 'original') { win = []; return }
-      const now = performance.now()
-      win.push({ at: now, total: q.total, dropped: q.dropped })
-      while (win.length > 1 && now - win[1]!.at >= 3000) win.shift()
-      const w = win[0]!
-      const total = q.total - w.total
-      if (now - w.at >= 3000 && total > 0 && (q.dropped - w.dropped) / total > DUAL_DROP_MAX) {
-        stillRef.current = true
-        setStill(true)
-        if (dbg) dbg.still = true
-        B.pause()
-        lastTarget = NaN
-        settle(A.currentT)
-      }
-    }, 500)
+    const off = watch(() => {
+      B.pause()
+      lastTarget = NaN
+      settle(A.currentT)
+    })
 
     return () => {
       offA()
       offB()
       offLap()
-      clearInterval(timer)
+      off()
       va.removeEventListener('play', onPlay)
       va.removeEventListener('pause', onPause)
       va.removeEventListener('seeked', onSeeked)
       va.removeEventListener('ratechange', onRate)
       badgeA.remove()
     }
-  }, [s, props.files, ok, props.aN, props.bN])
+  }, [s, sB, files, ok, props.aN, props.bN, cross, at])
 
   if (!ok || !b) return null
   return (
@@ -356,11 +400,17 @@ export default function ComparePane(props: ComparePaneProps) {
       <div ref={slotRef} style={{ display: 'contents' }} />
       <div ref={badgeRef} class="cmp-badge" data-badge="b">Δ —</div>
       <div class="player-row">
-        <span class="cmp-cap">lap {b.n} · {lapTime(b.timeS)} · reference</span>
+        {cross ? (
+          <select class="cmp-pick" aria-label="The reference recording's lap" title={cross.caption} value={b.n} onChange={(e) => cross.pick(Number(e.currentTarget.value))}>
+            {cross.choices.map((c) => <option key={c.n} value={c.n}>{c.label}</option>)}
+          </select>
+        ) : at ? <span class="cmp-cap cmp-at" style={{ whiteSpace: 'normal' }} title={at.tip}>{at.caption}</span> : <span class="cmp-cap">lap {b.n} · {lapTime(b.timeS)} · reference</span>}
         <span ref={clockRef} class="player-clock" aria-label="reference lap time">
           0:00.000
         </span>
       </div>
+      {cross && <div class="cmp-of">{cross.caption}</div>}
+      {dark && <div class="player-status" role="status" data-compare-dark>This browser can't play this video. The Δ, the map and the chart still work.</div>}
       {still && (
         <div class="player-status" role="status" data-compare-still>
           {STILL_LINE}

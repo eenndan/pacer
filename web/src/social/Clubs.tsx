@@ -7,6 +7,7 @@ import { api } from './api'
 import { ChallengeList, ClubList } from './ChallengeList'
 import { Standings } from './Standings'
 import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type ClubDraft, type ClubPage, type Track, type User } from './contracts'
+import { standing } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapList, TrackOutline, failed, useAsync } from './ui'
@@ -16,7 +17,7 @@ function Board(props: { club: ClubPage; me: User | null; q?: string }) {
   const { club, me } = props, asked = new URLSearchParams(props.q)
   const at = club.boards.find((b) => b.track.id === asked.get('track')) ?? club.boards.find((b) => b.track.id === club.homeTrack?.id) ?? club.boards[0]
   const cls = at?.classes.find((c) => c === asked.get('class')) ?? at?.classes.find((c) => c === me?.vehicleClass) ?? at?.classes[0]
-  const rows = useAsync(async () => (at ? api.leaderboard(at.track.id, { vehicleClass: cls, clubId: club.id }) : []), [club, at?.track.id, cls])
+  const rows = useAsync(async () => (at ? api.leaderboard(at.track.id, { vehicleClass: cls, clubId: club.id }) : []), [club.id, club.member, at?.track.id, cls])
   const go = (track: string, c?: string) => location.replace(to.club(club.id, new URLSearchParams({ track, ...(c ? { class: c } : {}) }).toString()))
   if (!at) return <p class="soc-empty">No public lap of a member yet.</p>
   return (
@@ -45,8 +46,8 @@ function OneClub(props: { id: string; q?: string }) {
     say(null)
     try {
       if (!(await api.joinClub(club.id, !club.member))) return void (location.hash = '#/clubs')
-      const [now, theirs] = await Promise.all([api.club(club.id), api.challenges(club.id)])
-      d.set({ ...d.data!, club: now, challenges: theirs })
+      const [now, theirs] = await standing(() => Promise.all([api.club(club.id), api.challenges(club.id)]))
+      d.set((was) => ({ ...was, club: now, challenges: theirs }))
       setTurn(turn + 1)
     } catch (e) {
       say(failed(e))
@@ -83,7 +84,7 @@ function OneClub(props: { id: string; q?: string }) {
       </section>
       <section aria-labelledby="cl-laps">
         <h2 id="cl-laps">Laps of its drivers</h2>
-        <LapList key={turn} grid by="both" load={(c) => api.feed(c, { clubId: club.id })} empty={<p>No laps here yet. Share one from a recording under <a href="#/analyse">Analyse</a>.</p>} />
+        <LapList key={turn} grid by="both" from="feed" load={(c) => api.feed(c, { clubId: club.id })} empty={<p>No laps here yet. Share one from a recording under <a href="#/analyse">Analyse</a>.</p>} />
       </section>
     </div>
   )

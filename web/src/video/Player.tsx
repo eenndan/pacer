@@ -52,7 +52,8 @@ declare global {
 /** WEB-82: the quality canvas and its hover inside the seek bar; redrawn on a resize or new data. */
 function attachQuality(bar: SeekBar, get: () => QualityBar | null | undefined, ruler: () => Ruler | null): () => void {
   const cv = document.createElement('canvas')
-  cv.className = 'qbar'
+  cv.className = cv.id = 'qbar'
+  bar.el.setAttribute('aria-describedby', 'qbar mband')   // a slider's own pictures are not read (WEB-149)
   cv.hidden = true
   const tip = document.createElement('div')
   tip.className = 'qbar-tip'
@@ -248,7 +249,7 @@ export function Player(props: PlayerProps) {
     // (re-pushed when the late message brings the slow-lap notes' ▼, WEB-90)
     const lr = rulerRef.current
     lr?.r.setLaps(win ? null : lr.laps(props.session))
-  }, [win?.[0], win?.[1], props.session, props.files, props.session.stats?.slow])
+  }, [win?.[0], win?.[1], props.session, props.files, props.session.stats?.slow, props.session.laps])
 
   // WEB-82: the strip arrives with the late message: drawn once then (and on every resize).
   useEffect(() => qRedraw.current?.(), [props.quality])
@@ -257,7 +258,7 @@ export function Player(props: PlayerProps) {
   useEffect(() => {
     const bar = barRef.current, sync = syncRef.current, marks = props.session.stats?.marks
     let off: (() => void) | null | undefined
-    if (bar && sync && marks) void import('./marksBand').then((m) => (off = off === null ? off : m.attach(bar, sync, marks, () => !!propsRef.current.window)))
+    if (bar && sync && marks) void import('./marksBand').then((m) => (off = off === null ? off : m.attach(bar, sync, marks)))
     return () => { off?.(); off = null }
   }, [props.quality, props.session, props.files])
 

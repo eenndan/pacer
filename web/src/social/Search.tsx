@@ -1,24 +1,26 @@
 // Search (WEB-105): drivers and tracks by name, as it is typed; with nothing typed, everyone there is.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { SearchResults } from './contracts'
+import { onGone, spared, standing } from './gone'
 import { to } from './routes'
-import { Avatar, Failed, Heading, TrackOutline, lineOf, plural } from './ui'
+import { Country, Avatar, Failed, Heading, TrackOutline, lineOf, plural } from './ui'
 
 export default function Search(props: { q: string }) {
   const [text, setText] = useState(props.q)
   const [found, set] = useState<SearchResults | null>(null)
-  const [error, say] = useState<string | null>(null)
+  const [error, say] = useState<string | null>(null), [turn, again] = useState(0)
   // The address follows the typing (one entry of the history, not one a letter), and Back the address.
   useEffect(() => { if (props.q !== text.trim()) setText(props.q) }, [props.q])
   useEffect(() => {
     let live = true
     say(null)
-    api.search(text).then((r) => live && set(r), (e) => live && say(lineOf(e)))
+    standing(() => api.search(text)).then((r) => live && set(r), (e) => live && say(lineOf(e)))
     return () => void (live = false)
-  }, [text])
+  }, [text, turn])
+  useLayoutEffect(() => onGone((gone) => { set((was) => was && spared(was, gone)!); again((n) => n + 1) }), [])
   const type = (v: string) => {
     setText(v)
     location.replace(to.search(v.trim()))
@@ -46,7 +48,7 @@ export default function Search(props: { q: string }) {
             <ul class="soc-people">
               {found.tracks.map(({ track, record, laps }) => (
                 <li key={track.id}><a class="soc-who" href={to.track(track.id)}><TrackOutline track={track} class="soc-mini" />
-                  <span><b>{track.name}</b> <span class="note">{[track.country, metres(track.lengthM), plural(laps, 'lap')].filter(Boolean).join(' · ')}{record ? ` · record ${lapTime(record.lapTimeS)}` : ''}</span></span></a></li>
+                  <span><b>{track.name}</b> <span class="note"><Country of={track.country} />{metres(track.lengthM)} · {plural(laps, 'lap')}{record ? ` · record ${lapTime(record.lapTimeS)}` : ''}</span></span></a></li>
               ))}
             </ul>
           </section>
