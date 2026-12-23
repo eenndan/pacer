@@ -111,7 +111,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-lap-head, .soc-lap > .soc-skel.head { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s2); }
 .soc h1.soc-hero { font-size: clamp(44px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -.01em; }
 .soc-lap-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-.soc-lap-head .soc-acts { margin-left: -10px; gap: 0; } .soc-lap-head .soc-act { padding: 0 10px; } .soc-lap-head .soc-acts select { margin: 0 10px; }
+:is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: -10px; gap: 0; } :is(.soc-lap-head, .soc-session-head) .soc-act { padding: 0 10px; } :is(.soc-lap-head, .soc-session-head) .soc-acts select { margin: 0 10px; }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
   background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2); min-width: 0; }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
@@ -251,7 +251,8 @@ body.home .soc { padding-top: var(--s5); }
 .soc-where > .note { flex: 1 1 0; align-self: end; padding-bottom: var(--s3); }
 .soc-whole { display: flex; flex-direction: column; min-height: 64px; }
 /* Share is in sight whatever the window's height (WEB-131): one press is enough only if it can be seen. */
-.soc-share > .soc-acts { position: sticky; bottom: 0; margin: calc(-1 * var(--s2)) 0 calc(-1 * var(--s5)); padding: var(--s3) 0 var(--s4); background: var(--panel); }
+.soc-share > .soc-acts, .card-sheet > .soc-acts { position: sticky; z-index: 1; bottom: 0; margin: calc(-1 * var(--s2)) 0; padding: var(--s3) 0 var(--s4); background: var(--panel); }
+.soc-share > .soc-acts { margin-bottom: calc(-1 * var(--s5)); } .soc-dialog { scroll-padding-bottom: 84px; }
 .soc-room { min-height: 206px; } @media (max-width: 480px) { .soc-room { min-height: 256px; } }
 /* The caption offered (WEB-131): room for two lines of it, so that nothing moves when it is there. */
 .soc-offer { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); } .soc-offer .note { flex: 1; min-width: 0; min-height: 2.8em; overflow-wrap: anywhere; }
@@ -288,7 +289,7 @@ body.home .soc { padding-top: var(--s5); }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
   .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); }
-  .soc-lap-head .soc-acts { margin-left: calc(-1 * var(--s2)); } .soc-lap-head .soc-act, .soc-profile-head .soc-acts > * { padding: 0 var(--s2); font-size: var(--t-s); } }
+  :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: calc(-1 * var(--s2)); } :is(.soc-lap-head, .soc-session-head) .soc-act, .soc-profile-head .soc-acts > * { padding: 0 var(--s2); font-size: var(--t-s); } }
 
 /* Windows' high contrast (WEB-124): it takes the backgrounds and the borders' colours away. What is chosen, and what is a
    picture of a figure, keep theirs. */

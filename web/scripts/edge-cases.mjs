@@ -430,6 +430,18 @@ const drawn = async (page, sel, n, what) => {
  *  would prove nothing. A failure names the outermost of the widest elements: what a box of its own
  *  clips or scrolls does not count. A table stays inside its panel too, or it is drawn over the next. */
 const WIDE = 'Verdana, "DejaVu Sans"'
+/** Every text on the page or its open sheet readable and every control named (WEB-124); a sheet's main button in sight on a phone and on a desk. */
+const readable = async (page, what) => {
+  for (const [width, height] of [[390, 700], [1280, 720]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(100)
+    const bad = await complaints(page)
+    expect(!bad.length, `${what} at ${width}: ${bad.slice(0, 4).join('; ')}`)
+    const low = await page.evaluate(() => { const b = document.querySelector('dialog[open] .primary'); b?.closest('dialog').scrollTo(0, 0); return b ? b.getBoundingClientRect().bottom - innerHeight : 0 })
+    expect(low <= 0, `${what} at ${width}: its main button is ${Math.round(low)} px under the window`)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+}
 const fits = async (page, what) => {
   for (const font of ['', WIDE]) {
     const [w, vw, worst, ratio] = await page.evaluate((f) => {
@@ -6311,6 +6323,7 @@ print(json.dumps({
     const order = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [t, i + 1]).sort((a, b) => secs(a[0]) - secs(b[0])), [quick, qn] = order[0], [slow, sn] = order[order.length - 1]
     const says = async () => {
       await page.waitForSelector('.soc-says dl[aria-busy=false]', { timeout: 30000 })
+      await readable(page, 'what the lap says')
       return page.$$eval('.soc-says dl > div', (d) => Object.fromEntries(d.map((x) => [x.children[0].textContent, x.children[1].textContent])))
     }
     const share = async (n, track, who) => {
@@ -8765,7 +8778,7 @@ print(json.dumps({
       ['#/lap/s1', '.soc-corners[aria-busy=false] tbody tr'], ['#/lap/s1/analysis', '.soc-study canvas'], ['#/learn/s1', '.soc-step h2'], ['#/session/s6', '.soc-session-laps tbody tr'], ['#/watch/s1', '.w-lap:not([inert]) .w-facts'],
       ['#/vs/apex_otter/slipstream_newt', '.soc-duel'], ['#/u/oversteer_owl', '.soc-tile'], ['#/u/oversteer_owl?progress', '.soc-climb'], ['#/me', '.soc-profile .soc-empty'], ['#/me?goals', '.soc-goal-new'],
       ['#/me?saved', '.soc-profile .soc-empty'], ['#/me?privacy', '.soc-privacy'], ['#/clubs', '.soc-clubs li'], ['#/club/c-six-speed', '.soc-stand tbody tr'],
-      ['#/club/new', '.soc-group-form'], ['#/challenges', '.soc-chals li'], ['#/challenge/new', '.soc-group-form'], ['#/nope', '.soc-failed']]
+      ['#/club/new', '.soc-group-form'], ['#/challenges', '.soc-chals li'], ['#/challenge/new', '.soc-group-form'], ['#/library', '.soc-library .soc-empty'], ['#/nope', '.soc-failed']]
     await page.goto(page.base + '#/')
     for (const width of [390, 1280]) {
       await sized(page, width)
@@ -8862,6 +8875,7 @@ print(json.dumps({
     const inked = (p, from, to) => { let n = 0; for (let i = 3 * from * p.w; i < 3 * to * p.w; i += 3) if (off([p.px[i], p.px[i + 1], p.px[i + 2]], BG) > 60) n++; return n }
     const figures = []
     await opened()
+    await readable(page, 'the picture')
     expect(await page.$$eval('.card-dialog button', (b) => b.map((x) => x.textContent).join()) === 'Save…,Copy,Close', 'Share is offered where the system takes no files')
     const box = (t) => page.locator('.card-parts label', { hasText: t }).locator('input')
     await box('Speed scale').uncheck()   // the line alone has the ramp's colours then
@@ -9062,6 +9076,8 @@ print(json.dumps({
       await page.waitForSelector('.card-dialog', { state: 'detached' })
       await hash(page, `#/lap/${id}`)
       await page.click('.soc-acts >> text=Save a vertical clip…')
+      await page.waitForSelector('.card-dialog canvas')
+      await readable(page, 'the clip')
       await page.waitForFunction(() => document.querySelector('.card-set') && !document.querySelectorAll('.card-set input[type=range]')[0].disabled)
       await fitsAll(page, (w) => `the clip's sheet at ${w}`)
       await page.setViewportSize({ width: 1400, height: 900 })
@@ -9200,6 +9216,7 @@ print(json.dumps({
       await page.waitForSelector('.lib-line')
       expect(/Can't find .*MP4 — drop it again/.test(await text(page, '.lib-line')), await text(page, '.lib-line'))
       for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `#/library at ${w}`) }
+      await readable(page, 'the library')
     })
     await step('on the drop screen', async () => {
       await page.goto(`${page.base}?r=9`)
@@ -9335,6 +9352,7 @@ print(json.dumps({
     await drawn(page, '.soc-lap-map canvas', 8, 'the map')
     await drawn(page, '.soc-lap-chart canvas', 8, 'the chart')
     for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `two laps of mine at ${w}`) }
+    await readable(page, 'two laps of mine')
     await page.click('text=Swap the two')
     await page.waitForFunction((t) => { const e = document.querySelector('.lib-differ'); return e && e.textContent !== t }, ta)
     expect(await step('swapped', read) === -a, 'the swap did not turn the sign')
