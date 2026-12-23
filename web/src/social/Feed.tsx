@@ -13,10 +13,12 @@ import { chooseLapFile } from './openFile'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
 import { Avatar, Failed, Heading, failed, useAsync, type Loaded } from './ui'
+import { idle } from './unread'
 
 /** `load`, with its last answer shown until the new one is there: Back to Home flashes nothing (WEB-114). */
 function useBeside<T>(name: string, load: () => Promise<T>, turn: number): Loaded<T> {
-  const r = useAsync(load, [turn])
+  // With an answer to show, the next one is asked for when nothing else is waiting (WEB-135).
+  const r = useAsync(() => (turn || !beside.has(name) ? load() : new Promise<void>(idle).then(load)), [turn])
   if (r.data) beside.set(name, r.data)
   return { ...r, data: r.data ?? (beside.get(name) as T | undefined) ?? null }
 }

@@ -43,9 +43,13 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   const moved = (f: number) => { if (inSight.current) { show(f); bar.at(f) } }
 
   useEffect(() => {
-    const all = drawn.current = [hud(figures.current!, lap, record, filmed), ...(filmed ? [] : [replayMap(map.current!, lap)])]
-    show(at.current)
-    return () => { for (const d of all) d.close(); drawn.current = [] }
+    const make = () => {
+      drawn.current = [hud(figures.current!, lap, record, filmed), ...(filmed ? [] : [replayMap(map.current!, lap)])]
+      show(at.current)
+    }
+    // The laps before and after are drawn once the one in sight is on the screen (WEB-135).
+    const later = inSight.current ? (make(), 0) : setTimeout(make, 60)
+    return () => { clearTimeout(later); for (const d of drawn.current) d.close(); drawn.current = [] }
   }, [lap, record, filmed])
 
   useEffect(() => {
