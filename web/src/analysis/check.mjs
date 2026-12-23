@@ -3288,7 +3288,7 @@ if (oi < 0) {
 
 // ---- WEB-180: a long export's file (export/longMp4.ts) against mediabunny's own ordinary MP4 of the same made-up packets, read back
 // by mediabunny: every packet's time, length, kind, bytes and place in the order equal, in five shapes. Then an hour of them: what is
-// held may grow by 10 MB from the 10th minute to the 60th (measured 6; the ordinary file's 19), 45 at the end (20; 138).
+// held may grow by 10 MB from the 10th minute to the 60th (measured 3; the ordinary file's 50), 45 at the end (20; 138).
 if (oi < 0) {
   const { longMp4 } = await import(pathToFileURL(join(web, 'src', 'export', 'longMp4.ts')).href)
   const { setFlagsFromString } = await import('node:v8'), { runInNewContext } = await import('node:vm')
@@ -3320,11 +3320,12 @@ if (oi < 0) {
         await a.add(new MP.EncodedPacket(new Uint8Array(20 + k % 90).fill(k), 'key', late + k * AAC + (k > 500 ? gap : 0), AAC), k ? undefined : { decoderConfig: { codec: 'mp4a.40.2', sampleRate: SR, numberOfChannels: 2, description: new Uint8Array([0x11, 0x90]) } })
       }
       await v.add(new MP.EncodedPacket(new Uint8Array(g ? 40 + (i * 7919) % 120 : 500).fill(i), g ? 'delta' : 'key', x / FPS - before, 1 / FPS), i ? undefined : { decoderConfig: { codec: 'avc1.640028', codedWidth: 1920, codedHeight: 1080, description: avcC } })
-      at?.(i / FPS / 60)
+      const wait = at?.(i / FPS / 60)
+      if (wait) await wait
     }
-    at?.(min)
+    await at?.(min)
     await out.finalize()
-    at?.(Infinity)
+    await at?.(Infinity)
     return file.subarray(0, size)
   }
   const MP = await import('mediabunny')
@@ -3351,12 +3352,14 @@ if (oi < 0) {
     if (i >= 0 || got.length !== want.length) fail(`WEB-180, ${what}: ${got.length} lines of ${want.length}; the first other: ${got[i]}, not ${want[i]}`)
     packets += want.length
   }
-  let zero = NaN, ten = NaN, held = NaN, most = 0
-  for (let i = 0; i < 3; i++) { gc(); await new Promise((r) => setTimeout(r, 20)) }
-  zero = used()
-  await make(true, { min: 60, at(m) {
-    if (m === Infinity || m === 60) { if (m === 60) { gc(); held = used() - zero } most = Math.max(most, used() - zero) }
-    else if (m >= 10 && Number.isNaN(ten)) { gc(); ten = used() - zero }
+  // What is let go of is counted out some time after a collection, so each figure is the least of a few.
+  const settled = async () => { let least = Infinity; for (let i = 0; i < 6; i++) { gc(); await new Promise((r) => setTimeout(r, 15)); least = Math.min(least, used()) } return least }
+  const zero = await settled()
+  let ten = NaN, held = NaN, most = NaN
+  await make(true, { min: 60, async at(m) {
+    if (m === Infinity) most = used() - zero
+    else if (m === 60) held = (await settled()) - zero
+    else if (m >= 10 && Number.isNaN(ten)) ten = (await settled()) - zero
   } })
   // (The writer's own blocks, 4 MB in the page, are small here: what is left is what grows.)
   const grew = (held - ten) / MB

@@ -1,7 +1,7 @@
 // WEB-180: an MP4 of any length, made in memory that does not grow with it.
 //
 // mediabunny's ordinary MP4 keeps an object for every frame and every audio packet until the end, then builds the whole index
-// from them: 76 MB held and 162 MB at the peak for an hour at 60 fps. Its fragmented one keeps nothing, but many editors
+// from them: 61 MB held and 138 MB at the peak for an hour at 60 fps. Its fragmented one keeps nothing, but many editors
 // refuse such a file. So it writes the fragmented one, and this notes four bytes a sample from each fragment's own index
 // (`moof`) and writes an ordinary index at the head when the last byte is in:
 //
