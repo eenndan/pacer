@@ -258,17 +258,20 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: (was: Ses
   })
   return is
 }
+/** WEB-179: these lines are the newest now. Those on the Earth stay until `saveEarth` has the new ones, for the other chapters alone: were the page
+ *  closed in between, they would have none. */
+const earthly = (s: Session, was: SessionRecord): Partial<SessionRecord> => (was.earth ? { earth: { ...was.earth, by: frameOf(s) } } : {})
 /** WEB-54: after an edit of a line: the lines, and all that came of them (WEB-154: the laps, where the start line moved; what
  *  the library read off the old ones goes). */
 export const saveLines = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
   const sum = await sumOf(session)
-  return saveSet(session, chapters, (was) => ({ earth: undefined, ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), sum, lib: undefined } : {}) }))
+  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), sum, lib: undefined } : {}) }))
 }
 
 /** WEB-172: the recording is of a track the user has just saved: named, and timed by that track's own line from then on (Session.adopt_track). */
 export const saveTrack = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
   const sum = await sumOf(session)
-  return saveSet(session, chapters, () => ({ earth: undefined, track: session.track.name, startLine: undefined, sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session), ...lapsOf(session), sum, lib: undefined }))
+  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, startLine: undefined, sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session), ...lapsOf(session), sum, lib: undefined }))
 }
 
 const ends = (e: Earth | undefined): number[] => (e ? [...(e.start ?? []), ...e.sectors.flat()].flat() : [])

@@ -258,6 +258,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   }
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
     ...(r.retime ? { cut: Object.fromEntries(CUT.map((k) => [k, held!.session[k]])) as Cut } : {}),
+    ...(r.retime || lines.length ? { circuit: a.asTrack(r.start ?? held!.session.track.line, lines) } : {}),   // WEB-179: kept with them
     ms: performance.now() - t0 })
 }
 

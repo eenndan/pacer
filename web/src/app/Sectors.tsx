@@ -76,9 +76,9 @@ store.subscribe((st) => {
 const hasLap = (s: Session): boolean => s.laps.some((l) => l.valid)
 
 /** Nothing of the demo, nobody's session (WEB-22), nor of lines that leave no lap: the last good ones stay (_save_sidecar). */
-function persist(s: Session, cut = false): void {
+function persist(s: Session, cut = false, at?: Omit<TrackSeed, 'name'>): void {
   if (store.get().demo || !hasLap(s) || cutting?.s === s) return   // the cut on its way is kept with its laps
-  const files = store.get().files, where = placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
+  const files = store.get().files, where = at ? Promise.resolve(at) : placeOf(s), { fitted, confirmed } = s.track   // asked now: the next edit may be one that is refused
   where.catch(() => {})
   requestAnimationFrame(() => setTimeout(() => void saveLines(s, files).then(async (rec) => {
     void where.then(({ start, sectors = [] }) => saveEarth(s, files, { ...(fitted ? { start } : {}), sure: confirmed ? 1 : 0, sectors })).catch((e) => console.warn('[sectors] not kept for the whole recording:', e))
@@ -141,14 +141,14 @@ function onAnswer(s: Session, m: SectorsWorkerMessage): void {
     cutting = null
     take(s, m.cut, m.tables)
     done?.(true)
-    persist(s, true)
+    persist(s, true, m.circuit)
     return
   }
   if (!s.sectorLines?.length && m.lines.length) s.sectorLines = m.lines as Line4[] // the worker placed them
   if (!s.sectorLines?.length) return
   setTables(s, m.tables)
   bump()
-  persist(s)
+  persist(s, false, m.circuit)
 }
 
 // ---- WEB-172: the lines as a track of the user's own (saveTrack.ts) -----------------------------------------
