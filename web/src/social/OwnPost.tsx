@@ -1,41 +1,43 @@
 // What an author can do with their own post, on its page: change its words and tags (WEB-117), say who sees it (WEB-111), take
 // it as a file (WEB-115), and delete it.
 
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { api } from './api'
 import { VISIBILITIES, type LapPost, type Visibility } from './contracts'
 import { refreshFeed } from './kept'
 import { WHO, failed } from './ui'
 
-/** Opens a dialog that is a chunk of its own, from a button that keeps the focus for it. */
-function Opens(props: { label: string; load: () => Promise<(from: HTMLElement) => void> }) {
-  const [error, say] = useState(false)
-  const open = (e: MouseEvent) => {
+/** Opens a dialog that is a chunk of its own, from a button that keeps the focus for it: on what the page shows by the time the
+ *  chunk is here. A lap may have gone from it since the press, or the page with its button (WEB-156). */
+function Opens<M>(props: { label: string; load: () => Promise<M>; open: (m: M, from: HTMLElement) => void }) {
+  const [error, say] = useState(false), now = useRef(props)
+  now.current = props
+  const press = (e: MouseEvent) => {
     const from = e.currentTarget as HTMLElement
     say(false)
-    props.load().then((f) => f(from), (err) => { console.error(err); say(true) })
+    props.load().then((m) => { if (from.isConnected) now.current.open(m, from) }, (err) => { console.error(err); say(true) })
   }
   return (
     <>
-      <button type="button" class="soc-act" aria-haspopup="dialog" onClick={open}>{props.label}</button>
+      <button type="button" class="soc-act" aria-haspopup="dialog" onClick={press}>{props.label}</button>
       {error ? <span class="soc-err" role="alert">This didn't load — check the connection and try again.</span> : null}
     </>
   )
 }
 /** `onChange`: also what it ranks with, and what it is compared with, may be others. */
 export const Edit = (props: { post: LapPost; onChange: () => void }) => (
-  <Opens label="Edit…" load={() => import('./EditPost').then((m) => (from) => m.openEdit(from, props.post, props.onChange))} />
+  <Opens label="Edit…" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
 )
 /** The user's own lap or session, as a file to send. */
-export const ToFile = (props: { post: LapPost }) => <Opens label="Save as file…" load={() => import('./SaveFile').then((m) => (from) => m.openSave(from, props.post))} />
+export const ToFile = (props: { post: LapPost }) => <Opens label="Save as file…" load={() => import('./SaveFile')} open={(m, from) => m.openSave(from, props.post)} />
 
 /** One's own lap as a picture or an upright clip, to post somewhere else (WEB-128). `vs`: the lap it is compared with on the
  *  page, if it may be on a picture beside it (`mayShow`). */
 export const ToPicture = (props: { post: LapPost; vs?: LapPost; first?: 'session' | 'pair' }) => (
-  <Opens label="Save a picture…" load={() => import('../cards/Picture').then((m) => (from) => m.pictureOf(from, props.post, props.vs, props.first))} />
+  <Opens label="Save a picture…" load={() => import('../cards/Picture')} open={(m, from) => m.pictureOf(from, props.post, props.vs, props.first)} />
 )
 export const ToClip = (props: { post: LapPost }) => (
-  <Opens label="Save a vertical clip…" load={() => import('../cards/Clip').then((m) => (from) => m.clipOf(from, props.post))} />
+  <Opens label="Save a vertical clip…" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
 )
 /** Another's lap goes on a picture of mine only when everyone may see it already. */
 export const mayShow = (p: LapPost, me: string | null): boolean => p.author.id === me || (p.visibility === 'public' && !p.source)

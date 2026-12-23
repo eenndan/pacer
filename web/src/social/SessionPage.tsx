@@ -9,6 +9,7 @@ import { api } from './api'
 import { Audience, Edit, FromFile, Remove, ToFile, ToPicture } from './OwnPost'
 import type { LapPost, SessionLaps } from './contracts'
 import { drawDay } from './draw'
+import { standing } from './gone'
 import { patchFeed, refreshFeed } from './kept'
 import { to } from './routes'
 import './session.css'
@@ -83,7 +84,7 @@ export default function SessionPage(props: { id: string }) {
   const said = useAsync(() => api.comments(props.id), [props.id])
   const [pin, setPin] = useState<number | null>(null)
   const say = useRef<HTMLInputElement>(null)
-  const again = () => { load().then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
+  const again = () => { standing(load).then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
   const onHidden = () => { refreshFeed(); again() }
   const { post, me } = page.data ?? {}, session = post?.session
   // A lap shared alone has no session: its own page.

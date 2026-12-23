@@ -229,7 +229,7 @@ export default function Watch(props: { id: string | null }) {
     busy.current = true
     say(null)
     try {
-      const first = !k.items.length && props.id ? await api.post(props.id).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
+      const first = !k.items.length && props.id ? await standing(() => api.post(props.id!)).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
       if (first && live.current) { k.items = [first]; again() }
       const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return

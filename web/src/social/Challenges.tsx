@@ -7,6 +7,7 @@ import { gap, lapTime } from '../app/format'
 import { api } from './api'
 import { ChallengeList, STATE, StateTag, span, stateAt, useNow } from './ChallengeList'
 import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type Challenge, type ChallengePage, type Club, type Conditions, type LeaderboardEntry, type Track, type User, type VehicleClass } from './contracts'
+import { standing as settled } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
 import { Standings } from './Standings'
@@ -44,7 +45,7 @@ function OneChallenge(props: { id: string }) {
     return { c, me, track, last: all.find((x) => x.leader && x.state === 'finished' && x.track.id === c.track.id && x.vehicleClass === c.vehicleClass && x.conditions === c.conditions) }
   }, [props.id])
   const c = d.data?.c, now = useNow(c ? [c.startsAt, c.endsAt] : []), state = c && stateAt(c, now), [error, say] = useState<string | null>(null), [sure, setSure] = useState(false)
-  const again = () => { if (d.data) { const was = d.data; api.challenge(props.id).then((x) => d.set({ ...was, c: x }), (e) => say(lineOf(e))) } }
+  const again = () => { if (d.data) settled(() => api.challenge(props.id)).then((x) => d.set((was) => ({ ...was, c: x })), (e) => say(lineOf(e))) }
   // It started, or ended, while it was looked at.
   useEffect(() => { if (c && state !== c.state) again() }, [state])
   if (d.error) return <Failed line={d.error} retry={d.code === 'not-found' ? undefined : d.retry} />

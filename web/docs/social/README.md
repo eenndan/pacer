@@ -96,6 +96,9 @@ a lap or is about one, puts null where the contract has null for "none" (`record
 and the question is asked again behind what is left. Nothing is made anew, so a comment half written stays in its field. What a new page has to do: ask through
 `useAsync`; give a list that is without the muted `'feed'`; say `'still'` where the answer has nobody's lap in it or is asked for by the ids in its `deps`; not
 put a lap that may go in a tuple, or under one of those names where it may not be null. State of a page's own (`Search`, `Activity`, `Picture`) listens itself.
+**In between** (WEB-156): what was asked for before a lap went, and comes after, must not bring it back. An answer got outside `useAsync` is asked for through
+`standing`, and written with `set((was) => …)` where it adds to what is shown; a dialog in a chunk of its own opens on what the page shows by then, or not at all
+if its button is gone (`Opens` in `OwnPost.tsx`).
 
 **The cold start** (WEB-138). The pages' code is read, Home is made, and the sample laps begin, each in a task of its own, the date format in one after that: in one
 task they were what Lighthouse's phone counted as blocking.
