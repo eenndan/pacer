@@ -353,6 +353,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-120.7 | A corner where the GPS dropped out | one line, no figures, last in the order | default applied 2026-12-23 | A figure across a gap is a guess, and its loss is not known. |
 | WEB-120.8 | My lap goes round the other way | not compared; the lap is shown alone, with one line | default applied 2026-12-23 | Equal parts of the two laps are different places. |
 | WEB-120.9 | The video of a step | round and round the stretch, at rest until Play | default applied 2026-12-23 | Nothing plays by itself on any page of the app. |
+| WEB-121.1 | Which record a lap's page and its analysis compare with | the record of its class at its track; the tag "Track record" stays with the quickest of any class | default applied 2026-12-23 | Supersedes WEB-98's any-class record there. The card, the Records page and `offRecord` already meant the class's (WEB-102.6, WEB-114.3): one lap read +1.5 s on its card and +14.8 s on its page. The sample videos are of shifters, so "Side by side" against the record is offered for shifter laps only. |
+| WEB-121.2 | mph chosen while a session an older build cached is open | its files are read once more, at once or when a running export ends; if they cannot be read it stays in km/h, labelled so | default applied 2026-12-23 | Supersedes the last part of WEB-106.4. The fastest lap is selected again, as on opening. |
+| WEB-121.3 | How a tab learns that another one finished a video | it asks every 3 s while it shows "Preparing video" | default applied 2026-12-23 | A backend's page would have to ask as well. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

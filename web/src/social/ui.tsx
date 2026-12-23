@@ -50,11 +50,13 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> 
   return { ...s, set: (data) => set({ data, error: null, code: null }), retry: () => again(n + 1) }
 }
 
-export function Failed(props: { line: string; retry?: () => void }) {
+export function Failed(props: { line: string; retry?: () => void; label?: string }) {
+  // In place of a whole page: its title is not the last page's.
+  useEffect(() => { if (!props.retry) document.title = `${props.line.replace(/\.$/, '')} — Pacer` }, [props.line])
   return (
     <p class="soc-failed" role="alert">
       <span>{props.line}</span>
-      {props.retry ? <button type="button" onClick={props.retry}>Try again</button> : <a href="#/">Back to Home</a>}
+      {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a href="#/">Back to Home</a>}
     </p>
   )
 }
@@ -258,7 +260,9 @@ export function useMedia(post: LapPost): { media: LapMedia | undefined; fraction
       if (isMaking(id) && post.media?.state === 'preparing' && post.media.posterUrl) draw((n) => n + 1)
       else void look()
     })
-    return () => { live = false; off() }
+    // Another tab makes it: nothing tells this one, so it asks (WEB-121).
+    const t = setInterval(() => { if (post.media?.state === 'preparing' && !isMaking(post.id)) void look() }, 3000)
+    return () => { live = false; off(); clearInterval(t) }
   }, [post.id, post.media?.state])
   return { media: post.media, fraction: fractionOf(post.id) }
 }

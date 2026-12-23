@@ -1,5 +1,5 @@
 // One shared lap in full (WEB-98): its video, map and speed trace on one cursor, against a reference —
-// the track record, one of the user's own shared laps there, or a lap of the open recording — the
+// the record of its class there, one of the user's own shared laps there, or a lap of the open recording — the
 // thirds, the comments. WEB-107: where the time goes between the two, corner by corner; comments pinned to a
 // place on the lap; the shelf of laps to study.
 
@@ -145,7 +145,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
           <span class="note">{[post.track.country, metres(post.track.lengthM)].filter(Boolean).join(' · ')}</span>
           <Tags post={post} /><FromFile post={post} />
-          {record?.id === post.id ? <span class="soc-tag own">Track record</span> : null}
+          {d.first ? <span class="soc-tag own">Track record</span> : null}
         </div>
         {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <div class="soc-acts">
@@ -174,7 +174,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <p class="soc-legend">
           <span><i class="sw solid" />This lap</span>
           {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked || other ? '' : ` · ${vs.label}`}</a>
-            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? 'This lap is the track record: nothing quicker to compare it with.' : 'No public lap here to compare it with.'}</span>}
+            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? `This lap is the ${post.vehicleClass} record here: nothing quicker to compare it with.` : `No public ${post.vehicleClass} lap here to compare it with.`}</span>}
           {vs ? <b class={`tnum ${post.lapTimeS > vs.lapTimeS ? 'slower' : 'faster'}`}>{gap(post.lapTimeS - vs.lapTimeS)}</b> : null}
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
         </p>

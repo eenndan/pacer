@@ -16,12 +16,14 @@ interface From { id: string; from: string; lapN: number }
 interface At { id: string; at: string }
 const heard = new Set<() => void>()
 export const onShared = (f: () => void): void => void heard.add(f)
+/** What was shared changed: the open recording's way to its track is looked up again. */
+export const told = (): void => { for (const f of heard) f() }
 
 export async function remember(s: Session, lapN: number, postId: string, trackId: string): Promise<void> {
   const from = tokenOf(s)
   await write([{ store: 'social', put: { id: `from:${postId}`, from, lapN } satisfies From },
     { store: 'social', put: { id: `at:${from}`, at: trackId } satisfies At }]).catch((e) => console.warn('[social] not kept:', e))
-  for (const f of heard) f()
+  told()
 }
 
 /** The track the user shared this recording to last, or null. */
