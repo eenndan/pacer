@@ -8,7 +8,8 @@
 //   --list        prints what would run, and runs nothing.
 //   --record      writes the seconds of the cases that passed to edge-times.json.
 //
-// SERIAL's cases measure time (long tasks, first frames, frames late): they run after all the others, one at a time.
+// SERIAL's cases hold a time to a tight limit (long tasks, first frames, frames late): they run after all the others, one
+// at a time. One with room to spare is not here (an export that must beat real time does so 30 times over).
 // The run fails unless each planned case has exactly one answer, whatever became of its worker.
 
 import { fork } from 'node:child_process'
@@ -18,8 +19,8 @@ import { join } from 'node:path'
 
 const DEFAULT_S = 8
 const TIMES = new URL('./edge-times.json', import.meta.url)
-const SERIAL = new Set(['report-save', 'seek-ruler', 'play-pass', 'compare-export', 'home-drop-during-feed', 'social-video',
-  'social-side-by-side', 'lapfile-roundtrip', 'watch-feed', 'watch-video'])
+const SERIAL = new Set(['report-save', 'seek-ruler', 'play-pass', 'home-drop-during-feed', 'social-video',
+  'social-side-by-side', 'watch-feed', 'watch-video'])
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const readTimes = () => { try { return JSON.parse(readFileSync(TIMES, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return {}; throw e } }
 
@@ -185,6 +186,7 @@ export function explain(e) {
     const text = src[m[2] - 1] ?? '', lead = text.length - text.trimStart().length, from = text.length - lead <= 200 ? lead : Math.max(lead, m[3] - 80)
     out.push(`${seen.size === 1 ? 'at' : 'from'} line ${m[2]}: ${from > lead ? '…' : ''}${text.slice(from, from + 200)}`)
   }
+  for (const l of e.beside ?? []) out.push(l.slice(0, 240))
   return out.join('\n        ')
 }
 

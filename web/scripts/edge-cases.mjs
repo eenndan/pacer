@@ -923,6 +923,8 @@ const cases = {
         else await page.unrouteAll()
         expect((await open(page, gp())) === 'laps', 'no laps')
         const before = await lapCount(page)
+        // The real button is a chunk of its own, a moment behind the laps when others share the machine (WEB-130).
+        if (!standIn) await page.waitForSelector('.export[data-export] button.primary', { timeout: 15000 })
         const cdp = await page.context().newCDPSession(page)
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 })
         expect(!!(await page.$('.export:not([data-export]) button.primary')) === standIn, `stand-in shown: ${!standIn}`)
@@ -936,12 +938,19 @@ const cases = {
         const line = await text(page, '.error span')
         const at = `${standIn ? 's' : 'b'}${ms}`
         if (line !== 'Export in progress — the new recording opens when it finishes or you cancel.') bad.push(`${at}: line ${line}`)
-        else if (!(await page.waitForSelector('[data-export=running] button', { timeout: 15000 }).catch(() => null))) bad.push(`${at}: no export running`)
-        else if ((await lapCount(page)) !== before) bad.push(`${at}: the drop replaced the session`)
         else {
-          await page.click('[data-export=running] button')
-          await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 15000 })
-          seen.push(at)
+          // Cancel is pressed in the task that finds it (WEB-130): a pointer's way there could take longer than the export.
+          const laps = await page.waitForFunction((sel) => {
+            const b = document.querySelector('[data-export=running] button'), n = document.querySelectorAll(sel).length
+            b?.click()
+            return b && { n }
+          }, LAPS, { timeout: 15000 }).then((h) => h.jsonValue(), () => null)
+          if (!laps) bad.push(`${at}: no export running`)
+          else if (laps.n !== before) bad.push(`${at}: the drop replaced the session`)
+          else {
+            await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 15000 })
+            seen.push(at)
+          }
         }
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
         await cdp.detach()
@@ -2783,7 +2792,9 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       return t
     }
     const mid = cues[1], one = await pass(mid, `lap ${mid}'s cue`)
+    await page.keyboard.press(']')   // at 2×: the pass is nine seconds long
     const end1 = await stopped(one.clip, `lap ${mid}'s pass`)
+    await page.keyboard.press('[')
     // ▶ after it carries on with the lap
     await page.evaluate(() => document.activeElement?.blur?.())
     await page.keyboard.press('Space')
@@ -7421,13 +7432,13 @@ print(json.dumps({
   },
 
   // WEB-100. A social address opened cold never shows the drop screen: every frame from the start of the
-  // document is looked at, the lazy chunks held back 400 ms so there are frames to see it in. Home's and the
+  // document is looked at, the lazy chunks held back 150 ms so there are frames to see it in. Home's and the
   // app's own addresses show it from the first; and it comes back when the navigation's chunk does not load.
   async 'social-direct-link'() {
     // (no service worker: its cache would answer for the chunks held back here)
     const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
     try {
-    await page.route(/assets\/(boot|nav|SocialApp|ui)-.*\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue().catch(() => {}) })
+    await page.route(/assets\/(boot|nav|SocialApp|ui)-.*\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 150)); await r.continue().catch(() => {}) })
     await page.addInitScript(() => {
       window.__seen = []
       const look = () => {
@@ -8285,6 +8296,10 @@ async function runCase(name) {
     if (page && !page.isClosed()) await page.waitForTimeout(300)
     expect(!page?.errors.length, page?.errors.join(' | '))
     return said
+  } catch (e) {
+    // What the page itself complained of is often why a wait never ended.
+    if (page?.errors.length && !e.message.includes(page.errors[0])) e.beside = page.errors.slice(0, 3)
+    throw e
   } finally {
     await page?.context().close()
   }
