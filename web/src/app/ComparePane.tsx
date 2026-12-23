@@ -114,8 +114,9 @@ const fpsOf = (x?: CrossPane | null): number => (x ? x.fps : store.get().video?.
 const halfFrame = (x?: CrossPane | null): number => 0.5 / fpsOf(x)
 const makeVideo = (): HTMLVideoElement => Object.assign(document.createElement('video'), { className: 'player-pic' })
 
-/** WEB-58: the pane B made ahead of a pick (hint), the reference it shows and where it was sought. */
-let warm: { sync: VideoSync; s: Session; files: ChapterFile[]; bN: number; target: number; shownAt: number | null; off: () => void } | null = null
+/** WEB-58: the pane B made ahead of a pick (hint), the reference it shows and where it was sought: in these laps, for a moved
+ *  line cuts others into the same session (WEB-155). */
+let warm: { sync: VideoSync; s: Session; laps: Lap[]; files: ChapterFile[]; bN: number; target: number; shownAt: number | null; off: () => void } | null = null
 let live = 0 // panes mounted: a hint then makes nothing (a pick moves the pane that is there)
 
 /** Drop the pane B made ahead (its source and object URL with it). */
@@ -128,7 +129,7 @@ export function cool(): void {
 /** The pointer is on (or focus on) the "vs" of lap `n`; null: it left. Pane A paused and no pane
  *  shown: pane B is made detached and sought to where picking `n` would put it. */
 export function hint(n: number | null, s: Session, files: ChapterFile[], alternates: ProxySource[], aN: number | null, syncA: { current: unknown }): void {
-  if (warm && warm.bN === n && warm.s === s && warm.files === files) return
+  if (warm && warm.bN === n && warm.s === s && warm.laps === s.laps && warm.files === files) return
   cool()
   const A = syncA.current as VideoSync | null
   const a = s.laps.find((l) => l.n === aN)
@@ -141,7 +142,7 @@ export function hint(n: number | null, s: Session, files: ChapterFile[], alterna
   // A lap click or a play starts pane A's decoder: this one stops first (WEB-52's rule).
   const offLap = A.onPlayLap(cool)
   A.video.addEventListener('play', cool)
-  const w: NonNullable<typeof warm> = (warm = { sync, s, files, bN: b.n, target, shownAt: null, off: () => (offLap(), A.video.removeEventListener('play', cool)) })
+  const w: NonNullable<typeof warm> = (warm = { sync, s, laps: s.laps, files, bN: b.n, target, shownAt: null, off: () => (offLap(), A.video.removeEventListener('play', cool)) })
   sync.onSeekFrame = () => (w.shownAt = performance.now())
   sync.seek(target + halfFrame())
 }
@@ -169,7 +170,7 @@ export default function ComparePane(props: ComparePaneProps) {
     const box = slotRef.current
     if (!box || !ok) return
     live++
-    const w = !cross && warm && warm.s === s && warm.files === files && warm.bN === props.bN ? warm : null
+    const w = !cross && warm && warm.s === s && warm.laps === s.laps && warm.files === files && warm.bN === props.bN ? warm : null
     if (w) {
       w.off()
       warm = null

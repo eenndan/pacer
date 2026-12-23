@@ -31,6 +31,8 @@ export interface AppState {
   cross?: boolean
   /** WEB-155: that comparison is at one pass: what drives and names it (app/atPass.ts). */
   at?: import('./atPass').AtPass | null
+  /** WEB-161: the lap table's rows in the order it is sorted in (LapPlus.tsx); absent = lap order. */
+  lapOrder?: Lap[]
   /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived
    *  brake / coast / coaching) onto the shown Session, in place. */
   late?: number
@@ -49,7 +51,7 @@ export const store: {
   get: () => state,
   set(patch) {
     // A new session drops the old one's reference (its lap numbers name other laps).
-    if ('session' in patch && patch.session !== state.session && !('refLapN' in patch)) patch = { ...patch, refLapN: null }
+    if ('session' in patch && patch.session !== state.session) patch = { refLapN: null, lapOrder: undefined, ...patch }
     state = { ...state, ...patch }
     for (const fn of [...subs]) fn(state)
   },
@@ -69,6 +71,12 @@ export function useStore<T>(select: (s: AppState) => T): T {
     // Subscribed once: `select` is usually an inline arrow, and the first one is kept.
   }, [])
   return value
+}
+
+/** The lap table's rows, top to bottom, which ↑/↓ walk: the timed laps, or every lap found where none is. */
+export function lapRows(s: AppState): Lap[] {
+  const laps = s.session!.laps, ok = laps.filter((l) => l.valid)
+  return s.lapOrder ?? (ok.length ? ok : laps)
 }
 
 export function selectedLap(s: AppState): Lap | null {

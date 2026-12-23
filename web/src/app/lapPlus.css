@@ -1,0 +1,22 @@
+/* WEB-161: the lap table's sort arrow, the Δbest bars and its foot (LapPlus.tsx). Nothing here moves a row. */
+.laps th[tabindex] { cursor: pointer; user-select: none; } .laps th:focus-visible { outline-offset: -2px; }
+.laps th[aria-sort]::after { content: ""; position: absolute; margin: 9px 0 0 2px; border: 3.5px solid #0000; border-top-color: currentColor; border-bottom: 0; }
+.laps th[aria-sort=descending]::after { border-top: 0; border-bottom: 3.5px solid currentColor; }
+.laps td.gap { position: relative; }
+/* The bar is under the digits, its whole width up to their right edge: beside them, as on the desktop, a 300 px table leaves it 8 px. */
+.laps td[data-bar] { --track: calc(100% - var(--s3)); }
+.laps td[data-bar]::before { content: ""; position: absolute; left: 0; bottom: 6px; height: 4px; width: max(calc(var(--track) * var(--share)), 2px); border-radius: 1.5px; background: var(--slower); opacity: .59; }
+.laps td:is([data-bar=level], [data-bar=flagged])::before { background: var(--dim); }
+.laps td[data-clipped]::before { width: calc(var(--track) - 7px); }
+.laps td[data-clipped]::after { content: ""; position: absolute; right: var(--s3); bottom: 4px; width: 6px; height: 8px; background: linear-gradient(105deg, #0000 25%, var(--dim) 25% 45%, #0000 45% 65%, var(--dim) 65% 85%, #0000 85%); }
+.lap-foot { position: sticky; bottom: 0; left: 0; z-index: 1; background: var(--panel); }
+.lap-out { border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-xs); }
+.lap-out button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 28px; padding: var(--s1) var(--s3); border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.lap-out button:focus-visible { outline-offset: -2px; } .lap-out button > span { flex: 1; min-width: 0; } .lap-out :is(b, span span) { display: block; font-weight: inherit; }
+.lap-out svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; } .lap-out [aria-expanded=true] .caret { transform: rotate(90deg); }
+.lap-out.warn button { color: var(--acc); } .lap-out.warn span span { color: var(--fg); }
+.lap-out p { margin: 0; padding: var(--s1) var(--s3); }
+.lap-out ul { max-height: 9em; margin: 0; padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s2)); overflow: auto; list-style: none; font-variant-numeric: tabular-nums; }
+.lap-out ul:focus-visible { outline-offset: -2px; }
+@media (hover: none) { .lap-out button { min-height: 44px; } }
+@media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } }

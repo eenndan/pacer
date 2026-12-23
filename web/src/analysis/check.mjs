@@ -34,6 +34,7 @@ process.removeAllListeners('warning') // the type-stripping notice
 // The sources import extensionless (Vite's bundler resolution); resolve './x' to './x.ts' here.
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec.endsWith('.css')) return { url: 'data:text/javascript,', shortCircuit: true }
     if ((spec.startsWith('./') || spec.startsWith('../')) && !/\.[cm]?[jt]s$/.test(spec) && ctx.parentURL) {
       const u = new URL(spec + '.ts', ctx.parentURL)
       if (existsSync(fileURLToPath(u))) return next(u.href, ctx)
@@ -1105,6 +1106,39 @@ if (maplineFx) {
   }
 }
 
+// WEB-161: the colour-blind palette (fixtures/palette.json, dump_palette.py: the real theme accessors under each palette):
+// the ramp, the report's tokens, the figures' hues, the pair burnt into a clip and the note's hue words, each palette
+// chosen in turn as the tick does; the page's CSS variables in the colour-blind one (in the standard one ahead and
+// behind are the web's own vivid pair, WEB-27).
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'palette.json'), 'utf8'))
+  const { HUE, setCues } = await import('../app/format.ts'), { rainbowColors } = await import('./mapLine.ts')
+  const { FIGURE_COLOURS: F } = await import('./reportFigures.ts'), { reportTokens } = await import('./reportHtml.ts')
+  const { burnt } = await import('../export/overlay.ts'), { cornerGridNote, paletteNote } = await import('./statsTables.ts')
+  const bad = [], vars = {}, was = globalThis.document
+  let n = 0
+  const is = (what, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${what}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`) }
+  const note = cornerGridNote(5, [1], [10], [0.3], [[10]], [[true]], { excluded: 0, kinds: [] })
+  globalThis.document = { documentElement: { style: { setProperty: (k, v) => { vars[k] = v } } } }
+  for (const name of ['cb', 'standard']) {
+    const w = fx[name]
+    setCues(name === 'cb')
+    is(`${name} ramp`, rainbowColors(16), w.ramp)
+    is(`${name} report tokens`, Object.fromEntries(reportTokens()), w.tokens)
+    is(`${name} figures`, [F.best, F.ahead, F.behind], [w.bestLap, w.ahead, w.behind])
+    is(`${name} burnt`, burnt(), w.burnt)
+    is(`${name} best sector`, HUE.best.toUpperCase(), w.bestSector)
+    is(`${name} verdicts and marks`, [HUE.ramp[1], HUE.ramp[1], vars['--mid']], [w.verdict.caution[0], w.marks.warn, w.mid])
+    is(`${name} note`, paletteNote(note, HUE.cb).match(/(\w+) slower than usual, (\w+) quicker/)?.slice(1), w.words)
+    is(`${name} variables`, [vars['--lo'], vars['--mid'], vars['--hi'], vars['--best'].toUpperCase()], [w.behind, w.mid, w.ahead, w.bestSector])
+    if (HUE.cb) is('cb page', [vars['--faster'], vars['--slower'], HUE.ahead, HUE.behind], [w.ahead, w.behind, w.ahead, w.behind])
+  }
+  globalThis.document = was
+  if (!readFileSync(join(here, '..', 'app', 'Cues.tsx'), 'utf8').includes(`<span>${fx.item}`)) bad.push(`the tick does not say "${fx.item}"`)
+  if (bad.length) fail(`palette: ${bad.join('; ')}`)
+  else console.log(`palette: ${n} comparisons equal in the standard and the colour-blind palette (ramp, tokens, figures, burnt pair, best sector, verdicts, note words, variables)`)
+}
+
 // WEB-61: Corners ▸ Quickest passes (fixtures/quickest.json, dump_quickest.py): the real
 // QuickestPassTable's cells after refresh() — every row's Corner · Quickest · Lap · Level with, its
 // play order and the "Level with" text at each step of it, the sector rule, "N laps not counted",
@@ -1973,8 +2007,7 @@ if (marksFx) {
     same('runs too short', [got.short, got.short ? B.shortNote(got.short) : ''], [want.short, want.shortNote])
     same('marks', list.map((m) => [KIND[m[0]], m[0] === 0 && m[3][0] === 2 ? 'warn' : 'bad', B.line(m).replace(/^.*? · /, '')]), want.marks.map(([k, , , c, w]) => [k, c, w]))
     list.forEach((m, k) => { for (const e of [1, 2]) if (!(Math.abs(m[e] - want.marks[k]?.[e]) <= 1e-6)) bad.push(`mark ${k}: ${m[e]} s, desktop ${want.marks[k]?.[e]} s`) })
-    // the desktop's own tooltip less the key the web does not have (WEB-113.22)
-    same('resting text', B.restTip({ list, short: 0 }), want.rest.replace('B adds one at the playhead; , and . jump', ', and . jump'))
+    same('resting text', B.restTip({ list, short: 0 }), want.rest)
     for (const b of want.bands) for (const [w, ww] of Object.entries(b.widths)) {
       const ink = B.runs(list, b.t0, b.t1, Number(w))
       if (same(`${w} px over ${b.t0}…${b.t1}`, ink, ww.runs)) count.ink += ink.length
@@ -1994,6 +2027,60 @@ if (marksFx) {
   const total = Object.keys(marksFx.sessions).length + (marksFx.seeded ?? []).length
   console.log(`marks: ${count.cases} of ${total} cases equal (${Object.keys(marksFx.sessions).length} sessions with the web's own marks): ${count.marks} marks and ` +
     `${count.short} runs too short, ${count.ink} pieces of ink, ${count.hovers} hovers, ${count.jumps} jumps with their status lines`)
+}
+
+// WEB-161: the driver's own marks (fixtures/own_marks.json, dump_own_marks.py: the desktop's studio.marks, its MarksPanel and
+// MarkDialog offscreen, _MarksBand, _jump_to_mark and _on_mark_extend) against ownMarks.ts and video/marksBand.ts: what the
+// store holds read back, a new mark, the anchors, his and the derived ones merged, the band with its ink and hovers, every
+// jump, the page's rows with their hovers, filters, searches and orders, what Extend says, and each mark's lap.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'own_marks.json'), 'utf8')), S = fx.seeded
+  const B = await import(pathToFileURL(join(web, 'src', 'video', 'marksBand.ts')).href), O = await import(pathToFileURL(join(here, 'ownMarks.ts')).href)
+  const bad = [], n = { anchors: 0, records: 0, rows: 0, views: 0, ink: 0, hovers: 0, jumps: 0, extends: 0, laps: 0 }
+  const same = (what, a, b, k, by = 1) => { if (JSON.stringify(a) === JSON.stringify(b)) n[k] += by; else bad.push(`${what}: web ${JSON.stringify(a)?.slice(0, 260)} ≠ desktop ${JSON.stringify(b)?.slice(0, 260)}`) }
+  const starts = S.chapters.map((_, k) => S.chapters.slice(0, k).reduce((a, [, d]) => a + d, 0)), clock = { stems: S.chapters.map(([c]) => c), starts, durs: S.chapters.map(([, d]) => d) }
+  for (const [t, c, l] of S.anchors) { const [wc, wl] = O.anchor(clock, t); same(`anchor of ${t}`, [wc, Math.abs(wl - l) < 1e-9], [c, true], 'anchors') }
+  for (const [raw, want] of S.raw) same(`record ${raw.id}`, O.normMark(raw), want, 'records')
+  for (const want of S.new) {
+    const m = O.newMark(want.chapter, want.t, want.type)
+    same(`a new ${want.type}`, [/^[0-9a-f]{12}$/.test(m.id), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(m.created), { ...m, id: '', created: '' }], [true, true, want], 'records')
+  }
+  same('types', O.TYPES.map((t) => [t, O.cap(t)]), S.dialog.types, 'records')
+  same('colours', O.COLOURS.map((c) => [c, O.cap(c)]), S.dialog.colours, 'records')
+  for (const [type, colour, to, want] of S.dialog.turns) same(`${type} in ${colour} to ${to}`, colour === O.typeColour(type) ? O.typeColour(to) : colour, want, 'records')
+  // the desktop's derived marks as the web's tuples, off their own words
+  const autos = (c) => c.merged.filter(([id]) => id === null).map(([, type, t, end, , , , note]) => (type === 'dropout' ? [1, t, end, parseFloat(note)] : [2, t, end, note.replace('lap left out of the times — ', '')]))
+  for (const [name, c] of Object.entries(S.cases)) {
+    const mine = name === 'derived only' ? [] : S.stored, { list, off } = O.merged(autos(c), mine, clock), all = [...list, ...off]
+    same(`${name}: merged`, all.map((m, k) => (k < list.length ? [m[0] === 3 ? m[3].id : null, m[1], m[0] === 3 && m[3].t_end === null ? null : m[2]] : [m.id, null, null])), c.merged.map(([id, , t, end]) => [id, t, end]), 'rows', all.length)
+    same(`${name}: resting text`, B.restTip({ list, short: 0 }), c.rest, 'rows', 0)
+    for (const [t, dir, k] of c.near) { const m = B.neighbour(list, t, dir); same(`${name}: neighbour of ${t}`, m ? all.indexOf(m) : null, k, 'jumps') }
+    for (const [t, dir, to, said] of c.jumps) { const m = B.neighbour(list, t, dir); same(`${name}: jump from ${t}`, [m?.[1] ?? null, m ? B.line(m, true) : dir > 0 ? 'no more marks ahead' : 'no marks before here'], [to, said], 'jumps') }
+    for (const b of c.bands) for (const [w, ww] of Object.entries(b.widths)) {
+      const ink = B.runs(list, b.t0, b.t1, Number(w))
+      same(`${name}: ${w} px over ${b.t0}…${b.t1}`, ink, ww.runs, 'ink', ink.length)
+      for (const [x, text] of ww.hover) same(`${name}: hover at ${x}`, B.describeAt(list, ink, x), text, 'hovers')
+    }
+    // the page; the seeded recording has no laps, so a derived mark's lap is the one of its fixture (the sessions below have the web's own)
+    const P = c.panel, rows = O.rowsOf([], { list, off }, B.words), at = (r) => rows.indexOf(r)
+    rows.forEach((r, k) => { if (c.merged[k][8] !== null) { r.lap = c.merged[k][8] + 1; r.cells[1] = String(r.lap) } })
+    rows.forEach((r, k) => same(`${name}: row ${k}`, [r.cells, r.tip, r.colour], P.cells[k], 'rows'))
+    same(`${name}: buttons`, rows.map((r) => [!!r.own, !!r.own && !!r.mark, !!r.own]), P.allow, 'rows', 0)
+    same(`${name}: headers`, [O.HEADERS, O.FILTERS], [P.headers, P.filters], 'views')
+    same(`${name}: opens on`, O.sorted(rows, 0, true).map(at), P.first, 'views')
+    for (const [f, needle, want] of P.views) { const got = O.shown(rows, f, needle).map(at); same(`${name}: ${f} "${needle}"`, got.length ? got : null, want, 'views') }
+    // its Lap column sorts the digits as text; the web's by number (WEB-161.23)
+    for (const [col, down, want] of P.sorts) if (col !== 1) same(`${name}: by ${P.headers[col]} ${down ? 'down' : 'up'}`, O.sorted(rows, col, !!down).map(at), want, 'views')
+  }
+  for (const [id, t, said, end] of S.extends) { const m = S.stored.find((x) => x.id === id), [text, e] = O.extended(clock, m, t); same(`extend ${id} to ${t}`, [text, e === null ? null : +e.toFixed(6)], [said, end === null ? null : +end.toFixed(6)], 'extends') }
+  for (const [name, want] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { bad.push(`${name}: not seen`); continue }
+    for (const [t, lap] of want.own) same(`${name}: the lap at ${t} s`, O.lapOf(s.laps, [3, t, t, {}]), lap, 'laps')
+    s.stats.marks.list.forEach((m, k) => same(`${name}: mark ${k}'s lap`, O.lapOf(s.laps, m), want.auto[k], 'laps'))
+  }
+  if (bad.length) fail(`own marks: ${bad.length}: ${bad.slice(0, 6).join('; ')}`)
+  console.log(`own marks: ${n.records} records and choices, ${n.anchors} anchors, ${n.rows} rows, ${n.views} filters and orders, ${n.ink} pieces of ink, ${n.hovers} hovers, ${n.jumps} jumps, ${n.extends} extensions, ${n.laps} laps${bad.length ? ' — NOT EQUAL' : ' equal'}`)
 }
 
 // WEB-88: the copied stats summary (fixtures/report.json, dump_report.py: the desktop's real
@@ -2454,6 +2541,62 @@ if (parityFx) {
     if (marks.size !== 5) fail(`lap corners: only the marks ${JSON.stringify([...marks])} are drawn by any case`)
   }
   console.log(`desktop parity: ${files} lap times files byte-equal (${rows} lines); ${cells} cells of the lap corners table equal; ${steps} steps of the corner walk equal, ${said.size} sentences`)
+}
+
+// WEB-161: the Laps table's sort, Δbest bar and hovers, tied ★ and the strip of the laps left out (fixtures/lap_table.json,
+// dump_lap_table.py: the real LapTable, clicked and read offscreen over the same sessions).
+const tableFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'lap_table.json'), 'utf8')) : null
+if (tableFx) {
+  const T = await import(pathToFileURL(join(here, 'lapTable.ts')).href), { gapTo } = await import('../app/format.ts')
+  let cells = 0, sorts = 0, strips = 0
+  const near = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9)
+  const eq = (what, g, w) => { if (JSON.stringify(g) !== JSON.stringify(w)) fail(`lap table, ${what}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`) }
+  const table = (name, s, want) => {
+    const laps = s.laps.filter((l) => l.valid), d = T.deltaCells(s), best = laps.find((l) => l.n === s.summary.fastestN)
+    eq(`${name}: the laps`, laps.map((l) => l.n), want.delta.map((r) => r[0]))
+    for (const [n, text, bar, tip, star] of want.delta) {
+      const l = laps.find((x) => x.n === n), c = d.get(n), at = `${name} lap ${n}`
+      cells++
+      eq(`${at} Δbest`, s.track.provisional || !best || l === best ? '—' : gapTo(l.timeS, best.timeS), text)
+      if (!!c.bar !== !!bar || (bar && !(near(c.bar[0], bar[0]) && c.bar[1] === bar[1] && c.bar[2] === bar[2]))) eq(`${at} bar`, c.bar, bar)
+      eq(`${at} hover`, c.tip, tip)
+      eq(`${at} ★`, T.starTip(s, l).split('\n')[0], star)
+    }
+    eq(`${name}: header hovers`, [...T.HEAD_TIPS.slice(1), ...want.tips.slice(2).map((_, i) => T.splitTip(i + 1))], want.tips)
+    let rows = laps
+    for (const [col, down, order] of want.sort) { rows = T.sorted(s, rows, col, down); sorts++; eq(`${name}: by column ${col}${down ? ', down' : ''}`, rows.map((l) => l.n), order) }
+    const x = T.excludedStrip(s)
+    if (x) strips++
+    eq(`${name}: the strip`, x && [x.head, x.warn, x.note, x.tip, x.laps], want.strip)
+  }
+  for (const [name, want] of Object.entries(tableFx.sessions)) {
+    const s = htmlSeen.get(name)?.[0]
+    if (s) table(name, s, want)
+    else fail(`lap table: no session for ${name}`)
+  }
+  const known = statsSeen.get('known'), ids = known.laps.filter((l) => l.valid).map((l) => l.n)
+  tableFx.seeded.forEach(([w, want], k) => {
+    const more = (i, over) => ({ ...known.laps[0], n: 101 + i, valid: false, clean: false, ...over })
+    table(`seeded ${k + 1}`, { ...known, summary: { ...known.summary, fastestN: ids[w.best] }, stats: { ...known.stats, tiles: { ...known.stats.tiles, tip: undefined }, cellTip: undefined, lapsTbl: { interp: [], excl: Array.from({ length: w.left }, (_, i) => [101 + i, 20.0004 + i, 300.5 + 7 * i, 'off the session median']) } },
+      laps: [...ids.map((n, i) => ({ ...known.laps[0], n, valid: true, clean: !w.flagged.includes(i), timeS: w.times[i], distanceM: 960.5 + i })),
+        ...Array.from({ length: w.left }, (_, i) => more(i, { timeS: 20 })), ...Array.from({ length: w.brief }, (_, i) => more(50 + i, { timeS: 1 }))] }, want)
+  })
+  for (const [list, want] of tableFx.scales) if (!near(T.barScale(list.map((g) => g ?? NaN)), want)) eq(`the bar's scale of ${JSON.stringify(list)}`, T.barScale(list.map((g) => g ?? NaN)), want)
+  for (const [gap, clipped, want] of tableFx.tips) eq(`the hover of ${gap}`, T.deltaTip(gap, clipped), want)
+  // The shortcut card: every row a desktop row, word for word, or one that says which it stands for; in the desktop's order.
+  const { ROWS } = await import('../app/shortcutRows.ts')
+  let rowsN = 0, last = -1
+  for (const [group, rows] of ROWS) for (const [keys, what, as] of rows) {
+    rowsN++
+    if (as === '') continue
+    const k = tableFx.card.findIndex((c) => c[0] === group && c[2] === (as ?? what))
+    if (k < 0) { fail(`shortcut card: the desktop has no "${as ?? what}" under ${group}`); continue }
+    if (as === undefined && tableFx.card[k][1] !== keys && !(keys === '?' && tableFx.card[k][1].endsWith('?'))) fail(`shortcut card, "${what}": ${JSON.stringify(keys)} ≠ desktop ${JSON.stringify(tableFx.card[k][1])}`)
+    if (k < last) fail(`shortcut card: "${what}" is out of the desktop's order`)
+    last = k
+  }
+  console.log(`shortcut card: ${rowsN} rows in the desktop's groups, order and words`)
+  console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
 }
 
 // WEB-154: the start/finish line moved (fixtures/timing_line.json, dump_timing_line.py: the real CentralView's edits, undos and

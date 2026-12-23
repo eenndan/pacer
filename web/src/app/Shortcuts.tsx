@@ -1,0 +1,72 @@
+// WEB-161: the desktop's keys that the web lacked and a browser leaves free, and the button that opens the shortcut card
+// (ShortcutCard.tsx, fetched when it is first opened). Mounted with the Stats panel: G the g-meter, 1–5 the panels, PgUp / PgDn
+// a page of the Laps table, ? the card. A key typed into a field, or with a modifier, is left alone.
+
+import { useEffect } from 'preact/hooks'
+import { moveSelection } from './keys'
+import './shortcuts.css'
+import { store } from './store'
+
+const $ = <E extends HTMLElement>(sel: string): E | null => document.querySelector<E>(sel)
+
+/** Opens a collapsed panel, on one of the Stats tabs, and puts the keyboard there. */
+function show(panel: string, tab?: string): void {
+  const box = $<HTMLDetailsElement>(panel)
+  if (!box) return
+  box.open = true
+  const at = (tab && document.getElementById(`stats-tab-${tab}`)) || box.querySelector('summary')!
+  if (tab) at.click()
+  at.focus({ preventScroll: true })
+  box.scrollIntoView({ block: 'start' })
+}
+function laps(): void {
+  const t = $('section.laps > table')
+  t?.focus({ preventScroll: true })
+  t?.closest('section')!.scrollIntoView({ block: 'nearest' })
+}
+/** As many laps as the table's box shows whole (a phone's shows them all: those of the window). */
+function page(way: number): void {
+  const box = $('section.laps')!, tr = box.querySelector<HTMLElement>('tbody tr')
+  const free = Math.min(box.clientHeight, innerHeight) - (box.querySelector('thead')?.offsetHeight ?? 0) - ($('.lap-foot')?.offsetHeight ?? 0)
+  if (tr) moveSelection(way * Math.max(1, Math.floor(free / tr.offsetHeight) - 1))
+}
+
+async function openCard(from: HTMLElement): Promise<void> {
+  try {
+    (await import('./ShortcutCard')).openCard(from)
+  } catch (e) {
+    console.error(e)
+    store.set({ error: "A part of this page didn't load — reload it." })
+  }
+}
+
+function onKey(e: KeyboardEvent): void {
+  const on = e.target as HTMLElement | null, k = e.key
+  if (e.defaultPrevented || e.repeat && !k.startsWith('Page') || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable ||
+    /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') || document.fullscreenElement || !$('section.laps')?.getClientRects().length) return
+  if (k === '?') void openCard(on && on !== document.body ? on : $('.keys-hint')!)
+  else if (e.shiftKey) return
+  else if (k === 'PageDown' || k === 'PageUp') {
+    if (!on?.closest('section.laps') || on.closest('.lap-foot')) return   // anywhere else it scrolls the page
+    page(k === 'PageDown' ? 1 : -1)
+  } else if (k === 'g' || k === 'G') {
+    const g = $<HTMLDetailsElement>('.gmeter')
+    if (!g) return
+    if (g.open) g.open = false
+    else show('.gmeter')
+  } else if (k === '1') laps()
+  else if (k === '2') show('.stats', 'lapcorners')
+  else if (k === '3') show('.stats')
+  else if (k === '4') show('.where:not(.stats, .gmeter)')
+  else if (k === '5') show('.stats', 'marks')
+  else return
+  e.preventDefault()
+}
+
+export function Shortcuts() {
+  useEffect(() => {
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+  return <button type="button" class="keys-hint" aria-keyshortcuts="?" onClick={(e) => void openCard(e.currentTarget)}>Keyboard shortcuts <kbd>?</kbd></button>
+}

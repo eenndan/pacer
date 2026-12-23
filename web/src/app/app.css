@@ -57,7 +57,7 @@
 .pb-badge { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--acc); color: var(--on-acc);
   font-size: 11px; font-weight: 750; line-height: 16px; vertical-align: 1px; }
 .pb .faster, .laps .faster { color: var(--faster); }
-.pb .slower, .laps .slower { color: var(--slower); } .laps tr:is(.sel, :hover) .slower { color: #ff7070; }
+.pb .slower, .laps .slower { color: var(--slower); } .laps tr:is(.sel, :hover) .slower { color: var(--behind-lit, #ff7070); }
 .strip-action { min-width: 0; align-self: center; }
 .ideal { color: var(--dim); } .ideal.muted { font-style: italic; }
 
@@ -80,7 +80,7 @@
 .where-rows button { width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: var(--s4);
   padding: 0 var(--s3); text-align: left; background: var(--raise); font-variant-numeric: tabular-nums; }
 .where-c { flex: none; width: 3em; font-weight: 650; }
-.where-lost { flex: none; width: 5em; color: #ff7070; }
+.where-lost { flex: none; width: 5em; color: var(--behind-lit, #ff7070); }
 .where-done { min-width: 0; color: var(--dim); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 /* WEB-33: a row's measured reason wraps onto a second line under its numbers; the cause line sits
@@ -203,7 +203,7 @@
 .laps td.gap { font-size: 14px; }
 /* WEB-55: the S columns, compact; a session-best split in the desktop's best-sector purple, bold. */
 .laps .s { padding: 0 var(--s1); font-size: var(--t-s); white-space: nowrap; } .laps .s:last-child { padding-right: var(--s3); }
-.laps td.sbest { color: #b794f6; font-weight: 650; }
+.laps td.sbest { color: var(--best, #b794f6); font-weight: 650; }
 .laps tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .laps tbody tr:hover td { background: var(--raise); }
 .laps tr.sel td, .laps tbody tr.sel:hover td { background: var(--sel); }
@@ -331,7 +331,7 @@
 .stats-facts { min-width: 0; } .stats-facts th[scope="row"] { padding: 0 var(--s3); } .stats-facts tbody tr { cursor: default; }
 .stats-trust { white-space: normal; } .stats-trust td { text-align: left; padding: var(--s2) var(--s3); }
 .stats-trust th[scope="row"] { vertical-align: top; padding-top: var(--s2); white-space: nowrap; } .stats-trust tr.caveat th { color: var(--slower); }
-.stats-trust .tone-caution { color: var(--slower); } .stats-trust .tone-bad { color: var(--slower); } .stats-trust .tone-good { color: var(--faster, inherit); }
+.stats-trust .tone-caution { color: var(--mid, #EFE45A); } .stats-trust .tone-bad { color: var(--slower); } .stats-trust .tone-caution::before { content: "⚠ " / ""; } .stats-trust .tone-bad::before { content: "× " / ""; } .stats-trust .tone-good { color: var(--faster, inherit); }
 .stats-table tbody tr { cursor: pointer; }
 .stats-table tbody tr:hover { background: var(--raise); }
 .stats-table tr.marked td:nth-child(5) { color: var(--slower); }
@@ -348,7 +348,7 @@
 .stats-table td.heatn1 { background: color-mix(in srgb, var(--faster) 14%, transparent); }
 .stats-table td.heatn2 { background: color-mix(in srgb, var(--faster) 28%, transparent); }
 /* WEB-61: Quickest passes — the ★ in the best-sector purple, "Level with" words left, a rule over S1. */
-.stats-quickest { min-width: 24em; } .stats-quickest td.q-star { color: #b794f6; font-weight: 650; }
+.stats-quickest { min-width: 24em; } .stats-quickest td.q-star { color: var(--best, #b794f6); font-weight: 650; }
 .stats-quickest td.q-level { text-align: left; } .stats-quickest td.q-dim { color: var(--dim); } .stats-quickest thead th:last-child { text-align: left; }
 .stats-quickest tr.group > * { border-top: 1px solid var(--dim); } .stats-level { white-space: nowrap; }
 
