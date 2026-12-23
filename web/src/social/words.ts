@@ -66,6 +66,7 @@ export function editPost(s: SignedIn, id: string, { caption, vehicleClass, condi
   return [{ edit: [`post:${id}`, (r: { id: string; post: KeptPost }) => {
     const { mentions, ...was } = r.post, now = { caption: caption?.trim().slice(0, CAPTION_MAX) ?? was.caption, vehicleClass: vehicleClass ?? was.vehicleClass, conditions: conditions ?? was.conditions }
     if (now.caption === was.caption && now.vehicleClass === was.vehicleClass && now.conditions === was.conditions) return r
-    return { ...r, post: { ...was, ...now, first: was.first ?? was.vehicleClass, editedAt: Date.now(), ...names(s, now.caption, mentions) } }
+    const tagged = now.vehicleClass !== was.vehicleClass || now.conditions !== was.conditions
+    return { ...r, post: { ...was, ...now, first: was.first ?? was.vehicleClass, ...(tagged ? { tags: [...was.tags ?? [], [Date.now(), was.vehicleClass, was.conditions]] } : {}), editedAt: Date.now(), ...names(s, now.caption, mentions) } }
   }] }]
 }
