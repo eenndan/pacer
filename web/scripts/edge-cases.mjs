@@ -455,6 +455,11 @@ const fits = async (page, what) => {
     expect(w <= vw && !worst, `${what}, ${font ? 'a wide font' : 'its own font'}: ${w} px wide at ${vw}: ${worst ?? 'no element found past the edge'}`)
   }
 }
+/** The window this wide, and its media queries asked again: they are with the next frame, not with the size. */
+const sized = async (page, width) => {
+  await page.setViewportSize({ width, height: 800 })
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+}
 /** The Share sheet with its tracks in. Share waits for them itself (WEB-109, `social-share-early`), but a field
  *  can only be set once it is there (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
 const sheetReady = (page) => page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
@@ -6169,6 +6174,178 @@ print(json.dumps({
     }
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${all.length} tracks (${won} to ${lost}), times as on the leaderboards, Δ and corners as on the page of the two laps and in the analysis; two classes said so; me; nobody, oneself and no common track in a line; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-119. A driver's progress: each track's laps, best and steps as the laps themselves have them, the parts of the best lap against
+  // the first summing to it, and the page of the two saying the same; a private lap is in mine alone; nothing of it fetched before.
+  async 'social-progress'(page) {
+    const out = foreign(page), asked = []
+    page.on('request', (r) => asked.push(r.url()))
+    const read = async () => {
+      await page.waitForFunction(() => document.querySelector('.soc-progress') && !document.querySelector('main [aria-busy=true], .soc-between[aria-busy=true]'))
+      return page.$$eval('.soc-progress', (l) => l.map((s) => ({ name: s.querySelector('h2 a').textContent, cls: s.querySelector('.soc-tag').textContent, stats: Object.fromEntries([...s.querySelectorAll('.soc-stats > div')].map((d) => [d.children[0].textContent, d.children[1].textContent])),
+        laps: [...s.querySelectorAll('details tbody tr')].map((r) => ({ day: r.children[0].textContent, t: r.children[1].textContent, best: r.children[2].textContent, id: r.querySelector('a').hash })), parts: [...s.querySelectorAll('.soc-between tbody tr')].map((r) => r.children[1].textContent), go: s.querySelector('.soc-between .note a')?.hash, chart: s.querySelector('canvas')?.getAttribute('aria-label') })))
+    }
+    const holds = (panels) => panels.map((p) => {
+      const t = p.laps.map((l) => secs(l.t)).reverse(), first = t[0], best = Math.min(...t), was = p.laps.map((l) => secs(l.best)).reverse()
+      expect(secs(p.stats.Best) === best && +p.stats['Laps shared'] === t.length && +p.stats.Days === new Set(p.laps.map((l) => l.day)).size, `${p.name}: ${JSON.stringify(p)}`)
+      expect(t.every((_, i) => was[i] === Math.min(...t.slice(0, i + 1))), `${p.name}: the best then ${was} of ${t}`)
+      expect(best === first ? !p.stats['Since the first'] && !p.go : thouOf(p.stats['Since the first']) === best - first, `${p.name}: ${JSON.stringify(p.stats)}, ${first} to ${best}`)
+      expect(!!p.chart === t.length > 1 && (!p.chart || p.chart.includes(`${t.length} laps`)), `${p.name}: the chart is said to be "${p.chart}"`)
+      if (p.go) { const k = p.parts.map(thouOf), lap = k.pop(); expect(k.length && lap === best - first && k.reduce((a, b) => a + b, 0) === lap, `${p.name}: the parts ${k} are not ${lap}`) }
+      return p
+    })
+    await page.goto(page.base + '#/u/oversteer_owl')
+    await page.waitForSelector('.soc-tiles, .soc-tile')
+    expect(!asked.some((u) => /\/(Progress|Goals|strive|learn)-/.test(u)), 'the progress is fetched with the page')
+    const shown = await text(page, '.soc-stats dd'), tracks = +(await page.$$eval('.soc-stats dd', (d) => d[1].textContent))
+    await page.click('.soc-filter >> text=Progress')
+    const theirs = holds(await read()), two = theirs.filter((p) => p.go)
+    expect(theirs.length === Math.min(4, tracks) && two.length, `${theirs.length} tracks of ${tracks}, ${two.length} with a quicker lap since`)
+    for (const c of await page.$$('.soc-climb canvas')) expect((await c.evaluate(inksOf)) > 6, 'a chart is blank')
+    await step('the two laps', async () => {
+      await hash(page, two[0].go)
+      await page.waitForFunction((h) => location.hash === h && document.querySelector('.soc-legend b') && document.querySelector('.soc-legend a'), two[0].go)
+      expect(`${await text(page, '.soc-legend b')} s` === two[0].stats['Since the first'], `their page says ${await text(page, '.soc-legend b')}, the progress ${two[0].stats['Since the first']}`)
+    })
+    await step('mine', async () => {
+      await hash(page, '#/me?progress')
+      await page.waitForSelector('text=Nothing to show yet.')
+      const [slow, mid, quick] = await shareSome(page, 3, 'Tinder Hollow', 'Senior')
+      await hash(page, '#/me?progress')
+      const [p] = holds(await read())
+      expect(JSON.stringify(p.laps.map((l) => secs(l.t))) === JSON.stringify([quick, mid, slow]) && p.cls === 'Senior', `mine: ${JSON.stringify(p.laps)}`)
+      await hash(page, p.laps[1].id)
+      await page.waitForSelector('.soc-lap h1')
+      await page.selectOption('.soc-lap [aria-label="Who can see it"]', 'private')
+      await page.waitForTimeout(200)
+      const them = await reader(page, 'turbo_turnip')
+      await hash(them, '#/u/you?progress')
+      await them.waitForSelector('.soc-progress details tbody tr', { state: 'attached' })
+      const seen = await them.$$eval('.soc-progress details tbody tr', (r) => r.map((x) => x.children[1].textContent))
+      expect(JSON.stringify(seen.map(secs)) === JSON.stringify([quick, slow]), `another reader sees ${seen}`)
+      expect(!them.out.length, `requests beyond the origin: ${them.out}`)
+      await them.close()
+      await hash(page, '#/me?progress')
+      expect((await read())[0].laps.length === 3, 'my private lap is not in my progress')
+    })
+    for (const width of [360, 768, 1280]) {
+      await sized(page, width)
+      for (const h of ['#/me?progress', '#/u/oversteer_owl?progress']) { await hash(page, h); await page.waitForFunction((x) => document.querySelector('.soc-filter a[aria-current]')?.hash === x, h); await read(); await page.$$eval('.soc-progress details', (d) => d.forEach((x) => { x.open = true })); await fits(page, `${h} at ${width}`) }
+    }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${theirs.length} tracks of ${shown} laps: best, steps and days as the laps have them, ${two.length} differences the sum of their parts, as on the page of the two laps; my private lap mine alone; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-119. A goal from the leaderboard and one typed: the gap left is my best minus it; a lap that beats it marks it reached, with an
+  // entry in Activity; nobody else is told. A rival pinned: the gaps as on the head-to-head, and Activity says when they get ahead.
+  async 'social-goals'(page) {
+    const out = foreign(page), said = (t) => `${Math.floor(t / 6e4)}:${((t % 6e4) / 1000).toFixed(3).padStart(6, '0')}`
+    const at = async (h, sel) => { await hash(page, h); await page.waitForFunction(([x, s]) => location.hash === x && document.querySelector(s) && !document.querySelector('main [aria-busy=true]'), [h, sel]) }
+    const goals = async (n) => {
+      await at('#/me?goals', '.soc-goal-new input')
+      await page.waitForFunction((k) => document.querySelectorAll('.soc-goals > li').length === k && !document.querySelector('.soc-goals [aria-busy=true]'), n)
+      return page.$$eval('.soc-goals > li', (l) => l.map((x) => ({ beat: x.querySelector('h3 .tnum').textContent, left: x.querySelector('.soc-goal-left b')?.textContent, best: x.querySelector('.soc-goal-left a')?.textContent, said: x.querySelector('.soc-goal-where p')?.textContent, corners: x.querySelector('.corners')?.textContent, go: x.querySelector('.soc-goal-where .note a')?.hash, done: x.classList.contains('done'), all: x.textContent })))
+    }
+    expect(await open(page, gp(), '?g') === 'laps', 'no laps')
+    const order = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [secs(t), i + 1]).sort((a, b) => a[0] - b[0]), [quick, qn] = order[0], [slow, sn] = order[order.length - 1]
+    const share = async (n) => {
+      await hash(page, '#/analyse')
+      await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`)
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
+      await page.locator('.soc-sheet label', { hasText: /^Class/ }).locator('select').selectOption('Rental')
+      if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.click('.soc-sheet >> text=Done')
+    }
+    await share(sn)
+    const board = '#/track/tinder-hollow?class=Rental'
+    await at(board, '.soc-board tr.mine')
+    const rows = await page.$$eval('.soc-board tbody tr', (r) => r.map((x) => ({ who: x.querySelector('.soc-who > span:last-child').textContent, link: x.querySelector('.soc-who').hash, t: x.children[2].textContent, aim: x.querySelector('.aim button')?.getAttribute('aria-label'), mine: x.classList.contains('mine') })))
+    const me = rows.findIndex((r) => r.mine), top = rows[me - 1]
+    expect(me > 0 && secs(rows[me].t) === slow && secs(top.t) > quick, `the laps do not fit the case: ${JSON.stringify(rows)}, quickest ${quick}`)
+    expect(rows.every((r, i) => (i <= me ? r.aim === `Goal: beat ${r.t}, ${r.who}` : !r.aim)), `the goals on offer: ${JSON.stringify(rows)}`)
+    const theirs = top.link.slice('#/u/'.length)
+    await step('from the leaderboard', async () => {
+      await page.click(`.soc-board tbody tr:nth-child(${me}) .aim button`)
+      await page.waitForSelector(`.soc-board tbody tr:nth-child(${me}) .aim [aria-pressed=true]`)
+      const [g] = await goals(1)
+      expect(g.beat === top.t && thouOf(g.left) === slow - secs(top.t) && secs(g.best) === slow && g.all.includes(`${top.who}'s lap`) && g.said.length > 20 && !g.done, JSON.stringify(g))
+      // The corners named are the page of the two laps' own, the other way round.
+      await hash(page, g.go)
+      await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-lap .soc-corners[aria-busy=false] tbody tr'), g.go)
+      const more = await page.$('.soc-corners tr:not(.go) button')
+      if (more) await more.click()
+      const k = (await page.$$eval('.soc-corners tr.go', (r) => r.map((x) => [x.children[0].textContent.match(/C\d+/)[0], x.children[1].textContent]))).map(([n, d]) => [n, -thouOf(d)]).filter(([, d]) => d >= 70).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      expect(k.length && g.corners === `Corners with the most of it: ${k.map(([n, d]) => `${n} +${(d / 1000).toFixed(3)} s`).join(', ')}.`, `"${g.corners}", the page of the two laps ${JSON.stringify(k)}`)
+    })
+    const typed = (slow + quick) / 2000, words = typed.toFixed(2).replace('.', ',')
+    await step('typed', async () => {
+      await goals(1)
+      const set = async (t) => { await page.selectOption('.soc-goal-new label:nth-child(1) select', 'tinder-hollow'); await page.selectOption('.soc-goal-new label:nth-child(2) select', 'Rental'); await page.fill('.soc-goal-new input', t); await page.click('.soc-goal-new button') }
+      for (const [t, line] of [['fast', 'Give a lap time'], ['1:75.2', 'Give a lap time'], [((slow + 5000) / 1000).toFixed(3), 'is quicker already']]) { await set(t); await page.waitForSelector(`.soc-goal-new .soc-err:has-text("${line}")`) }
+      await set(words)
+      const g = (await goals(2))[0]
+      expect(secs(g.beat) === Math.round(+typed.toFixed(2) * 1000) && thouOf(g.left) === slow - secs(g.beat), JSON.stringify(g))
+    })
+    const them = await reader(page, theirs)
+    await step('the other side', async () => {
+      await hash(them, '#/me?goals')
+      await them.waitForSelector('text=No goal yet.')
+      await hash(them, '#/u/you')
+      await them.click('text=Pin as rival')
+      await them.waitForSelector('text=Rival pinned')
+      await hash(them, '#/me?goals')
+      await them.waitForSelector('.soc-rivals tbody tr')
+      const r = await them.$$eval('.soc-rivals tbody tr', (l) => l.map((x) => [...x.children].map((c) => c.textContent)))
+      expect(r.length === 1 && r[0][1] === top.t && secs(r[0][2]) === slow && thouOf(r[0][3]) === secs(top.t) - slow, JSON.stringify(r))
+      await them.click('.soc-rivals >> text=Head to head')
+      await them.waitForSelector('.soc-duel b')
+      expect(thouOf(await text(them, '.soc-duel b')) === thouOf(r[0][3]), 'the head to head has another gap')
+    })
+    await share(qn)
+    await step('reached', async () => {
+      const g = await goals(2)
+      expect(g.every((x) => x.done && x.all.includes('Reached on') && !x.left) && g.some((x) => x.all.includes(`${((secs(top.t) - quick) / 1000).toFixed(3)} s quicker`)), JSON.stringify(g))
+      await at('#/activity', '.soc-activity li')
+      const l = await page.$$eval('.soc-activity li p', (p) => p.map((x) => x.textContent).filter((t) => t.includes('your goal')))
+      expect(l.length === 2 && l.some((t) => t.includes(`You reached your goal at Tinder Hollow, Rental: ${said(quick)} beats ${top.t}.`)), JSON.stringify(l))
+    })
+    await step('a rival ahead', async () => {
+      await hash(them, '#/activity')
+      await them.reload()
+      await them.waitForSelector('.soc-activity li')
+      const l = await them.$$eval('.soc-activity li p', (p) => p.map((x) => x.textContent)), d = ((secs(top.t) - quick) / 1000).toFixed(3)
+      expect(l.filter((t) => t.includes(`You, your rival, is ahead of you at Tinder Hollow, Rental: ${said(quick)}, ${d} s quicker than your best`)).length === 1 && !l.some((t) => t.includes('your goal')), JSON.stringify(l))
+      expect(!them.out.length, `requests beyond the origin: ${them.out}`)
+      await them.close()
+    })
+    await step('a lap to beat, on its page', async () => {
+      await at(board, '.soc-board tr.mine')
+      await page.click('.soc-board tr.mine td:nth-child(3) a')
+      await page.click('.soc-acts >> text=Beat this lap')
+      await page.waitForSelector('.soc-acts [aria-pressed=true]:has-text("Goal set")')
+      expect((await goals(3))[0].left === 'Level', 'my own best is not level with itself')
+      for (const width of [360, 768, 1280]) { await sized(page, width); await goals(3); await fits(page, `the goals at ${width}`); await at(board, '.soc-board tr.mine'); await fits(page, `the leaderboard at ${width}`) }
+      for (let n = 3; n; n--) { await goals(n); await page.click('.soc-goals > li .link') }
+      await page.waitForSelector('text=No goal yet.')
+      await page.reload()
+      await page.waitForSelector('text=No goal yet.')
+    })
+    await step('rivals', async () => {
+      await at(`#/u/${theirs}`, '.soc-filter')
+      await page.click('text=Pin as rival')
+      await page.waitForSelector('text=Rival pinned')
+      await at('#/me?goals', '.soc-rivals tbody tr')
+      for (const width of [360, 768, 1280]) { await sized(page, width); await at(`#/u/${theirs}`, '.soc-filter'); await fits(page, `their page at ${width}`); await at('#/me?goals', '.soc-rivals tbody tr'); await fits(page, `the rivals at ${width}`) }
+      await page.click('.soc-rivals >> text=Unpin')
+      await page.waitForSelector('text=No rival yet.')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `a goal of ${top.t} and one of ${words}, the gaps to the ms, both reached by ${said(quick)} and told to me alone; the rival's table as the head-to-head; inside 360, 768 and 1280 px; 0 foreign requests`
   },
 
   // WEB-112. Explore: off the navigation, nothing of it fetched on Home; the week's records those of the Records page, the

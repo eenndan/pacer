@@ -51,6 +51,8 @@ export interface UserProfile {
    *  this page is left, without laps, so that it can be undone; for the one blocked, the page is 'not-found'. */
   muted?: boolean
   blocked?: boolean
+  /** Pinned as a rival (WEB-119); absent: not. The reader's own business: nobody else is told, they included. */
+  rival?: boolean
 }
 
 // ---- keeping others out (WEB-111) ---------------------------------------------------------------
@@ -175,6 +177,8 @@ export interface LapPost {
   likedByMe: boolean
   /** On the reader's own shelf (`save`); absent: not (WEB-107). Nobody else is told. */
   savedByMe?: boolean
+  /** The id of the reader's goal to beat this very lap (WEB-119); absent: none. Nobody else is told. */
+  goal?: string
   honour?: Honour
   /** Seconds slower than the record of its class at its track as it stands, to the millisecond; 0: nothing there is
    *  quicker (WEB-114). Derived from the laps that exist, as `honour` is. Absent: not known, or a lap that ranks nowhere (WEB-111)
@@ -323,6 +327,40 @@ export interface SharedTrack {
 }
 export interface Versus { a: UserProfile; b: UserProfile; /** By track name, then class. Empty: never at one track. */ tracks: SharedTrack[] }
 
+// ---- WEB-119: a driver's own progress, goals and rivals ------------------------------------------------
+
+/** One shared lap where only its place in a driver's progress is wanted. */
+export interface ProgressLap extends Pick<LapPost, 'id' | 'lapTimeS' | 'createdAt' | 'conditions'> {
+  /** The timed laps it is the best of: those of its session, or 1. */
+  timed: number
+}
+/** What a driver has shared at one track in one class, oldest first: at least one lap. */
+export interface TrackProgress { track: LapPost['track']; vehicleClass: VehicleClass; laps: ProgressLap[] }
+
+/** A time to beat: one typed in, or that of a lap the reader sees. */
+export type GoalDraft = { trackId: string; vehicleClass: VehicleClass; timeS: number } | { postId: string }
+/** Private to who set it. Derived from the laps there are, but for its first five fields. */
+export interface Goal {
+  id: string
+  track: LapPost['track']
+  vehicleClass: VehicleClass
+  /** Seconds, to the millisecond. A lap's time is kept as it was, also when the lap goes. */
+  targetS: number
+  setAt: number
+  /** The lap it is to beat, while the reader may see it. */
+  lap?: LapRef
+  /** The user's quickest lap of the class there, whoever may see it; null: none yet. */
+  best: LapRef | null
+  /** The lap to look for the missing time against, while the goal is open: `lap`, or, for a time and for a lap of one's own,
+   *  the slowest public lap there that is quicker than it, not by somebody muted. Null: there is none. */
+  against: LapRef | null
+  /** The user's first lap since `setAt` that is strictly quicker; absent: none yet, or it was deleted. */
+  reached?: LapRef
+}
+
+/** So many drivers may be pinned as rivals at once. */
+export const RIVALS_MAX = 5
+
 /** Something to look at, for someone who follows nobody yet. Every list is short, whole and the reader's to see. */
 export interface Explore {
   /** The class records that stand now, the last set first. */
@@ -364,12 +402,16 @@ export interface FeedQuery {
 /** Something another driver did about the user (WEB-105). `lap` is the user's own; `by` is the lap that beat it. */
 export interface ActivityItem {
   id: string
-  kind: 'like' | 'comment' | 'follow' | 'beaten'
+  /** Since WEB-119 also 'goal', the user's own `lap` that reached a goal of theirs (`who` is the user), and 'rival', the lap (`by`)
+   *  with which a pinned rival got ahead of the user's best (`lap`), unless it is a 'beaten' already. */
+  kind: 'like' | 'comment' | 'follow' | 'beaten' | 'goal' | 'rival'
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }
   text?: string
   by?: { id: string; lapTimeS: number }
+  /** With 'goal': the time that was to beat. */
+  targetS?: number
   /** Done by an invented driver of the sample content. A backend never says so. */
   sample?: boolean
 }
@@ -460,6 +502,8 @@ export interface SocialApi {
   user(handle: string): Promise<UserProfile>
   /** Two drivers at the tracks they share (WEB-112). A driver and themselves: 'invalid'. */
   versus(handleA: string, handleB: string): Promise<Versus>
+  /** What a driver has shared, track by track and class by class, of the laps the reader may see (WEB-119): the last shared there first. */
+  progress(handle: string): Promise<TrackProgress[]>
   userLaps(handle: string, cursor?: string | null): Promise<FeedPage>
   /** Sets, not toggles, so a retried request is harmless. */
   follow(handle: string, on?: boolean): Promise<UserProfile>
@@ -506,6 +550,17 @@ export interface SocialApi {
   /** Neither sees the other any more, anywhere; what either wrote on the other's laps, and their likes there, are gone for
    *  everyone; neither follows the other, also after it is undone. Sets, as `follow` does; oneself: 'invalid'. */
   block(handle: string, on?: boolean): Promise<UserProfile>
+  /** Pins a driver as a rival (WEB-119). Sets, as `follow` does; oneself, or one more than RIVALS_MAX: 'invalid'; one the user
+   *  blocked: 'forbidden'. A block takes the pin away, both ways. */
+  rival(handle: string, on?: boolean): Promise<UserProfile>
+  /** The user against each of their rivals, as `versus(me, rival)` has them, in the order they were pinned. Signed out: none. */
+  rivals(): Promise<Versus[]>
+  /** The user's goals: the open ones, the last set first, then the reached, the last reached first. Signed out: none. */
+  goals(): Promise<Goal[]>
+  /** The same target again is the same goal. 'invalid': no time, or one the user has beaten already. */
+  setGoal(draft: GoalDraft): Promise<Goal>
+  /** One that is not there is no error. */
+  dropGoal(id: string): Promise<void>
   /** Whom the user muted and blocked, the last first. */
   hidden(): Promise<Hidden>
   /** `id`: a handle, a lap's id or a comment's. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
