@@ -2,7 +2,7 @@
 // at all. The file's layout is backupFile.ts's and what may come out of one backupCheck.ts's; BACKUP.md says both. Nothing is sent.
 
 import { setUnits } from '../app/format'
-import { change, get, getAll, write as put, type Write } from '../store/db'
+import { get, getAll, write as put, type Write } from '../store/db'
 import { sameRecording, type PbRecord, type PbRow } from '../store/pbs'
 import { hasHandles, setCount, type SessionRecord } from '../store/sessions'
 import { api } from './api'
@@ -13,7 +13,7 @@ import { canWriteFiles, clipFile, removeClip } from './clipStore'
 import { RIVALS_MAX, type ClipFigures, type LapTelemetry, type LapTrace, type Track, type User } from './contracts'
 import { refreshFeed } from './kept'
 import { checkClip, checkPoster, free, trackLike } from './lapFile'
-import { ME, TRACK_NAME_MAX, invented, type KeptGoal, type KeptPost, type Rec } from './localApi'
+import { ME, TRACK_NAME_MAX, invented, type KeptGoal, type KeptPost, type LocalApi, type Rec } from './localApi'
 import { told } from './mine'
 
 type Of<K extends string> = Extract<Rec, Record<K, unknown>>
@@ -121,7 +121,7 @@ export const backUp = (h: Here, films: boolean, to: FileSystemFileHandle | null,
 
 // ---- what a file holds ------------------------------------------------------------------------------------
 
-export interface Held { made: number; laps: Map<string, Omit<Lap, 'telemetry'>>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; bytes: number }
+export interface Held { made: number; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; bytes: number }
 /** Reads a file whole, but for the videos, whose bytes stay where they are. Throws `Unreadable`. */
 export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<Held> {
   const parts = await read(f, step, signal), h: Held = { made: 0, laps: new Map(), recs: new Map(), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), parts: parts.filter((p) => p.kind === 'LAPS'), counts: {}, bad: 0, bytes: f.size }
@@ -131,7 +131,7 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
   for (const p of parts) {
     signal.throwIfAborted()
     if (p.kind === 'FILE') { if (/\.(mp4|jpg)$/.test(p.name) && LAP.test(p.name.slice(0, -4))) first(h.files, p.name, p.body()); else h.bad++ }
-    if (p.kind === 'LAPS') for (const v of await listOf(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) first(h.laps, l.post.id, { post: l.post, ...(l.clip ? { clip: l.clip } : {}) }); else h.bad++ }
+    if (p.kind === 'LAPS') for (const v of await listOf(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }) } else h.bad++ }
     if (p.kind === 'RECS') for (const v of await listOf(p)) {
       const [what, r] = Array.isArray(v) ? v as unknown[] : []
       if (what === 'made') { if (typeof r === 'number' && r > 0) h.made = Math.min(r, Date.now()); continue }
@@ -298,12 +298,12 @@ const STAGED = '~restoring'
 async function undo({ laps, files }: Staged): Promise<void> {
   const posts = new Map(await Promise.all([...new Set([...laps, ...files.map((f) => f.slice(0, -4))])].map(async (id) => [id, (await get<{ post: KeptPost }>('social', `post:${id}`))?.post] as const)))
   for (const f of files) { const [id, ext] = [f.slice(0, -4), f.slice(-3)], m = posts.get(id)?.media; if (ext === 'mp4' ? m?.state !== 'ready' : !m?.poster) await removeClip(id, ext) }
-  await put([...laps.filter((id) => !posts.get(id)).map((id): Write => ({ store: 'social', del: `~tele:${id}` })), { store: 'social', del: STAGED }])
+  await put([...laps.filter((id) => !posts.get(id)).flatMap((id): Write[] => [{ store: 'social', del: `~tele:${id}` }, { store: 'social', del: `~trace:${id}` }]), { store: 'social', del: STAGED }])
 }
 /** After a page that was closed half-way through a restore; nothing while one is under way. */
 export const tidy = (): Promise<void> => alone(async () => { const s = await get<Staged>('social', STAGED); if (s) await undo(s) }).catch(() => {})
 
-/** All of it or nothing. Telemetry and videos go first, where nothing shows them, a few at a time; then every record in one transaction. */
+/** All of it or nothing. Traces, telemetry and videos go first, where nothing shows them (and so past `commit`, as inOut.ts's `setApart`), a few at a time; then every record in one transaction. */
 export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number }> => alone(async () => {
   const left = await get<Staged>('social', STAGED)
   if (left) await undo(left)
@@ -317,7 +317,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     for (const p of h.parts) {
       const ops: Write[] = []
       signal.throwIfAborted()
-      if (wanted.size) for (const v of await listOf(p)) { const l = lap(v); if (l && wanted.delete(l.post.id) && l.telemetry) ops.push({ store: 'social', put: { id: `~tele:${l.post.id}`, telemetry: l.telemetry } }) }
+      if (wanted.size) for (const v of await listOf(p)) { const l = lap(v); if (!l || !wanted.delete(l.post.id)) continue; ops.push({ store: 'social', put: { id: `~trace:${l.post.id}`, trace: l.post.trace } }, ...(l.telemetry ? [{ store: 'social' as const, put: { id: `~tele:${l.post.id}`, telemetry: l.telemetry } }] : [])) }
       await put(ops)
     }
     let done = 0
@@ -334,12 +334,12 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     }
     signal.throwIfAborted()
     let kept = first
-    await change([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
+    // Through the one way that open pages and other tabs hear of (localApi.ts).
+    await (api as LocalApi).commitAll([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
       kept = plan(store(tracks, a, b, c), h, take, (id) => canWriteFiles() && !unplayed.has(id))
       // Another tab may have taken in, or deleted, one of the laps meanwhile: its telemetry or its video would be missing.
       if (kept.laps.join() !== first.laps.join() || kept.films.some((id) => !first.films.includes(id))) throw new Refused('another tab changed the same laps. Try again')
-      // Whoever has read the store reads it anew (localApi.ts).
-      return [...kept.writes, { store: 'social', del: STAGED }, { store: 'social', put: { id: 'rev', rev: crypto.randomUUID() } }]
+      return [...kept.writes, { store: 'social', del: STAGED }]
     })
     for (const [k, v] of kept.settings) { try { localStorage.setItem(k, v) } catch { /* for as long as the page is open */ } if (k === 'pacer.units') { setUnits(v === 'mph'); dispatchEvent(new Event('pacer-units')) } }
     made(h.made)

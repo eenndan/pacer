@@ -23,6 +23,7 @@ const NONE = /^(record|best|against|leader|found|other)$/
 export function spared<T>(v: T, gone: Gone, from?: Where): T | undefined {
   if (!v || typeof v !== 'object') return v
   if (Array.isArray(v)) {
+    if (typeof v[0] === 'number') return v   // a trace: thousands of them, and no lap (WEB-148)
     const left = v.map((x) => spared(x, gone, from)).filter((x, i) => x !== undefined || v[i] === undefined)
     return left.length === v.length && left.every((x, i) => x === v[i]) ? v : left as T
   }

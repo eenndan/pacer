@@ -41,11 +41,13 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   // come up under the map's clock where the seek there took a while (WEB-139).
   const driven = useRef(false), [there, come] = useState(false), filmed = has && (there || !driven.current)
   const film = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null), map = useRef<HTMLCanvasElement>(null)
-  const drawn = useRef<Live[]>([]), at = useRef(0), clip = useRef<Playing | null>(null), inSight = useRef(now)
+  const drawn = useRef<Live[]>([]), at = useRef(0), seen = useRef(0), clip = useRef<Playing | null>(null), inSight = useRef(now)
   inSight.current = now
   const handed = useRef<Playing | null>(null)
-  const show = (f: number) => { at.current = f; for (const d of drawn.current) d.at(f) }
-  const moved = (f: number) => { if (inSight.current) { show(f); bar.at(f) } }
+  /** A frame of the film is on the screen: until a seek has brought another, the figures are its own (WEB-141). */
+  const pictured = useRef(false)
+  const show = (f: number, pic = pictured.current ? seen.current : f) => { at.current = f; seen.current = pic; for (const d of drawn.current) d.at(f, pic) }
+  const moved = (f: number) => { if (inSight.current) { show(f, f); bar.at(f) } }
 
   useEffect(() => {
     const make = () => {
@@ -60,16 +62,21 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   useEffect(() => {
     const v = film.current
     if (!url || !v) return
-    const s = new ClipSync(v, video!.t, moved)
+    let off = !driven.current, told = NaN
+    if (off && media!.posterUrl) { pictured.current = true; show(at.current, 0) }   // the poster is the film's first frame
+    const s = new ClipSync(v, video!.t, moved, (f) => {
+      if (!off || (pictured.current && seen.current === f)) return
+      pictured.current = true
+      show(inSight.current ? at.current : f, f)
+    }, video!.fps)
     clip.current = s
     v.muted = true
     if (now && at.current) s.seek(at.current)   // it was made while its lap was driven on the map: on from there
-    let off = !driven.current, told = NaN
     const look = () => {
       if (off || !s.settled || v.seeking || !(Math.abs(told - v.currentTime) < 0.5)) return
-      off = true
+      off = pictured.current = true
       const f = fractionAt(video!.t, told)
-      show(f)
+      show(f, f)
       if (inSight.current) bar.at(f)
       come(true)
     }
@@ -85,7 +92,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
     return () => {
       off = true
       for (const e of ['seeked', 'playing']) v.removeEventListener(e, landed)
-      driven.current = false
+      driven.current = pictured.current = false
       come(false)
       s.close()
       clip.current = null

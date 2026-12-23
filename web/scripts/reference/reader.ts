@@ -7,11 +7,11 @@
 
 import { SocialError, type ActivityItem, type LapPost, type MediaUpdate, type ProfileDraft, type ShareDraft, type SocialApi, type User } from '../../src/social/contracts'
 import { claim, release } from '../../src/social/clipState'
-import { LocalApi, ME, type Op, type State } from '../../src/social/localApi'
+import { LocalApi, ME, type Op, type Rec, type State } from '../../src/social/localApi'
 import { SEED, worldInSteps, type World } from '../../src/social/synthetic'
 import type { LapTelemetry } from '../../src/social/contracts'
 import { statOf } from './files'
-import { accountOf, beginSession, beside, rowsUpTo, write } from './store'
+import { accountOf, beginSession, rowOf, rowsUpTo, write } from './store'
 import { PATH, type Gone } from './wire'
 
 /** `account:<id>`. `out`: signed out, in the one browser it has. */
@@ -52,6 +52,10 @@ function over(id: string): void {
 /** What is private to LocalApi, and changed here. */
 interface Insides {
   making: Promise<World>
+  world: World | null
+  had: unknown
+  made: State | null
+  stored(): Promise<{ recs: Map<string, Rec>; rev: string | undefined }>
   look(): Promise<State>
   state(): Promise<State>
   happened(s: State): Promise<ActivityItem[]>
@@ -66,6 +70,7 @@ const theirs = LocalApi.prototype as unknown as Insides
 export class Reader extends Base {
   private readonly who: string
   private account: Account | undefined
+  private out: Account | null = null
   constructor(who: string) {
     super()
     this.who = who
@@ -74,16 +79,26 @@ export class Reader extends Base {
   }
 
   override look(): Promise<State> {
-    const all = accounts(), mine = (this.account = all.find((a) => a.account.id === this.who)), out = mine?.out ? mine : null
+    const rev = rowOf<{ rev: string }>('rev')?.rev, all = accounts(), mine = (this.account = all.find((a) => a.account.id === this.who)), out = mine?.out ? mine : null
     // Signed out, the reader is nobody, and their laps stay under their name: that is what LocalApi makes of a driver it does not
     // find, whose profile is the store's own.
     this.making = Promise.resolve({ ...sample, users: [...sample.users, ...all.filter((a) => a !== out).map((a) => a.account)] })
-    return beside(out && { id: 'profile', user: out.account }, () => super.look()).then((s) => {
+    // Accounts are no part of what LocalApi keeps from one look to the next: each look is its first.
+    this.world = this.made = this.had = null
+    this.out = out
+    return super.look().then((s) => {
+      // The accounts and the rest are of one moment, or both are read again: a change decided from the two is held to `rev` alone.
+      if (s.rev !== rev) return this.look()
       s.recs = s.recs.filter((r) => r.id !== 'profile')
       if (!out) s.people = s.people.filter((u) => u.id !== ME)
       s.comments = s.comments.map((c) => { const { sample: _, ...said } = c; return invented(c.author) ? c : said })
       return s
     })
+  }
+  /** Signed out, a record that says so beside the store's own. */
+  override async stored(): ReturnType<Insides['stored']> {
+    const found = await super.stored()
+    return this.out ? { ...found, recs: new Map([['profile', { id: 'profile', user: this.out.account }], ...found.recs]) } : found
   }
   override async happened(s: State): Promise<ActivityItem[]> {
     return (await super.happened(s)).map(({ sample: _, ...i }) => (invented(i.who) ? { ...i, sample: true } : i))

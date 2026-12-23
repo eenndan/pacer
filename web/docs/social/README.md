@@ -89,6 +89,15 @@ places in its first frame, with the focus on the card that was left. The list is
 go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
 the cards that are there.
 
+**The store, at any size** (WEB-148, `localApi.ts`). What the store holds is read once, 400 records to a task, and derived in slices; what was made of it stands
+while `rev` says the same and `State.until` has not come (the next thing a sample driver does, or the end of a minute to undo). `rev` holds the ids of the last
+40 changes, whichever tab made them: whoever is behind reads those alone, and everything only when further behind. **So every change goes through `commit`**; one that
+writes past it is not seen. A lap's trace is in `~trace:<lap>`, beside its `~tele:<lap>`: both sort after what a look reads. `State.posts` is without them; `dress` gives
+an answer its traces and the state of its videos on its way out, on copies, for a page may change its own. An answer with laps that a new method gives must be
+in the list at the end of the file. A store of an older build is read as it is, and its traces are put apart behind the page (`setApart`, `inOut.ts`).
+`scripts/scale.mjs` seeds two seasons (8,000 laps, 20,000 comments and reactions, 300 recordings) and times the pages; `edge -- --only scale-seasons` holds how much
+is read. Long lists of rows end in `<More>` (`grow.tsx`). A canvas put by for Back is taken out of its page first (`putBy`, `ui.tsx`): it had kept all of it in memory.
+
 **What is not done twice** (WEB-135). Every canvas of these pages takes its size from one `ResizeObserver` (`ui.tsx` `Canvas`), so none makes the page be laid
 out to ask for it, and is drawn before the frame that first shows it. A lap's map and trace that leave the page stay in memory (`drawings`, the last 8 million
 pixels, 32 MB) and are copied when the lap comes back, by Back or by a scroll. While the page is scrolled on, a new lap's drawing waits: two canvases a frame, none
@@ -150,12 +159,17 @@ line turns at its ends. `check.mjs`: none is seen on the 96 sample laps, and eve
 per sample of the trace, taken from the camera's clock. The cursor seeks the clip; a playing clip moves the
 cursor by each presented frame's `mediaTime`. The edge case `social-video` reads the frame number painted
 in a synthetic recording off the page: within one frame, by hand and playing.
+Moved by hand, the cursor is at the new place in the next frame, and the picture is there when its seek is over. Until then the clock beside the picture
+is still that picture's: `ClipSync` tells of the place whose picture is on the screen (`shown`) apart from the cursor's (`moved`), and the clocks of the lap's
+page, of each video side by side and of Watch take the first (WEB-141; `clock-on-picture`, in which every seek takes 250 ms to begin).
 
 **Two videos side by side** (`pairSync.ts`, `SideBySide.tsx`, their own chunk; WEB-105). Both clips are tied to one place on
 the track. The page's lap plays in real time; the other's playback rate is that of its lap through this place relative to
 the first's, plus a fifth-of-a-second correction of the error measured from the frames both have just shown
 (`requestVideoFrameCallback`); an error past 0.2 s is closed by a seek. At rest both are sought to the middle of the
-frame shown, so the lock is exact. The edge case `social-side-by-side` reads the frame numbers off both
+frame shown, so the lock is exact. A frame is told of up to a refresh late, now more and now less, so each video has a clock in `pairSync.ts` that
+runs on at its rate and that a frame puts right by a tenth: a rate that shook with every telling made Chrome drop frames, however fast it decodes (WEB-141;
+`npm run check:pair` holds how steady the rate is, and the lock, on two made-up laps). The edge case `social-side-by-side` reads the frame numbers off both
 pictures: at most one frame out while playing, none at rest.
 
 **Where the time goes** (`Corners.tsx`, its own chunk; `cornerWork.ts` in `corners.worker.ts`; WEB-107). The worker finds the corners of the

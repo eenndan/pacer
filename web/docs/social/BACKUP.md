@@ -17,7 +17,7 @@ Then parts, one after the other:
 | 16 | N + M | the name, UTF-8; then what is in it |
 
 - `RECS`: a JSON list of pairs. `["made", ms]`, `["setting", [name, value]]`, `["social", record]`, `["recording", record]`, `["best", record]`.
-- `LAPS`: a JSON list of `{ post, telemetry? }`, 16 to a part.
+- `LAPS`: a JSON list of `{ post, telemetry? }`, 16 to a part. The post has its `trace` in it, whether the store keeps the two apart (since WEB-148) or not yet.
 - `FILE`: a lap's video or picture; its name is `<lap id>.mp4` or `.jpg`, and no other name is taken.
 - `END `: empty, the last. Any other kind is passed over.
 
@@ -38,8 +38,8 @@ recording computes it again), the sample's laps, drivers and videos, and what wa
 2. Every record is made anew by field name and range (`backupCheck.ts`): laps and tracks by `checkLap`, texts by `plainText`, videos by `checkClip`, pictures by
    `checkPoster`. One that does not hold is left out and counted, not a reason to refuse the rest: it may be the only copy there is.
 3. The sheet says what the file holds, what would be added, what is left out and what differs.
-4. Telemetry and videos are written first, where nothing shows them, and listed in the record `~restoring`. Then every record in one transaction, decided from
-   what is there at that moment. If anything fails the first are deleted again; after a closed page, by the next restore or the clean-up (`inOut.ts`).
+4. Traces, telemetry and videos are written first, where nothing shows them, and listed in the record `~restoring`. Then every record in one transaction, `LocalApi.commitAll`, which
+   open pages and other tabs hear of, decided from what is there at that moment. If anything fails the first are deleted again; after a closed page, by the next restore or the clean-up (`inOut.ts`).
 
 What becomes of it:
 

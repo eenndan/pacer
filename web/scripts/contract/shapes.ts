@@ -4,7 +4,7 @@
 
 import type { LapPost } from '../../src/social/contracts'
 
-export interface Shape { name: string; commit: string; version: 1 | 2; records: (l: Given) => Partial<Record<'sessions' | 'cache' | 'pbs' | 'social', object[]>> }
+export interface Shape { name: string; commit: string; version: 1 | 2 | 3; records: (l: Given) => Partial<Record<'sessions' | 'cache' | 'pbs' | 'social', object[]>> }
 /** `like`: a sample lap, whose track and telemetry the records are of. `now`: when. */
 export interface Given { like: LapPost; now: number }
 
@@ -58,6 +58,8 @@ export const SHAPES: Shape[] = [
     cache: [{ id: 'GX010127:1000:5', session: session('GX010127', [47.5, 47], { timing, stats: { report: { wall: 8e11 } } }) }],
     social: [{ id: 'club:o126', club: { name: 'Old Club', about: '', homeTrackId: null, createdAt: g.now - 3e5 } }, { id: 'member:o126', spans: [[g.now - 3e5]] },
       { id: 'challenge:h126', challenge: { title: 'Old Challenge', trackId: g.like.track.id, vehicleClass: g.like.vehicleClass, clubId: 'o126', startsAt: g.now - 3e5, endsAt: g.now + 9e6, by: 'me' } }] }) },
+  { name: 'WEB-148', commit: 'WEB-148', version: 3, records: (g) => ({ social: [
+    post(g, 'u-148', 300, { trace: undefined }), { id: '~trace:u-148', trace: g.like.trace }, { id: '~tele:u-148', telemetry: g.like.trace }, { id: 'rev', rev: 'of-148', log: [['', ['post:u-148']]] }] }) },
 ]
 
 /** Writes what a profile holds that used every build up to `shape`, with the database of that version: the page's own code has not opened it yet. */
