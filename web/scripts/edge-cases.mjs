@@ -7344,18 +7344,17 @@ print(json.dumps({
     expect((await two.title()) === "That lap isn't here any more — Pacer", `the title of a page that is not there: ${await two.title()}`)
     await two.close()
     // the site's data cleared under the page
-    await hash(page, '#/lap/s2')
-    await page.waitForSelector('.soc-lap .soc-like')
+    await page.goto(`${page.base}?cleared#/lap/s2`)
+    await page.waitForSelector('.soc-lap .soc-comments li')
+    await page.waitForFunction(() => !document.querySelector('[aria-busy=true]'))
     await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: new URL(page.base).origin, storageTypes: 'indexeddb' })
     await page.click('.soc-lap .soc-like')
-    await page.waitForFunction(() => document.querySelector('.soc-lap .soc-like').ariaPressed === 'true' || document.querySelector('.soc-acts .soc-err'), null, { timeout: 10000 })
-    await step('kept after the clearing', () => page.waitForFunction(async () => {
-      if (document.querySelector('.soc-acts .soc-err')) return false
-      const db = await new Promise((r) => { const q = indexedDB.open('pacer'); q.onsuccess = () => r(q.result) })
-      const k = await new Promise((r) => { const q = db.transaction('social').objectStore('social').getAllKeys(); q.onsuccess = () => r(q.result) })
-      db.close()
-      return k.includes('like:s2')
-    }, null, { timeout: 5000 }))
+    // The count is the store's answer once the button has settled; a refusal is a line beside it, and the like taken back.
+    await page.waitForTimeout(500)
+    expect(!(await page.$('.soc-lap .soc-acts .soc-err')), `a like after the data was cleared: ${await page.$$eval('.soc-lap .soc-acts .soc-err', (e) => e.map((x) => x.textContent))}`)
+    await page.reload()
+    await page.waitForSelector('.soc-lap .soc-like')
+    expect(await page.$eval('.soc-lap .soc-like', (b) => b.ariaPressed) === 'true', 'the like after the data was cleared was not kept')
     expect(!errors.length && !out.length && !out2.length, `errors ${errors}; foreign ${[...out, ...out2]}`)
     return `the clip arrives in the other tab (${waited ? 'waited for' : 'ready at once'}), a lap deleted there is said to be gone, a like after the data was cleared is kept; 0 foreign requests`
   },
