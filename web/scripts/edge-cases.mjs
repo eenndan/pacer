@@ -360,7 +360,8 @@ async function deployed() {
   const sha = (f) => createHash('sha256').update(readFileSync(join(copy, f))).digest('hex')
   const core = manifest.find((e) => e.url.startsWith('core.wasm')).url
   const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.endsWith('.bin') ? '' : u.startsWith('core') ? 'wasm' : 'javascript'])
-  return { ...own, assets, files,
+  const film = readdirSync(join(copy, 'assets')).filter((f) => /^demo-.*\.mp4$/.test(f)).map((f) => `assets/${f}`)   // the one file that is not kept (WEB-176)
+  return { ...own, assets, files, film,
     /** The first version is kept whole: until then there is nothing of it but what the server has. */
     kept: (page) => until(page, async () => {
       if (!navigator.serviceWorker.controller) return false
@@ -368,7 +369,7 @@ async function deployed() {
       return (await (await caches.open((await caches.keys()).find((k) => k.startsWith('pacer-')))).keys()).length >= n
     }, 'the first version was not kept'),
     async deploy(page, n) {
-      for (const f of assets) rmSync(join(copy, f), { force: true })
+      for (const f of [...assets, ...film]) rmSync(join(copy, f), { force: true })
       writeFileSync(join(copy, 'core.wasm'), `core ${n}`)
       const next = manifest.filter((e) => !assets.includes(e.url)).map((e) => (e.url === core ? { ...e, url: `core.wasm?v=0000000${n}` } : e))
       writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(next)}\n`).replace(/"pacer-[0-9a-f]{12}"/, `"pacer-deploy0000${n}"`))
@@ -1311,6 +1312,8 @@ const cases = {
     try {
       await page.goto(own.url)
       await own.kept(page)
+      const three = await context.newPage()   // of the same build
+      await three.goto(own.url)
       for (const n of [1, 2, 3]) await own.deploy(page, n)
       const two = await context.newPage()
       await two.goto(own.url)
@@ -1331,6 +1334,14 @@ const cases = {
         setTimeout(() => end(null), 3000)
       }))), own.assets.filter((f) => /\.worker-/.test(f)))
       expect(!dead.filter(Boolean).length, `workers that did not start: ${dead.filter(Boolean)}`)
+      // WEB-181. The demo, first opened now: its laps were kept with the rest; its film was not, and is gone from the server: the drawn view.
+      expect(own.film.length === 1 && own.files.some(([u]) => /demo-.*\.bin$/.test(u)), `the demo's files: ${own.film}`)
+      await three.click('#demo')
+      await three.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
+      expect((await three.$$(LAPS)).length === 8, `the demo after the deploys: ${await three.$('.error') ? await text(three, '.error') : 'not eight laps'}`)
+      await three.waitForFunction(() => /^No video/.test(document.querySelector('.slot-video .player-note')?.textContent ?? ''), null, { timeout: 15000 }).catch(async () => expect(false, `the demo without its film says "${await text(three, '.slot-video .player-note')}"`))
+      expect(!await three.$('.slot-video video, .error'), 'a player without a film, or an error')
+      await three.close()
       await page.setInputFiles('#file', gp())
       await page.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
       expect(await page.$(LAPS), `a recording dropped after the deploys: ${await text(page, '.error')}`)
@@ -1339,7 +1350,7 @@ const cases = {
       await two.close()
       await page.reload()   // the one page there is; as it is asked for, the page it replaces is still open (WEB-174)
       await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away', 10000)
-      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; reloaded alone, 4 versions become 2`
+      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, the demo opens without its film, a drop opens; reloaded alone, 4 versions become 2`
     } finally {
       await context.close()
       own.server.kill()
@@ -6182,6 +6193,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
         }, how)
         if (demo) await page.goto(page.base + '?perf&demo')
         else expect((await open(page, gp())) === 'laps', 'no laps')
+        if (demo) await page.waitForSelector('.slot-video video', { timeout: 30000 })   // its film takes the drawn view's place, and its button (WEB-176)
         await page.waitForSelector('.fs-btn', { timeout: 30000 })
         await page.locator('.fs-btn').scrollIntoViewIfNeeded()
         await page.tap('.fs-btn')
@@ -7753,6 +7765,141 @@ print(json.dumps({
     return `${said.join('; ')}: the drawn view stays and says so, its laps play; 0 foreign requests`
   },
 
+  // WEB-181. A lap of the demo, shared: the sheet, its page, Home and Me say that it is the demo's; it is no record, best or place;
+  // its video comes with the film's mark, the picture and the clip of it say so whatever is left out of them.
+  async 'demo-share'() {
+    const page = await newPage(site.url, { serviceWorkers: 'block' })
+    try {
+      const out = foreign(page)
+      await page.goto(page.base)
+      await page.click('#demo')
+      await page.waitForSelector('.slot-video video', { timeout: 30000 })
+      await (await lapRowOf(page, 3)).click()
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      const id = await step('the sheet', async () => {
+        expect(/A lap of the demo says so on its page, and counts for no record/.test(await text(page, '.soc-sheet')) && !/sound/.test(await text(page, '.soc-sheet')), 'the sheet does not say what it is, or offers a sound there is not')
+        await page.click('.soc-sheet button.primary')
+        await page.waitForSelector('text=Shared on this browser')
+        const said = await text(page, '.soc-sheet')
+        expect(/Demo/.test(said) && !/New record|What this lap says|1 of 1/.test(said), `once shared: ${said}`)
+        await fitsAll(page, (w) => `the shared demo lap's sheet at ${w}`)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        const to = await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')
+        await page.click('.soc-sheet >> text="See it"')
+        return to.slice('#/lap/'.length)
+      })
+      const tags = (sel) => page.$eval(sel, (e) => [...e.querySelectorAll('.soc-tag')].map((t) => t.textContent).join())
+      await step('its page', async () => {
+        await page.waitForSelector('.soc-lap video', { timeout: 120000 })
+        const t = await tags('.soc-lap header')
+        expect(/^Demo,/.test(t) && !/record/i.test(t), `its tags: ${t}`)
+        expect(/it counts for no record/.test(await text(page, '.soc-legend')) && !await page.$('#soc-teach'), 'its legend, or a lap to learn from')
+        await fitsAll(page, (w) => `the page of a demo lap at ${w}`)
+        await page.setViewportSize({ width: 1280, height: 800 })
+      })
+      await step('the picture and the clip', async () => {
+        for (const [what, sheet] of [['Save a picture…', 'Save a picture'], ['Save a vertical clip…', 'Save a vertical clip']]) {
+          await more(page)
+          await page.click(`.soc-own >> text=${what}`)
+          await page.waitForSelector(`.card-sheet h2:text-is("${sheet}")`)
+          const parts = await page.$$eval('.card-parts label', (l) => l.map((x) => x.textContent.trim()))
+          expect(parts.includes('Track') && !parts.some((x) => /^Class|^Sound/.test(x)), `${sheet} lets one leave out: ${parts}`)
+          await page.keyboard.press('Escape')
+          await page.waitForSelector('.card-sheet', { state: 'detached' })
+        }
+      })
+      await step('Home, Records, the track and Me', async () => {
+        await hash(page, '#/')
+        await page.waitForSelector('.soc-card')
+        expect(/^Demo,/.test(await tags('.soc-card')) && !/Synthetic demo circuit/.test(await text(page, '.soc-side, aside')), 'Home: the card, or the records beside it')
+        await hash(page, '#/records')
+        await page.waitForSelector('text=Dustbowl Nine')
+        expect(!/Synthetic demo circuit/i.test(await page.$$eval('main', (m) => m.map((x) => (x.getClientRects().length ? x.textContent : '')).join(' '))), 'a record of the demo')
+        await hash(page, `#/lap/${id}`)
+        await page.click('.soc-lap header a[href^="#/track/"]')
+        await page.waitForSelector('.soc-track-page .soc-empty')
+        expect(/no lap of the demo/.test(await text(page, '.soc-track-page .soc-empty')) && !await page.$('#soc-bestof'), `the track: ${await text(page, '.soc-track-page')}`)
+        await hash(page, '#/me')
+        await page.waitForSelector('.soc-stats')
+        const stats = await text(page, '.soc-stats')
+        expect(/Laps\s*1/i.test(stats) && /Records\s*0/i.test(stats), `Me: ${stats}`)
+      })
+      expect(!out.length, `requests beyond the page's origin: ${out}`)
+      return "said in the sheet, on its page, on Home, in the picture and the clip; no record, place or best"
+    } finally { await page.close() }
+  },
+  // WEB-181. The lap race (R): what is raced, who leads and by how much is the desktop's (check.mjs); here that it runs, on the map,
+  // is steered, ends as it should and leaves the page as it was.
+  async 'lap-race'(page) {
+    const out = foreign(page), card = '.race-card'
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector('.slot-video video', { timeout: 30000 })
+    await page.waitForSelector('.race-hint', { timeout: 15000 })
+    await page.waitForSelector('.sector-ctl button')
+    const now = () => page.$eval(`${card} input`, (e) => +e.value), top = () => text(page, `${card} h2`), gone = () => page.waitForSelector(card, { state: 'detached', timeout: 5000 })
+    const lay = () => page.$$eval('.slot', (e) => JSON.stringify(e.map((x) => { const r = x.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) })))
+    const map = () => page.$eval('.slot-map > canvas', (c) => { const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < g.length; i += 4) h = (h * 31 + g[i] + 7 * g[i + 1] + 13 * g[i + 2]) | 0; return `${c.width}x${c.height} ${h}` })
+    const inks = () => page.$eval('.race-dots', (c) => { const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, x = 0; for (let i = 0; i < g.length; i += 4) if (g[i] > 240 && g[i + 1] > 160 && g[i + 1] < 195 && g[i + 2] < 60) { n++; x += (i / 4) % c.width } return n ? Math.round(x / n) : -1 })
+    await page.focus('section.laps > table')
+    const was = await lay(), drawn = await step('it runs', async () => {
+      let drawn = ''
+      for (let last = null; last !== drawn; await page.waitForTimeout(300)) { last = drawn; drawn = await map() }   // the map at rest: its marker is drawn a frame after the player
+      await page.keyboard.press('r')
+      await page.waitForSelector(card)
+      expect(await page.evaluate(() => document.activeElement.className) === 'race-card' && await lay() === was, 'the focus is not on it, or the page moved')
+      await page.waitForFunction(() => +document.querySelector('.race-card input').value > 3)
+      const a = await inks(), t = await now()
+      await page.waitForFunction((t) => +document.querySelector('.race-card input').value > t + 2, t)
+      expect(a > 0 && await inks() !== a, `the leader's dot stays at ${a}`)
+      const rows = await page.$$eval(`${card} tbody tr`, (r) => r.map((x) => [...x.cells].map((c) => c.textContent.trim())))
+      expect(rows[0][0] === '1' && rows[0][2] === 'leader' && rows.reduce((n, r) => n + (r[1].match(/L\d/g) ?? []).length + +(r[1].match(/\+(\d)/)?.[1] ?? 0), 0) <= 8, `the rows: ${JSON.stringify(rows)}`)
+      expect((await page.$$eval('.slot-map button:not(.race-card *), .slot-map select', (b) => b.filter((x) => getComputedStyle(x).visibility !== 'hidden').length)) === 0, 'the controls of the map lie over it')
+      return drawn
+    })
+    await step('steered', async () => {
+      await page.keyboard.press('Space')
+      await page.waitForSelector(`${card} [aria-label="Run the race"]`)
+      const t = await now()
+      await page.evaluate(() => new Promise((ok) => setTimeout(ok, 400)))
+      expect(await now() === t && !await page.$('.slot-video .player-btn[aria-label=Pause]'), 'Space does not hold it, or plays the video')
+      await page.keyboard.press(']')
+      expect(await text(page, `${card} [aria-label^="Race speed"]`) === '2×', 'the speed')
+      await (await lapRowOf(page, 6)).click()
+      await page.waitForFunction(() => /^L6 vs best L4/.test(document.querySelector('.race-sel')?.textContent))
+      expect(!await page.$('.slot-video .player-btn[aria-label=Pause]') && await page.$(card), 'a click on a lap plays it')
+      await page.$eval(`${card} input`, (e) => { e.value = e.max; e.dispatchEvent(new Event('input', { bubbles: true })) })
+      await page.waitForFunction(() => /final/.test(document.querySelector('.race-card h2').textContent))
+      const end = await page.$$eval(`${card} tbody tr`, (r) => r.map((x) => x.cells[2].textContent)), laps = await page.$$eval('section.laps tbody tr', (r) => r.map((x) => [x.cells[1].textContent.trim(), x.cells[2].textContent.trim()]))
+      expect(end[0] === laps[3][0] && end.at(-1) === `${laps[5][1]} s`, `at the end ${end}, in the table ${JSON.stringify(laps)}`)
+      await fitsAll(page, (w) => `the lap race at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      const bad = await complaints(page, browserName === 'chrome')
+      expect(!bad.length, bad.slice(0, 3).join('; '))
+    })
+    await step('ended', async () => {
+      await (await lapRowOf(page, 4)).click()
+      await page.keyboard.press('Escape')
+      await gone()
+      expect(await lay() === was && !await page.$('.race-dots, .slot-map.racing'), 'something of it is left')
+      const at = await page.waitForFunction((d) => { const c = document.querySelector('.slot-map > canvas'), g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < g.length; i += 4) h = (h * 31 + g[i] + 7 * g[i + 1] + 13 * g[i + 2]) | 0; return `${c.width}x${c.height} ${h}` === d }, drawn, { timeout: 5000 }).catch(() => null)
+      expect(at, `the map is not as it was: ${await map()}, it was ${drawn}`)
+      for (const [what, f] of Object.entries({
+        R: () => page.keyboard.press('r'), 'a comparison': () => page.keyboard.press('c'), 'the video played': () => page.click('.slot-video .player-btn[aria-label=Play]'), 'another page': () => hash(page, '#/me'),
+      })) {
+        await page.focus('section.laps > table')
+        await page.keyboard.press('r')
+        await page.waitForSelector(card, { timeout: 5000 }).catch(() => expect(false, `before "${what}": no race`))
+        await f()
+        await gone().catch(() => expect(false, `${what} does not end it`))
+        if (what === 'a comparison') await page.keyboard.press('c')
+      }
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return 'run, held, sped up, scrubbed to the end; ended by Esc, R, a comparison, the video and another page; the map as it was'
+  },
   // WEB-176. ⌘K, over the page that is open: found by a name, run by the keyboard and the mouse, the focus where it belongs, and
   // the browser's own on every other page. What it finds for what is typed is the desktop's (check.mjs).
   async 'commands'(page) {

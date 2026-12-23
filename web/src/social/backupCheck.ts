@@ -79,7 +79,7 @@ export const lap = (v: unknown): Lap | null => held(() => {
     id: key(p.id, LAP), trackId: ids(p.trackId), lapTimeS: l.lapTimeS, createdAt: when(p.createdAt), vehicleClass: l.vehicleClass, conditions: l.conditions, visibility: l.visibility, caption: text(p.caption, CAPTION_MAX),
     sectorsS: l.sectorsS, trace: l.trace, ...(session ? { session } : {}), ...maybe('mentions', p.mentions, named), ...maybe('editedAt', p.editedAt, when), ...maybe('open', p.open, from), ...maybe('first', p.first, (c) => one(c, VEHICLE_CLASSES)),
     ...maybe('tags', p.tags, (t) => list(t, 1000, (x) => { const [at, c, d] = list(x, 3, (y) => y); return [when(at), one(c, VEHICLE_CLASSES), one(d, CONDITIONS)] as [number, KeptPost['vehicleClass'], KeptPost['conditions']] })),
-    ...(by ? { source: 'file' as const, by } : {}),
+    ...(by ? { source: 'file' as const, by } : {}), ...(l.demo ? { demo: true as const } : {}),
     // Whether it has a video again is known once the file has shown one.
     ...(media ? { media: { state: 'failed' as const, ...maybe('line', media.line, (s) => text(s, 300)), ...(media.poster === true ? { poster: true } : {}) } } : {}),
   } }
@@ -145,7 +145,7 @@ const ALONE = ['profile', 'privacy', 'seen']
 /** The names of all fields that a record of each kind may have, at any depth, those left out on purpose too: any other is of a newer build. Held to
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
 export const FIELDS: Record<string, string> = {
-  lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
+  lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
   recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated wall way',
   best: 'date files key laps rows sessionId startMs timeS track way',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',

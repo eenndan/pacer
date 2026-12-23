@@ -2687,6 +2687,42 @@ if (tableFx) {
   console.log(`lap table: ${cells} Δbest cells with their bars, hovers and ★; ${sorts} header clicks leave the laps in the same order; ${strips} strips of laps left out; ${tableFx.scales.length} bar scales, ${tableFx.tips.length} hovers`)
 }
 
+// WEB-181: the lap race (fixtures/race.json, dump_race.py): who is raced and why the others are not, every dot, interval and pack at each
+// tick of the desktop's own race, and the card's words, on a confirmed line, an unconfirmed one and an estimated clock.
+if (oi < 0) {
+  const R = await import(pathToFileURL(join(here, 'race.ts')).href), { lapTime } = await import('../app/format.ts')
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'race.json'), 'utf8')), same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  let ticks = 0, words = 0, worst = 0, place = 0
+  const eq = (what, a, b) => { words++; if (!same(a, b)) fail(`race ${what}: web ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
+  const near = (what, a, b, tol) => { const d = Math.abs(a - b); worst = Math.max(worst, d); if (!(d <= tol)) fail(`race ${what}: ${a} ≠ ${b}`) }
+  eq('caption', R.CAPTION, fx.words.caption); eq('no race', R.NO_RACE, fx.words.noRace); eq('unranked', R.UNRANKED, fx.words.unranked)
+  for (const [a, b, text] of fx.words.halves) eq(`gap of ${a} and ${b}`, R.signed(R.printedGap(a, b), 2), text)
+  const why = ['dropout', 'unclean', 'unclean', 'unclean', 'unclean', 'unmatched', 'off-line', 'missing-chapter', 'unclean', 'unclean'], at = [2, 3, 4, 5, 7, 8, 9, 10, 12, 13]
+  eq('the laps left out', R.outLine({ out: at.map((n, i) => [n, why[i]]) }, new Set(Array.from({ length: 11 }, (_, i) => i + 1))), fx.words.excluded)
+  for (const [name, want] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name), ways = { asIs: s, ranked_: { ...s, track: { ...s.track, provisional: false }, timing: { ...s.timing, media: false } } }
+    ways.estimated = { ...ways.ranked_, timing: { ...s.timing, media: true } }
+    for (const [way, on] of Object.entries(ways)) {
+      const f = R.fieldOf(on)
+      if (!f || !want) { if (!!f !== !!want) fail(`race ${name}: ${f ? 'a race' : 'none'}, the desktop does otherwise`); continue }
+      eq(`${name} field`, f.laps.map((l) => l.n), want.ids); eq(`${name} best`, f.best.n, want.best); eq(`${name} left out`, R.outLine(f, R.listedOf(s)), want.out)
+      if (way === 'asIs') eq(`${name} ranked`, f.ranked, want.ranked)
+      for (const w of want[way]) {
+        const st = R.raceState(f, w.t), id = `${name} ${way} t=${w.t.toFixed(2)}`, [rows, hidden] = R.rowsOf(f, st, w.sel), [few, rest] = R.rowsOf(f, st, w.sel, 1)
+        ticks++
+        w.x.forEach((v, k) => { place = Math.max(place, Math.hypot(st.x[k] - v, st.y[k] - w.y[k])); if (w.toBest) near(`${id} to best ${k}`, st.toBest[k], w.toBest[k], 1e-6) })
+        eq(`${id} packs`, st.packs.map((p) => [p.laps, p.position]), w.packs.map((p) => p.slice(0, 2)))
+        w.packs.forEach((p, k) => { near(`${id} interval ${k}`, st.packs[k]?.intervalS, p[2], 1e-6); near(`${id} spread ${k}`, st.packs[k]?.spreadS, p[3], 1e-6) })
+        eq(`${id} rows`, rows.map((r) => [r.position, r.chips, r.more, R.intervalText(f, r, st.over, lapTime), R.spreadText(r), r.selected]), w.rows)
+        eq(`${id} the rest`, [st.over, hidden, [few.map((r) => r.position), rest], R.readout(f, st, w.sel)?.[0] ?? null], [w.over, w.hidden, w.short, w.readout])
+      }
+    }
+  }
+  // a lap's first and last point are laid on the chord between two fixes (mapLine.ts), so a few millimetres from the core's own
+  if (!(place < 5e-3)) fail(`race: a dot is ${place} m from the desktop's`)
+  console.log(`lap race: ${ticks} ticks of ${Object.keys(fx.sessions).length} sessions on 3 clocks, dots within ${(1000 * place).toFixed(2)} mm, max|Δ| ${worst.toExponential(1)} s; ${words} lists and lines equal`)
+}
+
 // WEB-169: the readout under the charts, the datum's interval, the curves' names, colours and the cap on several laps
 // (fixtures/chart_hands.json, dump_chart_hands.py: the real PlotsView over the same sessions), word for word.
 const handsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'chart_hands.json'), 'utf8')) : null
