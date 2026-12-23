@@ -5,7 +5,6 @@
 import type { Session } from '../contracts'
 import { store } from '../app/store'
 import { loadCached, remember, type CachedSession } from './sessions'
-import { updatePb } from './pbs'
 
 export interface BootOptions {
   /** The folder the files came from, when the user picked or dropped one. */
@@ -27,7 +26,7 @@ function save(session: Session, opts: BootOptions): void {
   void remember(session, s.files, { dir: opts.dir, video: s.video, otherRecordings: s.otherRecordings })
     .then(async (rec) => {
       if (!rec) return
-      const pb = await updatePb(session, rec.id, rec.date)
+      const pb = await (await import('./pbs')).updatePb(session, rec.id, rec.date)
       if (store.get().session === session) store.set({ pb })
     })
     .catch((e) => console.warn('[recent] not saved:', e))

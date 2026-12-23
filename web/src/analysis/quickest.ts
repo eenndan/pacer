@@ -17,7 +17,8 @@
 // Above them "N laps not counted" (the laps a reader could expect counted that are no grid row, or
 // have a blank cell) and the legend "Level = within 0.07 s[ · sectors 0.15 s]"; with corners but no
 // grid, the view's empty state. NOT PORTED: the "Every lap" strip, the
-// not-counted and legend hovers, the status line (the cells' hovers: statsHoverMore.ts, WEB-80).
+// not-counted and legend hovers (the cells' hovers: statsHoverMore.ts, WEB-80). A row's click plays the
+// pass and says so in the desktop's words: app/pass.ts over analysis/pass.ts (WEB-113).
 
 import { pyFixed } from './ideal'
 import { pyRound } from './statsTables'
@@ -103,6 +104,18 @@ export interface QuickestRow {
   alone: boolean
   nc: number
   luck: number
+  /** WEB-113: per lap of `laps`, the pass's clip (Session.stretch_clip), telemetry-clock [start, end];
+   *  absent from an older saved session, or when a pass has none (a click then only shows it). */
+  clips?: [number, number][]
+}
+
+/** WEB-113: each row's clips, all or none. */
+export function withClips(part: QuickestPart | null, clip: (lap: number, key: number) => [number, number] | null): QuickestPart | null {
+  for (const r of part?.rows ?? []) {
+    const c = r.laps.map((n) => clip(n - 1, r.key))
+    if (c.length && c.every((x) => x)) r.clips = c as [number, number][]
+  }
+  return part
 }
 
 export interface QuickestPart {

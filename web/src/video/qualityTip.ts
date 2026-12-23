@@ -5,8 +5,8 @@ import { pyFixed } from '../analysis/ideal'
 import type { QualityBar } from '../analysis/quality'
 
 const NO_FIX = 0, UNREPORTED = 4
-const LABEL = ['No fix', 'Poor', 'Moderate', 'Good', 'Not reported']
-const MEANING = [
+export const LABEL = ['No fix', 'Poor', 'Moderate', 'Good', 'Not reported']
+export const MEANING = [
   'no GPS fix arrived here at all',
   'every fix here was rejected — no 3D lock, or DOP above 10',
   'usable but degrading — DOP above 5, or some fixes here rejected',
