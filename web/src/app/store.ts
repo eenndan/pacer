@@ -33,7 +33,7 @@ export interface AppState {
   at?: import('./atPass').AtPass | null
   /** WEB-171: the reference loaded from another recording: its name, its lap through this recording's corners, and lap `n`'s gap
    *  to it `tIn` seconds in. Another object when it is laid over new laps. */
-  reference?: { label: string; corners: { timeS: number; minSpeed: number }[] | null; gap(n: number, tIn: number): number | null } | null
+  reference?: { label: string; corners: { timeS: number; minSpeed: number }[] | null; gap(n: number, tIn: number): number | null; curves(n: number): import('../analysis/crossRef').RefCurves | null } | null
   /** WEB-171: what the second video shows (ComparePane.tsx), for its own g-meter: `at` its sample, `marker` told of the next. */
   paneB?: { s: Session; n: number; at(): number | null; marker: { current: ((i: number | null) => void) | null } } | null
   /** WEB-161: the lap table's rows in the order it is sorted in (LapPlus.tsx); absent = lap order. */

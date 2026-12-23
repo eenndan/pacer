@@ -3717,7 +3717,8 @@ if (!realFiles.length) {
   const { mediaAt } = await import(pathToFileURL(join(here, 'pass.ts')).href)
   const { pairFlagged } = await import(pathToFileURL(join(here, 'compare.ts')).href)
   const TONE = { ahead: -1, '': 0, behind: 1 }
-  const lead = { cells: 0, hero: 0, tones: new Set(), leads: new Set() }
+  const Ink = await import(pathToFileURL(join(here, 'chartInk.ts')).href)
+  const lead = { runs: 0, cells: 0, hero: 0, tones: new Set(), leads: new Set() }
   const edit = (raw, ops) => {
     const r = { ...raw }
     for (const [op, a, b, y0, x0] of ops) {
@@ -3811,6 +3812,12 @@ if (!realFiles.length) {
         same(`${at} C${i + 1} ${v.heads[k]}`, JSON.stringify(g && (mark || g.tip ? [g.text, mark, g.tip ?? ''] : g.text)), JSON.stringify(q))
       }))
     }
+    for (const [n, want, rows] of P.shading) {
+      const q = X.refCurves(c, n), g = q && Ink.gainToRef(q), at = `${w} shading of lap ${n}`
+      same(at, JSON.stringify(!g ? [] : [1, -1].flatMap((way) => Ink.runsOf(g.sign, way).map(([i, j]) => [way, i, g.sign[j] === way ? j : j - 1])).sort((x, y) => x[1] - y[1])), JSON.stringify(want))
+      same(`${at}, the legend`, [1, -1].filter((way) => want.some((r) => r[0] === way)).map((way) => Ink.gainWords(Ink.lapName(s, n), way)).join(), rows.join())
+      lead.runs += want.length
+    }
     for (const [n, t, on, off] of P.hero) {
       const m = mediaAt(s, s.laps.find((l) => l.n === n).startT + t)
       for (const [best, want] of [[false, on], [true, off]]) {
@@ -3853,7 +3860,7 @@ if (!realFiles.length) {
   const bound = { d: 1e-7, shown: 1e-7, place: 1e-7, back: 1e-7, x: 1e-7, speed: 1e-5, ghost: 1e-5, knot: 1e-6 }
   for (const k in bound) if (!(max[k] <= bound[k])) fail(`cross ${k}: max |Δ| ${max[k]}`)
   console.log(`cross-recording compare: ${ok} pairs accepted, ${refused} refused, ${says} lap pairs' words and ${fx.rows.length} rows equal; `
-    + `${lead.cells} cells of the corners against that lap, ${lead.hero} readouts and ${fx.seam.length + fx.atPass.length} big gaps equal; max|Δ| `
+    + `${lead.cells} cells of the corners against that lap, ${lead.runs} shaded runs, ${lead.hero} readouts and ${fx.seam.length + fx.atPass.length} big gaps equal; max|Δ| `
     + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
 }
 

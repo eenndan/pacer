@@ -523,8 +523,8 @@ export function refCorners(x: CrossRef): CornerStat[] | null {
 }
 
 /** Session.delta's curves with a reference loaded, on the ADOPTED lap's 400-point grid: metres along it,
- *  lap `a`'s Δ and speed at that place, and the reference's own speed (m/s). */
-export interface RefCurves { dist: Float64Array; deltaS: Float64Array; speed: Float64Array; refSpeed: Float64Array }
+ *  lap `a`'s Δ and speed at that place, the reference's own speed (m/s), and lap `a`'s own metres and seconds there. */
+export interface RefCurves { dist: Float64Array; deltaS: Float64Array; speed: Float64Array; refSpeed: Float64Array; own: Float64Array; t: Float64Array }
 export function refCurves(x: CrossRef, a: number): RefCurves | null {
   const A = usable(x.primary, a), rc = cols(x.ref, x.adopted)!
   if (!A) return null
@@ -533,7 +533,7 @@ export function refCurves(x: CrossRef, a: number): RefCurves | null {
   const dist = g.map((s) => s * total), w = baseWarp(x, A.lap), rf = frac(rc)
   const [q, xp] = isReal(w) ? [interp(dist, w!.best, w!.lap), A.c.dist] : [g, frac(A.c)]
   const e = interp(q, xp, A.c.elapsed), re = interp(g, rf, rc.elapsed)
-  return { dist, deltaS: e.map((v, i) => v - re[i]!), speed: interp(q, xp, A.c.speed), refSpeed: interp(g, rf, rc.speed) }
+  return { dist, deltaS: e.map((v, i) => v - re[i]!), speed: interp(q, xp, A.c.speed), refSpeed: interp(g, rf, rc.speed), own: isReal(w) ? q : g.map((f) => f * last(A.c.dist)), t: e }
 }
 
 /** Session.reference_overlay_xy: lap `b` of the other recording as a closed line in THIS recording's local

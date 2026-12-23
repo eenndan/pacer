@@ -6075,6 +6075,10 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(st.chip.startsWith('▶ reference: ') && st.chip.endsWith(`best lap ${best[1]}`) && !st.said, `the chip "${st.chip}", its best lap is ${best}; "${st.said}"`)
       expect(st.n === before.n && st.label.includes(`against ref lap ${best[0]} (dashed)`) && Math.abs(st.end - (st.lapS - secs(best[1]) / 1000)) < 0.002, `the chart says "${st.label}", Δ ${st.end} at the line; lap ${st.lapS}, the reference ${best}`)
       expect(st.panes === 0, 'a second video before it is asked for')
+      // WEB-171: every lap here is quicker than that one: shaded so, between the two curves, and none of its brake points
+      await till('no shading', () => document.querySelector('.slot-chart canvas').dataset.gain)
+      const ink = await page.$eval('.slot-chart canvas', (c) => ({ gain: c.dataset.gain, brakes: c.dataset.brakes ?? '', key: c.dataset.inkKey, label: c.getAttribute('aria-label') }))
+      expect(/^1:\d+-\d+/.test(ink.gain) && !ink.brakes.includes('star') && ink.brakes.split(' ').every((b) => b.startsWith(`${st.n},`)) && /uicker/.test(ink.key) && ink.label.includes(`quicker or slower than ref lap ${best[0]}`), JSON.stringify(ink))
       expect(await picture() !== was && !/not drawn/.test(await text(page, '.ref-panel')), 'the map drew no line for it')
     })
     await step('compared', async () => {

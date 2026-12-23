@@ -18,7 +18,7 @@ where pane B settles, pane A's time for pane B's place, the ghost; the Δ chart'
 real CompareController methods on a stand-in window. `rows`: library.reference_refusal;
 `drawable`: cross_reference.fit_is_drawable (the length guard leaves no pair whose fit is near and the wrong size).
 
-WEB-171, per accepted pair: `corners`, the real CornerTable of lap A's picks with the reference loaded, in km/h and mph, its
+WEB-171, per accepted pair: `shading`, the real speed chart's gain shading against the reference; `corners`, the real CornerTable of lap A's picks with the reference loaded, in km/h and mph, its
 heads and hovers; `hero`, what CentralView._update_diff_box hands to the full screen's readout with "vs ideal" on and off;
 `seamTip`; and `same`: which of the Laps table's cells, bars and hovers, the CORNERS / STRAIGHTS / BRAKING / COASTING reports and the
 coaching rows a loaded reference leaves as they are (every one: the web then reads no reference there).
@@ -38,6 +38,7 @@ from types import MethodType, SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import dump_chart_ink as di  # noqa: E402
 import dump_fullscreen as df  # noqa: E402
 import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 import dump_parity as dp  # noqa: E402
@@ -189,6 +190,20 @@ def untouched(s):
             "consistency": repr(s.corner_consistency()), "coaching": repr(coaching.shown_rows(s.coaching_opportunities()))}
 
 
+def shading(s, laps):
+    """Per lap the shaded runs [sign, from, to] of the 400 places along the reference lap, and the legend's words."""
+    from studio.plots_view import PlotsView
+    pv, out = PlotsView(s), []
+    for lap in laps:
+        pv.set_laps([lap])
+        assert pv.gain_pair([lap, REFERENCE_ID]) == (lap, REFERENCE_ID)
+        sign = pv._gain_sign
+        rows = [label.text for sample, label in pv._speed_legend.items if sample.item in pv._gain_samples]
+        out.append([lap + 1, di.runs(sign) if sign is not None else [], rows])
+    pv.deleteLater()
+    return out
+
+
 def hero(s, laps):
     """[lap, s into it, [Δ run, tone] with "vs ideal" on, and with it off]"""
     stand, _said = df.stand_for(s)
@@ -273,7 +288,7 @@ def accepted(s, ref):
             out["b"].append([a + 1, b + 1, rows])
             out["says"].append([a + 1, b + 1, captions(s, ref, a, b)])
     laps = [n - 1 for n, _rows in out["a"]]
-    out["corners"], out["hero"] = corner_cells(s, laps), hero(s, laps)
+    out["corners"], out["hero"], out["shading"] = corner_cells(s, laps), hero(s, laps), shading(s, laps)
     out["refSpeed"] = do.b64(speed[REFERENCE_ID][1]) if out["curves"] else None
     out["ghosts"] = []
     for b in laps_b:

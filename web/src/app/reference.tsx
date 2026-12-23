@@ -15,7 +15,7 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { cols } from '../analysis/compare'
-import { type CrossRef, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
+import { type CrossRef, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refCurves, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
   refGhost, refLine, rowRefusal, seamCaption, sharesChapters, UNVERIFIED_TIP } from '../analysis/crossRef'
 import type { LapDelta } from '../analysis/delta'
 import { interpAt } from '../analysis/lag'
@@ -64,7 +64,7 @@ const say = (text: string): void => { said = text; tick() }
 function publish(): void {
   const x = got?.x
   let corners: ReturnType<typeof refCorners> = null
-  store.set({ reference: x ? { label: x.label, get corners() { return (corners ??= refCorners(x)) }, gap: (n, t) => deltaToRefShown(x, n, t) } : null })
+  store.set({ reference: x ? { label: x.label, get corners() { return (corners ??= refCorners(x)) }, gap: (n, t) => deltaToRefShown(x, n, t), curves: (n) => refCurves(x, n) } : null })
 }
 const keeping = (): string => (got ? `Keeping the loaded reference (${got.x.label}).` : 'Keeping the local best lap.')
 
