@@ -106,7 +106,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
   const list = (x: unknown, n: number, lo: number, hi: number, what: string): number[] =>
     Array.isArray(x) && x.length === n && x.every((k) => num(k, lo, hi)) ? x as number[] : bad(`${what} out of range`)
   const one = <T extends string>(x: unknown, all: readonly T[], what: string): T => (all.includes(x as T) ? x as T : bad(`${what} unknown`))
-  /** The line is about as long as it says. Its corners are looked for at every step of it, so one of 200 000 km took gigabytes (WEB-152). */
+  /** The line is about as long as it says. Its corners are looked for at every step of it, so one of 16 000 km took 4 s and 180 MB (WEB-152). */
   const goes = (x: number[], y: number[], lengthM: number) => x.reduce((d, v, i) => (i ? d + Math.hypot(v - x[i - 1]!, y[i]! - y[i - 1]!) : 0), 0) <= 3 * lengthM + 1000
   const rising = (t: number[]) => t.every((k, i) => !i || k >= t[i - 1]!)
 
