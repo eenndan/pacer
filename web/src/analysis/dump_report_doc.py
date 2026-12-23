@@ -52,6 +52,16 @@ def png_size(png: bytes):
     return [im.width(), im.height()]
 
 
+def finish_of(at):
+    """The start/finish mark a copy drew: its place and direction, and map_render's own geometry for it."""
+    from studio import map_render
+    if at is None:
+        return None
+    backing, squares, arrow, reach = map_render.finish_mark_geometry(at[2], at[3])
+    return {"at": [_f(v) for v in at], "backing": [[_f(v) for v in p] for p in backing],
+            "squares": [[[_f(v) for v in p] for p in q] for q in squares], "arrow": [[_f(v) for v in p] for p in arrow], "reach": _f(reach)}
+
+
 def record_copy(widget):
     """What a discarded report copy drew: the map's lap and colour bar, the chart's laps, baseline,
     ranges and legend rows."""
@@ -65,6 +75,7 @@ def record_copy(widget):
                         "legend_shown": bool(widget._legend.isVisibleTo(widget)),
                         "box": [_r(v) for v in widget._content_bbox()],
                         "key": [lab for kind, lab in widget._map_key._ROWS if kind not in app._report_key_drops(widget._map_key)],
+                        "finish": finish_of(widget._finish_mark.at),
                         "brakes": sum(len(v) for v in STATE.pop("map_brakes", []))}
     elif isinstance(widget, pv.PlotsView):
         sp = widget.p_speed.viewRange()

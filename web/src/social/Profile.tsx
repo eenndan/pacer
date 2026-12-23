@@ -90,7 +90,15 @@ function Unblock(props: { profile: UserProfile; set: (p: UserProfile) => void })
   const click = () => api.block(props.profile.user.handle, false).then((p) => { refreshFeed(); props.set(p) }, (e) => say(failed(e)))
   return <><button type="button" onClick={click}>Unblock</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
-const privacy = () => import('./Privacy')
+/** Pinned as a rival, or not (WEB-119). */
+function RivalButton(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
+  const { profile } = props, [error, say] = useState<string | null>(null)
+  const click = () => { say(null); api.rival(profile.user.handle, !profile.rival).then(props.set, (e) => say(failed(e))) }
+  return <><button type="button" aria-pressed={!!profile.rival} onClick={click}>{profile.rival ? 'Rival pinned' : 'Pin as rival'}</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
+}
+const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals')
+const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Privacy']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
+const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Privacy' }
 
 /** The two of us, track by track (WEB-112). */
 function WithMe(props: { handle: string }) {
@@ -117,7 +125,8 @@ export function Units() {
   )
 }
 
-/** `tab`: on one's own page, in place of one's own laps: those saved to study (WEB-107), who sees what (WEB-111). */
+/** `tab`: on one's own page, in place of one's own laps: those saved to study (WEB-107), who sees what (WEB-111), goals and
+ *  rivals; on anybody's, their progress (WEB-119). */
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab }) {
   const p = useAsync(() => api.user(props.handle), [props.handle])
   const [editing, edit] = useState(false)
@@ -125,6 +134,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   if (!p.data) return <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data
   const again = () => { refreshFeed(); api.user(props.handle).then(p.set, p.retry) }
+  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle)
   const changed = () => { edit(false); (props.onMe ?? p.retry)() }
   return (
     <div class="soc-profile">
@@ -142,7 +152,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </dl>
           ) : null}
         </div>
-        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
+        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
@@ -153,13 +163,14 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
         ) : null}
       </header>
       <section aria-labelledby="soc-laps">
-        <h2 id="soc-laps" class={props.onMe ? 'soc-sr' : undefined}>{props.tab === 'saved' ? 'Saved laps' : props.tab ? 'Privacy' : 'Laps'}</h2>
-        {props.onMe ? (
-          <nav class="soc-filter" aria-label="My page">
-            {([[undefined, 'My laps'], ['saved', 'Saved'], ['privacy', 'Privacy']] as const).map(([t, name]) => <a key={name} href={t ? `#/me?${t}` : '#/me'} aria-current={props.tab === t ? 'page' : undefined}>{name}</a>)}
+        <h2 id="soc-laps" class="soc-sr">{tab ? TITLES[tab] : 'Laps'}</h2>
+        {blocked ? null : (
+          <nav class="soc-filter" aria-label={own ? 'My page' : `${user.name}'s page`}>
+            {(own ? MINE : THEIRS).map(([t, name]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={tab === t ? 'page' : undefined}>{name}</a>)}
           </nav>
-        ) : null}
-        {props.tab === 'privacy' ? <Later load={privacy} with={{ onGone: again }} /> : props.tab ? <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
+        )}
+        {tab === 'privacy' ? <Later key="privacy" load={privacy} with={{ onGone: again }} /> : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
+          : tab === 'progress' && !blocked ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} /> : tab === 'saved' ? <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
           empty={<p>Nothing saved yet. Save to study, on a lap or its card, keeps the lap here, in this browser.</p>} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
           empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap… or Share session….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}

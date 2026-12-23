@@ -1,12 +1,12 @@
-// The comparison video's burned-in overlay (WEB-97): export_compare.ComparePainter's stacked
-// composition — each pane's lap and its own running clock top-left, its speed bottom-left, the gap
-// pill ON the seam (it belongs to neither pane), and one track-position bar along the bottom edge.
+// The comparison video's burned-in overlay (WEB-97): export_compare.ComparePainter's composition
+// (comparePlan.ts compareBoxes) — each pane's lap and its own running clock at the top, its speed at
+// the bottom, the gap pill, and one track-position bar along the bottom edge.
 // Every size is the desktop's fraction of the PANE's short side; every pill is sized once, from the
 // strings this render will draw, so none breathes as the numbers change. The glyphs are the web
 // export's (overlay.ts: the system face, tabular digits, a dark halo), as WEB-4 has them.
 import { U } from '../app/format'
 import { ACCENT, AHEAD, BEHIND, drawTabular, font, HALO, TEXT } from './overlay'
-import type { CompareFrame, CompareGeometry, ComparePlan } from './comparePlan'
+import { compareBoxes, type Box, type CompareFrame, type CompareGeometry, type ComparePlan } from './comparePlan'
 
 const TEXT_DIM = '#E6EAF0' // EXPORT.text_dim
 const TONE = { level: TEXT, ahead: AHEAD, behind: BEHIND }
@@ -14,10 +14,8 @@ type Ctx = OffscreenCanvasRenderingContext2D
 
 /** The painter of one render: `paint(frame)` draws over the two composited panes. */
 export function comparePainter(ctx: Ctx, geo: CompareGeometry, plan: ComparePlan): (f: CompareFrame) => void {
-  const { outW, outH, paneW, paneH } = geo
-  const unit = Math.min(paneW, paneH)
-  const margin = unit * 0.024, capH = unit * 0.042, readH = unit * 0.04, deltaH = unit * 0.062
-  const barH = Math.max(1, unit * 0.009)
+  const sized = compareBoxes(geo, 0, 0, 0) // the heights, before the widths are measured
+  const capH = sized.captions[0][3], readH = sized.speeds[0][3], deltaH = sized.delta[3]
   const PAD = 0.34, READ_PAD = 0.26
   const capFont = font(capH * 0.54), bigFont = font(readH * 0.74), unitFont = font(readH * 0.34)
   const prefixFont = font(deltaH * 0.34), deltaFont = font(deltaH * 0.56)
@@ -45,7 +43,9 @@ export function comparePainter(ctx: Ctx, geo: CompareGeometry, plan: ComparePlan
   const prefixW = widest(prefixFont, [plan.prefix]), deltaGap = (10 * deltaH) / 44
   const deltaW = 2 * deltaH * PAD + prefixW + deltaGap + widest(deltaFont, all((f) => [f.delta]))
 
-  const pill = (x: number, y: number, w: number, h: number, r: number): void => {
+  const at = compareBoxes(geo, capW, readW, deltaW)
+
+  const pill = ([x, y, w, h]: Box, r: number): void => {
     const k = h / 44
     ctx.beginPath()
     ctx.roundRect(x, y, w, h, r * k)
@@ -64,42 +64,38 @@ export function comparePainter(ctx: Ctx, geo: CompareGeometry, plan: ComparePlan
     return drawTabular(ctx, text, x, cy + 0.365 * em, color, halo)
   }
 
-  const pane = (y0: number, caption: string, speed: string): void => {
-    const y = y0 + margin
-    pill(margin, y, capW, capH, 8)
-    run(capFont, capH * 0.54, caption, margin + capH * PAD, y + capH / 2, TEXT, (2.2 * capH) / 44)
-    const ry = y0 + paneH - margin - readH
-    pill(margin, ry, readW, readH, 9)
-    const x = margin + readH * READ_PAD
-    const w = run(bigFont, readH * 0.74, speed, x, ry + readH / 2, TEXT, (2.4 * readH) / 44)
-    run(unitFont, readH * 0.34, U.speed, x + w + readGap, ry + readH * 0.62, TEXT_DIM, (1.8 * readH) / 44)
+  const pane = (k: 0 | 1, caption: string, speed: string): void => {
+    const cap = at.captions[k], read = at.speeds[k]
+    pill(cap, 8)
+    run(capFont, capH * 0.54, caption, cap[0] + capH * PAD, cap[1] + capH / 2, TEXT, (2.2 * capH) / 44)
+    pill(read, 9)
+    const x = read[0] + readH * READ_PAD
+    const w = run(bigFont, readH * 0.74, speed, x, read[1] + readH / 2, TEXT, (2.4 * readH) / 44)
+    run(unitFont, readH * 0.34, U.speed, x + w + readGap, read[1] + readH * 0.62, TEXT_DIM, (1.8 * readH) / 44)
   }
+  const fill = (color: string, alpha: number, [x, y, w, h]: Box): void => {
+    ctx.globalAlpha = alpha / 255
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, w, h)
+    ctx.globalAlpha = 1
+  }
+  const [sx, sy, sw, sh] = at.seam, [bx, by, bw, bh] = at.bar
 
   return (f) => {
     ctx.save()
     // the seam: a bright hairline over a wider dark one
-    const line = Math.max(1, unit * 0.0022)
-    ctx.globalAlpha = 200 / 255
-    ctx.fillStyle = HALO
-    ctx.fillRect(0, paneH - line * 1.5, outW, line * 3)
-    ctx.globalAlpha = 190 / 255
-    ctx.fillStyle = TEXT
-    ctx.fillRect(0, paneH - line / 2, outW, line)
-    ctx.globalAlpha = 1
+    fill(HALO, 200, geo.side ? [sx - sw, sy, sw * 3, sh] : [sx, sy - sh, sw, sh * 3])
+    fill(TEXT, 190, at.seam)
     pane(0, f.captionA, f.speedA)
-    pane(paneH, f.captionB, f.speedB)
-    // the gap, on the seam; the prefix names whose sign it is
-    const x = (outW - deltaW) / 2
-    pill(x, paneH - deltaH / 2, deltaW, deltaH, 8)
-    run(prefixFont, deltaH * 0.34, plan.prefix, x + deltaH * PAD, paneH, TEXT_DIM, (1.8 * deltaH) / 44)
-    run(deltaFont, deltaH * 0.56, f.delta, x + deltaH * PAD + prefixW + deltaGap, paneH, TONE[f.tone], (2.6 * deltaH) / 44)
+    pane(1, f.captionB, f.speedB)
+    // the gap; the prefix names whose sign it is
+    pill(at.delta, 8)
+    const x = at.delta[0] + deltaH * PAD, cy = at.delta[1] + deltaH / 2
+    run(prefixFont, deltaH * 0.34, plan.prefix, x, cy, TEXT_DIM, (1.8 * deltaH) / 44)
+    run(deltaFont, deltaH * 0.56, f.delta, x + prefixW + deltaGap, cy, TONE[f.tone], (2.6 * deltaH) / 44)
     // how far round the lap BOTH panes are: one bar, because under the lock there is one position
-    ctx.globalAlpha = 170 / 255
-    ctx.fillStyle = HALO
-    ctx.fillRect(0, outH - barH, outW, barH)
-    ctx.globalAlpha = 225 / 255
-    ctx.fillStyle = ACCENT
-    ctx.fillRect(0, outH - barH, outW * Math.min(Math.max(f.fraction, 0), 1), barH)
+    fill(HALO, 170, at.bar)
+    fill(ACCENT, 225, [bx, by, bw * Math.min(Math.max(f.fraction, 0), 1), bh])
     ctx.restore()
   }
 }

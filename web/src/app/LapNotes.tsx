@@ -5,45 +5,22 @@
 //   the finder — "2 slow laps marked ▼ · next ›" under the rows: it scrolls to the next cue row and
 //     outlines it, and selects nothing (lap_table._next_slow_lap);
 //   the cue click — a Lap cell wearing the cue selects its lap, rings the culprit corner on the map
-//     and plays the lap's pass through it (lap_table._on_cell_clicked, CentralView.play_corner_pass).
+//     and plays the lap's pass through it, zoomed (lap_table._on_cell_clicked; app/pass.ts, WEB-113).
 // The footer is sticky at the box's bottom, after the last row, so its arrival moves no row.
 
 import { useEffect, useRef } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { FINDER_NEXT, FINDER_NEXT_NAME, finderText, finderTip, nextCue, noteTip } from '../analysis/slowTips'
-import { lapClicked } from './keys'
-import { mapSectors } from './marker'
-import { store, useStore } from './store'
+import { clearRing, playCue } from './pass'
+import { useStore } from './store'
 
 const OUTLINE_MS = 1200 // motion.FINDER_OUTLINE_MS
 const INK = { outline: '2px solid var(--fg)', outlineOffset: '-2px' }
-
-/** The ring on corner `cid` (map_view._ring: an 18 px ring in the label ink on a dark rim), over the
- *  map's canvas and following its size; returns its remover. */
-function ringCorner(s: Session, cid: number): () => void {
-  const c = s.corners?.list.find((x) => x.n === cid)
-  const canvas = document.querySelector<HTMLCanvasElement>('.slot-map canvas')
-  if (!c || !canvas) return () => {}
-  const el = document.createElement('i')
-  el.className = 'corner-ring'
-  el.dataset.corner = `C${cid}`
-  canvas.parentElement!.append(el)
-  // Its observer runs after the map view's own (made first), so the fit it reads is the new one.
-  const place = (): void => {
-    const p = mapSectors.current?.toPx(c.x, c.y)
-    if (p) el.style.translate = `${p[0]}px ${p[1]}px`
-  }
-  const ro = new ResizeObserver(place)
-  ro.observe(canvas)
-  place()
-  return () => { ro.disconnect(); el.remove() }
-}
 
 export default function LapNotes({ session: s }: { session: Session }) {
   const slow = s.stats!.slow!
   const foot = useRef<HTMLDivElement>(null)
   const selected = useStore((x) => x.selectedLapN)
-  const ring = useRef<{ n: number; drop: () => void } | null>(null)
   const landed = useRef<{ n: number; ink: Animation } | null>(null)
   const left = useRef(0) // where the finder's own scroll left the box (and a phone's page)
   const box = (): HTMLElement => foot.current!.closest<HTMLElement>('section.laps')!
@@ -53,7 +30,6 @@ export default function LapNotes({ session: s }: { session: Session }) {
     const n = tr && s.laps[rows().indexOf(tr as HTMLTableRowElement)]?.n
     return n ? slow.notes.find((x) => x[0] === n) : undefined
   }
-  const dropRing = (): void => { ring.current?.drop(); ring.current = null }
   const text = finderText(slow)
 
   // The hovers, on cells whose title LapTable never sets.
@@ -68,14 +44,11 @@ export default function LapNotes({ session: s }: { session: Session }) {
       const t = e.target as Element, td = t.closest('td')
       if (!td || t.closest('button')) return
       const note = td.cellIndex === 0 ? noteOf(td.parentElement) : undefined
-      dropRing() // a lap pick takes the owned ring down, and the cue then pins its own
+      clearRing() // a lap pick takes the owned ring down, and the cue then pins its own
       // Shift is the table's compare gesture, ⌘ / ⌃ a selection one: the row's own click.
       if (!note?.[4] || e.shiftKey || e.metaKey || e.ctrlKey) return
       e.stopPropagation() // not the lap from its start as well
-      // One video, one lap: a comparison is left first.
-      store.set({ selectedLapN: note[0], refLapN: null })
-      lapClicked(note[0], note[4])
-      ring.current = { n: note[0], drop: ringCorner(s, Number(/\d+/.exec(note[1])![0])) }
+      playCue(s, note[0], Number(/\d+/.exec(note[1])![0]), note[4])
     }
     const clear = (e?: Event): void => {
       if ((e?.type === 'scroll' && at() === left.current) || foot.current?.contains(e?.target as Node)) return
@@ -89,14 +62,12 @@ export default function LapNotes({ session: s }: { session: Session }) {
       b.removeEventListener('pointerdown', clear)
       removeEventListener('scroll', clear, true)
       clear()
-      dropRing()
     }
   }, [s, slow])
 
-  // Another lap selected: the ring and the outline go, and the selected row clears the footer (the
+  // Another lap selected: the outline goes, and the selected row clears the footer (the
   // table scrolls it to the box's edge, which the footer now covers).
   useEffect(() => {
-    if (ring.current && ring.current.n !== selected) dropRing()
     landed.current?.ink.cancel()
     const b = box(), tr = b.querySelector('tr.sel'), f = foot.current!
     if (tr && b.scrollHeight > b.clientHeight)

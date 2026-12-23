@@ -1,7 +1,7 @@
 // The messages between startExport (index.ts) and export.worker.ts. Kept apart so the page side
 // never imports the worker module (and with it mediabunny) into its own chunk.
 
-import type { PlanSession } from './comparePlan'
+import type { CompareConfig, PlanSession } from './comparePlan'
 
 export type ExportMode = 'overlay' | 'quick' | 'compare'
 
@@ -41,6 +41,8 @@ export interface CompareJob {
   session: PlanSession
   a: number
   b: number
+  /** WEB-113.10: the layout, the panes' size and the quality; absent = the desktop's defaults. */
+  config?: CompareConfig
   out: FileSystemFileHandle | null
 }
 
