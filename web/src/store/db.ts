@@ -20,8 +20,8 @@ let opening: Promise<IDBDatabase> | null = null
 export const OLD = 'Pacer was updated in another tab. Copy what you have typed here, then reload: this page saves nothing more.'
 let old = false
 export const isOld = (): boolean => old
+/** Once: `open` never gets so far again. */
 function outdated(): void {
-  if (old) return
   old = true
   const p = document.createElement('p'), b = document.createElement('button')
   p.id = 'pacer-old'

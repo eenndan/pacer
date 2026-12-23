@@ -85,8 +85,12 @@ adds those past the window's edges 150 ms later. A page opened before is there w
 **What was kept and may be seen no more** (WEB-138, `gone.ts`). Home's lists, the records beside them and Watch's laps are shown before the store is asked again.
 So `LocalApi` says at once which laps an unfollow, a mute, a block, a delete, a lap closed to followers or to its author, or a sign-out took from this reader; the
 other tabs hear it on a `BroadcastChannel` (`pacer.gone`: ids of records, nothing else). Those laps go from every kept and open list before the next frame, and
-the other cards stay where they are. An answer under way meanwhile is asked for again (`standing`). Another tab's page with nothing half written is made anew; a
-lap's own page only if it is that lap. Drawings need no such rule: one is shown only for a lap that a list or a page has.
+the other cards stay where they are. An answer under way meanwhile is asked for again (`standing`). Drawings need no such rule: one is shown only for a lap that
+a list or a page has. **Every other page** (WEB-142) has it from `useAsync` (`ui.tsx`): `spared` (`gone.ts`) takes out of the answer it shows each row that is such
+a lap or is about one, puts null where the contract has null for "none" (`record`, `best`, `against`, `leader`), drops an answer that is about the lap as a whole,
+and the question is asked again behind what is left. Nothing is made anew, so a comment half written stays in its field. What a new page has to do: ask through
+`useAsync`; give a list that is without the muted `'feed'`; say `'still'` where the answer has nobody's lap in it or is asked for by the ids in its `deps`; not
+put a lap that may go in a tuple, or under one of those names where it may not be null. State of a page's own (`Search`, `Activity`, `Picture`) listens itself.
 
 **The cold start** (WEB-138). The pages' code is read, Home is made, and the sample laps begin, each in a task of its own, the date format in one after that: in one
 task they were what Lighthouse's phone counted as blocking.
@@ -237,8 +241,10 @@ other contexts are private windows. A swipe can be made only in Chrome (`finger`
 together is written any other way. What `localApi.ts` decides needs more than a transaction can wait for, so it looks first, and `keep(ops, s)`
 holds the write to that look `s`: every change puts another `rev` in the store, and a write whose `rev`, or number of records (an older
 build puts no `rev`), is not the look's comes to nothing and the method runs again. So a method that writes passes `s` and stands in the list at the
-end of the file; one that only edits a record by itself needs neither. An older build open in another tab can still overwrite a record that
-is there already. A lap's files are written under its lock (`clipState.ts` `LOCK`) before its record; `inOut.ts` `sweep` deletes what a page left that was closed
+end of the file; one that only edits a record by itself needs neither. A tab still open on an older build could overwrite a record that is
+there already: **raise `VERSION` in `db.ts`** whenever such a tab must write no more (WEB-142), and the browser closes the store to it. It then says once, in one
+line, that it needs a reload; it reads and saves nothing from there on, and what is typed stays on the page. Builds from before WEB-142 are shut out too, but
+blame a full storage. The number is still 2: nothing stored has changed since. A lap's files are written under its lock (`clipState.ts` `LOCK`) before its record; `inOut.ts` `sweep` deletes what a page left that was closed
 between the two. A record whose file is gone says so. What each earlier build wrote is in `scripts/contract/shapes.ts`: a change
 of a record's shape adds a step there.
 

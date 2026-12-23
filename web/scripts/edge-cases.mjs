@@ -9498,9 +9498,11 @@ print(json.dumps({
     await page.click('.soc-lap .soc-acts >> text=Delete for good?')
     await page.waitForFunction((h) => location.hash !== h, b, { timeout: 10000 })
     await hash(two, `${a}/vs/${b.slice(6)}`)
-    await step('the deleted lap, side by side', () => two.waitForFunction(() => /isn't here any more/.test(document.querySelector('.soc-pair')?.textContent), null, { timeout: 10000 }))
-    await two.click('.soc-pair >> text=One video')
-    await two.waitForSelector('.soc-lap .soc-pair', { state: 'detached' })
+    // It left this tab's choice as it was deleted (WEB-142): the page compares with the record, and there is no pair to open.
+    await step('compared with the deleted lap', async () => {
+      await two.waitForSelector('.soc-legend a >> text=/^Record /')
+      expect(!(await two.$(`.soc-pair, .soc-lap a[href*="${b.slice(6)}"], .soc-lap option[value="${b.slice(6)}"]`)), 'the deleted lap is still offered')
+    })
     await hash(two, '#/lap/nope')
     await two.waitForSelector('.soc-failed')
     await step('the title of a page that is not there', () => two.waitForFunction(() => document.title === "That lap isn't here any more — Pacer", null, { timeout: 5000 }))
