@@ -124,6 +124,8 @@ export interface Analysis {
   recut: (line: Line, confirmed: boolean) => { session: Session; analysis: Analysis }
   /** WEB-172: these lines as a track to be known by (track_db.make_entry over Session.track_location and timing_lines_latlon). */
   asTrack: (start: Line, sectors: readonly Line[]) => Omit<TrackSeed, 'name'>
+  /** WEB-179: the way back (Session.apply_timing_lines_latlon). */
+  toLocal: (lines: readonly TrackSeed['start'][]) => Line[]
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -249,6 +251,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const [first, ...rest] = latLonLines(core, origin, [start, ...sectors])
       return { centroid: [origin.lat, origin.lon], bbox: [a, b, c, d], start: first, sectors: rest }
     }
+    const toLocal: Analysis['toLocal'] = (ls) => ls.map((l) => seedLine(core, origin, { name: '', centroid: [0, 0], start: l }))
     return cut(line)
     function cut(line: Line, confirmed?: boolean): { session: Session; analysis: Analysis } {
     const recut = confirmed !== undefined, kept = opts.kept
@@ -597,7 +600,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (kept.g) session.g = kept.g
       session.stats = perLap(kept.g, d.channels, session.stats, i?.cross ?? null, i?.coverage, i?.axis)
       disposeLaps = false
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack, toLocal } }
     }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed, strip)
@@ -607,7 +610,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const d = derive(gmeter?.source === 'accl', session)
       const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null, gmeter?.coverage, gmeter?.axis)
       if (st) session.stats = st
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation, recut: again, asTrack, toLocal } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
@@ -638,7 +641,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         laps.dispose()
       }
     }
-    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation, recut: again, asTrack } }
+    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation, recut: again, asTrack, toLocal } }
     }
   } finally {
     if (disposeLaps) laps.dispose()
