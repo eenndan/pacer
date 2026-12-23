@@ -38,7 +38,11 @@ export function prefetchPanels(): void {
   void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
   // WEB-98: the navigation and the hash routes, on load. WEB-100: index.html hid the drop screen for a social
   // address; without this chunk nobody else brings it back.
-  void import('../social/nav').catch(() => document.body.classList.remove('social'))
+  void import('../social/nav').catch(() => {
+    document.body.classList.remove('social')
+    const msg = document.getElementById('msg')   // a lap file it was to open (WEB-116)
+    if (msg && window.__laps) msg.textContent = "The lap didn't open — check the connection and drop it again."
+  })
 }
 
 function mount(): void {

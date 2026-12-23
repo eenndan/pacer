@@ -303,6 +303,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-115.10 | An opened lap and signing in | opening and deleting one work signed out | default applied 2026-12-22 | It is a file on one's own machine, not something posted. |
 | WEB-115.11 | Limits of a file | 512 MB, 1 MiB of text, 500 laps; the clip must be a picture and a sound and nothing else | default applied 2026-12-22 | About a quarter of an hour of video. A camera's own file carries its GPS track. |
 | WEB-115.12 | A lap file dropped together with a recording | the recording opens, the lap file is left | default applied 2026-12-22 | A recording's drop must behave and be answered as before. |
+| WEB-116.1 | A lap file dropped before the page's navigation has loaded | kept, "Opening the lap…" meanwhile, and opened when it has; a recording dropped after it is what opens | default applied 2026-12-23 | It said "No .MP4 file". As WEB-115.12: a recording goes first. If the navigation never loads, a line says so. |
+| WEB-116.2 | How the feed's budget scrolls | the wheel's gesture, at the same speed over the same 500 laps; the limits are unchanged | default applied 2026-12-23 | Chrome on Linux delivers DevTools' touches to the page but makes no scroll of them, so CI never scrolled. A finger's scroll is measured nowhere now. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

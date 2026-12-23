@@ -18,8 +18,8 @@ import { to } from './routes'
 export { telemetryOfLap, traceOfLap } from './fromSession'
 export { lapsOfSession } from './sessionLaps'
 
-export const day = (ms: number): string =>
-  new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+export const day = (ms: number): string => DAY.format(ms)
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
 /** What to print for a failed call: the contract's own line, or a plain one. */

@@ -114,6 +114,8 @@ function pageAfter<T extends { id: string }>(all: T[], at: (x: T) => number, cur
 /** Runs a generator to its end in slices shorter than a frame, and not at all while a dropped recording is
  *  being read (WEB-102): the laps on Home can wait, the first lap time cannot. */
 const SLICE_MS = 5
+/** The next task: input and frames go first. Not a timer: nested ones wait 4 ms each, as long as the slice itself (WEB-116). */
+const breath = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok() }; c.port2.postMessage(0) })
 async function inSlices<T>(g: Generator<void, T>): Promise<T> {
   for (;;) {
     while (document.body.classList.contains('acked')) await new Promise((r) => setTimeout(r, 100))
@@ -122,7 +124,7 @@ async function inSlices<T>(g: Generator<void, T>): Promise<T> {
       const s = g.next()
       if (s.done) return s.value
     } while (performance.now() < end)
-    await new Promise((r) => setTimeout(r))
+    await breath()
   }
 }
 
@@ -152,14 +154,22 @@ export class LocalApi implements SocialApi {
 
   // ---- the store ---------------------------------------------------------------------------------
 
-  private async state(): Promise<State> {
+  private asked: Promise<State> | null = null
+  /** What stands now. Calls of one task (Home asks for its laps and its records) are one question, so one answer (WEB-116);
+   *  a later one reads the store afresh. */
+  private state(): Promise<State> {
+    if (!this.asked) queueMicrotask(() => (this.asked = null))
+    return (this.asked ??= this.look())
+  }
+  private async look(): Promise<State> {
     if (this.latencyMs) await new Promise((r) => setTimeout(r, this.latencyMs))
+    // Storage off (a private window, say): the sample content still reads; only writes fail. Read while the world is made.
+    const reading = getAll<Rec>('social', IDBKeyRange.upperBound(BUT_TELEMETRY)).catch(() => [] as Rec[])
     const w = (this.world = await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count))))
     if (!this.filmed.size && canFilm()) for (const t of w.tracks) {
       for (const e of rankLaps(w.posts.filter((p) => p.track.id === t.id)).slice(0, FILMED)) this.filmed.set(e.post.id, '')
     }
-    // Storage off (a private window, say): the sample content still reads; only writes fail.
-    const recs = await getAll<Rec>('social', IDBKeyRange.upperBound(BUT_TELEMETRY)).catch(() => [] as Rec[])
+    const recs = await reading
     const reader = this.reader, now = Date.now(), users = w.users
     let profile: User | null = GUEST, seenAt = 0
     const acts = { like: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map() } as Record<Kind, Acts>, off = new Set<string>()

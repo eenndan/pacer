@@ -42,7 +42,7 @@ from `api.ts` and types from `contracts.ts`, never an implementation.
 band (`body.home`); the laps come below it once `nav.ts` is in, after first paint, and move nothing above them. A
 recording dropped at any moment moves the address to `#/analyse` (`main.ts`): Home's pages come down, or are never
 fetched, and the sample world, which is built 5 ms at a time, waits until the first lap is up (`localApi.ts`
-`inSlices`). Back leads to Home again, with a line that leads back to the session.
+`inSlices`). Home's laps and records are asked for in one task and answered from one reading of the store (`state()`). Back leads to Home again, with a line that leads back to the session.
 
 A social address opened cold: a line in `index.html` hides the drop screen before it is painted, and
 the page stays blank until its code is in; `boot.ts` brings the drop screen back if it does not come.
@@ -63,6 +63,7 @@ them, for this browser. It is a file already in OPFS; for a sample lap that is o
 the top asks for the list anew, the old one standing until the answer is there.
 
 What it costs is in `npm run budgets -- --only feed`: the first card, a scroll through 500 laps, a tap to the lap's page, and Back.
+It scrolls by the wheel's gesture: DevTools' touch gesture scrolls nothing on Linux (WEB-116).
 
 **The clip of a lap** (`clips.ts`, its own chunk). The share answers first; then the export worker makes
 the clip in `clip` mode: 1280×720 at most, ~30 fps, 4 Mb/s (32 MB a minute measured, with sound), no

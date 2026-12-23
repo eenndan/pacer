@@ -6521,6 +6521,56 @@ print(json.dumps({
     return `answered in ${ms.map((t) => t.toFixed(0)).join(', ')} ms on Home, on a page and over an open session, which stays; a recording beside a lap file is what opens; two files, two laps; 0 foreign requests`
   },
 
+  // WEB-116. A lap file dropped before the navigation's chunk is there (a slow line, a quick hand): the drop screen says that it is being
+  // opened, never that it is no .MP4, and the lap opens once the chunk has come. A recording dropped meanwhile is what opens. If the
+  // chunk never comes, a line says so.
+  async 'lapfile-early'(p) {
+    const path = join(tmp, `early-${Date.now()}.pacerlap`)
+    await lapToSave(p, gp(), { caption: 'the early one' })
+    await p.evaluate(() => { window.showSaveFilePicker = undefined })
+    writeFileSync(path, await download(p))
+    // No service worker: from the second page on it would answer for the chunk that is held back here.
+    const page = await newPage(undefined, { serviceWorkers: 'block' })
+    try {
+      const out = foreign(page), msg = () => text(page, '#msg')
+      let come, held = new Promise((ok) => (come = ok)), abort = false
+      await page.route(/assets\/nav-.*\.js/, async (r) => { await held; await (abort ? r.abort() : r.continue()).catch(() => {}) })
+      const early = async (query) => {
+        await page.goto(page.base + query)
+        await drop(page, [path])
+        await page.waitForFunction(() => document.getElementById('msg').textContent)
+        await page.waitForTimeout(300)
+        expect(!(await page.$('#nav')) && /^Opening the lap/.test(await msg()), `before the navigation is there: ${await msg()}`)
+      }
+      await step('the lap', async () => {
+        await early('')
+        come()
+        await page.waitForFunction(() => document.querySelector('.soc-lap .soc-caption')?.textContent === 'the early one')
+        expect(!(await msg()), `the drop screen still says ${await msg()}`)
+      })
+      await step('a recording after it', async () => {
+        held = new Promise((ok) => (come = ok))
+        await early('?after')
+        await drop(page, gp())
+        await page.waitForSelector('body.acked #ack')
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+        come()
+        await page.waitForSelector('#nav')
+        await page.waitForTimeout(300)
+        expect(!(await page.$('#lapnote')) && await page.evaluate(() => location.hash) === '#/analyse', 'the lap file was opened over the recording')
+      })
+      await step('no navigation', async () => {
+        held = new Promise((ok) => (come = ok))
+        abort = true
+        await early('?never')
+        come()
+        await page.waitForFunction(() => /didn't open/.test(document.getElementById('msg').textContent))
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `said to be opening, then opened with the navigation; a recording dropped after it is what opens; without the navigation a line says so; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
   // WEB-115. What a lap file must not say, looked for in its bytes: where, when and on what the lap was filmed. The recording has all of it,
   // and so, by a planted record, has what this browser keeps of the lap. Whatever is in the text is named in the format; the clip has a
   // picture and a sound, no other track, no tags, and the clock of its making, not the camera's.

@@ -34,24 +34,34 @@ export function makeTrace(c: { dist: ArrayLike<number>; t: ArrayLike<number>; sp
   const d0 = c.dist[0]!, len = c.dist[m - 1]! - d0
   const t0 = c.t[0]!, dur = c.t[m - 1]! - t0
   if (!(len > 0) || !(dur > 0) || !(lapTimeS > 0)) return null
-  const q = Float64Array.from({ length: n }, (_, i) => d0 + (len * i) / (n - 1))
-  const t = sampleAt(c.dist, c.t, q), speed = sampleAt(c.dist, c.speed, q)
-  const x = sampleAt(c.dist, c.x, q), y = sampleAt(c.dist, c.y, q)
-  const mid = (a: Float64Array) => (Math.min(...a) + Math.max(...a)) / 2
-  const cx = mid(x), cy = mid(y)
-  const v = Array.from(speed, (s) => round(s, 100))
+  const q = new Float64Array(n)
+  for (let i = 0; i < n; i++) q[i] = d0 + (len * i) / (n - 1)
+  // Plain loops: Home makes a hundred of these before its first card (WEB-116).
+  let sound = true
+  const column = (v: ArrayLike<number>, centred: boolean, p: number, from = 0, times = 1, by = 1): number[] => {
+    const a = sampleAt(c.dist, v, q), out = new Array<number>(n)
+    if (centred) { const [lo, hi] = ends(a); from = (lo + hi) / 2 }
+    for (let i = 0; i < n; i++) sound = Number.isFinite((out[i] = round(((a[i]! - from) * times) / by, p))) && sound
+    return out
+  }
+  const speed = column(c.speed, false, 100), [minSpeed, maxSpeed] = ends(speed)
   const out: LapTrace = {
     lengthM: round(len, 10),
     // Scaled onto the printed lap time, so the trace, its thirds and the headline agree.
-    t: Array.from(t, (s) => round(((s - t0) * lapTimeS) / dur, 1000)),
-    speed: v,
-    x: Array.from(x, (s) => round(s - cx, 10)),
-    y: Array.from(y, (s) => round(s - cy, 10)),
-    minSpeed: Math.min(...v),
-    maxSpeed: Math.max(...v),
+    t: column(c.t, false, 1000, t0, lapTimeS, dur),
+    speed,
+    x: column(c.x, true, 10),
+    y: column(c.y, true, 10),
+    minSpeed,
+    maxSpeed,
   }
-  const all = [...out.t, ...out.speed, ...out.x, ...out.y]
-  return all.every(Number.isFinite) ? out : null
+  return sound ? out : null
+}
+/** The least and the greatest. */
+function ends(a: ArrayLike<number>): [number, number] {
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < a.length; i++) { const v = a[i]!; if (v < lo) lo = v; if (v > hi) hi = v }
+  return [lo, hi]
 }
 
 /** `v` at the fraction `f` (0..1) of its lap. */
