@@ -9,7 +9,7 @@ import type { ChapterFile, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
 import { hasMph } from '../analysis/mph'
 import { U } from '../app/format'
-import { get, getAll, write } from './db'
+import { change, get, getAll, write, type Write } from './db'
 
 export const MAX_RECENT = 20
 /** WEB-127: every recording's record stays, for the library; so many of the newest keep their computed Session too (a few
@@ -110,11 +110,10 @@ export async function forget(id: string): Promise<void> {
   setCount((await listSessions()).length)
 }
 
-/** Drops the computed Sessions of these; their records stay. */
-const uncache = (rs: SessionRecord[]): Promise<void> => write(rs.flatMap((r) => [
-  { store: 'cache' as const, del: r.id },
-  { store: 'sessions' as const, edit: [r.id, (was: SessionRecord) => ({ ...was, cached: false })] as [string, (was: never) => unknown] },
-]))
+/** The oldest computed Sessions but for the newest `keep` and that of `but`: they go, and their records stay. */
+const uncache = (all: SessionRecord[], keep: number, but: string): Write[] =>
+  all.filter((r) => r.cached && r.id !== but).sort((a, b) => b.savedAt - a.savedAt).slice(keep)
+    .flatMap((r) => [{ store: 'cache', del: r.id }, { store: 'sessions', put: { ...r, cached: false } }])
 
 /** Saves (or refreshes) the record of a session that just became ready; returns its id. */
 export async function remember(
@@ -126,10 +125,6 @@ export async function remember(
   if (!first) return null
   const id = sessionId(session.key, first)
   const timed = session.laps.filter((l) => l.valid)
-  // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-127: and its name.
-  const prev = await get<SessionRecord>('sessions', id).catch(() => undefined)
-  const lines = session.sectorLines ?? prev?.sectorLines
-  const lineMode = session.lineMode ?? prev?.lineMode   // WEB-59: likewise the line's mode
   const rec: SessionRecord = {
     id,
     key: session.key,
@@ -145,58 +140,62 @@ export async function remember(
     dir: extra.dir,
     savedAt: Date.now(),
     cached: true,
-    ...(lines ? { sectorLines: lines, sectorFrame: frameOf(session) } : {}),
-    ...(lineMode ? { lineMode } : {}),
-    ...(prev?.title ? { title: prev.title } : {}),
     wall: session.stats?.report?.wall,
   }
+  // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore); WEB-59: likewise the line's
+  // mode; WEB-127: and its name. WEB-134: as they stand when this is written, whatever another tab did since it was opened.
+  const over = (r: SessionRecord, prev?: SessionRecord): SessionRecord => {
+    const lines = session.sectorLines ?? prev?.sectorLines, lineMode = session.lineMode ?? prev?.lineMode
+    return { ...r, ...(lines ? { sectorLines: lines, sectorFrame: frameOf(session) } : {}), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}) }
+  }
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
+  const both: ['sessions', 'cache'] = ['sessions', 'cache']
   for (;;) {
     try {
-      await write([
-        { store: 'sessions', put: rec },
-        { store: 'cache', put: cache },
-      ])
+      await change(both, [['sessions', null]], (all: SessionRecord[]) => [
+        { store: 'sessions', put: over(rec, all.find((r) => r.id === id)) }, { store: 'cache', put: cache }, ...uncache(all, MAX_CACHED - 1, id)])
       break
     } catch (e) {
-      // WEB-127: over quota, the oldest kept Session makes room, and the next, until this one fits.
-      const old = (e as DOMException)?.name === 'QuotaExceededError' && (await listSessions()).filter((r) => r.cached && r.id !== id).pop()
-      if (old && await uncache([old]).then(() => true, () => false)) continue
-      // Nothing left to drop, or a handle this browser can't clone: keep at least the summary.
-      const bare: SessionRecord = {
-        ...rec,
-        cached: false,
-        dir: undefined,
-        chapters: rec.chapters.map(({ handle: _h, ...c }) => c),
+      // WEB-127: over quota, the oldest kept Session makes room, and the next, until this one fits. In a transaction of its own:
+      // what one deletes is room only once it has ended.
+      let freed = false
+      if ((e as DOMException)?.name === 'QuotaExceededError') {
+        await change(both, [['sessions', null]], (all: SessionRecord[]) => {
+          const ops = uncache(all, Math.max(0, all.filter((r) => r.cached && r.id !== id).length - 1), id)
+          freed = !!ops.length
+          return ops
+        }).catch(() => (freed = false))
       }
+      if (freed) continue
+      // Nothing left to drop, or a handle this browser can't clone: keep at least the summary. A Session of it from before is
+      // not this one's.
+      const bare: SessionRecord = { ...rec, cached: false, dir: undefined, chapters: rec.chapters.map(({ handle: _h, ...c }) => c) }
       try {
-        await write([{ store: 'sessions', put: bare }])
+        await change(both, [['sessions', id]], (prev?: SessionRecord) => [{ store: 'sessions', put: over(bare, prev) }, { store: 'cache', del: id }])
         break
       } catch {
         return null
       }
     }
   }
-  const all = await listSessions()
-  await uncache(all.filter((r) => r.cached).slice(MAX_CACHED)).catch(() => {})
-  setCount(all.length)
+  setCount((await listSessions()).length)
   return rec
 }
 
-/** WEB-54: after a sector edit — the lines into the Recent record, and the Session (its lines and
- *  tables) into the cache, so a reopen shows both with no work. Nothing for an unkept session. */
-export async function saveSectors(session: Session, chapters: ChapterFile[]): Promise<void> {
+/** What the user set on an open recording, into its record, and the Session with it into the cache, so that a reopen shows both
+ *  with no work. Nothing for an unkept session, nor for one another tab took out meanwhile (WEB-134). */
+async function saveSet(session: Session, chapters: ChapterFile[], set: Partial<SessionRecord>): Promise<void> {
   const first = chapters[0]?.file
   if (!first) return
   const id = sessionId(session.key, first)
-  const [rec, cache] = await Promise.all([get<SessionRecord>('sessions', id), get<CachedSession>('cache', id)])
-  if (!rec) return
-  const lines = session.sectorLines ?? []
   await write([
-    { store: 'sessions', put: { ...rec, sectorLines: lines, sectorFrame: frameOf(session) } },
-    ...(cache && rec.cached ? [{ store: 'cache' as const, put: { ...cache, session } }] : []),
+    { store: 'sessions', edit: [id, (was: SessionRecord) => ({ ...was, ...set })] },
+    { store: 'cache', edit: [id, (was: CachedSession) => ({ ...was, session })] },
   ])
 }
+/** WEB-54: after a sector edit: the lines, and the tables that came of them. */
+export const saveSectors = (session: Session, chapters: ChapterFile[]): Promise<void> =>
+  saveSet(session, chapters, { sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session) })
 
 /** WEB-54: the lines a fresh scan of these files should get back, or null. */
 export async function storedSectors(session: Session, chapters: ChapterFile[]): Promise<[number, number, number, number][] | null> {
@@ -208,18 +207,9 @@ export async function storedSectors(session: Session, chapters: ChapterFile[]): 
   return rec.sectorLines
 }
 
-/** WEB-59: after a pick of the map line's mode — into the Recent record, and the Session into the
- *  cache, so a reopen and a fresh scan open on it. Nothing for an unkept session. */
-export async function saveLineMode(session: Session, chapters: ChapterFile[]): Promise<void> {
-  const first = chapters[0]?.file
-  if (!first || !session.lineMode) return
-  const id = sessionId(session.key, first)
-  const [rec, cache] = await Promise.all([get<SessionRecord>('sessions', id), get<CachedSession>('cache', id)])
-  if (!rec) return
-  await write([
-    { store: 'sessions', put: { ...rec, lineMode: session.lineMode } },
-    ...(cache && rec.cached ? [{ store: 'cache' as const, put: { ...cache, session } }] : []),
-  ])
+/** WEB-59: after a pick of the map line's mode. */
+export const saveLineMode = async (session: Session, chapters: ChapterFile[]): Promise<void> => {
+  if (session.lineMode) await saveSet(session, chapters, { lineMode: session.lineMode })
 }
 
 /** WEB-59: the mode a fresh scan of these files should open on, or null. */

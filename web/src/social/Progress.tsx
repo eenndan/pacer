@@ -10,7 +10,7 @@ import { api } from './api'
 import { askCorners } from './askCorners'
 import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
-import { type Climb, climbOf, partsBetween } from './strive'
+import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
 const FIRST = 4, L = 66, R = 12, T = 14, B = 26
@@ -49,6 +49,7 @@ function draw(ctx: CanvasRenderingContext2D, size: CanvasSize, laps: readonly Pr
   c.steps.forEach((s, i) => { if (i) ctx.lineTo(X(s.createdAt), Y(c.steps[i - 1]!.lapTimeS)); else ctx.moveTo(X(s.createdAt), Y(s.lapTimeS)); ctx.lineTo(X(s.createdAt), Y(s.lapTimeS)) })
   ctx.lineTo(X(last.createdAt), Y(c.best.lapTimeS))
   ctx.stroke()
+  const steps = new Set(c.steps)
   // A full dot in the dry, a ring in the damp or wet.
   for (const l of laps) {
     ctx.beginPath()
@@ -58,7 +59,7 @@ function draw(ctx: CanvasRenderingContext2D, size: CanvasSize, laps: readonly Pr
     ctx.strokeStyle = THEME.bg
     ctx.stroke()
     ctx.lineWidth = 2
-    ctx.strokeStyle = l === on ? THEME.fg : c.steps.includes(l) ? THEME.accent : THEME.dim
+    ctx.strokeStyle = l === on ? THEME.fg : steps.has(l) ? THEME.accent : THEME.dim
     if (l.conditions === 'Dry') ctx.fillStyle = ctx.strokeStyle
     ctx.fill()
     ctx.stroke()
@@ -139,10 +140,7 @@ function OnTrack(props: { t: TrackProgress }) {
         <summary>{n === 1 ? 'The lap' : `All ${n} laps`}</summary>
         <table class="soc-table">
           <thead><tr><th scope="col">Shared</th><th scope="col">Lap</th><th scope="col">Best then</th><th scope="col">Track</th></tr></thead>
-          <tbody>{[...laps].reverse().map((l) => {
-            const step = [...c.steps].reverse().find((s) => laps.indexOf(s) <= laps.indexOf(l))!
-            return <tr key={l.id}><th scope="row">{day(l.createdAt)}</th><td><a class="soc-link" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a></td><td class={step === l ? 'accent' : undefined}>{lapTime(step.lapTimeS)}</td><td>{l.conditions}</td></tr>
-          })}</tbody>
+          <tbody>{[...bestThen(laps, c)].map(([l, step]) => <tr key={l.id}><th scope="row">{day(l.createdAt)}</th><td><a class="soc-link" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a></td><td class={step === l ? 'accent' : undefined}>{lapTime(step.lapTimeS)}</td><td>{l.conditions}</td></tr>)}</tbody>
         </table>
       </details>
     </section>

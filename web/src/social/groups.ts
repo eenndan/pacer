@@ -182,16 +182,17 @@ async function make(a: LocalApi, key: string | undefined, f: (s: SignedIn) => Ma
   const was = key && s.recs.find((r) => r.id === a.mine('key', key))
   if (was) return (was as { of: string }).of
   const { id, ops } = f(s)
-  return a.once(key, id, ops)
+  return a.once(key, id, ops, s)
 }
 const clubNow = async (a: LocalApi, id: string): Promise<Club | null> => (await clubs(a)).find((c) => c.id === id) ?? null
 export const makeClub = async (a: LocalApi, d: ClubDraft): Promise<Club> => (await clubNow(a, await make(a, d.key, (s) => newClub(a, s, d)))) ?? noClub()
 export async function joinClub(a: LocalApi, id: string, on: boolean): Promise<Club | null> {
-  await a.keep(join(a, await a.signedIn(), id, on))
+  const s = await a.signedIn()
+  await a.keep(join(a, s, id, on), s)
   return clubNow(a, id)
 }
 export const makeChallenge = async (a: LocalApi, d: ChallengeDraft): Promise<ChallengePage> => challenge(a, await make(a, d.key, (s) => newChallenge(s, d)))
-export const dropChallenge = async (a: LocalApi, id: string): Promise<void> => a.keep(drop(await a.signedIn(), id))
+export const dropChallenge = async (a: LocalApi, id: string): Promise<void> => { const s = await a.signedIn(); await a.keep(drop(s, id), s) }
 
 function newClub(a: LocalApi, s: SignedIn, d: ClubDraft): Made {
   const name = d.name.trim().replace(/\s+/g, ' '), homeTrackId = d.homeTrackId ?? null, about = (d.about ?? '').trim(), id = crypto.randomUUID(), now = Date.now()

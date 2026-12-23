@@ -7,7 +7,11 @@
 import { clipFile } from '../../src/social/clipStore'
 import { SocialError, type LapPost, type SocialApi, type SocialErrorCode } from '../../src/social/contracts'
 import { LocalApi } from '../../src/social/localApi'
+import * as mineOf from '../../src/social/mine'
+import * as library from '../../src/social/libraryWork'
 import { getAll, write } from '../../src/store/db'
+import * as pbs from '../../src/store/pbs'
+import * as sessions from '../../src/store/sessions'
 
 export interface Target {
   /** A client of the same reader over the same content. Opened again, it is what a reload sees. */
@@ -29,6 +33,21 @@ export interface Target {
   holds?(text: string): Promise<boolean>
   /** Storage refuses every write from here on. */
   breakStorage?(): void
+  /** The next look into `store` is held between what it read and what is made of it, until `go` (WEB-134): what another client, or
+   *  another tab, does meanwhile comes in between. `reached`: it has read. */
+  hold?(store?: string): { reached: Promise<void>; go: () => void }
+  /** The storage is full after so many more records (of `store` alone, if it is named): the change under way comes to nothing, and `mend` makes room again. */
+  fullAfter?(records: number, store?: string): { mend: () => void }
+  /** The clean-up of a start (WEB-134); how many files it deleted. */
+  sweep?(): Promise<number>
+  /** A file of a lap `id` as a page leaves it that is closed before it wrote the lap's record. */
+  orphan?(id: string, ext: 'mp4' | 'jpg'): Promise<void>
+  /** Holds a lap's files as the page does that is writing them; what it answers with lets go. */
+  busy?(id: string): Promise<() => void>
+  /** The other stores of this browser, which `SocialApi` says nothing of. */
+  own?: { pbs: typeof pbs; sessions: typeof sessions; library: typeof library; mine: typeof mineOf }
+  /** Every record there is, by its store and key. */
+  records?(): Promise<Record<string, unknown>>
 }
 
 const DAY = 864e5
@@ -82,6 +101,47 @@ const local: Target = {
       IDBObjectStore.prototype[k] = function (this: IDBObjectStore, v: unknown) { const r = real.call(this, v); this.transaction.abort(); return r } as never
     }
     navigator.storage.getDirectory = () => Promise.reject(new DOMException('off', 'SecurityError'))
+  },
+  hold(store = 'social') {
+    let arrived = () => {}, go = () => {}, armed = true
+    const reached = new Promise<void>((r) => (arrived = r)), gate = new Promise<void>((r) => (go = r)), mend: (() => void)[] = []
+    for (const k of ['get', 'getAll'] as const) {
+      const real = IDBObjectStore.prototype[k] as (...a: unknown[]) => IDBRequest
+      mend.push(() => (IDBObjectStore.prototype[k] = real as never))
+      IDBObjectStore.prototype[k] = function (this: IDBObjectStore, ...a: unknown[]) {
+        const r = real.apply(this, a)
+        // A read inside a change can't be held, and nothing can come between it and its write.
+        if (!armed || this.name !== store || this.transaction.mode !== 'readonly') return r
+        armed = false
+        Object.defineProperty(r, 'onsuccess', { set: (f: (e: Event) => void) => r.addEventListener('success', (e) => { arrived(); void gate.then(() => f.call(r, e)) }) })
+        return r
+      } as never
+    }
+    return { reached, go: () => { for (const f of mend.splice(0)) f(); go() } }
+  },
+  fullAfter(n, store) {
+    // As Chrome does it: what was put is taken, and the transaction ends with the error.
+    const real = IDBObjectStore.prototype.put
+    let left = n
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, v: unknown) {
+      const r = real.call(this, v)
+      if ((!store || this.name === store) && left-- <= 0) { Object.defineProperty(this.transaction, 'error', { get: () => new DOMException('full', 'QuotaExceededError') }); this.transaction.abort() }
+      return r
+    }
+    return { mend: () => { IDBObjectStore.prototype.put = real } }
+  },
+  sweep: async () => (await import('../../src/social/inOut')).sweep(),
+  async orphan(id, ext) {
+    const w = await (await clipFile(id, ext, true)).createWritable()
+    await w.write(new Uint8Array(9))
+    await w.close()
+  },
+  busy: (id) => new Promise((held) => void navigator.locks.request(`pacer-clip:${id}`, () => new Promise<void>((free) => held(free)))),
+  own: { pbs, sessions, library, mine: mineOf },
+  async records() {
+    const out: Record<string, unknown> = {}
+    for (const store of ['sessions', 'cache', 'pbs', 'social'] as const) for (const r of await getAll<{ id?: string; track?: string }>(store)) out[`${store} ${store === 'pbs' ? r.track : r.id}`] = r
+    return out
   },
 }
 
