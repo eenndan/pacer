@@ -3,11 +3,10 @@
 .soc-new { list-style: none; margin: 0; padding: 0; } .soc-new li { display: grid; grid-template-columns: 84px minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s3); border-top: 1px solid var(--line); } .soc-new li:first-child { border-top: 0; }
 .soc-new a { display: inline-flex; align-items: center; min-height: var(--tap); } .soc-new .what a { font-weight: 650; }
 .soc-explore .soc-studied { display: flex; margin: 0; padding: 0; flex-direction: column; min-width: 0; } .soc-studied .soc-tile { flex: 1; } .soc-studied p { margin: var(--s1) 0 0; }
-.soc-explore .soc-busy { display: flex; flex-direction: column; align-items: stretch; }
 .soc-follow li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s3); min-height: 52px; } .soc-follow li .soc-who { flex: 1 1 0; } .soc-follow li button { flex: none; min-width: 104px; }
 /* Six of a kind: whole rows at every width, the date under the time where they are narrow. */
-.soc-explore .soc-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .soc-explore .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; } .soc-explore .soc-grid.tracks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.soc-explore .soc-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .soc-explore .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
 .soc-both { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
 @media (max-width: 860px) { .soc-both { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1100px) { .soc-explore .soc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .soc-explore .soc-grid, .soc-explore .soc-grid.tracks { grid-template-columns: repeat(2, minmax(0, 1fr)); } .soc-new li { grid-template-columns: 84px minmax(0, 1fr); padding: var(--s1) 0; } .soc-new li > :nth-child(n+3) { grid-column: 2; } .soc-new .who { min-height: 28px; } }
+@media (max-width: 700px) { .soc-explore .soc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .soc-new li { grid-template-columns: 84px minmax(0, 1fr); padding: var(--s1) 0; } .soc-new li > :nth-child(n+3) { grid-column: 2; } .soc-new .who { min-height: 28px; } }

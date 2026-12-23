@@ -30,6 +30,16 @@ export const slots: AppProps = {
   exportSlot: h(LazyExport, {}),
 }
 
+const LOST = 'Something went wrong loading the app — reload the page and try again.'
+/** WEB-173: only the navigation opens a lap file. Without it "Opening the lap…" (main.ts, before this) would stay for ever. */
+function lapLost(): void {
+  if (!window.__laps) return
+  window.__laps = undefined
+  const msg = document.getElementById('msg')
+  if (msg) msg.textContent = LOST
+  else store.set({ error: LOST })
+}
+
 /** Fetches the video and export chunks (idle prefetch from main.ts; again at session ready). */
 export function prefetchPanels(): void {
   void loadVideo().catch(() => {})
@@ -38,7 +48,11 @@ export function prefetchPanels(): void {
   void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
   // WEB-98: the navigation and the hash routes, on load. WEB-100: index.html hid the drop screen for a social
   // address; without this chunk nobody else brings it back.
-  void import('../social/nav').catch(() => document.body.classList.remove('social'))
+  void import('../social/nav').catch(() => {
+    document.body.classList.remove('social')
+    lapLost()
+    addEventListener('drop', lapLost)
+  })
 }
 
 function mount(): void {
@@ -131,7 +145,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
   }
   w.onerror = () => {
     if (worker === w) worker = null
-    store.set({ error: 'Something went wrong loading the app — reload the page and try again.', scan: null })
+    store.set({ error: LOST, scan: null })
     showView()
   }
   // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
