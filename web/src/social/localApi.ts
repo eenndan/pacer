@@ -19,7 +19,7 @@ import {
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
-  type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding,
+  type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
@@ -92,6 +92,7 @@ const discover = () => import('./discover')
 const words = () => import('./words')
 /** Progress, goals and rivals (WEB-119): not fetched for a reader who has none. */
 const strive = () => import('./strive')
+const standing = () => import('./standing')   // WEB-131
 /** Clubs and challenges (WEB-126): not fetched for a reader with no lap that could be in one, until a page asks. */
 const groups = () => import('./groups')
 
@@ -559,6 +560,15 @@ export class LocalApi implements SocialApi {
   }
   async goals(): Promise<Goal[]> {
     return this.goalsOf(await this.state())
+  }
+
+  async learnFrom(postId?: string): Promise<LearnFrom | null> {
+    const s = await this.state(), lap = postId === undefined ? undefined : this.find(s, postId), me = s.me?.id
+    return me === undefined ? null : (await standing()).learnFromOf(me, s.posts, s.comments, (id) => has(s.acts.mute, me, id), lap)
+  }
+  async standing(postId: string): Promise<LapPlace> {
+    const s = await this.signedIn(), p = this.ownLap(s, postId, 'Only its author is told where a lap stands.')
+    return { ...(await standing()).standingOf(p, s.posts), goals: (await this.goalsOf(s)).filter((g) => g.reached?.id === postId) }
   }
 
   async userLaps(handle: string, cursor?: string | null): Promise<FeedPage> {

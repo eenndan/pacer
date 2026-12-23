@@ -2812,6 +2812,18 @@ if (!realFiles.length) {
     eq('level laps name no part', ST.partsBetween({ rows: [{ n: 1, dMs: 40 }], straightsMs: -20, lapMs: 20 }), [{ name: 'All of the lap', ms: 20 }])
     eq('the corners a best loses in', ST.cornersLost(cmp), [{ n: 1, ms: 100 }])
   }
+  // WEB-131: what the share sheet starts from, and the caption it offers: this lap beside the best of the last recording shared there.
+  {
+    const P = await import('../social/prefill.ts'), lap = (id, lapTimeS, d, more = {}) => ({ id, lapTimeS, createdAt: d, vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', ...more })
+    eq('who sees the next lap', [['public'], ['public', 'private'], ['followers', 'public'], ['private', 'followers'], ['followers', 'private']].map((a) => P.audience(...a)), ['public', 'private', 'followers', 'private', 'private'])
+    const mine = [lap('a', 47.2, 1), lap('b', 47.6, 2), lap('c', 46, 0), lap('now', 40, 9)], from = new Map([['a', 'r1'], ['b', 'r1'], ['c', 'r0'], ['now', 'r2']])
+    const say = (more = {}, l = mine) => P.captionOf({ lapTimeS: 46.812, maxSpeed: 20, laps: 0, vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', ...more }, l, from, 'r2')
+    eq('the caption offered', [say(), say({ laps: 12 }), say({ lapTimeS: 47.25 }), say({ lapTimeS: 47.8 }), say({}, []), say({}, [mine[3]])],
+      ['0:46.812, 0.4 s quicker than last time here', '12 laps, the best 0:46.812, 0.4 s quicker than last time here', '0:47.250, level with last time here', '0:47.800, 0.6 s slower than last time here', '0:46.812, top speed 72 km/h', '0:46.812, top speed 72 km/h'])
+    // In the wet, in another class, or to people who may not see the lap it is held to: nothing is compared.
+    eq('a caption with nothing to hold it to', [say({ conditions: 'Wet' }), say({ vehicleClass: 'Car' }), say({}, [lap('a', 47.2, 1, { visibility: 'private' })]), say({ visibility: 'private' }, [lap('a', 47.2, 1, { visibility: 'private' })])].map((t) => /last time/.test(t)), [false, false, false, true])
+    for (const p of w.posts.slice(0, 40)) if (P.trackOfLine(p.trace, w.tracks)?.id !== p.track.id) fail(`social: ${p.id} is not known by its line`)
+  }
   eq('routes with a question', ['#/?class=Junior', '#/following?sort=pace', '#/search?q=a%20b', '#/search', '#/activity', '#/activity/x', '#/track/q?x=1'].map((h) => RT.parseRoute(h)),
     [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q', q: 'x=1' }])
   eq('routes of WEB-112', ['#/explore', '#/explore/x', '#/vs/a/b%2Fc', '#/vs/a', '#/vs/a/b/c', '#/track/q'].map((h) => RT.parseRoute(h)), [{ page: 'explore' }, { page: 'lost' }, { page: 'vs', a: 'a', b: 'b/c' }, { page: 'lost' }, { page: 'lost' }, { page: 'track', id: 'q' }])

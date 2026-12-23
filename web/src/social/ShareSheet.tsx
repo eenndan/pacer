@@ -1,6 +1,7 @@
 // "Share lap…" (WEB-98): the selected lap of the open session, a picture of what will be shown, and
 // the few things a recording cannot say. Or the whole session (WEB-109): its best lap with the times of them all.
-// Every field has an answer already, so Share never refuses: pressed before the list of tracks is in, it waits for
+// Every field has an answer already (WEB-131: the class, the conditions and who sees it as they were last, prefill.ts), so one press is
+// enough, and Share never refuses: pressed before the list of tracks is in, it waits for
 // it, and says so if that takes long enough to be seen; a track the app does not know has a name to be changed later.
 // "Include video" (WEB-100) is on where the recording has a video: the post is there at once, and its
 // clip is made behind it.
@@ -16,14 +17,15 @@ import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost, type LapStandin
 import { refreshFeed, requestKey } from './kept'
 import { MentionInput } from './MentionInput'
 import { release } from './clipState'
-import { remember, trackOf } from './mine'
+import { remember, sourcesOf, tokenOf, trackOf } from './mine'
+import { audience, captionOf, newest, trackOfLine } from './prefill'
 import { to } from './routes'
-import { Counts, LapMap, WHO, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
+import { Counts, Later, LapMap, WHO, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
 
 const NEW = ''
-/** The last answers, offered again for the next lap; who sees it starts from the setting on Me each time (WEB-111). */
-let last: { vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility; video: boolean } =
-  { vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', video: true }
+interface Answers { vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility; video: boolean }
+/** The last answers here, for a track with no lap of mine yet. */
+let last: Answers = { vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', video: true }
 /** The class was chosen here before, so the profile's does not replace it. */
 let chosen = false
 
@@ -36,11 +38,30 @@ function unnamed(tracks: readonly Track[]): string {
     if (!taken.has(name.toLowerCase())) return name
   }
 }
-interface Known { tracks: Track[]; track: string; name: string; kit: VehicleClass | null; who: Visibility }
+interface Known {
+  tracks: Track[]; track: string; name: string
+  /** The track was told by the lap's line alone. */
+  byLine: boolean
+  mine: Mine
+  /** What a track without a lap of mine starts from. */
+  start: Answers
+}
+/** My laps at a track, and the recording each came from. */
+interface Mine { track: string; laps: LapPost[]; from: Map<string, string> }
+const mineAt = async (track: string): Promise<Mine> => {
+  const laps = track === NEW ? [] : (await api.myLaps(track)).filter((p) => !p.source)
+  return { track, laps, from: await sourcesOf(laps.map((p) => p.id)) }
+}
+/** The class and the conditions as they were at the last lap shared there. */
+const startAt = (m: Mine, start: Answers): Answers => {
+  const p = newest(m.laps)
+  return p ? { ...start, vehicleClass: p.vehicleClass, conditions: p.conditions } : start
+}
 /** Waited for less than this, nothing is said of the waiting. */
 const QUIET_MS = 250
 
 const loadClips = () => import('./clips')
+const says = () => import('./SharedSays')
 /** The same test as export/index.ts canExport; whether there is somewhere to keep the clip is asked for (clipStore.ts). */
 const canClip = (): boolean =>
   typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
@@ -54,7 +75,7 @@ function honour({ honour: h, vehicleClass: cls, track }: LapPost): string {
 function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; bestN: number; whole: boolean; close: () => void }) {
   const { session, files, close } = props
   const [noFiles, setNoFiles] = useState<string | null>(null), film = files.length > 0 && canClip() && !noFiles
-  const [kept, setKept] = useState(true)
+  const [lasts, setLasts] = useState(true)
   const laps = session.laps.filter((l) => l.valid)
   const [picked, setN] = useState(props.lapN), [whole, setWhole] = useState(props.whole)
   const n = whole ? props.bestN : picked, lap = laps.find((l) => l.n === n)!
@@ -64,32 +85,56 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
   const [track, setTrack] = useState(NEW)
   const [name, setName] = useState('')
   const [caption, setCaption] = useState('')
-  const [v, setV] = useState(last)
+  const [start, setStart] = useState(last), [own, setOwn] = useState<Partial<Answers>>({}), v = { ...start, ...own }   // `own`: picked by hand here
+  const [mine, setMine] = useState<Mine | null>(null), [byLine, told] = useState(false)
   const [error, say] = useState<string | null>(null)
   const [size, setSize] = useState<((l: typeof lap) => number) | null>(null)
   const [busy, setBusy] = useState(false), [waiting, wait] = useState(false)
   const [post, setPost] = useState<LapPost | null>(null)
   const [counts, setCounts] = useState<LapStanding[]>([])
   const done = useRef<HTMLAnchorElement>(null)
-  const touched = useRef(false), aimed = useRef(false)   // the class, or who sees it, was picked by hand
   const key = useRef(requestKey()).current   // a retry makes no second lap
   /** The tracks, and which this recording is of; asked again after it failed. */
   const known = useRef<Promise<Known> | null>(null)
-  const look = () => (known.current ??= Promise.all([api.tracks(), trackOf(session), api.me(), api.privacy()]).then(([all, before, me, { visibility: who }]) => {
-    // This recording, or this circuit, was shared from before: its track again, not a second one.
-    const same = all.find((t) => t.id === before) ?? (named && all.find((t) => t.name.toLowerCase() === named.toLowerCase()))
-    const is = { tracks: all, track: same ? same.id : NEW, name: named || unnamed(all), kit: chosen || touched.current ? null : me?.vehicleClass ?? null, who }
+  const look = () => (known.current ??= Promise.all([api.tracks(), trackOf(session), api.me(), api.privacy()]).then(async ([all, before, me, { visibility: who }]) => {
+    // This recording, or this circuit, was shared from before: its track again, not a second one. Known by its name, or by its line.
+    const best = traceOfLap(session, laps.find((l) => l.n === props.bestN)!)
+    const same = all.find((t) => t.id === before) ?? (named ? all.find((t) => t.name.toLowerCase() === named.toLowerCase()) : undefined), like = same ?? (best ? trackOfLine(best, all) : undefined)
+    const [there, latest] = await Promise.all([mineAt(like?.id ?? NEW), me ? api.userLaps(me.handle) : null])
+    const is: Known = { tracks: all, track: there.track, name: named || unnamed(all), byLine: !same && !!like, mine: there,
+      start: { ...last, vehicleClass: chosen ? last.vehicleClass : me?.vehicleClass ?? last.vehicleClass, visibility: audience(who, latest?.items.find((p) => !p.source)?.visibility) } }
     setTracks(all)
     setTrack(is.track)
     setName(is.name)
-    setV((was) => ({ ...was, ...(is.kit ? { vehicleClass: is.kit } : {}), ...(aimed.current ? {} : { visibility: who }) }))
+    told(is.byLine)
+    setMine(there)
+    setStart(startAt(there, is.start))
     return is
   }).catch((e) => { known.current = null; throw e }))
+  /** Another track, by hand: its last class and conditions. */
+  const move = (to: string) => {
+    setTrack(to)
+    told(false)
+    aim.current = to
+    void Promise.all([look(), mineAt(to)]).then(([is, m]) => { if (aim.current === to) { setMine(m); setStart(startAt(m, is.start)) } }).catch(() => {})   // Share asks again, and says it
+  }
+  const aim = useRef<string | null>(null)
   useEffect(() => {
     if (film) void loadClips().then((m) => { setSize(() => m.clipBytes); return m.whyNoFiles().then(setNoFiles) }).catch(() => {})
     look().catch((e) => say(lineOf(e)))
   }, [])
   useEffect(() => done.current?.focus(), [post])
+  const offer = useMemo(() => (trace && mine?.track === track && tracks
+    ? captionOf({ ...v, lapTimeS: lap.timeS, maxSpeed: trace.maxSpeed, laps: whole ? laps.length : 0 }, mine.laps, mine.from, tokenOf(session)) : ''), [trace, mine, track, tracks, whole, v.vehicleClass, v.conditions, v.visibility])
+  // Taken, it was true of what the sheet said then: when that changes it goes, and what is true now is offered.
+  const taken = useRef('')
+  useEffect(() => {
+    const was = taken.current
+    if (!was || was === offer) return
+    taken.current = ''
+    setCaption((c) => c.replace(was, '').trim())
+  }, [offer])
+  const kept = !!offer && caption.includes(offer), room = [caption.trim(), offer].filter(Boolean).join(' ')
 
   const submit = async (e: Event) => {
     e.preventDefault()
@@ -105,7 +150,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       clearTimeout(slow)
       wait(false)
       const [at, called] = tracks ? [track, name.trim() || is.name] : [is.track, is.name]
-      const all = tracks ? v : { ...v, ...(is.kit ? { vehicleClass: is.kit } : {}), ...(aimed.current ? {} : { visibility: is.who }) }
+      const all = { ...startAt(mine && mine.track === at ? mine : at === is.track ? is.mine : await mineAt(at), is.start), ...own }
       last = all
       chosen = true
       const { video, ...rest } = all, day = whole ? lapsOfSession(session, lap) : null
@@ -114,7 +159,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       refreshFeed()
       await remember(session, lap.n, p.id, p.track.id)
       if (p.media) loadClips().then((m) => m.makeClip(p.id, session, files, lap)).catch((e) => { console.error(e); release(p.id) })
-      setKept(!!await Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]))
+      setLasts(!!await Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]))
       setCounts(await api.challengesOf(p.id).catch(() => []))
       setPost(p)
     } catch (err) {
@@ -133,11 +178,12 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
         <Counts in={counts} onGo={close} />
         <p><a class="soc-link" href={to.track(post.track.id)} onClick={close}>See others on this track</a></p>
         {post.author.handle === 'you' ? <p class="note">It says “You” for now. <a class="soc-link" href="#/me" onClick={close}>Choose a name and a colour</a> whenever you like.</p> : null}
-        {kept ? null : <p class="note soc-may-go">This browser may delete it if you don't open Pacer for a while. “Save as file…” on its page keeps a copy.</p>}
+        {lasts ? null : <p class="note soc-may-go">This browser may delete it if you don't open Pacer for a while. “Save as file…” on its page keeps a copy.</p>}
         <div class="soc-acts">
           <a class="soc-btn primary" ref={done} href={post.session ? to.session(post.id) : to.lap(post.id)} onClick={close}>See it</a>
           <button type="button" onClick={close}>Done</button>
         </div>
+        <div class="soc-room"><Later load={says} with={{ post, close }} /></div>
       </div>
     )
   }
@@ -149,7 +195,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
     </label>
   )
   return (
-    <form class="soc-sheet" onSubmit={submit}>
+    <form class="soc-sheet soc-share" onSubmit={submit}>
       <h2 id="soc-share">{whole ? 'Share the session' : 'Share a lap'}</h2>
       {laps.length > 1 ? (
         <div class="soc-filter" role="group" aria-label="What to share">
@@ -170,20 +216,22 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       <div class="soc-fields">
         <div class="soc-where">
           <label>Track
-            <select value={track} aria-busy={!tracks} onChange={(e) => setTrack(e.currentTarget.value)}>
+            <select value={track} aria-busy={!tracks} onChange={(e) => move(e.currentTarget.value)}>
               <option value={NEW}>{tracks ? 'New track…' : named || 'Your tracks…'}</option>
               {tracks?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </label>
-          {tracks && track === NEW ? <label>Track name<input value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} /></label> : null}
+          {tracks && track === NEW ? <label>Track name<input value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} /></label> : byLine ? <span class="note">Known by the line of the lap.</span> : null}
         </div>
-        {pick('Class', v.vehicleClass, VEHICLE_CLASSES, (vehicleClass) => { touched.current = true; setV({ ...v, vehicleClass }) })}
-        {pick('Conditions', v.conditions, CONDITIONS, (conditions) => setV({ ...v, conditions }))}
-        {pick('Who can see it', v.visibility, ['public', 'followers', 'private'], (visibility) => { aimed.current = true; setV({ ...v, visibility }) }, WHO)}
+        {pick('Class', v.vehicleClass, VEHICLE_CLASSES, (vehicleClass) => setOwn({ ...own, vehicleClass }))}
+        {pick('Conditions', v.conditions, CONDITIONS, (conditions) => setOwn({ ...own, conditions }))}
+        {pick('Who can see it', v.visibility, ['public', 'followers', 'private'], (visibility) => setOwn({ ...own, visibility }), WHO)}
         <label class="full">Caption<MentionInput label="Caption" value={caption} max={CAPTION_MAX} onValue={setCaption} /></label>
+        <div class="full soc-offer"><span class="note" aria-live="polite">{offer ? (kept ? 'The suggestion is in the caption.' : <>Suggested: <span class="tnum">{offer}</span></>) : ''}</span>
+          <button type="button" disabled={!offer || kept || room.length > CAPTION_MAX} aria-label="Use the suggested caption" onClick={() => { taken.current = offer; setCaption(room) }}>Use it</button></div>
       </div>
       {film ? (
-        <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setV({ ...v, video: e.currentTarget.checked })} />
+        <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setOwn({ ...own, video: e.currentTarget.checked })} />
           <span>Include video <span class="note">the {whole ? 'best lap' : 'lap'}'s picture and sound, 720p, about {size ? Math.max(1, Math.round(size(lap) / 1e6)) : '…'} MB</span></span></label>
       ) : noFiles ? <p class="note">Without its video: {noFiles}.</p> : null}
       <p class="note">In this version sharing is local: {whole ? 'the session' : 'the lap'} stays in this browser, nothing is uploaded, and nobody else can see it. No GPS position is kept with it. Only public laps count for records and leaderboards.</p>
