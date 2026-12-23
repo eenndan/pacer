@@ -2498,7 +2498,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await page.waitForSelector('.hands', { timeout: 15000 })
       await page.waitForSelector('.lay')
       const C = '.slot-chart canvas', drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
-      await page.evaluate(() => { document.querySelector('.slot-chart').scrollIntoView({ block: 'center' }) })
+      await page.evaluate(() => { document.querySelector('.slot-chart').scrollIntoView({ block: 'end' }) })   // clear of the video, which stays at the top (WEB-183)
       await page.waitForFunction(() => window.__pacerProxy?.sync() && !window.__pacerProxy.sync().seekBusy && !window.__pacerProxy.sync().loading)
       await drawn()
       const look = async () => { await drawn(); return page.evaluate((q) => { const v = document.querySelector(q).__view, S = window.__pacerProxy.sync(); return { win: v.win, len: v.xMax, aim: S.aimT, y: scrollY, zoom: visualViewport.scale } }, C) }
@@ -2547,6 +2547,148 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await fitsAll(page, (w) => `the chart by hand on a phone at ${w}`)
       expect(!out.length, `foreign: ${out}`)
       return 'two fingers zoom and move it, one scrubs, a tap seeks; the datum and two ticks by a finger; 44 px targets; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-183. The analysis in a racer's hand: the video starts in the first third and stays in sight while a lap, the chart or a row of the
+  // panels moves it; nothing below it moves for a cursor or an export; the laps' foot is after the laps; Stats' tabs are one row.
+  async 'phone-analysis'() {
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 390, height: 844 } }), out = foreign(page)
+    const box = (q) => page.$eval(q, (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right } })
+    const drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    // The video's play button is where a finger finds it, above the dock.
+    const seen = () => page.evaluate(() => { const b = document.querySelector('.slot-video .player-btn'), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })
+    try {
+      expect((await open(page, known())) === 'laps', 'no laps')
+      for (const q of ['.hands', '.lay', '.slow-find button', '.stats', '.line-key', '.keys-hint', '#nav.dock']) await page.waitForSelector(q, { state: 'attached', timeout: 15000 })
+      await page.waitForFunction(() => window.__pacerProxy?.sync() && !window.__pacerProxy.sync().seekBusy && !window.__pacerProxy.sync().loading)
+      await step('the first screen', async () => {
+        const v = await box('.slot-video'), key = await box('.line-key'), sel = await box('.line-ctl select')
+        expect(v.y < 275 && await seen(), `the video from ${v.y} px`)
+        expect(key.x >= sel.r && key.b <= sel.b + 4, `the line's key beside its choice: ${JSON.stringify([key, sel])}`)
+        const small = await page.$$eval('.strip :is(button, summary), .track a, .player-btn, .keys-hint', (a) => a.filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), r.width, r.height] }).filter(([, w, h]) => w < 43.9 || h < 43.9))
+        expect(!small.length, `under a finger: ${JSON.stringify(small)}`)
+      })
+      await step('a lap, pressed in the table', async () => {
+        const row = page.locator(`${LAPS}:not(.sel)`).nth(1)
+        await page.$eval('.laps tr', (e) => scrollBy(0, e.getBoundingClientRect().top - innerHeight + 200))   // its first rows at the window's end
+        const foot = await box('.slow-find'), last = await box(`${LAPS}:last-child`)
+        expect(foot.y >= last.b - 1, `the laps' foot at ${foot.y} over a row that ends at ${last.b}`)
+        await row.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+        await drawn()
+        const was = await page.evaluate(() => [scrollY, document.querySelector('.slot-chart').offsetHeight])
+        await row.locator('td').nth(1).tap()
+        await page.waitForFunction(() => /speed \d/.test(document.querySelector('.hands-say').textContent))
+        await drawn()
+        const now = await page.evaluate(() => [scrollY, document.querySelector('.slot-chart').offsetHeight])
+        expect(now.join() === was.join(), `the page and the chart's height went from ${was} to ${now}`)
+        expect((await box('.hands-say')).h < 24 && /^speed/.test(await page.textContent('.hands-say')), `the figures under the chart: ${await page.textContent('.hands-say')}`)
+        expect(await seen(), 'the video it plays is out of sight')
+        await page.evaluate(() => { window.__pacerProxy.sync().pause?.() })
+      })
+      await step('a corner, pressed under the laps', async () => {
+        await page.locator('.where:not(.stats, .gmeter, .ref-panel) > summary').tap()
+        const go = page.locator('.where-rows li > button:first-child')
+        await go.first().waitFor()
+        await go.nth(await go.count() - 1).tap()
+        await page.waitForFunction(() => document.querySelector('.session').hasAttribute('data-follow'))
+        await drawn()
+        const v = await box('.slot-video'), at = await go.nth(await go.count() - 1).boundingBox()
+        expect(await seen() && at.y >= v.b, `the video ends at ${v.b}, the row pressed is at ${at.y}`)
+        await page.locator('.where-cmp:not([aria-disabled=true])').first().tap()
+        await page.waitForSelector('.cmp-pane')
+        await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 }, null, { timeout: 5000 })   // both pictures, gone to
+        await page.evaluate(() => document.querySelector('.vs-chip').click())
+        await page.waitForSelector('.cmp-pane', { state: 'detached' })
+        await page.locator('.stats > summary').tap()
+        await page.waitForFunction(() => !document.querySelector('.session').hasAttribute('data-follow'))
+      })
+      await step('Stats', async () => {
+        await page.waitForFunction(() => document.querySelector('.stats').open)
+        await drawn()
+        const top = await box('.stats'), first = await box('.stats-panel')
+        expect(first.y - top.y < 170, `its first table's words ${first.y - top.y} px down`)
+        const inRow = () => page.evaluate(() => { const t = document.querySelector('.stats-tab[aria-selected=true]').getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth })
+        expect(await inRow(), 'the open tab is outside its row')
+        await page.focus('.stats-tab[aria-selected=true]')
+        await page.keyboard.press('End')
+        await drawn()
+        expect(await inRow() && /Marks/.test(await page.textContent('.stats-tab[aria-selected=true]')), 'the last tab is outside its row')
+      })
+      await step('two laps', async () => {
+        await page.locator('.laps .vs:not(:disabled)').first().tap()
+        await page.waitForSelector('.cmp-pane')
+        expect(await page.$eval('.slot-video', (e) => getComputedStyle(e).position) === 'static', 'two pictures keep to the top')
+        await page.evaluate(() => document.querySelector('.vs-chip').click())
+        await page.waitForSelector('.cmp-pane', { state: 'detached' })
+      })
+      await step('an export', async () => {
+        await page.evaluate(() => { scrollTo(0, 0); const e = document.querySelector('.strip'); window.__tall = new Set(); new ResizeObserver(() => window.__tall.add(e.offsetHeight)).observe(e) })
+        await page.locator('.strip .primary').tap()
+        await page.waitForSelector('[data-export=running]')
+        const [line, bar] = [await box('.export-line'), await box('.export-run')]
+        expect(line.y >= bar.y && line.b <= bar.b && line.x >= bar.x && line.r <= bar.r, `its line at ${line.y}, the bar ${bar.y} to ${bar.b}`)
+        await page.waitForSelector('[data-export=saved]', { timeout: 60000 })
+        await drawn()
+        expect(await page.evaluate(() => window.__tall.size) === 1, `the strip was ${await page.evaluate(() => [...window.__tall])} px tall`)
+      })
+      await fitsAll(page, (w) => `the analysis at ${w}`)
+      await step('at 1280', async () => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.waitForFunction(() => document.querySelector('#nav')?.classList.contains('in'))
+        const wide = await page.evaluate(() => [getComputedStyle(document.querySelector('.slot-video')).position, ...['.track .file', '.strip .c-hide', '.sector-ctl button:disabled', '.stat:not(.hero) .stat-why'].map((q) => document.querySelector(q).checkVisibility({ visibilityProperty: true }))])
+        expect(wide.join() === 'static,true,true,true,true', `at 1280: ${wide}`)
+      })
+      expect(!out.length, `foreign: ${out}`)
+      return 'the video from the first third, in sight for a lap and a corner; the page, the chart and the strip keep their height; one row of tabs; two pictures scroll; 1280 as before; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-183. What the phone's second pass left: the leaderboard on a track's first screen, a driver to follow in two lines, one row of
+  // corners in Learn with the open one in sight, one circle in the profile's form; at 1280 all of it as it was.
+  async 'phone-social-rest'() {
+    const page = await newPage(site.url, { ...PHONE, viewport: { width: 390, height: 844 } }), out = foreign(page)
+    const lines = (q) => page.$$eval(q, (a) => Math.max(...a.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.bottom / 6))).size })))
+    try {
+      await page.goto(page.base)
+      await step('a track', async () => {
+        await hash(page, '#/track/tinder-hollow')
+        await page.waitForSelector('.soc-board tbody tr')
+        const y = await page.$eval('.soc-board tbody tr', (e) => e.getBoundingClientRect().bottom + scrollY)
+        expect(y < 640, `the record's row ends at ${y}`)
+        await fitsAll(page, (w) => `the track at ${w}`)
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('Explore', async () => {
+        await hash(page, '#/explore')
+        await page.waitForSelector('.soc-follow li')
+        expect(await lines('.soc-follow .note') === 1, 'what a driver has done takes more than a line')
+        await fitsAll(page, (w) => `Explore at ${w}`)
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('Learn', async () => {
+        await hash(page, '#/learn/s19')
+        await page.waitForSelector('.soc-steps nav button')
+        const row = () => page.$$eval('.soc-steps nav button', (b) => { const on = b.find((x) => x.hasAttribute('aria-current')).getBoundingClientRect(); return [new Set(b.map((x) => x.offsetTop)).size, on.left >= 0 && on.right <= innerWidth, b.length] })
+        const n = (await row())[2]
+        for (let i = 1; i < n; i++) await page.locator('.soc-turn button:has-text("Next")').tap()
+        await page.waitForSelector('.soc-steps nav button:last-child[aria-current]')
+        const [rows, seen] = await row()
+        expect(rows === 1 && seen, `${rows} rows of corners, the last one ${seen ? 'in' : 'out of'} sight`)
+        await fitsAll(page, (w) => `Learn at ${w}`)
+        await page.setViewportSize({ width: 390, height: 844 })
+      })
+      await step('my page', async () => {
+        await hash(page, '#/me')
+        await page.locator('button:has-text("Edit profile")').tap()
+        await page.waitForSelector('.soc-face')
+        const circles = () => page.$$eval('.soc-profile-head .soc-av', (a) => a.filter((e) => e.getClientRects().length).length)
+        expect(await circles() === 1, `${await circles()} circles`)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        expect(await circles() === 2, 'the header lost its circle at 1280')
+      })
+      expect(!out.length, `foreign: ${out}`)
+      return 'the first row by 640 px, a line for each driver, one row of corners, one circle; 0 foreign requests'
     } finally { await page.context().close() }
   },
 
@@ -5506,7 +5648,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
           document.documentElement.style.setProperty('--font', f)
           const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r('.slot-video'), foot = r('.slot-video .player-row'), cap = document.querySelector('.cmp-cap')
           const out = ['.pass-say', '.pass-ctl'].filter((q) => { const b = r(q); return b.left < p.left || b.right > p.right || b.bottom > foot.top || b.top < p.top })
-            .concat([...document.querySelectorAll('.pass-ctl > *, .where-cmp')].filter((e) => !e.hidden && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => e.className || e.textContent), cap.scrollWidth > cap.clientWidth + 1 ? ['the caption'] : [])
+            .concat([...document.querySelectorAll('.pass-ctl > *, .where-cmp')].filter((e) => !e.hidden && !(innerWidth <= 700 && e.ariaDisabled === 'true' && e.matches('.where-cmp')) && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => e.className || e.textContent), cap.scrollWidth > cap.clientWidth + 1 ? ['the caption'] : [])
           document.documentElement.style.removeProperty('--font')
           return out.map((x) => `${x}${f ? ' (wide)' : ''}`)
         }), WIDE)

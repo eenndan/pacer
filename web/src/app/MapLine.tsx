@@ -142,7 +142,8 @@ export default function MapLine(props: { session: Session }) {
       const ctx = document.createElement('canvas').getContext('2d')
       if (!ctx || colour?.kind !== 'painted') return
       ctx.font = getComputedStyle(el).font
-      const w = Math.max(0, row.clientWidth - 12)
+      const pick = el.previousElementSibling as HTMLElement   // beside it on a phone (WEB-183)
+      const w = Math.max(0, row.clientWidth - 12 - (el.offsetTop < pick.offsetHeight ? pick.offsetWidth + 20 : 0))
       const budget = (w * (1 - LEGEND_STRIP_MIN_SHARE)) / 2
       setNarrow(Math.max(ctx.measureText(colour.loText).width, ctx.measureText(colour.hiText).width) > budget)
     }

@@ -99,7 +99,7 @@ export function App(props: AppProps) {
             <span class="note file">· {session.name}</span>
             {demo ? (
               <span class="demo-tag" title="Generated, not filmed: a simulated kart on a fictional circuit">
-                Demo — synthetic data
+                Demo<span class="c-hide"> — synthetic data</span>
               </span>
             ) : null}
             <span class="track-end">

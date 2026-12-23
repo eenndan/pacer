@@ -101,10 +101,29 @@ function onKey(e: KeyboardEvent): void {
   e.preventDefault()
 }
 
+const toPair = (until: number): void => {
+  if ($('.cmp-pane')) $('.slot-video')!.scrollIntoView({ block: 'start' })
+  else if (performance.now() < until) requestAnimationFrame(() => toPair(until))
+}
+/** WEB-183: on a phone a row of the panels under the laps moves a video far above it: from then on the video stays in sight there
+ *  too (app.css), until a panel or a tab is opened to be read. The row pressed is not left under it. */
+function follow(e: MouseEvent): void {
+  const t = e.target as Element, page = t.closest?.<HTMLElement>('.session'), row = t.closest?.<HTMLElement>('.where-rows li, tr:has(.stats-go)')
+  if (!page || !t.closest('.secondary')) return
+  if (t.closest('.where-cmp:not([aria-disabled=true])')) {
+    // Two pictures scroll with the page: they are gone to, as soon as the second is there.
+    if (matchMedia('(max-width: 700px)').matches) toPair(performance.now() + 3000)
+  } else if (row) {
+    page.dataset.follow = ''
+    requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest' }))
+  } else if (t.closest('summary, .stats-tab')) delete page.dataset.follow
+}
+
 export function Shortcuts() {
   useEffect(() => {
     addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    addEventListener('click', follow, true)
+    return () => { removeEventListener('keydown', onKey); removeEventListener('click', follow, true) }
   }, [])
   return <div class="keys-hints">
     <button type="button" class="keys-hint" aria-keyshortcuts="?" onClick={(e) => void openCard(e.currentTarget)}>Keyboard shortcuts <kbd>?</kbd></button>
