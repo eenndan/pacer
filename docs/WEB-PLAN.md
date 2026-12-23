@@ -301,7 +301,7 @@ The whole account, budgets and risks included, is [WEB-REPORT.md](WEB-REPORT.md)
 
 ## 9. Status
 
-As of 2026-12-23 (`web/main` at c7616ba2) the packages of §5 and §10 are merged on `web/main`, except WEB-26, the
+As of 2026-12-23 (`web/main` at c0001adf) the packages of §5 and §10 are merged on `web/main`, except WEB-26, the
 deploy, deferred by the owner: nothing has run on a production URL or in real Safari. Batches 1 to 25
 (#1104) are on `main`; batch 26 (#1108) is open. What else remains is listed under §10, and what is proven and what is not is
 the first page of [WEB-REPORT.md](WEB-REPORT.md).
@@ -658,6 +658,7 @@ pull request into `web/main`. "Batch" is the pull request that merged `web/main`
 | WEB-143 | what a newcomer meets | #1112 | not yet in one |
 | WEB-144 | a review of the day's changes, four fixes | #1113 | not yet in one |
 | WEB-146 | a reference server for developers | #1120 | not yet in one |
+| WEB-150 | a lap's own corners, the lap times CSV, playback that follows the lap, the corner walk | #1115 | not yet in one |
 | WEB-151 | whatever the camera's card holds opens, or one line says why not | #1117 | not yet in one |
 
 What remains:
@@ -675,7 +676,7 @@ What remains:
   hovers, its "Every lap" strip, ⌘K rows and right-click menu (WEB-61.4); `detail()` as
   the lap-table and footer hovers, the banner's `summary()` (WEB-68.3); the driver's own marks
   (WEB-85.4, WEB-113.20) and the seek bar's wheel (WEB-85.5); panning and zooming the charts and the map by hand, the datum
-  cursor, the video full screen, ⌘K and the rest of #1082's inventory; the colour-blind palette (WEB-59.5); Snap to track and redo
+  cursor, the video full screen, ⌘K and the rest of the lists in #1082 and #1115; the colour-blind palette (WEB-59.5); Snap to track and redo
   (WEB-55.4, WEB-54.8); the unread chapter's lap ⚠ sentence and chapter chip (#1030);
   parts of the slow-lap finder, the comparison video's dialog and the report's map and chart (WEB-96.2,
   WEB-97.3, WEB-113.11, WEB-93.2); video and export in the demo; phones as a target of their own (WEB-1).
