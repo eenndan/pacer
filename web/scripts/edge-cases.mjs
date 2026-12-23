@@ -5360,7 +5360,6 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
           was = t
           if (back) v.forEach((x, i) => { least[i] = Math.min(least[i], x.currentTime) })
         }
-        document.querySelector('.soc-learn .soc-controls button[aria-label="Pause"]').click()
         return { from, least, left: v[0].duration - far }
       }, sel)
     })
