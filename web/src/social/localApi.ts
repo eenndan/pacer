@@ -395,7 +395,7 @@ export class LocalApi implements SocialApi {
   private took(ids: string[], here = true): void {
     if (!ids.length) return
     if (here) tabs?.postMessage(ids)
-    const me = this.reader, all = ids.map((id) => TAKES.exec(id)!)
+    const me = this.reader, all = ids.flatMap((id) => { const m = TAKES.exec(id); return m ? [m] : [] })   // a newer tab may know a kind this one does not
     // Another tab deleted its files; the same lap taken in again there has the same id and others (WEB-144).
     if (!here) for (const [, , kind, what] of all) if (kind === 'post') { this.forget(what!, 'jpg'); this.forget(what!, 'mp4') }
     tellGone(({ id }, from) => all.some(([, by = ME, kind, what]) => {

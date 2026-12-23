@@ -25,8 +25,9 @@ import { phaseReport } from './levers'
 import type { CornerTip } from '../contracts'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, gridCols, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
 import { classifyLaps, hasGap, lapClosure, lapDropoutKinds, lapHasDropout, MAX_LAP_TURN_DEG, missingFixSteps } from './laps'
-import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs } from './lag'
+import { lagOf, pathReference, rotationInputs, yawRateSeries, type Imu, type LagMeasure, type RotationInputs } from './lag'
 import { crossCheck, type RotationCheck } from './rotation'
+import { near, packYaw, unpackYaw, type Kept } from './retime'
 import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
 import { buildStrip, lapDropoutSpans, noFixShare, qualityBar, stripRow, type Strip } from './quality'
 import { autoMarks } from './marks'
@@ -65,13 +66,15 @@ export interface AnalyzeOptions {
   /** The GPS stamps' latency behind the picture, s. Omitted: measured from `raw.imu` as the
    *  desktop does (./lag.ts), else 0. */
   gpsLagS?: number
+  /** WEB-154: no IMU, but what the session's own scan measured with it: nothing of it is measured again. */
+  kept?: { imu?: Kept; g?: Session['g']; thetaB?: number }
   /** WEB-36: leave the g-meter to `analysis.late()`, run after the session is posted. */
   deferG?: boolean
 }
 
 /** What `analysis.late()` adds to the posted Session: `g`, and — only when the meter refused the
  *  accelerometer — the brake / coast channels, coaching and BRAKING re-derived on the GPS grid (a key present with `undefined` means the field is now absent). */
-export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching' | 'stats' | 'thetaB'>>
+export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching' | 'stats' | 'thetaB' | 'kept'>>
 
 /** The early path's grid: the ACCL stamps wherever the g-meter could use the IMU at all
  *  (gmeter.compute's have_imu). Either refusal — the axis check, the cross-check — is left to
@@ -111,6 +114,9 @@ export interface Analysis {
   /** WEB-73: the rotation cross-check behind DATA TRUST's row (null: no gyro channel or no check);
    *  computed with PACE and DATA TRUST, so with the late message when deferred. */
   rotation?: () => RotationCheck | null
+  /** WEB-154: Session.set_timing_lines — the laps cut by this start/finish line instead, and all that comes of them, on the
+   *  same fixes, clock and measurements (`confirmed`: the user placed it). For a held analysis: it frees nothing. */
+  recut: (line: Line, confirmed: boolean) => { session: Session; analysis: Analysis }
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -207,6 +213,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   const laps = core.createLaps()
   let disposeLaps = true
   try {
+    const again = (line: Line, confirmed: boolean) => { laps.setLines(line); return cut(line, confirmed) }
     laps.setPoints({ lat: f.lat, lon: f.lon, alt: f.alt, fullSpeed: f.speed3d, t: times,
       groundSpeed: f.speed2d })
     const origin = laps.centreOrigin()
@@ -227,10 +234,17 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       throw e
     }
 
+    const fitted0 = line
+    return cut(line)
+    function cut(line: Line, confirmed?: boolean): { session: Session; analysis: Analysis } {
+    const recut = confirmed !== undefined, kept = opts.kept
+    const provisional = !(confirmed || (seed && near(line, fitted0)))
     const cols = laps.trackColumns()
     const info = laps.laps()
     const { valid, reasons } = classifyLaps(laps)
-    if (opts.gpsLagS === undefined && raw.imu) {
+    if (recut) rotIn = null
+    else if (kept) lag = kept.imu?.lag ?? null
+    else if (opts.gpsLagS === undefined && raw.imu) {
       // Session._build_rotation + _install_gps_lag: measured on the pure two-clock map, over the
       // valid laps; a refusal (or a lag past 1 s, withGpsLag) keeps the map uncorrected.
       rotIn = rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i)))
@@ -293,7 +307,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       key: meta.key, name: meta.name, bytes: meta.bytes,
       t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
       laps: out,
-      track: { name: seed ? seed.name : null, provisional: !seed, line: [line[0], line[1], line[2], line[3]] },
+      track: { name: seed ? seed.name : null, provisional, line: [line[0], line[1], line[2], line[3]],
+        ...(recut ? { fitted: [fitted0[0], fitted0[1], fitted0[2], fitted0[3]], confirmed } : {}) },
       summary: summarize(out),
       raw: rawNoImu,
       lapEdges,
@@ -305,8 +320,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // WEB-68: the Stats page's no-laps prose (no_laps_body_for), where it shows: no valid lap
     if (!valid.length) {
       const left = new Map([...reasons].filter(([i]) => i + 1 < info.length))
-      session.noLaps = noLapsBody(timing, !session.track.provisional, info.length, exclusionSummary(left),
-        [...left.values()].includes('open'))
+      session.noLaps = noLapsBody(timing, !provisional, info.length, exclusionSummary(left),
+        [...left.values()].includes('open'), confirmed)
     }
     // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.
     const missingLine = missingChapterLine(raw.absentChapters ?? [])
@@ -339,13 +354,13 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, mph: r.mph, marked: r.marked })) }
       // WEB-38: CORNERS BY LAP, the laps × corners grid.
       const matrix = cornerMatrix(sc)
-      const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional, matrix,
+      const byLap = cornerGrid(sc, (i) => info[i].timeS, !provisional, matrix,
         // WEB-61: the note's left-out laps — ⊘ excluded (closed) and each ⚠ lap's kind
         { excluded: expectedLaps.length - valid.length, kinds: out.flatMap((l) => l.valid && l.excludedBy ? [l.excludedBy] : []) })
       if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
       // WEB-61: Corners ▸ Quickest passes, off the same grid (its sector rows come with the sector tables).
       const quickest = { corners: withClips(quickestCorners(matrix, session.corners.list.map((c) => ({ cid: c.n, direction: c.direction })),
-        expectedLaps, estimated, !session.track.provisional), (lap, cid) => passClip(sc.corners!, sc.cols, lap, cid)), counted: sc.clean.length }
+        expectedLaps, estimated, !provisional), (lap, cid) => passClip(sc.corners!, sc.cols, lap, cid)), counted: sc.clean.length }
       session.stats = { ...session.stats, corners: session.stats?.corners ?? [], quickest }
       // WEB-39: STRAIGHTS, the partition's even segments.
       const st = straightsTable(sc)
@@ -366,7 +381,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     let C = { t: cols.t, x: cols.x, y: cols.y, fullSpeed: cols.fullSpeed, starts: raw.chapterMediaStartS }
     /** The brake / coast channels and everything read off them, onto `into`. */
     const derive = (acclGrid: boolean, into: Partial<Session>) => {
-      const channels = sessionChannels(sc, valid, C.t, C.fullSpeed, acclGrid ? raw.imu?.accl : undefined)
+      const channels = sessionChannels(sc, valid, C.t, C.fullSpeed, acclGrid ? raw.imu?.accl : undefined, kept?.thetaB)
       if (channels) {
         const brake = new Uint8Array(C.t.length), coast = new Uint8Array(C.t.length)
         for (const [id, ch] of channels.laps) {
@@ -423,8 +438,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (rot !== undefined) return rot
       rot = null
       try {
-        const rin = rotIn ?? (raw.imu ? rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i))) : null)
-        if (rin) rot = crossCheck(rin, rotIn ? lag : lagOf(rin, (t) => toMedia(fitted, t)))
+        // WEB-154: over laps cut anew (rotation.recheck) with the offset the load measured
+        const traces = () => valid.map((i) => laps.lapColumns(i)), yaw = kept?.imu?.yaw
+        const rin = rotIn ?? (yaw ? { yr: unpackYaw(yaw), path: pathReference(traces()) } : raw.imu ? rotationInputs(raw.imu, traces()) : null)
+        if (rin) rot = crossCheck(rin, rotIn || kept || recut ? lag : lagOf(rin, (t) => toMedia(fitted, t)))
       } catch (e) { console.error(e) }
       return rot
     }
@@ -438,7 +455,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const lapIn = { valid, lapTime: (i: number) => info[i].timeS, start: (i: number) => info[i].startT,
         arrays: (i: number) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i: number) => channels?.laps.get(i), g: g ?? null,
         brakeTime: (i: number) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
-        best: session.track.provisional ? null : sc.best, warned }
+        best: provisional ? null : sc.best, warned }
       const rows = perLapRows(lapIn)
       // WEB-39: CORNERS' eighth column, Grip (est), off the same meter.
       const grip = stats?.corners.length ? gripCells(sc, g ?? null, C.t, Float64Array.from(C.fullSpeed, (v) => v * 3.6)) : null
@@ -451,7 +468,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const excluded = new Map([...reasons].filter(([i]) => i + 1 < info.length))
       const pace = paceTable(out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
-        provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
+        provisional: provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
         quality: timing, coverage, strip: qualityRow(), rotation: rotation(), sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated }, chapters: chapterTrust })
       // WEB-76: the card's hover — its computed sentences and figures; the prose is the Stats chunk's
       const trustTip = trustTips({ quality: timing, sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated },
@@ -460,10 +477,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
         excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1) })
       // WEB-77: the stitched targets' hover leads with the degraded clock's sentence (set_target_tile)
-      if (!session.track.provisional && timingDegraded(timing)) tiles.tip.mute = timingDetail(timing)
+      if (!provisional && timingDegraded(timing)) tiles.tip.mute = timingDetail(timing)
       // WEB-65: STINTS, MOMENTS and the IDEAL LAP section — no g read, but built here so nothing new
       // runs before the first lap is posted.
-      const ids65 = sc.clean, prov65 = session.track.provisional
+      const ids65 = sc.clean, prov65 = provisional
       const vmin65 = (i: number) => { const v = sc.arrays(i).v; let m = Infinity; for (const x of v) if (x < m) m = x; return v.length ? m * 3.6 : null }
       const stints = stintTable({ ids: ids65, times: ids65.map((i) => info[i].timeS), starts: ids65.map((i) => info[i].startT),
         ends: ids65.map((i) => info[i].startT + info[i].timeS), vmins: ids65.map(vmin65) })
@@ -552,18 +569,30 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
     const scValid = valid.filter((i) => !gapLaps.has(i))
     const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines,
-      !session.track.provisional, { expected: expectedLaps, estimated })
+      !provisional, { expected: expectedLaps, estimated })
     // The full trace only as the no-best-lap fallback: kept as a reference, never copied.
     const fullXY = { x: session.x, y: session.y }
     const suggest = (count: number) => suggestSectors(sc, count, fullXY)
+    const keep = (gm: GMeter | null): Kept => {
+      const yr = rotIn?.yr ?? (raw.imu && yawRateSeries(raw.imu))
+      return { lag, cross: gm?.cross ?? null, coverage: gm?.coverage ?? null, axis: gm?.axis ?? null, ...(yr ? { yaw: packYaw(yr) } : {}) }
+    }
+    if (kept) {
+      const d = derive(false, session), i = kept.imu
+      if (kept.g) session.g = kept.g
+      session.stats = perLap(kept.g, d.channels, session.stats, i?.cross ?? null, i?.coverage, i?.axis)
+      disposeLaps = false
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, sectors, suggestSectors: suggest, rotation, recut: again } }
+    }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed, strip)
       const g = gField(gmeter)
       if (g) session.g = g
+      session.kept = keep(gmeter)
       const d = derive(gmeter?.source === 'accl', session)
       const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null, gmeter?.coverage, gmeter?.axis)
       if (st) session.stats = st
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation, recut: again } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
@@ -577,6 +606,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         let redo: ReturnType<typeof derive> | undefined
         const g = gField(gmeter)
         if (g) patch.g = g
+        patch.kept = keep(gmeter)
         if ((gmeter?.source === 'accl') !== early) {
           // The meter refused the accelerometer: the threshold moves to the GPS grid.
           const into: Partial<Session> = {}
@@ -593,7 +623,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         laps.dispose()
       }
     }
-    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation } }
+    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation, recut: again } }
+    }
   } finally {
     if (disposeLaps) laps.dispose()
   }

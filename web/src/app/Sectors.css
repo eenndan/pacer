@@ -1,0 +1,20 @@
+/* WEB-154: the start/finish line's handles and words, over the map; what the lines' handles share is in app.css (WEB-55). */
+.sector-h.start::after { border-color: var(--acc); }
+.sector-h.want { opacity: 1; }
+.start-dash { position: absolute; inset: 0; width: 100%; height: 100%; }
+.start-dash line { stroke: var(--acc); stroke-width: 3; stroke-dasharray: 5 4; }
+.start-cue, .map-say { padding: 2px 6px; background: rgba(8, 10, 12, .8); border-radius: 4px; font-size: var(--t-xs); }
+.start-cue { position: absolute; color: var(--acc); white-space: pre; text-align: center; }
+.start-why, .map-say { position: absolute; left: 6px; bottom: 56px; z-index: 1; max-width: calc(100% - 12px); margin: 0; pointer-events: none; }
+.start-why { padding: 2px 6px; background: rgba(8, 10, 12, .8); border-radius: 4px; color: var(--acc); font-size: var(--t-xs); }
+.map-say { z-index: 2; }
+.map-say:empty { padding: 0; }
+/* Undo and Revert in the row of Add sector, or over it where a wide font or a phone leaves no room beside it. */
+.map-ctl { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 2; display: flex; flex-wrap: wrap-reverse; gap: 6px; pointer-events: none; }
+.map-ctl > * { pointer-events: auto; }
+.map-ctl .sector-ctl { position: static; margin-left: auto; }
+.line-edit { display: flex; gap: 6px; }
+.line-edit button { padding: 0 var(--s2); font-size: var(--t-s); background: var(--raise); }
+/* Where the map is small its sentence would cover the track: the caption at the line says it, and the handles read it out. */
+.slot-map { container: map / inline-size; }
+@container map (max-width: 520px) { .start-why { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

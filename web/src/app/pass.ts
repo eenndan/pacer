@@ -34,7 +34,7 @@ const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Qui
 export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'onFrame' | 'lapN'> & { toggleMute?(): boolean }
 
 interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean; quick: boolean }
-interface Ui { sync: PassSync; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
+interface Ui { sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
 
 let ui: Ui | null = null
 let pass: Pass | null = null // what Loop and Slow are about
@@ -128,6 +128,14 @@ const hot = (s: Session, c: SpeedChartView, p: Pass, apex: number) => (g: Canvas
   g.setLineDash([])
 }
 const lapM = (s: Session, n: number): number => { const l = s.laps.find((x) => x.n === n)!; return s.dist[l.endIdx]! - s.dist[l.startIdx]! }
+
+/** WEB-154: the page is about to show lap `n` for a reason of its own (the laps were cut anew): the video stays where it is. */
+export function hold(n: number | null): void {
+  followed = n
+  if (!ui) return
+  ui.sync.lapN = n
+  if (n !== null) ui.onLap(n)
+}
 
 /** The ring on the map and the chart's hot corner go: another lap, or a click in the Laps table. */
 export function clearRing(): void {
@@ -320,7 +328,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const [say, ctl] = host.children as unknown as [HTMLElement, HTMLElement]
   const [whole, l, s, rate] = ctl.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLSelectElement]
   document.querySelector('.slot-video .player')?.append(host)
-  const me = (ui = { sync, loop: l, slow: s, whole, rate, say })
+  const me = (ui = { sync, onLap, loop: l, slow: s, whole, rate, say })
   whole.onmousedown = l.onmousedown = s.onmousedown = (e) => e.preventDefault() // the keyboard stays where it was
   whole.onclick = out
   l.onclick = () => setLoop(!loop)
@@ -348,6 +356,9 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   followed = lapAt(store.get().session!, sync.currentT)
   const follow = (t: number): void => {
     const st = store.get(), s = st.session, n = s && lapAt(s, t)
+    // nor on the way to a seek's place: a file just opened shows its own start first, a lap nobody went to
+    // (PlayerPane._on_position tells nothing until the switch's seek has landed)
+    if (t < sync.aimT) return
     if (!s || !n || n === followed) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap

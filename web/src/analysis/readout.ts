@@ -25,17 +25,17 @@ const MINUS = '−', DASH = '—'
 export interface Lines { lap: string; dim: boolean; delta: string; tone: '' | 'ahead' | 'behind'; tail: string }
 
 type Cols = NonNullable<ReturnType<typeof lapColumnsOf>>
-interface Base { segs: unknown; best: Lap | undefined; bc: Cols | null; ideal: Float64Array | null; idealS: number; laps: Map<number, Cols | null> }
+interface Base { segs: unknown; of: Lap[]; best: Lap | undefined; bc: Cols | null; ideal: Float64Array | null; idealS: number; laps: Map<number, Cols | null> }
 const memo = new WeakMap<Session, Base>()
-/** The best lap's columns and the ideal's curve, once per session (again when the late message brings the ideal). */
+/** The best lap's columns and the ideal's curve, once per session (again when the late message brings the ideal, or another start line other laps). */
 function baseOf(s: Session): Base {
   const segs = s.stats?.idealSegs
   let b = memo.get(s)
-  if (b && b.segs === segs) return b
+  if (b && b.segs === segs && b.of === s.laps) return b
   const best = s.laps.find((l) => l.n === (s.corners?.refLapN ?? s.summary.fastestN))
   // one lap that donates every piece is that lap, not an ideal one (SegmentBests.single_donor_id)
   const stitched = !!segs && new Set(segs.flatMap((g) => (g[1] === null ? [] : [g[1]]))).size !== 1
-  b = { segs, best, bc: best ? lapColumnsOf(s, best) : null, ideal: stitched ? idealLapElapsed(s) : null,
+  b = { segs, of: s.laps, best, bc: best ? lapColumnsOf(s, best) : null, ideal: stitched ? idealLapElapsed(s) : null,
     idealS: (segs ?? []).reduce((a, g) => a + g[0], 0), laps: new Map() }
   memo.set(s, b)
   return b

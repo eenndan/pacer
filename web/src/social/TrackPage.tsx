@@ -16,7 +16,7 @@ import type { Corner } from './learn'
 import { plain } from './maths'
 import { to } from './routes'
 import { type BoardFilters, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
-import { Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
+import { Country, Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
 
 /** Where the reader stands, in the table's own figures. */
 function standing(rows: LeaderboardEntry[], mine: LeaderboardEntry | undefined, has: boolean): string {
@@ -226,7 +226,7 @@ export function Tracks() {
           <a key={track.id} class="soc-tile" href={to.track(track.id)}>
             <TrackOutline track={track} class="soc-map" />
             <b class="soc-tile-name">{track.name}</b>
-            <span class="note">{[track.country, metres(track.lengthM)].filter(Boolean).join(' · ')}</span>
+            <span class="note"><Country of={track.country} />{metres(track.lengthM)}</span>
             <span class="soc-tile-rec">{record ? <><b class="tnum accent">{lapTime(record.lapTimeS)}</b> <span class="note">{record.author.name}</span></> : <span class="note">No record yet</span>}</span>
             <span class="note">{plural(laps, 'lap')} · {plural(drivers, 'driver')}</span>
           </a>

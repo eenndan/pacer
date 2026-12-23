@@ -195,11 +195,12 @@ export function attach(sync: PassSync): () => void {
 
   // the desktop's rest: from the best lap's first picture, which the page opens on, until the playhead moves
   const s0 = store.get().session!, best = s0.laps.find((l) => l.n === s0.summary.fastestN)
+  const laps = s0.laps
   let there = false
   const rests = (t: number): boolean => {
     if (moved.has(s0) || !best) return false
     const at = Math.abs(t - best.startMediaT) <= REST_S
-    if (sync.playing || (there && !at) || (sync.lapN !== null && sync.lapN !== best.n)) moved.add(s0)
+    if (sync.playing || s0.laps !== laps || (there && !at) || (sync.lapN !== null && sync.lapN !== best.n)) moved.add(s0)
     there ||= at
     return at && !moved.has(s0)
   }

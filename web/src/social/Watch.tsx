@@ -156,7 +156,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
         <a class="soc-who" href={to.user(author.handle)}><Avatar user={author} /><span><b>{author.name}</b> <span class="note">@{author.handle}</span></span></a>
         <button type="button" class={who && !mine ? undefined : 'none'} aria-pressed={!!who?.following} aria-label={`Follow ${author.name}`} onClick={follow}>{who?.following ? 'Following' : 'Follow'}</button>
       </div>
-      <p class="w-what"><a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a> <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a></p>
+      <p class="w-what"><a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a> <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>{post.media ? null : <span class="note">No video</span>}</p>
       <Tags post={post} />
       {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
       <div class="soc-acts">
@@ -419,7 +419,8 @@ export default function Watch(props: { id: string | null }) {
     if (k.home) history.back()
     else location.replace('#/')
   }
-  const closeTalk = () => { setTalk(false); root.current!.focus({ preventScroll: true }) }
+  // Back to the button that opened them for a keyboard, which would start again at the page's top (WEB-149).
+  const closeTalk = () => { setTalk(false); (document.activeElement?.matches(':focus-visible') && laps.current!.querySelector<HTMLElement>('.w-lap:not([inert]) .w-say') || root.current!).focus({ preventScroll: true }) }
   const key = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return

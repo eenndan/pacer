@@ -2,13 +2,15 @@
    the panels, tables and swatches the session view's (app.css), so it is one app. */
 .soc, .soc-dialog { text-underline-offset: 3px; }
 .soc { max-width: 1120px; margin: 0 auto; padding: calc(52px + var(--s5)) var(--s4) var(--s8); min-width: 0; }
-.soc h1, .soc h2 { max-width: none; } .soc h1:focus, .soc-top:focus { outline: none; }
+.soc h1, .soc h2 { max-width: none; } .soc h1:focus, .soc-top:focus, .soc [role=heading]:focus { outline: none; }
 .soc h2 { margin: 0 0 var(--s3); font-size: var(--t-xs); font-weight: 650; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
 .soc a { color: inherit; text-decoration: none; } .soc a:hover { text-decoration: underline; }
 /* A person's link underlines the name, not the picture. */
 .soc a.soc-who:hover, .soc a.soc-rec-who:hover { text-decoration: none; } .soc a.soc-who:hover b, .soc-board a.soc-who:hover > span:last-child { text-decoration: underline; }
 .soc a.note, .soc a.soc-act { color: var(--dim); }
 .soc p, .soc-tile, .soc-comments li, .soc-track-page li a, .soc-new a, .soc-record li, .soc h1, .soc h2, .soc h3, .soc-track, .soc-legend, .soc-tag, .soc-stats dd, .soc-board th { overflow-wrap: anywhere; }
+/* A Hebrew or Arabic name keeps its own direction to itself: the figures after it went to its other side (WEB-152). */
+.soc a, .soc b, .soc .note, .soc .tnum { unicode-bidi: isolate; }
 /* A long name (40 letters, a track 60) ends in dots or on the next line, never past the page (WEB-121). */
 .soc-by, .soc-by .soc-who, .soc-lap-what > *, .soc-legend > *, .soc-acts > * { min-width: 0; max-width: 100%; } .soc select { max-width: 100%; text-overflow: ellipsis; }
 .soc .faster { color: var(--faster); } .soc .slower { color: var(--slower); } .soc .accent { color: var(--acc); }
@@ -22,7 +24,7 @@
 .soc-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: var(--s4) 0; color: var(--err); }
 
 /* ---- people, tags, actions --------------------------------------------------------------- */
-.soc-av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
+.soc-av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 2em; min-height: 2em; white-space: nowrap; border-radius: 50%;
   color: #fff; font-size: var(--t-xs); font-weight: 650; text-decoration: none; }
 .soc-av.big { width: 72px; height: 72px; font-size: 26px; }
 .soc-by { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: 14px; }
@@ -38,6 +40,8 @@
 .soc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .soc-act { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--r2);
   background: none; color: var(--dim); font-size: 14px; }
+/* What an owner can do, behind one word (WEB-145). */
+.soc .soc-acts > .soc-own { flex: 1 0 100%; margin: 0; } .soc-own .soc-units { margin-bottom: var(--s3); } .soc-fold::after { content: "▾"; margin-left: 4px; }
 .soc-act[aria-disabled="true"] { opacity: .5; cursor: default; }
 a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); background: var(--raise); text-decoration: none; }
 .soc a.soc-act:hover, .soc a.note:hover { color: var(--fg); }
@@ -114,7 +118,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-lap-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: -10px; gap: 0; } :is(.soc-lap-head, .soc-session-head) .soc-act { padding: 0 10px; } :is(.soc-lap-head, .soc-session-head) .soc-acts select { margin: 0 10px; }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
-  background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2); min-width: 0; }
+  background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); min-width: 0; }
 /* WebKit draws a menu of its own at 22 px, whatever its height is said to be: so every browser gets this one (WEB-123). */
 .soc select, .soc-sheet select { appearance: none; padding-right: 26px; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
@@ -293,7 +297,7 @@ body.home .soc { padding-top: var(--s5); }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-sheet-lap { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
   .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); }
-  :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: calc(-1 * var(--s2)); } :is(.soc-lap-head, .soc-session-head) .soc-act, .soc-profile-head .soc-acts > * { padding: 0 var(--s2); font-size: var(--t-s); } }
+  :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: calc(-1 * var(--s2)); } :is(.soc-lap-head, .soc-session-head) .soc-act, .soc-profile-head .soc-acts > :not(.soc-own) { padding: 0 var(--s2); font-size: var(--t-s); } .soc-profile-head .soc-more-act { position: absolute; top: 0; right: 0; } }
 
 /* Home's cards where the browser enlarges the text alone (WEB-143): it goes under the picture, and past half as much again on a
    phone each row is as high as its words. By em of the card, which grow with the text; at its own size no window is as narrow. */
