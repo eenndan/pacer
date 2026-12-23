@@ -460,13 +460,14 @@ export default function SectorControls(props: { session: Session }) {
     <Handles session={s} />
     {prov ? <p id="start-why" class="start-why" title={PROVISIONAL_TIP}>{PROVISIONAL}</p> : null}
     <p class="map-say" role="status">{said}</p>
+    <div class="map-ctl">
     {undoable || away ? (
       <div class="line-edit" role="group" aria-label="Timing lines">
         {undoable ? <button type="button" onClick={() => undoSector(s)} title="Undo the last start/finish or sector line edit (⌘Z)">Undo</button> : null}
         {away ? (
           <button type="button" onClick={() => revert(s)} aria-label={`Revert start/finish line to ${s.track.name ? "the track's line" : 'auto-fitted'}`}
             title={'Put the start/finish line back where it was placed when this recording was opened' + (s.track.name ? '' : ', and go back to treating the lap times as provisional') + '. Sector lines are not affected.'}>
-            Revert line
+            Revert
           </button>
         ) : null}
       </div>
@@ -485,6 +486,7 @@ export default function SectorControls(props: { session: Session }) {
       </button>
     </div>
     ) : null}
+    </div>
     </>
   )
 }

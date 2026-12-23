@@ -596,6 +596,16 @@ const lineState = (page) => page.evaluate(() => {
     shown: [...document.querySelectorAll('.sector-h.start')].map((h) => getComputedStyle(h).opacity), t, sel: Number(document.querySelector('section.laps tr.sel td')?.firstChild.textContent) || null,
     under: s.laps.find((l) => l.valid && t >= l.startMediaT && t < l.endMediaT)?.n ?? null }
 })
+/** Undo and Revert are whole and on top: no menu or other control of the map over any corner of them (WEB-154: the Line menu was). */
+const lineEditClear = async (page, n, what) => {
+  const got = await page.$$eval('.line-edit button', (bs) => bs.map((b) => {
+    b.scrollIntoView({ block: 'center' })
+    const r = b.getBoundingClientRect(), m = document.querySelector('.slot-map').getBoundingClientRect()
+    const at = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]].every(([x, y]) => document.elementFromPoint(x, y) === b)
+    return [b.textContent, at && r.left >= m.left && r.right <= m.right]
+  }))
+  expect(got.length === n && got.every((g) => g[1]), `${what}: a button for the line is covered or cut: ${JSON.stringify(got)}`)
+}
 /** The late message is in, and no cut is on its way. */
 const lineSettled = (page) => page.waitForFunction(() => { const s = window.__pacerProxy?.sync()?.session, h = document.querySelector('.sector-hs'); return !!s?.stats?.trust && !!h && h.dataset.cutting === undefined })
 /** The window this wide, and its media queries asked again: they are with the next frame, not with the size. */
@@ -2034,8 +2044,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect((await open(page, gp())) === 'laps', 'no laps')
     const focused = await page.evaluate(() => document.activeElement?.matches('h1.track-name') ?? false)
     expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
+    // (the player, an export and the map say what they themselves did)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
-      (l) => l.filter((e) => !e.closest('.slot-video, .export')).map((e) => e.className))
+      (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say')).map((e) => e.className))
     expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
     await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
     await page.waitForTimeout(100)
@@ -2579,7 +2590,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     }
     const even = await segs()
     const cells0 = await cells()
-    expect(even.length === 2 && (await page.$$('.sector-h')).length === 4, `2 lines, 4 handles: ${even}`)
+    expect(even.length === 2 && (await page.$$('.sector-h:not(.start)')).length === 4, `2 lines, 4 handles: ${even}`)
     const centre = (sel) => page.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
     // Mouse: drag line 1's second end 40 px right in 8 steps.
     await page.hover('.slot-map canvas')
@@ -2730,10 +2741,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.mouse.up()
     await page.waitForFunction(() => !window.__pacerProxy.sync().session.track.provisional && document.querySelector('section.laps .star'))
     const d = await lineState(page)
-    await page.click('.line-edit button:has-text("Revert line")')
+    await lineEditClear(page, 2, 'at 1280 px')
+    await page.click('.line-edit button:has-text("Revert")')
     await page.waitForFunction(() => window.__pacerProxy.sync().session.track.provisional && !document.querySelector('section.laps .star'))
     const e = await lineState(page)
-    expect(e.times === a.times && e.say === 'Put the start/finish line back where it was when this recording was opened (⌘Z undoes this).' && !(await page.$('.line-edit button:has-text("Revert line")')), `revert: ${JSON.stringify(e)}`)
+    expect(e.times === a.times && e.say === 'Put the start/finish line back where it was when this recording was opened (⌘Z undoes this).' && !(await page.$('.line-edit button:has-text("Revert")')), `revert: ${JSON.stringify(e)}`)
     await page.click('.line-edit button:has-text("Undo")')
     await page.waitForFunction(() => !window.__pacerProxy.sync().session.track.provisional && document.querySelector('section.laps .star'))
     expect((await lineState(page)).times === d.times, 'undoing the revert gave other laps')
@@ -2743,7 +2755,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction(() => window.__pacerProxy?.sync()?.session.track.confirmed && document.querySelector('section.laps .star'), null, { timeout: 15000 })
     const f = await lineState(page)
     expect(f.times === d.times && f.line.join() === d.line.join() && !f.provisional, `reopened: ${JSON.stringify(f)}`)
-    await page.waitForSelector('.line-edit button:has-text("Revert line")')
+    await page.waitForSelector('.line-edit button:has-text("Revert")')
     await fitsAll(page, (w) => `the moved line at ${w} px`)
     expect(!out.length, `requests elsewhere: ${out}`)
     return `the line's end let go → the laps table in ${ms.toFixed(0)} ms (three chapters); no ★ nor gap before, both after; the comparison left, the video still at ${b.t.toFixed(1)} s in lap ${b.sel}; undo, revert, its undo and a second open as they should be; 0 foreign requests`
@@ -2779,6 +2791,10 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect(Math.abs(b.line[2] - a.line[2] - 3) < 1e-9 && Math.abs(b.line[3] - a.line[3] + 5) < 1e-9 && b.line[0] === a.line[0], `keys: ${a.line} → ${b.line}`)
     expect(await page.evaluate(() => document.activeElement?.matches('.sector-h.start[data-end="1"]')), 'the focus left the handle')
     expect(b.confirmed && b.sel !== null && sel !== null && b.cols === a.cols, `keys: ${JSON.stringify(b)}`)
+    await lineEditClear(page, 2, 'at 360 px')
+    await page.evaluate((f) => document.documentElement.style.setProperty('--font', f), WIDE)
+    await lineEditClear(page, 2, 'at 360 px in a wide font')
+    await page.evaluate(() => document.documentElement.style.removeProperty('--font'))
     // a finger takes both ends off the track: no lap, and the line still in reach
     await touch(0, 14, 8)
     await page.waitForFunction((l) => window.__pacerProxy.sync().session.track.line.join() !== l, b.line.join())
@@ -2837,7 +2853,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     for (let k = 0; k < 4; k++) await page.keyboard.press('Shift+ArrowLeft')
     await page.waitForFunction((t) => document.querySelector('section.laps tbody').textContent !== t && window.__pacerProxy.sync().session.track.confirmed, a.times)
     await lineSettled(page)
-    const revert = page.locator('.line-edit button', { hasText: 'Revert line' })
+    const revert = page.locator('.line-edit button', { hasText: 'Revert' })
     expect(await revert.getAttribute('aria-label') === "Revert start/finish line to the track's line", `revert: ${await revert.getAttribute('aria-label')}`)
     await revert.click()
     await page.waitForFunction((t) => window.__pacerProxy.sync().session.track.line.join() === t, a.line.join())
@@ -3332,7 +3348,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     // the hovers and the footer, in the desktop's words
     const row = (n) => `${LAPS}:nth-child(${n})`   // no lap is left out here: lap n is row n
     const got = await page.evaluate((sel) => ({
-      notes: [...document.querySelectorAll(sel)].flatMap((r) => (r.cells[0].title || r.cells[1].title)
+      notes: [...document.querySelectorAll(sel)].flatMap((r) => (r.cells[0].title || r.cells[1].title !== r.cells[2].title)   // WEB-154: provisional, every time and gap says so
         ? [[Number(r.cells[0].firstChild.textContent), r.querySelector('.mark')?.textContent.trim() ?? '', null, r.cells[0].title, r.cells[1].title]] : []),
       finder: document.querySelector('.slow-find span').textContent, tip: document.querySelector('.slow-find button').title,
       same: document.querySelector('.slow-find span').title === document.querySelector('.slow-find button').title,
@@ -4134,7 +4150,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       dual = `; 5 s dual play: B ${d.q.dropped}/${d.q.total} dropped, playing`
     }
     const fb0 = await dbg(() => window.__pacerCompare.fallbacks())
-    await page.locator('section.laps').focus()
+    await page.locator('section.laps table').focus()
     await page.keyboard.press('Space')
     await page.waitForFunction(() => window.__pacerCompare.settle?.doneAt > 0 && document.querySelectorAll('video')[1].paused, null, { timeout: 5000 })
     await page.waitForTimeout(300)

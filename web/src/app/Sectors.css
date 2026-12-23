@@ -9,7 +9,11 @@
 .start-why { padding: 2px 6px; background: rgba(8, 10, 12, .8); border-radius: 4px; color: var(--acc); font-size: var(--t-xs); }
 .map-say { z-index: 2; }
 .map-say:empty { padding: 0; }
-.line-edit { position: absolute; right: 6px; top: 6px; z-index: 2; display: flex; gap: 6px; }
+/* Undo and Revert in the row of Add sector, or over it where a wide font or a phone leaves no room beside it. */
+.map-ctl { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 2; display: flex; flex-wrap: wrap-reverse; gap: 6px; pointer-events: none; }
+.map-ctl > * { pointer-events: auto; }
+.map-ctl .sector-ctl { position: static; margin-left: auto; }
+.line-edit { display: flex; gap: 6px; }
 .line-edit button { padding: 0 var(--s2); font-size: var(--t-s); background: var(--raise); }
 /* Where the map is small its sentence would cover the track: the caption at the line says it, and the handles read it out. */
 .slot-map { container: map / inline-size; }
