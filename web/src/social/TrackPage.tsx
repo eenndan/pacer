@@ -175,7 +175,7 @@ interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regul
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
-    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id), api.regulars(id), api.recordBook(id)])
+    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
     return { page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
   }, [id])
   const [corners, setCorners] = useState<Corner[]>([])

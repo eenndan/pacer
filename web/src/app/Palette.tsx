@@ -57,8 +57,8 @@ function passes(): Entry[] {
   return rows.filter((r) => r.laps.length && r.clips).map((r) => ({ title: `Quickest ${r.cells[0]} — lap ${r.laps[0]}`, group: 'Corners', key: '', run: () => playQuickest(s!, r, 0) }))
 }
 
-function Palette(props: { all: Entry[]; run: (e: Entry) => void }) {
-  const [text, setText] = useState(''), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null)
+function Palette(props: { all: Entry[]; typed: string; run: (e: Entry) => void }) {
+  const [text, setText] = useState(props.typed), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null)
   const shown = useMemo(() => matches(props.all, text), [text]), can = shown.filter((e) => e.off === undefined)
   const pick = can[Math.min(at, can.length - 1)], id = (e: Entry | undefined) => (e ? `pal-${props.all.indexOf(e)}` : undefined)
   useEffect(() => list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [pick, text])
@@ -88,8 +88,9 @@ function Palette(props: { all: Entry[]; run: (e: Entry) => void }) {
   )
 }
 
-export function openPalette(): void {
-  if (document.querySelector('dialog[open]')) return
+/** `typed`: what was typed while this chunk was on its way (Shortcuts.tsx). */
+export function openPalette(typed = ''): void {
+  if (document.querySelector('dialog[open]') || !document.querySelector('section.laps')?.getClientRects().length) return   // or the page was left meanwhile (WEB-185)
   const box = document.createElement('dialog'), close = (): void => {
     if (!box.isConnected) return
     removeEventListener('hashchange', close)
@@ -111,7 +112,7 @@ export function openPalette(): void {
   // The page's buttons first, as the desktop has its menus first, then the keys, then what this recording adds.
   const page = live(), late = ['Where the time is', 'Go to']
   document.body.append(box)
-  render(<Palette all={[...page.filter((e) => !late.includes(e.group)), ...keyed(), ...passes(), ...page.filter((e) => late.includes(e.group))]} run={(e) => { close(); e.run() }} />, box)
+  render(<Palette typed={typed} all={[...page.filter((e) => !late.includes(e.group)), ...keyed(), ...passes(), ...page.filter((e) => late.includes(e.group))]} run={(e) => { close(); e.run() }} />, box)
   box.showModal()
 }
 /** ⌘K on a Mac, Ctrl+K elsewhere: the other one is the browser's or the field's own. */
