@@ -17,7 +17,7 @@ import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, useAsync } from './ui'
+import { Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, useAsync } from './ui'
 
 /** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
 const thread = () => import('./Comments')
@@ -148,6 +148,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           <span class="soc-tags"><Tags post={post} />{d.first ? <span class="soc-tag own">Track record</span> : null}</span><FromFile post={post} />
         </div>
         {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
+        <Counts in={d.counts} />
         <div class="soc-acts">
           <a class="soc-act accent" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
           <a class="soc-act" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>

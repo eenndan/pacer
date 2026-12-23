@@ -8,7 +8,7 @@
 /* A person's link underlines the name, not the picture. */
 .soc a.soc-who:hover, .soc a.soc-rec-who:hover { text-decoration: none; } .soc a.soc-who:hover b, .soc-board a.soc-who:hover > span:last-child { text-decoration: underline; }
 .soc a.note, .soc a.soc-act { color: var(--dim); }
-.soc p, .soc-tile-what, .soc-tile-name, .soc-comments li, .soc-track-page li a, .soc-new a, .soc-record li, .soc h1, .soc h2, .soc h3, .soc-track, .soc-legend, .soc-tag, .soc-stats dd, .soc-board th { overflow-wrap: anywhere; }
+.soc p, .soc-tile, .soc-comments li, .soc-track-page li a, .soc-new a, .soc-record li, .soc h1, .soc h2, .soc h3, .soc-track, .soc-legend, .soc-tag, .soc-stats dd, .soc-board th { overflow-wrap: anywhere; }
 /* A long name (40 letters, a track 60) ends in dots or on the next line, never past the page (WEB-121). */
 .soc-by, .soc-by .soc-who, .soc-lap-what > *, .soc-legend > *, .soc-acts > * { min-width: 0; max-width: 100%; } .soc select { max-width: 100%; text-overflow: ellipsis; }
 .soc .faster { color: var(--faster); } .soc .slower { color: var(--slower); } .soc .accent { color: var(--acc); }
