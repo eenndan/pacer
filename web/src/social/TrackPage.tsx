@@ -76,7 +76,7 @@ function Leaderboard(props: { id: string; laps: number; f: BoardFilters; classes
                   <td class="wide">{post.vehicleClass}</td>
                   <td class="wide">{day(post.createdAt)}</td>
                   {mine ? <td class="wide">{i === at ? null : <a class="soc-link" href={to.versus(me!.handle, post.author.handle)} aria-label={`You and ${post.author.name}, head to head`}>vs you</a>}</td> : null}
-                  <td class="aim">{post.goal || !mine || post.vehicleClass !== mine.post.vehicleClass || post.lapTimeS <= mine.post.lapTimeS ? <GoalButton post={post} small onError={refuse} /> : null}</td>
+                  <td class="aim">{post.goal || !mine || i !== at && (post.vehicleClass !== mine.post.vehicleClass || post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={refuse} /> : null}</td>
                 </tr>
               ) : kept(i - 1) ? <tr key="more" class="more"><td colSpan={8}><button type="button" class="link" onClick={() => showAll(true)}>Show all {list.length}</button></td></tr> : null))}
             </tbody>

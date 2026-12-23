@@ -1,5 +1,5 @@
 // Mute, block, report (WEB-111): what a reader can do about a driver, their lap or what they said; and hide or report a club or a challenge (WEB-173). A dialog of its own
-// chunk, fetched at the click on "⋯" (ui.tsx More). All of it is undone on Me, under Privacy, or here again.
+// chunk, fetched at the click on "⋯" (ui.tsx More). All of it is undone on Me, under Settings, or here again.
 
 import { type ComponentChild, render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'

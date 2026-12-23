@@ -1,4 +1,4 @@
-// Who is where (WEB-126), in a challenge and in a club's leaderboard, with "beat this lap" (WEB-119) on every lap that is not slower than one's own.
+// Who is where (WEB-126), in a challenge and in a club's leaderboard, with "beat this lap" (WEB-119) on every other driver's lap that is not slower than one's own.
 
 import { useState } from 'preact/hooks'
 import './groups.css'
@@ -23,7 +23,7 @@ export function Standings(props: { rows: LeaderboardEntry[]; me: User | null; la
                 <td><a class="tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a></td>
                 <td class={gapS ? 'slower' : 'faster'}>{gapS ? gap(gapS) : 'best'}</td>
                 <td class="wide">{day(post.createdAt)}</td>
-                <td class="aim">{post.goal || !mine || post.lapTimeS <= mine.post.lapTimeS ? <GoalButton key={post.id} post={post} small onError={say} /> : null}</td>
+                <td class="aim">{post.goal || !mine || post !== mine.post && post.lapTimeS <= mine.post.lapTimeS ? <GoalButton key={post.id} post={post} small onError={say} /> : null}</td>
               </tr>
             ))}
           </tbody>

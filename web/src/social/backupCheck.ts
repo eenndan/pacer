@@ -129,10 +129,13 @@ const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
   from: (r, id) => ({ id, from: key(r.from, /^[0-9a-f]{1,8}$/), lapN: int(r.lapN, 0, 1e6) }),
   at: (r, id, what) => ({ id: /^[0-9a-f]{1,8}$/.test(what) ? id : no(), at: ids(r.at) }),
 }
-/** WEB-172: a track of the user's own: its lines are on the Earth, as nothing else here is, and no longer than a line across a track may be. */
+/** A place on the Earth, and a line there no longer than one across a track may be: a saved track's and a recording's own are the only ones here. */
+const at = (v: unknown): [number, number] => { const [a, b] = list(v, 2, (x) => num(x, -180, 180)); return [num(a, -90, 90), b ?? no()] }
+const across = (v: unknown): TrackSeed['start'] => { const [a, b] = list(v, 2, at); return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1 ? [a, b] : no() }
+/** WEB-172: a track of the user's own. */
 KINDS.circuit = (r, _id, what) => {
-  const c = obj(r.circuit), at = (v: unknown): [number, number] => { const [a, b] = list(v, 2, (x) => num(x, -180, 180)); return [num(a, -90, 90), b ?? no()] }
-  const across = (v: unknown): TrackSeed['start'] => { const [a, b] = list(v, 2, at); return a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1 ? [a, b] : no() }, called = name(what, 60)
+  const c = obj(r.circuit)
+  const called = name(what, 60)
   const circuit: Circuit = { name: c.name === what && called === what ? called : no(), centroid: at(c.centroid), start: across(c.start), savedAt: when(c.savedAt), ...maybe('sectors', c.sectors, (l) => list(l, 50, across)),
     ...maybe('bbox', c.bbox, (b) => { const [s, w, n, e] = list(b, 4, (x) => num(x, -180, 180)); return e === undefined ? no() : [s!, w!, n!, e] as [number, number, number, number] }) }
   return { id: `circuit:${what}`, circuit }
@@ -143,7 +146,7 @@ const ALONE = ['profile', 'privacy', 'seen']
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
 export const FIELDS: Record<string, string> = {
   lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
-  recording: 'air_temp_c at axle bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir fastestN fastestS handle hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines shape size sprocket_front sprocket_rear startLine t t_end title track track_temp_c trust type tyre_laps tyre_set updated wall way',
+  recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated wall way',
   best: 'date files key laps rows sessionId startMs timeS track way',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
   privacy: 'comments id privacy since visibility',
@@ -203,6 +206,8 @@ export const recording = (v: unknown): SessionRecord | null => held(() => {
     lapCount: n(r.lapCount), fastestS: r.fastestS === null ? null : timeS(r.fastestS), fastestN: r.fastestN === null ? null : n(r.fastestN), lapTimes: list(r.lapTimes, 5000, timeS), chapters, savedAt, cached: false,
     ...(frame.length === 3 ? { sectorFrame: frame as [number, number, number], ...maybe('sectorLines', r.sectorLines, (l) => list(l, 50, line)), ...maybe('startLine', r.startLine, (l) => { const [a, b, c, d, sure] = list(l, 5, (y) => num(y, -1e7, 1e7)); return sure === 0 || sure === 1 ? [a!, b!, c!, d!, sure] as [number, number, number, number, 0 | 1] : no() }) } : {}),
     ...(typeof r.provisional === 'boolean' ? { provisional: r.provisional } : {}), ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('marks', r.marks, (l) => list(l, 10_000, mark).filter((m) => m !== null)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)), ...maybe('diary', r.diary, diary),
+    ...maybe('sum', r.sum, (v) => { const x = obj(v); return { idealS: x.idealS === null ? null : timeS(x.idealS), trust: one(x.trust, ['', 'estimated', 'dropout']), way: int(x.way, -1, 1) } }),
+    ...maybe('earth', r.earth, (v) => { const x = obj(v), by = list(x.by, 3, (y) => num(y, -1e9, 1e9)); return { by: by.length === 3 ? by as [number, number, number] : no(), sure: x.sure === 0 || x.sure === 1 ? x.sure : no(), ...maybe('start', x.start, across), sectors: list(x.sectors, 50, across) } }),
     // Its shape is laid over others point by point: as few as layouts.ts makes.
     ...(lib && lib.at === savedAt ? { lib: { at: savedAt, bytes: num(lib.bytes, 0, 1e12), wall: num(lib.wall, 0, FAR_MS), shape: shape && { lengthM: num(shape.lengthM, 1, FAR_M), outline: atLeast(2, list(shape.outline, 256, pair)) },
       ...(lib.idealS === null ? { idealS: null } : maybe('idealS', lib.idealS, timeS)), ...maybe('trust', lib.trust, (t) => one(t, ['', 'estimated', 'dropout'])), ...maybe('way', lib.way, (w) => int(w, -1, 1)) } } : {}) } as SessionRecord
