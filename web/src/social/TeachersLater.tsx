@@ -12,7 +12,7 @@ export default function TeachersLater(props: { post: LapPost }) {
   return r.data.found ? <Teachers found={r.data.found} /> : (
     <section class="soc-panel soc-teachers" aria-labelledby="soc-teach">
       <h2 id="soc-teach">Whose lap to learn from</h2>
-      <p class="note">None yet: I have no {post.vehicleClass} lap at {post.track.name} to hold the others to.</p>
+      <p class="note">Share a {post.vehicleClass} lap of yours at {post.track.name}, and the laps a little quicker than it are named here.</p>
     </section>
   )
 }

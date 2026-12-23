@@ -10,6 +10,7 @@ import { api } from './api'
 import { askCorners } from './askCorners'
 import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
+import { shareALap } from './shareFirst'
 import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
@@ -151,7 +152,8 @@ export default function Progress(props: { handle: string; name: string | null })
   const p = useAsync(() => api.progress(props.handle), [props.handle]), [all, showAll] = useState(false)
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
-  if (!p.data.length) return <p class="soc-empty">{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
+  if (!p.data.length) return <div class="soc-empty"><p>{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
+    {props.name ? null : <p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p>}</div>
   const shown = all ? p.data : p.data.slice(0, FIRST), more = p.data.length - shown.length
   return (
     <div class="soc-strive">

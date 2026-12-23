@@ -358,8 +358,8 @@ export class TrackMapView {
       ctx.strokeStyle = 'rgba(8, 10, 12, 0.85)'
       ctx.fillStyle = THEME.dim
       for (const c of s.corners.list) {
-        const px = ox + k * c.x
-        const py = oy - k * c.y
+        const px = ox + k * c.x + (c.dx ?? 0)
+        const py = oy - k * c.y + (c.dy ?? 0)
         ctx.strokeText(`C${c.n}`, px, py)
         ctx.fillText(`C${c.n}`, px, py)
       }
