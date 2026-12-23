@@ -52,7 +52,8 @@ declare global {
 /** WEB-82: the quality canvas and its hover inside the seek bar; redrawn on a resize or new data. */
 function attachQuality(bar: SeekBar, get: () => QualityBar | null | undefined, ruler: () => Ruler | null): () => void {
   const cv = document.createElement('canvas')
-  cv.className = 'qbar'
+  cv.className = cv.id = 'qbar'
+  bar.el.setAttribute('aria-describedby', 'qbar mband')   // a slider's own pictures are not read (WEB-149)
   cv.hidden = true
   const tip = document.createElement('div')
   tip.className = 'qbar-tip'

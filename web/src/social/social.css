@@ -2,7 +2,7 @@
    the panels, tables and swatches the session view's (app.css), so it is one app. */
 .soc, .soc-dialog { text-underline-offset: 3px; }
 .soc { max-width: 1120px; margin: 0 auto; padding: calc(52px + var(--s5)) var(--s4) var(--s8); min-width: 0; }
-.soc h1, .soc h2 { max-width: none; } .soc h1:focus, .soc-top:focus { outline: none; }
+.soc h1, .soc h2 { max-width: none; } .soc h1:focus, .soc-top:focus, .soc [role=heading]:focus { outline: none; }
 .soc h2 { margin: 0 0 var(--s3); font-size: var(--t-xs); font-weight: 650; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
 .soc a { color: inherit; text-decoration: none; } .soc a:hover { text-decoration: underline; }
 /* A person's link underlines the name, not the picture. */
@@ -114,7 +114,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-lap-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: -10px; gap: 0; } :is(.soc-lap-head, .soc-session-head) .soc-act { padding: 0 10px; } :is(.soc-lap-head, .soc-session-head) .soc-acts select { margin: 0 10px; }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
-  background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2); min-width: 0; }
+  background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); min-width: 0; }
 /* WebKit draws a menu of its own at 22 px, whatever its height is said to be: so every browser gets this one (WEB-123). */
 .soc select, .soc-sheet select { appearance: none; padding-right: 26px; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
