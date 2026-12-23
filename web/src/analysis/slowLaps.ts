@@ -33,7 +33,7 @@ export interface SlowLaps { rule: string; notes: SlowNote[]; trust?: string }
 export const trustLines = (provisional: boolean, degradedDetail: string): string =>
   [provisional ? PROVISIONAL_TOOLTIP : '', degradedDetail].filter(Boolean).join('\n\n')
 
-const PASS_LEAD_S = 2, PASS_TAIL_S = 1
+export const PASS_LEAD_S = 2, PASS_TAIL_S = 1
 /** WEB-96: CornerModel.pass_clip — the telemetry-clock [start, end] showing lap `lap`'s pass through
  *  corner `cid`: PASS_LEAD_S before its entry, or the previous corner's exit when that is later (the
  *  first corner's previous is the last corner of the lap before), to PASS_TAIL_S after its exit.

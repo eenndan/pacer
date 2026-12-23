@@ -15,13 +15,15 @@ const ago = (at: number, now: number): string => {
 }
 
 function What({ item }: { item: ActivityItem }) {
-  const { lap, by } = item
+  const { lap, by } = item, at = lap && `${lap.trackName}, ${lap.vehicleClass}`
   const mine = lap && <a href={to.lap(lap.id)}>{lapTime(lap.lapTimeS)} at {lap.trackName}</a>
   switch (item.kind) {
     case 'like': return <>liked your {mine}</>
     case 'comment': return <>on your {mine}: “{item.text}”</>
     case 'follow': return <>follows you now</>
     case 'beaten': return <>beat your {lap!.vehicleClass} record at {lap!.trackName} with <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker</>
+    case 'goal': return <>reached your goal at {at}: <a href={to.lap(lap!.id)}>{lapTime(lap!.lapTimeS)}</a> beats {lapTime(item.targetS)}. <a href="#/me?goals">My goals</a></>
+    case 'rival': return <>, your rival, is ahead of you at {at}: <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker than your best</>
   }
 }
 
@@ -48,7 +50,7 @@ export default function Activity() {
           {items.map((i) => (
             <li key={i.id} class={i.at > since.current ? 'new' : undefined}>
               <a href={to.user(i.who.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={i.who} /></a>
-              <p><a href={to.user(i.who.handle)}><b>{i.who.name}</b></a> <What item={i} />{i.at > since.current ? <span class="soc-sr"> (new)</span> : null}</p>
+              <p><a href={to.user(i.who.handle)}><b>{i.kind === 'goal' ? 'You' : i.who.name}</b></a>{i.kind === 'rival' ? '' : ' '}<What item={i} />{i.at > since.current ? <span class="soc-sr"> (new)</span> : null}</p>
               <span class="note tnum">{i.sample ? <span class="soc-tag">Sample</span> : null} <time dateTime={new Date(i.at).toISOString()}>{ago(i.at, now)}</time></span>
             </li>
           ))}

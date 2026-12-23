@@ -57,7 +57,11 @@ export class VideoSync {
   private seekBusy = false // a currentTime seek is in flight: the next one waits for `seeked`
   private pending: { chapter: number; localT: number; alt: ProxySource | null } | null = null
   private wantPlay = false // play once the pending seek lands (a lap seek, or a chapter roll)
-  private stopAtT: number | null = null
+  /** WEB-96: where a played clip pauses; any seek, play or pause drops it. WEB-113: app/pass.ts sets
+   *  it for a loop (Infinity: nothing pauses, its own frame listener goes back). */
+  stopAtT: number | null = null
+  /** WEB-113: told after every seek() (false) and play() (true), whoever asked (app/pass.ts). */
+  onDrive: ((play: boolean) => void) | null = null
   private listeners: FrameListener[] = []
   private lapListeners: ((lap: Lap) => void)[] = []
   private frameHandle = 0
@@ -213,6 +217,7 @@ export class VideoSync {
     this.firstFrameT0 = performance.now()
     this.firstFrameAim = { chapter, localT: pos.localT }
     this.pump()
+    this.onDrive?.(false)
   }
 
   /** Seek to the lap's start (+10 ms) and play on. WEB-96: with a `clip` [start, end] (chained
@@ -284,6 +289,15 @@ export class VideoSync {
     this.fsHeading = this.stopAtT = null
     this.wantPlay = true
     this.pump()
+    this.onDrive?.(true)
+  }
+
+  /** WEB-113: the playback rate, kept across a change of source (load() resets it to the default). */
+  get rate(): number {
+    return this.video.playbackRate
+  }
+  set rate(r: number) {
+    this.video.defaultPlaybackRate = this.video.playbackRate = r
   }
 
   pause(): void {

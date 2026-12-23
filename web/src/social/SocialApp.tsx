@@ -27,7 +27,7 @@ function page(r: Route) {
     case 'tracks': return <Later key="tracks" load={tracks} with={{}} />
     case 'track': return <Later key={`track ${r.id}`} load={track} with={{ id: r.id, q: r.q }} />
     case 'session': return <Later key={`session ${r.id}`} load={session} with={{ id: r.id }} />
-    case 'user': return <Later key={r.handle} load={profile} with={{ handle: r.handle }} />
+    case 'user': return <Later key={r.handle} load={profile} with={{ handle: r.handle, tab: r.tab }} />
     case 'me': return <Later key="me" load={me} with={{ tab: r.tab }} />
     case 'lost': return <Failed line="There is no page at this address." />
   }
@@ -41,7 +41,7 @@ function SocialApp() {
       const a = parseRoute(location.hash), b = parseRoute(hash)
       // A new page starts at its top; Home puts itself back where it was (FeedList.tsx), and stays put
       // under a filter, as a lap does under another to compare it with.
-      const same = a.page === b.page && (a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : a.page === 'search' || a.page === 'me')
+      const same = a.page === b.page && (a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me')
       if (!same) scrollTo(0, 0)
       set(location.hash)
     }

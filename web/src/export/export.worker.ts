@@ -628,18 +628,18 @@ async function compare(job: CompareJob) {
     const fps = compareFps((await vt.computePacketStats(200)).averagePacketRate)
     const plan = comparePlan(job.session, job.a, job.b, fps)
     const n = plan.frames.length
-    const geo = compareGeometry(await vt.getDisplayWidth(), await vt.getDisplayHeight())
-    const { outW: W, outH: H, paneW, paneH } = geo
-    const sink = await openSink({ W, H, fps, bitrate: compareBitrate(W, H, fps), durS: n / fps, total: n, segs: segsA, to: plan.t0 + n / fps, out: job.out })
+    const geo = compareGeometry(await vt.getDisplayWidth(), await vt.getDisplayHeight(), job.config)
+    const { outW: W, outH: H, paneW, paneH, side } = geo
+    const sink = await openSink({ W, H, fps, bitrate: compareBitrate(W, H, fps, job.config?.quality), durS: n / fps, total: n, segs: segsA, to: plan.t0 + n / fps, out: job.out })
     const { ctx } = sink
     const paint = comparePainter(ctx, geo, plan)
     // the whole picture inside the pane, on black (pane B may be another shape: another chapter)
-    const draw = (f: VideoFrame, y: number) => {
+    const draw = (f: VideoFrame, x: number, y: number) => {
       const k = Math.min(paneW / f.displayWidth, paneH / f.displayHeight)
       const w = Math.abs(f.displayWidth * k - paneW) < 2 ? paneW : f.displayWidth * k
       const h = Math.abs(f.displayHeight * k - paneH) < 2 ? paneH : f.displayHeight * k
-      if (w < paneW || h < paneH) { ctx.fillStyle = '#000'; ctx.fillRect(0, y, paneW, paneH) }
-      ctx.drawImage(f, (paneW - w) / 2, y + (paneH - h) / 2, w, h)
+      if (w < paneW || h < paneH) { ctx.fillStyle = '#000'; ctx.fillRect(x, y, paneW, paneH) }
+      ctx.drawImage(f, x + (paneW - w) / 2, y + (paneH - h) / 2, w, h)
     }
     const a = new Pane(segsA), b = new Pane(segsB)
     try {
@@ -650,8 +650,8 @@ async function compare(job: CompareJob) {
         // lap A's video ran out before its finish: say so, never a clip that freezes (lap B's holds)
         if (tA - fa.t > 0.25) throw new Error(`lap ${job.a}'s video ends before the lap does`)
         await sink.room()
-        draw(fa.f, 0)
-        draw(fb.f, paneH)
+        draw(fa.f, 0, 0)
+        draw(fb.f, side ? paneW : 0, side ? 0 : paneH)
         paint(plan.frames[i])
         sink.encode(tA, i === n - 1) // the finish frame is the one a viewer pauses on: coded whole
       }

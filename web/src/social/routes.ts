@@ -18,11 +18,12 @@ export type Route =
   | { page: 'explore' }
   | { page: 'watch'; id: string | null }   // laps one after another (WEB-118), from this one on
   | { page: 'vs'; a: string; b: string }   // two drivers, by handle (WEB-112)
-  | { page: 'user'; handle: string }
-  | { page: 'me'; tab?: MeTab }   // the laps saved to study (WEB-107); who sees what (WEB-111)
+  | { page: 'user'; handle: string; tab?: 'progress' }
+  | { page: 'me'; tab?: MeTab }   // the laps saved to study (WEB-107); who sees what (WEB-111); progress, goals and rivals (WEB-119)
   | { page: 'lost' }
 
-export type MeTab = 'saved' | 'privacy'
+const TABS = ['progress', 'goals', 'saved', 'privacy'] as const
+export type MeTab = (typeof TABS)[number]
 
 export function parseRoute(hash: string): Route {
   if (hash === '') return { page: 'home', scope: 'everyone' }
@@ -45,10 +46,10 @@ export function parseRoute(hash: string): Route {
   if (a === 'explore' && p.length === 1) return { page: 'explore' }
   if (a === 'watch' && p.length <= 2) return { page: 'watch', id: b || null }
   if (a === 'vs' && b && c && p.length === 3) return { page: 'vs', a: b, b: c }
-  if (a === 'me' && p.length === 1) return q === 'saved' || q === 'privacy' ? { page: 'me', tab: q } : { page: 'me' }
+  if (a === 'me' && p.length === 1) { const tab = TABS.find((t) => t === q); return tab ? { page: 'me', tab } : { page: 'me' } }
   if (a === 'session' && b && p.length === 2) return { page: 'session', id: b }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b, ...asked }
-  if (a === 'u' && b && p.length === 2) return { page: 'user', handle: b }
+  if (a === 'u' && b && p.length === 2) return q === 'progress' ? { page: 'user', handle: b, tab: q } : { page: 'user', handle: b }
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
   if (a === 'lap' && b && c === 'analysis' && (p.length === 3 || (d === 'vs' && e && p.length === 5))) return { page: 'study', id: b, vs: e ?? null }
   return { page: 'lost' }
