@@ -417,7 +417,7 @@ CUT_CASE = ("cut", {"seed": 20260927, "laps": 10, "chapters": 1, "origin": (46.0
 def habit_of(tmp):
     """WEB-32's planted habit: the demo's own recording (web/scripts/make_demo.py: the desktop's
     demo seed, its habit at C1), loaded by the desktop. Only its corners, coaching and lap times go
-    into corners.json; check.mjs reads the raw from public/demo/demo.bin, and the lap times prove
+    into corners.json; check.mjs reads the raw from web/src/demo/demo.bin, and the lap times prove
     the two are one recording."""
     sys.path.insert(0, os.path.join(ROOT, "web", "scripts"))
     import make_demo as wd

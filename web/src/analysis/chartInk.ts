@@ -55,8 +55,14 @@ export const GLYPHS = {
   t: [[-0.5, -0.5], [0, 0.5], [0.5, -0.5]],
   star: [[0, -0.5], [-0.1123, -0.1545], [-0.4755, -0.1545], [-0.1816, 0.059], [-0.2939, 0.4045], [0, 0.191], [0.2939, 0.4045],
     [0.1816, 0.059], [0.4755, -0.1545], [0.1123, -0.1545]],
+  s: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]],
+  d: [[0, -0.5], [-0.4, 0], [0, 0.5], [0.4, 0]],
+  t1: [[-0.5, 0.5], [0, -0.5], [0.5, 0.5]],
+  p: [[0, -0.5], [-0.4755, -0.1545], [-0.2939, 0.4045], [0.2939, 0.4045], [0.4755, -0.1545]],
 } as const
 export type Glyph = keyof typeof GLYPHS
+/** theme.SERIES_SYMBOL: the shape of the k-th lap on the chart, where laps are laid over each other (WEB-169). */
+export const SHAPES: readonly Glyph[] = ['t', 'star', 's', 'd', 't1', 'p']
 /** The k-th lap of the pair (0: the selected one): the fastest lap and the first are ▼, a reference is ★. */
 export const glyphShape = (best: boolean, k: number): Glyph => (best || !k ? 't' : 'star')
 /** theme.MAP_BRAKE_COLOR and map_view.BRAKE_HOLLOW_PLATE: on the map every glyph is violet, the reference's hollow. */

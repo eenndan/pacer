@@ -1,5 +1,5 @@
 // make_demo.py's second half (WEB-22): read the synthetic GoPro with the web's OWN demuxer, write
-// public/demo/demo.bin (src/demo/format.ts), and prove the round trip — every column decoded back
+// src/demo/demo.bin (src/demo/format.ts), and prove the round trip — every column decoded back
 // against the demuxer's, then `analyze` on both, laps compared — before anything is written.
 //
 //   node web/scripts/pack_demo.mjs IN.MP4 OUT.bin      (OUT must not exist)

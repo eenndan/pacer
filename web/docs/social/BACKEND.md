@@ -290,7 +290,7 @@ best times, the recordings), one of the laps the first version wrote, and one is
 12. *Every answer reads the whole store.* That is `localApi`'s way (`state()`), not the contract's, but the contract invites it: honours, `toRecordS` and the counts are on every lap of every list,
     and each depends on all other laps. Median of 15 on a busy Mac: `me()` 2.3 ms and a page of the feed 3.6 ms on the sample; with 300 laps shared, 14 and 17 ms. A real server has to
     keep these figures, and change them with each write.
-13. *Bytes and trips.* Home: 4 requests, 65 KB of JSON, not compressed. A lap's page: 13 requests, 76 KB, `post` and `telemetry` asked for twice each. The first request of a page has to end before any
+13. *Bytes and trips.* Home: 4 requests, 65 KB of JSON, not compressed. A lap's page: 13 requests, 76 KB (one more since WEB-178: its driver, for Follow), `post` and `telemetry` asked for twice each. The first request of a page has to end before any
     other begins, or each would be a newcomer of its own.
 14. *A clip is kept twice*: `clips.ts` writes it into the author's browser and then sends it. The copy goes with the clean-up an hour later at the earliest. It is sent whole and held in the server's memory.
 15. *The words.* "Shared on this browser", "sharing is local" and about twenty other lines in the pages are untrue over a server. They are not behind the interface.

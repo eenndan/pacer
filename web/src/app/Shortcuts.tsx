@@ -1,11 +1,13 @@
 // WEB-161: the desktop's keys that the web lacked and a browser leaves free, and the button that opens the shortcut card
 // (ShortcutCard.tsx, fetched when it is first opened). Mounted with the Stats panel: G the g-meter, 1–5 the panels, PgUp / PgDn
-// a page of the Laps table, ? the card. A key typed into a field, or with a modifier, is left alone.
+// a page of the Laps table, ? the card, ⌘K the commands (Palette.tsx). A key typed into a field, or with a modifier, is left alone.
 
 import { useEffect } from 'preact/hooks'
 import { moveSelection } from './keys'
 import './shortcuts.css'
 import { store } from './store'
+
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
 const $ = <E extends HTMLElement>(sel: string): E | null => document.querySelector<E>(sel)
 
@@ -31,9 +33,11 @@ function page(way: number): void {
   if (tr) moveSelection(way * Math.max(1, Math.floor(free / tr.offsetHeight) - 1))
 }
 
-async function openCard(from: HTMLElement): Promise<void> {
+const openCard = (from: HTMLElement): Promise<void> => open(async () => (await import('./ShortcutCard')).openCard(from))
+const openPalette = (): Promise<void> => open(async () => (await import('./Palette')).openPalette())
+async function open(it: () => Promise<void>): Promise<void> {
   try {
-    (await import('./ShortcutCard')).openCard(from)
+    await it()
   } catch (e) {
     console.error(e)
     store.set({ error: "A part of this page didn't load — reload it." })
@@ -42,6 +46,14 @@ async function openCard(from: HTMLElement): Promise<void> {
 
 function onKey(e: KeyboardEvent): void {
   const on = e.target as HTMLElement | null, k = e.key
+  // WEB-176: before the browser's own (its address bar), also from a field, but only over the analysis page and no sheet. The
+  // full screen is the video's: nothing opens over it, the browser's bar neither.
+  if (!e.defaultPrevented && k.toLowerCase() === 'k' && !e.altKey && !e.shiftKey && (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
+    $('section.laps')?.getClientRects().length && !$('dialog[open]')) {
+    e.preventDefault()
+    if (!e.repeat && !$('.slot-video.fs')) void openPalette()
+    return
+  }
   if (e.defaultPrevented || e.repeat && !k.startsWith('Page') || e.metaKey || e.ctrlKey || e.altKey || on?.isContentEditable ||
     /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') || document.fullscreenElement || !$('section.laps')?.getClientRects().length) return
   if (k === '?') void openCard(on && on !== document.body ? on : $('.keys-hint')!)
@@ -68,5 +80,8 @@ export function Shortcuts() {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
-  return <button type="button" class="keys-hint" aria-keyshortcuts="?" onClick={(e) => void openCard(e.currentTarget)}>Keyboard shortcuts <kbd>?</kbd></button>
+  return <div class="keys-hints">
+    <button type="button" class="keys-hint" aria-keyshortcuts="?" onClick={(e) => void openCard(e.currentTarget)}>Keyboard shortcuts <kbd>?</kbd></button>
+    <button type="button" class="keys-hint" aria-keyshortcuts={MAC ? 'Meta+K' : 'Control+K'} onClick={() => void openPalette()}>Commands <kbd>{MAC ? '⌘K' : 'Ctrl + K'}</kbd></button>
+  </div>
 }

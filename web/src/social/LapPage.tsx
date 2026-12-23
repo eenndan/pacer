@@ -11,6 +11,7 @@ import { FromFile, Own, Remove, mayShow } from './OwnPost'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
+import { Follow } from './Follow'
 import { GoalButton } from './GoalButton'
 import { standing } from './gone'
 import type { Corner } from './learn'
@@ -18,7 +19,7 @@ import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
-import { Country, Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, NotYet, SaveButton, Tags, Words, follows, useAsync } from './ui'
+import { Country, Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, follows, useAsync } from './ui'
 
 /** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
 const thread = () => import('./Comments')
@@ -103,8 +104,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const d = page.data
   const { other, wait } = useOther(d, props.vs), { picked, vs } = chosen(d, props.vs, other)
   useEffect(() => { thread().catch(() => {}) }, [])
-  const [whyNot, setWhyNot] = useState<string | null>(null)
-  useEffect(() => { setAt(null); setWhyNot(null) }, [props.id])
+  useEffect(() => { setAt(null) }, [props.id])
   const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
@@ -136,7 +136,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   return (
     <article ref={root} class={post.media ? 'soc-lap has-video' : 'soc-lap'}>
       <header class="soc-lap-head">
-        <Byline post={post} />
+        <Byline post={post}>{d.who ? <Follow lap profile={d.who} set={(who) => page.set((was) => ({ ...was, who }))} /> : null}</Byline>
         <Heading title={`${lapTime(post.lapTimeS)} at ${post.track.name}`} class="soc-hero">
           <span class="tnum">{lapTime(post.lapTimeS)}</span>
         </Heading>
@@ -147,23 +147,26 @@ export function LapPage(props: { id: string; vs: string | null }) {
         </div>
         {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <Counts in={d.counts} />
-        <div class="soc-acts">
-          <a class="soc-act accent" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
-          <a class="soc-act" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
-          {picked ? null : own.length ? <a class="soc-act" href={to.lap(post.id, own[0]!.id)}>Compare with my {d.isMine ? 'other ' : ''}lap</a>
-            : d.isMine ? null : <NotYet label="Compare with my lap" why={`Open a recording under Analyse, or share a lap at ${post.track.name}, to compare.`} say={setWhyNot} />}
-          {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
-          {picked && own.length > 1 ? (
-            <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
-          ) : null}
-          {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
-          <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
-          {d.isMine ? null : <SaveButton post={post} />}
-          {post.goal || !d.isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
-          {!d.isMine && post.source ? <Remove post={post} /> : null}
-          {d.isMine ? <Own key={post.id} post={post} onChange={again} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
+        {/* What one learns from it first, then the rest, quieter (WEB-178). */}
+        <div class="soc-does-all">
+          <div class="soc-acts">
+            <a class="soc-btn primary" href={to.learn(post.id, picked?.id)}>{d.isMine ? 'Notes by corner' : 'Learn this lap'}</a>
+            {picked || !own.length ? null : <a class="soc-act" href={to.lap(post.id, own[0]!.id)}>Compare with my {d.isMine ? 'other ' : ''}lap</a>}
+            {picked && own.length > 1 ? (
+              <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
+            ) : null}
+            {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
+          </div>
+          <div class="soc-acts soc-also">
+            <a class="soc-act" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
+            {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
+            <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
+            {d.isMine ? null : <SaveButton post={post} />}
+            {post.goal || !d.isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
+            {!d.isMine && post.source ? <Remove post={post} /> : null}
+            {d.isMine ? <Own key={post.id} post={post} onChange={again} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
+          </div>
         </div>
-        {whyNot ? <p class="note" role="status">{whyNot}</p> : null}
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />

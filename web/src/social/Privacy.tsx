@@ -1,4 +1,4 @@
-// Who sees what (WEB-111), a tab of one's own page: what a new lap starts as, who may comment, whom one muted, blocked and
+// Who sees what (WEB-111), under "Settings" on one's own page: what a new lap starts as, who may comment, whom one muted, blocked and
 // reported, what a shared lap holds, and the way to take all of it back. Its own chunk.
 
 import { useState } from 'preact/hooks'

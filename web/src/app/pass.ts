@@ -316,6 +316,20 @@ function nextLoss(): void {
   draw()
 }
 
+/** WEB-169: the driver took the chart's metres by hand (PlotsView._take_held_frame): they stay theirs, the pass's zoom ends on the map
+ *  too, and what plays goes on. `whole`: back to the whole lap, which ends a walk of the losses as well. */
+export function taken(whole: boolean): void {
+  if (whole && tour) { tour = null; tell('') }
+  if (zoom) {
+    const c = chart(), win = c?.win ?? null
+    zoom = null
+    frame(null, null, false)
+    if (c) c.win = win
+    tell('')
+  }
+  draw()
+}
+
 /** Esc: back to the whole lap, and the pass is over (CentralView.escape_pass). */
 function out(): void {
   endZoom()
@@ -398,11 +412,14 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   // CentralView._follow_current_lap: only a change of the lap the playhead is in moves the selection, so a
   // pick is never undone by a picture of the lap before; none between laps, in a compare or on a pass.
   followed = lapAt(store.get().session!, sync.currentT)
+  let aim = NaN, since = 0
   const follow = (t: number): void => {
     const st = store.get(), s = st.session, n = s && lapAt(s, t)
     // nor on the way to a seek's place: a file just opened shows its own start first, a lap nobody went to
     // (PlayerPane._on_position tells nothing until the switch's seek has landed)
-    if (t < sync.aimT) return
+    // nor a frame the seek before it left behind, further on than playing from that place can have come (WEB-176)
+    if (sync.aimT !== aim) { aim = sync.aimT; since = performance.now() }
+    if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
     if (!s || !n || n === followed) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap

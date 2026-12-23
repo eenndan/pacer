@@ -477,6 +477,8 @@ async function open(page, files, query = '?perf') {
 }
 
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent.trim()).catch(() => null)
+/** The row of lap `n`, whatever the table is sorted by. */
+const lapRowOf = (page, n) => page.evaluateHandle((n) => [...document.querySelectorAll('section.laps tbody tr')].find((r) => Number(r.cells[0].firstChild.textContent) === n), n)
 const lapCount = (page) => page.$$eval(LAPS, (r) => r.length)
 const selected = (page) => page.$eval('section.laps tr.sel td', (td) => td.firstChild.textContent.trim()).catch(() => null)
 
@@ -678,7 +680,7 @@ const lineEditClear = async (page, n, what) => {
   expect(got.length === n && got.every((g) => g[1]), `${what}: a button for the line is covered or cut: ${JSON.stringify(got)}`)
 }
 /** The late message is in, and no cut is on its way. */
-const lineSettled = (page) => page.waitForFunction(() => { const s = window.__pacerProxy?.sync()?.session, h = document.querySelector('.sector-hs'); return !!s?.stats?.trust && !!h && h.dataset.cutting === undefined })
+const lineSettled = (page) => page.waitForFunction(() => { const s = window.__pacerProxy?.sync?.()?.session, h = document.querySelector('.sector-hs'); return !!s?.stats?.trust && !!h && h.dataset.cutting === undefined })
 /** The window this wide, and its media queries asked again: they are with the next frame, not with the size. */
 const sized = async (page, width) => {
   await page.setViewportSize({ width, height: 800 })
@@ -705,8 +707,12 @@ const shareLap = async (page, n, { track, name, who = null, caption = '' }) => {
   await page.click('.soc-sheet >> text="Done"')
   return { id: to.slice('#/lap/'.length), was }
 }
-/** What is behind "More" on one's own lap or session, and behind "Settings" on Me (WEB-145), in sight. */
+/** What is behind "More" on one's own lap or session, and under "Settings" on Me (WEB-145, WEB-178), in sight. */
 const more = async (page) => {
+  if (await page.evaluate(() => location.hash.startsWith('#/me'))) {
+    await page.click('.soc-profile .soc-filter >> text=Settings')
+    return page.waitForSelector('.soc-set')
+  }
   const b = page.locator('.soc-fold')
   if (await b.getAttribute('aria-expanded') === 'false') await b.click()
   await page.waitForSelector('.soc-own')
@@ -2107,6 +2113,524 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `${first.length} laps sorted by mouse and keys, ↓ in that order, kept with a sector added; the bars whole and clear of the digits in two fonts, the outlier's broken off; ${line}, each with its reason; 0 foreign requests`
   },
 
+  // WEB-169. The speed chart by hand: a plain wheel is the page's; Ctrl and the wheel zoom about the pointer, the keys about the cursor;
+  // Shift+drag, a sideways wheel and the lap's axis move it, none of them the video; back by Whole lap, 0, Esc and another lap; a
+  // pass's zoom taken over ends on the map and plays on; a comparison and the walk of the losses keep theirs. No long task at 4x.
+  async 'chart-zoom'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, slow())) === 'laps', 'no laps')
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    await page.waitForSelector('.slot-video .pass select', { timeout: 15000 })
+    const C = '.slot-chart canvas', drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    const look = async () => { await drawn(); return page.evaluate((q) => { const v = document.querySelector(q).__view, S = window.__pacerProxy.sync()
+      return { win: v.win, lo: v.xLo, hi: v.xMax, aim: S.aimT, n: v.primary?.n, y: scrollY, said: document.querySelector('.hands-say').textContent, bar: !document.querySelector('.hands-bar').hidden, whole: document.querySelector('.hands-ctl button:last-child').getAttribute('aria-disabled') } }, C) }
+    await page.click(`${LAPS}:not(.fastest) td:nth-child(2)`)
+    await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap clicked plays
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading })
+    const box = await page.locator(C).boundingBox(), y = box.y + 70, x = box.x + box.width * 0.6
+    const st0 = await look(), len = st0.hi
+    expect(!st0.win && !st0.bar && st0.whole === 'true' && /window whole lap · value/.test(st0.said), `at rest: ${JSON.stringify(st0)}`)
+    const under = (px) => page.evaluate(([q, p]) => { const v = document.querySelector(q).__view, r = document.querySelector(q).getBoundingClientRect(); return (p - r.left - v.xPx(0)) / (v.xPx(1) - v.xPx(0)) }, [C, px])
+    const ctrl = async (dy, at = x) => { await page.mouse.move(at, y); await page.keyboard.down('Control'); await page.mouse.wheel(0, dy); await page.keyboard.up('Control') }
+    const unzoomed = (what) => page.waitForFunction((q) => !document.querySelector(q).__view.win, C, { timeout: 5000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    await step('a plain wheel is the page\'s', async () => {
+      await page.mouse.move(x, y)
+      await page.mouse.wheel(0, 120)
+      await page.waitForFunction(() => scrollY > 50, null, { timeout: 5000 }).catch(() => expect(false, 'the page did not scroll under the chart'))
+      expect(!(await look()).win, 'a plain wheel zoomed')
+      await page.evaluate(() => scrollTo(0, 0))
+      await page.waitForFunction(() => !scrollY)
+    })
+    await step('Ctrl and the wheel, about the pointer', async () => {
+      const m = await under(x)
+      await ctrl(-40)
+      await ctrl(-40)
+      const st = await look(), now = await under(x)
+      expect(st.win && st.win[1] - st.win[0] < 0.5 * len && Math.abs(now - m) < 0.5 && !st.y && st.aim === st0.aim, `${m} m was under the pointer, now ${now}: ${JSON.stringify(st)}`)
+      expect(st.bar && st.whole === 'false' && /window \d+ m → \d+ m · value/.test(st.said), JSON.stringify(st))
+      expect(await page.evaluate(() => visualViewport.scale === 1 && devicePixelRatio) === await page.evaluate(() => devicePixelRatio), 'the page was zoomed')
+      for (let i = 0; i < 30; i++) await ctrl(-40)
+      const close = await look()
+      expect(Math.abs(close.win[1] - close.win[0] - 20) < 0.01, `as close as it goes: ${close.win}`)
+      for (let i = 0; i < 60 && (await look()).win; i++) await ctrl(40)
+      await unzoomed('out again')
+    })
+    await step('moving it', async () => {
+      await ctrl(-40); await ctrl(-40)
+      const a = (await look()).win, m = await under(x)
+      await page.keyboard.down('Shift')
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x - 60, y, { steps: 4 }); await page.mouse.up()
+      await page.keyboard.up('Shift')
+      const b = await look()
+      expect(b.win[0] > a[0] + 5 && Math.abs(await under(x - 60) - m) < 0.5 && b.aim === st0.aim, `Shift+drag: ${a} → ${JSON.stringify(b)}`)
+      await page.mouse.wheel(-50, 0)
+      expect((await look()).win[0] < b.win[0] - 5, 'a sideways wheel')
+      await page.focus('.hands-bar')
+      await page.keyboard.press('Home')
+      expect(Math.abs((await look()).win[0]) < 0.01, 'Home on the axis')
+      const v0 = await page.getAttribute('.hands-bar', 'aria-valuetext')
+      await page.keyboard.press('ArrowRight')
+      const c = await look()
+      expect(c.win[0] > 1 && c.aim === st0.aim && await page.getAttribute('.hands-bar', 'aria-valuetext') !== v0, `→ on the axis: ${JSON.stringify(c)}`)
+      await page.keyboard.press('End')
+      expect(Math.abs((await look()).win[1] - len) < 0.01, 'End on the axis')
+      const r = await page.locator('.hands-bar').boundingBox()
+      await page.mouse.move(r.x + r.width * 0.9, r.y + 18); await page.mouse.down(); await page.mouse.move(r.x + r.width * 0.5, r.y + 18, { steps: 4 }); await page.mouse.up()
+      const d = await look()
+      expect(d.win[0] > 1 && d.win[1] < len - 1 && d.aim === st0.aim, `the axis dragged: ${JSON.stringify(d.win)}`)
+    })
+    await step('the video by a drag in it, the keys and the ways back', async () => {
+      await page.mouse.click(x, y)
+      const st = await look(), m = await under(x), at = await page.evaluate((q) => { const v = document.querySelector(q).__view, s = v.session; return s.dist[v.marker] - s.dist[v.primary.startIdx] }, C)
+      expect(st.aim !== st0.aim && Math.abs(at - m) < 3, `a click at ${m} m put the cursor at ${at}`)
+      await page.keyboard.press('0')
+      await unzoomed('0')
+      await page.keyboard.press('+'); await page.keyboard.press('+')
+      const w = (await look()).win
+      expect(w && w[0] < at && at < w[1] && Math.abs(w[1] - w[0] - len / 2.25) < 1, `+ +: ${w} about ${at} of ${len}`)
+      await page.keyboard.press('-')
+      expect(Math.abs((await look()).win.reduce((p, q) => q - p) - len / 1.5) < 1, '−')
+      await page.keyboard.press('Escape')
+      await unzoomed('Esc')
+      await page.click('.hands button[aria-label="Zoom in"]')
+      expect((await look()).win, 'the + button')
+      await page.click('.hands button:has-text("Whole lap")')
+      await unzoomed('Whole lap')
+      await page.keyboard.press('+')
+      await page.click(`${LAPS}:nth-child(5) td:nth-child(2)`)
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      await unzoomed('another lap')
+    })
+    await step('over a comparison and the walk of the losses', async () => {
+      await page.keyboard.press('c')
+      await page.waitForSelector('.vs-chip')
+      await page.keyboard.press('+')
+      expect((await look()).win, 'no zoom in a comparison')
+      await page.keyboard.press('Escape')
+      await unzoomed('Esc in a comparison')
+      expect(await page.$('.vs-chip'), 'Esc on a zoomed chart left the comparison too')
+      await page.keyboard.press('c')
+      await page.waitForSelector('.vs-chip', { state: 'detached' })
+      if (await page.$eval(`${LAPS}.sel`, (r) => r.classList.contains('fastest'))) await page.keyboard.press('ArrowDown')
+      await drawn()
+      await page.keyboard.press('n')
+      const n1 = (await look()).win
+      await page.keyboard.press('n')
+      const n2 = (await look()).win
+      expect(n1 && n2 && n1[0] !== n2[0], `N: ${n1}, ${n2}`)
+      await page.keyboard.press('0')
+      await unzoomed('0 in the walk')
+      await page.waitForFunction(() => !document.querySelector('.pass-say').textContent, null, { timeout: 5000 }).catch(() => expect(false, 'the walk goes on'))
+    })
+    await step('a pass\'s zoom taken over', async () => {
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      await page.click('table.stats-quickest tbody tr:nth-child(3) th button')
+      await page.waitForFunction((q) => window.__pacerProxy.sync().playing && document.querySelector(q).__view.win && document.querySelector('.map-scale'), C, { timeout: 15000 })
+      await page.keyboard.press('l')
+      const p = (await look()).win
+      await page.keyboard.press('-')
+      await page.waitForSelector('.map-scale', { state: 'detached' })
+      const st = await look()
+      expect(st.win && st.win[1] - st.win[0] > p[1] - p[0], `the pass's window ${p}, by hand ${st.win}`)
+      expect(await page.evaluate(() => window.__pacerProxy.sync().playing) && await page.getAttribute('.pass-ctl button[aria-label="Loop this pass"]', 'aria-pressed') === 'true', 'the pass or its loop stopped')
+      await page.waitForTimeout(400)
+      expect(JSON.stringify((await look()).win) === JSON.stringify(st.win), 'the pass took the window back')
+      await page.keyboard.press('Escape')
+      await unzoomed('Esc')
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+    })
+    const worst = await step('six laps, zoomed and moved with a 4x slower processor', async () => {
+      if (browserName !== 'chrome') return 'not measured here'
+      const ids = await page.$$eval(LAPS, (r) => r.filter((x) => !x.classList.contains('sel')).slice(0, 5).map((x) => x.id))
+      for (const id of ids) await page.locator(`#${id} .lay`).click()
+      expect(await page.evaluate((q) => document.querySelector(q).__view.more.length, C) === Math.min(5, ids.length), 'the laps are not on the chart')
+      await page.waitForFunction(([q, n]) => new Set((document.querySelector(q).dataset.brakes ?? '').split(' ').map((b) => b.split(',')[0])).size === n, [C, ids.length + 1], { timeout: 15000 })   // each with its brake points (WEB-168)
+      const cdp = await page.context().newCDPSession(page), took = []
+      await page.evaluate(() => { window.__long = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] }) })
+      const r = await page.locator(C).boundingBox()
+      for (let k = 0; k < 3 && !(Math.min(...took) < 50); k++) {   // a busy machine is not busy each time (WEB-163)
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+        await page.evaluate(() => { window.__long.length = 0 })
+        await page.mouse.move(r.x + r.width / 2, r.y + 70)
+        await page.keyboard.down('Control')
+        for (let i = 0; i < 24; i++) { await page.mouse.wheel(0, i < 12 ? -20 : 20); await page.waitForTimeout(16) }
+        await page.keyboard.up('Control')
+        await page.keyboard.press('+')
+        for (let i = 0; i < 16; i++) { await page.mouse.wheel(i < 8 ? 40 : -40, 0); await page.waitForTimeout(16) }
+        await drawn()
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
+        await page.waitForTimeout(100)
+        took.push(await page.evaluate(() => Math.max(0, ...window.__long)))
+        await page.keyboard.press('0')
+        await drawn()
+      }
+      expect(Math.min(...took) < 50, `the longest tasks ${took.map(Math.round)} ms`)
+      return `${Math.min(...took) ? `${Math.round(Math.min(...took))} ms the longest task` : 'no long task'} at 4x with ${ids.length + 1} laps`
+    })
+    await page.keyboard.press('+')
+    await fitsAll(page, (w) => `the zoomed chart at ${w}`)
+    expect(!out.length, `foreign: ${out}`)
+    return `wheel, Shift+drag, sideways wheel, axis, keys and buttons; the page scrolls under a plain wheel; back by 0, Esc, Whole lap and another lap; over a comparison, N and a looping pass; ${worst}; 0 foreign requests`
+  },
+
+  // WEB-169. Several laps on the chart: by their ticks, Ctrl+click, Shift+↓ ↑ and the keyboard; each in its colour, named under the
+  // chart; the video, the selected lap and its line stay; six at most, the slowest gone and said so; a comparison has the chart to itself.
+  async 'chart-laps'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, long())) === 'laps', 'no laps')
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    await page.waitForSelector('.lay')
+    const C = '.slot-chart canvas', drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    const look = async () => { await drawn(); return page.evaluate((q) => { const v = document.querySelector(q).__view, S = window.__pacerProxy.sync()
+      return { more: v.more.map((l) => l.n), sel: v.primary.n, ticks: [...document.querySelectorAll('.lay input:checked')].map((i) => +i.closest('tr').id.slice(3)), aim: S.aimT, playing: S.playing,
+        names: [...document.querySelectorAll('.hands-key > *')].map((e) => e.textContent), note: document.querySelector('.hands-note').textContent, label: document.querySelector(q).getAttribute('aria-label') } }, C) }
+    const inks = (hex) => page.evaluate(([q, h]) => {
+      const v = document.querySelector(q).__view, c = v.layer, d = c.getContext('2d').getImageData(0, 0, c.width, Math.floor(c.height - (18 + v.strip) * v.size.dpr)).data, t = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && t.every((v, k) => Math.abs(d[i + k] - v) < 12)) n++
+      return n
+    }, [C, hex])
+    const rows = await page.$$eval(LAPS, (r) => r.map((x) => ({ n: +x.id.slice(3), t: x.cells[1].textContent, best: x.classList.contains('fastest') })))
+    const sel = rows[2].n
+    await page.click(`#lap${sel} td:nth-child(2)`)
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading })
+    const st0 = await look(), others = rows.filter((r) => r.n !== sel)
+    expect(!st0.more.length && !st0.names.length && !(await inks('#5BC8E0')), `at rest: ${JSON.stringify(st0)}`)
+    const same = (st, what) => expect(st.sel === sel && Math.abs(st.aim - st0.aim) < 0.1 && !st.playing, `${what} moved the selected lap or the video: ${JSON.stringify(st)}`)
+    await step('a tick, Ctrl+click, and the way off', async () => {
+      await page.locator(`#lap${others[0].n} .lay`).click()
+      let st = await look()
+      same(st, 'a tick')
+      expect(st.more.join() === String(others[0].n) && st.names.length === 2 && st.names[0].startsWith(`lap ${sel} `) && st.names[1].startsWith(`lap ${others[0].n} ${others[0].t}`), JSON.stringify(st))
+      expect(st.label.includes(`with lap ${others[0].n} ${others[0].t}`) && await inks('#5BC8E0') > 100, `its line: ${await inks('#5BC8E0')} px, ${st.label}`)
+      await page.click(`#lap${others[2].n} td:nth-child(2)`, { modifiers: ['ControlOrMeta'] })
+      st = await look()
+      same(st, 'Ctrl+click')
+      expect(st.more.join() === `${others[0].n},${others[2].n}` && await inks('#B794F6') > 8, `Ctrl+click: ${st.more}, ${await inks('#B794F6')} px`)
+      await page.locator('.hands-key button').first().click()
+      st = await look()
+      expect(st.more.join() === String(others[2].n) && st.ticks.join() === String(others[2].n) && await page.evaluate(() => !!document.activeElement.closest('.hands')), `taken off by its name: ${JSON.stringify(st)}`)
+      await page.click(`#lap${others[2].n} td:nth-child(2)`, { modifiers: ['ControlOrMeta'] })
+      st = await look()
+      expect(!st.more.length && !st.names.length && !(await inks('#5BC8E0')), `Ctrl+click again: ${JSON.stringify(st)}`)
+    })
+    await step('by the keyboard', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('Shift+ArrowDown'); await page.keyboard.press('Shift+ArrowDown')
+      let st = await look()
+      same(st, 'Shift+↓')
+      expect(st.more.join() === `${rows[3].n},${rows[4].n}`, `⇧↓ ⇧↓: ${st.more}`)
+      await page.keyboard.press('Shift+ArrowUp'); await page.keyboard.press('Shift+ArrowUp'); await page.keyboard.press('Shift+ArrowUp')
+      st = await look()
+      expect(st.more.join() === String(rows[1].n), `⇧↑ ⇧↑ ⇧↑: ${st.more}`)
+      await page.focus(`#lap${rows[4].n} .lay input`)
+      await page.keyboard.press('Space')
+      st = await look()
+      same(st, 'Space on a tick')
+      expect(st.more.join() === `${rows[1].n},${rows[4].n}`, `Space on a tick: ${st.more}`)
+      await page.keyboard.press('Space')
+      await page.locator(`#lap${rows[1].n} .lay`).click()
+    })
+    const said = await step('six at most', async () => {
+      const slowest = [...others].sort((a, b) => (a.t < b.t ? 1 : -1))[0], five = others.filter((r) => r !== slowest).slice(0, 5)
+      for (const r of five.slice(0, 4)) await page.locator(`#lap${r.n} .lay`).click()
+      await page.locator(`#lap${slowest.n} .lay`).click()
+      expect((await look()).more.length === 5 && !(await look()).note, `five beside the selected one: ${JSON.stringify([await look(), five.map((r) => r.n), slowest, rows])}`)
+      await page.locator(`#lap${five[4].n} .lay`).click()
+      const st = await look()
+      expect(st.more.join() === five.map((r) => r.n).sort((a, b) => a - b).join() && st.ticks.join() === st.more.join() && /^The charts overlay at most 6 laps — showing the .* of 7 selected: laps /.test(st.note), JSON.stringify(st))
+      return st.note
+    })
+    await step('another lap selected, a sort, and a comparison', async () => {
+      const was = (await look()).more, to = was[0]
+      await page.click(`#lap${to} td:nth-child(2)`)
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      let st = await look()
+      expect(st.sel === to && st.more.join() === was.slice(1).join() && st.names[0].startsWith(`lap ${to} `), `lap ${to} selected: ${JSON.stringify(st)}`)
+      await page.click('section.laps th:nth-child(2)')
+      expect((await look()).ticks.slice().sort((a, b) => a - b).join() === was.join(), 'the ticks went with the sort')
+      await page.keyboard.press('c')
+      await page.waitForSelector('.vs-chip')
+      st = await look()
+      expect(!st.more.length && await page.$$eval('.lay input', (i) => i.every((x) => x.disabled)), `in a comparison: ${JSON.stringify(st)}`)
+      await page.keyboard.press('c')
+      await page.waitForSelector('.vs-chip', { state: 'detached' })
+      expect((await look()).more.join() === was.slice(1).join(), `after it: ${(await look()).more}`)
+    })
+    await step('the best lap with others beside it', async () => {
+      const best = rows.find((r) => r.best).n
+      await page.keyboard.press('Shift+F')
+      const strip = () => page.evaluate((q) => { const v = document.querySelector(q).__view; return [v.primary.n, v.strip, v.moreD.length] }, C)
+      await drawn()
+      const [n, h, d] = await strip()
+      expect(n === best && h > 0 && d === (await look()).more.length && d > 0, `lap ${n}, a Δ strip of ${h} px with ${d} curves`)
+      while (await page.locator('.hands-key button').count()) { await page.locator('.hands-key button').first().click(); await drawn() }
+      expect(/Δ to the ideal lap/.test((await look()).label), `alone it is read against the ideal again: ${(await look()).label}`)
+    })
+    for (const r of others.slice(0, 5)) if (!(await page.locator(`#lap${r.n} input`).isChecked()) && !(await page.locator(`#lap${r.n} input`).isDisabled())) await page.locator(`#lap${r.n} .lay`).click()
+    await fitsAll(page, (w) => `the chart of several laps at ${w}`)
+    for (const w of [1000, 768]) {   // the table is narrowest beside the map: a tick on a line of its own lay over "vs"
+      await sized(page, w)
+      const [over, wrapped] = await page.evaluate(() => { const b = document.querySelector('section.laps'); return [b.scrollWidth - b.clientWidth, [...document.querySelectorAll('.lay')].filter((e) => e.getBoundingClientRect().top > e.closest('td').querySelector('.vs').getBoundingClientRect().bottom - 2).length] })
+      expect(over <= 0 && !wrapped, `at ${w}: ${wrapped} ticks under their "vs", the table ${over} px too wide`)
+    }
+    expect(!out.length, `foreign: ${out}`)
+    return `by tick, Ctrl+click, Shift+↓ ↑ and Space, the video left alone; "${said}"; kept over a selection and a sort, off in a comparison; 0 foreign requests`
+  },
+
+  // WEB-169. The readout under the chart and the datum: the statistic follows the window, D drops A at the cursor, B is the playhead;
+  // dragging A moves no video; the letters go by their place; refused outside the lap. The figures and words are check.mjs's.
+  async 'chart-datum'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, known())) === 'laps', 'no laps')
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    const C = '.slot-chart canvas', drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    await page.click(`${LAPS}:not(.fastest) td:nth-child(2)`)
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading })
+    const say = async () => { await drawn(); return page.textContent('.hands-say') }, dat = async () => { await drawn(); return page.isVisible('.hands-datum') ? page.$$eval('.hands-datum span', (s) => s.map((x) => x.textContent)) : null }
+    const box = await page.locator(C).boundingBox(), y = box.y + 70, X = (f) => box.x + 38 + (box.width - 48) * f
+    const caps = () => page.evaluate(() => ['.hands-a', '.hands-b'].map((q) => { const e = document.querySelector(q); return [e.hidden, getComputedStyle(e, '::after').content.replace(/"/g, ''), e.getBoundingClientRect().x] }))
+    const speeds = await step('the statistics of the part shown', async () => {
+      await page.mouse.click(X(0.5), y)
+      const value = await say()
+      expect(/^lap \d+ · window whole lap · value   speed \d+\.\d km\/h   Δ to best [+−]?\d+\.\d{3} s$/.test(value), value)
+      const want = await page.evaluate((q) => { const v = document.querySelector(q).__view, s = v.session; let lo = 1e9, hi = 0; for (let i = v.primary.startIdx; i <= v.primary.endIdx; i++) { lo = Math.min(lo, s.speed[i] * 3.6); hi = Math.max(hi, s.speed[i] * 3.6) } return [lo, hi, s.speed[v.marker] * 3.6] }, C)
+      expect(Math.abs(parseFloat(value.split('speed ')[1]) - want[2]) < 0.051, `${value}: the fix has ${want[2]}`)
+      const got = {}
+      for (const k of ['min', 'max', 'mean', 'range', 'delta']) { await page.selectOption('.hands select', { label: k }); const t = await say(); expect(t.includes(` · ${k}   speed `), t); got[k] = parseFloat(t.split('speed ')[1]) }
+      expect(Math.abs(got.min - want[0]) < 1 && Math.abs(got.max - want[1]) < 1 && got.mean > got.min && got.mean < got.max && Math.abs(got.range - (got.max - got.min)) < 0.11, `${JSON.stringify(got)}, the fixes ${want}`)
+      await page.selectOption('.hands select', { label: 'mean' })
+      const whole = await say()
+      for (let i = 0; i < 4; i++) { await page.click('.hands button[aria-label="Zoom in"]'); await drawn() }
+      const part = await say(), mean = await page.evaluate((q) => { const v = document.querySelector(q).__view, s = v.session, a = s.dist[v.primary.startIdx], got = []; for (let i = v.primary.startIdx; i <= v.primary.endIdx; i++) if (s.dist[i] - a >= v.win[0] && s.dist[i] - a <= v.win[1]) got.push(s.speed[i] * 3.6); return got.reduce((x, y) => x + y) / got.length }, C)
+      const shown = parseFloat(part.split('speed ')[1])
+      expect(/window \d+ m → \d+ m · mean/.test(part) && Math.abs(shown - mean) < 2.5 && Math.abs(shown - parseFloat(whole.split('speed ')[1])) > 2.5, `zoomed: ${part}; its fixes ${mean}; before ${whole}`)
+      await page.keyboard.press('0')
+      expect(await say() === whole, 'the whole lap again')
+      await page.selectOption('.hands select', { label: 'value' })
+      return got
+    })
+    await step('D, and what lies between', async () => {
+      await page.mouse.click(X(0.3), y)
+      await page.focus('section.laps > table')
+      await page.keyboard.press('d')
+      expect(/^A dropped at \d+ m — scrub the cursor away/.test((await dat())[0]), JSON.stringify(await dat()))
+      await page.mouse.click(X(0.45), y)
+      const [one, two, three] = await dat()
+      const m = /^A→B   Δt (\d+\.\d\d) s   Δd (\d+\.\d) m   Δ to best over it [+−]?\d\.\d{3} s$/.exec(one), len = await page.evaluate((q) => document.querySelector(q).__view.xMax, C)
+      expect(m && Math.abs(m[2] - 0.15 * len) < 6 && /^speed   A \d+\.\d → B \d+\.\d km\/h   Δ [+−]?\d+\.\d   slope [+−]\d+\.\d\d km\/h\/s$/.test(two) && /^mean \d+\.\d   min \d+\.\d   max \d+\.\d$/.test(three), JSON.stringify([one, two, three]))
+      expect(parseFloat(two.split('→ B ')[1]) === parseFloat((await say()).split('speed ')[1]), `B is ${two}, the readout ${await say()}`)
+      await page.keyboard.press('d')
+      expect(!(await page.isVisible('.hands-datum')) && (await caps())[0][0], 'D again')
+      await page.keyboard.press('d')
+    })
+    await step('A dragged past B, close to it, and out of sight', async () => {
+      const aim = () => page.evaluate(() => window.__pacerProxy.sync().aimT), t = await aim()
+      await page.mouse.click(X(0.45), y)
+      await page.keyboard.press('d'); await page.keyboard.press('d')
+      await page.mouse.click(X(0.3), y)
+      await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.seekBusy && !S.loading })   // the aim settles on the picture's own time
+      await drawn()
+      const at = await aim(), a0 = (await caps())[0]
+      expect(a0[1] === 'B' && (await caps())[1][1] === 'A', `the datum after the cursor: ${JSON.stringify(await caps())}`)
+      await page.mouse.move(a0[2] + 1, y); await page.mouse.down(); await page.mouse.move(X(0.2), y, { steps: 6 }); await page.mouse.up()
+      const c = await caps()
+      expect(Math.abs(await aim() - at) < 0.1 && Math.abs(c[0][2] - X(0.2)) < 2 && c[0][1] === 'A' && c[1][1] === 'B', `dragged: ${JSON.stringify(c)}, the video ${at} → ${await aim()} (${t})`)
+      await page.mouse.move(X(0.2), y); await page.mouse.down(); await page.mouse.move(X(0.295), y, { steps: 6 }); await page.mouse.up()
+      expect(/slope — needs ≥ 1\.0 s, got 0\.\d\d s$/.test((await dat())[1]), `under a second: ${await dat()}`)
+      await page.keyboard.press('+')
+      await drawn()
+      await page.focus('.hands-bar'); await page.keyboard.press('End')
+      await drawn()
+      expect((await caps()).every((x) => x[0]) && /^A→B/.test((await dat())[0]), 'the lines out of sight, the figures not')
+      await page.keyboard.press('0')
+      const f = await page.evaluate((q) => document.querySelector(q).__view.xMax, C)
+      await page.keyboard.press('Shift+F')
+      await drawn()
+      expect(!(await caps())[0][0] && Math.abs((await caps())[0][2] - X(0.295)) < 3, `kept on another lap: ${JSON.stringify(await caps())} of ${f}`)
+    })
+    await step('no datum outside the lap', async () => {
+      await page.evaluate(() => document.activeElement.blur())
+      await page.keyboard.press('d')
+      await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(0.2) })   // the out-lap
+      await page.waitForFunction((q) => { const v = document.querySelector(q).__view; return v.marker < v.primary.startIdx || v.marker > v.primary.endIdx }, C, { timeout: 8000 })
+      await page.keyboard.press('d')
+      expect(await text(page, '.hands-note') === 'no datum: the playhead is not inside one of the plotted laps' && !(await page.isVisible('.hands-datum')), await text(page, '.hands-note'))
+    })
+    await page.mouse.click(X(0.3), y); await page.keyboard.press('d'); await page.mouse.click(X(0.6), y)
+    await fitsAll(page, (w) => `the chart with a datum at ${w}`)
+    expect(!out.length, `foreign: ${out}`)
+    return `min ${speeds.min}, max ${speeds.max}, mean ${speeds.mean} km/h over the lap and others over a part; A dragged past B with the video still; refused outside the lap; 0 foreign requests`
+  },
+
+  // WEB-169. The same under a finger on a phone: two fingers zoom and move the chart and neither the video nor the page, one scrubs as
+  // before, a tap seeks; the ticks and the buttons are 44 px to the finger; the readout and names fit 360 px.
+  async 'chart-touch'() {
+    const page = await newPage(site.url, PHONE), out = foreign(page)
+    try {
+      expect((await open(page, known())) === 'laps', 'no laps')
+      await page.waitForSelector('.hands', { timeout: 15000 })
+      await page.waitForSelector('.lay')
+      const C = '.slot-chart canvas', drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+      await page.evaluate(() => { document.querySelector('.slot-chart').scrollIntoView({ block: 'center' }) })
+      await page.waitForFunction(() => window.__pacerProxy?.sync() && !window.__pacerProxy.sync().seekBusy && !window.__pacerProxy.sync().loading)
+      await drawn()
+      const look = async () => { await drawn(); return page.evaluate((q) => { const v = document.querySelector(q).__view, S = window.__pacerProxy.sync(); return { win: v.win, len: v.xMax, aim: S.aimT, y: scrollY, zoom: visualViewport.scale } }, C) }
+      const cdp = browserName === 'chrome' ? await page.context().newCDPSession(page) : null, send = (type, xs, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x, y, id })) })
+      const r = await page.locator(C).boundingBox(), y = r.y + 90, X = (f) => r.x + 38 + (r.width - 48) * f, st0 = await look()
+      if (cdp) await step('two fingers', async () => {
+        await send('touchStart', [X(0.4)], y)
+        await send('touchStart', [X(0.4), X(0.6)], y)
+        for (let i = 1; i <= 6; i++) await send('touchMove', [X(0.4 - 0.05 * i), X(0.6 + 0.05 * i)], y)
+        const a = await look()
+        expect(a.win && Math.abs(a.win[1] - a.win[0] - st0.len / 4) < 0.02 * st0.len && Math.abs((a.win[0] + a.win[1]) / 2 / st0.len - 0.5) < 0.03, `spread from 20 to 80 %: ${JSON.stringify(a)}`)
+        for (let i = 1; i <= 4; i++) await send('touchMove', [X(0.1 + 0.03 * i), X(0.9 - 0.27 + 0.03 * i + 0.15)], y)
+        await send('touchEnd', [], y)
+        const b = await look()
+        expect(b.win && b.aim === st0.aim && b.y === st0.y && b.zoom === st0.zoom, `the video or the page moved: ${JSON.stringify([st0, b])}`)
+      })
+      else { await page.locator('.hands button[aria-label="Zoom in"]').tap(); expect((await look()).win, 'the + button') }
+      await step('one finger and a tap', async () => {
+        const a = await look()
+        if (cdp) {
+          await send('touchStart', [X(0.3)], y)
+          for (let i = 1; i <= 5; i++) await send('touchMove', [X(0.3 + 0.08 * i)], y)
+          await send('touchEnd', [], y)
+          expect((await look()).aim !== a.aim, 'a finger along the chart no longer moves the video')
+        }
+        const b = await look()
+        await page.touchscreen.tap(X(0.2), y)
+        const c = await look()
+        expect(c.aim !== b.aim && JSON.stringify(c.win) === JSON.stringify(a.win), `a tap: ${JSON.stringify([b, c])}`)
+        await page.locator('.hands button:has-text("Whole lap")').tap()
+        expect(!(await look()).win, 'Whole lap')
+      })
+      await step('the datum, the ticks and their size', async () => {
+        await page.locator('.hands button:has-text("Datum")').tap()
+        await page.touchscreen.tap(X(0.7), y)
+        await drawn()
+        expect(/^A→B/.test(await page.textContent('.hands-datum span')), await page.textContent('.hands-datum'))
+        const ids = (await page.$$eval(LAPS, (t) => t.filter((x) => !x.classList.contains('sel')).map((x) => x.id))).slice(0, 2)
+        for (const id of ids) await page.locator(`#${id} .lay`).tap()
+        await drawn()
+        expect(await page.evaluate((q) => document.querySelector(q).__view.more.length, C) === 2, 'two ticks')
+        const small = await page.evaluate(() => [...document.querySelectorAll('.hands :is(button, select)')].map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.slice(0, 12), b.width, b.height] }).filter(([, w, h]) => w < 44 || h < 44))
+        const reach = await page.$eval(`#${ids[0]} .lay`, (e) => { e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return [[0, -20], [0, 20], [16, 0]].every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy)?.closest('.lay') === e) })
+        expect(!small.length && reach, `under a finger: ${JSON.stringify(small)}, a tick reaches ${reach}`)
+      })
+      await fitsAll(page, (w) => `the chart by hand on a phone at ${w}`)
+      expect(!out.length, `foreign: ${out}`)
+      return 'two fingers zoom and move it, one scrubs, a tap seeks; the datum and two ticks by a finger; 44 px targets; 0 foreign requests'
+    } finally { await page.context().close() }
+  },
+
+  // WEB-169 with WEB-168: the ▼ and the shading on a zoomed and moved chart are at the metres they had, and end with the plot; of several
+  // laps each has its own ▼ by colour and shape, and a pair alone is shaded, as on the desktop.
+  async 'chart-hands-marks'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, known())) === 'laps', 'no laps')
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    await page.waitForSelector('.lay')
+    const C = '.slot-chart canvas', drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    const best = await page.$eval(`${LAPS}.fastest`, (r) => +r.id.slice(3)), [a, b, c] = await page.$$eval(`${LAPS}:not(.fastest)`, (r) => r.map((x) => +x.id.slice(3)))
+    const choose = async (n) => { await page.click(`#lap${n} td:nth-child(2)`); await page.evaluate(() => window.__pacerProxy.sync().pause()); await page.waitForFunction(([q, k]) => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading && document.querySelector(q).dataset.brakes?.startsWith(`${k},`) }, [C, n], { timeout: 15000 }) }
+    // Off the layer, which has no cursor on it: the marks by lap and metre with the ink at their middle; the metres and columns that are shaded.
+    const look = async () => { await drawn(); return page.evaluate((q) => {
+      const cv = document.querySelector(q), v = cv.__view, L = v.layer, g = L.getContext('2d'), k = v.size.dpr, x0 = v.xPx(0), per = v.xPx(1) - x0, d = g.getImageData(0, 0, L.width, L.height).data
+      const hex = (x, y) => '#' + [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')
+      const cols = new Set(), hues = ['26e07a', 'ff4d4d'].map((h) => [0, 2, 4].map((j) => parseInt(h.slice(j, j + 2), 16)))
+      const key = (cv.dataset.inkKey ?? '0,0').split(' ')[0].split(',').map(Number)
+      for (let y = 24 * k; y < L.height - (30 + v.strip) * k; y++) for (let x = 0; x < L.width; x++) { const i = 4 * (Math.floor(y) * L.width + x)
+        if (Math.abs(d[i + 3] - 110) < 3 && hues.some((h) => h.every((c, j) => Math.abs(d[i + j] - c) < 4)) && Math.abs(y / k - key[1] - 6) > 14) cols.add(x) }
+      return { marks: (cv.dataset.brakes ?? '').split(' ').filter(Boolean).map((t) => { const [n, shape, x, y] = t.split(','); return { n: +n, shape, x: +x, y: +y, m: (x - x0) / per, ink: hex(+x, +y) } }),
+        shaded: [...cols].map((x) => ({ x: x / k, m: (x / k - x0) / per })), per, gain: cv.dataset.gain ?? '', win: v.win, lo: v.xPx(v.xLo), hi: v.xPx(v.xMax), label: v.describe() }
+    }, C) }
+    // `now`, against the whole lap as it was drawn: the same marks and shading at the same metres, none beyond the plot, none lost.
+    const held = (now, whole, what) => {
+      const seen = whole.marks.filter((k) => k.m > now.win[0] + 1 && k.m < now.win[1] - 1)
+      expect(seen.length > 0 && seen.every((k) => now.marks.some((j) => j.n === k.n && j.shape === k.shape && Math.abs(j.m - k.m) < 0.6)), `${what}: marks at ${JSON.stringify(now.marks)}, the whole lap's ${JSON.stringify(seen)}`)
+      expect([...now.marks, ...now.shaded].every((k) => k.x >= now.lo - 1 && k.x <= now.hi + 1), `${what}: beyond the plot`)
+      // a sliver thinner than a pixel on the whole lap is wider here, so more may be seen; what was seen is all there
+      const was = whole.shaded.filter((k) => k.m > now.win[0] + 3 && k.m < now.win[1] - 3), near = (list, m) => list.some((j) => Math.abs(j.m - m) < 2.5 / whole.per)
+      const lost = was.filter((k) => !near(now.shaded, k.m)), far = now.shaded.filter((k) => !near(whole.shaded, k.m))
+      expect(was.length > 5 && lost.length <= 0.05 * was.length && far.length <= 0.2 * now.shaded.length, `${what}: of ${was.length} shaded columns ${lost.length} are lost, of ${now.shaded.length} now ${far.length} are elsewhere`)
+    }
+    // Laps this level brake within metres of each other: the zoom tells their marks apart. In on lap `n`'s, the furthest from the others', until it is clear of them.
+    const clear = async (n, colour) => {
+      const st = await look(), alone = (k) => Math.min(...st.marks.filter((j) => j.n !== n).map((j) => Math.abs(j.m - k.m))), it = st.marks.filter((k) => k.n === n).sort((p, q) => alone(q) - alone(p))[0]
+      const r = await page.locator(C).boundingBox()
+      let got
+      for (let i = 0; i < 9; i++) {
+        const now = await look()
+        got = now.marks.filter((k) => k.n === n).sort((p, q) => Math.abs(p.m - it.m) - Math.abs(q.m - it.m))[0]
+        if (got.ink === colour) break
+        await page.mouse.move(r.x + got.x, r.y + 70)
+        await page.keyboard.down('Control')
+        await page.mouse.wheel(0, -40)
+        await page.keyboard.up('Control')
+      }
+      expect(got.ink === colour && Math.abs(got.m - it.m) < 0.6, `lap ${n}'s mark at ${it.m} m is ${JSON.stringify(got)}, not ${colour}`)
+      await page.mouse.move(r.x + got.x, r.y + got.y)
+      await page.waitForFunction(([q, t]) => document.querySelector(q).title.startsWith(t), [C, `Brake point, lap ${n}: `], { timeout: 5000 }).catch(async () => expect(false, `the hover on lap ${n}'s says "${await page.getAttribute(C, 'title')}"`))
+      await page.keyboard.press('0')
+    }
+    let whole
+    await step('zoomed and moved', async () => {
+      await choose(a)
+      await page.waitForFunction((q) => document.querySelector(q).dataset.gain, C, { timeout: 15000 })
+      whole = await look()
+      expect(whole.shaded.length > 10 && whole.marks.every((k) => k.n === a && k.ink === '#ffb21e'), JSON.stringify([whole.shaded.length, whole.marks]))
+      const mid = whole.shaded[Math.floor(whole.shaded.length / 2)], r = await page.locator(C).boundingBox()   // where there is something to see
+      await page.mouse.move(r.x + mid.x, r.y + 70)
+      await page.keyboard.down('Control')
+      for (let i = 0; i < 2; i++) await page.mouse.wheel(0, -40)
+      await page.keyboard.up('Control')
+      const near = await look()
+      expect(near.win && near.per > 2 * whole.per && near.gain === whole.gain, `${near.per / whole.per}× in`)
+      held(near, whole, 'zoomed')
+      await page.mouse.wheel(40, 0)
+      const moved = await look()
+      expect(moved.win[0] !== near.win[0], 'not moved')
+      held(moved, whole, 'moved')
+    })
+    await step('one lap laid over: the two are the pair', async () => {
+      await page.keyboard.press('0')
+      await page.locator(`#lap${b} .lay`).click()
+      const st = await look(), theirs = st.marks.filter((k) => k.n === b)
+      expect(st.gain && st.gain !== whole.gain && st.label.includes(`shaded where lap ${a} is quicker or slower than lap ${b}`), `shaded as ${st.gain}: ${st.label}`)
+      expect(theirs.length > 2 && theirs.every((k) => k.shape === 'star') && st.marks.filter((k) => k.n === a).every((k) => k.shape === 't' && k.ink === '#ffb21e'), JSON.stringify(st.marks))
+      await clear(b, '#5bc8e0')
+    })
+    await step('two laid over: no pair, no shading', async () => {
+      await page.locator(`#lap${c} .lay`).click()
+      const st = await look()
+      expect(!st.gain && !st.shaded.length && !/shaded/.test(st.label), `shaded: ${st.gain}, ${st.label}`)
+      expect([[a, 't'], [b, 'star'], [c, 's']].every(([n, s]) => st.marks.some((k) => k.n === n) && st.marks.every((k) => k.n !== n || k.shape === s) && new RegExp(`brake points? of lap ${n} marked`).test(st.label)), JSON.stringify([st.marks, st.label]))
+      await clear(c, '#b794f6')
+    })
+    await fitsAll(page, (w) => `the marks of three laps at ${w}`)
+    await step('the fastest lap, with one beside it and alone', async () => {
+      await page.locator(`#lap${c} .lay`).click()
+      await choose(best)
+      const r = await page.locator(C).boundingBox()
+      await page.mouse.click(r.x + r.width / 2, r.y + 70)   // the cursor into the lap: a lap chosen starts a picture before its line
+      let st = await look()
+      expect(!/ideal lap/.test(st.label) && await page.getAttribute('.ideal-btn', 'aria-disabled') === 'false' && /Δ to best 0\.000 s/.test(await page.textContent('.hands-say')), `beside another: ${st.label}; ${await page.textContent('.hands-say')}`)
+      await page.locator('.hands-key button').click()
+      st = await look()
+      expect(/Δ to the ideal lap \+/.test(st.label) && await page.getAttribute('.ideal-btn', 'aria-disabled') === 'true' && /Δ to ideal \+?\d/.test(await page.textContent('.hands-say')), `alone: ${st.label}; ${await page.textContent('.hands-say')}`)
+    })
+    expect(!out.length, `foreign: ${out}`)
+    return `the ▼ and the shading at their metres zoomed and moved, inside the plot; a pair shaded, three laps not; each lap's ▼ in its colour and shape; the fastest lap against the ideal only when alone; 0 foreign requests`
+  },
+
   // WEB-161. The shortcut card and the desktop's keys that the web lacked. Its words are check.mjs's.
   async 'shortcuts'(page) {
     const out = foreign(page)
@@ -2496,7 +3020,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   async 'a11y-analysis'(page) {
     const out = foreign(page), key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab', on = () => page.evaluate(() => document.activeElement.outerHTML.slice(0, 90))
     expect(await open(page, gp(), '?r') === 'laps', 'no laps')
-    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length === 3, null, { timeout: 30000 })
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats && document.querySelectorAll('.secondary summary').length >= 3, null, { timeout: 30000 })   // the reference panel comes when the page is idle
     expect(await page.evaluate(() => document.querySelectorAll('main').length === 1 && document.querySelectorAll('h1').length && document.activeElement.matches('main h1')), 'no one main part whose h1 has the focus')
     for (const s of await page.$$('.secondary summary')) { await page.keyboard.press(key); await s.focus(); await page.keyboard.press('Enter') }
     await page.waitForSelector('.where-rows button')
@@ -5543,6 +6067,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
   // WEB-113: the demo's drawn player takes the same pass: played, looped, slowed.
   async 'play-pass-demo'(page) {
     const out = foreign(page)
+    await page.addInitScript(() => { HTMLMediaElement.prototype.canPlayType = () => '' })   // no film (WEB-176): the drawn player stays
     await page.goto(page.base + '?perf&demo')
     await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
     await page.click('details.stats > summary')
@@ -6825,18 +7350,325 @@ print(json.dumps({
     return `C${c}, lap ${a} (${N[0]} frames) over lap ${b} (${N[1]}): ${v.nb_read_frames} frames, each pane its own clip, the shorter held; the sound ends with lap ${a}'s`
   },
 
-  // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.
-  async 'compare-video-demo'(page) {
-    await page.goto(page.base)
-    await page.click('#demo')
-    await page.waitForSelector(LAPS, { timeout: 30000 })
-    const rows = await page.$$(LAPS)
-    await rows[0].click()
-    await (await rows[rows.length - 1].$('button.vs')).click()
-    await page.waitForSelector('.vs-chip')
-    await page.waitForTimeout(800)
-    expect(!(await page.$('[data-compare-pane], .cmp-badge')) && !(await page.evaluate(() => window.__pacerCompare)), 'a second pane in the demo')
-    return 'a reference picked; no second pane, no error'
+  // WEB-176. The demo's film: not a byte of it for a visitor who opens no demo; the first lap and the drawn view do not wait for
+  // it; it takes over where the drawn view was, playing; every lap's picture is in step with its telemetry; two laps side by
+  // side; the whole screen; the export. (It was WEB-37's case that the demo has no second pane.)
+  async 'demo-video'() {
+    const page = await newPage(site.url, { serviceWorkers: 'block' })
+    try {
+      const out = foreign(page), film = [], laps = []
+      let go
+      const held = new Promise((ok) => { go = ok })
+      page.on('request', (r) => { (/\.mp4$/.test(r.url()) ? film : /\.bin$/.test(r.url()) ? laps : []).push(r.url()) })
+      await page.route('**/*.mp4', async (r) => { await held; await r.continue() })
+      await page.goto(page.base + '?perf')
+      await page.waitForLoadState('networkidle')
+      const sw = await (await page.request.get(`${page.base}sw.js`)).text()
+      expect(!film.length && !/\.mp4"/.test(sw) && /assets\/demo-[\w-]{8}\.bin"/.test(sw), `asked for before the demo: ${film}; or kept by the service worker, or its laps are not`)
+      const note = '.slot-video .player-note'
+      const at = await step('the drawn view while it loads', async () => {
+        await page.click('#demo')
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+        expect(laps.length && laps.every((u) => /\/assets\/demo-[\w-]{8}\.bin$/.test(u)), `the demo's laps come from ${laps}`)
+        await page.waitForSelector('.slot-video .pass-ctl select', { timeout: 15000 })
+        expect(/loading/.test(await text(page, note)) && await page.$eval('.export .primary', (b) => b.disabled), `it says "${await text(page, note)}"`)
+        await fitsAll(page, (w) => `the demo without its video at ${w}`)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await (await lapRowOf(page, 3)).click()
+        await page.waitForFunction(() => { const s = document.querySelector('.slot-chart canvas').__view.session; return s.mediaT[window.__pacerMarkerIdx()] > s.laps[2].startMediaT + 1 })
+        await page.focus('.slot-video .player-btn')
+        return page.evaluate(() => document.querySelector('.slot-chart canvas').__view.session.mediaT[window.__pacerMarkerIdx()])
+      })
+      await step('the film takes over', async () => {
+        const box = () => page.$$eval('.slot-video, .slot-map, .slot-chart, .slot-video .player-pic', (e) => JSON.stringify(e.map((x) => x.getBoundingClientRect())))
+        const was = await box()
+        go()
+        await page.waitForSelector('.slot-video video', { timeout: 15000 })
+        await page.waitForFunction((at) => window.__pacerProxy.t() > at + 1 && window.__pacerProxy.sync().playing, at, { timeout: 15000 })
+        const now = await page.evaluate(() => { const y = window.__pacerProxy.sync(), l = y.session.laps[2]; return [y.currentT - l.startMediaT, y.currentT < l.endMediaT, document.activeElement?.className] })
+        expect(now[1] && now[0] < 30 && now[2] === 'player-btn', `it went on ${now[0]} s into lap 3, the focus on ${now[2]}`)
+        expect(await box() === was, 'the page moved')
+        expect(film.length === 1, `asked for ${film.length} times`)
+      })
+      await step('a lap clicked as it takes over', async () => {
+        const other = await page.context().newPage()
+        let come
+        const wait = new Promise((ok) => { come = ok })
+        await other.route('**/*.mp4', async (r) => { await wait; await r.continue() })
+        try {
+          await other.goto(page.base)
+          await other.click('#demo')
+          await other.waitForSelector(LAPS, { timeout: 30000 })
+          // The moment the player is on the page and nothing drives it yet.
+          await other.evaluate(() => new MutationObserver((_m, o) => {
+            if (!document.querySelector('.slot-video video')) return
+            o.disconnect()
+            ;[...document.querySelectorAll('section.laps tbody tr')].find((r) => r.cells[0].firstChild.textContent.trim() === '1').click()
+            // Every lap selected from here on.
+            window.__sel = []
+            new MutationObserver(() => window.__sel.push(document.querySelector('section.laps tr.sel td').firstChild.textContent.trim())).observe(document.querySelector('section.laps'), { attributes: true, subtree: true, childList: true })
+          }).observe(document.querySelector('.slot-video'), { childList: true, subtree: true }))
+          come()
+          await other.waitForFunction(() => window.__sel, null, { timeout: 10000 })
+          await other.waitForFunction(() => { const y = window.__pacerProxy.sync(), l = y?.session.laps[0]; return l && y.playing && y.currentT > l.startMediaT + 0.5 && y.currentT < l.endMediaT }, null, { timeout: 10000 })
+          const sel = await other.evaluate(() => window.__sel)
+          expect(sel.length && sel.every((n) => n === '1'), `lap 1 clicked, selected in turn: ${sel}`)
+          expect(await other.$('.slot-video .pass-ctl') && await other.$('.fs-btn'), 'no pass controls or full screen on the new player')
+        } finally { come(); await other.close() }
+      })
+      await step('an earlier lap clicked before the picture of a later one', async () => {
+        const seen = await page.evaluate(async () => {
+          const row = (n) => [...document.querySelectorAll('section.laps tbody tr')].find((r) => r.cells[0].firstChild.textContent.trim() === n), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), y = window.__pacerProxy.sync(), seen = []
+          const off = y.onFrame(() => seen.push(document.querySelector('section.laps tr.sel td').firstChild.textContent.trim()))
+          for (let k = 0; k < 24; k++) {
+            row('7').click()
+            await wait(4 * k)
+            row('2').click()
+            seen.length = 0
+            await wait(250)
+            if (!seen.length || seen.some((n) => n !== '2')) return `${4 * k} ms after lap 7: ${seen}`
+          }
+          off()
+          return ''
+        })
+        expect(!seen, `lap 2 clicked ${seen}`)
+      })
+      const near = await step('in step on every lap', async () => {
+        // The simulated kart is on one line on every lap: at one place of the lap every lap has one picture, and ten metres on another.
+        const [got, lines] = await page.evaluate(async () => {
+          const y = window.__pacerProxy.sync(), s = y.session, v = y.video, c = new OffscreenCanvas(96, 54), g = c.getContext('2d', { willReadFrequently: true })
+          y.pause()
+          // On lap `l`, `past` metres after the place where lap 4's fix nearest `d` metres was: by where the kart was, not by the metres driven.
+          const four = s.laps[3], fix = (d) => { let i = four.startIdx; while (s.dist[i] - s.dist[four.startIdx] < d) i++; return i }
+          const shot = async (l, d, past = 0) => {
+            const p = fix(d), x = s.x[p], z = s.y[p], far = (i) => Math.hypot(s.x[i] - x, s.y[i] - z)
+            let i = l.startIdx
+            for (let k = i; k < l.endIdx; k++) if (far(k) < far(i)) i = k
+            const dx = s.x[i + 1] - s.x[i - 1], dy = s.y[i + 1] - s.y[i - 1], f = ((x - s.x[i]) * dx + (z - s.y[i]) * dy) / (dx * dx + dy * dy)
+            y.seek(s.mediaT[i] + f * (s.mediaT[i + 1] - s.mediaT[i - 1]) + past / s.speed[i])
+            for (let k = 0; k < 400 && (y.firstFrameAim || y.seekBusy || y.loading); k++) await new Promise((ok) => setTimeout(ok, 10))
+            g.drawImage(v, 0, 0, 96, 54)
+            return g.getImageData(0, 0, 96, 54).data
+          }
+          const off = (a, b) => a.reduce((t, x, i) => t + Math.abs(x - b[i]), 0) / a.length, out = []
+          for (const d of [150, 480, 700]) {
+            const one = await shot(four, d), on = off(one, await shot(four, d, 12))
+            for (const l of s.laps) out.push([l.n, d, off(one, await shot(l, d)) / on])
+          }
+          // The chequered line is under the kart's nose just before the lap starts, and nowhere a second on.
+          const line = async (t) => {
+            y.seek(t)
+            for (let k = 0; k < 400 && (y.firstFrameAim || y.seekBusy || y.loading); k++) await new Promise((ok) => setTimeout(ok, 10))
+            const big = new OffscreenCanvas(480, 270).getContext('2d')
+            big.drawImage(v, 0, 0, 480, 270)
+            const p = big.getImageData(0, 130, 480, 75).data
+            let n = 0
+            for (let i = 0; i < p.length; i += 4) n += Math.min(p[i], p[i + 1], p[i + 2]) > 215 || Math.max(p[i], p[i + 1], p[i + 2]) < 45
+            return n
+          }
+          const lines = []
+          for (const l of s.laps) lines.push([await line(l.startMediaT - 0.2), await line(l.startMediaT + 1)])
+          return [out, lines]
+        })
+        const worst = got.reduce((a, b) => (b[2] > a[2] ? b : a))
+        // The place is as good as a GPS fix, a metre or two.
+        expect(got.length === 24 && worst[2] < 0.9, `lap ${worst[0]} at ${worst[1]} m is ${worst[2].toFixed(2)} of twelve metres off`)
+        expect(lines.length === 8 && lines.every(([before, after]) => before > 2000 && after < before / 3), `the start line, before and after: ${JSON.stringify(lines)}`)
+        return worst[2]
+      })
+      await step('two laps side by side', async () => {
+        await (await (await lapRowOf(page, 1)).$('button.vs')).click()
+        await page.waitForFunction(() => { const v = [...document.querySelectorAll('.slot-video video')]; return v.length === 2 && v.every((x) => x.readyState >= 2 && x.videoWidth === 1280) }, null, { timeout: 15000 })
+        await page.keyboard.press('c')
+        await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length === 1)
+      })
+      await step('the whole screen', async () => {
+        await page.keyboard.press('f')
+        await page.waitForFunction(() => document.querySelector('.slot-video.fs video')?.getBoundingClientRect().width > 1000, null, { timeout: 5000 })
+        await page.keyboard.press('Escape')
+        await page.waitForFunction(() => !document.querySelector('.slot-video.fs'))
+      })
+      const mb = await step('the export', async () => {
+        await exportStart(page)
+        await page.waitForSelector('[data-export=saved], [data-export=error]', { timeout: 120000 })
+        const made = await page.evaluate(async () => {
+          if (document.querySelector('[data-export=error]')) return document.querySelector('.export-line.err').textContent
+          const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile(), v = document.createElement('video')
+          v.src = URL.createObjectURL(f)
+          await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = no })
+          return [v.duration - window.__pacerProxy.sync().session.summary.fastestS, v.videoWidth, v.videoHeight, f.size]
+        })
+        expect(Math.abs(made[0]) < 0.1 && made[1] === 1280 && made[2] === 720 && made[3] > 1e6, `the file: ${made}`)
+        return made[3] / 1e6
+      })
+      await fitsAll(page, (w) => `the demo with its video at ${w}`)
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      const wrong = page.errors.filter((e) => browserName !== 'webkit' || !/ResizeObserver loop/.test(e))
+      expect(!wrong.length, wrong.join(' | '))
+      return `nothing of it before the demo; it goes on playing where the drawn view was, nothing moves; 8 laps in step (worst ${near.toFixed(2)} of 12 m); two side by side, full screen; ${mb.toFixed(1)} MB exported; 0 foreign requests`
+    } finally { await page.context().close() }
+  },
+
+  // WEB-176. No film to be had: the demo is what it was, says so, and its laps play in the drawn view.
+  async 'demo-video-missing'() {
+    const said = []
+    const ways = {
+      'not on the server': (r) => r.fulfill({ status: 404, body: '' }),
+      'the start page instead': (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Pacer</title>' }),
+      'the connection lost': (r) => r.abort(),
+      'a damaged file': (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: Buffer.concat([Buffer.from([0, 0, 0, 16]), Buffer.from('ftypisom'), Buffer.alloc(4000, 7)]) }),
+      'a browser without H.264': null,
+    }
+    for (const [how, answer] of Object.entries(ways)) await step(how, async () => {
+      const page = await newPage(site.url, { serviceWorkers: 'block' })
+      try {
+        const out = foreign(page)
+        let asked = 0
+        await page.route('**/*.mp4', (r) => { asked++; return answer ? answer(r) : r.continue() })
+        if (!answer) await page.addInitScript(() => { HTMLMediaElement.prototype.canPlayType = () => '' })
+        await page.goto(page.base + '?perf&demo')
+        await page.waitForSelector(LAPS, { timeout: 30000 })
+        await page.waitForFunction(() => /^No video/.test(document.querySelector('.slot-video .player-note')?.textContent ?? ''), null, { timeout: 15000 })
+        expect(asked === (answer ? 1 : 0), `asked for ${asked} times`)
+        await (await lapRowOf(page, 2)).click()
+        await page.waitForFunction(() => { const s = document.querySelector('.slot-chart canvas').__view.session; return s.mediaT[window.__pacerMarkerIdx()] > s.laps[1].startMediaT + 0.5 }, null, { timeout: 5000 })
+        expect(await page.$eval('.export .primary', (b) => b.disabled) && !(await page.$('.slot-video video, .error')), 'an export, a video or an error where there is no video')
+        await (await (await lapRowOf(page, 5)).$('button.vs')).click()
+        await page.waitForSelector('.vs-chip')
+        expect(!(await page.$('[data-compare-pane], .cmp-badge')), 'a second pane without a video')
+        await fits(page, `the demo without a video, ${how}`)
+        expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+        // The browser itself logs a request that failed; WebKit also a page that laid itself out twice (full-screen-fallback).
+        const wrong = page.errors.filter((e) => !/Failed to load resource/.test(e) && (browserName !== 'webkit' || !/ResizeObserver loop/.test(e)))
+        expect(!wrong.length, wrong.join(' | '))
+        said.push(how)
+      } finally { await page.context().close() }
+    })
+    return `${said.join('; ')}: the drawn view stays and says so, its laps play; 0 foreign requests`
+  },
+
+  // WEB-176. ⌘K, over the page that is open: found by a name, run by the keyboard and the mouse, the focus where it belongs, and
+  // the browser's own on every other page. What it finds for what is typed is the desktop's (check.mjs).
+  async 'commands'(page) {
+    const out = foreign(page), sheet = 'dialog.palette', mac = await page.evaluate(() => /Mac/.test(navigator.platform)), cmd = mac ? 'Meta+k' : 'Control+k'
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const free = () => page.evaluate((mac) => { const e = new KeyboardEvent('keydown', { key: 'k', bubbles: true, cancelable: true, metaKey: mac, ctrlKey: !mac }); return document.body.dispatchEvent(e) }, mac)
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.keys-hint', { timeout: 15000 })
+    await page.waitForSelector('.slot-video .pass-ctl select', { timeout: 15000 })
+    await page.waitForSelector('.stats-quickest button', { state: 'attached' })
+    await page.waitForSelector('.slow-find button')
+    const chosen = () => page.$eval(sheet, (d) => { const i = d.querySelector('input'), o = document.getElementById(i.getAttribute('aria-activedescendant')); return o && o.getAttribute('aria-selected') === 'true' ? o.querySelector('span').textContent : null })
+    const shows = async () => { await page.keyboard.press(cmd); await page.waitForSelector(`${sheet}[open]`, { timeout: 10000 }) }
+    const gone = () => page.waitForSelector(sheet, { state: 'detached', timeout: 5000 })
+    const ask = async (q, want) => {
+      await shows()
+      await page.keyboard.type(q)
+      await page.waitForFunction((w) => { const o = document.querySelector('dialog.palette [aria-selected=true] > span'); return o?.textContent.startsWith(w) }, want, { timeout: 5000 }).catch(async () => expect(false, `"${q}" chooses "${await chosen()}", not "${want}"`))
+    }
+    const n = await step('the list', async () => {
+      await page.focus('section.laps > table')
+      await shows()
+      const all = await page.$$eval(`${sheet} li`, (l) => l.map((x) => [x.querySelector('span').textContent, x.querySelector('small').textContent, x.querySelector('kbd')?.textContent ?? '']))
+      for (const t of ['Export fastest lap', 'Share lap…', 'Add sector', 'Save session report…', 'Mute / unmute', 'Previous corner pass', 'Next slow lap', 'Stats: Pace', 'Library']) expect(all.some((x) => x[0] === t), `no "${t}"`)
+      expect(all.some((x) => /^Quickest C1 — lap \d+$/.test(x[0])) && all.some((x) => /^Colour-blind-safe cues/.test(x[0])), `no quickest pass or cues: ${all.map((x) => x[0]).join('; ')}`)
+      expect(all.every((x) => x[0] && x[1]) && new Set(all.map((x) => x.slice(0, 2).join())).size === all.length, 'one without a name, or twice')
+      const field = await page.$eval(`${sheet} input`, (i) => [i === document.activeElement, i.getAttribute('role'), i.getAttribute('aria-expanded'), !!document.getElementById(i.getAttribute('aria-controls'))].join())
+      expect(field === 'true,combobox,true,true', `the field: ${field}`)
+      await fitsAll(page, (w) => `the commands at ${w}`)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      const bad = await complaints(page, browserName === 'chrome')
+      expect(!bad.length, bad.slice(0, 3).join('; '))
+      const first = await chosen()
+      await page.keyboard.press('ArrowUp')
+      expect(await chosen() === first, 'the arrow left the list')
+      for (let k = 0; k < 60; k++) await page.keyboard.press('PageDown')
+      const last = await page.evaluate(() => { const d = document.querySelector('dialog.palette'), o = d.querySelector('[aria-selected=true]'), l = d.querySelector('ul').getBoundingClientRect(), r = o.getBoundingClientRect(); return [o === [...d.querySelectorAll('li:not([aria-disabled=true])')].at(-1), r.top >= l.top - 1 && r.bottom <= l.bottom + 1].join() })
+      expect(last === 'true,true', `the end of the list, in sight: ${last}`)
+      await page.keyboard.type('zzz')
+      await page.waitForFunction(() => /No command matches “zzz”/.test(document.querySelector('#pal-hint').textContent))
+      await page.keyboard.press('Enter')
+      expect(await page.$(`${sheet}[open]`), 'Return on nothing closed it')
+      await page.keyboard.press('Escape')
+      await gone()
+      expect(await page.evaluate(() => document.activeElement.matches('section.laps > table')), 'Esc: the focus is not back')
+      return all.length
+    })
+    await step('the chart by hand (WEB-169)', async () => {
+      await page.waitForSelector('.hands')
+      const span = () => page.evaluate(() => { const v = document.querySelector('.slot-chart canvas').__view; return v.xMax - v.xLo })
+      const run = async (q, want) => { await ask(q, want); await page.keyboard.press('Enter'); await gone(); await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))) }
+      await shows()
+      const dead = await page.$$eval(`${sheet} li span`, (l) => l.map((x) => x.textContent).filter((t) => /^Move along the lap|^Laps table: lay/.test(t)))
+      expect(!dead.length, `gestures listed as commands: ${dead}`)
+      await page.keyboard.press('Escape')
+      await gone()
+      const whole = await span()
+      await run('zoom in', 'Zoom in on the chart')
+      const near = await span()
+      await run('zoom in', 'Zoom in on the chart')
+      await run('zoom out', 'Zoom out of the chart')
+      expect(near < 0.7 * whole && Math.abs(await span() - near) < 1, `in to ${near} m of ${whole}, in and out to ${await span()}`)
+      await run('whole lap on the chart', 'The whole lap on the chart')
+      expect(Math.abs(await span() - whole) < 0.01, `the whole lap: ${await span()} of ${whole}`)
+      await page.click('.slot-chart canvas', { position: { x: 300, y: 70 } })
+      await run('datum', 'Drop / clear the chart datum')
+      expect(await page.isVisible('.hands-datum'), 'no datum')
+      await run('datum', 'Drop / clear the chart datum')
+      await page.focus('section.laps > table')
+    })
+    await step('run by Return', async () => {
+      await ask('g-meter', 'Open / close the g-meter')
+      await page.keyboard.press('Enter')
+      await gone()
+      expect(await page.$eval('.gmeter', (d) => d.open && d.contains(document.activeElement)), 'the g-meter is closed, or has not the focus')
+      await ask('pace', 'Stats: Pace')
+      await page.keyboard.press('Enter')
+      await gone()
+      expect(await page.$eval('#stats-tab-pace', (t) => t.getAttribute('aria-selected') === 'true' && t === document.activeElement && t.getClientRects().length > 0), 'Stats is not on Pace')
+      await ask('play pause', 'Play / pause')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => window.__pacerProxy.sync().playing, null, { timeout: 5000 })
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      await ask('quickest c3', 'Quickest C3')
+      const lap = Number(/lap (\d+)$/.exec(await chosen())[1])
+      await page.keyboard.press('Enter')
+      await page.waitForFunction((n) => document.querySelector('.slot-chart canvas').__view.win && Number(document.querySelector('section.laps tr.sel td').firstChild.textContent) === n, lap, { timeout: 5000 })
+      await page.keyboard.press('Escape')
+    })
+    await step('off, and by the mouse', async () => {
+      await ask('sector', 'Add sector')
+      const off = await page.$eval(`${sheet} li[aria-disabled=true]`, (l) => [l.textContent, l.title])
+      expect(/^Reset sectors/.test(off[0]) && off[1], `greyed: ${off}`)
+      await page.click(`${sheet} li[aria-disabled=true]`, { force: true })
+      expect(await page.$(`${sheet}[open]`), 'a greyed one ran')
+      await page.click(`${sheet} li:not([aria-disabled=true])`)
+      await gone()
+      await page.waitForFunction(() => document.querySelectorAll('.sector-h:not(.start)').length > 0, null, { timeout: 5000 })
+      await page.click('.keys-hint + .keys-hint')
+      await page.waitForSelector(`${sheet}[open]`)
+      await page.keyboard.press(cmd)   // again: away
+      await gone()
+    })
+    await step('whose key it is', async () => {
+      await page.keyboard.press('b')
+      await page.waitForSelector('.mark-dialog[open]')
+      await free()
+      await page.waitForTimeout(300)
+      expect(!(await page.$(sheet)), 'it opened over a sheet')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.mark-dialog', { state: 'detached' })
+      const other = await page.evaluate((mac) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true, cancelable: true, metaKey: !mac, ctrlKey: mac })), mac)
+      await shows()
+      await hash(page, '#/explore')
+      await gone()
+      await page.waitForSelector('.soc-explore')
+      expect(other && await free(), "the browser's key was taken")
+      await page.waitForTimeout(300)
+      expect(!(await page.$(sheet)), 'it opened over a social page')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${n} commands, the desktop's words; Return runs a key, a tab, the player and a pass, a click a button; a greyed one does not; Esc gives the focus back; not over a sheet nor a social page; 0 foreign requests`
   },
 
   // WEB-98. The social pages on the sample content: Home is the first screen (WEB-102), the drop screen its
@@ -6861,7 +7693,7 @@ print(json.dumps({
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`${page.base}?w=${width}`)
       expect(await page.isVisible('#choose'), 'the drop screen is not on the first screen')
-      await step(`the laps at ${width}`, async () => { await page.waitForSelector('.soc-card canvas'); await page.waitForSelector('.soc-rec-time'); await page.waitForTimeout(400) })
+      await step(`the laps at ${width}`, async () => { await page.waitForSelector('.soc-card canvas'); if (width > 480) await page.waitForSelector('.soc-rec-time'); await page.waitForTimeout(400) })
       const { cls, moved, bands, focus, title } = await page.evaluate(() => ({ cls: window.__cls, moved: window.__moved, bands: [...window.__bands], focus: document.activeElement.tagName, title: document.title }))
       expect(bands.length === 1 && cls === 0, `at ${width}: layout shift ${cls} (${moved}), the band at ${bands.join(' | ')}`)
       expect(focus === 'BODY' && /^Pacer — /.test(title), `the laps took the focus (${focus}) or the title (${title})`)
@@ -7047,14 +7879,14 @@ print(json.dumps({
       // From the first byte: in Firefox the page's `load` may come after the answers.
       await page.goto(`${page.base}?w=${width}&social-latency=600#/`, { waitUntil: 'commit' })
       // The skeleton is the card (WEB-114): every box of it as tall, where the first card then is.
-      const boxes = (sel) => page.$$eval(sel, (l) => [...l.slice(0, 2), document.querySelector('.soc-rail ul')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() }))
+      const boxes = (sel) => page.$$eval(sel, (l) => [...l.slice(0, 2), document.querySelector('.soc-rail ul')].filter(Boolean).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() }))
       // Seen and measured in one go: they are there for 600 ms, and a busy machine takes that long to ask a second time.
       const was = await page.waitForFunction(() => {
         const l = [...document.querySelectorAll('.soc-list[aria-busy=true] .soc-skel.card')].slice(0, 2), rail = document.querySelector('.soc-rail ul')
-        return l.length && rail && [...l, rail].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() })
+        return l.length && (rail || innerWidth <= 480) && [...l, rail].filter(Boolean).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() })
       }).then((h) => h.jsonValue())
       await page.waitForSelector('.soc-card')
-      await page.waitForSelector('.soc-rec-time')
+      if (width > 480) await page.waitForSelector('.soc-rec-time')   // on a phone they are on Explore (WEB-178)
       await page.waitForTimeout(100)
       const is = await boxes('.soc-card'), [cls, moved] = await page.evaluate(() => [window.__cls, window.__moved])
       expect(!(await page.$('.soc-skel')) && was.join(' ') === is.join(' ') && cls === 0, `at ${width}: ${was.join(' ')} became ${is.join(' ')}; layout shift ${cls} (${moved})`)
@@ -8094,14 +8926,14 @@ print(json.dumps({
     const on = (p, c) => p.waitForFunction((x) => document.querySelector('.soc-step h2')?.textContent.startsWith(`${x} `), c)
     const order = (p) => p.$$eval('.soc-steps nav button', (b) => b.map((x) => x.textContent))
 
-    await step('no lap of my own: theirs alone', async () => {
+    await step('no lap of my own: beside the next best', async () => {
       await hash(page, `#/lap/${rec}`)
       await page.click('.soc-acts >> text=Learn this lap')
       await page.waitForSelector('.soc-lead')
-      expect(/You have no lap here/.test(await text(page, '.soc-learn-head')) && !(await page.$('.soc-steps .soc-filter')) && !(await page.$('.soc-against')), 'nothing to compare with, and still it is offered')
+      expect(/You have no lap here yet, so it is beside .+'s \d:\d\d\.\d{3}, the next best\./.test(await text(page, '.soc-learn-head')) && !(await page.$('.soc-steps .soc-filter')) && !(await page.$('.soc-against')), await text(page, '.soc-learn-head'))
       const o = await order(page), said = await page.$$eval('.soc-facts dd', (d) => d.map((x) => x.textContent))
       expect(o.join() === o.map((_, i) => `C${i + 1}`).join() && o.length >= 8, `the order ${o}`)
-      expect(said.length === 5 && said.every((x) => !/you|undefined|NaN/.test(x)) && / s from entry to exit\.$/.test(await text(page, '.soc-lead')), `one lap's facts: ${said.join(' | ')}`)
+      expect(said.length === 5 && said.every((x) => !/\byour?\b|undefined|NaN/.test(x)) && !/\byou\b/i.test(await text(page, '.soc-lead')), `facts beside another's lap: ${said.join(' | ')}`)
       await drawn(page, '.soc-learn .soc-lap-map canvas', 8, 'the map of one line')
       await drawn(page, '.soc-learn .soc-chart canvas', 8, 'the chart of one lap')
     })
@@ -8706,6 +9538,7 @@ print(json.dumps({
     let st, end
     await step('the fastest lap', async () => {
       await till('no ▼', () => document.querySelector('.slot-chart canvas').dataset.brakes && document.querySelector('.slot-map canvas').dataset.brakes)
+      await till('no Δ to the ideal', () => /Δ to the ideal lap/.test(document.querySelector('.slot-chart canvas').getAttribute('aria-label')))   // it comes just after them
       st = await look()
       expect(st.chart.length > 3 && st.chart.length === st.map.length && st.chart.every((b) => b.n === st.fast && b.shape === 't' && b.size >= 9 && b.size <= 18), `the ▼: ${JSON.stringify(st.chart)} and ${st.map.length} on the map`)
       expect(st.chart.every((b) => b.ink === 'ffb21e') && st.map.every((b) => b.ink === '8a5cff'), `their ink: ${st.chart.map((b) => b.ink)} on the chart, ${st.map.map((b) => b.ink)} on the map`)
@@ -10064,7 +10897,7 @@ print(json.dumps({
     const part = (name) => page.locator(`.soc-hidden section[aria-label="${name}"]`)
     await part('Reported').locator('li').waitFor()
     expect((await part('Blocked').locator('li').count()) === 2 && (await part('Reported').textContent()).includes(`${them}'s comment`) && /Nothing is sent anywhere/.test(await part('Reported').textContent()), `on Me: ${await text(page, '.soc-hidden')}`)
-    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80); await fits(page, `#/me?privacy, with everything on it, at ${w}`) }
+    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80); await fits(page, `Settings, with everything on it, at ${w}`) }
     await part('Reported').locator('button').press('Enter')
     await part('Reported').locator('text=Nothing reported').waitFor()
     for (const n of [1, 0]) { await part('Blocked').locator('button').first().click(); await page.waitForFunction((k) => document.querySelectorAll('.soc-hidden section[aria-label=Blocked] li').length === k, n) }
@@ -10085,9 +10918,9 @@ print(json.dumps({
     const first = await shareLap(page, 2, { name: 'Mine Alone' })
     expect(first.was === 'public', `the sheet starts at ${first.was}`)
     await hash(page, '#/me')
-    await page.click('.soc-filter >> text=Privacy')
+    await page.click('.soc-filter >> text=Settings')
     await page.waitForSelector('.soc-privacy')
-    expect(await page.evaluate(() => location.hash) === '#/me?privacy' && await text(page, '.soc-filter [aria-current=page]') === 'Privacy', 'the tab')
+    expect(await page.evaluate(() => location.hash) === '#/me?privacy' && await text(page, '.soc-filter [aria-current=page]') === 'Settings', 'the tab')
     const says = await text(page, '.soc-privacy')
     expect(/Not in it: the place on Earth, the recording's file name, when it was recorded/.test(says) && /can recognise it/.test(says), 'what a shared lap holds')
     const set = async (label, v) => {
@@ -10303,7 +11136,7 @@ print(json.dumps({
       const id = near[0].to.split('/')[2], there = await teachers(`#/lap/${id}`)
       expect(!there.some((x) => x.to.includes(`/${id}/`)), 'the lap one is on is offered on its own page')
       await hash(page, '#/lap/s1')
-      await page.waitForFunction(() => location.hash === '#/lap/s1' && document.querySelector('.soc-lap h1') && document.querySelector('.soc-teachers'))
+      await page.waitForFunction(() => location.hash === '#/lap/s1' && document.querySelector('.soc-lap h1'))
     })
     await step('a driver I muted', async () => {
       await hash(page, rows.find((r) => r.who === near[0].who).link)
@@ -10324,7 +11157,9 @@ print(json.dumps({
       const c = await share(sn, 'New track…', 'public')
       expect(c['In Rental'] === '1 of 1 driver at My track' && c['Class record'] === 'This lap' && c['Most time lost'] === 'No quicker public Rental lap here to learn from', JSON.stringify(c))
       await page.click('.soc-sheet >> text=Done')
-      expect((await teachers('#/me')).length === 0 && await text(page, '.soc-teachers p') === `Nobody else has a public Rental lap at My track quicker than my ${slow}.`, await text(page, '.soc-teachers'))
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-tile')
+      expect(!(await page.$('.soc-teachers')), 'nobody to learn from, and still a panel says so')   // the tiles come after it
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${a['In Rental']}, ${a['Class record']}; ${a['Most time lost']}, the lesson's own first corner; ${near.length} laps to learn from on Me and on my lap, none by a driver I muted; a private lap has no place; alone, one line; 0 foreign requests`
@@ -11058,7 +11893,7 @@ print(json.dumps({
     const rows = await page.$$eval('.soc-board tbody tr', (r) => r.map((x) => ({ who: x.querySelector('.soc-who > span:last-child').textContent, link: x.querySelector('.soc-who').hash, t: x.children[2].textContent, aim: x.querySelector('.aim button')?.getAttribute('aria-label'), mine: x.classList.contains('mine') })))
     const me = rows.findIndex((r) => r.mine), top = rows[me - 1]
     expect(me > 0 && secs(rows[me].t) === slow && secs(top.t) > quick, `the laps do not fit the case: ${JSON.stringify(rows)}, quickest ${quick}`)
-    expect(rows.every((r, i) => (i <= me ? r.aim === `Goal: beat ${r.t}, ${r.who}` : !r.aim)), `the goals on offer: ${JSON.stringify(rows)}`)
+    expect(rows.every((r, i) => (i < me ? r.aim === `Goal: beat ${r.t}, ${r.who}` : !r.aim)), `the goals on offer: ${JSON.stringify(rows)}`)
     const theirs = top.link.slice('#/u/'.length)
     await step('from the leaderboard', async () => {
       await page.click(`.soc-board tbody tr:nth-child(${me}) .aim button`)
@@ -11116,11 +11951,10 @@ print(json.dumps({
     })
     await step('a lap to beat, on its page', async () => {
       await at(board, '.soc-board tr.mine')
-      await page.click('.soc-board tr.mine .soc-goal')      // not offered on one's own lap's page (WEB-145), but dropped there
-      await page.waitForSelector('.soc-board tr.mine .soc-goal[aria-pressed=true]')
-      await page.click('.soc-board tr.mine td:nth-child(3) a')
+      expect(!(await page.$('.soc-board tr.mine .soc-goal')), 'a goal against myself is offered')   // WEB-178
+      await page.click('.soc-board tr:not(.mine) .soc-goal')
+      await page.click('.soc-board tr:has(.soc-goal[aria-pressed=true]) td:nth-child(3) a')
       await page.waitForSelector('.soc-acts [aria-pressed=true]:has-text("Goal set")')
-      expect((await goals(3))[0].left === 'Level', 'my own best is not level with itself')
       for (const width of [360, 768, 1280]) { await sized(page, width); await goals(3); await fits(page, `the goals at ${width}`); await at(board, '.soc-board tr.mine'); await fits(page, `the leaderboard at ${width}`) }
       for (let n = 3; n; n--) { await goals(n); await page.click('.soc-goals > li .link') }
       await page.waitForSelector('text=No goal yet.')
@@ -11254,7 +12088,7 @@ print(json.dumps({
     const now = await rows()
     expect(now.length === 4 && now.filter((r) => r.endsWith('true')).join().startsWith(`${lap.rank},`) && new RegExp(`^You are ${lap.rank}\\w\\w of 4`).test(await text(page, '.soc-standing')), `with mine: ${now.join(' | ')}; ${await text(page, '.soc-standing')}`)
     const flags = await page.$$eval('.soc-stand tbody tr', (r) => r.map((x) => !!x.querySelector('.soc-goal')))
-    expect(flags.every((f, i) => f === (i + 1 <= +lap.rank)), `"beat this lap" on ${flags}, I am ${lap.rank}`)
+    expect(flags.every((f, i) => f === (i + 1 < +lap.rank)), `"beat this lap" on ${flags}, I am ${lap.rank}`)
     await fitsAll(page, (w) => `a running challenge at ${w}`)
     await step('hidden', async () => {
       const who = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
@@ -13761,7 +14595,7 @@ print(json.dumps({
       await page.tap('.soc-bar1 button >> text=Filters')
       await page.waitForSelector('.soc-filters select')
       await sound('Home and its filters')
-      for (const s of ['.soc-file', '.soc-card .soc-track', '.soc-rec-track', '.soc-rec-who']) await reach(s)
+      for (const s of ['.soc-file', '.soc-card .soc-track']) await reach(s)
       await hash(page, '#/records')
       await page.waitForSelector('.soc-record')
       await page.tap('.soc-record summary .soc-tag')
@@ -13778,10 +14612,7 @@ print(json.dumps({
       await page.waitForSelector('.soc-lap')
       await reach('.soc-here')
       await reach('.soc-lap-what .soc-track')
-      await step('why not', async () => {
-        await page.dispatchEvent('.soc-acts >> text=Compare with my lap', 'click')
-        await page.waitForSelector('.soc-lap-head >> text=Open a recording under Analyse, or share a lap', { timeout: 3000 })
-      })
+      expect(!(await page.$('.soc-lap-head [aria-disabled=true]')) && !(await page.$('.soc-acts >> text=Compare with my lap')), 'offered to compare with a lap that is not there')
       expect(await open(page, gp(), '?p') === 'laps', 'no laps')
       await page.waitForSelector('.line-ctl select')
       await sound('the analysis')
@@ -15657,6 +16488,102 @@ print(json.dumps({
     return `chosen through the page's own field; a video of ${+frames.split(',')[1] + 1} frames and a report of ${(report.length / 1024).toFixed(0)} KB downloaded whole; 0 foreign requests`
   },
 
+  // WEB-178. The second pass: on a phone Home's first lap is on the first screen, under a band that is one press from the files and
+  // moves nothing; a driver is followed from their lap; who has no lap at a track learns beside somebody's; nothing is offered that
+  // cannot be done; one's own row has no flag; the settings are one tab; a club's finished rounds are folded.
+  async 'social-second-pass'(page) {
+    const out = foreign(page)
+    await step('Home on a phone', async () => {
+      await page.addInitScript(() => { window.__cls = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value }).observe({ type: 'layout-shift', buffered: true }) } catch { /* WebKit has none */ } })
+      for (const [w, h] of [[390, 844], [360, 740]]) {
+        await page.setViewportSize({ width: w, height: h })
+        await page.goto(`${page.base}?w=${w}`)
+        await drawn(page, '.soc-card .soc-map', 8, 'the first card\'s map')
+        await page.waitForSelector('#nav.dock')
+        const [card, time, bar, cls] = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return [r('.soc-card').top, r('.soc-card-time').bottom, r('#nav').top, window.__cls] })
+        expect(card < h / 2 + 30 && time < bar && cls === 0, `at ${w} × ${h} the first lap starts at ${card}, its time ends at ${time}, the bar is at ${bar}; layout shift ${cls}`)
+        expect(!(await page.$('.soc-rail')) && await page.isVisible('#choose') && await page.isVisible('#demo'), 'the band or the records')
+      }
+      await fits(page, 'Home at 360')
+      await page.evaluate(() => { window.showOpenFilePicker = undefined })
+      const [pick] = await Promise.all([page.waitForEvent('filechooser'), page.click('#choose')])
+      expect(pick.isMultiple(), 'one file at a time')
+      const box = () => page.$eval('.soc-bar1 input', (e) => e.getBoundingClientRect().width), top = () => page.$eval('.soc-card', (e) => e.getBoundingClientRect().top), was = await top()
+      expect(await box() <= 48, `the search is ${await box()} px wide before it is used`)
+      await page.click('.soc-bar1 input')
+      expect(await box() > 300 && await top() === was, `the search is ${await box()} px wide, the laps went from ${was} to ${await top()}`)
+      await page.keyboard.type('otter')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-people a[href="#/u/apex_otter"]')
+    })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await step('a lap with nothing of mine at its track', async () => {
+      await hash(page, '#/lap/s4')
+      await page.waitForSelector('.soc-lap-head .soc-follows')
+      const acts = await page.$$eval('.soc-lap-head .soc-acts :is(a, button)', (b) => b.map((e) => e.textContent))
+      expect(acts[0] === 'Learn this lap' && !acts.some((t) => /Compare/.test(t)) && !(await page.$('.soc-lap-head [aria-disabled=true]')), `offered: ${acts}`)
+      expect(!(await page.$('.soc-teachers')), 'whose lap to learn from, with nothing to say')
+      await page.focus('.soc-follows')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-follows[aria-pressed=true] >> text=Following')
+      await fitsAll(page, (w) => `a lap with Follow at ${w}`)
+      await page.reload()
+      await page.waitForSelector('.soc-follows[aria-pressed=true]')
+      await hash(page, '#/following')
+      await page.waitForSelector('.soc-card')
+      expect((await page.$$eval('.soc-card .soc-who', (a) => a.map((x) => x.hash))).every((h) => h === '#/u/turbo_turnip'), 'not only their laps under Following')
+      await hash(page, '#/lap/s1')
+      await page.waitForSelector('.soc-legend a')
+      const rec = await text(page, '.soc-legend a')
+      await hash(page, '#/learn/s1')
+      await page.waitForFunction(() => location.hash === '#/learn/s1' && document.querySelector('.soc-lead'))
+      const [, who, t] = (await text(page, '.soc-learn-head')).match(/beside (.+)'s (\d:\d\d\.\d{3}), the \w+ record\./) ?? []
+      expect(who && rec.includes(t) && rec.includes(who), `Learn is beside ${who}'s ${t}; the lap's page has ${rec}`)
+      expect((await text(page, '.soc-lead')).replace(/^C\d+: /, '').startsWith(who) && (await text(page, '.soc-legend')).includes(`${who}, ${t}`) && (await page.$$eval('.soc-facts dd', (d, w) => d.filter((x) => x.textContent.includes(w)).length, who)) === 5, 'another\'s lap is not named as theirs')
+      await fitsAll(page, (w) => `Learn beside ${who}'s lap at ${w}`)
+    })
+    await step('my lap and my row', async () => {
+      await page.setViewportSize({ width: 1280, height: 800 })
+      expect(await open(page, gp()) === 'laps', 'no laps')
+      const { id } = await shareLap(page, 2, { track: 'Tinder Hollow' })
+      await hash(page, `#/lap/${id}`)
+      await page.waitForSelector('.soc-lap-head .soc-fold')
+      expect(!(await page.$('.soc-follows')), 'Follow on my own lap')
+      await more(page)
+      const rows = await page.$$eval('.soc-own > .soc-acts', (r) => r.map((x) => [...x.querySelectorAll('button, select')].map((e) => e.getAttribute('aria-label') ?? e.textContent).join()))
+      expect(rows.join(' | ') === 'Edit…,Who can see it | Save a picture…,Save a vertical clip…,Save as file… | Delete', `More: ${rows.join(' | ')}`)
+      await fitsAll(page, (w) => `More at ${w}`)
+      await hash(page, '#/track/tinder-hollow')
+      await page.waitForSelector('.soc-board tr.mine')
+      const flags = await page.$$eval('.soc-board tbody tr', (r) => r.map((x) => [x.classList.contains('mine'), !!x.querySelector('.soc-goal')]))
+      expect(flags.some(([, f]) => f) && flags.every(([m, f]) => !m || !f), `flags: ${JSON.stringify(flags)}`)
+    })
+    await step('one place for the settings', async () => {
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-tile')
+      expect(!(await page.$('.soc-profile-head .soc-fold')) && !(await page.$('.soc-units')), 'settings in the header')
+      await more(page)
+      await page.waitForSelector('.soc-privacy')
+      expect(await page.evaluate(() => location.hash) === '#/me?privacy' && await page.isVisible('.soc-units') && await page.isVisible('text="Sign out"'), 'units, privacy and Sign out are not in one place')
+      await fitsAll(page, (w) => `Settings at ${w}`)
+    })
+    await step('a club\'s finished rounds', async () => {
+      await hash(page, '#/club/c-six-speed')
+      await page.waitForSelector('.soc-over summary')
+      const list = page.locator('.soc-over .soc-chals')
+      expect(!(await list.isVisible()) && !/ended/.test(await page.locator('[aria-labelledby=cl-ch] > .soc-chals').innerText()), 'finished ones among those that run')
+      await page.focus('.soc-over summary')
+      await page.keyboard.press('Enter')
+      await list.waitFor()
+      const n = await list.locator('li').count()
+      expect(await text(page, '.soc-over summary') === `${n} finished` && (await list.locator('.time').allTextContents()).every((t) => /^ended/.test(t)), `${await text(page, '.soc-over summary')}, ${n} there`)
+      await fitsAll(page, (w) => `the finished rounds at ${w}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    expect(!page.errors.length, page.errors.join(' | '))
+    return 'Home\'s first lap and its time on a phone\'s first screen, layout shift 0, the files one press away, the search over its row; followed from a lap; Learn beside the record; no offer that cannot be taken; More in three rows; no flag on my row; one Settings tab; finished rounds folded; 0 foreign requests'
+  },
+
   // WEB-145. A phone, 360 × 740: a lap with no video says so on its page and in Watch, a filmed one does not; on Me the tabs and the first
   // lap are on the first screen; one's own lap offers its owner's things, the rest behind "More", which stays where it was pressed; the
   // records and the library are two presses away with six things in the bar; laps come before empty challenges; the choice of the map's
@@ -15856,7 +16783,7 @@ print(json.dumps({
     await page.waitForSelector('.pb-chart svg a')
     const cap = await text(page, '.pb-chart figcaption')
     expect(cap.startsWith('Best lap by session — Known  (0:49.000 best over 5 of 9 sessions) · 2 PBs ringed · ○ wet'), cap)
-    expect(cap.endsWith('Known  ·  9 sessions  ·  best 0:49.000 (2026-06-22)  ·  2 PBs  ·  off your PB'), cap)
+    expect(cap.endsWith('○ wetbest on 2026-06-22  ·  off your PB') && await page.getAttribute('.pb-chart figcaption .note', 'title') === 'Known  ·  9 sessions  ·  best 0:49.000 (2026-06-22)  ·  2 PBs  ·  off your PB', cap)
     const pts = await page.$$eval('.pb-chart a', (l) => l.map((a) => [a.getAttribute('aria-label'), !!a.querySelector('.ring'), !!a.querySelector('.wet'), Number(a.querySelector('.dot').getAttribute('cx')), Number(a.querySelector('.dot').getAttribute('cy'))]))
     expect(pts.length === 5 && pts.map((p) => +p[1]).join('') === '01010' && pts.map((p) => +p[2]).join('') === '01000', JSON.stringify(pts))
     expect(pts.every((p, i) => !i || p[3] > pts[i - 1][3]) && pts[3][4] === Math.max(...pts.map((p) => p[4])) && /^2026-06-12: 0:49\.500, \+0\.500 s, a PB, wet — /.test(pts[1][0]), JSON.stringify(pts))
@@ -16036,6 +16963,73 @@ print(json.dumps({
     })
     expect(!out.length, `requests elsewhere: ${out}`)
     return "either chapter of a two-chapter recording opened alone, its line moved: the fuller row, its Session and its best stay to the last field, and a note and a mark made then are the fuller one's; all of them opened after one take its place with its note; 0 foreign requests"
+  },
+
+  // WEB-179. A start/finish and a sector line set while one chapter of a recording is open are the recording's (the desktop's one sidecar): the other
+  // chapter, the whole of it from the cache and its files read again are timed by them; one that leaves the whole no lap is refused, and said.
+  // And the ideal lap stays with the row when the computed Session is let go of.
+  async 'logbook-line-of-a-chapter'(page) {
+    const out = foreign(page), files = known(), OFF = ([a, b, c, d], [e, f, g, h]) => Math.hypot(a - e, b - f, c - g, d - h)
+    const state = () => page.evaluate(() => { const s = window.__pacerProxy.sync().session; return { line: s.track.line, sure: !!s.track.confirmed, sectors: s.sectorLines?.length ?? 0, best: s.summary.fastestS, laps: s.laps.filter((l) => l.valid).length } })
+    const row = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => { o.result.close(); ok(g.result) } } }))
+    const until1 = async (f, what) => { let r; for (let k = 0; k < 100; k++) { r = await row(); if (f(r)) return r; await page.waitForTimeout(100) } expect(false, `${what}: ${JSON.stringify(r.map(({ earth, startLine, fastestS, sum }) => ({ earth, startLine, fastestS, sum })))}`) }
+    const start = async (f) => { expect(await open(page, f) === 'laps', 'no laps'); await lineSettled(page) }
+    const given = async () => { await page.waitForFunction(() => { const s = window.__pacerProxy?.sync?.()?.session; return s?.track.confirmed && s.sectorLines?.length === 1 && s.stats?.sectors && document.querySelector('.sector-hs')?.dataset.cutting === undefined }); return state() }
+    await start(files)
+    const was = await state(), [full] = await until1((r) => r.length === 1 && r[0].sum, 'kept')
+    expect(!was.sure && was.sectors === 0 && Math.abs(full.sum.idealS - (await page.evaluate(() => window.__pacerProxy.sync().session.ideal.totalS))) < 1e-9, JSON.stringify(full.sum))
+    let mine
+    await step('set on the first chapter', async () => {
+      await start([files[0]])
+      await page.click('.sector-ctl >> text=Add sector')
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.stats?.sectors)
+      await page.focus('.sector-h.start[data-end="0"]')
+      for (let k = 0; k < 2; k++) await page.keyboard.press('Shift+ArrowLeft')
+      await lineSettled(page)
+      mine = await state()
+      const [r, ...more] = await until1((r) => r[0].earth?.start && r[0].earth.sectors.length === 1, 'the lines on the Earth')
+      expect(!more.length && r.fastestS === full.fastestS && r.lapCount === full.lapCount, 'the row of the whole is the chapter\'s')
+    })
+    let whole
+    await step('the whole recording, from the cache', async () => {
+      await page.goto(`${page.base}?r#/library`)
+      await listed(page, 1)
+      await start(files)
+      whole = await given()
+      expect(whole.laps === was.laps && whole.best !== was.best && OFF(whole.line, was.line) > 5, `timed as before: ${JSON.stringify([was, whole])}`)
+      const [r] = await until1((r) => Math.abs(r[0].fastestS - whole.best) < 1e-9 && r[0].earth?.start && r[0].startLine, 'the row')
+      expect(r.sum && r.earth.sure === 1, JSON.stringify(r.sum))
+    })
+    await step('its files read again, and the other chapter', async () => {
+      await start(files)
+      const again = await given()
+      expect(OFF(again.line, whole.line) < 1e-6 && again.best === whole.best, `${JSON.stringify(again)} of ${JSON.stringify(whole)}`)
+      await start([files[1]])
+      const other = await given()
+      expect(Math.abs(Math.hypot(other.line[0] - other.line[2], other.line[1] - other.line[3]) - Math.hypot(mine.line[0] - mine.line[2], mine.line[1] - mine.line[3])) < 1e-3, JSON.stringify([other, mine]))
+      await start([files[0]])
+      const first = await given()
+      expect(OFF(first.line, mine.line) < 1e-3 && Math.abs(first.best - mine.best) < 1e-5, `${JSON.stringify(first)} of ${JSON.stringify(mine)}`)
+    })
+    await step('one that no lap of it crosses', async () => {
+      const edit = (how) => page.evaluate((how) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction(['sessions', 'cache'], 'readwrite'), s = t.objectStore('sessions'), g = s.getAll(); g.onsuccess = () => { const r = g.result[0]; if (how === 'away') { r.earth.by = [1, 2, 3]; r.earth.start = r.earth.start.map(([a, b]) => [a + 0.01, b]) } else if (how === 'let go') { r.cached = false; delete r.lib; t.objectStore('cache').clear() } else delete r.sum; s.put(r) }; t.oncomplete = () => { o.result.close(); ok() } } }), how)
+      await page.waitForTimeout(600)
+      await edit('away')
+      await start(files)
+      await page.waitForSelector(".map-say >> text=Your saved timing lines don't match these files, so they were not used.")
+      expect((await state()).laps === was.laps, 'its laps went')
+      await edit('let go')
+      await page.goto(`${page.base}?r2#/library`)
+      await listed(page, 1)
+      expect(/^ideal 0:\d\d\.\d{3}$/.test(await text(page, '.lib-ideal')), `its Session gone: ${await text(page, '.lib-ideal')}`)
+      await edit('older')
+      await page.goto(`${page.base}?r3#/library`)
+      await listed(page, 1)
+      expect(await text(page, '.lib-ideal') === 'ideal: open it once', await text(page, '.lib-ideal'))
+      await fitsAll(page, (w) => `the library at ${w}`)
+    })
+    expect(!out.length, `requests elsewhere: ${out}`)
+    return 'a start and a sector line set on one chapter time the whole recording, cached or read again, and the other chapter; back on the first they are where they were; one that no lap crosses is refused in words; the ideal stays when the Session goes, and an older row says how to get it; 0 foreign requests'
   },
 }
 

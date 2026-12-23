@@ -20,7 +20,7 @@ import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
 import { MentionInput } from './MentionInput'
 import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
-import { type Ref, type Refs, chosen, loadRefs, telemetryOf } from './refs'
+import { type Ref, type Refs, bestBeside, chosen, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
 import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, follows, plural, useAsync, Words } from './ui'
 
@@ -143,29 +143,32 @@ function Notes(props: { post: LapPost; isMine: boolean; row: CornerRow; notes: C
 export default function Learn(props: { id: string; vs: string | null; q: string }) {
   const page = useAsync(async () => {
     const [refs, said, lesson] = await Promise.all([loadRefs(props.id), api.comments(props.id).catch(() => [] as Comment[]), api.lesson(props.id)])
-    return { refs, lesson, notes: said.filter((c) => c.atM !== undefined && c.author.id === refs.post.author.id).sort((a, b) => a.atM! - b.atM!) }
+    // With no lap of the reader's to hold it to, somebody's (WEB-178).
+    const beside = refs.isMine || mineOf(refs, null) ? null : await bestBeside(refs).catch(() => null)
+    return { refs, beside, lesson, notes: said.filter((c) => c.atM !== undefined && c.author.id === refs.post.author.id).sort((a, b) => a.atM! - b.atM!) }
   }, [props.id])
   const latest = useRef<Comment[]>([])
   latest.current = page.data?.notes ?? []
-  const d = page.data, refs = d?.refs ?? null, post = refs?.post, mine = refs && mineOf(refs, props.vs)
+  const d = page.data, refs = d?.refs ?? null, post = refs?.post, mine = refs && mineOf(refs, props.vs), vs = mine ?? (props.vs ? null : d?.beside ?? null)
   const walk = useAsync(async () => {
     if (!refs) return null
-    const [a, b] = await Promise.all([api.telemetry(refs.post.id), mine ? telemetryOf(mine) : null])
+    const [a, b] = await Promise.all([api.telemetry(refs.post.id), vs ? telemetryOf(vs) : null])
     const w = await askCorners({ lap: a, mine: b, outline: refs.outline })
-    return { ...w, a, b: w.mineTurned ? null : b, of: mine?.id }
-  }, [refs?.post.id, mine?.id], 'still')
-  const w = walk.data && walk.data.of === mine?.id ? walk.data : null
+    return { ...w, a, b: w.mineTurned ? null : b, of: vs?.id }
+  }, [refs?.post.id, vs?.id], 'still')
+  const w = walk.data && walk.data.of === vs?.id ? walk.data : null
   const [byTrack, setByTrack] = useState(false)
   const [n, setN] = useState(() => Number(new URLSearchParams(props.q).get('c')) || 0)
   const [tried, setTried] = useState<number[] | null>(null)
   const [error, say] = useState<string | null>(null)
   const video = useRef<Clip | null>(null), swipe = useRef<[number, number] | null>(null)
 
-  const name = post?.author.name ?? '', held = w?.b ? mine : null, me = held ? (refs!.isMine ? 'your other lap' : 'you') : null
+  const name = post?.author.name ?? '', held = w?.b ? vs : null, me = held ? (!mine ? held.label : refs!.isMine ? 'your other lap' : 'you') : null
+  const its = mine || !vs ? 'your lap' : `${vs.label}'s lap`
   const rows = useMemo(() => {
     if (!w) return []
-    return stepsOf(w, w.a.lengthM, w.b?.lengthM, byTrack || !w.b)
-  }, [w, byTrack])
+    return stepsOf(w, w.a.lengthM, w.b?.lengthM, byTrack || !w.b || !mine)
+  }, [w, byTrack, !mine])
   const i = Math.max(0, rows.findIndex((r) => r.n === n)), row = rows[i]
   const part = useMemo((): Stretch | null => (row ? [row.part[0], row.part[1]] : null), [row?.part[0], row?.part[1]])
   const [at, setAt] = useState(0)
@@ -218,11 +221,11 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
   const here = d.notes.filter((c) => cornerAt(w.corners, c.atM! / w.a.lengthM, w.a.lengthM)?.n === row?.n)
   const away = d.notes.filter((c) => !cornerAt(w.corners, c.atM! / w.a.lengthM, w.a.lengthM)).length
   const lines = [
-    w.mineTurned ? 'Your lap goes round the other way, so the two are not compared.' : '',
+    w.mineTurned ? `${its[0]!.toUpperCase()}${its.slice(1)} goes round the other way, so the two are not compared.` : '',
     w.lapTurned ? "This lap goes round the other way than the track's outline: its corners are numbered along the lap itself." : '',
     props.vs && !mine ? 'The lap to compare with is not one of yours here, so this is one lap alone.' : '',
     held && !held.post && !refs.open.sure ? "Whether the open recording is from this track hasn't been checked." : '',
-    !refs.isMine && !mine && !props.vs ? `You have no lap here to compare, so this is ${name}'s alone.` : '',
+    refs.isMine || mine || props.vs ? '' : held ? `You have no lap here yet, so it is beside ${held.label}'s ${lapTime(held.lapTimeS)}, ${held === refs.record ? `the ${post.vehicleClass} record` : 'the next best'}.` : vs ? '' : `You have no lap here to compare, so this is ${name}'s alone.`,
   ].filter(Boolean)
   const whose = refs.isMine ? 'this lap' : `${name}'s lap`, blind = row && (row.blind[0] || row.blind[1])
   const timeS = row ? Math.round((atFraction(w.a.t, row.exit) - atFraction(w.a.t, row.enter)) * 1000) / 1000 : 0
@@ -233,11 +236,11 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
         <Byline post={post} />
         <Heading title={`${refs.isMine ? 'Notes on' : 'Learn'} ${lapTime(post.lapTimeS)} at ${post.track.name}`}>{refs.isMine ? 'Notes on' : 'Learn'} <span class="tnum">{lapTime(post.lapTimeS)}</span> at {post.track.name}</Heading>
         <div class="soc-acts">
-          <a class="soc-act" href={to.lap(post.id, mine?.id)}>Back to the lap</a>
+          <a class="soc-act" href={to.lap(post.id, vs === refs.record ? null : vs?.id)}>Back to the lap</a>
           {own ? (
             <label class="soc-against">Compared with
               <select value={mine?.id ?? ''} onChange={(e) => (location.hash = to.learn(post.id, e.currentTarget.value || null) + (row ? `?c=${row.n}` : ''))}>
-                {mine ? null : <option value="">Nothing</option>}
+                {mine ? null : <option value="">{vs ? `${lapTime(vs.lapTimeS)} · ${vs.label}` : 'Nothing'}</option>}
                 <MyLaps refs={refs} />
               </select>
             </label>
@@ -248,7 +251,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
       {!row || !part ? <p class="soc-none">No corner stands out on this lap's line, so there is nothing to go through.</p> : (
         <>
           <div class="soc-steps">
-            {held ? (
+            {held && mine ? (
               <div class="soc-filter" role="group" aria-label="Order">
                 {([[false, 'Biggest loss first'], [true, 'Track order']] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={byTrack === v} onClick={() => { open(row.n); setByTrack(v) }}>{t}</button>)}
               </div>
@@ -259,7 +262,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
           </div>
           <div class="soc-step">
             <h2>C{row.n} <span class="note">{i + 1} of {rows.length}</span></h2>
-            <p class="soc-lead" role="status"><span class="soc-sr">C{row.n}: </span>{blind ? `The GPS dropped out here on ${row.blind[0] ? whose : 'your lap'}${row.blind[0] && row.blind[1] ? ' and on yours' : ''}, so there are no figures.` : leadOf(row, timeS, me)}</p>
+            <p class="soc-lead" role="status"><span class="soc-sr">C{row.n}: </span>{blind ? `The GPS dropped out here on ${row.blind[0] ? whose : its}${row.blind[0] && row.blind[1] ? ` and on ${mine ? 'yours' : its}` : ''}, so there are no figures.` : leadOf(row, timeS, me)}</p>
             <div class="soc-turn">
               {refs.isMine ? null : <button type="button" class="soc-tried" aria-pressed={isTried} onClick={mark}>Tried it</button>}
               <button type="button" aria-disabled={i === 0} onClick={() => turn.current(-1)}>Previous</button>
@@ -267,7 +270,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
             </div>
             {error ? <p class="soc-err" role="alert">{error}</p> : null}
           </div>
-          <LapVideo post={post} isMine={refs.isMine} at={at} onAt={setAt} sync={video} vs={held} vsName="Your lap" mine={!!held} stretch={part} />
+          <LapVideo post={post} isMine={refs.isMine} at={at} onAt={setAt} sync={video} vs={held} vsName={mine ? 'Your lap' : held?.label ?? ''} mine={!!mine} stretch={part} />
           <section class="soc-panel soc-lap-map" aria-label="Map of the corner">
             <Canvas class="soc-map" deps={[w, part, at, here.length]} label={`C${row.n}: ${held ? 'both lines' : 'the line'} through it`}
               draw={(c, s) => drawStretch(c, s, { a: w.a, b: w.b, offset: w.offset, part, row, at, notes: here.map((k) => k.atM! / w.a.lengthM) })} />
@@ -275,7 +278,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
           <section class="soc-panel soc-lap-chart" aria-label="Speed">
             <p class="soc-legend">
               <span><i class="sw solid" />{refs.isMine ? 'This lap' : name}</span>
-              {held ? <span><i class="sw dash" />{refs.isMine ? 'Your other lap' : 'You'}, {lapTime(held.lapTimeS)}</span> : null}
+              {held ? <span><i class="sw dash" />{!mine ? held.label : refs.isMine ? 'Your other lap' : 'You'}, {lapTime(held.lapTimeS)}</span> : null}
             </p>
             <Speeds a={w.a} b={w.b} part={part} row={row} notes={here.map((k) => k.atM! / w.a.lengthM)} at={at} onAt={scrub} clip={() => video.current} film={!!post.media?.video} />
           </section>
