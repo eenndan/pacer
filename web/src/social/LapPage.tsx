@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { Audience, Edit, FromFile, Remove, ToFile } from './OwnPost'
+import { Audience, Edit, FromFile, Remove, ToClip, ToFile, ToPicture, mayShow } from './OwnPost'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
@@ -161,10 +161,15 @@ export function LapPage(props: { id: string; vs: string | null }) {
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
           {post.goal || !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS) ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
-          {d.isMine ? <><Edit post={post} onChange={again} /><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
-          {d.isMine || post.source ? <Remove post={post} /> : null}
+          {!d.isMine && post.source ? <Remove post={post} /> : null}
           {d.isMine ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
+        {d.isMine ? (
+          <div class="soc-acts soc-own" role="group" aria-label="Your lap">
+            <Edit post={post} onChange={again} /><ToPicture post={post} vs={vs?.post && mayShow(vs.post, post.author.id) ? vs.post : undefined} /><ToClip post={post} /><ToFile post={post} />
+            <Audience key={post.id} post={post} onChange={again} /><Remove post={post} />
+          </div>
+        ) : null}
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />

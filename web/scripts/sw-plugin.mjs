@@ -9,8 +9,8 @@ import { join, relative, sep } from 'node:path'
 // Never precached: the service worker itself, Cloudflare's header rules.
 const SKIP = new Set(['sw.js', '_headers'])
 // Precached after the rest, and allowed to fail at install: the export and proxy workers
-// (mediabunny), both heavy and both optional to the journey.
-const LATE = /^assets\/(export|proxy)\.worker-/
+// (mediabunny), both heavy and both optional to the journey, and the installed app's icons (WEB-127).
+const LATE = /^assets\/(export|proxy)\.worker-|^icons\//
 
 const sha = (b) => createHash('sha256').update(b).digest('hex')
 
