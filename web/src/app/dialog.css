@@ -8,6 +8,7 @@
 .form-dialog :is(label, fieldset) { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s1); min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--t-s); color: var(--dim); }
 .form-dialog legend { padding: 0 0 var(--s1); } .form-dialog fieldset > span { display: flex; align-items: center; gap: var(--s1); }
 .form-dialog :is(input, select, textarea, button) { box-sizing: border-box; min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: var(--t-s); color: var(--fg); background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); }
+.form-dialog select { appearance: none; padding-right: 26px; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
 .form-dialog :is(input, select, textarea) { width: 100%; min-width: 0; } .form-dialog textarea { min-height: 6em; padding: var(--s2) var(--s3); resize: vertical; }
 .form-dialog ::placeholder { color: var(--dim); opacity: 1; }
 .form-dialog summary { min-height: var(--tap); line-height: var(--tap); cursor: pointer; font-size: var(--t-s); }

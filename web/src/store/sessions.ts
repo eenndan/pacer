@@ -26,6 +26,12 @@ export interface ChapterRef {
   handle?: FileSystemFileHandle
 }
 
+/** The ideal lap, or null; whether the best lap may stand as one ('': it may); which way round it ran: 1 anticlockwise, -1 clockwise, 0 unknown. */
+export interface Sum { idealS: number | null; trust: '' | 'estimated' | 'dropout'; way: number }
+type Pair = [[number, number], [number, number]]
+/** Lines as (lat, lon) endpoint pairs, and 1 where the start line was confirmed. */
+export interface Earth { start?: Pair; sure: 0 | 1; sectors: Pair[] }
+
 export interface SessionRecord {
   /** recording key + first chapter's size + lastModified: two cards' GX010070 don't collide. */
   id: string
@@ -55,6 +61,10 @@ export interface SessionRecord {
   sectorFrame?: [number, number, number]
   /** WEB-154: the start/finish line he moved, in the same frame, and 1 where that confirmed the timing. */
   startLine?: [number, number, number, number, 0 | 1]
+  /** WEB-179: the lines last set on it, whichever of its chapters were open then (the desktop's sidecar.py): on the Earth, as another set of
+   *  chapters has another local frame. `by` is the frame they were set in: opened in that one, the fields above are the same lines. No start: it
+   *  was never moved. Never shared: it says where. */
+  earth?: Earth & { by: [number, number, number] }
   /** WEB-59: the map line's colouring mode last picked for this recording (Session.lineMode). */
   lineMode?: string
   /** WEB-161: the driver's own marks (app/myMarks.ts), in the desktop's fields. Private: nothing that is shared is made from a record. */
@@ -65,10 +75,11 @@ export interface SessionRecord {
   diary?: import('../analysis/diary').Diary
   /** WEB-127: when it was driven by the GPS's clock, ms; absent on an older build's record, or 0 with no clock. */
   wall?: number
+  /** WEB-179: the ideal lap its own page shows and how its laps may be judged, of the laps above; absent on an older build's record. */
+  sum?: Sum
   /** WEB-127: read off the cached Session by the library (social/libraryWork.ts), good for this `savedAt` alone. */
   lib?: { at: number; bytes: number; wall: number; shape: { lengthM: number; outline: [number, number][] } | null
-    /** WEB-172: the ideal lap its own page shows, whether its best may stand as one ('' : it may), and which way round it ran (1 anticlockwise,
-     *  -1 clockwise, 0 unknown); absent on an older build's. */
+    /** WEB-172's place for `sum`; read, no longer written. */
     idealS?: number | null; trust?: '' | 'estimated' | 'dropout'; way?: number }
 }
 
@@ -144,6 +155,8 @@ const uncache = (all: SessionRecord[], keep: number, but: string): Write[] =>
 
 const lapsOf = ({ laps, track: { provisional }, summary: { lapCount, fastestS, fastestN } }: Session) =>
   ({ lapCount, fastestS, fastestN, provisional, lapTimes: laps.filter((l) => l.valid).map((l) => l.timeS) })
+/** Beside the laps, always: these are of them alone. */
+const sumOf = (s: Session): Promise<Sum | undefined> => import('./figures').then((m) => m.figuresOf(s)).catch(() => undefined)
 const startOf = ({ track: { line, confirmed } }: Session): SessionRecord['startLine'] =>
   confirmed === undefined ? undefined : [...line, confirmed ? 1 : 0]
 
@@ -162,7 +175,7 @@ export async function remember(
 ): Promise<SessionRecord | null> {
   const first = chapters[0]?.file
   if (!first) return null
-  const id = sessionId(session.key, first)
+  const id = sessionId(session.key, first), sum = await sumOf(session)
   const rec: SessionRecord = {
     id,
     key: session.key,
@@ -171,6 +184,7 @@ export async function remember(
     bytes: session.bytes,
     track: session.track.name,
     ...lapsOf(session),
+    sum,
     chapters: refsOf(chapters),
     dir: extra.dir,
     savedAt: Date.now(),
@@ -183,8 +197,8 @@ export async function remember(
     const lineMode = session.lineMode ?? prev?.lineMode
     // WEB-165: until its own line has cut the laps again, the record has those it cut before.
     // WEB-172: what was timed at a known line stays where this scan knows none, its track deleted since (library._verified_row_outlives).
-    const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional }))(prev) : {}
-    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}) }
+    const laps = prev && (uncut(session, prev) || (prev.track && prev.fastestS !== null && !unsure(prev) && !session.track.name && !session.track.confirmed)) ? (({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }) => ({ lapCount, fastestS, fastestN, lapTimes, provisional, sum }))(prev) : {}
+    return kept = { ...r, ...laps, track: r.track ?? prev?.track ?? null, ...linesOver(session, prev), ...(lineMode ? { lineMode } : {}), ...(prev?.title ? { title: prev.title } : {}), ...(prev?.marks ? { marks: prev.marks } : {}), ...(prev?.diary ? { diary: prev.diary } : {}), ...(prev?.earth ? { earth: prev.earth } : {}) }
   }
   /** WEB-172: one chapter alone leaves the fuller row, and its Session, as they were (it was opened just now, no more); and all of them opened
    *  together take the place of what was kept of some, with what the user had said of it. */
@@ -192,8 +206,8 @@ export async function remember(
     const full = all.find((r) => partOf(as, r))
     if (full) return [{ store: 'sessions', put: kept = { ...full, savedAt: as.savedAt, ...(full.lib?.at === full.savedAt ? { lib: { ...full.lib, at: as.savedAt } } : {}) } }]
     const parts = all.filter((r) => r.id !== id && partOf(r, as)), was = [...all.filter((r) => r.id === id), ...parts], prev = was[0]
-    const marks = [...new Map(was.flatMap((r) => r.marks ?? []).reverse().map((m) => [m.id, m])).values()].reverse(), title = was.find((r) => r.title)?.title, diary = was.find((r) => r.diary)?.diary
-    return [{ store: 'sessions', put: over(as, prev && { ...prev, title, diary, marks: marks.length ? marks : undefined }) }, ...then, ...parts.flatMap((r): Write[] => [{ store: 'sessions', del: r.id }, { store: 'cache', del: r.id }])]
+    const marks = [...new Map(was.flatMap((r) => r.marks ?? []).reverse().map((m) => [m.id, m])).values()].reverse(), title = was.find((r) => r.title)?.title, diary = was.find((r) => r.diary)?.diary, earth = was.find((r) => r.earth)?.earth
+    return [{ store: 'sessions', put: over(as, prev && { ...prev, title, diary, earth, marks: marks.length ? marks : undefined }) }, ...then, ...parts.flatMap((r): Write[] => [{ store: 'sessions', del: r.id }, { store: 'cache', del: r.id }])]
   }
   let kept = rec
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
@@ -244,21 +258,52 @@ async function saveSet(session: Session, chapters: ChapterFile[], set: (was: Ses
   })
   return is
 }
+/** WEB-179: these lines are the newest now. Those on the Earth stay until `saveEarth` has the new ones, for the other chapters alone: were the page
+ *  closed in between, they would have none. */
+const earthly = (s: Session, was: SessionRecord): Partial<SessionRecord> => (was.earth ? { earth: { ...was.earth, by: frameOf(s) } } : {})
 /** WEB-54: after an edit of a line: the lines, and all that came of them (WEB-154: the laps, where the start line moved; what
  *  the library read off the old ones goes). */
-export const saveLines = (session: Session, chapters: ChapterFile[]): ReturnType<typeof saveSet> =>
-  saveSet(session, chapters, (was) => ({ ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), lib: undefined } : {}) }))
+export const saveLines = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
+  const sum = await sumOf(session)
+  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), ...linesOver(session, was), sectorLines: session.sectorLines ?? [], ...(session.track.fitted ? { startLine: startOf(session), ...lapsOf(session), sum, lib: undefined } : {}) }))
+}
 
 /** WEB-172: the recording is of a track the user has just saved: named, and timed by that track's own line from then on (Session.adopt_track). */
-export const saveTrack = (session: Session, chapters: ChapterFile[]): ReturnType<typeof saveSet> =>
-  saveSet(session, chapters, () => ({ track: session.track.name, startLine: undefined, sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session), ...lapsOf(session), lib: undefined }))
+export const saveTrack = async (session: Session, chapters: ChapterFile[]): Promise<{ id: string; date: number } | void> => {
+  const sum = await sumOf(session)
+  return saveSet(session, chapters, (was) => ({ ...earthly(session, was), track: session.track.name, startLine: undefined, sectorLines: session.sectorLines ?? [], sectorFrame: frameOf(session), ...lapsOf(session), sum, lib: undefined }))
+}
+
+const ends = (e: Earth | undefined): number[] => (e ? [...(e.start ?? []), ...e.sectors.flat()].flat() : [])
+/** WEB-179: the lines as they lie on the Earth, into the record of the recording, also when only some of its chapters are open: the next opening,
+ *  of any of them, is timed by these (sidecar.py). Its row stays as it is until then (library.upsert). */
+export async function saveEarth(session: Session, chapters: ChapterFile[], e: Earth): Promise<void> {
+  if (!chapters[0]) return
+  const by = frameOf(session)
+  await change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
+    const was = homeOf(all, session.key, refsOf(chapters))
+    if (!was) return []
+    const part = was.chapters.length > chapters.length, next: Earth = { ...(part && !e.start && was.earth?.start ? { start: was.earth.start, sure: was.earth.sure } : e), sectors: e.sectors }, a = ends(was.earth), b = ends(next)
+    // Given to these chapters by the record, not set on them: 1e-9 degrees are 0.1 mm.
+    if (part && was.earth && was.earth.sure === next.sure && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 1e-9)) return []
+    return [{ store: 'sessions', put: { ...was, earth: { ...next, by } } }]
+  })
+}
+/** The lines set on this recording with other chapters open than now, which this Session does not have yet. */
+export async function earthOf(session: Session, chapters: ChapterFile[]): Promise<Earth | null> {
+  if (!chapters[0]) return null
+  const all = await getAll<SessionRecord>('sessions').catch((): SessionRecord[] => []), files = refsOf(chapters), home = homeOf(all, session.key, files)
+  const e = home?.earth ?? all.find((r) => r.earth && r.key === session.key && r.chapters.length < files.length && partOf(r, { key: r.key, chapters: files } as SessionRecord))?.earth
+  return e && `${e.by}` !== `${frameOf(session)}` ? e : null
+}
 
 export interface StoredLines { start: SessionRecord['startLine']; sectors: [number, number, number, number][] }
-/** WEB-54: the lines a fresh scan of these files should get back, or null. */
-export async function storedSectors(session: Session, chapters: ChapterFile[]): Promise<StoredLines | null> {
+/** WEB-54: the lines a fresh scan of these files should get back, or null. `alone`: nothing else will give it those of `earthOf`. */
+export async function storedSectors(session: Session, chapters: ChapterFile[], alone = false): Promise<StoredLines | null> {
   const first = chapters[0]?.file
   if (!first || session.sectorLines) return null
   const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
+  if (!alone && await earthOf(session, chapters)) return null   // Sectors.tsx puts those on
   const f = rec?.sectorFrame, now = frameOf(session), own = session.track.sectors
   if (own && !rec?.sectorLines && !rec?.startLine) return { start: undefined, sectors: own }   // WEB-172: those saved with the track
   if (!(rec?.startLine || rec?.sectorLines?.length) || !f || f[0] !== now[0] || f[1] !== now[1] || f[2] !== now[2]) return null
