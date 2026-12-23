@@ -4005,7 +4005,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.setViewportSize({ width: 360, height: 740 })
     for (const h of ['#/', id, await page.evaluate(() => location.hash), '#/track/marrow-bay', '#/me', who, '#/records', `${id}/analysis`]) {
       await hash(page, h)
-      await page.waitForSelector(h === id ? '.soc-lap .soc-table' : h === '#/records' ? '.soc-record' : h.endsWith('/analysis') ? '.soc-study .gmeter-canvas' : '.soc h1')
+      await page.waitForSelector(h === id ? '.soc-lap .soc-table' : h === '#/records' ? '.soc-record' : h.endsWith('/analysis') ? '.soc-study .gmeter-canvas' : '.soc h1, .soc-top')
       await page.waitForTimeout(150)
       await fits(page, h)
       if (h !== id) continue
@@ -6171,13 +6171,13 @@ print(json.dumps({
     expect(all(await everywhere(other), false), 'a lap for followers, to one who is not')
     await other.goto(other.base + '#/u/you')
     await other.click('.soc-profile-head >> text="Follow"')
-    await other.waitForSelector('.soc-profile-head button[aria-pressed=true]')
+    await other.waitForSelector('.soc-profile-head >> text="Following"')
     const fan = await everywhere(other)
     expect(fan.Home && fan['the driver'] && fan['its address'], `a lap for followers, to a follower: ${JSON.stringify(fan)}`)
     expect(await linksTo(other, '#/following', '.soc-card', id), 'a lap for followers is not in Following')
     await other.goto(other.base + '#/u/you')
-    await other.click('.soc-profile-head button[aria-pressed=true]')
-    await other.waitForSelector('.soc-profile-head button[aria-pressed=false]')
+    await other.click('.soc-profile-head >> text="Following"')
+    await other.waitForSelector('.soc-profile-head >> text="Follow"')   // by its words: "Pin as rival" beside it is not pressed either
     expect(all(await everywhere(other), false), 'a lap for followers, to one who follows no more')
     await change(id, 'public')
     expect(all(await everywhere(other), true), 'a lap opened again')

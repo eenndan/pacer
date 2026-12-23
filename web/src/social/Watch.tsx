@@ -314,7 +314,8 @@ export default function Watch(props: { id: string | null }) {
 
   const latest = useRef({ go, i })
   latest.current = { go, i }
-  useEffect(() => {
+  // In the frame it opens in: a key pressed before it had the focus was lost (WEB-137).
+  useLayoutEffect(() => {
     live.current = true
     const el = laps.current!, nav = document.getElementById('nav'), title = 'Watch — Pacer'
     document.title = title

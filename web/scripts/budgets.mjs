@@ -352,6 +352,7 @@ try {
         out = execFileSync('node', [join(web, 'scripts', 'journey.mjs'), '--browser', name, '--full', '--no-export', '--clicks', '10', ...recs['2ch'].files],
           { cwd: web, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 })
       } catch (e) {
+        out = String(e.stdout ?? '')   // what it had measured by then
         // The line that names the error, not the last one (a stack's closing brace), and how far it had got.
         const said = `${e.stderr ?? ''}\n${e.message}`.split('\n').filter((l) => l.trim())
         console.error(`  ${name} journey${e.code === 'ETIMEDOUT' ? ' (stopped after 120 s)' : ''}: ${said.find((l) => /Error: /.test(l)) ?? said[0]}; after "${String(e.stdout ?? '').trim().split('\n').at(-1)}"`)
