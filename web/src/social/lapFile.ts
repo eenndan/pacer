@@ -159,7 +159,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     track: { name: text(k.name, "its track's name is", 1, 60).replace(/\p{Zs}+/gu, ' '), country: text(k.country, "its track's country is", 0, 60), lengthM, outline },
     lapTimeS, sharedAt: num(o.sharedAt, FIRST_MS, 1e13) && Number.isInteger(o.sharedAt) ? o.sharedAt : bad('its date is out of range'),
     vehicleClass: one(o.vehicleClass, VEHICLE_CLASSES, 'its class is'), conditions: one(o.conditions, CONDITIONS, 'its conditions are'), visibility: one(o.visibility, VISIBILITIES, 'who may see it is'),
-    caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(clip ? { clip } : {}),
+    caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(o.demo === true ? { demo: true as const } : {}), ...(clip ? { clip } : {}),
   }
 }
 

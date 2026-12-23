@@ -204,6 +204,9 @@ export interface LapPost {
    *  ranked nowhere (WEB-111). Its author is known by what the file says alone,
    *  and the reader may take it away again (`remove`). Absent: shared here, or by the backend's own say. */
   source?: 'file'
+  /** A lap of the demo (WEB-181): made up, driven by nobody. Said wherever the lap is shown; it ranks nowhere, and is nobody's best,
+   *  goal or progress. Absent: not. */
+  demo?: true
   /** Whom the caption names (WEB-117); absent: nobody this reader may know of. */
   mentions?: Mention[]
   /** When its caption, class or conditions were last changed (WEB-117); absent: never. */
@@ -239,6 +242,8 @@ export interface SharedLap {
   trace: LapTrace
   telemetry?: LapTelemetry
   session?: SessionLaps
+  /** As LapPost.demo. */
+  demo?: true
   /** The clip's figures; there exactly when the clip goes with it. */
   clip?: ClipFigures
 }
@@ -531,7 +536,7 @@ export const CHALLENGE_MAX_MS = 366 * 864e5
 
 /** By the clock of whoever answers. */
 export type ChallengeState = 'upcoming' | 'running' | 'finished'
-/** Derived from the laps there are, but for what its maker said. A lap counts that ranks (public, not out of a file), of the track, the
+/** Derived from the laps there are, but for what its maker said. A lap counts that ranks (public, not out of a file, not the demo's), of the track, the
  *  class and the condition, *shared* from `startsAt` to before `endsAt`: a lap does not say when it was driven. Of a club's, by whoever is in
  *  the club, or was when it ended. Once it has ended a lap can leave it (deleted, hidden, edited), and none can come in: not one first made
  *  public, nor one put into the class, after the end. */
@@ -635,6 +640,8 @@ export interface ShareDraft {
   visibility: Visibility
   /** A clip will follow: the post starts with `media.state` 'preparing'. */
   video?: boolean
+  /** As LapPost.demo. */
+  demo?: true
   /** The whole session, this lap being its best (WEB-109): 'invalid' unless lap `bestN` is there with this time. */
   session?: SessionLaps
 }

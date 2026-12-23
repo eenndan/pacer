@@ -5,7 +5,7 @@
 import type { ActivityItem, Goal, LapPost, LapRef, ProgressLap, Track, TrackProgress, User } from './contracts'
 import type { KeptGoal } from './localApi'
 import type { Compared } from './learn'
-import { ranked } from './maths'
+import { driven, ranked } from './maths'
 
 const ms = (s: number): number => Math.round(s * 1000)
 const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
@@ -15,7 +15,7 @@ const quickest = (laps: readonly LapPost[]): LapPost | null => laps.reduce<LapPo
 /** `posts`: those of one driver that the reader may see. */
 export function progressOf(posts: readonly LapPost[]): TrackProgress[] {
   const by = new Map<string, TrackProgress>()
-  for (const p of [...posts].sort(inTime)) {
+  for (const p of posts.filter((q) => !q.demo).sort(inTime)) {
     const key = `${p.track.id}|${p.vehicleClass}`, t = by.get(key) ?? { track: p.track, vehicleClass: p.vehicleClass, laps: [] }
     t.laps.push({ id: p.id, lapTimeS: p.lapTimeS, createdAt: p.createdAt, conditions: p.conditions, timed: p.session?.laps.length ?? 1 })
     by.delete(key)         // the last shared is the last put
@@ -60,7 +60,7 @@ export function goalsOf(goals: readonly KeptGoal[], me: string, posts: readonly 
   const out = goals.flatMap((g): Goal[] => {
     const track = tracks.find((t) => t.id === g.trackId), there = posts.filter((p) => p.track.id === g.trackId && p.vehicleClass === g.vehicleClass)
     if (!track) return []
-    const own = there.filter((p) => p.author.id === me && !p.source).sort(inTime), best = quickest(own), did = own.find((p) => p.createdAt >= g.setAt && ms(p.lapTimeS) < ms(g.targetS))
+    const own = there.filter((p) => p.author.id === me && driven(p)).sort(inTime), best = quickest(own), did = own.find((p) => p.createdAt >= g.setAt && ms(p.lapTimeS) < ms(g.targetS))
     const lap = g.lap ? there.find((p) => p.id === g.lap) : undefined   // changed to another class (WEB-117), it is not the one to beat
     const quicker = there.filter((p) => ranked(p) && p.author.id !== me && !hides(p.author.id) && ms(p.lapTimeS) < ms(g.targetS)).sort((a, b) => b.lapTimeS - a.lapTimeS || inTime(a, b))[0]
     const against = did ? null : lap && lap.author.id !== me ? lap : quicker
@@ -77,7 +77,7 @@ export function withOwn(items: readonly ActivityItem[], me: User, posts: readonl
   const out = [...items], told = new Set(items.flatMap((i) => (i.kind === 'beaten' ? [i.by!.id] : [])))
   const lap = (p: LapPost) => ({ id: p.id, trackName: p.track.name, vehicleClass: p.vehicleClass, lapTimeS: p.lapTimeS }), order = [...posts].sort(inTime)
   for (const g of goals) {
-    const p = order.find((q) => q.author.id === me.id && !q.source && q.track.id === g.trackId && q.vehicleClass === g.vehicleClass && q.createdAt >= g.setAt && ms(q.lapTimeS) < ms(g.targetS))
+    const p = order.find((q) => q.author.id === me.id && driven(q) && q.track.id === g.trackId && q.vehicleClass === g.vehicleClass && q.createdAt >= g.setAt && ms(q.lapTimeS) < ms(g.targetS))
     if (p) out.push({ id: `goal:${g.id}`, kind: 'goal', at: p.createdAt, who: me, lap: lap(p), targetS: g.targetS })
   }
   const best = new Map<string, LapPost>()      // of the reader and of each rival, per track and class, as the laps came
