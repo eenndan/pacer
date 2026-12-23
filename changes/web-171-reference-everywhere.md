@@ -1,8 +1,8 @@
 ### Added
 
-- Web app: with a lap of another recording as the reference, Stats ▸ Lap corners is against it (Δref)
+- Web app: with a lap of another recording as the reference, Stats ▸ Lap corners is against it
 - Web app: the gap between two compared laps stands between the videos, at a pass since its entry
-- Web app: in full screen, "vs ideal" switches the gap from the ideal lap to the best or reference lap
+- Web app: in full screen, "vs ideal" switches the gap between the ideal and the best lap
 - Web app: the g-meter panel has a second circle for the second video
 
 ### Fixed

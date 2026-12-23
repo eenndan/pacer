@@ -589,6 +589,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-171.5 | "vs ideal" in full screen | a button in the readout, on at first, for the visit; where there is no ideal lap it is greyed and its hover says why. No key | default applied 2026-12-23 | The desktop's chip has no key either. The other of the two gaps, which its hover names there, is one press away. |
 | WEB-171.6 | The second video's g | a second circle under the first in the g-meter panel, for a lap of the same recording too, while the panel is open | default applied 2026-12-23 | The desktop has a dial on each video whenever its g-meter is on. |
 | WEB-171.7 | When what gets the keyboard's focus is scrolled to (WEB-149) | when a key that moves the focus put it there, or the page's own search for a lost place; not when a page puts it somewhere and asks for no scroll | default applied 2026-12-23 | A list come back to was moved from where it had been left. |
+| WEB-175.1 | A shared lap here without its trace, restored from a backup that has it | its trace and telemetry come back; caption, audience and the rest stay as they are here, unless the backup's are asked for | default applied 2026-12-23 | A backup must not show a lap to more people than its driver shows it to now. |
+| WEB-175.2 | The full screen when the page's address changes | it is left, and the page gone to keeps its own place and focus | default applied 2026-12-23 | The page gone to was behind it and could not be reached. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

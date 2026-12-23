@@ -38,12 +38,20 @@ from types import MethodType, SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 import dump_fullscreen as df  # noqa: E402
+import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 import dump_parity as dp  # noqa: E402
 import dump_tiles as dt  # noqa: E402
 
-from studio import central_view, coaching, cross_reference, data_quality, ingest, library, load  # noqa: E402
+from studio import (  # noqa: E402
+    central_view,
+    coaching,
+    cross_reference,
+    data_quality,
+    ingest,
+    library,
+    load,
+)
 from studio.lap_table import DELTA_BAR_ROLE, CornerTable, LapTable  # noqa: E402
 from studio.session import REFERENCE_ID, Session  # noqa: E402
 

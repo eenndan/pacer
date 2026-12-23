@@ -254,10 +254,11 @@ async function enter(): Promise<void> {
 
 function clear(): void {
   leave()
-  got = drawn = null
+  got = null
   prefer = lost = false
   publish()
-  redraw()
+  redraw() // with `drawn` still there: by it the chart knows its session for this one's, and takes the plain one back (WEB-175)
+  drawn = null
   say('')
 }
 
@@ -410,7 +411,7 @@ function Panel() {
 
 function onKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null
-  if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? '')) return
+  if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || t?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? '') || t?.closest?.('dialog')) return
   if (on) leave()
   else if (prefer && got?.files && pickedRef(store.get()) === null) void enter()
   else return
@@ -456,11 +457,12 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
     removeEventListener('keydown', onKey, true)
     on = prefer = lost = false
     tB = null
-    got = drawn = null
+    got = null
     if (store.get().reference) publish()
     paneTo(null)
     if (store.get().cross) store.set({ cross: false })
     for (const f of off) f?.()
+    drawn = null
     render(null, host)
     host.remove()
     input?.remove()

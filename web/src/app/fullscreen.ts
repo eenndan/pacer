@@ -47,10 +47,11 @@ function alone(el: Element): () => void {
 
 function enter(slot: Slot): void {
   if (full) return
-  const was = document.activeElement as HTMLElement | null, y = scrollY
+  const was = document.activeElement as HTMLElement | null, y = scrollY, page = location.hash
   const me: Full = { slot, page: false, got: false, undo: [], refocus() {
     if (full) return
     slot.removeAttribute('tabindex')
+    if (location.hash !== page) return slot.blur() // Back, to another page: its place and its focus are its own
     if (was && was !== document.body && was.isConnected) was.focus({ preventScroll: true })
     else if (document.activeElement === slot) slot.blur()
     scrollTo({ top: y, behavior: 'instant' }) // what has the focus again may be out of sight, and is scrolled to (social/keepPlace.ts)
@@ -233,12 +234,12 @@ export function attach(sync: PassSync): () => void {
   const paint = (t = shown): void => {
     const s = store.get().session
     if (!full || !s) return
-    const two = pickedRef(store.get()) !== null || !!store.get().cross
+    const st = store.get(), ref = pickedRef(st), two = (ref !== null && ref !== st.selectedLapN) || !!st.cross // the lap against itself has no second pane
     plate.hidden = !readout || two
     cv.hidden = !dialOn || two || !s.g?.t.length
     const p = subject()
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
-    const ref = store.get().reference, l = linesAt(s, t, U.mph, s === s0 && rests(t), { best: !vsIdeal, ref })
+    const against = store.get().reference, l = linesAt(s, t, U.mph, s === s0 && rests(t), { best: !vsIdeal, ref: against })
     if (!plate.hidden) {
       put(lapEl, l.lap)
       lapEl.className = l.dim ? 'fs-dim' : ''
@@ -246,7 +247,7 @@ export function attach(sync: PassSync): () => void {
       run.className = l.tone
       put(tail, `  ${l.tail}`)
       put(ofEl, passLine(s, p))
-      const can = hasIdeal(s), tip = leadTip(s, !!ref)
+      const can = hasIdeal(s), tip = leadTip(s, !!against)
       lead.setAttribute('aria-pressed', String(can && vsIdeal))
       lead.setAttribute('aria-disabled', String(!can))
       if (lead.title !== tip) lead.title = tip
@@ -286,7 +287,7 @@ export function attach(sync: PassSync): () => void {
   const onKey = (e: KeyboardEvent): void => {
     if (full) later()
     const on = e.target as HTMLElement | null
-    if (e.key === 'Escape' && full) {
+    if (e.key === 'Escape' && full && !document.querySelector('dialog[open]')) { // the mark editor's own goes first
       leave()
       e.preventDefault()
       return e.stopImmediatePropagation() // the pass is still there; the next Esc ends it
@@ -319,6 +320,7 @@ export function attach(sync: PassSync): () => void {
   slot.addEventListener('click', later)
   slot.addEventListener('pause', later, true)
   document.addEventListener('fullscreenchange', onChange)
+  addEventListener('hashchange', leave) // or the page gone to is out of reach behind it (WEB-175)
   document.addEventListener('webkitfullscreenchange', onChange)
   draw()
   return () => {
@@ -332,6 +334,7 @@ export function attach(sync: PassSync): () => void {
     slot.removeEventListener('click', later)
     slot.removeEventListener('pause', later, true)
     document.removeEventListener('fullscreenchange', onChange)
+    removeEventListener('hashchange', leave)
     document.removeEventListener('webkitfullscreenchange', onChange)
     host.remove()
     if (ui === me) ui = null
