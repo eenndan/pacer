@@ -3,7 +3,7 @@
 // brought a note:
 //   the hover — a noted lap's Lap and Time cells say where its time went, the rule, the trust lines;
 //   the finder — "2 slow laps marked ▼ · next ›" under the rows: it scrolls to the next cue row and
-//     outlines it, and selects nothing (lap_table._next_slow_lap);
+//     outlines it, and selects nothing (lap_table._next_slow_lap); ↓ and ↑ then walk on from it (WEB-193);
 //   the cue click — a Lap cell wearing the cue selects its lap, rings the culprit corner on the map
 //     and plays the lap's pass through it, zoomed (lap_table._on_cell_clicked; app/pass.ts, WEB-113).
 // The footer is sticky at the box's bottom, after the last row, so its arrival moves no row.
@@ -12,7 +12,7 @@ import { useEffect, useRef } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { FINDER_NEXT, FINDER_NEXT_NAME, finderText, finderTip, nextCue, noteTip } from '../analysis/slowTips'
 import { clearRing, playCue } from './pass'
-import { useStore } from './store'
+import { store, useStore } from './store'
 
 const OUTLINE_MS = 1200 // motion.FINDER_OUTLINE_MS
 /** A row's lap number (LapTable's id). */
@@ -24,6 +24,7 @@ export default function LapNotes({ session: s }: { session: Session }) {
   const foot = useRef<HTMLDivElement>(null)
   const selected = useStore((x) => x.selectedLapN)
   const landed = useRef<{ n: number; ink: Animation } | null>(null)
+  const from = useRef<number | null>(null) // the row the finder left the arrows at, until another lap is picked
   const left = useRef(0) // where the finder's own scroll left the box (and a phone's page)
   const box = (): HTMLElement => foot.current!.closest<HTMLElement>('section.laps')!
   const at = (): number => box().scrollTop + scrollY
@@ -69,7 +70,24 @@ export default function LapNotes({ session: s }: { session: Session }) {
 
   // Another lap selected, or the rows in another order: the outline goes.
   const order = useStore((x) => x.lapOrder)
-  useEffect(() => landed.current?.ink.cancel(), [selected, order])
+  useEffect(() => { landed.current?.ink.cancel(); from.current = null }, [selected, order])
+
+  // ↓ and ↑ go on from the row it landed on, as the desktop's grid does from its current row. On the document: before the page's own keys.
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      const way = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, on = e.target as Element
+      if (!way || from.current === null || e.defaultPrevented || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return
+      if (on !== document.body && (!box().contains(on) || on.matches('input'))) return
+      const all = rows(), i = all.findIndex((tr) => lapOf(tr) === from.current)
+      if (i < 0) return
+      e.preventDefault()
+      const n = lapOf(all[Math.min(all.length - 1, Math.max(0, i + way))]!)
+      if (n === store.get().selectedLapN) { landed.current?.ink.cancel(); from.current = null }
+      else store.set({ selectedLapN: n })
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [])
 
   const next = (): void => {
     const b = box(), all = rows(), phone = matchMedia('(max-width: 700px)').matches
@@ -90,7 +108,8 @@ export default function LapNotes({ session: s }: { session: Session }) {
     else b.scrollTop += by
     left.current = at()
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    landed.current = { n: noteOf(tr)![0], ink: tr.animate([INK, still ? INK : { ...INK, outlineColor: 'transparent' }],
+    from.current = noteOf(tr)![0]
+    landed.current = { n: from.current, ink: tr.animate([INK, still ? INK : { ...INK, outlineColor: 'transparent' }],
       still ? { duration: 1, fill: 'forwards' } : OUTLINE_MS) }
   }
 

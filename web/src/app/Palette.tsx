@@ -7,6 +7,7 @@ import { render } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './palette.css'
 import { playQuickest } from './pass'
+import { FINDER_NEXT_NAME, FINDER_NONE } from '../analysis/slowTips'
 import { store } from './store'
 import { matches, type Named } from './paletteRank'
 import { forKeys, MAC, ROWS, runs, WALK } from './shortcutRows'
@@ -46,6 +47,7 @@ const live = (): Entry[] => PLACES.flatMap(([group, where]) => [...document.quer
         if (!el.isConnected) return
         const box = tab && el.closest('details')
         if (box) box.open = true
+        if (el.ariaLabel === FINDER_NEXT_NAME) el.closest('section')!.scrollIntoView({ block: 'nearest' }) // it lands on a row there
         el.click()
         if (box) { el.focus({ preventScroll: true }); box.scrollIntoView({ block: 'start' }) }
       } }
@@ -110,7 +112,9 @@ export function openPalette(typed = ''): void {
   box.addEventListener('close', close)
   addEventListener('hashchange', close)
   // The page's buttons first, as the desktop has its menus first, then the keys, then what this recording adds.
-  const page = live(), late = ['Where the time is', 'Go to']
+  const page = live()
+  if (!page.some((e) => e.title === FINDER_NEXT_NAME)) page.push({ title: FINDER_NEXT_NAME, group: 'Laps', key: '', off: FINDER_NONE, run: () => {} })
+  const late = ['Where the time is', 'Go to']
   document.body.append(box)
   render(<Palette typed={typed} all={[...page.filter((e) => !late.includes(e.group)), ...keyed(), ...passes(), ...page.filter((e) => late.includes(e.group))]} run={(e) => { close(); e.run() }} />, box)
   box.showModal()

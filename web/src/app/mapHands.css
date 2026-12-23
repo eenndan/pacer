@@ -6,3 +6,4 @@
 @media (pointer: coarse) { .map-all { height: 44px; } }
 /* beside the sector buttons where the map is wide enough for both, over them where it is not (under 340 px, and no row under it as on a phone) */
 @media (min-width: 701px) and (max-width: 1240px) { .map-all { bottom: 56px; } }
+.slot-map > canvas.on-marker:first-of-type { cursor: ew-resize; }

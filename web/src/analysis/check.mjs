@@ -2681,6 +2681,7 @@ if (tableFx) {
   const cmds = JSON.parse(readFileSync(join(here, 'fixtures', 'commands.json'), 'utf8')), { matches } = await import('../app/paletteRank.ts'), { runs } = await import('../app/shortcutRows.ts')
   const named = cmds.entries.map(([title, group]) => ({ title, group }))
   for (const [q, want] of cmds.asked) eq(`⌘K "${q}"`, matches(named, q).map((e) => named.indexOf(e)), want)
+  eq('⌘K with no slow lap to walk to', (await import('./slowTips.ts')).FINDER_NONE, cmds.noSlow)
   const theirs = new Map(cmds.runs)
   for (const [, rows] of ROWS) for (const [keys, what, as] of rows) if (as !== '' && runs(keys) !== (theirs.get(as ?? what) || cmds.menu.includes(as ?? what))) fail(`⌘K ${runs(keys) ? 'runs' : 'does not run'} "${what}", the desktop's does otherwise`)
   console.log(`⌘K: ${cmds.asked.length} searches of ${named.length} commands in the desktop's order, and the same rows run`)
@@ -2718,6 +2719,23 @@ if (oi < 0) {
       }
     }
   }
+  // WEB-193: the marker dragged on the map (Timeline.drag_time)
+  const { dragger } = await import(pathToFileURL(join(here, 'dragMarker.ts')).href)
+  let drags = 0, late = 0, away = 0
+  for (const [name, want] of Object.entries(fx.sessions)) {
+    if (!want) continue
+    const s = statsSeen.get(name), ask = dragger(s), on = (xs, t) => { let k = 1; while (k < s.t.length - 1 && s.t[k] < t) k++; const f = Math.min(1, Math.max(0, (t - s.t[k - 1]) / (s.t[k] - s.t[k - 1]))); return xs[k - 1] + f * (xs[k] - xs[k - 1]) }
+    const lapOf = (t) => s.laps.find((l) => l.valid && t >= l.startT && t <= l.endT)?.n
+    for (const [at, dx, dy, from, lands] of want.drag) {
+      const got = ask(on(s.x, at) + dx, on(s.y, at) + dy, from)
+      drags++
+      if (lapOf(got) !== lapOf(from)) away++
+      late = Math.max(late, Math.abs(got - lands))
+      if (!(Math.abs(got - lands) < 5e-3)) fail(`marker drag ${name} to ${at} (${dx}, ${dy}) from ${from}: ${got} ≠ ${lands}`)
+    }
+  }
+  if (!away) fail('marker drag: none passed a line')
+  console.log(`marker drag: ${drags} drags land within ${(1000 * late).toFixed(2)} ms of the desktop's, ${away} of them in another lap`)
   const { FollowCam } = await import(pathToFileURL(join(here, 'follow.ts')).href)
   let steps = 0, off = 0
   for (const c of fx.follow) {
@@ -2738,10 +2756,10 @@ if (oi < 0) {
 // (fixtures/chart_hands.json, dump_chart_hands.py: the real PlotsView over the same sessions), word for word.
 const handsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'chart_hands.json'), 'utf8')) : null
 if (handsFx) {
-  const H = await import(pathToFileURL(join(here, 'chartHands.ts')).href), { deltaBetween } = await import('./compare.ts'), { pyFixed } = await import('./ideal.ts')
+  const H = await import(pathToFileURL(join(here, 'chartHands.ts')).href), { deltaBetween } = await import('./compare.ts'), { pyFixed } = await import('./ideal.ts'), { GAIN_ON_TIME } = await import('./chartInk.ts')
   const eq = (what, g, w) => { if (JSON.stringify(g) !== JSON.stringify(w)) fail(`chart hands, ${what}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`) }
-  const say = { unit: 'km/h', base: 'Δ to best' }, m = (x) => `${pyFixed(x, 0)} m`
-  let lines = 0, spans = 0, refused = 0, worst = 0
+  const say = { unit: 'km/h', base: 'Δ to best' }
+  let slip = 0, corner = 0, corners = 0, lines = 0, spans = 0, refused = 0, worst = 0
   for (const [name, want] of Object.entries(handsFx.sessions)) {
     const s = htmlSeen.get(name)?.[0]
     if (!s) { fail(`chart hands: no session for ${name}`); continue }
@@ -2750,25 +2768,42 @@ if (handsFx) {
     const of = new Map(), get = (n) => { if (!of.has(n)) of.set(n, H.curves(s, laps.find((l) => l.n === n), 3.6)); return of.get(n) }
     // the speed the desktop prints at an instant: the nearest fix's
     const speedAt = (l, t) => { let k = l.startIdx; for (let i = l.startIdx; i <= l.endIdx; i++) if (Math.abs(s.t[i] - l.startT - t) < Math.abs(s.t[k] - l.startT - t)) k = i; return s.speed[k] * 3.6 }
-    for (const [n, win, t, stat, text] of want.window) {
-      const k = get(n), l = laps.find((x) => x.n === n), [lo, hi] = win ?? [0, k.x[399]], now = stat === 'current'
+    for (const time of [false, true]) {
+    const from = time ? want.time : want, on = time ? H.onClock : (k) => k, m = time ? H.fmtClock : (x) => `${pyFixed(x, 0)} m`
+    for (const [n, win, t, stat, text] of from.window) {
+      const k = on(get(n)), l = laps.find((x) => x.n === n), [lo, hi] = win ?? [0, k.x[399]], now = stat === 'current'
       const v = now ? speedAt(l, t) : H.windowStat(k.x, k.speed, lo, hi, stat), d = now ? (n === best ? 0 : deltaBetween(s, n, best, t)) : H.windowStat(k.x, k.delta, lo, hi, stat)
       eq(`${name} lap ${n} ${stat} over ${win}`, H.windowLine(n, win && [m(lo), m(hi)], stat, v, d, say), text)
       lines++
     }
-    for (const [n, ta, tb, xa, xb, born, text] of want.datum) {
-      const k = get(n), l = laps.find((x) => x.n === n), a = H.place(k, H.ownAt(k, ta)), b = H.place(k, H.ownAt(k, tb))
+    for (const [n, ta, tb, xa, xb, born, text] of from.datum) {
+      const g = get(n), k = on(g), l = laps.find((x) => x.n === n), x = (t) => (time ? t : H.place(g, H.ownAt(g, t))), a = x(ta), b = x(tb), road = (x) => (time ? H.clockAt({ x: g.elapsed, elapsed: g.x }, x) : x), far = Math.abs(road(b) - road(a)) /* the desktop's: along the best lap */
       worst = Math.max(worst, Math.abs(a - xa), Math.abs(b - xb))
-      const iv = H.interval(k.x, k.speed, a, b, Math.abs(H.clockAt(k, b) - H.clockAt(k, a)), Math.abs(b - a), speedAt(l, ta), speedAt(l, tb))
+      const iv = H.interval(k.x, k.speed, a, b, Math.abs(H.clockAt(k, b) - H.clockAt(k, a)), far, speedAt(l, ta), speedAt(l, tb))
       const [one, two, three] = H.datumLines(iv, H.deltaOn(k, k.delta, a, b), `${pyFixed(iv.dd, 1)} m`, say)
       eq(`${name} lap ${n} from ${ta} to ${tb}`, `${one}\n${two}   ·   ${three}`, text)
       eq(`${name} lap ${n}: dropped`, H.datumBorn(m(a)), born)
       spans++
       if (iv.slope === null) refused++
     }
+    }
+    // the axis under the web's own drawing: a lap's metres to its seconds and back, a datum that stays at its place, the corners of the fastest lap
+    // (drawn from its first fix, as on the distance axis, so up to a fix's way off the desktop's, which starts at the line)
+    for (const [n, t, x] of want.time.flip) {
+      const l = laps.find((q) => q.n === n), c = H.clockOf(s, l, s.lapEdges?.[4 * s.laps.indexOf(l)] ?? 0), there = H.secsAt(c, H.metresAt(c, t))
+      slip = Math.max(slip, Math.abs(t - x), Math.abs(there - t))
+    }
+    const top = laps.find((l) => l.n === best), tc = top && H.clockOf(s, top, s.lapEdges?.[4 * s.laps.indexOf(top)] ?? 0)
+    for (const [label, x] of want.time.corners) {
+      const c = s.corners.list.find((q) => `C${q.n}` === label)
+      corner = Math.max(corner, Math.abs(H.secsAt(tc, (c.apexDist * tc.d.at(-1)) / s.corners.refDistM) - x))
+      corners++
+    }
     eq(`${name}: no datum`, H.NO_DATUM, want.no)
   }
   if (!(worst < 1e-6)) fail(`chart hands: a cursor is ${worst} m from the desktop's`)
+  if (!(slip < 0.02) || !(corner < 0.2) || !corners) fail(`the time axis: a datum ${slip} s off its place, a corner ${corner} s off the desktop's (${corners})`)
+  eq('the axes', [H.AXES, H.AXIS_TIP, GAIN_ON_TIME], handsFx.axes)
   if (!refused || refused === spans) fail(`chart hands: ${refused} of ${spans} slopes refused: one road is not tried`)
   for (const [times, ids, kept, notice] of handsFx.caps) {
     const laps = ids.map((n) => ({ n, timeS: times[n - 1] }))
@@ -2797,7 +2832,7 @@ if (handsFx) {
     if (inside) { near++; if (Math.abs((about - z[0]) / span - (about - a[0]) / (a[1] - a[0])) > 1e-9) fail(`zooming by ${f} about ${about}: ${a} → ${z}`) }
   }
   if (!wide || near < 500) fail(`windows: ${wide} whole, ${near} inside`)
-  console.log(`chart hands: ${lines} window lines and ${spans} datum intervals word for word (${refused} slopes refused), cursors within ${worst.toExponential(1)} m; ${handsFx.caps.length} selections capped; 4000 windows`)
+  console.log(`chart hands: ${lines} window lines and ${spans} datum intervals word for word (${refused} slopes refused), cursors within ${worst.toExponential(1)} m; ${handsFx.caps.length} selections capped; 4000 windows; the time axis: ${corners} corners within ${corner.toFixed(3)} s, a datum within ${slip.toFixed(3)} s`)
 }
 
 // WEB-154: the start/finish line moved (fixtures/timing_line.json, dump_timing_line.py: the real CentralView's edits, undos and

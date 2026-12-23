@@ -7,6 +7,8 @@ import type { SlowLaps, SlowNote } from './slowLaps'
 
 const BEHIND = '▼'
 export const FINDER_NEXT = 'next ›', FINDER_NEXT_NAME = 'Next slow lap'
+/** ⌘K's reason with no cue row to walk to. */
+export const FINDER_NONE = 'Next slow lap: no lap here lost its time mostly at one or two corners, so there is no slow lap to walk to'
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
 /** LapTable._with_star(slow_note_tip(note), note_trust_lines(…)): the row text, the rule, the trust lines. */
