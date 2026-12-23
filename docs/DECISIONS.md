@@ -582,6 +582,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-165.3 | The kept best after the laps are cut anew | what the laps say now, also when that is slower or no clean lap; with none, the best of the other recordings stands | default applied 2026-12-23 | The desktop's rule (`library.upsert`). |
 | WEB-165.4 | Some chapters of a recording opened alone | they do not displace the best that all of its chapters measured | default applied 2026-12-23 | The desktop's rule (`library._keeps`). Kept bests from before this change do not know their files, so there the last opened counts, as before. |
 | WEB-165.5 | A best lap of provisional timing | muted, with "provisional" beside it in Recent and the library; no star and a line in the share sheet; a tag on a picture; never "best here". Sharing stays allowed | default applied 2026-12-23 | The desktop marks it the same way but refuses its share card. A lap already shared does not say it: the post has no such field. |
+| WEB-175.1 | A shared lap here without its trace, restored from a backup that has it | its trace and telemetry come back; caption, audience and the rest stay as they are here, unless the backup's are asked for | default applied 2026-12-23 | A backup must not show a lap to more people than its driver shows it to now. |
+| WEB-175.2 | The full screen when the page's address changes | it is left, and the page gone to keeps its own place and focus | default applied 2026-12-23 | The page gone to was behind it and could not be reached. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
