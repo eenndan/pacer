@@ -17,6 +17,9 @@ export interface AppState {
   video?: ChapterVideo[]
   /** Keys of the other recordings in the drop, not opened (WEB-7 opens the newest). */
   otherRecordings?: string[]
+  /** WEB-151: which recording of a drop opened, and what was set aside and why (worker/refusals.ts). Of this drop, so
+   *  never kept with the Session. */
+  aside?: string
   /** The track's personal best against this session (WEB-20); null on an unnamed track. */
   pb?: PbView | null
   /** The synthetic demo (WEB-22): no files, no video, nothing kept. */
