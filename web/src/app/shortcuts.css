@@ -1,5 +1,6 @@
-/* WEB-161: the button of the shortcut card, under Stats. A phone has none, but the lap race's: its only way there. */
+/* WEB-161: the button of the shortcut card, under Stats. A phone has no keys to list. */
 .keys-hint { align-self: flex-start; min-width: 0; border: 0; background: none; color: var(--dim); font-size: var(--t-s); } .keys-hint:hover { color: var(--fg); }
 .keys-hint kbd { margin-left: var(--s1); padding: 0 6px; border: 1px solid var(--line-2); border-radius: 4px; font: inherit; }
-@media (hover: none) and (max-width: 700px) { .keys-hint:not(.race-hint), .race-hint kbd { display: none; } }
+/* The commands and the lap race stay (WEB-183, WEB-181): a phone's only way there. Last, so that they part no two panels. */
+@media (hover: none) and (max-width: 700px) { .keys-hint:not([aria-keyshortcuts$=K], .race-hint), .keys-hint kbd { display: none; } .keys-hints { order: 1; } .keys-hint { min-height: var(--tap); } }
 .keys-hints { display: flex; flex-wrap: wrap; column-gap: var(--s4); }

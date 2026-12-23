@@ -30,6 +30,7 @@ import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 import { inMph, unitOf } from '../analysis/mph'
 import { paletteNote } from '../analysis/statsTables'
+import './stats.css'
 import { Cues } from './Cues'
 import { Shortcuts } from './Shortcuts'
 import { HUE, U } from './format'
@@ -135,24 +136,28 @@ function CopySummary(props: { s: Session; raw: Session; demo: boolean }) {
     }
   }
   return (
-    <p class="note" style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
-      <button type="button" data-report="copy" onClick={() => void copy()}
-        title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
-        Copy stats summary</button>
-      {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save(0)}
-        title="A one-page self-contained report: session stats, lap table, map + chart snapshots — in the speed unit you're reading on screen">
-        Save session report…</button> : null}
-      {props.s.stats?.idealSegs ? <button type="button" data-report="csv" onClick={() => void save(1)}
-        title="One row per lap: time, distance, splits, each corner's time and apex speed, for a spreadsheet; always in km/h">
-        Save lap times (CSV)…</button> : null}
-      {props.s.stats?.idealSegs && lapN !== null ? <button type="button" data-report="channels" onClick={() => void save(2)}
-        title="One row per sample of the lap: time, the GPS coordinates of where you drove, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
-        Save lap {lapN}'s channels (CSV)…</button> : null}
-      {/* WEB-187: such a file is passed on */}
-      {props.s.stats?.idealSegs && lapN !== null ? <span data-report="where">The channels file holds the GPS coordinates of where you drove: whoever gets it can see the place.</span> : null}
-      {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
-      <span data-report="said">{said}</span>
-    </p>
+    <>
+      <p class="note stats-acts" style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <button type="button" data-report="copy" onClick={() => void copy()}
+          title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
+          Copy stats summary</button>
+        {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save(0)}
+          title="A one-page self-contained report: session stats, lap table, map + chart snapshots — in the speed unit you're reading on screen">
+          Save session report…</button> : null}
+        {props.s.stats?.idealSegs ? <button type="button" data-report="csv" onClick={() => void save(1)}
+          title="One row per lap: time, distance, splits, each corner's time and apex speed, for a spreadsheet; always in km/h">
+          Save lap times (CSV)…</button> : null}
+        {props.s.stats?.idealSegs && lapN !== null ? <button type="button" data-report="channels" onClick={() => void save(2)}
+          title="One row per sample of the lap: time, the GPS coordinates of where you drove, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
+          Save lap {lapN}'s channels (CSV)…</button> : null}
+      </p>
+      <p class="note">
+        {/* WEB-187: such a file is passed on. Not in the row of buttons, which goes out of sight sideways on a phone. */}
+        {props.s.stats?.idealSegs && lapN !== null ? <span data-report="where">The channels file holds the GPS coordinates of where you drove: whoever gets it can see the place. </span> : null}
+        {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
+        <span data-report="said">{said}</span>
+      </p>
+    </>
   )
 }
 
@@ -208,6 +213,12 @@ export default function StatsPanel(props: { session: Session }) {
   }, [body])
   const cur = tabs.find((t) => t.id === picked) ?? tabs[0]
   const charts = useCharts(cur?.id === 'pace' || cur?.id === 'session')
+  // WEB-183: on a phone the tabs are one row that scrolls: the picked one is in its middle, as the panel opens and at each pick.
+  const middle = () => {
+    const tab = document.getElementById(`stats-tab-${cur?.id}`), row = tab?.parentElement
+    if (row) row.scrollLeft = tab!.offsetLeft - row.offsetLeft - (row.clientWidth - tab!.offsetWidth) / 2
+  }
+  useEffect(middle, [cur?.id])
   if (!cur) return null
   const target = lapN ?? s.summary.fastestN
   const go = (n: number) => {
@@ -253,7 +264,7 @@ export default function StatsPanel(props: { session: Session }) {
     ;(document.getElementById(`stats-tab-${tabs[to]!.id}`) as HTMLElement | null)?.focus()
   }
   return (<>
-    <details class="where stats">
+    <details class="where stats" onToggle={middle}>
       <summary>
         <span class="where-title">Stats</span>
         <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
