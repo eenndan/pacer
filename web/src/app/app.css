@@ -150,6 +150,11 @@
 .player-pic { flex: 1; min-height: 0; width: 100%; object-fit: contain; display: block; cursor: pointer; background: #000; }
 .player-row { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2);
   background: var(--panel); border-top: 1px solid var(--line); }
+/* WEB-155: the full screen button's place (app/fullscreen.css), kept from the first paint. A bar too short for it (a small
+   tablet's column, compare's halves) keeps its own, and the button is on the picture. */
+.slot-video:not(:has(.cmp-pane)) .player-row, .slot-video.fs > .player:not(.cmp-pane) > .player-row { padding-right: calc(var(--tap) + var(--s2)); }
+@media (max-width: 700px) { .slot-video .player-row { gap: 0; } }
+@media (min-width: 701px) and (max-width: 1000px) { .slot-video:not(.fs):not(:has(.cmp-pane)) .player-row { padding-right: var(--s2); } }
 .player-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s1);
   min-width: var(--tap); padding: 0 var(--s3); font-size: var(--t-s); background: transparent; border-color: transparent; }
 .player-btn:hover { background: var(--raise); border-color: var(--line-2); }

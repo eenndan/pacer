@@ -30,6 +30,8 @@ let compareP: Promise<typeof import('./ComparePane')> | null = null
 const loadCompare = (): Promise<typeof import('./ComparePane')> => (compareP ??= import('./ComparePane'))
 // WEB-113: playing a pass (zoom, Loop, Slow), the speed and the N walk, its own chunk, fetched with it.
 type PassMod = typeof import('./pass')
+// WEB-155: the video on the whole screen, its readout and dial: fetched with them too.
+type FullMod = typeof import('./fullscreen')
 function CompareSlot(props: ComparePaneProps) {
   const [P, setP] = useState<ComponentType<ComparePaneProps> | null>(null)
   useEffect(() => {
@@ -125,7 +127,7 @@ export default function VideoPanel() {
     }
   }, [])
 
-  // A selection that did not come from a click (↑/↓, `f`, scan end) is shown, not played.
+  // A selection that did not come from a click (↑/↓, Shift+F, scan end) is shown, not played.
   useEffect(() => {
     if (played.current !== lapN) played.current = null
   }, [lapN])
@@ -214,6 +216,8 @@ export default function VideoPanel() {
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
   useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo])
+  const [full, setFull] = useState<FullMod | null>(null)
+  useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo])
   /** Once, when the page is idle after the first frame: compare's chunk (WEB-58) and the passes'. */
   const idle = (): void => {
     if (idled.current) return
@@ -221,6 +225,7 @@ export default function VideoPanel() {
     ;(window.requestIdleCallback ?? setTimeout)(() => {
       if (!demo) void loadCompare()
       void import('./pass').then((m) => setPasses(() => m))
+      void import('./fullscreen').then((m) => setFull(() => m))
     })
   }
 

@@ -4068,6 +4068,212 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     return `lap 4 → 5 at the line with the video left alone, Space pauses there; ← → 1 s, Shift 5 s; a pick, a pass ${over.past.toFixed(1)} s over the line and a comparison keep their lap; 0 foreign requests`
   },
 
+  // WEB-155: the video on the whole screen, with the desktop's readout and g dial over it (their texts: check.mjs).
+  async 'full-screen'(page) {
+    const out = foreign(page)
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const ready = async () => { await page.waitForSelector('.fs-btn', { timeout: 30000 }); await page.waitForSelector('.slot-video .pass select', { timeout: 30000 }) }
+    await ready()
+    await page.waitForFunction(() => window.__pacerProxy.sync().session.g && window.__pacerProxy.sync().session.stats?.idealSegs, null, { timeout: 30000 })
+    for (const w of [360, 768, 1280]) await step(`the player bar at ${w}`, async () => {
+      await sized(page, w)
+      await fits(page, 'the page')
+      for (const font of ['', WIDE]) {
+        const [clock, btn, row] = await page.evaluate((f) => {
+          document.documentElement.style.setProperty('--font', f)
+          const out = ['.player-clock', '.fs-btn', '.player-row'].map((q) => { const r = document.querySelector(`.slot-video ${q}`).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })
+          document.documentElement.style.removeProperty('--font')
+          return out
+        }, font)
+        // a tablet's bar is too short for it: on the picture there
+        expect((w === 768 ? btn[3] <= row[1] : btn[0] >= clock[2] - 8 && btn[1] >= row[1] && btn[3] <= row[3]) && btn[2] <= row[2] && btn[2] - btn[0] >= 43 && btn[3] - btn[1] >= 43, `the button ${btn} beside the clock ${clock} in the bar ${row}, font ${font}`)
+      }
+    })
+    const look = () => page.evaluate(() => {
+      const slot = document.querySelector('.slot-video'), S = window.__pacerProxy.sync(), s = S.session, q = (x) => slot.querySelector(x), t = S.currentT
+      const seen = (e) => !!e && !e.hidden && getComputedStyle(e).visibility === 'visible' && e.getClientRects().length > 0
+      const near = (a, x) => { let b = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - x) <= Math.abs(a[b] - x)) b = i; return b }
+      const i = near(s.mediaT, t), lap = s.laps.find((l) => t >= l.startMediaT && t < l.endMediaT), g = s.g, tel = s.t[0] + (t - s.mediaT[0])
+      const lag = g.source === 'accl' ? t + (s.gpsLagS ?? 0) : tel
+      return { full: document.fullscreenElement === slot, on: slot.classList.contains('fs'), read: seen(q('.fs-read')), dial: seen(q('.fs-dial')), lines: [...q('.fs-read').children].map((e) => e.textContent),
+        g: q('.fs-dial').dataset.g, wantG: `${Math.hypot(g.lat[near(g.t, lag)], g.long[near(g.t, tel)]).toFixed(1)} g`,
+        kmh: s.speed[i] * 3.6, n: lap?.n, into: lap && t - lap.startMediaT, playing: S.playing, label: q('.fs-btn').getAttribute('aria-label'), tip: q('.fs-btn').title,
+        focus: document.activeElement.className || document.activeElement.tagName, inert: document.querySelector('.slot-map').inert, passOn: !q('.pass-ctl button:nth-child(2)').hidden, say: getComputedStyle(q('.pass-say')).opacity }
+    })
+    const till = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 10000 }).catch(async () => expect(false, `${what}: ${JSON.stringify(await look())}`))
+    const up = () => till('not full', () => document.fullscreenElement?.matches('.slot-video.fs'))
+    const down = () => till('still full', () => !document.fullscreenElement && !document.querySelector('.fs') && !document.querySelector('[inert]'))
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+    const clock = (s) => { const m = /(\d+):(\d+\.\d+)$/.exec(s); return m ? m[1] * 60 + Number(m[2]) : NaN }
+    let st
+    await step('F, at rest: the best lap whole', async () => {
+      await page.focus('.vs')
+      await page.keyboard.press('f')
+      await up()
+      st = await look()
+      const gap = await page.evaluate(() => window.__pacerProxy.sync().session.ideal?.gapMs)
+      expect(st.read && st.dial && st.inert && st.tip === 'Exit fullscreen video (F, Esc, or double-click the video)', `full: ${JSON.stringify(st)}`)
+      expect(gap !== undefined && st.lines[1] === `Δideal ${gap ? '+' : ''}${(gap / 1000 + 1e-9).toFixed(2)} s  whole lap`, `at rest "${st.lines[1]}", the ideal is ${gap} ms away`)
+      await page.keyboard.press('f')
+      await down()
+      await till('the focus is not back', () => document.activeElement.matches('.vs'))
+    })
+    /** What is on screen now against the session's own columns. */
+    const says = async (unit) => {
+      st = await look()
+      const k = unit === 'mph' ? 0.621371 : 1
+      expect(st.lines[0].startsWith(`LAP ${st.n}   0:`) && Math.abs(clock(st.lines[0]) - st.into) < 0.003, `the lap line "${st.lines[0]}", ${st.into} s into lap ${st.n}`)
+      expect(/^Δ(ideal|best) ([+−]?\d+\.\d\d) s/.test(st.lines[1]) && st.lines[1].endsWith(`  ${Math.round(st.kmh * k)} ${unit}`), `"${st.lines[1]}" at ${st.kmh * k} ${unit}`)
+      expect(st.g === st.wantG, `the dial says ${st.g}, the recording ${st.wantG}`)
+    }
+    const seek = async (n, off) => { await page.evaluate(([n, off]) => { const S = window.__pacerProxy.sync(); S.seek(S.session.laps.find((l) => l.n === n).startMediaT + off) }, [n, off]); await landed() }
+    await step('the button, and what the readout says', async () => {
+      await page.click('.fs-btn')
+      await up()
+      const n = await page.evaluate(() => window.__pacerProxy.sync().session.laps.filter((l) => l.valid)[1].n)
+      for (const off of [7.31, 15.02]) { await seek(n, off); await till('the readout did not follow', (n) => document.querySelector('.fs-read').textContent.startsWith(`LAP ${n}`) && !/whole lap/.test(document.querySelector('.fs-read').textContent), n); await says('km/h') }
+      expect(await page.$eval('.fs-dial', inksOf) > 6, 'the dial is blank')
+    })
+    await step('Space plays and it runs along; I and G take them off', async () => {
+      const was = st.lines[0]
+      await page.keyboard.press('Space')
+      await till('the readout stands still', (was) => document.querySelector('.fs-read').firstChild.textContent !== was && window.__pacerProxy.sync().playing, was)
+      await page.keyboard.press('Space')
+      await till('it plays on', () => !window.__pacerProxy.sync().playing)
+      await page.keyboard.press('i')
+      await page.keyboard.press('g')
+      await till('I and G', () => ['.fs-read', '.fs-dial'].every((q) => document.querySelector(q).hidden))
+      await page.keyboard.press('i')
+      await page.keyboard.press('g')
+      await till('I and G again', () => ['.fs-read', '.fs-dial'].every((q) => !document.querySelector(q).hidden))
+    })
+    await step('a compare keeps both panes', async () => {
+      await page.keyboard.press('c')
+      await till('no second pane', () => { const p = document.querySelector('.fs .cmp-pane'), a = document.querySelector('.fs > .player'); if (!p) return false
+        const r = p.getBoundingClientRect(), q = a.getBoundingClientRect(); return document.querySelector('.fs-read').hidden && document.querySelector('.fs-dial').hidden && r.right <= innerWidth + 0.5 && Math.abs(r.width - q.width) < 2 && r.width > innerWidth / 3 })
+      await page.keyboard.press('c')
+      await till('the readout stayed away', () => !document.querySelector('.cmp-pane') && !document.querySelector('.fs-read').hidden)
+      await page.keyboard.press('Escape')
+      await down()
+    })
+    await step('Esc: the full screen, then the pass', async () => {
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      await page.click('table.stats-quickest tbody tr:nth-child(1) th button')
+      await till('no pass', () => !document.querySelector('.pass-ctl button:nth-child(2)').hidden)
+      await page.keyboard.press('f')
+      await up()
+      await page.keyboard.press('l')
+      await till('the pass line', () => /^C1 · lap \d+ \(\d+\.\d\d\) · looping$/.test(document.querySelector('.fs-of').textContent))
+      expect((await look()).say === '0', 'the pass is named twice')
+      await page.keyboard.press('Escape')
+      await down()
+      st = await look()
+      expect(st.passOn && st.label === 'Full screen', `the first Esc took the pass too: ${JSON.stringify(st)}`)
+      await page.keyboard.press('Escape')
+      await till('the pass stayed', () => document.querySelector('.pass-ctl button:nth-child(2)').hidden)
+    })
+    await step('a double-click', async () => {
+      await page.dblclick('.slot-video video')
+      await up()
+      await page.dblclick('.slot-video video')
+      await down()
+      // the browser's own way out
+      await page.keyboard.press('f')
+      await up()
+      await page.evaluate(() => document.exitFullscreen())
+      await down()
+    })
+    await step('F is the full screen, Shift+F the fastest lap, I says what it did', async () => {
+      const best = await page.evaluate(() => window.__pacerProxy.sync().session.summary.fastestN)
+      await page.click(`${LAPS}:nth-child(${best === 1 ? 2 : 1}) td:nth-child(2)`)
+      await landed()
+      await page.keyboard.press('Shift+F')
+      await till('not the fastest lap', (n) => document.querySelector('section.laps tr.sel td').firstChild.textContent.trim() === String(n), best)
+      expect(!(await look()).on, 'Shift+F filled the screen')
+      await page.keyboard.press('i')
+      expect((await text(page, '.fs-hint')) === 'Live readout off: the video fills the screen (F) with the picture alone', `I: "${await text(page, '.fs-hint')}"`)
+      await page.keyboard.press('i')
+    })
+    await step('mph', async () => {
+      await page.evaluate(() => localStorage.setItem('pacer.units', 'mph'))
+      expect((await open(page, gp())) === 'laps', 'no laps')
+      await ready()
+      await page.waitForFunction(() => window.__pacerProxy.sync().session.g, null, { timeout: 30000 })
+      await page.keyboard.press('f')
+      await up()
+      await seek(st.n ?? 2, 9.4)
+      await till('no mph', () => / mph$/.test(document.querySelector('.fs-big').textContent))
+      await says('mph')
+      await page.keyboard.press('Escape')
+      await down()
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `F, the button, a double-click and Esc; "${st.lines[0]} / ${st.lines[1]}", ${st.g} on the dial, both the recording's; a pass outlives the full screen by one Esc; compare keeps both panes; the focus goes back; 0 foreign requests`
+  },
+
+  // WEB-155: a browser with no full screen for a part of the page (iPhone), or one that says no: the page's window is filled.
+  async 'full-screen-fallback'() {
+    const said = []
+    for (const [how, demo] of [['missing', false], ['refused', false], ['missing', true]]) await step(`${how}${demo ? ', the demo' : ''}`, async () => {
+      const page = await newPage(site.url, { ...PHONE, viewport: { width: 844, height: 390 } })
+      try {
+        const out = foreign(page)
+        await page.addInitScript((how) => {
+          delete Element.prototype.webkitRequestFullscreen
+          if (how === 'missing') delete Element.prototype.requestFullscreen
+          else Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('not allowed'))
+        }, how)
+        if (demo) await page.goto(page.base + '?perf&demo')
+        else expect((await open(page, gp())) === 'laps', 'no laps')
+        await page.waitForSelector('.fs-btn', { timeout: 30000 })
+        await page.locator('.fs-btn').scrollIntoViewIfNeeded()
+        await page.tap('.fs-btn')
+        for (const [w, h] of [[844, 390], [667, 375], [390, 844], [360, 640]]) {
+          await page.setViewportSize({ width: w, height: h })
+          const at = `${w}×${h}`
+          const bad = () => page.evaluate((demo) => {
+            const slot = document.querySelector('.slot-video.fs-page'), box = (q) => { const e = slot.querySelector(q); return e && !e.hidden && getComputedStyle(e).visibility === 'visible' ? e.getBoundingClientRect() : null }
+            if (!slot) return 'the page is not filled'
+            const r = slot.getBoundingClientRect(), pic = box('.player-pic'), plate = box('.fs-read'), dial = box('.fs-dial')
+            if (r.left || r.top || Math.abs(r.width - innerWidth) > 0.5 || Math.abs(r.height - innerHeight) > 0.5) return `the video is ${r.width}×${r.height} at ${r.left},${r.top}`
+            for (const [x, y] of [[2, 2], [innerWidth - 2, 2], [2, innerHeight - 2], [innerWidth - 2, innerHeight - 2], [innerWidth / 2, innerHeight / 2]]) if (!slot.contains(document.elementFromPoint(x, y))) return `the page shows through at ${x},${y}`
+            if (!plate || (!dial && !demo)) return `the readout ${!!plate}, the dial ${!!dial}`
+            for (const o of [plate, dial]) if (o && (o.left < pic.left || o.right > pic.right || o.top < pic.top || o.bottom > pic.bottom)) return `an overlay ${[o.left, o.top, o.right, o.bottom]} past the picture ${[pic.left, pic.top, pic.right, pic.bottom]}`
+            if (dial && plate.right > dial.left && plate.bottom > dial.top) return `the readout ${plate.right},${plate.bottom} over the dial ${dial.left},${dial.top}`
+            if (!document.querySelector('.slot-map').inert || getComputedStyle(document.documentElement).overflow !== 'hidden') return 'the page behind is still in reach'
+            return ''
+          }, demo)
+          let why = await bad()
+          for (let i = 0; why && i < 40; i++) { await page.waitForTimeout(50); why = await bad() }
+          expect(!why, `${at}: ${why}`)
+          await fits(page, at)
+        }
+        await page.setViewportSize({ width: 844, height: 390 })
+        if (!demo) {
+          await page.keyboard.press('c')
+          await page.waitForFunction(() => { const p = document.querySelector('.fs .cmp-pane')?.getBoundingClientRect(), a = document.querySelector('.fs > .player').getBoundingClientRect(); return p && Math.abs(p.top - a.top) < 1 && p.left >= a.right && p.right <= innerWidth + 0.5 && p.bottom <= innerHeight + 0.5 }, null, { timeout: 10000 }).catch(() => expect(false, 'the two panes are not side by side'))
+          await page.keyboard.press('c')
+        }
+        await page.tap('.fs-btn')
+        await page.waitForFunction(() => !document.querySelector('.fs, .fs-page, [inert]') && getComputedStyle(document.documentElement).overflow !== 'hidden', null, { timeout: 5000 }).catch(() => expect(false, 'the page did not come back'))
+        await page.evaluate(() => scrollTo(0, 90))
+        const y = await page.evaluate(() => scrollY)
+        await page.keyboard.press('f')
+        await page.waitForSelector('.fs-page')
+        await page.keyboard.press('Escape')
+        await page.waitForFunction(() => !document.querySelector('.fs-page'))
+        expect(y > 0 && Math.abs(await page.evaluate(() => scrollY) - y) < 2, `the page came back at ${await page.evaluate(() => scrollY)}, not ${y}`)
+        expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+        // WebKit's note that the page behind laid itself out twice as the window turned: it does so without the full screen too
+        const wrong = page.errors.filter((e) => browserName !== 'webkit' || !/ResizeObserver loop/.test(e))
+        expect(!wrong.length, wrong.join(' | '))
+        said.push(how)
+      } finally { await page.context().close() }
+    })
+    return `${said.length} ways without a full screen fill the window in landscape and portrait, readout and dial inside the picture and apart; the page comes back where it was; 0 foreign requests`
+  },
+
   // WEB-113: the demo's drawn player takes the same pass: played, looped, slowed.
   async 'play-pass-demo'(page) {
     const out = foreign(page)
@@ -4804,7 +5010,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await drawn(page, '.soc-sheet canvas', 8, 'the sheet\'s picture')
     expect(/sharing is local/.test(await text(page, '.soc-sheet')), 'the sheet does not say that sharing is local')
     await page.focus('.soc-sheet button.primary')
-    await page.keyboard.press('f')   // the session view's "fastest lap": not from in here
+    await page.keyboard.press('Shift+F')   // the session view's "fastest lap": not from in here
+    await page.keyboard.press('f')         // nor the full screen
     await page.keyboard.press('Escape')
     await page.waitForSelector('.soc-dialog', { state: 'detached' })
     expect(await selected(page) === '2' && await page.evaluate(() => document.activeElement.textContent === 'Share lap…'), 'a key or Esc in the sheet reached the session, or the focus was lost')
