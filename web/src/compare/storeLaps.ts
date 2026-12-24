@@ -17,12 +17,15 @@ export const isLocal = (key: string): boolean => /^(open-|rec:)/.test(key)
 const NOBODY: User = { id: 'me', handle: '', name: 'You', avatarSeed: 20, homeTrackId: null, bio: '' }
 
 const urls = new WeakMap<File, string>()
+const byUrl = new Map<string, File>()
+/** The file behind the address of a lap of the open recording (WEB-238). */
+export const fileAt = (url: string): File | undefined => byUrl.get(url.split('#')[0]!)
 /** The open recording's own file as the lap's film (WEB-233): the lap is a stretch of it. None for a lap that runs over from one file into the next. */
 function filmOf(s: Session, lap: Lap, files: readonly ChapterFile[]): LapMedia | undefined {
   const { video } = app.get(), { chapterMediaStartS: starts, chapterDurationS: durs } = s.raw
   const k = files.findIndex((_, i) => lap.startMediaT >= starts[i]! && lap.endMediaT <= starts[i]! + durs[i]!), v = video?.[k], file = files[k]?.file
   if (!file || !v) return undefined
-  if (!urls.has(file)) urls.set(file, URL.createObjectURL(file))
+  if (!urls.has(file)) { const url = URL.createObjectURL(file); urls.set(file, url); byUrl.set(url, file) }
   const t = clipTimes(s, lap, starts[k]!)
   return { state: 'ready', posterUrl: null, video: { url: `${urls.get(file)!}#t=${t[0]}`, bytes: file.size, width: v.width, height: v.height, durationS: durs[k]!, fps: v.fps, t } }
 }

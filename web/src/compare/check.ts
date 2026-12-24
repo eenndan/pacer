@@ -3,10 +3,13 @@
 
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction, deltaTo } from '../social/maths'
+import { type Duo, cardAt, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
+import { gap } from '../app/format'
+import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { decidedIn, raceAt, raceLength } from './race'
-import { lossesOf, partSays, summary } from './say'
+import { gapOf, lossAt, lossesOf, mostIn, partSays, stretchSays, summary } from './say'
 import type { CompareAnswer, Through } from './types'
 import { compareMany } from './work'
 
@@ -175,6 +178,45 @@ for (const t of w.tracks) {
     if (said.length < r.parts.length + 1 || said.some((l) => /NaN|undefined|Infinity|—/.test(l))) fail(`${t.id}: ${said.join(' ')}`)
   }
   if (process.argv.includes('--say')) console.log(summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus: 1 }).join(' '), '|', partSays(r, 3, { names: ['Owl', 'You'], focus: 1 }))
+}
+
+// A clip of two laps (WEB-238): what its frames say is what the comparison says. The gap is read off the painted frame.
+{
+  /** Every glyph a frame writes, in order: the figures are drawn a digit at a time. */
+  const painted = (d: Duo, f: number, card: number): string => {
+    let said = ''
+    const c = new Proxy({}, { get: (_, k) => (k === 'measureText' ? (s: string) => ({ width: 10 * s.length }) : k === 'fillText' ? (s: string) => { said += s } : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D
+    paintDuo(c, d, null!, null!, [null, null], f, card)
+    return said
+  }
+  let clips = 0
+  for (const t of w.tracks) {
+    const [a, b, c] = w.posts.filter((p) => p.track.id === t.id).map((p) => lapOf(p.id)) as [LapTelemetry, LapTelemetry, LapTelemetry], r = compareMany({ laps: [a, b, c], ref: 0, outline: t.outline })
+    for (const focus of [1, 2]) {
+      const top = mostIn(r, focus)!, ways = r.corners.map((k) => Math.abs(lossAt(r, k.part, focus))), [x, y] = [r.laps[0]!, r.laps[focus]!], studio = deltaTo(y.lap, x.lap)
+      if (Math.abs(lossAt(r, top, focus)) !== Math.max(...ways)) fail(`${t.id}: C${r.parts[top]!.corner} is not where most changes hands`)
+      for (const [from, to] of [[0, 1], [r.parts[top]!.from, r.parts[top]!.to], [0.31, 0.62]] as const) for (const slow of [null, [r.parts[top]!.from, r.parts[top]!.to]] as const) {
+        const lap = (l: typeof x, name: string) => ({ name, at: l.lap.t.map((s) => s + 3), t: l.lap.t, speed: l.lap.speed, ink: '#fff' })
+        const d: Duo = { w: 1080, h: 1920, laps: [lap(x, 'Owl'), lap(y, 'Newt')], panes: [], maps: [], speeds: [{ x: 0, y: 0, px: 80, side: 'left' }, { x: 0, y: 0, px: 80, side: 'right' }], gap: { x: 0, y: 0, px: 72 }, last: { x: 0, y: 0, px: 150, where: 'here' }, from, to, slow, level: 0.07, gain: 'g', loss: 'r' }
+        const { at, live } = duoFrames(d, 30), last = at[at.length - 1]!, s = (f: number) => atFraction(x.lap.t, f)
+        if (last !== to || at[live - 1] !== to || at[0] !== from || cardAt(at.length - 1, live, 30) !== 1 || cardAt(live - 2, live, 30) !== 0) fail(`${t.id}: the clip of ${from}–${to} ends at ${last}`)
+        if (at.some((f, i) => i > 0 && f < at[i - 1]!)) fail(`${t.id}: a clip goes back`)
+        const inside = slow ? Math.max(0, s(Math.min(to, slow[1])) - s(Math.max(from, slow[0]))) : 0, long = s(to) - s(from) + inside
+        if (Math.abs((live - 1) / 30 - long) > 0.07) fail(`${t.id}: ${long.toFixed(2)} s of lap are ${((live - 1) / 30).toFixed(2)} s of clip`)
+        if (duoSeconds(d) !== at.length / 30) fail('the length told is another')
+        for (const k of [0, live >> 1, live - 1, at.length - 1]) {
+          const f = at[k]!, card = cardAt(k, live, 30), want = atFraction(studio, f), text = Math.round(want * 1000) ? gap(want) : '0.000', said = painted(d, f, card)
+          if (gapTold(x.lap.t, y.lap.t, f, 1).text !== text || said.split(text).length !== (card ? 3 : 2)) fail(`${t.id}: frame ${k} says ${said}, the studio ${text}`)
+          // Both pictures are of one place: each film at its own lap's time there.
+          if (Math.abs(filmAt(d.laps[1], f)! - atFraction(y.lap.t, f) - 3) > 1e-9) fail(`${t.id}: the second film is elsewhere`)
+        }
+        if (to === 1 && Math.abs(atFraction(studio, 1) - gapOf(r, focus) / 1000) > 0.0011) fail(`${t.id}: the whole lap's gap is another`)
+        if (stretchSays(r, [from, to], null, { names: ['Owl', 'Newt', 'Newt'], focus }).some((l) => /NaN|undefined|You/.test(l))) fail('a clip says nonsense')
+        clips++
+      }
+    }
+  }
+  if (clips < 12) fail(`${clips} clips looked at`)
 }
 
 if (failed) process.exit(1)
