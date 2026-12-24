@@ -41,6 +41,8 @@ export interface Analysis {
   id: string; author: User; title: string; text: string; a: LapPost; b: LapPost; notes: AnalysisNote[]
   createdAt: number; visibility: Visibility; answers?: string /* analysis id */; answerCount: number
   likeCount: number; likedByMe: boolean; commentCount: number; mine?: boolean; sample?: boolean; editedAt?: number
+  /** Its author sent a file with others' laps and has no page here (WEB-287). */
+  guest?: true
   /** Its author talks over it (WEB-252); the sound is talk/keep.ts's, by the analysis's id. */
   talk?: Talk
 }
