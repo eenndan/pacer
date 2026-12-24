@@ -140,7 +140,7 @@ function wayOf({ line, lengthM }: { line: P[]; lengthM: number }) {
   }
   // The quick way round (WEB-207): wide before a corner, to its inside in the middle, wide again: how far left of the middle, in metres.
   const turned = Float64Array.from(bend, (b, i) => { const [ax, ay] = at(i - 2), [x, y] = at(i), [bx, by] = at(i + 2); return Math.sign((x - ax) * (by - y) - (y - ay) * (bx - x)) * b }), near = soft(turned, 9 / ds), far = soft(turned, 34 / ds)
-  const race = soft(Float64Array.from(near, (v, i) => 1.3 * Math.tanh(45 * (v - 1.05 * far[i]!))), 5 / ds)
+  const race = soft(Float64Array.from(near, (v, i) => 1.9 * Math.tanh(45 * (v - 1.05 * far[i]!))), 5 / ds)
   return { line, ds, nx, ny, bend, race }
 }
 /** The mean of what is within `half` steps, twice, round and round. */
@@ -183,7 +183,7 @@ function drive({ line, ds, nx, ny, bend, race }: ReturnType<typeof wayOf>, kit: 
     const j = i % n, o = race[j]! + 0.42 * own.off[j]! + 0.22 * off[j]!
     c.dist[i] = i * ds
     c.t[i] = i ? c.t[i - 1]! + (2 * ds) / (v[i - 1]! + v[j]!) : 0
-    c.speed[i] = v[j]! + 0.05 * Math.sin(2.3 * j + 9 * off[0]!)   // as a receiver reads it: never quite steady
+    c.speed[i] = v[j]! + 0.035 * Math.sin(2.3 * j + 9 * off[0]!)   // as a receiver reads it: never quite steady
     c.x[i] = line[j]![0] + nx[j]! * o
     c.y[i] = line[j]![1] + ny[j]! * o
   }

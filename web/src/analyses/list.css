@@ -1,0 +1,8 @@
+/* Comparisons in a list (WEB-222). */
+.an-list { display: grid; gap: var(--s1); min-width: 0; } .an-list > .k-head { margin-bottom: var(--s2); }
+.an-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); padding: var(--s2); margin-inline: calc(-1 * var(--s2)); border-radius: var(--r-m); color: var(--fg); text-decoration: none; }
+.an-row:hover { background: var(--sf1); text-decoration: none; }
+.an-thumb { position: relative; display: block; width: 88px; height: 72px; border-radius: var(--r-s); overflow: hidden; background: #0b0b0d; } .an-thumb > .k-art { width: 100%; height: 100%; }
+.an-faces { position: absolute; left: 4px; bottom: 4px; display: flex; } .an-faces > :last-child { margin-left: -6px; }
+.an-row-what { display: grid; gap: 2px; min-width: 0; } .an-row-what > b { font-size: 15px; line-height: 20px; font-weight: 650; overflow-wrap: anywhere; } .an-row-what > .k-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-row-by { display: flex; align-items: center; gap: 5px; }

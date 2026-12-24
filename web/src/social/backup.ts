@@ -13,6 +13,7 @@ import { FIELDS, LAP, SETTINGS, best, kindOf, lap, record, recording, setting, s
 import { damaged, head, listOf, part, read, write, type Part } from './backupFile'
 import { holding } from './clipState'
 import { canWriteFiles, clipFile, removeClip } from './clipStore'
+import type { FocusRec } from '../store/focus'
 import type { Circuit, CircuitRec } from '../store/tracks'
 import { RIVALS_MAX, type ClipFigures, type LapTelemetry, type LapTrace, type Track, type User } from './contracts'
 import { refreshFeed } from './kept'
@@ -22,6 +23,8 @@ import { told } from './mine'
 
 type Of<K extends string> = Extract<Rec, Record<K, unknown>>
 type Step = (done: number) => void
+/** Not by its field alone: the corners in focus at a track (store/focus.ts) say one too, by its name. */
+const isTrack = (r: Rec): r is Of<'track'> => r.id.startsWith('track:')
 /** Laps in one part, and in one transaction: some 50 KB each with their telemetry. */
 const FEW = 16
 /** So many bytes of records that are not laps: a season's are under one MB. So many tracks, and so many drivers of laps from files: each is held
@@ -49,12 +52,12 @@ export class Refused extends Error {}
 // ---- what there is ---------------------------------------------------------------------------------------
 
 /** What is counted for the reader, in this order. */
-const COUNTED = { recordings: 'recording', best: 'best time', laps: 'shared lap', files: 'lap from a file', videos: 'video', comments: 'comment', goals: 'goal', community: 'message, story or comparison', clubs: 'club', challenges: 'challenge', tracks: 'track', circuits: 'saved track', marks: 'mark', settings: 'setting' } as const
+const COUNTED = { recordings: 'recording', best: 'best time', laps: 'shared lap', files: 'lap from a file', videos: 'video', comments: 'comment', goals: 'goal', community: 'message, story or comparison', clubs: 'club', challenges: 'challenge', tracks: 'track', circuits: 'saved track', focus: 'track with corners in focus', marks: 'mark', settings: 'setting' } as const
 export type Counts = Partial<Record<keyof typeof COUNTED, number>>
-const SEVERAL: Partial<Record<keyof typeof COUNTED, string>> = { files: 'laps from files', community: 'messages, stories and comparisons' }
+const SEVERAL: Partial<Record<keyof typeof COUNTED, string>> = { files: 'laps from files', focus: 'tracks with corners in focus', community: 'messages, stories and comparisons' }
 /** "12 recordings, 3 best times, 1 shared lap"; '' for nothing. */
 export const counted = (c: Counts): string => (Object.keys(COUNTED) as (keyof typeof COUNTED)[]).flatMap((k) => (c[k] ? [`${c[k].toLocaleString('en')} ${c[k] === 1 ? COUNTED[k] : SEVERAL[k] ?? `${COUNTED[k]}s`}`] : [])).join(', ')
-const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', circuit: 'circuits', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', hide: 'marks', saved: 'marks', tried: 'marks' }
+const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 'goals', club: 'clubs', challenge: 'challenges', track: 'tracks', circuit: 'circuits', focus: 'focus', like: 'marks', cheer: 'marks', follow: 'marks', block: 'marks', mute: 'marks', rival: 'marks', hide: 'marks', saved: 'marks', tried: 'marks' }
 const add = (c: Counts, k: keyof typeof COUNTED | undefined, n = 1): void => { if (k && n) c[k] = (c[k] ?? 0) + n }
 
 /** What there is to save here. The sample's laps, tracks and drivers are in no record, and what one of its drivers did (`?social-as=`) stays here. */
@@ -153,7 +156,7 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
       // A kind of its own, by the start of the id; `lost` tells one that nobody knows from one that is known and does not hold.
       const id = (r as { id?: unknown } | null | undefined)?.id, kind = what === 'social' ? (typeof id === 'string' ? /^[a-z]+(?=:|$)/.exec(id)?.[0] : undefined) ?? '' : typeof what === 'string' ? what : ''
       if (s) first(h.settings, s[0], s[1])
-      else if (rec && (!('track' in rec) || room(tracks, rec.id))) first(h.recs, rec.id, rec)
+      else if (rec && (!isTrack(rec) || room(tracks, rec.id))) first(h.recs, rec.id, rec)
       else if (drive) first(h.recordings, drive.id, drive)
       else if (b) first(h.best, b.track, b)
       else if (typeof what === 'string' && !['setting', 'social', 'recording', 'best'].includes(what)) h.strange++
@@ -201,8 +204,8 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
   const other = (what: string): boolean => { differ.set(what, (differ.get(what) ?? 0) + 1); return take }
 
   // The tracks: one that is here under another id is that one, by its shape as for a lap file. A name is one track's.
-  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...mine('track').map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = new Map<string, string>(), known = new Set(all.map((t) => t.id))
-  for (const r of h.recs.values()) if ('track' in r) {
+  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...here.recs.filter(isTrack).map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = new Map<string, string>(), known = new Set(all.map((t) => t.id))
+  for (const r of h.recs.values()) if (isTrack(r)) {
     const t = r.track, was = own.find((k) => k.id === t.id), taken = (n: string) => all.some((k) => k.id !== t.id && k.name.toLowerCase() === n.toLowerCase())
     const like = was ? undefined : trackLike(t, own)
     if (like) { to.set(t.id, like.id); continue }
@@ -249,7 +252,7 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
   let rivals = mine('at').filter((r) => r.id.startsWith('rival:')).length
   for (const r of h.recs.values()) {
     const was = now.get(r.id), [kind, what] = kindOf(r.id)!, plus = (rec: object = r) => { put(rec); add(p.counts, KIND[kind]) }
-    if ('track' in r) continue
+    if (isTrack(r)) continue
     if (kind === 'profile') {
       const u = (r as { user: User | null }).user, mineNow = me?.user
       if (!u) continue
@@ -271,6 +274,8 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
       // WEB-184: a track saved here by other lines is timed by those: the file's are taken where the file is, and said.
       const lies = ({ start, sectors = [], centroid }: Circuit) => JSON.stringify([start, sectors, centroid])
       if ('circuit' in r && lies(r.circuit) !== lies((was as CircuitRec).circuit) && other('the lines of a saved track')) put(r)
+      // WEB-227: the corners somebody works on at a track are one list: the one here, or the file's, never both.
+      if (kind === 'focus' && JSON.stringify((r as unknown as FocusRec).items) !== JSON.stringify((was as unknown as FocusRec).items) && other('the corners in focus at a track')) put(r)
     }
     else if ('club' in r) plus({ ...r, club: { ...r.club, homeTrackId: home(r.club.homeTrackId) } })
     else if ('challenge' in r) { if (known.has(at(r.challenge.trackId))) plus({ ...r, challenge: { ...r.challenge, trackId: at(r.challenge.trackId) } }); else p.out++ }

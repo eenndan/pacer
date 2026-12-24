@@ -73,7 +73,7 @@ export type Span = [from: number, to?: number]
 export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string; closed?: true }
 /** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB), its trace (~7 KB) and its clock are read by its own id, never with the
  *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. A lap's id is a random one: half of them sort before `u-8`. */
-const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
+const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'focus:'], ['focus;', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
 /** mine.ts's token of the demo's session (key 'demo', 168408 bytes): FNV-1a of `demo|168408`. */
 const OLD_DEMO = 'b316472d'
 const read = (id: string): boolean => READ.some(([from, below]) => id >= from && id < below)

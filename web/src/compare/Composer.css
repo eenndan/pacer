@@ -1,0 +1,3 @@
+.cc { display: flex; flex-direction: column; gap: var(--s4); } .cc > label { display: flex; flex-direction: column; gap: var(--s1); color: var(--fg-2); font-size: 13px; font-weight: 600; }
+.cc :is(input, textarea) { width: 100%; min-height: 48px; padding: 12px var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; font-weight: 450; resize: vertical; } .cc :is(input, textarea):focus-visible { outline: 2px solid var(--fg-2); }
+.cc-note { display: grid; grid-template-columns: 52px minmax(0, 1fr) 44px; align-items: start; gap: var(--s2); } .cc-note > b { padding-top: 13px; font-size: 14px; overflow-wrap: anywhere; }

@@ -3,6 +3,7 @@
 // counted. Laps and tracks go through the very check a lap file does (lapFile.ts), every text through `plainText` (outside.ts).
 
 import { INTS, NOTES_MAX, NUMS, TAGS, TEXT_MAX, TEXTS, UNITS, tidy, type Diary } from '../analysis/diary'
+import { MAX_ITEMS, type Item } from '../analysis/focus'
 import { COLOURS, type OwnMark, TYPES } from '../analysis/ownMarks'
 import type { TrackSeed } from '../analysis/track'
 import type { Circuit } from '../store/tracks'
@@ -140,6 +141,13 @@ KINDS.circuit = (r, _id, what) => {
     ...maybe('bbox', c.bbox, (b) => { const [s, w, n, e] = list(b, 4, (x) => num(x, -180, 180)); return e === undefined ? no() : [s!, w!, n!, e] as [number, number, number, number] }) }
   return { id: `circuit:${called}`, circuit }
 }
+// WEB-227: the corners a driver works on at a track, each with what it measured the day it was picked (store/focus.ts, WEB-210).
+KINDS.focus = (r, id, what) => {
+  const part = (x: unknown) => num(x, 0, 1), few = (x: unknown) => int(x, 0, 1e6), yes = (x: unknown) => (typeof x === 'boolean' ? x : no())
+  const items = atLeast(1, list(r.items, MAX_ITEMS, (v): Item => { const i = obj(v); return { cid: int(i.cid, 1, CORNERS_MAX), direction: int(i.direction, -1, 1), enter: part(i.enter), exit: part(i.exit), median: num(i.median, 0, DAY_S), iqr: num(i.iqr, 0, DAY_S), n: few(i.n), of: few(i.of),
+    fp: text(i.fp, 300, 1), date: i.date === null ? null : key(i.date, /^\d{4}-\d\d-\d\d$/), startMs: num(i.startMs, 0, FAR_MS), lapTotal: num(i.lapTotal, 1, FAR_M), rotation: int(i.rotation, -1, 1), verified: yes(i.verified), degraded: yes(i.degraded) } }))
+  return { id: r.track === what ? id : no(), track: name(what, 120), items }
+}
 for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) KINDS[k] = (r, id) => ({ id, ...maybe('at', r.at, when) })
 const ALONE = ['profile', 'privacy', 'seen']
 /** The names of all fields that a record of each kind may have, at any depth, those left out on purpose too: any other is of a newer build. Held to
@@ -163,6 +171,7 @@ export const FIELDS: Record<string, string> = {
   tried: 'at id of',
   from: 'from id lapN',
   at: 'at id',
+  focus: 'cid date degraded direction enter exit fp id iqr items lapTotal median n of rotation startMs track verified',
   circuit: 'bbox centroid circuit id name savedAt sectors start',
 }
 for (const k of ['like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide']) FIELDS[k] = 'at id on'
@@ -220,6 +229,6 @@ export const best = (v: unknown): PbRecord | null => held(() => {
 })
 
 /** The settings of this browser, by their names in localStorage, and what each may say. */
-export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.compare.view': /^(side|stack|wipe|ghost|pip)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.theme': /^(dark|light|system)$/, 'pacer.own-kart': /^[01]$/, 'pacer.follow': /^[01]$/, 'pacer.small-video': /^[01]$/, 'pacer.compare-export': /^\d( \d){0,9}$/, 'pacer.export': /^\d [01] [01]$/, 'pacer.laps.cols': /^\{("(sectors|dist|entry)":(true|false),?){1,3}\}$/, 'pacer.chart': /^\{("(ideal|brakes|band)":(true|false),?){1,3}\}$/ }
+export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.theme': /^(dark|light|system)$/, 'pacer.own-kart': /^[01]$/, 'pacer.follow': /^[01]$/, 'pacer.small-video': /^[01]$/, 'pacer.compare-export': /^\d( \d){0,9}$/, 'pacer.export': /^\d [01] [01]$/, 'pacer.laps.cols': /^\{("(sectors|dist|entry)":(true|false),?){1,3}\}$/, 'pacer.layout': /^\{("(a|top|side|map)":\d{1,4}(\.\d{1,20})?,?){1,4}\}$/, 'pacer.compare.view': /^[a-z]{1,12}$/, 'pacer.chart': /^\{("(ideal|brakes|band)":(true|false),?){1,3}\}$/ }
 export const setting = (v: unknown): [string, string] | null =>
   (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && Object.hasOwn(SETTINGS, v[0]) && typeof v[1] === 'string' && SETTINGS[v[0]]!.test(v[1]) ? [v[0], v[1]] : null)

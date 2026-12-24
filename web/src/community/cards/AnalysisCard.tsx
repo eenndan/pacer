@@ -7,11 +7,12 @@ import { to } from '../../social/routes'
 import { failed, plural } from '../../social/ui'
 import { likeAnalysis } from '../api/analyses'
 import type { CardProps } from '../timeline'
-import { PairActs, PairPicture } from './PairCard'
+import { LivePair, useFinding } from '../../analyses/FeedCard'
+import { PairActs } from './PairCard'
 import type { Extra } from './kinds'
 
 export default function AnalysisCard(props: CardProps<'analysis'> & Extra) {
-  const x = props.item.analysis, href = to.analysis(x.id), [like, set] = useState({ on: x.likedByMe, n: x.likeCount })
+  const x = props.item.analysis, finding = useFinding(x), href = to.analysis(x.id), [like, set] = useState({ on: x.likedByMe, n: x.likeCount })
   const press = (on: boolean) => {
     if (on === like.on) return
     set({ on, n: like.n + (on ? 1 : -1) })
@@ -20,12 +21,12 @@ export default function AnalysisCard(props: CardProps<'analysis'> & Extra) {
   return (
     <article class="fd-card fd-post" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${x.author.name}: ${x.title}`}>
       <PostHead user={x.author} at={x.createdAt} who={props.who ?? null} mine={x.mine} line={x.a.track.name} />
-      <div class="fd-media"><PairPicture a={x.a} b={x.b} href={href} leave={props.leave} onLike={() => press(true)} tag={x.notes.length ? plural(x.notes.length, 'note') : 'Comparison'} /></div>
+      <div class="fd-media"><LivePair of={x} leave={props.leave} /></div>
       <PairActs what={{ kind: 'analysis', id: x.id }} href={href} leave={props.leave} label="See where">
         <Heart on={like.on} n={like.n} press={() => press(!like.on)} />
         <a class="fd-act" href={href} onClick={props.leave} aria-label={plural(x.commentCount, 'comment')}><Icon name="chat-circle" /><span class="tnum">{count(x.commentCount)}</span></a>
       </PairActs>
-      <Caption by={x.mine ? 'You' : x.author.name} long={x.title.length + x.text.length > 90}>{x.title}{x.text ? `. ${x.text}` : ''}</Caption>
+      <Caption by={x.mine ? 'You' : x.author.name} long={x.title.length + finding.length > 90}>{x.title}{finding ? `. ${finding}` : ''}</Caption>
     </article>
   )
 }

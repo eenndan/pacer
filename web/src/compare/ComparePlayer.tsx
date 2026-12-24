@@ -212,6 +212,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   rest.current = resting
 
   // ---- the engine: one for the clips there are ----
+  const again = useRef(false)
   useLayoutEffect(() => {
     const e = new ElementEngine({ stage: stage.current!, a: a.clip, b: b?.clip ?? null, va: va.current, vb: vb.current, ta: a.t, tb: b?.t ?? a.t }, {
       moved: (f) => { const was = now.aim; now.aim = f; painter.current(); now.props.onPlace?.(f); passing.current(was, f) },
@@ -228,9 +229,14 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     e.loops = loop
     e.keep(partOf(span))
     e.seek(now.aim)
+    // A film that comes while the lap plays joins it.
+    if (again.current) { again.current = false; e.toggle() }
     return () => {
       release()
+      again.current = e.playing
+      for (const v of [va.current, vb.current]) if (e.playing) v?.pause()
       setPlaying(false)
+      now.props.onPlaying?.(false)
       e.close()
       engine.current = null
       if (props.sync?.current === e) props.sync.current = null
@@ -439,7 +445,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const keys = useRef(key)
   keys.current = key
   useEffect(() => {
-    const at: EventTarget = props.hotkeys ? window : root.current!, press = (e: Event) => keys.current(e as KeyboardEvent)
+    // A social page keeps its keys to itself (social/nav.ts).
+    const at: EventTarget = props.hotkeys ? root.current!.closest('#social') ?? window : root.current!, press = (e: Event) => keys.current(e as KeyboardEvent)
     const lift = (e: Event) => { if ((e as KeyboardEvent).key.toLowerCase() === 'b') blink(false) }, off = new AbortController()
     at.addEventListener('keydown', press, { signal: off.signal })
     window.addEventListener('keyup', lift, { signal: off.signal })

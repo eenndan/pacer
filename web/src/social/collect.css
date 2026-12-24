@@ -1,0 +1,12 @@
+/* Collections (WEB-216). */
+.col-cover { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; overflow: hidden; background: var(--sf2); color: var(--fg-3); aspect-ratio: 1; border-radius: var(--r-m); place-items: center; } .col-cover > * { width: 100%; height: 100%; min-width: 0; min-height: 0; } .col-cover > img { object-fit: cover; }
+.col-cover > .k-icon { width: 28px; height: 28px; } .col-cover:is(.n0, .n1) { grid-template-columns: 1fr; } .col-cover.n3 > :first-child { grid-row: span 2; } .k-row .col-cover { flex: none; width: 48px; height: 48px; border-radius: var(--r-s); } .k-row .col-cover > .k-icon { width: 20px; height: 20px; }
+.col-tick { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border: 2px solid var(--hair-2); border-radius: 50%; } .col-tick.on { border: 0; background: var(--g-heat); color: var(--on-flame); }
+.col-form { display: flex; flex-direction: column; gap: var(--s4); } .col-form label { display: flex; flex-direction: column; gap: var(--s1); }
+.k-sheet :is(.col-form, .ed-form) :is(input, textarea):not([type=radio]) { width: 100%; min-height: 48px; padding: 0 var(--s3); border: 1px solid var(--hair-2); border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; }
+.k-btn.danger { color: var(--err); background: none; }
+.col-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3); } .col-list > * { min-width: 0; } @media (min-width: 768px) { .col-list { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.soc .col-card { display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--fg); text-align: left; text-decoration: none; font-size: 15px; } .col-card .col-cover { width: 100%; margin-bottom: 6px; transition: transform var(--d-2) var(--out); } .col-card:active .col-cover { transform: scale(.98); } .col-card b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; } .col-card .k-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+button.col-card:hover { background: none; }
+.col-shelf { display: flex; gap: var(--s3); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; } .col-shelf > .col-card { flex: 0 0 150px; scroll-snap-align: start; } @media (min-width: 768px) { .col-shelf > .col-card { flex-basis: 220px; } }
+.soc-sheet.flat { padding: 0; } .soc-sheet .full.k-chips { grid-column: 1 / -1; }

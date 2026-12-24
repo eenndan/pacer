@@ -87,7 +87,7 @@ function Chart(props: { laps: ProgressLap[]; c: Climb; name: string }) {
         <Canvas class="soc-chart-c" deps={[laps, on]} draw={(ctx, s) => draw(ctx, s, laps, c, on)}
           label={`Lap times at ${props.name} by date: ${plural(laps.length, 'lap')}, the best ${laps.length > 1 ? `from ${lapTime(c.first.lapTimeS)} to ${lapTime(c.best.lapTimeS)} in ${plural(c.steps.length - 1, 'step')}` : lapTime(c.best.lapTimeS)}. The table below has each.`} />
       </div>
-      <p class="note tnum soc-climb-at" aria-hidden="true">{lapTime(l.lapTimeS)} · {day(l.createdAt)} · {l.conditions}{l === c.best ? ' · the best' : ''}</p>
+      <p class="note tnum soc-climb-at" aria-hidden="true">{lapTime(l.lapTimeS)} · {day(l.createdAt)} · {l.conditions === 'Dry' ? '●' : '○'} {l.conditions}{l === c.best ? ' · the best' : ''}</p>
     </div>
   )
 }
@@ -161,9 +161,8 @@ export default function Progress(props: { handle: string; name: string | null })
   const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
-      <p class="note">{props.name ? 'The laps you can see, ' : 'Your shared laps, '}by the day they were shared. A full dot is a dry track, a ring a damp or wet one.</p>
       {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} />)}
-      {more ? <button type="button" onClick={() => showAll(true)}>Show {more} more</button> : null}
+      {more ? <button type="button" class="k-btn" onClick={() => showAll(true)}>Show {more} more</button> : null}
     </div>
   )
 }

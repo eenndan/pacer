@@ -1,0 +1,50 @@
+// The badges on a profile (WEB-216): a row of those earned, and a sheet with all there are, how each is got and what it was got with.
+import { useLive } from '../community/use'
+import { Icon } from '../kit/Icon'
+import { openSheet } from '../kit/Sheet'
+import { ago } from '../kit/time'
+import { to } from '../social/routes'
+import { failed } from '../social/ui'
+import { toast } from '../kit/toast'
+import './badges.css'
+import type { Badge } from './earn'
+import { BADGES, badges, showBadge } from './load'
+
+const Medal = (props: { b: Badge; size?: number }) => <span class={`bd-medal ${props.b.got ? 'got' : ''}`} style={{ '--m': `${props.size ?? 44}px` }}><Icon name={props.b.icon} fill={props.b.got} size={Math.round((props.size ?? 44) * 0.5)} /></span>
+
+function All(props: { handle: string; close: () => void }) {
+  const { data: d } = useLive(() => badges(props.handle), [props.handle], BADGES)
+  if (!d) return <span class="k-skel" style={{ height: '320px' }} />
+  const flip = (b: Badge) => void showBadge(b.kind, d.off.includes(b.kind)).catch((e) => toast(failed(e), { bad: true }))
+  return (
+    <>
+      <p class="bd-months"><b>{d.months}</b><span><span class="k-head">{d.months === 1 ? 'Month driven' : 'Months driven'}</span><span class="k-meta">Months with a shared lap. It only counts up.</span></span></p>
+      <ul class="bd-all">
+        {[...d.all].sort((a, b) => Number(b.got) - Number(a.got)).map((b) => (
+          <li key={b.kind} class={b.got ? 'got' : ''}>
+            <Medal b={b} />
+            <span class="bd-what"><b>{b.title}</b>
+              <span class="k-meta">{b.got && b.with ? b.with : b.how}{b.at ? ` · ${ago(b.at)}` : ''}</span>
+              {b.progress ? <span class="bd-bar" role="img" aria-label={`${b.progress.n} of ${b.progress.of}`}><i style={{ width: `${(100 * b.progress.n) / b.progress.of}%` }} /><em>{b.progress.n} of {b.progress.of}</em></span> : null}
+            </span>
+            {b.lap ? <a class="k-icon-btn" href={to.lap(b.lap.id)} aria-label={`The lap of ${b.title}`} onClick={props.close}><Icon name="caret-right" size={20} /></a> : null}
+            {d.mine && b.got ? <button type="button" class="k-icon-btn" aria-pressed={!d.off.includes(b.kind)} aria-label={`Show ${b.title} on my profile`} title="Show on my profile" onClick={() => flip(b)}><Icon name={d.off.includes(b.kind) ? 'eye-slash' : 'eye'} size={20} /></button> : null}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+export function BadgeRow(props: { handle: string; name: string }) {
+  const { data: d } = useLive(() => badges(props.handle), [props.handle], BADGES)
+  if (!d) return <span class="bd-row" aria-hidden="true"><span class="k-skel" style={{ width: '220px', height: '44px', borderRadius: '22px' }} /></span>
+  if (!d.months && !d.shown.length && !d.mine) return null
+  return (
+    <button type="button" class="bd-row" aria-haspopup="dialog" aria-label={`Badges: ${[`${d.months} months driven`, ...d.shown.map((b) => b.title)].join(', ')}`} onClick={() => void openSheet({ title: 'Badges', class: 'bd-sheet' }, (close) => <All handle={props.handle} close={close} />)}>
+      <span class="bd-n"><b>{d.months}</b><span>{d.months === 1 ? 'month' : 'months'}</span></span>
+      {d.shown.map((b) => <span key={b.kind} title={b.title}><Medal b={b} /></span>)}
+      <Icon name="caret-right" size={16} />
+    </button>
+  )
+}
