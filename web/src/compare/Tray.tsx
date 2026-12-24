@@ -7,10 +7,10 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { nameOf } from './CompareStage'
-import { openComposer } from './Composer'
 import { openPicker } from './Picker'
 import { type Studio, useStudio } from './store'
 import { LEVEL_S, MAX_LAPS } from './types'
@@ -36,6 +36,14 @@ export function attachOf(st: Studio): Attach | null {
   if (!a || !b || !focus || a.local || b.local) return null
   const m = b.post.trace.lengthM
   return { kind: 'compare', a: a.key, b: b.key, ...(p ? { at: { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } } : {}) }
+}
+/** To the composer (WEB-222), with the corner that is chosen here. */
+export function post(st: Studio, instead = false): void {
+  const w = attachOf(st)
+  if (w?.kind !== 'compare') return
+  const href = composeHref({ a: w.a, b: w.b, ...w.at })
+  if (instead) location.replace(href)
+  else location.hash = href
 }
 export function Tray(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
@@ -67,7 +75,7 @@ export function Share(props: { st: Studio }) {
   const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
-      <button type="button" class="k-btn primary" onClick={() => { if (st.s.answer) openComposer(st) }}><Icon name="chart-line" size={20} />Post analysis</button>
+      <button type="button" class="k-btn primary" onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
       <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
       <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>
       {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}

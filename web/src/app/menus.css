@@ -17,7 +17,6 @@
 .picker > .seg { margin: 0 20px 12px; }
 .picker-a { display: flex; align-items: center; gap: 10px; margin: 0 20px 8px; font-size: 13px; color: var(--fg-2, var(--dim)); }
 .picker-a b { color: var(--fg); font-weight: 650; }
-.dot-a, .dot-b { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--me, #ff7a1a); } .dot-b { background: var(--rival, #35c8ff); }
 .picker-list { flex: 1; min-height: 0; margin: 0; padding: 0 8px 12px; overflow: auto; overscroll-behavior: contain; list-style: none; }
 .picker-list button.row { display: grid; grid-template-columns: 1fr auto 5.5em; align-items: baseline; gap: 12px; width: 100%; min-height: 52px; padding: 0 12px; border: 0; border-radius: 12px; background: none; text-align: left; font-size: 15px; font-variant-numeric: tabular-nums; align-content: center; }
 .picker-list button.row:hover, .picker-list button.row:focus-visible { background: var(--sf3, #ffffff14); }

@@ -4,6 +4,7 @@
 
 import { useStore } from './store'
 import { useEffect, useRef } from 'preact/hooks'
+import { arrive } from './canvas'
 import type { Session } from '../contracts'
 import { SpeedChartView } from './speedChartView'
 import type { MarkerRef } from './TrackMap'
@@ -58,6 +59,7 @@ export function SpeedChart({
     const view = viewRef.current
     if (!view) return
     view.setLaps(lapN, secondaryLapN, compare)
+    arrive(canvasRef.current, `${lapN} ${secondaryLapN} ${compare}`)
     canvasRef.current?.setAttribute('aria-label', view.describe())
   }, [session, late, lapN, secondaryLapN, compare, sectorsRev])
 
