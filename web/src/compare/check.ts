@@ -16,6 +16,7 @@ import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { widestThird } from './spread'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
+import { ownBrake } from './ownBrake'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
 import { matchTo, traceOf } from './align'
@@ -292,6 +293,12 @@ for (const t of w.tracks) {
   { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: 22.5 }]]); eq('...one place', brakeSpread(b, b.corners[0]!)?.told, false) }
   { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: null }]]); eq('...one of them unknown', brakeSpread(b, b.corners[0]!), null) }
   eq('speeds at the brake point', [speedsAt(a, a.corners[0]!, 0), speedsAt(a, a.corners[0]!, 2)], [{ onset: 20, apex: 20 }, { onset: null, apex: 20 }])
+  // Each at its own brake point (WEB-281): the lap's own, never the other's; a dip at the apex is none, and no picture is of a place off the lap.
+  { const c = a.corners[0]!, long = a.laps[0]!.lap.lengthM, own = [0, 1, 2].map((i) => ownBrake(a, c, i))
+    eq('own brake points', own.map((o) => o && Math.round((c.apex - o.frames.find((x) => x.off === 0)!.f) * long * 1e6) / 1e6), [20, 31, null])
+    eq('...the pictures round one', own[1]!.frames.map((x) => [x.off, Math.round((c.apex - x.f) * long)]), [[-6, 37], [-3, 34], [0, 31], [3, 28], [6, 25]])
+    const b = typed([none, none], [[{ brakeM: 2 }], [{ brakeM: c.apex * long - 1 }]])
+    eq('...a dip is none; none before the line', [ownBrake(b, b.corners[0]!, 0), ownBrake(b, b.corners[0]!, 1)!.frames.map((x) => x.off)], [null, [0, 3, 6]]) }
   const p = w.posts.filter((x) => x.track.id === w.tracks[0]!.id).slice(0, 2).map((x) => lapOf(x.id)), r = compareMany({ laps: p, ref: 0, outline: w.tracks[0]!.outline })
   for (const along of ['m', 's'] as const) for (const window of [[0, 1], [0.31, 0.44]] as const) {
     const l = { x0: 40, x1: 988, top: 0, bottom: 0, rows: [], window, ...(along === 's' ? { clock: r.laps[0]!.lap.t } : {}) }

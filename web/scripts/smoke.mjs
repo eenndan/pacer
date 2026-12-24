@@ -210,6 +210,33 @@ const WALKS = {
     expect(/^About \d+ MB/.test(await page.locator('.card-said').innerText()), 'the size is not told')
     return `${at.map((t) => t.toFixed(2)).join(', ')} s; a clip of ${was} s is ${await long()} s with a stop`
   },
+  // WEB-281: each lap at its own brake point, not at the first one's, with the pictures either side of it; one that has none says so; and the picture of it.
+  'compare-own-brake-points': async ({ page, go, on, step }) => {
+    await go('#/compare/s1/s3/s28?p=c1')
+    await on('group', 'Stop in C1').getByRole('button', { name: 'Brake' }).click()
+    await on('button', 'See each at their own brake point').click()
+    const sheet = on('dialog', 'C1: where each one brakes'), says = async () => (await sheet.locator('.own-says').allInnerTexts()).map((t) => Number(/~(\d+) m before the apex/.exec(t)?.[1]))
+    step('the pictures')
+    await until(page, () => document.querySelectorAll('.own-strip canvas').length >= 10, 'no pictures round the brake points', null, 150_000)
+    const [first, second] = await says()
+    expect(first - second > 6, `two brake points 15 m apart are told as ${first} and ${second} m`)
+    await sheet.getByRole('button', { name: 'Apex Otter: 3 m before the brake point' }).click()
+    expect((await says())[0] === first + 3, 'the picture 3 m before is told as another place')
+    expect(!/later|earlier/i.test(await sheet.innerText()), 'it gives advice')
+    step('another corner, on a phone')
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await go('#/compare/s1/s28?p=c8')
+    await on('button', 'See each at their own brake point').click()
+    const none = on('dialog', 'C8: where each one brakes')
+    await none.getByText('No braking found here').waitFor()
+    await until(page, () => document.querySelectorAll('.own-strip canvas').length === 5, 'no pictures of the one that brakes', null, 100_000)
+    await none.getByRole('button', { name: 'Save a picture' }).click()
+    await on('dialog', 'Picture').getByRole('button', { name: 'Save', exact: true }).click()
+    await until(page, () => /c8-braking\.png$/.test(window.__saved ?? ''), 'the picture is not saved')
+    return `${first} and ${second} m before the apex`
+  },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
     await go('#/compare/s156/s1/s50')
@@ -884,6 +911,36 @@ const WALKS = {
     await at(2)
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
+  } },
+  /** A person's default text of 24 px (WEB-278): no word is cut, and no page scrolls sideways. */
+  'big-text': { as: PHONE, walk: async ({ page, ctx, go }) => {
+    if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 24 } })
+    for (const [to, there] of [['#/', 'article'], ['#/compare/s156/s1', '.cs-share'], ['#/track/quillmere', '.bd-podium'], ['#/messages/th-rival', '.ms-bar'], ['#/u/apex_otter', '.pf-stats'], ['#/challenges', '.bd-art']]) {
+      await go(to)
+      await page.locator(there).first().waitFor()
+      await until(page, () => 'big' in document.documentElement.dataset && [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.selectorText?.startsWith(':root[data-big]'))), `${to}: the rules for large text do not come`)
+      await page.waitForTimeout(400)
+      const wrong = await page.evaluate(() => {
+        const out = [], over = document.documentElement.scrollWidth - innerWidth, words = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT)
+        if (over > 0) out.push(`the page scrolls sideways by ${over} px`)
+        for (let n; (n = words.nextNode());) {
+          const e = n.parentElement
+          if (!n.data.trim() || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+          const range = document.createRange(); range.selectNodeContents(n)
+          const t = range.getBoundingClientRect()
+          if (t.width < 2) continue
+          for (let x = e; x; x = x.parentElement) {
+            if (x === document.body) { if (t.right > innerWidth + 2 || t.left < -2) out.push(`"${n.data.trim().slice(0, 30)}" lies beyond the edge of the screen`); break }
+            const c = getComputedStyle(x), b = x.getBoundingClientRect()
+            if (c.position === 'fixed' || b.width < 2 || /auto|scroll/.test(c.overflowX + c.overflowY)) break   // it scrolls, or it is for a screen reader
+            if (/hidden|clip/.test(c.overflowX) && (t.right > b.right + 2 || t.left < b.left - 2)) { out.push(`"${n.data.trim().slice(0, 30)}" is cut by ${x.className}`); break }
+          }
+        }
+        return out
+      })
+      expect(!wrong.length, `${to}: ${wrong.slice(0, 3).join('; ')}`)
+    }
   } },
   'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await demo({ go, on })

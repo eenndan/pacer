@@ -1,6 +1,7 @@
 // The social views' canvases (WEB-98), on the session view's helpers and its colours: the lap's line
 // by speed on the map's ramp, a sparkline, and the speed chart with its Δ strip.
 
+import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
 import { U, gap, kmh, metres } from '../app/format'
 import { BOLD, FONT, fillDelta, figures, glow, heatOf, inkOf } from '../app/ink'
@@ -75,7 +76,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     for (const c of marks.corners) {
       // On the inside of the turn, where the map has room.
       const f = 0.004, dx = X(atFraction(mx, c.apex + f)) - X(atFraction(mx, c.apex - f)), dy = Y(atFraction(my, c.apex + f)) - Y(atFraction(my, c.apex - f))
-      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = Math.min(size.w - 12, Math.max(12, X(atFraction(mx, c.apex)) + (dy / l) * 15)), y = Math.min(size.h - 8, Math.max(8, Y(atFraction(my, c.apex)) - (dx / l) * 15))
+      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = Math.min(size.w - 12 * TEXT, Math.max(12 * TEXT, X(atFraction(mx, c.apex)) + (dy / l) * 15 * TEXT)), y = Math.min(size.h - 8 * TEXT, Math.max(8 * TEXT, Y(atFraction(my, c.apex)) - (dx / l) * 15 * TEXT))
       ctx.strokeText(`C${c.n}`, x, y)
       ctx.fillText(`C${c.n}`, x, y)
     }
@@ -139,7 +140,7 @@ export function drawDay(ctx: CanvasRenderingContext2D, { w, h }: Pick<CanvasSize
 }
 
 /** The chart's plot margins, CSS px: the session view's. */
-export const M = { l: 38, r: 10, t: 22, b: 22 }
+export const M = { l: 38 * TEXT, r: 10, t: 22 * TEXT, b: 22 * TEXT }
 
 /** Speed over the lap's distance, the reference dashed on the same fractions of the lap, and under
  *  them the Δ to it; `at` is the cursor. */
@@ -167,10 +168,10 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
     figures(ctx, String(v), x0 - 7, y, 'right')
   }
   ctx.textAlign = 'left'
-  ctx.fillText(U.speed, 4, 9)
+  ctx.fillText(U.speed, 4, 9 * TEXT)
   ctx.textAlign = 'center'
-  const ds = niceStep(len, Math.max(3, (x1 - x0) / 110))
-  for (let d = 0; d <= len; d += ds) ctx.fillText(d ? String(d) : `0 ${U.dist}`, X(d / len), h - 10)
+  const ds = niceStep(len, Math.max(3, (x1 - x0) / (110 * TEXT)))
+  for (let d = 0; d <= len; d += ds) ctx.fillText(d ? String(d) : `0 ${U.dist}`, X(d / len), h - 10 * TEXT)
   if (ref) {
     ctx.strokeStyle = ink.slots[1]!
     ctx.lineWidth = 1.75
@@ -234,7 +235,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
   }
   ctx.font = BOLD
   ctx.fillStyle = ink.fg
-  figures(ctx, readout(lap, ref, at), x1, 9, 'right')
+  figures(ctx, readout(lap, ref, at), x1, 9 * TEXT, 'right')
 }
 
 /** The cursor in words: the chart's readout and its spoken value. */

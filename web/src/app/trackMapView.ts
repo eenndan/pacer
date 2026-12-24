@@ -12,6 +12,7 @@ import type { Lap, Session } from '../contracts'
 import { refSampleAt } from '../analysis/compare'
 import type { LapLine, LineColour } from '../analysis/mapLine'
 import { type CanvasSize, context2d, makeLayer, observeCanvasSize } from './canvas'
+import { TEXT } from '../kit/textSize'
 import { FONT, type Ink, faint, inkOf, onTheme } from './ink'
 
 const PAD = 30 // CSS px around the fitted trace
@@ -391,8 +392,8 @@ export class TrackMapView {
         const [ax, ay] = this.toPx(c.x, c.y)
         if (ax < 0 || ax > w || ay < 0 || ay > h) continue   // WEB-254: zoomed, one out of sight is not named at the edge
         const [ux, uy] = c.dx === undefined && c.dy === undefined ? this.outside(s, c) : [0, 0]
-        const px = Math.min(w - 12, Math.max(12, ox + k * c.x + (c.dx ?? 0) + 20 * ux))
-        const py = Math.min(h - 8, Math.max(8, oy - k * c.y + (c.dy ?? 0) - 17 * uy))
+        const px = Math.min(w - 12 * TEXT, Math.max(12 * TEXT, ox + k * c.x + (c.dx ?? 0) + 20 * TEXT * ux))
+        const py = Math.min(h - 8 * TEXT, Math.max(8 * TEXT, oy - k * c.y + (c.dy ?? 0) - 17 * TEXT * uy))
         this.names.set(c.n, [px, py])
         ctx.strokeText(`C${c.n}`, px, py)
         ctx.fillText(`C${c.n}`, px, py)

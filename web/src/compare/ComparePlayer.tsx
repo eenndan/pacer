@@ -86,6 +86,8 @@ export interface ComparePlayerProps {
   drawings?: readonly Drawing[]; onSave?: (d: Drawing, text: string) => void
   look?: Partial<Look>; onLook?: (l: Look) => void; show?: Drawing | null; onDrawing?: (d: Drawing | null) => void
   actions?: ComponentChildren
+  /** The marks at which every lap can be seen at its own brake point (OwnBrakes.tsx), and what opens that. */
+  own?: { at: readonly string[]; open: (mark: string) => void }
   picture?: { track: string; sample: readonly [boolean, boolean] }
   /** What the two are called on the page round it; a place in a list from 1. */
   numbers?: readonly [number, number]
@@ -257,10 +259,13 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // ---- the engine: one for the clips there are ----
   const again = useRef(false)
+  /** Where both stand at a corner's brake point, until they leave it. */
+  const brakes = useRef<number | null>(null), [braking, setBraking] = useState<number | null>(null)
+  const left = (f: number) => { if (brakes.current !== null && Math.abs(f - brakes.current) > 1e-3) { brakes.current = null; setBraking(null) } }
   useLayoutEffect(() => {
     const e = new ElementEngine({ stage: stage.current!, a: a.clip, b: b?.clip ?? null, va: va.current, vb: vb.current, ta: a.t, tb: b?.t ?? a.t }, {
-      moved: (f) => { const was = now.aim; now.aim = f; painter.current(); now.props.onPlace?.(f); passing.current(was, f) },
-      aimed: (f) => { now.aim = f; painter.current(); rest.current() },
+      moved: (f) => { const was = now.aim; now.aim = f; left(f); painter.current(); now.props.onPlace?.(f); passing.current(was, f) },
+      aimed: (f) => { now.aim = f; left(f); painter.current(); rest.current() },
       shown: (i, f) => { now.seen[i] = f; painter.current() },
       playing: (on) => { setPlaying(on); now.props.onPlaying?.(on); if (on) return; if (holding.current) e.seek(holding.current.at); else rest.current() },
     })
@@ -562,7 +567,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     pickMark(marks[(to + marks.length) % marks.length])
   }
   /** Both stand still at it. */
-  const stopAt = (s: Stop) => { if (engine.current?.playing) engine.current.toggle(); go(s.at) }
+  const stopAt = (s: Stop) => { if (engine.current?.playing) engine.current.toggle(); go(s.at); brakes.current = s.name === 'Brake' ? s.at : null; setBraking(brakes.current) }
   const nextStop = () => { if (stops.length) stopAt(stops.find((s) => s.at > now.aim + 1e-4) ?? stops[0]!) }
   const taking = useRef(false)
   const take = async () => {
@@ -696,6 +701,8 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     </div>
   ) : null
   const halts = stops.length ? <div class="cmp-seg cmp-stops" role="group" aria-label={`Stop in ${marks[here]!.name}`}>{stops.map((s) => <button key={s.name} type="button" title={[`Stop both here`, ...s.says.flatMap((x, i) => (x ? [`${names[i]}: ${x}`] : []))].join('\n')} onClick={() => stopAt(s)}>{s.name}</button>)}</div> : null
+  /** On a phone under the bar; elsewhere on the pictures, once both stand at the first one's brake point: the bar has no room for one more. */
+  const each = here >= 0 && props.own?.at.includes(marks[here]!.name) && !drawing && !lining && (phone || braking !== null) ? <button type="button" class={phone ? 'cmp-t cmp-own' : 'cmp-note'} onClick={() => props.own!.open(marks[here]!.name)}>{phone ? <Ico is="own" /> : null}See each at their own brake point</button> : null
   const film = !!(a.clip || b?.clip)
   const shot = props.picture && film ? button('camera', 'Save a picture', () => void take()) : null
   useLayoutEffect(() => { stage.current!.style.setProperty('--ar', String(ratio)) }, [ratio])
@@ -712,7 +719,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {two && films && view === 'wipe' && !lining ? <Wipe axis={axis} at={() => look.wipe} onAt={(wipe) => put({ wipe })} names={names} /> : null}
           {grid ? props.more!.panes : null}
           {b ? <div ref={pill} class="cmp-delta"><i aria-hidden="true" /><b /><small /></div> : null}
-          {lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
+          {!phone && each ? each : lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && LAID.includes(view) && isPlain(look.align) ? (bare ? <span class="cmp-note">Different cameras</span> : <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Different cameras: line up</button>) : null}
           {phone || bare || lining ? null : pads}
           {held ? <span class="cmp-held"><Ico is="pause" />Held</span> : null}
@@ -748,7 +755,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
               {compact ? button('more', 'More controls', () => sheet.current?.showModal()) : null}
             </div>
           )}
-          {phone && !drawing && !lining && (corner || shot || (tune && LAID.includes(view))) ? <div class="cmp-under">{corner}{halts}{shot}{LAID.includes(view) ? tune : null}</div> : null}
+          {phone && !drawing && !lining && (corner || shot || (tune && LAID.includes(view))) ? <div class="cmp-under">{corner}{halts}{shot}{each}{LAID.includes(view) ? tune : null}</div> : null}
         </div>
       )}
       {marks.length && !bare && !drawing && !lining ? (
