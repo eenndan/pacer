@@ -453,20 +453,24 @@ const WALKS = {
     await page.getByText('Two-stroke · tyres 3 sessions', { exact: true }).waitFor()
     // Typed once more, and off every lap at once, from Settings (WEB-292): it is nowhere in this browser then.
     step('off every lap')
-    await page.getByRole('dialog').waitFor({ state: 'detached' })   // the edit's sheet goes first
-    await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+    const edit = on('dialog', 'Edit lap')
+    await edit.waitFor({ state: 'detached' })   // the lap's own sheet is still there under it
     await page.getByRole('dialog').getByRole('button', { name: /^Edit/ }).click()
-    await page.getByRole('dialog').getByRole('textbox', { name: /^Weight/ }).fill('171,5')
-    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
-    await page.getByText('Two-stroke · tyres 3 sessions · 171.5 kg').waitFor()
+    await edit.getByRole('textbox', { name: /^Weight/ }).fill('2999,3')   // no figure along a lap is the same
+    await edit.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('Two-stroke · tyres 3 sessions · 2999.3 kg').waitFor()
+    await edit.waitFor({ state: 'detached' })
     const kept = () => page.evaluate(async () => {
       const out = []
       for (const { name } of await indexedDB.databases()) {
         const db = await new Promise((ok) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result) })
-        for (const s of db.objectStoreNames) if (await new Promise((ok) => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(JSON.stringify(r.result).includes('171.5')) })) out.push(`${name} ${s}`)
+        for (const s of db.objectStoreNames) out.push(...await new Promise((ok) => {
+          const r = db.transaction(s).objectStore(s).getAll()
+          r.onsuccess = () => ok(r.result.flatMap((x) => { const t = JSON.stringify(x), at = t.search(/2999\.3(?!\d)/); return at < 0 ? [] : [`${name} ${s} ${x.id}: ${t.slice(Math.max(0, at - 24), at + 8)}`] }))
+        }))
         db.close()
       }
-      return [...out, ...Object.keys(localStorage).filter((k) => localStorage[k].includes('171.5'))]
+      return [...out, ...Object.keys(localStorage).filter((k) => localStorage[k].includes('2999.3'))]
     })
     expect((await kept()).length === 1, `the weight is kept in ${await kept()}`)
     await go('#/me?privacy')
