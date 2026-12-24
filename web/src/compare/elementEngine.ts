@@ -3,6 +3,7 @@
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from '../social/clipSync'
 import { atFraction, fractionAt } from '../social/maths'
 import { PairSync } from '../social/pairSync'
+import type { Film } from '../video/seam'
 import { applyLook } from './cssCompositor'
 import type { CompareClip, CompareEngine, Lock, Look } from './types'
 
@@ -15,7 +16,7 @@ export interface EngineEvents {
   shown(clip: 0 | 1, f: number): void
   playing(on: boolean): void
 }
-export interface EngineParts { stage: HTMLElement; a: CompareClip | null; b: CompareClip | null; va: HTMLVideoElement | null; vb: HTMLVideoElement | null; /** Lap A's and lap B's seconds at each sample. */ ta: readonly number[]; tb: readonly number[] }
+export interface EngineParts { stage: HTMLElement; a: CompareClip | null; b: CompareClip | null; va: Film | null; vb: Film | null; /** Lap A's and lap B's seconds at each sample. */ ta: readonly number[]; tb: readonly number[] }
 
 type Inner = Clip & { rate: number; loops: boolean; settled: boolean; keep(s: Stretch | null): void; close(): void }
 
