@@ -1,16 +1,18 @@
-// The session view: the summary strip on top, then video / map / chart and the lap table.
-// The map, chart, video and export come from other packages (WEB-15/16/17) and arrive as
-// slots, all of them filled (boot.ts).
+// The session view: a head, then the video, the map and the chart, and beside them one column with everything else in tabs
+// (WEB-209; before, most of it lay in closed panels under the page). On a phone the video stays on top and the map with the
+// chart is a tab too. The map, chart, video and export come from other packages and arrive as slots (boot.ts).
 
-import type { VNode } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren, VNode } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './app.css'
+import type { Session } from '../contracts'
+import { Head, IconButton, PickerHost } from './Head'
+import { Icon } from './icons'
 import { installKeys } from './keys'
 import { LapTable } from './LapTable'
+import { LazyShortcuts, LazyStats, LazyWhere } from './lazySlots'
+import { applySizes, type Area, limitsOf, panels, phone, setPanels, setSize, showTab, sizeOf, type Sizes, type Tab, TABS, toggleMax, usePanels } from './panels'
 import { useStore } from './store'
-import { SummaryStrip } from './SummaryStrip'
-import { WhereTime } from './WhereTime'
-import { LazyGMeter, LazyStats } from './lazySlots'
 
 export interface AppProps {
   mapSlot: VNode
@@ -19,7 +21,6 @@ export interface AppProps {
   exportSlot: VNode
 }
 
-const phone = matchMedia('(max-width: 700px)')
 const Slot = (props: { area: string; child: VNode }) => <div class={`slot slot-${props.area}`}>{props.child}</div>
 
 function Scanning() {
@@ -37,23 +38,153 @@ function Scanning() {
   )
 }
 
+function MaxButton({ area, name }: { area: Area; name: string }) {
+  const on = usePanels().max === area
+  return <IconButton n={on ? 'min' : 'max'} class="small max" label={on ? 'Back to all panels (Esc)' : `Make the ${name} fill the page`} pressed={on} onClick={() => toggleMax(area)} />
+}
+/** A panel's own line: its name, what can be done with it. A double click makes it fill the page. */
+function PaneHead(props: { area: Area; title: string; children?: ComponentChildren }) {
+  return (
+    <div class="pane-head" onDblClick={(e) => { if (!(e.target as Element).closest('button')) toggleMax(props.area) }}>
+      <h2>{props.title}</h2>
+      {props.children}
+      <MaxButton area={props.area} name={props.title.toLowerCase()} />
+    </div>
+  )
+}
+
+/** What is dragged between two panels. `k` is the size it sets; `flow`: which way it moves. */
+function Splitter({ k, flow, label }: { k: keyof Sizes; flow: 'x' | 'y'; label: string }) {
+  const el = useRef<HTMLDivElement>(null), [now, set] = useState(sizeOf(k))
+  const main = (): HTMLElement => el.current!.parentElement!
+  const put = (v?: number): void => { setSize(main(), k, v); set(sizeOf(k)) }
+  const drag = (e: PointerEvent): void => {
+    const b = el.current!
+    if (e.button || !b) return
+    e.preventDefault()
+    b.setPointerCapture(e.pointerId)
+    b.classList.add('on')
+    const r = main().getBoundingClientRect(), stacked = getComputedStyle(main()).getPropertyValue('--stacked').trim() === '1'
+    const move = (m: PointerEvent): void => {
+      if (k === 'side') put(r.right - m.clientX)
+      else if (flow === 'y') put((m.clientY - r.top) / r.height)
+      else put((m.clientX - r.left) / (r.width - (stacked ? 0 : sizeOf('side'))))
+    }
+    const up = (): void => { b.classList.remove('on'); b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up) }
+    b.addEventListener('pointermove', move)
+    b.addEventListener('pointerup', up)
+    b.addEventListener('pointercancel', up)
+  }
+  const key = (e: KeyboardEvent): void => {
+    const way = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
+    if (!way && e.key !== 'Home') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!way) put()
+    else put(sizeOf(k) + (k === 'side' ? -way * 24 : way * 0.03))
+  }
+  const [lo, hi] = limitsOf(k), at = Math.round((100 * (now - lo)) / (hi - lo))
+  return <div ref={el} class={`split split-${k}`} role="separator" tabIndex={0} aria-orientation={flow === 'x' ? 'vertical' : 'horizontal'} aria-label={label} aria-valuenow={at} aria-valuemin={0} aria-valuemax={100}
+    title="Drag to resize; double-click for the first size" onPointerDown={drag} onKeyDown={key} onDblClick={() => put()} />
+}
+
+function Side({ session }: { session: Session }) {
+  const { tab: asked, max } = usePanels()
+  const [narrow, setNarrow] = useState(phone.matches)
+  useEffect(() => { phone.onchange = () => setNarrow(phone.matches) }, [])
+  const tab: Tab = asked === 'track' && !narrow ? 'laps' : asked
+  // a tab once opened stays as it was left
+  const [seen, see] = useState<Tab[]>([tab])
+  useEffect(() => { if (!seen.includes(tab)) see([...seen, tab]) }, [tab])
+  const list = TABS.filter(([t]) => (t !== 'track' || narrow) && (t !== 'coach' || session.coaching) && (t === 'laps' || t === 'track' || session.laps.length))
+  const key = (e: KeyboardEvent): void => {
+    const i = list.findIndex(([t]) => t === tab), n = list.length
+    const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    e.stopPropagation()
+    showTab(list[to]![0])
+    document.getElementById(`side-tab-${list[to]![0]}`)?.focus()
+  }
+  useEffect(() => { document.getElementById(`side-tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [tab])
+  const pane = (t: Tab, child: ComponentChildren) => (
+    <div key={t} class={`side-panel side-${t}`} role="tabpanel" id={`side-panel-${t}`} aria-labelledby={`side-tab-${t}`} hidden={t !== tab}>{child}</div>
+  )
+  const live = (t: Tab): boolean => t === tab || seen.includes(t)
+  return (
+    <section class="pane pane-side" aria-label="Laps and figures">
+      <div class="side-head" onDblClick={(e) => { if (!(e.target as Element).closest('button')) toggleMax('side') }}>
+        <div class="side-tabs" role="tablist" aria-label="Laps, corners, coaching, figures and marks" onKeyDown={key}>
+          {list.map(([t, name]) => (
+            <button type="button" role="tab" key={t} id={`side-tab-${t}`} aria-selected={t === tab} aria-controls={`side-panel-${t}`} tabIndex={t === tab ? 0 : -1}
+              onClick={() => { if (t === tab && phone.matches) scrollTo({ top: 0, behavior: 'smooth' }); showTab(t) }}>{name}</button>
+          ))}
+        </div>
+        <MaxButton area="side" name="tabs" />
+      </div>
+      <div class="side-body" data-max={max === 'side' ? '' : undefined}>
+        {pane('laps', <LapTable session={session} />)}
+        {pane('corners', live('corners') ? <LazyStats session={session} part="corners" shown={tab === 'corners'} /> : null)}
+        {pane('coach', live('coach') ? <LazyWhere session={session} /> : null)}
+        {pane('stats', live('stats') ? <LazyStats session={session} part="stats" shown={tab === 'stats'} /> : null)}
+        {pane('marks', live('marks') ? <LazyStats session={session} part="marks" shown={tab === 'marks'} /> : null)}
+      </div>
+    </section>
+  )
+}
+
+function Main(props: AppProps & { session: Session }) {
+  const { tab, max } = usePanels(), box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => applySizes(box.current), [])
+  useEffect(() => {
+    // before the keys of what lies under it: a pass, a zoomed chart
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || !panels().max || document.querySelector('dialog[open], .slot-video.fs, .picker, .menu')) return
+      setPanels({ max: null })
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    addEventListener('keydown', esc, true)
+    return () => removeEventListener('keydown', esc, true)
+  }, [])
+  return (
+    <div class="main" ref={box} data-tab={tab} data-max={max ?? undefined}>
+      <div class="pane pane-video"><Slot area="video" child={props.videoSlot} /></div>
+      <Side session={props.session} />
+      <div class="pane pane-map">
+        <PaneHead area="map" title="Track map">
+          <button type="button" class="act small" data-cmd="Lap race" aria-keyshortcuts="R" title="Every clean lap leaves the line together on the map (R)" onClick={() => dispatchEvent(new Event('pacer:race'))}><Icon n="race" /><span>Race laps</span></button>
+        </PaneHead>
+        <Slot area="map" child={props.mapSlot} />
+      </div>
+      <div class="pane pane-chart">
+        <PaneHead area="chart" title="Speed and gap">
+          <button type="button" class="act small" aria-keyshortcuts="N" title="Zoom to the next place this lap lost time (N)" onClick={() => void import('./pass').then((m) => m.nextLoss())}><Icon n="next" /><span>Next loss</span></button>
+        </PaneHead>
+        <Slot area="chart" child={props.chartSlot} />
+      </div>
+      <Splitter k="a" flow="x" label="Width of the video" />
+      <Splitter k="map" flow="y" label="Height of the map" />
+      <Splitter k="top" flow="y" label="Height of the video" />
+      <Splitter k="side" flow="x" label="Width of the tabs" />
+    </div>
+  )
+}
+
 export function App(props: AppProps) {
   const session = useStore((s) => s.session)
   const error = useStore((s) => s.error)
-  const demo = useStore((s) => !!s.demo)
   const aside = useStore((s) => s.aside)
   useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
   useStore((s) => s.sectorsRev)   // WEB-54: the Sectors / Splits tabs come and go with the lines
 
   useEffect(() => installKeys(), [])
-  // WEB-191: on a phone the lost time comes right after the video, in the page's order too, so that the Tab key goes as the eye does.
-  const [narrow, setNarrow] = useState(phone.matches)
-  useEffect(() => { phone.onchange = () => setNarrow(phone.matches) }, [])
 
   // WEB-42: when a session view mounts, focus goes to its heading once — only if it was lost (on
   // the page body, or on a drop-screen control that is now hidden), never taken from a control.
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
+    setPanels({ max: null, picker: false })
     const el = heading.current
     const a = document.activeElement as HTMLElement | null
     const lost = !a || a === document.body || !a.isConnected || a.offsetParent === null
@@ -93,47 +224,15 @@ export function App(props: AppProps) {
       {session?.videoOnly ? (
         // WEB-41: nothing to time (no GPS, or the kart never moved): the reason, the video, a way out.
         <div class="main video-only">
-          <Slot area="video" child={props.videoSlot} />
+          <div class="pane pane-video"><Slot area="video" child={props.videoSlot} /></div>
         </div>
       ) : session ? (
         <>
-          <header class="track">
-            <h1 class="track-name" ref={heading} tabIndex={-1}>{session.track.name ?? 'Unknown track'}</h1>
-            {session.track.provisional ? <span class="note">(provisional timing)</span> : null}
-            <span class="note file">· {session.name}</span>
-            {demo ? (
-              <span class="demo-tag" title="Generated, not filmed: a simulated kart on a fictional circuit">
-                Demo<span class="c-hide"> — synthetic data</span>
-              </span>
-            ) : null}
-            <span class="track-end">
-              {/* Back to the drop screen: the page without its query is the clean slate (a real
-                  session stays in the Recent list there). */}
-              {demo ? (
-                <a class="demo-own" href={location.pathname}>
-                  Use your own file
-                </a>
-              ) : (
-                <a class="open-other" href={location.pathname}>
-                  Open another
-                </a>
-              )}
-            </span>
-          </header>
-          <SummaryStrip session={session} exportSlot={props.exportSlot} />
-          <div class="main">
-            <Slot area="video" child={props.videoSlot} />
-            {narrow && <WhereTime session={session} />}
-            <Slot area="map" child={props.mapSlot} />
-            <Slot area="chart" child={props.chartSlot} />
-            <LapTable session={session} />
-          </div>
-          {/* The secondary panels, collapsed (WEB-1); WEB-36 adds the g-meter and Stats. */}
-          <div class="secondary">
-            {!narrow && <WhereTime session={session} />}
-            <LazyStats session={session} />
-            <LazyGMeter session={session} />
-          </div>
+          <span class="track-end" />
+          <Head session={session} exportSlot={props.exportSlot} heading={heading} />
+          <PickerHost session={session} />
+          <Main session={session} {...props} />
+          <LazyShortcuts />
         </>
       ) : error ? null : (
         <Scanning />

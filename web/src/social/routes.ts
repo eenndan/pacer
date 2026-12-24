@@ -25,6 +25,7 @@ export type Route =
   | { page: 'me'; tab?: MeTab }   // the laps saved to study (WEB-107); who sees what (WEB-111); progress, goals and rivals (WEB-119)
   | { page: 'library' }   // my own recordings (WEB-127)
   | { page: 'mine'; a: string | null; b: string | null }   // a lap of one against a lap of another: `recording.lap`
+  | { page: 'more'; path: string; args: string[]; q: string }   // WEB-204: a page of src/pages/, looked up there by its path
   | { page: 'lost' }
 
 const TABS = ['progress', 'goals', 'saved', 'privacy'] as const
@@ -61,8 +62,13 @@ export function parseRoute(hash: string): Route {
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
   if (a === 'lap' && b && c === 'analysis' && (p.length === 3 || (d === 'vs' && e && p.length === 5))) return { page: 'study', id: b, vs: e ?? null }
   if (a === 'learn' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'learn', id: b, vs: d ?? null, q }
+  // Which of these there are only the pages' registry knows (SocialApp.tsx): this module is read by scripts that have no glob.
+  if (/^[a-z]+$/.test(a!) && !OLD.has(a!)) return { page: 'more', path: a!, args: p.slice(1).filter(Boolean), q }
   return { page: 'lost' }
 }
+/** The pages above, whose wrong addresses are nobody else's. */
+const OLD = new Set(['', 'analyse', 'following', 'library', 'search', 'activity', 'tracks', 'records', 'explore', 'clubs', 'challenges', 'club', 'challenge', 'watch', 'vs', 'me', 'session', 'track', 'u', 'lap', 'learn'])
+const at = (path: string, ...args: string[]): string => `#/${[path, ...args.map(encodeURIComponent)].join('/')}`
 
 export const to = {
   home: (scope: FeedScope, q = '') => `#/${scope === 'following' ? scope : ''}${q && `?${q}`}`,
@@ -78,4 +84,17 @@ export const to = {
   watch: (id: string) => `#/watch/${encodeURIComponent(id)}`,
   mine: (a: string, b?: string | null) => `#/library/compare/${a}${b ? `/${b}` : ''}`,
   user: (handle: string) => `#/u/${encodeURIComponent(handle)}`,
+  // WEB-204: src/pages/
+  /** Up to four laps; the first is the reference. */
+  compare: (...ids: string[]) => at('compare', ...ids),
+  messages: (thread?: string) => (thread ? at('messages', thread) : '#/messages'),
+  duel: (id: string) => at('duel', id),
+  duels: () => '#/duels',
+  reviews: () => '#/reviews',
+  review: (id: string) => at('review', id),
+  analysis: (id: string) => at('analysis', id),
+  stories: (handle: string) => at('stories', handle),
+  recap: (session: string) => at('recap', session),
+  puzzle: () => '#/puzzle',
+  collection: (id: string) => at('collection', id),
 }

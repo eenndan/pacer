@@ -1,13 +1,18 @@
 /* The Stats panel's tables and tabs, with its chunk (WEB-183: they were in the session view's own styles). */
 /* WEB-36: the Stats panel's CORNERS table — a real table, 44 px rows, sideways scroll in its box. */
-.stats-h { margin: var(--s2) 0; font-size: var(--t-s); font-weight: 650; letter-spacing: .04em; color: var(--dim); }
+.stats-body { padding: 12px 16px 32px; }
+.stats-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; margin: -12px -16px 0; padding: 12px 8px 12px 16px; background: var(--p); } .stats-top .seg { flex: 1; }
+.stats-at { display: block; scroll-margin-top: 60px; }
+/* What a figure means is behind the (i): read out all the same (aria-describedby). */
+.stats-body:not(.why) .stats-cap:not(.stats-empty) { display: none; }
+.stats-h { display: block; margin: 20px 0 8px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; text-transform: lowercase; color: var(--fg); } .stats-h::first-letter { text-transform: uppercase; } .stats-at:first-child + .stats-h { margin-top: 4px; }
 .stats-scroll { overflow-x: auto; max-width: 100%; }
-.stats-table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 34em; }
+.stats-table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 30em; font-size: 14px; }
 .stats-braking { min-width: 30em; }
 .stats-cap { margin: 0 0 var(--s2); max-width: 60em; }  /* WEB-38: outside the sideways scroller, so 360 px shows all of it */
 .stats-nolaps { margin: 0 0 var(--s2); max-width: 60em; }  /* WEB-68: the no-laps banner + prose */
 .stats-nolaps-banner { margin: 0 0 var(--s1); font-weight: 600; color: var(--slower); }
-.stats-table th, .stats-table td { height: var(--tap); padding: 0 var(--s3); text-align: right; border-bottom: 1px solid var(--line); }
+.stats-table th, .stats-table td { height: var(--tap); padding: 0 var(--s3); text-align: right; border-bottom: 1px solid var(--hair, #ffffff0f); }
 .stats-table thead th { font-weight: 600; color: var(--dim); font-size: var(--t-s); }
 .stats-table th[scope="row"] { text-align: left; padding: 0; }
 /* WEB-47: PACE and DATA TRUST are label/value facts, not clickable rows; a trust sentence wraps */
@@ -18,12 +23,9 @@
 .stats-table tbody tr { cursor: pointer; }
 .stats-table tbody tr:hover { background: var(--raise); }
 .stats-table tr.marked td:nth-child(5) { color: var(--slower); }
-.stats-go { min-height: var(--tap); min-width: 5em; padding: 0 var(--s3); text-align: left; background: none; font-weight: 650; }
+.stats-go { border: 0; min-height: var(--tap); min-width: 5em; padding: 0 var(--s3); text-align: left; background: none; font-weight: 650; }
 .stats-dir { color: var(--dim); }
-.stats-wait { min-height: 100vh; margin: 0; }  /* WEB-200: what lies under the panel is out of sight already when it fills */
-.stats-tabs { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }  /* WEB-38 */
-.stats-tab { min-height: var(--tap); padding: 0 var(--s3); background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--dim); }
-.stats-tab[aria-selected="true"] { color: var(--fg); border-color: var(--fg); font-weight: 650; }
+.stats-wait { padding: 24px 0; margin: 0; }  /* WEB-200: what lies under the panel is out of sight already when it fills */
 .stats-perlap { min-width: 36em; }
 .stats-table tr.current { background: var(--raise); }
 .stats-table td.muted { color: var(--dim); font-style: italic; }
@@ -36,10 +38,6 @@
 .stats-quickest td.q-level { text-align: left; } .stats-quickest td.q-dim { color: var(--dim); } .stats-quickest thead th:last-child { text-align: left; }
 .stats-quickest tr.group > * { border-top: 1px solid var(--dim); } .stats-level { white-space: nowrap; }
 
-/* WEB-183: on a phone four buttons and five rows of tabs stood above the first figure: one row each, moved sideways. */
-@media (max-width: 700px) {
-  .stats .small-tick { display: none !important; }   /* a phone's video stays at the top */
-  .stats-tabs, .stats-body > .stats-acts { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--s4)); padding-inline: var(--s4); scroll-padding-inline: var(--s6); }
-  .stats-tabs > *, .stats-acts > * { flex: none; }
-  .stats-tab:focus-visible, .stats-acts :focus-visible { outline-offset: -3px; }
-}
+.stats-acts > button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--p2); font-size: 13px; font-weight: 600; } .stats-acts > button:hover { background: var(--p3); }
+@media (max-width: 700px) { .stats-top { top: calc(min(var(--vid), 62dvh) + 48px); background: var(--bg); } .stats-at { scroll-margin-top: calc(var(--vid) + 110px); } .stats-acts > button { min-height: 44px; } }
+@media (pointer: coarse) { .stats-acts > button { min-height: 44px; } }
