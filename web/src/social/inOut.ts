@@ -5,8 +5,6 @@
 import { asked } from '../compare/level'
 import { collection, wipe } from '../community/store'
 import { settle } from '../store/card'
-import { FRIENDS, dropLetter } from '../friends/letters'
-import { TALKS, dropFromTalks, dropMine } from '../friends/talks'
 import { reader } from '../community/reader'
 import { SOUNDS, dropOwnSounds, sweepTalks } from '../talk/keep'
 import { change, get, getAll } from '../store/db'
@@ -16,6 +14,9 @@ import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip, whyNoFile
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
+
+/** What friends sent: asked for before anything is deleted, so that where it does not load nothing is (WEB-299: Home does without it). */
+const theirs = async () => ({ ...await import('../friends/letters'), ...await import('../friends/talks') })
 
 export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: still }: LapFiles = {}): Promise<{ post: LapPost; added: boolean }> {
   const poster = clip && still   // a picture of no video is nobody's: it would be a file nothing points to
@@ -103,7 +104,7 @@ async function clear(a: LocalApi, id: string): Promise<void> {
   await removeClip(id)
 }
 export async function remove(a: LocalApi, postId: string): Promise<void> {
-  const file = (s: State) => !!s.posts.find((p) => p.id === postId)?.source, s = await a.signedIn(file)
+  const { dropLetter, dropFromTalks } = await theirs(), file = (s: State) => !!s.posts.find((p) => p.id === postId)?.source, s = await a.signedIn(file)
   if (!file(s)) a.ownLap(s, postId, 'Only its author can delete a lap.')
   const going = goingWith(s, new Set([postId]))
   await a.keep(going, s)
@@ -112,7 +113,7 @@ export async function remove(a: LocalApi, postId: string): Promise<void> {
   await dropLetter(a.reader, postId).then(async () => dropFromTalks(await reader(), postId)).catch(() => {})   // the note that came with it (WEB-229), and its place in a talk
 }
 export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: number }> {
-  const s = await a.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === a.reader
+  const { FRIENDS, TALKS, dropMine } = await theirs(), s = await a.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === a.reader
   const said = s.recs.filter((r) => 'comment' in r && by(r) && !laps.has(r.comment.postId))
   const tracks = s.recs.filter((r) => 'track' in r && by(r) && !s.recs.some((q) => 'post' in q && q.post.trackId === r.track.id && (q.post.source || (q.post.by ?? ME) !== a.reader)))
   // mine.ts: the open recording's way to a track that goes.

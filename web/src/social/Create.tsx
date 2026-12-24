@@ -11,7 +11,8 @@ import { toast } from '../kit/toast'
 import { chooseLapFile } from './openFile'
 import './create.css'
 import { Dusk } from './First'
-import { demoHere, shareALap } from './shareFirst'
+import { demoHere } from './shareFirst'
+import { shareALap } from './shareALap'
 
 const lost = (e: unknown) => { console.error(e); toast("That didn't load. Try again.", { bad: true }) }
 

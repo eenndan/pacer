@@ -2,16 +2,12 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { reader } from '../community/reader'
-import { COUNT_KEY } from '../store/sessions'
 import { useCouple } from '../community/couple'
 import { Duo } from '../community/Shot'
 import { usePoster } from '../world/WorldPoster'
 import type { LapPost } from './contracts'
 import './first.css'
 import { to } from './routes'
-
-/** Whether this browser keeps a recording: without one there is no lap to share. */
-export const hasRecordings = (): boolean => { try { return Number(localStorage.getItem(COUNT_KEY) ?? 0) > 0 } catch { return false } }
 
 /** The sample's track at sundown. */
 export function Dusk() {

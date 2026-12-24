@@ -70,7 +70,7 @@ export function inkAt(talk: Pick<Talk, 'ink'>, ink: readonly number[]): Drawing 
   const layers = talk.ink.layers.map((l) => ({ ...l, shapes: l.shapes.filter(() => on.has(i++)) })).filter((l) => l.shapes.length)
   return layers.length ? { ...talk.ink, layers } : null
 }
-export const clockOf = (ms: number): string => { const s = Math.floor(Math.max(0, ms) / 1000 + 1e-6); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+export { clockOf } from './clockOf'
 
 /** Writes a talk down. It is shown the player's moment ten times a second and at each press, and keeps what is news. */
 export class Tape {
