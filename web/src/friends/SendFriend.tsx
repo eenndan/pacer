@@ -40,7 +40,7 @@ const mb = (n: number): string => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000)
 const mayGo = (p?: LapPost | null): boolean => !!p && (!!p.mine || p.source === 'file')
 const plain = async (p: LapPost, sharedAt: number): Promise<SharedLap> => {
   const [whole, telemetry, { track }] = await Promise.all([api.post(p.id), api.telemetry(p.id), api.track(p.track.id)])
-  return checkLap({ ...whole, media: undefined, session: undefined, track, telemetry, sharedAt })
+  return checkLap({ ...whole, media: undefined, session: undefined, track, telemetry, sharedAt, visibility: 'private' })
 }
 /** The day the recording's own clock says, where it has one. */
 async function dayOf(id: string): Promise<string | null> {
@@ -54,8 +54,9 @@ function Switch(props: { icon: IconName; title: string; line?: string; on: boole
 
 function Send(props: ToSend & { me: User; close: () => void }) {
   const { post, vs, reply, me, close } = props, { media, fraction } = useMedia(post), film = media?.state === 'ready'
-  const x = props.analysis, notes = !!x && mayGo(vs), other = mayGo(vs) && vs!.id !== reply?.id
-  const [note, write] = useState(''), [video, setVideo] = useState(true), [both, setBoth] = useState(!!vs?.mine || notes), [said, setSaid] = useState(notes), [dated, setDated] = useState(false)
+  // A friend's lap goes back to that friend; to anybody else only where the user says so (WEB-235).
+  const x = props.analysis, notes = !!x && mayGo(vs), other = mayGo(vs) && vs!.id !== reply?.id, back = !!vs?.mine || (!!reply && vs?.author.id === reply.author.id)
+  const [note, write] = useState(''), [video, setVideo] = useState(true), [both, setBoth] = useState(!!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false)
   const [day, setDay] = useState<string | null>(null), [file, setFile] = useState<File | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null), [busy, hold] = useState(false)
   const ref = useRef(''), turn = useRef(0), name = useMemo(() => fileName(post, `${lapTime(post.lapTimeS)} ${me.name}`), [])
   useEffect(() => { void dayOf(post.id).then(setDay, () => {}) }, [])
@@ -65,7 +66,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
     setFile(null)
     const t = setTimeout(() => void (async () => {
       try {
-        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got } = await api.exportPost(post.id), lap: SharedLap = { ...bare, sharedAt }
+        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got } = await api.exportPost(post.id), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
         const beside = (both && other) || said ? [await plain(vs!, sharedAt)] : [], answers = reply ? (await letterOf(reply.id))?.ref : undefined
         const ids = [post.id, ...(beside.length ? [vs!.id] : [])], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
         const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), others: beside,
@@ -99,7 +100,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
     </div>
   )
   const withOther = (both && other) || said, whose = vs?.mine ? 'my other lap' : `${vs?.author.name}'s lap`
-  const inside = [`your name and face`, 'lap time, line and speeds', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? 'your other lap' : whose) : '', said ? 'your notes and drawings' : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
+  const inside = ['your name, handle and face', 'the track, class and conditions', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? 'your other lap' : whose) : '', said ? 'your notes and drawings' : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
   return (
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
@@ -109,7 +110,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
       <div class="save-rows">
         {media && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? mb(media.video?.bytes ?? 0) : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}
         {notes ? <Switch icon="pencil-simple" title="Notes and drawings" line={x!.title} on={said} set={setSaid} /> : null}
-        {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : vs!.mine ? lapTime(vs!.lapTimeS) : 'They sent it to you'} on={withOther} off={said} set={setBoth} /> : null}
+        {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : vs!.mine ? lapTime(vs!.lapTimeS) : back ? 'They sent it to you' : `Only ${vs!.author.name}, or who has it, can open it`} on={withOther} off={said} set={setBoth} /> : null}
         {day ? <Switch icon="clock" title="The day I drove it" on={dated} set={setDated} /> : null}
       </div>
       <div class="save-says"><p><Icon name="file-arrow-up" size={18} /><span><b>In it</b> {inside.join(', ')}.</span></p>
