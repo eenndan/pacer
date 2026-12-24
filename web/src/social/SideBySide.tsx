@@ -9,19 +9,21 @@ import { FPS, type Clip, type Stretch } from './clipSync'
 import type { LapPost, LapTrace } from './contracts'
 import type { Corner } from './learn'
 import { Waiting } from './LapVideo'
+import { warped } from './maths'
 import type { Ref } from './refs'
 import { to } from './routes'
 import { Failed, useAsync, useMedia } from './ui'
 import './SideBySide.css'
 
-const clipOf = (post: LapPost, name: string): CompareClip | null => {
+/** `warp`: where the page's lap has its samples on this one, once the two are matched by corner (WEB-205). */
+const clipOf = (post: LapPost, name: string, warp?: number[]): CompareClip | null => {
   const v = post.media?.video
-  return v ? { id: post.id, name, url: v.url, poster: post.media!.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: v.t } : null
+  return v ? { id: post.id, name, url: v.url, poster: post.media!.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null
 }
 /** One lap for the player. */
-function useSide(post: LapPost, trace: LapTrace, name: string, fraction: number | null): PlayerSide {
+function useSide(post: LapPost, trace: LapTrace, name: string, fraction: number | null, warp?: number[]): PlayerSide {
   const url = post.media?.video?.url
-  return useMemo(() => ({ name, clip: clipOf(post, name), t: trace.t, speed: trace.speed, empty: url || !post.media ? undefined : <Waiting post={post} fraction={fraction} /> }), [post, trace, name, url, fraction, post.media?.state, post.media?.posterUrl])
+  return useMemo(() => ({ name, clip: clipOf(post, name, warp), t: trace.t, speed: trace.speed, empty: url || !post.media ? undefined : <Waiting post={post} fraction={fraction} /> }), [post, trace, warp, name, url, fraction, post.media?.state, post.media?.posterUrl])
 }
 
 export default function SideBySide(props: { post: LapPost; fraction: number | null; vs: Ref; vsName: string; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; stretch?: Stretch; corners?: readonly Corner[]; onClose: () => void }) {
@@ -36,7 +38,7 @@ export default function SideBySide(props: { post: LapPost; fraction: number | nu
 function Two(props: Parameters<typeof SideBySide>[0] & { other: LapPost }) {
   const { post, other, corners } = props, their = useMedia(other)
   const name = props.vsName === 'Record' ? other.author.name : props.vsName
-  const a = useSide(post, post.trace, post.author.name, props.fraction), b = useSide(other, props.vs.trace, name, their.fraction)
+  const a = useSide(post, post.trace, post.author.name, props.fraction), b = useSide(other, props.vs.trace, name, their.fraction, props.vs.warp)
   const marks = useMemo((): Mark[] => (corners ?? []).map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [corners])
   // The page's cursor is tied to whatever stands here, one video or two.
   const sync = props.sync as MutableRef<CompareEngine | null>
