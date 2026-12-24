@@ -27,6 +27,7 @@
 //
 // What moves at each frame (clocks, gap, playhead) is written straight into the page; this component renders on a press only.
 
+import { dragDown, thrown } from '../kit/drag'
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, gap, kmh, lapTime } from '../app/format'
@@ -257,6 +258,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   }, [a.clip?.url, b?.clip?.url, a.t, b?.t])
   /** The whole lap is a stretch only when it goes round. */
   function partOf(w: Span): Span | null { return w[0] <= 0 && w[1] >= 1 ? (loop ? WHOLE : null) : w }
+  useEffect(() => { const d = sheet.current; return d ? dragDown(d, { when: () => true, top: '.cmp-grab, h2', close: () => thrown(d, () => d.close()) }) : undefined }, [phone, !!b])
   useEffect(() => { if (engine.current) engine.current.rate = rate }, [rate])
   useEffect(() => { if (engine.current) engine.current.sound = sound }, [sound])
   useEffect(() => { if (engine.current) engine.current.lock = lock }, [lock])

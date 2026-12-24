@@ -1,7 +1,7 @@
 /* Explore (WEB-216, design.md 4.6). */
 .ex { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s3); }
 .soc a.ex-search, .sch-field { position: sticky; top: calc(var(--bar-t) + 8px); z-index: 5; display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s4); border-radius: var(--r-m); background: var(--sf2); color: var(--fg-2); font-size: 15px; text-decoration: none; box-shadow: 0 0 0 8px var(--bg); } .soc a.ex-search:hover { background: var(--sf3); }
-.ex-chips { padding: 2px 0; } .ex-note { margin: 0; } .ex > .ex-two { margin-top: var(--s5); }
+.ex-chips { padding: 4px 0; margin-block: -2px; } .ex-note { margin: 0; } .ex > .ex-two { margin-top: var(--s5); }
 .mosaic .right { grid-column: 2 / span 2; } .ex-shelf { padding: var(--s3) 0; } .soc .ex h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--s3); font-size: 17px; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
 .dcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s3); list-style: none; margin: 0; padding: 0; } .dc { display: flex; flex-direction: column; padding: var(--s4) var(--s3) var(--s3); border-radius: var(--r-l); background: var(--sf1); text-align: center; }
 .soc .dc a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-bottom: var(--s3); color: var(--fg); text-decoration: none; } .dc b { margin-top: var(--s2); font-size: 15px; font-weight: 650; } .dc .tonal { background: var(--sf3); color: var(--flame-t); } .dc .k-btn { min-height: 40px; }

@@ -1,6 +1,7 @@
 // A lap on Home (WEB-98, WEB-213): the picture first, its own video or the line it drove, with what matters written on it; then what to do
 // about it, of which Compare is the one that has a word. A session is a row of three pictures: the lap, the day, what was found in it.
 
+import { gently } from '../kit/theme'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './feed.css'
@@ -156,7 +157,7 @@ function Found(props: { session: SessionLaps }) {
 /** Pictures side by side under a finger, with a dot for each and arrows for a mouse. */
 export function Carousel(props: { children: ComponentChildren[]; label: string }) {
   const all = props.children.filter(Boolean), [i, set] = useState(0), box = useRef<HTMLDivElement>(null)
-  const go = (n: number) => box.current!.scrollTo({ left: n * box.current!.clientWidth, behavior: 'smooth' })
+  const go = (n: number) => box.current!.scrollTo({ left: n * box.current!.clientWidth, behavior: gently() })
   return (
     <div class="fd-carousel" role="group" aria-label={props.label}>
       <div class="fd-slides" ref={box} onScroll={(e) => { const b = e.currentTarget; set(Math.round(b.scrollLeft / Math.max(1, b.clientWidth))) }}>

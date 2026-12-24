@@ -5,6 +5,7 @@
 // WEB-203: a rail at the left (its words go where there is no room), on a phone a bar at the bottom, and one at the top of Home and Me.
 // Their room is index.html's (--rail, --bar-b, --bar-t), so their arrival moves nothing.
 
+import { gently } from '../kit/theme'
 import './nav.css'
 import { h, render } from 'preact'
 import type { Lap, Session } from '../contracts'
@@ -176,7 +177,13 @@ addEventListener('scroll', () => {
   y = now
 }, { passive: true })
 // The page one is on, pressed again: its top.
-nav.addEventListener('click', (e) => { if ((e.target as Element).closest('[aria-current]') && shown) scrollTo({ top: 0, behavior: 'smooth' }) })
+nav.addEventListener('click', (e) => {
+  const a = (e.target as Element).closest('a[aria-current]')
+  if (!a || !shown || e.metaKey || e.ctrlKey || e.shiftKey) return
+  // Watch gives its address the lap it is at, and has a scroll of its own.
+  if (a === watch && document.querySelector('.w')) { e.preventDefault(); dispatchEvent(new Event('pacer:top')) }
+  else if (a.getAttribute('href') === (location.hash || '#/')) scrollTo({ top: 0, behavior: gently() })
+})
 
 addEventListener('hashchange', sync)
 phone.addEventListener('change', sync)

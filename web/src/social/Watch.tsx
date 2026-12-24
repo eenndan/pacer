@@ -209,6 +209,8 @@ export default function Watch(props: { id: string | null }) {
     const sized = new ResizeObserver(() => { if (!glide.current) el.scrollTop = latest.current.i * height() })
     sized.observe(el)
     const seen = () => hide(document.hidden), calm = () => { if (still.matches) setPlay(false) }
+    const top = () => latest.current.go(0)   // the bar's Watch, pressed again (nav.ts)
+    addEventListener('pacer:top', top)
     document.addEventListener('visibilitychange', seen)
     still.addEventListener('change', calm)
     return () => {
@@ -216,6 +218,7 @@ export default function Watch(props: { id: string | null }) {
       stop()
       clearTimeout(rest.current)
       sized.disconnect()
+      removeEventListener('pacer:top', top)
       document.removeEventListener('visibilitychange', seen)
       still.removeEventListener('change', calm)
     }

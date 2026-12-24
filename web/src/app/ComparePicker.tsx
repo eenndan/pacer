@@ -2,6 +2,7 @@
 // was a closed panel at the page's foot) or from the laps shared at this track (the comparison studio's own page). Stays open while laps
 // are tried; its chunk is fetched as it opens.
 
+import { dragDown, thrown } from '../kit/drag'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { comparable } from '../analysis/compare'
 import type { Session } from '../contracts'
@@ -81,7 +82,8 @@ export default function ComparePicker({ session }: { session: Session }) {
     const away = (e: Event): void => { if (phone.matches && !(e.target as Element).closest('.picker, .act.go')) close() }
     addEventListener('keydown', key, true)
     addEventListener('pointerdown', away, true)
-    return () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', away, true) }
+    const still = dragDown(box.current!, { when: () => phone.matches, top: '.picker-top, .picker-a', close: () => thrown(box.current!, close) })
+    return () => { still(); removeEventListener('keydown', key, true); removeEventListener('pointerdown', away, true) }
   }, [])
   const on = cross || (b !== null && b !== a)
   return (

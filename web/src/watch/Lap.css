@@ -8,7 +8,7 @@
 .w-hud { position: absolute; left: 0; right: 0; top: calc(52px + env(safe-area-inset-top)); width: 100%; height: 100px; pointer-events: none; }
 .w-facts { position: absolute; z-index: 3; left: var(--s4); right: 76px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; text-shadow: 0 1px 4px #000a; } .w-facts > :is(p, a, button) { pointer-events: auto; } .w-facts p { margin: 0; max-width: 100%; } .w-facts a:not(.k-btn) { color: inherit; text-decoration: none; }
 .w-facts .w-passing { margin-bottom: 10px; text-shadow: none; }
-.w-name { display: flex; align-items: center; gap: var(--s2); font-size: 16px; line-height: 22px; font-weight: 700; } .w-tag { padding: 1px 6px; border-radius: 4px; background: #0b0b0d99; font-size: 11px; line-height: 16px; font-weight: 700; text-shadow: none; }
+.w-name { display: flex; align-items: center; gap: var(--s2); font-size: 16px; line-height: 22px; font-weight: 700; } .w-name a { margin-block: -11px; padding-block: 11px; } .w-tag { padding: 1px 6px; border-radius: 4px; background: #0b0b0d99; font-size: 11px; line-height: 16px; font-weight: 700; text-shadow: none; }
 .w-time { display: flex; align-items: center; gap: 12px; min-height: 44px; } .w-where { font-size: 14px; line-height: 20px; color: #ffffffe0; } .w-where a { font-weight: 650; }
 .w-facts .k-rank { text-shadow: none; } .w-where { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-cap { margin-top: 2px !important; font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; } .w-cap.full { white-space: normal; max-height: 30vh; overflow: auto; }
