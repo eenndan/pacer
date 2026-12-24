@@ -6,10 +6,10 @@
 import type { Lap, Session } from '../contracts'
 import { type LapDelta, lapDelta } from '../analysis/delta'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
-import { HUE, U, gap } from './format'
+import { U, gap } from './format'
+import { BOLD, FONT, type Ink, faint, figures, fillDelta, glow, inkOf, onTheme, plate } from './ink'
 import {
   type CanvasSize,
-  THEME,
   context2d,
   downsampleMinMax,
   makeLayer,
@@ -28,6 +28,7 @@ export class SpeedChartView {
 
   private readonly canvas: HTMLCanvasElement
   private readonly stopObserving: () => void
+  private readonly stopTheme: () => void
   size: CanvasSize = { w: 0, h: 0, dpr: 1 }
   layer: HTMLCanvasElement | null = null
   session: Session | null = null
@@ -65,6 +66,9 @@ export class SpeedChartView {
   strip = 0
   /** WEB-168 (app/chartInk.ts): the Δ the strip reaches down to at least, for the ideal lap's line. */
   floor = 0
+  /** WEB-211 (app/chartInk.ts): the height kept under the speed plot for the Brake/Throttle band, and the theme's colours. */
+  band = 0
+  ink!: Ink
   private dMin = -1
   private dMax = 1
 
@@ -74,6 +78,8 @@ export class SpeedChartView {
     canvas.style.touchAction = 'none'
     canvas.addEventListener('pointerdown', this.onPointerDown)
     canvas.addEventListener('pointermove', this.onPointerMove)
+    this.ink = inkOf(canvas)
+    this.stopTheme = onTheme(() => this.rebuild())
     this.stopObserving = observeCanvasSize(canvas, (size) => {
       this.size = size
       this.rebuild()
@@ -148,48 +154,50 @@ export class SpeedChartView {
     const top = M.t
     const bottom = this.size.h - M.b
     const dv = lap === this.primary ? this.deltaAtSample(s, lap, sampleIdx) : null
-    ctx.strokeStyle = 'rgba(255, 90, 54, 0.8)'
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(Math.round(px) + 0.5, top)
-    ctx.lineTo(Math.round(px) + 0.5, bottom)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(px, py, 6, 0, Math.PI * 2)
-    ctx.fillStyle = 'rgba(8, 10, 12, 0.7)'
-    ctx.fill()
-    ctx.beginPath()
-    ctx.arc(px, py, 3.5, 0, Math.PI * 2)
-    ctx.fillStyle = THEME.marker
-    ctx.fill()
+    const ink = this.ink, own = ink.slots[lap === this.primary ? 0 : 1]!
+    const dot = (y: number): void => {
+      ctx.beginPath()
+      ctx.arc(px, y, 4.5, 0, Math.PI * 2)
+      ctx.fillStyle = own
+      ctx.fill()
+      ctx.strokeStyle = ink.bg
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
+    ctx.strokeStyle = ink.fg
+    ctx.lineWidth = 1.5
+    faint(ctx, 0.85, () => {
+      ctx.beginPath()
+      ctx.moveTo(px, top)
+      ctx.lineTo(px, bottom)
+      ctx.stroke()
+    })
+    dot(py)
     const label = `${Math.round(v)} ${U.speed}`
-    ctx.font = THEME.fontBold
+    ctx.font = BOLD
     const tw = ctx.measureText(label).width
     const right = this.size.w - M.r
     const lx = px + 8 + tw > right ? px - 8 - tw : px + 8
     // WEB-38: the readout never covers a corner label — on the label row it drops just below it.
     const hits = (y: number) => this.cornerLabels.some((b) => lx - 4 < b.r && lx + tw + 4 > b.l && y < b.b && y + 18 > b.t)
     const ry = hits(top) ? Math.max(top, ...this.cornerLabels.map((b) => b.b)) + 2 : top
-    ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
-    ctx.fillRect(lx - 4, ry, tw + 8, 18)
-    ctx.fillStyle = THEME.fg
+    plate(ctx, ink, lx - 6, ry, tw + 14, 18)
+    ctx.fillStyle = ink.fg
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
-    ctx.fillText(label, lx, ry + 9)
+    figures(ctx, label, lx, ry + 9.5)
     if (dv !== null) {
       const dy = this.dPx(dv)
-      ctx.beginPath()
-      ctx.arc(px, dy, 3, 0, Math.PI * 2)
-      ctx.fillStyle = THEME.marker
-      ctx.fill()
+      dot(dy)
       const dl = `Δ ${gap(dv)}`
       const dw = ctx.measureText(dl).width
       const dx = px + 8 + dw > right ? px - 8 - dw : px + 8
       const ty = bottom - 18
-      ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
-      ctx.fillRect(dx - 4, ty, dw + 8, 18)
-      ctx.fillStyle = this.neutral ? THEME.fg : dv > 0 ? HUE.behind : HUE.ahead
-      ctx.fillText(dl, dx, ty + 9)
+      plate(ctx, ink, dx - 6, ty, dw + 14, 18)
+      ctx.fillStyle = this.neutral ? ink.fg : dv > 0 ? ink.loss : ink.gain
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'left'
+      figures(ctx, dl, dx, ty + 9.5)
     }
   }
 
@@ -208,6 +216,7 @@ export class SpeedChartView {
   }
 
   destroy(): void {
+    this.stopTheme()
     this.stopObserving()
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     this.canvas.removeEventListener('pointermove', this.onPointerMove)
@@ -222,7 +231,7 @@ export class SpeedChartView {
   }
 
   yPx(v: number): number {
-    const b = M.b + (this.strip ? this.strip + STRIP_GAP : 0)
+    const b = M.b + (this.strip ? this.strip + STRIP_GAP : 0) + (this.band ? this.band + STRIP_GAP : 0)
     return this.size.h - b - ((v - this.vMin) / (this.vMax - this.vMin)) * (this.size.h - M.t - b)
   }
 
@@ -247,7 +256,7 @@ export class SpeedChartView {
         if (v > v1) v1 = v
       }
     }
-    const vStep = niceStep(Math.max(1, v1 - v0), 4)
+    const vStep = niceStep(Math.max(1, v1 - v0), Math.min(4, Math.max(1, (h - M.t - M.b) * (this.delta ? 0.6 : 0.9) - this.band) / 26))
     this.vMin = Math.max(0, Math.floor(v0 / vStep) * vStep)
     this.vMax = Math.ceil(v1 / vStep) * vStep
     if (this.vMax <= this.vMin) this.vMax = this.vMin + vStep
@@ -262,7 +271,7 @@ export class SpeedChartView {
       this.dMax = hi + pad
     }
 
-    const layer = makeLayer(this.size)
+    const layer = makeLayer(this.size), ink = (this.ink = inkOf(this.canvas))
     const ctx = context2d(layer, dpr)
     const x0 = M.l
     const x1 = w - M.r
@@ -270,9 +279,9 @@ export class SpeedChartView {
     const y1 = h - M.b
 
     // Grid and ticks: horizontal lines at speed ticks, short marks at distance ticks.
-    ctx.font = THEME.font
-    ctx.fillStyle = THEME.dim
-    ctx.strokeStyle = THEME.line
+    ctx.font = FONT
+    ctx.fillStyle = ink.fg3
+    ctx.strokeStyle = ink.hair
     ctx.lineWidth = 1
     ctx.textAlign = 'right'
     ctx.textBaseline = 'middle'
@@ -282,7 +291,7 @@ export class SpeedChartView {
       ctx.moveTo(x0, y)
       ctx.lineTo(x1, y)
       ctx.stroke()
-      ctx.fillText(String(Math.round(v)), x0 - 6, y)
+      figures(ctx, String(Math.round(v)), x0 - 7, y, 'right')
     }
     const u = this.unit ?? U
     const dStep = niceStep((this.xMax - this.xLo) * u.m, Math.max(2, Math.floor((x1 - x0) / 90)))
@@ -291,10 +300,6 @@ export class SpeedChartView {
     const tick0 = Math.max(0, Math.ceil((this.xLo * u.m) / dStep) * dStep)
     for (let d = tick0; d <= this.xMax * u.m + 1e-9; d += dStep) {
       const x = Math.round(this.xPx(d / u.m, null)) + 0.5
-      ctx.beginPath()
-      ctx.moveTo(x, y1)
-      ctx.lineTo(x, y1 + 4)
-      ctx.stroke()
       ctx.fillText(+d.toFixed(1) + (d === tick0 ? ` ${u.dist}` : ''), x, y1 + 6)
     }
     ctx.textAlign = 'left'
@@ -313,9 +318,9 @@ export class SpeedChartView {
     if (sg && sg.refDistM > 0) {
       const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / sg.refDistM
       ctx.save()
-      ctx.strokeStyle = '#6B7280'
+      ctx.strokeStyle = ink.hair2
       ctx.setLineDash([4, 3])
-      ctx.fillStyle = THEME.dim
+      ctx.fillStyle = ink.fg2
       ctx.textAlign = 'center'
       ctx.textBaseline = 'top'
       const at: string[] = []
@@ -342,7 +347,7 @@ export class SpeedChartView {
     // primary lap's (the normalized projection), a faint line under a small label.
     if (s.corners && s.corners.refDistM > 0) {
       const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / s.corners.refDistM
-      ctx.strokeStyle = 'rgba(138, 144, 153, 0.18)'
+      ctx.fillStyle = ink.fg3
       ctx.textAlign = 'center'
       ctx.textBaseline = 'top'
       // WEB-38: plots_view._declutter_corner_labels' rule — walking in track order, a label is kept
@@ -351,12 +356,11 @@ export class SpeedChartView {
       // 360 px). The tick line stays for every corner.
       const guides = kept.length
       for (const c of s.corners.list) {
+        // The corner is a band from its start to its end, behind everything; its name stands over the apex.
+        const a = Math.max(x0, this.xPx(c.startDist * f)), b = Math.min(x1, this.xPx(c.endDist * f))
+        if (b > a) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = ink.hair; faint(ctx, 0.7, () => ctx.fillRect(a, y0 + 12, b - a, y1 - y0 - 12)); ctx.restore() }
         const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
         if (x < x0 || x > x1 + 1) continue
-        ctx.beginPath()
-        ctx.moveTo(x, y0 + 12)
-        ctx.lineTo(x, y1)
-        ctx.stroke()
         const text = `C${c.n}`
         const half = ctx.measureText(text).width / 2
         const box = { l: x - half - LABEL_GAP, r: x + half + LABEL_GAP }
@@ -379,16 +383,21 @@ export class SpeedChartView {
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
     if (this.secondary) {
-      ctx.strokeStyle = THEME.secondary
-      ctx.lineWidth = this.compare ? 1.5 : 1.25
+      ctx.strokeStyle = this.compare ? ink.slots[1]! : ink.fg3
+      ctx.lineWidth = this.compare ? 2 : 1.5
       ctx.setLineDash(this.compare ? [6, 4] : [])
       strokePolyline(ctx, this.polyline(s, this.secondary))
       ctx.setLineDash([])
     }
     if (this.primary) {
-      ctx.strokeStyle = THEME.accent
-      ctx.lineWidth = 2
-      strokePolyline(ctx, this.polyline(s, this.primary))
+      const xy = this.polyline(s, this.primary)
+      ctx.save()
+      ctx.globalCompositeOperation = 'destination-over'
+      glow(ctx, { y: y0, h: this.yPx(this.vMin) - y0 }, ink.slots[0]!, xy)
+      ctx.restore()
+      ctx.strokeStyle = ink.slots[0]!
+      ctx.lineWidth = 2.5
+      strokePolyline(ctx, xy)
     }
     ctx.restore()
     if (this.primary) this.drawPedalBands(ctx, s, this.primary, x0, x1)
@@ -406,7 +415,7 @@ export class SpeedChartView {
     if (!s.brake || !s.coast) return
     const yb = Math.round(this.yPx(this.vMin))
     const d0 = s.dist[lap.startIdx]!
-    const bands = [[s.brake, THEME.marker, yb - 7] as const, [s.coast, THEME.dim, yb - 3] as const]
+    const bands = [[s.brake, this.ink.slots[0]!, yb - 8] as const, [s.coast, this.ink.fg3, yb - 4] as const]
     ctx.save()
     ctx.beginPath()
     ctx.rect(x0, 0, x1 - x0, this.size.h)
@@ -418,19 +427,19 @@ export class SpeedChartView {
         let j = i
         while (j + 1 < lap.endIdx && on[j + 1]) j++
         const a = this.xPx(s.dist[i]! - d0), b = this.xPx(s.dist[Math.min(j + 1, lap.endIdx)]! - d0)
-        ctx.fillRect(a, y, Math.max(1, b - a), 3)
+        ctx.fillRect(a, y, Math.max(1, b - a), 3.5)
         i = j
       }
     }
     ctx.restore()
     // The legend, top right on the axis-label row: a swatch beside each word.
-    ctx.font = THEME.font
+    ctx.font = FONT
     ctx.textBaseline = 'top'
     ctx.textAlign = 'left'
     let x = x1
-    for (const [label, colour] of [['Coasting', THEME.dim], ['Braking', THEME.marker]] as const) {
+    for (const [label, colour] of [['Coasting', this.ink.fg3], ['Braking', this.ink.slots[0]!]] as const) {
       x -= ctx.measureText(label).width
-      ctx.fillStyle = THEME.dim
+      ctx.fillStyle = this.ink.fg3
       ctx.fillText(label, x, 2)
       x -= 14
       ctx.fillStyle = colour
@@ -446,45 +455,41 @@ export class SpeedChartView {
     const yt = yb - this.strip
     const z = Math.round(this.dPx(0)) + 0.5
     const n = dl.deltaS.length
-    const path = new Path2D()
-    path.moveTo(this.xPx(0), z)
-    for (let i = 0; i < n; i++) path.lineTo(this.xPx((i / (n - 1)) * lap.distanceM), this.dPx(dl.deltaS[i]!))
-    path.lineTo(this.xPx(lap.distanceM), z)
-    path.closePath()
-    for (const [y, h, c] of [[yt, z - yt, HUE.behind], [z, yb - z, HUE.ahead]] as const) {
+    const ink = this.ink, xy = new Float32Array(2 * n)
+    for (let i = 0; i < n; i++) { xy[2 * i] = this.xPx((i / (n - 1)) * lap.distanceM); xy[2 * i + 1] = this.dPx(dl.deltaS[i]!) }
+    fillDelta(ctx, { x0, x1 }, { y: yt, h: this.strip }, ink, xy, z)
+    for (const [y, h, c] of [[yt, z - yt, ink.loss], [z, yb - z, ink.gain]] as const) {
       ctx.save()
       ctx.beginPath()
       ctx.rect(x0, y, x1 - x0, h)
       ctx.clip()
-      ctx.globalAlpha = 0.35
-      ctx.fillStyle = c
-      ctx.fill(path)
-      ctx.globalAlpha = 1
       ctx.strokeStyle = c
-      ctx.lineWidth = 1.5
-      ctx.stroke(path)
+      ctx.lineWidth = 2
+      ctx.lineJoin = 'round'
+      strokePolyline(ctx, xy)
       ctx.restore()
     }
-    ctx.strokeStyle = THEME.dim
+    ctx.strokeStyle = ink.hair2
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(x0, z)
     ctx.lineTo(x1, z)
     ctx.stroke()
-    ctx.fillStyle = THEME.dim
     ctx.textAlign = 'left'
-    ctx.textBaseline = 'top'
-    ctx.fillText(`Δ to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`, x0 + 4, yt + 1)
+    ctx.textBaseline = 'middle'
+    const to = `Δ to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`
+    plate(ctx, ink, x0 + 4, yt, ctx.measureText(to).width + 12, 16)
+    ctx.fillStyle = ink.fg2
+    ctx.fillText(to, x0 + 10, yt + 8.5)
     const end = dl.deltaS[n - 1]!
-    ctx.font = THEME.fontBold
+    ctx.font = BOLD
     ctx.textAlign = 'right'
     const et = gap(end)
     const ew = ctx.measureText(et).width
-    ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
-    ctx.fillRect(x1 - ew - 6, yt, ew + 6, 16)
-    ctx.fillStyle = this.neutral || !end ? THEME.fg : end > 0 ? HUE.behind : HUE.ahead
-    ctx.fillText(et, x1 - 2, yt + 1)
-    ctx.font = THEME.font
+    plate(ctx, ink, x1 - ew - 16, yt, ew + 14, 16)
+    ctx.fillStyle = this.neutral || !end ? ink.fg : end > 0 ? ink.loss : ink.gain
+    figures(ctx, et, x1 - 9, yt + 8.5, 'right')
+    ctx.font = FONT
   }
 
   polyline(s: Session, l: Lap): Float32Array {

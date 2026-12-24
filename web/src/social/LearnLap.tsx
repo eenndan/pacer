@@ -20,7 +20,7 @@ import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
 import { MentionInput } from './MentionInput'
 import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
-import { type Ref, type Refs, bestBeside, chosen, loadRefs, telemetryOf } from './refs'
+import { type Ref, type Refs, bestBeside, chosen, laidOn, loadRefs, telemetryOf } from './refs'
 import { to } from './routes'
 import { Byline, Canvas, Edited, Failed, Heading, MyLaps, day, failed, follows, plural, useAsync, Words } from './ui'
 
@@ -154,7 +154,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
     if (!refs) return null
     const [a, b] = await Promise.all([api.telemetry(refs.post.id), vs ? telemetryOf(vs) : null])
     const w = await askCorners({ lap: a, mine: b, outline: refs.outline })
-    return { ...w, a, b: w.mineTurned ? null : b, of: vs?.id }
+    return { ...w, a, b: w.b?.lap ?? null, beside: vs && w.b ? laidOn(vs, w.b) : null, of: vs?.id }
   }, [refs?.post.id, vs?.id], 'still')
   const w = walk.data && walk.data.of === vs?.id ? walk.data : null
   const [byTrack, setByTrack] = useState(false)
@@ -167,7 +167,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
   const its = mine || !vs ? 'your lap' : `${vs.label}'s lap`
   const rows = useMemo(() => {
     if (!w) return []
-    return stepsOf(w, w.a.lengthM, w.b?.lengthM, byTrack || !w.b || !mine)
+    return stepsOf(w, w.a.lengthM, byTrack || !w.b || !mine)
   }, [w, byTrack, !mine])
   const i = Math.max(0, rows.findIndex((r) => r.n === n)), row = rows[i]
   const part = useMemo((): Stretch | null => (row ? [row.part[0], row.part[1]] : null), [row?.part[0], row?.part[1]])
@@ -277,7 +277,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
             </div>
             {error ? <p class="soc-err" role="alert">{error}</p> : null}
           </div>
-          <LapVideo post={post} isMine={refs.isMine} at={at} onAt={setAt} sync={video} vs={held} vsName={mine ? 'Your lap' : held?.label ?? ''} mine={!!mine} stretch={part} />
+          <LapVideo post={post} isMine={refs.isMine} at={at} onAt={setAt} sync={video} vs={held && w.beside} vsName={mine ? 'Your lap' : held?.label ?? ''} mine={!!mine} stretch={part} />
           <section class="soc-panel soc-lap-map" aria-label="Map of the corner">
             <Canvas class="soc-map" deps={[w, part, at, here.length]} label={`C${row.n}: ${held ? 'both lines' : 'the line'} through it`}
               draw={(c, s) => drawStretch(c, s, { a: w.a, b: w.b, offset: w.offset, part, row, at, notes: here.map((k) => k.atM! / w.a.lengthM) })} />

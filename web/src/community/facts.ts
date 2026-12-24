@@ -1,0 +1,86 @@
+// Two laps held against each other, in figures (WEB-204): the one place the community's words with a number in them come from. A worker does
+// the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
+import { U, kmh } from '../app/format'
+import { askCompare } from '../compare/ask'
+import { LEVEL_S, type Aligned, type Part } from '../compare/types'
+import { api } from '../social/api'
+import type { LapPost, Track } from '../social/contracts'
+import { BRAKE_M, comparedOf, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
+import { dice } from './scenes'
+
+/** `a` is the learner. */
+export interface Facts {
+  a: LapPost; b: LapPost
+  /** a − b, seconds: above 0, a is slower. */
+  dS: number
+  /** Under 0.07 s between two people's laps nothing is said to be quicker (docs/ACCURACY.md). */
+  level: boolean
+  corners: Corner[]
+  compared: Compared
+  /** Both laid on a's places, a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
+  laps: Aligned[]; parts: Part[]
+  /** Where a loses at least LEVEL_S, the most first. */
+  lost: CornerRow[]
+  /** And where it gains that much. */
+  won: CornerRow[]
+  /** In one sentence. */
+  line: string
+}
+const asked = new Map<string, Promise<Facts>>()
+export function factsOf(a: LapPost, b: LapPost): Promise<Facts> {
+  const key = `${a.id} ${b.id}`, was = asked.get(key)
+  if (was) return was
+  const now = work(a, b)
+  asked.set(key, now)
+  now.catch(() => asked.delete(key))
+  if (asked.size > 60) asked.delete(asked.keys().next().value!)
+  return now
+}
+async function work(a: LapPost, b: LapPost): Promise<Facts> {
+  const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
+  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners }, 1)
+  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, ms = LEVEL_S * 1000, level = !same && Math.abs(dS) < LEVEL_S
+  return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= ms).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -ms).sort((p, q) => p.dMs - q.dMs),
+    line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
+}
+let tracks: Promise<Track[]> | null = null
+const trackOf = async (id: string): Promise<Track | undefined> => {
+  const all = await (tracks ??= api.tracks())
+  const t = all.find((x) => x.id === id)
+  if (!t) tracks = null
+  return t
+}
+
+const s2 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)} s`
+/** Why `slow` is slower through a corner than `quick`, in measured figures; '' where nothing measured stands out. */
+export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
+  const s = r[slow], q = r[slow === 'a' ? 'b' : 'a'], more = (k: 'min' | 'exit') => Number(kmh(q[k])) - Number(kmh(s[k]))
+  if (s.brakeM !== null && q.brakeM !== null && s.brakeM - q.brakeM >= BRAKE_M) return `brakes ${Math.round((s.brakeM - q.brakeM) * U.m)} ${U.dist} earlier`
+  if (more('min') >= 2) return `is ${more('min')} ${U.speed} slower at the apex`
+  if (more('exit') >= 2) return `leaves ${more('exit')} ${U.speed} slower`
+  return ''
+}
+/** "C4: 0.12 s, brakes 6 m earlier". */
+export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y}`}` }
+/** The corner that says most, in a few words for a card; null when no corner stands out. */
+export const keyCorner = (f: Facts): string | null => (f.lost[0] ? cornerLine(f.lost[0]) : null)
+export const titleOf = (f: Facts): string => (f.level ? `${f.b.track.name}: level` : f.lost.length ? `${s2(f.lost.slice(0, 2).reduce((t, r) => t + r.dMs, 0))} in ${f.lost.slice(0, 2).map((r) => `C${r.n}`).join(' and ')}` : `${s2(f.dS * 1000)} at ${f.b.track.name}`)
+
+// ---- voices ----------------------------------------------------------------------------------------------
+
+export type Voice = 'coach' | 'rival' | 'newcomer' | 'joker'
+/** How a sample driver talks: always the same one. */
+export const voiceOf = (userId: string): Voice => (({ 's-10': 'coach', 's-2': 'rival', 's-5': 'rival', 's-6': 'joker', 's-11': 'joker', 's-9': 'newcomer', 's-7': 'newcomer' }) as Record<string, Voice>)[userId] ?? dice(userId).pick(['coach', 'rival', 'newcomer', 'joker'] as const)
+/** One remark about a comparison. `n`: another one of the same voice. */
+export function say(voice: Voice, f: Facts, n = 0): string {
+  const top = f.lost[0], c = top ? `C${top.n}` : '', y = top ? why(top) : '', t = top ? s2(top.dMs) : s2(f.dS * 1000), slow = f.a.author.name.split(' ')[0]!, quick = f.b.author.name.split(' ')[0]!
+  if (f.level) return { coach: 'These two are level. Look at the line, not at the clock.', rival: 'Too close to call. Again?', newcomer: 'They look the same to me. Which one would you copy?', joker: 'Call it a draw and get the kettle on.' }[voice]
+  if (!top) return { coach: 'No single corner stands out here. It is a little everywhere.', rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
+  const all: Record<Voice, string[]> = {
+    coach: [`Start with ${c}: ${t} is there.${y ? ` ${slow} ${y}.` : ''}`, `I would leave the rest alone and only work on ${c}.`],
+    rival: [`${t} in ${c} alone. I'll take that.`, `${quick} owns ${c}. For now.`],
+    newcomer: [`How do you find ${t} in one corner?${y ? ` I see that ${slow} ${y}, but why?` : ''}`, `Is ${c} the one after the straight? I lose time there too.`],
+    joker: [`${c}: where ${t} goes to retire.`, `I also brake for ${c}. Sometimes twice.`],
+  }
+  return all[voice][n % all[voice].length]!
+}

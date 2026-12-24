@@ -1,63 +1,92 @@
-// WEB-98: the way between the analysis app and the social pages. boot.ts fetches this chunk on idle,
-// after the drop screen is interactive, and evaluating it is all it takes: it adds the navigation,
-// follows the hash, and fetches the pages (SocialApp) or the share sheet only when they are asked
-// for. The analysis app is hidden under a social page, never unmounted: an open session, a running
-// scan or export carries on, and Analyse comes back to it.
-// WEB-102: Home is the first screen. index.html paints its top, the drop screen as a band (body.home), and
-// the laps are fetched into the space below it from here: after first paint, and not at all once a
-// recording was dropped, which moves the address to #/analyse (main.ts).
+// WEB-98: the way between the analysis app and the social pages, asked for at once by main.ts (WEB-203). Evaluating it is all it
+// takes: it adds the navigation, follows the hash, and fetches the pages (SocialApp) or a sheet only when they are asked for. The
+// analysis app is hidden under a social page, never unmounted: an open session, a running scan or export carries on, and the rail's
+// "Recording" comes back to it.
+// WEB-203: a rail at the left (its words go where there is no room), on a phone a bar at the bottom, and one at the top of Home and Me.
+// Their room is index.html's (--rail, --bar-b, --bar-t), so their arrival moves nothing.
 
 import './nav.css'
+import { h, render } from 'preact'
 import type { Lap, Session } from '../contracts'
 import { store } from '../app/store'
+import { Avatar } from '../kit/Avatar'
+import { iconEl, type IconName } from '../kit/Icon'
 import { COUNT_KEY } from '../store/sessions'
 import { onShared, trackOf } from './mine'
 import './openFile'
 import { parseRoute, to } from './routes'
 
 const app = document.getElementById('app')!
-const phone = matchMedia('(max-width: 700px)')
+const phone = matchMedia('(max-width: 767px)')
 const title = document.title
+
+/** What the rail, the bar and the top bar are made of: an icon that is filled where one is, and its word. */
+function item(tag: 'a' | 'button', icon: IconName, text: string, href: string, cls = ''): HTMLElement {
+  const e = document.createElement(tag), word = document.createElement('span')
+  e.className = `nav-i ${cls}`
+  word.textContent = text
+  e.append(iconEl(icon, 26, true), word)
+  e.dataset.tip = text
+  if (tag === 'a') (e as HTMLAnchorElement).href = href
+  else (e as HTMLButtonElement).type = 'button'
+  return e
+}
+const link = (icon: IconName, text: string, href: string, cls = '') => item('a', icon, text, href, cls) as HTMLAnchorElement
+const button = (icon: IconName, text: string, cls: string, on: (b: HTMLElement) => void) => { const b = item('button', icon, text, '', cls); b.onclick = () => on(b); return b }
+const lost = (e: unknown) => { console.error(e); void import('../kit/toast').then((m) => m.toast("That didn't load. Try again.", { bad: true }), () => {}) }
+const create = () => button('plus-square', 'Create', 'create', () => void import('./Create').then((m) => m.openCreate(), lost))
+const more = () => button('list', 'More', 'more', () => void import('./Create').then((m) => m.openMore(), lost))
+const activityLink = () => link('bell', 'Activity', '#/activity', 'activity')
+const messagesLink = () => link('chat-circle', 'Messages', '#/messages', 'messages')
+let marks = 0
+/** The wordmark: a racing line that is a P. */
+function brand(): HTMLAnchorElement {
+  const a = document.createElement('a'), mark = document.querySelector('.target > svg')?.cloneNode(true), word = document.createElement('span')
+  a.className = 'nav-brand'
+  a.href = '#/'
+  a.setAttribute('aria-label', 'Pacer, home')
+  word.textContent = 'Pacer'
+  if (mark) {
+    // A colour of its own each: one that is looked up in a drawing not shown is no colour.
+    const id = `heat${++marks}`
+    ;(mark as Element).querySelector('linearGradient')!.id = id
+    ;(mark as Element).querySelector('path')!.setAttribute('stroke', `url(#${id})`)
+    a.append(mark)
+  }
+  a.append(word)
+  return a
+}
 
 const nav = document.createElement('nav')
 nav.id = 'nav'
 nav.setAttribute('aria-label', 'Main')
-const link = (href: string, text: string): HTMLAnchorElement => {
-  const a = document.createElement('a')
-  a.href = href
-  a.textContent = text
-  return a
-}
-const home = link('#/', 'Home')
-const tracks = link('#/tracks', 'Tracks')
-const explore = link('#/explore', 'Explore')
-explore.className = 'explore'
-const records = link('#/records', 'Records')
-const activity = link('#/activity', 'Activity')
-activity.className = 'activity'
-const analyse = link('#/analyse', 'Analyse')
-const me = link('#/me', 'Me')
-// WEB-127: my recordings, from the open one; the drop screen's Recent list has its own way there.
-const library = link('#/library', 'Library')
-library.className = 'library'
-const share = document.createElement('button')
-share.type = 'button'
-share.textContent = 'Share lap…'
-const day = share.cloneNode() as HTMLButtonElement
-day.textContent = 'Share session…'
+const home = link('house', 'Home', '#/'), watch = link('film-slate', 'Watch', '#/watch'), compare = link('square-split-horizontal', 'Compare', '#/compare', 'compare'), explore = link('compass', 'Explore', '#/explore', 'explore')
+const activity = activityLink(), messages = messagesLink(), me = link('user-circle', 'Me', '#/me', 'me')
+/** The open recording, while there is one: the way back to it. */
+const analyse = link('gauge', 'Recording', '#/analyse', 'analyse'), rest = more()
+nav.append(brand(), home, watch, compare, explore, activity, messages, create(), me, analyse, rest)
+
+const top = document.createElement('header')
+top.id = 'topbar'
+const topMore = more()
+top.append(create(), brand(), activityLink(), messagesLink(), topMore)
+
+// What is done with the open recording stands in its own header line (App.tsx): sharing, and its track's page.
+const acts = document.createElement('span')
+acts.id = 'nav-do'
+const act = (text: string): HTMLButtonElement => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; return b }
+const share = act('Share lap…'), day = act('Share session…')
 day.className = 'others'   // where the line has no room for it, the sheet offers the same
 // WEB-100: the open recording's track, once a lap of it was shared there.
-const others = link('', 'See others on this track')
+const others = document.createElement('a')
+others.textContent = 'See others on this track'
 others.className = 'others'
-records.className = 'wide'
-// The mark index.html painted, in the same place, so the bar's arrival over it shows nothing.
-const brand = document.querySelector('.brand')?.cloneNode(true)
-if (brand) nav.append(brand)
-nav.append(home, explore, tracks, records, activity, analyse, library, me, others, share, day)
+acts.append(others, share, day)
 
 const social = document.createElement('div')
 social.id = 'social'
 app.after(social)
+document.body.prepend(nav, top)
 
 /** Whether a recording was ever kept here: the count the drop screen's list goes by. */
 const any = (): boolean => { try { return !!Number(localStorage.getItem(COUNT_KEY)) } catch { return false } }
@@ -76,42 +105,57 @@ function locate(): void {
 }
 onShared(locate)
 
+/** My picture in place of the icon, once the pages are in. */
+let face = ''
+function portrait(): void {
+  void import('./api').then((m) => m.api.me()).then((u) => {
+    if (!u || JSON.stringify(u) === face) return
+    face = JSON.stringify(u)
+    let slot = me.querySelector<HTMLElement>('.nav-face')
+    if (!slot) {
+      slot = document.createElement('i')
+      slot.className = 'nav-face'
+      me.querySelector('svg')!.replaceWith(slot)
+    }
+    render(h(Avatar, { user: u, size: 26 }), slot)
+  }).catch(() => {})
+}
+
 function sync(): void {
-  const page = parseRoute(location.hash).page
+  const page = parseRoute(location.hash).page, name = /^#\/([^/?]*)/.exec(location.hash)?.[1]
   const was = shown
   shown = page !== 'analyse'
-  // Home keeps the drop screen (or how far the scan is) at its top, until a session has taken its place.
-  const band = page === 'home' && !!document.getElementById('drop')
-  document.body.classList.toggle('home', band)
-  document.body.classList.toggle('social', shown && !band)
-  for (const [a, on] of [[home, page === 'home'], [explore, /^(ex|cl|ch)/.test(page)], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [library, page === 'library' || page === 'mine'], [me, page === 'me']] as const) {
+  // Home keeps the drop screen's card (or how far the scan is) at its top, until a session has taken its place.
+  const band = page === 'home' && !!document.getElementById('drop'), body = document.body
+  body.dataset.page = page === 'home' || page === 'analyse' ? page : name ?? ''
+  body.classList.toggle('home', band)
+  body.classList.toggle('social', shown && !band)
+  if (any()) document.documentElement.dataset.mine = ''
+  for (const [a, on] of [[home, page === 'home'], [watch, page === 'watch'], [compare, /^(compare|duel|puzzle)/.test(name ?? '')], [explore, /^(ex|cl|ch|tracks?$|rec|search)/.test(page)], [activity, page === 'activity'], [messages, name === 'messages'], [analyse, !shown], [me, page === 'me' || page === 'library' || page === 'mine']] as const) {
     if (on) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
+  for (const a of top.querySelectorAll('[href="#/activity"], [href="#/messages"]')) (a as HTMLElement).hidden = page === 'me'
+  topMore.hidden = page !== 'me'
+  top.classList.remove('away')
+  nav.className = phone.matches ? 'dock' : 'rail'
   const s = store.get().session
-  activity.hidden = explore.hidden = !shown
-  library.hidden = !s && !any()
+  analyse.hidden = !s
+  analyse.title = s ? s.track.name ?? s.name : ''
   others.hidden = shown || !s || at !== s
   const laps = shown || !s || s.videoOnly ? 0 : s.laps.filter((l) => l.valid).length
   share.hidden = !laps
   day.hidden = laps < 2
-
-  // Its place: moved only when it changes, so a focused link keeps its focus.
-  const host = shown || phone.matches ? null : app.querySelector('.track-end, .video-only-line')
-  const cls = phone.matches ? 'dock' : host ? 'in' : shown ? 'top' : 'corner'
-  const into = host ?? document.body
-  if (nav.className !== cls || nav.parentElement !== into) {
-    nav.className = cls
-    if (cls === 'dock' || host?.matches('.video-only-line')) into.append(nav)
-    else into.prepend(nav)
-  }
+  // Its place: moved only when it changes, so a focused button keeps its focus.
+  const host = app.querySelector('.track-end, .video-only-line')
+  if (host && acts.parentElement !== host) host.prepend(acts)
 
   if (shown) {
     if (!was) {
       for (const v of app.querySelectorAll('video')) v.pause()
       scrollTo(0, 0)
     }
-    loadPages().then((m) => m.mountSocial(social), (e) => {
+    loadPages().then((m) => { m.mountSocial(social); portrait() }, (e) => {
       console.error(e)
       social.textContent = "This page didn't load — check the connection and try again."
     })
@@ -119,24 +163,35 @@ function sync(): void {
     document.title = title
     scrollTo(0, 0)
     // The page left had the focus: it goes to the way here. After a drop it is the session's to take (WEB-42).
-    if (social.contains(document.activeElement)) analyse.focus({ preventScroll: true })
+    if (social.contains(document.activeElement)) (s ? analyse : home).focus({ preventScroll: true })
   }
 }
 
+// The top bar goes with a scroll down and comes back with one up.
+let y = 0
+addEventListener('scroll', () => {
+  const now = scrollY
+  if (Math.abs(now - y) < 8) return
+  top.classList.toggle('away', now > y && now > 96)
+  y = now
+}, { passive: true })
+// The page one is on, pressed again: its top.
+nav.addEventListener('click', (e) => { if ((e.target as Element).closest('[aria-current]') && shown) scrollTo({ top: 0, behavior: 'smooth' }) })
+
 addEventListener('hashchange', sync)
 phone.addEventListener('change', sync)
-// The session's header exists once Preact has rendered; the frame after, so the first lap's paint
+// The session's header exists once Preact has rendered: after that task, so the first lap's paint
 // is not this module's to delay.
 let session = store.get().session
 store.subscribe((s) => {
   if (s.session === session) return
   session = s.session
-  requestAnimationFrame(() => { sync(); locate() })
+  setTimeout(() => { sync(); locate() }, 20)
 })
 
 // Under a social page the session view's keys (Space, ↑/↓, F, C) are not for it.
 addEventListener('keydown', (e) => {
-  if (shown && !social.contains(e.target as Node)) e.stopImmediatePropagation()
+  if (shown && !social.contains(e.target as Node) && !(e.target as Element).closest?.('dialog')) e.stopImmediatePropagation()
 }, true)
 social.addEventListener('keydown', (e) => e.stopPropagation())
 // A recording dropped on a social page opens as it would on the drop screen (main.ts takes it, and on Home,
@@ -145,7 +200,7 @@ addEventListener('drop', (e) => {
   if (shown && !document.body.classList.contains('home') && e.dataTransfer?.types.includes('Files')) location.hash = '#/analyse'
 })
 
-for (const a of [home, explore, tracks, records, activity, library, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
+for (const a of [home, watch, compare, explore, activity, messages, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
 for (const b of [share, day]) b.addEventListener('click', () => {
   void import('./ShareSheet').then((m) => m.openShareSheet(b, b === day)).catch((e) => {
     console.error(e)

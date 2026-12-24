@@ -116,6 +116,10 @@ export function share(q: TimingQuality, were = false): string {
   return q.inLaps ? `${droppedPct(q)}% of fixes inside your laps ${verb}` : `${droppedPct(q)}% of fixes ${verb}`
 }
 
+/** TimingQuality.untrusted() */
+export const untrusted = (q: TimingQuality): string => [q.media ? 'timing estimated from the video clock' : '',
+  shareLow(q) ? `GPS quality low (${share(q)})` : lowGps(q) ? lineWords(q, true) : ''].filter(Boolean).join(' and ')
+
 /** TimingQuality.detail() */
 export function detail(q: TimingQuality): string {
   const low = lowGps(q)
