@@ -85,7 +85,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 @media (min-width: 701px) and (max-height: 599px) { .main { flex: none; height: 640px; } }
 /* One panel fills the page. */
 @media (min-width: 701px) { .main[data-max] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-  .main[data-max] > * { display: none; } .main[data-max=video] > .pane-video, .main[data-max=map] > .pane-map, .main[data-max=chart] > .pane-chart, .main[data-max=side] > .pane-side { display: flex; grid-area: 1 / 1; } }
+  .main[data-max] > * { display: none; } .main[data-max] > .pane-video:has(> .aside) { display: contents; } .main[data-max=video] > .pane-video, .main[data-max=map] > .pane-map, .main[data-max=chart] > .pane-chart, .main[data-max=side] > .pane-side { display: flex; grid-area: 1 / 1; } }
 .main.video-only { grid-template: minmax(240px, 1fr) / minmax(0, 1fr); } .main.video-only .pane-video { grid-area: 1 / 1; }
 
 /* ---- the tabs beside the video ---------------------------------------------------------- */
@@ -157,15 +157,18 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 
 /* The player (video/Player.tsx) and the demo's drawn one (demo/DemoPlayer.tsx). */
 .player { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
-  background: #000; }
+  background: var(--p); }
+/* WEB-209: room for the tools (app/pass.ts) and the full-screen button (app/fullscreen.ts), whose arrival moves nothing. */
+.slot-video { --row: calc(var(--tap) + 8px); --tools: 48px; }
+.player:not(.cmp-pane):has(> .player-row:not([hidden])) { padding-bottom: var(--tools); } .player:not(.cmp-pane) > .player-row { padding-right: calc(var(--tap) + var(--s2)); }
 .player [hidden] { display: none !important; }
 .player-pic { flex: 1; min-height: 0; width: 100%; object-fit: contain; display: block; cursor: pointer; background: #000; }
-.player-row { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2);
-  background: var(--panel); border-top: 1px solid var(--line); }
+.player-row { flex: none; display: flex; align-items: center; gap: 0; box-sizing: border-box; height: var(--row); padding: 0 var(--s2);
+  background: var(--p); }
 .player-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s1);
-  min-width: var(--tap); padding: 0 var(--s3); font-size: var(--t-s); background: transparent; border-color: transparent; }
-.player-btn:hover { background: var(--raise); border-color: var(--line-2); }
-.player-btn svg { width: 18px; height: 18px; fill: currentColor; }
+  min-width: var(--tap); padding: 0; font-size: var(--t-s); background: transparent; border: 0; border-radius: 99px; }
+.player-btn:hover { background: var(--p2); }
+.player-btn svg { width: 20px; height: 20px; fill: currentColor; }
 .player-note { font-size: var(--t-xs); color: var(--dim); }
 .player-clock { margin-left: auto; padding-right: var(--s2); font-size: var(--t-l); font-weight: 650;
   font-variant-numeric: tabular-nums; }
@@ -193,9 +196,9 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 .qbar-tip { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--s1)); z-index: 3; padding: var(--s1) var(--s2);
   border-radius: var(--r1); background: var(--raise); border: 1px solid var(--line-2); font-size: var(--t-xs);
   white-space: pre-line; pointer-events: none; }
-.player-status { position: absolute; z-index: 2; left: var(--s2); top: var(--s2); max-width: calc(100% - 2 * var(--s2));
-  padding: var(--s1) var(--s3); border-radius: 999px; font-size: var(--t-xs); color: var(--fg); background: #15181ed9;
-  border: 1px solid var(--line-2); font-variant-numeric: tabular-nums; }
+.player-status { position: absolute; z-index: 2; left: var(--s2); top: 44px; max-width: calc(100% - 2 * var(--s2));
+  padding: var(--s1) var(--s3); border-radius: 999px; font-size: var(--t-xs); color: var(--fg); background: #000b;
+  border: 0; font-variant-numeric: tabular-nums; }
 .player-fail { margin: auto; padding: var(--s5); max-width: 36em; color: var(--err); font-size: 14px; text-align: center; }
 
 /* ---- lap table ------------------------------------------------------------------------ */
@@ -273,7 +276,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 
 /* ---- phone: the video stays on top, one row of tabs under it, one tab at a time ----------- */
 @media (max-width: 700px) {
-  .session { --g: 0px; gap: 0; padding: 0 0 24px; --vid: calc(100vw * 9 / 16 + 48px + 48px); }
+  .session { --g: 0px; gap: 0; padding: 0 0 24px; --vid: calc(100vw * 9 / 16 + 52px + 48px); }
   .head { flex-wrap: wrap; gap: 0 12px; padding: 10px 16px 12px; } .head-where { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; } .track-name { flex: 0 1 auto; font-size: 17px; line-height: 24px; } .head-sub { flex: 1 0 auto; } .head-sub .file { display: none; } .chip > span { max-width: 9em; }
   .head-best { flex: 1; min-width: 0; } .head-facts { display: none; }
   .head-acts { flex: 1 1 100%; margin: 8px 0 0; } .head-acts .go { flex: 1 0 auto; justify-content: center; } .head-acts .act:not(.go):not(.primary) { width: 44px; padding: 0; justify-content: center; } .head-acts .act:not(.go):not(.primary) > span { display: none; }

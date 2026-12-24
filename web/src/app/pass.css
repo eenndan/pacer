@@ -1,23 +1,26 @@
-/* WEB-113: over the foot of the picture (app/pass.ts): what plays, Loop and Slow, the speed. Out of the
-   flow, so its arrival moves nothing. */
-.pass { position: absolute; z-index: 3; left: var(--s2); right: var(--s2); bottom: calc(var(--tap) + 2 * var(--s1) + 1px + var(--s2));
-  display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); pointer-events: none; }
+/* WEB-113, WEB-209: the tools under the seek bar (app/pass.ts), in the room the player keeps for them, and the line over the picture that
+   says what plays. */
+.pass { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: var(--tools); }
 .player:has(> .player-row[hidden]) .pass { display: none; }
-.pass-say { padding: var(--s1) var(--s3); border-radius: var(--r1); font-size: var(--t-xs); color: var(--fg); background: #15181ed9;
-  border: 1px solid var(--line-2); font-variant-numeric: tabular-nums; }
-.pass-say:empty { padding: 0; border: 0; }
-.pass-ctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s1); align-self: flex-end; pointer-events: auto; }
-.pass-ctl > * { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--s2); font: inherit; font-size: var(--t-s);
-  color: var(--fg); background: #15181ed9; border: 1px solid var(--line-2); border-radius: var(--r2); cursor: pointer; }
-.pass-ctl [aria-pressed=true] { color: #15181e; background: var(--acc); border-color: var(--acc); }
-.pass-ctl [aria-disabled=true] { color: var(--dim); }
-/* WEB-155: a compare at one pass. The controls are the pair's, over both pictures where they are side by side, and its long
-   line shows two rows until it is pointed at or tapped. */
-@media (min-width: 701px) { .slot-video:has(> .cmp-pane) .pass[data-pair] { right: calc(var(--s2) - 100% - 2px); } }
-.pass[data-pair] .pass-say:not(:empty) { pointer-events: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  padding-block: 0; border-block-width: var(--s1); border-block-color: #15181ed9; }
+.pass-ctl { display: flex; align-items: center; gap: 2px; height: 100%; padding: 0 8px 6px; box-sizing: border-box; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--p); }
+.pass-ctl > :is(button, select), .tool-group > button { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 38px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 99px;
+  background: none; color: var(--mut); font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.pass-ctl [hidden] { display: none !important; }
+.pass-ctl :is(button, select):hover { background: var(--p2); color: var(--fg); }
+.pass-ctl button[aria-pressed=true] { color: var(--hot); } .pass-ctl > .t-loop[aria-pressed=true], .pass-ctl > .t-slow[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+.pass-ctl button:active { transform: scale(.94); } .pass-ctl [aria-disabled=true] { opacity: .5; }
+.pass-ctl > select { appearance: none; background-image: none; font-variant-numeric: tabular-nums; text-align: center; color: var(--fg); } .pass-ctl option { background: #1d1d21; color: #fff; }
+.tool-group { flex: none; display: flex; } .tool-step { border-radius: 99px; background: var(--p2); margin: 0 4px; } .tool-step > button { min-width: 34px; padding: 0 6px; } .tool-step > button:hover { background: var(--p3); }
+.pass-ctl .t-at { min-width: 38px; padding: 0; font-variant-numeric: tabular-nums; } .pass-ctl .t-at.on { color: var(--fg); font-weight: 750; }
+.tool-gap { flex: 1 0 0; } .t-chap { flex: none; padding: 0 6px; font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .pass-ctl > :is(button, select), .tool-group > button { min-width: 44px; min-height: 44px; } .pass-ctl { padding-bottom: 2px; } .tool-step > button { min-width: 40px; } }
+.pass-say { position: absolute; z-index: 1; left: 8px; bottom: calc(100% + var(--row) + 8px); max-width: calc(100% - 16px); box-sizing: border-box; padding: 5px 12px; border-radius: 14px; font-size: 12.5px; line-height: 17px; font-weight: 600; color: #fff; background: #000b;
+  font-variant-numeric: tabular-nums; pointer-events: none; }
+.pass-say:empty { display: none; }
+/* the live readout has the lower left of the picture */
+.slot-video:has(.fs-read:not([hidden], .fs-out)) .pass-say { bottom: calc(100% + var(--row) + 92px); }
+.pass[data-pair] .pass-say { pointer-events: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .pass[data-pair] .pass-say:empty { display: none; }
 .pass[data-pair] .pass-say:hover { -webkit-line-clamp: none; }
-@media (min-width: 701px) and (max-width: 1000px) { .cmp-at + .player-clock { display: none; } }
 .map-scale { position: absolute; left: var(--s3); bottom: var(--s3); z-index: 1; border: solid var(--fg); border-width: 0 1px 1px;
   height: 6px; font-style: normal; pointer-events: none; }
 .map-scale::before { content: attr(data-m); position: absolute; left: 0; bottom: 8px; font-size: var(--t-xs); white-space: nowrap;

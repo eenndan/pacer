@@ -30,7 +30,7 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'> & Partial<Pi
   x.className = 'aside-x'
   x.textContent = '×'
   x.ariaLabel = 'Close the small video'
-  x.title = 'Close the small video (Esc). The tick under Stats turns it off for good'
+  x.title = 'Close the small video (Esc). Settings turn it off for good'
   said.className = 'aside-said'
   said.role = 'status'
   slot.append(x, said)
@@ -40,6 +40,8 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'> & Partial<Pi
   const on = (): boolean => slot.classList.contains('aside')
   /** Half of the video's place is in the window: the map, beside it, is as tall and stays. */
   const home = (): boolean => {
+    const max = document.querySelector<HTMLElement>('.main')?.dataset.max   // WEB-209: another panel fills the page
+    if (max) return max === 'video'
     const r = document.querySelector('.slot-map')?.getBoundingClientRect()
     return !r?.height || Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= r.height / 2
   }
@@ -77,7 +79,7 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'> & Partial<Pi
       if (!on()) {
         slot.classList.add('aside')
         room(slot.offsetHeight + 2 * GAP)
-        said.textContent = 'The video plays in the corner of the window. Escape closes it. A tick under Stats turns it off.'
+        said.textContent = 'The video plays in the corner of the window. Escape closes it. Settings turn it off.'
       }
       place(by = from)
     },

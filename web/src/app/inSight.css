@@ -1,28 +1,9 @@
-/* WEB-191 (app/inSight.ts): the video as a small picture in the window's corner, while a press below plays it. Its place in the page keeps
-   its size (the grid's tracks do not follow it), so nothing moves. WEB-194: under the bar one line says what plays, and under it are the
-   pass's buttons: nothing but its own two buttons lies on the picture. */
+/* WEB-191, WEB-209 (app/inSight.ts): the video as a small picture in the window's corner while another panel fills the page and a press there
+   plays it: the whole player, small. */
 .aside-x { display: none; } .aside-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 701px) {
-  .slot-video.aside:not(.fs) { --w: clamp(344px, 28vw, 400px); --under: 74px; position: fixed; z-index: 12; right: var(--s3); bottom: var(--s3); box-sizing: border-box; width: var(--w); height: calc(var(--w) * 9 / 16 + 53px + var(--under));
-    padding-bottom: var(--under); background: var(--panel); border-color: var(--line-2); box-shadow: 0 8px 28px #000c; }
-  .slot-video.aside.high:not(.fs) { bottom: auto; top: var(--s3); }
-  .aside:not(.fs) > .aside-x { display: block; position: absolute; z-index: 4; top: var(--s2); right: var(--s2); min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 22px; line-height: 1; background: #15181ed9; }
-  .slot-video.aside:not(.fs) .fs-btn { top: var(--s2); right: calc(var(--tap) + 2 * var(--s2)); bottom: auto; background: #15181ed9; }
-  .slot-video.aside:not(.fs) .player-row { padding-right: var(--s2); }
-  .slot-video.aside:not(.fs) .pass { top: calc(100% + 2px); bottom: auto; }
-  .slot-video.aside:not(.fs) .pass-say { display: block; box-sizing: border-box; width: 100%; height: 20px; padding: 0; border: 0; background: none; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
-  .slot-video.aside:not(.fs) .pass-ctl { flex-wrap: nowrap; } .slot-video.aside:not(.fs) .pass-ctl > * { padding: 0 6px; font-size: var(--t-xs); white-space: nowrap; }
-  .slot-video.aside:not(.fs) .pass-ctl > select { padding-right: 22px; background-position: right 11px center, right 6px center, 0 0; }
-  /* Two pictures side by side over one row of controls, as on a phone (comparePane.css): the gap beside the reference's row under it. */
-  .slot-video.aside:not(.fs):has(> .cmp-pane) { --w: clamp(380px, 32vw, 460px); height: calc(var(--w) * 9 / 32 + 103px + var(--under)); }
-  .slot-video.aside:not(.fs):has(> .cmp-seam) { --seam: 46px; grid-template: minmax(0, 1fr) 53px var(--seam) / minmax(0, 1fr) minmax(0, 1fr); }
-  .slot-video.aside:not(.fs):has(> .cmp-seam) > .player { grid-area: 1 / 1 / 3 / 2; z-index: 1; }
-  .slot-video.aside:not(.fs):has(> .cmp-seam) > .player:not(.cmp-pane) > .player-row { box-sizing: border-box; width: calc(200% + 2px); }
-  .slot-video.aside:not(.fs) > .cmp-seam { grid-area: 3 / 1 / 4 / 2; }
-  .slot-video.aside:not(.fs) > .player.cmp-pane { grid-area: 1 / 2 / 4 / 3; z-index: 0; background: none; }
-  .slot-video.aside:not(.fs) > .cmp-pane > .player-row { box-sizing: border-box; height: 46px; min-height: 0; margin-top: 55px; padding: 0 var(--s1); gap: var(--s1); }
-  .slot-video.aside:not(.fs) .player-row:has(> .cmp-cap:not(.cmp-at)) { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s1); align-content: center; line-height: 1.25; }
-  .slot-video.aside:not(.fs) .cmp-cap:not(.cmp-at) { display: contents; } .slot-video.aside:not(.fs) .cmp-cap > :first-child { grid-column: 1 / -1; } .slot-video.aside:not(.fs) :is(.cmp-dot, .cmp-badge, .cmp-at, .cmp-seam small) { display: none; }
-  .slot-video.aside:not(.fs) .cmp-pick { width: 0; flex: 1; } .slot-video.aside:not(.fs) > .cmp-pane .player-clock { display: inline-grid; font-size: var(--t-m); padding: 0; }
-  .slot-video.aside:not(.fs):has(> .cmp-pane) .pass { top: calc(100% + 50px); right: calc(var(--s2) - 100% - 2px); } .slot-video.aside:not(.fs):has(> .cmp-pane) .fs-btn { top: var(--s2); right: var(--s2); }
+  .slot-video.aside:not(.fs) { --w: clamp(400px, 30vw, 460px); position: fixed; z-index: 12; right: 28px; bottom: 28px; box-sizing: border-box; width: var(--w); height: calc(var(--w) * 9 / 16 + var(--row) + var(--tools)); border-radius: 16px; background: var(--p2); box-shadow: 0 24px 64px #000c; }
+  .slot-video.aside.high:not(.fs) { bottom: auto; top: 28px; }
+  .aside:not(.fs) > .aside-x { display: block; position: absolute; z-index: 4; top: 8px; left: 8px; width: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 99px; font-size: 22px; line-height: 1; color: #fff; background: #000b; }
+  .slot-video.aside:not(.fs):has(> .cmp-pane) { --w: clamp(440px, 36vw, 560px); height: calc(var(--w) * 9 / 32 + 52px + var(--row) + var(--tools)); }
 }
