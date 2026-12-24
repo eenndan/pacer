@@ -47,9 +47,9 @@ export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; 
 export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Slot | null; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
   const { trackId, focus } = props, [q, ask] = useState(''), [cls, setCls] = useState<VehicleClass | null>(focus?.vehicleClass ?? null)
   const got = useAsync(() => groupsAt(trackId, focus), [trackId, focus?.id]), local = useAsync(async () => {
-    const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), ok = (x: Slot) => !props.ref_ || fits(props.ref_, x) === null
+    const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), beside = props.ref_ ?? (await api.leaderboard(trackId)).map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
     return [{ name: 'Open recording', laps: open.slots.filter(ok).slice(0, 12) }, { name: 'My library', laps: library.filter(ok) }]
-  }, [trackId], 'still')
+  }, [trackId, props.ref_?.key], 'still')
   const board = useMemo(() => {
     const best = new Map<string, LapPost>()
     for (const p of got.data?.board ?? []) if (!cls || p.vehicleClass === cls) best.set(p.author.id, p)
@@ -114,7 +114,7 @@ function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void })
     <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
   return <>
     <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : 'Pick the first lap'}</span></div>
-    <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={(x) => { if (!one) take(x); else if (one.key === x.key) take(null); else { props.close(); props.onPair(one, x) } }} />
+    <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={(x) => { if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }} />
   </>
 }
 export const openTwo = (onPair: (a: Slot, b: Slot) => void): void => void openSheet({ title: 'Pick two laps', tall: 0.88 }, (close) => <Start close={close} onPair={onPair} />)

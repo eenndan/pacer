@@ -36,6 +36,7 @@ import type { Pen } from './DrawLayer'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
 import { LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
+import { useFilm } from '../video/reels'
 import { Scrubber } from './Scrubber'
 import { LEVEL_S, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
 import { Wipe } from './Wipe'
@@ -69,6 +70,8 @@ export interface ComparePlayerProps {
   focus?: 0 | 1; level?: number; chrome?: 'full' | 'bare'; hotkeys?: boolean; sameCamera?: boolean
   drawings?: readonly Drawing[]; onSave?: (d: Drawing, text: string) => void
   actions?: ComponentChildren
+  /** What the two are called on the page round it; a place in a list from 1. */
+  numbers?: readonly [number, number]
 }
 
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
@@ -98,7 +101,7 @@ const keptView = (): View | null => { try { const v = localStorage.getItem(KEPT)
 
 /** One <video>; it lets go of the decoder and the file as it leaves the page. */
 function Film(props: { clip: CompareClip; name: string; el: MutableRef<HTMLVideoElement | null>; children?: ComponentChildren }) {
-  const [bad, fail] = useState(false), { el, clip } = props
+  const [bad, fail] = useState(false), { el, clip } = props, src = useFilm(clip.url, el)
   useLayoutEffect(() => {
     const v = el.current!
     return () => { v.pause(); v.removeAttribute('src'); v.load() }
@@ -106,7 +109,7 @@ function Film(props: { clip: CompareClip; name: string; el: MutableRef<HTMLVideo
   return (
     <>
       <div class="cmp-film">
-        <video ref={el} src={clip.url} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
+        <video ref={el} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture disableRemotePlayback aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
         {props.children}
       </div>
       {bad ? <p class="cmp-bad" role="alert">This browser can't play this video.</p> : null}
@@ -457,9 +460,10 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   /** Who was quicker through the stretch it keeps to, and by how much. */
   const through = !b || wholeSpan ? 0 : atFraction(a.t, span[1]) - atFraction(a.t, span[0]) - atFraction(b.t, span[1]) + atFraction(b.t, span[0])
   const quicker = Math.abs(through) < level || Math.abs(through) < 0.0005 ? null : through < 0 ? 0 : 1
+  const numbers = props.numbers ?? [1, 2]
   const chip = (i: 0 | 1, s: PlayerSide, ref: MutableRef<HTMLDivElement | null>) => (
     <div ref={ref} class="cmp-chip">
-      <b><i aria-hidden="true">{i ? 'B' : 'A'}</i>{s.name}</b>
+      <b><i aria-hidden="true">{numbers[i]}</i>{s.name}</b>
       <span class="now" />
       {s.speed ? <span class="cmp-v"><span class="v" /> {U.speed}</span> : null}
       {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s quicker here</span> : null}
@@ -481,7 +485,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   )
   const seg = <T extends string | number>(label: string, all: readonly (readonly [T, string, Sign?])[], is: T, on: (v: T) => void) => (
     <div class="cmp-seg" role="group" aria-label={label}>
-      {all.map(([v, name, sign]) => <button key={v} type="button" aria-pressed={v === is} onClick={() => on(v)}>{sign ? <Ico is={sign} /> : null}{name}</button>)}
+      {all.map(([v, name, sign]) => <button key={v} type="button" title={sign ? name : undefined} aria-pressed={v === is} onClick={() => on(v)}>{sign ? <Ico is={sign} /> : null}{name}</button>)}
     </div>
   )
   const LOCKS = [['place', 'Same place'], ['moment', 'Same start']] as const
@@ -527,7 +531,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           <Scrubber root={bar} input={range} span={span} marks={marks} pins={allPins} ta={focus && b ? b.t : a.t} tb={b ? (focus ? a.t : b.t) : null} level={level} disabled={false}
             label={b ? 'Place on the lap, both videos' : 'Place on the lap'} onAt={go} onPin={(p) => { go(p.at); if (p.kind !== 'drawing') props.onPin?.(p) }} />
           {drawing && Layer ? (
-            <Layer.DrawTools pen={drawing.pen} onPen={(pen) => setDrawing({ ...drawing, pen })} names={[names[0], names[1] || 'B']} count={drawing.shapes.length} onUndo={() => setDrawing({ ...drawing, shapes: drawing.shapes.slice(0, -1) })}
+            <Layer.DrawTools pen={drawing.pen} onPen={(pen) => setDrawing({ ...drawing, pen })} names={[names[0], names[1] || '2']} count={drawing.shapes.length} onUndo={() => setDrawing({ ...drawing, shapes: drawing.shapes.slice(0, -1) })}
               onClear={() => setDrawing({ ...drawing, shapes: [] })} onCancel={() => setDrawing(null)} onSave={save} />
           ) : (
             <div class="cmp-controls">
@@ -541,7 +545,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
               <span class="cmp-gap" />
               {!phone && props.onSave && film ? button('draw', 'Draw on the picture', pencil) : null}
               {phone && two ? button(view as Sign, 'View and options', () => sheet.current?.showModal()) : null}
-              {film ? button(sound === 'off' ? 'off' : 'sound', `Sound: ${sound === 'off' ? 'off' : sound === 'a' ? names[0] : names[1]}`, nextSound, { tag: sound === 'off' ? undefined : sound.toUpperCase(), ink: sound }) : null}
+              {film ? button(sound === 'off' ? 'off' : 'sound', `Sound: ${sound === 'off' ? 'off' : sound === 'a' ? names[0] : names[1]}`, nextSound, { tag: sound === 'off' ? undefined : String(numbers[sound === 'a' ? 0 : 1]), ink: sound }) : null}
               {button(full ? 'small' : 'full', full ? 'Leave full screen' : 'Full screen', () => (full ? leave() : void enter()))}
             </div>
           )}

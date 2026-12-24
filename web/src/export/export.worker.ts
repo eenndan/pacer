@@ -9,7 +9,6 @@
 //            lap forward from one keyframe (never a seek per frame), into one canvas and encoder
 //   vertical: a lap or a part of it upright, to be posted (WEB-128): overlay's path into vertical.ts's frame, or,
 //            of a lap without a video, that frame alone
-//   sample:  the video of a sample lap (WEB-105), each frame drawn, nothing decoded
 //
 // Audio packets are always copied, never decoded. Every stage is bounded (Q_* below), so memory
 // stays flat however long the export is (WEB-180), and the output streams to the save handle's writable: the
@@ -36,11 +35,9 @@ import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, pas
 import { makeTelemetry } from './telemetry'
 import { openTemp } from './tempFile'
 import { longMp4, type Room } from './longMp4'
-import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob, type VerticalJob } from './protocol'
+import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type VerticalJob } from './protocol'
 import { limitedFrames, writesFullRange } from './levels'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
-import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../social/clipStore'
-import { drawSample, drawStrip } from './sampleFrame'
 
 const Q_DECODE = 6 // packets queued inside the decoder
 const Q_FRAMES = 3 // decoded frames waiting to be drawn
@@ -375,8 +372,7 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
 }
 
 // ---- the job ------------------------------------------------------------------------------------
-async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; temp?: boolean; frames: number; bytes?: number; encoder: string; clip?: ClipFacts }> {
-  if (job.mode === 'sample') return sample(job)
+async function run(job: ExportJob): Promise<{ blob?: Blob; temp?: boolean; frames: number; bytes?: number; encoder: string; clip?: ClipFacts }> {
   setUnits(!!job.mph)
   setCues(!!job.cb)
   toDisk = job.mode !== 'vertical' && !('clip' in job)
@@ -387,34 +383,6 @@ async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; temp?: bo
     return job.mode === 'quick' ? await quick(job, segs) : await overlay(job, segs)
   } finally {
     for (const s of segs) s.input.dispose?.()
-  }
-}
-
-/** What draws one frame of a sample lap: its world, or, without WebGL2, the plain road. */
-async function sampleScene(job: SampleJob, W: number, H: number): Promise<(c: OffscreenCanvasRenderingContext2D, k: number) => void> {
-  if (job.world) try {
-    const [{ Film }, { Stage }] = await Promise.all([import('../world/film'), import('../world/stage')])
-    const stage = new Stage(new OffscreenCanvas(W, H)), film = new Film(stage, { ...job.world, t: job.t, x: job.x, y: job.y }), part = stage.plain ? 0.5 : 1
-    return (c, k) => { film.draw(k / SAMPLE_FPS, W * part, H * part, 'onboard', { taps: 7 }); c.drawImage(stage.canvas, 0, 0, W, H) }
-  } catch (e) { console.warn('[sample] drawn plain:', e) }
-  return (c, k) => drawSample(c, job, k)
-}
-
-async function sample(job: SampleJob) {
-  const W = SAMPLE_W, H = SAMPLE_H, fps = SAMPLE_FPS, lapS = job.t[job.t.length - 1]!, total = sampleFrames(lapS)
-  const sink = await openSink({ W, H, fps, bitrate: 3.2e6, keyS: CLIP_KEY_S, durS: total / fps, total, segs: [], to: 0, out: job.out })
-  try {
-    const paint = await sampleScene(job, W, H)
-    for (let k = 0; k < total; k++) {
-      await sink.room()
-      paint(sink.ctx, k)
-      if (job.strip) drawStrip(sink.ctx, k)
-      sink.encode(k / fps)
-    }
-    return { ...(await sink.finish()), clip: { t0: 0, width: W, height: H, fps } }
-  } catch (e) {
-    await sink.abort()
-    throw e
   }
 }
 

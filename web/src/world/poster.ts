@@ -14,7 +14,7 @@ export interface PosterDone { key: string; blob?: Blob; line?: string }
 type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
 
 /** Raised when the pictures change: the ones kept are drawn anew. */
-const VERSION = 2, STORE = 'pacer-world', KEEP = 600
+const VERSION = 4, STORE = 'pacer-world', KEEP = 600
 const urls = new Map<string, string>(), asked = new Map<string, Promise<string | null>>(), waiting = new Map<string, (b: Blob | null) => void>()
 let worker: Worker | null = null, broken = false
 
@@ -63,15 +63,17 @@ function picture(key: string, job: () => Omit<PosterJob, 'key'>): Promise<string
   })()))
   return p
 }
-const keyOf = (p: Posted, ratio: Ratio) => `${hash(`${p.id}|${p.track.id}|${p.author.avatarSeed}|${p.conditions}|${p.trace.t.at(-1)}`).toString(36)}-${ratio.replace(':', 'x')}`
+/** 'start': the first frame of the lap's video, which stands there until that plays. */
+export type As = 'start' | undefined
+const keyOf = (p: Posted, ratio: Ratio, as?: As) => `${hash(`${p.id}|${p.track.id}|${p.author.avatarSeed}|${p.conditions}|${p.trace.t.at(-1)}`).toString(36)}-${ratio.replace(':', 'x')}${as ? '-start' : ''}`
 
 /** The still of this lap in this shape. */
-export const posterFor = (post: Posted, ratio: Ratio): Promise<string | null> => picture(keyOf(post, ratio), () => {
+export const posterFor = (post: Posted, ratio: Ratio, as?: As): Promise<string | null> => picture(keyOf(post, ratio, as), () => {
   const [w, h] = POSTER_SIZE[ratio], { t, x, y } = post.trace
-  return { w, h, ...shotOf(post), lap: { t, x, y, trackId: post.track.id, trackName: post.track.name, conditions: post.conditions, seed: post.author.avatarSeed, middle: middleOf(post.track.id) ?? undefined } }
+  return { w, h, ...shotOf(post), ...(as ? { cam: 'onboard' as const, corner: -1 } : {}), lap: { t, x, y, trackId: post.track.id, trackName: post.track.name, conditions: post.conditions, seed: post.author.avatarSeed, middle: middleOf(post.track.id) ?? undefined } }
 })
 /** The same if it is there already, for a first render that does not blink. */
-export const posterNow = (post: Posted, ratio: Ratio): string | null => urls.get(keyOf(post, ratio)) ?? null
+export const posterNow = (post: Posted, ratio: Ratio, as?: As): string | null => urls.get(keyOf(post, ratio, as)) ?? null
 
 /** A sample track from the air. */
 export const trackPoster = (track: Pick<Track, 'id' | 'name' | 'lengthM'>, ratio: Ratio): Promise<string | null> => {

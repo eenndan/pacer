@@ -7,10 +7,10 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { nameOf } from './CompareStage'
-import { openComposer } from './Composer'
 import { openPicker } from './Picker'
 import { type Studio, useStudio } from './store'
 import { LEVEL_S, MAX_LAPS } from './types'
@@ -37,6 +37,14 @@ export function attachOf(st: Studio): Attach | null {
   const m = b.post.trace.lengthM
   return { kind: 'compare', a: a.key, b: b.key, ...(p ? { at: { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } } : {}) }
 }
+/** To the composer (WEB-222), with the corner that is chosen here. */
+export function post(st: Studio, instead = false): void {
+  const w = attachOf(st)
+  if (w?.kind !== 'compare') return
+  const href = composeHref({ a: w.a, b: w.b, ...w.at })
+  if (instead) location.replace(href)
+  else location.hash = href
+}
 export function Tray(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
@@ -47,7 +55,7 @@ export function Tray(props: { st: Studio }) {
         return (
           <button key={x.key} type="button" class="cs-lap" data-slot={i} data-focus={(i && i === focus) || undefined} draggable={i > 0} onDragStart={(e) => e.dataTransfer?.setData('text/pacer-slot', String(i))} onDragOver={i ? undefined : (e) => e.preventDefault()} onDrop={i ? undefined : drop} onClick={() => menu(st, i)}>
             <span class="cs-face"><Avatar user={post.author} size={36} /><i class="cs-dot" data-slot={i}>{i + 1}</i></span>
-            <span class="who"><b>{nameOf(post)}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? post.caption : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : 'Reference'}</small></span>
+            <span class="who"><b>{nameOf(post)}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? post.caption : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : x.local ? `${post.caption}, reference` : 'Reference'}</small></span>
             <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={Math.abs(d) < LEVEL_S ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
           </button>
         )
@@ -68,7 +76,7 @@ export function Share(props: { st: Studio }) {
   const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
-      <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => { if (st.s.answer) openComposer(st) }}><Icon name="chart-line" size={20} />Post analysis</button>
+      <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
       <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
       {file ? null : <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>}
       {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}

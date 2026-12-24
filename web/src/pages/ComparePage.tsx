@@ -1,23 +1,23 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
-import { nameOf, CompareStage } from '../compare/CompareStage'
+import { CompareStage, awaits, nameOf } from '../compare/CompareStage'
 import { CompareStart } from '../compare/CompareStart'
 import { CornerCards } from '../compare/CornerCards'
 import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
-import { besides, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
-import { openComposer } from '../compare/Composer'
-import { Share, Tray, attachOf } from '../compare/Tray'
+import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
+import { noteCompared } from '../messages/compared'
+import { Share, Tray, attachOf, post } from '../compare/Tray'
 import type { Channel, Lock } from '../compare/types'
 import { WHOLE, held } from '../compare/chartDraw'
-import { Segmented, Skeleton } from '../kit/controls'
+import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { to } from '../social/routes'
-import { Failed, Later } from '../social/ui'
+import { Later } from '../social/ui'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
@@ -28,10 +28,16 @@ export default function ComparePage({ args, q }: PageProps) {
 
 /** The laps the address names, and the state it holds. */
 function Loaded({ args, q }: PageProps) {
-  const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading')
+  const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading'), [no, refuse] = useState<string | null>(null)
   useEffect(() => {
+    refuse(null)
     // An address this page wrote itself is where it is already.
-    if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) { if (/(^|&)post\b/.test(q) && attachOf(st) && st.s.answer) openComposer(st); return }
+    if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
+      const part = new URLSearchParams(q).get('p')
+      if (part && part !== st.partName()) st.want(part)
+      if (/(^|&)post\b/.test(q) && attachOf(st)) post(st, true)
+      return
+    }
     let live = true
     const p = new URLSearchParams(q)
     void (async () => {
@@ -39,6 +45,9 @@ function Loaded({ args, q }: PageProps) {
       if (!live) return
       if (!here.length) return say('none')
       if (here.length < args.length) toast(here.length > 1 ? 'One of these laps is not shared with you.' : 'The other lap is not shared with you.')
+      // Two laps that are no comparison are not shown as one, and nobody else's lap is put in the place of either.
+      const why = here.slice(1).map((x) => fits(here[0]!, x))
+      if (why.length && why.every(Boolean)) return refuse(why[0]!)
       const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, outline = await outlineFor(slots)
       if (!live) return
       const at = Number(p.get('at')), focus = Number(p.get('f')), m = slots[0]!.post.trace.lengthM
@@ -53,7 +62,8 @@ function Loaded({ args, q }: PageProps) {
     })()
     return () => { live = false }
   }, [args.join(' '), q])
-  if (state === 'none') return <Failed line={"This lap isn't shared with you, or it is gone."} />
+  if (no) return <Empty icon="path" title="These laps can't be compared" line={no} action={{ label: 'Compare other laps', href: to.compare() }} />
+  if (state === 'none') return <Empty icon="lock-simple" title="This lap isn't shared with you" line="Or it is gone." action={{ label: 'Compare other laps', href: to.compare() }} />
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
 }
 const Waiting = () => (
@@ -72,20 +82,22 @@ type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st, q }: { st: Studio; q: string }) {
   const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), [tab, turn] = useState<Tab>('losses'), two = slots.length > 1
-  const ids = slots.map((x) => x.key).join(' '), film = slots.some((x) => x.post.media && x.post.media.state !== 'failed')
+  const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
     let live = true
     for (const x of slots) if (!x.tele && !x.failed) void telemetryFor(x).then((tele) => { if (live) st.update(x.key, { tele }) }, () => { if (live) st.update(x.key, { failed: 'no telemetry' }) })
     // A list has a lap without its film's address.
-    for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((post) => { if (live) st.update(x.key, { post, whole: true }) }, () => {})
+    for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
     remember(slots.map((x) => x.key))
     document.title = `${slots.map((x) => nameOf(x.post)).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
   // Another page's "Post analysis" leads here with `?post`.
   const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
-  useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; openComposer(st) } }, [answer])
+  useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
+  const focus = useStudio(st, (s) => s.focus)
+  useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
   const map = <QuickMap st={st} />, stage = <CompareStage st={st} />, losses = <Losses st={st} />, alone = slots.length < 2

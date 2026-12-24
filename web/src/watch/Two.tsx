@@ -1,5 +1,7 @@
 // Two laps at once in the feed (WEB-214): both videos, one over the other, locked to the same place on the track by pairSync.ts, with
 // the gap between them as it grows; without both videos, the two karts from the line together on one track.
+import { useFilm } from '../video/reels'
+import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { LEVEL_S } from '../compare/types'
@@ -57,6 +59,7 @@ function Both(props: ItemProps & { two: Two }) {
   const ma = useMedia(a).media, mb = useMedia(b).media, va = ma?.video, vb = mb?.video, films = !!va && !!vb && props.film, [bad, spoilt] = useState(false), [there, come] = useState(false)
   const both = films && !bad, stage = useRef<HTMLDivElement>(null), box = useSize(stage)
   const ea = useRef<HTMLVideoElement>(null), eb = useRef<HTMLVideoElement>(null), trail = useRef<HTMLCanvasElement>(null), figures = useRef<HTMLCanvasElement>(null)
+  const sa = useFilm(both ? va!.url : null, ea), sb = useFilm(both ? vb!.url : null, eb), pa = usePoster(ma && !ma.posterUrl ? a : null, '16:9', 'start'), pb = usePoster(mb && !mb.posterUrl ? b : null, '16:9', 'start')
   const pair = useRef<PairSync | null>(null), replay = useRef<Replay | null>(null)
   useEffect(() => {
     if (!both) return
@@ -104,7 +107,7 @@ function Both(props: ItemProps & { two: Two }) {
       <div class={both ? 'w-stage films' : 'w-stage'} ref={stage}>
         <div class="w-pic" {...taps}>
           {both ? <div class={there ? 'w-films there' : 'w-films'}>
-            {([[ea, va!, ma!], [eb, vb!, mb!]] as const).map(([el, v, m], i) => <div key={i}>{m.posterUrl && !there ? <Poster url={m.posterUrl} /> : null}<video ref={el} src={v.url} class={there ? 'seen' : ''} preload="auto" playsInline muted disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label={`${(i ? b : a).author.name}'s video`} onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /></div>)}
+            {([[ea, sa, ma!.posterUrl ?? pa], [eb, sb, mb!.posterUrl ?? pb]] as const).map(([el, src, still], i) => <div key={i}>{still && !there ? <Poster url={still} /> : null}<video ref={el} src={src} class={there ? 'seen' : ''} preload="auto" playsInline muted disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label={`${(i ? b : a).author.name}'s video`} onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /></div>)}
           </div> : box ? <><TrackArt line={lap} turn={turn} {...room} /><canvas ref={trail} class="w-trail" /></> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />

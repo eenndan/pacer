@@ -1,6 +1,8 @@
 // The studio's state (WEB-212): one store, so that charts, map, videos and lists are one thing. Two kinds of change:
 //   set(…)     what a component draws again for (laps, focus, window, part, speed …);
 //   cursor(f)  the place on the lap, which moves every frame: subscribers paint, nothing is rendered.
+import { toast } from '../kit/toast'
+import { fits } from './storeLaps'
 import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
@@ -100,7 +102,10 @@ export class Studio {
   /** Seconds from the reference to a lap, whole laps. */
   gapOf = (i: number): number => (this.s.slots[i] ? this.s.slots[i]!.post.lapTimeS - this.s.slots[0]!.post.lapTimeS : 0)
 
-  setSlots(slots: Slot[], focus?: number): void {
+  /** The one way in for laps: whatever cannot be set beside the first is left out, and why is said. Two tracks have no gap between them. */
+  setSlots(all: Slot[], focus?: number): void {
+    const why = all.map((x, i) => (i ? fits(all[0]!, x) : null)), slots = all.filter((_, i) => !why[i]), no = why.find(Boolean)
+    if (no) toast(no, { bad: true })
     const was = this.s.slots[this.s.focus]?.key, kept = slots.findIndex((x) => x.key === was), mine = slots.findIndex((x, i) => i > 0 && x.post.mine)
     const f = slots.length < 2 ? 0 : focus ?? (kept > 0 ? kept : mine > 0 ? mine : 1)
     // The two on video: the reference and the focus lap.
@@ -112,7 +117,7 @@ export class Studio {
   update(key: string, p: Partial<Slot>): void {
     if (!this.s.slots.some((x) => x.key === key)) return
     this.set({ slots: this.s.slots.map((x) => (x.key === key ? { ...x, ...p } : x)) })
-    void this.ask()
+    if (p.tele || p.failed) void this.ask()
   }
   add(slot: Slot): boolean {
     if (this.s.slots.length >= MAX_LAPS || this.s.slots.some((x) => x.key === slot.key)) return false
@@ -133,19 +138,26 @@ export class Studio {
     try {
       const answer = await askCompare({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline })
       if (turn !== this.turn) return
-      this.set({ answer, part: this.wanted === null ? null : this.partNamed(this.wanted) })
+      this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts) })
       this.wanted = null
       if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
     } catch (e) { console.warn('[compare]', e) }
   }
   /** The part the address names, until there are parts: `c4`, or its place in the list. */
   wanted: string | null = null
-  private partNamed(name: string): number | null {
-    const { parts } = this.s.answer ?? { parts: [] as Part[] }, i = name.startsWith('c') ? parts.findIndex((p) => p.corner === Number(name.slice(1))) : Number(name)
+  private partNamed(name: string, parts: readonly Part[]): number | null {
+    const i = name.startsWith('c') ? parts.findIndex((p) => p.corner === Number(name.slice(1))) : Number(name)
     return parts[i] ? i : null
+  }
+  /** The laps are here already and a link names a part. */
+  want(name: string): void {
+    const i = this.s.answer ? this.partNamed(name, this.s.answer.parts) : null
+    if (i !== null) this.select(i, false)
+    else if (!this.s.answer) this.wanted = name
   }
   /** As it is put in an address. */
   partName(): string | null {
+    if (this.wanted !== null) return this.wanted
     const p = this.s.part, part = p === null ? null : this.s.answer?.parts[p]
     return part ? (part.corner !== undefined ? `c${part.corner}` : String(p)) : null
   }
