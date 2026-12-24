@@ -73,7 +73,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 | `npm run check` | the calculations, the changelog's rules, 19 parts | 10 to 40 s |
 | `npm run smoke` | 52 walks through the pages, by role and visible name | 2 to 4 min |
 | `npm run size` | what the first load, a later step and a worker weigh, gzipped, against `budgets.json` | seconds |
-| `npm run edge` | 29 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
+| `npm run edge` | 28 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
 
 GitHub runs them on every push to `web/main`, but for three exports that need a Mac: `npm run edge -- --only
 export-no-room,sw-old-deploy-export,compare-export`, with `PACER_PYTHON` and `PACER_FFMPEG` set to the desktop app's env.
