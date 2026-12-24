@@ -287,13 +287,20 @@ export default function VideoPanel() {
       void import('./myMarks').then((m) => setMine(() => m))
     }, LATEST)
   }
+  // WEB-197: and with no frame at all (a film that is long in coming, a browser that shows none of it): the full screen button and the
+  // rest of the player's controls are there for a reader all the same, once there is a player.
+  useEffect(() => {
+    const t = setInterval(() => { if (api.current) { clearInterval(t); idle() } }, 3000)
+    return () => clearInterval(t)
+  }, [])
 
   debug().alternates = alternates
   if (!session) return null
   // WEB-83: in a compare the seek bar spans lap A (the desktop's _set_slider_window)
   const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
-  if (drawn) return <DemoSlot there={there} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
+  // WEB-197: back where the film failed, this player comes from its chunk after the controls looked for one: they look again.
+  if (drawn) return <DemoSlot there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
   return (
     <>
       <Player
