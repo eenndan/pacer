@@ -75,7 +75,7 @@
 .cmp-delta[data-is=ahead] { --is: #2ee27d; } .cmp-delta[data-is=behind] { --is: #ff7070; }
 .cmp-delta b { color: var(--is); font-size: 28px; line-height: 30px; font-weight: 800; letter-spacing: -.035em; }
 .cmp-delta i { width: 0; height: 0; border: 6px solid transparent; border-top-width: 0; border-bottom: 9px solid var(--is); }
-.cmp-delta[data-is=behind] i { border-top: 9px solid var(--is); border-bottom-width: 0; } .cmp-delta[data-is=level] i { width: 11px; height: 3px; border: 0; border-radius: 2px; background: var(--is); }
+.cmp-delta[data-is=behind] i { border-top: 9px solid var(--is); border-bottom-width: 0; } .cmp-delta[data-is=level] i { display: none; width: 11px; height: 3px; border: 0; border-radius: 2px; background: var(--is); }
 .cmp-delta small { grid-column: 1 / -1; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; font-weight: 600; color: #d0d0d8; }
 .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { top: 50%; translate: -50% -50%; }
 

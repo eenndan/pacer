@@ -100,6 +100,9 @@ export default function Privacy(props: { onGone: () => void }) {
           <select value={rules.comments} onChange={(e) => set({ comments: e.currentTarget.value as Commenters })}>{COMMENTERS.map((v) => <option key={v} value={v}>{TALK[v]}</option>)}</select>
           <span class="note">From now on, on all of them. What was said before stays.</span>
         </label>
+        <label>Who can post comparisons with my laps
+          <select value={rules.compare ?? 'everyone'} onChange={(e) => set({ compare: e.currentTarget.value as Commenters })}>{COMMENTERS.map((v) => <option key={v} value={v}>{TALK[v]}</option>)}</select>
+        </label>
       </section>
       <section class="soc-panel" aria-labelledby="soc-what">
         <h2 id="soc-what">What a shared lap holds</h2>

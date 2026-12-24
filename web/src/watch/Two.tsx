@@ -1,0 +1,128 @@
+// Two laps at once in the feed (WEB-214): both videos, one over the other, locked to the same place on the track by pairSync.ts, with
+// the gap between them as it grows; without both videos, the two karts from the line together on one track.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { lapTime } from '../app/format'
+import { LEVEL_S } from '../compare/types'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { TrackArt } from '../kit/TrackArt'
+import { compareHref } from '../compare/href'
+import type { LapPost } from '../social/contracts'
+import { warped } from '../social/maths'
+import { PairSync } from '../social/pairSync'
+import { to } from '../social/routes'
+import { Poster, useMedia } from '../social/ui'
+import { Replay, Ticker, comet, duo, turnFor } from '../social/watchHud'
+import { Compare, Send } from './Acts'
+import { type Two, loadTwo } from './around'
+import type { ItemProps } from './Lap'
+import { Panel } from './Panel'
+import { Scrub } from './Scrub'
+import { useSize, useTaps } from './use'
+import './Two.css'
+
+/** What parts them, in the figures the comparison prints. */
+export function saysOf({ a, b, compared }: Two): string {
+  const d = compared.lapMs, who = (d < 0 ? a : b).author.name, sign = d < 0 ? -1 : 1
+  if (Math.abs(d) < 1000 * LEVEL_S) {
+    const by = [...compared.rows].sort((p, q) => p.dMs - q.dMs), won = by[0], lost = by[by.length - 1]
+    if (!won || !lost || won.dMs > -1000 * LEVEL_S || lost.dMs < 1000 * LEVEL_S) return 'Level over the lap'
+    return `Level over the lap: ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
+  }
+  const most = [...compared.rows].sort((p, q) => sign * (q.dMs - p.dMs))[0]
+  const ahead = `${who} is ${(Math.abs(d) / 1000).toFixed(3)} s quicker`
+  return most && sign * most.dMs >= 1000 * LEVEL_S ? `${ahead}, ${(Math.abs(most.dMs) / 1000).toFixed(2)} s of it in C${most.n}` : ahead
+}
+
+export function TwoItem(props: ItemProps & { post: LapPost }) {
+  const [two, set] = useState<Two | null>(null), [none, giveUp] = useState(false)
+  const near = props.film || props.now
+  useEffect(() => {
+    if (!near || two) return
+    let on = true
+    loadTwo(props.post).then((t) => { if (on) t ? set(t) : giveUp(true) }, () => { if (on) giveUp(true) })
+    return () => void (on = false)
+  }, [near])
+  return (
+    <article class="w-item two" data-id={`two ${props.post.id}`} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={two ? `${two.a.author.name} and ${two.b.author.name} at ${two.a.track.name}` : 'Two laps compared'} inert={!props.now}>
+      {two ? <Both {...props} two={two} /> : <div class="w-stage"><div class="w-pic">{none ? <TrackArt line={props.post.trace} head={0.1} foot={0.2} /> : <span class="k-skel w-load" />}</div>
+        {none ? <div class="w-facts"><p class="w-time">Nobody to compare with yet</p></div> : null}</div>}
+    </article>
+  )
+}
+
+function Both(props: ItemProps & { two: Two }) {
+  const { two, now, play, rate, sound } = props, { a, b, against } = two, lap = a.trace
+  const tick = useMemo(() => new Ticker(), [])
+  const ma = useMedia(a).media, mb = useMedia(b).media, va = ma?.video, vb = mb?.video, films = !!va && !!vb && props.film, [bad, spoilt] = useState(false), [there, come] = useState(false)
+  const both = films && !bad, stage = useRef<HTMLDivElement>(null), box = useSize(stage)
+  const ea = useRef<HTMLVideoElement>(null), eb = useRef<HTMLVideoElement>(null), trail = useRef<HTMLCanvasElement>(null), figures = useRef<HTMLCanvasElement>(null)
+  const pair = useRef<PairSync | null>(null), replay = useRef<Replay | null>(null)
+  useEffect(() => {
+    if (!both) return
+    const x = ea.current!, y = eb.current!
+    x.muted = y.muted = true
+    let place = tick.f
+    const p = (pair.current = new PairSync(x, y, va!.t, warped(vb!.t, two.warp), va!.fps, (f) => { place = f }, (i, f) => { if (i === 0) tick.at(x.paused ? tick.f : place, f) }, vb!.fps))
+    p.seek(0)
+    const ready = () => { if (x.readyState >= 2 && y.readyState >= 2) come(true) }
+    for (const v of [x, y]) v.addEventListener('loadeddata', ready)
+    // Round again: a pair has no `loop`, for the two do not end at once.
+    const again = () => { p.seek(0); p.toggle() }
+    x.addEventListener('ended', again)
+    return () => {
+      x.removeEventListener('ended', again)
+      come(false)
+      p.close()
+      pair.current = null
+      for (const v of [x, y]) { v.removeEventListener('loadeddata', ready); v.pause(); v.removeAttribute('src'); v.load() }
+    }
+  }, [both, va?.url, vb?.url])
+  useEffect(() => {
+    if (both || !now) return
+    const r = (replay.current = new Replay(lap.t, (f) => tick.at(f)))
+    r.seek(0)
+    return () => { r.close(); replay.current = null }
+  }, [both, now])
+  useEffect(() => {
+    const p = pair.current, r = replay.current, on = now && play
+    if (p) { p.rate = rate; if (p.playing !== on) p.toggle() }
+    if (r) { r.rate = rate; if (r.playing !== on) r.toggle() }
+    if (ea.current) ea.current.muted = !(now && sound)
+  }, [both, now, play, rate, sound])
+  const turn = useMemo(() => (box ? turnFor(lap, box.w, box.h * 0.56) : 0), [lap, box?.w, box?.h]), room = props.wide ? { head: 0.08, foot: 0.26, side: 0 } : { head: 0.21, foot: 0.28, side: 0.1 }
+  useEffect(() => { if (!both && box && trail.current) return comet(trail.current, tick, lap, { turn, ...room }, against) }, [both, !box, turn, props.wide])
+  useEffect(() => (figures.current ? duo(figures.current, tick, lap, against) : undefined), [two])
+  const seek = (f: number) => { pair.current?.seek(f); if (replay.current) replay.current.seek(f); else tick.at(f, undefined) }
+  useLayoutEffect(() => { if (now && tick.f) seek(0) }, [now])
+  useLayoutEffect(() => { if (now) props.give({ place: () => tick.f, seek, compare: () => { location.hash = compareHref(b.id, a.id) }, films: () => [ea.current, eb.current].filter((v) => v !== null) }) })
+  useEffect(() => { if (now) return () => props.give(null) }, [now])
+  const taps = useTaps({ one: props.onToggle, two: () => {}, hold: props.onFast })
+  const name = (p: LapPost, side: 'a' | 'b') => <a class={`w-side-name ${side}`} href={to.lap(p.id)}><Avatar user={p.author} size={28} /><span><b>{p.mine ? 'You' : p.author.name}</b> <span class="tnum">{lapTime(p.lapTimeS)}</span></span></a>
+  return (
+    <>
+      <div class={both ? 'w-stage films' : 'w-stage'} ref={stage}>
+        <div class="w-pic" {...taps}>
+          {both ? <div class={there ? 'w-films there' : 'w-films'}>
+            {([[ea, va!, ma!], [eb, vb!, mb!]] as const).map(([el, v, m], i) => <div key={i}>{m.posterUrl && !there ? <Poster url={m.posterUrl} /> : null}<video ref={el} src={v.url} class={there ? 'seen' : ''} preload="auto" playsInline muted disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label={`${(i ? b : a).author.name}'s video`} onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /></div>)}
+          </div> : box ? <><TrackArt line={lap} turn={turn} {...room} /><canvas ref={trail} class="w-trail" /></> : null}
+        </div>
+        <span class="w-shade" aria-hidden="true" />
+        {now && !play ? <span class="w-paused" aria-hidden="true"><Icon name="play" fill size={36} /></span> : null}
+        <div class="w-names">{name(a, 'a')}{name(b, 'b')}</div>
+        <canvas ref={figures} class="w-duo" role="img" aria-label="Both speeds and the gap at this place" />
+        <div class="w-facts">
+          <p class="w-says">{saysOf(two)}</p>
+          <p class="w-where"><a href={to.track(a.track.id)}>{a.track.name}</a> · {a.vehicleClass}</p>
+          <a class="k-btn primary w-go" href={compareHref(b.id, a.id)}><Icon name="square-split-horizontal" size={20} />Compare corner by corner</a>
+        </div>
+        <Scrub tick={tick} lap={lap} rival={against} corners={two.corners} pins={[]} onSeek={seek} />
+      </div>
+      <div class="w-acts">
+        <Compare id={b.id} vs={a.id} label="Compare these laps" />
+        <Send what={{ kind: 'compare', a: a.id, b: b.id }} />
+      </div>
+      {props.wide ? <Panel tick={tick} lap={lap} rival={against} corners={two.corners} onSeek={seek} /> : null}
+    </>
+  )
+}

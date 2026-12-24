@@ -88,7 +88,8 @@ function RivalButton(props: { profile: UserProfile; set: (p: UserProfile) => voi
   const click = () => { say(null); api.rival(profile.user.handle, !profile.rival).then(props.set, (e) => say(failed(e))) }
   return <><button type="button" aria-pressed={!!profile.rival} onClick={click}>{profile.rival ? 'Rival pinned' : 'Pin as rival'}</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
-const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
+const analyses = () => import('../analyses/List'), privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
+const highlights = () => import('../stories/Highlights')
 const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Settings']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
 const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Settings' }
 
@@ -162,17 +163,18 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </dl>
           ) : null}
         </div>
-        {isMe ? null : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><Follow profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
+        {isMe ? null : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><Follow profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /><button type="button" onClick={() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle }))}>Duel</button><a class="soc-btn" href={`${to.recap(String(new Date().getFullYear()))}?of=${encodeURIComponent(user.handle)}`}>Season</a></>}<More about={{ user }} onHidden={again} /></span>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
         {editing ? <ProfileForm user={user} onDone={changed} onCancel={() => edit(false)} /> : null}
         {isMe && !editing ? (
           <div class="soc-acts soc-local">
-            <button type="button" onClick={() => edit(true)}>Edit profile</button><a class="soc-btn" href="#/library">Library</a>
+            <button type="button" onClick={() => edit(true)}>Edit profile</button><a class="soc-btn" href="#/library">Library</a><a class="soc-btn" href={to.duels()}>Duels</a><a class="soc-btn" href={to.recap(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`)}>This month</a><a class="soc-btn" href={to.recap(String(new Date().getFullYear()))}>Season</a>
           </div>
         ) : null}
       </header>
+      {blocked ? null : <Later key={`kept ${user.handle}`} quiet load={highlights} with={{ handle: user.handle }} />}
       <section aria-labelledby="soc-laps">
         <h2 id="soc-laps" class="soc-sr">{tab ? TITLES[tab] : 'Laps'}</h2>
         {blocked ? null : (
@@ -190,6 +192,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           empty={isMe ? <><p>Nothing shared yet. Choose a recording, and its fastest lap is ready to share.</p><p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
       </section>
+      {tab || blocked ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}
     </div>
   )
 }

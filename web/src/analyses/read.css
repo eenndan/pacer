@@ -1,0 +1,15 @@
+/* A published comparison (WEB-222). */
+.an-head { display: grid; gap: var(--s3); min-width: 0; }
+.an-by-row { display: flex; align-items: center; justify-content: space-between; }
+.an-author { display: flex; align-items: center; gap: var(--s3); color: var(--fg); text-decoration: none; } .an-author:hover { text-decoration: none; } .an-author > span { display: grid; gap: 1px; } .an-author b { display: flex; align-items: center; gap: var(--s2); font-size: 15px; font-weight: 650; }
+.an-sample { padding: 1px 6px; border-radius: 5px; background: var(--sf2); color: var(--fg-2); font-size: 11px; font-weight: 700; font-style: normal; }
+.an-title { margin: 0; font-size: clamp(28px, 4vw, 40px); line-height: 1.08; font-weight: 800; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.an-from { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--fg-2); font-size: 14px; font-weight: 600; text-decoration: none; } .an-from:hover { color: var(--fg); text-decoration: none; }
+.an-after { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.an-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .an-acts .an-gap { flex: 1; }
+.an-act { background: none; padding: 0 var(--s3); font-variant-numeric: tabular-nums; } .an-act.liked { color: var(--like); }
+.an-text { margin: 0; font-size: 17px; line-height: 26px; max-width: 68ch; white-space: pre-line; overflow-wrap: anywhere; }
+.an-talk { display: grid; gap: var(--s3); max-width: 720px; } .an-talk ul { display: grid; gap: var(--s4); margin: 0; padding: 0; list-style: none; } .an-talk li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--s3); }
+.an-talk li > div { display: grid; justify-items: start; gap: 2px; } .an-talk p { margin: 0; } .an-by { display: flex; align-items: baseline; gap: var(--s2); } .an-by a { color: var(--fg); font-size: 14px; font-weight: 650; text-decoration: none; }
+.an-talk form { display: flex; align-items: center; gap: var(--s2); } .an-talk input { border-radius: 999px; }
+@media (max-width: 767px) { .an-acts .an-gap { flex-basis: 100%; height: 0; } .an-acts > .k-btn:not(.an-act) { flex: 1; } }

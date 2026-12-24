@@ -1,0 +1,81 @@
+// A published comparison (WEB-222) in figures: where its notes are and what was measured there. Slot 0 is b, the lap to learn from, and
+// every place is on it; slot 1 is a, the learner's. Nothing here is typed by anybody: the page works it out again each time it is opened.
+import { U, kmh } from '../app/format'
+import { LEVEL, differsAt, lossAt, lossesOf } from '../compare/say'
+import type { CompareAnswer, CornerCard, Span } from '../compare/types'
+import type { AnalysisNote, Place } from '../community/types'
+import { atFraction, fractionAt } from '../social/maths'
+
+export const REF = 0, LAP = 1
+type Placed = Pick<AnalysisNote, 'atM' | 'toM'>
+export const lengthOf = (cmp: CompareAnswer): number => cmp.laps[REF]!.lap.lengthM
+const in1 = (f: number) => Math.min(1, Math.max(0, f))
+/** The note's stretch, 0..1 of b; a point begins and ends at one place. */
+export const spanOf = (cmp: CompareAnswer, n: Placed): Span => { const m = lengthOf(cmp), f = in1(n.atM / m); return [f, n.toM === undefined ? f : Math.max(f, in1(n.toM / m))] }
+export const placeOf = (cmp: CompareAnswer, [from, to]: Span): Place => { const m = lengthOf(cmp), r = (f: number) => Math.round(f * m * 10) / 10; return to - from < 0.002 ? { atM: r(from) } : { atM: r(from), toM: r(to) } }
+
+const cornersIn = (cmp: CompareAnswer, [from, to]: Span): CornerCard[] => cmp.corners.filter((c) => (to > from ? c.apex >= from - 1e-6 && c.apex <= to + 1e-6 : from >= c.enter && from <= c.exit))
+/** "C4", "C4 to C6", "C4 to C5": what the track calls it. */
+export function placeName(cmp: CompareAnswer, n: Placed): string {
+  const span = spanOf(cmp, n), cs = cornersIn(cmp, span)
+  if (cs.length) return cs.length > 1 ? `C${cs[0]!.n} to C${cs[cs.length - 1]!.n}` : `C${cs[0]!.n}`
+  const mid = (span[0] + span[1]) / 2
+  return cmp.parts.find((p) => mid >= p.from && mid <= p.to)?.name ?? `${Math.round(n.atM * U.m)} ${U.dist}`
+}
+/** What a note begun at `f` is about: the corner there, or the place alone. */
+export function noteAt(cmp: CompareAnswer, f: number): Place {
+  const c = cmp.corners.find((k) => f >= k.enter && f <= k.exit)
+  return placeOf(cmp, c ? [c.enter, c.exit] : [f, f])
+}
+
+export type Tone = 'gain' | 'loss' | 'level'
+/** One measured thing: the learner's figure, the other's, and the difference in words. */
+export interface Fact { what: 'Time' | 'Slowest' | 'Brakes' | 'Exit' | 'Speed'; lap: string; ref: string; says: string; tone: Tone }
+const tone = (d: number, level: boolean): Tone => (level ? 'level' : d > 0 ? 'loss' : 'gain')
+const metres = (m: number) => Math.round(Math.abs(m) * U.m)
+const speeds = (what: Fact['what'], lap: number, ref: number, told: number): Fact => {
+  const d = Number(kmh(lap)) - Number(kmh(ref))
+  return { what, lap: kmh(lap), ref: kmh(ref), says: told && d ? `${Math.abs(d)} ${U.speed} ${d < 0 ? 'slower' : 'quicker'}` : 'level', tone: tone(-told, !told || !d) }
+}
+const seconds = (ms: number) => (ms / 1000).toFixed(2)
+const time = (lapMs: number, refMs: number): Fact => { const d = lapMs - refMs, level = Math.abs(d) < LEVEL; return { what: 'Time', lap: seconds(lapMs), ref: seconds(refMs), says: level ? 'level' : `${d > 0 ? '+' : '−'}${seconds(Math.abs(d))} s`, tone: tone(d, level) } }
+export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
+  const d = differsAt(cmp, c, LAP, REF), a = c.laps[LAP]!, b = c.laps[REF]!, p = cmp.parts[c.part]!, out = [time(p.ms[LAP]!, p.ms[REF]!)]
+  out.push(speeds('Slowest', a.min, b.min, d.min))
+  if (a.brakeM !== null && b.brakeM !== null) out.push({ what: 'Brakes', lap: `~${metres(a.brakeM)}`, ref: `~${metres(b.brakeM)}`, says: d.brakeM ? `~${metres(d.brakeM)} ${U.dist} ${d.brakeM > 0 ? 'earlier' : 'later'}` : 'about the same place', tone: 'level' })
+  return [...out, speeds('Exit', a.exit, b.exit, d.exit)]
+}
+/** What was measured where the note is. */
+export function factsAt(cmp: CompareAnswer, n: Placed): Fact[] {
+  const span = spanOf(cmp, n), cs = cornersIn(cmp, span)
+  if (cs.length === 1) return cornerFacts(cmp, cs[0]!)
+  const ta = cmp.laps[LAP]!.lap, tb = cmp.laps[REF]!.lap, part = cmp.parts.find((p) => span[0] >= p.from && span[0] <= p.to)
+  const [from, to] = span[1] > span[0] ? span : [part?.from ?? 0, part?.to ?? 1], through = (t: readonly number[]) => 1000 * (atFraction(t, to) - atFraction(t, from)), at = (span[0] + span[1]) / 2
+  const va = atFraction(ta.speed, at), vb = atFraction(tb.speed, at)
+  return [time(through(ta.t), through(tb.t)), speeds('Speed', va, vb, Math.abs(va - vb) >= 0.5 ? va - vb : 0)]
+}
+
+const s2 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)} s`
+/** What a comparison is called until its author says otherwise. */
+export function titleOf(cmp: CompareAnswer, track: string): string {
+  const top = lossesOf(cmp, LAP, REF).lose.filter((r) => r.corner).slice(0, 2), gap = cmp.parts.reduce((s, _, k) => s + lossAt(cmp, k, LAP, REF), 0)
+  if (top.length) return `${s2(top.reduce((s, r) => s + r.lossMs, 0))} in ${top.map((r) => r.name).join(' and ')}`
+  return Math.abs(gap) < LEVEL ? `Level at ${track}` : `${s2(gap)} at ${track}`
+}
+
+/** Where the story goes for one note: it comes in at `lead`, slows at `slow`, and holds at `at`. */
+export interface Stop { lead: number; slow: number; end: number; at: number; holdS: number }
+const LEAD_S = 2.4, SLOW_S = 1.1
+export function stopOf(cmp: CompareAnswer, n: AnalysisNote): Stop {
+  const { t } = cmp.laps[REF]!.lap, [from, to] = spanOf(cmp, n), before = (s: number) => fractionAt(t, Math.max(0, atFraction(t, from) - s))
+  const end = Math.min(0.996, to), words = n.text.split(/\s+/).filter(Boolean).length
+  return { lead: before(LEAD_S), slow: before(to > from ? 0.3 : SLOW_S), end, at: n.drawing ? Math.min(0.996, n.drawing.at) : end, holdS: Math.min(9, 2.2 + 0.27 * words + (n.mark || n.drawing ? 0.8 : 0)) }
+}
+/** In the lap's order. */
+export const inOrder = <T extends Placed>(notes: readonly T[]): T[] => [...notes].sort((a, b) => a.atM - b.atM)
+
+const MIN = 60, HOUR = 3600, DAY = 86400
+export function ago(at: number, now = Date.now()): string {
+  const s = Math.max(0, (now - at) / 1000)
+  return s < MIN ? 'now' : s < HOUR ? `${Math.floor(s / MIN)} min` : s < DAY ? `${Math.floor(s / HOUR)} h` : s < 7 * DAY ? `${Math.floor(s / DAY)} d` : s < 60 * DAY ? `${Math.floor(s / DAY / 7)} w` : `${Math.floor(s / DAY / 30)} mo`
+}
