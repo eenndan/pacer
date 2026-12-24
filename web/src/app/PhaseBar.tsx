@@ -1,5 +1,6 @@
 // WEB-210: where in a corner the time goes (coaching_panel.PhaseBar): the window's three thirds, each the median over the laps against the best
-// lap, as wide as it is large. Three medians: they need not add up to the row's loss, so no sum is shown.
+// lap, as wide as it is large. Three medians: they need not add up to the row's loss, so no sum is shown, and the debrief says
+// under it what it is held against: the row's loss may be against the second-quickest pass (a best lap that was a one-off), and a phone has no hover.
 
 import { pyFixed } from '../analysis/ideal'
 import type { Session } from '../contracts'
@@ -16,9 +17,9 @@ const signed = (v: number): [string, '' | 'loss' | 'gain'] => {
   const t = pyFixed(Math.abs(v), 2)
   return t === '0.00' ? [t, ''] : v > 0 ? [`+${t}`, 'loss'] : [`−${t}`, 'gain']
 }
-export function PhaseBar({ of }: { of: Phases }) {
+export function PhaseBar({ of, said }: { of: Phases; said?: boolean }) {
   const all = of.reduce((a, v) => a + Math.abs(v), 0), most = Math.max(...of)
-  return (
+  return (<>
     <div class="phase" role="img" title="Your typical pass against your best lap's, by thirds of the corner. The middle value of your clean laps."
       aria-label={`Against your best lap: ${of.map((v, i) => `${NAMES[i]} ${signed(v)[0]} s`).join(', ')}`}>
       {of.map((v, i) => {
@@ -30,5 +31,6 @@ export function PhaseBar({ of }: { of: Phases }) {
         )
       })}
     </div>
-  )
+    {said ? <p class="phase-of" aria-hidden="true">Your usual pass against your best lap, third by third</p> : null}
+  </>)
 }

@@ -58,7 +58,8 @@
     --spring:linear(0,.097,.315,.565,.79,.959,1.066,1.116,1.126,1.108,1.079,1.048,1.021,1.001,.99,.985,.984,.987,.991,.995,.998,1,1.002,1.002,1);
     --glide:linear(0,.065,.206,.369,.525,.658,.765,.846,.905,.946,.973,.989,.999,1.004,1.006,1.006,1.006,1.005,1.004,1.003,1); } }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; } html { scrollbar-gutter: stable; background: var(--bg); }
+  html, body { height: 100%; margin: 0; } html { scrollbar-gutter: stable; background: var(--bg); -webkit-tap-highlight-color: transparent; }
+  canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   body { padding: var(--bar-t) env(safe-area-inset-right) var(--bar-b) max(var(--rail), env(safe-area-inset-left)); background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);
     -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
   #app { min-height: 100%; display: flex; }

@@ -30,7 +30,7 @@ export const partsOf = (f: Facts): Part[] => (Object.keys(PARTS) as Part[]).filt
 })[p])
 
 /** One line on the baseline `y`, made smaller to fit and then cut. Returns its width. */
-function line(c: Ctx, text: string, x: number, y: number, most: number, px: number, ink: string, weight = 700, align: CanvasTextAlign = 'left'): number {
+export function line(c: Ctx, text: string, x: number, y: number, most: number, px: number, ink: string, weight = 700, align: CanvasTextAlign = 'left'): number {
   c.textAlign = align
   c.textBaseline = 'alphabetic'
   c.fillStyle = ink
@@ -44,7 +44,7 @@ function line(c: Ctx, text: string, x: number, y: number, most: number, px: numb
 }
 
 /** The mark: the dial of the app's icon and its name, `right` its right edge, 48 px high about `y`. */
-function mark(c: Ctx, right: number, y: number): number {
+export function mark(c: Ctx, right: number, y: number): number {
   const w = line(c, 'Pacer', right, y + 14, 200, 40, THEME.fg, 650, 'right'), x = right - w - 62
   c.save()
   c.translate(x, y - 27)

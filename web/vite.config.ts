@@ -26,6 +26,8 @@ export default defineConfig({
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',
+    // -webkit-user-select, and -webkit-backdrop-filter for Safari 17, wherever the plain one stands (WEB-234).
+    cssTarget: ['chrome111', 'safari17'],
     // Keep the entry chunk free of the modulepreload polyfill: the critical path is small
     // and every lazy chunk is fetched on idle by main.ts anyway.
     modulePreload: { polyfill: false },

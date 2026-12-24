@@ -114,6 +114,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
             : done ? <><button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share result</button><button type="button" class="k-btn" onClick={() => void rematch()}><Icon name="arrow-counter-clockwise" size={20} />{rival ? 'Rematch' : 'Start your own'}</button></>
               : d.state === 'running' && d.me ? <button type="button" class={`k-btn ${a && b ? '' : 'primary'}`} onClick={shareALap}><Icon name="plus" size={20} />Add my lap</button> : null}
         {a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={to.compare(b, a)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null}
+        {done && a && b && !lost ? <button type="button" class="k-btn" onClick={(e) => { const from = e.currentTarget; void import('../cards/DuoClip').then((m) => m.duoOfIds(from, b, a)).catch((x) => toast(lineOf(x), { bad: true })) }}><Icon name="film-slate" size={20} />Save a clip</button> : null}
         {done && winLap && loseLap && !lost && lead?.who !== d.me ? <a class="k-btn" href={to.learn(winLap.id, loseLap.id)}><Icon name="lightning" size={20} />Learn from the winner</a> : null}
       </div>
       <div class="du-body">

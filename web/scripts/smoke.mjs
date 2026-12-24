@@ -1,0 +1,394 @@
+// `npm run smoke` (WEB-227): the walks a person takes, on the built page (dist/) in one Chrome, a few side by side. What is on a page is found as a
+// person finds it, by role and visible name, never by how it is styled. Every page of the run is watched: an error in the console or a request
+// beyond its own address fails the walk it came from.
+//
+//   npm run build && npm run smoke                 all of it
+//   npm run smoke -- compare,share                 the walks with one of these in their name
+//   npm run smoke -- --dist DIR --jobs 2 --show    another build · how many at once (3) · with a window
+//   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
+//                                                  needs a film to play is asked of them on CI
+//
+// A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
+
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
+import { join } from 'node:path'
+import { chromium, firefox, webkit } from 'playwright'
+
+const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
+const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
+const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))   // two chapters of a made-up GoPro
+const expect = (ok, why) => { if (!ok) throw new Error(why) }
+
+// ---- the walks: ({ page, go, on, step }) ------------------------------------------------------------------
+// `go`: to an address · `on(role, name)`: what is there by that name · `step`: names what follows, for the report
+
+/** The colours in the first picture (canvas, img or video) in sight inside `sel`: one is a blank one. */
+const colours = (page, sel) => page.evaluate((sel) => {
+  let most = 0
+  for (const e of document.querySelectorAll(sel)) {
+    const r = e.getBoundingClientRect(), w = e.naturalWidth ?? e.videoWidth ?? e.width
+    if (!w || r.width < 120 || r.height < 120 || r.top > innerHeight || r.bottom < 0) continue
+    const c = new OffscreenCanvas(48, 48).getContext('2d')
+    try { c.drawImage(e, 0, 0, 48, 48) } catch { continue }
+    const d = c.getImageData(0, 0, 48, 48).data, seen = new Set()
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) seen.add(((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4))
+    most = Math.max(most, seen.size)
+  }
+  return most
+}, sel)
+const PICTURES = 'article canvas, article img, article video'
+const until = async (page, f, why, arg, ms = 20_000) => { await page.waitForFunction(f, arg, { timeout: ms, polling: 100 }).catch((e) => { throw new Error(`${why} (${e.message.split('\n')[0]})`) }) }
+const lapPicture = async (page) => {
+  const end = Date.now() + 15_000
+  let n = 0
+  while ((n = await colours(page, PICTURES)) < 6) { expect(Date.now() < end, `no lap picture on Home: ${n} colours`); await new Promise((ok) => setTimeout(ok, 150)) }
+  return `${n} colours`
+}
+const demo = async ({ go, on }) => {
+  await go('#/analyse')
+  await on('button', 'Try the demo').click()
+  await on('button', 'Open analysis').click()
+  await on('group', 'Session summary').waitFor()
+}
+/** The film in `video` moves by itself. */
+const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll('video')].filter((v) => { const was = v.__was; v.__was = v.currentTime; return !v.paused && was !== undefined && v.currentTime !== was }).length >= n, `${n} video(s) do not play`, n)
+
+const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/challenges',
+  '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
+  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
+
+const WALKS = {
+  'home-picture': async ({ page, go }) => { await go('#/'); return lapPicture(page) },
+  'home-picture-no-frames': async ({ page, go }) => {
+    await page.addInitScript(() => { window.requestAnimationFrame = () => 0 })
+    await go('#/')
+    return lapPicture(page)
+  },
+  stories: async ({ page, go, on }) => {
+    await go('#/')
+    await on('list', 'Hot laps').getByRole('link').first().click()
+    const story = on('dialog', /'s story$/)
+    await story.getByRole('img', { name: /^1 of/ }).waitFor()
+    await story.getByRole('button', { name: 'Next' }).click()
+    await story.getByRole('button', { name: 'Close' }).click()
+    await story.waitFor({ state: 'detached' })
+    expect(!page.url().includes('/stories/'), 'the story stays in the address')
+  },
+  'watch-next-like-comment': async ({ page, go, on }) => {
+    await go('#/watch')
+    const first = page.getByRole('article').first(), like = first.getByRole('button', { name: /^Like, / })
+    const was = Number(await like.innerText())
+    await like.click()
+    await first.getByRole('button', { name: `Like, ${was + 1} likes`, pressed: true }).waitFor()
+    await first.getByRole('button', { name: /comments?$/ }).click()
+    const said = `Seen from the kerb ${was}`
+    await page.getByRole('combobox', { name: 'Add a comment' }).fill(said)
+    await page.keyboard.press('Enter')
+    await page.getByRole('listitem').filter({ hasText: said }).first().waitFor()
+    await on('button', 'Close the comments').click()
+    const at = page.url()
+    await on('button', 'Next lap').click()
+    await until(page, (at) => location.href !== at, 'Next lap leads nowhere', at)
+  },
+  'compare-loss-loops-both': async ({ page, go, on, step }) => {
+    await go('#/')
+    await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
+    step('the two films')
+    await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 100_000)   // drawn and encoded here first: minutes of a processor without a graphics chip
+    step('a loss')
+    const lost = on('button', /s lost.*Play it$/).first(), name = await lost.getAttribute('aria-label')
+    await lost.click()
+    // Both play a part of the lap and start it again: seen by their clocks going back.
+    const seen = await page.evaluate(async () => {
+      const v = [...document.querySelectorAll('video')], runs = v.map(() => ({ back: [], lo: Infinity, hi: 0, was: null }))
+      for (const end = performance.now() + 25_000; performance.now() < end && runs.some((r) => !r.back.length);) {
+        await new Promise((ok) => setTimeout(ok, 40))
+        v.forEach((x, i) => { const r = runs[i], t = x.currentTime; if (r.was !== null && t < r.was - 0.5) r.back.push(performance.now()); r.was = t; if (t > 0.6) { r.lo = Math.min(r.lo, t); r.hi = Math.max(r.hi, t) } })
+      }
+      return runs.map((r, i) => ({ loops: r.back.length, part: r.hi - r.lo, of: v[i].duration, back: r.back.at(-1) }))
+    })
+    expect(seen.length === 2 && seen.every((r) => r.loops && r.part > 0.3 && r.part < r.of / 2), `${name}: the films do not loop there: ${JSON.stringify(seen)}`)
+    expect(Math.abs(seen[0].back - seen[1].back) < 500, `the films start again ${Math.abs(seen[0].back - seen[1].back).toFixed(0)} ms apart`)
+    return `${name}: ${seen.map((r) => r.part.toFixed(1)).join(' and ')} s, over and over`
+  },
+  'share-demo-to-feed': async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
+    await on('menuitem', /^Post lap/).click()
+    const words = 'A smoke lap, in no hurry', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
+    await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+    step('on Home')
+    await page.getByRole('article').filter({ hasText: words }).waitFor()
+    await page.reload()
+    await page.getByRole('article').filter({ hasText: words }).waitFor()
+  },
+  'comment-at-a-place': async ({ page, go, on }) => {
+    await go('#/lap/s1')
+    await on('button', 'Comment on C3').click()
+    const said = 'Later on the brakes here'
+    await page.getByRole('combobox', { name: 'Add a comment' }).fill(said)
+    await page.keyboard.press('Enter')
+    const mine = page.getByRole('listitem').filter({ hasText: said }).last()
+    await mine.getByRole('button', { name: /^Go to C3 · / }).click()
+    await page.waitForTimeout(500)   // it is shown before it is written
+    await page.reload()
+    await page.getByRole('listitem').filter({ hasText: said }).first().waitFor()
+  },
+  'message-a-comparison': async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1')
+    await on('button', 'Send').click()
+    const sheet = on('dialog', 'Send')
+    await sheet.getByRole('button', { name: 'Send to Kerb Heron' }).click()
+    await sheet.getByRole('button', { name: /^Send/ }).last().click()
+    await sheet.getByText('Sent').first().waitFor()
+    await page.keyboard.press('Escape')   // it stays open, for another driver
+    await sheet.waitFor({ state: 'detached' })
+    step('in the conversation')
+    await go('#/messages/th-rival')
+    await page.getByRole('region', { name: 'Kerb Heron' }).getByRole('link', { name: /Mika Marrow.*Apex Otter|Apex Otter.*Mika Marrow/ }).waitFor()
+    await page.getByRole('textbox', { name: 'Message to Kerb Heron' }).fill('Look at C6')
+    await page.getByRole('region', { name: 'Kerb Heron' }).getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByRole('listitem').filter({ hasText: 'Look at C6' }).waitFor()
+  },
+  duel: async ({ page, go, on }) => {
+    await go('#/duels')
+    await on('button', 'New duel').click()
+    const sheet = on('dialog', 'New duel')
+    await sheet.getByRole('button', { name: /^Velvet Vole/ }).click()
+    await sheet.getByRole('button', { name: 'Challenge Velvet Vole' }).click()
+    await sheet.waitFor({ state: 'detached' })
+    await go('#/duels')
+    await on('radio', /^Asked/).click()
+    await page.getByRole('listitem').filter({ hasText: 'Gantry Harbour' }).first().waitFor()
+    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko challenges you' }).getByRole('button', { name: 'Accept' }).click()
+    await on('button', 'Add my lap').waitFor()   // it is on, and its page is open
+    await go('#/duels')
+    await on('radio', /^Running/).click()
+    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko' }).first().waitFor()
+  },
+  review: async ({ page, go, on }) => {
+    await go('#/reviews')
+    await on('link', /What am I doing wrong here/).click()
+    const note = page.getByRole('textbox', { name: /^Note at C/ }), said = 'Wait for the kart to turn'
+    await note.fill(said)
+    await on('button', /^Add note at C/).click()
+    await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()
+    await on('button', 'Send review, 1 note').click()
+    await page.getByText(said).first().waitFor()
+    await page.reload()
+    await page.getByText(said).first().waitFor()
+  },
+  'analysis-post': async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1')
+    await on('button', 'Post analysis').first().click()
+    step('the composer')
+    const title = 'Where the smoke went', main = page.getByRole('main')
+    await main.getByRole('textbox', { name: 'Title' }).fill(title)
+    await main.getByRole('button', { name: 'Post', exact: true }).click()
+    step('posted')
+    await on('heading', title).first().waitFor()
+    await page.reload()
+    await on('heading', title).first().waitFor()
+  },
+  'analysis-play': async ({ page, go, on }) => {
+    await go('#/analysis/an-s171-s4')
+    await on('button', '2 C3').click()
+    await on('link', 'Open in Compare').click()
+    await on('heading', /loses time$/).waitFor()
+  },
+  'profile-follow': async ({ page, go, on }) => {
+    await go('#/explore')
+    await on('link', 'Drivers').click()
+    await on('button', 'Follow Lift N. Coast').click()
+    await go('#/u/lift_n_coast')
+    await on('button', /^Following/).waitFor()
+    await go('#/u/apex_otter')
+    await on('button', 'Follow').click()
+    await on('button', /^Following/).waitFor()
+    await go('#/following')
+    await page.getByRole('article', { name: /^Apex Otter/ }).first().waitFor()
+  },
+  'track-corner-kings': async ({ page, go, on }) => {
+    await go('#/explore')
+    await on('link', 'Tracks').click()
+    await on('link', /^Quillmere Park, /).first().press('Enter')   // the link lies over its whole row, and has no box of its own
+    await on('radio', 'Corners').click()
+    await on('button', 'C3: the board').click()
+    await on('heading', 'C3').waitFor()
+    await on('link', /^Watch both in C3/).first().click()
+    await on('group', 'The laps compared').waitFor()
+  },
+  'demo-tabs': async ({ page, go, on }) => {
+    await demo({ go, on })
+    for (const [tab, there] of [['Corners', 'columnheader'], ['Coaching', 'heading'], ['Stats', 'heading'], ['Marks', 'button']]) {
+      await on('tab', tab).click()
+      await page.getByRole('tabpanel', { name: tab, exact: true }).getByRole(there).first().waitFor()
+    }
+    await on('tab', 'Laps').click()
+    await page.getByRole('row').filter({ hasText: '0:45.632' }).click()
+    await page.getByRole('row', { selected: true }).filter({ hasText: '0:45.632' }).waitFor()
+    await plays(page)   // a lap chosen starts by itself
+  },
+  'demo-compare': async ({ page, go, on }) => {
+    await demo({ go, on })
+    await page.getByRole('main').getByRole('button', { name: 'Compare', exact: true }).first().click()
+    await on('dialog', 'Compare laps').getByRole('button', { name: /^Lap 7/ }).click()
+    await until(page, () => [...document.querySelectorAll('video')].filter((v) => v.getClientRects().length && v.readyState >= 2).length === 2, 'the second film is not there')
+  },
+  'demo-export-plays': async ({ page, go, on, step }) => {
+    await demo({ go, on })
+    await on('button', 'Export').click()
+    const box = on('dialog', 'Export')
+    await box.getByRole('button', { name: 'Corner', exact: true }).click()
+    await box.getByRole('button', { name: 'Export', exact: true }).click()
+    step('the file')
+    await box.getByRole('status').waitFor({ timeout: 60_000 })
+    const got = await page.evaluate(async () => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(), v = document.createElement('video')
+      v.muted = true
+      v.src = URL.createObjectURL(new Blob([f], { type: 'video/mp4' }))
+      await v.play()
+      await new Promise((ok) => setTimeout(ok, 600))
+      return { name: window.__saved, bytes: f.size, w: v.videoWidth, h: v.videoHeight, s: v.duration, at: v.currentTime, error: v.error?.message }
+    })
+    expect(got.bytes > 1e5 && got.w >= 640 && got.s > 1 && got.at > 0.2 && !got.error, `the export does not play: ${JSON.stringify(got)}`)
+    return `${got.name}, ${got.w} × ${got.h}, ${got.s.toFixed(1)} s`
+  },
+  'library-reopen': async ({ page, go, on, step }) => {
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    step('its laps')
+    await on('grid', 'Laps').waitFor({ timeout: 40_000 })
+    step('in the library')
+    await go('#/library')
+    await page.addInitScript(() => { delete window.showOpenFilePicker })   // as in Safari and Firefox, which keep no link to a file
+    await on('button', /^Open /).first().waitFor()
+    await page.reload()
+    const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open /).first().click()])
+    await asked.setFiles(RECORDING)
+    await on('grid', 'Laps').waitFor()
+  },
+  'backup-restore': async ({ page, ctx, go, on, step }) => {
+    await go('#/u/apex_otter')
+    await on('button', 'Follow').click()
+    await on('button', /^Following/).waitFor()
+    await go('#/library')
+    step('back up')
+    await on('button', 'Back up, restore and your data').click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Back up/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Back up', exact: true }).click()
+    await on('heading', 'Backed up').waitFor()
+    const file = Buffer.from(await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return [...new Uint8Array(await f.arrayBuffer())] }))
+    // Another browser: nothing is kept there.
+    step('restore')
+    const other = await ctx.browser().newContext()
+    try {
+      const p = await other.newPage()
+      p.setDefaultTimeout(20_000)
+      await p.goto(page.url())
+      const pick = p.waitForEvent('filechooser')
+      await p.getByRole('button', { name: 'Back up, restore and your data' }).click()
+      await p.getByRole('dialog').getByRole('button', { name: /^Restore/ }).click()
+      await (await pick).setFiles({ name: 'Pacer backup.pacerbackup', mimeType: 'application/octet-stream', buffer: file })
+      await p.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()
+      await p.getByRole('heading', { name: 'Restored' }).waitFor()
+      await p.goto(page.url().replace(/#.*/, '#/u/apex_otter'))
+      await p.getByRole('button', { name: /^Following/ }).waitFor()
+    } finally { await other.close() }
+    return `${file.length} bytes`
+  },
+  'every-route-phone': { as: PHONE, walk: async ({ page, go }) => {
+    const wide = []
+    for (const r of ROUTES) {
+      await go(r)
+      await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) })
+      await page.waitForTimeout(350)
+      const w = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)
+      if (w > 0) wide.push(`${r} by ${w} px`)
+    }
+    expect(!wide.length, `scrolls sideways: ${wide.join(', ')}`)
+    return `${ROUTES.length} routes`
+  } },
+  'every-route-computer': async ({ page, go }) => {
+    for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
+    return `${ROUTES.length} routes`
+  },
+  'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
+    await demo({ go, on })
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.waitForTimeout(300)
+      const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      expect(w <= 0, `the analysis scrolls sideways by ${w} px at ${width}`)
+    }
+  } },
+}
+
+const NAMES = Object.keys(WALKS).filter((n) => !only.length || only.some((o) => n.includes(o)))
+
+// ---- the run ----------------------------------------------------------------------------------------------
+
+const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
+async function preview() {
+  const port = await freePort(), server = spawn(process.execPath, [join(web, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--outDir', dist], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise((ok, no) => { server.stdout.on('data', (d) => String(d).includes(String(port)) && ok()); server.on('exit', (c) => no(new Error(`vite preview exited ${c}: is there a build in ${dist}?`))) })
+  return { url: `http://127.0.0.1:${port}/`, server }
+}
+
+if (!NAMES.length) { console.error(`no walk is called that: ${Object.keys(WALKS).join(', ')}`); process.exit(2) }
+const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
+const { url, server } = await preview()
+// No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
+const browser = engine === 'chrome'
+  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required'] })
+  : await { webkit, firefox }[engine].launch({ headless: !show })
+let bad = 0, asked = 0
+const abroad = new Set()
+
+async function run(name) {
+  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = []
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
+  if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
+  let at = '', page
+  const watched = (p) => {
+    p.setDefaultTimeout(20_000)
+    p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
+    p.on('console', (m) => m.type() === 'error' && wrong.push(`console: ${m.text()} (${p.url().split('#')[1] ?? ''})`))
+  }
+  ctx.on('page', watched)
+  ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
+  await ctx.addInitScript(() => {
+    addEventListener('securitypolicyviolation', (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`))
+    // Where the dialog for a file would open: into the browser's own files, by its name.
+    window.showSaveFilePicker = async (o) => { window.__saved = o?.suggestedName ?? 'file'; return (await navigator.storage.getDirectory()).getFileHandle(window.__saved, { create: true }) }
+  })
+  try {
+    page = await ctx.newPage()
+    const said = await walk({
+      page, ctx, url,
+      go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') },
+      on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }),
+      step: (what) => { at = what },
+    })
+    if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
+    console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
+  } catch (e) {
+    const known = pending
+    if (!known) bad++
+    const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /smoke\.mjs:(\d+)/.exec(e.stack ?? '')?.[1]
+    console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${lines.slice(0, 7).join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
+    if (process.env.SMOKE_PICTURES) await page?.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}.png`) }).catch(() => {})
+  } finally { await ctx.close() }
+}
+const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))
+const left = [...NAMES]
+await Promise.all(Array.from({ length: Math.min(jobs, left.length) }, async () => { for (let n; (n = left.shift());) await run(n) }))
+console.log(`${NAMES.length} walks, ${bad ? `${bad} failed` : 'all well'}; ${asked} requests, ${abroad.size} beyond the page's own address; ${s(Date.now() - t0)}`)
+await end(bad ? 1 : 0)

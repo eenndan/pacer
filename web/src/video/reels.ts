@@ -33,6 +33,15 @@ export class Reel {
     this.parts = []
     this.wake()
   }
+  /** The whole video, once it is drawn: for what reads a file and not an address (WEB-238). Drawn at once, as for one who watches. */
+  async file(): Promise<Blob> {
+    if (!this.eyes++) this.ask.watched(true)
+    try {
+      while (this.state === 'making') await new Promise<void>((ok) => this.waiting.push(ok))
+    } finally { if (!--this.eyes) this.ask.watched(false) }
+    if (!this.whole || this.failed) throw new Error("The sample's video couldn't be made.")
+    return this.whole
+  }
   get failed(): boolean { return this.state === 'failed' }
   private wake(): void { for (const f of this.waiting.splice(0)) f() }
 

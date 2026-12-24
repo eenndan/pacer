@@ -59,13 +59,12 @@ navigation and follows the hash; the pages (`SocialApp`) and the sheet (`ShareSh
 when asked for. The analysis app is hidden under a social page, not unmounted. Views import `api`
 from `api.ts` and types from `contracts.ts`, never an implementation.
 
-**For every reader** (WEB-124). The edge case `social-a11y` opens each page at 390 and 1280 px and holds every text to 4.5:1 (3:1 when large) and every control to
-a name (`scripts/a11y.mjs`): a new route belongs in its list. Faster and slower always have a sign beside the colour; two laps of one time have neither. In Windows' high
+**For every reader** (WEB-124). Every text keeps 4.5:1 (3:1 when large) and every control has a name: `npm run smoke` finds things by role and name alone.
+A new route belongs in its `ROUTES`. Faster and slower always have a sign beside the colour; two laps of one time have neither. In Windows' high
 contrast the maps and charts keep their own ground, because they are drawn in fixed greys.
 
 **By the keyboard** (WEB-149). `keepPlace.ts` puts the focus where a thing was that went at its own press; a part that sees to the focus itself does so in the same render,
-and is left alone. Do not add a second way for one button. `social-keyboard` walks every page with the Tab key (each stop shown, none under the navigation; `walk` in
-`scripts/a11y.mjs`), `a11y-analysis` the analysis: a new route belongs in the first. What sticks to the edge of a scroller needs a `scroll-padding` there. A message
+and is left alone. Do not add a second way for one button. What sticks to the edge of a scroller needs a `scroll-padding` there. A message
 is a `role="status"` that was there before its text, or an `alert`, never one in the other.
 A list's "Load more" with the keyboard's focus asks for nothing by itself; a page already on its way comes in above it and the button stays where it is in the
 window. Pressed, the focus goes on to the first lap that came (`onMore` in `ui.tsx`, for Home's list and the grids; WEB-160; `load-more-stays`).
@@ -98,8 +97,7 @@ writes past it is not seen. A lap's trace is in `~trace:<lap>`, beside its `~tel
 telemetry's `t` in 1.6 KB, made behind the page once "The best of everyone" has read it: it goes past `commit`, for nothing shown changes, is in no backup, and goes with its lap. `State.posts` is without them; `dress` gives
 an answer its traces and the state of its videos on its way out, on copies, for a page may change its own. An answer with laps that a new method gives must be
 in the list at the end of the file. A store of an older build is read as it is, and its traces are put apart behind the page (`setApart`, `inOut.ts`).
-`scripts/scale.mjs` seeds two seasons (8,000 laps, 20,000 comments and reactions, 300 recordings) and times the pages; `edge -- --only scale-seasons` holds how much
-is read. Long lists of rows end in `<More>` (`grow.tsx`). A canvas put by for Back is taken out of its page first (`putBy`, `ui.tsx`): it had kept all of it in memory.
+Long lists of rows end in `<More>` (`grow.tsx`). A canvas put by for Back is taken out of its page first (`putBy`, `ui.tsx`): it had kept all of it in memory.
 
 **What is not done twice** (WEB-135). Every canvas of these pages takes its size from one `ResizeObserver` (`ui.tsx` `Canvas`), so none makes the page be laid
 out to ask for it, and is drawn before the frame that first shows it. A lap's map and trace that leave the page stay in memory (`drawings`, the last 8 million
@@ -145,8 +143,6 @@ them, for this browser. It is a file already in OPFS; for a sample lap that is o
 **New laps** are asked for once a minute, and when the tab is returned to. They wait behind a button and move nothing. R, the button beside Filters, or a pull from
 the top asks for the list anew, the old one standing until the answer is there.
 
-What it costs is in `npm run budgets -- --only feed`: the first card, a scroll through 500 laps, a tap to the lap's page, and Back.
-It scrolls by the wheel's gesture: DevTools' touch gesture scrolls nothing on Linux (WEB-116).
 
 **The clip of a lap** (`clips.ts`, its own chunk). The share answers first; then the export worker makes
 the clip in `clip` mode: 1280×720 at most, ~30 fps, 4 Mb/s (32 MB a minute measured, with sound), no

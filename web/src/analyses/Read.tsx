@@ -80,6 +80,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         <button type="button" class={`k-btn an-act ${x.likedByMe ? 'liked' : ''}`} aria-pressed={x.likedByMe} aria-label="Like" onClick={like}><Icon name="heart" fill={x.likedByMe} />{x.likeCount || null}</button>
         <button type="button" class="k-btn an-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'analysis', id: x.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         <button type="button" class="k-btn an-act" aria-pressed={!!saved.data} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={!!saved.data} /></button>
+        <button type="button" class="k-btn an-act" aria-label="Save a clip" title="Save a clip" onClick={(e) => { const from = e.currentTarget; void import('../cards/DuoClip').then((m) => m.duoOfIds(from, x.b.id, x.a.id)).catch((err) => toast(lineOf(err), { bad: true })) }}><Icon name="film-slate" /></button>
         <span class="an-gap" />
         {x.mine ? null : <Answer />}<Open />
       </div>

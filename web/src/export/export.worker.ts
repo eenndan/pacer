@@ -9,6 +9,7 @@
 //            lap forward from one keyframe (never a seek per frame), into one canvas and encoder
 //   vertical: a lap or a part of it upright, to be posted (WEB-128): overlay's path into vertical.ts's frame, or,
 //            of a lap without a video, that frame alone
+//   duo:     two laps at the same place, upright, square or wide, to be posted (WEB-238): compare's two decoders into duo.ts's frame
 //
 // Audio packets are always copied, never decoded. Every stage is bounded (Q_* below), so memory
 // stays flat however long the export is (WEB-180), and the output streams to the save handle's writable: the
@@ -35,8 +36,9 @@ import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, pas
 import { makeTelemetry } from './telemetry'
 import { openTemp } from './tempFile'
 import { longMp4, type Room } from './longMp4'
-import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type VerticalJob } from './protocol'
+import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type DuoJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type VerticalJob } from './protocol'
 import { limitedFrames, writesFullRange } from './levels'
+import { DUO_FPS, cardAt, duoFrames, filmAt, paintDuo } from './duo'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 
 const Q_DECODE = 6 // packets queued inside the decoder
@@ -375,9 +377,10 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
 async function run(job: ExportJob): Promise<{ blob?: Blob; temp?: boolean; frames: number; bytes?: number; encoder: string; clip?: ClipFacts }> {
   setUnits(!!job.mph)
   setCues(!!job.cb)
-  toDisk = job.mode !== 'vertical' && !('clip' in job)
+  toDisk = job.mode !== 'vertical' && job.mode !== 'duo' && !('clip' in job)
   if (job.mode === 'compare') return compare(job)
   if (job.mode === 'vertical') return vertical(job)
+  if (job.mode === 'duo') return duo(job)
   const segs = await openSegs(job.chapters, job.cut?.from ?? job.lap.startMediaT, job.cut?.to ?? job.lap.endMediaT)
   try {
     return job.mode === 'quick' ? await quick(job, segs) : await overlay(job, segs)
@@ -711,5 +714,46 @@ async function compare(job: CompareJob) {
     }
   } finally {
     for (const s of [...segsA, ...segsB]) s.input.dispose?.()
+  }
+}
+
+// ---- two laps to be posted (WEB-238) ------------------------------------------------------------------
+const FROZEN_S = 0.5   // a video that ends this long before its lap does is said, not shown standing still
+async function duo({ duo: d, films, still, end, out }: DuoJob) {
+  const segs: (Seg[] | null)[] = [null, null], panes: (Pane | null)[] = [null, null]
+  try {
+    for (const i of [0, 1] as const) {
+      const file = films[i], l = d.laps[i], shown = d.panes.some((p) => p.lap === i)
+      if (file && l.at && shown) segs[i] = await openSegs([{ file: new File([file], 'lap.mp4'), mediaStartS: 0, durationS: Infinity }], Math.max(0, filmAt(l, d.from)!), filmAt(l, d.to)! + REACH_S)
+    }
+    const rates = await Promise.all(segs.flatMap((s) => (s ? [s[0]!.vt.computePacketStats(200)] : []))), fps = rates.length ? Math.max(...rates.map((r) => compareFps(r.averagePacketRate))) : DUO_FPS
+    const turns = await Promise.all(segs.map((s) => s?.[0]!.vt.getRotation() ?? 0)), { at, live } = duoFrames(d, fps), n = at.length
+    const sink = await openSink({ W: d.w, H: d.h, fps, bitrate: Math.min(VERTICAL_BITRATE, Math.round(d.w * d.h * fps * VERTICAL_BITS_PER_PIXEL)), durS: n / fps, total: n, segs: [], to: 0, out })
+    try {
+      segs.forEach((s, i) => { if (s) panes[i] = new Pane(s) })
+      for (let k = 0; k < n; k++) {
+        const f = at[k]!, pic = async (i: 0 | 1) => {
+          const t = filmAt(d.laps[i], f), got = t === null ? null : await panes[i]?.at(t)
+          if (!panes[i]) return null
+          if (!got) throw new Error(`${d.laps[i].name}'s lap has no picture`)
+          if (t! - got.t > FROZEN_S) throw new Error(`${d.laps[i].name}'s video ends before the clip does`)
+          return { src: got.f, w: got.f.displayWidth, h: got.f.displayHeight, turn: turns[i]! }
+        }
+        const a = await pic(0), b = await pic(1)
+        await sink.room()
+        paintDuo(sink.ctx, d, still, end, [a, b], f, cardAt(k, live, fps))
+        sink.encode(k / fps, k === live - 1 || k === n - 1)
+      }
+      return await sink.finish()
+    } catch (e) {
+      await sink.abort()
+      throw e
+    } finally {
+      await Promise.all(panes.map((p) => p?.close()))
+    }
+  } finally {
+    still.close()
+    end.close()
+    for (const s of segs.flat()) s?.input.dispose?.()
   }
 }

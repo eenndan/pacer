@@ -126,3 +126,30 @@ export function partSays(a: CompareAnswer, part: number, { names, focus, ref = 0
   const what = c ? shared(a, [c], q, s, quick) : []
   return what.length ? `${lead} ${cap(ms > 0 ? them : me)} ${what.join(' and ')}.` : lead
 }
+
+// ---- a stretch of the lap, for a clip of it (WEB-238) ----
+/** The corner where most time changes hands, whichever way; null: there is none, or no GPS in any. */
+export function mostIn(a: CompareAnswer, focus: number, ref = 0): number | null {
+  const all = a.corners.filter((c) => { const p = a.parts[c.part]!; return ![focus, ref].some((i) => over(a.spans[i]!.holes, p.from, p.to)) })
+  return all.sort((p, q) => Math.abs(lossAt(a, q.part, focus, ref)) - Math.abs(lossAt(a, p.part, focus, ref)) || p.part - q.part)[0]?.part ?? null
+}
+/** What a stretch is called: "C4", "C3 to C6", "C4 to C5" for the way between, "Whole lap". */
+export function stretchName(a: CompareAnswer, [from, to]: Span): string {
+  if (from <= 0 && to >= 1) return 'Whole lap'
+  const cs = a.corners.filter((c) => c.apex >= from && c.apex <= to)
+  if (cs.length) return cs.length > 1 ? `C${cs[0]!.n} to C${cs[cs.length - 1]!.n}` : `C${cs[0]!.n}`
+  const mid_ = (from + to) / 2
+  return a.parts.find((p) => mid_ >= p.from && mid_ <= p.to)?.name ?? 'The lap'
+}
+/** Where the time went on a stretch: a line, and what was measured with it ('': nothing). Of people by name: who is quicker, never who loses. */
+export function stretchSays(a: CompareAnswer, [from, to]: Span, part: number | null, who: Who): [string, string] {
+  const { names, focus, ref = 0 } = who, cut = (s: string): [string, string] => { const i = s.indexOf('. '); return i < 0 ? [s, ''] : [s.slice(0, i + 1), s.slice(i + 2)] }
+  if (part !== null) return cut(partSays(a, part, { ...who, alike: false }))
+  if (from <= 0 && to >= 1) { const [gap, where = '', what = ''] = summary(a, who); return where ? [where, what] : [gap ?? '', ''] }
+  const name = stretchName(a, [from, to])
+  if ([focus, ref].some((i) => over(a.spans[i]!.holes, from, to))) return [`${name}: no GPS here on one of the laps, so its time is not known.`, '']
+  const t = (i: number) => atFraction(a.laps[i]!.lap.t, to) - atFraction(a.laps[i]!.lap.t, from), ms = Math.round(1000 * (t(focus) - t(ref)))
+  if (Math.abs(ms) < LEVEL) return [`${name}: level, ${s2(ms)} apart.`, '']
+  const quick = names[ms > 0 ? ref : focus]!
+  return [`${name}: ${mid(quick)} ${is(quick)} ${s2(ms)} quicker.`, '']
+}
