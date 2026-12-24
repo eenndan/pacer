@@ -7,3 +7,5 @@
 - Web: with the video paused, a seek over the line into another lap leaves the marker at the video,
   not at that lap's start
 - Web: Loop pressed as soon as two laps at a corner come up starts them
+- Web: on a tablet the map keeps its height as a pass begins, also in a wide font
+- Web: with two laps compared, the full-screen button comes with them

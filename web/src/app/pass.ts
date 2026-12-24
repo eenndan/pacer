@@ -478,7 +478,11 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   })
   const down = (e: PointerEvent): void => { drag = !!(e.target as Element).closest?.('.slot-chart, .slot-map') }
   // after the marker's own last step (mapHands.ts), which reads the map as it still lies
-  const up = (): void => void setTimeout(() => { drag = false; if (ui === me) { look(sync.currentT); follow(sync.currentT) } })
+  // Not of a pass that the same press began: its picture is not here yet.
+  const up = (): void => {
+    const was = drag && zoom
+    setTimeout(() => { drag = false; if (was && zoom === was && ui === me) { look(sync.currentT); follow(sync.currentT) } })
+  }
   addEventListener('keydown', onKey)
   addEventListener('pointerdown', down, true)
   addEventListener('pointerup', up, true)

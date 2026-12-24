@@ -735,6 +735,7 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-195.3 | The clock in a backup | left out | default applied 2026-12-24 | It is made again from the telemetry, which is in it; the file's format stays as it is, so older backups restore as before. |
 | WEB-196.1 | The marker dragged out of a pass that is framed (adds to WEB-193.6) | the map and the chart keep the pass's zoom until it is let go, then show the whole lap | default applied 2026-12-24 | The map went back to the whole track under the pointer, and the video jumped to what then lay there. The chart's drag already waits so. |
 | WEB-196.2 | The small video closed while it only waits to play on (adds to WEB-191.3) | it stays stopped, two videos in a loop as well | default applied 2026-12-24 | Closed as the next chapter opened, or between two rounds of a loop, it played on unseen. |
+| WEB-196.3 | The figures under the chart up to 1100 px wide (extends WEB-183's phone line) | the window, the speed and the Δ, without the lap's number and the statistic's name, which the table and the choice under it show | default applied 2026-12-24 | On two lines in a wide font they took 18 px off the map as a pass began. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

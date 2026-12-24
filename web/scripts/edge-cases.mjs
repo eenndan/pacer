@@ -2718,6 +2718,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await drawn()
         const [a, b, clock, bar] = [await box('.slot-video > .player:not(.cmp-pane) .player-pic'), await box('.cmp-pane .player-pic, .cmp-pane video, .cmp-pane canvas'), await box('.cmp-pane .player-clock'), await box('.slot-video .seek')]
         expect(await seen() && a.y > -2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.h - b.h) < 2 && b.x >= a.r && a.w > 170, `the two pictures: ${JSON.stringify([a, b])}`)
+        await page.waitForSelector('.slot-video .fs-btn')
         const slot = await box('.slot-video'), full = await box('.slot-video .fs-btn')
         expect(slot.h < 215 && full.y - a.y < 10, `both take ${slot.h} px, the full screen's button is ${full.y - a.y} px down the picture`)
         expect(bar.w >= 60 && clock.b <= 791, `the seek bar ${bar.w} px, pane B's clock at ${clock.b}`)
@@ -9337,8 +9338,8 @@ print(json.dumps({
     expect(!out.length, `requests beyond the page's origin: ${out}`)
     return 'the other recording\'s lap on the time axis, its kart after a race; the marker at a video sought over the line, dragged no further than its lap, and over a still map out of a looping pass; 0 foreign requests'
   },
-  // WEB-196. The small video closed while it only waits to play on, as the next chapter opens or as two videos go back to a loop's start:
-  // it stays stopped, for it would play unseen.
+  // WEB-196. The small video closes for good, and the page above it keeps still: closed while it only waits to play on, as the next chapter opens or as two videos go back to a loop's start:
+  // it stays stopped, for it would play unseen. In a wide font at a tablet's width a pass's window under the chart took a second line, and 18 px of the map.
   async 'small-video-closed'(page) {
     const out = foreign(page)
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -9360,6 +9361,24 @@ print(json.dumps({
       const l = await look()
       expect(!/aside/.test(l.is) && !l.playing.some(Boolean), `${what}: ${JSON.stringify(l)}`)
     }
+    await step('the map keeps its height, in a wide font', async () => {
+      await page.waitForSelector('.hands')
+      await (await lapRowOf(page, 11)).click()
+      await page.evaluate((f) => { document.documentElement.style.setProperty('--font', f); const S = window.__pacerProxy.sync(); S.pause(); S.seek(S.session.laps.find((l) => l.n === 11).startMediaT + 30) }, WIDE)
+      for (const width of [701, 768, 1100]) {
+        await page.setViewportSize({ width, height: 1024 })
+        await page.waitForFunction(() => /speed \d/.test(document.querySelector('.hands-say').textContent))
+        const tall = async () => { await drawn(); await drawn(); return page.evaluate(() => ['.slot-map', '.hands-say'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().height))) }
+        const was = await tall()
+        await page.focus('section.laps > table')
+        for (let k = 0; k < 3; k++) await page.keyboard.press('+')
+        const now = await tall()
+        await page.keyboard.press('0')
+        expect(now.join() === was.join() && now[1] < 24, `at ${width}, zoomed in, the map and the chart's figures went from ${was} to ${now} px: ${await page.textContent('.hands-say')}`)
+      }
+      await page.evaluate(() => document.documentElement.style.removeProperty('--font'))
+      await page.setViewportSize({ width: 1280, height: 800 })
+    })
     await step('as the next chapter opens', async () => {
       await page.click('details.stats > summary')
       await page.click('#stats-tab-corners')
@@ -9392,7 +9411,7 @@ print(json.dumps({
       await stays('closed between two rounds of a loop, the two play on')
     })
     expect(!out.length, `requests beyond the page's origin: ${out}`)
-    return 'closed between two chapters and between two rounds of a loop of two, nothing plays on; 0 foreign requests'
+    return 'the map keeps its height; closed between two chapters and between two rounds of a loop of two, nothing plays on; 0 foreign requests'
   },
   // WEB-176. ⌘K, over the page that is open: found by a name, run by the keyboard and the mouse, the focus where it belongs, and
   // the browser's own on every other page. What it finds for what is typed is the desktop's (check.mjs).
