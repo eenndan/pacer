@@ -39,9 +39,9 @@ function Seg<T extends string | number>({ label: name, of, at, set, no }: { labe
   )
 }
 const Row = ({ name, children }: { name: string; children: ComponentChildren }) => <section class="xp-row"><h3>{name}</h3>{children}</section>
-/** A ref told of its element once, however often the row is drawn again; a frame later, when the dialog is laid out. */
+/** A ref told of its element once, however often the row is drawn again, as soon as it has a size. */
 const seen = new WeakSet<HTMLElement>()
-const once = (f: (e: HTMLElement) => void) => (e: HTMLElement | null): void => { if (e && !seen.has(e)) { seen.add(e); requestAnimationFrame(() => f(e)) } }
+const once = (f: (e: HTMLElement) => void) => (e: HTMLElement | null): void => { if (e && !seen.has(e)) { seen.add(e); new ResizeObserver((_, o) => { if (e.clientWidth) { o.disconnect(); f(e) } }).observe(e) } }
 const Glyph = ({ w, h }: { w: number; h: number }) => <i class="xp-glyph" style={{ width: w, height: h }} aria-hidden="true" />
 
 export function ExportDialog({ session: s, files, open, onClose }: { session: Session; files: ChapterFile[]; open: OpenWith; onClose(): void }) {
