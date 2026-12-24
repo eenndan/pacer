@@ -1,70 +1,136 @@
-// Activity (WEB-105): what others did about the user's laps, newest first. Opening it is reading it: what was new
-// is marked while the page is open, and the dot on the navigation goes.
+// Activity (WEB-105, WEB-219): what others did about the user, newest first, in Today, This week and Earlier. Opening it is reading it: what was new
+// keeps its dot while the page is open, and the count on the bell goes.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
+import { lapsOf, reader } from '../community/reader'
+import { news } from '../community/news'
+import { onKept } from '../community/store'
+import { commentsAt } from '../community/api/places'
+import { compareHref } from '../compare/href'
+import { Avatar } from '../kit/Avatar'
+import { Chip, Empty, Skeleton } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { ago, when } from '../kit/time'
+import { toast } from '../kit/toast'
+import { TrackArt } from '../kit/TrackArt'
+import { LOOKS, hrefFor, rowsOf, type Row, type Shelf } from './activityRows'
+import './activity.css'
 import { api } from './api'
-import type { ActivityItem } from './contracts'
+import type { ActivityItem, LapPost } from './contracts'
+import { follow } from './kept'
 import { onGone, spared, standing } from './gone'
 import { to } from './routes'
-import { Avatar, Failed, Heading, lineOf, nth } from './ui'
+import { Failed, Heading, failed, lineOf, plural } from './ui'
 import { showUnread } from './unread'
 
-const ago = (at: number, now: number): string => {
-  const m = Math.max(0, Math.round((now - at) / 60_000))
-  return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 24 * 60 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`
-}
+const DAY = 864e5
+const SHELVES: [Shelf | 'all', string][] = [['all', 'All'], ['race', 'Racing'], ['talk', 'Talk'], ['laps', 'Likes'], ['who', 'Followers']]
+const newest = (a: ActivityItem, b: ActivityItem) => b.at - a.at || (a.id < b.id ? 1 : -1)
 
-function What({ item }: { item: ActivityItem }) {
-  const { lap, by, challenge: c } = item, at = lap && `${lap.trackName}, ${lap.vehicleClass}`
-  const mine = lap && <a href={to.lap(lap.id)}>{lapTime(lap.lapTimeS)} at {lap.trackName}</a>
-  switch (item.kind) {
-    case 'like': return <>liked your {mine}</>
-    case 'comment': return <>on your {mine}: “{item.text}”</>
-    case 'reply': return <>replied to you on <a href={to.lap(lap!.id)}>{lapTime(lap!.lapTimeS)} at {lap!.trackName}</a>: “{item.text}”</>
-    case 'mention': return <>mentioned you on <a href={to.lap(lap!.id)}>{lapTime(lap!.lapTimeS)} at {lap!.trackName}</a>: “{item.text}”</>
-    case 'follow': return <>follows you now</>
-    case 'beaten': return <>beat your {lap!.vehicleClass} record at {lap!.trackName} with <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker</>
-    case 'goal': return <>reached your goal at {at}: <a href={to.lap(lap!.id)}>{lapTime(lap!.lapTimeS)}</a> beats {lapTime(item.targetS)}. <a href="#/me?goals">My goals</a></>
-    case 'ending': return <>in <a href={to.challenge(c!.id)}>{c!.title}</a>: its last day began, and your {mine} is {nth(item.rank!)} of {item.of}</>
-    case 'ended': return <>in <a href={to.challenge(c!.id)}>{c!.title}</a>: it has ended, and you are {nth(item.rank!)} of {item.of} with your {mine}</>
-    case 'passed': return <>passed you in <a href={to.challenge(c!.id)}>{c!.title}</a> with <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker than your best there</>
-    case 'rival': return <>, your rival, is ahead of you at {at}: <a href={to.lap(by!.id, lap!.id)}>{lapTime(by!.lapTimeS)}</a>, {(lap!.lapTimeS - by!.lapTimeS).toFixed(3)} s quicker than your best</>
-  }
-}
-
-const OWN: ActivityItem['kind'][] = ['goal', 'ending', 'ended']
 export default function Activity() {
-  const [items, set] = useState<ActivityItem[] | null>(null)
-  const [next, setNext] = useState<string | null>(null)
-  const [error, say] = useState<string | null>(null)
-  const since = useRef(0)
+  const [items, set] = useState<ActivityItem[] | null>(null), [extra, setExtra] = useState<ActivityItem[]>([]), [next, setNext] = useState<string | null>(null)
+  const [error, say] = useState<string | null>(null), [shelf, pick] = useState<Shelf | 'all'>('all'), [laps, setLaps] = useState<ReadonlyMap<string, LapPost>>(new Map()), [mine, setMine] = useState<ReadonlySet<string>>(new Set())
+  const since = useRef<number | null>(null)
+  const read = (at: number) => api.seen(at).then(() => showUnread(0), () => {})   // not kept: the count stays, nothing else
   const more = (cursor: string | null) => standing(() => api.activity(cursor)).then((p) => {
-    if (!cursor) since.current = p.seenAt
-    set((was) => [...(cursor && was ? was : []), ...p.items])
-    setNext(p.next)
+    since.current ??= p.seenAt
+    set((was) => { const all = new Map([...(was ?? []), ...p.items].map((i) => [i.id, i])); return [...all.values()].sort(newest) })
+    setNext((was) => (cursor || was === null ? p.next : was))
     say(null)
-    if (!cursor) return api.seen(p.items[0]?.at ?? 0).then(() => showUnread(0), () => {})   // not kept: the dot stays, nothing else
+    if (!cursor) return read(p.items[0]?.at ?? 0)
   }).catch((e) => say(lineOf(e)))
-  useEffect(() => void more(null), [])
+  // What the other parts of the community have to say comes a little later, and is read then.
+  const rest = () => standing(news).then((all) => { setExtra(all); if (all[0]) return read(all[0].at) }).catch(() => {})
+  useEffect(() => {
+    void more(null).then(rest)
+    reader().then((r) => setMine(new Set(r.people.filter((u) => r.follows(r.id, u.id)).map((u) => u.id))), () => {})
+    return onKept((names) => { if (names.includes('~scenes')) { void more(null); void rest() } })
+  }, [])
   useLayoutEffect(() => onGone((gone, here) => { set((was) => was && spared(was, gone, 'feed')!); if (!here) void more(null) }), [])
-  const now = Date.now()
+
+  const all = useMemo(() => {
+    const last = next === null ? 0 : items?.[items.length - 1]?.at ?? 0
+    return items && [...items, ...extra.filter((i) => i.at >= last)].sort(newest)
+  }, [items, extra, next])
+  // The laps' pictures, asked for together.
+  const ids = useMemo(() => [...new Set((all ?? []).flatMap((i) => i.lap?.id ?? []))].join(' '), [all])
+  useEffect(() => { if (ids) lapsOf(ids.split(' ')).then(setLaps, () => {}) }, [ids])
+
+  const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0)
+  const groups = useMemo(() => {
+    const shown = (all ?? []).filter((i) => LOOKS[i.kind] && (shelf === 'all' || LOOKS[i.kind]!.shelf === shelf))
+    const today = shown.filter((i) => i.at >= midnight), week = shown.filter((i) => i.at < midnight && i.at >= midnight - 6 * DAY), old = shown.filter((i) => i.at < midnight - 6 * DAY)
+    return ([['Today', today], ['This week', week], ['Earlier', old]] as const).flatMap(([name, l]) => (l.length ? [[name, rowsOf(l)] as const] : []))
+  }, [all, shelf, midnight])
+  const any = all?.some((i) => i.sample)
   return (
-    <div class="soc-activity">
-      <header class="soc-head"><Heading title="Activity" /><p class="note">Accounts are not connected yet: what is tagged Sample was done by this browser's invented drivers.</p></header>
+    <div class="ac">
+      <header><Heading title="Activity" class="k-title" />{any ? <span class="k-chip tag" title="Done by this browser's sample drivers">Sample</span> : null}</header>
       {error ? <Failed line={error} retry={() => void more(null)} /> : null}
-      {items?.length ? (
-        <ol class="soc-panel">
-          {items.map((i) => (
-            <li key={i.id} class={i.at > since.current ? 'new' : undefined}>
-              <a href={to.user(i.who.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={i.who} /></a>
-              <p><a href={to.user(i.who.handle)}><b>{OWN.includes(i.kind) ? 'You' : i.who.name}</b></a>{i.kind === 'rival' ? '' : ' '}<What item={i} />{i.at > since.current ? <span class="soc-sr"> (new)</span> : null}</p>
-              <span class="note tnum">{i.sample ? <span class="soc-tag">Sample</span> : null} <time dateTime={new Date(i.at).toISOString()}>{ago(i.at, now)}</time></span>
-            </li>
-          ))}
-        </ol>
-      ) : items ? <p class="note soc-empty">Nothing yet. Share a lap, and what others make of it shows here.</p> : error ? null : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
-      {next ? <button type="button" onClick={() => void more(next)}>Show more</button> : null}
+      {all?.length ? <>
+        <Week items={all} now={now} laps={laps} />
+        <div class="k-chips ac-shelves" role="group" aria-label="Show">{SHELVES.map(([v, label]) => <Chip key={v} on={shelf === v} onClick={() => pick(v)}>{label}</Chip>)}</div>
+        {groups.map(([name, rows]) => (
+          <section key={name} aria-labelledby={`ac-${name[0]}`}>
+            <h2 class="k-head" id={`ac-${name[0]}`}>{name}</h2>
+            <ol>{rows.map((r) => <One key={r.key} row={r} now={now} fresh={r.at > (since.current ?? Infinity)} lap={laps.get(r.items[0]!.lap?.id ?? '')} followed={mine.has(r.items[0]!.who.id)} onFollow={(id, on) => setMine((was) => { const n = new Set(was); if (on) n.add(id); else n.delete(id); return n })} />)}</ol>
+          </section>
+        ))}
+        {groups.length ? null : <p class="ac-none k-meta">Nothing here yet</p>}
+        {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
+      </> : all ? <Empty icon="bell" title="Nothing yet" line="Share a lap, and what others make of it shows here." action={{ label: 'Find drivers', href: '#/explore' }} />
+        : error ? null : <div aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4].map((i) => <div key={i} class="ac-wait"><Skeleton w={44} h={44} radius={22} /><div><Skeleton w="70%" h={14} /><Skeleton w="35%" h={12} /></div></div>)}</div>}
     </div>
+  )
+}
+
+function One(props: { row: Row; now: number; fresh: boolean; lap?: LapPost; followed: boolean; onFollow: (id: string, on: boolean) => void }) {
+  const { row, lap } = props, look = LOOKS[row.kind]!, i = row.items[0]!, who = [...new Map(row.items.map((x) => [x.who.id, x.who])).values()], act = look.act?.(i) ?? null, two = who.length > 1
+  const press = () => {
+    const on = !props.followed
+    props.onFollow(i.who.id, on)
+    follow(i.who.handle, on).catch((e) => { props.onFollow(i.who.id, !on); toast(failed(e), { bad: true }) })
+  }
+  return (
+    <li>
+      <a class={two ? 'ac-face two' : 'ac-face'} href={to.user(i.who.handle)} aria-label={i.who.name}>
+        <Avatar user={i.who} size={two ? 34 : 44} />{two ? <Avatar user={who[1]!} size={34} /> : null}
+        <span class={`ac-badge ${look.tone}`} aria-hidden="true"><Icon name={look.icon} size={11} fill /></span>
+      </a>
+      <a class="ac-what" href={hrefFor(row)}>
+        <span><b>{look.own ? 'You' : i.who.name}</b>{who.length === 2 ? <> and <b>{who[1]!.name}</b></> : two ? <> and <b>{who.length - 1} others</b></> : null}{row.kind === 'rival' ? '' : ' '}{look.text(row)}</span>
+        <time dateTime={new Date(row.at).toISOString()} title={when(row.at)}>{ago(row.at, props.now)}</time>
+      </a>
+      {row.kind === 'follow' ? <button type="button" class={`k-btn small ${props.followed ? '' : 'ac-strong'}`} aria-pressed={props.followed} aria-label={`Follow ${i.who.name}`} onClick={press}>{props.followed ? 'Following' : 'Follow'}</button>
+        : act ? <a class={`k-btn small ${act.strong ? 'ac-strong' : ''}`} href={act.href}>{act.label}</a>
+          : lap ? <a class="ac-lap" href={to.lap(lap.id)} aria-label={`Your ${lapTime(lap.lapTimeS)} at ${lap.track.name}`}>{lap.media?.posterUrl ? <img src={lap.media.posterUrl} alt="" /> : <TrackArt line={lap.trace} />}</a> : null}
+      {props.fresh ? <i class="ac-dot" role="img" aria-label="New" /> : null}
+    </li>
+  )
+}
+
+/** The week in figures, who is to be caught, and what waits for an answer. Nothing happened: no card. */
+function Week(props: { items: readonly ActivityItem[]; now: number; laps: ReadonlyMap<string, LapPost> }) {
+  const week = props.items.filter((i) => i.at > props.now - 7 * DAY), count = (...k: ActivityItem['kind'][]) => week.filter((i) => k.includes(i.kind)).length
+  const said = week.filter((i) => i.kind === 'comment' && i.lap), key = [...new Set(said.map((i) => i.lap!.id))].slice(0, 6).join(' ')
+  const [open, set] = useState<ActivityItem[]>([])
+  useEffect(() => {
+    let on = true
+    Promise.all([api.me(), ...(key ? key.split(' ') : []).map((id) => commentsAt(id))]).then(([me, ...threads]) => {
+      const all = threads.flat() as Awaited<ReturnType<typeof commentsAt>>
+      if (on) set(said.filter((i) => { const id = i.id.slice('comment:'.length), top = all.find((c) => c.id === id)?.replyTo ?? id; return i.text?.includes('?') && !all.some((c) => c.replyTo === top && c.author.id === (me as { id: string } | null)?.id && c.createdAt > i.at) && !all.find((c) => c.id === top)?.answered }))
+    }, () => {})
+    return () => void (on = false)
+  }, [key, said.length])
+  const chase = week.find((i) => i.lap && i.by && ['beaten', 'rival', 'passed', 'corner-lost'].includes(i.kind))
+  const facts: [number, string][] = ([[count('like', 'reaction'), 'reactions'], [count('comment', 'reply', 'mention'), 'comments'], [count('follow'), 'new followers'], [count('beaten', 'corner-lost', 'passed'), 'places lost']] as [number, string][]).filter(([n]) => n)
+  if (week.length < 3 || facts.length < 2) return null
+  return (
+    <section class="ac-week" aria-label="Your week">
+      <div class="ac-facts">{facts.map(([n, what]) => <p key={what}><b class="tnum">{n}</b><span>{n === 1 ? what.replace(/s(?= |$)/, '') : what}</span></p>)}</div>
+      {chase ? <div class="ac-chase"><Avatar user={chase.who} size={44} ring="record" /><p><b>{chase.who.name}</b><span>{chase.kind === 'corner-lost' ? `quicker in C${chase.place!.corner}` : <><span class="tnum">{lapTime(chase.by!.lapTimeS)}</span> to your <span class="tnum">{lapTime(chase.lap!.lapTimeS)}</span></>} at {chase.lap!.trackName}</span></p><a class="k-btn primary" href={compareHref(chase.by!.id, chase.lap!.id)}>Beat it</a></div> : null}
+      {open.length ? <a class="ac-open" href={to.lap(open[0]!.lap!.id)}><Icon name="chat-circle-dots" size={20} /><span>{plural(open.length, 'question')} waiting for your answer</span><Icon name="caret-right" size={16} /></a> : null}
+    </section>
   )
 }

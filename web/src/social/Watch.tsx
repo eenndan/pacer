@@ -4,6 +4,7 @@
 // the one that leaves and the one ahead have a <video>: the next lap's first frame is decoded before it is asked for.
 
 import type { ComponentChildren } from 'preact'
+import { PlaceLayer } from '../place/PlaceLayer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './watch.css'
 import { lapTime } from '../app/format'
@@ -469,6 +470,7 @@ export default function Watch(props: { id: string | null }) {
           return (
             <Lap key={p.id} post={p} i={j} n={k.done ? n : -1} now={j === i} film={j === i || j === i + dir || (!settled && j === from)} play={play && !hidden} sound={sound} record={recordOf(p)} bar={bar} onToggle={toggle}>
               <Facts post={p} known={j === i ? d : null} comments={talk && j === i} onComments={() => setTalk(!talk)} onWho={(who) => know((k) => (k?.who.user.id === who.user.id ? { ...k, who } : k))} onHidden={onHidden} />
+              {j === i && settled ? <PlaceLayer post={p} place={() => place.current.f} playing={play && !hidden} onOpen={() => setTalk(true)} foot={190} /> : null}
             </Lap>
           )
         })}

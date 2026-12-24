@@ -1,7 +1,9 @@
 // The dot on the navigation's Activity (WEB-105), set from the pages' chunk: the navigation itself knows nothing
 // of it, and it is asked for once a page is up and nothing else is waiting.
 
+import { onKept } from '../community/store'
 import { api } from './api'
+import type { ActivityItem } from './contracts'
 
 export function showUnread(n: number): void {
   for (const a of document.querySelectorAll<HTMLElement>('#nav .activity, #topbar .activity')) {
@@ -12,9 +14,26 @@ export function showUnread(n: number): void {
   }
 }
 export const idle: (f: () => void) => unknown = 'requestIdleCallback' in window ? (f) => requestIdleCallback(f, { timeout: 500 }) : (f) => setTimeout(f, 200)
-let asked = false
+let asked = false, heard = false, told = Date.now()
+/** Laps' activity at once; what the rest of the community has (community/news.ts) is worked out later, when the page has had its time. */
 export function askUnread(): void {
+  if (!heard) { heard = true; onKept((names) => { if (names.includes('~scenes')) { askUnread(); idle(() => void speak()) } }) }
   if (asked || document.hidden) return
   asked = true
-  idle(() => void api.unread().then(showUnread, () => {}).finally(() => (asked = false)))
+  idle(() => void api.unread().then(async (n) => {
+    showUnread(n)
+    const [{ seenAt }, { news }] = await Promise.all([api.activity(null), import('../community/news')])
+    await new Promise((ok) => setTimeout(ok, 1500))
+    if (location.hash !== '#/activity') showUnread(n + (await news()).filter((i) => i.at > seenAt).length)
+  }).catch(() => {}).finally(() => (asked = false)))
+}
+const LINE: Partial<Record<ActivityItem['kind'], string>> = { reply: 'replied to you', comment: 'commented on your lap', mention: 'mentioned you', beaten: 'took your record', follow: 'follows you now' }
+/** Something just happened: said once, at most every ten seconds, and not where it is to be seen already. */
+async function speak(): Promise<void> {
+  if (document.hidden || Date.now() - told < 10_000 || location.hash === '#/activity' || document.querySelector('.cm, dialog[open]')) return
+  const i = (await api.activity(null)).items.find((x) => LINE[x.kind])
+  if (!i || i.at <= told || Date.now() - i.at > 30_000) return
+  told = Date.now()
+  const { toast } = await import('../kit/toast')
+  toast(`${i.who.name} ${LINE[i.kind]}`, { action: { label: 'View', run: () => { location.hash = i.lap ? `#/lap/${encodeURIComponent(i.lap.id)}` : '#/activity' } } })
 }

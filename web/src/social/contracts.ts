@@ -601,6 +601,8 @@ export interface ActivityItem {
   open?: Attach
   /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
   href?: string
+  /** WEB-219: with 'corner-lost', the corner, by how much, ms, and where, metres; with 'reaction', the place. */
+  place?: { corner?: number; ms?: number; atM: number }
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }

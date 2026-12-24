@@ -3,6 +3,9 @@
 // thirds, the comments. WEB-107: where the time goes between the two, corner by corner; comments pinned to a
 // place on the lap; the shelf of laps to study.
 
+import { PlaceLayer } from '../place/PlaceLayer'
+import { PlaceStrip } from '../place/PlaceStrip'
+import { ReactionBar } from '../place/ReactionBar'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
@@ -110,7 +113,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
   const playing = useCallback(() => video.current?.playing ?? false, [])
   const said = useAsync(() => api.comments(props.id), [props.id])
-  const root = useRef<HTMLElement>(null), [ask, setAsk] = useState<{ from: number } | null>(null), cursor = useRef(at)
+  const root = useRef<HTMLElement>(null), [show, setShow] = useState<{ id: string } | null>(null), [ask, setAsk] = useState<{ from: number } | null>(null), cursor = useRef(at)
   cursor.current = at
   const place = useCallback(() => cursor.current, [])
   const [corners, setCorners] = useState<Corner[]>([]), [laid, setLaid] = useState<Laid | null>(null)
@@ -172,7 +175,8 @@ export function LapPage(props: { id: string; vs: string | null }) {
           </div>
         </div>
       </header>
-      <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={beside} vsName={vsName} mine={!!picked} corners={corners} />
+      <div class="pl-lap"><div class="pl-over"><LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={beside} vsName={vsName} mine={!!picked} corners={corners} /><PlaceLayer post={post} place={place} playing={video.current?.playing ?? false} corners={corners} onOpen={(c) => { go(c.atM! / post.trace.lengthM); setShow({ id: c.id }) }} foot={56} /></div>
+      <div class="pl-under"><PlaceStrip post={post} corners={corners} at={at} onPick={(f, c) => { go(f); setShow({ id: c.id }) }} /><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} /></div></div>
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />
         <p class="note soc-key"><span class="tnum">{kmh(post.trace.minSpeed)}</span><i aria-hidden="true" /><span class="tnum">{kmh(post.trace.maxSpeed)} {U.speed}</span>{post.media ? null : ' · No video'}</p>
       </section>
@@ -190,7 +194,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
       <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={onCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
-      <Later load={thread} with={{ post, onHidden, corners, place, ask, onPlace: go, vs: vs?.post?.id, onCount: () => { api.comments(props.id).then(said.set, () => {}) } }} />
+      <Later load={thread} with={{ post, onHidden, corners, place, ask, show, onPlace: go, vs: vs?.post?.id, onCount: () => { api.comments(props.id).then(said.set, () => {}) } }} />
       {post.demo ? null : <Later quiet load={teachers} with={{ post }} />}
     </article>
   )
