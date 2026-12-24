@@ -1,0 +1,66 @@
+// The comparison's shared shapes (WEB-202), frozen before the parts are built so that they can be built at once.
+// Spec: web/docs/next/compare.md and video.md. Additive changes only; tell the others in the pull request.
+import type { LapPost, LapTelemetry, Track } from '../social/contracts'
+import type { Clip } from '../social/clipSync'
+
+export const MAX_LAPS = 4
+/** Lap against another person's lap: under this the two are level, grey, and never called a loss (docs/ACCURACY.md). */
+export const LEVEL_S = 0.07
+/** 1.8 km/h, in m/s: under this two speeds are level. */
+export const LEVEL_MS = 0.5
+
+/** A lap resampled so that its sample i is the same place on the track as the reference's sample i. */
+export interface Aligned {
+  lap: LapTelemetry
+  /** The reference's samples as fractions of this lap's own distance: for its clip's times and its comments. */
+  warp: number[]
+  /** False: matched by distance, not by corner. The page says so. */
+  real: boolean
+}
+/** A corner, or the way between two. from, to: fractions 0..1 of the reference. */
+export interface Part { name: string; corner?: number; from: number; to: number; /** Each lap's, slot order. */ ms: number[] }
+/** One lap through one corner. Speeds m/s; brakeM: metres before the apex, null when not known. */
+export interface Through { entry: number; min: number; exit: number; brakeM: number | null }
+export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: number; apex: number; exit: number; part: number; laps: Through[] }
+export type Span = readonly [from: number, to: number]
+export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes: Span[] }
+export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }
+export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[] }
+
+export type Channel = 'delta' | 'speed' | 'across' | 'along' | 'pedals'
+export interface CompareState {
+  laps: LapPost[]            // slot order; slot 0 is the reference
+  focus: number              // whose losses are listed
+  cursor: number             // 0..1 of the reference; moves each frame: subscribers paint, components do not re-render
+  window: Span               // [0, 1]: the whole lap
+  part: number | null        // index into parts
+  sync: Lock
+  playing: boolean; rate: number; loop: boolean
+  channels: Channel[]
+  pair: [number, number]     // the two slots on video
+}
+
+export type View = 'side' | 'stack' | 'wipe' | 'ghost' | 'pip' | 'diff'
+/** The same place on the track, or both from the line at once. */
+export type Lock = 'place' | 'moment'
+export interface CompareClip { id: string; name: string; url: string; poster?: string; width: number; height: number; fps: number; /** Seconds into the clip at each ALIGNED sample. */ t: readonly number[] }
+export interface Align { dx: number; dy: number; scale: number; rot: number }
+export interface Look {
+  view: View; wipe: number; wipeAxis: 'x' | 'y'; mix: number
+  pip: { corner: 'tl' | 'tr' | 'bl' | 'br'; big: 0 | 1 }
+  zoom: { k: number; x: number; y: number }; align: Align
+}
+export interface CompareEngine extends Clip {
+  readonly kind: 'frames' | 'elements'
+  readonly place: number
+  rate: number; lock: Lock; sound: 'off' | 'a' | 'b'
+  step(n: number): void
+  look(l: Look): void
+  settled(): Promise<void>
+  close(): void
+}
+
+/** Slot identities: colour (theme token), dash and number, so that colour is never the only cue. */
+export const SLOTS = [
+  { ink: '--me', dash: [] }, { ink: '--rival', dash: [6, 3] }, { ink: '--third', dash: [2, 3] }, { ink: '--fourth', dash: [8, 3, 2, 3] },
+] as const satisfies readonly { ink: string; dash: readonly number[] }[]
