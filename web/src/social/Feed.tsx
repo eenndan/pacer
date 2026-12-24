@@ -20,8 +20,7 @@ import { Heading, Later, useAsync } from './ui'
 import { who as askWho, type Who } from './who'
 
 const wide = matchMedia('(min-width: 1264px)')
-const aside = () => import('./Aside'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
-const aside = () => import('./Aside'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), hot = () => import('../stories/StoryRow')
+const aside = () => import('./Aside'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
 
 /** With a recording open: the way back to it. */
 function Open() {
