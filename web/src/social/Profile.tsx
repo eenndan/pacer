@@ -70,7 +70,7 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
     void openSheet({ title: user.name }, (close) => (
       <>
         <SheetRow icon={<Icon name="push-pin" />} title={p.rival ? 'Unpin as rival' : 'Pin as rival'} line="Activity tells you when they beat you" onClick={() => { close(); api.rival(user.handle, !p.rival).then((q) => { set(q); toast(q.rival ? `${user.name} is your rival` : 'Unpinned') }, bad) }} />
-        <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle })), 200) }} />
+        {props.best?.source ? null : <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle })), 200) }} />}
         <SheetRow icon={<Icon name="trophy" />} title="Head to head" line="Every track you share" onClick={() => { close(); void api.me().then((me) => (location.hash = to.versus(me?.handle ?? 'you', user.handle))) }} />
         <SheetRow icon={<Icon name="chart-line" />} title="Season" onClick={() => { close(); location.hash = `${to.recap(year())}?of=${encodeURIComponent(user.handle)}` }} />
         <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); navigator.clipboard.writeText(location.href.replace(/#.*/, to.user(user.handle))).then(() => toast('Link copied'), () => toast("The link couldn't be copied", { bad: true })) }} />
@@ -78,12 +78,19 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
       </>
     ))
   }
+  // Somebody whose laps came out of a file reads no messages here: what reaches them is a file (WEB-229).
+  const send = (from: HTMLElement) => void Promise.all([import('../compare/storeLaps'), import('../friends/SendFriend')]).then(async ([laps, m]) => {
+    const own = await laps.myBestBeside(laps.fromPost(props.best!))
+    if (own) await m.sendSlots(from, [own], 0, props.best)
+    else toast(`You have no lap at ${props.best!.track.name} yet`)
+  }).catch(bad)
   if (p.blocked) return <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => api.block(user.handle, false).then(() => { refreshFeed(); again() }, bad)}>Unblock</button></div>
   return (
     <div class="pf-acts">
       <Follow profile={p} set={set} />
       <button type="button" class="k-btn small" onClick={() => void pairFor(props.apart, props.best).then((href) => { if (href) location.hash = href; else toast(`${user.name} has no lap to compare yet`) })}><Icon name="square-split-horizontal" size={18} />Compare</button>
-      <button type="button" class="k-btn small" onClick={() => startThread([user.handle]).then((t) => (location.hash = to.messages(t.id)), bad)}>Message</button>
+      {props.best?.source ? <button type="button" class="k-btn small" onClick={(e) => send(e.currentTarget)}>Send my lap</button>
+        : <button type="button" class="k-btn small" onClick={() => startThread([user.handle]).then((t) => (location.hash = to.messages(t.id)), bad)}>Message</button>}
       <button type="button" class="k-btn small icon" aria-label={`More about ${user.name}`} onClick={more}><Icon name="dots-three" size={20} /></button>
     </div>
   )

@@ -17,8 +17,8 @@ import './SendSheet.css'
 
 /** Whom one writes to first, then whom one follows, then the rest; nobody blocked or muted. */
 async function whom(): Promise<User[]> {
-  const r = await reader(), recent = r.me ? (await threads()).items.filter((t) => !t.request && t.people.length === 1).map((t) => t.people[0]!) : []
-  const rest = r.people.filter((u) => u.id !== r.id && !r.blocked(u.id) && !r.muted(u.id)).sort((a, b) => +r.follows(r.id, b.id) - +r.follows(r.id, a.id))
+  const r = await reader(), recent = r.me ? (await threads()).items.filter((t) => !t.request && t.people.length === 1).map((t) => t.people[0]!).filter((u) => r.sample(u.id)) : []
+  const rest = r.people.filter((u) => u.id !== r.id && r.sample(u.id) /* a friend from a file is reached by a file */ && !r.blocked(u.id) && !r.muted(u.id)).sort((a, b) => +r.follows(r.id, b.id) - +r.follows(r.id, a.id))
   return [...new Map([...recent, ...rest].map((u) => [u.id, u])).values()].slice(0, 16)
 }
 

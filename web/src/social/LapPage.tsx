@@ -39,7 +39,7 @@ import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
 
-const thread = () => import('./Comments'), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List')
+const thread = () => import('./Comments'), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List'), choices = () => import('../friends/Choices')
 const WIDE = matchMedia('(min-width: 1100px)')
 function useWide(): boolean {
   const [on, set] = useState(WIDE.matches)
@@ -171,6 +171,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             <LapTraces answer={answer} names={[isMine ? 'This lap' : name, vsName ?? undefined]} cursor={cursor} onAt={scrub} playing={playing} onToggle={toggle} window={window_} onWindow={setWindow} pins={pins} deep={props.deep} />
           ) : <Skeleton h={360} radius="var(--r-m)" />}
         </Section>
+        {isMine && board.data && !board.data.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
         {answer ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
         {post.demo ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
         {board.data ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
