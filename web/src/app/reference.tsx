@@ -65,7 +65,7 @@ function publish(): void {
   if (x && corners?.x !== x) corners = { x, list: null }
   const c = corners!, b = bN
   store.set({ reference: x ? { label: x.label, get corners() { return (c.list ??= refCorners(x)) }, gap: (n, t) => deltaToRefShown(x, n, t), curves: (n) => refCurves(x, n),
-    pair: on && got!.files ? { n: b, session: x.ref, files: got!.files, place: (a) => crossPlace(x, a, b) } : null } : null })
+    pair: on && got!.files && filmed(got!) ? { n: b, session: x.ref, files: got!.files, place: (a) => crossPlace(x, a, b) } : null } : null })
 }
 let corners: { x: CrossRef; list: ReturnType<typeof refCorners> } | null = null // kept: publish() also tells which of its laps is shown
 const keeping = (): string => (got ? `Keeping the loaded reference (${got.x.label}).` : 'Keeping the local best lap.')
@@ -239,9 +239,12 @@ async function picture(g: Got): Promise<ChapterFile[] | null> {
 const fits = (files: ChapterFile[], want: ChapterRef[]): boolean =>
   files.length === want.length && files.every((f, i) => f.name === want[i]!.name && f.file.size === want[i]!.size && f.file.lastModified === want[i]!.lastModified)
 
+/** WEB-285: a recording of another logger has a file, and no film in it. */
+const filmed = (g: Got): boolean => !g.x.ref.raw.logger && !s?.raw.logger
 async function enter(): Promise<void> {
   const g = got, at = s
   if (!g || !at || on) return
+  if (!filmed(g)) return say('One of the two has no video. The chart and the map compare them.')
   say('')
   const files = await picture(g)
   if (!files || got !== g || s !== at) return
@@ -414,13 +417,13 @@ export function RefPanel() {
           <p><span class={x.geometric ? 'ref-chip warn' : 'ref-chip'} title={x.geometric ? UNVERIFIED_TIP : undefined}>{refChip(x)}</span></p>
           {refLine(x) ? null : <p class="where-cause">Its racing line is not drawn: it doesn't match this lap's shape and size closely enough to place honestly.</p>}
           <div class="ref-acts">
-            <button type="button" class="act" aria-pressed={on} title={`${COMPARE_TIP} (C)`} onClick={() => (on ? leave() : void enter())}>{on ? 'Stop the two videos' : 'Compare the two videos'}</button>
+            {!filmed(got!) ? null : <button type="button" class="act" aria-pressed={on} title={`${COMPARE_TIP} (C)`} onClick={() => (on ? leave() : void enter())}>{on ? 'Stop the two videos' : 'Compare the two videos'}</button>}
             <button type="button" class="act" title={CLEAR_TIP} onClick={clear}>Remove</button>
           </div>
         </>
       ) : null}
       {list?.length ? <Rows list={list} /> : null}
-      <div class="ref-acts"><button type="button" class="act" title={LOAD_TIP} onClick={() => choose('load')}>Choose a video file…</button></div>
+      <div class="ref-acts"><button type="button" class="act" title={LOAD_TIP} onClick={() => choose('load')}>Choose a file…</button></div>
     </div>
   )
 }
@@ -443,7 +446,7 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
   mine = files
   setPane = paneTo
   lines = lineKey(session)
-  input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.mp4,.MP4,video/mp4', hidden: true, onchange: chosen })
+  input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.mp4,.MP4,video/mp4,.vbo,.csv', hidden: true, onchange: chosen })
   input.setAttribute('aria-label', 'The reference recording')
   document.body.append(input)
   tick()

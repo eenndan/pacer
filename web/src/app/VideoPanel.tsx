@@ -51,11 +51,12 @@ export type SyncApi = Pick<VideoSync, 'pause' | 'playLap' | 'showLap' | 'toggle'
 
 /** WEB-190: a machine that plays a video in software may have no idle moment: what waits for one comes then all the same. */
 const LATEST = { timeout: 2000 } as IdleRequestOptions & number   // setTimeout, where there is no other, takes it for 0
-/** The demo's drawn player, there until its film is (demo/film.ts): its own chunk, fetched only when the demo is open. */
+/** The demo's drawn player, there until its film is (demo/film.ts), or what another logger's laps have for a video (NoVideo.tsx, WEB-285): each a
+ *  chunk of its own, fetched only when it is what is open. */
 function DemoSlot(props: DemoPlayerProps & { there: () => void }) {
   const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
   useEffect(() => {
-    void import('../demo/DemoPlayer').then((m) => setP(() => m.default))
+    void (props.session.raw.logger ? import('./NoVideo') : import('../demo/DemoPlayer')).then((m) => setP(() => m.default))
   }, [])
   useEffect(() => { if (P) props.there() }, [P])   // after the player's own effects: its clock is in apiRef
   return P ? <P {...props} /> : <div class="player" />
@@ -80,7 +81,7 @@ export default function VideoPanel() {
   })
   const demo = useStore((s) => !!s.demo)
   // WEB-176: the demo without its film, and what the film's player goes on from.
-  const drawn = demo && !files.length
+  const logger = !!session?.raw.logger, drawn = (demo && !files.length) || logger
   const carry = useRef<((to: SyncApi) => void) | null>(null)
   const noFilm = useRef(false)
   useStore((s) => s.late) // WEB-82: the late message carries the quality strip (stats.qbar)
@@ -140,7 +141,7 @@ export default function VideoPanel() {
     // WEB-58: a "vs" hint makes pane B ready ahead of the pick (ComparePane's hint).
     setRefHintHandler((n) => void loadCompare().then((m) => {
       const st = store.get()
-      if (st.session && st.files.length) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
+      if (st.session && !st.session.raw.logger && st.files.length) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
     }))
     return () => {
       setRefHintHandler(null)
@@ -223,7 +224,7 @@ export default function VideoPanel() {
     setFailLine(null)
     const info = video?.[0]
     // The demo's film (WEB-176) is what every browser that plays H.264 plays: nothing to probe, no proxy.
-    if (demo || !session || !files.length || !info) return
+    if (demo || logger || !session || !files.length || !info) return
     let live = true
     const dbg = debug()
     dbg.events = [{ what: 'probe-start', at: performance.now() }]

@@ -18,7 +18,7 @@ export type Full<T> = T extends FileSystemHandle ? object : T extends readonly u
 type Field<R = Rec> = R extends unknown ? keyof R : never
 
 const AT = Date.UTC(2026, 5, 1), N = 101, S = 50, R = 100, at = (f: (q: number) => number) => Array.from({ length: N }, (_, i) => f(i / (N - 1)))
-const line: Full<LapTrace> = { lengthM: 2 * Math.PI * R, t: at((q) => q * S), speed: at(() => 12), x: at((q) => R * Math.cos(2 * Math.PI * q)), y: at((q) => R * Math.sin(2 * Math.PI * q)), minSpeed: 12, maxSpeed: 12 }
+const line: Full<LapTrace> = { lengthM: 2 * Math.PI * R, t: at((q) => q * S), speed: at(() => 12), x: at((q) => R * Math.cos(2 * Math.PI * q)), y: at((q) => R * Math.sin(2 * Math.PI * q)), minSpeed: 12, maxSpeed: 12, logger: true }
 const telemetry: Full<LapTelemetry> = { ...line, g: { across: at(() => 0.5), along: at(() => 0.1), source: 'gps' } }
 const user = (id: string): Full<User> => ({ id, handle: 'anna_oz', name: 'Anna', avatarSeed: 7, homeTrackId: 'u-track', bio: 'Karts', vehicleClass: 'Junior', kart: 'Blue' })
 const mentions = [{ handle: 'bo', id: 's-1', at: AT }]
