@@ -131,7 +131,7 @@ function sync(): void {
   body.classList.toggle('home', band)
   body.classList.toggle('social', shown && !band)
   if (any()) document.documentElement.dataset.mine = ''
-  for (const [a, on] of [[home, page === 'home'], [watch, page === 'watch'], [compare, /^(compare|duel|puzzle)/.test(name ?? '')], [explore, /^(ex|cl|ch|tracks?$|rec|search)/.test(page)], [activity, page === 'activity'], [messages, name === 'messages'], [analyse, !shown], [me, page === 'me' || page === 'library' || page === 'mine']] as const) {
+  for (const [a, on] of [[home, page === 'home'], [watch, page === 'watch'], [compare, /^(compare|duel|puzzle|review|analysis)/.test(name ?? '')], [explore, /^(ex|cl|ch|tracks?$|rec|search)/.test(page) || name === 'collection'], [activity, page === 'activity'], [messages, name === 'messages'], [analyse, !shown], [me, page === 'me' || page === 'library' || page === 'mine']] as const) {
     if (on) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }

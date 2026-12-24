@@ -38,10 +38,12 @@ export function rowsOf(k: Pick<Kept, 'items' | 'beside' | 'done'>): Row[] {
 /** What Home's header asks of the list. */
 export interface FeedHandle { refresh?: () => void; /** Hands these laps to the Watch page (WEB-118), before its link is followed. */ watch?: () => void }
 
+/** A card not measured yet is thought as tall as the last one of its kind (WEB-228): an analysis and a lap differ by some 300 px. */
+const tall = new Map<string, number>(), kindOf = (r: Row): string => (r.item ? r.item.kind : r.post.session ? 'session' : 'lap')
 /** The top of each card in the list; the last is where the next one would be. */
 function placesOf(k: Kept, rows: readonly Row[]): number[] {
   const out = [0]
-  for (const p of rows) out.push(out[out.length - 1]! + (k.h.get(p.id) ?? k.est) + GAP)
+  for (const p of rows) out.push(out[out.length - 1]! + (k.h.get(p.id) ?? tall.get(kindOf(p)) ?? k.est) + GAP)
   return out
 }
 /** The card at `y` in the list: the last whose top is not below it. */
@@ -167,12 +169,14 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       // Only once the list has gone past the top: before that its first card is where it should be.
       if (!hold.current && top < 52 && now.current.items[i]) hold.current = { id: now.current.items[i].id, y: top + t[i]! }
     }
-    if (k.w && k.w !== w) { keep(); k.h.clear() }
+    if (k.w && k.w !== w) { keep(); k.h.clear(); tall.clear() }
     k.w = w
     for (const s of el.querySelectorAll<HTMLElement>('.soc-slot')) {
       const id = s.dataset.id!, h = s.getBoundingClientRect().height
       if (h && k.h.get(id) !== h) {
-        if (Math.abs((k.h.get(id) ?? k.est) - h) > 0.01) keep()
+        const row = now.current.items.find((r) => r.id === id), kind = row && kindOf(row)
+        if (Math.abs((k.h.get(id) ?? (kind ? tall.get(kind) : undefined) ?? k.est) - h) > 0.01) keep()
+        if (kind) tall.set(kind, h)
         k.h.set(id, (k.est = h))
       }
     }

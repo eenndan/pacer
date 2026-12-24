@@ -304,6 +304,8 @@ if (asked.has('demo')) void startDemo()
 // ---- the navigation and the pages (WEB-203): at once, asked for by nothing that waits for a frame ----------------
 // They hung on an animation frame and then on idle time: a background tab has neither, and Home stayed empty in it.
 
+// What Home and the other pages are made of, side by side with the navigation and not after it (WEB-228).
+if (location.hash !== '#/analyse') void import('./social/SocialApp').then((m) => m.warm(document.body.dataset.page === 'home'), () => {})
 void import('./social/nav').catch(() => {})   // boot.ts asks once more on idle, and says so if that fails too
 /** After the first paint, or without one where none is coming. */
 function painted(fn: () => void): void {
@@ -372,8 +374,9 @@ function prefetchDemo(): void {
 
 const idle = (fn: () => void) =>
   'requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200)
+// Over the pages it waits until their first pictures are there: on a slow line its 300 KB came before them (WEB-228).
 painted(() =>
-  idle(() => {
+  setTimeout(() => idle(() => {
     // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
     // worker and core.wasm; it is loaded already when a drop beat the idle callback.
     void theApp()
@@ -383,7 +386,7 @@ painted(() =>
         prefetchDemo()
       })
       .catch(() => {})
-  }),
+  }), document.body.classList.contains('social') || document.body.classList.contains('home') ? 5000 : 0),
 )
 
 // ---- interactive, then the service worker (WEB-21) -------------------------------------
