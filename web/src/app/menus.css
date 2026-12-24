@@ -30,6 +30,7 @@
 @media (max-width: 700px) {
   .menu, .picker { inset: auto 0 0; width: auto; max-width: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; animation-name: sheet-in; animation-duration: .28s; }
   .menu { padding: 16px 12px max(24px, env(safe-area-inset-bottom)); } .picker { max-height: 78dvh; }
+  :is(.menu, .picker)::before { content: ""; flex: none; display: block; width: 36px; height: 4px; margin: -6px auto 8px; border-radius: 2px; background: var(--hair-2); }   /* it is dragged down (kit/drag.ts) */
   .menu > div > button { min-height: 52px; font-size: 17px; }
   @keyframes sheet-in { from { transform: translateY(100%); } }
 }

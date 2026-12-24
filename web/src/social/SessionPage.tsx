@@ -1,6 +1,7 @@
 // A shared session (WEB-109, redesigned by WEB-215): the day as a strip of laps, one bar each, the best one lit; a tap on a lap says what it
 // was; how the best came down lap by lap, and how alike the laps were. Its best lap is a lap like any other, on its own page. Its own chunk.
 
+import { gently } from '../kit/theme'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { openSend } from '../community/actions'
@@ -44,7 +45,7 @@ export default function SessionPage(props: { id: string }) {
   }, [session])
   // The lap open is in sight; at first the best.
   const open = session?.laps.find((l) => l.n === (picked ?? session.bestN))
-  useEffect(() => { const s = strip.current, b = s?.querySelector<HTMLElement>('[aria-pressed=true]'); if (s && b) s.scrollTo({ left: b.offsetLeft - s.clientWidth / 2, behavior: picked === null ? 'auto' : 'smooth' }) }, [open?.n])
+  useEffect(() => { const s = strip.current, b = s?.querySelector<HTMLElement>('[aria-pressed=true]'); if (s && b) s.scrollTo({ left: b.offsetLeft - s.clientWidth / 2, behavior: picked === null ? 'auto' : gently() }) }, [open?.n])
 
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
   if (!post || !session || !sum || !open) return <div class="ses" aria-busy="true" aria-label="Loading the session"><Skeleton h={80} /><Skeleton h={280} radius="var(--r-l)" /></div>

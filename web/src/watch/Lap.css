@@ -2,13 +2,15 @@
 .w-stage { position: absolute; inset: 0; overflow: hidden; background: #0b0b0d; }
 .w-pic { position: absolute; inset: 0; overflow: hidden; cursor: pointer; touch-action: pan-y; -webkit-touch-callout: none; }
 .w-pic > :is(video, img, .w-blur, .w-trail, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .w-pic video { opacity: 0; } .w-pic video.seen { opacity: 1; }
+/* The finger is on the box, which stays: a still that gives way to its video under it took the swipe's end, and its throw, along (WEB-258). */
+.w-pic > * { pointer-events: none; }
 .w-pic > .w-blur { display: none; opacity: .55; } .w-trail { pointer-events: none; }
 .w-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, #000000d9 0, #0009 18%, #0000 42%), linear-gradient(to bottom, #0009 0, #0005 110px, #0000 190px), linear-gradient(to left, #0006 40px, #0000 100px); }
 .w-paused { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: #0b0b0d80; color: #fff; pointer-events: none; animation: w-in var(--d-2) var(--out); } @keyframes w-in { from { transform: scale(1.4); opacity: 0; } }
 .w-hud { position: absolute; left: 0; right: 0; top: calc(52px + env(safe-area-inset-top)); width: 100%; height: 100px; pointer-events: none; }
 .w-facts { position: absolute; z-index: 3; left: var(--s4); right: 76px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; text-shadow: 0 1px 4px #000a; } .w-facts > :is(p, a, button) { pointer-events: auto; } .w-facts p { margin: 0; max-width: 100%; } .w-facts a:not(.k-btn) { color: inherit; text-decoration: none; }
 .w-facts .w-passing { margin-bottom: 10px; text-shadow: none; }
-.w-name { display: flex; align-items: center; gap: var(--s2); font-size: 16px; line-height: 22px; font-weight: 700; } .w-tag { padding: 1px 6px; border-radius: 4px; background: #0b0b0d99; font-size: 11px; line-height: 16px; font-weight: 700; text-shadow: none; }
+.w-name { display: flex; align-items: center; gap: var(--s2); font-size: 16px; line-height: 22px; font-weight: 700; } .w-name a { margin-block: -11px; padding-block: 11px; } .w-tag { padding: 1px 6px; border-radius: 4px; background: #0b0b0d99; font-size: 11px; line-height: 16px; font-weight: 700; text-shadow: none; }
 .w-time { display: flex; align-items: center; gap: 12px; min-height: 44px; } .w-where { font-size: 14px; line-height: 20px; color: #ffffffe0; } .w-where a { font-weight: 650; }
 .w-facts .k-rank { text-shadow: none; } .w-where { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-cap { margin-top: 2px !important; font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; } .w-cap.full { white-space: normal; max-height: 30vh; overflow: auto; }

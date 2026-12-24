@@ -1,6 +1,7 @@
 // A lap's telemetry on its page (WEB-215): speed, brake, g and, beside another lap, Δ over one axis; the line on the map; the g circle. All
 // on the page's one cursor, drawn by the comparison's own painters, so a lap looks here as it does in the studio.
 
+import { scrubs } from '../kit/scrub'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type ChartLayout, type ChartModel, WHOLE, chartHands, chartHeight, drawCharts, drawCursor, snapped, spoken, xOf } from '../compare/chartDraw'
 import { type MapAt, type MapMode, across, drawDots, drawQuickMap, glide, partAt, viewOf } from '../compare/mapDraw'
@@ -111,12 +112,12 @@ function LineMap(props: TracesProps & { a: LapTelemetry; b: LapTelemetry | null 
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), hit = view.current && partAt(layers.size(), view.current, a, answer.parts, e.clientX - r.left, e.clientY - r.top, reach)
     if (hit) props.onAt(hit.at)
   }
+  const hand = scrubs((e) => scrub(e, e.type === 'pointermove' ? 1e4 : 60))
   return (
     <div class="lt-map">
       {b ? <Segmented label="Colours of the map" options={[{ value: 'speed', label: 'Speed' }, { value: 'quicker', label: 'Who is quicker' }] as const} value={shown as 'speed' | 'quicker'} onChange={setMode} /> : null}
       <div class="lt-map-in" role="img" aria-label={shown === 'speed' ? 'The line, coloured by speed' : 'The line, coloured by who is quicker in each part'}
-        onPointerDown={(e) => { if (!e.button) { e.currentTarget.setPointerCapture(e.pointerId); scrub(e, 60) } }}
-        onPointerMove={(e) => { const held = e.currentTarget.hasPointerCapture(e.pointerId); if (held || (e.pointerType === 'mouse' && !props.playing())) scrub(e, held ? 1e4 : 26) }}>
+        {...hand} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !e.currentTarget.hasPointerCapture(e.pointerId)) { if (!props.playing()) scrub(e, 26) } else hand.onPointerMove(e) }}>
         <canvas ref={layers.still} /><canvas ref={layers.moving} />
       </div>
     </div>

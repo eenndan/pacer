@@ -5,6 +5,7 @@ import { render } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Lap } from '../contracts'
 import './menus.css'
+import { dragDown, thrown } from '../kit/drag'
 import { pickCues } from './Cues'
 import { HUE, setUnits, U } from './format'
 import { Icon, type IconName } from './icons'
@@ -106,5 +107,6 @@ export function openMenu(what: 'share' | 'gear', from: HTMLElement): void {
   addEventListener('pointerdown', away, true)
   addEventListener('keydown', key, true)
   addEventListener('hashchange', close)
+  dragDown(box, { when: () => phone.matches, close: () => thrown(box, close) })
   box.querySelector('button')?.focus({ preventScroll: true })
 }
