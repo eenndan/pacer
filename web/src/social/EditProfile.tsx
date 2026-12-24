@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Chip } from '../kit/controls'
+import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { api } from './api'
 import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, type VehicleClass } from './contracts'
@@ -9,11 +10,11 @@ import './editProfile.css'
 import { refreshFeed } from './kept'
 import { failed } from './ui'
 
-/** One of each ground the avatar has (kit/Avatar.tsx). */
-const SEEDS = [30, 90, 150, 210, 270, 330]
+/** A handful of helmets to choose from (world/face.ts draws one for every seed). */
+const some = (): number[] => Array.from({ length: 5 }, () => Math.floor(Math.random() * 0xffffffff))
 
 export function ProfileForm(props: { user: User | null; onDone: () => void }) {
-  const { user } = props, own = (user?.avatarSeed ?? SEEDS[0]!) % 360
+  const { user } = props, own = useState(() => user?.avatarSeed ?? some()[0]!)[0], [faces, deal] = useState(some)
   const [error, say] = useState<string | null>(null), [seed, setSeed] = useState(own), [name, setName] = useState(user?.name ?? ''), [handle, setHandle] = useState(user?.handle ?? ''), [typed, type] = useState(!!user)
   const [bio, setBio] = useState(user?.bio ?? ''), [kart, setKart] = useState(user?.kart ?? ''), [tracks, setTracks] = useState<Track[]>([]), [home, setHome] = useState(user?.homeTrackId ?? null), [cls, setCls] = useState<VehicleClass | null>(user?.vehicleClass ?? null), [busy, wait] = useState(false)
   useEffect(() => { api.tracks().then(setTracks, () => {}) }, [])   // without them the rest can still be edited
@@ -30,13 +31,13 @@ export function ProfileForm(props: { user: User | null; onDone: () => void }) {
   }
   // Until the handle is typed it follows the name.
   const named = (v: string) => { setName(v); if (!typed) setHandle(v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20)) }
-  const ground = (s: number) => Math.floor((s % 360) / 60)
   return (
     <form class="ed-form" onSubmit={(e) => void save(e)}>
       <div class="ed-face">
         <Avatar user={{ name: name || '?', avatarSeed: seed }} size={88} />
-        <div role="radiogroup" aria-label="Colour">
-          {SEEDS.map((s, i) => <button key={s} type="button" role="radio" aria-checked={ground(s) === ground(seed)} aria-label={`Colour ${i + 1}`} onClick={() => setSeed(ground(s) === ground(own) && user ? own : s)}><Avatar user={{ name: ' ', avatarSeed: s }} size={32} /></button>)}
+        <div role="radiogroup" aria-label="Helmet">
+          {[own, ...faces].map((s, i) => <button key={s} type="button" role="radio" aria-checked={s === seed} aria-label={i ? `Helmet ${i + 1}` : 'Helmet as now'} onClick={() => setSeed(s)}><Avatar user={{ name: ' ', avatarSeed: s }} size={36} /></button>)}
+          <button type="button" class="more" aria-label="Other helmets" onClick={() => deal(some)}><Icon name="arrow-counter-clockwise" size={20} /></button>
         </div>
       </div>
       <label>Name<input name="name" maxLength={40} required value={name} onInput={(e) => named(e.currentTarget.value)} autocomplete="off" /></label>

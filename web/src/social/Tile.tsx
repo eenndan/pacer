@@ -10,6 +10,8 @@ import { LapTime } from '../kit/marks'
 import { Media } from '../kit/Media'
 import { openSheet } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
+import { usePoster } from '../world/WorldPoster'
+import type { Ratio } from '../world/poster'
 import { api } from './api'
 import type { LapPost } from './contracts'
 import { patchFeed } from './kept'
@@ -26,6 +28,13 @@ export function poseOf(id: string): { turn: number; zoom: number } {
 export const LapArt = (props: { post: LapPost; whole?: boolean; run?: boolean; foot?: number }) => {
   const pose = poseOf(props.post.id)
   return <TrackArt line={props.post.trace} turn={pose.turn} zoom={props.whole ? 1 : pose.zoom} run={props.run} foot={props.foot} />
+}
+const drawn = (p: LapPost) => p.media?.state !== 'ready' && [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 4 === 3
+/** Its picture: the video's own still, or one from the sample world, or its line under the lights; one in four of those without a video is
+ *  the line anyway, so that a wall of them has both. */
+export function Pic(props: { post: LapPost; ratio?: Ratio; run?: boolean }) {
+  const { post, ratio = '3:4' } = props, made = usePoster(drawn(post) ? null : post, ratio), url = post.media?.posterUrl ?? made
+  return url ? <Poster url={url} /> : <LapArt post={post} run={props.run} />
 }
 /** The way to its video, asked for when it is about to play. */
 export const filmOf = (p: LapPost) => (p.media?.state === 'ready' ? () => api.post(p.id).then((q) => q.media?.video?.url ?? null) : undefined)
@@ -48,7 +57,7 @@ function useHold(f: () => void) {
 }
 
 export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: boolean; big?: boolean; class?: string; children?: ComponentChildren }) {
-  const { post, big, by } = props, hold = useHold(() => peek(post)), poster = post.media?.posterUrl
+  const { post, big, by } = props, hold = useHold(() => peek(post)), made = usePoster(big ? post : null, '3:4'), poster = post.media?.posterUrl ?? made
   const marks = (
     <>
       <span class="pt-marks">
@@ -66,7 +75,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
   )
   return (
     <a class={`pt ${props.class ?? ''}`} href={openOf(post)} aria-label={said(post, by)} draggable={false} {...hold}>
-      {poster ? <Poster url={poster} lazy /> : <LapArt post={post} />}
+      <Pic post={post} />
       <span class="pt-scrim" />
       {marks}
       <span class="pt-hover"><span><Icon name="heart" fill size={20} />{post.likeCount}</span><span><Icon name="chat-circle" fill size={20} />{post.commentCount}</span></span>
@@ -75,12 +84,16 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
   )
 }
 
+function PeekPic(props: { post: LapPost }) {
+  const { post } = props, made = usePoster(post, '1:1')
+  return <Media label={`Open ${said(post)}`} ratio="1 / 1" poster={post.media?.posterUrl ?? made ?? undefined} art={<LapArt post={post} whole run foot={0.12} />} src={filmOf(post)} onOpen={() => (location.hash = openOf(post))} scrim><span class="pt-foot"><LapTime s={post.lapTimeS} size="l" /></span></Media>
+}
 /** The lap over the page, with what is most done with it. */
 export function peek(post: LapPost): void {
   void openSheet({ title: said(post, true), bare: true, class: 'pt-sheet' }, (close) => (
     <div class="pt-peek">
       <a class="pt-who" href={to.user(post.author.handle)} onClick={close}><Avatar user={post.author} size={32} /><span><b>{whose(post)}</b><span class="k-meta">{post.track.name} · {post.vehicleClass} · {post.conditions}</span></span></a>
-      <Media label={`Open ${said(post)}`} ratio="1 / 1" poster={post.media?.posterUrl ?? undefined} art={<LapArt post={post} whole run foot={0.12} />} src={filmOf(post)} onOpen={() => (location.hash = openOf(post))} scrim><span class="pt-foot"><LapTime s={post.lapTimeS} size="l" /></span></Media>
+      <PeekPic post={post} />
       <div class="pt-acts">
         <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} /><SaveButton post={post} small />
         <button type="button" class="k-icon-btn" aria-label="Send" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>

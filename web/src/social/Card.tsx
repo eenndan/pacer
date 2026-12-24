@@ -10,6 +10,7 @@ import { playOnOpen } from './kept'
 import { to } from './routes'
 import { countLaps } from './sessionLaps'
 import { Byline, Canvas, LapMap, LikeButton, PLAY, SaveButton, Tags, Words, Poster, plural, preparing, useMedia } from './ui'
+import { usePoster } from '../world/WorldPoster'
 
 /** The lap's video, muted, over its picture from its first frame on. Its file is in this browser: nothing is fetched. */
 function Preview(props: { url: string; onLive: () => void; onFail: () => void }) {
@@ -32,17 +33,17 @@ export type Previewing = 'on' | 'off' | null
 function Picture(props: { post: LapPost; preview: Previewing; onPreview: (on: boolean) => void; onFail: () => void }) {
   const { post, preview } = props, { session } = post
   const { media, fraction } = useMedia(post)
-  const [live, setLive] = useState(false)
+  const [live, setLive] = useState(false), still = usePoster(media?.posterUrl ? null : post, '16:9')
   const on = preview === 'on', ready = media?.state === 'ready' && !session
   useEffect(() => { if (!on) setLive(false) }, [on])
   const what = `the ${session ? 'session' : 'lap'}: ${lapTime(post.lapTimeS)} at ${post.track.name}`
   return (
     <div class="soc-media">
-      <a class={media?.posterUrl ? 'soc-thumb film' : 'soc-thumb'} href={session ? to.session(post.id) : to.lap(post.id)} aria-label={`${ready && media.posterUrl ? 'Play' : 'Open'} ${what}`}
+      <a class={media?.posterUrl || still ? 'soc-thumb film' : 'soc-thumb'} href={session ? to.session(post.id) : to.lap(post.id)} aria-label={`${ready && media.posterUrl ? 'Play' : 'Open'} ${what}`}
         onClick={() => { if (ready && media.posterUrl) playOnOpen(post.id) }}>
-        {media?.posterUrl ? <Poster url={media.posterUrl} lazy /> : <LapMap trace={post.trace} class="soc-map" />}
+        {media?.posterUrl ? <Poster url={media.posterUrl} lazy /> : still ? <Poster url={still} /> : <LapMap trace={post.trace} class="soc-map" />}
         {on && media?.video ? <Preview url={media.video.url} onLive={() => setLive(true)} onFail={props.onFail} /> : null}
-        {media?.posterUrl || live ? <LapMap trace={post.trace} class="soc-inset" width={2} /> : null}
+        {media?.posterUrl || still || live ? <LapMap trace={post.trace} class="soc-inset" width={2} /> : null}
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span>
           // A sample's is drawn by this browser the first time its lap is opened (WEB-143): until then the picture is the map.
           : ready && !media.video ? <span class="soc-badge">Video: open to make it</span>

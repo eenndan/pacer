@@ -1,7 +1,7 @@
 // A collection (WEB-216; community.md §4.10): laps under a name, each with its owner's note. Any two to four of one track open side by side.
 import { useState } from 'preact/hooks'
 import { openSend } from '../community/actions'
-import { collect, collectionOf, COLLECTIONS, SET_NOTE_MAX } from '../community/api/collections'
+import { collect, collectionOf, COLLECTIONS } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
 import { MAX_LAPS } from '../compare/types'
@@ -13,17 +13,20 @@ import { toast } from '../kit/toast'
 import { openCollectionForm } from '../social/Collect'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { Grid, LapArt, Tile, Waiting } from '../social/Tile'
+import { Grid, Pic, Tile, Waiting } from '../social/Tile'
 import { Failed, Heading, WHO, failed, plural } from '../social/ui'
 import type { PageProps } from './index'
 import './collection.css'
+
+/** As api/collections.ts takes it. */
+const NOTE_MAX = 140
 
 function Note(props: { of: Collection; post: LapPost; note?: string; close: () => void }) {
   const [text, set] = useState(props.note ?? '')
   const run = (f: Promise<unknown>) => void f.then(props.close, (e) => toast(failed(e), { bad: true }))
   return (
     <form class="col-form" onSubmit={(e) => { e.preventDefault(); run(collect(props.of.id, props.post.id, true, text)) }}>
-      <label class="k-meta">Note<input value={text} maxLength={SET_NOTE_MAX} autofocus onInput={(e) => set(e.currentTarget.value)} autocomplete="off" /></label>
+      <label class="k-meta">Note<input value={text} maxLength={NOTE_MAX} autofocus onInput={(e) => set(e.currentTarget.value)} autocomplete="off" /></label>
       <button type="submit" class="k-btn primary wide">Save note</button>
       <button type="button" class="k-btn wide danger" onClick={() => run(collect(props.of.id, props.post.id, false))}>Remove from collection</button>
     </form>
@@ -52,7 +55,7 @@ export default function CollectionPage({ args }: PageProps) {
   return (
     <div class="cp">
       <header class="cp-head" data-theme="dark">
-        {first ? <span class="cp-art"><LapArt post={first} whole /></span> : null}
+        {first ? <span class="cp-art"><Pic post={first} ratio="16:9" /></span> : null}
         <div class="cp-id">
           <Heading title={c.title} class="k-title" />
           {c.about ? <p>{c.about}</p> : null}
@@ -72,7 +75,7 @@ export default function CollectionPage({ args }: PageProps) {
               <div key={post.id} class="cp-item">
                 {picked ? (
                   <button type="button" class={`pt cp-pick ${at >= 0 ? 'on' : ''}`} aria-pressed={at >= 0} disabled={other} aria-label={`${post.author.name}, ${post.track.name}`} onClick={() => flip(post)}>
-                    <LapArt post={post} whole /><span class="cp-n">{at >= 0 ? at + 1 : ''}</span></button>
+                    <Pic post={post} /><span class="cp-n">{at >= 0 ? at + 1 : ''}</span></button>
                 ) : <Tile post={post} by />}
                 <span class="cp-note"><span>{note ?? post.author.name}</span>
                   {c.mine && !picked ? <button type="button" class="k-icon-btn" aria-label={`Note on ${post.author.name}'s lap`} onClick={() => void openSheet({ title: 'Lap in this collection' }, (close) => <Note of={c} post={post} note={note} close={close} />)}><Icon name="dots-three" size={20} /></button> : null}</span>

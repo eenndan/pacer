@@ -1,11 +1,11 @@
-// Explore (WEB-216, design.md §4.6): a mosaic of laps with one that plays in every six, the tracks, the records, and drivers with a reason to
-// follow them. Which of the four is in the address (`#/explore?drivers`), so Back finds it.
+// Explore (WEB-216, design.md §4.6): a mosaic of laps with one that plays in every six, and at `#/explore?drivers` drivers with a reason
+// to follow them. The tabs over it are SocialApp.tsx's; tracks and records are pages of their own.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { collections, COLLECTIONS } from '../community/api/collections'
 import { reader } from '../community/reader'
 import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
-import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
+import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { api } from './api'
@@ -19,12 +19,7 @@ import { More } from './grow'
 import { follow } from './kept'
 import { to } from './routes'
 import { Grid, Tile, Waiting } from './Tile'
-import { Failed, Heading, Later, failed, useAsync } from './ui'
-
-const PARTS = ['laps', 'tracks', 'records', 'drivers'] as const
-type Part = (typeof PARTS)[number]
-const NAME: Record<Part, string> = { laps: 'Laps', tracks: 'Tracks', records: 'Records', drivers: 'Drivers' }
-const tracks = () => import('./TrackPage').then((m) => ({ default: m.Tracks })), records = () => import('./Records')
+import { Failed, Heading, failed, useAsync } from './ui'
 
 const SORTS: readonly [id: string, name: string, q: FeedQuery][] = [['new', 'Latest', {}], ['near', 'Close to a record', { sort: 'pace' }], ['film', 'Video', { video: true }], ['wet', 'Wet', { conditions: 'Wet' }], ['damp', 'Damp', { conditions: 'Damp' }],
   ...(['Rental', 'Junior', 'Senior', 'Shifter'] as const).map((c): [string, string, FeedQuery] => [c, c, { vehicleClass: c }])]
@@ -92,6 +87,7 @@ function Drivers() {
   const { who, clubs, challenges } = all.data
   return (
     <>
+      <p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>
       {who.length ? <ul class="dcs">{who.map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul> : <Empty icon="users" title="You follow everyone here" action={{ label: 'See their laps', href: '#/following' }} />}
       <div class="ex-two">
         <section aria-labelledby="ex-club"><h2 class="k-head" id="ex-club">Clubs<a class="k-btn small" href="#/clubs">All</a></h2><ClubList list={clubs.slice(0, 4)} /></section>
@@ -102,13 +98,12 @@ function Drivers() {
 }
 
 export default function Explore() {
-  const asked = location.hash.split('?')[1] as Part, part = PARTS.includes(asked) ? asked : 'laps'
+  const drivers = location.hash.endsWith('?drivers')
   return (
     <div class="ex">
       <Heading title="Explore" class="soc-sr" />
       <a class="ex-search" href="#/search"><Icon name="magnifying-glass" size={20} />Search drivers, tracks and laps</a>
-      <Segmented look="tabs" class="ex-tabs" label="Explore" options={PARTS.map((p) => ({ value: p, label: NAME[p], href: p === 'laps' ? '#/explore' : `#/explore?${p}` }))} value={part} />
-      <div class={`ex-in ${part}`}>{part === 'laps' ? <Laps /> : part === 'drivers' ? <Drivers /> : part === 'tracks' ? <Later key="tracks" load={tracks} with={{}} /> : <Later key="records" load={records} with={{}} />}</div>
+      {drivers ? <Drivers key="d" /> : <Laps key="l" />}
     </div>
   )
 }

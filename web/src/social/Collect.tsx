@@ -1,6 +1,6 @@
 // A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
 import { useState } from 'preact/hooks'
-import { collect, collections, COLLECTIONS, putCollection, removeCollection, SET_NOTE_MAX, SET_TITLE_MAX } from '../community/api/collections'
+import { collect, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
 import type { Collection } from '../community/types'
 import { useLive } from '../community/use'
 import { Segmented } from '../kit/controls'
@@ -10,13 +10,16 @@ import { toast } from '../kit/toast'
 import { api } from './api'
 import './collect.css'
 import { VISIBILITIES, type Visibility } from './contracts'
-import { LapArt } from './Tile'
+import { Pic } from './Tile'
 import { WHO, failed, plural } from './ui'
+
+/** As api/collections.ts takes them. */
+const SET_TITLE_MAX = 60, SET_ABOUT_MAX = 160
 
 /** Up to four of its laps, as one picture. */
 export const Cover = (props: { of: Collection }) => {
   const four = props.of.items.slice(0, 4)
-  return <span class={`col-cover n${four.length}`} data-theme="dark">{four.length ? four.map(({ post }) => (post.media?.posterUrl ? <img key={post.id} src={post.media.posterUrl} alt="" /> : <LapArt key={post.id} post={post} />)) : <Icon name="bookmark-simple" size={28} />}</span>
+  return <span class={`col-cover n${four.length}`} data-theme="dark">{four.length ? four.map(({ post }) => <Pic key={post.id} post={post} />) : <Icon name="bookmark-simple" size={28} />}</span>
 }
 
 function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?: string; close: () => void; onDone?: (c: Collection) => void }) {
@@ -37,7 +40,7 @@ function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?:
   return (
     <form class="col-form" onSubmit={save}>
       <label class="k-meta">Name<input value={title} maxLength={SET_TITLE_MAX} required autofocus placeholder="Wet lines" onInput={(e) => setTitle(e.currentTarget.value)} autocomplete="off" /></label>
-      <label class="k-meta">About<input value={about} maxLength={SET_NOTE_MAX} onInput={(e) => setAbout(e.currentTarget.value)} autocomplete="off" /></label>
+      <label class="k-meta">About<input value={about} maxLength={SET_ABOUT_MAX} onInput={(e) => setAbout(e.currentTarget.value)} autocomplete="off" /></label>
       <Segmented label="Who sees it" options={VISIBILITIES.map((v) => ({ value: v, label: WHO[v] }))} value={who} onChange={setWho} />
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <button type="submit" class="k-btn primary wide">{of ? 'Save' : 'Create'}</button>

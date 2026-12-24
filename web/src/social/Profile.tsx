@@ -2,7 +2,7 @@
 // as pictures. Accounts are not connected: "Me" is a profile kept in this browser, with no password.
 import { useState } from 'preact/hooks'
 import { useLive } from '../community/use'
-import { highlights, stories } from '../community/api/stories'
+import { highlights, stories, STORIES } from '../community/api/stories'
 import { reader } from '../community/reader'
 import { collections, COLLECTIONS } from '../community/api/collections'
 import { startThread } from '../community/api/messages'
@@ -27,7 +27,7 @@ import { refreshFeed } from './kept'
 import './profile.css'
 import { to, type MeTab, type UserTab } from './routes'
 import { shareALap } from './shareFirst'
-import { Grid, Tile, Waiting } from './Tile'
+import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, plural, useAsync } from './ui'
 
 const progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
@@ -81,13 +81,13 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
 }
 
 /** "You are 0.412 s apart at Quillmere Park": the way into the comparison. */
-function Between(props: { apart: Apart; name: string }) {
-  const { apart: { track, vehicleClass, a, b, byS, level }, name } = props
+function Between(props: { apart: Apart }) {
+  const { apart: { track, vehicleClass, a, b, byS, level } } = props
   return (
     <a class="pf-apart" href={to.compare(b.id, a.id)}>
       <span class="pf-apart-art"><TrackArt line={b.trace} /></span>
-      <span class="pf-apart-what"><b>{level ? `You are level at ${track.name}` : `You are ${Math.abs(byS).toFixed(3)} s apart at ${track.name}`}</b>
-        <span class="k-meta">You {lapTime(a.lapTimeS)} · {name} {lapTime(b.lapTimeS)} · {vehicleClass}</span></span>
+      <span class="pf-apart-what"><b>{level ? 'You are level' : `You are ${Math.abs(byS).toFixed(3)} s apart`} at {track.name}</b>
+        <span class="k-meta">{lapTime(a.lapTimeS)} to {lapTime(b.lapTimeS)} · {vehicleClass}</span></span>
       <DeltaPill s={byS} level={0.07} /><Icon name="caret-right" size={18} />
     </a>
   )
@@ -116,8 +116,8 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   const { handle, tab } = props, own = !!props.onMe
   const p = useAsync(() => api.user(handle), [handle]), laps = useAsync(() => lapsOf(handle), [handle]), [track, setTrack] = useState<string | null>(null)
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = await reader(); return { sample: r.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
-  const kept = useLive(() => highlights(handle), [handle], ['highlights', 'stories'])
-  const rings = useLive(async () => (await stories()).find((s) => s.author.handle === handle) ?? null, [handle], ['stories', '~story-seen'])
+  const kept = useLive(() => highlights(handle), [handle], STORIES)
+  const rings = useLive(async () => (await stories()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
   if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton h={200} /><Waiting /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data, all = laps.data ?? [], best = finest(all)
@@ -128,7 +128,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   return (
     <div class="pf">
       <header class="pf-head">
-        <div class="pf-cover" data-theme="dark">{best ? <TrackArt line={best.trace} zoom={1.25} turn={-12} run /> : null}</div>
+        <div class="pf-cover" data-theme="dark">{best ? <Pic post={best} ratio="16:9" run /> : null}{best ? <span class="pf-line"><TrackArt line={best.trace} bare run /></span> : null}</div>
         {own ? <div class="pf-tools" data-theme="dark"><a class="k-icon-btn on-media" href="#/library" aria-label="Library"><Icon name="folder-open" size={20} /></a><a class="k-icon-btn on-media" href="#/me?privacy" aria-label="Settings"><Icon name="gear-six" size={20} /></a></div> : null}
         {rings.data ? <a class="pf-face" href={to.stories(user.handle)} aria-label={`${user.name}'s hot laps`}><Avatar user={user} size={150} ring={rings.data.unseen ? 'new' : 'seen'} /></a> : <div class="pf-face"><Avatar user={user} size={150} /></div>}
         <div class="pf-id">
@@ -142,14 +142,14 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           : isMe ? <div class="pf-acts"><a class="k-btn small" href="#/me">This is you</a></div> : <Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}</div>
       </header>
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
-        {apart.data?.of ? <Between apart={apart.data.of} name={user.name} /> : null}
-        <BadgeRow handle={user.handle} name={user.name} />
+        {apart.data?.of ? <Between apart={apart.data.of} /> : null}
+        <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />
         {tracks.length > 1 || kept.data?.length ? (
           <div class="pf-high" role="group" aria-label="Highlights and tracks">
             {kept.data?.map((h) => <a key={h.id} href={`${to.stories(user.handle)}?h=${encodeURIComponent(h.id)}`}><span class="pf-circle ring"><Icon name="star" fill size={24} /></span><span>{h.title}</span></a>)}
             {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackArt line={l.trace} /></span><span>{l.track.name}</span></button>)}
           </div>
-        ) : null}
+        ) : null}</div>
         <nav class="pf-tabs" aria-label={own ? 'My page' : `${user.name}'s page`}>
           {(own ? MINE : THEIRS).map(([t, name, icon]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={tab === t ? 'page' : undefined} aria-label={name} title={name}><Icon name={icon} size={24} fill={tab === t} /><span>{name}</span></a>)}
         </nav>

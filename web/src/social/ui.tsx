@@ -1,12 +1,13 @@
 // The pieces the social pages share (WEB-98): the avatar, the canvases, a lap in a grid, a paged list,
 // and one async hook with one way to say that something failed.
 
+import { faceFor } from '../world/face'
+import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren, ComponentType } from 'preact'
 import './social.css'
 import type { CanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
-import { groundOf, initialsOf } from '../kit/Avatar'
 import { toast } from '../kit/toast'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
@@ -182,7 +183,7 @@ export const Poster = ({ url, lazy }: { url: string; lazy?: boolean }) => leavin
 
 export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: boolean }) {
   const { user } = props
-  return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" style={{ background: groundOf(user.avatarSeed) }}>{initialsOf(user.name)}</span>
+  return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" ><img src={faceFor(user)} alt="" draggable={false} /></span>
 }
 
 /** The size of every canvas of these pages comes from one observer (WEB-135): with the frame's own layout, all of them at once.
@@ -458,10 +459,10 @@ export function Thumb(props: { post: LapPost; session?: boolean }) {
 
 /** A lap in a grid: a profile's, a track's (where a session opens as one), the shelf's (`both`: always the lap). */
 export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
-  const { post } = props
+  const { post } = props, still = usePoster(post, '16:9')
   return (
     <a class="soc-tile" href={post.session && props.by !== 'both' ? to.session(post.id) : to.lap(post.id)}>
-      <LapMap trace={post.trace} class="soc-map" width={3} />
+      {still ? <img class="soc-map" src={still} alt="" decoding="async" /> : <LapMap trace={post.trace} class="soc-map" width={3} />}
       <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
       <span class="soc-tile-what">{props.by === 'both' ? `${whose(post)} · ${post.track.name}` : props.by ? whose(post) : post.track.name}</span>
       <span class="note">{day(post.createdAt)}</span>

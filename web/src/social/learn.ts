@@ -65,8 +65,8 @@ export function takeaway({ rows, straightsMs, lapMs }: Compared, who: Learner): 
   const where = onStraights ? 'on the straights, the braking for the corners included' : `in ${COUNT[top.length]}, ${list(top.map((r) => `C${r.n}`))}`
   const why = onStraights ? '' : causes(top, who)
   if (lap <= 0) {
-    const ahead = lap < 0 ? `${cap(who.name)} is ${s2(-lap)} quicker` : 'The two laps are equally quick'
-    return p > 0 ? `${ahead}, but ${lap < 0 ? 'still' : who.name} loses ${s2(p)} ${where}${why}.` : `${ahead}${lap < 0 ? ', and loses nothing in any corner' : ', corner by corner'}.`
+    const level = lap < 0 && -10 * lap < LEVEL_MS, ahead = level ? `The two laps are level, ${s2(-lap)} apart` : lap < 0 ? `${cap(who.name)} is ${s2(-lap)} quicker` : 'The two laps are equally quick'
+    return p > 0 ? `${ahead}, but ${lap < 0 && !level ? 'still' : who.name} loses ${s2(p)} ${where}${why}.` : `${ahead}${level ? '' : lap < 0 ? ', and loses nothing in any corner' : ', corner by corner'}.`
   }
   if (p <= 0) return `${cap(who.name)} loses ${s2(lap)}, a little everywhere.`
   return p <= lap ? `${s2(p)} of the ${s2(lap)} ${who.name} loses is ${where}${why}.`

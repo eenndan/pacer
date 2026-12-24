@@ -10,7 +10,7 @@ import { standing } from './gone'
 import { More } from './grow'
 import { to } from './routes'
 import './saved.css'
-import { Grid, LapArt, Tile, Waiting } from './Tile'
+import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, useAsync } from './ui'
 
 export default function Saved(props: { handle: string }) {
@@ -30,7 +30,7 @@ export default function Saved(props: { handle: string }) {
         <section aria-labelledby="sv-s"><h3 class="k-head" id="sv-s">Studying</h3>
           <div class="sv-study">
             {study.data.items.map(({ post, tried, of }) => (
-              <a key={post.id} href={to.learn(post.id)}><span class="sv-art"><LapArt post={post} whole /></span><LapTime s={post.lapTimeS} size="m" /><span class="k-meta">{post.author.name}</span>
+              <a key={post.id} href={to.learn(post.id)}><span class="sv-art"><Pic post={post} ratio="1:1" /></span><LapTime s={post.lapTimeS} size="m" /><span class="k-meta">{post.author.name}</span>
                 <span class="sv-bar" role="img" aria-label={`${tried.length} of ${of} corners tried`}><i style={{ width: `${(100 * tried.length) / Math.max(1, of)}%` }} /></span><span class="k-meta">{tried.length} of {of} corners</span></a>
             ))}
           </div></section>

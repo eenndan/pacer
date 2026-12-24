@@ -2,7 +2,7 @@
 import { useLive } from '../community/use'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
-import { ago } from '../social/ago'
+import { ago } from '../kit/time'
 import { to } from '../social/routes'
 import { failed } from '../social/ui'
 import { toast } from '../kit/toast'

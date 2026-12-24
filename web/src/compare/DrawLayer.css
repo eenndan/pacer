@@ -1,0 +1,13 @@
+.cmp-glass { position: absolute; pointer-events: none; animation: cmp-in .25s; }
+.cmp-glass canvas { display: block; width: 100%; height: 100%; }
+.cmp-glass[data-on="1"] { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.cmp-glass[data-on="1"] canvas { touch-action: none; }
+.cmp-glass input.cmp-glass-text { position: absolute; transform: translateY(-50%); width: 180px; max-width: 60%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: #000c; color: #fff; font: 700 15px/1.2 var(--font, inherit); outline: 2px solid #fff; }
+.cmp-draw { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 10px 0 2px; }
+.cmp-inks { display: flex; }
+.cmp-inks button { width: 40px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.cmp-inks i { width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--c-line); }
+.cmp-inks [data-ink=a] i { background: var(--c-me); } .cmp-inks [data-ink=b] i { background: var(--c-rival); }
+.cmp-inks [aria-pressed=true] i { outline: 2px solid var(--c-fg); outline-offset: 3px; }
+.cmp input.cmp-say { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--c-2); color: var(--c-fg); font-size: 16px; }
+@keyframes cmp-in { from { opacity: 0; } }
