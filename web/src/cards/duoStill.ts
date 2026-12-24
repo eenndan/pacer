@@ -9,6 +9,7 @@ import { font } from '../export/overlay'
 import { artCanvas, placeOf, type ArtLine } from '../kit/TrackArt'
 import { colours } from '../kit/theme'
 import type { LapTelemetry } from '../social/contracts'
+import { driveOf } from '../compare/drive'
 import { atFraction } from '../social/maths'
 import { turnFor } from '../social/watchHud'
 import { faceFor } from '../world/face'
@@ -53,12 +54,10 @@ function rooms(shape: DuoShape, layout: DuoLayout): Rooms {
 /** The small picture's place in the large one: under the names, at the right. */
 const small = (b: Rect): Rect => { const w = Math.round(b.w * (b.w > b.h ? 0.34 : 0.44)), h = Math.round((w * 9) / 16); return { x: b.x + b.w - w - 32, y: b.y + (b.w > b.h ? 190 : 230), w, h } }
 
-/** The map of a stretch: all of the lap, or, of a short one, the road round it. */
-function mapOf(lap: LapTelemetry, r: Rect, span: Span, look: { large: boolean; head?: number; foot?: number }): { art: HTMLCanvasElement; map: DuoMap } {
-  const n = lap.x.length - 1, pad = 0.035, all = !look.large || span[1] - span[0] > 0.5, i0 = all ? 0 : Math.floor(Math.max(0, span[0] - pad) * n), i1 = all ? n : Math.ceil(Math.min(1, span[1] + pad) * n)
-  const line: ArtLine = { x: lap.x.slice(i0, i1 + 1), y: lap.y.slice(i0, i1 + 1), speed: lap.speed.slice(i0, i1 + 1) }, h = r.h * (1 - (look.head ?? 0) - (look.foot ?? 0))
-  const p = { line, turn: turnFor(line, r.w, h), head: look.head ?? 0, foot: look.foot ?? 0, bare: !look.large, piece: i0 > 0, width: look.large ? 13 : 7 }, at = placeOf(p, r.w, r.h)
-  return { art: artCanvas(p, Math.round(r.w), Math.round(r.h)), map: { x: Array.from(at.px, (x) => x + r.x), y: Array.from(at.py, (y) => y + r.y), first: i0, of: n, w: at.w, r: look.large ? 26 : 19 } }
+/** The small map: all of the lap. */
+function mapOf(lap: LapTelemetry, r: Rect): { art: HTMLCanvasElement; map: DuoMap } {
+  const n = lap.x.length - 1, line: ArtLine = { x: lap.x, y: lap.y, speed: lap.speed }, p = { line, turn: turnFor(line, r.w, r.h), head: 0, foot: 0, bare: true, piece: false, width: 7 }, at = placeOf(p, r.w, r.h)
+  return { art: artCanvas(p, Math.round(r.w), Math.round(r.h)), map: { x: Array.from(at.px, (x) => x + r.x), y: Array.from(at.py, (y) => y + r.y), first: 0, of: n, w: at.w, r: 19 } }
 }
 
 type C = CanvasRenderingContext2D
@@ -140,7 +139,7 @@ const inks = () => { const c = colours('dark'); return { slots: [c.me, c.rival] 
 export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HTMLCanvasElement } {
   const [W, H] = DUO_SHAPES[q.shape], films = q.at.filter(Boolean).length, layout = !films ? 'map' : (q.layout === 'ghost' || q.layout === 'wipe' || q.layout === 'pip') && films < 2 ? 'split' : q.layout === 'map' ? 'split' : q.layout
   const { panes: boxes, map, gap } = rooms(q.shape, layout), ink = inks(), laps = q.slots.map((i) => q.answer.laps[i]!.lap) as Pair<LapTelemetry>, tall = q.shape === '9:16'
-  const [still, c] = canvas(W, H), panes: DuoPane[] = [], maps: DuoMap[] = [], over = boxes.length === 1
+  const [still, c] = canvas(W, H), panes: DuoPane[] = [], maps: DuoMap[] = [], drives: NonNullable<Duo['drives']> = [], over = boxes.length === 1
   c.fillStyle = BG
   c.fillRect(0, 0, W, H)
   const box = (i: 0 | 1): Rect => boxes[over ? 0 : i]!
@@ -153,9 +152,10 @@ export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HT
       if (i && layout === 'pip') panes.push({ ...small(b), lap: i, crop, alpha: 1, round: 28 })
       else panes.push({ ...b, lap: i, crop, alpha: i && layout === 'ghost' ? 0.5 : 1, ...(i && layout === 'wipe' ? { cut: { ...b, x: b.x + b.w / 2, w: b.w / 2 } } : {}), ...(laid ? { align: q.align } : {}) })
     } else if (!over || !i) {
-      const { art, map: m } = mapOf(laps[0], b, q.span, { large: true, head: over ? 0.12 : 0.2, foot: over ? 0.16 : 0.18 })
-      c.drawImage(art, b.x, b.y)
-      maps.push(m)
+      c.clearRect(b.x, b.y, b.w, b.h)
+      const of = <T,>(v: readonly T[]): T[] => q.slots.map((k) => v[k]!), w = Math.min(300, b.w * 0.36), h = w * 0.62
+      drives.push({ ...b, head: over ? 0.14 : 0.24, foot: over ? 0.16 : 0.2, inset: b.w > 700 ? { x: b.x + b.w - w - 32, y: b.y + 190, w, h } : null,
+        drive: driveOf({ laps, ink: { ...ink, fg3: THEME.dim, speed: [] }, parts: q.answer.parts.map((p) => ({ ...p, ms: of(p.ms), level: of(p.level) })), corners: q.answer.corners.map((k) => ({ ...k, laps: of(k.laps) })) }) })
     }
     if (!over || !i) { shade(c, b, b.y, b.y + 220); shade(c, b, b.y + b.h, b.y + b.h - 200, 0.6) }
   }
@@ -187,7 +187,7 @@ export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HT
     return { x, y: b.y + b.h - 34, px, side: right ? 'right' as const : 'left' as const }
   }) as Duo['speeds']
   if (map && q.map) {
-    const { art, map: m } = mapOf(laps[0], map, q.span, { large: false })
+    const { art, map: m } = mapOf(laps[0], map)
     c.drawImage(art, map.x, map.y)
     maps.push(m)
     // The stretch the clip shows, along the road.
@@ -232,7 +232,7 @@ export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HT
   return {
     still, end,
     duo: {
-      w: W, h: H, panes, maps, speeds, gap: { ...gap, px: 72 }, last: { x: mid, y: gy, px: big, where: q.words.where },
+      w: W, h: H, panes, maps, drives, speeds, gap: { ...gap, px: 72 }, last: { x: mid, y: gy, px: big, where: q.words.where },
       laps: ([0, 1] as const).map((i) => ({ name: short(q.who[i].name), at: q.at[i], t: laps[i].t, speed: laps[i].speed, ink: ink.slots[i] })) as Duo['laps'],
       from: q.span[0], to: q.span[1], slow: q.slow, level: q.level, gain: ink.gain, loss: ink.loss,
     },

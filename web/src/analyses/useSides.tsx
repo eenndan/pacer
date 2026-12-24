@@ -1,13 +1,17 @@
 import { useMemo, useRef } from 'preact/hooks'
 import type { PlayerSide } from '../compare/ComparePlayer'
-import { Chase } from './Chase'
+import { DriveMap } from '../compare/DriveMap'
 import type { Pair } from './usePair'
 
-/** The player's two laps; one without a video is shown from above. `moved`: tell it each place the player tells. */
-export function useSides(pair: Pair): { sides: readonly [PlayerSide, PlayerSide]; moved: (f: number) => void } {
-  const all = useRef(new Set<(f: number) => void>()).current, at = useRef(0)
-  const join = (move: (f: number) => void) => { all.add(move); move(at.current); return () => void all.delete(move) }
-  const sides = useMemo(() => pair.sides.map((s, i) => (s.clip || s.empty ? s : { ...s, empty: <Chase cmp={pair.cmp} slot={i as 0 | 1} join={join} /> })) as [PlayerSide, PlayerSide], [pair])
+type Move = (f: number) => void
+/** The player's two laps; where one has no video both are driven on a map, once. `moved`: tell it each place the player tells. */
+export function useSides(pair: Pair): { sides: readonly [PlayerSide, PlayerSide]; moved: Move } {
+  const all = useRef(new Set<Move>()).current, at = useRef(0), hold = useRef((_: boolean) => {}), held = useRef((on: boolean) => hold.current(on)).current
+  const join = useRef((move: Move) => { all.add(move); move(at.current); return () => void all.delete(move) }).current
+  const sides = useMemo(() => {
+    const { cmp } = pair, i = pair.sides.findIndex((s) => !s.clip && !s.empty)
+    return pair.sides.map((s, k) => (k !== i ? s : { ...s, map: { id: (k ? pair.a : pair.b).id, held }, empty: <DriveMap laps={cmp.laps.map((l) => l.lap)} parts={cmp.parts} corners={cmp.corners} join={join} hold={hold} label="No video: both laps on the track, from above" /> })) as [PlayerSide, PlayerSide]
+  }, [pair])
   const moved = useRef((f: number) => { at.current = f; for (const m of all) m(f) }).current
   return { sides, moved }
 }

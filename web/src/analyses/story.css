@@ -10,7 +10,7 @@
 @media (max-height: 520px) { .an-stage:has(.cmp-stage[data-n="2"][data-view=stack]) > .an-start > span { align-self: end; min-height: 44px; margin-bottom: 4px; font-size: 16px; } }
 .an-start:hover { background: linear-gradient(#0000, #0008); } .an-start:hover > span { transform: scale(1.04); }
 .an-reading { position: absolute; z-index: 4; left: 50%; bottom: var(--s3); translate: -50% 0; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--s3); border-radius: 999px; background: #0b0b0dcc; color: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
-.an-chase { position: absolute; inset: 0; display: block; background: radial-gradient(circle at 50% 62%, #232329, #0b0b0d 75%); } .an-chase > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
 .an-story[data-mode=story] .cmp-big { display: none; }
 .an-bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); }
 .an-bar .an-gap { flex: 1; } .an-bar > .k-seg { flex: none; }

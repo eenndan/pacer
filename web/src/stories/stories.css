@@ -71,3 +71,4 @@
 /* The page has the focus, for the arrows; a line round all of it says nothing (WEB-259). */
 .st-stage:focus { outline: none; }
 .st-shade { background: linear-gradient(#0b0b0d99, #0b0b0d00 16%), linear-gradient(to top, #0b0b0d 0, #0b0b0dd9 20%, #0b0b0d8c 38%, #0b0b0d00 58%); }
+.st-drive { position: absolute; inset: 0 0 30%; }
