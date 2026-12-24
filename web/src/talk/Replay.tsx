@@ -28,9 +28,24 @@ class Clock {
     if (this.from >= this.end - 50) this.seek(0)
     this.on = true
     this.since = performance.now()
-    // A sound that is a little shorter than what was done: its end is the page's own time.
-    if (this.audio) { this.audio.currentTime = this.from / 1000; const { audio } = this; audio.onended = () => { this.from = Math.max(this.from, audio.duration * 1000 || 0); this.since = performance.now() }; await audio.play().catch(() => { this.audio = null; this.since = performance.now() }) }
+    if (this.audio) await this.sound(this.audio)
   }
+  private async sound(audio: HTMLAudioElement): Promise<void> {
+    audio.currentTime = this.from / 1000
+    // A sound that is a little shorter than what was done: its end is the page's own time.
+    audio.onended = () => { this.from = Math.max(this.from, audio.duration * 1000 || 0); this.since = performance.now() }
+    // Paused before it had begun, it is no worse a sound; any other refusal leaves the page's own time.
+    await audio.play().catch((e: Error) => { if (e.name === 'AbortError' || this.audio !== audio) return; this.lose() })
+  }
+  /** The sound is here. It may come after the press on play: then it joins where the talk is by now. */
+  give(audio: HTMLAudioElement): void {
+    this.from = this.ms
+    this.since = performance.now()
+    this.audio = audio
+    if (this.on) void this.sound(audio)
+  }
+  /** It can't be played: on by the page's own time. */
+  lose(): void { this.from = this.ms; this.audio = null; this.since = performance.now() }
   pause(): void { this.from = this.ms; this.on = false; this.audio?.pause() }
 }
 
@@ -47,8 +62,8 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
       if (!b) return setSilent(true)
       const a = new Audio((url = URL.createObjectURL(b)))
       a.preload = 'auto'
-      a.onerror = () => { if (!off) { clock.audio = null; setSilent(true) } }
-      clock.audio = a
+      a.onerror = () => { if (!off) { clock.lose(); setSilent(true) } }
+      clock.give(a)
     }, () => setSilent(true))
     return () => { off = true; clock.audio?.pause(); clock.audio = null; if (url) URL.revokeObjectURL(url) }
   }, [talk, clock])
