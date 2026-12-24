@@ -128,7 +128,7 @@ function Laps(props: { laps: LapPost[]; track: string | null; clear: () => void;
 }
 /** While there is nothing of one's own: what is new here, so that the page is not a hole. */
 function Lively() {
-  const d = useAsync(() => api.feed(null), [], 'feed'), laps = d.data?.items.filter((p) => !p.mine).slice(0, 8)
+  const d = useAsync(() => api.feed(null), [], 'feed'), laps = d.data?.items.filter((p) => !p.mine).slice(0, 10)
   return d.error || laps?.length === 0 ? null : <section class="pf-lively" aria-labelledby="pf-lively"><h2 class="k-head" id="pf-lively">New from other drivers<a class="k-btn small" href="#/explore">Explore</a></h2>{laps ? <Grid>{laps.map((p) => <Tile key={p.id} post={p} by />)}</Grid> : <Waiting n={8} />}</section>
 }
 function Sets(props: { handle: string; name: string }) {
@@ -143,7 +143,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = await reader(); return { sample: r.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
   const rings = useLive(async () => (await stories()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
-  if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton h={200} /><Waiting /></div>
+  if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data, all = laps.data ?? [], best = finest(all)
   const again = () => { refreshFeed(); standing(() => api.user(handle)).then(p.set, p.retry); laps.retry() }
   const base = own ? '#/me' : to.user(user.handle), tracks = [...new Map(all.map((l) => [l.track.id, l])).keys()].map((id) => { const here = all.filter((l) => l.track.id === id); return here.reduce((b, l) => (l.lapTimeS < b.lapTimeS ? l : b)) })
@@ -194,7 +194,7 @@ export function Me(props: { tab?: MeTab }) {
   const me = useAsync(async () => ({ is: await api.me() }), [], 'still')
   if (me.error) return <Failed line={me.error} retry={me.retry} />
   // Nobody signed in is an answer; until there is one, a form would be taken away again with what was typed in it (WEB-137).
-  if (!me.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton h={200} /><Waiting /></div>
+  if (!me.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
   const { is } = me.data
   if (props.tab === 'privacy') return <Later key="settings" load={settings} with={{ me: is, onOut: me.retry }} />
   if (is) return <Profile key={is.handle} handle={is.handle} onMe={me.retry} tab={props.tab} />

@@ -14,16 +14,21 @@ export interface PosterDone { key: string; blob?: Blob; line?: string }
 type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
 
 /** Raised when the pictures change: the ones kept are drawn anew. */
-const VERSION = 4, STORE = 'world-pictures', KEEP = 600
+const VERSION = 5, STORE = 'world-pictures', KEEP = 600
 const urls = new Map<string, string>(), asked = new Map<string, Promise<string | null>>(), waiting = new Map<string, (b: Blob | null) => void>()
 let worker: Worker | null = null, broken = false
 
 /** Whether a lap is one of the sample's own, whose picture may be invented. */
 export const isSample = (p: { id: string }): boolean => /^s\d+$/.test(p.id)
 
+/** Under a roof there is nothing to see from the air. */
+const ROOFED = new Set(['lantern-yard'])
+
 /** Most laps are seen from beside the track, some from the kart or their driver's own head. */
 function shotOf(p: Posted): Pick<PosterJob, 'cam' | 'corner' | 'dice'> {
   const dice = hash(p.id), k = (dice >>> 5) % 20
+  // Under a roof the high camera stands on top of it: a black picture.
+  if (k === 19 && ROOFED.has(p.track.id)) return { dice, corner: (dice >>> 11) % 5, cam: 'grid' }
   return { dice, corner: (dice >>> 11) % 5, cam: k < 8 ? 'track' : k < 11 ? 'nose' : k < 15 ? 'onboard' : k < 17 ? 'chase' : k < 19 ? 'grid' : 'high' }
 }
 
@@ -80,8 +85,6 @@ export const posterFor = (post: Posted, ratio: Ratio, as?: As): Promise<string |
 /** The same if it is there already, for a first render that does not blink. */
 export const posterNow = (post: Posted, ratio: Ratio, as?: As): string | null => urls.get(keyOf(post, ratio, as)) ?? null
 
-/** Under a roof there is nothing to see from the air. */
-const ROOFED = new Set(['lantern-yard'])
 /** A sample track from the air. */
 export const trackPoster = (track: Pick<Track, 'id' | 'name' | 'lengthM'>, ratio: Ratio): Promise<string | null> => {
   const middle = middleOf(track.id)

@@ -105,4 +105,4 @@ export function peek(post: LapPost): void {
 
 export const Grid = (props: { children: ComponentChildren; class?: string; label?: string }) => <div class={`pt-grid ${props.class ?? ''}`} role="group" aria-label={props.label}>{props.children}</div>
 /** The rooms of tiles on their way. */
-export const Waiting = (props: { n?: number }) => <div class="pt-grid" aria-busy="true" aria-label="Loading laps">{Array.from({ length: props.n ?? 9 }, (_, i) => <span key={i} class="k-skel pt" />)}</div>
+export const Waiting = (props: { n?: number; /** In Explore's shape: one of six is large. */ mosaic?: boolean }) => <div class={`pt-grid ${props.mosaic ? 'mosaic' : ''}`} aria-busy="true" aria-label="Loading laps">{Array.from({ length: props.n ?? 9 }, (_, i) => <span key={i} class={`k-skel pt ${props.mosaic && i % 6 === 0 ? `big ${i % 12 ? 'right' : ''}` : ''}`} />)}</div>

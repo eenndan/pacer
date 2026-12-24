@@ -22,3 +22,4 @@
 }
 @media (prefers-reduced-motion: reduce) { .rc { animation: none; } .rc > :is(img, .k-art) { transition: none; } }
 @media (min-width: 1500px) { .rcs { gap: var(--s3); } .rc-foot > b { font-size: 19px; line-height: 24px; } .rc-foot { left: var(--s5); right: var(--s5); bottom: var(--s4); } }
+.rc:has(> .k-skel), .tk:has(> .k-skel) { background: none; animation: none; } .rc:has(> .k-skel)::before, .tk:has(> .k-skel)::before { display: none; } .bd-seg.k-skel { margin-bottom: var(--s3); }
