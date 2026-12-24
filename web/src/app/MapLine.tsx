@@ -63,6 +63,7 @@ const TIP = 'Colour the current lap\'s line by a channel: Speed (red = slow, gre
   'and its noise is not measured. ' +
   'Off leaves the plain racing line. The faint best-lap reference is unchanged.'
 
+const NAME: Record<LineMode, string> = { off: 'Plain', speed: 'Speed', delta: 'Δ to best', delta_rate: 'Δ rate', grip: 'Grip', brake_throttle: 'Pedal', elevation: 'Elevation' }
 const modeOf = (s: Session): LineMode =>
   (MODES.some(([m]) => m === s.lineMode) ? s.lineMode : 'speed') as LineMode
 /** Why a mode is not offered yet ('' = it is). */
@@ -142,8 +143,7 @@ export default function MapLine(props: { session: Session }) {
       const ctx = document.createElement('canvas').getContext('2d')
       if (!ctx || colour?.kind !== 'painted') return
       ctx.font = getComputedStyle(el).font
-      const pick = el.previousElementSibling as HTMLElement   // beside it on a phone (WEB-183)
-      const w = Math.max(0, row.clientWidth - 12 - (el.offsetTop < pick.offsetHeight ? pick.offsetWidth + 20 : 0))
+      const w = el.clientWidth
       const budget = (w * (1 - LEGEND_STRIP_MIN_SHARE)) / 2
       setNarrow(Math.max(ctx.measureText(colour.loText).width, ctx.measureText(colour.hiText).width) > budget)
     }
@@ -157,12 +157,29 @@ export default function MapLine(props: { session: Session }) {
     ? [narrow && short ? `${colour.loText} → ${colour.hiText}` : '', colour.tip ?? ''].filter(Boolean).join('\n') : ''
   return (
     <div class="line-ctl">
-      <select aria-label="Colour the lap's line by" title={TIP} value={mode}
-        onChange={(e) => pick((e.currentTarget as HTMLSelectElement).value as LineMode)}>
-        {MODES.map(([m, label]) => (
-          <option key={m} value={m} disabled={!!unready(m, s)}>{label + unready(m, s)}</option>
-        ))}
-      </select>
+      <div class="chip-row" role="radiogroup" aria-label="Colour the lap's line by" title={TIP}>
+        {MODES.map(([m, label], k) => {
+          const why = unready(m, s)
+          return (
+            <button key={m} type="button" class="tool-chip" role="radio" data-mode={m} aria-checked={m === mode} aria-disabled={!!why || undefined}
+              tabIndex={m === mode ? 0 : -1} title={why ? label.replace(/^Line: /, '') + why : undefined}
+              onClick={() => { if (!why) pick(m) }}
+              onKeyDown={(e) => {
+                const way = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+                if (!way) return
+                e.preventDefault()
+                e.stopPropagation()
+                for (let i = k + way; MODES[i]; i += way) if (!unready(MODES[i]![0], s)) {
+                  pick(MODES[i]![0])
+                  return ((e.currentTarget as HTMLElement).parentElement!.children[i] as HTMLElement).focus()
+                }
+              }}>
+              <i class="ramp" aria-hidden="true" ref={(el) => { if (el) el.style.background = m === 'off' ? 'var(--me, var(--acc))' : `conic-gradient(from 180deg, ${RAMP.filter((_, i) => i % 5 === 0).join(', ')})` }} />
+              {NAME[m]}
+            </button>
+          )
+        })}
+      </div>
       {colour?.kind === 'hint' ? <p class="line-key" data-line-legend="hint">{colour.text}</p>
         : colour?.kind === 'painted' && mode !== 'off' ? (
           <p class="line-key" ref={keyRef} data-line-legend={`${colour.loText}|${colour.hiText}`} title={keyTip || undefined}>

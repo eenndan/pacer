@@ -135,7 +135,7 @@
 /* ---- the panels ------------------------------------------------------------------------ */
 .main { --hands: 28px; flex: 1; display: grid; gap: var(--s3); min-height: 0;
   grid-template-columns: minmax(0, 16fr) minmax(0, 10fr) minmax(240px, 300px);
-  grid-template-rows: minmax(240px, 1fr) calc(clamp(150px, 24vh, 230px) + var(--hands));
+  grid-template-rows: minmax(240px, 1fr) calc(clamp(230px, 34vh, 340px) + var(--hands));
   grid-template-areas: "video map laps" "chart chart laps"; }
 .slot { min-width: 0; min-height: 0; border-radius: var(--r3); overflow: hidden; background: var(--panel);
   border: 1px solid var(--line); }
@@ -302,10 +302,8 @@
   .session { --vid: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
   .slot-video { height: var(--vid); }
   /* Over the map, not on it: its choice and its key lay over the corners' names (WEB-145). */
-  .slot-map { height: calc(min(68vw, 300px) + 110px); padding-block: 54px 56px; } .sector-hs { inset: 54px 0 56px; } .slot-map .map-scale { bottom: calc(56px + var(--s3)); }
-  .line-ctl { display: flex; align-items: center; gap: 0 var(--s2); right: 6px; }
-  .line-ctl select { flex: 0 1 auto; width: 56%; } .line-key { flex: 1; min-width: 0; margin: 0; font-size: var(--t-xs); } .line-key i { flex: 1; width: 0; min-width: 20px; }
-  .slot-chart { height: calc(220px + var(--hands)); }
+  .slot-map { height: calc(min(76vw, 340px) + 88px); } .slot-map .map-scale { bottom: calc(56px + var(--s3)); }
+  .slot-chart { height: calc(300px + var(--hands)); }
   .laps { overflow: visible; }
   /* WEB-188: what a lap's two small controls are for, said once over them; from the first paint, so that it moves nothing. */
   .laps:has(.vs)::before { content: "vs: both videos \00a0 ☐: drawn on the chart"; display: block; padding: var(--s2) var(--s3) 0; color: var(--dim); font-size: var(--t-xs); }

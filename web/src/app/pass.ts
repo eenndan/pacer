@@ -308,7 +308,7 @@ function ownsSideways(el: HTMLElement | null): boolean {
 }
 
 /** N: the next biggest Δ loss of the lap on the chart; after the last, the whole lap. */
-function nextLoss(): void {
+export function nextLoss(): void {
   const c = chart(), s = store.get().session, n = store.get().selectedLapN, d = c?.delta
   const lap = s?.laps.find((l) => l.n === n)
   if (!c || !s || !lap) return
