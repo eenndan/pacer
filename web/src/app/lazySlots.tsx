@@ -81,6 +81,16 @@ export function LazyMapLine(props: { session: Session }) {
   return <P session={props.session} />
 }
 
+// WEB-211: the chips over the chart.
+let toolsP: Promise<PanelMod> | null = null
+const loadTools = (): Promise<PanelMod> => (toolsP ??= import('./ChartTools'))
+export function LazyChartTools(props: { session: Session }) {
+  const mod = useLoaded(loadTools)
+  if (!mod) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
+
 // WEB-161: what the Laps table does beyond its cells (its sort, the Δbest bars, the hovers, the laps left out), a chunk of its own.
 let lapPlusP: Promise<PanelMod> | null = null
 const loadLapPlus = (): Promise<PanelMod> => (lapPlusP ??= import('./LapPlus'))
