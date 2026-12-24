@@ -119,10 +119,10 @@ export class SpeedChartView {
     const d = this.delta
     if (this.compare && this.primary && this.secondary) {
       parts[0] += ` (solid) against ${nameOf(this.secondary)} (dashed)`
-      if (d && d.deltaS.length) parts.push(`Δ to ${nameOf(this.secondary)} ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+      if (d && d.deltaS.length) parts.push(`gap to ${nameOf(this.secondary)} ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
     } else if (d && this.secondary && d.deltaS.length) {
       const best = this.secondary.n === s.summary.fastestN ? 'best' : 'lap'
-      parts.push(`Δ to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+      parts.push(`gap to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
     }
     const cs = s.corners?.list ?? []
     const sg = s.stats?.sectorGuides   // WEB-55
@@ -486,7 +486,7 @@ export class SpeedChartView {
     ctx.stroke()
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    const to = `Δ to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`
+    const to = `Gap to ${this.secondary ? nameOf(this.secondary) : this.more.length ? nameOf(lap) : 'ideal lap'}`
     plate(ctx, ink, x0 + 4, yt, ctx.measureText(to).width + 12, 16)
     ctx.fillStyle = ink.fg2
     ctx.fillText(to, x0 + 10, yt + 8.5)

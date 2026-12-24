@@ -30,6 +30,8 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
 #nav.dock > .nav-i { flex: 1; justify-content: center; height: 50px; padding: 0; color: var(--fg); } #nav.dock > .nav-i > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #nav.dock :focus-visible { outline-offset: -4px; }
 #nav.dock > .compare > svg { box-sizing: border-box; width: 52px; height: 34px; padding: 5px 0; border-radius: 12px; background: var(--g-heat); color: var(--on-flame); }
+/* On the analysis the filled one is the recording's own Compare (WEB-289: one main action to a screen). */
+body[data-page=analyse] #nav.dock > .compare > svg { background: var(--sf2); color: var(--fg); }
 
 #topbar { display: none; }
 @media (max-width: 767px) {

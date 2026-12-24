@@ -13,7 +13,8 @@ const COLOURS = Array.from({ length: STEPS }, (_, i) => heat(i / (STEPS - 1)))
 
 export interface Art { stop(): void }
 /** `pad`: CSS px kept free on each side (top, right, bottom, left). `placed` is told where a place on the track lies, each time that changes. */
-export function lapArt(canvas: HTMLCanvasElement, s: Session, lap: Lap, pad: () => [number, number, number, number], placed: (at: (x: number, y: number) => [number, number], centre: [number, number]) => void): Art {
+export function lapArt(canvas: HTMLCanvasElement, s: Session, lap: Lap, pad: () => [number, number, number, number], placed: (at: (x: number, y: number) => [number, number], centre: [number, number]) => void,
+  /** WEB-289: where the film beside it is, seconds into the lap; null: there is none, and the light runs by itself. */ film?: () => number | null): Art {
   const g = canvas.getContext('2d')!, a = lap.startIdx, n = Math.max(2, lap.endIdx - a + 1), still = matchMedia('(prefers-reduced-motion: reduce)').matches
   const xs = s.x.subarray(a, a + n), ys = s.y.subarray(a, a + n), v = s.speed.subarray(a, a + n), t = s.t.subarray(a, a + n)
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, lo = Infinity, hi = -Infinity
@@ -126,7 +127,7 @@ export function lapArt(canvas: HTMLCanvasElement, s: Session, lap: Lap, pad: () 
     if (!full || document.hidden) return
     began ||= now
     const e = now - began
-    if (e >= DRAW_MS) { seen = true; return paint((((e - DRAW_MS) / 1000) * REPLAY) % (t[last]! - t[0]!)) }
+    if (e >= DRAW_MS) { seen = true; return paint(film?.() ?? (((e - DRAW_MS) / 1000) * REPLAY) % (t[last]! - t[0]!)) }
     const f = 1 - (1 - e / DRAW_MS) ** 3, to = Math.max(1, Math.round(f * last))
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.clearRect(0, 0, canvas.width, canvas.height)
