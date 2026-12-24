@@ -8,6 +8,7 @@
 //   npm run smoke -- --plain                         Chrome with no 3D at all, for a machine without a graphics chip (CI): the lap films are drawn the app's plain way
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
+//   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
 //
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
@@ -19,7 +20,7 @@ import { chromium, firefox, webkit } from 'playwright'
 
 const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
-const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), throttle = Number(after('--throttle', 1)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
 const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))   // two chapters of a made-up GoPro
 const expect = (ok, why) => { if (!ok) throw new Error(why) }
@@ -219,9 +220,9 @@ const WALKS = {
     await on('radio', 'Time').click()
     await on('button', /^Make .* the reference$/).last().click()
     await on('region', 'C6 in full').waitFor()   // the corner stays through a change of reference
-    await page.waitForTimeout(500)
-    const hash = await page.evaluate(() => location.hash)
-    expect(/^#\/compare\/s50\/s1\/s156\?/.test(hash) && /p=c6/.test(hash) && /x=s/.test(hash) && /diff/.test(hash), `the address says ${hash}`)
+    // The address follows a third of a second after the last thing that changed: the laps that still come in are among them (WEB-280).
+    const says = () => /^#\/compare\/s50\/s1\/s156\?/.test(location.hash) && ['p=c6', 'x=s', 'diff'].every((x) => location.hash.includes(x))
+    await page.waitForFunction(says, null, { timeout: 10_000 }).catch(async () => expect(false, `the address says ${await page.evaluate(() => location.hash)}`))
     step('opened anew')
     const other = await ctx.newPage()
     await other.addInitScript(() => localStorage.setItem('pacer.compare.channels', '["speed"]'))
@@ -236,8 +237,10 @@ const WALKS = {
     for (const [width, height] of [[768, 1024], [1024, 768]]) {
       step(`${width} wide`)
       await page.setViewportSize({ width, height })
+      // The second time the address is the same: nothing is loaded, the page is turned, and on a slow computer it is still drawn anew (WEB-280).
       await go('#/compare/s156/s1/s50?ch=delta.speed')
       const lost = on('button', /^C\d+: .* lost.*Play it$/).first()
+      await page.locator(width < 960 ? '.cs-tall' : '.cs-wide').waitFor().catch(() => { throw new Error(`the page is not drawn for ${width} px`) })
       await lost.scrollIntoViewIfNeeded()
       await lost.tap()
       await on('group', /^Stop in C\d/).getByRole('button', { name: 'Apex' }).waitFor()
@@ -346,10 +349,15 @@ const WALKS = {
     await note.fill(said)
     await on('button', /^Add note at C/).click()
     await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()
-    await on('button', 'Send review, 1 note').click()
-    await page.getByText(said).first().waitFor()
+    // Reloaded at once, a note is still there, to be sent (WEB-280).
     await page.reload()
-    await page.getByText(said).first().waitFor()
+    const send = on('button', 'Send review, 1 note')
+    await send.waitFor().catch(() => { throw new Error('a note is lost by a reload right after it was added') })
+    await send.click()
+    const sent = () => page.getByRole('article').filter({ hasText: said }).getByRole('button', { name: 'Delete your review' }).waitFor()
+    await sent().catch(() => { throw new Error('the review is not shown as sent') })
+    await page.reload()
+    await sent().catch(() => { throw new Error('a sent review is not there after a reload') })
   },
   'analysis-post': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1')
@@ -523,11 +531,13 @@ const WALKS = {
   // Half a window, or 200 % on a computer (WEB-263).
   'demo-half-window': async ({ page, go, on }) => {
     await demo({ go, on })
-    for (const width of [720, 861, 1001]) {
+    // Once more in a font a tenth wider than the Mac's, as Linux has them (WEB-280).
+    for (const font of ['its own font', 'a wide font']) for (const width of [720, 861, 1001]) {
+      if (font === 'a wide font') await page.evaluate(() => document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans"'))
       await page.setViewportSize({ width, height: 900 })
       await page.waitForTimeout(400)
-      const cut = await page.evaluate(() => ['.laps', '.track-name', '.side-tabs'].filter((q) => { const e = document.querySelector(q); return e.scrollWidth > e.clientWidth }))
-      expect(!cut.length, `${cut.join(', ')} wider than its room at ${width}`)
+      const cut = await page.evaluate(() => ['.laps', '.track-name', '.side-tabs'].flatMap((q) => { const e = document.querySelector(q); return e.scrollWidth > e.clientWidth ? `${q} ${e.scrollWidth} in ${e.clientWidth} px` : [] }))
+      expect(!cut.length, `wider than its room at ${width}, ${font}: ${cut.join(', ')}`)
     }
   },
   'corner-by-its-name': async ({ page, go, on }) => {
@@ -894,6 +904,7 @@ async function run(name) {
   })
   try {
     page = await ctx.newPage()
+    if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     const said = await walk({
       page, ctx, url,
       go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') },

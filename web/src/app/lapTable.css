@@ -75,6 +75,8 @@
   .laps .vs:not([aria-pressed=true]) { display: none; } .laps .n { margin-right: 5px; }
   .laps.many .on-chart { display: none; } .laps.many td.time { font-size: 15px; } .laps.many td.gap { min-width: 0; font-size: 13px; } .laps.many { --cell: 4px; } .laps.many td.s > span { min-width: 0; padding: 0 5px; font-size: 12px; } .laps.many :is(th, td).s { padding-inline: 2px; }
 }
+/* The narrowest of them has room for a wider font than the Mac's (WEB-280). */
+@container pane (max-width: 345px) { .laps:not(.many) :is(th, td):first-child { padding-left: 8px; } .laps:not(.many) .on-chart { width: 36px; padding-inline: 1px; } .laps:not(.many) .star { padding: 0 4px; } .laps:not(.many) .more-col { width: 30px; padding-right: 0; } }
 @media (hover: none) { .laps .vs:not([aria-pressed=true]) { display: none; } }
 @media (pointer: coarse) {
   .laps .vs { position: relative; } .laps .vs::after, .laps .lay::after, .dots::after { content: ""; position: absolute; inset: -10px -4px; }
