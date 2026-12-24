@@ -32,7 +32,7 @@ async function made(r: Reader, lap: LapPost, m: Made): Promise<KeptReview | null
   if (!vs) return null
   const f = await factsOf(lap, vs), at = (c: { apex: number }) => Math.round(c.apex * lap.trace.lengthM), top = f.lost[0], keep = f.won[0]
   const notes: ReviewNote[] = [...f.lost.slice(0, 2).map((c, i): ReviewNote => ({ id: `${m.id}-${i}`, atM: at(c), kind: 'try', text: /brakes/.test(why(c)) ? 'Move the braking point a little later.' : /apex/.test(why(c)) ? 'Release the brake sooner and carry more speed in.' : 'Open the exit and get on the throttle sooner.' })),
-    ...(keep ? [{ id: `${m.id}-k`, atM: at(keep), kind: 'keep' as const, text: 'This is your best corner. Leave it as it is.' }] : [])]
+    ...(keep ? [{ id: `${m.id}-k`, atM: at(keep), kind: 'keep' as const, text: 'Quicker here. Leave it as it is.' }] : [])]
   const first = top?.n ?? f.corners[0]?.n ?? 1
   return { id: m.id, by: m.by, of: '', at: m.at, notes: notes.sort((a, b) => a.atM - b.atM), first, summary: top ? `Against ${vs.author.name}'s lap, start with C${first}.` : `Close to ${vs.author.name}'s lap: no single corner stands out.` }
 }

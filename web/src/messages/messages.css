@@ -76,3 +76,4 @@
   .nm-foot, .ap-foot { margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4) - env(safe-area-inset-bottom)); padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); bottom: calc(-1 * var(--s4) - env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .ms-m, .ms-pop, .ms-dots > i { animation: none !important; } }
+.ms a:hover { text-decoration: none; }
