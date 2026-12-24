@@ -4,6 +4,7 @@ import './board.css'
 import './cards.css'
 import { gap, lapTime } from '../app/format'
 import { compareHref } from '../compare/href'
+import { LEVEL_S } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -40,7 +41,7 @@ function Row(props: { of: TrackRecords; r: ClassRecord; me: User | null; mine?: 
       <div class="bd-what">
         <a class="k-head" href={to.track(track.id, `class=${r.vehicleClass}`)}>{track.name}</a>
         <a class="bd-lead" href={to.user(lap.author.handle)}><Avatar user={lap.author} size={24} /><span>{own ? 'You' : lap.author.name}</span></a>
-        <span class="k-meta">Held {held(lap.createdAt)}{r.marginS ? ` · ${r.marginS.toFixed(3)} s clear` : ''}</span>
+        <span class="k-meta">Held {held(lap.createdAt)}{r.marginS === null ? '' : r.marginS < LEVEL_S ? ' · by a hair' : ` · ${r.marginS.toFixed(3)} s clear`}</span>
       </div>
       <div class="bd-fig">
         <a href={to.lap(lap.id)} aria-label={`The record lap, ${lapTime(lap.lapTimeS)}`}><LapTime s={lap.lapTimeS} size="m" /></a>

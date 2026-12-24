@@ -63,7 +63,7 @@ function OneChallenge(props: { id: string }) {
       <header class="gr-head">
         <span class="gr-art" data-theme="dark">{line ? <TrackArt line={line} run={state === 'running'} /> : null}</span>
         <div class="gr-what">
-          <p class="gr-line"><span class={state === 'running' ? 'bd-pill live' : 'bd-pill'} role="timer">{state === 'running' ? `${span(c.endsAt - now)} left` : state === 'upcoming' ? `Starts in ${span(c.startsAt - now)}` : 'Finished'}</span></p>
+          <p class="gr-line"><span class={state === 'running' ? 'bd-pill running' : 'bd-pill'} role="timer">{state === 'running' ? `${span(c.endsAt - now)} left` : state === 'upcoming' ? `Starts in ${span(c.startsAt - now)}` : 'Finished'}</span></p>
           <Heading title={c.title} />
           <p class="gr-line"><Chip icon="map-pin" href={to.track(c.track.id, `class=${c.vehicleClass}`)}>{c.track.name}</Chip>{c.club ? <Chip icon="users" href={to.club(c.club.id)}>{c.club.name}</Chip> : null}<Chip>{c.vehicleClass}</Chip>{c.conditions ? <Chip>{c.conditions}</Chip> : null}{c.mine ? <Chip>Made by you</Chip> : null}{c.sample ? <Chip>Sample</Chip> : null}{c.hidden ? <Chip>Hidden</Chip> : null}</p>
           {state === 'running' ? <span class="bd-progress" role="progressbar" aria-label="Time gone" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done)}><i style={{ width: `${done}%` }} /></span> : null}
@@ -174,7 +174,7 @@ export function Challenges() {
   const of = (s: ChallengeState) => seen(all.data?.filter((c) => c.state === s) ?? []), at = picked ?? (['running', 'upcoming', 'finished'] as const).find((s) => of(s).length) ?? 'running', list = of(at)
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="Challenges" /><div class="bd-acts"><a class="k-btn" href="#/clubs">Clubs</a><a class="k-btn primary" href={to.challenge('new')}>New challenge</a></div></header>
+      <header class="bd-top"><Heading title="Challenges" /><div class="bd-acts"><a class="k-btn primary" href={to.challenge('new')}>New challenge</a></div></header>
       <Segmented label="Challenges" class="bd-seg" value={at} onChange={pick} options={(['running', 'upcoming', 'finished'] as const).map((s) => ({ value: s, label: STATE[s] }))} />
       {all.error ? <Failed line={all.error} retry={all.retry} /> : !all.data ? <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>
         : list.length ? <ChallengeList list={list} state /> : <Empty icon="flag-checkered" title={NONE[at]} line="Pick a track, a class and an end." />}

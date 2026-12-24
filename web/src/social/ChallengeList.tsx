@@ -63,7 +63,7 @@ export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?
           <li key={c.id} class="bd-card">
             <span class="bd-art" data-theme="dark">
               {line ? <TrackArt line={line} foot={0.1} /> : null}
-              <span class="bd-on top"><span class={s === 'running' ? 'bd-pill live' : 'bd-pill'}>{s === 'running' ? `${span(c.endsAt - now)} left` : s === 'upcoming' ? `Starts in ${span(c.startsAt - now)}` : 'Finished'}</span>{c.me ? <span class="bd-pill mine">You {over ? 'finished' : 'are'} {nth(c.me.rank)}</span> : null}</span>
+              <span class="bd-on top"><span class={s === 'running' ? 'bd-pill running' : 'bd-pill'}>{s === 'running' ? `${span(c.endsAt - now)} left` : s === 'upcoming' ? `Starts in ${span(c.startsAt - now)}` : 'Finished'}</span>{c.me ? <span class="bd-pill mine">You {over ? 'finished' : 'are'} {nth(c.me.rank)}</span> : null}</span>
             </span>
             <div class="bd-body">
               <a class="bd-go bd-title" href={to.challenge(c.id)}>{c.title}</a>

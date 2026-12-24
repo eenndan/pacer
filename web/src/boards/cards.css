@@ -5,7 +5,7 @@
 .bd-art > .k-art { position: absolute; inset: 0; } .bd-art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff14; pointer-events: none; }
 .bd-art .bd-on { position: absolute; z-index: 1; left: var(--s3); right: var(--s3); display: flex; align-items: center; gap: var(--s2); } .bd-on.top { top: var(--s3); justify-content: space-between; } .bd-on.end { bottom: var(--s3); }
 .bd-art.shade::before { content: ""; position: absolute; z-index: 1; inset: 40% 0 0; background: var(--g-scrim); }
-.bd-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 10px; border-radius: 13px; background: #0b0b0dcc; color: #fff; font-size: 12px; font-weight: 700; } .bd-pill.live { background: var(--g-heat); color: #1a0800; } .bd-pill.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.bd-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 10px; border-radius: 13px; background: #0b0b0dcc; color: #fff; font-size: 12px; font-weight: 700; } .bd-pill.running { background: var(--g-heat); color: #1a0800; } .bd-pill.running::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .bd-pill.mine { background: #fff; color: #0b0b0d; }
 @media (hover: hover) { .bd-card:hover .bd-art { transform: scale(1.012); } }
 .bd-card .bd-title { font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }

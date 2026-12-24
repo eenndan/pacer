@@ -164,7 +164,7 @@ export function Clubs() {
   const all = useAsync(() => api.clubs(), [])
   return (
     <div class="bd soc-group">
-      <header class="bd-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn" href="#/challenges">Challenges</a><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
+      <header class="bd-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
       {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
     </div>
   )
