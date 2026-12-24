@@ -66,11 +66,12 @@ export async function probeVideo(file: File, info: ChapterVideo): Promise<ProbeR
   let mc: ProbeResult['info']
   try {
     if (navigator.mediaCapabilities?.decodingInfo) {
-      const r = await navigator.mediaCapabilities.decodingInfo({
+      // No answer in 3 s is none, as with the worker: the page must not stay without a word on a film that does not play (WEB-280).
+      const r = await Promise.race([navigator.mediaCapabilities.decodingInfo({
         type: 'file',
         video: { contentType, width: info.width, height: info.height, bitrate, framerate: info.fps || 30 },
-      })
-      mc = { supported: r.supported, smooth: r.smooth, powerEfficient: r.powerEfficient }
+      }), new Promise<null>((ok) => setTimeout(ok, 3000, null))])
+      if (r) mc = { supported: r.supported, smooth: r.smooth, powerEfficient: r.powerEfficient }
     }
   } catch {
     // An unparseable codec string throws: treat it as unknown, and let canPlayType decide.
