@@ -130,20 +130,24 @@ if os.environ.get('EDGE_MARKED'):
     # columns across the middle of the frame (clear of the overlay's pills), and a sound track.
     import subprocess
     import numpy as np
+    # WEB-192: or another camera's picture, "width height frames-a-payload encoder options": the columns fill its width too
+    W, H, PER, *CODEC = (os.environ.get('EDGE_PICTURE') or '320 180 30 libx264 -preset ultrafast').split()
+    W, H, PER = int(W), int(H), int(PER)
     def marked(path, truth, first_payload, n_payloads, ffmpeg):
-        k = first_payload * sg.FRAMES_PER_PAYLOAD + np.arange(n_payloads * sg.FRAMES_PER_PAYLOAD)
-        enc = subprocess.Popen([ffmpeg, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', '320x180',
-                                '-r', '30000/1001', '-i', 'pipe:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
-                                '-x264-params', 'keyint=30:min-keyint=30:scenecut=0:bframes=0', '-video_track_timescale', '30000',
+        k = first_payload * PER + np.arange(n_payloads * PER)
+        enc = subprocess.Popen([ffmpeg, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', f'{W}x{H}',
+                                '-r', f'{PER * 1000}/1001', '-i', 'pipe:0', '-c:v', *CODEC, '-pix_fmt', 'yuv420p',
+                                *(['-x264-params', 'keyint=30:min-keyint=30:scenecut=0:bframes=0'] if 'libx264' in CODEC else ['-g', str(PER), '-bf', '0']),
+                                '-video_track_timescale', str(PER * 1000),
                                 '-n', path], stdin=subprocess.PIPE)
         for n in k:
-            row = np.repeat(np.where((n >> np.arange(16)) & 1, 235, 20).astype(np.uint8), 20)
-            f = np.full((180, 320), 90, np.uint8)
-            f[60:120] = row
+            row = np.repeat(np.where((n >> np.arange(16)) & 1, 235, 20).astype(np.uint8), W // 16)
+            f = np.full((H, W), 90, np.uint8)
+            f[H // 3:H * 2 // 3] = row
             enc.stdin.write(f.tobytes())
         enc.stdin.close()
         assert enc.wait() == 0
-    kw = {'video': marked, 'audio': True}
+    kw = {'video': marked, 'audio': True, 'frames_per_payload': PER}
 for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
@@ -167,6 +171,9 @@ const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE:
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
 const joined = () => need('joined', () => gen('joined', 16, 2, false, 0, { EDGE_SLOW: '8:7:0.45' }))  // WEB-174: a slow pass, on over the join of its two chapters
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
+const HEVC = process.platform === 'darwin'   // as a GoPro codes it, where there is an encoder and a decoder for it
+const otherCamera = () => need('otherCamera', () => gen('otherCamera', 4, 1, false, 0, { EDGE_MARKED: '1', EDGE_DAY: '3', EDGE_SLOW: '0:0:0.95,1:0:0.95,3:0:0.95',   // WEB-192: marked()'s circuit three days
+  EDGE_PICTURE: `480 360 60 ${HEVC ? 'hevc_videotoolbox -tag:v hvc1 -b:v 3M' : 'libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 2M'}` }))                             // on: 4:3, 59.94 fps, another codec
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
 const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
@@ -7939,6 +7946,179 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!out.length, `asked ${out.slice(0, 3)}`)
     return `lap ${A} (across the seam) over lap ${B}: ${name}, ${v.width}×${v.height}, ${KEPT.n} frames, ${v.duration} s, ${KEPT.at.length} sampled frames show the desktop's moment of both laps` +
       `${desk ? '' : ' (the desktop not importable here: its kept answer)'}; ${ratio}x real time; side by side ${wide.v.width}×${wide.v.height}, the same frames; cancelled: no file, the held drop opened`
+  },
+
+  // WEB-192. The comparison video of laps from two recordings, whose cameras differ in shape, frame rate and codec, each way round: every
+  // frame numbered, so the file says which moment of each lap it shows, held to the desktop's plan of the same pair (or its kept answer).
+  // Its frame, size and time are said before it starts; a cancel and a reference whose file is gone leave no file behind.
+  async 'compare-two-recordings'(page) {
+    const mine = marked(), theirs = otherCamera(), out = foreign(page), R = 1000 / 1001
+    // the desktop's plan: [frame of the film, the numbers its two panes show], for a browser with no desktop beside it
+    const KEPT = { mine: { b: 4, n: 1361, at:
+        [[0,4342,11480], [1,4343,11482], [2,4344,11484], [43,4385,11580], [84,4426,11662], [125,4467,11744], [166,4508,11824], [207,4549,11908], [248,4590,11990],
+        [289,4631,12072], [330,4672,12154], [371,4713,12236], [412,4754,12316], [453,4795,12398], [494,4836,12478], [535,4877,12560], [576,4918,12640], [617,4959,12722],
+        [658,5000,12804], [699,5041,12884], [740,5082,12964], [781,5123,13044], [822,5164,13124], [863,5205,13206], [904,5246,13288], [945,5287,13372], [986,5328,13456],
+        [1027,5369,13540], [1068,5410,13622], [1109,5451,13704], [1150,5492,13786], [1191,5533,13866], [1232,5574,13946], [1273,5615,14026], [1314,5656,14104],
+        [1355,5697,14184], [1358,5700,14190], [1359,5701,14192], [1360,5702,14194]] },
+      theirs: { b: 5, n: 2748, at:
+        [[0,8734,7058], [1,8735,7059], [2,8736,7059], [43,8777,7075], [84,8818,7093], [125,8859,7113], [166,8900,7133], [207,8941,7153], [248,8982,7173], [289,9023,7193],
+        [330,9064,7213], [371,9105,7233], [412,9146,7253], [453,9187,7273], [494,9228,7293], [535,9269,7313], [576,9310,7333], [617,9351,7353], [658,9392,7374],
+        [699,9433,7394], [740,9474,7414], [781,9515,7435], [822,9556,7455], [863,9597,7475], [904,9638,7494], [945,9679,7514], [986,9720,7534], [1027,9761,7554],
+        [1068,9802,7574], [1109,9843,7593], [1150,9884,7613], [1191,9925,7633], [1232,9966,7653], [1273,10007,7673], [1314,10048,7693], [1355,10089,7713], [1396,10130,7734],
+        [1437,10171,7754], [1478,10212,7774], [1519,10253,7795], [1560,10294,7815], [1601,10335,7834], [1642,10376,7855], [1683,10417,7875], [1724,10458,7895],
+        [1765,10499,7916], [1806,10540,7936], [1847,10581,7957], [1888,10622,7977], [1929,10663,7996], [1970,10704,8016], [2011,10745,8036], [2052,10786,8056],
+        [2093,10827,8076], [2134,10868,8096], [2175,10909,8116], [2216,10950,8136], [2257,10991,8155], [2298,11032,8175], [2339,11073,8195], [2380,11114,8216],
+        [2421,11155,8237], [2462,11196,8258], [2503,11237,8278], [2544,11278,8299], [2585,11319,8320], [2626,11360,8341], [2667,11401,8362], [2708,11442,8383],
+        [2745,11479,8402], [2746,11480,8403], [2747,11481,8403]] } }
+    const A = 3
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, math, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/src/analysis']
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+import dump_compare_export as d
+from studio import export_video
+files = json.loads(sys.argv[2])
+def plan(mine, theirs, a, ra, rb):
+    s, ref = d.Session.load(files[mine]), d.Session.load(files[theirs])
+    why = s.set_reference_session(ref)
+    assert why is None, why
+    b, fps = s.reference_lap_id(), ra * 1000 / 1001
+    c = d.pair_case(s, a - 1, b, fps, ref)
+    tb = export_video.lap_window_for_export(ref, b)[0]
+    num = lambda t, r: math.floor((t + 1e-4) * r * 1000 / 1001)   # the frame showing at t
+    return {'b': b + 1, 'n': c['n'], 'at': [[r[0], num(r[1], ra), num(tb + r[2] / fps, rb)] for r in c['rows']]}
+print(json.dumps({'mine': plan('mine', 'theirs', 3, 30, 60), 'theirs': plan('theirs', 'mine', 3, 60, 30)}))
+`, root, JSON.stringify({ mine, theirs })], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    if (desk) expect(JSON.stringify(desk) === JSON.stringify(KEPT), `the desktop's plan is now ${JSON.stringify(desk)}: update KEPT`)
+    const till = (what, f, arg, timeout = 15000) => page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }).catch(async (e) => expect(false, `${what}: ${String(e).slice(0, 80)}; ${await page.$$eval('.ref-said, .export .err', (l) => l.map((x) => x.textContent).join(' | '))}`))
+    const button = '.export .more-body button:has-text("Export comparison video")', said = () => text(page, '[data-compare=cost]')
+    const more = async () => { if (!(await page.$('.export details[open]'))) await page.click('.export summary'); await page.waitForSelector('[data-compare=cost]') }
+    const left = () => page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) k.push(n); return k.filter((n) => /mp4|crswap/.test(n)) })
+    /** `files` read as the reference of the page that is up, and compared with lap A of it. */
+    const compared = async (files, bN) => {
+      await page.waitForSelector('.ref-panel', { timeout: 30000 })
+      await lineSettled(page)
+      await page.locator('section.laps tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${A}(\\D|$)`) }) }).locator('td:nth-child(2)').click()
+      if (!(await page.$('.ref-panel[open]'))) await page.click('.ref-panel > summary')
+      const [ask] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Load reference recording…')])
+      await ask.setFiles(files)
+      await till('no reference', () => document.querySelector('.ref-chip'), null, 30000)
+      expect(!(await page.$(button)), 'the control before the two are compared')
+      await page.click('text=Compare vs reference recording')
+      await till('no second picture', () => window.__pacerCompare?.settle?.doneAt > 0, null, 30000)
+      await more()
+      expect((await text(page, button)) === `Export comparison video (lap ${A} vs ref lap ${bN})`, `control: ${await text(page, button)}`)
+    }
+    /** One export, and what its file shows: lap A's picture w × h, the other's inside a pane that size, from (x, y) in it and k times its columns' 16th. */
+    const exported = async (name, plan, w, h, B, fps) => {
+      const line = await said(), m = /^(\d+) × (\d+): two panes of (\d+) × (\d+), one above the other\. (\d+) s of video: (?:about|at most) (\d+) MB, about \d+ (?:s|min) to make\.$/.exec(line)
+      expect(m && [m[1], m[2], m[3], m[4]].join() === [w, 2 * h, w, h].join() && Math.abs(m[5] - plan.n / fps) < 1, `before it starts it says "${line}"`)
+      const log = page.waitForEvent('console', { predicate: (c) => c.text().startsWith('[export]'), timeout: 180000 })
+      await page.click(button)
+      await Promise.race([log, page.waitForSelector('[data-export=error]', { timeout: 180000 })])
+      expect(!(await page.$('[data-export=error]')), await text(page, '[data-export=error] [role=alert]').catch(() => 'an error'))
+      await page.waitForSelector('.export .more-body button:has-text("Comparison saved ✓")')
+      const as = await page.evaluate(() => window.__savedAs), file = join(tmp, `two-${Date.now()}.mp4`)
+      writeFileSync(file, await fromStore(page, as))
+      expect(as === `${name}_lap${A}_vs_lap${plan.b}_compare.mp4`, `named ${as}`)
+      const v = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' })).streams, mb = statSync(file).size / 1e6
+      const pic = v.find((x) => x.codec_type === 'video'), snd = v.find((x) => x.codec_type === 'audio')
+      expect(pic.codec_name === 'h264' && pic.width === w && pic.height === 2 * h && Number(pic.nb_read_frames) === plan.n, `video ${pic.codec_name} ${pic.width}×${pic.height}, ${pic.nb_read_frames} frames, planned ${plan.n}`)
+      expect(snd && Math.abs(Number(snd.duration) - plan.n / fps) < 0.05, `audio ${snd?.duration} s of ${(plan.n / fps).toFixed(3)}`)
+      const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 2 ** 31 - 1 })
+      rmSync(file)
+      const at = (i, x, y) => px[i * w * 2 * h + Math.round(y) * w + Math.round(x)]
+      const number = (i, x0, y, col) => Array.from({ length: 16 }, (_, k) => (at(i, x0 + col * (k + 0.5), y) > 128 ? 2 ** k : 0)).reduce((a, b) => a + b, 0)
+      const wrong = plan.at.map(([i, a, b]) => [i, number(i, 0, h / 2, w / 16), a, number(i, B.x, h * 1.5, B.col), b]).filter(([, a, wa, b, wb]) => a !== wa || b !== wb)
+      expect(!wrong.length, `${wrong.length} of ${plan.at.length} sampled frames show another moment: ${wrong.slice(0, 4).map(([i, a, wa, b, wb]) => `frame ${i}: ${a} (want ${wa}) over ${b} (want ${wb})`).join('; ')}`)
+      const [bx, by] = B.black, bar = at(5, bx, h + by)
+      expect(bar < 40, `beside the other shape's picture it is ${bar}, not black`)
+      await more()
+      const now = await said(), after = Number(/about (\d+) MB/.exec(now)?.[1])
+      expect(Math.abs(after - mb) <= 0.1 * mb + 1, `the file is ${mb.toFixed(1)} MB; the next one is said to be: "${now}"`)
+      return `${w}×${2 * h} ${mb.toFixed(1)} MB (said "${line.split('. ')[1]}")`
+    }
+    const plans = desk ?? KEPT, stem = (f) => basename(f[0]).replace(/\.[^.]*$/, ''), got = []
+    expect((await open(page, mine)) === 'laps', 'no laps')
+    await step('a 4:3 HEVC lap at 59.94 under a 16:9 H.264 one at 29.97', async () => {
+      await compared(theirs, plans.mine.b)
+      got.push(await exported(stem(mine), plans.mine, 320, 180, { x: 40, col: 15, black: [10, 90] }, 30 * R))
+    })
+    await step('its choices fit, and say another file', async () => {
+      const was = await said()
+      await page.selectOption('.export select[data-compare=layout]', '1')
+      await till('the line stayed', (w) => document.querySelector('[data-compare=cost]').textContent !== w, was)
+      expect(/^640 × 180: two panes of 320 × 180, side by side\. /.test(await said()), await said())
+      for (const w of [360, 768, 1280]) { await sized(page, w); await more(); await fits(page, `the box at ${w}`) }
+      await page.selectOption('.export select[data-compare=layout]', '0')
+    })
+    await step('another of its laps in the second pane is the one exported', async () => {
+      const other = (await page.$$eval('.cmp-pick option', (o) => o.map((x) => Number(x.value)))).find((n) => n !== plans.mine.b)
+      await page.selectOption('.cmp-pick', String(other))
+      await till('the control kept the lap', (n) => [...document.querySelectorAll('.export button')].some((b) => b.textContent.endsWith(`vs ref lap ${n})`)), other)
+    })
+    await step('cancelled: no file', async () => {
+      await page.evaluate(async () => { const d = await navigator.storage.getDirectory(); for (const n of [`${window.__savedAs}`]) await d.removeEntry(n) })
+      await more()
+      await page.click(button)
+      await till('it does not run', () => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''))
+      await page.click('[data-export=running] button')
+      await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 10000 })
+      expect(!(await left()).length, `a cancelled one left ${await left()}`)
+    })
+    await step("a lap's own export is against the reference", async () => {
+      await page.evaluate(() => {
+        const post = Worker.prototype.postMessage
+        window.__asked = []
+        Worker.prototype.postMessage = function (m, ...r) { if (m?.type === 'start') window.__asked.push({ mode: m.mode, ref: m.ref, bar: m.bar, gap: m.lap?.delta?.gapS, end: m.lap?.delta?.deltaS.at(-1), best: m.lap?.isBest, time: m.lap?.timeS }); return post.call(this, m, ...r) }
+      })
+      const want = await page.evaluate(() => Number(document.querySelector('.slot-chart canvas').__view.delta.deltaS.at(-1)))
+      for (const go of [`button:has-text("Export selected lap (${A})")`, '[data-scope=go]']) {
+        await more()
+        if (go.startsWith('[')) { await page.waitForSelector(go); await page.check('[data-scope=bar]'); expect(/the gap to the reference lap/.test(await text(page, '[data-scopes]')), await text(page, '[data-scopes]')) }
+        const n = await page.evaluate(() => window.__asked.length)
+        await page.click(`.export ${go}`)
+        await till('no export', (k) => window.__asked.length > k, n)
+        await page.click('[data-export=running] button')
+        await page.waitForSelector('[data-export=running]', { state: 'detached' })
+      }
+      const asked = await page.evaluate(() => window.__asked)
+      expect(asked.length === 2 && asked.every((m) => m.ref && !m.best && Math.abs(m.gap - want) < 0.02 && Math.abs(m.end - want) < 0.02) && asked[1].bar, `the chart ends on ${want}, the export on ${JSON.stringify(asked)}`)
+      got.push(`Δref ${asked[0].gap.toFixed(3)} s in a lap's own`)
+    })
+    await step('left: no control', async () => {
+      await page.locator('section.laps table').focus()
+      await page.keyboard.press('c')
+      await till('the control stayed', () => ![...document.querySelectorAll('.export button')].some((b) => /omparison/.test(b.textContent)))
+    })
+    await step('the other way round', async () => {
+      await drop(page, theirs)
+      await till('the other did not open', (n) => window.__pacerProxy?.sync()?.session?.name.includes(n), stem(theirs), 30000)
+      const gone = join(tmp, `gone-${Date.now()}`)
+      cpSync(dirname(mine[0]), gone, { recursive: true })
+      const copies = mine.map((f) => join(gone, basename(f)))
+      await compared(copies, plans.theirs.b)
+      got.push(await exported(stem(theirs), plans.theirs, 480, 360, { x: 0, col: 30, black: [400, 30] }, 60 * R))
+      await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry(window.__savedAs))
+      rmSync(gone, { recursive: true })
+      await page.click('.export .more-body button:has-text("omparison")')
+      await page.waitForSelector('[data-export=error]', { timeout: 60000 })
+      const line = await text(page, '[data-export=error] [role=alert]')
+      expect(line === "Export failed: the reference recording's files can't be read — load it again", line)
+      expect(!(await left()).length, `a failed one left ${await left()}`)
+      got.push(`its file gone: "${line}"`)
+    })
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `${got.join('; ')}${desk ? '' : ' (the desktop not importable here: its kept answer)'}; cancelled and failed: no file; 0 foreign requests`
   },
 
   // WEB-170. "Choose what to export": the whole recording (across the chapter seam, the overlay following the laps, with the Δ bar and

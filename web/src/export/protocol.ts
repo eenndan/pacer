@@ -2,7 +2,7 @@
 // never imports the worker module (and with it mediabunny) into its own chunk.
 
 import type { Session } from '../contracts'
-import type { CompareConfig, PassPair, PlanSession } from './comparePlan'
+import type { CompareConfig, OtherLap, PassPair, PlanSession } from './comparePlan'
 import type { Course, Look } from './vertical'
 
 export type ExportMode = 'overlay' | 'quick' | 'compare' | 'scope'
@@ -17,7 +17,7 @@ export interface ExportChapter {
 /** One lap as the overlay prints it. */
 export interface LapSpan {
   n: number; timeS: number; startMediaT: number; endMediaT: number; isBest: boolean
-  /** WEB-31: the Δ to the fastest lap along a lap that is not it, by the lap's elapsed time (s),
+  /** WEB-31: the Δ to the fastest lap (WEB-192: or to the reference, `LapJob.ref`) along a lap that is not the fastest, by the lap's elapsed time (s),
    *  and the lap table's gap it ends on. Absent for the fastest lap (it prints ★ BEST). */
   delta?: { elapsed: Float64Array; deltaS: Float64Array; gapS: number }
   /** WEB-170: kept out of the bests (⚠): its Δ is no gain or loss. */
@@ -37,6 +37,8 @@ export interface LapJob {
   laps?: LapSpan[]
   /** WEB-170: draw the Δ bar. */
   bar?: boolean
+  /** WEB-192: every Δ is against a lap of another recording: it is named Δref. */
+  ref?: true
   /** WEB-170: draw the g-meter, from the session's series and what reads it (analysis/readout.ts gAt). */
   g?: Pick<Session, 'g' | 't' | 'mediaT' | 'gpsLagS'>
   // the lap's slice of the session (one sample either side for interpolation), media clock
@@ -60,6 +62,8 @@ export interface CompareJob {
   session: PlanSession
   a: number
   b: number
+  /** WEB-192: `b` is a lap of another recording: its columns, where the two laps are level, and its own files. */
+  other?: OtherLap & { chapters: ExportChapter[] }
   /** WEB-113.10: the layout, the panes' size and the quality; absent = the desktop's defaults. */
   config?: CompareConfig
   /** WEB-170: both laps at one pass, each from its own lead-in, instead of the whole laps. */

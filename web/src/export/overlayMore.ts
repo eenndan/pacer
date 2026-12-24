@@ -1,7 +1,7 @@
 // WEB-170: the overlay's two options, off until asked for, in the desktop's look: the Δ bar of its Broadcast style
 // (studio/overlay/broadcast.py _bar_image, layout.py) and its export g-dial (gmeter_overlay._paint_dial_export).
 import { dialGeom, onDial } from '../analysis/readout'
-import { ACCENT, deltaTone, drawTabular, font, HALO, TEXT, type OverlayFrame } from './overlay'
+import { ACCENT, deltaName, deltaTone, drawTabular, font, HALO, TEXT, type OverlayFrame } from './overlay'
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Box = [number, number, number, number]
@@ -49,7 +49,7 @@ function paintBar(ctx: Ctx, [x, y, w, h]: Box, k: number, frame: OverlayFrame, s
   const base = by - 0.2 * lab
   drawTabular(ctx, `−${scale} s`, x + 4 * k, base, TEXT_DIM, 1.6 * k)
   drawTabular(ctx, `+${scale} s`, x + w - 4 * k, base, TEXT_DIM, 1.6 * k, 'right')
-  drawTabular(ctx, 'Δbest', cx, base, TEXT, 1.6 * k, 'center')
+  drawTabular(ctx, deltaName(frame), cx, base, TEXT, 1.6 * k, 'center')
   const d = Math.round(frame.deltaS! * 100) / 100, long = (w / 2) * Math.max(-1, Math.min(1, d / scale))
   ctx.fillStyle = deltaTone(frame) + hex(235)
   ctx.fillRect(Math.min(cx, cx + long), by + 3 * k, Math.abs(long), bh - 6 * k)

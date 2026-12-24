@@ -3247,7 +3247,7 @@ if (!realFiles.length) {
 if (oi < 0) {
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'export_scopes.json'), 'utf8'))
   const load = (...p) => import(pathToFileURL(join(web, 'src', ...p)).href)
-  const X = await load('export', 'scopes.ts'), P = await load('export', 'comparePlan.ts'), O = await load('export', 'compareOptions.ts')
+  const X = await load('export', 'scopes.ts'), { roomLine } = await load('export', 'estimate.ts'), P = await load('export', 'comparePlan.ts'), O = await load('export', 'compareOptions.ts')
   const { makeTelemetry } = await load('export', 'telemetry.ts'), { fmtLapTime, fmtDelta } = await load('export', 'overlay.ts')
   const { overlayName } = await load('export', 'saveTo.ts'), { channelsCsv } = await load('analysis', 'channelsCsv.ts')
   const FPS = 30000 / 1001, plain = { bar: true, g: false }
@@ -3327,7 +3327,7 @@ if (oi < 0) {
   same('export scopes', X.SCOPES.map((x) => x[1]).join('|'), fx.words.join('|'))
   for (const [kept, want] of [['3 1 0', '3,1,0'], ['9 1 1', '0,1,1'], [null, '0,0,0'], ['x', '0,0,0']]) same(`export kept "${kept}"`, X.parseKept(kept).join(), want)
   for (const [bytes, room, want] of [[6.9e9, 1.2e9, ' This browser has room for about 1.2 GB more, so it may not fit: free some, or export fewer laps.'], [6.9e9, 1e10, ''], [6.9e9, Infinity, ''],
-    [6.9e9, null, ' Pick a disk with that much free: the browser cannot see how full it is.'], [1e8, null, '']]) same(`room ${room} for ${bytes}`, X.roomLine(bytes, room), want)
+    [6.9e9, null, ' Pick a disk with that much free: the browser cannot see how full it is.'], [1e8, null, '']]) same(`room ${room} for ${bytes}`, roomLine(bytes, room), want)
   if (pairs < 4 || files < 4 || passes < 20) fail(`export scopes: only ${pairs} pairs, ${files} files, ${passes} passes`)
   console.log(`export scopes (WEB-170): ${passes} passes, ${frames} frames' strings and every lap's Δ bar scale equal (the Δ within ${(dD * 1000).toFixed(1)} ms: ${turned} hundredths round the other way), windows within ${win.toExponential(1)} s, ${pairs} pairs at a pass; ${files} lap channels files: header, rows and text equal, ${cells} numbers within ${Object.entries(worst).map(([k, v]) => `${k} ${v.toExponential(0)}`).join(', ')}`)
 }
@@ -4235,6 +4235,61 @@ if (!realFiles.length) {
       if (!want) undrawn++
       else if (g) { ghosts++; near('ghost', g[0], want[0]); near('ghost', g[1], want[1]) }
     }
+  }
+  // WEB-192: the exports with a lap of another recording (fixtures/cross_export.json, dump_cross_export.py: the desktop's real build_compare_spec
+  // with session_b, and its strip with the reference loaded): every burned string and pane B's every frame EQUAL.
+  {
+    const E = JSON.parse(readFileSync(join(here, 'fixtures', 'cross_export.json'), 'utf8')), load = (n) => import(pathToFileURL(join(web, 'src', 'export', n)).href)
+    const P = await load('comparePlan.ts'), O = await load('compareOptions.ts'), S = await load('scopes.ts'), { makeTelemetry } = await load('telemetry.ts'), { deltaName, fmtDelta, fmtLapTime } = await load('overlay.ts')
+    // each on its own film: with the lag the desktop measured
+    const film = new Map(Object.entries(E.lags).map(([name, gpsLagS]) => {
+      const { base, ops } = fx.recordings[name], key = `cross film ${name}`
+      const { session } = analyzeDetailed(edit(rawOf(fixture.cases.find((c) => c.name === base).raw), ops), core, { key, name, bytes: 0 }, { gpsLagS })
+      statsSeen.delete(key); analysisSeen.delete(key)
+      return [name, session]
+    }))
+    const FPS = 30000 / 1001, seen = { pairs: 0, frames: 0, tones: new Set(), warned: 0, strips: 0, turned: 0, dT: 0, dF: 0, dD: 0 }
+    for (const c of E.cases) {
+      const s = film.get(c.primary), x = X.crossRef(s, film.get(c.ref)).cross, file = [{ name: 'GX010001.MP4', file: { size: 1 } }]
+      for (const w of c.pairs) {
+        const at = `cross export ${c.primary} lap ${w.a} vs ${c.ref} lap ${w.b}`
+        const { job, name } = O.pairExport({ session: s, files: file, a: w.a, b: w.b, other: { n: w.b, session: x.ref, files: file, place: (a) => X.crossPlace(x, a, w.b) } }, O.configOf([0, 1, 0]))
+        const { other } = structuredClone({ other: { session: job.other.session, place: job.other.place } }), p = P.comparePlan(job.session, w.a, w.b, w.fps, other)
+        seen.pairs++
+        same(`${at} name`, name, `GX010001_lap${w.a}_vs_lap${w.b}_compare.mp4`)
+        same(`${at} frames`, p.frames.length, w.n)
+        same(`${at} prefix`, p.prefix, w.prefix)
+        for (const [i, tA, kB, frac, ...said] of w.rows) {
+          const f = p.frames[i]
+          if (!f) { fail(`${at} frame ${i} missing`); break }
+          seen.dT = Math.max(seen.dT, Math.abs(p.t0 + i / w.fps - tA)); seen.dF = Math.max(seen.dF, Math.abs(f.fraction - frac))
+          same(`${at} frame ${i} pane B's frame`, p.kB[i], kB)
+          same(`${at} frame ${i} strings`, [f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), said.join('|'))
+          seen.frames++; seen.tones.add(f.tone); if (/REF LAP.*not counted/.test(f.captionB)) seen.warned++
+        }
+      }
+      const ref = { gap: (n, t) => X.deltaToRefShown(x, n, t) }
+      for (const [n, rows, scale] of c.strips) {
+        const at = `cross export ${c.primary} <- ${c.ref} lap ${n}`, tel = makeTelemetry(S.telemetryOf(s, s.laps.find((l) => l.n === n), { bar: true, g: false, ref }), FPS)
+        for (const [t, want, d] of rows) {
+          const f = tel(t), v = f.deltaS == null ? null : Math.round(f.deltaS * 100) / 100
+          const got = [`LAP ${f.lapN}${f.tag ? ' · ⚠ not counted' : ''}   ${fmtLapTime(f.lapElapsedS)}`, f.isBest ? '★ BEST' : `${deltaName(f)} ${fmtDelta(f.deltaS)}`, f.isBest ? '' : f.flagged || Math.abs(v) < 0.07 ? 'level' : v < 0 ? 'ahead' : 'behind']
+          if (d !== null) { const off = Math.abs(f.deltaS - d); seen.dD = Math.max(seen.dD, off); if (off < 0.003 && got[1] !== want[1]) { seen.turned++; got[1] = want[1]; got[2] = want[2] } }
+          same(`${at} at ${t}`, JSON.stringify(got), JSON.stringify(want))
+          seen.strips++
+          if (!f.isBest) same(`${at}: the Δ bar's scale`, f.bar, scale)
+        }
+      }
+    }
+    if (!(seen.dT <= 1e-6 && seen.dF <= 1e-6 && seen.dD < 0.003)) fail(`cross export: pane A's time off by ${seen.dT} s, the place by ${seen.dF}, a Δ by ${seen.dD} s`)
+    if (!(seen.tones.size === 3 && seen.warned && seen.pairs >= 30)) fail(`cross export: a branch is not reached: ${[...seen.tones]}, ${seen.warned} not counted, ${seen.pairs} pairs`)
+    // What a comparison is said to be before it is made: its frame, and the bits asked for at the rate the encoder gives (WEB-186)
+    const s = film.get('known'), v = [{ width: 3840, height: 2160, fps: 59.94 }, { width: 3840, height: 2160, fps: 59.94 }], big = [{ name: 'a.MP4', file: { size: 1e10 } }], n = s.summary.fastestN
+    const [line, bytes] = O.expectPair({ session: s, files: big, a: n, b: 1 }, O.configOf([1, 3, 1]), v), lap = s.laps.find((l) => l.n === n)
+    const g = P.compareGeometry(3840, 2160, O.configOf([1, 3, 1])), want = (lap.endMediaT - lap.startMediaT + 1 / 59.94) * P.compareBitrate(g.outW, g.outH, 59.94, 'standard') / 8 * 15.7 / 15
+    same('a comparison, said before', line.slice(0, line.indexOf('.')), `${g.outW} × ${g.outH}: two panes of ${g.paneW} × ${g.paneH}, side by side, held to one 4K frame`)
+    if (Math.abs(bytes / want - 1) > 1e-9) fail(`a comparison's size: ${bytes}, not ${want}`)
+    console.log(`cross-recording exports: ${seen.pairs} pairs, ${seen.frames} frames' strings and pane B's frames equal (${seen.warned} with a reference lap not counted), ${seen.strips} strips against the reference equal (${seen.turned} hundredths rounded the other way); max|Δ| time ${seen.dT.toExponential(1)}, place ${seen.dF.toExponential(1)}, Δ ${seen.dD.toExponential(1)} s`)
   }
   fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
   for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)
