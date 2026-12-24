@@ -1,16 +1,18 @@
 // A published comparison (WEB-222): the story its author tells over two videos and the map, then the figures, the answers and the talk.
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { openSend } from '../community/actions'
 import { ANALYSES, analysis, answerWith, answersTo, likeAnalysis, removeAnalysis } from '../community/api/analyses'
 import { useLive } from '../community/use'
 import type { Analysis } from '../community/types'
 import { Avatar } from '../kit/Avatar'
-import { Skeleton } from '../kit/controls'
+import { Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
+import { Later } from '../social/ui'
+import { soundOf } from '../talk/keep'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
 import { composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
@@ -29,6 +31,7 @@ export default function Read(props: { id: string }) {
   if (got.error) return <Failed line={got.error} />
   return x ? <Post x={x} set={got.set} /> : <Waiting />
 }
+const replay = () => import('../talk/Shown')
 const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
 
 function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
@@ -36,7 +39,10 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
   const notes = useNotes(x), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
   const names = [x.b.author.name, x.a.author.name] as const
   const seen = () => stage.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-  const go = (f: number) => { hands.current?.go(f); seen() }
+  // The talk first, where there is one; what is under it leads to the player that anybody may drive.
+  const key = JSON.stringify(x.talk ?? null), talk = useMemo(() => x.talk, [key]), [how, show] = useState<'talk' | 'self'>('talk'), talks = !!talk && how === 'talk', next = useRef<number | null>(null)
+  useEffect(() => { if (!talks && next.current !== null) { hands.current?.go(next.current); next.current = null } }, [talks])
+  const go = (f: number) => { if (talks) { next.current = f; show('self') } else hands.current?.go(f); seen() }
   const like = async () => {
     const on = !x.likedByMe
     props.set({ ...x, likedByMe: on, likeCount: x.likeCount + (on ? 1 : -1) })
@@ -73,8 +79,9 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         {from.data ? <a class="an-from" href={to.analysis(from.data.id)}><Icon name="arrow-left" size={18} />Answers {from.data.author.name}: {from.data.title}</a> : null}
         <Drivers a={x.a} b={x.b} />
       </header>
-      <div ref={stage}>
-        {error ? <Failed line={error} retry={retry} /> : pair ? <Story pair={pair} notes={notes} hands={hands} hotkeys after={<div class="an-after">{x.mine ? null : <Answer />}<Open /></div>} /> : <Skeleton ratio="16 / 9" radius={18} />}
+      <div ref={stage} class="an-how">
+        {talk ? <Segmented label="Show" options={[{ value: 'talk', label: 'Talk', icon: 'microphone' }, { value: 'self', label: notes.length ? 'Notes' : 'Look yourself', icon: 'square-split-horizontal' }]} value={how} onChange={show} /> : null}
+        {error ? <Failed line={error} retry={retry} /> : pair && talks ? <Later key="talk" load={replay} with={{ pair, talk: talk!, sound: () => soundOf(x.id) }} /> : pair ? <Story pair={pair} notes={notes} hands={hands} hotkeys after={<div class="an-after">{x.mine ? null : <Answer />}<Open /></div>} /> : <Skeleton ratio="16 / 9" radius={18} />}
       </div>
       <div class="an-acts">
         <button type="button" class={`k-btn an-act ${x.likedByMe ? 'liked' : ''}`} aria-pressed={x.likedByMe} aria-label="Like" onClick={like}><Icon name="heart" fill={x.likedByMe} />{x.likeCount || null}</button>
