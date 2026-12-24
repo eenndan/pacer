@@ -103,7 +103,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <Arena duel={d} />
         <div class="du-lead" data-theme="dark">
           <strong class={won === null ? '' : `s${won}`}>{done && won !== null ? <Icon name="crown" size={24} fill /> : null}{headline(d)}</strong>
-          {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? 'To the thousandth' : 'Won a little everywhere'} · {ago(d.endsAt, now)}</span>
+          {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? 'To the thousandth' : 'Won a little in many places'} · {ago(d.endsAt, now)}</span>
             : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left</span></span>
               : d.state === 'asked' ? <span class="k-meta">{d.days} days from the moment {d.me === 'to' ? 'you accept' : 'it is accepted'}</span> : null}
         </div>
@@ -114,6 +114,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
             : done ? <><button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share result</button><button type="button" class="k-btn" onClick={() => void rematch()}><Icon name="arrow-counter-clockwise" size={20} />{rival ? 'Rematch' : 'Start your own'}</button></>
               : d.state === 'running' && d.me ? <button type="button" class={`k-btn ${a && b ? '' : 'primary'}`} onClick={shareALap}><Icon name="plus" size={20} />Add my lap</button> : null}
         {a && b && !lost ? <a class={`k-btn ${done || d.state === 'asked' ? '' : 'primary'}`} href={to.compare(b, a)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null}
+        {done && a && b && !lost ? <button type="button" class="k-btn" onClick={(e) => { const from = e.currentTarget; void import('../cards/DuoClip').then((m) => m.duoOfIds(from, b, a)).catch((x) => toast(lineOf(x), { bad: true })) }}><Icon name="film-slate" size={20} />Save a clip</button> : null}
         {done && winLap && loseLap && !lost && lead?.who !== d.me ? <a class="k-btn" href={to.learn(winLap.id, loseLap.id)}><Icon name="lightning" size={20} />Learn from the winner</a> : null}
       </div>
       <div class="du-body">

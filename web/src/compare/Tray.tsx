@@ -7,6 +7,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { openTalk } from '../talk/live'
 import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
@@ -66,6 +67,14 @@ export function Tray(props: { st: Studio }) {
   )
 }
 
+/** The two laps that are looked at, as a clip (WEB-238), with the figures that are on the page. */
+function saveClip(st: Studio, from: HTMLElement): void {
+  const { slots, focus, part, answer } = st.s, a = slots[0], b = slots[focus]
+  if (!a || !b || !focus) return
+  if (!answer) return void toast('The laps are still being compared')
+  if (st.engine?.playing) st.toggle()
+  void import('../cards/DuoClip').then((m) => m.duoOf(from, { slots: [a, b], at: [0, focus], answer, part })).catch((x) => toast(lineOf(x), { bad: true }))
+}
 /** What a comparison is for: telling somebody. */
 export function Share(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots)
@@ -73,12 +82,15 @@ export function Share(props: { st: Studio }) {
   if (slots.length < 2) return null
   const what = attachOf(st), own = st.s.slots[st.s.focus]
   const file = slots.some((x) => x.post.source), friend = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('../friends/SendFriend').then((m) => m.sendSlots(from, slots, st.s.focus)).catch((x) => toast(lineOf(x), { bad: true })) }
-  if (!what) return slots.some((x) => x.post.mine) && !file ? <div class="cs-share"><button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />Send to a friend</button></div> : null
+  const clip = <button type="button" class={what ? 'k-icon-btn' : 'k-btn'} aria-label="Save a clip" title="Save a clip" onClick={(e) => saveClip(st, e.currentTarget)}><Icon name="film-slate" size={what ? 22 : 20} />{what ? null : 'Save a clip'}</button>
+  if (!what) return slots.some((x) => x.post.mine) && !file ? <div class="cs-share"><button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />Send to a friend</button>{clip}</div> : <div class="cs-share">{clip}</div>
   const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
       <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
       <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
+      <button type="button" class="k-icon-btn" aria-label="Talk over it" title="Talk over it" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
+      {clip}
       {file ? null : <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>}
       {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>

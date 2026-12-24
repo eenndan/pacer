@@ -1,4 +1,5 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
+import { partLevel } from '../compare/types'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
 import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
@@ -8,6 +9,7 @@ import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
+import { openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
 import { Share, Tray, attachOf, post } from '../compare/Tray'
 import type { Channel, Lock } from '../compare/types'
@@ -96,6 +98,8 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // Another page's "Post analysis" leads here with `?post`.
   const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
   useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
+  const talk = useRef(/(^|&)talk\b/.test(q))
+  useEffect(() => { if (talk.current && answer && attachOf(st)) { talk.current = false; openTalk(st) } }, [answer])
   const focus = useStudio(st, (s) => s.focus)
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
@@ -169,7 +173,7 @@ function useKeys(st: Studio): void {
       const el = e.target as HTMLElement
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || el.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return
       const loss = (by: 1 | -1): void => {
-        const all = st.byLoss().filter((i) => st.lossMs(i) >= 70), at = all.indexOf(st.s.part ?? -1), i = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length]
+        const all = st.byLoss().filter((i) => st.lossMs(i) >= partLevel(st.s.answer!.parts[i]!, 0, st.s.focus)), at = all.indexOf(st.s.part ?? -1), i = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length]
         if (i !== undefined) st.select(i)
       }
       const run = ({ ArrowDown: () => loss(1), ArrowUp: () => loss(-1), n: () => loss(1), p: () => loss(-1), r: () => { if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),

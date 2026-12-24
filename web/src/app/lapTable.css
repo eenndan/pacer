@@ -13,12 +13,12 @@
 .laps tr.sel:has(+ .why) td { border-bottom-color: #0000; }
 
 /* the lap, its standing and its cue */
-.laps .n { display: inline-block; min-width: 1.35em; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.laps .n { display: inline-block; min-width: 1.35em; margin-right: 8px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
 .laps .star, .laps .mark { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 11px; font-weight: 750; letter-spacing: .01em; vertical-align: 2px; }
 .laps .star { background: var(--rank-pb); color: var(--on-pb); transform: skewX(-12deg); } .laps .star > span { transform: skewX(12deg); } .laps .star b { font-weight: inherit; white-space: pre; }
 .laps tr:not(.fastest) .star { background: color-mix(in srgb, var(--rank-pb) 16%, var(--p)); color: var(--rank-pb); } :root[data-theme=light] .laps .fastest .star { color: #fff; }
 .laps .mark { border-radius: 99px; background: var(--p2); color: var(--mut); font-weight: 650; } .laps tr.sel .mark { background: var(--p3); }
-.laps .cue { position: relative; background: color-mix(in srgb, var(--loss) 15%, var(--p)); color: var(--loss); cursor: pointer; }
+.laps .cue { position: relative; background: color-mix(in srgb, var(--loss) 15%, var(--p)); color: color-mix(in srgb, var(--loss) 85%, var(--fg)); cursor: pointer; }
 .laps .cue::after { content: ""; position: absolute; inset: -11px -4px; }
 
 /* the time, the headline of the row */
@@ -74,3 +74,4 @@
   .dots { position: relative; } .dots::after { inset: -5px; } .why button { min-height: 44px; }
 }
 @media (max-width: 700px) { .laps { overflow: visible; } .laps th { position: static; } .laps.many { overflow-x: auto; } .laps.many :is(th, tr[id]:not(.sel) td):first-child { background: var(--bg); } .why > td > div { position: sticky; left: 16px; width: calc(100vw - 32px); } }
+@media (max-width: 380px) { .laps:not(.many) { --cell: 6px; } }

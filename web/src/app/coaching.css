@@ -15,7 +15,7 @@
 .co-acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .co-acts button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--sf2); color: var(--fg); font: inherit;
   font-size: 14px; font-weight: 600; cursor: pointer; }
-.co-acts button:hover:not(:disabled) { background: var(--sf3); }
+.co-acts button:hover:not(:disabled, [aria-pressed=true]) { background: var(--sf3); }
 .co-acts button:active:not(:disabled) { scale: .97; }
 .co-acts button[aria-disabled=true] { display: none; }
 .co-row.quiet { gap: var(--s1); padding: var(--s3) 0; }
@@ -36,6 +36,7 @@
 .phase i { display: block; height: 10px; margin-bottom: 6px; border-radius: 3px; background: var(--sf3); }
 .phase > :first-child i { border-radius: 6px 3px 3px 6px; } .phase > :nth-child(3) i { border-radius: 3px 6px 6px 3px; }
 .phase b { font-weight: 500; display: block; }
+.phase-of { margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .phase em { font-style: normal; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--fg-2); }
 .phase .loss i { background: #ff5c5c80; } .phase .loss.most i { background: var(--loss); }
 .phase .loss.most :is(b, em) { color: var(--fg); }

@@ -65,7 +65,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
         {post.media?.state === 'ready' && !big ? <Icon name="play" fill size={16} /> : null}
         {record(post) ? <Icon name="crown" fill size={16} class="rec" /> : best(post) ? <Icon name="star" fill size={16} class="pb" /> : null}
       </span>
-      <span class="pt-foot">{by ? <Avatar user={post.author} size={big ? 28 : 20} /> : null}<LapTime s={post.lapTimeS} /></span>
+      <span class="pt-foot">{by ? <Avatar user={post.author} size={big ? 28 : 20} /> : null}<span class="pt-what"><LapTime s={post.lapTimeS} />{by ? <small>{post.track.name}</small> : null}</span></span>
     </>
   )
   if (big) return (

@@ -6,14 +6,17 @@ import { join } from 'node:path'
 
 const web = new URL('..', import.meta.url).pathname, tsx = join(web, 'node_modules/.bin/tsx')
 const CHECKS = {
+  changes: ['node', 'scripts/changes_check.mjs'],
   core: ['node', 'core/check.mjs'],
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
   compare: [tsx, 'src/compare/check.ts'],
+  truth: [tsx, 'src/compare/part_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
   friends: [tsx, 'src/friends/check.ts'],
+  talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],

@@ -6,7 +6,7 @@
  *  a frame it had only decoded, 9 or 10 ahead of the picture (measured against numbered frames): the marker jumped 0.3 s, and
  *  a pass ended early. Such a one is 7 to 10 frames ahead of the video's own clock; one that is on the screen, 4.6 at most, as
  *  play starts after a seek, or 6 on a computer too busy to keep up. */
-export function frameAt(v: HTMLVideoElement, mediaTime: number, frame: number): number | null {
+export function frameAt(v: Pick<HTMLVideoElement, 'duration' | 'loop' | 'currentTime' | 'paused' | 'seeking'>, mediaTime: number, frame: number): number | null {
   const d = v.duration
   // A tenth of a millisecond of grace: a first frame told a rounding short of the end is not the last one.
   const at = v.loop && mediaTime >= d ? Math.max(0, ((mediaTime + 1e-4) % d) - 1e-4) : mediaTime

@@ -1,7 +1,8 @@
 // Everything the user made here, in one file, and back (WEB-157): what goes in, what a restore would do, and doing it whole or not
 // at all. The file's layout is backupFile.ts's and what may come out of one backupCheck.ts's; BACKUP.md says both. Nothing is sent.
 
-import { dump, fromFile, restore as putBack, type Dump } from '../community/store'
+import { shaped } from '../community/shape'
+import { dump, restore as putBack, takeBack, type Dump } from '../community/store'
 import { setCues, setUnits } from '../app/format'
 import type { OwnMark } from '../analysis/ownMarks'
 import { store as app } from '../app/store'
@@ -28,8 +29,8 @@ const isTrack = (r: Rec): r is Of<'track'> => r.id.startsWith('track:')
 /** Laps in one part, and in one transaction: some 50 KB each with their telemetry. */
 const FEW = 16
 /** So many bytes of records that are not laps: a season's are under one MB. So many tracks, and so many drivers of laps from files: each is held
- *  against all the others. */
-const RECS_MAX = 256e6, NEW_MAX = 2000
+ *  against all the others. So many things of any kind: 256 MB of the shortest would be ten million (WEB-235). And so many messages, stories, reactions and the like: all of them are read for a page of one kind (WEB-235). */
+const RECS_MAX = 256e6, NEW_MAX = 2000, COMMUNITY_MAX = 100_000, THINGS_MAX = 500_000
 /** What a video says that was left out of the file, or that this browser does not play. */
 const LEFT_OUT = 'The video was left out of the backup.', NOT_PLAYED = "The backup's video can't be played in this browser."
 /** When the last backup was made, or the one that was restored: ms, in this browser. */
@@ -143,15 +144,17 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
   const first = <T,>(all: Map<string, T>, k: string, v: T) => { if (!all.has(k)) all.set(k, v) }, tracks = new Set<string>(), friends = new Set<string>()
   const lost = (kind: string, v: unknown) => { if (kind && !KNOWN.includes(kind) && (!Object.hasOwn(FIELDS, kind) || strange(kind, v))) h.strange++; else h.bad++ }
   const room = (all: Set<string>, id: string) => all.has(id) || (all.size < NEW_MAX && !!all.add(id))
+  let things = 0
+  const all = async (p: Part): Promise<unknown[]> => { const l = await listOf(p); if ((things += l.length) > THINGS_MAX) damaged(); return l }
   for (const p of parts) {
     signal.throwIfAborted()
     if (!['RECS', 'LAPS', 'FILE', 'END '].includes(p.kind)) h.strange++
     if (p.kind === 'FILE') { if (/\.(mp4|jpg)$/.test(p.name) && LAP.test(p.name.slice(0, -4))) first(h.files, p.name, p.body()); else h.bad++ }
-    if (p.kind === 'LAPS') for (const v of await listOf(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }); if (strange('lap', v)) h.strange++ } else lost('lap', v) }
-    if (p.kind === 'RECS') for (const v of await listOf(p)) {
+    if (p.kind === 'LAPS') for (const v of await all(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }); if (strange('lap', v)) h.strange++ } else lost('lap', v) }
+    if (p.kind === 'RECS') for (const v of await all(p)) {
       const [what, r] = Array.isArray(v) ? v as unknown[] : []
       if (what === 'made') { if (typeof r === 'number' && r > 0) h.made = Math.min(r, Date.now()); continue }
-      if (what === 'community') { const k = fromFile(r, ME); if (k) h.community.push(k); else h.bad++; continue }
+      if (what === 'community') { const k = shaped(r, ME); if (k === undefined) h.strange++; else if (k && h.community.length < COMMUNITY_MAX) h.community.push(k); else h.bad++; continue }
       const s = what === 'setting' ? setting(r) : null, rec = what === 'social' ? record(r) : null, drive = what === 'recording' ? recording(r) : null, b = what === 'best' ? best(r) : null
       // A kind of its own, by the start of the id; `lost` tells one that nobody knows from one that is known and does not hold.
       const id = (r as { id?: unknown } | null | undefined)?.id, kind = what === 'social' ? (typeof id === 'string' ? /^[a-z]+(?=:|$)/.exec(id)?.[0] : undefined) ?? '' : typeof what === 'string' ? what : ''
@@ -176,7 +179,7 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
 
 // ---- what a restore does ------------------------------------------------------------------------------------
 
-interface Store { recordings: SessionRecord[]; best: PbRecord[]; recs: Rec[]; settings: Map<string, string>; /** The sample's. */ tracks: Track[]; /** Laps here that have lost their trace (WEB-165). */ torn: Set<string> }
+interface Store { recordings: SessionRecord[]; best: PbRecord[]; recs: Rec[]; settings: Map<string, string>; /** The sample's. */ tracks: Track[]; /** Of its drivers. */ handles: string[]; /** Laps here that have lost their trace (WEB-165). */ torn: Set<string> }
 export interface Plan {
   writes: Write[]; settings: [string, string][]; counts: Counts
   /** The laps that are not here yet, and those that get a video with this. */
@@ -185,6 +188,10 @@ export interface Plan {
   differ: string[]
   /** What could not be put anywhere. */
   out: number
+  /** The file's tracks that are here under another id. */
+  tracks: Map<string, string>
+  /** Of the community's records, those that are not here yet (`preview`). */
+  community: Dump
 }
 /** Of two bests at one track: every recording of both, and the quicker one. Null: nothing new in `b`. */
 function both(a: PbRecord, b: PbRecord): PbRecord | null {
@@ -197,14 +204,14 @@ function both(a: PbRecord, b: PbRecord): PbRecord | null {
 /** Decided from what is here at one moment, and so good for that moment: the page shows one, and the restore makes its own in the very transaction
  *  that keeps it. What is missing is added. What is here stays as it is, but for what the user says (`take`) the file has better. */
 export function plan(here: Store, h: Held, take: boolean, films: (id: string) => boolean): Plan {
-  const p: Plan = { writes: [], settings: [], counts: {}, laps: [], films: [], differ: [], out: 0 }, differ = new Map<string, number>()
+  const p: Plan = { writes: [], settings: [], counts: {}, laps: [], films: [], differ: [], out: 0, tracks: new Map(), community: [] }, differ = new Map<string, number>()
   const now = new Map(here.recs.map((r) => ['circuit' in r ? `circuit:${shown((r as CircuitRec).circuit.name)}` : r.id, r])), mine = <K extends string>(k: K): Of<K>[] => here.recs.filter((r): r is Of<K> => k in r)
   const put = (r: Rec | object) => p.writes.push({ store: 'social', put: r })
   /** Whether to write the file's over what is here. */
   const other = (what: string): boolean => { differ.set(what, (differ.get(what) ?? 0) + 1); return take }
 
   // The tracks: one that is here under another id is that one, by its shape as for a lap file. A name is one track's.
-  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...here.recs.filter(isTrack).map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = new Map<string, string>(), known = new Set(all.map((t) => t.id))
+  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...here.recs.filter(isTrack).map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = p.tracks, known = new Set(all.map((t) => t.id))
   for (const r of h.recs.values()) if (isTrack(r)) {
     const t = r.track, was = own.find((k) => k.id === t.id), taken = (n: string) => all.some((k) => k.id !== t.id && k.name.toLowerCase() === n.toLowerCase())
     const like = was ? undefined : trackLike(t, own)
@@ -216,10 +223,12 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
   const at = (id: string) => to.get(id) ?? id, home = (id: string | null) => (id !== null && known.has(at(id)) ? at(id) : null)
 
   // The laps.
-  const laps = new Map(mine('post').map((r) => [r.post.id, r])), handles = new Map<string, string>()
-  for (const { post } of laps.values()) if (typeof post.by === 'object') handles.set(post.by.id, post.by.handle)
-  const me = now.get('profile') as { user: User | null } | undefined, taken = new Set([...handles.values(), me?.user?.handle])
-  const by = (u: User): User => { if (!handles.has(u.id)) { const n = free(u.handle, 20, '_', (n) => taken.has(n)); taken.add(n); handles.set(u.id, n) } return { ...u, handle: handles.get(u.id)! } }
+  const laps = new Map(mine('post').map((r) => [r.post.id, r])), drivers = new Map<string, User>()
+  for (const { post } of laps.values()) if (typeof post.by === 'object') drivers.set(post.by.id, post.by)
+  // A driver of a lap from a file is one person on all of them: who is here stays as they are, and nobody new takes the handle of somebody
+  // here, a sample driver's as little as a friend's (WEB-235).
+  const me = now.get('profile') as { user: User | null } | undefined, taken = new Set([...here.handles, ...[...drivers.values()].map((u) => u.handle), me?.user?.handle])
+  const by = (u: User): User => { let is = drivers.get(u.id); if (!is) { is = { ...u, handle: free(u.handle, 20, '_', (n) => taken.has(n)) }; taken.add(is.handle); drivers.set(u.id, is) } return is }
   for (const [id, { post, clip }] of h.laps) {
     const r = laps.get(id), was = r?.post, film = !!clip && h.files.has(`${id}.mp4`) && films(id), poster = h.files.has(`${id}.jpg`)
     const media: KeptPost['media'] = film ? { state: 'ready', poster, video: clip } : post.media && { state: 'failed', line: post.media.line ?? (clip ? NOT_PLAYED : LEFT_OUT), ...(poster ? { poster } : {}) }
@@ -256,12 +265,15 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     if (kind === 'profile') {
       const u = (r as { user: User | null }).user, mineNow = me?.user
       if (!u) continue
-      const next = { ...u, homeTrackId: home(u.homeTrackId), handle: free(u.handle, 20, '_', (n) => [...handles.values()].includes(n)) }
+      const next = { ...u, homeTrackId: home(u.homeTrackId), handle: free(u.handle, 20, '_', (n) => here.handles.includes(n) || [...drivers.values()].some((d) => d.handle === n)) }
       const say = (v: User) => JSON.stringify([shown(v.name), v.handle, v.avatarSeed, v.homeTrackId, shown(v.bio), shown(v.kart ?? ''), v.vehicleClass ?? null])
       if (!me || ((!mineNow || say(next) !== say(mineNow)) && other('your profile'))) put({ id: r.id, user: next })
     } else if ('privacy' in r) {
       const mineNow = (was as Of<'privacy'> | undefined)?.privacy
-      if (!mineNow || ((mineNow.visibility !== r.privacy.visibility || mineNow.comments !== r.privacy.comments) && other('who sees a new lap and may comment'))) put(r)
+      // All four rules (WEB-261). One the file says nothing of, an older build's, stays as it is here.
+      const next = { ...mineNow, ...r.privacy }, told = other_('visibility', 'comments') ? 'who sees a new lap and may comment' : other_('compare', 'messages') ? 'who may compare with your laps and write to you' : ''
+      function other_(...k: (keyof typeof next)[]): boolean { return !!mineNow && k.some((x) => next[x] !== mineNow[x]) }
+      if (!mineNow || (told && other(told))) put({ ...r, privacy: next })
     } else if (kind === 'seen') { if ((r as { at: number }).at > ((was as { at: number } | undefined)?.at ?? 0)) put(r) }
     else if ('comment' in r) {
       if (!was) { if (lost(r.comment.postId)) p.out++; else if (!now.has(`gone:${what}`)) plus(); continue }
@@ -326,7 +338,10 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
 }
 
 const STORES = ['sessions', 'cache', 'pbs', 'social'] as const, READS: [('sessions' | 'pbs' | 'social'), IDBKeyRange | null][] = [['sessions', null], ['pbs', null], ['social', IDBKeyRange.upperBound('~')]]
-const store = (tracks: Track[], recordings: SessionRecord[], bests: PbRecord[], recs: Rec[], torn: Set<string>): Store => ({ recordings, best: bests, recs, tracks, torn, settings: new Map(settings()) })
+/** What is here and in no record of the user's: the tracks, and the handles of the sample drivers. */
+interface There { tracks: Track[]; handles: string[] }
+const there = async (): Promise<There> => { const a = api as LocalApi, tracks = await api.tracks(), s = await a.state(), own = new Set([ME, ...s.friends.map((u) => u.id)]); return { tracks, handles: s.people.flatMap((u) => (own.has(u.id) ? [] : u.handle)) } }
+const store = (t: There, recordings: SessionRecord[], bests: PbRecord[], recs: Rec[], torn: Set<string>): Store => ({ recordings, best: bests, recs, ...t, torn, settings: new Map(settings()) })
 /** Of the file's laps, those that are here without a trace. */
 async function tornOf(h: Held): Promise<Set<string>> {
   const ids = [...h.laps.keys()], torn = new Set<string>()
@@ -338,8 +353,12 @@ async function tornOf(h: Held): Promise<Set<string>> {
   return torn
 }
 export async function preview(h: Held, take: boolean, torn?: Set<string>): Promise<Plan> {
-  const [tracks, a, b, c] = await Promise.all([api.tracks(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~'))])
-  return plan(store(tracks, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles)
+  const [t, a, b, c, d] = await Promise.all([there(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~')), dump()])
+  const p = plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles), has = new Set(d.map((r) => `${r.c} ${r.v.id}`))
+  // A duel is at a track, and that may be here under another id (WEB-261).
+  p.community = h.community.filter((r) => !has.has(`${r.c} ${r.v.id}`)).map((r) => { const at = p.tracks.get((r.v as { trackId?: string }).trackId ?? ''); return at ? { c: r.c, v: { ...r.v, trackId: at } as typeof r.v } : r })
+  add(p.counts, 'community', p.community.length)
+  return p
 }
 
 /** What a restore has put down before the records that make it seen: were the page closed then, the next one clears it away. */
@@ -357,11 +376,12 @@ export const tidy = (): Promise<void> => alone(async () => { const s = await get
 export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number }> => alone(async () => {
   const left = await get<Staged>('social', STAGED)
   if (left) await undo(left)
-  const tracks = await api.tracks(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>()
+  const here = await there(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>()
   const files = first.films.map((id) => `${id}.mp4`).concat([...first.laps.filter((id) => !torn.has(id)), ...first.films].map((id) => `${id}.jpg`).filter((n, i, all) => h.files.has(n) && all.indexOf(n) === i && canWriteFiles()))
   const bytes = files.reduce((n, f) => n + h.files.get(f)!.size, 0) + 1, { quota, usage } = await navigator.storage?.estimate?.().catch(() => null) ?? {}
   if (quota !== undefined && quota - (usage ?? 0) < bytes) throw new DOMException('no room', 'QuotaExceededError')
   const staged: Staged = { id: STAGED, laps: first.laps, files }
+  let more: Dump = []
   try {
     await put([{ store: 'social', put: staged }])
     for (const p of h.parts) {
@@ -383,10 +403,12 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
       step((done += b.size) / bytes)
     }
     signal.throwIfAborted()
+    // Of another database, so before the one transaction that decides (WEB-261): no room for these, and nothing else has changed yet.
+    more = await putBack(first.community)
     let kept = first
     // Through the one way that open pages and other tabs hear of (localApi.ts).
     await (api as LocalApi).commitAll([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
-      kept = plan(store(tracks, a, b, c, torn), h, take, (id) => canWriteFiles() && !unplayed.has(id))
+      kept = plan(store(here, a, b, c, torn), h, take, (id) => canWriteFiles() && !unplayed.has(id))
       // Another tab may have taken in, or deleted, one of the laps meanwhile: its telemetry or its video would be missing.
       if (kept.laps.join() !== first.laps.join() || kept.films.some((id) => !first.films.includes(id))) throw new Refused('another tab changed the same laps. Try again')
       return [...kept.writes, { store: 'social', del: STAGED }]
@@ -398,13 +420,13 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     }
     dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
-    const more = await putBack(h.community)
-    add(kept.counts, 'community', more)
+    add(kept.counts, 'community', more.length)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
     refreshFeed()
     told()
     return { ...kept, unplayed: unplayed.size }
   } catch (e) {
+    await takeBack(more).catch(() => {})
     await undo(staged).catch((why) => console.warn('[backup] left for the next start:', why))
     throw e
   }

@@ -3,6 +3,7 @@
 // the picture's place is read from requestVideoFrameCallback's `mediaTime`, never `currentTime`; a seek
 // goes a millisecond into the frame it wants; and while one is in flight only the latest is kept.
 
+import { type Film, tells } from '../video/seam'
 import { frameAt } from '../video/shownFrame'
 import { atFraction, fractionAt } from './maths'
 
@@ -44,7 +45,7 @@ export class ClipSync implements Clip {
   private readonly off = new AbortController()
   /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped).
    *  `shown`: the picture on the screen is that of the place `f`, whoever brought it there: what a clock beside it says (WEB-141). */
-  constructor(private readonly video: HTMLVideoElement, private readonly t: readonly number[], private readonly moved: (f: number) => void,
+  constructor(private readonly video: Film, private readonly t: readonly number[], private readonly moved: (f: number) => void,
     private readonly shown: (f: number) => void = () => {}, private readonly fps = FPS) {
     const on = (type: string, f: () => void) => video.addEventListener(type, f, { signal: this.off.signal })
     on('seeked', () => {
@@ -160,7 +161,7 @@ export class ClipSync implements Clip {
       else if (this.part && f >= this.part[1]) { if (this.loops) this.seek(this.part[0]); else v.pause() }
       else if (f >= 1 && !this.busy && this.longer) v.pause()   // `busy`: whoever was told has sent it elsewhere
     }
-    if ('requestVideoFrameCallback' in v) {
+    if (tells(v)) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
         // Named too early: the next is told of two or three frames on, and until then the video's own clock is within a frame of the picture (WEB-160).
@@ -175,9 +176,8 @@ export class ClipSync implements Clip {
     } else {
       const next = () => {
         if (gone.aborted) return
-        const w = v as HTMLVideoElement
-        frame(w.currentTime)
-        if (!w.paused && !w.seeking) this.tell(w.currentTime)
+        frame(v.currentTime)
+        if (!v.paused && !v.seeking) this.tell(v.currentTime)
         requestAnimationFrame(next)
       }
       requestAnimationFrame(next)

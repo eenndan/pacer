@@ -79,7 +79,7 @@ export function openMenu(what: 'share' | 'gear', from: HTMLElement): void {
   box.style.setProperty('--x', `${Math.max(8, innerWidth - r.right)}px`)
   const away = (e: Event): void => { if (!box.contains(e.target as Node) && !from.contains(e.target as Node)) close() }
   const key = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') { close(); from.focus() }
+    if (e.key === 'Escape') close()
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const all = [...box.querySelectorAll<HTMLElement>('button')], i = all.indexOf(document.activeElement as HTMLElement)
       all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
@@ -94,8 +94,10 @@ export function openMenu(what: 'share' | 'gear', from: HTMLElement): void {
     removeEventListener('pointerdown', away, true)
     removeEventListener('keydown', key, true)
     removeEventListener('hashchange', close)
+    const had = box.contains(document.activeElement)
     render(null, box)
     box.remove()
+    if (had) from.focus({ preventScroll: true })   // a sheet chosen here then gives it back there too
   }
   shut = close
   from.setAttribute('aria-expanded', 'true')

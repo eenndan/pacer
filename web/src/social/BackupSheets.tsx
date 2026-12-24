@@ -56,7 +56,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
     }
     step(null)
   }
-  if (saved) return <Done close={props.close}><h2>Backed up</h2><p class="bak-name"><b>{saved}</b></p><p role="status">Keep a copy on another disk. “Restore…” in the library reads it, in this browser or another.</p></Done>
+  if (saved) return <Done close={props.close}><h2>Backed up</h2><p class="bak-name"><b>{saved}</b></p><p role="status">Keep a copy on another disk. “Restore” in the library reads it, in this browser or another.</p></Done>
   const nothing = here && !here.posts.length && !here.recs.length && !here.recordings.length
   return (
     <form class="bak" onSubmit={save}>
@@ -71,7 +71,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       {done !== null ? <Working what="Saving" done={done} /> : null}
       <div class="bak-acts">
-        <button type="submit" class="k-btn primary big" disabled={!here || !!nothing || done !== null}>Back up…</button>
+        <button type="submit" class="k-btn primary big" disabled={!here || !!nothing || done !== null}>Back up</button>
         <button type="button" class="k-btn" onClick={props.close}>Cancel</button>
       </div>
     </form>
@@ -117,7 +117,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
       <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}</p>
       {after.counts.recordings ? <p class="k-meta">The video files of your recordings are not in a backup: choose them again to open one.</p> : null}</Done>
   }
-  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !held?.community.length
+  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !p.community.length
   return (
     <form class="bak" onSubmit={put}>
       <p class="bak-name"><b>{file.name}</b>, {size(file.size)}{held?.made ? `, made ${day(held.made)}` : ''}</p>

@@ -2,6 +2,7 @@
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
 import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
 import type { Drawing } from '../compare/drawing'
+import type { Talk } from '../talk/clock'
 
 import type { Part, Through } from '../compare/types'
 
@@ -40,9 +41,12 @@ export interface Analysis {
   id: string; author: User; title: string; text: string; a: LapPost; b: LapPost; notes: AnalysisNote[]
   createdAt: number; visibility: Visibility; answers?: string /* analysis id */; answerCount: number
   likeCount: number; likedByMe: boolean; commentCount: number; mine?: boolean; sample?: boolean; editedAt?: number
+  /** Its author talks over it (WEB-252); the sound is talk/keep.ts's, by the analysis's id. */
+  talk?: Talk
 }
-export interface AnalysisDraft { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string }
-export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>>
+export interface AnalysisDraft { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string; talk?: Talk; /** The talk's. */ sound?: Blob }
+/** `talk`: its words, or null: it goes, and its sound. */
+export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>> & { talk?: Talk | null }
 /** One of `lapId`, `handle`, `trackId`, or none for all. */
 export interface AnalysisQuery { lapId?: string; handle?: string; trackId?: string }
 export const NOTES_MAX = 8
@@ -56,7 +60,7 @@ export type FeedItem =
 // ---- 3 corner kings --------------------------------------------------------------------------------------
 
 /** `shared`: within 0.01 s of the one above, so the place is shared. */
-export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true; /** The same lap from here to the next corner. */ onwardMs?: number }
+export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true; /** The same lap from here to the next corner. */ onwardMs?: number; /** What the lap asks for there: compare/types.ts partLevel. */ levelMs: number }
 export interface CornerBoard { corner: number; enter: number; apex: number; exit: number /* fractions of the lap */; drivers: number; top: CornerEntry[]; around: CornerEntry[]; mine?: CornerEntry }
 export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
 
@@ -132,7 +136,7 @@ export interface Puzzle {
   /** Absent until guessed. */
   answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] /* a's, b's */
     /** What the quicker lap gains in each corner, ms; below 0: it loses there. And both through the corner, m/s and metres. */
-    gains?: { n: number; ms: number }[]; through?: [Through, Through]; totalMs?: number; parts?: Part[] }
+    gains?: { n: number; ms: number; /** Under it: level. */ level: number }[]; through?: [Through, Through]; totalMs?: number; parts?: Part[] }
 }
 
 // ---- 10 collections --------------------------------------------------------------------------------------

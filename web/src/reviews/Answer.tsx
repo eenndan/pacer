@@ -65,7 +65,6 @@ export function After(props: { q: ReviewRequest }) {
   }, [after.id])
   if (!got) return null
   const { f, card } = got, spoke = new Set(q.reviews.flatMap((v) => [v.first, ...v.notes.flatMap((n) => { const at = n.atM / q.lap.trace.lengthM; return f.compared.rows.find((r) => at >= r.enter - 0.01 && at <= r.exit + 0.01)?.n ?? [] })])), rows = f.compared.rows.filter((r) => spoke.has(r.n))
-  // Two laps of one driver: nothing under a hundredth is said.
   const show = async () => {
     wait(true)
     try { const v = q.reviews[0]!, t = await startThread([v.by.handle]); await send(t.id, { text: 'My next lap, after your review.', attach: { kind: 'compare', a: after.id, b: q.lap.id, ...(rows[0] ? { at: { atM: Math.round(rows[0].apex * q.lap.trace.lengthM) } } : {}) } }); location.hash = to.messages(t.id) } catch (e) { wait(false); oops(e) }
@@ -74,7 +73,7 @@ export function After(props: { q: ReviewRequest }) {
     <section class="rb" aria-label="Before and after">
       <h2 class="k-head">The next lap</h2>
       <CompareCard of={card} />
-      <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < 10; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'The same' : `${r.dMs < 0 ? '▲ −' : '▼ +'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`}</span></li> })}</ul>
+      <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < r.levelMs; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'Level' : `${r.dMs < 0 ? '▲ −' : '▼ +'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`}</span></li> })}</ul>
       {q.mine && q.reviews[0] ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void show()}><Icon name="paper-plane-tilt" size={20} />Show {q.reviews[0].by.name}</button> : null}
     </section>
   )

@@ -7,7 +7,7 @@ import { Segmented } from '../kit/controls'
 import { setTheme, themeChoice } from '../kit/theme'
 import { toast } from '../kit/toast'
 import { chooseLapFile } from './openFile'
-import { shareALap } from './shareFirst'
+import { demoHere, shareALap } from './shareFirst'
 
 const lost = (e: unknown) => { console.error(e); toast("That didn't load. Try again.", { bad: true }) }
 
@@ -26,6 +26,7 @@ export function openCreate(): void {
         {laps > 1 ? <SheetRow icon={<Icon name="rows" />} title="Post the whole session" line={`${laps} laps`} onClick={row(() => post(true))} /> : null}
         <SheetRow icon={<Icon name="square-split-horizontal" />} title="Post a comparison" line="Two laps side by side" href="#/compare" />
         <SheetRow icon={<Icon name="file-arrow-up" />} title="Open lap file" line="A .pacerlap somebody sent you" onClick={row(chooseLapFile)} />
+        {demoHere() ? <SheetRow icon={<Icon name="gauge" />} title="Try the demo" line="A made-up session, fully analysed" onClick={row(() => document.querySelector<HTMLElement>('#demo')?.click())} /> : null}
       </>
     )
   })

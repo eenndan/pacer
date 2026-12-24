@@ -3,7 +3,7 @@
 // name, as lapFile.ts checkLap does; what is not named here is not kept. The format: docs/social/LAPFILE.md, "The letter".
 import { readDrawing, type Drawing, type Shape } from '../compare/drawing'
 import { NOTES_MAX, type NoteMark } from '../community/types'
-import { SocialError, type SharedLap } from '../social/contracts'
+import { SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { trackLike } from '../social/sameTrack'
 
@@ -18,6 +18,8 @@ export interface Letter {
   /** The id (lapFile.ts idOf) of the lap this one answers. */
   answers?: string
   others: SharedLap[]
+  /** The figures of the first other lap's own video, whose bytes are a part of the file (WEB-238): there exactly when the part is. */
+  clip?: ClipFigures
   analysis?: LetterAnalysis
 }
 
@@ -46,6 +48,8 @@ export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => S
     if (clip) bad("another lap's video is missing")
     return trackLike(l.track, [lap.track]) ? l : bad('its laps are not of one track')
   })
+  // Held to its lap as the lap's own is: a time for each sample, no longer than it says.
+  const clip = v.clip === undefined ? undefined : check({ ...(more[0] ?? bad('its other video is of no lap')), clip: v.clip }).clip
   let analysis: LetterAnalysis | undefined
   if (v.analysis !== undefined) {
     const a = isObject(v.analysis) ? v.analysis : bad('its notes are missing'), laps = [lap, ...others]
@@ -55,21 +59,22 @@ export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => S
     if (!Array.isArray(all) || all.length > NOTES_MAX) return bad('it has too many notes')
     analysis = { title: text(a.title, 'its title is', TITLE_MAX) || bad('its title is empty'), text: text(a.text, 'its text is', NOTE_MAX), a: i, b: k, notes: all.map((n): LetterNote => {
       if (!isObject(n) || !num(n.atM, 0, len) || !(n.toM === undefined || (num(n.toM, 0, len) && n.toM > n.atM))) return bad('a note is about no place on the lap')
-      return { atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM as number }), text: text(n.text, 'a note is', WORDS_MAX), ...(n.mark === undefined ? {} : { mark: markOf(n.mark) ?? bad('a mark is not one') }), ...(n.drawing === undefined ? {} : { drawing: drawingOf(n.drawing, laps.length) ?? bad('a drawing is not one') }) }
+      return { atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM as number }), text: text(n.text, 'a note is', WORDS_MAX), ...(n.mark === undefined ? {} : { mark: markOf(n.mark) ?? bad('a mark is not one') }), ...(n.drawing === undefined ? {} : { drawing: drawingOf(n.drawing, (id) => /^[0-3]$/.test(id) && Number(id) < laps.length) ?? bad('a drawing is not one') }) }
     }) }
   }
-  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(analysis ? { analysis } : {}) }
+  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(clip ? { clip } : {}), ...(analysis ? { analysis } : {}) }
 }
 
-function markOf(m: unknown): NoteMark | null {
+export function markOf(m: unknown): NoteMark | null {
   if (!isObject(m) || (m.shape !== 'arrow' && m.shape !== 'ring') || !num(m.x, -FAR_M, FAR_M) || !num(m.y, -FAR_M, FAR_M)) return null
   if (m.x2 === undefined && m.y2 === undefined) return { shape: m.shape, x: m.x, y: m.y }
   return num(m.x2, -FAR_M, FAR_M) && num(m.y2, -FAR_M, FAR_M) ? { shape: m.shape, x: m.x, y: m.y, x2: m.x2, y2: m.y2 } : null
 }
 /** readDrawing says whether it is one; this keeps of it only what a drawing has. */
-function drawingOf(v: unknown, laps: number): Drawing | null {
-  const d = readDrawing(v)
-  if (!d || !d.layers.every((l) => /^[0-3]$/.test(l.postId) && Number(l.postId) < laps)) return null
+export function drawingOf(v: unknown, of: (postId: string) => boolean): Drawing | null {
+  let d: Drawing | null = null
+  try { d = readDrawing(v) } catch { /* nested deeper than can be written out */ }
+  if (!d || !d.layers.every((l) => of(l.postId))) return null
   const pt = (p: readonly number[]) => [p[0]!, p[1]!] as const
   const shape = (s: Shape): Shape[] => {
     if (s.k === 'circle') return [{ k: s.k, at: pt(s.at), rx: s.rx, ry: s.ry, c: s.c }]

@@ -8,6 +8,7 @@ import type { Telemetry } from './scopes'
 import type { CompareConfig } from './compareFrame'
 import type { ComparePlan } from './comparePlan'
 import type { OverlayFrame } from './overlay'
+import { pictured } from '../video/pictured'
 
 export interface LapScene { kind: 'lap'; job: Telemetry; from: number; to: number; chapters: ExportChapter[]; frame?: FrameChoice
   /** The overlay alone: over the squares that stand for nothing. */
@@ -25,7 +26,9 @@ class Reel {
   private url = ''
   private ch: ExportChapter | null = null
   broken = false
+  private readonly has: () => boolean
   constructor(on: () => void) {
+    this.has = pictured(this.el, on)
     this.el.muted = true
     this.el.playsInline = true
     this.el.preload = 'auto'
@@ -46,7 +49,7 @@ class Reel {
     this.el.currentTime = Math.max(0, Math.min(t - ch.mediaStartS, ch.durationS - 0.02))
   }
   get at(): number { return this.el.currentTime + (this.ch?.mediaStartS ?? 0) }
-  get ready(): boolean { return this.el.readyState >= 2 && this.el.videoWidth > 0 && !this.broken }
+  get ready(): boolean { return this.el.readyState >= 2 && this.el.videoWidth > 0 && !this.broken && this.has() }
   close(): void { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); if (this.url) URL.revokeObjectURL(this.url) }
 }
 

@@ -23,3 +23,12 @@
   .lp-acts { flex-wrap: wrap; gap: var(--s1); } .lp-go { flex: 1 0 100%; } .lp-acts > div { flex: 1; margin: 0 -10px; } .lp-acts > div > :nth-child(3) { margin-right: auto; } .lp-chips { margin: var(--s2) calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter); }
   .lp-beside, .lt-chips { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } .lt-chart .lt-chips { margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); }
 }
+/* As tall as what is said in it: shrunk to the column, its composer stood over the middle of the list (WEB-238). */
+.lp-side > .cm { flex: none; }
+/* One row to answer with, one to go on with (WEB-259): it was four, and "Comment here" stood there twice. */
+.lp-places { padding-top: var(--s1); } .lp-acts { margin-top: var(--s2); }
+.lp-more { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-width: 0; margin-top: var(--s2); } .lp-more > .lp-chips { margin: 0; flex: 0 1 auto; min-width: 0; }
+.lp-more > .pl-bar { flex: none; gap: 2px; } .lp-more .pl-bar > button { background: none; padding: 0 6px; } .lp-more .pl-bar > button:hover { background: var(--sf2); } .lp-more .pl-bar > .pl-eye { margin: 0; }
+.lp-more .pl-bar > .pl-say { width: 44px; padding: 0; gap: 0; font-size: 0; }
+.lp-act.like[aria-pressed=true] > svg { animation: fd-pop var(--d-4) var(--spring); }
+@media (max-width: 767px) { .lp-more { flex-direction: column; align-items: stretch; gap: var(--s2); } .lp-more > .pl-bar { order: 2; justify-content: space-between; flex-wrap: nowrap; margin: 0 -6px; } .lp-more .pl-bar.row > button { flex: 0 1 44px !important; min-width: 0; } .lp-more > .lp-chips { margin: 0 calc(-1 * var(--gutter)); } }

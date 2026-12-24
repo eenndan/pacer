@@ -4,6 +4,7 @@
 import type { Session } from '../contracts'
 import type { CompareConfig, OtherLap, PassPair, PlanSession } from './comparePlan'
 import type { Course, Look } from './vertical'
+import type { Duo, Pair } from './duo'
 import type { FrameChoice } from './frameShape'
 import type { Extras } from './looks'
 
@@ -99,8 +100,21 @@ export interface VerticalJob {
   out: FileSystemFileHandle | null
 }
 
+/** WEB-238: two laps locked to the same place (duo.ts). */
+export interface DuoJob {
+  type: 'start'
+  mode: 'duo'
+  duo: Duo
+  /** Each lap's own video, on whose clock `duo.laps[i].at` is: one file, or two that it runs over; null: it is drawn on the map. */
+  films: Pair<ExportChapter[] | null>
+  /** What does not move, and the card at the end: the clip's size, drawn by the page. */
+  still: ImageBitmap
+  end: ImageBitmap
+  out: FileSystemFileHandle | null
+}
+
 /** `mph`: the speeds burnt in are miles an hour (WEB-105); `cb`: ahead and behind in the colour-blind pair (WEB-161); a worker cannot read the choice itself. */
-export type ExportJob = (LapJob | CompareJob | VerticalJob) & { mph?: boolean; cb?: boolean }
+export type ExportJob = (LapJob | CompareJob | VerticalJob | DuoJob) & { mph?: boolean; cb?: boolean }
 export type ExportToWorker = ExportJob | { type: 'cancel' }
 
 /** What was made: the media time of its first frame, its picture's size and rate. */

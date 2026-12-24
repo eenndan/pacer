@@ -41,19 +41,19 @@ export function* bestThen(laps: readonly ProgressLap[], { steps }: Climb): Gener
   }
 }
 
-/** The step under which the app calls two times level (refused-2026-09.md §38, studio's timing step). */
+/** The step under which the app calls two lap times level (refused-2026-09.md §38, studio's timing step). */
 export const LEVEL_MS = 70
 const MOST = 5
-/** Where one lap is quicker than the other, by part, the biggest difference first. A part nearer than LEVEL_MS is not named: it is
+/** Where one lap is quicker than the other, by part, the biggest difference first. A part that is level (compare/types.ts) is not named: it is
  *  in the rest, so the rows are the difference of the two laps exactly. */
-export function partsBetween({ rows, straightsMs, lapMs }: Compared): { name: string; ms: number }[] {
-  const all = [...rows.map((r) => ({ name: `C${r.n}`, ms: r.dMs })), { name: 'Straights', ms: straightsMs }]
-  const named = all.filter((p) => Math.abs(p.ms) >= LEVEL_MS).sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms)).slice(0, MOST), rest = all.length - named.length
+export function partsBetween({ rows, straightsMs, straightsLevelMs, lapMs }: Compared): { name: string; ms: number }[] {
+  const all = [...rows.map((r) => ({ name: `C${r.n}`, ms: r.dMs, level: r.levelMs })), { name: 'Straights', ms: straightsMs, level: straightsLevelMs }]
+  const named = all.filter((p) => Math.abs(p.ms) >= p.level).sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms)).slice(0, MOST).map(({ name, ms }) => ({ name, ms })), rest = all.length - named.length
   return rest ? [...named, { name: named.length ? 'The rest' : 'All of the lap', ms: lapMs - named.reduce((s, p) => s + p.ms, 0) }] : named
 }
 
-/** The corners where lap a, my best, loses the most to b: at most three, none under LEVEL_MS. */
-export const cornersLost = ({ rows }: Compared): { n: number; ms: number }[] => rows.filter((r) => r.dMs >= LEVEL_MS).sort((a, b) => b.dMs - a.dMs).slice(0, 3).map((r) => ({ n: r.n, ms: r.dMs }))
+/** The corners where lap a, my best, loses the most to b: at most three, none that is level. */
+export const cornersLost = ({ rows }: Compared): { n: number; ms: number }[] => rows.filter((r) => r.dMs >= r.levelMs).sort((a, b) => b.dMs - a.dMs).slice(0, 3).map((r) => ({ n: r.n, ms: r.dMs }))
 
 /** `posts`: what the reader may see. `hides`: whom they muted, whose laps are not offered to look at. */
 export function goalsOf(goals: readonly KeptGoal[], me: string, posts: readonly LapPost[], tracks: readonly Track[], hides: (userId: string) => boolean): Goal[] {

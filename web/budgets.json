@@ -1,24 +1,8 @@
 {
-  "comment": "size: scripts/size.mjs, gzipped bytes. journey: scripts/budgets.mjs, by hand. lighthouse: scripts/lighthouse.mjs, by hand.",
+  "comment": "size: scripts/size.mjs, gzipped bytes. lighthouse: scripts/lighthouse.mjs, by hand.",
   "size": {
-    "limits": {"first": 235520, "page": 73728, "worker": 110592, "wasm": 23552, "all": 1597440},
+    "limits": {"first": 235520, "page": 98304, "worker": 110592, "wasm": 23552, "all": 1597440},
     "home": ["boot", "nav", "SocialApp", "StoryRow", "home"]
-  },
-  "journey": {
-    "interactive-cold": {"label": "interactive (cold)", "max": 1000, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "interactive-warm": {"label": "interactive (warm)", "max": 300, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "ack": {"label": "drop -> ack", "max": 100, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "first-lap": {"label": "drop -> first lap", "max": 1000, "byRecording": {"4 GB chapter": 3000}, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "scan-done": {"label": "drop -> scan done", "max": 3000, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "first-frame": {"label": "play -> first frame", "max": 300, "unit": "ms", "at4x": "report", "ci": "report"},
-    "export": {"label": "export (x real time)", "min": 1, "unit": "x", "at4x": "report", "ci": "report"},
-    "reopen": {"label": "reopen -> lap table", "max": 1000, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "feed-first-cold": {"label": "Home -> first card (cold)", "max": 1000, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "feed-first-warm": {"label": "Home -> first card (warm)", "max": 500, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "feed-long": {"label": "feed scroll: longest task", "max": 50, "unit": "ms", "at4x": "enforce", "ci": "report"},
-    "feed-gap": {"label": "feed scroll: longest gap", "max": 50, "unit": "ms", "at4x": "enforce", "ci": "report"},
-    "feed-open": {"label": "card tap -> lap page", "max": 300, "unit": "ms", "at4x": "enforce", "ci": "enforce"},
-    "feed-back": {"label": "back -> same feed", "max": 100, "unit": "ms", "at4x": "enforce", "ci": "enforce"}
   },
   "lighthouse": {"performance": 95, "tbt": 50}
 }

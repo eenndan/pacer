@@ -1,8 +1,8 @@
 // The still of a sample lap as a picture that fades in once it is there; until then (some 20 ms) its place is dark.
 
 import { useEffect, useState } from 'preact/hooks'
-import type { LapPost } from '../social/contracts'
-import { POSTER_SIZE, isSample, posterFor, posterNow, type As, type Ratio } from './poster'
+import type { LapPost, Track } from '../social/contracts'
+import { POSTER_SIZE, isSample, posterFor, posterNow, trackPoster, type As, type Ratio } from './poster'
 import './world.css'
 
 /** The address of a sample lap's still, null until there is one; for a component that takes a picture's address (kit's Media). No post, or one that is not the sample's: null. */
@@ -14,6 +14,18 @@ export function usePoster(post: LapPost | null | undefined, ratio: Ratio, as?: A
     if (p) void posterFor(p, ratio, as).then((u) => { if (live) set(u) })
     return () => { live = false }
   }, [p?.id, ratio])
+  return url
+}
+
+/** A sample track from the air: undefined while it is drawn, null when there is none. */
+export function useTrackPoster(track: Pick<Track, 'id' | 'name' | 'lengthM'>, ratio: Ratio): string | null | undefined {
+  const [url, set] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    set(undefined)
+    void trackPoster(track, ratio).then((u) => { if (live) set(u) }, () => { if (live) set(null) })
+    return () => { live = false }
+  }, [track.id, ratio])
   return url
 }
 

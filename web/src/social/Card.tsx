@@ -76,7 +76,7 @@ export function Caption(props: { by: string; children: ComponentChildren; long: 
   return (
     <p class={`fd-caption ${open || !props.long ? 'open' : ''}`}>
       <span><b>{props.by}</b> {props.children}</span>
-      {props.long && !open ? <button type="button" onClick={() => set(true)}>more</button> : null}
+      {props.long && !open ? <button type="button" aria-label="more of the caption" onClick={() => set(true)}>more</button> : null}
     </p>
   )
 }
@@ -94,7 +94,7 @@ function speedLine(t: LapTrace): string {
   return d
 }
 /** Speed over the lap, slow low and fast high. */
-export const SpeedLine = (props: { trace: LapTrace }) => <svg class="fd-speed" viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path d={speedLine(props.trace)} /></svg>
+export const SpeedLine = (props: { trace: LapTrace }) => <svg class="fd-speed" viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={`${speedLine(props.trace)}V28H0Z`} /><path d={speedLine(props.trace)} /></svg>
 
 function Over(props: { post: LapPost; film: boolean; note?: string }) {
   const { post } = props, h = post.honour, record = post.toRecordS === 0 || (h?.kind === 'record' && h.stands)

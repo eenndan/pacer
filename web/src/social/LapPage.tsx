@@ -16,6 +16,9 @@ import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
 import { ago } from '../kit/time'
 import { toast } from '../kit/toast'
+import type { Drawing } from '../compare/drawing'
+import { useThread } from '../place/use'
+import { drawingsOf } from '../place/player'
 import { PlaceStrip } from '../place/PlaceStrip'
 import { ReactionBar } from '../place/ReactionBar'
 import { composeHref } from '../analyses/compose'
@@ -34,6 +37,7 @@ import { LapStage } from './LapStage'
 import { LapTraces } from './LapTraces'
 import type { Corner, Learner } from './learn'
 import { stretchOf } from './lesson'
+import { arrived, cameBackDown } from './openLap'
 import { FromFile, Remove, mayShow } from './OwnPost'
 import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
@@ -77,10 +81,17 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
   const [ask, setAsk] = useState<{ from: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
+  // Drawn on the paused picture (WEB-238): the glass is out; what is to go with the next comment; what was pressed; whether there is a picture.
+  const [pen, takePen] = useState(false), [drawing, setDrawing] = useState<Drawing | null>(null), [drawn, showDrawn] = useState<Drawing | null>(null), [film, setFilm] = useState(false)
+  const talk = useThread(props.id), drawings = useMemo(() => drawingsOf(talk.data), [talk.data])
   const [sheet, open] = useState<'comments' | 'own' | 'laps' | null>(null)
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { api.comments(props.id).then(said.set, () => {}) }
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null) }, [props.id])
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null) }, [props.id])
+
+  // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
+  const [rest, setRest] = useState(() => !!props.deep || cameBackDown())
+  useEffect(() => { let on = true; void arrived().then(() => { if (on) setRest(true) }); return () => { on = false } }, [])
 
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
@@ -98,7 +109,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     setLoop(on)
     if (!s) return
     if (!on) { s.stretch = null; setWindow(WHOLE); if (s.playing) s.toggle(); return }
-    const row = { ...on, dMs: 0, a: answer!.corners.find((k) => k.n === on.n)!.laps[0]!, b: answer!.corners.find((k) => k.n === on.n)!.laps[both ? 1 : 0]! }, part = stretchOf(row, len)
+    const row = { ...on, dMs: 0, levelMs: 0, a: answer!.corners.find((k) => k.n === on.n)!.laps[0]!, b: answer!.corners.find((k) => k.n === on.n)!.laps[both ? 1 : 0]! }, part = stretchOf(row, len)
     s.stretch = part
     cursor.set(part[0])
     setWindow(part)
@@ -108,6 +119,12 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // It stands still where something is read or said.
   const stand = () => { if (clip.current?.playing) clip.current.toggle() }
   const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); if (!wide) open('comments') }
+  const goTo = (f: number) => { stand(); open(null); scrub(f); show() }
+  const draw = (f: number | null) => { if (f === null) return setDrawing(null); goTo(f); takePen(true) }
+  const drew = (made: Drawing | null) => { takePen(false); if (made) { setDrawing(made); setAsk({ from: made.at }) } if (!wide) open('comments') }
+  // Come by a link to a place: there, and standing.
+  const linked = useMemo(() => { const m = Number(new URLSearchParams(location.hash.split('?')[1]).get('at') ?? NaN); return m >= 0 ? m : null }, [props.id])
+  useEffect(() => { if (post && linked !== null) scrub(Math.min(1, linked / len)) }, [post?.id, linked])
   const commentAt = (f: number) => { stand(); setAsk({ from: f }); if (!wide) open('comments') }
   // Read again in place: who sees the lap changed, or whom the reader sees.
   const again = () => { standing(() => loadRefs(props.id)).then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
@@ -122,7 +139,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const who: Learner = pick.picked && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: pick.picked ? 'your other lap' : `${vsName}'s lap` }
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   const address = (id: string | null) => { history.replaceState(history.state, '', props.deep ? to.study(post.id, id) : to.lap(post.id, id)); dispatchEvent(new HashChangeEvent('hashchange')) }
-  const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: reread }} />
+  const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: () => { setDrawing(null); reread() }, drawing, ...(film ? { onDraw: draw, onDrawn: (x: Drawing) => { showDrawn(x); goTo(x.at) } } : {}) }} />
   const count = told ?? said.data?.length ?? post.commentCount
 
   const driver = (
@@ -136,8 +153,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     <article ref={root} class="lp">
       <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
       <div class="lp-main">
-        <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)} />
-        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} /></div>
+        <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
+          still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
+        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
         <div class="lp-acts">
           <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} vs={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
           <div>
@@ -148,16 +166,17 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             {isMine ? <button type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open('own')}><Icon name="dots-three" /></button> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
           </div>
         </div>
+        <div class="lp-more"><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} />
         <div class="k-chips lp-chips">
           <Chip icon="steering-wheel" href={to.learn(post.id, pick.picked?.id)}>{isMine ? 'Notes by corner' : 'Learn this lap'}</Chip>
           {beat ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
           {post.session ? <Chip icon="images" href={to.session(post.id)}>{plural(post.session.laps.length, 'lap')} that day</Chip> : null}
           {!isMine && post.source ? <Remove post={post} /> : null}
-        </div>
+        </div></div>
         {wide ? null : <div class="lp-phone">{driver}<About post={post} counts={d.counts} first={d.first} />
           <button type="button" class="lp-said" onClick={() => open('comments')}>{count ? `View ${plural(count, 'comment')}` : 'Add a comment'}</button><Sectors post={post} /></div>}
 
-        <Section id="telemetry" title="Telemetry" end={<button type="button" class="k-btn small" onClick={() => commentAt(cursor.at)}><Icon name="chat-circle" size={18} />Comment here</button>}>
+        <Section id="telemetry" title="Telemetry">
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">
             <Chip on={!vs} onClick={() => address(null)}>This lap</Chip>
             {record && record.id !== post.id ? <Chip on={vs?.id === record.id} onClick={() => address(record.id)}>Record {lapTime(record.lapTimeS)}</Chip> : null}
@@ -167,14 +186,14 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post analysis</Chip> : null}
           </div>
           {vs?.open && !rec.sure ? <p class="k-meta">Whether the open recording is from this track hasn't been checked.</p> : null}
-          {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer ? (
+          {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer && rest ? (
             <LapTraces answer={answer} names={[isMine ? 'This lap' : name, vsName ?? undefined]} cursor={cursor} onAt={scrub} playing={playing} onToggle={toggle} window={window_} onWindow={setWindow} pins={pins} deep={props.deep} />
           ) : <Skeleton h={360} radius="var(--r-m)" />}
         </Section>
         {isMine && board.data && !board.data.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
-        {answer ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
-        {post.demo ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
-        {board.data ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
+        {answer && rest ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
+        {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
+        {board.data && rest ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
       </div>
       {wide ? <aside class="lp-side">{driver}<About post={post} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}
 

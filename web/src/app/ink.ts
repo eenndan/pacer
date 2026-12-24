@@ -13,8 +13,8 @@ export interface Ink {
   /** By slot: SLOTS' ink. */ slots: string[]
   /** Slow to quick. */ speed: string[]
 }
-/** Slow to quick. On white the tokens' quick end, near white, would not be seen. */
-const HEAT = { dark: ['#a83214', '#ff5a1f', '#ffb45e', '#fff3d6'], light: ['#7a2410', '#c2410c', '#e08a1e', '#f2b84b'] }
+/** Slow to quick. On white the tokens' quick end, near white, would not be seen: every step of either stands out 3 to 1 from its ground. */
+const HEAT = { dark: ['#b83a18', '#ff5a1f', '#ffb45e', '#fff3d6'], light: ['#5c1a0b', '#9c2f0a', '#c2560c', '#d07510'] }
 /** Read for a still layer, not once a frame. A part of the page that is dark in both themes (data-theme on it) is painted so. */
 export function inkOf(el: Element): Ink {
   const of = el.closest<HTMLElement>('[data-theme]')?.dataset.theme === 'light' ? 'light' : 'dark', c = colours(of)

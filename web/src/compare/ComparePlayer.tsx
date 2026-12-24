@@ -21,6 +21,8 @@
 //   sameCamera   False: Wipe and Ghost say that the cameras differ.
 //   drawings     Shown at their place, for `holdS` while it plays. onSave: turns the pencil on; gets the drawing and the words typed.
 //   actions      Your own buttons, at the end of the row of views.
+//   look, onLook, show, onDrawing   For a talk over the pictures (web/src/talk): the look (seam, mix, zoom, view) out at each change, and
+//                back in; what is being drawn, shape by shape, null when the pencil is put down; and a drawing to show now, wherever play is.
 //
 // Keys: Space K play · ← → , . one frame · Shift+← → 1 % · [ ] speed · L loop · S same place / same start · V swap · M sound ·
 // F full screen · B held: B alone · W next view, Shift+1-5 a view · X turns the seam · + - zoom, Alt+arrows pan · D draw · Esc.
@@ -34,9 +36,11 @@ import { atFraction, fractionAt } from '../social/maths'
 import { Ico, type Sign } from './ComparePlayerIcons'
 import type { Pen } from './DrawLayer'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
+import { gapTold } from './gapTold'
 import { LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
+import { SeamFilm, type FilmRef, type Film as Playing } from '../video/seam'
 import { Scrubber } from './Scrubber'
 import { LEVEL_S, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
 import { Wipe } from './Wipe'
@@ -61,6 +65,7 @@ export interface ComparePlayerProps {
   at?: number; onPlace?: (f: number) => void; onPlaying?: (on: boolean) => void
   sync?: MutableRef<CompareEngine | null>
   window?: Span; onWindow?: (w: Span) => void
+  /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void
   view?: View; onView?: (v: View) => void
   lock?: Lock; onLock?: (l: Lock) => void
@@ -69,6 +74,7 @@ export interface ComparePlayerProps {
   sound?: Sound; onSound?: (s: Sound) => void
   focus?: 0 | 1; level?: number; chrome?: 'full' | 'bare'; hotkeys?: boolean; sameCamera?: boolean
   drawings?: readonly Drawing[]; onSave?: (d: Drawing, text: string) => void
+  look?: Partial<Look>; onLook?: (l: Look) => void; show?: Drawing | null; onDrawing?: (d: Drawing | null) => void
   actions?: ComponentChildren
   /** What the two are called on the page round it; a place in a list from 1. */
   numbers?: readonly [number, number]
@@ -99,17 +105,25 @@ function useOwn<T>(given: T | undefined, first: T | (() => T), tell?: (v: T) => 
 const say = (el: Element | null | undefined, s: string) => { if (el && el.textContent !== s) el.textContent = s }
 const keptView = (): View | null => { try { const v = localStorage.getItem(KEPT); return VIEWS.some(([k]) => k === v) ? (v as View) : null } catch { return null } }
 
-/** One <video>; it lets go of the decoder and the file as it leaves the page. */
-function Film(props: { clip: CompareClip; name: string; el: MutableRef<HTMLVideoElement | null>; children?: ComponentChildren }) {
-  const [bad, fail] = useState(false), { el, clip } = props, src = useFilm(clip.url, el)
+/** One <video>, or two for a lap that runs over into the next file; they let go of the decoder and the file as they leave the page. */
+function Film(props: { clip: CompareClip; name: string; el: FilmRef; children?: ComponentChildren }) {
+  const [bad, fail] = useState(false), { el, clip } = props, { next } = clip, one = useRef<HTMLVideoElement>(null), two = useRef<HTMLVideoElement>(null), src = useFilm(clip.url, one)
+  // Before the player's own effect, which gives it to the engine.
   useLayoutEffect(() => {
-    const v = el.current!
-    return () => { v.pause(); v.removeAttribute('src'); v.load() }
+    const all = [one.current!, two.current].flatMap((v) => v ?? []), seam = next && two.current ? new SeamFilm([one.current!, two.current], next.at) : null
+    const mine = (el.current = seam ?? one.current!)
+    return () => {
+      seam?.close()
+      if (el.current === mine) el.current = null
+      for (const v of all) { v.pause(); v.removeAttribute('src'); v.load() }
+    }
   }, [])
+  const label = `${props.name}: the lap's video`
   return (
     <>
       <div class="cmp-film">
-        <video disableRemotePlayback ref={el} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
+        <video disableRemotePlayback ref={one} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={label} onError={() => fail(true)} />
+        {next ? <video disableRemotePlayback class="off" ref={two} src={next.url} preload="auto" muted playsInline disablePictureInPicture aria-hidden="true" onError={() => fail(true)} /> : null}
         {props.children}
       </div>
       {bad ? <p class="cmp-bad" role="alert">This browser can't play this video.</p> : null}
@@ -133,7 +147,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const sheet = useRef<HTMLDialogElement>(null)
 
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)
-  const va = useRef<HTMLVideoElement>(null), vb = useRef<HTMLVideoElement>(null)
+  const va = useRef<Playing | null>(null), vb = useRef<Playing | null>(null)
   const chipA = useRef<HTMLDivElement>(null), chipB = useRef<HTMLDivElement>(null), pill = useRef<HTMLDivElement>(null)
   const engine = useRef<ElementEngine | null>(null)
   const look = useRef<Look>({ ...LOOK }).current   // written by put(), never rendered from but for `k`
@@ -162,12 +176,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       if (s.speed) say(el.current.querySelector('.v'), kmh(atFraction(s.speed, f)))
     }
     if (!b) return
-    const d = (atFraction(a.t, fa) - atFraction(b.t, fa)) * (focus ? -1 : 1), p = pill.current
+    const { d, is, text, first } = gapTold(a.t, b.t, fa, focus, level), p = pill.current
     if (p) {
-      const is = Math.abs(d) < level || Math.round(d * 1000) === 0 ? 'level' : d < 0 ? 'ahead' : 'behind'
       p.dataset.is = is
-      say(p.querySelector('b'), Math.round(d * 1000) ? gap(d) : '0.000')
-      say(p.querySelector('small'), is === 'level' ? 'level' : `${(d < 0) === !focus ? a.name : b.name} ahead`)
+      say(p.querySelector('b'), text)
+      say(p.querySelector('small'), first === null ? 'level' : `${first ? b.name : a.name} ahead`)
     }
     // Read out when it is asked for: the bar's own words.
     r?.setAttribute('aria-valuetext', `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)
@@ -212,6 +225,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   }
   const rest = useRef(resting)
   rest.current = resting
+  useEffect(() => rest.current(), [placed])     // one just drawn stays on the picture
 
   // ---- the engine: one for the clips there are ----
   const again = useRef(false)
@@ -267,8 +281,15 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const step = (n: number) => { release(); engine.current?.step(n) }
 
   // ---- the look ----
-  const put = (l: Partial<Look>) => { Object.assign(look, l); if (stage.current) applyLook(stage.current, look) }
+  const put = (l: Partial<Look>) => { Object.assign(look, l); if (stage.current) applyLook(stage.current, look); now.props.onLook?.(look) }
   useLayoutEffect(() => { put({ view, wipeAxis: axis, ...(look.view === view ? {} : { pip: { ...look.pip, big: 0 as const } }) }) }, [view, axis, two])
+  useLayoutEffect(() => {
+    if (!props.look) return
+    const { view: _, ...l } = props.look
+    put(l)
+    if (l.wipeAxis) setAxis(l.wipeAxis)
+    if (l.zoom) setK(l.zoom.k)
+  }, [props.look])
   const zoom = (z: Look['zoom']) => { put({ zoom: fit(z) }); if (look.zoom.k !== k) setK(look.zoom.k) }
   const zoomBy = (by: number) => zoom(zoomAt(look.zoom, look.zoom.k * by, 0.5, 0.5))
   const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(view) && films ? '1' : '' }
@@ -386,25 +407,30 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [Layer, setLayer] = useState<typeof import('./DrawLayer') | null>(null)
   const [drawing, setDrawing] = useState<{ pen: Pen; shapes: { on: 0 | 1; s: Shape }[] } | null>(null)
   const layer = () => (Layer ? Promise.resolve() : import('./DrawLayer').then((m) => setLayer(m)))
-  useEffect(() => { if (drawings.length) void layer().catch(console.error) }, [drawings.length > 0])
+  useEffect(() => { if (drawings.length || props.show) void layer().catch(console.error) }, [drawings.length > 0 || !!props.show])
   const pencil = () => {
     if (!props.onSave || drawing) return
     release()
     if (engine.current?.playing) engine.current.toggle()
     layer().then(() => setDrawing({ pen: { tool: 'pen', ink: 'white' }, shapes: [] }), console.error)
   }
-  const save = (text: string) => {
-    if (!drawing) return
+  const drawn = (): Drawing | null => {
+    if (!drawing) return null
     const layers = ([a, b] as const).flatMap((s, i) => {
       const shapes = drawing.shapes.filter((x) => x.on === i).map((x) => x.s)
       return s?.clip && shapes.length ? [{ postId: s.clip.id, clipS: Math.round(atFraction(s.clip.t, now.seen[i]!) * 1e4) / 1e4, shapes }] : []
     })
-    setDrawing(null)
-    if (layers.length) props.onSave?.({ v: 1, at: now.aim, layers, holdS: HOLD_S }, text)
+    return layers.length ? { v: 1, at: now.aim, layers, holdS: HOLD_S } : null
   }
+  const save = (text: string) => {
+    const d = drawn()
+    setDrawing(null)
+    if (d) props.onSave?.(d, text)
+  }
+  useEffect(() => { props.onDrawing?.(drawn()) }, [drawing?.shapes])
   const glass = (i: 0 | 1, s: PlayerSide) => {
     if (!Layer || !s.clip) return null
-    const mine = drawing?.shapes.filter((x) => x.on === i).map((x) => x.s) ?? [], theirs = shownDrawing?.layers.filter((l) => l.postId === s.clip!.id).flatMap((l) => l.shapes)
+    const mine = drawing?.shapes.filter((x) => x.on === i).map((x) => x.s) ?? [], theirs = (props.show === undefined ? shownDrawing : props.show)?.layers.filter((l) => l.postId === s.clip!.id).flatMap((l) => l.shapes)
     if (!drawing && !theirs?.length) return null
     const pane = a.clip ? a.clip.width / a.clip.height : s.clip.width / s.clip.height, own = s.clip.width / s.clip.height, w = Math.min(1, own / pane), h = Math.min(1, pane / own)
     return <Layer.Glass shapes={drawing ? mine : theirs!} pen={drawing?.pen ?? null} name={s.name} box={{ x: (1 - w) / 2, y: (1 - h) / 2, w, h }} onShape={(x) => setDrawing((d) => d && { ...d, shapes: [...d.shapes, { on: i, s: x }] })} />
@@ -459,7 +485,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   // ---- the page ----
   /** Who was quicker through the stretch it keeps to, and by how much. */
   const through = !b || wholeSpan ? 0 : atFraction(a.t, span[1]) - atFraction(a.t, span[0]) - atFraction(b.t, span[1]) + atFraction(b.t, span[0])
-  const quicker = Math.abs(through) < level || Math.abs(through) < 0.0005 ? null : through < 0 ? 0 : 1
+  const quicker = 1000 * Math.abs(through) < (props.levelHere ?? 150) ? null : through < 0 ? 0 : 1
   const numbers = props.numbers ?? [1, 2]
   const chip = (i: 0 | 1, s: PlayerSide, ref: MutableRef<HTMLDivElement | null>) => (
     <div ref={ref} class="cmp-chip">
@@ -470,7 +496,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       {i ? <span class="r" /> : null}
     </div>
   )
-  const picture = (i: 0 | 1, s: PlayerSide | null, el: MutableRef<HTMLVideoElement | null>, ref: MutableRef<HTMLDivElement | null>) => {
+  const picture = (i: 0 | 1, s: PlayerSide | null, el: FilmRef, ref: MutableRef<HTMLDivElement | null>) => {
     const what = has[i]
     if (!what || !s) return null
     return (

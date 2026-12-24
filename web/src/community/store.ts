@@ -101,21 +101,23 @@ export const newId = (prefix: string, key?: string): string => `${prefix}-${key 
 // ---- all of it at once: the backup, and "Delete everything I shared" ----------------------------------------
 
 export type Dump = { c: string; v: Kept }[]
-/** Collections whose name begins with `~` are this browser's own notes (what was seen, what was worked out): in no backup. */
+/** Collections whose name begins with `~` are this browser's own notes (what was seen, what was worked out): in no backup.
+ *  What comes back out of one goes through shape.ts. */
 export const dump = async (): Promise<Dump> => (await read<Row[]>((s) => s.getAll(), [])).filter((r) => !r.c.startsWith('~')).map(({ c, v }) => ({ c, v }))
-/** A record out of a backup, or null: a stranger may have written the file. Its text is only ever shown as text; what it names is looked up. */
-export function fromFile(r: unknown, by: string): Dump[number] | null {
-  const { c, v } = (r ?? {}) as { c?: unknown; v?: Record<string, unknown> }
-  return typeof c === 'string' && /^[a-z][a-z-]{1,30}$/.test(c) && v && typeof v === 'object' && typeof v.id === 'string' && /^[\w|:.-]{1,200}$/.test(v.id) && v.by === by && JSON.stringify(v).length < 20_000 ? { c, v: v as unknown as Kept } : null
+/** Adds what is not there; what is stays, also what another tab writes meanwhile (WEB-261): each is asked for in the transaction that adds it.
+ *  Answers with those that were added. */
+export async function restore(all: Dump): Promise<Dump> {
+  const fresh: Dump = []
+  if (all.length) await write((s) => { for (const r of all) { const q = s.getKey([r.c, r.v.id]); q.onsuccess = () => { if (q.result === undefined) { s.put({ c: r.c, id: r.v.id, v: r.v } satisfies Row); fresh.push(r) } } } })
+  if (fresh.length) wrote(...new Set(fresh.map((r) => r.c)))
+  return fresh
 }
-/** Adds what is not there; what is stays. Answers with how many were added. */
-export async function restore(all: Dump): Promise<number> {
-  const there = new Set((await read<Row[]>((s) => s.getAll(), [])).map((r) => `${r.c} ${r.id}`)), fresh = all.filter((r) => !there.has(`${r.c} ${r.v.id}`))
-  if (fresh.length) { await write((s) => { for (const { c, v } of fresh) s.put({ c, id: v.id, v } satisfies Row) }); wrote(...new Set(fresh.map((r) => r.c))) }
-  return fresh.length
+/** Takes away what `restore` added: the rest of the backup could not be kept. */
+export async function takeBack(all: Dump): Promise<void> {
+  if (all.length) { await write((s) => { for (const { c, v } of all) s.delete([c, v.id]) }); wrote(...new Set(all.map((r) => r.c))) }
 }
-/** What one person did, all of it: `by` in a record. The browser's own notes go too. */
-export async function wipe(by: string): Promise<void> {
-  const mine = (await read<Row[]>((s) => s.getAll(), [])).filter((r) => (r.v as { by?: string }).by === by)
+/** What one person did, all of it but for the collections `but`: `by` in a record. The browser's own notes go too. */
+export async function wipe(by: string, but: readonly string[] = []): Promise<void> {
+  const mine = (await read<Row[]>((s) => s.getAll(), [])).filter((r) => (r.v as { by?: string }).by === by && !but.includes(r.c))
   if (mine.length) { await write((s) => { for (const r of mine) s.delete([r.c, r.id]) }); wrote(...new Set(mine.map((r) => r.c))) }
 }

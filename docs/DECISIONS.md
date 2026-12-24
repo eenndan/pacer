@@ -744,6 +744,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-202.2 | Which laps are paired by corner | every comparison between two laps, and a gap under 0.07 s is called level | default applied 2026-12-24 | By share of distance, 4 m extra in one corner showed up to 0.25 s elsewhere; 0.07 s is what docs/ACCURACY.md supports. |
 | WEB-202.3 | Who answers a message, a duel or a review | sample drivers, in this browser, marked Sample; nothing is sent | default applied 2026-12-24 | There is no server, and the owner has not lifted 'nothing leaves the machine'. |
 | WEB-202.4 | The old 242 browser cases | replaced by a short set of walks; those on data, security and video sync stay | default applied 2026-12-24 | The owner: cut tests if they are a bottleneck. The old cases described pages that are gone. |
+| WEB-235.1 | A lap file whose line does not fit its track | refused above 30 m + 1 % off the line, or 10 % of its length | default applied 2026-12-24 | Its gaps would be shown as true; all 210 sample laps are far inside. |
+| WEB-241.1 | Under what difference one part of a lap is called level | corner 0.10 s, slow corner (under 58 km/h at its slowest) 0.15, between two 0.07, all straights 0.14, a third 0.13; where a lap's clock is unsteady (GPS5, noise) 0.15, 0.20, 0.12, 0.30, 0.18, the worse lap deciding; a lap keeps 0.07 s | default applied 2026-12-24 | Synthetic truth, two recordings (web/docs/next/compare.md §9). No real GPS5 lap was tried. |
+| WEB-238.1 | Whose video goes in a lap file with two laps | the sender's own laps only | default applied 2026-12-24 | A friend's video sent back is dropped by the receiving side's checks (WEB-235); those stay as they are. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

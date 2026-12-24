@@ -62,7 +62,8 @@ export default function Chat(props: { id: string }) {
     return () => ro.disconnect()
   }, [!!data])
   const scrolled = () => {
-    const b = box.current!
+    const b = box.current
+    if (!b) return   // a scroll told of after the chat was left (WebKit)
     foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60
     if (b.scrollTop < 120 && data?.more && !was.current) { was.current = b.scrollHeight; more(pages + 1) }
   }

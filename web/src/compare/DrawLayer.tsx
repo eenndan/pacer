@@ -73,8 +73,15 @@ export function Glass(props: { shapes: readonly Shape[]; pen: Pen | null; box: {
 }
 
 const TOOLS = [['pen', 'Pen'], ['arrow', 'Arrow'], ['line', 'Line'], ['circle', 'Circle'], ['text', 'Text']] as const
-export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names: readonly [string, string]; count: number; onUndo: () => void; onClear: () => void; onCancel: () => void; onSave: (text: string) => void }) {
+/** `names`: whose colours the first two are; without, they are colours. `quiet`: what is said is typed elsewhere (a comment, WEB-238). */
+export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names?: readonly [string, string]; quiet?: boolean; count: number; onUndo: () => void; onClear: () => void; onCancel: () => void; onSave: (text: string) => void }) {
   const { pen, count } = props, [text, say] = useState('')
+  const back = (
+    <>
+      <button type="button" class="cmp-b" aria-label="Undo" title="Undo" disabled={!count} onClick={props.onUndo}><Ico is="undo" /></button>
+      <button type="button" class="cmp-b" aria-label="Clear" title="Clear" disabled={!count} onClick={props.onClear}><Ico is="bin" /></button>
+    </>
+  )
   return (
     <form class="cmp-draw" onSubmit={(e) => { e.preventDefault(); if (count) props.onSave(text.trim()) }}>
       <div class="cmp-row">
@@ -82,15 +89,14 @@ export function DrawTools(props: { pen: Pen; onPen: (p: Pen) => void; names: rea
           {TOOLS.map(([k, name]) => <button key={k} type="button" aria-pressed={pen.tool === k} aria-label={name} title={name} onClick={() => props.onPen({ ...pen, tool: k })}><Ico is={k} /></button>)}
         </div>
         <div class="cmp-inks" role="group" aria-label="Colour">
-          {([['a', `${props.names[0]}'s colour`], ['b', `${props.names[1]}'s colour`], ['white', 'White']] as const).map(([c, name]) => <button key={c} type="button" data-ink={c} aria-pressed={pen.ink === c} aria-label={name} title={name} onClick={() => props.onPen({ ...pen, ink: c })}><i /></button>)}
+          {([['a', props.names ? `${props.names[0]}'s colour` : 'Orange'], ['b', props.names ? `${props.names[1]}'s colour` : 'Blue'], ['white', 'White']] as const).map(([c, name]) => <button key={c} type="button" data-ink={c} aria-pressed={pen.ink === c} aria-label={name} title={name} onClick={() => props.onPen({ ...pen, ink: c })}><i /></button>)}
         </div>
-        <button type="button" class="cmp-b" aria-label="Undo" title="Undo" disabled={!count} onClick={props.onUndo}><Ico is="undo" /></button>
-        <button type="button" class="cmp-b" aria-label="Clear" title="Clear" disabled={!count} onClick={props.onClear}><Ico is="bin" /></button>
+        {props.quiet ? null : back}
       </div>
       <div class="cmp-row">
-        <input class="cmp-say" value={text} maxLength={500} placeholder="Say what you see" aria-label="Say what you see" onInput={(e) => say(e.currentTarget.value)} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation() }} />
+        {props.quiet ? <>{back}<span class="cmp-gap" /></> : <input class="cmp-say" value={text} maxLength={500} placeholder="Say what you see" aria-label="Say what you see" onInput={(e) => say(e.currentTarget.value)} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation() }} />}
         <button type="button" class="cmp-t" onClick={props.onCancel}>Cancel</button>
-        <button type="submit" class="cmp-t go" disabled={!count}>Save</button>
+        <button type="submit" class="cmp-t go" disabled={!count}>{props.quiet ? 'Done' : 'Save'}</button>
       </div>
     </form>
   )

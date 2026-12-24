@@ -2,11 +2,9 @@
 // file's `runAll`) and once per worker (`serve`). The parent holds the list, the one `vite preview` and the one directory
 // of recordings; a worker holds a browser of its own, asks for a case, and answers with what it said.
 //
-//   --jobs N      N workers side by side (1 without it, in the file's order). The longest case goes first, by the seconds
-//                 in edge-times.json; one that file does not know is taken for DEFAULT_S, so a new case needs no entry.
+//   --jobs N      N workers side by side (1 without it, in the file's order). The longest case goes first, by LONG below.
 //   --shard I/N   the I-th of N parts of the chosen cases, filled by the same seconds: every case is in exactly one.
 //   --list        prints what would run, and runs nothing.
-//   --record      writes the seconds of the cases that passed to edge-times.json (on Linux: to edge-times-linux.json).
 //
 // SERIAL's cases hold a time to a tight limit (long tasks, first frames, frames late): they run after all the others, one
 // at a time. One with room to spare is not here (an export that must beat real time does so 30 times over).
@@ -17,15 +15,10 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const DEFAULT_S = 8
-const TIMES = new URL('./edge-times.json', import.meta.url)
-// The seconds are a Mac's. A runner with no video chip encodes and decodes in software, and there some cases take five times as long: those
-// are in this file too, with the seconds GitHub's runner took (WEB-163), or one part of the suite would get card-clip as if it were short.
-const LINUX_TIMES = new URL('./edge-times-linux.json', import.meta.url)
-const SERIAL = new Set(['report-save', 'seek-ruler', 'play-pass', 'home-drop-during-feed', 'social-video',
-  'social-side-by-side', 'watch-feed', 'watch-video', 'chart-zoom'])
+// About how long a case takes, in seconds, where that is far from DEFAULT_S.
+const DEFAULT_S = 5, LONG = { 'export-no-room': 77, 'duo-seam': 37, 'odd-files': 30, 'sw-old-tab-keeps-all': 28, 'backup-hostile': 25, 'sw-old-deploy-export': 19, 'store-older-tab': 18, 'odd-together': 18, 'compare-export': 14, 'lapfile-hostile': 14 }
+const SERIAL = new Set(['compare-export', 'frame-stamps'])
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
-const readTimes = (from = TIMES) => { try { return JSON.parse(readFileSync(from, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return {}; throw e } }
 
 /** WEB-174: ends a process and all it started: asked first, so that it closes its browser and takes the profile off the disk. A worker
  *  killed outright left both the servers a case had started and Playwright's profile; one whose parent was killed, the preview server too. */
@@ -41,7 +34,7 @@ async function stop(p, ms = 5000) {
 
 /** The runner's own options out of `args`; the rest are edge-cases.mjs's. */
 export function options(args) {
-  const o = { jobs: 1, shard: null, list: args.includes('--list'), record: args.includes('--record') }
+  const o = { jobs: 1, shard: null, list: args.includes('--list') }
   const after = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null)
   if (args.includes('--jobs')) o.jobs = Number(after('--jobs'))
   if (!Number.isInteger(o.jobs) || o.jobs < 1) throw new Error('--jobs takes a whole number from 1')
@@ -66,7 +59,7 @@ export function deal(names, n, secs) {
 
 /** The parent: runs the chosen cases; resolves to the exit code. `script` is edge-cases.mjs, `preview` its server. */
 export async function runAll({ script, names, only, repeat, throttle, preview, env, o }) {
-  const linux = process.platform === 'linux', own = readTimes(linux ? LINUX_TIMES : TIMES), times = linux ? { ...readTimes(), ...own } : own, secs = (n) => times[n] ?? DEFAULT_S
+  const secs = (n) => LONG[n] ?? DEFAULT_S
   const unknown = [...(only ?? [])].filter((n) => !names.includes(n))
   if (unknown.length) throw new Error(`no such case: ${unknown.join(', ')}`)
   for (const n of SERIAL) if (!names.includes(n)) throw new Error(`edge-runner.mjs's SERIAL names ${n}, which is no case`)
@@ -161,11 +154,6 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
   if (done.length > 1) console.log(`\nslowest: ${slowest.map((d) => `${d.name} ${(d.ms / 1000).toFixed(1)}`).join(', ')} s`)
   console.log(`${what}: ${done.length} answered, ${off.length ? `NOT exactly once: ${off.map((u) => u.name).join(', ')}` : 'each exactly once'}; ` +
     `${(total / 1000).toFixed(0)} s of cases in ${((Date.now() - t0) / 1000).toFixed(0)} s with ${o.jobs} job(s)`)
-  if (o.record) {
-    for (const n of Object.keys(own)) if (!names.includes(n)) delete own[n]
-    for (const d of done) if (d.ok) own[d.name] = Math.round(d.ms / 100) / 10
-    writeFileSync(linux ? LINUX_TIMES : TIMES, `${JSON.stringify(Object.fromEntries(Object.entries(own).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1)}\n`)
-  }
   console.log(failed.length ? `${failed.length} case(s) failed: ${[...new Set(failed.map((d) => d.name))].join(', ')}` : 'all cases passed')
   return failed.length || off.length ? 1 : 0
 }

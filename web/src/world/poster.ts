@@ -14,7 +14,7 @@ export interface PosterDone { key: string; blob?: Blob; line?: string }
 type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
 
 /** Raised when the pictures change: the ones kept are drawn anew. */
-const VERSION = 4, STORE = 'pacer-world', KEEP = 600
+const VERSION = 4, STORE = 'world-pictures', KEEP = 600
 const urls = new Map<string, string>(), asked = new Map<string, Promise<string | null>>(), waiting = new Map<string, (b: Blob | null) => void>()
 let worker: Worker | null = null, broken = false
 
@@ -80,10 +80,12 @@ export const posterFor = (post: Posted, ratio: Ratio, as?: As): Promise<string |
 /** The same if it is there already, for a first render that does not blink. */
 export const posterNow = (post: Posted, ratio: Ratio, as?: As): string | null => urls.get(keyOf(post, ratio, as)) ?? null
 
+/** Under a roof there is nothing to see from the air. */
+const ROOFED = new Set(['lantern-yard'])
 /** A sample track from the air. */
 export const trackPoster = (track: Pick<Track, 'id' | 'name' | 'lengthM'>, ratio: Ratio): Promise<string | null> => {
   const middle = middleOf(track.id)
-  if (!middle) return Promise.resolve(null)
+  if (!middle || ROOFED.has(track.id)) return Promise.resolve(null)
   return picture(`t-${track.id}-${ratio.replace(':', 'x')}`, () => {
     const [w, h] = POSTER_SIZE[ratio], { x, y } = middle
     return { w, h, cam: 'air', corner: 0, dice: hash(track.id), lap: { t: x.map((_, i) => i / 8), x, y, trackId: track.id, trackName: track.name, conditions: 'Dry', seed: hash(track.id), middle } }

@@ -1,16 +1,16 @@
 // Where the time goes (WEB-212), the page's first answer: the parts of the lap by what the focus lap loses there. A tap is the product:
 // both videos go to the corner and loop, and every chart and map goes with them.
 import { useMemo, useState } from 'preact/hooks'
-import { U, kmh } from '../app/format'
+import { U, gap, kmh } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
 import { isSample } from '../world/poster'
 import { deltaOf } from './chartDraw'
 import { nameIn } from './CompareStage'
-import { type Loss, type Losses as Lists, lossesOf, summary } from './say'
+import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, summary } from './say'
 import { type Studio, useStudio } from './store'
-import { type CompareAnswer, LEVEL_MS, LEVEL_S } from './types'
+import { type CompareAnswer, LEVEL_MS, LEVEL_S, partLevel } from './types'
 import './Losses.css'
 
 /** What is different there, as a difference and never as a cause; '': nothing that GPS can tell. */
@@ -55,14 +55,15 @@ export function Losses(props: { st: Studio }) {
   const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
   const who = nameIn(slots, slots[focus]!)   // whose lap it is
   const row = (r: Loss, n?: string) => {
-    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back)
+    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back), under = partLevel(p, 0, focus) / 1000, even = !blind && Math.abs(s) < under
     return (
       <li key={r.part}>
-        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}. ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>
+        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${blind ? '' : even ? `level, ${gap(s)} s.` : `${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}.`} ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>
           <span class="n tnum">{n ?? ''}</span>
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small></span>
           <Spark d={d} from={p.from} to={p.to} />
-          <DeltaPill s={blind ? null : s} level={LEVEL_S} bare size="m" />
+          {/* A level part keeps its figure, in grey: the parts are the lap. */}
+          <span class="ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
           <span class="go"><Icon name={on && playing ? 'pause' : 'play'} fill size={18} /></span>
         </button>
       </li>
@@ -73,10 +74,10 @@ export function Losses(props: { st: Studio }) {
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
         {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
-      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? 'Level in every part.' : 'Nowhere by more than GPS can tell.'}</p>}
+      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < 1000 * LEVEL_S ? 'Level in every part.' : 'A little in many places, each within GPS error.') : 'Nowhere by more than GPS can tell.'}</p>}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
       {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
-      <p class="cs-foot">GPS timing: gaps under 0.07 s are level.</p>
+      <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.</p>
     </div>
   )
 }

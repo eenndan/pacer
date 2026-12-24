@@ -287,6 +287,8 @@ export interface ClipVideo extends ClipFigures {
    *  cursor, so the address must answer byte ranges (`Accept-Ranges: bytes`, 206 to a `Range`), and
    *  must stay good for as long as a page is open. Here: an object URL of a file in OPFS. */
   url: string
+  /** An unshared lap of the open recording that runs over into its next file: that file, and where in this one's seconds it begins. */
+  next?: { url: string; at: number }
 }
 /** What the author's page reports. The bytes go up once, with 'ready'; a poster may come before. */
 export type MediaUpdate =

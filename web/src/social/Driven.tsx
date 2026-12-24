@@ -4,7 +4,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import { U, kmh, metres } from '../app/format'
 import type { CompareAnswer } from '../compare/types'
-import { LEVEL_S } from '../compare/types'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
@@ -50,7 +49,7 @@ export function Driven(props: {
                 <Speeds a={a} b={b} row={r} />
                 <span class="dr-kmh"><b>{kmh(r.a.min)}</b><span>{kmh(r.a.entry)} in · {kmh(r.a.exit)} out</span></span>
                 <span class="dr-brake"><b>{r.a.brakeM === null ? '—' : metres(r.a.brakeM)}</b><span>{r.a.brakeM === null ? 'no braking' : 'brakes before apex'}</span></span>
-                <span class="dr-t"><b>{timeOf(r).toFixed(2)} s</b>{b ? <DeltaPill s={-r.dMs / 1000} level={LEVEL_S} size="s" /> : null}</span>
+                <span class="dr-t"><b>{timeOf(r).toFixed(2)} s</b>{b ? <DeltaPill s={-r.dMs / 1000} level={r.levelMs / 1000} size="s" /> : null}</span>
               </button>
               <button type="button" class="k-icon-btn dr-say" aria-label={`Comment on C${r.n}`} title="Comment here" onClick={() => props.onComment(r)}><Icon name="chat-circle" size={20} /></button>
             </li>
@@ -58,7 +57,7 @@ export function Driven(props: {
         })}
       </ul>
       {rows.length < order.length ? <button type="button" class="k-btn small dr-more" onClick={() => setAll(true)}>All {order.length} corners</button> : null}
-      <p class="k-meta dr-foot">Slowest point in {U.speed}.{b ? <> {other} against this lap; ▲ is quicker. Straights <DeltaPill bare size="s" s={-c.straightsMs / 1000} />, lap <DeltaPill bare size="s" s={-c.lapMs / 1000} />.</> : null}</p>
+      <p class="k-meta dr-foot">Slowest point in {U.speed}.{b ? <> {other} against this lap; ▲ is quicker. Straights <DeltaPill bare size="s" s={-c.straightsMs / 1000} level={c.straightsLevelMs / 1000} />, lap <DeltaPill bare size="s" s={-c.lapMs / 1000} />.</> : null}</p>
     </div>
   )
 }

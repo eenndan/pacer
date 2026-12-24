@@ -5,7 +5,7 @@
 import { U, kmh, metres } from '../app/format'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
-import { BRAKE_M, LEVEL_MS, byLoss, type CornerRow, type Learner, type Pass } from './learn'
+import { BRAKE_M, byLoss, type CornerRow, type Learner, type Pass } from './learn'
 import type { Walk } from './lessonWork'
 import { atFraction } from './maths'
 
@@ -45,7 +45,7 @@ export function stepsOf(w: Pick<Walk, 'compared' | 'holes'>, aM: number, byTrack
 export function leadOf(r: CornerRow, timeS: number, me: string | null): string {
   if (!me) return `${timeS.toFixed(2)} s from entry to exit.`
   const s = `${(Math.round(Math.abs(r.dMs) / 10) / 100).toFixed(2)} s`, you = me === 'you'
-  if (Math.abs(r.dMs) < LEVEL_MS) return `The two laps are level here${Math.abs(r.dMs) < 5 ? '' : `, ${s} apart`}.`
+  if (Math.abs(r.dMs) < r.levelMs) return `The two laps are level here${Math.abs(r.dMs) < 5 ? '' : `, ${s} apart`}.`
   const who = me[0]!.toUpperCase() + me.slice(1)
   return r.dMs < 0 ? `${who} ${you ? 'lose' : 'loses'} ${s} here.` : `${who} ${you ? 'are' : 'is'} ${s} quicker here.`
 }

@@ -18,7 +18,7 @@ import { standing } from './gone'
 import { More } from './grow'
 import { follow } from './kept'
 import { to } from './routes'
-import { Grid, Tile, Waiting } from './Tile'
+import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, failed, useAsync } from './ui'
 
 const SORTS: readonly [id: string, name: string, q: FeedQuery][] = [['new', 'Latest', {}], ['near', 'Close to a record', { sort: 'pace' }], ['film', 'Video', { video: true }], ['wet', 'Wet', { conditions: 'Wet' }], ['damp', 'Damp', { conditions: 'Damp' }],
@@ -64,26 +64,27 @@ function Laps() {
 }
 
 /** A driver, and one fact of the laps that says why. */
-export function DriverCard(props: { of: Suggested }) {
+export function DriverCard(props: { of: Suggested & { lap?: LapPost } }) {
   const [p, set] = useState(props.of.profile), { user } = p
   const click = () => follow(user.handle, !p.following).then(set, (e) => toast(failed(e), { bad: true }))
   return (
     <li class="dc">
+      {props.of.lap ? <span class="dc-pic"><Pic post={props.of.lap} ratio="16:9" /></span> : null}
       <a href={to.user(user.handle)}><Avatar user={user} size={72} /><b>{user.name}</b><span class="k-meta">{props.of.why}</span></a>
       <button type="button" class={`k-btn small ${p.following ? '' : 'tonal'}`} aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => void click()}>{p.following ? 'Following' : 'Follow'}</button>
     </li>
   )
 }
-export async function suggested(): Promise<Suggested[]> {
+export async function suggested(): Promise<(Suggested & { lap?: LapPost })[]> {
   const [r, found] = await Promise.all([reader(), api.search('')])
-  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.drivers, now: Date.now() })
+  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.drivers, now: Date.now() }).map((s) => ({ ...s, lap: r.posts.find((p) => p.author.id === s.profile.user.id && p.trace) }))
 }
 /** Two that are running, one to come and the last that ended (WEB-126). */
 const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))
 function Drivers() {
   const all = useAsync(async () => { const [who, clubs, challenges] = await Promise.all([suggested(), api.clubs(), api.challenges()]); return { who, clubs, challenges } }, [], 'still')
   if (all.error) return <Failed line={all.error} retry={all.retry} />
-  if (!all.data) return <div class="dcs" aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} h={214} radius={18} />)}</div>
+  if (!all.data) return <div class="dcs" aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} h={236} radius={18} />)}</div>
   const { who, clubs, challenges } = all.data
   return (
     <>

@@ -3,7 +3,7 @@
 One shared lap, or one shared session, in one file: a person saves it from the lap's page and sends it however they
 like, and a friend drops it on their own Pacer. No server takes part. The code: `lapFile.ts` (its own lazy
 chunk) reads and writes, `friends/SendFriend.tsx` is the sheet that makes one, `openFile.ts` (in the navigation's chunk) takes the drop.
-Version 1.1 (the letter, WEB-229), 2026-12-24.
+Version 1.2 (the other lap's video, WEB-238), 2026-12-24.
 
 ## The bytes
 
@@ -13,7 +13,7 @@ Little endian. No compression: the text is some 50 KB beside a clip that is comp
 |---|---|---|
 | 0 | 8 | `PACERLAP`, ASCII |
 | 8 | 2 | major version, 1. A reader refuses a greater one |
-| 10 | 2 | minor version, 1. A reader ignores it: what it adds can be passed over |
+| 10 | 2 | minor version, 2. A reader ignores it: what it adds can be passed over |
 | 12 | 4 | N, the length of the text; at most 1 MiB |
 | 16 | N | the text: one JSON object, UTF-8 |
 | 16 + N | | the parts, one after the other in the order the text lists them, nothing between or after |
@@ -25,8 +25,8 @@ It finds damage, a cut or a flipped bit. It is **not a signature**: anybody can 
 anybody's name in it, and nothing here says otherwise.
 
 **The text**: `{ "format": "pacerlap", "lap": { … }, "letter"?: { … }, "parts": [{ "name", "type", "bytes" }] }`. At most 16 parts; a name is 1 to 32
-of `a-z 0-9 -` and is only ever compared, never used as a path. Two names are known: `poster` (JPEG, at most 4 MB) and `clip`
-(MP4). A part of another name is passed over, and so is any field not listed here. Whole file: at most 512 MB.
+of `a-z 0-9 -` and is only ever compared, never used as a path. Four names are known: `poster` (JPEG, at most 4 MB) and `clip`
+(MP4) of the lap, `poster-1` and `clip-1` of the first of the letter's `others` (1.2). A part of another name is passed over, and so is any field not listed here. Whole file: at most 512 MB.
 
 **Why not a ZIP**: a browser can neither read nor write one without a library, and a ZIP brings names that are paths, sizes said twice and
 compression bombs. Here a `Blob` of the parts on disk is the file: written and hashed without holding a clip in memory.
@@ -53,9 +53,9 @@ milliseconds.
 the camera, the post's id, its likes and comments. The edge case `lapfile-privacy` looks for them in the bytes. What
 that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": the outline can be recognised, the track's name says what
 the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
-clock says when the clip was made, which is at the share. The corners are not in it either: they come from the outline on every reader.
+clock, which says when the clip was made, is set to 0 in the file (WEB-235). The corners are not in it either: they come from the outline on every reader.
 
-## The letter (1.1)
+## The letter (1.1, 1.2)
 
 What one friend tells another beside the lap. All of it is optional; a reader of 1.0 passes over it. Code: `friends/letter.ts`.
 
@@ -64,10 +64,12 @@ What one friend tells another beside the lap. All of it is optional; a reader of
 | `note` | | at most 500 characters |
 | `drivenOn`? | `2026-12-20` | a real day; written only when its box is ticked |
 | `answers`? | the id of the lap this one answers | the form of an id out of a file |
-| `others` | further `SharedLap`s: the lap it was compared with, its sender's own only | at most 3, each checked as the lap is; no clip of their own |
+| `others` | further `SharedLap`s: the lap it was compared with, its sender's own; or a lap the reader sent, going back. Anybody else's is passed over, unless that lap is here already (WEB-235) | at most 3, each checked as the lap is; no `clip` in them |
+| `clip`? (1.2) | the figures of `clip-1`, the video of the first of `others`, as the lap's own `clip` | there exactly when the part is; checked as the lap's own, before anything is kept. Written for the sender's own second lap alone, and kept only for that: another driver's lap never takes a video from somebody else |
 | `analysis`? | `title`, `text`, `a`, `b` (which laps of the file), `notes` with drawings | title 80, text 280; places on the lap; drawings as `analyses` checks them |
 
-`sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap, or a lap another friend sent, is never put in a file.
+`sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap is never put in a file; a lap another friend sent only where
+the user turns that on.
 
 **Opened**, one file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
 opened together land on that track's board (`#/friends/<track>`). The letter is kept beside the lap and goes with it.
@@ -82,6 +84,8 @@ A file is a stranger's word. In this order, and the first thing wrong is one lin
    or Hindi word), what turns the direction of the text around it, half characters, and every mark after the fourth on one letter; a line break
    is a space. A name of which nothing is left is refused. A line, or a track's outline, may be at most three times as long as its lap, and 1 km. A field with an HTML tag in it is refused; text is only ever shown
    as text, so this is a second lock. (`a < b` and `<3` are fine. A caption with a tag is refused on saving, too.)
+   The lap's line has to run on its track, its way round, and its speeds have to be of its times, in every eighth of the lap (WEB-235). `writeLapFile` holds
+   a lap to the same, so that no file is made that its reader refuses.
 3. The clip: an MP4 with a picture, at most a sound, and no other track (a GoPro original has its GPS in one); of the size and length
    it says; and its first frame has to decode. The poster has to be a JPEG that says it is at most 2048 points
    each way, which is read before it is decoded, and then has to decode.
@@ -90,13 +94,14 @@ A file is a stranger's word. In this order, and the first thing wrong is one lin
 What becomes of it:
 
 - **The lap** has an id made of its own time, date and line. The same file twice is one lap, and so is the same lap sent on two days (same friend, time and line); a file with the clip adds it to a lap that came
-  without. One's own lap, sent back, is the one that is here. `source: 'file'` marks it, and its page says "From a file".
+  without. One's own lap, sent back, is the one that is here. The very lap under another driver's name is refused:
+  neither a note nor a video goes to a driver who did not send it (WEB-235). `source: 'file'` marks it, and its page says "From a file".
 - **The driver** is somebody here from then on: with a page, in search, to follow, for as long as one of their laps is here. The same handle and
   name are the same friend. Another person's handle gets a number (`anna_2`), so a file can never speak for, or change, who is here. Whoever is called "You", the
   name of a profile nobody has filled in and of the reader on every page, becomes "A friend".
 - **The track** is found by shape: length within 3 %, and outlines from the same line within 10 m + 0.3 % of the length (root mean square). The name
   only decides between two alike. No such track: a new one, with a number if its name is taken by another circuit.
-- **Who may see it**: the reader who opened it, alone. What its author chose is kept with it, and shows nowhere.
+- **Who may see it**: the reader who opened it, alone. A file always says `private`: the author's own choice stays with the author.
 - **It ranks nowhere** (WEB-111.14): no leaderboard, record or honour, not the best of everyone, regulars or head to head. It can be compared with any lap.
 - Deleting it takes the clip, the poster, the telemetry and, with the last lap, the driver. A track that came with it stays, as one does after one's own lap.
 

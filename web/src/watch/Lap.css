@@ -3,12 +3,12 @@
 .w-pic { position: absolute; inset: 0; overflow: hidden; cursor: pointer; touch-action: pan-y; -webkit-touch-callout: none; }
 .w-pic > :is(video, img, .w-blur, .w-trail, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .w-pic video { opacity: 0; } .w-pic video.seen { opacity: 1; }
 .w-pic > .w-blur { display: none; opacity: .55; } .w-trail { pointer-events: none; }
-.w-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, #000000d9 0, #0009 18%, #0000 42%), linear-gradient(to bottom, #0009 0, #0005 110px, #0000 190px); }
+.w-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, #000000d9 0, #0009 18%, #0000 42%), linear-gradient(to bottom, #0009 0, #0005 110px, #0000 190px), linear-gradient(to left, #0006 40px, #0000 100px); }
 .w-paused { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: #0b0b0d80; color: #fff; pointer-events: none; animation: w-in var(--d-2) var(--out); } @keyframes w-in { from { transform: scale(1.4); opacity: 0; } }
 .w-hud { position: absolute; left: 0; right: 0; top: calc(52px + env(safe-area-inset-top)); width: 100%; height: 100px; pointer-events: none; }
 .w-facts { position: absolute; z-index: 3; left: var(--s4); right: 76px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; text-shadow: 0 1px 4px #000a; } .w-facts > :is(p, a, button) { pointer-events: auto; } .w-facts p { margin: 0; max-width: 100%; } .w-facts a:not(.k-btn) { color: inherit; text-decoration: none; }
 .w-facts .w-passing { margin-bottom: 10px; text-shadow: none; }
-.w-name { display: flex; align-items: center; gap: var(--s2); font-size: 16px; line-height: 22px; font-weight: 700; } .w-tag { padding: 1px 6px; border-radius: 4px; background: #ffffff2e; font-size: 11px; line-height: 16px; font-weight: 700; text-shadow: none; }
+.w-name { display: flex; align-items: center; gap: var(--s2); font-size: 16px; line-height: 22px; font-weight: 700; } .w-tag { padding: 1px 6px; border-radius: 4px; background: #0b0b0d99; font-size: 11px; line-height: 16px; font-weight: 700; text-shadow: none; }
 .w-time { display: flex; align-items: center; gap: 12px; min-height: 44px; } .w-where { font-size: 14px; line-height: 20px; color: #ffffffe0; } .w-where a { font-weight: 650; }
 .w-facts .k-rank { text-shadow: none; } .w-where { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-cap { margin-top: 2px !important; font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; } .w-cap.full { white-space: normal; max-height: 30vh; overflow: auto; }
@@ -25,7 +25,7 @@
 }
 /* A small phone, and one lying down. */
 @media (max-height: 740px) { .w-item > .w-acts { gap: 0; bottom: 76px; } .w-item > .w-acts .w-act { min-height: 44px; } .w-item > .w-acts .w-act .k-icon { width: 26px; height: 26px; } }
-@media (max-height: 520px) { .w-item > .w-acts { flex-flow: column wrap-reverse; align-content: flex-start; max-height: calc(100% - 200px); } .w-cap { display: none; } }
+@media (max-height: 520px) { .w-item > .w-acts { flex-flow: row; align-items: center; gap: 2px; right: 68px; bottom: 22px; } .w-cap { display: none; } .w-time { gap: 6px; } .w-time .k-time { font-size: 34px; } }   /* one row along the foot: a column runs into the dial */
 /* A computer: the picture whole, the column beside it, the speed over the lap under it. */
 @media (min-width: 768px) and (min-height: 521px) and (min-aspect-ratio: 1/1) {
   .w-item:not(.w-end) { display: grid; grid-template-columns: min(1100px, 100cqw - 24px - 172px, (100cqh - 64px - 20px - 132px) * 16 / 9) 64px; justify-content: center; align-content: center; gap: 12px 16px; padding: 64px 88px 20px 24px; }

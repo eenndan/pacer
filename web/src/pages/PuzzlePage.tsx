@@ -130,7 +130,7 @@ function Told(props: { p: Puzzle }) {
       <section aria-label="The answer">
         <h2>Lap {q + 1} is {(a.totalMs! / 1000).toFixed(3)} s quicker</h2>
         <ul class="pz-gains">
-          {a.gains!.map((g) => <li key={g.n} class={g.n === a.corner ? 'top' : undefined}><span>C{g.n}</span><span class="track" aria-hidden="true"><i style={{ left: g.ms < 0 ? `${50 - (50 * -g.ms) / most}%` : '50%', width: `${(50 * Math.abs(g.ms)) / most}%` }} /></span><span>{Math.abs(g.ms) < 70 ? 'Level' : gap(-g.ms / 1000)}</span><span class="k-meta">{p.guesses!.byCorner[g.n] ? `${p.guesses!.byCorner[g.n]} said` : ''}</span></li>)}
+          {a.gains!.map((g) => <li key={g.n} class={g.n === a.corner ? 'top' : undefined}><span>C{g.n}</span><span class="track" aria-hidden="true"><i style={{ left: g.ms < 0 ? `${50 - (50 * -g.ms) / most}%` : '50%', width: `${(50 * Math.abs(g.ms)) / most}%` }} /></span><span>{Math.abs(g.ms) < g.level ? 'Level' : gap(-g.ms / 1000)}</span><span class="k-meta">{p.guesses!.byCorner[g.n] ? `${p.guesses!.byCorner[g.n]} said` : ''}</span></li>)}
         </ul>
       </section>
       <section aria-label={`Corner ${a.corner} in figures`}>

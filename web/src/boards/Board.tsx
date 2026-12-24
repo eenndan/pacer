@@ -47,7 +47,7 @@ export function Board(props: { rows: LeaderboardEntry[]; me: User | null; label:
             <li key={e.post.id}>
               <Avatar user={e.post.author} size={i ? 56 : 72} ring={i ? undefined : 'record'} />
               <span class="bd-place">{e.rank}</span>
-              <a class="bd-go bd-name" href={g.href} aria-label={`${name(e)}, ${g.what}`}>{name(e)}</a>
+              <a class="bd-go bd-name" href={g.href} aria-label={e === mine ? `You, ${g.what}` : g.what}>{name(e)}</a>
               <LapTime s={e.post.lapTimeS} size="m" />
               <span class="k-meta bd-gap">{i ? (e.gapS ? gap(e.gapS) : 'Level') : e.post.vehicleClass}</span>
             </li>
