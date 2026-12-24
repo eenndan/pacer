@@ -107,6 +107,9 @@ export function App(props: AppProps) {
               </span>
             ) : null}
             <span class="track-end">
+              {session.summary.fastestN !== null ? (
+                <button type="button" class="debrief-btn" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}>Debrief</button>
+              ) : null}
               {/* Back to the drop screen: the page without its query is the clean slate (a real
                   session stays in the Recent list there). */}
               {demo ? (
