@@ -2,11 +2,12 @@
 // posted yet by an id of its own. The names begin with `~`: a Blob does not go through a backup's JSON, so backup.ts asks for it here. One that
 // came with a friend's lap goes by `file-<the lap's post>`, as its comparison does.
 import { reader } from '../community/reader'
-import { collection, newId } from '../community/store'
+import { collection, newId, type Dump } from '../community/store'
 import type { Talk } from './clock'
 
 interface Sound { id: string; by: string; bytes: Blob }
 interface Draft { id: string; by: string; at: number; talk: Talk; bytes?: Blob }
+export const SOUNDS = '~talk-sounds'
 const sounds = collection<Sound>('~talk-sounds'), drafts = collection<Draft>('~talk-drafts')
 const DAY_MS = 864e5
 
@@ -16,13 +17,22 @@ export const dropSounds = (...ids: string[]): Promise<void> => sounds.remove(...
 /** Those of one person, for the backup. */
 export const soundsOf = async (by: string): Promise<{ id: string; bytes: Blob }[]> => (await sounds.list()).filter((s) => s.by === by)
 
-/** Out of a backup: of the talks that are here, those whose sound is not. One that is no sound is left out, and its talk says so. */
-export async function takeSounds(by: string, from: ReadonlyMap<string, Blob>, talks: readonly { id: string; talk?: Talk }[]): Promise<void> {
-  for (const { id, talk } of talks) {
-    const b = talk?.sound && from.get(id)
-    if (!b || (await soundOf(id))) continue
-    const { clean } = await import('./sound')
-    await clean(b).then((s) => putSound(id, by, s.bytes)).catch((e) => console.warn('[backup] a talk without its sound:', e))
+/** Those of one's own comparisons, when all of them go. What came with a friend's lap stays, as what they wrote does (WEB-261). */
+export const dropOwnSounds = async (by: string): Promise<void> => dropSounds(...(await soundsOf(by)).flatMap((s) => (s.id.startsWith('file-') ? [] : s.id)))
+/** A comparison somebody may have talked over, one's own or one that came with a friend's lap: its id, and whether it has a sound. */
+const spoken = ({ c, v }: Dump[number]): string[] => {
+  const r = v as { id: string; talk?: Talk; post?: string; analysis?: { talk?: Talk } }
+  return c === 'analyses' && r.talk?.sound ? [r.id] : c === 'friend-letters' && r.analysis?.talk?.sound ? [`file-${r.post}`] : []
+}
+/** How many of these talks have no sound among those. */
+export const without = (all: Dump, has: { has: (id: string) => boolean }): number => all.flatMap(spoken).filter((id) => !has.has(id)).length
+/** Out of a backup, for the talks in it. One that is no sound is left out, and its talk says so; no room for one is thrown. `kept`: gets the ids of those that are here now. */
+export async function takeSounds(by: string, from: ReadonlyMap<string, Blob>, all: Dump, kept: string[]): Promise<void> {
+  for (const id of all.flatMap(spoken)) {
+    const b = from.get(id)
+    if (!b) continue
+    const { clean } = await import('./sound'), s = await clean(b).catch((e) => { console.warn('[backup] a talk without its sound:', e); return null })
+    if (s) { await putSound(id, by, s.bytes); kept.push(id) }
   }
 }
 

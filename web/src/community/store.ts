@@ -104,14 +104,20 @@ export type Dump = { c: string; v: Kept }[]
 /** Collections whose name begins with `~` are this browser's own notes (what was seen, what was worked out): in no backup.
  *  What comes back out of one goes through shape.ts. */
 export const dump = async (): Promise<Dump> => (await read<Row[]>((s) => s.getAll(), [])).filter((r) => !r.c.startsWith('~')).map(({ c, v }) => ({ c, v }))
-/** Adds what is not there; what is stays. Answers with how many were added. */
-export async function restore(all: Dump): Promise<number> {
-  const there = new Set((await read<Row[]>((s) => s.getAll(), [])).map((r) => `${r.c} ${r.id}`)), fresh = all.filter((r) => !there.has(`${r.c} ${r.v.id}`))
-  if (fresh.length) { await write((s) => { for (const { c, v } of fresh) s.put({ c, id: v.id, v } satisfies Row) }); wrote(...new Set(fresh.map((r) => r.c))) }
-  return fresh.length
+/** Adds what is not there; what is stays, also what another tab writes meanwhile (WEB-261): each is asked for in the transaction that adds it.
+ *  Answers with those that were added. */
+export async function restore(all: Dump): Promise<Dump> {
+  const fresh: Dump = []
+  if (all.length) await write((s) => { for (const r of all) { const q = s.getKey([r.c, r.v.id]); q.onsuccess = () => { if (q.result === undefined) { s.put({ c: r.c, id: r.v.id, v: r.v } satisfies Row); fresh.push(r) } } } })
+  if (fresh.length) wrote(...new Set(fresh.map((r) => r.c)))
+  return fresh
 }
-/** What one person did, all of it: `by` in a record. The browser's own notes go too. */
-export async function wipe(by: string): Promise<void> {
-  const mine = (await read<Row[]>((s) => s.getAll(), [])).filter((r) => (r.v as { by?: string }).by === by)
+/** Takes away what `restore` added: the rest of the backup could not be kept. */
+export async function takeBack(all: Dump): Promise<void> {
+  if (all.length) { await write((s) => { for (const { c, v } of all) s.delete([c, v.id]) }); wrote(...new Set(all.map((r) => r.c))) }
+}
+/** What one person did, all of it but for the collections `but`: `by` in a record. The browser's own notes go too. */
+export async function wipe(by: string, but: readonly string[] = []): Promise<void> {
+  const mine = (await read<Row[]>((s) => s.getAll(), [])).filter((r) => (r.v as { by?: string }).by === by && !but.includes(r.c))
   if (mine.length) { await write((s) => { for (const r of mine) s.delete([r.c, r.id]) }); wrote(...new Set(mine.map((r) => r.c))) }
 }

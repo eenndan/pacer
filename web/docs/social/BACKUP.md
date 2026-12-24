@@ -20,7 +20,7 @@ Then parts, one after the other:
 - `LAPS`: a JSON list of `{ post, telemetry? }`, 16 to a part. The post has its `trace` in it, whether the store keeps the two apart (since WEB-148) or not yet.
 - `FILE`: a lap's video or picture; its name is `<lap id>.mp4` or `.jpg`, and no other name is taken.
 - `TALK` (1.1): the sound of a talk over a comparison, at most 2 MB; its name is the comparison's id, `an-…` or `file-<lap id>`. A restore writes its
-  packets into a new file, and leaves out one that is no sound: the talk is then shown without.
+  packets into a new file, and leaves out one that is no sound: the talk is then shown without, and both sheets say how many. No room for one, and nothing is restored. In a file of 1.0 there is none.
 - `END `: empty, the last. Any other kind is passed over.
 
 After it, 32 bytes: the seal of [LAPFILE.md](LAPFILE.md), over all before it. It finds damage, not deceit. At most 100,000 parts, a list at most 32 MiB.
@@ -77,3 +77,5 @@ implementation, written from this page.
 **The community's records** (WEB-235: messages, stories, comparisons, duels and the like) are made anew by `community/shape.ts`, field by field, as the others are by
 `backupCheck.ts`: one of another shape is left out and counted. At most 100,000 of them, and 500,000 things of any kind in one file. A driver of a lap from a file
 who is here already stays as they are, and a new one never takes the handle of a friend or of a sample driver.
+They are in a database of their own, so they are put in before the one transaction and taken out again if it fails (WEB-261): a full browser changes nothing.
+A duel at a track that is here under another id is at that one. A running duel comes back without the laps its sample opponent drove: they drive again.

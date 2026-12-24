@@ -2,9 +2,9 @@
 // at all. The file's layout is backupFile.ts's and what may come out of one backupCheck.ts's; BACKUP.md says both. Nothing is sent.
 
 import { shaped } from '../community/shape'
-import { dump, restore as putBack, type Dump } from '../community/store'
-import { SOUND_MAX, type Talk } from '../talk/clock'
-import { soundsOf, takeSounds } from '../talk/keep'
+import { dump, restore as putBack, takeBack, type Dump } from '../community/store'
+import { SOUND_MAX } from '../talk/clock'
+import { dropSounds, soundsOf, takeSounds, without } from '../talk/keep'
 import { setCues, setUnits } from '../app/format'
 import type { OwnMark } from '../analysis/ownMarks'
 import { store as app } from '../app/store'
@@ -64,7 +64,7 @@ const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 
 const add = (c: Counts, k: keyof typeof COUNTED | undefined, n = 1): void => { if (k && n) c[k] = (c[k] ?? 0) + n }
 
 /** What there is to save here. The sample's laps, tracks and drivers are in no record, and what one of its drivers did (`?social-as=`) stays here. */
-export interface Here { posts: KeptPost[]; recs: Rec[]; recordings: SessionRecord[]; best: PbRecord[]; settings: [string, string][]; community: Dump; films: { name: string; file: File }[]; pictures: { name: string; file: File }[]; sounds: { id: string; bytes: Blob }[]; counts: Counts; bytes: number; filmBytes: number }
+export interface Here { posts: KeptPost[]; recs: Rec[]; recordings: SessionRecord[]; best: PbRecord[]; settings: [string, string][]; community: Dump; films: { name: string; file: File }[]; pictures: { name: string; file: File }[]; sounds: { id: string; bytes: Blob }[]; /** Talks whose sound can't go. */ mute: number; counts: Counts; bytes: number; filmBytes: number }
 const settings = (): [string, string][] => { try { return Object.keys(SETTINGS).flatMap((k) => { const s = setting([k, localStorage.getItem(k)]); return s ? [s] : [] }) } catch { return [] } }
 export async function look(): Promise<Here> {
   const [all, recordings, bests] = await Promise.all([getAll<Rec>('social', IDBKeyRange.upperBound('~')), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs')])
@@ -75,12 +75,13 @@ export async function look(): Promise<Here> {
     const [kind, what = ''] = kindOf(r.id) ?? []
     return kind && !('by' in r && r.by !== ME) && !(kind === 'comment' && gone.has(what)) && !(kind === 'gone' && !invented(what))
   })
-  const h: Here = { posts, recs, recordings, best: bests, settings: settings(), community, films: [], pictures: [], sounds: await soundsOf(ME), counts: {}, bytes: 0, filmBytes: 0 }, file = (n: string, ext: 'mp4' | 'jpg') => clipFile(n, ext).then((f) => f.getFile()).catch(() => null)
+  const h: Here = { posts, recs, recordings, best: bests, settings: settings(), community, films: [], pictures: [], sounds: (await soundsOf(ME)).filter((s) => s.bytes.size <= SOUND_MAX), mute: 0, counts: {}, bytes: 0, filmBytes: 0 }, file = (n: string, ext: 'mp4' | 'jpg') => clipFile(n, ext).then((f) => f.getFile()).catch(() => null)
   if (canWriteFiles()) for (const { id, media } of posts) {
     const film = media?.state === 'ready' ? await file(id, 'mp4') : null, picture = media?.poster ? await file(id, 'jpg') : null
     if (film?.size) { h.films.push({ name: `${id}.mp4`, file: film }); h.filmBytes += film.size }
     if (picture?.size) { h.pictures.push({ name: `${id}.jpg`, file: picture }); h.bytes += picture.size }
   }
+  h.mute = without(community, new Set(h.sounds.map((s) => s.id)))
   add(h.counts, 'recordings', recordings.length)
   add(h.counts, 'community', community.length)
   add(h.counts, 'best', bests.length)
@@ -192,6 +193,10 @@ export interface Plan {
   differ: string[]
   /** What could not be put anywhere. */
   out: number
+  /** The file's tracks that are here under another id. */
+  tracks: Map<string, string>
+  /** Of the community's records, those that are not here yet (`preview`). */
+  community: Dump
 }
 /** Of two bests at one track: every recording of both, and the quicker one. Null: nothing new in `b`. */
 function both(a: PbRecord, b: PbRecord): PbRecord | null {
@@ -204,14 +209,14 @@ function both(a: PbRecord, b: PbRecord): PbRecord | null {
 /** Decided from what is here at one moment, and so good for that moment: the page shows one, and the restore makes its own in the very transaction
  *  that keeps it. What is missing is added. What is here stays as it is, but for what the user says (`take`) the file has better. */
 export function plan(here: Store, h: Held, take: boolean, films: (id: string) => boolean): Plan {
-  const p: Plan = { writes: [], settings: [], counts: {}, laps: [], films: [], differ: [], out: 0 }, differ = new Map<string, number>()
+  const p: Plan = { writes: [], settings: [], counts: {}, laps: [], films: [], differ: [], out: 0, tracks: new Map(), community: [] }, differ = new Map<string, number>()
   const now = new Map(here.recs.map((r) => ['circuit' in r ? `circuit:${shown((r as CircuitRec).circuit.name)}` : r.id, r])), mine = <K extends string>(k: K): Of<K>[] => here.recs.filter((r): r is Of<K> => k in r)
   const put = (r: Rec | object) => p.writes.push({ store: 'social', put: r })
   /** Whether to write the file's over what is here. */
   const other = (what: string): boolean => { differ.set(what, (differ.get(what) ?? 0) + 1); return take }
 
   // The tracks: one that is here under another id is that one, by its shape as for a lap file. A name is one track's.
-  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...here.recs.filter(isTrack).map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = new Map<string, string>(), known = new Set(all.map((t) => t.id))
+  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...here.recs.filter(isTrack).map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = p.tracks, known = new Set(all.map((t) => t.id))
   for (const r of h.recs.values()) if (isTrack(r)) {
     const t = r.track, was = own.find((k) => k.id === t.id), taken = (n: string) => all.some((k) => k.id !== t.id && k.name.toLowerCase() === n.toLowerCase())
     const like = was ? undefined : trackLike(t, own)
@@ -270,7 +275,10 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
       if (!me || ((!mineNow || say(next) !== say(mineNow)) && other('your profile'))) put({ id: r.id, user: next })
     } else if ('privacy' in r) {
       const mineNow = (was as Of<'privacy'> | undefined)?.privacy
-      if (!mineNow || ((mineNow.visibility !== r.privacy.visibility || mineNow.comments !== r.privacy.comments) && other('who sees a new lap and may comment'))) put(r)
+      // All four rules (WEB-261). One the file says nothing of, an older build's, stays as it is here.
+      const next = { ...mineNow, ...r.privacy }, told = other_('visibility', 'comments') ? 'who sees a new lap and may comment' : other_('compare', 'messages') ? 'who may compare with your laps and write to you' : ''
+      function other_(...k: (keyof typeof next)[]): boolean { return !!mineNow && k.some((x) => next[x] !== mineNow[x]) }
+      if (!mineNow || (told && other(told))) put({ ...r, privacy: next })
     } else if (kind === 'seen') { if ((r as { at: number }).at > ((was as { at: number } | undefined)?.at ?? 0)) put(r) }
     else if ('comment' in r) {
       if (!was) { if (lost(r.comment.postId)) p.out++; else if (!now.has(`gone:${what}`)) plus(); continue }
@@ -350,15 +358,13 @@ async function tornOf(h: Held): Promise<Set<string>> {
   return torn
 }
 export async function preview(h: Held, take: boolean, torn?: Set<string>): Promise<Plan> {
-  const [t, a, b, c] = await Promise.all([there(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~'))])
-  return plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles)
+  const [t, a, b, c, d] = await Promise.all([there(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~')), dump()])
+  const p = plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles), has = new Set(d.map((r) => `${r.c} ${r.v.id}`))
+  // A duel is at a track, and that may be here under another id (WEB-261).
+  p.community = h.community.filter((r) => !has.has(`${r.c} ${r.v.id}`)).map((r) => { const at = p.tracks.get((r.v as { trackId?: string }).trackId ?? ''); return at ? { c: r.c, v: { ...r.v, trackId: at } as typeof r.v } : r })
+  add(p.counts, 'community', p.community.length)
+  return p
 }
-
-/** The comparisons somebody may have talked over: one's own, and those that came with a friend's lap. */
-const talksOf = (all: Dump): { id: string; talk?: Talk }[] => all.flatMap(({ c, v }) => {
-  const r = v as { id: string; talk?: Talk; post?: string; analysis?: { talk?: Talk } }
-  return c === 'analyses' ? [{ id: r.id, talk: r.talk }] : c === 'friend-letters' ? [{ id: `file-${r.post}`, talk: r.analysis?.talk }] : []
-})
 
 /** What a restore has put down before the records that make it seen: were the page closed then, the next one clears it away. */
 interface Staged { id: string; laps: string[]; files: string[] }
@@ -372,14 +378,16 @@ async function undo({ laps, files }: Staged): Promise<void> {
 export const tidy = (): Promise<void> => alone(async () => { const s = await get<Staged>('social', STAGED); if (s) await undo(s) }).catch(() => {})
 
 /** All of it or nothing. Traces, telemetry and videos go first, where nothing shows them (and so past `commit`, as inOut.ts's `setApart`), a few at a time; then every record in one transaction. */
-export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number }> => alone(async () => {
+export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number; /** Talks that came without their sound. */ mute: number }> => alone(async () => {
   const left = await get<Staged>('social', STAGED)
   if (left) await undo(left)
   const here = await there(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>()
   const files = first.films.map((id) => `${id}.mp4`).concat([...first.laps.filter((id) => !torn.has(id)), ...first.films].map((id) => `${id}.jpg`).filter((n, i, all) => h.files.has(n) && all.indexOf(n) === i && canWriteFiles()))
-  const bytes = files.reduce((n, f) => n + h.files.get(f)!.size, 0) + 1, { quota, usage } = await navigator.storage?.estimate?.().catch(() => null) ?? {}
+  const bytes = files.reduce((n, f) => n + h.files.get(f)!.size, 0) + [...h.sounds.values()].reduce((n, b) => n + b.size, 0) + 1, { quota, usage } = await navigator.storage?.estimate?.().catch(() => null) ?? {}
   if (quota !== undefined && quota - (usage ?? 0) < bytes) throw new DOMException('no room', 'QuotaExceededError')
   const staged: Staged = { id: STAGED, laps: first.laps, files }
+  let more: Dump = []
+  const heard: string[] = []
   try {
     await put([{ store: 'social', put: staged }])
     for (const p of h.parts) {
@@ -401,6 +409,9 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
       step((done += b.size) / bytes)
     }
     signal.throwIfAborted()
+    // Of another database, so before the one transaction that decides (WEB-261): no room for these, and nothing else has changed yet.
+    more = await putBack(first.community)
+    await takeSounds(ME, h.sounds, more, heard)
     let kept = first
     // Through the one way that open pages and other tabs hear of (localApi.ts).
     await (api as LocalApi).commitAll([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
@@ -416,14 +427,14 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     }
     dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
-    const more = await putBack(h.community)
-    if (h.sounds.size) await takeSounds(ME, h.sounds, talksOf((await dump()).filter((r) => (r.v as { by?: string }).by === ME))).catch((e) => console.warn('[backup] the sounds of talks:', e))
-    add(kept.counts, 'community', more)
+    add(kept.counts, 'community', more.length)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
     refreshFeed()
     told()
-    return { ...kept, unplayed: unplayed.size }
+    return { ...kept, unplayed: unplayed.size, mute: without(more, new Set(heard)) }
   } catch (e) {
+    await takeBack(more).catch(() => {})
+    await dropSounds(...heard).catch(() => {})
     await undo(staged).catch((why) => console.warn('[backup] left for the next start:', why))
     throw e
   }

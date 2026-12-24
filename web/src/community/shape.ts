@@ -53,8 +53,9 @@ export const SHAPES: Record<string, Of> = {
   reviews: of({ ...liked, first: corner, summary: text(500), notes: list(of({ ...place, id, kind: one('keep', 'try', 'question'), text: text(WORDS_MAX), 'done?': yes }), 20) }), 'review-marks': of(liked),
   threads: of({ ...said, people: list(id, GROUP_MAX), 'name?': text(80, 1) }), messages: of({ ...said, thread: id, text: text(MESSAGE_MAX), 'attach?': attach, 'replyTo?': id, 'deleted?': yes }),
   'thread-marks': of({ id, by: id, thread: id, 'seen?': at, 'muted?': yes, 'left?': at, 'accepted?': yes }),
-  duels: of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
-    'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) }),
+  // Laps the sample opponent drove for it are in no backup: while it runs they drive again (WEB-261).
+  duels: (v) => { const { drove, ...k } = of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
+    'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) })(v) as Obj; return k.result && drove !== undefined ? { ...k, drove } : k },
   'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
   guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),
 }

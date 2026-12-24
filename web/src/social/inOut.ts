@@ -2,8 +2,9 @@
 // file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
 // chunk: Home only reads.
 
-import { wipe } from '../community/store'
-import { dropLetter } from '../friends/letters'
+import { collection, wipe } from '../community/store'
+import { LETTERS, dropLetter } from '../friends/letters'
+import { SOUNDS, dropOwnSounds } from '../talk/keep'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
@@ -85,6 +86,11 @@ const without = (recs: Rec[], comments: string[]): { del: string }[] => {
   for (const r of recs) if ('comment' in r && all.has(r.comment.replyTo ?? '')) all.add(r.comment.id)
   return recs.filter((r) => { const [, kind, what] = /(?:^|:)(comment|gone|cheer):(.*)$/.exec(r.id) ?? []; return kind && all.has(what!) }).map((r) => ({ del: r.id }))
 }
+/** What stands beside the comments among these (community/api/places.ts), a drawing with its words, say, goes with them (WEB-261). */
+const besides = (gone: { del: string }[]): Promise<void> => {
+  const ids = gone.flatMap(({ del }) => (del.startsWith('comment:') ? del.slice('comment:'.length) : []))
+  return ids.length ? collection('comment-more').remove(...ids).catch(() => {}) : Promise.resolve()
+}
 async function clear(a: LocalApi, id: string): Promise<void> {
   // The record first: a clip still being made then finds no post to go to, and clears up after itself.
   release(id)
@@ -94,7 +100,9 @@ async function clear(a: LocalApi, id: string): Promise<void> {
 export async function remove(a: LocalApi, postId: string): Promise<void> {
   const file = (s: State) => !!s.posts.find((p) => p.id === postId)?.source, s = await a.signedIn(file)
   if (!file(s)) a.ownLap(s, postId, 'Only its author can delete a lap.')
-  await a.keep(goingWith(s, new Set([postId])), s)
+  const going = goingWith(s, new Set([postId]))
+  await a.keep(going, s)
+  await besides(going)
   await clear(a, postId)
   await dropLetter(a.reader, postId).catch(() => {})   // the note that came with it (WEB-229)
 }
@@ -107,13 +115,15 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   const wrote = said.flatMap((r) => ('comment' in r ? r.comment.id : [])), mine = s.recs.filter((r) => 'comment' in r && by(r) && !s.gone.has(r.comment.id)).length
   await a.keep([...goingWith(s, laps), ...without(s.recs, wrote), ...[...tracks, ...ways].map((r) => ({ del: r.id }))], s)
   for (const id of laps) await clear(a, id)
-  // WEB-204: comparisons, stories, messages, duels and the rest go with it.
-  await wipe(a.reader).catch(() => {})
+  // WEB-204: comparisons, stories, messages, duels and the rest go with it. WEB-261: not what friends said with their laps, which stay, nor the
+  // reader's own shelf; and one that could not be deleted is said.
+  await wipe(a.reader, [LETTERS, 'analysis-saves', SOUNDS])
+  await dropOwnSounds(a.reader)
   return { laps: laps.size, comments: mine }
 }
 
 /** What was deleted a minute ago goes from the store; not if it was brought back since `s` was looked at: the next look sees to the rest. */
-export const expire = (a: LocalApi, s: State, comments: string[]): Promise<void> => a.keep(without(s.recs, comments), s)
+export const expire = async (a: LocalApi, s: State, comments: string[]): Promise<void> => { const going = without(s.recs, comments); await a.keep(going, s); await besides(going) }
 
 /** WEB-187: the laps shared from the recording of this token (mine.ts). */
 export const lapsFrom = async (from: string): Promise<Set<string>> =>

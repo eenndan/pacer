@@ -31,9 +31,9 @@ export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost
     ...(x && a && b && a.id !== b.id && a.track.id === b.track.id ? { analysis: { title: x.title, text: x.text, a: a.id, b: b.id, notes: x.notes.map((n, i): AnalysisNote => { const drawing = n.drawing && renamed(n.drawing, name); const { drawing: _, ...rest } = n; return { ...rest, id: `n${i + 1}`, ...(drawing ? { drawing } : {}) } }), ...(x.talk ? { talk: { ...x.talk, ...(x.talk.ink ? { ink: renamed(x.talk.ink, name)! } : {}) } } : {}) } } : {}) }, at = `file-${post.id}`
   // The sound first: a letter never says it has one that is not there. `checkLetter` holds the drawings to the two laps, so both are here.
   if (sound && k.analysis?.talk?.sound) await putSound(at, r.id, sound)
-  else await dropSounds(at)
-  await kept.put(k)
-  return k
+  else if (k.analysis) await dropSounds(at)
+  // The same lap sent again (WEB-261): what is not said this time stays as it was said before.
+  return (await kept.change(k.id, (was) => ({ ...was, ...k, note: k.note || was?.note || '' })))!
 }
 export const letterOf = async (postId: string): Promise<KeptLetter | null> => (await kept.get(`${(await reader()).id}|${postId}`)) ?? null
 export const letters = async (r: Reader): Promise<KeptLetter[]> => (await kept.list()).filter((k) => k.by === r.id && !!r.lap(k.post))

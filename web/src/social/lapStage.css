@@ -1,8 +1,9 @@
 /* The picture at the top of a lap's page (WEB-215). */
 .ls { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; max-height: min(74vh, 720px); overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: #fff; isolation: isolate; touch-action: manipulation; }
 .ls-pic, .ls-pic > :is(video, img, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; } .ls-pic > :is(video, img) { object-fit: cover; }
-.ls-scrim { position: absolute; inset: 30% 0 0; background: linear-gradient(to top, #000d 0, #0009 45%, #0000 100%); pointer-events: none; }
-.ls::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 130px; background: linear-gradient(#000a, #0009 70px, #0000); pointer-events: none; }
+/* Dark where something is written, and nowhere else: over the whole foot and the whole top it took the picture's day away (WEB-259). */
+.ls-scrim { position: absolute; inset: 0; background: linear-gradient(to top, #000000d9 0, #0000008c 64px, #0000 130px), radial-gradient(78% 84% at 0 100%, #000000e0 0, #000000bd 52%, #0000 100%); pointer-events: none; }
+.ls::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto auto; width: 330px; height: 170px; background: radial-gradient(100% 100% at 100% 0, #000000d9 0, #000000a6 45%, #0000 100%); pointer-events: none; }
 .ls-hit { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none !important; -webkit-user-select: none; user-select: none; } .ls-hit:focus-visible { outline-offset: -4px; }
 .ls-top { position: absolute; z-index: 2; left: var(--s4); top: var(--s4); display: flex; align-items: center; gap: var(--s3); pointer-events: none; font-size: 14px; font-weight: 700; text-shadow: 0 1px 6px #000a; } .ls-top .k-rank { text-shadow: none; }
 .ls-hud { position: absolute; z-index: 2; right: var(--s4); top: var(--s3); display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; gap: 0 5px; text-align: right; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 1px 8px #000b; }
@@ -34,3 +35,6 @@
 @media (max-width: 767px) { .ls { --ld-foot: 116px; } }
 /* Its words are beside it on a wide page. */
 @media (min-width: 768px) { .ls.drawn .pl-said { display: none; } }
+
+.ls-place { padding: 5px 12px; border-radius: 999px; background: #0b0b0db3; font-size: 13px; text-shadow: none; }
+@media (max-width: 767px) { .ls-scrim { background: linear-gradient(to top, #000000e6 0, #000000b8 30%, #0000 56%); } }
