@@ -10,7 +10,7 @@ import { deltaOf } from './chartDraw'
 import { nameIn } from './CompareStage'
 import { type Loss, type Losses as Lists, lossesOf, summary } from './say'
 import { type Studio, useStudio } from './store'
-import { type CompareAnswer, LEVEL_MS, LEVEL_S } from './types'
+import { type CompareAnswer, CORNER_LEVEL_S, LEVEL_MS, LEVEL_S, partLevel } from './types'
 import './Losses.css'
 
 /** What is different there, as a difference and never as a cause; '': nothing that GPS can tell. */
@@ -62,7 +62,7 @@ export function Losses(props: { st: Studio }) {
           <span class="n tnum">{n ?? ''}</span>
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small></span>
           <Spark d={d} from={p.from} to={p.to} />
-          <DeltaPill s={blind ? null : s} level={LEVEL_S} bare size="m" />
+          <DeltaPill s={blind ? null : s} level={partLevel(p) / 1000} bare size="m" />
           <span class="go"><Icon name={on && playing ? 'pause' : 'play'} fill size={18} /></span>
         </button>
       </li>
@@ -76,7 +76,7 @@ export function Losses(props: { st: Studio }) {
       {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? 'Level in every part.' : 'Nowhere by more than GPS can tell.'}</p>}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
       {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
-      <p class="cs-foot">GPS timing: gaps under 0.07 s are level.</p>
+      <p class="cs-foot">GPS timing: under {CORNER_LEVEL_S.toFixed(2)} s in a corner, {LEVEL_S} s elsewhere, is level.</p>
     </div>
   )
 }

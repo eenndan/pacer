@@ -1,7 +1,7 @@
 // Who is quicker where (WEB-205): each part of the track for the lap that was quickest through it, or for nobody, where the two
-// quickest are within 0.07 s; and the same as a ramp, how fast time is won or lost at every metre. Pure; compare/check.ts holds it.
+// quickest are level (types.ts partLevel); and the same as a ramp, how fast time is won or lost at every metre. Pure; compare/check.ts holds it.
 
-import { type Aligned, type CompareAnswer, LEVEL_S, type Part } from './types'
+import { type Aligned, type CompareAnswer, type Part, partLevel } from './types'
 
 const SHORT_M = 25   // a way shorter than this is drawn with the corner after it
 /** `parts`: its indexes in the answer. `winner`: a slot; null: level. `marginMs`: to the second quickest. */
@@ -16,7 +16,7 @@ export function dominance(a: Pick<CompareAnswer, 'laps' | 'parts'>): Stretch[] {
     const ms = p.ms.map((v, i) => v + (held?.part.ms[i] ?? 0)), order = ms.map((_, i) => i).sort((x, y) => ms[x]! - ms[y]! || x - y)
     const marginMs = order.length > 1 ? ms[order[1]!]! - ms[order[0]!]! : 0
     out.push({ name: p.name, ...(p.corner ? { corner: p.corner } : {}), from: held?.part.from ?? p.from, to: p.to, ms, parts: held ? [held.k, k] : [k], marginMs,
-      winner: order.length > 1 && marginMs >= Math.round(1000 * LEVEL_S) ? order[0]! : null })
+      winner: order.length > 1 && marginMs >= partLevel(p) ? order[0]! : null })
     held = null
   })
   return out

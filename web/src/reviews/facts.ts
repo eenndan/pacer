@@ -1,10 +1,11 @@
 // What was measured in a corner, in words (WEB-220). Filled in by itself beside a note, and never typed: the lap reviewed against the other.
 import { U, kmh } from '../app/format'
-import { BRAKE_M, LEVEL_MS, type CornerRow } from '../social/learn'
+import { CORNER_LEVEL } from '../compare/types'
+import { BRAKE_M, type CornerRow } from '../social/learn'
 
 export interface Fact { text: string; tone: 'loss' | 'gain' | 'even' }
 export function factsIn(r: CornerRow): Fact[] {
-  const out: Fact[] = [{ text: Math.abs(r.dMs) < LEVEL_MS ? 'Level' : `${r.dMs > 0 ? '+' : '−'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`, tone: Math.abs(r.dMs) < LEVEL_MS ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
+  const out: Fact[] = [{ text: Math.abs(r.dMs) < CORNER_LEVEL ? 'Level' : `${r.dMs > 0 ? '+' : '−'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`, tone: Math.abs(r.dMs) < CORNER_LEVEL ? 'even' : r.dMs > 0 ? 'loss' : 'gain' }]
   const { a, b } = r
   if (a.brakeM !== null && b.brakeM !== null && Math.abs(a.brakeM - b.brakeM) >= BRAKE_M) out.push({ text: `Brakes ${Math.round(Math.abs(a.brakeM - b.brakeM) * U.m)} ${U.dist} ${a.brakeM > b.brakeM ? 'earlier' : 'later'}`, tone: 'even' })
   for (const [k, where] of [['min', 'at the slowest point'], ['exit', 'on the way out']] as const) {

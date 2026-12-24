@@ -1,4 +1,5 @@
 // Small pieces of a comparison (WEB-222): its two drivers, what was measured, a note's words, the corners.
+import { CORNER_LEVEL_S } from '../compare/types'
 import { U } from '../app/format'
 import type { AnalysisNote } from '../community/types'
 import type { CompareAnswer } from '../compare/types'
@@ -73,7 +74,7 @@ export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: s
           </tbody>
         </table>
       </div>
-      <p class="k-meta an-key"><Slot slot={0} />{props.names[0]}<Slot slot={1} />{props.names[1]}<span>GPS timing: under 0.07 s is level.</span></p>
+      <p class="k-meta an-key"><Slot slot={0} />{props.names[0]}<Slot slot={1} />{props.names[1]}<span>GPS timing: under {CORNER_LEVEL_S.toFixed(2)} s in a corner is level.</span></p>
     </section>
   )
 }

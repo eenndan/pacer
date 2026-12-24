@@ -2,7 +2,7 @@
 // them. Pure, no DOM; check.mjs holds it.
 
 import { U, kmh } from '../app/format'
-import { type CompareAnswer, LEVEL_S } from '../compare/types'
+import { CORNER_LEVEL, type CompareAnswer, LEVEL_S, SUM_LEVEL } from '../compare/types'
 
 /** A corner of the track (WEB-109: every lap there has the same ones); the places are fractions of a lap's distance. */
 export interface Corner { n: number; enter: number; apex: number; exit: number; left: boolean; turnDeg: number }
@@ -26,7 +26,7 @@ export interface Learner { is: 'a' | 'b'; name: string; other: string }
 export const lossOf = (who: Learner, dMs: number): number => (who.is === 'a' ? dMs : -dMs)
 export const byLoss = (rows: readonly CornerRow[], who: Learner): CornerRow[] => [...rows].sort((p, q) => lossOf(who, q.dMs) - lossOf(who, p.dMs) || p.n - q.n)
 
-export const LEVEL_MS = Math.round(1000 * LEVEL_S)   // two times nearer than this are level: nothing is said of who is quicker
+export const LEVEL_MS = Math.round(1000 * LEVEL_S)   // two lap times nearer than this are level (corners: CORNER_LEVEL): nothing is said of who is quicker
 const SHARE = 0.6, MOST = 3          // the fewest corners that hold this much of what the corners lose, no more than three
 export const BRAKE_M = 3                    // less than two fixes of a 10 Hz GPS at speed: not said
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1)
@@ -55,11 +55,11 @@ function causes(rows: readonly CornerRow[], who: Learner): string {
 /** The table in one line, from its figures alone. */
 export function takeaway({ rows, straightsMs, lapMs }: Compared, who: Learner): string {
   if (!rows.length) return 'No corner stands out on this line, so there is nothing to split the lap by.'
-  const lost = byLoss(rows, who).filter((r) => lossOf(who, r.dMs) >= LEVEL_MS), all = lost.reduce((s, r) => s + lossOf(who, r.dMs), 0)
+  const lost = byLoss(rows, who).filter((r) => lossOf(who, r.dMs) >= CORNER_LEVEL), all = lost.reduce((s, r) => s + lossOf(who, r.dMs), 0)
   let ms = 0
   const top: CornerRow[] = []
   for (const r of lost) if (top.length < MOST && ms < SHARE * all) { top.push(r); ms += lossOf(who, r.dMs) }
-  const straights = lossOf(who, straightsMs), onStraights = straights > all && straights >= LEVEL_MS
+  const straights = lossOf(who, straightsMs), onStraights = straights > all && straights >= SUM_LEVEL
   if (onStraights) ms = straights
   const p = Math.round(ms / 10), lap = Math.round(lossOf(who, lapMs) / 10)
   const where = onStraights ? 'on the straights, the braking for the corners included' : `in ${COUNT[top.length]}, ${list(top.map((r) => `C${r.n}`))}`

@@ -1,7 +1,7 @@
 // Two laps of a duel or a recap held together (WEB-221): their full telemetry and the comparison's own answer (compare/ask.ts), so a duel says the same of a
 // corner as the comparison does.
 import { askCompare } from '../compare/ask'
-import { LEVEL_S, type CompareAnswer } from '../compare/types'
+import { partLevel, type CompareAnswer } from '../compare/types'
 import { api } from '../social/api'
 import type { LapTelemetry, Track } from '../social/contracts'
 
@@ -15,11 +15,10 @@ export async function faceOff(a: string, b: string, trackId: string): Promise<Fa
 }
 /** One corner: what the second lap takes more (+) or less than the first, whole ms, and who is quicker; null: level. */
 export interface Cut { corner: number; ms: number; by: 0 | 1 | null; from: number; to: number; part: number }
-const LEVEL = LEVEL_S * 1000 - 1e-6
 export const cutsOf = (a: CompareAnswer): Cut[] => a.parts.flatMap((p, part) => {
   if (p.corner === undefined) return []
   const ms = p.ms[1]! - p.ms[0]!
-  return [{ corner: p.corner, ms, by: !Number.isFinite(ms) || Math.abs(ms) < LEVEL ? null : ms > 0 ? 0 as const : 1 as const, from: p.from, to: p.to, part }]
+  return [{ corner: p.corner, ms, by: !Number.isFinite(ms) || Math.abs(ms) < partLevel(p) ? null : ms > 0 ? 0 as const : 1 as const, from: p.from, to: p.to, part }]
 })
 /** The corner in which `who` gained most, if any was more than level. */
 export const deciderOf = (cuts: readonly Cut[], who: 0 | 1): Cut | null => cuts.filter((c) => c.by === who).sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms))[0] ?? null
