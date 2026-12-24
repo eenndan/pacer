@@ -1,6 +1,7 @@
 // The two pictures of a step of "Learn this lap" (WEB-120) that the lap page's canvases do not have: the lines through one
 // corner, close up, and the marks behind its speeds.
 
+import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
@@ -58,7 +59,7 @@ export function drawStretch(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize,
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = THEME.fg
-  ctx.fillText(`C${row.n}`, cx - side * 24 * nx, cy - side * 24 * ny)
+  ctx.fillText(`C${row.n}`, cx - side * 24 * TEXT * nx, cy - side * 24 * TEXT * ny)
   ctx.strokeStyle = '#ffffff'
   ctx.lineWidth = 2.5
   for (const f of notes) { ctx.beginPath(); ctx.arc(...px(place(a, f)), 6, 0, 2 * Math.PI); ctx.stroke() }

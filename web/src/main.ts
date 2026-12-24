@@ -28,6 +28,9 @@ declare global {
   }
 }
 
+// A browser whose text is set larger than usual (index.html looks): text wraps, and what holds it grows (WEB-278).
+if (document.documentElement.dataset.big !== undefined) void import('./kit/bigText.css').catch(() => {})
+
 const root = document.getElementById('app') as HTMLElement
 const msg = document.getElementById('msg') as HTMLElement
 msg.onclick = () => (msg.textContent = '')
