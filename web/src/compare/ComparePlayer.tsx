@@ -740,7 +740,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
               {phone && two ? button(view as Sign, 'View and options', () => sheet.current?.showModal()) : null}
               {film ? button(sound === 'off' ? 'off' : 'sound', `Sound: ${sound === 'off' ? 'off' : sound === 'a' ? names[0] : names[1]}`, nextSound, { tag: sound === 'off' ? undefined : String(numbers[sound === 'a' ? 0 : 1]), ink: sound }) : null}
               {button(full ? 'small' : 'full', full ? 'Leave full screen' : 'Full screen', () => (full ? leave() : void enter()))}
-              {compact ? button('more', 'More', () => sheet.current?.showModal()) : null}
+              {compact ? button('more', 'More controls', () => sheet.current?.showModal()) : null}
             </div>
           )}
           {phone && !drawing && !lining && (corner || shot || (tune && LAID.includes(view))) ? <div class="cmp-under">{corner}{halts}{shot}{LAID.includes(view) ? tune : null}</div> : null}
@@ -753,7 +753,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         </div>
       ) : null}
       {(phone && two) || compact ? (
-        <dialog ref={sheet} class="cmp-sheet" aria-label={compact ? 'More' : 'View'} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
+        <dialog ref={sheet} class="cmp-sheet" aria-label={compact ? 'More controls' : 'View'} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
           <div>
             <i class="cmp-grab" aria-hidden="true" />
             <h2>{compact ? 'More' : 'View'}</h2>

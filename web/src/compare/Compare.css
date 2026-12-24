@@ -12,7 +12,7 @@
 @media (min-width: 1180px) { .cs-main .cs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 216px), 1fr)); overflow: visible; margin: 0; padding: 0; } .cs-main .cs-card { min-width: 0; } .cs:not(.cs-mid) > .cs-side { position: sticky; top: var(--s4); align-self: start; margin: -12px; padding: 12px; max-height: calc(100vh - 2 * var(--s4)); overflow-y: auto; scrollbar-width: none; } }
 /* A tablet (WEB-272), upright and on its side. The pictures and their bar stay while the rest goes by under them; the row of views over them goes first. */
 .cs-mid { display: flex; flex-direction: column; gap: var(--s3); } .soc:has(> .cs-mid) { padding-top: var(--s1); }
-.cs-hold { z-index: 5; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); background: var(--bg); } @media (min-height: 700px) { .cs-hold:not(:has(.cmp[data-full])) { position: sticky; top: calc(var(--bar-t, 0px) - 44px); } }
+.cs-hold { z-index: 5; margin-inline: calc(-1 * var(--gutter)); padding: 0 var(--gutter) 6px; background: var(--bg); } @media (min-height: 700px) { .cs-hold:not(:has(.cmp[data-full])) { position: sticky; top: calc(var(--bar-t, 0px) - 44px); } }
 .cs-hold .cmp-scrub { margin-top: 0; } .cs-hold .cmp:not([data-full]) .cmp-top { padding-bottom: 8px; flex-wrap: nowrap; }
 /* Of the views, the one that is on has its name. */
 .cs-hold .cmp-top > .cmp-seg:first-child button { min-width: 44px; padding: 0; gap: 0; font-size: 0; } .cs-hold .cmp-top > .cmp-seg:first-child button[aria-pressed=true] { padding: 0 12px 0 10px; gap: 6px; font-size: 14px; }
@@ -59,3 +59,5 @@
   .cs .cs-side > .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; } }
 .cs-mid .cs-map-foot { flex-wrap: wrap; } .cs-mid .cs-map-foot > .k-seg { flex: 1 1 100%; } .cs-mid .cs-map-foot > .k-btn { flex: none; }
 .cs-wide .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs-wide .cs-share > .primary { flex: 1 1 0; } .cs-wide .cs-share > .primary > svg { display: none; } .cs-wide .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }
+.cs-tall .cs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 216px), 1fr)); margin: 0; padding: 0; overflow: visible; } .cs-tall .cs-card { min-width: 0; }
+.cs-mid :is(.cs-card-top, .cs-then) { min-height: 44px; }

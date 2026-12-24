@@ -84,7 +84,7 @@ export function Losses(props: { st: Studio }) {
         <span class="n" /><span class="what"><b>The {wide.name} third</b><small>{wide.ms > 0 ? 'Where the gap grows most' : `Where ${you ? 'you gain' : `${who} gains`} most`}</small></span><Spark d={d} from={wide.span[0]} to={wide.span[1]} />
         <span class="ms"><DeltaPill s={wide.ms / 1000} level={wide.level / 1000} bare size="m" /></span><span class="go"><Icon name={there && playing ? 'pause' : 'play'} fill size={18} /></span></button></li></ol> : null}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
-      {level.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only ? `All ${level.length} parts` : `${level.length} more, level`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
+      {level.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only ? `All ${level.length} parts, level` : `${level.length} more, level`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
       <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.</p>
     </div>
   )
