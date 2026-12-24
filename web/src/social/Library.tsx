@@ -14,6 +14,7 @@ import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { type SessionRecord, homeOf, nameOf, refsOf, unsure } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
+import { First } from './First'
 import { More } from './grow'
 import { dropHandles } from './installed'
 import { layouts } from './layouts'
@@ -253,7 +254,7 @@ export default function Library() {
       </header>
       <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }, { value: 'friends', label: 'Friends' }]} />
       {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
-        <Empty title="No recordings yet" line="Every video you open is kept here with its laps." icon="folder-open" action={{ label: 'Add video', onClick: () => dispatchEvent(new Event('pacer:add')) }} />
+        <First title="Your track days, kept here" line="Each video you add, with its laps." />
       ) : (
         <>
           {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => k.rec.track === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}

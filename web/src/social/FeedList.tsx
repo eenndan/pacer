@@ -378,15 +378,17 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   if (f >= 0) for (const i of [f - 1, f, f + 1]) if (i >= 0 && i < n && (i < a || i >= b)) places.push(i)
   places.sort((x, y) => x - y)
   const size = k.done ? n : -1
-  const cards = new Map<string, { of: unknown[]; card: VNode }>()
-  for (const i of places) {
-    const p = all[i]!
-    // The same card again is not gone through: a scroll makes the one that comes, and nothing else.
-    const of = [p.post ?? p.item, i, size, props.who, Card], was = made.current.get(p.id), leave = () => { k.left = p.id }
-    cards.set(p.id, was && was.of.every((v, j) => v === of[j]) ? was
-      : { of, card: p.post ? <LapCard post={p.post} i={i} n={size} who={props.who} leave={leave} /> : Card ? <Card item={p.item} i={i} n={size} who={props.who} leave={leave} /> : <CardSkeleton /> })
+  {   // a block: the observers made at the first drawing would keep its cards otherwise
+    const cards = new Map<string, { of: unknown[]; card: VNode }>()
+    for (const i of places) {
+      const p = all[i]!
+      // The same card again is not gone through: a scroll makes the one that comes, and nothing else.
+      const of = [p.post ?? p.item, i, size, props.who, Card], was = made.current.get(p.id), leave = leaving(k, p.id)
+      cards.set(p.id, was && was.of.every((v, j) => v === of[j]) ? was
+        : { of, card: p.post ? <LapCard post={p.post} i={i} n={size} who={props.who} leave={leave} /> : Card ? <Card item={p.item} i={i} n={size} who={props.who} leave={leave} /> : <CardSkeleton /> })
+    }
+    made.current = cards
   }
-  made.current = cards
   return (
     <>
       <Pull at={pull} />
@@ -400,7 +402,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
           onBlurCapture={(e) => { if (document.hasFocus() && !list.current?.contains(e.relatedTarget as Node | null)) focus.current = null }}>
           {places.map((i) => {
             const p = all[i]!
-            return <div key={`${k.gen}:${p.id}`} class="soc-slot" data-id={p.id} style={{ top: `${tops[i]}px` }}>{cards.get(p.id)!.card}</div>
+            return <div key={`${k.gen}:${p.id}`} class="soc-slot" data-id={p.id} style={{ top: `${tops[i]}px` }}>{made.current.get(p.id)!.card}</div>
           })}
         </div>
       ) : error ? null : <div class="soc-list" aria-busy="true" aria-label="Loading laps"><CardSkeleton /><CardSkeleton /></div>}
@@ -413,6 +415,9 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     </>
   )
 }
+
+/** Made out here: a card is kept from one drawing to the next, and a function made in there kept every drawing before it, cards and all (WEB-228). */
+const leaving = (k: { left: string | null }, id: string) => () => { k.left = id }
 
 /** A kart on a ring, pulled down from the top of the page. */
 const Pull = (props: { at: Ref<HTMLDivElement> }) => <div class="fd-pull" ref={props.at} aria-hidden="true"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" /></svg><i /></div>
