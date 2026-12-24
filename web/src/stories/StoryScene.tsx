@@ -11,6 +11,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { SpeedLine, turnOf } from '../social/Card'
 import type { LapPost } from '../social/contracts'
 import { useMedia } from '../social/ui'
+import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 
 /** The picture of a lap, upright: its video's still, the sample's, or none. */
@@ -27,11 +28,12 @@ export const lapsIn = (s: Story | undefined): readonly LapPost[] => {
 function Lap({ post, words, paused }: { post: LapPost; words?: string; paused: boolean }) {
   const { media } = useMedia(post), still = useStill(post), turn = useMemo(() => turnOf(post.trace), [post.trace]), film = useRef<HTMLVideoElement>(null)
   const src = media?.state === 'ready' ? media.video?.url : undefined
+  const url = useFilm(src, film)
   useEffect(() => { const v = film.current; if (v) { v.muted = true; if (paused) v.pause(); else v.play().catch(() => {}) } }, [paused, src])
   return (
     <>
       {still ? <img class="st-still" src={still} alt="" draggable={false} /> : src ? null : <TrackArt line={post.trace} run turn={turn} foot={0.3} />}
-      {src ? <video ref={film} class="st-still" src={src} muted playsInline loop disablePictureInPicture aria-hidden="true" /> : null}
+      {src ? <video ref={film} class="st-still" src={url} muted playsInline loop disablePictureInPicture disableRemotePlayback aria-hidden="true" /> : null}
       <span class="st-shade" />
       <div class="st-foot">
         {words ? <p class="st-words">{words}</p> : null}

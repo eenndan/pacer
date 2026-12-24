@@ -1,7 +1,6 @@
 // The messages between startExport (index.ts) and export.worker.ts. Kept apart so the page side
 // never imports the worker module (and with it mediabunny) into its own chunk.
 
-import type { Lap } from '../world/film'
 import type { Session } from '../contracts'
 import type { CompareConfig, OtherLap, PassPair, PlanSession } from './comparePlan'
 import type { Course, Look } from './vertical'
@@ -82,21 +81,6 @@ export interface CompareJob {
   out: FileSystemFileHandle | null
 }
 
-/** WEB-105: the video of a sample lap, drawn from its telemetry (sampleFrame.ts): columns as contracts.ts LapTrace. */
-export interface SampleJob {
-  type: 'start'
-  mode: 'sample'
-  t: number[]
-  x: number[]
-  y: number[]
-  lengthM: number
-  out: FileSystemFileHandle
-  /** Where and by whom (WEB-207): then it is drawn as world/ draws it, where the browser has WebGL2. */
-  world?: Omit<Lap, 't' | 'x' | 'y'>
-  /** Each frame with its number in cells along its foot: for tests. */
-  strip?: boolean
-}
-
 /** WEB-128: an upright clip of a lap or a part of it, to be posted by the one who made it (vertical.ts). */
 export interface VerticalJob {
   type: 'start'
@@ -117,7 +101,7 @@ export interface VerticalJob {
 
 /** `mph`: the speeds burnt in are miles an hour (WEB-105); `cb`: ahead and behind in the colour-blind pair (WEB-161); a worker cannot read the choice itself. */
 export type ExportJob = (LapJob | CompareJob | VerticalJob) & { mph?: boolean; cb?: boolean }
-export type ExportToWorker = ExportJob | SampleJob | { type: 'cancel' }
+export type ExportToWorker = ExportJob | { type: 'cancel' }
 
 /** What was made: the media time of its first frame, its picture's size and rate. */
 export interface ClipFacts { t0: number; width: number; height: number; fps: number }
