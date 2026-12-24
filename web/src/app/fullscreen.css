@@ -1,29 +1,30 @@
-/* WEB-155: the video on the whole screen (app/fullscreen.ts). The button's place in the player bar is VideoPanel.tsx's, so its
-   arrival moves nothing. */
-.fs-btn { position: absolute; z-index: 3; right: var(--s1); bottom: var(--s1); min-height: var(--tap); padding: 0; }
-@media (min-width: 701px) and (max-width: 1000px) { .slot-video:not(.fs) .fs-btn { top: var(--s2); right: var(--s2); bottom: auto; background: #15181ed9; } }
-.slot-video:not(.fs):has(.cmp-pane) .fs-btn { top: calc(var(--s2) + 32px); right: var(--s2); bottom: auto; background: #15181ed9; }
+/* WEB-155, WEB-209: the live readout and the g dial over the picture, windowed and on the whole screen, and the button that fills it
+   (app/fullscreen.ts, which places the two). */
+.fs-ui { display: contents; }
+.fs-btn { position: absolute; z-index: 3; right: 4px; bottom: calc(var(--tools) + 4px); min-height: var(--tap); }
 .fs-btn svg { width: 20px; height: 20px; }
 .player:has(> .player-row[hidden]) .fs-ui { display: none; }
-.fs-read, .fs-dial { position: absolute; z-index: 2; top: 12px; background: #1e222aa8; border: 1px solid #2d323cc8;
-  border-radius: var(--r2); pointer-events: none; }
-.fs-read { left: 12px; padding: 8px; font: 15px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; color: var(--fg); }
-.fs-big { font-size: min(22px, 5.2vw); } .fs-big b { font-weight: inherit; }
-.fs-read .ahead { color: var(--faster); } .fs-read .behind { color: var(--slower); }
-.fs-read .fs-dim { color: var(--dim); } .fs-of { color: var(--acc); }
-.fs-lead { display: block; min-width: var(--tap); min-height: var(--tap); margin-top: 4px; padding: 0 var(--s3); font: inherit; font-size: var(--t-s); color: var(--fg);
-  background: #15181ed9; border: 1px solid var(--line-2); border-radius: var(--r2); cursor: pointer; pointer-events: auto; }
-.fs-lead[aria-pressed=true] { color: #15181e; background: var(--acc); border-color: var(--acc); } .fs-lead[aria-disabled=true] { color: var(--dim); }
-.fs-dial { right: 12px; }
+.fs-read, .fs-dial { position: absolute; z-index: 2; pointer-events: none; }
+/* WEB-225: one block of glass: the lap and its clock, what the gap is against, the gap large, the speed beside it. */
+.fs-read { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; gap: 0 18px; min-width: 212px; box-sizing: border-box; padding: 7px 8px 9px 14px; border-radius: 16px; color: #fff; background: #0b0b0dc7; backdrop-filter: saturate(1.6) blur(16px); white-space: pre; font-variant-numeric: tabular-nums; }
+.fs-lap { font-size: 12.5px; line-height: 26px; font-weight: 600; color: #ffffffc4; }
+.fs-big { font-size: 34px; line-height: 36px; font-weight: 800; letter-spacing: -.04em; } .fs-big small { margin-left: 4px; font-size: .5em; font-weight: 700; letter-spacing: 0; }
+.fs-tail { justify-self: end; align-self: end; padding: 0 6px 4px 0; font-size: 15px; line-height: 20px; font-weight: 650; }
+.fs-read .ahead { color: #2ee27d; } .fs-read .behind { color: #ff7a7a; } [data-cues=cb] .fs-read .ahead { color: #6cb0ff; } [data-cues=cb] .fs-read .behind { color: #f5a04a; }
+.fs-read .fs-dim { opacity: .75; }
+.fs-of { grid-column: 1 / -1; font-size: 13px; font-weight: 600; } .slot-video:not(.fs) .fs-of, .fs-of:empty { display: none; }
+.fs-lead { justify-self: end; grid-row: 1; grid-column: 2; min-height: 24px; min-width: 0; padding: 0 10px; border: 0; border-radius: 99px; font: inherit; font-size: 12px; font-weight: 650; color: #fff; background: #ffffff26; cursor: pointer; pointer-events: auto; transition: background .12s; }
+.fs-lead:hover { background: #ffffff40; } .fs-lead:focus-visible { outline: 2px solid #fff; outline-offset: 1px; } .fs-lead[aria-disabled=true] { background: none; padding-right: 6px; color: #ffffffb0; cursor: default; }
+@media (pointer: coarse) { .fs-lead { position: relative; } .fs-lead::after { content: ""; position: absolute; inset: -10px -6px; } }
+.fs-dial { border-radius: 16px; background: radial-gradient(closest-side, #0009, #0006 80%, transparent); }
 .fs-out { visibility: hidden; }
-.fs-hint { position: absolute; z-index: 3; left: var(--s2); right: var(--s2); top: var(--s2); width: fit-content; padding: var(--s1) var(--s3);
-  border-radius: var(--r1); font-size: var(--t-xs); background: #15181ed9; border: 1px solid var(--line-2); pointer-events: none; }
-.fs-hint:empty, .fs .fs-hint { display: none; }
+.player:not(.cmp-pane) { isolation: isolate; } .fs-amb { position: absolute; z-index: -1; overflow: hidden; visibility: hidden; background: #000; } .lit > .fs-ui > .fs-amb { visibility: visible; } .lit > .player-pic { background: none; }
+.fs-amb canvas { display: block; width: 100%; height: 100%; scale: 1.25; filter: blur(26px) saturate(1.3) brightness(.55); }
+@media (max-width: 700px) { .slot-video:not(.fs) .fs-read { min-width: 176px; padding: 4px 6px 6px 12px; border-radius: 14px; } .slot-video:not(.fs) .fs-big { font-size: 26px; line-height: 28px; } .slot-video:not(.fs) .fs-tail { font-size: 13px; padding-bottom: 1px; } }
 
-.slot-video.fs { height: 100%; border: 0; border-radius: 0; outline: none; box-sizing: border-box;
+.slot-video.fs { height: 100%; border: 0; border-radius: 0; outline: none; box-sizing: border-box; background: #000;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .slot-video.fs-page { position: fixed; inset: 0; z-index: 1000; width: 100%; height: 100dvh; }
-@media (orientation: landscape) { .slot-video.fs:has(.cmp-pane) { flex-direction: row; } }
-/* The readout names the pass; the proxy's line leaves it its corner. */
-.fs-said .pass-say { opacity: 0; }
-.fs .player-status { top: auto; bottom: calc(2 * var(--tap) + 6 * var(--s2)); }
+.fs .fs-read { min-width: 320px; padding: 12px 14px 14px 22px; border-radius: 22px; } .fs .fs-big { font-size: clamp(34px, 4.6vw, 64px); line-height: 1.12; } .fs :is(.fs-lap, .fs-of) { font-size: 16px; } .fs .fs-tail { font-size: 22px; } .fs .fs-lead { font-size: 14px; min-height: 30px; }
+/* The readout names the pass there. */
+.fs.fs-said .pass-say { opacity: 0; }

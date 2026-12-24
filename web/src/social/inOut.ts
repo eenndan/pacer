@@ -2,10 +2,12 @@
 // file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
 // chunk: Home only reads.
 
+import { wipe } from '../community/store'
+import { dropLetter } from '../friends/letters'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
-import { canWriteFiles, clipFile, clipNames, removeClip } from './clipStore'
+import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip } from './clipStore'
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
@@ -26,10 +28,11 @@ export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: 
 interface Taken { lap: SharedLap; clip?: Blob; poster?: Blob; session?: SessionLaps; holder: { holder?: string }; id: string; F: typeof import('./lapFile') }
 async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: Taken): Promise<{ post: LapPost; added: boolean }> {
   const s = await a.state()
-  // Sent back to who shared it, it is still the one lap.
-  const same = new Set((await a.dress(s.own.filter((p) => p.createdAt === lap.sharedAt && p.lapTimeS === lap.lapTimeS))).filter((p) => p.trace.t.join() === lap.trace.t.join()).map((p) => p.id))
-  const here = s.posts.find((p) => p.id === id) ?? s.own.find((p) => same.has(p.id))
+  // Sent back to who shared it, or sent again on another day (WEB-229), it is still the one lap: its line and its clock say so.
+  const same = new Set((await a.dress([...s.own, ...s.posts.filter((p) => p.source)].filter((p) => p.lapTimeS === lap.lapTimeS))).filter((p) => p.trace.t.join() === lap.trace.t.join()).map((p) => p.id))
+  const here = s.posts.find((p) => p.id === id) ?? s.own.find((p) => same.has(p.id)) ?? s.posts.find((p) => same.has(p.id) && p.author.id === `f:${lap.author.handle}:${lap.author.name}`)
   if (here && (!clip || !here.source || (await a.dress(here)).media?.state === 'ready')) return { post: await a.post(here.id), added: false }
+  if (here && here.id !== id) return holding(here.id, () => take(a, { lap, clip, poster, session, holder, id: here.id, F }))   // its video, for the lap that is here
   const media: KeptMedia | undefined = clip && { state: 'ready', poster: !!poster, video: lap.clip! }, ops: Op[] = []
   if (here) ops.push({ edit: [`post:${id}`, (r: Extract<Rec, { post: unknown }>) => ({ ...r, post: { ...r.post, media } })] })
   else {
@@ -82,6 +85,7 @@ export async function remove(a: LocalApi, postId: string): Promise<void> {
   if (!file(s)) a.ownLap(s, postId, 'Only its author can delete a lap.')
   await a.keep(goingWith(s, new Set([postId])), s)
   await clear(a, postId)
+  await dropLetter(a.reader, postId).catch(() => {})   // the note that came with it (WEB-229)
 }
 export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: number }> {
   const s = await a.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === a.reader
@@ -92,6 +96,8 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   const wrote = said.flatMap((r) => ('comment' in r ? r.comment.id : [])), mine = s.recs.filter((r) => 'comment' in r && by(r) && !s.gone.has(r.comment.id)).length
   await a.keep([...goingWith(s, laps), ...without(s.recs, wrote), ...[...tracks, ...ways].map((r) => ({ del: r.id }))], s)
   for (const id of laps) await clear(a, id)
+  // WEB-204: comparisons, stories, messages, duels and the rest go with it.
+  await wipe(a.reader).catch(() => {})
   return { laps: laps.size, comments: mine }
 }
 
@@ -127,7 +133,7 @@ const OLD_MS = 3600e3
 /** Of the files `names` of the lap `id`, those that nothing points to: of no lap, of a video that was never finished, or the browser's own
  *  half-written ones. A sample lap's video needs no record. */
 async function strays(id: string, names: string[]): Promise<string[]> {
-  const media = (await get<{ post: KeptPost }>('social', `post:${id}`))?.post.media, sample = /^s\d+$/.test(id), out: string[] = []
+  const media = (await get<{ post: KeptPost }>('social', `post:${id}`))?.post.media, sample = isSampleFile(id), out: string[] = []
   for (const n of names) {
     const ext = n.slice(id.length + 1)
     if (ext === 'mp4' ? sample || media?.state === 'ready' : ext === 'jpg' && media?.poster) continue

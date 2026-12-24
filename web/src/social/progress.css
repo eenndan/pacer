@@ -9,3 +9,4 @@
 .soc-progress summary { display: flex; align-items: center; min-height: var(--tap); color: var(--dim); font-size: 14px; cursor: pointer; } .soc-progress summary::before { content: "▸"; margin-right: var(--s2); } .soc-progress [open] summary::before { content: "▾"; }
 .soc-progress details a { display: inline-flex; align-items: center; min-height: var(--tap); }
 @media (max-width: 700px) { .soc-progress { padding: var(--s3); } .soc-progress-in { grid-template-columns: minmax(0, 1fr); } .soc-climb { height: 190px; } .soc-between { min-height: 320px; } }
+.soc-progress.soc-panel { padding: 0; border: 0; border-radius: 0; background: none; } .soc-progress + .soc-progress { margin-top: var(--s5); }

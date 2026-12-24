@@ -10,6 +10,9 @@
 // never carries a latitude, a longitude, a file name or anything else that says where or on what
 // it was filmed.
 
+import type { Attach, Reacted } from '../community/types'
+import type { Drawing } from '../compare/drawing'
+
 /** The class tags offered; a plain word each, never a make or a series. */
 export const VEHICLE_CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 'Other'] as const
 export type VehicleClass = (typeof VEHICLE_CLASSES)[number]
@@ -65,7 +68,13 @@ export interface Privacy {
   visibility: Visibility
   /** Holds from now on, on every lap of one's own; what was said before stays. */
   comments: Commenters
+  /** Who may publish comparisons with one's laps (WEB-204); absent: everyone. */
+  compare?: Commenters
+  /** Who may write to one (WEB-204); absent: 'following'. Anybody else's first message is a request. */
+  messages?: Messagers
 }
+export const MESSAGERS = ['everyone', 'following', 'nobody'] as const
+export type Messagers = (typeof MESSAGERS)[number]
 export interface Hidden { muted: User[]; blocked: User[] }
 /** Clubs and challenges the reader hid (WEB-173). */
 export interface HiddenGroups { clubs: Pick<Club, 'id' | 'name'>[]; challenges: Pick<Challenge, 'id' | 'title'>[] }
@@ -253,7 +262,7 @@ export interface LapFiles { clip?: Blob; poster?: Blob }
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
  *  clip and hands it over (`setMedia`). */
 export interface LapMedia {
-  state: 'preparing' | 'ready' | 'failed'
+  state: 'preparing' | 'ready' | 'failed' | 'still'   // 'still' (WEB-218): a cover its author chose, and no video
   /** One line fit to be shown, when it failed. */
   line?: string
   /** The clip's first frame, a small JPEG; may be there while the clip is not. */
@@ -284,6 +293,7 @@ export type MediaUpdate =
   | { state: 'preparing'; poster?: Blob }
   | ({ state: 'ready'; video: Blob } & ClipFigures)
   | { state: 'failed'; line: string }
+  | { state: 'still'; poster: Blob }
 
 export interface Comment {
   id: string
@@ -306,6 +316,13 @@ export interface Comment {
   /** Absent: none, and not by me (WEB-117). */
   likeCount?: number
   likedByMe?: boolean
+  /** WEB-204: the end of the stretch it is about, with `atM`; the lap compared beside it; a question its lap's driver ticked off; the reactions. */
+  toM?: number
+  vs?: string
+  answered?: true
+  reacted?: Reacted
+  /** WEB-219: drawn on the paused pictures (compare/drawing.ts). */
+  drawing?: Drawing
 }
 /** For how long whoever deleted a comment can take that back, seconds (WEB-117). */
 export const UNDO_S = 60
@@ -579,6 +596,15 @@ export interface ActivityItem {
    *  Since WEB-126, of a challenge with a lap of the user's in it: 'ending', ENDING_MS before its end, if they were in it by then; 'ended'; both
    *  with `who` the user and `rank` of `of` as it stands now; and 'passed', the lap (`by`) with which `who` got ahead of the user's best there (`lap`). */
   kind: 'like' | 'comment' | 'follow' | 'beaten' | 'goal' | 'rival' | 'reply' | 'mention' | 'ending' | 'ended' | 'passed'
+    // WEB-204. A page skips a kind it does not know. `open`: where it leads.
+    | 'analysis' | 'duel' | 'duel-turn' | 'duel-ended' | 'review-asked' | 'reviewed' | 'message' | 'corner-lost' | 'reaction' | 'badge'
+  open?: Attach
+  /** With 'corner-lost' (WEB-217): the corner most was lost in, and by how much; `text` names them all, `by` is the lap that took them. */
+  corner?: { n: number; ms: number }
+  /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
+  href?: string
+  /** WEB-219: with 'reaction', where on the lap, metres. */
+  place?: { atM: number }
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }

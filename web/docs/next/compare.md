@@ -1,0 +1,240 @@
+# Compare studio: feature and UX spec
+
+Base: `c736c218`. Paths are under `web/src/` unless noted. "Exists" means I read the code there. Nothing was built or run in a browser.
+
+## 1. What the best do
+
+Evidence: **[P]** I read the page; **[S]** search extract only; **[V]** a vendor's own claim. The user evidence is thin: Reddit, Hagerty and Racelogic's guide refused fetching. F1-Tempo's page is script-only. I found no usable feature evidence for Popometer or Serious Racing's current site.
+
+| Product | Does best | Praise / complaint | Take |
+|---|---|---|---|
+| [MoTeC i2](https://www.motec.com.au/i2/) [S] | Linked cursor and zoom, overlays, running variance, section times | [Users could not put variance on the track map](https://forum.motec.com.au/viewtopic.php?p=16791); laps drift out of line and need manual offset | Everything linked; gain/loss on the map by default |
+| [AiM RS3](https://docs.aim-sportline.com/racestudio3/html/release/what-s-new-release.html) [S], [karters' thread](https://forums.kartpulse.com/t/navigating-aim-race-studio-2-vs-race-studio-3/11472?page=5) [P] | Aligns laps segment by segment; map coloured by time compare | Praise: braking points line up. Complaints: GPS shift between sessions on small kart tracks, reference lap changing unnoticed, learning time, false confidence in lines | Align by corner; name the reference always; say what a line cannot tell |
+| [VBOX Circuit Tools](https://vboxmotorsport.co.uk/en/circuit-tools) [S] | Two synced videos, faster bordered green; up to 6 laps; delta-T | [Time-synced video drifts apart](https://rennlist.com/forums/data-acquisition-and-analysis-for-racing-and-de/964878-really-cool-side-by-side-video-tool.html) | Lock to place by default |
+| [Garmin Catalyst](https://www.hagerty.com/media/motorsports/review-garmin-catalyst/) [S] | Few opportunities, clips of one corner lap after lap | Simple; not a deep data review | Top 3 first, video looped at the corner |
+| [RaceChrono](https://apps.apple.com/us/app/racechrono-pro/id1129429340), [Harry's](https://apps.apple.com/app/id338257907), [TrackAddict](https://apps.apple.com/us/app/trackaddict/id632355692) [S] | Graph, map, video and comparison video on a phone | Analysis liked; Harry's reviews mixed | Phone is a full citizen |
+| [Track Titan](https://www.tracktitan.io/post/new-track-titan-feature-launch-introducing-3d-replay) [P,V] | One biggest loss first; ghost or dual view; place sync or time sync | [Trustpilot](https://www.trustpilot.com/review/www.tracktitan.io) [P]: clear visuals, "where I lose time". Complaints: price, missed laps, slow loading | Both sync modes, one obvious start |
+| [trophi.ai](https://trophi.ai) [S,V] | Corner-by-corner coaching | No independent evidence found | Sentences, but from rules |
+| [Coach Dave Delta](https://coachdaveacademy.com/documentation/how-to-compare-laps-in-delta/) [P,V] | Reference from self, friend, pro or history; drag a lap in | Paid, few references | One picker for every source |
+| [Garage 61](https://coachdaveacademy.com/tutorials/coach-dave-delta-vs-garage-61-which-is-best-for-you/) [P, written by a competitor] | Free, huge pool of other people's laps | Reader must interpret alone | Social pool plus plain sentences |
+| [VRS](https://virtualracingschool.com/academy/tag/analysis/) [S] | Compares habits as well as laps; team sharing | Free access to team data is limited | Teammates one tap away |
+| [Sim Racing Setups F1](https://simracingsetup.com/support/how-to-analyse-laps-using-our-f1-telemetry/) [P,V] | Zoom the chart: map and transport zoom too, play loops it; loss printed at each corner on the map | none found | **Copy this interaction** |
+| [F1 dominance maps](https://f1-webv2.pages.dev) [S] | 25 equal parts coloured by who is quickest | Reads in one second | The hero picture, on corners rather than equal parts |
+
+**Our opening:** real karts, anybody's lap, two videos locked to the same place, and figures that admit when they are level.
+
+## 2. What exists, and the one thing to fix first
+
+| Exists | Where |
+|---|---|
+| Two videos locked to place, loop, frame step, 0.25-1x | `social/pairSync.ts`, `SideBySide.tsx` |
+| Delta, speed chart, coloured line, cursor | `social/maths.ts deltaTo`, `draw.ts drawChart/drawMap` |
+| Corner rows: time, entry, min, exit, brake metres | `social/cornerWork.ts compareLaps` (worker) |
+| Every part of the track (line-C1, C1, C1-C2 ...) for any number of laps | `cornerWork.ts partsOf` |
+| Summary sentence | `social/learn.ts takeaway`; per corner `lesson.ts leadOf/factsOf` |
+| One-corner view with both lines, brake ticks and loop | `LearnLap.tsx`, `learnDraw.ts drawStretch/drawBrakes`, `lesson.ts stretchOf/sliceOf` |
+| GPS holes, laps driven the other way round | `lessonWork.ts holesOf/turned` |
+| Comments pinned to a place | `Comment.atM` in `social/contracts.ts` |
+| Race of all laps of ONE recording | `app/Race.tsx`, `analysis/race.ts` |
+| Brake and coast detectors | `analysis/channels.ts brakeOn/coastingSpans` |
+
+The pieces are spread over five pages (lap, analysis, learn, head to head, my recordings) and none takes more than two laps. The studio merges them.
+
+**Fix first (P0-0): alignment.** Social pages pair laps by equal *fraction of distance*. If one lap runs wide once, everything between is shifted. My arithmetic for a 1 km lap with the extra path at 30%: 4 m extra gives up to 2.8 m of misplacement, i.e. 0.19 s of false delta at 15 m/s. That is larger than most corner losses. The analysis app already aligns by corners (`analysis/corners.ts lapAlignment`, `analysis/crossRef.ts`); its own note (`analysis/delta.ts`) records up to 0.075 s difference on the fixture.
+
+- New `social/align.ts`: `alignTo(ref, lap, outline): { lap: LapTelemetry; warp; real: boolean }`.
+- Fit the lap onto the reference (`crossRef.fitLoop`, accept only if `drawable`), match corners with `lapAlignment`, giving a monotone map `w: ref fraction -> lap fraction`, with 0->0 and 1->1.
+- Return the lap **resampled so that sample i is the same place as reference sample i** (t, speed, x, y, g). Resample `ClipVideo.t` by the same `w`. All existing fraction-based code (`deltaTo`, `PairSync`, `atFraction`) is then right without change.
+- No real match: identity, `real: false`, and the note "Matched by distance, not by corner".
+- Done when: rows + straights still equal the lap difference to the millisecond; delta at the finish is unchanged; a synthetic lap with 4 m added in one corner shows under 0.03 s false delta afterwards.
+- Use it on the lap, learn and analysis pages in the same PR, or two pages will print different figures for one pair.
+
+## 3. Honest limits (apply everywhere)
+
+| Figure | Rule | Basis |
+|---|---|---|
+| Corner or part time, lap against another person's | Under **0.07 s: "level"**, grey, never green/red, never in a sentence as a loss | `docs/ACCURACY.md`: 0.06 s step on the cleanest recording, 0.12 and 0.21 s on noisier ones |
+| Lap time gap | Under 0.07 s: print it, call it level | same |
+| Min speed difference | Colour from 1.8 km/h (1.2 mph) | same, fix noise 0.62 km/h |
+| Entry/exit speed difference | Same 1.8 km/h | assumption: not measured for these edges |
+| Brake point | Under `max(3 m, 0.15 s x onset speed)`: "about the same place". Whole metres, prefixed "~" | 3 m is `learn.ts BRAKE_M`; the 0.15 s part is my proposal (1.5 fixes at 10 Hz), not measured |
+| Lines on the map | Draw them, **never print a lateral distance** | refused §37: 1 m reads as 0.58 m |
+| Longitudinal g | Smoothed GPS speed derivative, not a pedal | `analysis/gmeter.ts` |
+
+One footer line: "GPS timing: gaps under 0.07 s are level. Lines from two cameras can sit 1-3 m apart." Different class or conditions: amber chip "Senior v Rental" / "Dry v Damp" beside the title, and the sentence never says "you lose", only "is quicker".
+
+**Do not build** (refused, `studio/docs/refused-2026-09.md`): intervals on losses (§3), lift-to-brake hesitation (§9), rpm (§11), graded brake or throttle band (§12), "brake N m later" as advice (§16), early/late apex (§36), wide/tight in metres (§37), ideal-lap film (§31), predicted lap (§24), overdriving (§6). On *exported clips* also no scrolling delta band (§25) or sector chips (§26); on the *share card*, no per-corner cells (§27).
+
+## 4. The model
+
+- Route: `#/compare/<ref>/<lap>[/<lap>[/<lap>]]?p=c4&at=0.412&sync=place&x=m&v=2`. Ids are post ids; `open-3` (open recording) and `rec:<key>.<lap>` (my library) work on this device only.
+- **Slot 1 is the reference.** Every delta is `lap - reference`: + is slower (red), - is faster (green). The reference chip says "Reference" in words.
+- Defaults: from somebody's lap page, reference = that lap, slot 2 = my best there. No lap of mine: the class record, as `refs.ts bestBeside`. The **focus lap** (whose losses are listed) = my lap if present, else slot 2.
+- State (one signal store, `social/compare/store.ts`): `laps[1..4]`, `ref`, `focus`, `cursor` (0..1 of the reference), `window [from,to]`, `selectedPart`, `sync: 'place'|'moment'`, `playing`, `rate`, `loop`, `channels`, `videoPair [i,j]`.
+- `cursor` changes at frame rate and must not re-render components: subscribers draw to a canvas overlay (the pattern of `watchHud.ts`: static layer drawn once, then blit + dot). Everything else may re-render.
+- URL is updated with `replaceState` on pause or selection, at most every 300 ms. Opening the URL restores all of it.
+- Colours by slot: 1 amber, 2 cyan, 3 magenta, 4 white. Also by dash (solid, 6-3, 2-3, 8-3-2-3) and by a numbered dot, so colour is never the only cue. Red and green are only for slower/faster, so no slot uses them.
+- Old addresses `#/lap/a/vs/b` and `/analysis/vs/b` stay; their main button becomes "Compare". `#/vs/a/b` cards ("Compare the two laps") open the studio.
+
+## 5. Layout
+
+**1440 x 900** (full width, 16 px gutters; nav collapses to 48 px)
+
+```
+| [1 Owl 31.760 Ref][2 You 32.104 +0.344][+ Add lap]   sync: Place|Moment   Share   ⋯ | 56
+| VIDEO A            | VIDEO B            | MAP: who is quicker        | WHERE YOU LOSE   |
+| 16:9, 470w         | 16:9, 470w         | parts coloured, loss at    | TIME (list, 300w)|
+| name  71 km/h      | name  73 km/h      | each corner; dots move     | 1 C2  -0.18 ▶    |
+|--------------------+--------------------| (zooms with the window)    | 2 C8  -0.12 ▶    |
+| ⏮ ▶ ⏭ 1x loop  [parts ruler: C1 C2 C3 ...............] Δ +0.333       | sentence on top  |
+| CHARTS, one x axis: Δ 90 | speed 170 | across g 70 | along g 70 | brake/coast 14 each |
+| CORNER CARDS: horizontal strip, 220w each, selected one expands to a corner panel       |
+```
+Videos + charts fit in the first screen. The list column is sticky. Charts take the width of the left three columns.
+
+**1024 x 768**: two columns. Row 1: videos side by side (full width, 288 high). Row 2: transport. Row 3: charts 62% / right 38% with tabs `Losses | Map | Corner`. g channels are off by default. Corner strip below.
+
+**390 x 844**: one column, no horizontal page scroll.
+1. Sticky top (never scrolls away): video stage 390 x 219. **One video large, the other as an inset** (120 x 68, bottom right; tap swaps, long press hides). Rotating to landscape gives two halves, full screen.
+2. Sticky transport 52 high: play, delta (big), 1x / 0.5x / 0.25x, loop.
+3. Parts ruler 32 high, snaps to corners.
+4. Segmented tabs: `Losses` (default) `Map` `Charts` `Corners`. Charts: delta 80 + speed 150, others behind "More channels".
+5. Lap chips scroll sideways under the nav; `+` opens the picker as a bottom sheet.
+
+No lap has video: the stage becomes the map with the ghost race; same transport. One lap has video: its video + map in the other pane.
+
+## 6. Features
+
+### P0-1 Lap tray and picker
+- Chip: number dot, avatar, name, time, gap to the reference, class/conditions if different. Tap: menu `Make reference`, `Losses for this lap`, `Show video`, `Open the lap`, `Remove`. Drag a chip onto slot 1 = make reference.
+- `+` sheet sections, in order: **Mine here** (`api.myLaps(trackId)`), **People I follow**, **Record and next quicker** (the lap just ahead of the focus lap), **Leaderboard** with class filter (`api.leaderboard`), **Open recording** (`refs.ts openLaps`), **Library** (`libraryWork.ts`), **Paste a link**. Only laps of this track; search by name on top. A tap adds at once; the sheet stays open until 4.
+- Everywhere else a lap is shown (feed card, leaderboard row, watch, record): a **Compare** button. If I have a lap there, it opens the studio with mine. Long press / `⋯` "Add to compare" fills a floating tray ("2 laps · Compare"), kept in localStorage per track.
+- Refusals in words: other way round (`lessonWork.turned`), other layout (`sameTrack.apart`), a fifth lap ("Four at most: remove one").
+- Data: post, `api.telemetry(id)`. New: tray, picker.
+
+### P0-2 One linked cursor
+- Moving the pointer on any chart, map, ruler or scrubber sets `cursor`; all others follow in the same animation frame; paused videos seek (latest wins, `clipSync.ts`). While playing, hover only previews a thin second line; press takes over.
+- Readout in the chart's top line, one column per lap: `212 m · C3 | 71 · 73 km/h | Δ +0.333`. Values: `atFraction(v, cursor)`.
+- Magnet: within 6 px of a corner's apex or a brake onset the cursor snaps; Alt disables.
+- Charts: x is the reference's metres (`x=m`), or seconds of each lap (`x=s`, P2).
+
+### P0-3 Channels
+| Channel | Formula | Source |
+|---|---|---|
+| Delta | `t_lap[i] - t_ref[i]` after alignment | `maths.deltaTo` |
+| Speed | `v[i]`; slower/faster fill only where the gap is over 1.8 km/h | `draw.drawChart` (one reference today: extend to 4) |
+| Across g, along g | `g.across[i]`, `g.along[i]` | `LapTelemetry.g`; absent: "No g in this lap" |
+| Brake / coast / drive | one 14 px strip per lap: brake = `brakeOn`, coast = `coastingSpans`, rest "drive" (plain, unlabelled as throttle) | `analysis/channels.ts` in the corners worker; send spans, not samples |
+- If two laps' g have different `source`, note it: "g measured differently: compare shapes only".
+- Corner bands shaded and named across all charts. Delta axis is symmetric and rounded to 0.1 s.
+- Zoom: Ctrl/⌘ + wheel, pinch, or Shift+drag. **The window is shared**: map zooms to it, ruler marks it, play loops inside it (`PairSync.stretch = window`). Esc or double-click = whole lap. A plain wheel scrolls the page.
+
+### P0-4 Who-is-quicker map (dominance)
+- Parts are `partsOf`: each corner and each way between, not 25 equal slices. A lap has roughly 15-19 parts, long enough to beat the timing noise and nameable in a sentence.
+- Colour = the slot of the lap with the smallest part time **if it beats the second by 0.07 s or more, else grey "level"**. Line 7 px, with the slot's dash. Merge a way shorter than 25 m into the following corner.
+- Label at each corner for the focus lap: `-0.18` style loss, only when not level; hidden under 520 px wide except the top three.
+- Hover: `C4 · Owl 3.412 · You 3.590 · +0.178`. Tap selects the part. Head line: "You are quicker in 3 of 17 parts, level in 6."
+- Toggle `Quicker | Speed | Gain`. *Gain* (P1) is a continuous ramp of `dΔ/ds` over a 30 m boxcar, clamp +-0.01 s/m, with a legend.
+- Exists: `partsOf`, `BestOf.tsx` (uses it for "best of everyone"), `drawMap` (needs a per-part colour).
+
+### P0-5 Where you lose time (the list)
+- Row: rank, part name, loss, 60 px sparkline of delta through the part, one reason, play. Sorted by `loss = part_focus - part_ref`, largest first; level ones folded under "7 more, level"; gains in a second group "Where you are quicker".
+- Losses within 0.07 s of the row above share its rank (`1 = 1`): the top two are often not separable (§3 of the refusals).
+- Reason = the first true of: brakes earlier (>= brake rule), min speed lower (>= 1.8), exit lower (>= 1.8), else blank. It is stated as a difference, not a cause.
+- **Tap: selects the part, sets `window = stretchOf(row)`, both videos jump to its start, play at 0.5x and loop; map zooms; card opens.** Tap again pauses. The next row while playing continues with no pause. This interaction is the product: under 150 ms to the first moving frame when clips are buffered (target, not measured).
+- "Walk all": plays each of the top 3 twice, then the next, with the sentence as a caption.
+- Exists: `learn.byLoss`, `lesson.stretchOf`, `Clip.stretch`. Focus-lap GPS holes: "No GPS here", ranked last (`stepsOf` does it).
+
+### P0-6 Corner cards
+- Card (220 x 132): `C4 left 92°`, loss, then a 4-row mini table per lap: entry, min, exit, brakes. Differences beside the figures, grey when under the limit.
+- Formulas (`cornerWork.compareLaps`): entry/exit = speed at the corner window's edges; min = slowest sample between; brake = `apex - last onset before apex` in metres; brake difference = `brakeM_lap - brakeM_ref`, + is "earlier"; time = `Δ(exit) - Δ(enter)`.
+- Extra line: **"Then to C5: +0.06"** = the following way's part. Shown next to the corner, never added in silently, because an exit is paid for on the straight.
+- For 3-4 laps, extend to `compareMany(laps, ref)` with **one brake threshold across all** (`theta` is the minimum of the pair today, so the reference's brake point could differ from card to card).
+- Expanded: line zoom + slice of speed/delta + `factsOf` + notes + "Practise this" (adds to goals, P2).
+
+### P0-7 Line zoom at a corner
+- `drawStretch` with 2-4 lines: 2.5 px strokes, brake start as a tick across the line, min-speed place as a hollow ring, moving dot per lap, scale bar (5 or 10 m). Fit = the stretch's bounds + 10%, north up. Wheel/pinch zooms to 40 m across at most: closer than that shows only GPS noise.
+- Offset between recordings: one translation per lap, `mean(ref - lap)` over the whole lap (`toSession.offset`), after alignment. Never fit per corner: that would hide the difference.
+- Caption: "Shape can be compared; the distance between lines can't: GPS is 1-3 m." No satellite picture under it (RS3 users are misled by one).
+
+### P0-8 Videos
+- `sync=place` (default): `PairSync`, slot A real time, B's rate steered. Label under B: `0.94x to stay level`.
+- `sync=moment`: both at 1x from the window's start; B's clock = `tb(fractionAt(t_B, t_B(from) + elapsed))`. The one that is ahead pulls away; delta still by place. Needs a second mode in `pairSync.ts`: feed-forward 1, error in seconds.
+- Border 2 px green on the one that was quicker *through the selected part*, none if level.
+- Two decoders at most. Laps 3-4 are on map and charts; "Show video" swaps one in. If B drops over 5% of frames in 3 s, fall back to stills of B on pause and say so (`ComparePane.tsx` has the rule).
+- Sound: off / A / B (exists). Overlay on each: speed, small g dot, brake light when `brakeOn`. Preload the top loss's stretch on open.
+
+### P0-9 Summary sentences (rules, not AI)
+Every figure in a sentence must be printed on the page. Order, at most three sentences:
+1. **Gap:** `{Focus} is {gap} s slower than {ref}.` Under 0.07: `The two laps are level: {gap} s apart.`
+2. **Where:** smallest set of at most 3 corners holding 60% of the corner losses: `{x} s of it is in C2, C8 and C7.` (`learn.takeaway`). Straights larger: `Most of it is on the straights, the braking included.` Sum over the gap: `... and wins {y} s back elsewhere.`
+3. **What differs there**, only if true in *all* named corners: `There {ref} brakes ~9 m later and carries 11-12 km/h more at the slowest point.`
+4. **Strength** (replaces 3 if 3 is empty): `{Focus} is quicker in C5 (0.09 s).`
+- Per corner: `C2: 0.18 s lost. {Ref} brakes ~9 m later, is 11 km/h quicker at the slowest point, 9 on exit.`
+- Change needed: `takeaway` counts a loss from 5 ms; use the 0.07 s rule. Never "should", "because", "too early". 3-4 laps: the sentence is about focus against reference only.
+
+### P0-10 Keyboard and touch
+| Key | Does | Touch |
+|---|---|---|
+| Space | play / pause | tap a video |
+| ← → / Shift | 1 frame / 1% of the lap | drag the ruler |
+| ↓ ↑ or N P | next / previous loss | swipe a card |
+| 1-9 | corner n (0 = whole lap) | tap a ruler name |
+| L | loop the part | loop button |
+| [ ] | slower / faster playback | speed button |
+| S | place / moment | sync switch |
+| R | race | Race button |
+| V | swap videos | tap the inset |
+| M | sound: off, A, B | speaker |
+| F | full screen videos | rotate |
+| C | comment here | long press on a chart |
+| ? | this list (`app/ShortcutCard.tsx`) | none |
+| Esc | close sheet, then window, then race | swipe down |
+
+Keys are ignored in fields. One finger on a chart scrubs horizontally only after 8 px sideways (`touch-action: pan-y`); two fingers zoom. Targets 44 px. Charts are `role="slider"` with `readout()` as value text (exists in `LapPage.tsx`); delta is announced on pause only. `prefers-reduced-motion`: no automatic play on tap, no map zoom animation.
+
+### P1-1 Ghost race
+- All laps leave the line together: place of lap k at race time T = `atFraction(x_k, fractionAt(t_k, T))`; gap to the leader = `t_k(at this place) - T_leader(at this place)`, by the aligned place.
+- Dots 12 px with initials, 1 s tail, ladder of gaps under the map; dots within 0.10 s are "together" (`RACE_TIE_S`). Speeds 1x, 2x, 4x. Race from any corner: T starts at that place for all.
+- With video: A's video beside the race. End card: finishing order, "Where it was decided" = the largest part loss, Share.
+- `analysis/race.ts` needs a full Session of one recording, so write a small `social/compare/race.ts`; reuse its thresholds and `app/race.css`.
+
+### P1-2 Findings: share and annotate
+- "Share this" on any card or window makes a **finding**: `{ id, author, refId, lapId, part: [fromM, toM], corner?: n, text (280), figures: snapshot, createdAt }`. Text is prefilled with the corner sentence, editable.
+- Appears as: a card in the feed (looping pair at that corner, sentence, two names, "Open"), a pin on both laps' maps, and a notice to the other driver. Replies thread as comments do.
+- Contract: add `createFinding / findings(postId) / removeFinding` to `social/contracts.ts` and `localApi.ts`. Audience = the narrower of the two laps' visibility; local-only laps cannot be used. Deleting either lap removes the finding.
+- Smaller first step: `Comment.vs?: string` and `Comment.toM?: number`, so a comment restores the pair and window.
+- Also: copy link (always the full state); copy picture (canvas: map + sentence; no per-corner cells, §27); export the pair as a clip, **only for laps of my own recordings** (`export/comparePlan.ts` works on a Session's originals).
+- Draw on a paused frame (arrow, circle): P2.
+
+### P1-3 to P1-6
+- **Ask for help:** "What is {ref} doing in C2?" sends a finding with an empty answer to the quicker driver. No new data.
+- **Suggested rival:** the lap just ahead of mine in my class, preferring one with video, on the empty slot. `api.leaderboard`, first entry with `gap < 0`.
+- **My spread at a corner:** if my session is open or in the library, draw my other clean laps' part times as dots behind the loss: "you did 3.41 once: 0.02 s from Owl". Formula: `min(part_k)` over my laps; `partsOf`. Shared posts carry only lap times for the rest of the session, so this is for my own laps.
+- **g-g plot:** `across` v `along` for the window, both laps, one ring at 1 g (`app/GMeter.tsx`). No "grip used %" across karts.
+
+### P2
+Time x-axis; two charts split view; speed-difference channel (`v_lap - v_ref`); draw on frame; practise list; coach mode where two people share one cursor live (needs a server); export of a shared pair.
+
+## 7. Speed budget and states
+- First useful paint is the 201-sample `trace` already in the post: draw map, delta and speed at once; swap in the 801-sample telemetry and worker results without moving layout (fixed heights, as in section 5).
+- One worker call `askCompare({laps, ref, outline})` returns aligned laps, parts, corner rows, brake/coast spans, holes. Cache by `ref|lap|updatedAt`. Changing the focus is only a re-sort.
+- Cursor frame: at most 4 ms for all canvases at 4x throttling (target). Own lazy chunk; no chart library (only Preact is installed; canvas helpers exist).
+- States: loading = skeleton at final sizes; clip preparing = poster + progress (`LapVideo.Waiting`); telemetry failed = that lap's chip shows "Retry", others go on; one lap only = its lap page view + the picker open; private or deleted lap in a link = "This lap isn't shared with you", the rest still compare.
+
+## 8. Work packages (parallel)
+
+| # | Package | New files under `social/compare/` | Needs |
+|---|---|---|---|
+| A | Alignment + `compareMany` + worker answer | `../align.ts`, `work.ts`, `compare.worker.ts` | none |
+| B | Store, route, page grid at 3 widths, states | `store.ts`, `Compare.tsx`, `compare.css`, `../routes.ts` | none |
+| C | Tray, picker, Compare buttons elsewhere | `Tray.tsx`, `Picker.tsx` | B's store type |
+| D | Charts, shared window, cursor | `Charts.tsx`, `chartDraw.ts` | types of A, B |
+| E | Dominance map + line zoom | `QuickMap.tsx`, `lineDraw.ts` | types of A, B |
+| F | Video stage, moment mode, transport, ruler, keys | `Stage.tsx`, `Ruler.tsx`, `../pairSync.ts` | B |
+| G | Loss list, cards, sentences | `Losses.tsx`, `CornerCards.tsx`, `say.ts` | types of A |
+| H | Race, then findings | `Race.tsx`, `race.ts`, `Finding.tsx`, contracts | A, B |
+
+Freeze first, in one 15-line file (`compare/types.ts`): `Aligned`, `Part { name, corner?, from, to, ms[] }`, `Row`, `Spans`, `CompareState`. Then A to G run at once on fixtures from `synthetic.ts`. Only B edits `routes.ts` and `SocialApp.tsx`; only A edits `cornerWork.ts`; only H edits `contracts.ts`.
+
+**Checks worth keeping (pure, fast):** alignment sums; level rule; sentence snapshots for 8 cases (level, faster but loses in one corner, straights, 1/2/3 corners, brake unknown, GPS hole); part colours with a tie; URL round trip. One browser pass at the three widths: tap loss 1, both videos loop, map and charts zoomed to the same window.

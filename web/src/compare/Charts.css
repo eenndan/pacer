@@ -1,0 +1,5 @@
+.cs-charts { min-width: 0; } .cs-charts-top { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin-bottom: var(--s2); } .cs-charts-top > .k-chips { flex: 1; min-width: 0; }
+.cs-zoom { display: flex; align-items: center; flex: none; } .cs-zoom button:disabled { opacity: .35; }
+.cs-chart { position: relative; cursor: crosshair; touch-action: pan-y; border-radius: var(--r-m); user-select: none; -webkit-user-select: none; } .cs-chart > canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .cs-chart > canvas + canvas { pointer-events: none; }
+.cs-chart:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+@media (max-width: 767px) { .cs-zoom > .k-icon-btn { display: none; } }

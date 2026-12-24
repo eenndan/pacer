@@ -1,0 +1,181 @@
+// The comparison's figures (WEB-205), held without a browser: npm run check -- compare. The sample laps stand in for real ones; the
+// one with a wide corner is made here, so that what is true of it is known.
+
+import type { LapTelemetry } from '../social/contracts'
+import { atFraction, deltaTo } from '../social/maths'
+import { SEED, worldInSteps } from '../social/synthetic'
+import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
+import { decidedIn, raceAt, raceLength } from './race'
+import { lossesOf, partSays, summary } from './say'
+import type { CompareAnswer, Through } from './types'
+import { compareMany } from './work'
+
+let failed = 0
+const fail = (s: string) => { failed++; console.error(`compare: ${s}`) }
+const end = (l: LapTelemetry) => l.t[l.t.length - 1]!, sum = (v: number[]) => v.reduce((a, b) => a + b, 0)
+const full = new Map<string, () => LapTelemetry>(), steps = worldInSteps(SEED, full)
+let step = steps.next()
+while (!step.done) step = steps.next()
+const w = step.value
+const lapOf = (id: string) => full.get(id)!()
+
+/** The lap with `extraM` more of road in one stretch, driven at the speeds it had. */
+function wide(l: LapTelemetry, from: number, to: number, extraM: number): LapTelemetry {
+  const n = l.t.length, last = n - 1
+  const made = (amp: number) => {
+    const x = [...l.x], y = [...l.y], d = [0]
+    for (let i = 1; i < last; i++) {
+      const u = (i / last - from) / (to - from)
+      if (u <= 0 || u >= 1) continue
+      const dx = l.x[i + 1]! - l.x[i - 1]!, dy = l.y[i + 1]! - l.y[i - 1]!, m = Math.hypot(dx, dy) || 1, h = amp * Math.sin(Math.PI * u) ** 2
+      x[i]! += (-dy / m) * h
+      y[i]! += (dx / m) * h
+    }
+    for (let i = 1; i < n; i++) d.push(d[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!) * (l.lengthM / last) / Math.max(1e-6, Math.hypot(l.x[i]! - l.x[i - 1]!, l.y[i]! - l.y[i - 1]!)))
+    return { x, y, d, more: d[last]! - l.lengthM }
+  }
+  const side = made(0.5).more > 0 ? 1 : -1
+  let lo = 0, hi = 12
+  for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (made(side * m).more < extraM) lo = m; else hi = m }
+  const { x, y, d } = made(side * hi), t = [0]
+  for (let i = 1; i < n; i++) t.push(t[i - 1]! + ((l.t[i]! - l.t[i - 1]!) * (d[i]! - d[i - 1]!)) / (l.lengthM / last))
+  const on = (v: readonly number[]) => { let j = 0; return Array.from({ length: n }, (_, i) => { const q = (d[last]! * i) / last; while (j < last - 1 && d[j + 1]! < q) j++; return v[j]! + ((v[j + 1]! - v[j]!) * (q - d[j]!)) / (d[j + 1]! - d[j]!) }) }
+  return { ...l, lengthM: d[last]!, t: on(t), x: on(x).map((v) => v + 7), y: on(y).map((v) => v - 3), speed: on(l.speed), g: undefined }
+}
+
+const holds = (what: string, laps: LapTelemetry[], a: CompareAnswer) => {
+  laps.forEach((l, k) => {
+    if (sum(a.parts.map((p) => p.ms[k]!)) !== Math.round(1000 * end(l))) fail(`${what}: the parts of lap ${k + 1} are not its time`)
+    if (end(a.laps[k]!.lap) !== end(l)) fail(`${what}: lap ${k + 1} ends at another time`)
+    if (a.laps[k]!.warp.some((f, i, v) => i > 0 && f < v[i - 1]!)) fail(`${what}: lap ${k + 1} goes back`)
+  })
+}
+
+let unmatched = 0, pairs = 0, strip = 0, ms = 0
+for (const t of w.tracks) {
+  const laps = w.posts.filter((p) => p.track.id === t.id).map((p) => lapOf(p.id)), was = performance.now()
+  for (let i = 1; i < laps.length; i++) {
+    const a = compareMany({ laps: [laps[0]!, laps[i]!], ref: 0, outline: t.outline }), b = compareMany({ laps: [laps[i]!, laps[0]!], ref: 0, outline: t.outline })
+    holds(`${t.id} ${i}`, [laps[0]!, laps[i]!], a)
+    pairs++
+    if (!a.laps[1]!.real) unmatched++
+    if (JSON.stringify(a.parts.map((p) => p.ms)) !== JSON.stringify(b.parts.map((p) => [p.ms[1], p.ms[0]]))) fail(`${t.id} ${i}: swapped, the parts are others`)
+    const d = deltaTo(a.laps[1]!.lap, a.laps[0]!.lap)
+    for (const p of a.parts) strip = Math.max(strip, Math.abs((p.ms[1]! - p.ms[0]!) / 1000 - atFraction(d, p.to) + atFraction(d, p.from)))
+  }
+  ms += performance.now() - was
+}
+if (unmatched) fail(`${unmatched} of ${pairs} pairs are not matched by corner`)
+if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through it`)
+
+// Four metres more road in one corner: outside it no time is lost or won, and the delta says so.
+let worst = 0, naive = 0, corners = 0
+for (const t of w.tracks) for (const p of w.posts.filter((p) => p.track.id === t.id).slice(0, 6)) {
+  const a = lapOf(p.id), n = a.t.length - 1
+  for (const c of compareMany({ laps: [a], ref: 0, outline: t.outline }).corners) for (const outline of [t.outline, []]) {
+    const b = wide(a, c.enter, c.exit, 4), r = compareMany({ laps: [a, b], ref: 0, outline }), all = end(b) - end(a)
+    // With no outline the corners are those of the lap's own line, whose edges are a few metres from the track's.
+    const by = outline.length ? 0 : 15 / a.lengthM
+    const wrong = (d: number[]) => Math.max(...d.map((v, i) => (i / n <= c.enter - by ? Math.abs(v) : i / n >= c.exit + by ? Math.abs(v - all) : 0)))
+    const m = wrong(deltaTo(r.laps[1]!.lap, a))
+    if (m > 0.03) fail(`${p.id}: 4 m more in C${c.n} are ${m.toFixed(3)} s elsewhere`)
+    holds(`${p.id} wide in C${c.n}`, [a, b], r)
+    worst = Math.max(worst, m)
+    naive = Math.max(naive, wrong(deltaTo(b, a)))
+    corners++
+  }
+}
+
+// One, two, three, four laps: a pair's times are the same in all of them, and swapped they are the same the other way round.
+{
+  const t = w.tracks[0]!, [a, b, c, d] = w.posts.filter((p) => p.track.id === t.id).map((p) => lapOf(p.id)) as [LapTelemetry, LapTelemetry, LapTelemetry, LapTelemetry]
+  const on = (laps: LapTelemetry[], ref = 0) => { const r = compareMany({ laps, ref, outline: t.outline }); holds(`${laps.length} laps`, laps, r); return r }
+  const four = on([a, b, c, d]), two = on([a, b]), third = on([a, b, c, d], 2)
+  if (on([a]).corners.length !== four.corners.length || on([a, b, c]).laps.length !== 3) fail('laps are missing')
+  const ms = (r: CompareAnswer, k: number) => JSON.stringify(r.parts.map((p) => p.ms[k]))
+  if (ms(four, 1) !== ms(two, 1) || ms(four, 1) !== ms(third, 1)) fail('a lap has other parts beside other laps')
+  if (four.corners.some((k) => k.laps.length !== 4 || four.parts[k.part]!.corner !== k.n)) fail('a corner card is of another part')
+  if (!four.spans.every((s) => s.brake.length && s.brake.every(([p, q]) => p < q))) fail('a lap never brakes')
+  // The GPS away for 1.5 s: the hole is where it was on the reference.
+  const l = structuredClone(b), i = Math.round(four.corners[2]!.enter * 800); let j = i
+  while (l.t[j]! - l.t[i]! < 1.5) j++
+  for (const [col, digits] of [['t', 3], ['x', 1], ['y', 1], ['speed', 2]] as const) for (let q = i + 1; q < j; q++) l[col][q] = +(l[col][i]! + ((l[col][j]! - l[col][i]!) * (q - i)) / (j - i)).toFixed(digits)
+  const hole = on([a, l]).spans[1]!.holes
+  if (!hole.some(([p, q]) => Math.abs(p - i / 800) < 0.02 && Math.abs(q - j / 800) < 0.02)) fail(`the hole is at ${JSON.stringify(hole)}`)
+  // Nothing alike: matched by distance, and said so.
+  const rev = (v: number[]) => [...v].reverse(), back = { ...b, t: rev(b.t).map((v) => end(b) - v), speed: rev(b.speed), x: rev(b.x), y: rev(b.y) }
+  const other = lapOf(w.posts.find((p) => p.track.id === w.tracks[1]!.id)!.id), n = a.t.length - 1
+  for (const [what, no] of [['the other way round', back], ['another track', other]] as const) {
+    const r = on([a, no])
+    if (r.laps[1]!.real || r.laps[1]!.warp.some((f, k) => Math.abs(f - k / n) > 1e-12)) fail(`${what}: matched by corner`)
+    const ms = JSON.stringify(on([no, a]).parts.map((p) => [p.ms[1], p.ms[0]]))
+    if (what === 'another track' && ms !== JSON.stringify(r.parts.map((p) => p.ms))) fail(`${what}: swapped, the parts are others`)
+    if (!r.laps[0]!.real) fail(`${what}: the reference is not itself`)
+  }
+}
+
+// The words, on figures typed by hand: 1000 m at 20 m/s, corners of 100 m with 100 m between them; times are ms on top of 5 s a part.
+const eq = (what: string, got: unknown, want: unknown) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${what}:\n  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) }
+const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAnswer => {
+  const n = laps[0]!.length, all = laps.map((ms) => ms.map((v) => 5000 + v))
+  const lap = (k: number): LapTelemetry => {
+    const t = [0]
+    for (let i = 0; i < n; i++) for (let j = 1; j <= 10; j++) t.push(5 * i + sum(laps[k]!.slice(0, i)) / 1000 + (all[k]![i]! * j) / 1e4)
+    return { lengthM: 100 * n, t, speed: t.map(() => 20), x: t.map((_, i) => 10 * i), y: t.map(() => 0), minSpeed: 20, maxSpeed: 20 }
+  }
+  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!) }))
+  return { laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
+    corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
+}
+const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
+eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
+eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
+const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
+eq('two corners', summary(lost, you), ['You are 0.344 s slower than Owl.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
+eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
+eq('quicker, and still', summary(typed([none, [0, 90, -300, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.09 s in C1.', 'You are quicker in C3 (0.10 s).'])
+eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
+eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
+eq('everywhere', summary(typed([none, [20, 40, 20, 40, 0, 40, 0]]), you).slice(1), ['It is a little everywhere: no corner holds 0.07 s of it.'])
+eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
+const ranks = lossesOf(typed([none, [0, 300, 200, 180, 0, 90, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
+eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 4, '']])
+eq('the other groups', [ranks.level.map((l) => l.name), ranks.gain.map((l) => [l.name, l.rank])], [['way 0', 'way 2'], [['way 3', 1]]])
+eq('a corner', [partSays(lost, 1, you), partSays(lost, 3, you), partSays(lost, 1, { ...you, alike: false }), partSays(lost, 1, { ...you, focus: 0, ref: 1 })], [
+  'C1: 0.18 s lost. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C2: level, 0.00 s apart.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.'])
+const gone = structuredClone(lost)
+gone.spans[1]!.holes.push([0.2, 0.25])
+eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind.map((l) => l.name), partSays(gone, 1, you)], [['C3'], ['C1'], 'C1: no GPS here on one of the laps, so its time is not known.'])
+
+const map = dominance(typed([[0, 100, 0, 0, 0, 0, 0], [0, 0, 69, 0, 0, 0, 0], [0, 200, 200, 200, 200, -70, 200]]))
+eq('who is quickest', map.map((s: Stretch) => s.winner), [null, 1, null, null, null, 2, null])
+eq('...in words', tallySays(map, ['Owl', 'You', 'Newt'], 1), 'You are quicker in 1 of 7 parts, level in 5.')
+const tight = typed([none, [40, 40, 0, 0, 0, 0, 0]])
+tight.parts[0]!.to = tight.parts[1]!.from = 0.02
+eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [s.name, s.parts, s.winner, s.marginMs]), [['C1', [0, 1], 0, 80], ['way 1', [2], null, 0]])
+{
+  const r = typed([none, [0, 500, 0, 0, 0, 0, 0]]), ramp = gainRamp(r.laps[0]!, r.laps[1]!)
+  if (Math.abs(ramp[15]! - 0.005) > 1e-9 || ramp[40] !== 0) fail(`the ramp ${ramp.slice(8, 24)}`)
+}
+{
+  const r = typed([[0, 300, 0, 0, 0, 0, 0], none, [0, 0, 0, 0, 0, 0, 340]]), at = (t: number, from = 0) => raceAt(r.laps, t, from).map((k) => [k.slot, k.place, +k.gapS.toFixed(3)])
+  eq('the start', at(0), [[0, 1, 0], [1, 1, 0], [2, 1, 0]])
+  eq('after the first corner', at(12), [[1, 1, 0], [2, 1, 0], [0, 3, 0.3]])
+  eq('at the flag', at(99), [[1, 1, 0], [0, 2, 0.3], [2, 2, 0.34]])
+  eq('from after that corner', at(5, 0.5), [[0, 1, 0], [1, 1, 0], [2, 1, 0]])
+  if (Math.abs(raceLength(r.laps) - 35.34) > 1e-9) fail(`the race lasts ${raceLength(r.laps)}`)
+  eq('where it was decided', decidedIn(r), { part: 1, winner: 1, second: 0, gainMs: 300 })
+  eq('nowhere', decidedIn(typed([none, [0, 50, 0, 0, 0, 0, 0]])), null)
+}
+// ...and every pair of the sample says something, with no figure missing.
+for (const t of w.tracks) {
+  const laps = w.posts.filter((p) => p.track.id === t.id).slice(0, 4).map((p) => lapOf(p.id)), r = compareMany({ laps, ref: 0, outline: t.outline })
+  for (const focus of [1, 2, 3]) {
+    const said = [...summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus }), ...r.parts.map((_, k) => partSays(r, k, { names: ['Owl', 'You', 'Newt', 'Moth'], focus }))]
+    if (said.length < r.parts.length + 1 || said.some((l) => /NaN|undefined|Infinity|—/.test(l))) fail(`${t.id}: ${said.join(' ')}`)
+  }
+  if (process.argv.includes('--say')) console.log(summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus: 1 }).join(' '), '|', partSays(r, 3, { names: ['Owl', 'You'], focus: 1 }))
+}
+
+if (failed) process.exit(1)
+console.log(`compare: ${pairs} pairs of sample laps matched by corner, ${(ms / pairs / 2).toFixed(1)} ms each; parts are the lap to the ms, within ${(1000 * strip).toFixed(1)} ms of the delta; 4 m more in one of ${corners / 2} corners are at most ${worst.toFixed(3)} s elsewhere (by distance ${naive.toFixed(3)} s)`)

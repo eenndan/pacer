@@ -1,13 +1,11 @@
-/* Explore (WEB-112), with its chunk. */
-.soc-explore { display: flex; flex-direction: column; gap: var(--s5); } .soc-explore .soc-people { margin: 0; } .soc-explore .soc-panel > p:last-child { margin: var(--s3) 0 0; }
-.soc-new { list-style: none; margin: 0; padding: 0; } .soc-new li { display: grid; grid-template-columns: 84px minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s3); border-top: 1px solid var(--line); } .soc-new li:first-child { border-top: 0; }
-.soc-new a { display: inline-flex; align-items: center; min-height: var(--tap); } .soc-new .what a { font-weight: 650; }
-.soc-explore .soc-studied { display: flex; margin: 0; padding: 0; flex-direction: column; min-width: 0; } .soc-studied .soc-tile { flex: 1; } .soc-studied p { margin: var(--s1) 0 0; }
-.soc-follow li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s3); min-height: 52px; } .soc-follow li .soc-who { flex: 1 1 0; } .soc-follow li button { flex: none; min-width: 104px; }
-@media (max-width: 480px) { .soc-follow .has { display: none; } .soc-follow li button { min-width: 88px; } }
-/* Six of a kind: whole rows at every width, the date under the time where they are narrow. */
-.soc-explore .soc-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } .soc-explore .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
-.soc-both { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
-@media (max-width: 860px) { .soc-both { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1100px) { .soc-explore .soc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .soc-explore .soc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .soc-new li { grid-template-columns: 84px minmax(0, 1fr); padding: var(--s1) 0; } .soc-new li > :nth-child(n+3) { grid-column: 2; } .soc-new .who { min-height: 28px; } }
+/* Explore (WEB-216, design.md 4.6). */
+.ex { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s3); }
+.soc a.ex-search, .sch-field { position: sticky; top: calc(var(--bar-t) + 8px); z-index: 5; display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s4); border-radius: var(--r-m); background: var(--sf2); color: var(--fg-2); font-size: 15px; text-decoration: none; box-shadow: 0 0 0 8px var(--bg); } .soc a.ex-search:hover { background: var(--sf3); }
+.ex-chips { padding: 2px 0; } .ex-note { margin: 0; } .ex > .ex-two { margin-top: var(--s5); }
+.mosaic .right { grid-column: 2 / span 2; } .ex-shelf { padding: var(--s3) 0; } .soc .ex h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--s3); font-size: 17px; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
+.dcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s3); list-style: none; margin: 0; padding: 0; } .dc { display: flex; flex-direction: column; padding: var(--s4) var(--s3) var(--s3); border-radius: var(--r-l); background: var(--sf1); text-align: center; }
+.soc .dc a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-bottom: var(--s3); color: var(--fg); text-decoration: none; } .dc b { margin-top: var(--s2); font-size: 15px; font-weight: 650; } .dc .tonal { background: var(--sf3); color: var(--flame-t); } .dc .k-btn { min-height: 40px; }
+.ex-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); margin-top: var(--s5); } .ex-two ul { margin: 0; }
+@media (min-width: 768px) { .mosaic { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mosaic .right { grid-column: 3 / span 2; } }
+@media (max-width: 767px) { .ex > .pt-grid, .ex-chips, .ex-shelf > .col-shelf { margin-inline: calc(-1 * var(--gutter)); } .ex-chips, .ex-shelf > .col-shelf { padding-inline: var(--gutter); } .dcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ex-two { grid-template-columns: minmax(0, 1fr); } }
+:root[data-theme=light] .dc .k-btn.tonal { color: color-mix(in srgb, var(--flame-t) 85%, #000); }

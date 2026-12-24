@@ -850,7 +850,7 @@ async function measureAll(browser, url) {
 const pauseAll = (page) => page.evaluate(() => { for (const v of document.querySelectorAll('video')) if (!v.paused) v.pause() })
 const pct = (a, q) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(q * (b.length - 1)))] : NaN }
 /** What the user reads in the page's status and error lines, file names and digits masked. */
-const userLines = (page) => page.evaluate(() => [...document.querySelectorAll('#msg, .live, .error, [role=alert], .notice, .export-line, .export')]
+const userLines = (page) => page.evaluate(() => [...document.querySelectorAll('#msg, .app-live, .error, [role=alert], .notice, .export-line, .export')]
   .filter((e) => getComputedStyle(e).display !== 'contents' && e.getClientRects().length && e.textContent.trim())
   .map((e) => e.textContent.trim().replace(/G[A-Z]\d{6}\.MP4/gi, '<file>').replace(/\d/g, '#').slice(0, 160)))
 

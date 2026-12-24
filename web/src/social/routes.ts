@@ -21,14 +21,16 @@ export type Route =
   | { page: 'club' | 'challenge'; id: string; q?: string }   // id 'new': the form; q: a club's leaderboard, or what the form starts from
   | { page: 'watch'; id: string | null }   // laps one after another (WEB-118), from this one on
   | { page: 'vs'; a: string; b: string }   // two drivers, by handle (WEB-112)
-  | { page: 'user'; handle: string; tab?: 'progress' }
+  | { page: 'user'; handle: string; tab?: UserTab }
   | { page: 'me'; tab?: MeTab }   // the laps saved to study (WEB-107); who sees what (WEB-111); progress, goals and rivals (WEB-119)
   | { page: 'library' }   // my own recordings (WEB-127)
   | { page: 'mine'; a: string | null; b: string | null }   // a lap of one against a lap of another: `recording.lap`
+  | { page: 'more'; path: string; args: string[]; q: string }   // WEB-204: a page of src/pages/, looked up there by its path
   | { page: 'lost' }
 
-const TABS = ['progress', 'goals', 'saved', 'privacy'] as const
+const TABS = ['videos', 'progress', 'goals', 'saved', 'privacy'] as const, THEIRS = ['videos', 'progress', 'collections'] as const
 export type MeTab = (typeof TABS)[number]
+export type UserTab = (typeof THEIRS)[number]   // WEB-216
 
 export function parseRoute(hash: string): Route {
   if (hash === '') return { page: 'home', scope: 'everyone' }
@@ -57,12 +59,18 @@ export function parseRoute(hash: string): Route {
   if (a === 'me' && p.length === 1) { const tab = TABS.find((t) => t === q); return tab ? { page: 'me', tab } : { page: 'me' } }
   if (a === 'session' && b && p.length === 2) return { page: 'session', id: b }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b, ...asked }
-  if (a === 'u' && b && p.length === 2) return q === 'progress' ? { page: 'user', handle: b, tab: q } : { page: 'user', handle: b }
+  if (a === 'u' && b && p.length === 2) { const tab = THEIRS.find((t) => t === q); return tab ? { page: 'user', handle: b, tab } : { page: 'user', handle: b } }
+  if (a === 'lap' && b && c === 'vs' && d && p.length === 4 && b !== d) return { page: 'more', path: 'compare', args: [d, b], q }   // two laps are the studio's (WEB-212), the reference first
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
   if (a === 'lap' && b && c === 'analysis' && (p.length === 3 || (d === 'vs' && e && p.length === 5))) return { page: 'study', id: b, vs: e ?? null }
   if (a === 'learn' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'learn', id: b, vs: d ?? null, q }
+  // Which of these there are only the pages' registry knows (SocialApp.tsx): this module is read by scripts that have no glob.
+  if (/^[a-z]+$/.test(a!) && !OLD.has(a!)) return { page: 'more', path: a!, args: p.slice(1).filter(Boolean), q }
   return { page: 'lost' }
 }
+/** The pages above, whose wrong addresses are nobody else's. */
+const OLD = new Set(['', 'analyse', 'following', 'library', 'search', 'activity', 'tracks', 'records', 'explore', 'clubs', 'challenges', 'club', 'challenge', 'watch', 'vs', 'me', 'session', 'track', 'u', 'lap', 'learn'])
+const at = (path: string, ...args: string[]): string => `#/${[path, ...args.map(encodeURIComponent)].join('/')}`
 
 export const to = {
   home: (scope: FeedScope, q = '') => `#/${scope === 'following' ? scope : ''}${q && `?${q}`}`,
@@ -78,4 +86,19 @@ export const to = {
   watch: (id: string) => `#/watch/${encodeURIComponent(id)}`,
   mine: (a: string, b?: string | null) => `#/library/compare/${a}${b ? `/${b}` : ''}`,
   user: (handle: string) => `#/u/${encodeURIComponent(handle)}`,
+  // WEB-204: src/pages/
+  /** Up to four laps; the first is the reference. */
+  compare: (...ids: string[]) => at('compare', ...ids),
+  messages: (thread?: string) => (thread ? at('messages', thread) : '#/messages'),
+  duel: (id: string) => at('duel', id),
+  duels: () => '#/duels',
+  reviews: () => '#/reviews',
+  review: (id: string) => at('review', id),
+  analysis: (id: string) => at('analysis', id),
+  stories: (handle: string) => at('stories', handle),
+  recap: (session: string) => at('recap', session),
+  puzzle: () => '#/puzzle',
+  /** Friends' laps out of files (WEB-229); of one track, its board. */
+  friends: (trackId?: string) => (trackId ? at('friends', trackId) : '#/friends'),
+  collection: (id: string) => at('collection', id),
 }

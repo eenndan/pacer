@@ -1,0 +1,123 @@
+// Which lap to put on the table (WEB-212): mine, those I follow, the record and the next quicker, the leaderboard, the open recording, my
+// library, or a pasted link. Only laps of this track; the sheet stays open until there are four.
+import { useMemo, useState } from 'preact/hooks'
+import { gap } from '../app/format'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { Chip, Skeleton } from '../kit/controls'
+import { LapTime } from '../kit/marks'
+import { TrackArt } from '../kit/TrackArt'
+import { openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
+import { api } from '../social/api'
+import type { LapPost, TrackPage, VehicleClass } from '../social/contracts'
+import { matches } from '../social/maths'
+import { useAsync } from '../social/ui'
+import { bestOfEach, friendLaps } from '../friends/letters'
+import { nameOf } from './CompareStage'
+import { type Slot, type Studio, useStudio } from './store'
+import { fits, fromPost, idIn, librarySlots, openSlots, slotOf } from './storeLaps'
+import { MAX_LAPS } from './types'
+import './Picker.css'
+
+interface Group { name: string; laps: Slot[] }
+async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
+  const [friends, mine, board, page, follow] = await Promise.all([friendLaps(trackId).catch(() => []), api.myLaps(trackId).catch(() => []), api.leaderboard(trackId), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
+  const cls = focus?.vehicleClass, same = cls ? await api.leaderboard(trackId, { vehicleClass: cls }) : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
+  const best = new Map<string, LapPost>()
+  for (const p of follow.items) { const b = best.get(p.author.id); if (!b || p.lapTimeS < b.lapTimeS) best.set(p.author.id, p) }
+  const top = [record, next].flatMap((p) => p ?? []).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
+  return { classes: page.classes, board: board.map((e) => e.post), groups: [
+    { name: 'Mine', laps: mine.map(fromPost) }, { name: 'Friends', laps: friends.map(fromPost) }, { name: next && next.id !== record?.id ? 'Record and next quicker' : 'Record', laps: top.map(fromPost) }, { name: 'Following', laps: [...best.values()].filter((p) => !p.source).sort((a, b) => a.lapTimeS - b.lapTimeS).map(fromPost) }] }
+}
+
+export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; onPick: () => void }) {
+  const { slot: { post, local }, beside, on } = props, name = nameOf(post)
+  return (
+    <button type="button" class="cp-row" aria-pressed={on} onClick={props.onPick}>
+      <Avatar user={post.author} size={40} />
+      <span class="who"><b>{name}</b><small>{local ? post.caption : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
+      <span class="fig"><LapTime s={post.lapTimeS} />{beside === null ? null : <small class="tnum">{gap(post.lapTimeS - beside)}</small>}</span>
+      <span class="add"><Icon name={on ? 'check' : 'plus'} size={20} /></span>
+    </button>
+  )
+}
+
+/** Every lap there is at one track. `taken`: which are on the table. */
+export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Slot | null; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
+  const { trackId, focus } = props, [q, ask] = useState(''), [cls, setCls] = useState<VehicleClass | null>(focus?.vehicleClass ?? null)
+  const got = useAsync(() => groupsAt(trackId, focus), [trackId, focus?.id]), local = useAsync(async () => {
+    const [open, library] = await Promise.all([openSlots().catch(() => ({ slots: [] as Slot[] })), librarySlots().catch(() => [] as Slot[])]), beside = props.ref_ ?? (await api.leaderboard(trackId)).map((e) => fromPost(e.post))[0], ok = (x: Slot) => !beside || fits(beside, x) === null
+    return [{ name: 'Open recording', laps: open.slots.filter(ok).slice(0, 12) }, { name: 'My library', laps: library.filter(ok) }]
+  }, [trackId, props.ref_?.key], 'still')
+  const board = useMemo(() => {
+    const best = new Map<string, LapPost>()
+    for (const p of got.data?.board ?? []) if (!cls || p.vehicleClass === cls) best.set(p.author.id, p)
+    return [...best.values()].slice(0, 40).map(fromPost)
+  }, [got.data, cls]), classBoard = useAsync(() => (cls ? api.leaderboard(trackId, { vehicleClass: cls }).then((e) => e.map((x) => fromPost(x.post))) : Promise.resolve(null)), [trackId, cls])
+  const [busy, load] = useState(false), id = idIn(q), link = /[#/]/.test(q) && id
+  const paste = async (): Promise<void> => {
+    load(true)
+    const x = id ? await slotOf(id) : null
+    load(false)
+    if (!x) toast('No lap here at that link.', { bad: true })
+    else { props.onPick(x); ask('') }
+  }
+  const shown = (g: Group) => g.laps.filter((x) => !q || matches(x.post.author.name, q) || matches(nameOf(x.post), q) || matches(x.post.author.handle, q))
+  const groups = got.data ? [...got.data.groups.slice(0, 3), ...(local.data ?? []), got.data.groups[3]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
+  const any = groups.some((g) => shown(g).length)
+  return (
+    <div class="cp">
+      <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, or paste a link" aria-label="Find a driver, or paste a link to a lap" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
+      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : groups.map((g) => {
+        const laps = shown(g), is = g.name === 'Leaderboard'
+        return laps.length || is ? (
+          <section key={g.name}>
+            <h3>{g.name}</h3>
+            {is && got.data!.classes.length > 1 ? <div class="k-chips"><Chip on={!cls} onClick={() => setCls(null)}>All</Chip>{got.data!.classes.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(c)}>{c}</Chip>)}</div> : null}
+            {laps.map((x) => <LapRow key={x.key} slot={x} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => props.onPick(x)} />)}
+          </section>
+        ) : null
+      })}
+      {got.data && !any && !link ? <p class="k-meta">Nobody by that name has a lap here.</p> : null}
+    </div>
+  )
+}
+
+function InStudio(props: { st: Studio; at: number | undefined; close: () => void }) {
+  const { st, at, close } = props, slots = useStudio(st, (s) => s.slots), first = slots[0]!, focus = slots[st.s.focus] ?? first, trackId = slots.find((x) => x.post.track.id)?.post.track.id
+  const pick = (x: Slot): void => {
+    const here = st.s.slots.findIndex((s) => s.key === x.key)
+    if (here >= 0) { if (at === undefined && st.s.slots.length > 1) st.remove(here); return }
+    const why = fits(at === 0 ? st.s.slots[1] ?? first : first, x)
+    if (why) return void toast(why, { bad: true })
+    if (at !== undefined) { st.setSlots(st.s.slots.map((s, i) => (i === at ? x : s)), at || undefined); return close() }
+    if (st.s.slots.length >= MAX_LAPS) return void toast('Four at most: take one out first.', { bad: true })
+    st.add(x)
+    if (st.s.slots.length >= 2 && st.s.slots.length === MAX_LAPS) close()
+  }
+  return trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />
+}
+/** Beside a lap of a recording that is on no track here. */
+function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
+  const got = useAsync(async () => [...(await openSlots()).slots, ...(await librarySlots()), ...bestOfEach(await friendLaps()).map(fromPost)].filter((x) => fits(props.first, x) === null), [], 'still')
+  return <div class="cp">{got.data?.length ? got.data.map((x) => <LapRow key={x.key} slot={x} beside={props.first.post.lapTimeS} on={props.taken(x.key)} onPick={() => props.onPick(x)} />) : got.data ? <p class="k-meta">No other lap of this layout here.</p> : <Skeleton h={56} />}</div>
+}
+/** `at`: the place in the tray whose lap is replaced; else one is added. */
+export const openPicker = (st: Studio, at?: number): void => void openSheet({ title: at === undefined ? 'Add laps' : 'Another lap instead', tall: 0.88 }, (close) => <InStudio st={st} at={at} close={close} />)
+
+/** From nothing: first where, then whose. */
+function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void }) {
+  const tracks = useAsync(async () => { const all = await api.trackPages(), mine = await Promise.all(all.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => []))), friends = new Set((await friendLaps().catch(() => [])).map((p) => p.track.id)); return all.map((t, i) => ({ t, mine: mine[i]!.length > 0, friend: friends.has(t.track.id) })).filter((x) => x.t.laps > 1 || x.mine || x.friend).sort((a, b) => Number(b.friend) - Number(a.friend) || Number(b.mine) - Number(a.mine) || b.t.laps - a.t.laps) }, [], 'still')
+  const recs = useAsync(async () => [...(await openSlots()).slots.slice(0, 12), ...(await librarySlots())], [], 'still').data ?? []
+  const [at, go] = useState<TrackPage | 'mine' | null>(null), [one, take] = useState<Slot | null>(null)
+  const pick = (x: Slot): void => { if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }
+  if (!at) return <div class="cp-tracks">{tracks.data && recs.length > 1 ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.map(({ t, mine, friend }) => (
+    <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{friend ? "Friends' laps" : mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
+  return <>
+    <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : 'Pick the first lap'}</span></div>
+    {at === 'mine' ? <div class="cp">{recs.map((x) => <LapRow key={x.key} slot={x} beside={one?.post.lapTimeS ?? null} on={one?.key === x.key} onPick={() => pick(x)} />)}</div>
+      : <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
+  </>
+}
+export const openTwo = (onPair: (a: Slot, b: Slot) => void): void => void openSheet({ title: 'Pick two laps', tall: 0.88 }, (close) => <Start close={close} onPair={onPair} />)

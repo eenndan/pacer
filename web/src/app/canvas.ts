@@ -125,14 +125,23 @@ export function niceStep(span: number, target: number): number {
 
 export const THEME = {
   // index.html's :root tokens (WEB-27): canvases can't read CSS variables cheaply per frame.
-  bg: '#1e222a',
-  fg: '#dde1e8',
-  dim: '#9aa1ad',
-  line: '#2d323c',
-  accent: '#FFB21E',
-  marker: '#FF5A36',
+  bg: '#141417',
+  fg: '#f5f5f7',
+  dim: '#b4b4bd',
+  line: '#28282e',
+  accent: '#ff7a1a',
+  marker: '#ff5a1f',
   secondary: 'rgba(200, 205, 212, 0.75)',
   // ahead and behind (Δ below and above zero) are the user's choice: ./format.ts HUE
   font: '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   fontBold: '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 } as const
+
+const shown = new WeakMap<Element, string>()
+/** WEB-225: another lap drawn comes in, not in one jump: only when `what` it shows has changed, and not where motion is not wanted. */
+export function arrive(el: HTMLElement | null, what: string): void {
+  const was = el && shown.get(el)
+  if (!el || was === what) return
+  shown.set(el, what)
+  if (was !== undefined && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate?.({ opacity: [0.25, 1] }, { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' })
+}

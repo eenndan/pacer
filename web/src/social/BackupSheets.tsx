@@ -1,7 +1,9 @@
 // "Back up…" and "Restore…" (WEB-157), the library's two sheets: what is in the file and how large it is before one is written, and what
 // a file holds and what will happen before anything of it is kept. The work is backup.ts's.
 
-import { render, type ComponentChildren } from 'preact'
+import type { ComponentChildren } from 'preact'
+import { Icon } from '../kit/Icon'
+import { openSheet } from '../kit/Sheet'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import './backupSheets.css'
 import { download } from '../export/saveTo'
@@ -30,7 +32,7 @@ function Working(props: { what: string; done: number }) {
   return <p class="bak-work"><progress aria-label={props.what} max={1} value={props.done} /> <span class="note tnum" role="status">{props.what} {Math.floor(100 * props.done)} %</span></p>
 }
 const Done = (props: { children: ComponentChildren; close: () => void }) => (
-  <div class="soc-sheet">{props.children}<div class="soc-acts"><button type="button" class="primary" ref={(b) => { if (b && !b.dataset.on) { b.dataset.on = '1'; b.focus() } }} onClick={props.close}>Done</button></div></div>
+  <div class="bak"><span class="bak-ok"><Icon name="check" size={32} /></span>{props.children}<div class="bak-acts"><button type="button" class="k-btn primary big" ref={(b) => { if (b && !b.dataset.on) { b.dataset.on = '1'; b.focus() } }} onClick={props.close}>Done</button></div></div>
 )
 
 function Save(props: { close: () => void; signal: AbortSignal; onDone: () => void }) {
@@ -57,21 +59,20 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
   if (saved) return <Done close={props.close}><h2>Backed up</h2><p class="bak-name"><b>{saved}</b></p><p role="status">Keep a copy on another disk. “Restore…” in the library reads it, in this browser or another.</p></Done>
   const nothing = here && !here.posts.length && !here.recs.length && !here.recordings.length
   return (
-    <form class="soc-sheet" onSubmit={save}>
-      <h2>Back up what you keep here</h2>
+    <form class="bak" onSubmit={save}>
       <p class="bak-what">{!here ? (error ? '' : 'Looking at what there is…') : nothing ? 'No library to back up yet: open a recording first.' : <>One file with {counted({ ...here.counts, videos: 0 })}.</>}</p>
       {here?.films.length ? (
         <label class="soc-check"><input type="checkbox" checked={films} disabled={done !== null} onChange={(e) => want(e.currentTarget.checked)} />
-          <span>Include the videos of the laps <span class="note">{plural(here.films.length, 'video')}, {size(here.filmBytes)}. Without them the laps say so, and a later backup can bring them</span></span></label>
+          <span>Include the videos of the laps <span class="k-meta">{plural(here.films.length, 'video')}, {size(here.filmBytes)}. Without them the laps say so, and a later backup can bring them</span></span></label>
       ) : null}
       {here && !nothing ? <p>Size: <b class="tnum" data-size>about {size(here.bytes + (films ? here.filmBytes : 0))}</b></p> : null}
-      {here && !nothing ? <p class="note" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names, and what you wrote in their session records.</p> : null}
-      <p class="note">Not in it: your camera recordings, the telemetry read from them (opening one reads it again) and the sample laps. The file is not locked: whoever has it can read it. Nothing is sent from here.</p>
+      {here && !nothing ? <p class="k-meta" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names, and what you wrote in their session records.</p> : null}
+      <p class="k-meta">Not in it: your camera recordings, the telemetry read from them (opening one reads it again) and the sample laps. The file is not locked: whoever has it can read it. Nothing is sent from here.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       {done !== null ? <Working what="Saving" done={done} /> : null}
-      <div class="soc-acts">
-        <button type="submit" class="primary" disabled={!here || !!nothing || done !== null}>Back up…</button>
-        <button type="button" onClick={props.close}>Cancel</button>
+      <div class="bak-acts">
+        <button type="submit" class="k-btn primary big" disabled={!here || !!nothing || done !== null}>Back up…</button>
+        <button type="button" class="k-btn" onClick={props.close}>Cancel</button>
       </div>
     </form>
   )
@@ -114,18 +115,17 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
   if (after) {
     return <Done close={props.close}><h2>Restored</h2>
       <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}</p>
-      {after.counts.recordings ? <p class="note">The video files of your recordings are not in a backup: choose them again to open one.</p> : null}</Done>
+      {after.counts.recordings ? <p class="k-meta">The video files of your recordings are not in a backup: choose them again to open one.</p> : null}</Done>
   }
-  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length
+  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !held?.community.length
   return (
-    <form class="soc-sheet" onSubmit={put}>
-      <h2>Restore a backup</h2>
+    <form class="bak" onSubmit={put}>
       <p class="bak-name"><b>{file.name}</b>, {size(file.size)}{held?.made ? `, made ${day(held.made)}` : ''}</p>
       {held && p ? (
         <>
           <p data-holds><b>It holds:</b> {counted(held.counts) || 'nothing'}.</p>
           <p data-adds><b>{idle ? 'Nothing to do:' : 'Will be added:'}</b> {news || (idle ? 'all of it is here already' : 'small things only')}.{idle ? '' : ` ${take ? '' : 'What is here stays. '}What you deleted since comes back.`}</p>
-          {left ? <p class="note" data-left>{left === 1 ? '1 thing' : `${left} things`} in it can't be read or belong to nothing here, and {left === 1 ? 'is' : 'are'} left out.</p> : null}
+          {left ? <p class="k-meta" data-left>{left === 1 ? '1 thing' : `${left} things`} in it can't be read or belong to nothing here, and {left === 1 ? 'is' : 'are'} left out.</p> : null}
           {held.strange ? <p class="soc-warn" data-strange>{held.strange === 1 ? '1 thing' : `${held.strange} things`} in it {held.strange === 1 ? 'is' : 'are'} new to this version of Pacer, and {held.strange === 1 ? 'is' : 'are'} left out, or a part of {held.strange === 1 ? 'it' : 'them'}. If a newer version made the file, reload this page before you restore.</p> : null}
           {p.differ.length ? (
             <fieldset class="bak-differ" disabled={done !== null}>
@@ -138,9 +138,9 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
       ) : null}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       {done !== null ? <Working what={held ? 'Restoring' : 'Checking the file'} done={done} /> : null}
-      <div class="soc-acts">
-        {held && !idle ? <button type="submit" class="primary" ref={go} disabled={done !== null}>Restore</button> : null}
-        <button type="button" onClick={props.close}>{held && !idle ? 'Cancel' : 'Close'}</button>
+      <div class="bak-acts">
+        {held && !idle ? <button type="submit" class="k-btn primary big" ref={go} disabled={done !== null}>Restore</button> : null}
+        <button type="button" class="k-btn" onClick={props.close}>{held && !idle ? 'Cancel' : 'Close'}</button>
       </div>
     </form>
   )
@@ -148,21 +148,11 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
 
 /** `onDone`: a backup was made, or the store is another. */
 function show(from: HTMLElement, label: string, sheet: (close: () => void, signal: AbortSignal) => ComponentChildren): void {
-  if (document.querySelector('.soc-dialog') || !from.getClientRects().length) return   // the page it was pressed on was left meanwhile (WEB-185)
-  const box = document.createElement('dialog'), stop = new AbortController()
-  box.className = 'soc-dialog'
-  box.setAttribute('aria-label', label)
-  box.addEventListener('keydown', (e) => e.stopPropagation())
-  box.addEventListener('click', (e) => { if (e.target === box && !box.querySelector('progress')) box.close() })   // not half-way, by a press beside it
-  box.addEventListener('close', () => {
-    stop.abort()   // what is half done is undone
-    render(null, box)
-    box.remove()
-    if (from.isConnected) from.focus()
-  })
-  document.body.append(box)
-  render(sheet(() => box.close(), stop.signal), box)
-  box.showModal()
+  if (document.querySelector('.bak-dialog') || !from.getClientRects().length) return   // the page it was pressed on was left meanwhile (WEB-185)
+  const stop = new AbortController()
+  void openSheet({ title: label, class: 'bak-dialog' }, (close) => sheet(close, stop.signal)).then(() => stop.abort())   // what is half done is undone
+  const box = document.querySelector('.bak-dialog')
+  box?.addEventListener('click', (e) => { if (e.target === box && box.querySelector('progress')) e.stopImmediatePropagation() }, true)   // not half-way, by a press beside it
 }
 export const openBackup = (from: HTMLElement, onDone: () => void): void => show(from, 'Back up', (close, signal) => <Save close={close} signal={signal} onDone={onDone} />)
 /** The first sheet for this file: it says what the file holds, and nothing is changed yet. */

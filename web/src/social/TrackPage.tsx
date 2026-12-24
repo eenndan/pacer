@@ -1,90 +1,60 @@
-// A track (WEB-98, WEB-112): its outline with its corners' numbers, the leaderboard by class, conditions and period, the best of
-// everyone, the record's history, who drives there most, the laps shared there. And the list of tracks (WEB-100).
-// The leaderboard's filters are the address (trackFilters.ts).
+// A track (WEB-98, WEB-112, WEB-217): its art, and four parts, which are the address (trackFilters.ts): the leaderboard by class, conditions and
+// period; the corners and who holds them, with the best of everyone; the laps shared there; and what there is to know of it. And the list of tracks.
 
-import { useMemo, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import './track.css'
-import { type CanvasSize, THEME } from '../app/canvas'
-import { gap, lapTime, metres } from '../app/format'
+import '../boards/board.css'
+import type { CanvasSize } from '../app/canvas'
+import { lapTime, metres } from '../app/format'
+import { Board } from '../boards/Board'
+import { Kings } from '../boards/Kings'
+import { lapArt, outlineArt } from '../boards/lines'
+import { RecordHistory } from '../boards/RecordsTab'
+import { TracksTab } from '../boards/TracksTab'
+import { held } from '../boards/words'
+import { Avatar } from '../kit/Avatar'
+import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
+import { LapTime } from '../kit/marks'
+import { FONT, colours } from '../kit/theme'
+import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import { BestOfEveryone } from './BestOf'
-import { CONDITIONS, type ClassRecord, type LeaderboardEntry, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
-import type { Marks } from './draw'
-import { GoalButton } from './GoalButton'
+import { CONDITIONS, type ClassRecord, type Regular, type Track, type TrackPage as Page, type User, type VehicleClass } from './contracts'
 import { refreshFeed } from './kept'
-import type { Corner } from './learn'
-import { plain, ranked } from './maths'
+import { ranked } from './maths'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
-import { type BoardFilters, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
-import { Country, Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
+import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
+import { Canvas, Failed, Heading, LapList, Later, day, failed, plural, useAsync } from './ui'
 
-/** Where the reader stands, in the table's own figures. */
-function standing(rows: LeaderboardEntry[], mine: LeaderboardEntry | undefined, has: boolean): string {
-  if (!mine) return has ? 'None of your laps is in this list.' : 'Share a lap here to see where you stand.'
-  const of = `You are ${nth(mine.rank)} of ${rows.length}`, next = rows.find((r) => r !== mine)
-  if (mine.gapS) return `${of}, ${mine.gapS.toFixed(3)} s off.`
-  if (!next) return 'Yours is the only lap in this list.'
-  const ahead = Math.round((next.post.lapTimeS - mine.post.lapTimeS) * 1000) / 1000
-  return ahead ? `${of}, ${ahead.toFixed(3)} s ahead of ${next.post.author.name}.` : `${of}, level with ${next.post.author.name}.`
+export { TracksTab }
+const analyses = () => import('../analyses/List')
+
+/** One row of choices for the leaderboard and the corners: a class, then what the laps must be. */
+function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; classes: VehicleClass[]; all: boolean; go: (patch: BoardFilters) => void }) {
+  const { f, cls, go } = props
+  return (
+    <div class="k-chips tp-chips" role="group" aria-label="Class, conditions and period">
+      {(props.all ? (['all', ...props.classes] as const) : props.classes).map((c) => <Chip key={c} on={c === cls} onClick={() => go({ class: c })}>{c === 'all' ? 'All classes' : c}</Chip>)}
+      <i class="tp-cut" aria-hidden="true" />
+      {CONDITIONS.map((c) => <Chip key={c} on={f.cond === c} onClick={() => go({ cond: f.cond === c ? undefined : c })}>{c}</Chip>)}
+      <i class="tp-cut" aria-hidden="true" />
+      {PERIODS.map(([w, t]) => <Chip key={w} on={f.when === w} onClick={() => go({ when: f.when === w ? undefined : w })}>{t}</Chip>)}
+    </div>
+  )
 }
 
-/** So many rows are shown; of a longer table the first eight, and the reader's own with its neighbours. */
-const WHOLE = 12, FIRST = 8
-function Leaderboard(props: { id: string; laps: number; f: BoardFilters; classes: VehicleClass[]; me: User | null; mine: VehicleClass | null }) {
-  const { id, me } = props, f: BoardFilters = { ...props.f, class: props.f.class ?? props.mine ?? 'all' }
-  const rows = useAsync(() => api.leaderboard(id, boardQuery(f, Date.now())), [id, f.class, f.cond, f.when])
-  const [all, showAll] = useState(false), [refused, refuse] = useState<string | null>(null)
-  // From the address, not from `f`: a second choice made before this one is drawn adds to it.
-  const go = (patch: BoardFilters) => location.replace(to.track(id, writeBoard({ ...readBoard(location.hash.split('?')[1]), ...patch })))
-  const list = rows.data ?? [], at = list.findIndex((r) => r.post.author.id === me?.id), mine = list[at]
-  const kept = (i: number) => all || list.length <= WHOLE || i < FIRST || (at >= 0 && Math.abs(i - at) < 2)
-  const pick = <T extends string>(label: string, any: string, v: T | undefined, options: readonly (readonly [T, string])[], set: (v: T | undefined) => void) => (
-    <select aria-label={label} class={v ? 'on' : undefined} value={v ?? ''} onChange={(e) => set((e.currentTarget.value || undefined) as T | undefined)}>
-      <option value="">{any}</option>
-      {options.map(([x, t]) => <option key={x} value={x}>{t}</option>)}
-    </select>
-  )
+function Leaderboard(props: { track: Track; f: BoardFilters; cls: VehicleClass | 'all'; me: User | null; clear: () => void }) {
+  const { track, f, cls, me } = props, rows = useAsync(() => api.leaderboard(track.id, boardQuery({ ...f, class: cls }, Date.now())), [track.id, cls, f.cond, f.when])
+  if (rows.error) return <Failed line={rows.error} retry={rows.retry} />
+  if (!rows.data) return <div aria-busy="true" aria-label="Loading the leaderboard"><Skeleton h={210} radius={18} />{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} radius={12} class="bd-skel" />)}</div>
+  if (!rows.data.length) return f.cond || f.when ? <Empty art={outlineArt(track)} title="No lap like that here" action={{ label: 'Show all laps', onClick: props.clear }} />
+    : <Empty art={outlineArt(track)} title="The podium is empty" line="A public lap takes the first place." action={{ label: 'Share a lap', onClick: shareALap }} />
   return (
-    <section class="soc-panel" aria-labelledby="soc-board">
-      <h2 id="soc-board">Leaderboard</h2>
-      <div class="soc-board-by">
-        {props.classes.length > 1 ? (
-          <div class="soc-filter" role="group" aria-label="Class">
-            {(['all', ...props.classes] as const).map((c) => <button key={c} type="button" aria-pressed={c === f.class} onClick={() => go({ class: c })}>{c === 'all' ? 'All' : c}</button>)}
-          </div>
-        ) : null}
-        <div class="soc-filters" role="group" aria-label="Conditions and period">
-          {pick('Conditions', 'Dry or wet', f.cond, CONDITIONS.map((c) => [c, c] as const), (cond) => go({ cond }))}
-          {pick('Period', 'All time', f.when, PERIODS, (when) => go({ when }))}
-        </div>
-      </div>
-      <p class="soc-standing" role="status">{rows.data && list.length ? standing(list, mine, !!props.mine) : ''}</p>
-      {rows.error ? <Failed line={rows.error} retry={rows.retry} /> : rows.data && !list.length ? (
-        <p class="note soc-empty">{writeBoard(props.f) ? <>No lap like that here. <a href={to.track(id)}>Clear the filters</a></> : props.laps ? 'Nobody has a place here yet: only public laps have one, and no lap of the demo.' : 'No laps here yet.'}</p>
-      ) : (
-        <div class="soc-scroll" aria-busy={!rows.data}>
-          <table class="soc-table soc-board">
-            <thead><tr><th scope="col">#</th><th scope="col">Driver</th><th scope="col">Time</th><th scope="col">Gap</th><th scope="col" class="wide">Class</th><th scope="col" class="wide">Date</th>{mine ? <th scope="col" class="wide"><span class="soc-sr">Head to head</span></th> : null}<th scope="col"><span class="soc-sr">Goal</span></th></tr></thead>
-            <tbody>
-              {list.map(({ rank, gapS, post }, i) => (kept(i) ? (
-                <tr key={post.id} class={i === at ? 'mine' : undefined}>
-                  <td class="tnum">{rank}</td>
-                  <th scope="row"><a class="soc-who" href={to.user(post.author.handle)}><Avatar user={post.author} /><span>{post.author.name}</span></a></th>
-                  <td><a class="tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a></td>
-                  <td class={gapS ? 'slower' : 'faster'}>{gapS ? gap(gapS) : 'best'}</td>
-                  <td class="wide">{post.vehicleClass}</td>
-                  <td class="wide">{day(post.createdAt)}</td>
-                  {mine ? <td class="wide">{i === at ? null : <a class="soc-link" href={to.versus(me!.handle, post.author.handle)} aria-label={`You and ${post.author.name}, head to head`}>vs you</a>}</td> : null}
-                  <td class="aim">{post.goal || !mine || i !== at && (post.vehicleClass !== mine.post.vehicleClass || post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={refuse} /> : null}</td>
-                </tr>
-              ) : kept(i - 1) ? <tr key="more" class="more"><td colSpan={8}><button type="button" class="link" onClick={() => showAll(true)}>Show all {list.length}</button></td></tr> : null))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {refused ? <p class="soc-err" role="alert">{refused}</p> : null}
-    </section>
+    <>
+      <Board rows={rows.data} me={me} label={`Leaderboard, ${cls === 'all' ? 'all classes' : cls}`} />
+      {rows.data.some((r) => r.post.author.id === me?.id) ? null : <p class="tp-join"><button type="button" class="k-btn" onClick={shareALap}>Share a lap here</button></p>}
+    </>
   )
 }
 
@@ -98,7 +68,7 @@ function Rename(props: { track: Track; onDone: () => void }) {
     e.preventDefault()
     api.renameTrack(props.track.id, String(new FormData(e.currentTarget as HTMLFormElement).get('name'))).then(() => { refreshFeed(); props.onDone() }, (err) => say(failed(err)))
   }
-  if (!open) return <button type="button" class="link soc-rename" onClick={() => setOpen(true)}>Rename the track</button>
+  if (!open) return <button type="button" class="k-btn small soc-rename" onClick={() => setOpen(true)}>Rename the track</button>
   return (
     <form class="soc-say" onSubmit={save}>
       <input name="name" aria-label="Track name" maxLength={60} defaultValue={props.track.name} autocomplete="off" ref={focused} />
@@ -112,9 +82,10 @@ function Rename(props: { track: Track; onDone: () => void }) {
 function drawSteps(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, r: ClassRecord, now: number): void {
   const steps = [...r.history].reverse(), t = steps.map((s) => s.lap.lapTimeS), from = steps[0]!.lap.createdAt, hi = t[0]!, lo = t[t.length - 1]!
   const X = (at: number) => 8 + ((at - from) / Math.max(1, now - from)) * (w - 16), Y = (s: number) => (hi > lo ? 10 + ((hi - s) / (hi - lo)) * (h - 38) : h / 2 - 8)
+  const ink = colours()
   ctx.lineCap = 'butt'
-  ctx.strokeStyle = THEME.dim
-  ctx.lineWidth = 1.5
+  ctx.strokeStyle = ink.fg3
+  ctx.lineWidth = 2
   ctx.beginPath()
   ctx.moveTo(X(from), Y(hi))
   for (const s of steps) { ctx.lineTo(X(s.lap.createdAt), Y(s.lap.lapTimeS)); ctx.lineTo(X(s.until ?? now), Y(s.lap.lapTimeS)) }
@@ -122,11 +93,11 @@ function drawSteps(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, r: Class
   steps.forEach((s, i) => {
     ctx.beginPath()
     ctx.arc(X(s.lap.createdAt), Y(s.lap.lapTimeS), i === steps.length - 1 ? 5 : 3.5, 0, Math.PI * 2)
-    ctx.fillStyle = i === steps.length - 1 ? THEME.accent : THEME.dim
+    ctx.fillStyle = i === steps.length - 1 ? ink.record : ink.fg3
     ctx.fill()
   })
-  ctx.font = THEME.font
-  ctx.fillStyle = THEME.dim
+  ctx.font = `500 11px ${FONT}`
+  ctx.fillStyle = ink.fg3
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
   ctx.fillText(day(from), 4, h - 4)
@@ -134,36 +105,24 @@ function drawSteps(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, r: Class
   ctx.fillText('now', w - 4, h - 4)
 }
 
-/** The last few turns; the Records page has every one. */
-const TURNS = 5
-function History(props: { r: ClassRecord }) {
+function History(props: { r: ClassRecord; me: User | null }) {
   const { r } = props, n = r.history.length
   return (
-    <section class="soc-panel soc-turns" aria-labelledby="soc-turns">
-      <h2 id="soc-turns">The {r.vehicleClass} record</h2>
+    <section aria-labelledby="tp-turns">
+      <div class="bd-top"><h2 id="tp-turns">{r.vehicleClass} record</h2><span class="k-meta">Held {held(r.lap.createdAt)}</span></div>
       <Canvas class="soc-steps" deps={[r]} draw={(c, s) => drawSteps(c, s, r, Date.now())} label={`The ${r.vehicleClass} record, ${n === 1 ? 'set once' : `set ${n} times, from ${lapTime(r.history[n - 1]!.lap.lapTimeS)} to ${lapTime(r.lap.lapTimeS)}`}`} />
-      <ol>
-        {r.history.slice(0, TURNS).map(({ lap: l, byS }) => (
-          <li key={l.id}>
-            <a class="tnum" href={to.lap(l.id)}>{lapTime(l.lapTimeS)}</a>
-            <a class="who" href={to.user(l.author.handle)}>{l.author.name}</a>
-            <span class="note tnum">{byS === null ? 'first lap' : gap(-byS)}</span>
-            <span class="note">{day(l.createdAt)}</span>
-          </li>
-        ))}
-      </ol>
-      {n > TURNS ? <p class="note"><a class="soc-link" href="#/records">All {n} in the records</a></p> : null}
+      <RecordHistory r={r} me={props.me?.id} />
     </section>
   )
 }
 
 function Regulars(props: { list: Regular[] }) {
   return (
-    <section class="soc-panel" aria-labelledby="soc-regulars">
-      <h2 id="soc-regulars">Drives here most</h2>
-      <ol class="soc-people">
-        {props.list.slice(0, 5).map(({ user, laps, bestS }) => (
-          <li key={user.id}><a class="soc-who" href={to.user(user.handle)}><Avatar user={user} /><span><b>{user.name}</b> <span class="note tnum">{plural(laps, 'lap')} · best {lapTime(bestS)}</span></span></a></li>
+    <section aria-labelledby="tp-regulars">
+      <h2 id="tp-regulars">Drives here most</h2>
+      <ol class="tp-people">
+        {props.list.slice(0, 6).map(({ user, laps, bestS }) => (
+          <li key={user.id}><a href={to.user(user.handle)}><Avatar user={user} size={44} /><span><b>{user.name}</b><span class="k-meta">{plural(laps, 'lap')}</span></span><LapTime s={bestS} /></a></li>
         ))}
       </ol>
     </section>
@@ -171,6 +130,7 @@ function Regulars(props: { list: Regular[] }) {
 }
 
 interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regulars: Regular[]; records: ClassRecord[] }
+const TABS: { value: BoardTab | 'board'; label: string }[] = [{ value: 'board', label: 'Leaderboard' }, { value: 'corners', label: 'Corners' }, { value: 'laps', label: 'Laps' }, { value: 'about', label: 'About' }]
 
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
@@ -178,62 +138,54 @@ export default function TrackView(props: { id: string; q?: string }) {
     const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
     return { page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
   }, [id])
-  const [corners, setCorners] = useState<Corner[]>([])
-  const marks = useMemo((): Marks => ({ corners, pins: [] }), [corners])
+  const [corner, open] = useState<number | null>(f.c ?? null)
   if (t.error) return <Failed line={t.error} retry={t.code === 'not-found' ? undefined : t.retry} />
-  if (!t.data) return <div aria-busy="true" aria-label="Loading the track"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { page: { track, record, laps, drivers, classes, mine }, regulars, records, me } = t.data
+  if (!t.data) return <div class="bd" aria-busy="true" aria-label="Loading the track"><Skeleton h={300} radius={18} /><Skeleton h={44} radius={12} /></div>
+  const { page: { track, record, laps, drivers, classes, mine }, regulars, records, me } = t.data, tab = f.tab ?? 'board'
   // Two classes are never one record: with none chosen, the reader's own, or that of the quickest lap.
-  const cls = (f.class && f.class !== 'all' && classes.includes(f.class) ? f.class : null) ?? t.data.mine ?? record?.vehicleClass ?? null, held = records.find((r) => r.vehicleClass === cls)
-  const facts: [string, string][] = [['Length', metres(track.lengthM)], ['Laps', String(laps)], ['Drivers', String(drivers)], ['Corners', corners.length ? String(corners.length) : '–']]
+  const cls = (f.class && f.class !== 'all' && classes.includes(f.class) ? f.class : null) ?? t.data.mine ?? record?.vehicleClass ?? null, holds = records.find((r) => r.vehicleClass === cls), line = lapArt(record) ?? outlineArt(track)
+  // From the address, not from `f`: a second choice made before this one is drawn adds to it.
+  const now = (patch: BoardFilters) => to.track(id, writeBoard({ ...readBoard(location.hash.split('?')[1]), ...patch }))
+  const go = (patch: BoardFilters) => location.replace(now(patch))
+  const pick = (n: number | null) => { open(n); history.replaceState(history.state, '', now({ c: n ?? undefined })) }
+  const board = f.class ?? t.data.mine ?? 'all'
   return (
-    <div class="soc-track-page">
-      <header class="soc-panel soc-track-head">
-        <TrackOutline track={track} class="soc-map" marks={marks} />
-        <div>
+    <div class="bd tp">
+      <header class="tp-hero" data-theme="dark">
+        <TrackArt line={line} run foot={0.24} />
+        <div class="tp-on">
           <Heading title={track.name} />
-          {track.country ? <p class="note">{track.country}</p> : null}
-          {mine ? <Rename track={track} onDone={t.retry} /> : null}
-          <dl class="soc-stats">
-            {record ? <div><dt>Record</dt><dd class="tnum accent"><a href={to.lap(record.id)}>{lapTime(record.lapTimeS)}</a></dd></div> : null}
-            {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
-          </dl>
+          <p>{[track.country, metres(track.lengthM), plural(laps, 'lap'), plural(drivers, 'driver')].filter(Boolean).join(' · ')}</p>
         </div>
+        {holds ? <a class="tp-rec" href={to.lap(holds.lap.id)} aria-label={`${holds.vehicleClass} record, ${lapTime(holds.lap.lapTimeS)} by ${holds.lap.author.name}`}><span>{holds.vehicleClass} record</span><LapTime s={holds.lap.lapTimeS} size="m" /></a> : null}
       </header>
-      <Leaderboard id={id} laps={laps} f={f} classes={classes} me={me} mine={t.data.mine} />
-      <BestOfEveryone track={track} cls={cls} chosen={!!f.class && f.class !== 'all'} me={me} onCorners={setCorners} />
-      {held ? <div class="soc-two"><History r={held} /><Regulars list={regulars} /></div> : null}
-      <section aria-labelledby="soc-recent">
-        <h2 id="soc-recent">Recent laps</h2>
-        <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<><p>No laps here yet.</p><p><button type="button" onClick={shareALap}>Share a lap…</button></p></>} />
-      </section>
+      <Segmented look="tabs" label="Parts of the page" class="tp-tabs" value={tab} options={TABS} onChange={(v) => { open(null); go({ tab: v === 'board' ? undefined : v, c: undefined }) }} />
+      {tab === 'board' ? (
+        <>
+          {laps ? <Filters f={f} cls={board} classes={classes} all={classes.length > 1} go={go} /> : null}
+          <Leaderboard track={track} f={f} cls={board} me={me} clear={() => go({ cond: undefined, when: undefined })} />
+        </>
+      ) : tab === 'corners' ? (cls ? (
+        <>
+          <Filters f={f} cls={cls} classes={classes} all={false} go={go} />
+          <Kings trackId={id} line={line} me={me} at={corner} onAt={pick} filters={{ vehicleClass: cls, conditions: f.cond, since: boardQuery(f, Date.now()).since }} />
+          <BestOfEveryone track={track} cls={cls} chosen me={me} onCorners={() => {}} />
+        </>
+      ) : <Empty icon="crown" title="No corners to hold here yet" action={{ label: 'Share a lap', onClick: shareALap }} />) : tab === 'laps' ? (
+        <>
+          <Later quiet load={analyses} with={{ trackId: id, title: 'Comparisons' }} />
+          <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<Empty art={outlineArt(track)} title="No laps here yet" action={{ label: 'Share a lap', onClick: shareALap }} />} />
+        </>
+      ) : (
+        <div class="tp-about">
+          {holds ? <History r={holds} me={me} /> : null}
+          <div class="tp-side">{regulars.length ? <Regulars list={regulars} /> : null}{mine ? <Rename track={track} onDone={t.retry} /> : null}</div>
+        </div>
+      )}
     </div>
   )
 }
 
 export function Tracks() {
-  const all = useAsync(() => api.trackPages(), [])
-  const [q, setQ] = useState('')
-  const shown = all.data?.filter((t) => plain(`${t.track.name} ${t.track.country}`).includes(plain(q)))
-  return (
-    <div class="soc-tracks">
-      <header class="soc-head">
-        <Heading title="Tracks" />
-        <input type="search" aria-label="Search tracks by name" placeholder="Search by name" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-      </header>
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : null}
-      <div class="soc-grid" aria-busy={!all.data && !all.error}>
-        {shown?.map(({ track, record, laps, drivers }) => (
-          <a key={track.id} class="soc-tile" href={to.track(track.id)}>
-            <TrackOutline track={track} class="soc-map" />
-            <b class="soc-tile-name">{track.name}</b>
-            <span class="note"><Country of={track.country} />{metres(track.lengthM)}</span>
-            <span class="soc-tile-rec">{record ? <><b class="tnum accent">{lapTime(record.lapTimeS)}</b> <span class="note">{record.author.name}</span></> : <span class="note">No record yet</span>}</span>
-            <span class="note">{plural(laps, 'lap')} · {plural(drivers, 'driver')}</span>
-          </a>
-        )) ?? (all.error ? null : [0, 1, 2, 3].map((i) => <div key={i} class="soc-skel tile" />))}
-      </div>
-      {shown && !shown.length ? <p class="note soc-empty" role="status">No track is called “{q.trim()}”. Share a lap there and it is added.</p> : null}
-    </div>
-  )
+  return <div class="bd"><Heading title="Tracks" /><TracksTab /></div>
 }

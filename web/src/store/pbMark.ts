@@ -11,6 +11,7 @@ import type { Session } from '../contracts'
 import { msText, printedMs } from '../analysis/ideal'
 import { get } from './db'
 import { rowOf, sameRecording, type PbRecord, type PbRow } from './pbs'
+import { hasHandles, listSessions, type SessionRecord } from './sessions'
 
 const SAME_HEAT_MS = 60_000, PB_PRECISION_MS = 70
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -41,8 +42,33 @@ export function judge(rows: readonly PbRow[], me: PbRow): string {
   const best = prior.reduce((a, b) => (b.timeS < a.timeS || (b.timeS === a.timeS && b.startMs < a.startMs) ? b : a))
   const gap = printedMs(best.timeS) - printedMs(me.timeS)
   if (!(gap >= PB_PRECISION_MS)) return ''
-  const d = new Date(best.startMs) // the LOCAL day, as the desktop's session_date
-  return `NEW PB · −${msText(gap, 2)} s vs ${d.getDate()} ${MONTHS[d.getMonth()]}`
+  return `NEW PB · −${msText(gap, 2)} s vs ${dayOf(best.startMs)}`
+}
+/** The LOCAL day, as the desktop's session_date. */
+const dayOf = (ms: number): string => { const d = new Date(ms); return `${d.getDate()} ${MONTHS[d.getMonth()]}` }
+
+/** WEB-210: where the session's best lap stands at its track, for its debrief. `new`: judge()'s own answer, and no other; `level`: closer
+ *  than two times can be told apart. `prev`: the row of the best driven before this one, whichever way it went. */
+export interface Standing { kind: 'new' | 'first' | 'best' | 'level' | 'behind'; gapS: number; bestS: number; day: string; prev: PbRow | null }
+export function stand(rows: readonly PbRow[], me: PbRow): Standing | null {
+  if (rows.some((r) => sameRecording(r, me) && r.laps > me.laps)) return null // part of a recording
+  const near = rows.filter((r) => !sameRecording(r, me) && !otherWay(r, me)), twins = me.startMs ? twinsOf(me, near) : []
+  const others = near.filter((r) => !twins.includes(r))
+  if (!others.length) return near.length ? null : { kind: 'first', gapS: 0, bestS: me.timeS, day: '', prev: null }
+  const least = (l: PbRow[]) => l.reduce<PbRow | null>((a, b) => (!a || b.timeS < a.timeS ? b : a), null)
+  const prev = least(others.filter((r) => !r.startMs || !me.startMs || r.startMs <= me.startMs)), isNew = !!judge(rows, me)
+  const best = isNew ? prev! : least(others)!, ms = printedMs(me.timeS) - printedMs(best.timeS)
+  return { kind: isNew ? 'new' : Math.abs(ms) < PB_PRECISION_MS ? 'level' : ms > 0 ? 'behind' : 'best', gapS: ms / 1000, bestS: best.timeS, day: best.startMs ? dayOf(best.startMs) : '', prev }
+}
+export async function standing(s: Session): Promise<Standing | null> {
+  const me = rowOf(s)
+  if (!me || me.timeS !== s.summary.fastestS || s.raw.unreadChapters?.length) return null
+  return stand((await get<PbRecord>('pbs', s.track.name!).catch(() => undefined))?.rows ?? [], me)
+}
+/** The recording a row was timed from, while this browser can still open it. */
+export async function recordingOf(row: PbRow, track: string): Promise<SessionRecord | null> {
+  const of = (await listSessions()).filter((r) => r.key === row.key && r.track === track && (!row.startMs || !r.wall || Math.abs(r.wall - row.startMs) <= 6 * 3600e3) && (r.cached || hasHandles(r)))
+  return of.find((r) => r.fastestS === row.timeS) ?? null
 }
 
 /** The mark for this session's card. Only for its best lap itself: not where that lap is a ⚠ one. */

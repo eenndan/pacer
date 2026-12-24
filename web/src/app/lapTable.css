@@ -1,0 +1,76 @@
+/* The lap table (LapTable.tsx; WEB-223: its new look). What its lazy parts add is lapPlus.css's. */
+.laps { --cell: 8px; flex: 1; min-width: 0; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--p3) transparent; }
+.laps > table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; outline: none; }
+.laps:has(> table:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; }
+.laps th { position: sticky; top: 0; z-index: 3; height: 36px; padding: 0 var(--cell); background: var(--p); color: var(--mut); font-size: 12px; font-weight: 600; text-align: right; white-space: nowrap; }
+.laps td { height: 52px; padding: 0 var(--cell); border-bottom: 1px solid var(--hair); font-size: 15px; white-space: nowrap; }
+.laps td.num { text-align: right; }
+.laps :is(th, td):first-child { padding-left: 16px; text-align: left; }
+.laps tbody tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.laps tbody tr[id]:hover td { background: color-mix(in srgb, var(--p2) 55%, var(--p)); }
+.laps tr.sel td, .laps tbody tr.sel:hover td, .laps tr.why td { background: var(--p2); }
+.laps tr.sel td:first-child, .laps tr.why td { box-shadow: inset 3px 0 0 var(--me); }
+.laps tr.sel:has(+ .why) td { border-bottom-color: #0000; }
+
+/* the lap, its standing and its cue */
+.laps .n { display: inline-block; min-width: 1.35em; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.laps .star, .laps .mark { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 11px; font-weight: 750; letter-spacing: .01em; vertical-align: 2px; }
+.laps .star { background: var(--rank-pb); color: var(--on-pb); transform: skewX(-12deg); } .laps .star > span { transform: skewX(12deg); } .laps .star b { font-weight: inherit; white-space: pre; }
+.laps tr:not(.fastest) .star { background: color-mix(in srgb, var(--rank-pb) 16%, var(--p)); color: var(--rank-pb); } :root[data-theme=light] .laps .fastest .star { color: #fff; }
+.laps .mark { border-radius: 99px; background: var(--p2); color: var(--mut); font-weight: 650; } .laps tr.sel .mark { background: var(--p3); }
+.laps .cue { position: relative; background: color-mix(in srgb, var(--loss) 15%, var(--p)); color: var(--loss); cursor: pointer; }
+.laps .cue::after { content: ""; position: absolute; inset: -11px -4px; }
+
+/* the time, the headline of the row */
+.laps td.time { font-size: 20px; font-weight: 750; letter-spacing: -.025em; } .laps td.time small { font-size: .7em; letter-spacing: -.01em; color: var(--mut); }
+.laps tr.fastest td.time, .laps tr.fastest td.time small { color: var(--rank-pb); }
+.laps td.gap { min-width: 76px; font-size: 14px; font-weight: 600; color: var(--mut); } .laps tr.sel td.gap { color: var(--fg); }
+.laps td.plain { font-size: 14px; color: var(--mut); }
+.laps.prov tr.fastest td.time, .laps.prov tr.fastest td.time small { color: inherit; } .laps.prov td:not(:first-child) { font-style: italic; }
+.laps tr:is(.invalid, .out) td.time { font-weight: 600; color: var(--mut); } .laps tr.invalid td { color: var(--fg-3); }
+.laps tr.invalid .t { text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* WEB-55: the sectors as chips; the session's quickest is purple and has its star */
+.laps :is(th, td).s { padding-inline: 3px; } .laps td.s > span { display: inline-block; min-width: 48px; padding: 0 7px; border-radius: 7px; background: var(--p2); font-size: 13px; font-weight: 600; line-height: 26px; text-align: center; }
+.laps tr.sel td.s > span { background: var(--p3); }
+.laps td.sbest > span, .laps tr.sel td.sbest > span { background: color-mix(in srgb, var(--rank-record) 20%, var(--p)); color: var(--rank-record); font-weight: 700; }
+
+/* WEB-35: "vs", there under the pointer, and to stay on the lap compared with */
+.laps .vs { height: 26px; min-height: 0; margin-left: 6px; padding: 0 9px; border: 0; border-radius: 99px; background: var(--p3); color: var(--fg); font-size: 12px; font-weight: 700; line-height: 26px; vertical-align: 1px; opacity: 0; scroll-margin: 36px 0 48px; }
+.laps :is(tr:hover .vs, .vs:focus-visible, .vs[aria-pressed=true]) { opacity: 1; }
+.laps .vs[aria-pressed=true] { background: var(--rival); color: var(--bg); }
+.laps .vs:disabled { display: none; }
+
+/* WEB-169: on the chart. chartHands.ts puts its box in the cell and names its colour. */
+.laps .on-chart { width: 46px; padding-inline: 4px; text-align: center; }
+.laps .on-chart > i, .laps .lay { position: relative; display: inline-flex; vertical-align: middle; cursor: pointer; }
+.laps .on-chart > i, .laps .lay input { width: 34px; height: 26px; margin: 0; border-radius: 8px; background: var(--p2) linear-gradient(currentColor, currentColor) center / 16px 3px no-repeat; }
+.laps .on-chart > i { background-color: color-mix(in srgb, var(--me) 22%, var(--p)); color: var(--me); cursor: default; }
+.laps .lay input { appearance: none; color: var(--fg-3); background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor); background-position: center; background-size: 12px 2px, 2px 12px; background-repeat: no-repeat; cursor: inherit; }
+.laps .lay input:checked { color: var(--lay, var(--fg)); background-image: linear-gradient(currentColor, currentColor); background-size: 16px 3px; background-color: color-mix(in srgb, currentColor 22%, var(--p)); }
+.laps tr:hover .lay input:not(:checked) { background-color: var(--p3); color: var(--fg); }
+.laps .lay:has(:disabled) { opacity: .35; cursor: default; } .laps tr.sel .lay { display: none; }
+
+/* what a lap can do */
+.laps .more-col { width: 40px; padding: 0 6px 0 0; text-align: right; }
+.dots { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mut, var(--fg-2)); vertical-align: middle; }
+.dots:hover, .dots[aria-expanded=true] { background: var(--p3, var(--sf3)); color: var(--fg); }
+.dots svg { width: 20px; height: 20px; fill: currentColor; } .laps th .dots svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+
+/* the selected lap in words */
+.laps tr.why { cursor: default; } .laps tr.why td { height: auto; padding: 0 16px 14px; white-space: normal; }
+.why > td > div { display: flex; flex-wrap: wrap; gap: 8px; } .why p { flex: 1 0 100%; margin: 0; color: var(--mut); font-size: 13px; line-height: 18px; text-wrap: pretty; }
+.why button { min-height: 32px; padding: 0 13px; border: 0; border-radius: 99px; background: var(--p3); font-size: 13px; font-weight: 650; }
+
+/* more columns than there is room for: the lap stays, the rest goes under it */
+.laps.many { --cell: 5px; } .laps.many td.gap { min-width: 60px; } .laps.many .more-col { width: 34px; padding-right: 2px; } .laps.many :is(th, td):first-child { padding-left: 12px; } .laps.many td.time { font-size: 17px; } .laps.many .on-chart { width: 40px; }
+.laps.many :is(th, tr[id] td):first-child { position: sticky; left: 0; z-index: 2; background: var(--p); } .laps.many th:first-child { z-index: 4; } .laps.many tr.sel td:first-child { background: var(--p2); }
+.laps.many .star b { display: none; } .laps.many .star { padding: 0 6px; }
+.laps.many .vs:not([aria-pressed=true]) { display: none; }
+
+@media (hover: none) { .laps .vs:not([aria-pressed=true]) { display: none; } }
+@media (pointer: coarse) {
+  .laps .vs { position: relative; } .laps .vs::after, .laps .lay::after, .dots::after { content: ""; position: absolute; inset: -10px -4px; }
+  .dots { position: relative; } .dots::after { inset: -5px; } .why button { min-height: 44px; }
+}
+@media (max-width: 700px) { .laps { overflow: visible; } .laps th { position: static; } .laps.many { overflow-x: auto; } .laps.many :is(th, tr[id]:not(.sel) td):first-child { background: var(--bg); } .why > td > div { position: sticky; left: 16px; width: calc(100vw - 32px); } }

@@ -1,9 +1,7 @@
 /* WEB-186: the track map by hand (app/mapHands.ts): one button, and only while the map is zoomed. */
-.map-all { position: absolute; left: var(--s2); bottom: var(--s2); z-index: 2; height: 28px; padding: 0 var(--s2); border: 1px solid var(--line); border-radius: var(--r1); background: #15181ed9; color: var(--fg); font-size: var(--t-xs); }
+.map-all { position: absolute; right: var(--s2); top: 50px; z-index: 2; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--sf2, var(--raise)); color: var(--fg); font: 600 13px/1 var(--font); }
 .map-all[hidden], .slot-map:has(.map-scale) .map-all { display: none; }
 .slot-map.held > canvas:first-of-type { cursor: grab; } .slot-map.held > canvas:first-of-type:active { cursor: grabbing; }
 .slot-map > canvas:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 @media (pointer: coarse) { .map-all { height: 44px; } }
-/* beside the sector buttons where the map is wide enough for both, over them where it is not (under 340 px, and no row under it as on a phone) */
-@media (min-width: 701px) and (max-width: 1240px) { .map-all { bottom: 56px; } }
 .slot-map > canvas.on-marker:first-of-type { cursor: ew-resize; }

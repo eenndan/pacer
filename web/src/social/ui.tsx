@@ -1,11 +1,14 @@
 // The pieces the social pages share (WEB-98): the avatar, the canvases, a lap in a grid, a paged list,
 // and one async hook with one way to say that something failed.
 
+import { faceFor } from '../world/face'
+import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren, ComponentType } from 'preact'
 import './social.css'
 import type { CanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
+import { toast } from '../kit/toast'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
@@ -92,7 +95,7 @@ export function Failed(props: { line: string; retry?: () => void; label?: string
   return (
     <p class="soc-failed" role="alert" ref={box}>
       <span>{props.line}</span>
-      {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a href="#/">Back to Home</a>}
+      {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a class="k-btn small" href="#/">Back to Home</a>}
     </p>
   )
 }
@@ -180,9 +183,7 @@ export const Poster = ({ url, lazy }: { url: string; lazy?: boolean }) => leavin
 
 export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: boolean }) {
   const { user } = props
-  const w = user.name.split(/\s+/).filter(Boolean), first = (s = '?') => String.fromCodePoint(s.codePointAt(0)!)   // not half an emoji
-  const initials = (first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()
-  return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" style={{ background: `hsl(${user.avatarSeed % 360} 42% 34%)` }}>{initials}</span>
+  return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" ><img src={faceFor(user)} alt="" draggable={false} /></span>
 }
 
 /** The size of every canvas of these pages comes from one observer (WEB-135): with the frame's own layout, all of them at once.
@@ -394,7 +395,7 @@ export function SaveButton(props: { post: LapPost; small?: boolean }) {
   const click = () => {
     say(null)
     set(!on)   // shown at the click; put back if it fails
-    api.save(post.id, !on).then((r) => { Object.assign(post, r); patchFeed(post.id, r); set(!!r.savedByMe) }, (e) => { set(on); say(failed(e)) })
+    api.save(post.id, !on).then((r) => { Object.assign(post, r); patchFeed(post.id, r); set(!!r.savedByMe); if (r.savedByMe) toast('Saved', { action: { label: 'Add to collection', run: () => void import('./Collect').then((m) => m.openCollect(post.id)) } }) }, (e) => { set(on); say(failed(e)) })
   }
   return (
     <>
@@ -458,10 +459,10 @@ export function Thumb(props: { post: LapPost; session?: boolean }) {
 
 /** A lap in a grid: a profile's, a track's (where a session opens as one), the shelf's (`both`: always the lap). */
 export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
-  const { post } = props
+  const { post } = props, still = usePoster(post, '16:9')
   return (
     <a class="soc-tile" href={post.session && props.by !== 'both' ? to.session(post.id) : to.lap(post.id)}>
-      <LapMap trace={post.trace} class="soc-map" width={3} />
+      {still ? <img class="soc-map" src={still} alt="" decoding="async" /> : <LapMap trace={post.trace} class="soc-map" width={3} />}
       <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
       <span class="soc-tile-what">{props.by === 'both' ? `${whose(post)} · ${post.track.name}` : props.by ? whose(post) : post.track.name}</span>
       <span class="note">{day(post.createdAt)}</span>

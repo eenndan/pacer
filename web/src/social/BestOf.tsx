@@ -1,13 +1,12 @@
 // The best of everyone (WEB-112): a lap put together from the quickest time anybody has through each part of the track, whose
 // each part is, beside the record; and for the reader, their own best parts against it and where their own best lap is
-// hiding. The times come from corners.worker.ts, the sums from segments.ts.
+// hiding. The times come from community/api/corners.ts, the sums from segments.ts.
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
-import { api } from './api'
-import { askCorners } from './askCorners'
-import type { Track, User, VehicleClass } from './contracts'
+import { cornerTimes } from '../community/api/corners'
+import type { LapClock, Track, User, VehicleClass } from './contracts'
 import type { Corner } from './learn'
 import { to } from './routes'
 import { type Segment, bestOf, hiding } from './segments'
@@ -20,7 +19,9 @@ const sum = (all: readonly Segment[], f: (s: Segment) => number | null) => all.r
 export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; chosen: boolean; me: User | null; onCorners: (c: Corner[]) => void }) {
   const { track, cls, me } = props, [order, setOrder] = useState(false), [all, setAll] = useState(false)
   const load = useAsync(async () => {
-    const laps = cls ? await api.lapClocks(track.id, cls) : [], { corners, ms } = await askCorners({ outline: track.outline, clocks: laps.map((l) => l.t) })
+    // The corners' own times (WEB-217), so that a part here is what the corner's board and a comparison say it is; oldest first, as segments.ts wants.
+    const all = cls ? await cornerTimes(track, cls) : { laps: [], corners: [], ms: [] }, order = all.laps.map((_, i) => i).sort((a, b) => all.laps[a]!.createdAt - all.laps[b]!.createdAt)
+    const { corners } = all, laps = order.map((i): LapClock => ({ ...all.laps[i]!, t: [] })), ms = all.ms.length ? order.map((i) => all.ms[i]!) : []
     return { corners, n: laps.length, best: bestOf(laps, corners, ms, me?.id ?? null) }
   }, [track.id, cls, me?.id])
   const d = load.data, best = d?.best
@@ -48,9 +49,9 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
   )
   const recordMs = best ? Math.round(best.held.lapTimeS * 1000) : 0, mineMs = mine ? Math.round(mine.lap.lapTimeS * 1000) : 0
   return (
-    <section class="soc-panel soc-bestof" aria-labelledby="soc-bestof" aria-busy={!d && !load.error}>
+    <section class="soc-bestof" aria-labelledby="soc-bestof" aria-busy={!d && !load.error}>
       <div class="soc-bestof-head">
-        <h2 id="soc-bestof">The best of everyone, {cls}</h2>
+        <h2 id="soc-bestof">The best of everyone</h2>
         {best ? (
           <div class="soc-filter" role="group" aria-label="Order of the parts">
             {([[false, 'Most to find first'], [true, 'Track order']] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={order === v} onClick={() => setOrder(v)}>{t}</button>)}
@@ -82,11 +83,6 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
               </tbody>
             </table>
           </div>
-          <p class="note">
-            Every public {cls} lap here, in any conditions, of all time.<span class={hides ? 'rec' : undefined}> Record: what the record lap loses there to the best.</span>
-            {mine ? ' You: what the best you have done there loses to it.' : ''}{hides ? ' Hiding: what your best lap loses there to your own best.' : ''}
-            {props.chosen ? '' : ' Choose a class above for another.'}
-          </p>
         </>
       ) : null}
     </section>

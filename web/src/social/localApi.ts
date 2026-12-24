@@ -12,11 +12,12 @@
 import type { CircuitRec } from '../store/tracks'
 import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
+import { canStream, reelUrl, reels } from '../video/reels'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
-import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFrames } from './clipStore'
+import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFile, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
-  CAPTION_MAX, COMMENTERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
+  CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LapTrace, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
@@ -25,7 +26,8 @@ import {
 import { type Gone, type Where, tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { driven, feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
-import { POSTS, SEED, type World, worldInSteps } from './synthetic'
+import { holdEpoch, sampleEpoch } from './sampleEpoch'
+import { NEWEST, POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
 export const ME = 'me'
@@ -71,7 +73,7 @@ export type Span = [from: number, to?: number]
 export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string; closed?: true }
 /** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB), its trace (~7 KB) and its clock are read by its own id, never with the
  *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. A lap's id is a random one: half of them sort before `u-8`. */
-const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
+const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'focus:'], ['focus;', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
 /** mine.ts's token of the demo's session (key 'demo', 168408 bytes): FNV-1a of `demo|168408`. */
 const OLD_DEMO = 'b316472d'
 const read = (id: string): boolean => READ.some(([from, below]) => id >= from && id < below)
@@ -80,7 +82,8 @@ const TRACES = 300
 
 /** Whom a text names, and since when: found once, when it was written, so that a handle that changes hands takes nobody along. */
 export interface Named { handle: string; id: string; at: number }
-export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'likedByMe'> & { mentions?: Named[] }
+/** WEB-204's own fields of a comment are kept beside it, in community/store.ts. */
+export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'likedByMe' | 'toM' | 'vs' | 'answered' | 'reacted' | 'drawing'> & { mentions?: Named[] }
 /** What an invented driver said is not in the store: that it was deleted has to stay there. */
 export const invented = (commentId: string): boolean => /^(sc\d|~)/.test(commentId)
 /** `first`: the class it was shared in, once that was changed; what the sample drivers did about it then stays done. */
@@ -94,11 +97,10 @@ export interface Op { put?: Rec; add?: Rec; del?: string; edit?: [string, (was: 
 /** The clip and its poster are files in OPFS (clipStore.ts); the record has their figures only. */
 export interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean; video?: ClipFigures }
 
-/** The sample laps with a video: the quickest few drivers' at each track, so the record is one of them and
- *  there is another to watch beside it. A list says they have one; it is made when one is opened. */
-const FILMED = 2
+/** Every sample lap has a video (WEB-207), so that any two can be watched side by side. A list says they have one; it is made when one is
+ *  opened, playing as it is drawn, and the oldest go when there are many (sampleClip.ts). */
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
-const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && canWriteFiles()
+const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && (canStream() || canWriteFiles())   // streamed, one need not be kept: Safari before 26, a private window
 
 export const TRACK_NAME_MAX = 60
 const DEFAULTS: Privacy = { visibility: 'public', comments: 'everyone' }
@@ -249,9 +251,9 @@ export class LocalApi implements SocialApi {
     const rev = get<Rev>('social', 'rev').then((r) => ({ rev: r?.rev }), () => null)
     // Read while the sample's laps are being made.
     if (!this.world) this.turn = this.turn.then(() => this.stored()).catch(() => {})
-    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count))).then((w) => {
+    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST)))).then((w) => {
       this.world = w
-      if (canFilm()) for (const t of w.tracks) for (const e of rankLaps(w.posts.filter((p) => p.track.id === t.id)).slice(0, FILMED)) this.filmed.set(e.post.id, '')
+      if (canFilm()) for (const p of w.posts) this.filmed.set(p.id, '')
     })
     const now = await rev, s = this.made
     if (s && now && now.rev === s.rev && Date.now() < s.until) return s
@@ -270,6 +272,7 @@ export class LocalApi implements SocialApi {
     // What was made without the store does not stand once the store answers again.
     if (!recs) return made
     this.made = made
+    holdEpoch(made.own.length > 0)
     if (s) this.missed(s, made)
     return made
   }
@@ -381,7 +384,7 @@ export class LocalApi implements SocialApi {
     // The sample drivers react to what this browser's profile shared, while they could see it.
     const opened = new Map(kept.flatMap((p): [string, Open][] => { const o = p.open ?? (p.visibility === 'public' ? [p.createdAt] as Open : null); return o && !p.by && !p.source ? [[p.id, o]] : [] }))
     const first = new Map(kept.map((p) => [p.id, p.first]))
-    const done = yield* trickle(shared.filter((p) => opened.has(p.id)).map((p) => ({ ...p, createdAt: opened.get(p.id)![0], vehicleClass: first.get(p.id) ?? p.vehicleClass })), w.posts, users, now, new Map([...opened].flatMap(([id, [, to]]) => (to === undefined ? [] : [[id, to]]))))
+    const done = yield* trickle(shared.filter((p) => opened.has(p.id)).map((p) => ({ ...p, createdAt: opened.get(p.id)![0], vehicleClass: first.get(p.id) ?? p.vehicleClass })), w.posts, users, now, new Map([...opened].flatMap(([id, [, to]]) => (to === undefined ? [] : [[id, to]]))), said.filter((c) => c.by === ME))
     yield
     for (const f of done.follows) if (!off.has(`by:${f.user.id}:follow:${ME}`) && !cut(f.user.id, ME)) did('follow', f.user.id, ME, f.at)
     for (const l of done.likes) if (!off.has(`by:${l.user.id}:like:${l.postId}`)) did('like', l.user.id, l.postId, l.at)
@@ -461,6 +464,7 @@ export class LocalApi implements SocialApi {
       const posterUrl = poster ? await this.url(id, 'jpg') : null
       const failed = (why?: string): LapMedia => ({ state: 'failed', line: why, posterUrl, video: null })
       if (state === 'failed') return [id, failed(line)]
+      if (state === 'still') return [id, { state, posterUrl, video: null }]
       if (state === 'preparing') return [id, isMaking(id) || held?.has(LOCK + id) ? { state, posterUrl, video: null } : failed(STOPPED)]
       const url = await this.url(id, 'mp4')
       return [id, url && video ? { state, posterUrl, video: { ...video, url } } : failed("The video isn't in this browser's storage any more.")]
@@ -642,12 +646,13 @@ export class LocalApi implements SocialApi {
     // The record a lap is measured by is everyone's, so the scope and the muted come last.
     const me = s.me?.id ?? '', all = q.scope !== 'following', club = await this.inClub(s, q.clubId)
     if (q.video) await this.checkFilms(s)
-    const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
+    const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || !!p.source || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
     // A sample lap's video that was made before is there to be previewed (WEB-114); a list makes none.
     await Promise.all(page.items.map(async (p) => {
-      const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(p.id, 'mp4') : null
+      const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(sampleFile(p.id), 'mp4') : null
       if (url) p.media = this.sampleClip(p, url)
     }))
+    this.warm(page.items[0], page.items.slice(1, 3))
     return page
   }
 
@@ -669,7 +674,10 @@ export class LocalApi implements SocialApi {
     if (!s.me) return []
     const sample = (u: User) => u.id !== ME, items = itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, sample, s.named, (id) => has(s.acts.mute, s.me!.id, id)), rivals = this.rivalsOf(s)
     const own = s.goals.length || rivals.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, new Map([...rivals].filter(([id]) => !has(s.acts.mute, s.me!.id, id))), sample) : items
-    return s.own.some(ranked) ? (await groups()).withChallenges(s, own) : own
+    if (!s.own.some(ranked)) return own
+    // Corners lost (WEB-217): as noted by community/api/corners.ts, which works them out when the page is idle.
+    const [all, lost] = await Promise.all([groups().then((g) => g.withChallenges(s, own)), import('../community/api/corners').then((m) => m.cornersLost()).catch(() => [])])
+    return lost.length ? [...all, ...lost].sort((a, b) => b.at - a.at) : all
   }
   async activity(cursor?: string | null): Promise<ActivityPage> {
     const s = await this.state()
@@ -835,22 +843,35 @@ export class LocalApi implements SocialApi {
     return this.filmed.has(id) ? { ...p, media: await this.sampleMedia(p) } : p
   }
 
+  private warmed = false
+  /** What draws the sample's videos is made ready once the first laps are on the page (WEB-226). */
+  private warm(first: LapPost | undefined, then: LapPost[]): void {
+    if (this.warmed || !first || !this.filmed.has(first.id) || !canStream()) return
+    this.warmed = true
+    setTimeout(() => void import('./sampleClip').then((m) => m.warm(first, this.full.get(first.id)!())).catch((e) => console.warn('[sample]', e)), 600)
+    // The next two, quietly: the last asked for is made first.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => { for (const p of then.reverse()) if (this.filmed.has(p.id)) void this.post(p.id).catch(() => {}) }, 2500)
+  }
+
   private sampleClip({ trace }: Pick<LapPost, 'trace'>, url: string): LapMedia {
     return { ...LISTED, video: { url, bytes: 0, width: SAMPLE_W, height: SAMPLE_H, fps: SAMPLE_FPS, durationS: sampleFrames(trace.t[trace.t.length - 1]!) / SAMPLE_FPS, t: trace.t } }
   }
 
   /** The video of a sample lap: drawn by this browser when its lap is first opened, then kept as any clip is. */
-  private async sampleMedia({ id, trace }: LapPost): Promise<LapMedia> {
-    const url = isMaking(id) ? null : await this.url(id, 'mp4')
+  private async sampleMedia(p: LapPost): Promise<LapMedia> {
+    const { id, trace } = p
+    if (reels.get(id)?.failed === false && canStream()) return this.sampleClip({ trace }, reelUrl(id))   // the address a player has stays
+    const url = isMaking(id) ? null : await this.url(sampleFile(id), 'mp4')
     if (url) return this.sampleClip({ trace }, url)
     const line = this.filmed.get(id)
     if (line) return { state: 'failed', line, posterUrl: null, video: null }
-    if (!isMaking(id)) {
-      claim(id)
-      const make = async () => (await import('./sampleClip')).makeSample(id, this.full.get(id)!())
-      make().catch((e) => { console.warn('[sample]', e); this.filmed.set(id, `This sample's video couldn't be made${e instanceof NoFiles ? `: ${e.message}` : ' in this browser'}.`) })
-        .finally(() => { release(id); tell(id) })
-    }
+    const { makeSample } = await import('./sampleClip'), stream = canStream()
+    if (!stream && isMaking(id)) return { state: 'preparing', posterUrl: null, video: null }
+    if (!stream) claim(id)
+    const { url: now, made } = makeSample(p, this.full.get(id)!())
+    made?.then((gone) => { for (const old of gone) this.forget(old, 'mp4') }, (e) => { console.warn('[sample]', e); this.filmed.set(id, `This sample's video couldn't be made${e instanceof NoFiles ? `: ${e.message}` : ' in this browser'}.`) })
+      .finally(() => { if (!stream) { release(id); tell(id) } })
+    if (stream) return this.sampleClip({ trace }, now)   // it plays while it is drawn
     return { state: 'preparing', posterUrl: null, video: null }
   }
 
@@ -975,8 +996,9 @@ export class LocalApi implements SocialApi {
   }
 
   async setPrivacy(d: Partial<Privacy>): Promise<Privacy> {
-    const s = await this.signedIn(), privacy = { visibility: d.visibility ?? s.privacy.visibility, comments: d.comments ?? s.privacy.comments }
-    if (!VISIBILITIES.includes(privacy.visibility) || !COMMENTERS.includes(privacy.comments)) throw new SocialError('invalid', "That can't be chosen here.")
+    const s = await this.signedIn(), compare = d.compare ?? s.privacy.compare, messages = d.messages ?? s.privacy.messages
+    const privacy: Privacy = { visibility: d.visibility ?? s.privacy.visibility, comments: d.comments ?? s.privacy.comments, ...(compare ? { compare } : {}), ...(messages ? { messages } : {}) }
+    if (!VISIBILITIES.includes(privacy.visibility) || !COMMENTERS.includes(privacy.comments) || (compare && !COMMENTERS.includes(compare)) || (messages && !MESSAGERS.includes(messages))) throw new SocialError('invalid', "That can't be chosen here.")
     const was = s.recs.find((r) => r.id === this.mine('privacy')) as { since: number } | undefined
     // Since when the rule about comments holds: what was said before stays.
     await this.keep([{ put: { id: this.mine('privacy'), privacy, since: was && privacy.comments === s.privacy.comments ? was.since : Date.now() } }], s)
@@ -1140,6 +1162,9 @@ export class LocalApi implements SocialApi {
       if (there?.size === file.size && there.lastModified === (file as File).lastModified) this.forget(postId, 'mp4')
       else await store('mp4', file)
       next = (was) => ({ state, poster: was?.poster, video })
+    } else if (u.state === 'still') {
+      await store('jpg', u.poster)
+      next = () => ({ state: 'still', poster: true })
     } else if (u.state === 'failed') next = (was) => ({ state: 'failed', line: u.line, poster: was?.poster })
     else {
       if (u.poster) await store('jpg', u.poster)

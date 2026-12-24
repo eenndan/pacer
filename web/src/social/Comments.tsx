@@ -1,143 +1,315 @@
-// What is said of a lap or of its session (WEB-98), and of places on it (WEB-107): one level of answers, one's own words changed,
-// a comment deleted at once with a moment to take that back (WEB-117). Its own chunk, at the end of the lap's page.
+// What is said of a lap and of places on it (WEB-98, WEB-219): one component for every page. In a page: <Comments post … />. Over it:
+// <CommentsSheet open … />, from the bottom of a phone, a panel at the right of a wide window. From a list: openComments(post).
+// A place is a chip, "C5 · 0:21.4 · 78 km/h", and a press on it moves the page there (`onPlace`). Its own chunk.
 
-import { useEffect, useRef, useState, type MutableRef } from 'preact/hooks'
-import { metres } from '../app/format'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { Drawing } from '../compare/drawing'
+import { commentAt, markAnswered, reactToComment, saidOne, type CommentPlace } from '../community/api/places'
+import { REACTIONS, REACTION_WORD, type Reaction } from '../community/types'
+import { Avatar } from '../kit/Avatar'
+import { Skeleton } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { Sheet, SheetRow, openSheet } from '../kit/Sheet'
+import { ago, when } from '../kit/time'
+import { toast } from '../kit/toast'
+import { type Beside, deltaWords, useBeside, useCorners, useThread } from '../place/use'
+import { GLYPH, isQuestion, momentOf } from '../place/words'
 import { api } from './api'
+import './comments.css'
 import { COMMENT_MAX, type Comment, type LapPost, type User } from './contracts'
-import { placeName } from './CornersLater'
+import { cornerAt } from './CornersLater'
 import { patchFeed, requestKey } from './kept'
 import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
-import { Rewrite, Undo, typing, useDraft, type Gone } from './Rewrite'
+import { Rewrite, typing, useDraft } from './Rewrite'
 import { to } from './routes'
-import { Avatar, Edited, Failed, More, Words, type Loaded, day, failed, plural } from './ui'
+import { Edited, Failed, Words, failed, plural } from './ui'
 
-interface Props {
+export interface CommentsProps {
   post: LapPost
-  /** The reader. */
-  me: User | null
+  /** The lap's corners, where the page has them; else they are asked for. */
+  corners?: readonly Corner[]
+  /** Where the lap stands now, 0..1; without it a comment is about the whole lap. */
+  place?: () => number | null
+  /** Moves the video, the map and the chart there; `to`: the end of a stretch. Without it a chip opens the lap's page. */
+  onPlace?: (f: number, to?: number) => void
+  /** The id of the lap it is compared with: a comment then carries it, and says Δ there. */
+  vs?: string | null
+  /** A place the page asks to comment on ("Comment here", a stretch of the chart), 0..1. Each new object takes the composer there. */
+  ask?: { from: number; to?: number } | null
+  /** Which comment to show first: a pin was pressed. Each new object scrolls to it. */
+  show?: { id: string } | null
+  /** Drawn, and to be sent with the next comment. */
+  drawing?: Drawing | null
+  onSent?: () => void
+  onCount?: (n: number) => void
   /** They muted or blocked someone who wrote here. */
-  onHidden: (blocked: boolean) => void
-  list: Loaded<Comment[]>
-  corners: readonly Corner[]
-  /** The place the next comment is about (0..1 of the lap); null: the whole lap. */
-  pin: number | null
-  setPin: (f: number | null) => void
-  say: MutableRef<HTMLInputElement | null>
-  /** Without it (a session's page, which has no lap to move on) a place is only named. */
-  onGo?: (f: number) => void
+  onHidden?: (blocked: boolean) => void
+  /** Without the heading: what it is in has one. */
+  bare?: boolean
+  class?: string
 }
 
-export default function Comments(props: Props) {
-  const { post, list, pin, corners, me } = props, len = post.trace.lengthM, all = list.data ?? []
-  const [text, setText, sent] = useDraft(post.id)
-  const [error, say] = useState<string | null>(null), [wrong, tell] = useState<{ id: string; line: string } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
-  const [gone, setGone] = useState<Gone | null>(null)
-  const key = useRef(requestKey()).current, head = useRef<HTMLHeadingElement>(null), box = useRef<HTMLElement>(null)
-  const latest = useRef(all)
-  latest.current = all
-  const show = (l: Comment[]) => { latest.current = l; list.set(l); patchFeed(post.id, { commentCount: l.length }) }
-  // A place is chosen on the lap: then it is no answer.
-  useEffect(() => { if (pin !== null) answer(null) }, [pin])
+type Order = 'top' | 'new' | 'lap'
+const ORDERS: [Order, string][] = [['top', 'Top'], ['new', 'Newest'], ['lap', 'Along the lap']]
+const QUICK = ['🔥', '👏', '😮', '😂', '🏁', '💜']
+const FIRST = 2   // of the answers, before "View more"
+const PENDING = '…'
 
+export default function Comments(props: CommentsProps) {
+  const { post } = props, L = post.trace.lengthM
+  const thread = useThread(post.id), corners = useCorners(post, props.corners?.length ? props.corners : undefined)
+  const [me, setMe] = useState<User | null>(null)
+  useEffect(() => { api.me().then(setMe, () => {}) }, [])
+  const [text, setText, sent] = useDraft(post.id)
+  const [waiting, wait] = useState<Comment | null>(null), [error, say] = useState<string | null>(null)
+  const [answered, answer] = useState<Comment | null>(null), [rewriting, rewrite] = useState<string | null>(null)
+  const [order, sort] = useState<Order>('top'), [open, unfold] = useState<ReadonlySet<string>>(new Set()), [feeling, feel] = useState<string | null>(null)
+  const [felt, setFelt] = useState<Record<string, Partial<Comment>>>({})   // shown at the press, before it is kept
+  const key = useRef(requestKey()).current, box = useRef<HTMLElement>(null), field = useRef<HTMLInputElement>(null)
+
+  // ---- the place the next one is about ----
+  const [about, setAbout] = useState<'here' | 'corner' | 'lap'>('here'), [here, setHere] = useState<{ f: number; to?: number } | null>(null), held = useRef(false)
+  const [withVs, setWithVs] = useState(true), beside = useBeside(post, props.vs)
+  // Follows the playhead until one begins to write.
+  useEffect(() => {
+    if (!props.place) return
+    const look = () => { if (held.current || document.hidden) return; const f = props.place!(); setHere((was) => (f === null ? null : was && was.to === undefined && Math.abs(was.f - f) < 5e-4 ? was : { f })) }
+    look()
+    const t = setInterval(look, 250)
+    return () => clearInterval(t)
+  }, [props.place, post.id])
+  const hold = (on: boolean) => { held.current = on }
+  useLayoutEffect(() => {
+    if (!props.ask) return
+    hold(true)
+    answer(null)
+    setAbout('here')
+    setHere({ f: props.ask.from, ...(props.ask.to === undefined ? {} : { to: props.ask.to }) })
+    field.current?.focus({ preventScroll: true })
+  }, [props.ask])
+  const inCorner = here && here.to === undefined ? cornerAt(corners, here.f, L) : undefined
+  const at: { from: number; to?: number } | null = answered || !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
+
+  // ---- the list ----
+  const all = useMemo(() => {
+    const kept = (thread.data ?? []).map((c) => (felt[c.id] ? { ...c, ...felt[c.id] } : c))
+    return waiting && !kept.some((c) => c.id === waiting.id) ? [...kept, waiting] : kept
+  }, [thread.data, waiting, felt])
+  const count = thread.data ? all.length : post.commentCount
+  const told = useRef(-1)
+  useEffect(() => {
+    if (!thread.data || told.current === all.length) return
+    told.current = all.length
+    patchFeed(post.id, { commentCount: all.length })
+    props.onCount?.(all.length)
+  }, [thread.data, all.length])
+  const under = useMemo(() => { const m = new Map<string, Comment[]>(); for (const c of all) if (c.replyTo) m.set(c.replyTo, [...m.get(c.replyTo) ?? [], c]); return m }, [all])
+  const ranks = useRef<{ by: Order; at: Map<string, number> }>({ by: 'top', at: new Map() })
+  const tops = useMemo(() => {
+    const worth = (c: Comment) => (c.likeCount ?? 0) + 2 * (under.get(c.id)?.length ?? 0) + Object.values(c.reacted?.counts ?? {}).reduce((a, b) => a + (b ?? 0), 0)
+    const list = all.filter((c) => !c.replyTo), late = (a: Comment, b: Comment) => b.createdAt - a.createdAt
+    // In an order once made nothing jumps by a like: what is new since, one's own first of all, goes on top.
+    const was = ranks.current.by === order ? ranks.current.at : new Map<string, number>()
+    list.sort((a, b) => Number(was.has(a.id)) - Number(was.has(b.id)) || (was.has(a.id) ? was.get(a.id)! - was.get(b.id)! : 0) ||
+      (order === 'lap' ? (a.atM ?? Infinity) - (b.atM ?? Infinity) || late(a, b) : order === 'top' ? worth(b) - worth(a) || late(a, b) : late(a, b)))
+    if (list.length) ranks.current = { by: order, at: new Map(list.map((c, i) => [c.id, i])) }
+    return list
+  }, [all, under, order])
+  const reach = (id: string) => requestAnimationFrame(() => {
+    const li = box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+    if (!li) return
+    li.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    li.classList.remove('lit')
+    void li.offsetWidth
+    li.classList.add('lit')
+  })
+  useEffect(() => { if (props.show && thread.data) reach(props.show.id) }, [props.show, !!thread.data])
+
+  // ---- what is done ----
   const send = async (e: Event) => {
     e.preventDefault()
-    if (busy || !text.trim()) return
-    setBusy(true)
+    const words = text.trim()
+    if (waiting?.id === PENDING || !words) return
     say(null)
+    const top = answered?.replyTo ?? answered?.id, place: CommentPlace = at ? { atM: at.from * L, ...(at.to === undefined ? {} : { toM: at.to * L }) } : {}
+    if (at && props.vs && withVs) place.vs = props.vs
+    if (props.drawing && !top) place.drawing = props.drawing
+    if (me) wait({ id: PENDING, postId: post.id, author: me, text: words, createdAt: Date.now(), ...place, ...(top ? { replyTo: top } : {}) })
+    if (top) unfold((was) => new Set(was).add(top))
+    const was = { answered, text }
+    sent(text)
+    answer(null)
+    field.current?.focus({ preventScroll: true })   // the button pressed goes away with the words
+    if (me) reach(PENDING)
     try {
-      const top = answered?.replyTo ?? answered?.id, atM = pin === null || top ? undefined : pin * len
-      const c = await api.comment(post.id, text, atM, key.of([post.id, text, atM, top]), top)
+      const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top]), top)
       key.forget()
-      show([...latest.current.filter((x) => x.id !== c.id), c])
-      sent(text)
-      answer(null)
-      props.setPin(null)
+      wait(c)
+      thread.set([...(thread.data ?? []).filter((x) => x.id !== c.id), c])
+      hold(false)
+      props.onSent?.()
     } catch (err) {
+      // Nothing written is lost.
+      wait(null)
+      setText(was.text)
+      answer(was.answered)
       say(failed(err))
     }
-    setBusy(false)
   }
   const reply = (c: Comment) => {
-    props.setPin(null)
     answer(c)
-    // Under an answer everyone is in one row: whom it is to is said in it.
-    const to = `@${c.author.handle} `
-    if (c.replyTo && c.author.id !== me?.id && !text.startsWith(to)) setText(to + text)
-    props.say.current?.focus()
+    const name = `@${c.author.handle} `
+    if (c.replyTo && c.author.id !== me?.id && !text.startsWith(name)) setText(name + text)
+    field.current?.focus()
   }
-  /** Puts the focus on a comment's own button, once it is drawn. */
-  const back = (id: string, what: string) => requestAnimationFrame(() => typing() || box.current?.querySelector<HTMLElement>(`[data-id="${id}"] .soc-does [data-do=${what}]`)?.focus())
+  const put = (id: string, x: Partial<Comment>) => setFelt((was) => ({ ...was, [id]: { ...was[id], ...x } }))
+  const undo = (id: string, e: unknown) => { setFelt(({ [id]: _, ...rest }) => rest); toast(failed(e), { bad: true }) }
   const cheer = (c: Comment) => {
-    const on = !c.likedByMe, put = (x: Pick<Comment, 'likedByMe' | 'likeCount'>) => list.set((latest.current = latest.current.map((q) => (q.id === c.id ? { ...q, ...x } : q))))
-    tell(null)
-    put({ likedByMe: on, likeCount: (c.likeCount ?? 0) + (on ? 1 : -1) })   // shown at the click; put back if it fails
-    api.likeComment(c.id, on).then(put, (e) => { put({ likedByMe: c.likedByMe, likeCount: c.likeCount }); tell({ id: c.id, line: failed(e) }) })
+    const on = !c.likedByMe
+    put(c.id, { likedByMe: on, likeCount: (c.likeCount ?? 0) + (on ? 1 : -1) })
+    api.likeComment(c.id, on).then((now) => { put(c.id, now); saidOne() }, (e) => undo(c.id, e))
+  }
+  const react = (c: Comment, what: Reaction) => {
+    const { counts = {}, mine } = c.reacted ?? {}, next = mine === what ? null : what, now = { ...counts }
+    if (mine) now[mine] = (now[mine] ?? 1) - 1
+    if (next) now[next] = (now[next] ?? 0) + 1
+    feel(null)
+    put(c.id, { reacted: { counts: now, ...(next ? { mine: next } : {}) } })
+    reactToComment(c.id, next).then((reacted) => put(c.id, { reacted }), (e) => undo(c.id, e))
+  }
+  const tick = (c: Comment) => {
+    put(c.id, { answered: c.answered ? undefined : true })
+    markAnswered(post.id, c.id, !c.answered).catch((e) => undo(c.id, e))
   }
   const remove = async (c: Comment) => {
-    tell(null)
     try {
       await api.deleteComment(c.id)
-      const left = latest.current.filter((x) => x.id !== c.id && x.replyTo !== c.id), more = latest.current.length - left.length - 1
+      const left = (thread.data ?? []).filter((x) => x.id !== c.id && x.replyTo !== c.id), more = (under.get(c.id) ?? []).length
+      if (waiting?.id === c.id) wait(null)
       if (answered && !left.some((x) => x.id === answered.id)) answer(null)
-      show(left)
-      setGone({ id: c.id, line: more > 0 ? `Comment deleted, with ${plural(more, 'reply', 'replies')}.` : `${c.replyTo ? 'Reply' : 'Comment'} deleted.` })
-    } catch (e) {
-      tell({ id: c.id, line: failed(e) })
-    }
+      thread.set(left)
+      saidOne()
+      toast(more ? `Comment deleted, with ${plural(more, 'reply', 'replies')}` : `${c.replyTo ? 'Reply' : 'Comment'} deleted`, { ms: 8000, action: { label: 'Undo', run: () => { api.restoreComment(c.id).then(saidOne, (e) => toast(failed(e), { bad: true })) } } })
+      if (!typing()) box.current?.querySelector<HTMLElement>('.cm-list')?.focus({ preventScroll: true })
+    } catch (e) { toast(failed(e), { bad: true }) }
   }
-  const restore = async () => {
-    const { id } = gone!
-    try {
-      await api.restoreComment(id)
-      show(await api.comments(post.id))
-      setGone(null)
-      back(id, 'reply')
-    } catch (e) {
-      setGone({ id: '', line: failed(e) })
-    }
-  }
-  const said = (c: Comment, under?: Comment[]) => {
-    const own = c.author.id === me?.id, place = c.atM === undefined ? null : c.atM / len
+  const menu = (c: Comment, own: boolean, mine: boolean, from: HTMLElement) => void openSheet({ title: own ? 'Your comment' : `${c.author.name}'s comment` }, (close) => {
+    const hidden = (blocked: boolean) => { thread.retry(); props.onHidden?.(blocked) }
+    const report = () => { import('./Moderate').then((m) => m.openModeration(from, { user: c.author, comment: c, post }, hidden), () => toast("That didn't load. Try again.", { bad: true })) }
+    const then = (f: () => void) => () => { close(); setTimeout(f, 220) }
     return (
-      <li key={c.id} data-id={c.id}>
-        <Avatar user={c.author} />
-        <div>
-          <a href={to.user(c.author.handle)}><b>{c.author.name}</b></a> <time class="note" dateTime={new Date(c.createdAt).toISOString()}>{day(c.createdAt)}</time><Edited at={c.editedAt} />{c.sample ? <> <span class="soc-tag">Sample</span></> : null}
-          {rewriting === c.id ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) show(latest.current.map((x) => (x.id === c.id ? now : x))); back(c.id, 'edit') }} />
-            : place === null ? <p><Words {...c} /></p> : !props.onGo ? <p><span class="soc-pin">{metres(c.atM!)}</span> <Words {...c} /></p> : (
-              <p class="at" onClick={() => props.onGo!(place)}><button type="button" class="soc-pin" aria-label={`Go to ${placeName(corners, place, len)}`}>{placeName(corners, place, len)}</button> <Words {...c} /></p>
-            )}
-          <div class="soc-does">
-            <button type="button" aria-pressed={!!c.likedByMe} aria-label={`Like the comment, ${plural(c.likeCount ?? 0, 'like')}`} onClick={() => cheer(c)}>Like{c.likeCount ? <span class="tnum"> {c.likeCount}</span> : null}</button>
-            {post.commentsFor ? null : <button type="button" data-do="reply" aria-label={`Reply to ${c.author.name}`} onClick={() => reply(c)}>Reply</button>}
-            {own && !post.commentsFor && rewriting !== c.id ? <button type="button" data-do="edit" aria-label="Edit your comment" onClick={() => rewrite(c.id)}>Edit</button> : null}
-            {own || post.author.id === me?.id ? <button type="button" aria-label={own ? 'Delete your comment' : `Delete ${c.author.name}'s comment`} onClick={() => void remove(c)}>Delete</button> : null}
-          </div>
-          {wrong?.id === c.id ? <p class="soc-err" role="alert">{wrong.line}</p> : null}
-          {under?.length ? <ul class="soc-comments">{under.map((x) => said(x))}</ul> : null}
+      <>
+        {mine && isQuestion(c) ? <SheetRow icon={<Icon name="check" />} title={c.answered ? 'Not answered yet' : 'Mark as answered'} onClick={then(() => tick(c))} /> : null}
+        {own && !post.commentsFor ? <SheetRow icon={<Icon name="pencil-simple" />} title="Edit" onClick={then(() => rewrite(c.id))} /> : null}
+        {own || mine ? <SheetRow icon={<Icon name="trash" />} title="Delete" onClick={then(() => { void remove(c) })} /> : null}
+        {own ? null : <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={then(report)} />}
+      </>
+    )
+  })
+
+  const said = (c: Comment) => {
+    const own = c.author.id === me?.id, mine = post.author.id === me?.id, below = under.get(c.id) ?? [], shown = open.has(c.id) || below.length <= FIRST + 1 ? below : below.slice(0, FIRST)
+    const pills = REACTIONS.filter((r) => (c.reacted?.counts[r] ?? 0) > 0), pending = c.id === PENDING
+    return (
+      <li key={c.id} data-id={c.id} class={pending ? 'pending' : undefined}>
+        <a class="cm-face" href={to.user(c.author.handle)} tabIndex={-1} aria-hidden="true"><Avatar user={c.author} size={c.replyTo ? 28 : 32} /></a>
+        <div class="cm-what">
+          <p class="cm-by"><a href={to.user(c.author.handle)}><b>{c.author.name}</b></a>{c.author.id === post.author.id ? <span class="cm-driver">Driver</span> : null}
+            <time dateTime={new Date(c.createdAt).toISOString()} title={when(c.createdAt)}>{pending ? 'Posting' : ago(c.createdAt)}</time><Edited at={c.editedAt} />
+            {c.answered && isQuestion(c) ? <span class="cm-ok"><Icon name="check" size={12} />Answered</span> : null}</p>
+          {c.atM === undefined ? null : <Chip post={post} c={c} corners={corners} onPlace={props.onPlace} shared={c.vs === props.vs ? beside : null} />}
+          {rewriting === c.id ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) { put(c.id, { text: now.text, mentions: now.mentions, editedAt: now.editedAt }); saidOne() } }} />
+            : <p class="cm-text"><Words {...c} /></p>}
+          {pills.length || feeling === c.id ? (
+            <div class="cm-felt" role="group" aria-label="Reactions">
+              {(feeling === c.id ? REACTIONS : pills).map((r) => [r, c.reacted?.counts[r] ?? 0] as const).map(([r, n]) => <button key={r} type="button" aria-pressed={c.reacted?.mine === r} aria-label={`${REACTION_WORD[r]}${n ? `, ${n}` : ''}`} title={REACTION_WORD[r]} onClick={() => react(c, r)}><span aria-hidden="true">{GLYPH[r]}</span>{n || ''}</button>)}
+            </div>
+          ) : null}
+          {pending ? null : (
+            <div class="cm-does">
+              {post.commentsFor ? null : <button type="button" data-do="reply" aria-label={`Reply to ${c.author.name}`} onClick={() => reply(c)}>Reply</button>}
+              <button type="button" aria-expanded={feeling === c.id} aria-label={`React to ${c.author.name}'s comment`} onClick={() => feel(feeling === c.id ? null : c.id)}>React</button>
+              {mine && isQuestion(c) && !c.answered && below.length ? <button type="button" class="yes" onClick={() => tick(c)}>Mark answered</button> : null}
+              <button type="button" class="cm-more" aria-haspopup="dialog" aria-label={`More about ${own ? 'your' : `${c.author.name}'s`} comment`} onClick={(e) => menu(c, own, mine, e.currentTarget)}><Icon name="dots-three" size={18} /></button>
+            </div>
+          )}
+          {below.length ? <ul>{shown.map(said)}</ul> : null}
+          {below.length > shown.length ? <button type="button" class="cm-unfold" onClick={() => unfold(new Set(open).add(c.id))}>View {below.length - shown.length} more replies</button> : null}
         </div>
-        {own ? null : <More about={{ user: c.author, comment: c, post }} onHidden={props.onHidden} />}
+        <button type="button" class="cm-like" aria-pressed={!!c.likedByMe} disabled={pending} aria-label={`Like ${own ? 'your' : `${c.author.name}'s`} comment, ${plural(c.likeCount ?? 0, 'like')}`} onClick={() => cheer(c)}><Icon name="heart" size={16} fill={!!c.likedByMe} /><span>{c.likeCount || ''}</span></button>
       </li>
     )
   }
-  const free = () => { props.setPin(null); answer(null); props.say.current?.focus() }
+
+  const chip = at ? momentOf(post, corners, at.from * L, at.to === undefined ? undefined : at.to * L) : null
+  const insert = (s: string) => { const e = field.current, i = e?.selectionStart ?? text.length; if (text.length + s.length <= COMMENT_MAX) setText(text.slice(0, i) + s + text.slice(i)); e?.focus() }
+  const choice = (v: typeof about, label: string, icon?: 'push-pin') => <button type="button" role="radio" aria-checked={about === v} onClick={() => { if (v !== 'lap') hold(true); setAbout(v) }}>{icon ? <Icon name={icon} size={16} fill={about === v} /> : null}{label}</button>
   return (
-    <section class="soc-panel" aria-labelledby="soc-com" ref={box}>
-      <h2 id="soc-com" ref={head} tabIndex={-1}>{list.data ? plural(all.length, 'comment') : 'Comments'}</h2>
-      {list.error ? <Failed line={list.error} retry={list.retry} /> : null}
-      <ul class="soc-comments">{all.filter((c) => !c.replyTo).map((c) => said(c, all.filter((x) => x.replyTo === c.id)))}</ul>
-      {post.commentsFor ? <p class="note soc-closed">{post.commentsFor === 'nobody' ? `${post.author.name} takes no comments.` : `Only ${post.author.name}'s followers can comment.`}</p> : <form class="soc-say" onSubmit={send}>
-        {answered ? <button type="button" class="soc-pin" aria-label={`Replying to ${answered.author.name}: make it a comment of its own`} onClick={free}>Replying to {answered.author.name} ×</button>
-          : pin === null ? null : <button type="button" class="soc-pin" aria-label={`At ${placeName(corners, pin, len)}: remove the place`} onClick={free}>At {placeName(corners, pin, len)} ×</button>}
-        <MentionInput field={props.say} up label="Add a comment" placeholder="Add a comment" max={COMMENT_MAX} value={text} onValue={setText} />
-        <button type="submit" disabled={busy || !text.trim()}>Post</button>
-      </form>}
-      {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <Undo gone={gone} onUndo={() => void restore()} onEnd={() => setGone(null)} back={head} />
+    <section class={`cm ${props.bare ? 'bare' : ''} ${props.class ?? ''}`} aria-label="Comments" ref={box}>
+      {props.bare ? null : <h2 class="k-head">{plural(count, 'comment')}</h2>}
+      {tops.length > 2 ? <div class="cm-order" role="radiogroup" aria-label="Order">{ORDERS.map(([v, label]) => <button key={v} type="button" role="radio" class="k-chip" aria-checked={order === v} aria-pressed={order === v} onClick={() => sort(v)}>{label}</button>)}{all.some((c) => c.sample) ? <span class="cm-tag" title="Sample drivers wrote these">Sample</span> : null}</div> : null}
+      <ul class="cm-list" tabIndex={-1}>
+        {thread.error ? <li class="cm-note"><Failed line={thread.error} retry={thread.retry} /></li> : null}
+        {!thread.data && !thread.error ? [0, 1, 2].map((i) => <li key={i} aria-hidden="true"><Skeleton w={32} h={32} radius={16} /><div class="cm-what"><Skeleton w="40%" h={12} /><Skeleton w="85%" h={14} /></div></li>) : null}
+        {thread.data && !all.length ? <li class="cm-none"><Icon name="chat-circle-dots" size={40} /><b>No comments yet</b>{post.commentsFor ? null : <span>Ask how a corner was driven.</span>}</li> : null}
+        {tops.map(said)}
+      </ul>
+      {post.commentsFor ? <p class="cm-closed"><Icon name="lock-simple" size={16} />{post.commentsFor === 'nobody' ? `${post.author.name} takes no comments` : `Only ${post.author.name}'s followers can comment`}</p> : (
+        <form class="cm-form" onSubmit={send}>
+          {error ? <p class="cm-err" role="alert">{error}</p> : null}
+          {answered ? <p class="cm-to"><span>Replying to <b>{answered.author.name}</b></span><button type="button" aria-label="Not a reply" onClick={() => answer(null)}><Icon name="x" size={16} /></button></p>
+            : here ? (
+              <div class="cm-where">
+                <div class="cm-pick" role="radiogroup" aria-label="What it is about">
+                  {choice('here', here.to === undefined ? 'This moment' : 'This stretch', 'push-pin')}{inCorner ? choice('corner', `All of C${inCorner.n}`) : null}{choice('lap', 'Whole lap')}
+                </div>
+                {chip ? <p class="cm-at"><i aria-hidden="true" />{chip.text}{beside && withVs ? <button type="button" aria-label={`Without the comparison with ${beside.name}`} onClick={() => setWithVs(false)}>{deltaWords(beside.delta(chip.from, chip.to))} to {beside.name}<Icon name="x" size={12} /></button> : null}{props.drawing ? <span><Icon name="pencil-simple" size={14} />Drawing</span> : null}</p> : null}
+              </div>
+            ) : null}
+          <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
+          <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
+            {me ? <Avatar user={me} size={28} /> : null}
+            <MentionInput field={field} up label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : at ? 'Say it about this place' : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
+            {text.trim() ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>Send</button> : null}
+          </div>
+        </form>
+      )}
     </section>
   )
+}
+
+/** Where a comment is about; pressed, the page goes there. */
+function Chip(props: { post: LapPost; c: Comment; corners: readonly Corner[]; onPlace?: (f: number, to?: number) => void; shared: Beside | null }) {
+  const { post, c } = props, m = momentOf(post, props.corners, c.atM!, c.toM), other = useBeside(post, props.shared ? null : c.vs), b = props.shared ?? other
+  const in_ = <><i aria-hidden="true" /><span>{m.text}</span>{c.vs && b ? <em>{deltaWords(b.delta(m.from, m.to))} to {b.name}</em> : null}{c.drawing ? <Icon name="pencil-simple" size={14} label="With a drawing" /> : null}</>
+  return props.onPlace ? <button type="button" class="cm-chip" aria-label={`Go to ${m.text}`} onClick={() => props.onPlace!(m.from, m.to)}>{in_}</button> : <a class="cm-chip" href={`${to.lap(post.id)}?at=${Math.round(c.atM!)}`}>{in_}</a>
+}
+
+const wide = matchMedia('(min-width: 768px)')
+/** The same over a page. With `onPlace`, a wide window keeps the page beside it in use: the video plays on, and can be paused. */
+export function CommentsSheet(props: CommentsProps & { open: boolean; onClose: () => void }) {
+  const { open, onClose, ...rest } = props, [n, setN] = useState(props.post.commentCount), [big, set] = useState(wide.matches), side = useRef<HTMLElement>(null)
+  useEffect(() => { const f = () => set(wide.matches); wide.addEventListener('change', f); return () => wide.removeEventListener('change', f) }, [])
+  const beside = open && big && !!props.onPlace
+  useEffect(() => {
+    if (!beside) return
+    const from = document.activeElement as HTMLElement | null, key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); onClose() } }
+    if (!props.ask) side.current?.focus({ preventScroll: true })
+    addEventListener('keydown', key)
+    return () => { removeEventListener('keydown', key); if (from?.isConnected) from.focus({ preventScroll: true }) }
+  }, [beside])
+  if (!open) return null
+  const title = plural(n, 'comment'), in_ = <Comments {...rest} bare onCount={(k) => { setN(k); props.onCount?.(k) }} />
+  return beside ? (
+    <aside class="cm-side" aria-label="Comments" ref={side} tabIndex={-1}>
+      <header><h2 class="k-head">{title}</h2><button type="button" class="k-icon-btn" aria-label="Close the comments" onClick={onClose}><Icon name="x" size={20} /></button></header>
+      {in_}
+    </aside>
+  ) : <Sheet title={title} kind="panel" tall={0.7} class="cm-sheet" onClose={onClose}>{in_}</Sheet>
+}
+/** From a card in a list, where nothing plays along. */
+export const openComments = (post: LapPost, more: Partial<CommentsProps> = {}): Promise<void> => {
+  let end = () => {}
+  return openSheet({ title: 'Comments', kind: 'panel', tall: 0.7, class: 'cm-sheet' }, (close) => { end = close; return <Comments {...more} post={post} bare onHidden={(b) => { more.onHidden?.(b); if (b) end() }} /> })
 }

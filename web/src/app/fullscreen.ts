@@ -3,7 +3,8 @@
 // page is idle after the first frame. Values and words: analysis/readout.ts.
 //
 //   * F, the ⤢ button at the end of the player bar, or a double-click on the picture fills the screen and gives it back;
-//     Esc gives it back too, before it ends a pass (app.escape's order). I takes the readout off and on, G the dial.
+//     Esc gives it back too, before it ends a pass (app.escape's order). I takes the readout off and on, G the dial: both are on the
+//     windowed video too (WEB-209), with buttons in the player bar.
 //   * WEB-171: "vs ideal" in the readout changes its gap from the ideal lap to the best one and back (CentralView's
 //     ideal_readout_btn); with a lap of another recording for a reference, to that lap.
 //   * The whole video slot goes, so the bar, the pass controls and compare's second pane stay in reach. In a compare the
@@ -20,9 +21,7 @@ import { pickedRef, store } from './store'
 
 const TIP_ON = 'Make the video fill the screen (F, or double-click the video)'
 const TIP_OFF = 'Exit fullscreen video (F, Esc, or double-click the video)'
-const SAYS = ['Live readout off: the video fills the screen (F) with the picture alone',
-  'Live readout on: lap, lap clock, Δ and speed over the video when it fills the screen (F)']
-const PAD = 12, HINT_MS = 6000, REST_S = 0.1, TICK_MS = 30 // the dial is fed at the desktop's 30 Hz or below
+const PAD = 12, REST_S = 0.1, TICK_MS = 30 // the dial is fed at the desktop's 30 Hz or below
 const ICON = ['M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5']
 
 type Slot = HTMLElement & { webkitRequestFullscreen?(): void }
@@ -30,9 +29,15 @@ type Doc = Document & { webkitFullscreenElement?: Element | null; webkitExitFull
 const doc = document as Doc
 const fullEl = (): Element | null => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null
 
-let readout = true, dialOn = true, vsIdeal = true // for the visit, as the desktop's for its run
+let readout = true, dialOn = !matchMedia('(max-width: 700px)').matches, vsIdeal = true // for the visit, as the desktop's for its run
 interface Full { slot: Slot; page: boolean; got: boolean; undo: (() => void)[]; refocus(): void }
 let full: Full | null = null
+/** WEB-209: the player bar's two buttons (pass.ts), as the keys I and G. */
+export function overlay(what: 'read' | 'dial'): void {
+  if (what === 'read') readout = !readout
+  else dialOn = !dialOn
+  ui?.draw()
+}
 let ui: { paint(): void; draw(): void } | null = null
 const moved = new WeakSet<Session>() // the playhead has left the lap the page opened on
 
@@ -187,15 +192,30 @@ export function attach(sync: PassSync): () => void {
   if (!slot || !player || !pic) return () => {}
   const host = document.createElement('div')
   host.className = 'fs-ui'
-  host.innerHTML = '<div class="fs-read" hidden><div></div><div class="fs-big"><b></b><span></span></div><div class="fs-of"></div><button type="button" class="fs-lead">vs ideal</button></div>' +
-    '<canvas class="fs-dial" role="img" aria-label="G-meter" hidden></canvas><div class="fs-hint" role="status"></div>' +
+  host.innerHTML = '<div class="fs-read" hidden><div class="fs-lap"></div><div class="fs-big"><b></b><small>s</small></div><span class="fs-tail"></span><div class="fs-of"></div><button type="button" class="fs-lead">vs ideal</button></div>' +
+    '<canvas class="fs-dial" role="img" aria-label="G-meter" hidden></canvas>' +
     '<button type="button" class="player-btn fs-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" /></svg></button>'
-  const [plate, cv, hint, btn] = host.children as unknown as [HTMLElement, HTMLCanvasElement, HTMLElement, HTMLButtonElement]
-  const [lapEl, big, ofEl, lead] = plate.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLButtonElement]
-  const [run, tail] = big.children as unknown as [HTMLElement, HTMLElement]
+  const [plate, cv, btn] = host.children as unknown as [HTMLElement, HTMLCanvasElement, HTMLButtonElement]
+  const [lapEl, big, tail, ofEl, lead] = plate.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLButtonElement]
+  const [run, unit] = big.children as unknown as [HTMLElement, HTMLElement]
+  plate.dataset.theme = cv.dataset.theme = 'dark' // they lie on the picture, in either theme
+  // WEB-225: what the picture leaves of its box is filled with its own light, not with black: a few pixels of it, blurred.
+  const amb = document.createElement('div'), small = Object.assign(document.createElement('canvas'), { width: 32, height: 18 }), light = small.getContext('2d')
+  amb.className = 'fs-amb'
+  amb.append(small)
+  host.append(amb)
+  let litAt = -Infinity
+  const glowing = (): void => {
+    const [x, y] = picture(), on = !!light && (x > 6 || y > 6) && !slot.querySelector('.cmp-pane') && !(pic instanceof HTMLVideoElement && pic.readyState < 2)
+    player.classList.toggle('lit', on)
+    if (!on || performance.now() - litAt < (sync.playing ? 400 : 60)) return
+    litAt = performance.now()
+    Object.assign(amb.style, { left: `${pic.offsetLeft}px`, top: `${pic.offsetTop}px`, width: `${pic.clientWidth}px`, height: `${pic.clientHeight}px` })
+    try { light.drawImage(pic as CanvasImageSource, 0, 0, 32, 18) } catch { player.classList.remove('lit') }
+  }
   player.append(host)
   const ctx = cv.getContext('2d')!
-  let dial = new Dial(), fedFor: Session | null = null, fedAt = -Infinity, shape = '', hush = 0
+  let dial = new Dial(), fedFor: Session | null = null, fedAt = -Infinity, shape = ''
 
   // the desktop's rest: from the best lap's first picture, which the page opens on, until the playhead moves
   const s0 = store.get().session!, best = s0.laps.find((l) => l.n === s0.summary.fastestN)
@@ -211,16 +231,24 @@ export function attach(sync: PassSync): () => void {
   rests(sync.currentT)
   let shown = sync.currentT // the picture's own time: a seek's words wait for its picture (WEB-141.1)
 
-  /** Where both fit side by side, the desktop's corners; on a narrow picture the dial goes under the readout. */
+  /** The picture itself in its box: with bars beside it or over it, it is smaller. */
+  const picture = (): [x: number, y: number, w: number, h: number] => {
+    const W = pic.clientWidth, H = pic.clientHeight, [vw, vh] = pic instanceof HTMLVideoElement ? [pic.videoWidth, pic.videoHeight] : pic instanceof HTMLCanvasElement ? [16, 9] : [0, 0]
+    if (!vw || !vh || !W || !H || getComputedStyle(pic).objectFit !== 'contain') return [0, 0, W, H]
+    const k = Math.min(W / vw, H / vh)
+    return [(W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k]
+  }
+  /** The readout at the picture's lower left, the dial at its upper right; where they would touch, the dial steps aside. */
   const place = (): void => {
-    const W = pic.clientWidth, H = pic.clientHeight, [w, h] = dialSize(W), on = !plate.hidden
-    const pw = on ? plate.offsetWidth : 0, ph = on ? plate.offsetHeight : 0
-    const top = pic.tagName === 'CANVAS' ? 34 : PAD // under the demo's own line, which says it is one
-    const under = top + (on && pw + w + 3 * PAD > W ? ph + PAD : 0)
-    plate.classList.toggle('fs-out', top + ph + PAD > H)
-    cv.classList.toggle('fs-out', w + 2 * PAD > W || under + h + PAD > H)
-    plate.style.top = `${top}px`
-    cv.style.top = `${under}px`
+    const [X, Y, W, H] = picture(), [w, h] = dialSize(W), on = !plate.hidden, box = pic.offsetParent as HTMLElement | null
+    const pw = on ? plate.offsetWidth : 0, ph = on ? plate.offsetHeight : 0, top = pic.tagName === 'CANVAS' && W < 480 ? 34 : PAD // under the demo's own line, which says it is one
+    if (!box || !W) return
+    plate.classList.toggle('fs-out', ph + PAD > H)
+    cv.classList.toggle('fs-out', w + 2 * PAD > W || top + h + PAD > H || (pw + w + 3 * PAD > W && top + h + ph + 2 * PAD > H))
+    plate.style.left = `${pic.offsetLeft + X + PAD}px`
+    plate.style.top = `${pic.offsetTop + Y + H - ph - PAD}px`
+    cv.style.top = `${pic.offsetTop + Y + top}px`
+    cv.style.left = `${pic.offsetLeft + X + W - w - PAD}px`
     const dpr = Math.min(3, devicePixelRatio || 1), pxW = Math.round(w * dpr), pxH = Math.round(h * dpr)
     if (cv.width !== pxW || cv.height !== pxH) {
       cv.width = pxW
@@ -232,29 +260,35 @@ export function attach(sync: PassSync): () => void {
   }
   const put = (el: HTMLElement, text: string): void => { if (el.textContent !== text) el.textContent = text }
   const paint = (t = shown): void => {
+    glowing()
     const s = store.get().session
-    if (!full || !s) return
+    if (!s) return
     const st = store.get(), ref = pickedRef(st), two = (ref !== null && ref !== st.selectedLapN) || !!st.cross // the lap against itself has no second pane
     plate.hidden = !readout || two
     cv.hidden = !dialOn || two || !s.g?.t.length
     const p = subject()
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
-    const against = store.get().reference, l = linesAt(s, t, U.mph, s === s0 && rests(t), { best: !vsIdeal, ref: against })
+    const against = store.get().reference, rest = s === s0 && rests(t)
+    // a lap's first picture may be the one a frame before its line: that lap's, not the one before
+    const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), l = linesAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: !vsIdeal, ref: against })
     if (!plate.hidden) {
       put(lapEl, l.lap)
-      lapEl.className = l.dim ? 'fs-dim' : ''
-      put(run, l.delta)
-      run.className = l.tone
-      put(tail, `  ${l.tail}`)
+      lapEl.className = l.dim ? 'fs-lap fs-dim' : 'fs-lap'
+      // WEB-225: the gap is the figure; what it is against is the chip's word, and its arrow stands with the unit
+      const [, of, figure, arrow] = /^Δ(\S+) (\S+)(?: s)?(?: ([▲▼]))?$/.exec(l.delta) ?? ['', 'best', l.delta]
+      put(run, figure!)
+      put(unit, figure === '—' ? '' : arrow ? `s ${arrow}` : 's')
+      big.className = `fs-big ${l.tone}`
+      put(tail, l.tail)
+      put(lead, `vs ${of === 'ref' ? 'reference' : of}`)
       put(ofEl, passLine(s, p))
       const can = hasIdeal(s), tip = leadTip(s, !!against)
-      lead.setAttribute('aria-pressed', String(can && vsIdeal))
       lead.setAttribute('aria-disabled', String(!can))
       if (lead.title !== tip) lead.title = tip
     }
-    const now = `${plate.hidden}${cv.hidden}${[lapEl, run, tail, ofEl].map((e) => e.textContent!.length)}`
+    const now = `${plate.hidden}${cv.hidden}${[lapEl, run, tail, ofEl, lead].map((e) => e.textContent!.length)}`
     if (now !== shape) { shape = now; place() }
-    if (cv.hidden) return
+    if (cv.hidden || !cv.isConnected) return
     const tick = performance.now()
     if (sync.playing && s === fedFor && tick - fedAt < TICK_MS) return
     if (s !== fedFor) { dial = new Dial(); fedFor = s }
@@ -271,21 +305,16 @@ export function attach(sync: PassSync): () => void {
     btn.title = on ? TIP_OFF : TIP_ON
     btn.querySelector('path')!.setAttribute('d', ICON[+on]!)
     shape = ''
-    if (on) paint()
-    else plate.hidden = cv.hidden = true
+    for (const [c, is] of [['read', readout], ['dial', dialOn]] as const) player.querySelector(`.t-${c}`)?.setAttribute('aria-pressed', String(is))
+    paint()
   }
   const toggle = (): void => { if (full) leave(); else if (btn.getClientRects().length) enter(slot) }
-  const say = (text: string): void => {
-    clearTimeout(hush)
-    hint.textContent = text
-    if (text) hush = window.setTimeout(say, HINT_MS, '')
-  }
   let soon = 0
   /** After what a key or a click changed: Loop, a pass left, a pause. */
   const later = (): void => { cancelAnimationFrame(soon); soon = requestAnimationFrame(() => paint()) }
 
   const onKey = (e: KeyboardEvent): void => {
-    if (full) later()
+    later()
     const on = e.target as HTMLElement | null
     if (e.key === 'Escape' && full && !document.querySelector('dialog[open]')) { // the mark editor's own goes first
       leave()
@@ -296,15 +325,15 @@ export function attach(sync: PassSync): () => void {
       /^(INPUT|TEXTAREA|SELECT)$/.test(on?.tagName ?? '') || on?.closest?.('dialog, [role=dialog]') || !btn.getClientRects().length) return
     const key = e.key.toLowerCase()
     if (key === 'f') toggle()
-    else if (key === 'i') { readout = !readout; if (!full) say(SAYS[+readout]!) }
-    else if (key === 'g' && full) dialOn = !dialOn
+    else if (key === 'i') overlay('read')
+    else if (key === 'g') overlay('dial')
     else if (!full || !/^([1-5]|page(up|down))$/.test(key)) return // those are for the page behind (Shortcuts.tsx)
     e.preventDefault()
   }
   const onDbl = (e: Event): void => { if ((e.target as Element).matches('.player-pic')) toggle() }
 
   lead.onmousedown = btn.onmousedown = (e) => e.preventDefault() // Space goes on playing, not leaving
-  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') vsIdeal = !vsIdeal } // painted by the slot's own click
+  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') { vsIdeal = !vsIdeal; shape = '' } } // painted by the slot's own click
   btn.onclick = toggle
   const me = (ui = { paint, draw })
   const off = sync.onFrame((_i, t) => {
@@ -313,8 +342,10 @@ export function attach(sync: PassSync): () => void {
     paint(t)
   })
   const unsub = store.subscribe(later)
-  const ro = new ResizeObserver(() => { shape = ''; later() })
+  const reshape = (): void => { shape = ''; litAt = -Infinity; later() }
+  const ro = new ResizeObserver(reshape)
   ro.observe(pic)
+  for (const k of ['resize', 'loadeddata', 'seeked']) pic.addEventListener(k, reshape) // the film's own size is known, or another's; its picture is there
   addEventListener('keydown', onKey, true)
   slot.addEventListener('dblclick', onDbl)
   slot.addEventListener('click', later)
@@ -327,8 +358,8 @@ export function attach(sync: PassSync): () => void {
     off()
     unsub()
     ro.disconnect()
+    for (const k of ['resize', 'loadeddata', 'seeked']) pic.removeEventListener(k, reshape)
     cancelAnimationFrame(soon)
-    clearTimeout(hush)
     removeEventListener('keydown', onKey, true)
     slot.removeEventListener('dblclick', onDbl)
     slot.removeEventListener('click', later)

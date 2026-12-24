@@ -2,6 +2,7 @@
 // who sees it (WEB-111); take it as a picture, a clip (WEB-128) or a file (WEB-115); delete it: a row for each (WEB-178). Fetched at the first press.
 
 import { useState } from 'preact/hooks'
+import { Segmented } from '../kit/controls'
 import { api } from './api'
 import { VISIBILITIES, type LapPost, type Visibility } from './contracts'
 import { refreshFeed } from './kept'
@@ -10,13 +11,13 @@ import { SaveButton, WHO, failed } from './ui'
 
 /** `onChange`: also what it ranks with, and what it is compared with, may be others. */
 const Edit = (props: { post: LapPost; onChange: () => void }) => (
-  <Opens label="Edit…" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
+  <Opens label="Edit" icon="pencil-simple" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
 )
 /** The user's own lap or session, as a file to send. */
-const ToFile = (props: { post: LapPost }) => <Opens label="Save as file…" load={() => import('./SaveFile')} open={(m, from) => m.openSave(from, props.post)} />
+const ToFile = (props: { post: LapPost }) => <Opens label="Send to a friend" icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
 
 const ToClip = (props: { post: LapPost }) => (
-  <Opens label="Save a vertical clip…" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
+  <Opens label="Save a vertical clip" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
 )
 /** Who sees one's own post, changed in place (WEB-111). `onChange`: what is ranked, and what it is compared with, may be others. */
 function Audience(props: { post: LapPost; onChange: () => void }) {
@@ -37,7 +38,7 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
   }
   return (
     <>
-      <span class="note" aria-hidden="true">Who can see it</span><select aria-label="Who can see it" value={v} onChange={(e) => void pick(e.currentTarget.value as Visibility)}>{VISIBILITIES.map((x) => <option key={x} value={x}>{WHO[x]}</option>)}</select>
+      <Segmented label="Who can see it" options={VISIBILITIES.map((x) => ({ value: x, label: WHO[x] }))} value={v} onChange={(x) => void pick(x)} />
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </>
   )
@@ -48,8 +49,8 @@ export default function OwnMenu(props: { post: LapPost; onChange: () => void; vs
   return (
     <div class="soc-own" role="group" aria-label={whole ? 'Your session' : 'Your lap'}>
       <div class="soc-acts"><Edit post={post} onChange={onChange} /><Audience post={post} onChange={onChange} /></div>
-      <div class="soc-acts"><ToPicture post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />{post.savedByMe ? <SaveButton post={post} /> : null}</div>
-      <div class="soc-acts"><Remove post={post} /></div>
+      <div class="soc-acts"><ToPicture row post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />{post.savedByMe ? <SaveButton post={post} /> : null}</div>
+      <div class="soc-acts"><Remove row post={post} /></div>
     </div>
   )
 }

@@ -1,11 +1,69 @@
-/* What can be done with a comment, its answers, and the word after a delete (WEB-117), with their chunk. */
+/* The comments (WEB-219): a list and, under it, the line to write in. In a page, in a sheet of a phone, or in a panel at the right. */
+.cm { display: flex; flex-direction: column; min-width: 0; min-height: 0; color: var(--fg); }
+.cm p, .cm ul { margin: 0; padding: 0; } .cm ul { list-style: none; }
+.soc .cm > h2 { margin: 0; padding-bottom: var(--s3); font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
+.cm-tag { flex: none; align-self: center; margin-left: auto; color: var(--fg-3); font-size: 11px; font-weight: 700; }
+.cm-order { flex: none; display: flex; gap: var(--s2); padding-bottom: var(--s3); overflow-x: auto; scrollbar-width: none; } .cm-order > .k-chip { min-height: 32px; font-size: 13px; }
+.cm-list { flex: 1; min-height: 0; } .cm-list:focus { outline: none; }
+.cm-list > li { padding: var(--s3) 0; } .cm-list li { display: flex; gap: var(--s3); border-radius: var(--r-s); }
+.cm-list li.pending { opacity: .6; } .cm-list li.lit { animation: cm-lit 1.6s var(--out); }
+@keyframes cm-lit { 0%, 45% { background: var(--sf2); box-shadow: 0 0 0 8px var(--sf2); } }
+.cm-face { flex: none; }
+.cm-what { flex: 1; min-width: 0; } .cm-what > .k-skel { margin-bottom: var(--s2); }
+.cm-by { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; font-size: 13px; line-height: 18px; color: var(--fg-2); } .cm-by a { color: var(--fg); text-decoration: none; } .cm-by a:hover { text-decoration: underline; } .cm-by b { font-weight: 650; }
+.cm-driver { padding: 0 6px; border-radius: 4px; background: var(--sf2); color: var(--fg-2); font-size: 11px; font-weight: 700; }
+.cm-ok { display: inline-flex; align-items: center; gap: 3px; color: var(--gain); font-weight: 650; }
+.cm-text { font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+/* The place: a flame dot, the corner, the clock, the speed. */
+.cm-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 26px; margin: 4px 0; padding: 2px 10px; border: 0; border-radius: 13px; background: var(--sf2); color: var(--fg); font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: left; text-decoration: none; }
+.cm-chip::after { content: ""; position: absolute; inset: -9px 0; } .cm-chip:hover { background: var(--sf3); }
+:is(.cm-chip, .cm-at) > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--flame); } .cm-chip em { flex-shrink: 1; min-width: 0; padding-left: 6px; border-left: 1px solid var(--hair-2); font-style: normal; color: var(--fg-2); }
+.cm-does { display: flex; align-items: center; margin-left: calc(-1 * var(--s2)); }
+.cm-does button, .cm-unfold { min-height: 32px; padding: 0 var(--s2); border: 0; background: none; color: var(--fg-2); font-size: 13px; font-weight: 600; } .cm-does button:hover, .cm-unfold:hover { color: var(--fg); background: none; } .cm-does .yes { color: var(--gain); }
+.cm-does .cm-more { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
+.cm-unfold { padding-left: 0; } .cm-unfold::before { content: ""; display: inline-block; vertical-align: middle; width: 24px; height: 1px; margin-right: var(--s2); background: var(--hair-2); }
+.cm-list ul { margin: var(--s2) calc(-32px - var(--s3)) 0 0; display: flex; flex-direction: column; gap: var(--s3); }
+.cm-felt { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.cm-felt button { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: var(--sf2); color: var(--fg-2); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; animation: cm-pop var(--d-4) var(--spring); } .cm-felt button:hover { background: var(--sf3); }
+.cm-felt [aria-pressed=true] { background: color-mix(in srgb, var(--flame) 22%, var(--sf2)); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--flame); }
+@keyframes cm-pop { from { transform: scale(.6); } }
+.cm-like { flex: none; align-self: flex-start; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 32px; min-height: 40px; padding: var(--s2) 0 0; border: 0; background: none; color: var(--fg-3); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; } .cm-like:hover { background: none; color: var(--fg); }
+.cm-like[aria-pressed=true] { color: var(--like); } .cm-like[aria-pressed=true] svg { animation: cm-pop var(--d-4) var(--spring); }
+.cm-list > li.cm-none { flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s8) var(--s4); text-align: center; color: var(--fg-2); font-size: 13px; } .cm-none b { color: var(--fg); font-size: 17px; }
+.cm-closed { display: flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 52px; color: var(--fg-2); font-size: 14px; }
+
+/* The composer stays at the bottom of what it is in. */
+.cm-form { position: sticky; z-index: 2; bottom: var(--cm-foot, var(--bar-b, 0px)); flex: none; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) 0; background: var(--cm-bg, var(--bg)); border-top: 1px solid var(--hair); box-shadow: 0 24px 0 var(--cm-bg, var(--bg)); }
+.cm-line { display: flex; align-items: center; gap: var(--s2); min-height: 44px; }
+.cm-line .soc-naming input { min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; } .cm-line .soc-naming input::placeholder { color: var(--fg-2); }
+.cm-send { flex: none; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--g-heat); color: var(--on-flame); font-size: 15px; font-weight: 700; animation: cm-pop var(--d-3) var(--spring); } .cm-send:hover { filter: brightness(1.08); background: var(--g-heat); }
+.cm-quick { display: flex; justify-content: space-between; max-width: 340px; } .cm-quick button { width: 44px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: none; font-size: 22px; line-height: 1; transition: transform var(--d-2) var(--spring); } .cm-quick button:hover { background: var(--sf2); } .cm-quick button:active { transform: scale(1.3); }
+.cm-where { display: flex; flex-direction: column; gap: 6px; } .cm-pick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.cm-pick button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--sf2); color: var(--fg-2); font-size: 13px; font-weight: 600; } .cm-pick button:hover { background: var(--sf3); }
+.cm-pick [aria-checked=true] { background: color-mix(in srgb, var(--flame) 20%, var(--sf2)); color: var(--fg); } .cm-pick [aria-checked=true] svg { color: var(--flame-t); }
+.cm-at { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 2px !important; font-size: 13px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg); } .cm-at button, .cm-at span { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 var(--s2); border: 0; border-radius: 13px; background: var(--sf2); color: var(--fg-2); font-size: 12px; font-weight: 600; }
+.cm-to { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--fg-2); } .cm-to b { color: var(--fg); } .cm-to button { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-2); }
+.cm-err { color: var(--err); font-size: 13px; }
+@media (pointer: coarse) { .cm-does button, .cm-unfold { min-height: var(--tap); } .cm-pick button::after, .cm-felt button::after, .cm-order > .k-chip::after { content: ""; position: absolute; inset: -7px 0; } .cm-to button { width: var(--tap); height: var(--tap); } }
+
+/* In a sheet: the list scrolls, the composer stands. */
+.cm-sheet { --cm-bg: var(--sf1); --cm-foot: 0px; } .cm-sheet .k-sheet-body { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
+:is(.cm-sheet, .cm-side) .cm { flex: 1; min-height: 0; } :is(.cm-sheet, .cm-side) .cm-list { overflow-y: auto; overscroll-behavior: contain; margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); } .cm-sheet .cm-form { padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+:is(.cm-sheet, .cm-side) :is(.cm-does, .cm-line, .cm-form) button { outline-offset: -2px; }
+/* The media stays to be seen over it. */
+.cm-sheet::backdrop { background: #0006; }
+.cm-side { --cm-bg: var(--sf1); --cm-foot: 0px; position: fixed; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; width: 400px; padding: 0 var(--s5) 0; background: var(--sf1); color: var(--fg); box-shadow: var(--e3); animation: cm-in var(--d-3) var(--glide); } .cm-side:focus { outline: none; }
+.cm-side > header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 64px; margin-right: calc(-1 * var(--s3)); }
+@keyframes cm-in { from { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .cm-side, .cm-send, .cm-felt button, .cm-like svg { animation: none !important; } }
+
+/* One's own comment, written anew, and the word after a delete: also beside a lap's corners (LearnLap). */
 .soc-does { display: flex; flex-wrap: wrap; margin-left: calc(-1 * var(--s2)); }
-.soc-does button { min-height: 32px; padding: 0 var(--s2); border: 0; background: none; color: var(--dim); font-size: var(--t-s); } .soc-does button:hover { color: var(--fg); }
-.soc-does [aria-pressed="true"] { color: var(--acc); font-weight: 650; }
+.soc-does button { min-height: 32px; padding: 0 var(--s2); border: 0; background: none; color: var(--fg-2); font-size: var(--t-s); } .soc-does button:hover { color: var(--fg); }
+.soc-does [aria-pressed="true"] { color: var(--flame-t); font-weight: 650; }
 @media (pointer: coarse) { .soc-does button { min-height: var(--tap); min-width: var(--tap); } }
-.soc-comments .soc-comments { margin-top: var(--s3); padding-left: var(--s3); border-left: 2px solid var(--line); gap: var(--s3); } .soc-comments p { overflow-wrap: anywhere; }
-.soc-rewrite { margin-top: var(--s2); } .soc-rewrite .soc-naming { flex-basis: 200px; } .soc-rewrite .soc-err { flex-basis: 100%; }
-#soc-com:focus { outline: none; }
-.soc-toast p { position: fixed; z-index: 20; bottom: calc(52px + var(--s3)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: calc(100vw - 2 * var(--s3)); margin: 0;
-  padding: 0 0 0 var(--s4); min-height: var(--tap); border: 1px solid var(--line-2); border-radius: var(--r2); background: var(--raise); font-size: 14px; box-shadow: 0 4px 16px #0009; }
-.soc-toast button { border: 0; background: none; color: var(--acc); font-weight: 650; font-size: 14px; } .soc-toast span:last-child { padding-right: var(--s4); }
+.soc-comments .soc-comments { margin-top: var(--s3); padding-left: var(--s3); gap: var(--s3); } .soc-comments p { overflow-wrap: anywhere; }
+.soc-rewrite { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); } .soc-rewrite .soc-naming { flex-basis: 200px; } .soc-rewrite .soc-err { flex-basis: 100%; }
+.soc-toast p { position: fixed; z-index: 20; bottom: calc(var(--bar-b, 52px) + var(--s4)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: calc(100vw - 2 * var(--s3)); margin: 0; padding: 0 0 0 var(--s4); min-height: 48px; border-radius: var(--r-m); background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 600; box-shadow: var(--e2); }
+.soc-toast button { border: 0; background: none; color: inherit; font-weight: 800; font-size: 14px; } .soc-toast span:last-child { padding-right: var(--s4); }
+.w-side .cm { --cm-foot: 0px; padding: 0 var(--s4); --cm-bg: var(--panel); }

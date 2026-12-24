@@ -1,9 +1,16 @@
 // Challenges, and clubs, in a list (WEB-126): on their own pages, a club's and Explore. And how long there is left, by the reader's own clock.
 
 import { useEffect, useState } from 'preact/hooks'
+import '../boards/board.css'
+import '../boards/cards.css'
 import './groups.css'
-import { lapTime } from '../app/format'
-import type { Challenge, ChallengeState, Club } from './contracts'
+import { useArt } from '../boards/lines'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { LapTime } from '../kit/marks'
+import { TrackArt } from '../kit/TrackArt'
+import { api } from './api'
+import type { Challenge, ChallengeState, Club, User } from './contracts'
 import type { Thing } from './Moderate'
 import { to } from './routes'
 import { day, nth, plural } from './ui'
@@ -42,33 +49,64 @@ export function GroupMore(props: { of: Thing; onHidden: () => void }) {
     say(false)
     import('./Moderate').then((m) => { if (from.isConnected) m.openGroup(from, props.of, props.onHidden) }, (err) => { console.error(err); say(true) })
   }
-  return <><button type="button" class="soc-act soc-more-act" aria-haspopup="dialog" aria-label={what} title="Hide or report" onClick={open}>⋯</button>{error ? <span class="soc-err" role="alert">That didn't load. Try again.</span> : null}</>
+  return <><button type="button" class="k-icon-btn" aria-haspopup="dialog" aria-label={what} title="Hide or report" onClick={open}><Icon name="dots-three" /></button>{error ? <span class="soc-err" role="alert">That didn't load. Try again.</span> : null}</>
 }
 
 /** `state`: they are under a heading that says it already (WEB-173). */
 export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?: boolean }) {
-  const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt]))
+  const now = useNow(props.list.flatMap((c) => [c.startsAt, c.endsAt])), art = useArt()
   return (
-    <ul class="soc-chals">
-      {props.list.map((c) => (
-        <li key={c.id}>
-          <a class="name" href={to.challenge(c.id)}>{c.title}</a> {props.state && stateAt(c, now) === c.state ? null : <StateTag state={stateAt(c, now)} />}
-          <span class="note what">{[c.track.name, c.vehicleClass, c.conditions, props.club ? null : c.club ? `for ${c.club.name}` : 'for everyone'].filter(Boolean).join(' · ')}</span>
-          <span class="note tnum time">{when(c, now)}</span>
-          {stateAt(c, now) === 'upcoming' ? null : <span class="note lead">{c.leader ? <>{plural(c.drivers, 'driver')} · {c.leader.author.name} <a class="tnum" href={to.lap(c.leader.id)}>{lapTime(c.leader.lapTimeS)}</a>{c.me ? ` · you are ${nth(c.me.rank)}` : ''}</> : stateAt(c, now) === 'finished' ? 'Nobody had a lap in it' : 'No lap in it yet'}</span>}
-        </li>
-      ))}
+    <ul class="bd-cards">
+      {props.list.map((c) => {
+        const s = stateAt(c, now), line = art?.get(c.track.id), over = s === 'finished'
+        return (
+          <li key={c.id} class="bd-card">
+            <span class="bd-art" data-theme="dark">
+              {line ? <TrackArt line={line} foot={0.1} /> : null}
+              <span class="bd-on top"><span class={s === 'running' ? 'bd-pill running' : 'bd-pill'}>{s === 'running' ? `${span(c.endsAt - now)} left` : s === 'upcoming' ? `Starts in ${span(c.startsAt - now)}` : 'Finished'}</span>{c.me ? <span class="bd-pill mine">You {over ? 'finished' : 'are'} {nth(c.me.rank)}</span> : null}</span>
+            </span>
+            <div class="bd-body">
+              <a class="bd-go bd-title" href={to.challenge(c.id)}>{c.title}</a>
+              <span class="k-meta">{[c.track.name, c.vehicleClass, c.conditions, props.club ? null : c.club?.name].filter(Boolean).join(' · ')}</span>
+              {s === 'running' ? <span class="bd-progress" aria-hidden="true"><i style={{ width: `${(100 * (now - c.startsAt)) / (c.endsAt - c.startsAt)}%` }} /></span> : null}
+              {s === 'upcoming' ? null : c.leader ? (
+                <span class="bd-line"><span class="bd-lead"><Avatar user={c.leader.author} size={28} ring={over ? 'record' : undefined} /><span>{over ? 'Won by ' : ''}{c.leader.author.name}</span></span><span class="bd-line"><LapTime s={c.leader.lapTimeS} /><span class="k-meta">{plural(c.drivers, 'driver')}</span></span></span>
+              ) : <span class="k-meta">{over ? 'Nobody had a lap in it' : 'No lap yet'}</span>}
+            </div>
+          </li>
+        )
+      })}
     </ul>
   )
 }
 
+/** A few of those in it, then how many there are. */
+export function Faces(props: { of: readonly User[]; n: number; what?: string }) {
+  return <span class="bd-faces">{props.of.slice(0, 5).map((u) => <Avatar key={u.id} user={u} size={28} />)}<span class="k-meta">{plural(props.n, props.what ?? 'driver')}</span></span>
+}
+/** A list names no members: each club's page does, and its faces come after the cards. */
+function Members(props: { club: Club }) {
+  const [people, set] = useState<User[]>([])
+  useEffect(() => { let on = true; api.club(props.club.id).then((c) => on && set(c.people), () => {}); return () => { on = false } }, [props.club.id, props.club.members])
+  return <Faces of={people} n={props.club.members} />
+}
 export function ClubList(props: { list: Club[] }) {
+  const art = useArt()
   return (
-    <ul class="soc-clubs">
-      {props.list.map((c) => (
-        <li key={c.id}><a class="name" href={to.club(c.id)}>{c.name}</a>{c.member ? <span class="soc-tag own">Yours</span> : null}
-          <span class="note">{[c.homeTrack?.name, plural(c.members, 'driver')].filter(Boolean).join(' · ')}</span></li>
-      ))}
+    <ul class="bd-cards">
+      {props.list.map((c) => {
+        const line = c.homeTrack && art?.get(c.homeTrack.id)
+        return (
+          <li key={c.id} class="bd-card">
+            <span class="bd-art" data-theme="dark">{line ? <TrackArt line={line} turn={20} zoom={1.25} /> : <Icon name="users" size={48} class="bd-none" />}{c.member ? <span class="bd-on top"><span class="bd-pill mine">Yours</span></span> : null}</span>
+            <div class="bd-body">
+              <a class="bd-go bd-title" href={to.club(c.id)}>{c.name}</a>
+              {c.homeTrack ? <span class="k-meta">{c.homeTrack.name}</span> : null}
+              <Members club={c} />
+            </div>
+          </li>
+        )
+      })}
     </ul>
   )
 }

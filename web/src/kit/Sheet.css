@@ -1,0 +1,31 @@
+html:has(dialog.k-sheet[open]) { overflow: hidden; }
+.k-sheet { position: fixed; inset: 0; margin: auto; width: min(560px, calc(100vw - 32px)); height: fit-content; max-height: min(86dvh, 800px); padding: 0; border: 0; border-radius: var(--r-l); overflow: hidden; background: var(--sf1); color: var(--fg); box-shadow: var(--e3); overscroll-behavior: contain;
+  transition: transform var(--d-3) var(--glide), opacity var(--d-2); }
+.k-sheet:focus { outline: none; } .k-sheet[open] { display: flex; } .k-sheet.wide { width: min(960px, calc(100vw - 48px)); }
+.k-sheet-in { flex: 1; min-width: 0; display: flex; flex-direction: column; max-height: inherit; }
+.k-sheet::backdrop { background: #000a; transition: opacity var(--d-2); }
+.k-sheet-top { flex: none; touch-action: none; } .k-sheet-grab { display: none; }
+.k-sheet-row { display: flex; align-items: center; gap: var(--s2); min-height: 56px; padding: 0 var(--s2) 0 var(--s5); } .k-sheet-row > h2 { flex: 1; min-width: 0; }
+.k-sheet-x { color: var(--fg-2); }
+.k-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s5) var(--s5); }
+@starting-style { .k-sheet[open] { opacity: 0; transform: scale(.96); } .k-sheet[open]::backdrop { opacity: 0; } }
+.k-sheet.going { opacity: 0; transform: scale(.98); transition: transform var(--d-2) var(--in), opacity var(--d-2) var(--in); } .k-sheet.going::backdrop { opacity: 0; }
+@media (min-width: 768px) {
+  .k-sheet.panel { inset: 0 0 0 auto; margin: 0; width: 400px; height: 100dvh; max-height: none; border-radius: 0; }
+  .k-sheet.panel.going { opacity: 1; transform: translateX(100%); }
+  @starting-style { .k-sheet.panel[open] { opacity: 1; transform: translateX(100%); } }
+}
+@media (max-width: 767px) {
+  .k-sheet, .k-sheet.wide { inset: auto 0 0; margin: 0; width: 100%; max-width: none; height: var(--tall, fit-content); max-height: min(92dvh, var(--tall, 92dvh)); border-radius: var(--r-xl) var(--r-xl) 0 0; }
+  /* What shows under it when it is pulled past its height. */
+  .k-sheet { overflow: visible; } .k-sheet-in { overflow: hidden; border-radius: inherit; } .k-sheet::after { content: ""; position: absolute; inset: 100% 0 auto; height: 80px; background: inherit; }
+  .k-sheet-grab { display: block; width: 36px; height: 4px; margin: 10px auto 2px; border-radius: 2px; background: var(--hair-2); }
+  .k-sheet-row { min-height: 48px; padding-left: var(--s4); } .k-sheet-body { padding: 0 var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); }
+  .k-sheet.going, .k-sheet.panel.going { opacity: 1; transform: translateY(105%); } .k-sheet.thrown { transition: transform var(--d-2) linear; }
+  @starting-style { .k-sheet[open] { opacity: 1; transform: translateY(100%); } }
+}
+@media (prefers-reduced-motion: reduce) { .k-sheet, .k-sheet.going { transform: none !important; } .k-sheet.going { opacity: 0 !important; } }
+.k-row { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 64px; padding: var(--s1) var(--s3); margin: 0; border: 0; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; text-decoration: none; font-size: 15px; }
+.k-sheet-body > .k-row, .k-sheet-body > * > .k-row { width: calc(100% + 2 * var(--s3)); margin: 0 calc(-1 * var(--s3)); }
+.k-row:hover { background: var(--sf2); } .k-row-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sf2); } .k-row:hover .k-row-icon { background: var(--sf3); }
+.k-row-what { flex: 1; min-width: 0; } .k-row-what b { display: block; font-weight: 650; } .k-row-what .k-meta { display: block; }

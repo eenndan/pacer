@@ -29,11 +29,15 @@ import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/qu
 import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 import { inMph, unitOf } from '../analysis/mph'
+import { passStrip } from '../analysis/quickest'
+import { counted, levelOf } from '../analysis/typical'
 import { paletteNote } from '../analysis/statsTables'
 import './stats.css'
-import { Cues, SmallVideo } from './Cues'
-import { Shortcuts } from './Shortcuts'
+import { LazyGMeter } from './lazySlots'
+import { CORNER_VIEWS, GROUPS, setPanels, usePanels } from './panels'
 import { HUE, U } from './format'
+import { PassStrip } from './PassStrip'
+import { Card, CornerName, Go, Grid, MoreButton, placeOf, Tiles } from './statsParts'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
 const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
 
@@ -65,7 +69,7 @@ type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights'
   | 'lapcorners'   // WEB-150
   | 'marks'   // WEB-161
 // WEB-64: the desktop page's SESSION, SPEED · G and DRIVING tile groups, one tab (analysis/statsTiles.ts).
-type TilesTabId = TabId | 'session'
+type TilesTabId = TabId | 'session' | 'gmeter'
 const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 
 interface Tab { id: TilesTabId; label: string }
@@ -142,27 +146,30 @@ function CopySummary(props: { s: Session; raw: Session; demo: boolean }) {
     }
   }
   return (
-    <p class="note stats-acts" style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
+    <p class="stats-acts">
       <button type="button" data-report="copy" onClick={() => void copy()}
         title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
-        Copy stats summary</button>
+        Copy summary</button>
       {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save(0)}
         title="A one-page self-contained report: session stats, lap table, map + chart snapshots — in the speed unit you're reading on screen">
-        Save session report…</button> : null}
+        Save report</button> : null}
       {props.s.stats?.idealSegs ? <button type="button" data-report="csv" onClick={() => void save(1)}
         title="One row per lap: time, distance, splits, each corner's time and apex speed, for a spreadsheet; always in km/h">
-        Save lap times (CSV)…</button> : null}
+        Lap times, CSV</button> : null}
       {props.s.stats?.idealSegs && lapN !== null ? <button type="button" data-report="channels" onClick={() => void save(2)}
         title="One row per sample of the lap: time, the GPS coordinates of where you drove, distance, speed, g, for a spreadsheet or a program; always in m/s and km/h">
         {/* WEB-187: such a file is passed on: said on the button itself, which a phone's row of buttons cannot hide */}
-        Save lap {lapN}'s channels and GPS coordinates (CSV)…</button> : null}
+        Lap {lapN} with GPS coordinates, CSV</button> : null}
       {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
       <span data-report="said">{said}</span>
     </p>
   )
 }
 
-export default function StatsPanel(props: { session: Session }) {
+/** WEB-209: `part`: which of the page's tabs this is: Corners with its three views, Stats with its four groups, or Marks. `shown`: that tab is
+ *  the one in sight. */
+export default function StatsPanel(props: { session: Session; part: 'corners' | 'stats' | 'marks'; shown: boolean }) {
+  const { part } = props, { open } = usePanels()
   // WEB-106: every text below (the copied summary, the hovers and the saved report too) from the session in the
   // chosen unit; the charts take the session itself, which they keep their data by
   const raw = props.session, s = U.mph ? inMph(raw) : raw, unit = unitOf(s)[0]
@@ -190,8 +197,7 @@ export default function StatsPanel(props: { session: Session }) {
   // WEB-53: only with sector lines (the desktop hides both without): the map's Add sector (WEB-54).
   if (st?.sectors?.length) tabs.push({ id: 'sectors', label: 'Sectors' })
   if (st?.splits?.rows.length) tabs.push({ id: 'splits', label: 'Splits' })
-  if (st) tabs.push({ id: 'marks', label: 'Marks' })
-  const [picked, setPicked] = useState<TilesTabId>('corners')
+  if (s.g) tabs.push({ id: 'gmeter', label: 'g-meter' })
   // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
   const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
   // WEB-76: the hovers (./StatsHovers.ts): one controller on the panel body, reading the current
@@ -219,34 +225,16 @@ export default function StatsPanel(props: { session: Session }) {
   useStore((x) => x.late)   // the message fills the same Session in
   useEffect(() => { const t = setTimeout(setTired, 10_000, raw.key); return () => clearTimeout(t) }, [raw.key])
   const held = !raw.kept && !st?.report && tired !== raw.key
-  useEffect(() => {   // a key asked for a tab meanwhile (Shortcuts.tsx)
-    const box = body?.closest<HTMLElement>('details'), want = box?.dataset.tab
-    if (held || !want) return
-    delete box!.dataset.tab
-    setPicked(want as TilesTabId)
-  }, [held])
-  const cur = tabs.find((t) => t.id === picked) ?? tabs[0]
-  const charts = useCharts(cur?.id === 'pace' || cur?.id === 'session')
-  // WEB-183: on a phone the tabs are one row that scrolls: the picked one is in its middle, as the panel opens and at each pick.
-  const middle = () => {
-    const tab = document.getElementById(`stats-tab-${cur?.id}`), row = tab?.parentElement
-    if (row) row.scrollLeft = tab!.offsetLeft - row.offsetLeft - (row.clientWidth - tab!.offsetWidth) / 2
-  }
-  useEffect(middle, [cur?.id, held])
-  const summary = (
-      <summary>
-        <span class="where-title">Stats</span>
-        <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
-      </summary>
-  )
-  if (held) return (<>
-    <details class="where stats">
-      {summary}
-      <div class="where-body stats-body" ref={setBody}><p class="note stats-wait">Working out the figures over your laps…</p></div>
-    </details>
-    <Shortcuts />
-  </>)
-  if (!cur) return null
+  const has = (id: string): boolean => tabs.some((t) => t.id === id)
+  const groups: (readonly [id: string, name: string, sections: readonly string[]])[] = part === 'marks' ? [['marks', 'Marks', ['marks']]]
+    : part === 'corners' ? CORNER_VIEWS.filter(([id]) => has(id)).map(([id, name]) => [id, name, [id]] as const)
+    : GROUPS.map(([id, name, of]) => [id, name, of.filter(has)] as const).filter((g) => g[2].length)
+  const cur = groups.find((g) => g[0] === (part === 'corners' ? open.corners : open.stats)) ?? groups[0]
+  const on = (id: TilesTabId): boolean => !!cur?.[2].includes(id)
+  const charts = useCharts(props.shown && (on('pace') || on('session')))
+  if (part === 'marks') return <div class="stats stats-body"><MarksTab session={s} /></div>
+  if (held) return <div class="stats stats-body" ref={setBody}><p class="note stats-wait">Working out the figures over your laps…</p></div>
+  if (!cur) return <div class="stats stats-body"><p class="note stats-wait">{s.noLaps ?? 'No figures for this recording.'}</p></div>
   const target = lapN ?? s.summary.fastestN
   const go = (n: number) => {
     if (target == null) return
@@ -281,155 +269,100 @@ export default function StatsPanel(props: { session: Session }) {
     if (store.get().selectedLapN !== n) store.set({ selectedLapN: n })
     if (idx !== null) scrubTo(idx)
   }
+  const pick = (id: string) => setPanels({ open: { ...open, [part]: id } })
   const onKey = (e: KeyboardEvent) => {
-    const k = tabs.findIndex((t) => t.id === cur.id)
-    const to = e.key === 'ArrowRight' ? (k + 1) % tabs.length : e.key === 'ArrowLeft' ? (k - 1 + tabs.length) % tabs.length
-      : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1
-    if (to < 0) return
+    const k = groups.indexOf(cur), n = groups.length
+    const to = { ArrowRight: (k + 1) % n, ArrowLeft: (k - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
+    if (to === undefined) return
     e.preventDefault()
-    setPicked(tabs[to]!.id)
-    ;(document.getElementById(`stats-tab-${tabs[to]!.id}`) as HTMLElement | null)?.focus()
+    pick(groups[to]![0])
+    document.getElementById(`stats-tab-${groups[to]![0]}`)?.focus()
   }
-  return (<>
-    <details class="where stats" onToggle={middle}>
-      {summary}
-      <div class="where-body stats-body" ref={setBody}>
+  const id = (what: string) => `stats-cap-${what}`
+  const play = (n: number) => { if (target != null) void passes(s, (m) => m.playLapPass(s, target, n)) }
+  const menu = (lap: number, key: number, e: MouseEvent, best = false) => { const at = placeOf(e); void import('./rowMenu').then((m) => m.passMenu(s, lap, key, at, best)) }
+  const lapRow = (r: { n: number; cells: string[] }) => ({ key: r.n, class: r.n === lapN ? 'current' : undefined, onClick: () => pickLap(r.n),
+    head: <Go on={r.n === lapN} says={`Lap ${r.n}: select it`} onClick={() => pickLap(r.n)}>{r.cells[0]}</Go>, cells: r.cells.slice(1) })
+  const place = (r: { n: number; cells: string[] }) => ({ key: r.cells[0]!, onClick: () => go(r.n),
+    head: <Go says={`${r.cells[0]}: show C${r.n} on lap ${target ?? ''}`} onClick={() => go(r.n)}>{r.cells[0]}</Go>, cells: r.cells.slice(1) })
+  const plain = (cells: string[]) => ({ key: cells[0]!, head: cells[0], cells: cells.slice(1) })
+  const strips = (r: QuickestRow) => {
+    const c = s.corners?.list.findIndex((x) => x.n === r.key) ?? -1
+    const far = new Set(c < 0 ? [] : (st?.byLap?.rows ?? []).filter((x) => x.cells[2 + c]?.includes('▼')).map((x) => x.n))
+    return passStrip(counted(s, r.key), r.laps, far, levelOf(s, r.key))
+  }
+  const T = st?.tiles
+  return (
+      <div class="stats stats-body" ref={setBody}>
+        {groups.length > 1 ? <div class="stats-top">
+          <div class="seg stats-tabs" role="tablist" aria-label={part === 'corners' ? 'Corners' : 'Stats'} onKeyDown={onKey}>
+            {groups.map(([g, name]) => (
+              <button type="button" role="tab" id={`stats-tab-${g}`} key={g} aria-selected={g === cur[0]}
+                aria-controls={`stats-panel-${part}`} tabIndex={g === cur[0] ? 0 : -1} class="stats-tab"
+                onClick={() => pick(g)}>{name}</button>
+            ))}
+          </div>
+        </div> : null}
         {s.noLaps ? <div class="stats-nolaps" role="note">
           <p class="stats-nolaps-banner">{NO_LAPS_BANNER}</p>
           <p class="note">{s.noLaps}</p>
         </div> : null}
-        {st?.report?.v && st.tiles && st.pace ? <CopySummary s={s} raw={raw} demo={demo} /> : null}
-        <div class="stats-tabs" role="tablist" aria-label="Stats tables" onKeyDown={onKey}>
-          {tabs.map((t) => (
-            <button type="button" role="tab" id={`stats-tab-${t.id}`} key={t.id} aria-selected={t.id === cur.id}
-              aria-controls={`stats-panel-${t.id}`} tabIndex={t.id === cur.id ? 0 : -1} class="stats-tab"
-              onClick={() => setPicked(t.id)}>{t.label}</button>
-          ))}
-        </div>
-        <div role="tabpanel" id={`stats-panel-${cur.id}`} aria-labelledby={`stats-tab-${cur.id}`} class="stats-panel">
-          {cur.id === 'session' ? <>
-            <p class="note stats-cap" id="stats-cap-session">The recording as a whole, then its speed and g peaks and how much of
-              each lap is spent on the brakes and coasting — medians and peaks over your clean laps, top speed over every valid
-              lap. A dash says what the figure lacks.</p>
-            {[st!.tiles!.session, st!.tiles!.speed, st!.tiles!.driving].map((grp, k) => grp ? (
-              <div key={k} class="stats-tiles">
-                <h3 class="stats-h" id={`stats-h-tiles-${k}`} {...(k === 2 ? { 'data-hover': 'driving', tabIndex: 0 } : {})}>{grp.heading}</h3>
-                <div class="stats-scroll" tabIndex={0} role="region" aria-labelledby={`stats-h-tiles-${k}`}>
-                  <table class="stats-table stats-facts stats-tilegroup" aria-describedby="stats-cap-session">
-                    <thead>
-                      <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
-                    </thead>
-                    <tbody>
-                      {/* the desktop has no time of day on the demo (Session._stats_wall_clock_ms) */}
-                      {grp.tiles.filter((t) => !(demo && t.caption === 'on track')).map((t) => (
-                        <tr key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}><th scope="row">{t.caption}</th><td>{t.value}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {grp.note ? <p class="note stats-cap">{grp.note}</p> : null}
-                {k === 1 && charts ? <><charts.Distributions session={raw} mph={s.mph} /><charts.FrictionCircle session={raw} /></> : null}
-              </div>
-            ) : k === 1 && charts ? <div key={k}><charts.Distributions session={raw} mph={s.mph} /><charts.FrictionCircle session={raw} /></div> : null)}
+        <div role="tabpanel" id={`stats-panel-${part}`} aria-labelledby={groups.length > 1 ? `stats-tab-${cur[0]}` : undefined} aria-label={groups.length > 1 ? undefined : cur[1]} class="stats-panel">
+          {on('gmeter') && props.shown ? <Card id="gmeter" title="g-meter"><LazyGMeter session={raw} /></Card> : null}
+          {on('session') && T ? <>
+            {[T.session, T.speed, T.driving].map((grp, k) => <>
+              {grp ? <Card key={k} id={['session', 'speed', 'drivingtiles'][k]!} title={grp.heading} hover={k === 2 ? 'driving' : undefined}
+                about={<>{['The recording as a whole.', 'Peaks over your clean laps, top speed over every valid lap.', 'How much of each lap is spent on the brakes and coasting: medians over your clean laps.'][k]} A dash says what the figure lacks.{grp.note ? ` ${grp.note}` : ''}</>}>
+                {/* the desktop has no time of day on the demo (Session._stats_wall_clock_ms) */}
+                <Tiles name={grp.heading} by={id(['session', 'speed', 'drivingtiles'][k]!)} of={grp.tiles.filter((t) => !(demo && t.caption === 'on track'))} />
+              </Card> : null}
+              {k === 1 && charts ? <><section class="sc"><charts.Distributions session={raw} mph={s.mph} /></section><section class="sc"><charts.FrictionCircle session={raw} /></section></> : null}
+            </>)}
           </> : null}
-          {cur.id === 'trust' ? <>
-            <h3 class="stats-h">DATA TRUST</h3>
-            <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
-              the data came from.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table" data-hover="trust">
-              <table class="stats-table stats-facts stats-trust" aria-describedby="stats-cap-trust">
-                <thead>
-                  <tr><th scope="col">Fact</th><th scope="col">What it says</th></tr>
-                </thead>
-                <tbody>
-                  {st!.trust!.map((r) => {
-                    const at = r.words ? r.value.indexOf(r.words, r.lead?.length ?? 0) : -1
-                    return (
-                      <tr key={r.term} class={r.caveat ? 'caveat' : undefined}>
-                        <th scope="row">{r.caveat ? <span aria-hidden="true">⚠ </span> : null}{r.term}</th>
-                        <td>{at < 0 ? r.value : <>{r.value.slice(0, at)}<strong class={`tone-${r.tone}`}>{r.words}</strong>{r.value.slice(at + r.words!.length)}</>}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </> : null}
-          {cur.id === 'pace' ? <>
-            <h3 class="stats-h">{st!.pace!.heading}</h3>
-            <p class="note stats-cap" id="stats-cap-pace">Your lap times over the clean laps (valid; no GPS dropout, not off the
-              line, not timed across a missing chapter). Race pace is your best run of three laps in a row; best rolling is the
-              fastest complete loop from any point on track — a target, not a lap you drove.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Pace table" data-hover="pace">
-              <table class="stats-table stats-facts stats-pace" aria-describedby="stats-cap-pace">
-                <thead>
-                  <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
-                </thead>
-                <tbody>
-                  {st!.pace!.rows.map((r) => <tr key={r.caption} data-hover={`tile:${r.caption}`} tabIndex={0}><th scope="row">{r.caption}</th><td>{r.value}</td></tr>)}
-                </tbody>
-              </table>
-            </div>
+          {on('trust') ? <Card id="trust" title="DATA TRUST" about="What every number on this page is worth: the caveats first, then where the data came from.">
+            <dl class="trust" data-hover="trust">
+              {st!.trust!.map((r) => {
+                const at = r.words ? r.value.indexOf(r.words, r.lead?.length ?? 0) : -1
+                return <div key={r.term} class={r.caveat ? 'caveat' : undefined}><dt>{r.term}</dt>
+                  <dd>{at < 0 ? r.value : <>{r.value.slice(0, at)}<strong class={`tone-${r.tone}`}>{r.words}</strong>{r.value.slice(at + r.words!.length)}</>}</dd></div>
+              })}
+            </dl>
+          </Card> : null}
+          {on('pace') ? <Card id="pace" title={st!.pace!.heading} about="Your lap times over the clean laps (valid; no GPS dropout, not off the line, not timed across a missing chapter). Race pace is your best run of three laps in a row; best rolling is the fastest complete loop from any point on track: a target, not a lap you drove.">
+            <Tiles name="Pace" by={id('pace')} of={st!.pace!.rows} />
             {charts ? <charts.PaceSpark session={raw} /> : null}
-          </> : null}
-          {cur.id === 'corners' ? <>
+          </Card> : null}
+          {on('corners') ? <>
             {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
-            <h3 class="stats-h">CORNERS · speeds in {unit}{grip ? ' · grip %' : ''}</h3>
-            <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
-              ◆ marks the corners where your passes vary most and cost most.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways" data-hover="corners">
-              <table class="stats-table" aria-describedby={st!.cornersNote ? 'stats-cap-corners stats-note-corners' : 'stats-cap-corners'}>
-                <thead>
-                  <tr>{COLUMNS.slice(0, grip ? 8 : 7).map((c, k) => <th scope="col" key={c} title={k ? `${c} (${UNITS[k] || unit})` : c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.corners.map((r) => (
-                    <tr key={r.n} class={r.marked ? 'marked' : undefined} onClick={() => go(r.n)}>
-                      <th scope="row">
-                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
-                          aria-label={`${r.cells[0]}, ${r.direction}-hand: show it on lap ${target ?? ''}`}>
-                          {r.cells[0]} <span class="stats-dir" aria-hidden="true">{r.direction === 'left' ? '↰' : '↱'}</span>
-                        </button>
-                      </th>
-                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {/* WEB-51: the desktop's note under the table (CornersSection._note_text) */}
-            {st!.cornersNote ? <p class="note stats-cap" id="stats-note-corners">{st!.cornersNote}</p> : null}
+            <Card id="corners" title={`Corners · ${unit}${grip ? ' · grip %' : ''}`} about={<>Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}, and ▶ plays it. ◆ marks the corners where your
+              passes vary most and cost most.{st!.cornersNote ? ` ${st!.cornersNote}` : ''}</>}>
+              <Grid name="Corners" class="corners" hover="corners" by={id('corners')} heads={COLUMNS.slice(0, grip ? 8 : 7)} tips={COLUMNS.map((c, k) => (k ? `${c} (${UNITS[k] || unit})` : c))}
+                more={(r, e) => target != null && menu(target, r.key as number, e, true)}
+                rows={st!.corners.map((r) => ({ key: r.n, class: r.marked ? 'marked' : undefined, onClick: () => go(r.n), cells: r.cells.slice(1),
+                  head: <CornerName name={r.cells[0]!} way={r.direction} play={() => play(r.n)} says={`${r.cells[0]}, ${r.direction}-hand: play lap ${target ?? ''}'s pass`} /> }))} />
+            </Card>
             {/* WEB-61: the desktop Corners tab's Quickest passes (QuickestPassTable), off CORNERS BY LAP */}
-            {quick ? <>
-              <h3 class="stats-h" id="stats-h-quickest">Quickest passes</h3>
-              <p class="note stats-cap" id="stats-cap-quickest">Your quickest pass through each corner (and each sector you drew
-                on the map), the lap it was on and the laps level with it: closer than the timing can tell apart. ★ marks a
-                quickest pass no other lap matches. A row shows that pass; the same row again, the next level lap.
-                {quick.level ? <> <span class="stats-level">{quick.level}</span>.</> : null}
-                {quick.notCounted ? <> {quick.notCounted}.</> : null}</p>
-              {quick.empty ? <p class="note stats-cap stats-empty"><strong>{quick.empty.title}.</strong> {quick.empty.body}</p> : (
-                <div class="stats-scroll" tabIndex={0} role="region" aria-label="Quickest passes table" data-hover="quickest">
-                  <table class="stats-table stats-quickest" aria-labelledby="stats-h-quickest" aria-describedby="stats-cap-quickest">
-                    <thead>
-                      <tr>{QUICKEST_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                    </thead>
+            {quick ? <Card id="quickest" title="Quickest passes" about={<>Your quickest pass through each corner (and each sector you drew on the map), and every other lap's, one dot each, quickest at the left. The
+              band is what the timing cannot tell apart, so the filled dots inside it are level. The dashed line is your typical pass; each row has a scale of its own. ★ marks a quickest pass no other lap matches. ▶ plays it, and
+              pressed again the next level lap; a dot plays that lap's.{quick.level ? ` ${quick.level}.` : ''}{quick.notCounted ? ` ${quick.notCounted}.` : ''}</>}>
+              {quick.empty ? <p class="stats-empty"><strong>{quick.empty.title}.</strong> {quick.empty.body}</p> : (
+                <div class="stats-scroll" data-hover="quickest">
+                  <table class="quickest" aria-labelledby="stats-h-quickest" aria-describedby={id('quickest')}>
+                    <thead><tr>{[...QUICKEST_COLUMNS, 'Every lap', 'More'].map((c) => <th scope="col" key={c}>{c}</th>)}</tr></thead>
                     <tbody>
                       {quick.rows.map((r, i) => {
-                        const k = cycled(r)
-                        const rule = r.key < 0 && (i === 0 || quick.rows[i - 1]!.key > 0)
+                        const k = cycled(r), at = r.laps[k ?? 0], strip = strips(r)
                         return (
-                          <tr key={r.key} class={[rule ? 'group' : '', k !== null ? 'current' : ''].join(' ').trim() || undefined}
-                            onClick={() => playPass(r)}>
-                            <th scope="row">
-                              <button type="button" class="stats-go" disabled={!r.laps.length}
-                                onClick={(e) => { e.stopPropagation(); playPass(r) }}
-                                aria-label={r.laps.length ? `${r.cells[0]}: play lap ${r.laps[k === null ? 0 : (k + 1) % r.laps.length]}'s pass` : `${r.cells[0]}: not timed`}>
-                                {r.cells[0]}{r.direction ? <> <span class="stats-dir" aria-hidden="true">{r.direction === 'left' ? '↰' : '↱'}</span></> : null}
-                              </button>
-                            </th>
-                            <td class={r.star ? 'q-star' : undefined}>{r.cells[1]}</td>
-                            <td>{r.cells[2]}</td>
-                            <td class={r.laps.length > 1 ? 'q-level' : 'q-level q-dim'}>{k === null ? r.cells[3] : r.cycle[k]}</td>
+                          <tr key={r.key} class={[r.key < 0 && (i === 0 || quick.rows[i - 1]!.key > 0) ? 'group' : '', k !== null ? 'current' : ''].join(' ').trim() || undefined}
+                            onClick={() => playPass(r)} onContextMenu={(e) => { if (at) { e.preventDefault(); menu(at, r.key, e, true) } }}>
+                            <th scope="row"><CornerName name={r.cells[0]!} way={r.direction} play={r.laps.length ? () => playPass(r) : null}
+                              says={r.laps.length ? `${r.cells[0]}: play lap ${r.laps[k === null ? 0 : (k + 1) % r.laps.length]}'s pass` : `${r.cells[0]}: not timed`} /></th>
+                            <td class={r.star ? 'q-time q-star' : 'q-time'}>{r.cells[1]}</td>
+                            <td class="q-lap">{r.laps.length ? `Lap ${r.cells[2]}` : r.cells[2]}</td>
+                            <td class="q-level">{k === null ? (r.laps.length > 1 ? `level with ${r.cells[3]}` : r.cells[3]) : r.cycle[k]}</td>
+                            <td class="q-strip">{strip ? <PassStrip strip={strip} name={r.cells[0]!} star={r.star} lapN={k === null ? lapN : r.laps[k]!}
+                              onPick={(n) => (r.key > 0 ? void passes(s, (m) => m.playLapPass(s, n, r.key)) : pickLap(n))} /> : null}</td>
+                            <td class="q-more">{at ? <MoreButton name={r.cells[0]!} onClick={(e) => menu(at, r.key, e, true)} /> : null}</td>
                           </tr>
                         )
                       })}
@@ -437,274 +370,61 @@ export default function StatsPanel(props: { session: Session }) {
                   </table>
                 </div>
               )}
-            </> : null}
+            </Card> : null}
           </> : null}
-          {cur.id === 'lapcorners' && target != null ? <LapCornersTab session={s} lapN={target} /> : null}
-          {cur.id === 'marks' ? <MarksTab session={s} /> : null}
-          {cur.id === 'braking' ? <>
-            <h3 class="stats-h">BRAKING</h3>
-            <p class="note stats-cap" id="stats-cap-braking">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
-              the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
-              peak all the way to the apex would begin — a model's bound, not a brake point to aim for.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Braking table, scrolls sideways" data-hover="braking">
-              <table class="stats-table stats-braking" aria-describedby="stats-cap-braking">
-                <thead>
-                  <tr>{BRAKE_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.braking!.map((r) => (
-                    <tr key={r.n} onClick={() => go(r.n)}>
-                      <th scope="row">
-                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
-                          aria-label={`${r.cells[0]}: show it on lap ${target ?? ''}`}>{r.cells[0]}</button>
-                      </th>
-                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </> : null}
-          {cur.id === 'coasting' ? <>
-            <h3 class="stats-h">{st!.coasting!.heading}</h3>
-            <p class="note stats-cap" id="stats-cap-coasting">Where your coasting happens: each clean lap's coasting split over
-              the corners and the straights between them, seconds per lap, most first. A row shows that place's corner (a
-              straight, the corner feeding it) on lap {target ?? '—'}.</p>
-            {st!.coasting!.rows.length ? (
-              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Coasting table, scrolls sideways" data-hover="coasting">
-                <table class="stats-table stats-coasting" aria-describedby="stats-cap-coasting stats-note-coasting">
-                  <thead>
-                    <tr>{COAST_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    {st!.coasting!.rows.map((r) => (
-                      <tr key={r.cells[0]} onClick={() => go(r.n)}>
-                        <th scope="row">
-                          <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
-                            aria-label={`${r.cells[0]}: show C${r.n} on lap ${target ?? ''}`}>{r.cells[0]}</button>
-                        </th>
-                        {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-            <p class="note stats-cap" id="stats-note-coasting">{st!.coasting!.note}</p>
-          </> : null}
-          {cur.id === 'straights' ? <>
-            <h3 class="stats-h">{st!.straights!.heading}</h3>
-            <p class="note stats-cap" id="stats-cap-straights">Each straight's time in seconds over your clean laps, the speed at
-              its end (trap), and how the corner before it is exited: your usual exit against your best lap's. A row shows
-              the corner feeding that straight on lap {target ?? '—'}.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Straights table, scrolls sideways" data-hover="straights">
-              <table class="stats-table stats-straights" aria-describedby={st!.straights!.note ? 'stats-cap-straights stats-note-straights' : 'stats-cap-straights'}>
-                <thead>
-                  <tr>{STRAIGHT_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.straights!.rows.map((r) => (
-                    <tr key={r.cells[0]} onClick={() => go(r.n)}>
-                      <th scope="row">
-                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
-                          aria-label={`${r.cells[0]}: show C${r.n} on lap ${target ?? ''}`}>{r.cells[0]}</button>
-                      </th>
-                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {on('lapcorners') && target != null ? <LapCornersTab session={s} lapN={target} /> : null}
+          {on('braking') ? <Card id="braking" title="BRAKING" about="Where you brake, over the clean laps: how far that point scatters (σ, and the furthest apart) in metres, the median brake's peak as a % of your session's hardest, and how far past it a stop held at that peak all the way to the apex would begin. That last one is a model's bound, not a brake point to aim for.">
+            <Grid name="Braking" class="stats-braking" hover="braking" by={id('braking')} heads={BRAKE_COLUMNS} rows={st!.braking!.map(place)} />
+          </Card> : null}
+          {on('coasting') ? <Card id="coasting" title={st!.coasting!.heading} about={<>Where your coasting happens: each clean lap's coasting split over the corners and the straights between them, seconds per lap, most first. A row shows
+            that place's corner (a straight, the corner feeding it) on lap {target ?? '—'}. {st!.coasting!.note}</>}>
+            {st!.coasting!.rows.length ? <Grid name="Coasting" class="stats-coasting" hover="coasting" by={id('coasting')} heads={COAST_COLUMNS} rows={st!.coasting!.rows.map(place)} /> : <p class="stats-empty">{st!.coasting!.note}</p>}
+          </Card> : null}
+          {on('straights') ? <Card id="straights" title={st!.straights!.heading} about={<>Each straight's time in seconds over your clean laps, the speed at its end (trap), and how the corner before it is exited: your usual exit
+            against your best lap's. A row shows the corner feeding that straight on lap {target ?? '—'}.</>}>
+            <Grid name="Straights" class="stats-straights" hover="straights" by={id('straights')} heads={STRAIGHT_COLUMNS} rows={st!.straights!.rows.map(place)} />
             {/* WEB-51: the exit-leverage note under the table (StraightsSection._note_text), when it has one */}
-            {st!.straights!.note ? <p class="note stats-cap" id="stats-note-straights" tabIndex={0} data-hover="straightsNote">{st!.straights!.note}</p> : null}
-          </> : null}
-          {cur.id === 'perlap' ? <>
-            <h3 class="stats-h">PER LAP · speeds in {unit}</h3>
-            <p class="note stats-cap" id="stats-cap-perlap">Every valid lap: top, average and lowest speed, the peak lateral and
-              braking g, and the seconds on the brakes and coasting. ★ is your best lap, ⚠ a lap with a GPS dropout or off
-              the line. A row selects that lap.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Per-lap table, scrolls sideways" data-hover="perlap">
-              <table class="stats-table stats-perlap" aria-describedby="stats-cap-perlap">
-                <thead>
-                  <tr>{LAP_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.perLap!.map((r) => (
-                    <tr key={r.n} class={r.n === lapN ? 'current' : undefined} onClick={() => pickLap(r.n)}>
-                      <th scope="row">
-                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); pickLap(r.n) }}
-                          aria-label={`Lap ${r.n}: select it`} aria-pressed={r.n === lapN}>{r.cells[0]}</button>
-                      </th>
-                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </> : null}
-          {cur.id === 'bylap' ? <>
-            <h3 class="stats-h">CORNERS BY LAP</h3>
-            <p class="note stats-cap" id="stats-cap-bylap">Each clean lap's time through each corner, in seconds. ▼ marks a pass
-              well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A muted cell's
-              edge could not be matched on track, so it is not compared. A time plays that lap's pass; the lap selects it.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners-by-lap table, scrolls sideways" data-hover="bylap">
-              <table class="stats-table stats-bylap" aria-describedby={st!.byLap!.note ? 'stats-cap-bylap stats-note-bylap' : 'stats-cap-bylap'}>
-                <thead>
-                  <tr>{st!.byLap!.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.byLap!.rows.map((r) => (
-                    <tr key={r.n} class={r.n === lapN ? 'current' : undefined} onClick={() => pickLap(r.n)}>
-                      <th scope="row">
-                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); pickLap(r.n) }}
-                          aria-label={`Lap ${r.n}: select it`} aria-pressed={r.n === lapN}>{r.cells[0]}</button>
-                      </th>
-                      <td>{r.cells[1]}</td>
-                      {r.cells.slice(2).map((c, k) => (
-                        <td key={k} onClick={(e) => {
-                          const cid = s.corners?.list[k]?.n
-                          if (!cid || e.shiftKey || e.metaKey || e.ctrlKey) return // a selection gesture: the row's
-                          e.stopPropagation()
-                          void passes(s, (m) => m.playLapPass(s, r.n, cid))
-                        }} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}>{c}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {/* WEB-61: the desktop's line under the grid (StatsView._corner_grid_note_text) */}
-            {st!.byLap!.note ? <p class="note stats-cap" id="stats-note-bylap">{paletteNote(st!.byLap!.note, HUE.cb)}</p> : null}
-          </> : null}
-          {cur.id === 'sectors' ? <>
-            <h3 class="stats-h">SECTORS</h3>
-            <p class="note stats-cap" id="stats-cap-sectors">Each sector's best, typical and spread over your clean laps, from
-              your sector lines.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Sectors table" data-hover="sectors">
-              <table class="stats-table stats-sectors" aria-describedby="stats-cap-sectors">
-                <thead>
-                  <tr>{SECTOR_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.sectors!.map((r) => (
-                    <tr key={r.n}><th scope="row">{r.cells[0]}</th>{r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}</tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </> : null}
-          {cur.id === 'splits' ? <>
-            <h3 class="stats-h">SPLITS</h3>
-            <p class="note stats-cap" id="stats-cap-splits">{st!.splits!.note} A row selects that lap.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Splits table, scrolls sideways" data-hover="splits">
-              <table class="stats-table stats-splits" aria-describedby="stats-cap-splits">
-                <thead>
-                  <tr>{st!.splits!.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.splits!.rows.map((r) => (
-                    <tr key={r.n} class={r.n === lapN ? 'current' : undefined} onClick={() => pickLap(r.n)}>
-                      <th scope="row">
-                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); pickLap(r.n) }}
-                          aria-label={`Lap ${r.n}: select it`} aria-pressed={r.n === lapN}>{r.cells[0]}</button>
-                      </th>
-                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </> : null}
+            {st!.straights!.note ? <p class="sc-note" tabIndex={0} data-hover="straightsNote">{st!.straights!.note}</p> : null}
+          </Card> : null}
+          {on('bylap') ? <Card id="bylap" title="CORNERS BY LAP" about={<>Each clean lap's time through each corner, in seconds. ▼ marks a pass well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A
+            muted cell's edge could not be matched on track, so it is not compared. A time plays that lap's pass; the lap selects it.{st!.byLap!.note ? ` ${paletteNote(st!.byLap!.note, HUE.cb)}` : ''}</>}>
+            <Grid name="Corners by lap" class="stats-bylap" hover="bylap" by={id('bylap')} heads={st!.byLap!.columns} rows={st!.byLap!.rows.map((r) => ({ ...lapRow(r), cells: [r.cells[1], ...r.cells.slice(2).map((c, k) => {
+              const cid = s.corners?.list[k]?.n
+              return <td key={k} onContextMenu={(e) => { if (cid) { e.preventDefault(); menu(r.n, cid, e) } }} onClick={(e) => {
+                if (!cid || e.shiftKey || e.metaKey || e.ctrlKey) return // a selection gesture: the row's
+                e.stopPropagation()
+                void passes(s, (m) => m.playLapPass(s, r.n, cid))
+              }} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}><span>{c}</span></td>
+            })] }))} />
+          </Card> : null}
+          {on('sectors') ? <Card id="sectors" title="SECTORS" about="Each sector's best, typical and spread over your clean laps, from your sector lines.">
+            <Grid name="Sectors" class="stats-sectors" hover="sectors" by={id('sectors')} heads={SECTOR_COLUMNS} rows={st!.sectors!.map((r) => plain(r.cells))} />
+          </Card> : null}
+          {on('splits') ? <Card id="splits" title="SPLITS" about={`${st!.splits!.note} A row selects that lap.`}>
+            <Grid name="Splits" class="stats-splits" hover="splits" by={id('splits')} heads={st!.splits!.columns} rows={st!.splits!.rows.map(lapRow)} />
+          </Card> : null}
           {/* WEB-65: STINTS (statsStints.ts): one row per run on track; no row action (the desktop has none) */}
-          {cur.id === 'stints' ? <>
-            <h3 class="stats-h">{st!.stints!.heading}</h3>
-            <p class="note stats-cap" id="stats-cap-stints">Each run on track and how it went: a run ends where the recording holds
-              unanalysed time (a pit stop, a spin, laps a GPS dropout flagged). The last two columns, side by side and with no
-              verdict, say whether the lap time and your slowest-point speed moved together through the run.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Stints table, scrolls sideways" data-hover="stints">
-              <table class="stats-table stats-stints" aria-describedby="stats-cap-stints stats-note-stints">
-                <thead>
-                  <tr>{STINT_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {st!.stints!.rows.map((r) => (
-                    <tr key={r.cells[0]}><th scope="row">{r.cells[0]}</th>
-                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}</tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p class="note stats-cap" id="stats-note-stints">{st!.stints!.note}</p>
-          </> : null}
+          {on('stints') ? <Card id="stints" title={st!.stints!.heading} about={<>Each run on track and how it went: a run ends where the recording holds unanalysed time (a pit stop, a spin, laps a GPS dropout flagged). The last two columns say whether the
+            lap time and your slowest-point speed moved together through the run. {st!.stints!.note}</>}>
+            <Grid name="Stints" class="stats-stints" hover="stints" by={id('stints')} heads={STINT_COLUMNS} rows={st!.stints!.rows.map((r) => plain(r.cells))} />
+          </Card> : null}
           {/* WEB-65: MOMENTS (statsMoments.ts): a row selects its lap (and moves to the corner of the corner moment) */}
-          {cur.id === 'moments' ? <>
-            <h3 class="stats-h" data-hover="momentsHead" tabIndex={0}>MOMENTS</h3>
-            <p class="note stats-cap" id="stats-cap-moments">{st!.moments!.note}</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Moments table" data-hover="momentsTable">
-              <table class="stats-table stats-facts stats-moments" aria-describedby="stats-cap-moments">
-                <thead>
-                  <tr><th scope="col">Moment</th><th scope="col">Where</th></tr>
-                </thead>
-                <tbody>
-                  {st!.moments!.rows.map((r) => (
-                    <tr key={r.label} onClick={() => jump(r.lapN, r.cid)}>
-                      <th scope="row">
-                        <button type="button" class="stats-go" disabled={r.lapN === null}
-                          onClick={(e) => { e.stopPropagation(); jump(r.lapN, r.cid) }}
-                          aria-label={`${r.label}: select lap ${r.lapN ?? ''}${r.cid !== null ? `, show C${r.cid}` : ''}`}>{r.label}</button>
-                      </th>
-                      <td>{r.value}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {st!.moments!.caveat.map((c) => <p class="note stats-cap" key={c}>{c}</p>)}
-          </> : null}
+          {on('moments') ? <Card id="moments" title="MOMENTS" hover="momentsHead" about={st!.moments!.note}>
+            <Grid name="Moments" class="stats-moments" hover="momentsTable" by={id('moments')} heads={['Moment', 'Where']} rows={st!.moments!.rows.map((r) => ({ key: r.label, onClick: () => jump(r.lapN, r.cid), cells: [r.value],
+              head: <Go off={r.lapN === null} onClick={() => jump(r.lapN, r.cid)} says={`${r.label}: select lap ${r.lapN ?? ''}${r.cid !== null ? `, show C${r.cid}` : ''}`}>{r.label}</Go> }))} />
+            {st!.moments!.caveat.map((c) => <p class="sc-note" key={c}>{c}</p>)}
+          </Card> : null}
           {/* WEB-65: IDEAL LAP (statsIdeal.ts): the two target tiles, the sample, the decomposition; a row shows its corner */}
-          {cur.id === 'ideal' ? <>
-            <h3 class="stats-h">IDEAL LAP</h3>
-            <p class="note stats-cap" id="stats-cap-ideal">{st!.idealLap!.sample}</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Ideal lap figures">
-              <table class="stats-table stats-facts stats-ideal-tiles" aria-describedby="stats-cap-ideal">
-                <thead>
-                  <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
-                </thead>
-                <tbody>
-                  {st!.idealLap!.tiles.map((t) => (
-                    <tr key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}><th scope="row">{t.caption}</th>
-                      <td>{st!.idealLap!.muted ? <em>{t.value}</em> : t.value}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {st!.idealLap!.rows.length ? (
-              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Ideal lap segments table, scrolls sideways" data-hover="ideal">
-                <table class="stats-table stats-ideal" aria-describedby="stats-note-ideal">
-                  <thead>
-                    <tr>{IDEAL_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    {st!.idealLap!.rows.map((r) => (
-                      <tr key={r.cells[0]} onClick={() => r.ring !== null && go(r.ring)}>
-                        <th scope="row">
-                          <button type="button" class="stats-go" disabled={r.ring === null}
-                            onClick={(e) => { e.stopPropagation(); if (r.ring !== null) go(r.ring) }}
-                            aria-label={`${r.cells[0]}: show C${r.ring ?? ''} on lap ${target ?? ''}`}>{r.cells[0]}</button>
-                        </th>
-                        {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-            <p class="note stats-cap" id="stats-note-ideal">{st!.idealLap!.note}</p>
-          </> : null}
+          {on('ideal') ? <Card id="ideal" title="IDEAL LAP" about={`${st!.idealLap!.sample} ${st!.idealLap!.note}`}>
+            <Tiles name="Ideal lap" by={id('ideal')} of={st!.idealLap!.tiles} soft={st!.idealLap!.muted} />
+            {st!.idealLap!.rows.length ? <Grid name="Ideal lap segments" class="stats-ideal" hover="ideal" by={id('ideal')} heads={IDEAL_COLUMNS} rows={st!.idealLap!.rows.map((r) => ({ key: r.cells[0]!, onClick: () => { if (r.ring !== null) go(r.ring) },
+              cells: r.cells.slice(1), head: <Go off={r.ring === null} onClick={() => { if (r.ring !== null) go(r.ring) }} says={`${r.cells[0]}: show C${r.ring ?? ''} on lap ${target ?? ''}`}>{r.cells[0]}</Go> }))} /> : null}
+          </Card> : null}
+          {on('perlap') ? <Card id="perlap" title={`Per lap · ${unit}`} about="Every valid lap: top, average and lowest speed, the peak lateral and braking g, and the seconds on the brakes and coasting. ★ is your best lap, ⚠ a lap with a GPS dropout or off the line. A row selects that lap.">
+            <Grid name="Per lap" class="stats-perlap" hover="perlap" by={id('perlap')} heads={LAP_COLUMNS} rows={st!.perLap!.map(lapRow)} />
+          </Card> : null}
         </div>
-        <Cues /><SmallVideo />
+        {on('session') && st?.report?.v && st.tiles && st.pace ? <CopySummary s={s} raw={raw} demo={demo} /> : null}
       </div>
-    </details>
-    <Shortcuts />
-  </>)
+  )
 }

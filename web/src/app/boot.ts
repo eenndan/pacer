@@ -12,7 +12,7 @@ import { App, type AppProps } from './App'
 import { store } from './store'
 import { ChartView, MapView } from './Views'
 import { LazyExport, LazyVideo, loadExport, loadMapLine, loadSectors, loadVideo } from './lazySlots'
-import { storedSectors } from '../store/sessions'
+import { homeOf, listSessions, refsOf, storedSectors } from '../store/sessions'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
 // prefetched on idle by main.ts through prefetchScan().
@@ -125,7 +125,10 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       // Keep only the opened recording's files, in chapter order (the video plays these).
       const chapters = m.chapters.map((k) => files[k]!)
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings, aside: m.aside })
+      // WEB-210: a recording this browser did not have opens on its debrief. Asked before it is kept. The demo does so from its button, not from an address.
+      const had = demo ? Promise.resolve(new URLSearchParams(location.search).has('demo')) : listSessions().then((all) => !!homeOf(all, m.session.key, refsOf(chapters)))
       onSessionReady(m.session)
+      void Promise.all([import('./Debrief'), had]).then(([d, is]) => is || d.land(m.session)).catch((e) => console.warn('[debrief]', e))
       // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
       if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor

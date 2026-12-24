@@ -4,14 +4,16 @@
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import { COMMENTERS, VISIBILITIES, type Commenters, type HiddenGroups, type Privacy as Rules, type Report, type User } from './contracts'
+import { COMMENTERS, MESSAGERS, VISIBILITIES, type Commenters, type Messagers, type HiddenGroups, type Privacy as Rules, type Report, type User } from './contracts'
 import { refreshFeed } from './kept'
 import './privacy.css'
+import { Segmented } from '../kit/controls'
 import { told } from './mine'
 import { to } from './routes'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
-const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'My followers', nobody: 'Nobody' }
+const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Followers', nobody: 'Nobody' }, WRITE: Record<Messagers, string> = { everyone: 'Everyone', following: 'People I follow', nobody: 'Nobody' }
+const choices = <T extends string>(all: readonly T[], words: Record<T, string>) => all.map((value) => ({ value, label: words[value] }))
 
 const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : r.kind === 'driver' ? r.who!.name : `${r.who!.name}'s ${r.kind}`)
 
@@ -91,32 +93,23 @@ export default function Privacy(props: { onGone: () => void }) {
   return (
     <div class="soc-privacy">
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <section class="soc-panel soc-form">
-        <label>Who sees a new lap
-          <select value={rules.visibility} onChange={(e) => set({ visibility: e.currentTarget.value as Rules['visibility'] })}>{VISIBILITIES.map((v) => <option key={v} value={v}>{WHO[v]}</option>)}</select>
-          <span class="note">What the share sheet starts from. Each lap's own page changes it later. Only public laps count for records and leaderboards.</span>
-        </label>
-        <label>Who can comment on my laps
-          <select value={rules.comments} onChange={(e) => set({ comments: e.currentTarget.value as Commenters })}>{COMMENTERS.map((v) => <option key={v} value={v}>{TALK[v]}</option>)}</select>
-          <span class="note">From now on, on all of them. What was said before stays.</span>
-        </label>
+      <section class="set-group" aria-labelledby="st-priv"><h2 id="st-priv">Privacy</h2>
+        <div class="set-row"><span>Who sees a new lap<small>Only public laps count for records</small></span><Segmented label="Who sees a new lap" options={choices(VISIBILITIES, WHO)} value={rules.visibility} onChange={(v) => set({ visibility: v })} /></div>
+        <div class="set-row"><span>Who can comment</span><Segmented label="Who can comment" options={choices(COMMENTERS, TALK)} value={rules.comments} onChange={(v) => set({ comments: v })} /></div>
+        <div class="set-row"><span>Who can publish a comparison with my laps</span><Segmented label="Who can publish a comparison with my laps" options={choices(COMMENTERS, TALK)} value={rules.compare ?? 'everyone'} onChange={(v) => set({ compare: v })} /></div>
+        <div class="set-row"><span>Who can message me<small>Anyone else can send a request</small></span><Segmented label="Who can message me" options={choices(MESSAGERS, WRITE)} value={rules.messages ?? 'following'} onChange={(v) => set({ messages: v })} /></div>
+        <details class="set-more"><summary>What a shared lap holds</summary>
+          <p>Your name and handle; the track's name, length and outline; the lap time and its thirds, and those of every lap when it is a session; speed, line and g-forces along the lap; class, conditions and caption; the day you shared it. With a video: the lap's picture and sound.</p>
+          <p><b>Not in it:</b> the place on Earth, the recording's file name, when it was recorded, the camera. The outline is true to scale, so someone who knows the circuit can recognise it.</p></details>
       </section>
-      <section class="soc-panel" aria-labelledby="soc-what">
-        <h2 id="soc-what">What a shared lap holds</h2>
-        <p>Your name and handle; the track's name, length and outline; the lap time and its thirds, and those of every lap when it is a session; speed, line and g-forces along the lap; class, conditions and caption; the day you shared it. With a video: the lap's picture and sound.</p>
-        <p><b>Not in it:</b> the place on Earth, the recording's file name, when it was recorded, the camera.</p>
-        <p class="note">The outline is true to scale, so someone who knows the circuit can recognise it, and a video shows what the camera saw and heard. In this version all of it stays in this browser.</p>
-      </section>
-      <div class="soc-panel soc-hidden">
+      <details class="set-more soc-hidden" open={!!(muted.length + blocked.length + reports.length + groups.clubs.length + groups.challenges.length)}><summary>Muted, blocked and reported</summary>
         <Drivers title="Muted" none="Nobody muted." undo="Unmute" list={muted} off={(u) => void run(() => api.mute(u.handle, false))} />
         <Drivers title="Blocked" none="Nobody blocked." undo="Unblock" list={blocked} off={(u) => void run(() => api.block(u.handle, false))} />
         <Groups of={groups} show={(kind, id) => void run(() => api.hideGroup(kind, id, false))} />
         <Reported list={reports} off={(r) => void run(() => api.unreport(r.id))} />
-      </div>
-      <section class="soc-panel" aria-labelledby="soc-all">
-        <h2 id="soc-all">Delete everything I shared</h2>
-        <p class="note">Every lap and session with its video and what was said of it, every comment you wrote, and the tracks you added that nobody else has a lap on. Your profile, what you like, follow and saved, and your recordings stay.</p>
-        <div class="soc-acts"><button type="button" onClick={() => void all()} tabIndex={0} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete everything I shared'}</button><span class="note" role="status">{gone}</span></div>
+      </details>
+      <section class="set-group" aria-labelledby="soc-all"><h2 id="soc-all">Delete</h2>
+        <div class="set-row"><span>Everything I shared<small>{gone ?? 'Laps, their videos and my comments. Profile and recordings stay.'}</small></span><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete…'}</button></div>
       </section>
     </div>
   )

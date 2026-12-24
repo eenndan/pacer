@@ -7,8 +7,11 @@ import { store } from '../app/store'
 import { ClipSync, type Clip, type Stretch } from './clipSync'
 import type { ClipVideo, LapPost } from './contracts'
 import { shouldPlay } from './kept'
+import type { Corner } from './learn'
 import { atFraction } from './maths'
 import type { Ref } from './refs'
+import { useFilm } from '../video/reels'
+import { usePoster } from '../world/WorldPoster'
 import { Poster, lineOf, preparing, useMedia } from './ui'
 
 export const ICON = {
@@ -19,7 +22,7 @@ export const Icon = (props: { d: string }) => <svg viewBox="0 0 24 24" aria-hidd
 
 function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; onPair?: () => void; stretch?: Stretch }) {
   const { post, video, sync } = props
-  const el = useRef<HTMLVideoElement>(null)
+  const el = useRef<HTMLVideoElement>(null), src = useFilm(video.url, el), first = usePoster(post.media!.posterUrl ? null : post, '16:9', 'start')
   const [playing, setPlaying] = useState(false)
   const [muted, mute] = useState(true)
   const [error, say] = useState(false)
@@ -50,7 +53,7 @@ function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onA
   return (
     <div class="soc-video">
       <div class="soc-screen" style={{ aspectRatio: `${video.width} / ${video.height}` }}>
-        <video ref={el} src={video.url} poster={post.media!.posterUrl ?? undefined} preload="auto" playsInline onClick={toggle} aria-label="The lap's video"
+        <video disableRemotePlayback ref={el} src={src} poster={post.media!.posterUrl ?? first ?? undefined} preload="auto" playsInline onClick={toggle} aria-label="The lap's video"
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => say(true)} />
       </div>
       <div class="soc-controls">
@@ -69,17 +72,19 @@ type PairView = typeof import('./SideBySide').default
 
 /** While a clip is being made, or when it could not be. */
 export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: number | null }) {
-  const { post, fraction } = props, media = post.media!
+  const { post, fraction } = props, media = post.media!, first = usePoster(media.posterUrl ? null : post, '16:9', 'start')
   const [error, say] = useState<string | null>(null)
   const retry = () => {
     const { session, files } = store.get()
     say(null)
     import('./clips').then((m) => m.retryClip(post, session, files)).catch((e) => say(lineOf(e)))
   }
-  const making = media.state === 'preparing'
+  const making = media.state === 'preparing', still = media.posterUrl ?? first
+  // A cover its author chose, and no video (WEB-218).
+  if (media.state === 'still') return <div class="soc-screen">{media.posterUrl ? <Poster url={media.posterUrl} /> : null}</div>
   return (
     <div class="soc-screen soc-wait">
-      {media.posterUrl ? <Poster url={media.posterUrl} /> : null}
+      {still ? <Poster url={still} /> : null}
       <div>
         {/* What it is doing is said once; how far it is, the bar has. Its line is there from the start: the text above it would move, and the page with it. */}
         <span role="status"><span>{making ? preparing(null) : media.line}</span></span>
@@ -94,16 +99,16 @@ export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: numb
 
 /** `vs`: the lap it is compared with. With a video of its own the two can be watched side by side (WEB-105):
  *  at once when it is a lap of the user's own, else at the press of a button. `stretch`: the part of the lap to keep to (WEB-120). */
-export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; vs: Ref | null; vsName: string; mine: boolean; stretch?: Stretch }) {
+export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; vs: Ref | null; vsName: string; mine: boolean; stretch?: Stretch; corners?: readonly Corner[] }) {
   const { post, vs } = props
   const { media, fraction } = useMedia(post)
   const [want, setWant] = useState<boolean | null>(null)
   const [Pair, setPair] = useState<PairView | null>(null)
-  const can = !!media && media.state !== 'failed' && !!vs?.post?.media && vs.post.media.state !== 'failed'
+  const filmed = (m?: LapPost['media']): boolean => !!m && m.state !== 'failed' && m.state !== 'still', can = filmed(media) && filmed(vs?.post?.media)
   const pair = can && (want ?? props.mine)
   useEffect(() => { if (pair && !Pair) import('./SideBySide').then((m) => setPair(() => m.default), (e) => { console.error(e); setWant(false) }) }, [pair])
   if (!media) return null
-  if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onClose={() => setWant(false)} />
+  if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} corners={props.corners} onClose={() => setWant(false)} />
   // Two that open by themselves have no button for it: it would be there for a moment only, and gone under the pointer.
   if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onPair={can && (want !== null || !props.mine) ? () => setWant(true) : undefined} />
   return <div class="soc-video"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div>

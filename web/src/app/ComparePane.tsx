@@ -35,6 +35,8 @@ import type { ProxySource } from '../video/proxy.protocol'
 import { VideoSync } from '../video/videoSync'
 import { lapTime } from './format'
 import './comparePane.css'
+import { Icon } from './icons'
+import { setPanels } from './panels'
 import { store, useStore } from './store'
 
 /** WEB-155: pane B shows a lap of ANOTHER recording (app/reference.tsx, which alone knows how the two line up). Its lap
@@ -162,7 +164,7 @@ export default function ComparePane(props: ComparePaneProps) {
   const slotRef = useRef<HTMLDivElement>(null)
   const adopted = useRef(NaN) // the target a pane B made ahead was sought to (NaN: none)
   const badgeRef = useRef<HTMLDivElement>(null)
-  const seamRef = useRef<HTMLElement>(null)
+  const seamRef = useRef<HTMLElement>(null), restRef = useRef<HTMLElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
   const syncRef = useRef<VideoSync | null>(null)
   const [still, setStill] = useState(false)
@@ -252,9 +254,12 @@ export default function ComparePane(props: ComparePaneProps) {
       const c = `cmp-badge${cls ? ' ' + cls : ''}`
       if (el.className !== c) el.className = c
     }
-    const between = (d: number | null, flagged: boolean): void => {
-      const el = seamRef.current, { text, cls } = seam(d, flagged, at?.name)
+    // WEB-225: at rest on the start line there is no gap yet: the two laps' whole difference stands there, and says so.
+    const between = (d: number | null, flagged: boolean, rest = false): void => {
+      const el = seamRef.current, { text, cls } = seam(rest ? Number((a.timeS - b.timeS).toFixed(3)) : d, flagged, at?.name)
       if (!el) return
+      const words = restRef.current, say = rest ? 'whole lap' : 'at this place'
+      if (words && words.textContent !== say) words.textContent = say
       if (el.textContent !== text) el.textContent = text
       if (el.className !== cls) el.className = cls
     }
@@ -263,7 +268,7 @@ export default function ComparePane(props: ComparePaneProps) {
       const tIn = telAt(s, tA) - a.startT
       const d = tIn < 0 ? null : cross ? cross.dA(a.n, tIn) : deltaBetween(s, a.n, b.n, tIn)
       paint(badgeA, d, flagA)
-      between(d, flagA)
+      between(d, flagA, !A.playWanted && !A.playing && tIn < 0.15)
     }
     const paintB = (tB: number): void => {
       const tIn = telAt(sB, tB) - b.startT
@@ -416,12 +421,22 @@ export default function ComparePane(props: ComparePaneProps) {
   }, [s, sB, files, ok, props.bN])
 
   if (!ok || !b) return null
+  const own = !at && !cross
   const pair = at ? at.caption : cross ? cross.seam(a.n) : `lap ${a.n} vs lap ${b.n}`
   return <>
     <div class="cmp-seam" data-seam title={at ? at.tip : seamTip(a.n, cross ? 'the reference lap' : `lap ${b.n}`, cross ? cross.flagA(a.n) : pairFlagged(s, a.n, b.n))}
       style={pair === null ? { visibility: 'hidden' } : undefined}>
-      <span class="cmp-seam-of">{pair}</span>
-      <span class="cmp-seam-d"><b ref={seamRef}>Δ —</b>{at && <small> {sinceEntry(at.stretch)}</small>}</span>
+      {own ? <span class="cmp-who"><i class="dot-a" /><b>Lap {a.n}</b><span>{lapTime(a.timeS)}</span></span> : <span class="cmp-seam-of">{pair}</span>}
+      <span class="cmp-seam-d"><b ref={seamRef}>Δ —</b>{at ? <small> {sinceEntry(at.stretch)}</small> : <small ref={restRef}>at this place</small>}</span>
+      <span class="cmp-acts">
+        {own ? <>
+          <button type="button" class="cmp-who" title="Another lap here" aria-haspopup="dialog" onClick={() => setPanels({ picker: true })}><i class="dot-b" /><b>Lap {b.n}</b><span>{lapTime(b.timeS)}</span><Icon n="fwd" /></button>
+          <button type="button" class="act small round cmp-swap" aria-label="Swap the two laps" title="Swap the two laps" onClick={() => store.set({ selectedLapN: b.n, refLapN: a.n })}><Icon n="swap" /></button>
+        </> : null}
+        <button type="button" class="act small round cmp-out" aria-label="Export this comparison" title="Export this comparison"
+          onClick={(e) => dispatchEvent(new CustomEvent('pacer:export', { detail: { what: 'compare', from: e.currentTarget } }))}><Icon n="export" /></button>
+        <button type="button" class="act small round" aria-label="Stop comparing" title="Stop comparing" onClick={() => store.set({ refLapN: null, cross: false })}><Icon n="close" /></button>
+      </span>
     </div>
     <div class="player cmp-pane" data-compare-pane>
       {/* pane B's <video>, made in the layout effect (or ahead, by hint): no box of its own */}
@@ -432,7 +447,7 @@ export default function ComparePane(props: ComparePaneProps) {
           <select class="cmp-pick" aria-label="The reference recording's lap" title={cross.caption} value={b.n} onChange={(e) => cross.pick(Number(e.currentTarget.value))}>
             {cross.choices.map((c) => <option key={c.n} value={c.n}>{c.label}</option>)}
           </select>
-        ) : at ? <span class="cmp-cap cmp-at" style={{ whiteSpace: 'normal' }} title={at.tip}>{at.caption}</span> : <span class="cmp-cap"><span>lap {b.n} · {lapTime(b.timeS)}</span><span class="cmp-dot"> · </span><span>reference</span></span>}
+        ) : at ? <span class="cmp-cap cmp-at" style={{ whiteSpace: 'normal' }} title={at.tip}>{at.caption}</span> : <span class="cmp-cap">Lap {b.n}</span>}
         <span ref={clockRef} class="player-clock" aria-label="reference lap time">
           0:00.000
         </span>

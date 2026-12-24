@@ -2,6 +2,7 @@
 // lap leaves nothing behind. Pure, no DOM; check.mjs holds it, and the contract suite counts again by itself. The
 // reference for a backend, in a chunk of its own: Home does not carry it.
 
+import { LEVEL_S } from '../compare/types'
 import { SAVES_TOLD, VEHICLE_CLASSES, type Comment, type Explore, type LapPost, type Regular, type SharedTrack, type TrackPage, type UserProfile } from './contracts'
 import { feedOf, rankLaps, ranked, recordBook } from './maths'
 
@@ -53,4 +54,32 @@ export function exploreOf(w: { posts: readonly LapPost[]; comments: readonly Com
   const drivers = w.drivers.filter((d) => !d.isMe && !d.following && !w.hides(d.user.id) && d.stats.laps).map((profile) => ({ profile, recent: late.filter((p) => p.author.id === profile.user.id).length }))
     .sort((a, b) => b.profile.stats.records - a.profile.stats.records || b.recent - a.recent || (a.profile.user.handle < b.profile.user.handle ? -1 : 1))
   return { records: records.slice(0, SHORT), near: near.slice(0, SHORT), studied: studied.slice(0, SHORT), tracks: tracks.slice(0, SHORT), drivers: drivers.slice(0, SHORT) }
+}
+
+// ---- WEB-216: the two of us in one line, and why somebody is worth following ------------------------------
+
+/** One track two drivers share. `byS`: a's best minus b's, seconds; `level`: too near to say who is quicker. */
+export interface Apart { track: LapPost['track']; vehicleClass: SharedTrack['vehicleClass']; a: LapPost; b: LapPost; byS: number; level: boolean }
+/** Where they are nearest to each other: there is most to learn. In one class if there is one, else nothing is compared. */
+export function nearest(shared: readonly SharedTrack[]): Apart | null {
+  const all = shared.filter((t) => t.vehicleClass).map(({ track, vehicleClass, a, b }): Apart => {
+    const byS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000
+    return { track, vehicleClass, a, b, byS, level: Math.abs(byS) < LEVEL_S }
+  })
+  return all.sort((p, q) => Math.abs(p.byS) - Math.abs(q.byS) || p.track.name.localeCompare(q.track.name))[0] ?? null
+}
+export interface Suggested { profile: UserProfile; why: string }
+/** Everyone with a lap whom the reader does not follow, each with one reason that is a fact of the laps there are; the most telling first. */
+export function suggest(w: { posts: readonly LapPost[]; me: string | null; home: string | null; drivers: readonly UserProfile[]; now: number }): Suggested[] {
+  const { posts, me } = w
+  return w.drivers.filter((d) => !d.isMe && !d.following && !d.muted && !d.blocked && d.stats.laps).map((profile) => {
+    const { user, stats, homeTrack } = profile, near = me ? nearest(sharedTracks(posts, me, user.id)) : null
+    const late = posts.filter((p) => p.author.id === user.id && p.createdAt >= w.now - RECENT_MS).length
+    const [rank, why] = near && Math.abs(near.byS) < 2 ? [Math.abs(near.byS), near.level ? `Level with you at ${near.track.name}` : `${Math.abs(near.byS).toFixed(2)} s ${near.byS > 0 ? 'ahead of' : 'behind'} you at ${near.track.name}`]
+      : stats.records ? [10 - stats.records, `Holds ${stats.records} ${stats.records === 1 ? 'record' : 'records'}`]
+      : homeTrack && homeTrack.id === w.home ? [11, `Drives at ${homeTrack.name}, as you do`]
+      : late ? [20 - Math.min(9, late), `${late} ${late === 1 ? 'lap' : 'laps'} in 30 days`]
+      : [30, homeTrack ? `Drives at ${homeTrack.name}` : `${stats.laps} ${stats.laps === 1 ? 'lap' : 'laps'}`]
+    return { profile, why, rank }
+  }).sort((a, b) => a.rank - b.rank || (a.profile.user.handle < b.profile.user.handle ? -1 : 1)).map(({ profile, why }) => ({ profile, why }))
 }

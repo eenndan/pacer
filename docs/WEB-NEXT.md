@@ -1,0 +1,42 @@
+# Pacer on the web: the next level (plan, 2026-12-24)
+
+The owner asked on 2026-12-24 for research and then a build: it "looks very simple", it must feel like a modern social
+platform, have the Mac app's functions, and make comparing video and telemetry between people its main strength.
+Speed of delivery wins over tests. Everything stays local: no backend, no upload, no deploy.
+
+The research, one file a subject, is the spec: [design](../web/docs/next/design.md) ·
+[compare](../web/docs/next/compare.md) · [video](../web/docs/next/video.md) ·
+[community](../web/docs/next/community.md) · [desktop parity](../web/docs/next/parity.md).
+
+## What changes for a person
+
+1. Home opens on pictures: hot-lap stories, then large posts with video or glowing track art. The drop band moves into Create.
+2. Navigation is Home, Watch, **Compare**, Explore, Me, with icons: a rail on a computer, a bar on a phone.
+3. Every lap has Compare. One studio takes up to four laps from anybody: videos locked by place, one cursor and one zoom over
+   video, map and charts, and a list of where the time goes that loops both videos at that corner.
+4. Laps are paired by corner, not by share of distance, so one wide line no longer shows as time lost elsewhere.
+5. A comparison can be posted, sent, discussed at a place, reviewed and won: analysis posts, messages, reviews, duels, corner kings.
+6. The Mac app's coaching page, focus corners, export dialog and looks, readouts and panels come to the web, and what is hidden
+   behind "More" or a key gets a visible control.
+
+## Packages
+
+| wave | id | package | owns |
+|---|---|---|---|
+| 1 | 203 | tokens, icons, shell, shared components | `index.html`, `main.ts`, `social/nav.*`, `social/ui.*`, `social/social.css`, `src/kit/` |
+| 1 | 204 | seams: types, routes, store records, sample scenes | `social/{contracts,localApi,routes,SocialApp,backup*}`, `src/community/` |
+| 1 | 205 | alignment, parts, sentences | `compare/{align,work,say}.ts`, `compare/compare.worker.ts`, `social/cornerWork.ts` |
+| 1 | 206 | the comparison player | `compare/{ComparePlayer,elementEngine,...}`, `social/pairSync.ts` |
+| 1 | 207 | the sample world: onboard video, faces, posters | `social/{synthetic,sampleClip}.ts`, `demo/` |
+| 1 | 208 | export studio | `export/` |
+| 1 | 209 | analysis layout and player | `app/{App,VideoPanel,ComparePane,fullscreen,...}` |
+| 1 | 210 | coach: debrief, focus corners | `app/{Debrief,WhereBody,WhereTime}`, `analysis/focus.ts` |
+| 1 | 211 | chart and map | `app/{SpeedChart,chartInk,MapLine,TrackMap,...}` |
+| 2 | 212 | compare studio page | `compare/{Compare,Tray,Picker,Losses,CornerCards,Charts,QuickMap,...}` |
+| 2 | 213+ | home and stories; Watch; profile and explore; tracks, records and corner kings; create and send; analysis posts; messages; duels; reviews; comments at a place and activity; tables, library and sharing | one folder or page each |
+| 3 | | walk every screen, fix, light theme, motion | |
+
+## Rules for the build
+
+A package runs type checking, the build and the calculation check, and looks at its own screens. The 242 browser cases
+describe the old pages; a small smoke set replaces them after wave 2. Budgets are measured by the merger, not by packages.

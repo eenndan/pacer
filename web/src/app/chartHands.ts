@@ -11,7 +11,7 @@
 // The window is SpeedChartView.win, as a played pass sets it (app/pass.ts): the last hand on it wins, and a pass's zoom that is taken
 // over ends on the map too. All else hangs on the view's own rebuild() and on chartMarker: nothing here runs in boot.js.
 
-import { AXES, AXIS_TIP, capNotice, capped, type Clock, clockAt, clockOf, type Curves, curveName, curves, DASH, DATUM_ALONE, datumBorn, datumLines, deltaOn, fmtClock, held, interval, MAX_LAPS, metresAt, MIN_SPAN_M, MIN_SPAN_S, NO_DATUM, onClock, place, readoutTip, secsAt, SERIES, type Stat, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
+import { AXIS_TIP, capNotice, capped, type Clock, clockAt, clockOf, type Curves, curveName, curves, DASH, DATUM_ALONE, datumBorn, datumLines, deltaOn, fmtClock, held, interval, MAX_LAPS, metresAt, MIN_SPAN_M, MIN_SPAN_S, NO_DATUM, onClock, place, readoutTip, secsAt, SERIES, type Stat, STAT_LABELS, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
 import { DELTA_GRID_N, lapDelta, type LapDelta } from '../analysis/delta'
 import { pyFixed } from '../analysis/ideal'
 import type { Lap, Session } from '../contracts'
@@ -32,30 +32,38 @@ const metresOf = (s: Session, l: Lap): number => s.dist[l.endIdx]! - s.dist[l.st
 
 export { DASH }
 export interface Hands { marks(): void; stop(): void }
+/** WEB-211: "Add a lap" (ChartTools.tsx): the laps laid over the selected one, and one put on or off. Null until the chart has its hands. */
+export const laid: { current: null | { on(): number[]; toggle(n: number): void; why(): string; ink(n: number): string } } = { current: null }
 
 export function attach(s: Session): Hands | null {
   const canvas = document.querySelector<HTMLCanvasElement & { __view?: SpeedChartView }>('.slot-chart canvas'), v = canvas?.__view
   const slot = canvas?.parentElement, table = document.querySelector<HTMLTableElement>('section.laps > table'), main = slot?.closest<HTMLElement>('.main')
   if (!canvas || !v || !slot || !table || !main) return null
   const laps = s.laps, best = s.corners?.refLapN ?? s.summary.fastestN
-  const narrow = matchMedia('(max-width: 1100px)')
   let ticked: number[] = [], reach = 0, was = store.get().selectedLapN
   let datum: number | null = null // the datum's share of the lap: it stays at its place when another lap is selected
   let mine: Win = null, frame = 0, hush = 0
 
   const box = el(`<div class="hands"><div class="hands-key" hidden></div><p class="hands-say"></p><div class="hands-ctl">
-<select aria-label="Statistic of the part shown">${STATS.map((k) => `<option value="${k}"${k === stat ? ' selected' : ''}>${STAT_SHORT[k]}</option>`).join('')}</select>
-<select aria-label="Chart x-axis" title="${AXIS_TIP}">${AXES.map((t, i) => `<option${i === +time ? ' selected' : ''}>${t}</option>`).join('')}</select>
-<button type="button" aria-pressed="false" aria-keyshortcuts="D" title="Drop / clear the chart datum cursor (measures the interval between the cursors) (D)">Datum</button>
-<button type="button" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−)">−</button>
-<button type="button" aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+, or Ctrl or ⌘ with the wheel, or two fingers)">+</button>
-<button type="button" aria-keyshortcuts="0" title="Show the whole lap (0 or Esc)">Whole lap</button></div>
+<button type="button" class="hands-stat" aria-haspopup="menu" aria-label="Statistic of the part shown"><span></span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="m213.7 101.7-80 80a8 8 0 0 1-11.4 0l-80-80a8 8 0 0 1 11.4-11.4L128 164.7l74.3-74.4a8 8 0 0 1 11.4 11.4Z"/></svg></button>
+<span class="hands-seg" role="radiogroup" aria-label="Chart x-axis" title="${AXIS_TIP}">${['Distance', 'Time'].map((t) => `<button type="button" role="radio">${t}</button>`).join('')}</span>
+<button type="button" class="hands-datum-btn" aria-pressed="false" aria-keyshortcuts="D" title="Drop / clear the chart datum cursor (measures the interval between the cursors) (D)">Datum</button>
+<span class="hands-seg hands-zoom" role="group" aria-label="Zoom of the chart"><button type="button" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−)">−</button><button type="button" aria-keyshortcuts="0" title="Show the whole lap (0 or Esc)">Whole lap</button><button type="button" aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+, or Ctrl or ⌘ with the wheel, or two fingers)">+</button></span></div>
 <p class="hands-datum" hidden><span></span><span></span><span></span></p><p class="hands-note" role="status"></p></div>`)
   const [key, say, ctl, dat, note] = box.children as unknown as HTMLElement[] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement]
-  const [pick, axis, drop, less, more, all] = ctl.children as unknown as [HTMLSelectElement, HTMLSelectElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement]
+  const [pick, axis, drop, zooms] = ctl.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement]
+  const [less, all, more] = zooms.children as unknown as [HTMLElement, HTMLElement, HTMLElement]
+  // The statistic's choices: a small menu at its chip.
+  const menu = el(`<div class="lap-pick stat-pick" popover="auto" role="menu" aria-label="Statistic of the part shown">${STATS.map((k) => `<button type="button" role="menuitemradio" data-k="${k}"><span>${STAT_LABELS[k]}</span></button>`).join('')}</div>`)
   const bar = el('<div class="hands-bar" role="slider" tabindex="0" aria-label="Part of the lap shown" title="Drag to move along the lap (← →)" hidden><i></i></div>')
   const a = el('<i class="hands-a" hidden></i>'), b = el('<i class="hands-b" hidden></i>'), thumb = bar.firstElementChild as HTMLElement
-  slot.append(a, b, bar, box)
+  slot.append(a, b, bar, box, menu)
+  const chosen = (): void => {
+    pick.firstElementChild!.textContent = STAT_SHORT[stat][0]!.toUpperCase() + STAT_SHORT[stat].slice(1)
+    for (const m of menu.children) m.setAttribute('aria-checked', String((m as HTMLElement).dataset.k === stat))
+    ;[...axis.children].forEach((x, i) => { x.setAttribute('aria-checked', String(i === +time)); (x as HTMLElement).tabIndex = i === +time ? 0 : -1 })
+  }
+  chosen()
   pick.title = STAT_TIP
   say.title = dat.title = readoutTip(U.speed, U.kmh / 3.6)
   const put = (e: HTMLElement, t: string): void => { if (e.textContent !== t) e.textContent = t }
@@ -179,7 +187,7 @@ export function attach(s: Session): Hands | null {
         e.onclick = (ev) => ev.stopPropagation() // the row's click plays the lap
         e.onmousedown = (ev) => ev.preventDefault() // nor does the keyboard leave the page's keys for a box pressed
         input.onchange = () => lay(n, (e.firstElementChild as HTMLInputElement).checked)
-        tr.cells[0]!.append(e)
+        ;(tr.querySelector('.on-chart') ?? tr.cells[0]!).append(e)
       }
       const k = v!.more.findIndex((x) => x.n === n)
       input.checked = ticked.includes(n)
@@ -240,8 +248,9 @@ export function attach(s: Session): Hands | null {
     }
     // On a phone it is one line (WEB-183): the laps' table and the choice under it say the lap and the figure, and a second line that
     // came with the cursor moved the table under the finger. On a tablet a second line, in a wide font, took 18 px off the map (WEB-196).
+    if (c === null && stat === 'current' && !w && datum === null) return put(say, 'Drag along the chart to move the video')
     const line = windowLine(l.n, w && [fmt(w[0]), fmt(w[1])], stat, speed, delta, words)
-    put(say, narrow.matches ? line.replace(/^lap \d+ · window (whole lap)?(.*) · \S+ {3}/, (_, all, part) => (all ? '' : `${part}   `)) : line)
+    put(say, line.replace(/^lap \d+ · window (whole lap)?(.*) · \S+ {3}/, (_, all, part) => (all ? '' : `${part}   `)))
 
     // the datum, and the letters by their place: A is always the earlier end
     const dm = datum === null ? null : datum * metresOf(s, l), x = dm === null ? 0 : v!.xPx(dm), cx = c === null ? 0 : v!.xPx(c)
@@ -284,15 +293,15 @@ export function attach(s: Session): Hands | null {
     if (bar.hidden !== !w) { if (document.activeElement === bar) more.focus(); bar.hidden = !w }
     if (l && w) {
       const m = whole(), x0 = xAt(w[0]), width = xAt(w[1]) - x0, u = time ? 1 : U.m, digits = time ? 1 : 0
-      Object.assign(bar.style, { left: `${x0}px`, width: `${width}px`, top: `${h - 22}px` })
+      Object.assign(bar.style, { left: `${x0}px`, width: `${width}px`, top: `${canvas!.offsetTop + h - 22}px` })
       Object.assign(thumb.style, { left: `${(100 * w[0]) / m}%`, width: `${(100 * (w[1] - w[0])) / m}%` })
       const to = (n: string, t: string): void => bar.setAttribute(`aria-${n}`, t)
       to('valuemin', '0'); to('valuemax', pyFixed((m - w[1] + w[0]) * u, digits)); to('valuenow', pyFixed(w[0] * u, digits))
       to('valuetext', `${fmt(w[0])} to ${fmt(w[1])} of ${fmt(m)}`)
     }
-    a.style.top = '22px'
+    a.style.top = `${canvas!.offsetTop + 22}px`
     a.style.height = `${Math.max(0, h - 44)}px`
-    b.style.top = `${h - 22}px`
+    b.style.top = `${canvas!.offsetTop + h - 22}px`
   }
 
   // ---- on the view, the marker and the store ---------------------------------------------------------------------------
@@ -437,14 +446,46 @@ export function attach(s: Session): Hands | null {
   less.onclick = () => step(1 / STEP)
   more.onclick = () => step(STEP)
   all.onclick = () => set(null)
-  pick.onchange = () => { stat = pick.value as Stat; read() }
+  pick.onclick = () => {
+    menu.togglePopover()
+    if (!menu.matches(':popover-open')) return
+    const at = pick.getBoundingClientRect(), h = menu.offsetHeight
+    Object.assign(menu.style, { left: `${Math.max(12, Math.min(innerWidth - menu.offsetWidth - 12, at.left))}px`, top: `${at.top - h - 6 >= 12 ? at.top - h - 6 : at.bottom + 6}px` })
+    menu.querySelector<HTMLElement>('[aria-checked=true]')?.focus()
+  }
+  menu.onclick = (e) => {
+    const k = (e.target as Element).closest<HTMLElement>('[data-k]')?.dataset.k as Stat | undefined
+    if (!k) return
+    stat = k
+    chosen()
+    menu.hidePopover()
+    pick.focus()
+    read()
+  }
+  menu.onkeydown = (e) => {
+    const way = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, n = menu.children.length
+    if (!way) return
+    e.preventDefault()
+    e.stopPropagation()
+    ;(menu.children[([...menu.children].indexOf(document.activeElement!) + way + n) % n] as HTMLElement).focus()
+  }
   // Another axis: the whole lap (PlotsView._on_mode_changed: the window is in the old one's unit), and the datum stays at its place.
-  axis.onchange = () => {
+  const toAxis = (i: number): void => {
+    if (time === !!i) return
     if (v.win) set(null)
-    time = !!axis.selectedIndex
+    time = !!i
+    chosen()
     setAxis()
     v.rebuild()
     canvas.setAttribute('aria-label', v.describe())
+  }
+  ;[...axis.children].forEach((x, i) => ((x as HTMLElement).onclick = () => toAxis(i)))
+  axis.onkeydown = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    e.stopPropagation()
+    toAxis(+(e.key === 'ArrowRight'))
+    ;(axis.children[+time] as HTMLElement).focus()
   }
 
   let grip = NaN
@@ -505,6 +546,12 @@ export function attach(s: Session): Hands | null {
   table.addEventListener('click', rowClick, true)
   table.addEventListener('keydown', rowKey, true)
 
+  laid.current = {
+    on: () => v.more.map((l) => l.n),
+    toggle: (n) => lay(n, !ticked.includes(n)),
+    why: () => (compared ? full() : ''),
+    ink: (n) => { const k = v.more.findIndex((l) => l.n === n); return k < 0 ? '' : SERIES[k + 1]! },
+  }
   const ro = new ResizeObserver(() => main.style.setProperty('--hands', `${box.offsetHeight}px`))
   ro.observe(box)
   v.rebuild()
@@ -512,6 +559,7 @@ export function attach(s: Session): Hands | null {
   return {
     marks,
     stop() {
+      laid.current = null
       cancelAnimationFrame(frame)
       clearTimeout(hush)
       ro.disconnect()
@@ -532,7 +580,7 @@ export function attach(s: Session): Hands | null {
       table.removeEventListener('click', rowClick, true)
       table.removeEventListener('keydown', rowKey, true)
       for (const e of table.querySelectorAll('.lay')) e.remove()
-      for (const e of [a, b, bar, box]) e.remove()
+      for (const e of [a, b, bar, box, menu]) e.remove()
     },
   }
 }

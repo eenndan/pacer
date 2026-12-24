@@ -4,6 +4,8 @@
 import type { Session } from '../contracts'
 import type { CompareConfig, OtherLap, PassPair, PlanSession } from './comparePlan'
 import type { Course, Look } from './vertical'
+import type { FrameChoice } from './frameShape'
+import type { Extras } from './looks'
 
 export type ExportMode = 'overlay' | 'quick' | 'compare' | 'scope'
 
@@ -51,6 +53,14 @@ export interface LapJob {
    *  telemetry), at most 1280x720 at ~30 fps, a key frame a second; the first frame also comes back
    *  as a small JPEG, and `done` says where on the media clock the clip starts. */
   clip?: true
+  /** WEB-208: the frame's shape, size and bits; absent: as filmed, at most 1080p, 15 Mb/s. */
+  frame?: FrameChoice
+  /** WEB-208: the look and what it is given besides; absent: Classic with none. */
+  extras?: Extras
+  /** WEB-208: the lap's own line, where the samples reach out of it (a lead-in). */
+  line?: { x: Float32Array; y: Float32Array }
+  /** WEB-208: the overlay alone, over nothing, a PNG a frame into this folder; no film is made. */
+  png?: FileSystemDirectoryHandle
 }
 
 /** WEB-97: lap `a` over lap `b` (1-based), locked to the same place on track. The worker plans it
@@ -69,17 +79,6 @@ export interface CompareJob {
   /** WEB-170: both laps at one pass, each from its own lead-in, instead of the whole laps. */
   pass?: PassPair
   out: FileSystemFileHandle | null
-}
-
-/** WEB-105: the video of a sample lap, drawn from its telemetry (sampleFrame.ts): columns as contracts.ts LapTrace. */
-export interface SampleJob {
-  type: 'start'
-  mode: 'sample'
-  t: number[]
-  x: number[]
-  y: number[]
-  lengthM: number
-  out: FileSystemFileHandle
 }
 
 /** WEB-128: an upright clip of a lap or a part of it, to be posted by the one who made it (vertical.ts). */
@@ -102,7 +101,7 @@ export interface VerticalJob {
 
 /** `mph`: the speeds burnt in are miles an hour (WEB-105); `cb`: ahead and behind in the colour-blind pair (WEB-161); a worker cannot read the choice itself. */
 export type ExportJob = (LapJob | CompareJob | VerticalJob) & { mph?: boolean; cb?: boolean }
-export type ExportToWorker = ExportJob | SampleJob | { type: 'cancel' }
+export type ExportToWorker = ExportJob | { type: 'cancel' }
 
 /** What was made: the media time of its first frame, its picture's size and rate. */
 export interface ClipFacts { t0: number; width: number; height: number; fps: number }

@@ -1,0 +1,82 @@
+// From a picture to its lap and back (WEB-213, WEB-228): the picture tapped grows into the lap page's own, and Back puts it where it was, where
+// the browser can (view transitions). Everywhere else, and with reduced motion, it is a link like any other.
+import { reducedMotion } from '../kit/theme'
+
+type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { finished: Promise<void> } }
+/** The lap page marks its picture with data-lap-media; until it does, its first picture is taken. */
+const HERO = '[data-lap-media]', NAME = 'view-transition-name'
+const WAIT = 320, BACK = 140
+let moving = false
+const can = (): boolean => !moving && !!(document as Doc).startViewTransition && !reducedMotion() && !document.hidden
+const inView = (e: Element): boolean => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 40 && r.top < innerHeight - 40 }
+
+/** `from` becomes what `find` gives once `go` has changed the page; for at most `wait` ms the old one stays. */
+function morph(from: HTMLElement, go: () => void, find: () => HTMLElement | null, wait: number): void {
+  moving = true
+  from.style.setProperty(NAME, 'lap-media')
+  document.documentElement.classList.add('to-lap')
+  let to: HTMLElement | null = null
+  const t = (document as Doc).startViewTransition!(async () => {
+    from.style.removeProperty(NAME)
+    go()
+    // No frame is made in here, so the page is asked for by the clock.
+    for (const end = performance.now() + wait; !to && performance.now() < end;) {
+      await new Promise((ok) => setTimeout(ok, 16))
+      if (!from.isConnected) to = find()
+    }
+    to?.style.setProperty(NAME, 'lap-media')
+  })
+  void t.finished.catch(() => {}).then(() => {
+    to?.style.removeProperty(NAME)
+    document.documentElement.classList.remove('to-lap')
+    moving = false
+  })
+}
+
+export function openWith(el: HTMLElement | null, href: string): void {
+  if (!el || !can() || !inView(el)) return void (location.hash = href)
+  morph(el, () => (location.hash = href), () => document.querySelector<HTMLElement>(HERO), WAIT)
+}
+
+/** A link to a lap with its picture inside, wherever it stands. */
+export function onLapLink(e: MouseEvent): void {
+  if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  const a = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#/lap/"]'), href = a?.getAttribute('href')
+  if (!a || !href || a.target || href.split('/').length !== 3 || !can()) return
+  const pic = a.matches('.pt') ? a : a.querySelector<HTMLElement>('.k-media, .k-art, img')
+  if (!pic || pic.offsetWidth < 90) return
+  e.preventDefault()
+  openWith(pic, href)
+}
+
+const place = (): number => (window as { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index ?? -1
+let was = place()
+// Where each page of this visit was left. Back to one waits until it is long enough again, or until a hand moves it. Home does its own (FeedList.tsx).
+const left = new Map<number, number>()
+let seeking = 0
+addEventListener('scroll', () => { if (!seeking) left.set(was, scrollY) }, { passive: true })
+for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { clearInterval(seeking); seeking = 0 }, { passive: true, capture: true })
+function seek(y: number): void {
+  const end = performance.now() + 2500
+  const at = () => {
+    scrollTo(0, y)
+    if (Math.abs(scrollY - y) > 2 && performance.now() < end) return
+    clearInterval(seeking)
+    seeking = 0
+  }
+  seeking = window.setInterval(at, 32)
+  at()
+}
+
+/** The address has changed: `show` draws its page, from its top or, back at it, from where it was left. Back from a lap, its picture goes to where it came from. */
+export function turnPage(leftLap: string | null, home: boolean, show: () => void): void {
+  const now = place(), back = now >= 0 && now < was, y = back && !home ? left.get(now) ?? 0 : 0
+  const hero = leftLap && back && can() ? document.querySelector<HTMLElement>(HERO) : null
+  was = now
+  clearInterval(seeking)
+  seeking = 0
+  const draw = () => { scrollTo(0, 0); show(); if (y) seek(y) }
+  if (!hero || !inView(hero)) return draw()
+  const id = CSS.escape(leftLap!), href = CSS.escape(`#/lap/${encodeURIComponent(leftLap!)}`)
+  morph(hero, draw, () => [...document.querySelectorAll<HTMLElement>(`[data-lap="${id}"] .k-media, a.pt[href="${href}"], a[href="${href}"] :is(.k-media, .k-art, img)`)].find((e) => e.offsetWidth >= 90 && inView(e)) ?? null, BACK)
+}

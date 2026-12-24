@@ -3,17 +3,21 @@
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
-import { LapPage } from './LapPage'
 import { breath } from './localApi'
+import { Empty, Segmented } from '../kit/controls'
+import { pageAt } from '../pages'
+import { onLapLink, turnPage } from './openLap'
 import { parseRoute, type Route } from './routes'
-import { Failed, Later, day } from './ui'
+import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
 const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus'), watch = () => import('./Watch')
 const learn = () => import('./LearnLap'), club = () => import('./Clubs'), clubs = () => club().then((m) => ({ default: m.Clubs })), challenge = () => import('./Challenges'), challenges = () => challenge().then((m) => ({ default: m.Challenges }))
 const library = () => import('./Library'), mine = () => import('./MineCompare')
-const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
+const lap = () => import('./LapPage'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
+
+const Lost = () => <><Heading title="Off the track" class="soc-sr" /><Empty title="Off the track" line="There is no page at this address." action={{ label: 'Back to Home', href: '#/' }} /></>
 
 function page(r: Route) {
   switch (r.page) {
@@ -21,8 +25,8 @@ function page(r: Route) {
     case 'home': return <Feed key={r.scope} scope={r.scope} q={r.q} />
     case 'search': return <Later key="search" load={search} with={{ q: r.q }} />
     case 'activity': return <Later key="activity" load={activity} with={{}} />
-    case 'lap': return <LapPage key={r.id} id={r.id} vs={r.vs} />
-    case 'study': return <Later key={`study ${r.id}`} load={study} with={{ id: r.id, vs: r.vs }} />
+    case 'lap': return <Later key={`lap ${r.id}`} load={lap} with={{ id: r.id, vs: r.vs }} />
+    case 'study': return <Later key={`study ${r.id}`} load={lap} with={{ id: r.id, vs: r.vs, deep: true }} />
     case 'learn': return <Later key={`learn ${r.id}`} load={learn} with={{ id: r.id, vs: r.vs, q: r.q }} />
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'explore': return <Later key="explore" load={explore} with={{}} />
@@ -39,8 +43,39 @@ function page(r: Route) {
     case 'me': return <Later key="me" load={me} with={{ tab: r.tab }} />
     case 'library': return <Later key="library" load={library} with={{}} />
     case 'mine': return <Later key="mine" load={mine} with={{ a: r.a, b: r.b }} />
-    case 'lost': return <Failed line="There is no page at this address." />
+    case 'more': {
+      const p = pageAt(r.path, r.args)
+      return p ? <Later key={p.same?.(r.args) ?? `${r.path} ${r.args.join('/')}`} load={p.load} with={{ args: r.args, q: r.q }} /> : <Lost />
+    }
+    case 'lost': return <Lost />
   }
+}
+
+const samePage = (a: Extract<Route, { page: 'more' }>, b: typeof a) => a.path === b.path && (pageAt(a.path, a.args)?.same?.(a.args) ?? a.args.join('/')) === (pageAt(b.path, b.args)?.same?.(b.args) ?? b.args.join('/'))
+
+/** The parts of Explore, each a page (WEB-203). */
+/** Explore's own two are told apart by what follows its `?` (Explore.tsx, WEB-216). */
+const EXPLORE: Record<string, string> = { explore: 'Laps', tracks: 'Tracks', records: 'Records', 'explore?drivers': 'Drivers', clubs: 'Clubs', challenges: 'Challenges' }
+const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, href: `#/${value}` }))
+
+/** A page that opened without taking the focus: its heading gets it once it is there, unless the reader has put it elsewhere (WEB-230). */
+let landing: MutationObserver | undefined
+function land(): void {
+  landing?.disconnect()
+  const find = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')].find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement, old = find()
+  let ours: Element | null = null
+  const seek = (): void => {
+    const now = document.activeElement
+    if (location.hash !== at || (now && now !== document.body && now !== from && now !== ours)) return void landing?.disconnect()
+    const h = find()
+    if (!h || h === old || h === now) return      // still watched: a page may draw its head again with its data
+    if (!h.hasAttribute('tabindex')) h.tabIndex = -1
+    ours = h
+    h.focus({ preventScroll: true })
+  }
+  const mo = (landing = new MutationObserver(() => requestAnimationFrame(seek)))
+  mo.observe(document.body, { childList: true, subtree: true })
+  setTimeout(() => mo.disconnect(), 5000)
 }
 
 function SocialApp() {
@@ -52,9 +87,13 @@ function SocialApp() {
       const a = parseRoute(location.hash), b = parseRoute(hash)
       // A new page starts at its top; Home puts itself back where it was (FeedList.tsx), and stays put
       // under a filter, as a lap does under another to compare it with.
-      const same = a.page === b.page && (a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
-      if (!same) scrollTo(0, 0)
-      set(location.hash)
+      const same = a.page === b.page && (a.page === 'more' ? samePage(a, b as typeof a) : a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
+      const show = () => set(location.hash)
+      if (same) { if (b.page === 'more' && innerWidth < 768) land(); show() }   // a conversation opened from the list, which goes
+      else {
+        land()
+        turnPage(b.page === 'lap' ? b.id : null, a.page === 'home', show)
+      }
     }
     addEventListener('hashchange', on)
     on()
@@ -68,9 +107,17 @@ function SocialApp() {
     return () => clearInterval(t)
   }, [hash])
   const p = page(parseRoute(hash))
-  return p && <main class="soc">{p}</main>
+  const { page: on } = parseRoute(hash), at = on === 'explore' && hash.endsWith('?drivers') ? 'explore?drivers' : on
+  return p && <main class="soc" onClick={onLapLink}>{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}{p}</main>
 }
 
+/** Before the navigation asks for the page: what Home's first screen will want, in one go. */
+export function warm(home: boolean): void {
+  if (!home) return
+  void import('../stories/StoryRow').catch(() => {})
+  void import('../community/cards/home').catch(() => {})
+  void import('../world/poster').then((m) => m.warmPosters()).catch(() => {})
+}
 let mounted = false
 export function mountSocial(el: HTMLElement): void {
   if (mounted) return

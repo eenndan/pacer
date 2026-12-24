@@ -12,7 +12,6 @@
 //     picture has it. Another pair picked, a pass played, Clear or a moved line ends it; the reference stays through a
 //     moved line, laid over the new laps (CentralView._retime ends any compare and keeps the reference).
 
-import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { cols } from '../analysis/compare'
 import { type CrossRef, crossPlace, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refCurves, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
@@ -326,13 +325,13 @@ const fromFiles = (files: ChapterFile[]): Promise<void> => load(async (my) => {
   return typeof r === 'string' ? r : { ...r, chapters: r.files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified })), rec: null }
 })
 
-function use(rec: SessionRecord): void {
+function use(rec: SessionRecord): void | Promise<void> {
   const first = rec.chapters[0]?.name ?? 'the file'
   if (!rec.cached && !hasHandles(rec)) {
     say(`Choose ${first} again to load it — this browser keeps no link to it.`)
     return choose('load')
   }
-  void load(async (my) => {
+  return load(async (my) => {
     const kept = rec.cached ? await loadCached(rec.id) : undefined
     if (kept) return { session: kept.session, chapters: rec.chapters, files: null, rec, fps: kept.video?.[0]?.fps ?? 0 }
     if (!hasHandles(rec)) return `its laps are no longer kept here: choose ${first} with Load reference recording….`
@@ -341,6 +340,21 @@ function use(rec: SessionRecord): void {
     const r = await read(files, my)
     return typeof r === 'string' ? r : { ...r, chapters: r.files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified })), rec }
   })
+}
+
+/** WEB-210: the debrief's "Compare with your previous best": this recording's fastest lap beside that one's. Answers why not, '' when it plays
+ *  or when the file was asked for. */
+export async function compareWith(rec: SessionRecord): Promise<string> {
+  for (let k = 0; !s && k < 30; k++) await new Promise((ok) => setTimeout(ok, 100)) // not attached yet: the page is just up
+  const at = s
+  if (!at) return UNAVAILABLE
+  pick = null
+  if (got?.rec?.id !== rec.id) await use(rec)
+  if (s !== at) return ''
+  if (got?.rec?.id !== rec.id) return pick ? '' : said
+  store.set({ selectedLapN: at.summary.fastestN, refLapN: null })
+  await enter()
+  return on || pick ? '' : said
 }
 
 let input: HTMLInputElement | null = null
@@ -376,7 +390,7 @@ function Rows({ list }: { list: SessionRecord[] }) {
           <li key={rec.id}>
             <span class="ref-name">{nameOf(rec)}<br /><small>{rec.track ?? 'Unknown track'} · {dateOf(rec)}{rec.fastestS !== null ? ` · best lap ${lapTime(rec.fastestS)}` : ''}</small></span>
             {no ? <span class="ref-no">Not available: {no}</span>
-              : <button type="button" title="Use as reference for the open session" aria-label={`Use ${nameOf(rec)} as reference for the open session`} onClick={() => use(rec)}>Use as reference</button>}
+              : <button type="button" title="Use as reference for the open session" aria-label={`Use ${nameOf(rec)} as reference for the open session`} onClick={() => use(rec)} class="act">Use</button>}
           </li>
         ))}
       </ul>
@@ -385,34 +399,29 @@ function Rows({ list }: { list: SessionRecord[] }) {
   )
 }
 
-function Panel() {
+/** Under Compare ▸ My recordings (ComparePicker.tsx). */
+export function RefPanel() {
   const [, set] = useState(0)
   const [list, setList] = useState<SessionRecord[] | null>(null)
-  useEffect(() => { tick = () => set((v) => v + 1); return () => void (tick = () => {}) }, [])
+  useEffect(() => { tick = () => set((v) => v + 1); void listSessions().then(setList); return () => void (tick = () => {}) }, [])
   const x = got?.x
+  if (!s) return <p class="where-cause">One moment: the player is still loading.</p>
   return (
-    <details class="where ref-panel" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void listSessions().then(setList) }}>
-      <summary>
-        <span class="where-title">Reference recording</span>
-        <span class="where-head">{said || (x ? refChip(x) : 'Compare with a lap of another recording')}</span>
-      </summary>
-      <div class="where-body">
-        <p role="status" class="ref-said">{said}</p>
-        {x ? (
-          <>
-            <p><span class={x.geometric ? 'ref-chip warn' : 'ref-chip'} title={x.geometric ? UNVERIFIED_TIP : undefined}>{refChip(x)}</span></p>
-            {refLine(x) ? null : <p>Its racing line is not drawn: it doesn't match this lap's shape and size closely enough to place honestly. The map's other line is your own best lap; the Δ chart still compares against the reference.</p>}
-            <div class="ref-acts">
-              <button type="button" aria-pressed={on} title={`${COMPARE_TIP} (C)`} onClick={() => (on ? leave() : void enter())}>Compare vs reference recording</button>
-              <button type="button" title={CLEAR_TIP} onClick={clear}>Clear reference</button>
-            </div>
-            <p class="where-cause">The chart's Δ, the map's line, Stats ▸ Lap corners, the full screen's Δref and an exported lap's are against its best lap. The lap table, the other Stats and Where the time is stay against your own.</p>
-          </>
-        ) : <p class="where-cause">{LOAD_TIP}</p>}
-        <div class="ref-acts"><button type="button" title={LOAD_TIP} onClick={() => choose('load')}>Load reference recording…</button></div>
-        {list?.length ? <Rows list={list} /> : null}
-      </div>
-    </details>
+    <div class="ref-panel">
+      <p role="status" class="ref-said">{said}</p>
+      {x ? (
+        <>
+          <p><span class={x.geometric ? 'ref-chip warn' : 'ref-chip'} title={x.geometric ? UNVERIFIED_TIP : undefined}>{refChip(x)}</span></p>
+          {refLine(x) ? null : <p class="where-cause">Its racing line is not drawn: it doesn't match this lap's shape and size closely enough to place honestly.</p>}
+          <div class="ref-acts">
+            <button type="button" class="act" aria-pressed={on} title={`${COMPARE_TIP} (C)`} onClick={() => (on ? leave() : void enter())}>{on ? 'Stop the two videos' : 'Compare the two videos'}</button>
+            <button type="button" class="act" title={CLEAR_TIP} onClick={clear}>Remove</button>
+          </div>
+        </>
+      ) : null}
+      {list?.length ? <Rows list={list} /> : null}
+      <div class="ref-acts"><button type="button" class="act" title={LOAD_TIP} onClick={() => choose('load')}>Choose a video file…</button></div>
+    </div>
   )
 }
 
@@ -434,13 +443,10 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
   mine = files
   setPane = paneTo
   lines = lineKey(session)
-  const host = document.createElement('div')
-  host.style.display = 'contents'
-  document.querySelector('.secondary')?.append(host)
   input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.mp4,.MP4,video/mp4', hidden: true, onchange: chosen })
   input.setAttribute('aria-label', 'The reference recording')
   document.body.append(input)
-  render(<Panel />, host)
+  tick()
   const c = chart(), m = mapSectors.current, off = [c && overChart(c), m && overMap(m)]
   const unsub = store.subscribe((st) => {
     if (st.session !== session) return
@@ -470,8 +476,6 @@ export function attach(session: Session, files: ChapterFile[], paneTo: (p: Cross
     if (store.get().cross) store.set({ cross: false })
     for (const f of off) f?.()
     drawn = null
-    render(null, host)
-    host.remove()
     input?.remove()
     s = setPane = input = null
   }

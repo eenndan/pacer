@@ -3,7 +3,8 @@
 
 import { THEME } from '../app/canvas'
 import { U, gap, kmh, lapTime } from '../app/format'
-import { rainbowColors } from '../analysis/mapLine'
+import { artCanvas } from '../kit/TrackArt'
+import { heatOf, inkOf } from '../app/ink'
 import { font } from '../export/overlay'
 import { CLIP_H, CLIP_W, type Look } from '../export/vertical'
 import type { LapTrace } from '../social/contracts'
@@ -18,14 +19,14 @@ export const PARTS = { track: 'Track', tags: 'Class and conditions', driver: 'Dr
 export type Part = keyof typeof PARTS
 export type Shown = Record<Part, boolean>
 
-const MIN_PX = 36, M = 72, BG = '#15181e', MAP_K = 3, LINE = 4.5
+const MIN_PX = 36, M = 72, BG = '#0b0b0d', MAP_K = 3, LINE = 4.5
 type Ctx = CanvasRenderingContext2D
 
 /** What may be left out: not that it is the demo's. */
 export const optional = (f: Facts) => (p: Part): boolean => p !== 'tags' || !f.demo
 /** The parts there is something to say of. */
 export const partsOf = (f: Facts): Part[] => (Object.keys(PARTS) as Part[]).filter((p) => ({
-  track: !!f.track, tags: f.tags.length > 0, driver: !!(f.a.name || f.b?.name), record: f.kind !== 'pair' && !!f.record, scale: true, thirds: f.kind === 'lap' && !!f.sectorsS,
+  track: !!f.track, tags: f.tags.length > 0, driver: !!(f.a.name || f.b?.name), record: f.kind !== 'pair' && !!f.record, scale: f.kind !== 'strip', thirds: f.kind === 'lap' && !!f.sectorsS,
 })[p])
 
 /** One line on the baseline `y`, made smaller to fit and then cut. Returns its width. */
@@ -70,7 +71,7 @@ function map(c: Ctx, lap: LapTrace, b: Box): void {
 }
 /** The line's colours, and the speeds at their two ends. */
 function scale(c: Ctx, lap: LapTrace, y: number, whose: string | null): void {
-  const ramp = rainbowColors(), w = 300, x = whose ? M + 100 : (W - w) / 2
+  const ramp = heatOf(inkOf(c.canvas), 32), w = 300, x = whose ? M + 100 : (W - w) / 2
   ramp.forEach((ink, i) => { c.fillStyle = ink; c.fillRect(x + (i * w) / ramp.length, y - 20, Math.ceil(w / ramp.length), 14) })
   line(c, kmh(lap.minSpeed), x - 20, y, 200, MIN_PX, THEME.dim, 600, 'right')
   line(c, `${kmh(lap.maxSpeed)} ${U.speed}${whose ? ` · ${whose}` : ''}`, x + w + 20, y, W - M - x - w - 20, MIN_PX, THEME.dim, 600)
@@ -84,8 +85,16 @@ export function paintCard(c: Ctx, h: number, f: Facts, show: Shown): void {
   // Upright, the apps put their own words over the top and the bottom.
   const tall = h > 1700, top = tall ? 220 : M, end = h - (tall ? 320 : M)
   c.setTransform(1, 0, 0, 1, 0, 0)
-  c.fillStyle = BG
-  c.fillRect(0, 0, W, h)
+  c.clearRect(0, 0, W, h)
+  if (f.strip) return f.strip(c)
+  const lit = (head: number, foot: number, lap: LapTrace) => {
+    // The line under floodlights, over the whole picture, its middle between what is written above and below.
+    const H = head + foot, wide = 17, pad = wide * 2 + Math.min(W, H) * 0.09, of = (a: number[]) => { let lo = Infinity, hi = -Infinity; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v) } return Math.max(1, hi - lo) }
+    const X = of(lap.x), Y = of(lap.y), k = Math.min((W - 2 * pad) / X, (H - 2 * pad) / Y), fits = Math.min((W - 2 * pad) / X, (foot - head - 2 * wide) / Y)
+    c.globalCompositeOperation = 'destination-over'
+    c.drawImage(artCanvas({ line: lap, foot: 1 - H / h, width: wide, zoom: fits / k }, W, h), 0, 0)
+    c.globalCompositeOperation = 'source-over'
+  }
   const edge = mark(c, W - M, top + 26)
   let y = top
   if (has.has('track')) { y += 48; line(c, f.track!, M, y, edge - M - 32, 60, THEME.fg) }
@@ -129,7 +138,7 @@ export function paintCard(c: Ctx, h: number, f: Facts, show: Shown): void {
     }
   }
   if (has.has('scale')) { b -= 12; scale(c, quick.trace, up(56), f.kind === 'pair' && has.has('driver') ? quick.name : null) }
-  map(c, quick.trace, { x: M, y: head, w: inner, h: b - head })
+  lit(head, b, quick.trace)
 }
 
 // ---- the upright clip ----------------------------------------------------------------------------------------

@@ -3633,7 +3633,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     // (the player, an export, the map, the chart's keys and the reference recording say what they themselves did)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
       (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say, .ref-panel, .hands-note')).map((e) => e.className))
-    expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
+    expect(lives.length === 1 && lives[0] === 'app-live', `live regions: ${lives.join(', ')}`)
     await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
     await page.waitForTimeout(100)
     const n = await selected(page)
@@ -10915,7 +10915,8 @@ print(json.dumps({
           expect([a, b].sort().join() === [...r.cells[c]].sort().join(), `${r.name}, ${k}: "${facts[k]}", the table says ${r.cells[c]}`)
         }
         const lost = await text(p, '.soc-lead')
-        expect(Math.abs(thouOf(r.d)) < 5 ? /same time/.test(lost) : lost.includes(`${(Math.round(Math.abs(thouOf(r.d)) / 10) / 100).toFixed(2)} s`) && /lose/.test(lost) === thouOf(r.d) < 0, `${r.name}: "${lost}", the table says ${r.d}`)
+        const near = Math.abs(thouOf(r.d))
+        expect(near < 70 ? /are level here/.test(lost) && (near < 5 || lost.includes(`${(Math.round(near / 10) / 100).toFixed(2)} s apart`)) : lost.includes(`${(Math.round(Math.abs(thouOf(r.d)) / 10) / 100).toFixed(2)} s`) && /lose/.test(lost) === thouOf(r.d) < 0, `${r.name}: "${lost}", the table says ${r.d}`)
         if (i < rows.length - 1) await p.click('.soc-turn >> text=Next')
       }
       expect(await p.getAttribute('.soc-turn >> text=Next', 'aria-disabled') === 'true', 'a step after the last')
@@ -12039,7 +12040,7 @@ print(json.dumps({
     await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
     const [rec, other] = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => [a[0].hash, a.at(-1).hash])
     await hash(page, other)
-    await page.waitForSelector('.soc-chart canvas')
+    await page.waitForSelector('.soc-lap .soc-corners[aria-busy=false] tbody tr')   // by corner from then on (WEB-205)
     const there = await walk(), who = await text(page, '.soc-by b')
     await step('against the record', async () => {
       await page.click('text=Open in analysis')
@@ -13855,7 +13856,7 @@ print(json.dumps({
       const more = await page.$('.soc-corners tr:not(.go) button')
       if (more) await more.click()
       const p = await page.evaluate(() => ({ d: document.querySelector('.soc-legend b').textContent, vs: document.querySelector('.soc-legend a').textContent, k: [...document.querySelectorAll('.soc-corners tr.go')].map((r) => r.children[1].textContent), note: document.querySelector('.soc-corners > .note').textContent, h: document.querySelector('.soc-hero').textContent }))
-      const k = p.k.map(thouOf), up = k.filter((v) => v < 0).length, down = k.filter((v) => v > 0).length
+      const k = p.k.map(thouOf), up = k.filter((v) => v <= -70).length, down = k.filter((v) => v >= 70).length
       expect(p.h === c.t[0] && p.d === c.d && p.vs === `Oversteer Owl ${c.t[1]}` && p.note.includes("Oversteer Owl's lap's"), `the page of the two laps: ${JSON.stringify(p)}, the card ${JSON.stringify(c)}`)
       for (const [who, n, most] of [['Turbo Turnip', up, -Math.min(...k)], ['Oversteer Owl', down, Math.max(...k)]]) expect(!n || c.said.includes(`${who} is quicker in ${n} of ${k.length} corners, most in C`) && c.said.includes(`(${(most / 1000).toFixed(3)} s)`), `"${c.said}" for ${k}`)
     })
@@ -15667,10 +15668,10 @@ print(json.dumps({
       expect(LOST.test(await text(page, '#msg')), `the second says ${await text(page, '#msg')}`)
       await drop(page, gp())
       await page.waitForSelector(LAPS, { timeout: 30000 })
-      expect(!(await page.$('.live .error')), 'the recording opened with an error')
+      expect(!(await page.$('.app-live .error')), 'the recording opened with an error')
       await drop(page, [path])
-      await page.waitForSelector('.live .error')
-      expect(LOST.test(await text(page, '.live .error span')) && await lapCount(page) > 3, `over a recording: ${await text(page, '.live .error')}`)
+      await page.waitForSelector('.app-live .error')
+      expect(LOST.test(await text(page, '.app-live .error span')) && await lapCount(page) > 3, `over a recording: ${await text(page, '.app-live .error')}`)
       expect(!out.length, `requests beyond the origin: ${out}`)
       return 'said for a lap dropped before the navigation failed and for one after it; a recording opens all the same, and says it of the next; 0 foreign requests'
     } finally { await page.context().close() }
@@ -18176,8 +18177,8 @@ print(json.dumps({
       await step('a part of the analysis, never', async () => {
         await failing('Stats-', Infinity)
         expect(await open(page, gp(), '?stats') === 'laps', 'no laps')
-        await page.waitForSelector('.live .error')
-        expect(await text(page, '.live .error') === "A part of this page didn't load — reload it." && await lapCount(page) > 3, `it says: ${await text(page, '.live .error')}`)
+        await page.waitForSelector('.app-live .error')
+        expect(await text(page, '.app-live .error') === "A part of this page didn't load — reload it." && await lapCount(page) > 3, `it says: ${await text(page, '.app-live .error')}`)
       })
       await step('left under way', async () => {
         await page.unrouteAll()

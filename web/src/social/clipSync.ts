@@ -37,6 +37,10 @@ export class ClipSync implements Clip {
   /** Where `once` stops; null: it is not at it. */
   private until: number | null = null
   private part: Stretch | null = null
+  /** The speed picked, for after `once`. */
+  private picked = 1
+  /** At the end of the stretch: back to its start (true), or stop there (WEB-206). */
+  loops = true
   private readonly off = new AbortController()
   /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped).
    *  `shown`: the picture on the screen is that of the place `f`, whoever brought it there: what a clock beside it says (WEB-141). */
@@ -53,7 +57,7 @@ export class ClipSync implements Clip {
     on('ended', () => {
       moved(1)
       shown(1)
-      if (!this.part) return
+      if (!this.part || !this.loops) return
       this.seek(this.part[0])
       this.toggle()
     })
@@ -76,8 +80,16 @@ export class ClipSync implements Clip {
     return !this.busy && this.want === null
   }
   toggle(): void {
-    if (this.video.paused) void this.video.play().catch(() => {})
-    else this.video.pause()
+    if (!this.video.paused) return this.video.pause()
+    // From the end of a stretch it plays the stretch again; from a lap's in a longer film, the lap.
+    if (!this.part && this.longer && this.want === null && this.video.currentTime >= this.t[this.t.length - 1]!) this.seek(0)
+    if (this.part && this.want === null && fractionAt(this.t, this.video.currentTime) >= this.part[1] - 5e-4) this.seek(this.part[0])
+    void this.video.play().catch(() => {})
+  }
+  /** 1, 0.5, 0.25. */
+  set rate(r: number) {
+    this.until = null
+    this.video.playbackRate = this.picked = r
   }
   once(from: number, to: number): void {
     this.seek(from)
@@ -92,10 +104,18 @@ export class ClipSync implements Clip {
     this.part = s
     if (s) this.seek(s[0])
   }
+  /** The stretch without a seek to its start (WEB-206): a loop switched on or off where it plays. */
+  keep(s: Stretch | null): void {
+    this.part = s
+  }
+  /** The film goes on after the lap: it is a whole chapter of a recording, not a clip of the lap (WEB-233). */
+  private get longer(): boolean {
+    return this.video.duration - this.t[this.t.length - 1]! > 0.2
+  }
   private left(): void {
     if (this.until === null) return
     this.until = null
-    this.video.playbackRate = 1
+    this.video.playbackRate = this.picked
   }
   close(): void {
     this.off.abort()
@@ -137,7 +157,8 @@ export class ClipSync implements Clip {
       const f = fractionAt(this.t, at)
       this.moved(f)
       if (this.until !== null && f >= this.until) v.pause()
-      else if (this.part && f >= this.part[1]) this.seek(this.part[0])
+      else if (this.part && f >= this.part[1]) { if (this.loops) this.seek(this.part[0]); else v.pause() }
+      else if (f >= 1 && !this.busy && this.longer) v.pause()   // `busy`: whoever was told has sent it elsewhere
     }
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
