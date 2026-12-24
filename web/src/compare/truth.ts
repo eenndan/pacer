@@ -57,17 +57,28 @@ export function circuitOf(legs: readonly Leg[]): Circuit {
 
 /** One recording's true motion: where the kart was along the circuit (metres since the line of the circuit's own start) and when. */
 export interface Driven { circuit: Circuit; t: Float64Array; v: Float64Array; off: Float64Array; laps: number }
-export interface Driver { pace: number; brake: number; lineM: number }
+export interface Driver { pace: number; brake: number; lineM: number; /** How far, about, this driver goes out before a corner and in at its apex, each corner by a figure of its own (WEB-269): 0, not at all. */ swingM?: number }
 const smoothLoop = (r: Dice, terms: number) => { const w = Array.from({ length: terms }, () => [r.n(), r.u() * 2 * Math.PI] as const), s = Math.sqrt(terms / 2); return (f: number) => w.reduce((a, [k, p], i) => a + k * Math.sin(2 * Math.PI * (i + 1) * f + p), 0) / s }
-export function driveOf(c: Circuit, seed: number, { pace, brake, lineM }: Driver, laps: number): Driven {
-  const r = dice(seed), n = c.bend.length, all = n * (laps + 2), own = smoothLoop(r, 7), feel = Array.from({ length: c.corners }, () => r.n(0.02))
+/** Out, in, out: each corner taken with a swing and an apex of this driver's own, metres to the left of the circuit's line. */
+function swingOf(c: Circuit, seed: number, swingM: number): Float64Array {
+  const n = c.bend.length, out = new Float64Array(n), r = dice(seed ^ 0x2f6e2b1)
+  for (let q = 0; q < c.corners && swingM; q++) {
+    let turn = 0, mid = 0, long = 0
+    for (let i = 0; i < n; i++) if (c.near[i] === q && Math.abs(c.bend[i]!) > 0.005) { turn += c.bend[i]!; mid += i; long++ }
+    const amp = Math.sign(turn) * Math.max(0, swingM * (1 + r.n(0.6))), at = mid / long + r.n(6 / DS), w = long / 2 + 8 / DS
+    for (let i = 0; i < n; i++) { const u = (((i - at) % n) + 1.5 * n) % n - n / 2; out[i]! += amp * (1.8 * Math.exp(-((u / w) ** 2)) - 0.9 * Math.exp(-((u / (2.2 * w)) ** 2))) }
+  }
+  return out
+}
+export function driveOf(c: Circuit, seed: number, { pace, brake, lineM, swingM = 0 }: Driver, laps: number): Driven {
+  const r = dice(seed), n = c.bend.length, all = n * (laps + 2), swing = swingOf(c, seed, swingM), own = smoothLoop(r, 7), feel = Array.from({ length: c.corners }, () => r.n(0.02))
   const v = new Float64Array(all + 1), off = new Float64Array(all + 1), stop = new Float64Array(all + 1), step = new Float64Array(all)
   for (let k = 0; k < laps + 2; k++) {
     // A lap differs from the last by its grip and braking in each corner, and by a quarter of a metre of line.
     const wob = smoothLoop(r, 5), grip = feel.map((f) => 1 + f + r.n(0.025)), firm = feel.map(() => Math.min(1.1, Math.max(0.85, 1 + r.n(0.06)))), form = 1 + r.n(0.004)
     for (let i = 0; i < n; i++) {
       const j = k * n + i, q = c.near[i]!, fade = Math.min(1, i / 40, (n - i) / 40)   // the laps' lines meet, so that a kart does not jump
-      off[j] = Math.max(-3, Math.min(3, lineM * own(i / n) + fade * 0.25 * wob(i / n)))
+      off[j] = Math.max(-3, Math.min(3, lineM * own(i / n) + swing[i]! + fade * 0.25 * wob(i / n)))
       v[j] = Math.min(27.8 * pace, Math.sqrt((1.6 * G * grip[q]! * form * pace ** 2) / Math.max(1e-9, Math.abs(c.bend[i]!) / (1 - c.bend[i]! * off[j]!))))
       stop[j] = 1.15 * G * firm[q]! * brake
     }
