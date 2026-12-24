@@ -2,10 +2,11 @@
 // file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
 // chunk: Home only reads.
 
+import { wipe } from '../community/store'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
-import { canWriteFiles, clipFile, clipNames, removeClip } from './clipStore'
+import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip } from './clipStore'
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
@@ -92,6 +93,8 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   const wrote = said.flatMap((r) => ('comment' in r ? r.comment.id : [])), mine = s.recs.filter((r) => 'comment' in r && by(r) && !s.gone.has(r.comment.id)).length
   await a.keep([...goingWith(s, laps), ...without(s.recs, wrote), ...[...tracks, ...ways].map((r) => ({ del: r.id }))], s)
   for (const id of laps) await clear(a, id)
+  // WEB-204: comparisons, stories, messages, duels and the rest go with it.
+  await wipe(a.reader).catch(() => {})
   return { laps: laps.size, comments: mine }
 }
 
@@ -127,7 +130,7 @@ const OLD_MS = 3600e3
 /** Of the files `names` of the lap `id`, those that nothing points to: of no lap, of a video that was never finished, or the browser's own
  *  half-written ones. A sample lap's video needs no record. */
 async function strays(id: string, names: string[]): Promise<string[]> {
-  const media = (await get<{ post: KeptPost }>('social', `post:${id}`))?.post.media, sample = /^s\d+$/.test(id), out: string[] = []
+  const media = (await get<{ post: KeptPost }>('social', `post:${id}`))?.post.media, sample = isSampleFile(id), out: string[] = []
   for (const n of names) {
     const ext = n.slice(id.length + 1)
     if (ext === 'mp4' ? sample || media?.state === 'ready' : ext === 'jpg' && media?.poster) continue

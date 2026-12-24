@@ -40,7 +40,7 @@ import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJ
 import { limitedFrames, writesFullRange } from './levels'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../social/clipStore'
-import { drawSample } from './sampleFrame'
+import { drawSample, drawStrip } from './sampleFrame'
 
 const Q_DECODE = 6 // packets queued inside the decoder
 const Q_FRAMES = 3 // decoded frames waiting to be drawn
@@ -390,13 +390,25 @@ async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; temp?: bo
   }
 }
 
+/** What draws one frame of a sample lap: its world, or, without WebGL2, the plain road. */
+async function sampleScene(job: SampleJob, W: number, H: number): Promise<(c: OffscreenCanvasRenderingContext2D, k: number) => void> {
+  if (job.world) try {
+    const [{ Film }, { Stage }] = await Promise.all([import('../world/film'), import('../world/stage')])
+    const stage = new Stage(new OffscreenCanvas(W, H)), film = new Film(stage, { ...job.world, t: job.t, x: job.x, y: job.y }), part = stage.plain ? 0.5 : 1
+    return (c, k) => { film.draw(k / SAMPLE_FPS, W * part, H * part, 'onboard', { taps: 7 }); c.drawImage(stage.canvas, 0, 0, W, H) }
+  } catch (e) { console.warn('[sample] drawn plain:', e) }
+  return (c, k) => drawSample(c, job, k)
+}
+
 async function sample(job: SampleJob) {
   const W = SAMPLE_W, H = SAMPLE_H, fps = SAMPLE_FPS, lapS = job.t[job.t.length - 1]!, total = sampleFrames(lapS)
-  const sink = await openSink({ W, H, fps, bitrate: 1.2e6, keyS: CLIP_KEY_S, durS: total / fps, total, segs: [], to: 0, out: job.out })
+  const sink = await openSink({ W, H, fps, bitrate: 3.2e6, keyS: CLIP_KEY_S, durS: total / fps, total, segs: [], to: 0, out: job.out })
   try {
+    const paint = await sampleScene(job, W, H)
     for (let k = 0; k < total; k++) {
       await sink.room()
-      drawSample(sink.ctx, job, k)
+      paint(sink.ctx, k)
+      if (job.strip) drawStrip(sink.ctx, k)
       sink.encode(k / fps)
     }
     return { ...(await sink.finish()), clip: { t0: 0, width: W, height: H, fps } }
