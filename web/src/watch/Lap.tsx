@@ -71,7 +71,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
   const { media, fraction } = useMedia(post)
   const [bad, spoilt] = useState(false), [shown, show] = useState<string | null>(null)
   const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, live = !!url && shown === url
-  const still = media?.state === 'ready' && !bad ? media.posterUrl : null
+  const still = !bad ? media?.posterUrl ?? null : null, soon = media?.state === 'ready' && !bad
   const film = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null), trail = useRef<HTMLCanvasElement>(null), pic = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
   const clip = useRef<ClipSync | null>(null), replay = useRef<Replay | null>(null), latest = useRef({ now, live })
   latest.current = { now, live }
@@ -101,7 +101,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
     }
   }, [url])
   // Driven again by its own clock until there is a picture; under a still nothing moves before the video does.
-  const driven = now && !live && !still
+  const driven = now && !live && !(still && soon)
   useEffect(() => {
     if (!driven) return
     const r = (replay.current = new Replay(lap.t, (f) => tick.at(f)))

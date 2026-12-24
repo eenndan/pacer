@@ -13,7 +13,6 @@ import { type Around, loadAround, rowsOf, forYou } from '../watch/around'
 import { type Ctl, type ItemProps, LapItem } from '../watch/Lap'
 import { usePrefs } from '../watch/prefs'
 import { Settings } from '../watch/Settings'
-import { Talk } from '../watch/Talk'
 import { TwoItem } from '../watch/Two'
 import { WIDE, useMatch } from '../watch/use'
 import { api } from './api'
@@ -21,8 +20,9 @@ import type { FeedScope, LapPost } from './contracts'
 import { onGone, standing } from './gone'
 import { keepWatching, patchFeed, refreshFeed, watching, whereOf, without, type Watching } from './kept'
 import { to } from './routes'
-import { lineOf } from './ui'
+import { Later, lineOf } from './ui'
 
+const comments = () => import('../watch/Talk')
 /** From one item to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
 const GLIDE = 260, REST = 140
 const still = matchMedia('(prefers-reduced-motion: reduce)')
@@ -233,10 +233,12 @@ export default function Watch(props: { id: string | null }) {
   const key = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.closest('dialog')) return
+    if (e.key === 'Escape' && talk) { e.preventDefault(); return setTalk(false) }
+    if (el.closest('.cm-side') || el.matches('input:not([type=range]), textarea')) return
     const ranged = el.matches('input[type=range]')
     const does: Record<string, () => void> = {
       Escape: back, ArrowDown: () => go(i + 1), PageDown: () => go(i + 1), j: () => go(i + 1), ArrowUp: () => go(i - 1), PageUp: () => go(i - 1), k: () => go(i - 1),
-      l: () => ctl.current?.like?.(), c: () => { if (post) setTalk(true) }, v: () => ctl.current?.compare(), m: listen, h: () => put({ hud: !prefs.hud }), f: () => put({ fit: !prefs.fit }),
+      l: () => ctl.current?.like?.(), c: () => { if (post) setTalk(!talk) }, v: () => ctl.current?.compare(), m: listen, h: () => put({ hud: !prefs.hud }), f: () => put({ fit: !prefs.fit }),
       ...(ranged ? {} : { ArrowLeft: () => step(-0.02), ArrowRight: () => step(0.02) }), ...(el.closest('button, a') ? {} : { ' ': toggle }),
     }
     const act = does[e.key.length === 1 ? e.key.toLowerCase() : e.key]
@@ -245,7 +247,7 @@ export default function Watch(props: { id: string | null }) {
     if (!e.repeat || /^Arrow(Left|Right)$/.test(e.key) || (/^(Arrow|Page)/.test(e.key) && settled)) act()
   }
   /** A button pressed by a pointer keeps no focus, so Space plays and pauses still; by a key, it does. */
-  const letGo = (e: MouseEvent) => { if (e.detail && (e.target as Element).closest('button, input') && !(e.target as Element).closest('dialog')) root.current!.focus({ preventScroll: true }) }
+  const letGo = (e: MouseEvent) => { if (e.detail && (e.target as Element).closest('button, input') && !(e.target as Element).closest('dialog, .cm-side')) root.current!.focus({ preventScroll: true }) }
 
   const { dir, from } = way.current, here = around && around.id === post?.id ? around : null
   const item = (j: number): ItemProps => ({ i: j, n: k.done ? n : -1, now: j === i, film: j === i || j === i + dir || (!settled && j === from), play: play && !hidden, rate: fast ? 2 : rate, sound, wide, fit: prefs.fit, hud: prefs.hud, said: prefs.said,
@@ -285,7 +287,8 @@ export default function Watch(props: { id: string | null }) {
         <button type="button" class="k-icon-btn" aria-label="Previous lap" title="Previous (↑)" disabled={i === 0} onClick={() => go(i - 1)}><Icon name="caret-up" size={24} /></button>
         <button type="button" class="k-icon-btn" aria-label="Next lap" title="Next (↓)" disabled={i >= n} onClick={() => go(i + 1)}><Icon name="caret-down" size={24} /></button>
       </div>
-      {talk && post ? <Talk key={post.id} post={post} me={here?.refs.me ?? null} corners={here?.corners ?? []} onSaid={() => { patchFeed(post.id, {}); again(); ctl.current?.said?.() }} place={() => { setPlay(false); return ctl.current?.place() ?? 0 }} onGo={(f) => ctl.current?.seek(f)} onHidden={onHidden} onClose={() => setTalk(false)} /> : null}
+      {talk && post ? <Later key={post.id} load={comments} quiet with={{ post, corners: here?.corners, place: () => ctl.current?.place() ?? null, onPlace: (f: number) => ctl.current?.seek(f), vs: here && here.rival && here.rival !== 'own' ? here.rival.id : null,
+        onCount: (commentCount: number) => { if (commentCount !== post.commentCount) { patchFeed(post.id, { commentCount }); post.commentCount = commentCount; again() } ctl.current?.said?.() }, onHidden, onClose: () => setTalk(false) }} /> : null}
       {set ? <Settings prefs={prefs} put={put} rate={rate} onRate={setRate} wide={wide} onClose={() => setSet(false)} /> : null}
     </div>
   )

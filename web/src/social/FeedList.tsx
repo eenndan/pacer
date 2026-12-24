@@ -1,35 +1,47 @@
-// Home's laps as a list of any length (WEB-114). Only the cards near the window are in the page, each at its own place
+// Home as a list of any length (WEB-114): laps, and among them what is no lap (WEB-213). Only the cards near the window are in the page, each at its own place
 // in a box as tall as all of them; a card's height is taken from the page, never assumed for long. `kept` outlives the
 // list, so Back finds the same cards at the same places in its first frame. The ARIA feed pattern: articles in reading
 // order that say which they are, Page Down and Page Up from one to the next.
 
-import type { ComponentChildren, VNode } from 'preact'
+import type { ComponentChildren, FunctionComponent, VNode } from 'preact'
+import type { Ref } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { CardSkeleton, LapCard, type Previewing } from './Card'
+import type { Beside, BesideCard } from '../community/cards/home'
+import { Icon } from '../kit/Icon'
+import { Avatar } from '../kit/Avatar'
+import { CardSkeleton, LapCard } from './Card'
 import type { FeedPage, LapPost } from './contracts'
 import { onGone, standing, type Where } from './gone'
 import { keepWatching, without, type Kept } from './kept'
 import { lineOf, onMore, plural } from './ui'
+import type { Who } from './who'
 
 /** Between two cards, and how far past the window's edges cards are kept, px. */
-const GAP = 16, OVER = 600
-/** A preview plays while this much of its card is in sight, and starts once the scroll has rested, ms. */
-const MOSTLY = 0.6, REST = 250
-const PULL = 90, ASK_EVERY = 60_000
+const GAP = matchMedia('(max-width: 767px)').matches ? 20 : 32, OVER = 700
+const PULL = 72, ASK_EVERY = 60_000
 
-/** Set by the button on a card, for this browser. */
-const OFF = 'pacer.previews'
-const still = matchMedia('(prefers-reduced-motion: reduce)'), sparing = matchMedia('(prefers-reduced-data: reduce)')
-const denied = (): boolean => still.matches || sparing.matches || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
-const unwanted = (): boolean => { try { return localStorage.getItem(OFF) === 'off' } catch { return false } }
+type Row = { id: string; post: LapPost; item?: undefined } | { id: string; item: Beside; post?: undefined }
+/** The laps, with what is no lap among them: an analysis or a duel by its time, a row of another kind after the second lap and then every
+ *  fourth. The first is always a lap, so nothing that comes later moves it. */
+export function rowsOf(k: Pick<Kept, 'items' | 'beside' | 'done'>): Row[] {
+  const out: Row[] = [], o = k.beside?.others ?? [], b = k.beside?.between ?? []
+  let i = 0, j = 0
+  k.items.forEach((post, n) => {
+    while (n && o[i] && (o[i] as { at: number }).at > post.createdAt) { out.push({ id: o[i]!.id, item: o[i]! }); i++ }
+    out.push({ id: post.id, post })
+    if (n % 4 === 1 && b[j]) { out.push({ id: b[j]!.id, item: b[j]! }); j++ }
+  })
+  if (k.done && k.items.length) for (; o[i]; i++) out.push({ id: o[i]!.id, item: o[i]! })
+  return out
+}
 
 /** What Home's header asks of the list. */
 export interface FeedHandle { refresh?: () => void; /** Hands these laps to the Watch page (WEB-118), before its link is followed. */ watch?: () => void }
 
 /** The top of each card in the list; the last is where the next one would be. */
-function placesOf(k: Kept): number[] {
+function placesOf(k: Kept, rows: readonly Row[]): number[] {
   const out = [0]
-  for (const p of k.items) out.push(out[out.length - 1]! + (k.h.get(p.id) ?? k.est) + GAP)
+  for (const p of rows) out.push(out[out.length - 1]! + (k.h.get(p.id) ?? k.est) + GAP)
   return out
 }
 /** The card at `y` in the list: the last whose top is not below it. */
@@ -43,14 +55,13 @@ function cardAt(tops: number[], y: number): number {
   return lo
 }
 
-export function FeedList(props: { kept: Kept; where: Where; load: (cursor: string | null) => Promise<FeedPage>; handle: FeedHandle; newest: boolean; onRefresh: () => void; empty: ComponentChildren; end: ComponentChildren }) {
+export function FeedList(props: { kept: Kept; where: Where; load: (cursor: string | null) => Promise<FeedPage>; handle: FeedHandle; newest: boolean; who: Who | null; /** What is no lap, asked for once the first laps are there. */ besides?: () => Promise<Kept['beside']>; onRefresh: () => void; empty: ComponentChildren; end: ComponentChildren }) {
   const k = props.kept
   const [, draw] = useState(0)
   const again = () => draw((n) => n + 1)
   const [error, say] = useState<string | null>(null)
   const [told, tell] = useState('')
   const [fresh, setFresh] = useState<{ page: FeedPage; news: LapPost[] } | null>(null)
-  const [preview, setPreview] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null), pull = useRef<HTMLDivElement>(null)
   const busy = useRef(false), live = useRef(true), failed = useRef(false)
   /** The cards in the page, [a, b); the one with the focus, kept there with its neighbours wherever the window goes. */
@@ -59,24 +70,26 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
   const hold = useRef<{ id: string; y: number } | null>(null)
   const END = '', atEnd = () => ({ id: END, y: list.current!.getBoundingClientRect().top + now.current.tops.at(-1)! })
   const rows = useRef(0), pressed = useRef(false)
-  const bad = useRef(new Set<string>())
   const made = useRef(new Map<string, { of: unknown[]; card: VNode }>())
 
-  const tops = placesOf(k)
-  /** The latest places, their cards and the preview, for what runs between two renders. */
-  const now = useRef({ tops, preview, items: k.items })
-  now.current = { tops, preview, items: k.items }
+  /** The rows are made anew only when what they are made of is another. */
+  const made_ = useRef<{ of: unknown[]; rows: Row[] }>({ of: [], rows: [] }), of_ = [k.items, k.beside, k.done]
+  if (!of_.every((v, i) => v === made_.current.of[i])) made_.current = { of: of_, rows: rowsOf(k) }
+  const all = made_.current.rows, tops = placesOf(k, all)
+  /** The latest places and their cards, for what runs between two renders. */
+  const now = useRef({ tops, items: all })
+  now.current = { tops, items: all }
 
   /** Put back at its place, the list begins with the cards in sight; those past the window's edges come a moment later (WEB-135). */
   const over = useRef(k.items.length && k.y ? 0 : OVER)
   const windowOf = (top: number): [number, number] => {
-    const t = now.current.tops, n = k.items.length
+    const t = now.current.tops, n = now.current.items.length
     return n ? [cardAt(t, -top - over.current), Math.min(n, cardAt(t, innerHeight + over.current - top) + 1)] : [0, 0]
   }
   if (!list.current) {
     range.current = windowOf(k.top - k.y)   // before the page is there to be asked
     // The card to have the focus again may be out of sight: it is in the page all the same.
-    const left = k.left === null ? -1 : k.items.findIndex((p) => p.id === k.left)
+    const left = k.left === null ? -1 : all.findIndex((p) => p.id === k.left)
     if (left >= 0 && (left < range.current[0] || left >= range.current[1])) focus.current = k.left
   }
 
@@ -100,6 +113,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       // The row under the list is another one from here, not the same one pushed down; but for the button with the focus.
       if (!document.activeElement?.closest('.soc-more')) rows.current++
       again()
+      void ask2()
     } catch (e) {
       failed.current = true
       if (live.current) say(lineOf(e))
@@ -108,27 +122,26 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     }
   }
 
+  /** What is no lap, and its cards. What stands above the window's top may grow by it: the card in sight stays (settle). */
+  const [Card, draws] = useState<FunctionComponent<Parameters<typeof BesideCard>[0]> | null>(null)
+  const asking = useRef(false)
+  const ask2 = async () => {
+    if (asking.current || !props.besides || (k.beside && Card)) return
+    asking.current = true
+    try {
+      const [m, b] = await Promise.all([import('../community/cards/home'), k.beside ?? props.besides()])
+      if (!live.current) return
+      const el = list.current, t = now.current.tops, top = el?.getBoundingClientRect().top ?? 52, i = cardAt(t, 52 - top)
+      if (!k.beside && top < 52 && now.current.items[i]) hold.current = { id: now.current.items[i].id, y: top + t[i]! }
+      k.beside = b
+      draws(() => m.BesideCard)
+      again()
+    } catch (e) { console.error(e) } finally { asking.current = false }
+  }
+
   // ---- where the list is in the window ----------------------------------------------------------
 
-  const shown = (i: number, top: number): number => {
-    const t = now.current.tops, a = top + t[i]!, b = top + t[i + 1]! - GAP
-    return (Math.min(b, innerHeight) - Math.max(a, 52)) / (b - a)
-  }
-  const placeOf = (id: string | null) => (id === null ? -1 : id === END ? k.items.length : k.items.findIndex((p) => p.id === id))
-  const resting = useRef(0)
-  const pick = () => {
-    const el = list.current
-    if (!el || !live.current) return
-    let best: string | null = null, off = Infinity
-    if (!document.hidden && !denied() && !unwanted()) {
-      const top = el.getBoundingClientRect().top, t = now.current.tops
-      for (let i = range.current[0]; i < range.current[1]; i++) {
-        const p = k.items[i]!, d = Math.abs(top + (t[i]! + t[i + 1]!) / 2 - innerHeight / 2)
-        if (p.media?.state === 'ready' && p.media.video && !bad.current.has(p.id) && d < off && shown(i, top) >= MOSTLY) { best = p.id; off = d }
-      }
-    }
-    setPreview(best)
-  }
+  const placeOf = (id: string | null) => (id === null ? -1 : id === END ? now.current.items.length : now.current.items.findIndex((p) => p.id === id))
   const widen = () => { over.current = OVER; look() }
   const look = () => {
     const el = list.current
@@ -138,12 +151,8 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     k.top = top + scrollY
     const [a, b] = windowOf(top)
     if (a !== range.current[0] || b !== range.current[1]) { range.current = [a, b]; again() }
-    const p = placeOf(now.current.preview)
-    if (now.current.preview !== null && (p < 0 || shown(p, top) < MOSTLY)) setPreview(null)
-    clearTimeout(resting.current)
-    resting.current = window.setTimeout(pick, REST)
     // Two pages of the window ahead; a page that failed is asked for by its button, and so is each while that has the focus.
-    if (!failed.current && !onMore() && top + now.current.tops[k.items.length]! < 2.5 * innerHeight + OVER) void load()
+    if (!failed.current && !onMore() && top + now.current.tops.at(-1)! < 2.5 * innerHeight + OVER) void load()
   }
 
   /** Takes the heights of the cards in the page; says whether any was another than thought. */
@@ -156,7 +165,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       if (onMore() && !onwards.current) hold.current ??= atEnd()
       const t = now.current.tops, top = el.getBoundingClientRect().top, i = cardAt(t, 52 - top)
       // Only once the list has gone past the top: before that its first card is where it should be.
-      if (!hold.current && top < 52 && k.items[i]) hold.current = { id: k.items[i].id, y: top + t[i]! }
+      if (!hold.current && top < 52 && now.current.items[i]) hold.current = { id: now.current.items[i].id, y: top + t[i]! }
     }
     if (k.w && k.w !== w) { keep(); k.h.clear() }
     k.w = w
@@ -180,14 +189,14 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     }
     look()
     const next = placeOf(focus.current) + 1
-    if (onwards.current && next > 0 && k.items[next]) { onwards.current = false; step(next) }
+    if (onwards.current && next > 0 && now.current.items[next]) { onwards.current = false; step(next) }
   }
 
   const onwards = useRef(false)
   /** The focus to a card, and the card to the top of the window. */
   const step = (i: number) => {
     const el = list.current!
-    el.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.items[i]!.id)}"] .soc-card`)?.focus({ preventScroll: true })
+    el.querySelector<HTMLElement>(`[data-id="${CSS.escape(now.current.items[i]!.id)}"] .fd-card`)?.focus({ preventScroll: true })
     scrollBy(0, el.getBoundingClientRect().top + now.current.tops[i]! - 52 - GAP)
   }
 
@@ -201,7 +210,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
         scrollTo(0, k.y > k.top ? k.y + top - k.top : k.y)
       }
       // In the page's first frame: a key pressed before the card had the focus again went on from the page's heading (WEB-144).
-      if (k.left) list.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .soc-thumb`)?.focus({ preventScroll: true })
+      if (k.left) list.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(k.left)}"] .k-media-hit, [data-id="${CSS.escape(k.left)}"] .fd-card`)?.focus({ preventScroll: true })
     }
     settle()
   })
@@ -210,21 +219,19 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     live.current = true
     const wider = over.current ? 0 : setTimeout(widen, 150)
     if (!k.items.length) void load()
+    else void ask2()
     k.left = null
     addEventListener('scroll', look, { passive: true })
     addEventListener('resize', settle)
-    still.addEventListener('change', pick)
-    const turned = () => { if (document.hidden) setPreview(null); else { pick(); void ask() } }
+    const turned = () => { if (!document.hidden) void ask() }
     document.addEventListener('visibilitychange', turned)
     const every = setInterval(() => void ask(), ASK_EVERY)
     return () => {
       live.current = false
       clearTimeout(wider)
-      clearTimeout(resting.current)
       clearInterval(every)
       removeEventListener('scroll', look)
       removeEventListener('resize', settle)
-      still.removeEventListener('change', pick)
       document.removeEventListener('visibilitychange', turned)
     }
   }, [])
@@ -253,17 +260,17 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     const { tops: t, items } = now.current, top = list.current?.getBoundingClientRect().top ?? 52
     without(k, gone, props.where)
     setFresh(null)
-    if (k.items.length === items.length) return
-    const at = cardAt(t, 52 - top), i = items.findIndex((p, j) => j >= at && k.items.includes(p))
+    const at = cardAt(t, 52 - top), i = items.findIndex((p, j) => j >= at && p.post && k.items.includes(p.post))
     if (top < 52 && i >= 0) hold.current = { id: items[i]!.id, y: top + t[i]! }
     again()
     if (!k.items.length) void load()
+    else void ask2()
   }), [])
   const toTop = () => {
     const top = list.current?.getBoundingClientRect().top ?? 0
     if (top < 52) scrollBy(0, top - 52 - GAP)
   }
-  const start = (p: FeedPage) => Object.assign(k, { items: p.items, next: p.next, done: p.next === null, gen: k.gen + 1 })
+  const start = (p: FeedPage) => Object.assign(k, { items: p.items, next: p.next, done: p.next === null, gen: k.gen + 1, beside: null })
   const takeFresh = () => {
     if (!fresh) return
     const { page, news } = fresh
@@ -277,14 +284,22 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     range.current = windowOf(52 + GAP)
     focus.current = news[0]!.id
     again()
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('.soc-card')?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
+  }
+  /** The kart on its ring: how far it is pulled, 0 to 1, or going round while the laps are asked for. */
+  const pulled = (f: number, going = false) => {
+    const p = pull.current
+    if (!p) return
+    p.classList.toggle('going', going)
+    p.classList.toggle('on', f > 0)
+    p.style.setProperty('--f', String(Math.min(1, f)))
   }
   const refresh = async () => {
     if (busy.current) return
     busy.current = true
     failed.current = false
     tell('')
-    if (pull.current) pull.current.textContent = 'Refreshing…'
+    pulled(1, true)
     props.onRefresh()
     const had = new Set(k.items.map((p) => p.id)), inside = !!list.current?.contains(document.activeElement)
     try {
@@ -298,12 +313,13 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       toTop()
       focus.current = null
       again()
-      if (inside) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('.soc-card')?.focus({ preventScroll: true }))
+      void ask2()
+      if (inside) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('.fd-card')?.focus({ preventScroll: true }))
     } catch (e) {
       if (live.current) { say(lineOf(e)); tell(lineOf(e)) }
     } finally {
       busy.current = false
-      pull.current?.style.removeProperty('transform')
+      setTimeout(() => pulled(0), 250)
     }
   }
   props.handle.refresh = () => void refresh()
@@ -320,13 +336,11 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       if (!from || !pull.current) return
       const t = e.touches[0]!, dy = t.clientY - from[1]
       if (scrollY > 0 || Math.abs(t.clientX - from[0]) > Math.max(12, dy)) { from = null; by = 0 } else by = dy
-      pull.current.textContent = by > PULL ? 'Release to refresh' : 'Pull to refresh'
-      if (by > 12) pull.current.style.transform = `translate(-50%, ${Math.min(24, by / 3 - 40)}px)`
-      else pull.current.style.removeProperty('transform')
+      pulled(by > 12 ? by / 2 / PULL : 0)
     }
     const up = () => {
-      if (from && by > PULL) props.handle.refresh?.()
-      else pull.current?.style.removeProperty('transform')
+      if (from && by / 2 > PULL) props.handle.refresh?.()
+      else if (from) pulled(0)
       from = null
     }
     addEventListener('keyup', key)
@@ -345,59 +359,49 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
 
   // ---- the page ---------------------------------------------------------------------------------
 
-  const wants = (on: boolean) => {
-    try { on ? localStorage.removeItem(OFF) : localStorage.setItem(OFF, 'off') } catch { /* for as long as the page is open */ }
-    pick()
-    again()
-  }
   const key = (e: KeyboardEvent) => {
     const by = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? -1 : 0, i = placeOf(focus.current)
     if (!by || i < 0) return
-    if (k.items[i + by]) step(i + by)
+    if (all[i + by]) step(i + by)
     else if (by > 0 && !k.done) onwards.current = true   // the next is on its way: gone to once it is there
     else return
     e.preventDefault()
   }
 
-  if (k.done && !k.items.length) return <><div class="soc-pull" ref={pull} aria-hidden="true" /><div class="soc-empty">{props.empty}</div></>
-  const n = k.items.length, [a, b] = range.current, f = placeOf(focus.current)
+  if (k.done && !k.items.length) return <><Pull at={pull} />{props.empty}</>
+  const n = all.length, [a, b] = range.current, f = placeOf(focus.current)
   const places = Array.from({ length: Math.max(0, Math.min(b, n) - a) }, (_, i) => a + i)
   if (f >= 0) for (const i of [f - 1, f, f + 1]) if (i >= 0 && i < n && (i < a || i >= b)) places.push(i)
   places.sort((x, y) => x - y)
-  const off = unwanted() && !denied(), size = k.done ? n : -1
+  const size = k.done ? n : -1
   const cards = new Map<string, { of: unknown[]; card: VNode }>()
   for (const i of places) {
-    const p = k.items[i]!, may: Previewing = p.media?.state === 'ready' && p.media.video && !bad.current.has(p.id) ? (preview === p.id ? 'on' : off ? 'off' : null) : null
+    const p = all[i]!
     // The same card again is not gone through: a scroll makes the one that comes, and nothing else.
-    const of = [p, i, size, may], was = made.current.get(p.id)
+    const of = [p.post ?? p.item, i, size, props.who, Card], was = made.current.get(p.id), leave = () => { k.left = p.id }
     cards.set(p.id, was && was.of.every((v, j) => v === of[j]) ? was
-      : { of, card: <LapCard post={p} i={i} n={size} preview={may} onPreview={wants} onFail={() => { bad.current.add(p.id); pick() }} /> })
+      : { of, card: p.post ? <LapCard post={p.post} i={i} n={size} who={props.who} leave={leave} /> : Card ? <Card item={p.item} i={i} n={size} who={props.who} leave={leave} /> : <CardSkeleton /> })
   }
   made.current = cards
   return (
     <>
-      <div class="soc-pull" ref={pull} aria-hidden="true" />
+      <Pull at={pull} />
       <p class="soc-sr" role="status">{told}</p>
-      {fresh ? <div class="soc-fresh"><button type="button" onClick={takeFresh}>{fresh.news.length === fresh.page.items.length && fresh.page.next ? `${fresh.news.length}+ new laps` : plural(fresh.news.length, 'new lap')}</button></div> : null}
+      {fresh ? <div class="fd-fresh"><button type="button" onClick={takeFresh}><Icon name="caret-up" size={16} /><span class="fd-two">{[...new Map(fresh.news.map((p) => [p.author.id, p.author])).values()].slice(0, 3).map((u) => <Avatar key={u.id} user={u} size={24} />)}</span>{fresh.news.length === fresh.page.items.length && fresh.page.next ? `${fresh.news.length}+ new laps` : plural(fresh.news.length, 'new lap')}</button></div> : null}
       {error && !n ? <p class="soc-failed" role="alert"><span>{error}</span><button type="button" onClick={() => void load()}>Try again</button></p> : null}
       {n ? (
         <div class="soc-list" ref={list} role="feed" aria-busy={false} aria-label="Laps" style={{ height: `${tops[n]! - GAP}px` }} onKeyDown={key}
-          onClickCapture={(e) => {
-            const a = (e.target as Element).closest('a')
-            if (!a) return
-            k.left = a.closest<HTMLElement>('.soc-slot')?.dataset.id ?? null
-            if (a.classList.contains('soc-watch')) props.handle.watch!()
-          }}
+          onClickCapture={(e) => { if ((e.target as Element).closest('a')) k.left = (e.target as Element).closest<HTMLElement>('.soc-slot')?.dataset.id ?? null }}
           onFocusCapture={(e) => { const id = (e.target as Element).closest<HTMLElement>('.soc-slot')?.dataset.id ?? null; if (id !== focus.current) { focus.current = id; onwards.current = false; again() } }}
           onBlurCapture={(e) => { if (document.hasFocus() && !list.current?.contains(e.relatedTarget as Node | null)) focus.current = null }}>
           {places.map((i) => {
-            const p = k.items[i]!
+            const p = all[i]!
             return <div key={`${k.gen}:${p.id}`} class="soc-slot" data-id={p.id} style={{ top: `${tops[i]}px` }}>{cards.get(p.id)!.card}</div>
           })}
         </div>
-      ) : error ? null : <div class="soc-list" aria-busy="true" aria-label="Loading laps"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>}
+      ) : error ? null : <div class="soc-list" aria-busy="true" aria-label="Loading laps"><CardSkeleton /><CardSkeleton /></div>}
       {!n ? null : k.done ? <div class="soc-end">{props.end}</div> : (
-        <div class="soc-more" key={`more${rows.current}`}>
+        <div class="soc-more fd-more" key={`more${rows.current}`}>
           {error ? <span class="soc-err" role="alert">{error}</span> : null}
           <button type="button" onClick={() => { pressed.current = true; void load() }}>Load more</button>
         </div>
@@ -405,3 +409,6 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
     </>
   )
 }
+
+/** A kart on a ring, pulled down from the top of the page. */
+const Pull = (props: { at: Ref<HTMLDivElement> }) => <div class="fd-pull" ref={props.at} aria-hidden="true"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" /></svg><i /></div>

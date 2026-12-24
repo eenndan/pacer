@@ -20,7 +20,7 @@
 .w-stage > .w-panel { position: absolute; z-index: 1; left: 4px; right: 72px; top: calc(19cqh + var(--pic) + 14px); height: min(190px, calc(81cqh - var(--pic) - 200px)); }
 /* The comments are open under it. */
 @media not ((min-width: 768px) and (min-height: 521px) and (min-aspect-ratio: 1/1)) {
-  .w-pic { transition: height var(--d-3) var(--out); height: 100%; bottom: auto; } .talk .w-item:not([inert]) .w-pic { height: calc(38dvh + 28px); } .talk .w-item.fit:not([inert]) .w-pic > :is(video, img) { inset: 0; height: 100%; }
+  .w-pic { transition: height var(--d-3) var(--out); height: 100%; bottom: auto; } .talk .w-item:not([inert]) .w-pic { height: calc(30dvh + 28px); } .talk .w-item.fit:not([inert]) .w-pic > :is(video, img) { inset: 0; height: 100%; }
   .talk .w-item:not([inert]) :is(.w-facts, .w-acts, .w-shade, .w-scrub, .w-paused), .talk .w-top { opacity: 0; pointer-events: none; } :is(.w-facts, .w-acts, .w-top) { transition: opacity var(--d-2); }
 }
 /* A small phone, and one lying down. */

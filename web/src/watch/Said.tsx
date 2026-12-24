@@ -6,13 +6,13 @@ import { REACTIONS, REACTION_WORD, type PlaceReaction, type Reaction } from '../
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
+import { GLYPH } from '../place/words'
 import { api } from '../social/api'
 import type { Comment, LapPost } from '../social/contracts'
 import { failed } from '../social/ui'
 import type { Ticker } from '../social/watchHud'
 import './Said.css'
 
-export const GLYPH: Record<Reaction, string> = { fire: '🔥', clean: '✨', late: '🛑', how: '🤔', ouch: '😬' }
 const SHOWN_MS = 3000, MOST = 8
 
 export interface Along { comments: readonly Comment[]; reactions: readonly PlaceReaction[]; again: () => void }

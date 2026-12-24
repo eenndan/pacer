@@ -110,17 +110,18 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
   const playing = useCallback(() => video.current?.playing ?? false, [])
   const said = useAsync(() => api.comments(props.id), [props.id])
+  const root = useRef<HTMLElement>(null), [ask, setAsk] = useState<{ from: number } | null>(null), cursor = useRef(at)
+  cursor.current = at
+  const place = useCallback(() => cursor.current, [])
   const [corners, setCorners] = useState<Corner[]>([]), [laid, setLaid] = useState<Laid | null>(null)
   // By distance until its corners are matched: then every figure and picture of the two is of one place.
   const beside = useMemo(() => (vs && laid?.of === vs.id ? laidOn(vs, laid.b) : vs), [vs, laid])
   const onCorners = useCallback((c: Corner[], b: Laid | null) => { setCorners(c); setLaid(b) }, [])
-  const [pin, setPin] = useState<number | null>(null)
-  const say = useRef<HTMLInputElement>(null), root = useRef<HTMLElement>(null)
   const len = d?.post.trace.lengthM ?? 1
   const marks = useMemo((): Marks => {
     const at = (said.data ?? []).flatMap((c) => (c.atM === undefined ? [] : [c.atM / len]))
-    return { corners, pins: pin === null ? at : [...at, pin] }
-  }, [said.data, corners, pin, len])
+    return { corners, pins: at }
+  }, [said.data, corners, len])
   const go = (f: number) => { showStage(root.current); scrub(f) }
   // Read again in place: who sees the lap changed, or whom the reader sees. A lap of somebody blocked is not there any more.
   const again = () => {
@@ -128,7 +129,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
     api.comments(props.id).then(said.set, () => {})
   }
   const onHidden = () => { refreshFeed(); again() }
-  const commentAt = (f: number) => { setPin(f); say.current?.focus() }
+  const commentAt = (f: number) => setAsk({ from: f })
 
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
   if (!d || wait) return <div class="soc-lap" aria-busy="true" aria-label="Loading the lap"><div class="soc-skel head" /><div class="soc-skel map" /><div class="soc-skel map" /></div>
@@ -189,7 +190,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
       <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={onCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
-      <Later load={thread} with={{ post, me: d.me, onHidden, list: said, corners, pin, setPin, say, onGo: go }} />
+      <Later load={thread} with={{ post, onHidden, corners, place, ask, onPlace: go, vs: vs?.post?.id, onCount: () => { api.comments(props.id).then(said.set, () => {}) } }} />
       {post.demo ? null : <Later quiet load={teachers} with={{ post }} />}
     </article>
   )

@@ -1,4 +1,2 @@
-/* The video stays in sight over it: no ground is laid on it. */
-.k-sheet.w-talk::backdrop { background: none; }
-.w-talk .soc-panel { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; } .w-talk .soc-panel > h2 { display: none; }
-@media (min-width: 768px) { .k-sheet.w-talk { border-left: 1px solid var(--hair); box-shadow: none; } }
+/* The video stays in sight over the sheet: no ground is laid on it. */
+body:has(.w.talk) .cm-sheet::backdrop { background: none; }
