@@ -8,3 +8,4 @@
 .ex-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); margin-top: var(--s5); } .ex-two ul { margin: 0; }
 @media (min-width: 768px) { .mosaic { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mosaic .right { grid-column: 3 / span 2; } }
 @media (max-width: 767px) { .ex > .pt-grid, .ex-chips, .ex-shelf > .col-shelf { margin-inline: calc(-1 * var(--gutter)); } .ex-chips, .ex-shelf > .col-shelf { padding-inline: var(--gutter); } .dcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ex-two { grid-template-columns: minmax(0, 1fr); } }
+:root[data-theme=light] .dc .k-btn.tonal { color: color-mix(in srgb, var(--flame-t) 85%, #000); }
