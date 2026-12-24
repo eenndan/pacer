@@ -1,0 +1,8 @@
+/* It takes the size its class or its parent gives it. */
+.k-art { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: #0b0b0d; contain: strict; }
+.k-art.bare { background: none; overflow: visible; contain: size layout; }
+.k-art > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.k-art-dot { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity var(--d-2); will-change: transform; }
+.k-art.on .k-art-dot { opacity: 1; }
+.k-art-dot::before { content: ""; position: absolute; width: var(--dot, 9px); height: var(--dot, 9px); margin: calc(var(--dot, 9px) / -2); border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0b0b0dcc, 0 0 14px 4px #ff5a1fcc; }
+@media (forced-colors: active) { .k-art { forced-color-adjust: none; } }
