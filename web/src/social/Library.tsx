@@ -100,7 +100,7 @@ function Sheet(props: SheetOf) {
   )
   if (doing === 'remove') return (
     <div class="lib-form" role="group" aria-label={`Remove ${name}?`}>
-      <p><b>Goes</b><br />Its laps and telemetry in this browser{known(rec) ? ` (${size(rec.lib!.bytes)})` : ''}, its name and sector lines, {rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
+      <p><b>Goes</b><br />Its laps and telemetry in this browser{known(rec) ? ` (${size(rec.lib!.bytes)})` : ''}, its name and sector lines, {rec.marks?.length ? 'your marks, ' : ''}{rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
       <p><b>Stays</b><br />The video files themselves{shared.length ? `, what you shared from it (${shared.length})` : ''}{rec.track ? `, and your best time at ${rec.track}` : ''}.</p>
       <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); remove(rec).then((r) => { close(); props.onGone(r) }, failed) }}>Remove it</button><button type="button" class="k-btn" onClick={() => set(null)}>Keep it</button>
     </div>

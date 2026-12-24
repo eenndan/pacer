@@ -109,7 +109,7 @@ export default function Privacy(props: { onGone: () => void }) {
         <Reported list={reports} off={(r) => void run(() => api.unreport(r.id))} />
       </details>
       <section class="set-group" aria-labelledby="soc-all"><h2 id="soc-all">Delete</h2>
-        <div class="set-row"><span>Everything I shared<small>{gone ?? 'Laps, their videos and my comments. Profile and recordings stay.'}</small></span><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete…'}</button></div>
+        <div class="set-row"><span>Everything I shared<small>{gone ?? 'Laps, videos, comments, comparisons, stories, collections, messages and duels. Profile, recordings and friends’ laps stay.'}</small></span><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete…'}</button></div>
       </section>
     </div>
   )
