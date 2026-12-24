@@ -1,5 +1,6 @@
 // The videos (WEB-212): the studio's store in the player's words. The player is WEB-206's; a lap without a video has the map in its place.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { carry } from '../analyses/compose'
 import type { LapPost } from '../social/contracts'
 import { FPS } from '../social/clipSync'
 import { warped } from '../social/maths'
@@ -7,6 +8,7 @@ import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
+import { attachOf, post } from './Tray'
 import { type Slot, type Studio, useStudio } from './store'
 import type { CompareClip, Span, View } from './types'
 
@@ -57,7 +59,7 @@ export function CompareStage(props: { st: Studio }) {
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
       <ComparePlayer numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
-        view={view} onView={setView} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} hotkeys sameCamera={bothMine(st)} />
+        view={view} onView={setView} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} hotkeys sameCamera={bothMine(st)} onSave={answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
 }

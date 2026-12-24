@@ -83,13 +83,18 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   const canvas = useRef<HTMLCanvasElement>(null), rings = useRef<HTMLDivElement>(null), art = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const place = (at: (x: number, y: number) => [number, number], [cx, cy]: [number, number]): void => {
-      for (const el of rings.current?.children ?? []) {
-        const c = s.corners!.list.find((q) => `${q.n}` === (el as HTMLElement).dataset.n)
-        if (!c) continue
-        const [x, y] = at(c.x, c.y), d = Math.hypot(x - cx, y - cy) || 1
-        ;(el as HTMLElement).style.translate = `${x}px ${y}px`
-        ;(el as HTMLElement).style.setProperty('--ox', `${((x - cx) / d).toFixed(3)}`)
-        ;(el as HTMLElement).style.setProperty('--oy', `${((y - cy) / d).toFixed(3)}`)
+      const all = [...rings.current?.children ?? []].flatMap((el) => { const c = s.corners!.list.find((q) => `${q.n}` === (el as HTMLElement).dataset.n); return c ? [{ el: el as HTMLElement, at: at(c.x, c.y) }] : [] })
+      const names: [number, number][] = [], wide = canvas.current!.clientWidth
+      for (const { el, at: [x, y] } of all) {
+        // Its name outside the track, unless a ring or a name is there already (two corners of a real hairpin are 30 px apart on a phone):
+        // then the nearest side that is free (WEB-233).
+        const out = Math.atan2(y - cy, x - cx), free = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => out + (k * Math.PI) / 4).map((r) => ({ r, nx: x + 38 * Math.cos(r), ny: y + 34 * Math.sin(r) }))
+          .find(({ nx, ny }) => nx > 20 && nx < wide - 20 && all.every((o) => o.el === el || Math.abs(o.at[0] - nx) > 34 || Math.abs(o.at[1] - ny) > 28) && names.every((n) => Math.abs(n[0] - nx) > 42 || Math.abs(n[1] - ny) > 26))
+        const r = free?.r ?? out
+        names.push([x + 38 * Math.cos(r), y + 34 * Math.sin(r)])
+        el.style.translate = `${x}px ${y}px`
+        el.style.setProperty('--ox', Math.cos(r).toFixed(3))
+        el.style.setProperty('--oy', Math.sin(r).toFixed(3))
       }
     }
     const a = lapArt(canvas.current!, s, best, () => { const p = Math.max(62, art.current!.clientWidth * 0.1); return [p, p, p, p] }, place)
@@ -128,7 +133,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
           <section class="db-find" aria-label="Where to start">
             <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best'}.</p>
             {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
-            {bar ? <PhaseBar of={bar} /> : null}
+            {bar ? <PhaseBar of={bar} said /> : null}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} />
@@ -149,7 +154,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
 /** Opens it over the page; `from` gets the focus back. */
 export function openDebrief(from: HTMLElement | null = null): void {
   const s = store.get().session
-  if (!s || s.summary.fastestN === null || document.querySelector('dialog[open]')) return
+  if (!s || s.summary.fastestN === null || document.querySelector('dialog[open]:not(.going)')) return   // a sheet on its way out (kit/Sheet) doesn't hold it up
   const box = document.createElement('dialog')
   box.className = 'debrief'
   box.dataset.theme = 'dark'

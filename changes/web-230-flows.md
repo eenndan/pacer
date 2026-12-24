@@ -8,6 +8,10 @@
 - Web: a lap dragged onto the reference is no longer taken for a dropped file.
 - Web: a page that opens puts the keyboard at its heading.
 
+### Added
+
+- Web: draw on the paused videos in Compare; saving opens a post with the drawing as its note.
+
 ### Changed
 
 - Web: what can be done with one's own lap has icons, and Me shows whose lap to learn from.
