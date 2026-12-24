@@ -10,7 +10,24 @@
 .cs-stage .cmp { --c-h: max(240px, min(46vh, calc(100vh - 470px))); } .cs-stage .cmp-top { padding-bottom: 8px; } .cs-stage .cmp[data-full] { --c-h: 100dvh; }
 .cs-stage[data-film="0"] .cmp-stage[data-n] { --ar: 2.4; --sar: 2.4; } .cs-stage[data-film="0"] .cmp-big { display: none; }
 @media (min-width: 1180px) { .cs-main .cs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 216px), 1fr)); overflow: visible; margin: 0; padding: 0; } .cs-main .cs-card { min-width: 0; } .cs:not(.cs-mid) > .cs-side { position: sticky; top: var(--s4); align-self: start; margin: -12px; padding: 12px; max-height: calc(100vh - 2 * var(--s4)); overflow-y: auto; scrollbar-width: none; } }
-.cs-mid { display: flex; flex-direction: column; } .cs-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--s5); }
+/* A tablet (WEB-272), upright and on its side. The pictures and their bar stay while the rest goes by under them; the row of views over them goes first. */
+.cs-mid { display: flex; flex-direction: column; gap: var(--s3); } .soc:has(> .cs-mid) { padding-top: var(--s1); }
+.cs-hold { z-index: 5; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); background: var(--bg); } @media (min-height: 700px) { .cs-hold:not(:has(.cmp[data-full])) { position: sticky; top: calc(var(--bar-t, 0px) - 44px); } }
+.cs-hold .cmp-scrub { margin-top: 0; } .cs-hold .cmp:not([data-full]) .cmp-top { padding-bottom: 8px; flex-wrap: nowrap; }
+/* Of the views, the one that is on has its name. */
+.cs-hold .cmp-top > .cmp-seg:first-child button { min-width: 44px; padding: 0; gap: 0; font-size: 0; } .cs-hold .cmp-top > .cmp-seg:first-child button[aria-pressed=true] { padding: 0 12px 0 10px; gap: 6px; font-size: 14px; }
+.cs-hold .cmp-tune { flex: 0 1 auto; } .cs-hold .cmp-tune label { flex: 1; } .cs-hold .cmp-tune input { flex: 1; } .cs-hold .cmp-tune label span { display: none; }
+.cs-hold .cmp-controls { flex-wrap: nowrap; } .cs-hold .cmp-seg button { min-height: 44px; } .cs-hold .cmp-seg { padding: 0; }
+.cs-tall .cs-stage .cmp { --c-h: min(34vh, 420px); } .cs-wide .cs-stage .cmp { --c-h: max(220px, min(40vh, calc(100vh - 440px))); } .cs-hold .cs-stage .cmp[data-full] { --c-h: 100dvh; }
+.cs-tall .cs-hold .cmp[data-full] .cmp-controls .cmp-seg button { font-size: 0; gap: 0; padding: 0 12px; }
+/* On its side the corners stand beside the views. */
+.cs-wide .cs-hold .cmp:not([data-full]) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s2); align-items: center; } .cs-wide .cs-hold .cmp:not([data-full]) > :is(.cmp-view, .cmp-bar) { grid-column: 1 / -1; min-width: 0; }
+.cs-wide .cs-hold .cmp:not([data-full]) > .cmp-parts { grid-area: 1 / 2; padding: 0 0 8px; gap: 2px; } .cs-wide .cs-hold .cmp:not([data-full]) > .cmp-parts button { min-width: 44px; padding: 0 11px; background: none; } .cs-wide .cs-hold .cmp:not([data-full]) > .cmp-parts button[aria-pressed=true] { background: var(--c-fg); }
+.cs-wide .cs-hold .cmp:not([data-full]) .cmp-top > .cmp-gap { display: none; }
+.cs-tell { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: var(--s5); align-items: start; margin-top: var(--s2); } .cs-tell > .cs-share { flex-wrap: wrap; } .cs-tell > .cs-share > .primary { flex: 1 1 100%; } .cs-tell > .cs-share > .k-btn:not(.primary) { flex: 1; }
+.cs-pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s5); align-items: start; } .cs-pair > .cs-side { padding-top: var(--s1); }
+.cs-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: var(--s5); margin-top: var(--s2); } .cs-wide .cs-main .cs-cards { margin: 0; padding: 0; } .cs-wide .cs-side { gap: var(--s4); }
+.cs-mid .cs-row .what small { text-wrap: pretty; } .cs-mid .cs-map-whole { min-height: 44px; }
 .cs-phone { display: flex; flex-direction: column; gap: var(--s3); padding-top: 0; } .soc:has(> .cs-phone) { padding-top: var(--s2); }
 /* The pictures stay while the rest goes by under them. */
 .cs-pin { position: sticky; z-index: 5; top: var(--bar-t, 0px); margin-inline: calc(-1 * var(--gutter)); background: var(--bg); } .cs-pin .cmp-parts { display: none; } .cs-pin .cmp-scrub { height: 56px; } .cs-pin .cmp-top { display: none !important; } .cs-pin .cmp-nav { display: flex; } .cs-pin .cmp[data-phone]:not([data-full]) .cmp-under { padding-bottom: 8px; }

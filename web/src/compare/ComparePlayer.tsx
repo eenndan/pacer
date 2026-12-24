@@ -89,6 +89,8 @@ export interface ComparePlayerProps {
   picture?: { track: string; sample: readonly [boolean, boolean] }
   /** What the two are called on the page round it; a place in a list from 1. */
   numbers?: readonly [number, number]
+  /** Room for one line of controls and no more (WEB-272): what is used less is behind "More". 'tall': the stops of a corner stand over the pictures. */
+  compact?: 'tall' | 'wide'
 }
 
 const VIEWS = [['side', 'Side'], ['stack', 'Stack'], ['wipe', 'Wipe'], ['ghost', 'Ghost'], ['pip', 'PiP']] as const satisfies readonly (readonly [View & Sign, string])[]
@@ -147,7 +149,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [dead, setDead] = useState<readonly string[]>(NONE), well = (s: PlayerSide): PlayerSide => (s.clip && dead.includes(s.clip.url) ? { ...s, clip: null, empty: <div class="cmp-bad" role="alert"><p>{s.name}'s video can't be played</p><button type="button" class="cmp-t" onClick={() => setDead((d) => d.filter((u) => u !== s.clip!.url))}><Ico is="undo" />Try again</button></div> } : s)
   const a = useMemo(() => well(props.a), [props.a, dead]), b = useMemo(() => props.b && well(props.b), [props.b, dead])
   const { marks = NONE, pins = NONE, focus = 0, level = LEVEL_S, chrome = 'full', drawings = NONE } = props
-  const phone = useQuery(PHONE), lying = useQuery(LYING), bare = chrome === 'bare'
+  const phone = useQuery(PHONE), lying = useQuery(LYING), bare = chrome === 'bare', compact = phone || bare ? undefined : props.compact
   const [picked, setView] = useOwn<View | null>(props.view, keptView, (v) => { if (v) { try { localStorage.setItem(KEPT, v) } catch { /* no storage */ } props.onView?.(v) } })
   const [lock, setLock] = useOwn<Lock>(props.lock, 'place', props.onLock)
   const [rate, setRate] = useOwn<number>(props.rate, 1, props.onRate)
@@ -284,7 +286,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   }, [a.clip?.url, b?.clip?.url, a.t, b?.t])
   /** The whole lap is a stretch only when it goes round. */
   function partOf(w: Span): Span | null { return w[0] <= 0 && w[1] >= 1 ? (loop ? WHOLE : null) : w }
-  useEffect(() => { const d = sheet.current; return d ? dragDown(d, { when: () => true, top: '.cmp-grab, h2', close: () => thrown(d, () => d.close()) }) : undefined }, [phone, !!b])
+  useEffect(() => { const d = sheet.current; return d ? dragDown(d, { when: () => true, top: '.cmp-grab, h2', close: () => thrown(d, () => d.close()) }) : undefined }, [phone, !!compact, !!b])
   useEffect(() => { if (engine.current) engine.current.rate = rate }, [rate])
   useEffect(() => { if (engine.current) engine.current.sound = sound }, [sound])
   useEffect(() => { if (engine.current) engine.current.lock = lock }, [lock])
@@ -667,12 +669,12 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     <div class="cmp-tune">
       <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => put({ mix: Number(e.currentTarget.value) })} /><span>{names[1]}</span></label>
       <button type="button" class="cmp-t" title="Key B" aria-label={`Hold for ${names[1]}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); blink(true) }} onPointerUp={() => blink(false)} onPointerCancel={() => blink(false)}
-        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>{phone ? <Ico is="ghost" /> : <>Hold for {names[1]}</>}</button>
-      {lineUp}
+        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>{phone || compact ? <Ico is="ghost" /> : <>Hold for {names[1]}</>}</button>
+      {compact ? null : lineUp}
     </div>
   ) : view === 'wipe' && films ? (
-    <div class="cmp-tune"><button type="button" class="cmp-t" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />Turn</button><button type="button" class="cmp-t" onClick={() => { put({ wipe: 0.5 }); stage.current?.querySelector('.cmp-wiper')?.setAttribute('aria-valuenow', '50') }}>Centre</button>{lineUp}</div>
-  ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune"><button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button></div> : null
+    <div class="cmp-tune"><button type="button" class="cmp-t" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />Turn</button><button type="button" class="cmp-t" onClick={() => { put({ wipe: 0.5 }); stage.current?.querySelector('.cmp-wiper')?.setAttribute('aria-valuenow', '50') }}>Centre</button>{compact ? null : lineUp}</div>
+  ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune">{compact ? button('swap', 'Swap', swap) : <button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button>}</div> : null
   const zooms = (
     <div class="cmp-zoom" role="group" aria-label={apart ? `Zoom of ${names[hot.current]}'s picture` : 'Zoom'}>
       {two && films && !LAID.includes(view) ? button('chain', 'Zoom both as one', unlink, { pressed: !own, disabled: talking }) : null}
@@ -696,9 +698,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const allPins = useMemo((): Pin[] => [...pins, ...placed.map(({ at }, i) => ({ id: `drawing-${i}`, at, label: `Drawing ${i + 1}`, kind: 'drawing' as const }))], [pins, placed])
   const on = playing || held
   return (
-    <div ref={root} class="cmp" tabIndex={-1} role="group" aria-label={b ? `${names[0]} and ${names[1]}, compared` : `${names[0]}'s lap`} data-full={full || undefined} data-phone={phone || undefined} data-bare={bare || undefined}
+    <div ref={root} class="cmp" tabIndex={-1} role="group" aria-label={b ? `${names[0]} and ${names[1]}, compared` : `${names[0]}'s lap`} data-full={full || undefined} data-phone={phone || undefined} data-compact={compact} data-bare={bare || undefined}
       data-idle={(idle && playing && !drawing && !lining) || undefined} data-lining={lining ? (lining.points ? 'points' : 'hand') : undefined} data-on={on || undefined} onPointerMove={full ? wake : undefined} onFocusIn={() => wake()}>
-      {bare ? null : <div class="cmp-top">{phone || lining ? null : views}{phone ? null : tune}<span class="cmp-gap" />{phone ? null : zooms}{props.actions}</div>}
+      {bare ? null : <div class="cmp-top">{phone || lining ? null : views}{phone ? null : tune}<span class="cmp-gap" />{compact === 'tall' && !drawing && !lining ? halts : null}{phone || compact ? null : zooms}{props.actions}</div>}
       <div class="cmp-view">
         <div ref={stage} class="cmp-stage" data-n={two ? 2 : 1} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {picture(0, a, va, chipA)}
@@ -726,18 +728,19 @@ export default function ComparePlayer(props: ComparePlayerProps) {
               {button('back', 'One frame back', () => step(-1))}
               <button type="button" class="cmp-b cmp-play" aria-label={on ? 'Pause' : 'Play'} title={on ? 'Pause' : 'Play'} onClick={toggle}><Ico is={on ? 'pause' : 'play'} /></button>
               {button('on', 'One frame on', () => step(1))}
-              {phone ? <button type="button" class="cmp-b cmp-rate" aria-label={`Playback speed ${rate}`} onClick={() => setRate(RATES[(RATES.indexOf(rate as 1) + 1) % RATES.length]!)}>{RATE[rate] ?? `${rate}×`}</button>
+              {phone || compact ? <button type="button" class="cmp-b cmp-rate" aria-label={`Playback speed ${rate}`} onClick={() => setRate(RATES[(RATES.indexOf(rate as 1) + 1) % RATES.length]!)}>{RATE[rate] ?? `${rate}×`}</button>
                 : seg('Playback speed', RATES.map((r) => [r, RATE[r]!] as const), rate as 1, setRate)}
               {button('loop', 'Loop', () => setLoop(!loop), { pressed: loop })}
               {!phone && films ? seg('Lock', LOCKS, lock, setLock) : null}
-              {!phone && uneven && lock === 'place' ? button('even', `Even pace: ${names[0]} slows down where ${names[1]} would run at more than twice the speed`, () => setEven(!even), { pressed: even }) : null}
-              {phone ? null : <>{corner}{halts}</>}
+              {!phone && !compact && uneven && lock === 'place' ? button('even', `Even pace: ${names[0]} slows down where ${names[1]} would run at more than twice the speed`, () => setEven(!even), { pressed: even }) : null}
+              {phone ? null : <>{corner}{compact === 'tall' ? null : halts}</>}
               <span class="cmp-gap" />
-              {phone ? null : shot}
-              {!phone && props.onSave && film ? button('draw', 'Draw on the picture', pencil) : null}
+              {phone || compact ? null : shot}
+              {!phone && !compact && props.onSave && film ? button('draw', 'Draw on the picture', pencil) : null}
               {phone && two ? button(view as Sign, 'View and options', () => sheet.current?.showModal()) : null}
               {film ? button(sound === 'off' ? 'off' : 'sound', `Sound: ${sound === 'off' ? 'off' : sound === 'a' ? names[0] : names[1]}`, nextSound, { tag: sound === 'off' ? undefined : String(numbers[sound === 'a' ? 0 : 1]), ink: sound }) : null}
               {button(full ? 'small' : 'full', full ? 'Leave full screen' : 'Full screen', () => (full ? leave() : void enter()))}
+              {compact ? button('more', 'More', () => sheet.current?.showModal()) : null}
             </div>
           )}
           {phone && !drawing && !lining && (corner || shot || (tune && LAID.includes(view))) ? <div class="cmp-under">{corner}{halts}{shot}{LAID.includes(view) ? tune : null}</div> : null}
@@ -749,22 +752,23 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           {marks.map((m) => <button key={m.name} type="button" aria-pressed={isMark(m)} onClick={() => pickMark(m)}>{m.name}</button>)}
         </div>
       ) : null}
-      {phone && two ? (
-        <dialog ref={sheet} class="cmp-sheet" aria-label="View" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
+      {(phone && two) || compact ? (
+        <dialog ref={sheet} class="cmp-sheet" aria-label={compact ? 'More' : 'View'} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
           <div>
             <i class="cmp-grab" aria-hidden="true" />
-            <h2>View</h2>
-            <div class="cmp-tiles">
+            <h2>{compact ? 'More' : 'View'}</h2>
+            {compact ? null : <div class="cmp-tiles">
               {VIEWS.filter(([v]) => films || !['wipe', 'ghost'].includes(v)).map(([v, name]) => (
                 <button key={v} type="button" aria-pressed={v === view} onClick={() => { setView(v); sheet.current?.close() }}><span class="cmp-tile" data-view={v} aria-hidden="true"><i /><i /></span>{name}</button>
               ))}
-            </div>
-            {films ? <div class="cmp-line"><span>Videos</span>{seg('Lock', LOCKS, lock, setLock)}</div> : null}
+            </div>}
+            {films && !compact ? <div class="cmp-line"><span>Videos</span>{seg('Lock', LOCKS, lock, setLock)}</div> : null}
             {uneven && lock === 'place' ? <div class="cmp-line"><span>Even pace<small>{names[0]} slows down where {names[1]} would run at over 2×</small></span>{button('even', 'Even pace', () => setEven(!even), { pressed: even })}</div> : null}
             {films ? <div class="cmp-line"><span>Line up the pictures</span>{button('lineup', 'Line up the pictures', () => { sheet.current?.close(); startLining() }, { disabled: talking })}</div> : null}
             <div class="cmp-line"><span>Zoom</span>{zooms}</div>
             {pads ? <div class="cmp-line"><span>Move</span>{pads}</div> : null}
-            {view !== 'wipe' && view !== 'ghost' ? <div class="cmp-line"><span>Swap the pictures</span>{button('swap', 'Swap the pictures', swap)}</div> : null}
+            {!compact && view !== 'wipe' && view !== 'ghost' ? <div class="cmp-line"><span>Swap the pictures</span>{button('swap', 'Swap the pictures', swap)}</div> : null}
+            {compact && shot ? <div class="cmp-line"><span>Save a picture</span>{button('camera', 'Save a picture', () => { sheet.current?.close(); void take() })}</div> : null}
             {props.onSave && film ? <button type="button" class="cmp-t wide" onClick={() => { sheet.current?.close(); pencil() }}><Ico is="draw" />Draw on the picture</button> : null}
           </div>
         </dialog>

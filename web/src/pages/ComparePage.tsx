@@ -78,7 +78,7 @@ const Waiting = () => (
 
 const friend = () => import('../friends/StudioHead')
 // A phone on its side is one still: the page is not made anew under a lap that plays.
-const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)')
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)'), upright = matchMedia('(max-width: 959px)')
 function useMedia(m: MediaQueryList): boolean {
   const [on, set] = useState(m.matches)
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
@@ -87,7 +87,7 @@ function useMedia(m: MediaQueryList): boolean {
 type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st, q }: { st: Studio; q: string }) {
-  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), [tab, turn] = useState<Tab>('losses'), two = slots.length > 1
+  const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), isTall = useMedia(upright), [tab, turn] = useState<Tab>('losses'), two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
@@ -108,7 +108,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
-  const map = <QuickMap st={st} />, stage = <CompareStage st={st} />, losses = <Losses st={st} />, alone = slots.length < 2
+  const map = <QuickMap st={st} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} />, losses = <Losses st={st} />, alone = slots.length < 2
   const from = slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
@@ -124,19 +124,30 @@ function Table({ st, q }: { st: Studio; q: string }) {
       </div>
     )
   }
-  if (isSmall) {
-    const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : [])] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]?.value
+  // A tablet (WEB-272). Upright: the pictures stay in sight and everything else is one tab under them, as wide as the page. On its side: what is
+  // said of the laps stands beside the charts.
+  if (isSmall && isTall) {
+    const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
     return (
-      <div class="cs cs-mid">
+      <div class="cs cs-mid cs-tall">
         {from}
         <div class="cs-bar"><Tray st={st} /></div>
-        {stage}
-        <div class="cs-two"><div class="cs-main"><Charts st={st} />{two ? <Share st={st} /> : null}</div>
-          <aside class="cs-side">{two ? <Headline st={st} /> : null}{tabs.length > 1 ? <Segmented label="Show" options={tabs} value={on!} onChange={turn} /> : null}{on === 'map' ? map : losses}</aside></div>
-        <CornerCards st={st} />
+        <div class="cs-hold">{stage}</div>
+        {two ? <div class="cs-tell"><Headline st={st} /><Share st={st} /></div> : null}
+        <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={turn} />
+        <div class="cs-tab">{on === 'losses' ? <div class={film ? 'cs-pair' : ''}>{losses}{film ? <div class="cs-side">{map}</div> : null}</div> : on === 'map' ? map : on === 'charts' ? <Charts st={st} tight /> : <CornerCards st={st} />}</div>
       </div>
     )
   }
+  if (isSmall) return (
+    <div class="cs cs-mid cs-wide">
+      {from}
+      <div class="cs-bar"><Tray st={st} /></div>
+      <div class="cs-hold">{stage}</div>
+      <div class="cs-two"><div class="cs-main"><Charts st={st} tight /><CornerCards st={st} /></div>
+        <aside class="cs-side">{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{alone ? null : losses}{film ? map : null}</aside></div>
+    </div>
+  )
   return (
     <div class="cs">
       {from}

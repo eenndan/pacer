@@ -2,7 +2,7 @@
 // one with a wide corner is made here, so that what is true of it is known.
 
 import type { LapTelemetry } from '../social/contracts'
-import { atFraction, deltaTo } from '../social/maths'
+import { atFraction, deltaTo, rankLaps } from '../social/maths'
 import type { Pt } from './drawing'
 import { PLAIN, fitTwo, laid, turnedRound } from './pictureAlign'
 import { type Duo, cardAt, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
@@ -10,10 +10,11 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
+import { widestThird } from './spread'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
-import { type CompareAnswer, type Through, levelOf } from './types'
+import { type CompareAnswer, type Through, levelOf, partLevel } from './types'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
 
@@ -74,6 +75,16 @@ for (const t of w.tracks) {
 }
 if (unmatched) fail(`${unmatched} of ${pairs} pairs are not matched by corner`)
 if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through it`)
+
+// A sample comparison has something to say (WEB-272): of two drivers' bests of a class in one weather, most have a corner that is well over its limit.
+{
+  let of = 0, says = 0
+  for (const t of w.tracks) for (const cls of new Set(w.posts.map((p) => p.vehicleClass))) {
+    const best = rankLaps(w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls && p.conditions === 'Dry')).map((e) => e.post).slice(0, 3)
+    for (const p of best.slice(1)) { of++; if (compareMany({ laps: [lapOf(best[0]!.id), lapOf(p.id)], ref: 0, outline: t.outline }).parts.some((q) => q.corner && q.ms[1]! - q.ms[0]! >= 1.3 * partLevel(q))) says++ }
+  }
+  if (says < 0.75 * of) fail(`only ${says} of ${of} sample comparisons have a corner that says where the time went`)
+}
 
 // Four metres more road in one corner: outside it no time is lost or won, and the delta says so: 0.029 s, but for one corner
 // of one lap, 0.041 s since a lap is matched 10 m to the side too (align.ts REACH_M: on a real recording that took up to 0.8 s off what was wrong).
@@ -159,6 +170,10 @@ eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), 
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
 eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
 eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
+{ // The third to look at when every part is level (WEB-272), whichever way it goes; none where GPS cannot tell.
+  const third = (ms: number[]) => { const x = widestThird(typed([none, ms]), 1); return x && [x.name, x.ms, x.span.map((v) => +v.toFixed(3))] }
+  eq('the widest third', [third([0, 0, 10, 20, 0, 90, 60]), third([-60, -90, 0, 20, 0, 60, 60]), third([30, 30, 30, 30, 30, 30, 30])], [['last', 150, [0.714, 1]], ['first', -150, [0, 0.286]], null])
+}
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
 eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
