@@ -220,9 +220,9 @@ const WALKS = {
     await on('radio', 'Time').click()
     await on('button', /^Make .* the reference$/).last().click()
     await on('region', 'C6 in full').waitFor()   // the corner stays through a change of reference
-    await page.waitForTimeout(500)
-    const hash = await page.evaluate(() => location.hash)
-    expect(/^#\/compare\/s50\/s1\/s156\?/.test(hash) && /p=c6/.test(hash) && /x=s/.test(hash) && /diff/.test(hash), `the address says ${hash}`)
+    // The address follows a third of a second after the last thing that changed: the laps that still come in are among them (WEB-280).
+    const says = () => /^#\/compare\/s50\/s1\/s156\?/.test(location.hash) && ['p=c6', 'x=s', 'diff'].every((x) => location.hash.includes(x))
+    await page.waitForFunction(says, null, { timeout: 10_000 }).catch(async () => expect(false, `the address says ${await page.evaluate(() => location.hash)}`))
     step('opened anew')
     const other = await ctx.newPage()
     await other.addInitScript(() => localStorage.setItem('pacer.compare.channels', '["speed"]'))
