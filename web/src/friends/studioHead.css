@@ -1,5 +1,5 @@
 .fh { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s3); min-width: 0; padding-bottom: var(--s2); } .fh-face { flex: none; display: grid; border-radius: 50%; }
 .fh-says { flex: 1; min-width: 0; } .fh h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; } .fh p { margin: 0; }
 .fh-note { justify-self: start; width: fit-content; max-width: 60ch; margin: 6px 0 !important; padding: 8px 14px; border-radius: 4px 18px 18px; background: var(--sf2); font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
-.fh-do { flex: none; display: flex; gap: var(--s2); }
-@media (max-width: 767px) { .fh { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; } .fh h1 { font-size: 18px; line-height: 23px; } .fh-do { grid-column: 1 / -1; } .fh-do > * { flex: 1; } }
+.fh-do { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); } .fh .fh-all { color: var(--fg); font-weight: 600; }
+@media (max-width: 767px) { .fh { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; } .fh h1 { font-size: 18px; line-height: 23px; } .fh-do { grid-column: 1 / -1; } .fh-do > * { flex: 1 1 auto; } }
