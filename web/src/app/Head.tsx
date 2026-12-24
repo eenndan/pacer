@@ -21,9 +21,10 @@ function Pb() {
   const pb = useStore((s) => s.pb)
   if (!pb) return null
   const beside = () => { const s = store.get().session; if (s) void import('./best').then((m) => m.compareBest(s)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) }) }
-  if (pb.kind === 'pb') return <button type="button" class="chip pb-badge" title="Best clean lap ever on this track. Press to put your best before it beside it" onClick={beside}>★ PB</button>
+  const hold = (e: MouseEvent) => e.preventDefault() // Space then plays the two (WEB-263)
+  if (pb.kind === 'pb') return <button type="button" class="chip pb-badge" title="Best clean lap ever on this track. Press to put your best before it beside it" onMouseDown={hold} onClick={beside}>★ PB</button>
   return (
-    <button type="button" class="chip pb" title="Your best clean lap ever on this track, and this session's gap to it. Press to put the two beside each other" onClick={beside}>
+    <button type="button" class="chip pb" title="Your best clean lap ever on this track, and this session's gap to it. Press to put the two beside each other" onMouseDown={hold} onClick={beside}>
       PB {lapTime(pb.bestS)} <span class={pb.gapS < 0 ? 'faster' : pb.gapS > 0 ? 'slower' : undefined}>{gap(pb.gapS)}{pb.gapS > 0 ? ' ▼' : pb.gapS < 0 ? ' ▲' : ''}</span>
     </button>
   )
