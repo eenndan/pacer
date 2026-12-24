@@ -13,7 +13,7 @@ import type { CircuitRec } from '../store/tracks'
 import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
-import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFrames } from './clipStore'
+import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFile, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
   CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
@@ -96,9 +96,8 @@ export interface Op { put?: Rec; add?: Rec; del?: string; edit?: [string, (was: 
 /** The clip and its poster are files in OPFS (clipStore.ts); the record has their figures only. */
 export interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean; video?: ClipFigures }
 
-/** The sample laps with a video: the quickest few drivers' at each track, so the record is one of them and
- *  there is another to watch beside it. A list says they have one; it is made when one is opened. */
-const FILMED = 2
+/** Every sample lap has a video (WEB-207), so that any two can be watched side by side. A list says they have one; it is made when one is
+ *  opened, in some 5 s, and the oldest go when there are many (sampleClip.ts). */
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
 const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && canWriteFiles()
 
@@ -253,7 +252,7 @@ export class LocalApi implements SocialApi {
     if (!this.world) this.turn = this.turn.then(() => this.stored()).catch(() => {})
     if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST)))).then((w) => {
       this.world = w
-      if (canFilm()) for (const t of w.tracks) for (const e of rankLaps(w.posts.filter((p) => p.track.id === t.id)).slice(0, FILMED)) this.filmed.set(e.post.id, '')
+      if (canFilm()) for (const p of w.posts) this.filmed.set(p.id, '')
     })
     const now = await rev, s = this.made
     if (s && now && now.rev === s.rev && Date.now() < s.until) return s
@@ -649,7 +648,7 @@ export class LocalApi implements SocialApi {
     const page = this.page(feedOf(s.posts, q).filter((p) => club(p) && (all || has(s.acts.follow, me, p.author.id)) && !has(s.acts.mute, me, p.author.id)), cursor)
     // A sample lap's video that was made before is there to be previewed (WEB-114); a list makes none.
     await Promise.all(page.items.map(async (p) => {
-      const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(p.id, 'mp4') : null
+      const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(sampleFile(p.id), 'mp4') : null
       if (url) p.media = this.sampleClip(p, url)
     }))
     return page
@@ -847,14 +846,15 @@ export class LocalApi implements SocialApi {
   }
 
   /** The video of a sample lap: drawn by this browser when its lap is first opened, then kept as any clip is. */
-  private async sampleMedia({ id, trace }: LapPost): Promise<LapMedia> {
-    const url = isMaking(id) ? null : await this.url(id, 'mp4')
+  private async sampleMedia(p: LapPost): Promise<LapMedia> {
+    const { id, trace } = p
+    const url = isMaking(id) ? null : await this.url(sampleFile(id), 'mp4')
     if (url) return this.sampleClip({ trace }, url)
     const line = this.filmed.get(id)
     if (line) return { state: 'failed', line, posterUrl: null, video: null }
     if (!isMaking(id)) {
       claim(id)
-      const make = async () => (await import('./sampleClip')).makeSample(id, this.full.get(id)!())
+      const make = async () => { for (const old of await (await import('./sampleClip')).makeSample(p, this.full.get(id)!())) this.forget(old, 'mp4') }
       make().catch((e) => { console.warn('[sample]', e); this.filmed.set(id, `This sample's video couldn't be made${e instanceof NoFiles ? `: ${e.message}` : ' in this browser'}.`) })
         .finally(() => { release(id); tell(id) })
     }
