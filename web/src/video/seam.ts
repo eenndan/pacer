@@ -110,7 +110,9 @@ export class SeamFilm extends EventTarget {
     this.off.abort()
   }
 
-  private show(i: 0 | 1): void { this.films.forEach((v, k) => v.classList.toggle('off', k !== i)) }
+  /** The one of the two whose picture is the film's. */
+  shown!: HTMLVideoElement
+  private show(i: 0 | 1): void { this.shown = this.films[i]; this.films.forEach((v, k) => v.classList.toggle('off', k !== i)) }
   /** The second back on its first frame, and ready. */
   private wind(): void { const v = this.films[1]; if (v.currentTime > 0 || v.ended) v.currentTime = 0 }
   /** What was set for the seam is off. */

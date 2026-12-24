@@ -159,6 +159,7 @@ const still = () => need('still', () => gen('still', 2, 1, true))  // every fix 
 const long = () => need('long', () => gen('long', 13, 2))  // WEB-82: dropouts
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-174: a slow pass, on over the join of its two chapters
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-150: the same, with laps enough to play that corner
+const marked3 = () => need('marked3', () => gen('marked3', 8, 3, false, 0, { EDGE_MARKED: '1' }))  // WEB-248: two joins, so two laps that each run over one
 const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
 const later = () => need('later', () => gen('later', 4, 1, false, 0, { EDGE_DAY: '3' }))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -1343,6 +1344,81 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!out.length, `asked ${out.slice(0, 3)}`)
     return `lap ${A} (across the seam) over lap ${B}: ${name}, ${v.width}×${v.height}, ${KEPT.n} frames, ${v.duration} s, ${KEPT.at.length} sampled frames show the desktop's moment of both laps` +
       `${desk ? '' : ' (the desktop not importable here: its kept answer)'}; ${ratio}x real time; side by side ${wide.v.width}×${wide.v.height}, the same frames; cancelled: no file, the held drop opened`
+  },
+
+  // WEB-248. "Save a clip" of a comparison whose laps run over from one of the recording's files into the next: every frame of the saved clip shows
+  // the source frame of its moment, over the join too, the whole lap and a corner that lies on it, at half speed as well; cancelled, no file is left.
+  async 'duo-seam'(page) {
+    const files = marked3(), out = foreign(page), FPS = 30000 / 1001
+    const probe = (f, ...more) => JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_streams', ...more, '-of', 'json', f], { encoding: 'utf8', maxBuffer: 1 << 27 }))
+    const first = files.reduce((all, f) => [...all, all.at(-1) + Number(probe(f).streams[0].nb_read_frames)], [0])   // each file's first number
+    await page.addInitScript(() => {   // what the worker is given: the laps' times and the files
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (m, ...more) { if (m?.mode === 'duo') window.__duo = { duo: m.duo, films: m.films.map((f) => f?.map((c) => ({ name: c.file.name, at: c.mediaStartS }))) }; return post.call(this, m, ...more) }
+    })
+    const inside = (v, f) => { const p = Math.min(1, Math.max(0, f)) * (v.length - 1), i = Math.min(v.length - 2, Math.floor(p)); return v[i] + (v[i + 1] - v[i]) * (p - i) }
+    const place = (v, x) => { let i = 0; while (i < v.length - 2 && v[i + 1] <= x) i++; return Math.min(1, (i + (x - v[i]) / (v[i + 1] - v[i])) / (v.length - 1)) }
+    const box = page.locator('.duo'), told = []
+    const sheet = async (a, b, part, slow) => {
+      await hash(page, `#/compare/open-${a}/open-${b}`)
+      await page.locator('.cs-lap', { hasText: `Lap ${b}` }).waitFor({ timeout: 15000 })
+      await page.getByRole('button', { name: 'Save a clip' }).click({ timeout: 15000 })
+      await box.getByRole('button', { name: part ? `Corner ${part}` : 'Whole lap' }).click({ timeout: 15000 })
+      await box.getByRole('radio', { name: '16:9' }).click()   // the whole width of both pictures
+      if (slow) await box.getByRole('button', { name: 'Slow motion' }).click()
+    }
+    const shut = async () => { await page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' }) }
+    // `over`: which of the two runs over a join within the clip.
+    const saved = async (a, b, part, slow, over) => {
+      const what = `lap ${a} v lap ${b}, ${part ? `C${part}` : 'whole'}${slow ? ', slow' : ''}`
+      await sheet(a, b, part, slow)
+      await box.getByRole('button', { name: /^Save/ }).click()
+      await page.waitForFunction(() => /Saved/.test(document.querySelector('.card-said')?.textContent ?? '') || document.querySelector('.duo .soc-err'), null, { timeout: 180000 })
+      expect(!(await page.$('.duo .soc-err')), `${what}: ${await text(page, '.duo .soc-err')}`)
+      const { duo: d, films } = await page.evaluate(() => window.__duo), file = join(tmp, `duo-${told.length}.mp4`)
+      writeFileSync(file, Buffer.from(await page.evaluate(async () => {
+        const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()
+        return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f) })
+      }), 'base64'))
+      await shut()
+      if (process.env.LOOK) cpSync(file, join(process.env.LOOK, `${what.replace(/\W+/g, '-')}.mp4`))
+      // Lap a's clock goes on by a frame a frame, by half of one in the slow part; lap b is at the same place.
+      const [la, lb] = d.laps, start = inside(la.t, d.from), end = inside(la.t, d.to), frames = []
+      for (let s = start, f = d.from; s < end - 1e-6; f = place(la.t, s)) { frames.push(f); s += (d.slow && f >= d.slow[0] && f < d.slow[1] ? 0.5 : 1) / FPS }
+      const v = probe(file, '-show_frames').frames, live = frames.length
+      expect(v.length > live, `${what}: ${v.length} frames, ${live} of them to move`)
+      expect(v.every((f, k) => Math.abs(Number(f.pts_time) - k / FPS) < 2e-3), `${what}: the frames are not evenly spaced`)
+      const spans = d.laps.map((l, i) => [inside(l.at, d.from), films[i][1]?.at, inside(l.at, d.to)])
+      expect(!d.slow === !slow && JSON.stringify([0, 1].filter((i) => spans[i][1] > spans[i][0] + 0.2 && spans[i][1] < spans[i][2] - 0.2)) === JSON.stringify(over), `${what}: the joins are not where the case has them: ${JSON.stringify(spans)}`)
+      for (const i of [0, 1]) {
+        const p = d.panes[i], at = d.laps[i].at, base = first[files.findIndex((f) => basename(f) === films[i][0].name)], y = 2 * Math.round((p.y + p.h * 0.42) / 2)
+        const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-vf', `crop=${p.w}:2:${p.x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 29 })
+        const shown = frames.map((_, k) => Array.from({ length: 16 }, (_, c) => (px[k * p.w * 2 + Math.round(((c + 0.5) * p.w) / 16)] > 128 ? 1 << c : 0)).reduce((x, z) => x + z, 0))
+        // A moment within a hair of a frame's edge may be either's.
+        const wrong = shown.flatMap((n, k) => { const x = base + inside(at, frames[k]) * FPS; return n >= Math.floor(x - 0.004) && n <= Math.floor(x + 0.004) ? [] : [`frame ${k} shows ${n}, not ${x.toFixed(2)}`] })
+        expect(!wrong.length, `${what}: ${wrong.length} of ${live} frames of the ${i ? 'second' : 'first'} lap show another moment: ${wrong.slice(0, 4).join('; ')}`)
+        if (over.includes(i)) {
+          const join = first[files.findIndex((f) => basename(f) === films[i][1].name)], k = shown.findIndex((n) => n >= join)
+          expect(shown[k - 1] < join && shown[k] - shown[k - 1] <= 2, `${what}: over the join from ${shown[k - 1]} to ${shown[k]}`)
+          told.push(`${what}: ${shown.slice(k - 3, k + 3)} at ${(k / FPS).toFixed(1)} s`)
+        }
+      }
+      return live
+    }
+    expect((await open(page, files)) === 'laps', 'no laps')
+    let n = 0
+    for (const c of [[3, 6, null, false, [0, 1]], [6, 5, 5, false, [0]], [6, 5, 5, true, [0]], [5, 6, 5, true, [1]]]) n += await saved(...c)
+    // Cancelled part way: no file, and none half made.
+    await page.evaluate(async () => { const d = await navigator.storage.getDirectory(); for await (const k of d.keys()) if (/mp4/.test(k)) await d.removeEntry(k) })
+    await sheet(3, 6, null, true)
+    await box.getByRole('button', { name: /^Save/ }).click()
+    await page.waitForFunction(() => Number(document.querySelector('.duo .card-run')?.getAttribute('aria-valuenow')) >= 10, null, { timeout: 60000 })
+    await box.getByRole('button', { name: 'Cancel' }).click()
+    await box.getByRole('button', { name: /^Save/ }).waitFor({ timeout: 10000 })
+    const left = await page.evaluate(async () => { const k = []; for await (const x of (await navigator.storage.getDirectory()).keys()) k.push(x); return k.filter((x) => /mp4|crswap/.test(x)) })
+    expect(!left.length, `a cancelled clip left ${left.join(', ')}`)
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `all ${n} moving frames show both laps' moment; over the joins ${told.join(' · ')}; cancelled: no file`
   },
 
   // WEB-180. The room for an export runs out part way (Chrome's own quota, set while it runs): one clear line, no file and no swap
