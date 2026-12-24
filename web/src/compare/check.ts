@@ -13,7 +13,7 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { widestThird } from './spread'
+import { restOf, runsOf, widestThird } from './spread'
 import { byMin, passIn, sameCorners, spreadOf, tally } from './habit'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
@@ -179,6 +179,13 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
 { // The third to look at when every part is level (WEB-272), whichever way it goes; none where GPS cannot tell.
   const third = (ms: number[]) => { const x = widestThird(typed([none, ms]), 1); return x && [x.name, x.ms, x.span.map((v) => +v.toFixed(3))] }
   eq('the widest third', [third([0, 0, 10, 20, 0, 90, 60]), third([-60, -90, 0, 20, 0, 60, 60]), third([30, 30, 30, 30, 30, 30, 30])], [['last', 150, [0.714, 1]], ['first', -150, [0, 0.286]], null])
+}
+{ // Parts side by side that hold it together (WEB-290): the shortest such run, from corner to corner; not where one part has it, nor by a poor clock.
+  const run = (ms: number[], more: Partial<CompareAnswer> = {}) => runsOf({ ...typed([none, ms]), ...more }, 1).map((r) => [r.name, r.ms, r.from, r.to]), far = [0, 95, 65, 95, 10, 0, 0]
+  eq('a run', [run(far), run(far.map((v) => -v)), run([0, 90, 0, 60, 60, 60, 0]), run([0, 60, 60, 60, 0, 0, 0]), run([0, 240, 10, 10, 0, 0, 0])], [[['C1 to C2', 255, 1, 3]], [['C1 to C2', -255, 1, 3]], [], [], []])
+  eq('...by the clock, and with no GPS', [run(far, { unsteady: [0, 1] }), run(far, { unsteady: [3, 0] }), run(far, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[], [], []])
+  eq('...in words', [summary(typed([none, [10, 95, 65, 95, -10, 90, 69]]), you).slice(1), summary(typed([none, [0, -95, -65, -95, 0, 0, 0]]), you).slice(1)], [['0.26 s of it is in C1 to C2 together, the rest spread over the lap.'], ['0.26 s of it is in C1 to C2 together.']])
+  eq('...and the rest', restOf(typed([none, [10, 95, 65, 95, -10, 90, 69]]), 1), 159)
 }
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
 eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])

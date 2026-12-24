@@ -1,13 +1,13 @@
 // Which lap to put on the table (WEB-212): mine, those I follow, the record and the next quicker, the leaderboard, the open recording, my
 // library, or a pasted link. Only laps of this track; the sheet stays open until there are four.
 import { useMemo, useState } from 'preact/hooks'
-import { gap } from '../app/format'
+import { gap, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Chip, Skeleton } from '../kit/controls'
 import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
-import { openSheet } from '../kit/Sheet'
+import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { LapPost, TrackPage, VehicleClass } from '../social/contracts'
@@ -19,6 +19,7 @@ import { nameOf } from './CompareStage'
 import { type Slot, type Studio, useStudio } from './store'
 import { fits, fromPost, idIn, librarySlots, openSlots, slotOf } from './storeLaps'
 import { MAX_LAPS } from './types'
+import { keptFor, lapId } from './plainKept'
 import './Picker.css'
 
 interface Group { name: string; laps: Slot[] }
@@ -88,6 +89,19 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   )
 }
 
+/** A video that has no telemetry, beside this lap (WEB-286): its sheet is a chunk of its own, and comes with the file. */
+function VideoRow(props: { slot: Slot; onFile: () => void }) {
+  const { slot } = props, was = keptFor(lapId(slot.post))[0]
+  const ask = (): void => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.accept = 'video/*,.mp4,.mov,.m4v,.insv,.mkv,.webm'
+    i.onchange = () => { const file = i.files?.[0]; if (file) { props.onFile(); import('./PlainSheet').then((m) => m.openPlain(slot, file), (e) => { console.error(e); toast("This didn't load. Check the connection and try again.", { bad: true }) }) } }
+    i.click()
+  }
+  return <SheetRow icon={<Icon name="video-camera" size={20} />} title="A video without telemetry" line={was ? `${was.name} has your marks: choose it again` : `Helmet camera, phone. Lined up by hand with ${slot.post.mine ? 'your' : `${nameOf(slot.post)}’s`} ${lapTime(slot.post.lapTimeS)}`} onClick={ask} />
+}
+
 function InStudio(props: { st: Studio; at: number | undefined; close: () => void }) {
   const { st, at, close } = props, slots = useStudio(st, (s) => s.slots), first = slots[0]!, focus = slots[st.s.focus] ?? first, trackId = slots.find((x) => x.post.track.id)?.post.track.id
   const pick = (x: Slot): void => {
@@ -100,7 +114,8 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
     st.add(x)
     if (st.s.slots.length >= 2 && st.s.slots.length === MAX_LAPS) close()
   }
-  return trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />
+  const own = focus.post.mine ? focus : slots.find((x) => x.post.mine) ?? first
+  return <>{at === undefined ? <VideoRow slot={own} onFile={() => { if (st.engine?.playing) st.toggle(); close() }} /> : null}{trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />}</>
 }
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
@@ -120,6 +135,7 @@ function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void })
     <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{friend ? "Friends' laps" : mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
   return <>
     <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : 'Pick the first lap'}</span></div>
+    {one ? <VideoRow slot={one} onFile={props.close} /> : null}
     {at === 'mine' ? <div class="cp">{recs.map((x) => <LapRow key={x.key} slot={x} beside={one?.post.lapTimeS ?? null} on={one?.key === x.key} onPick={() => pick(x)} />)}</div>
       : <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
   </>
