@@ -4,7 +4,7 @@
 // after it. The same lap gets the same reactions at the same moments, and none is there before its time.
 
 import type { ActivityItem, Comment, LapPost, LapTrace, User } from './contracts'
-import { answersTo, seedOf, threadsOn, type Wrote } from '../community/scenes/places'
+import { answersTo, seedOf, threadsOn, type Wrote } from '../community/scenes/threads'
 import { honoursOf, sectorsOf } from './maths'
 import { rng } from './synthetic'
 

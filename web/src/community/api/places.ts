@@ -1,119 +1,81 @@
 // 1 Comments and reactions at a place of a lap (community.md §4.1). The comment itself is social/localApi.ts's (`api.comment`, `api.comments`); here
-// is what WEB-219 adds to one. Collections: `reactions` (on laps), `comment-more` (stretch, compared lap, drawing, tick), `comment-reactions`.
+// is what WEB-204 adds to one. Collections: `place-reactions`, `comment-more`, and `reactions` (reacted.ts).
 import { api } from '../../social/api'
 import { SocialError, type Comment } from '../../social/contracts'
 import type { LocalApi } from '../../social/localApi'
-import { ME } from '../../social/localApi'
 import { readDrawing, type Drawing } from '../../compare/drawing'
-import { lapsOf, lost, reader, signedIn, visible, type Reader } from '../reader'
-import { reactionsOn, seedOf } from '../scenes/places'
+import { mayReach, reader, lapsOf, lost, signedIn, visible } from '../reader'
+import { react, reactedTo } from '../reacted'
+import { play, soonest } from '../scenes'
+import { placesScene } from '../scenes/places.scene'
+import { seedOf } from '../scenes/threads'
 import { collection, touch } from '../store'
+import { no } from '../text'
 import { REACTIONS, REACTION_BIN_M, type Place, type PlaceReaction, type Reacted, type Reaction } from '../types'
 
-interface KeptReaction { id: string; by: string; postId: string; atM: number; what: Reaction; at: number }
-interface More { id: string; by: string; postId: string; toM?: number; vs?: string; drawing?: Drawing; /** By the lap's driver, whoever wrote the comment. */ answered?: boolean }
-interface Said { id: string; by: string; commentId: string; what: Reaction }
-const dropped = collection<KeptReaction>('reactions'), extra = collection<More>('comment-more'), felt = collection<Said>('comment-reactions')
+interface KeptPlace { id: string; by: string; postId: string; atM: number; what: Reaction; at: number }
+interface KeptMore { id: string; by: string; toM?: number; vs?: string; drawing?: Drawing; /** false: ticked off no more, though the sample's own word was that it is. */ answered?: boolean }
+const kept = collection<KeptPlace>('place-reactions'), more = collection<KeptMore>('comment-more')
 
-/** What useLive listens to for a lap's places: `comments` is told by whoever writes one. */
-export const PLACES = ['reactions', 'comment-more', 'comment-reactions', 'comments'] as const
+/** What a page of a lap's places listens to (use.ts); `comments` is told by whoever writes, likes or deletes one. */
+export const PLACES = ['place-reactions', 'comment-more', 'reactions', 'comments'] as const
 export const saidOne = (): void => touch('comments')
-
-const bin = (atM: number) => Math.floor(atM / REACTION_BIN_M)
-
-/** Sample drivers do something again at this moment: pages that show places ask then. One timer for all. */
-let timer = 0, due = Infinity
-function wake(at: number): void {
-  if (at >= due || !Number.isFinite(at)) return
-  clearTimeout(timer)
-  due = at
-  timer = window.setTimeout(() => { due = Infinity; touch('~scenes') }, Math.min(864e5, Math.max(1000, at - Date.now() + 50)))
-}
-/** Has the pages asked again when a sample driver is due to answer, follow or like. */
-export const stayAwake = async (): Promise<void> => wake((await (api as LocalApi).state()).until)
+/** Mine in the stretch a place lies in. */
+export const mineAt = (all: readonly PlaceReaction[], atM: number): PlaceReaction | undefined => all.find((x) => x.mine && Math.floor(x.atM / REACTION_BIN_M) === Math.floor(atM / REACTION_BIN_M))
 
 /** The reactions along a lap, by place. */
 export async function placeReactions(postId: string): Promise<PlaceReaction[]> {
   const r = await reader(), post = (await lapsOf([postId], r)).get(postId)
-  if (!post) return []
-  const own = post.author.id === ME, sample = r.people.filter((u) => r.sample(u.id) && visible(r, { by: u.id }) && !r.blocked(u.id))
-  // Only what others can see is reacted to by others.
-  const theirs = post.visibility === 'public' && !post.source && !post.demo && (own || r.sample(post.author.id)) ? reactionsOn(post, sample, Date.now(), own ? post.createdAt : undefined) : { list: [], next: Infinity }
-  wake(theirs.next)
-  const kept = (await dropped.list()).filter((x) => x.postId === postId && visible(r, { by: x.by })).flatMap((x): PlaceReaction[] => {
-    const u = r.person(x.by)
-    return u && REACTIONS.includes(x.what) ? [{ atM: x.atM, what: x.what, at: x.at, user: { id: u.id, handle: u.handle, name: u.name }, ...(x.by === r.id ? { mine: true as const } : {}) }] : []
-  })
-  return [...theirs.list, ...kept].sort((a, b) => a.atM - b.atM)
+  if (!post) throw lost('That lap')
+  const mine = (await kept.list()).filter((k) => k.postId === postId && visible(r, { by: k.by }, 'page')), theirs = await play(r, placesScene, post, 'page')
+  return [...mine.map((k) => ({ ...k })), ...theirs.map((m) => ({ ...m.it, by: m.by, at: m.at }))].flatMap((k): PlaceReaction[] => {
+    const u = r.person(k.by)
+    return u ? [{ atM: k.atM, what: k.what, at: k.at, user: { id: u.id, handle: u.handle, name: u.name }, ...(u.id === r.id ? { mine: true as const } : {}), ...(r.sample(u.id) ? { sample: true } : {}) }] : []
+  }).sort((a, b) => a.atM - b.atM)
 }
 /** null takes mine back. One a person per REACTION_BIN_M. */
 export async function reactAt(postId: string, atM: number, what: Reaction | null): Promise<PlaceReaction[]> {
-  const r = await reader(), me = signedIn(r), post = r.lap(postId)
+  const r = await reader(), post = r.lap(postId), id = `${r.id}|${postId}|${Math.floor(atM / REACTION_BIN_M)}`
+  signedIn(r)
   if (!post) throw lost('That lap')
-  if (post.commentsFor) throw new SocialError('forbidden', `${post.author.name} doesn't take reactions from everyone.`)
-  if (!(atM >= 0 && atM <= post.track.lengthM * 1.5)) throw new SocialError('invalid', "That place isn't on this lap.")
-  const id = `${me.id}:${postId}:${bin(atM)}`
-  if (what === null) await dropped.remove(id)
-  else await dropped.put({ id, by: me.id, postId, atM: Math.round(atM * 10) / 10, what, at: Date.now() })
+  if (post.commentsFor || !mayReach(r, post.author.id)) throw new SocialError('forbidden', "This driver doesn't take reactions from everyone.")
+  if (!(atM >= 0) || (what && !REACTIONS.includes(what))) throw no("That place isn't on the lap.")
+  if (what === null) await kept.remove(id)
+  else await kept.put({ id, by: r.id, postId, atM: Math.round(atM), what, at: Date.now() })
   return placeReactions(postId)
 }
-/** Mine in the stretch a place lies in. */
-export const mineAt = (all: readonly PlaceReaction[], atM: number): PlaceReaction | undefined => all.find((x) => x.mine && bin(x.atM) === bin(atM))
-
-/** A lap's comments with their stretch, compared lap, tick, drawing and reactions, oldest first. */
+/** What sample drivers felt about the threads they began. */
+const liked = (c: Comment): Reaction[] => {
+  const h = seedOf(`felt ${c.id}`)
+  return c.id.startsWith('~q.') && !c.replyTo && h % 3 ? Array.from({ length: 1 + ((h >>> 5) % 4) }, () => (['fire', 'clean', 'how', 'late', 'fire'] as const)[h % 5]!) : []
+}
+/** A lap's comments with their stretch, compared lap, drawing, tick and reactions. */
 export async function commentsAt(postId: string): Promise<Comment[]> {
-  const [r, all, more, said] = await Promise.all([reader(), api.comments(postId), extra.list(), felt.list()])
-  void stayAwake()
-  const beside = new Map(more.filter((m) => m.postId === postId).map((m) => [m.id, m]))
+  const [all, r, add] = await Promise.all([api.comments(postId), reader(), more.list()]), of = await reactedTo(r, new Map(all.map((c) => [`comment:${c.id}`, liked(c)]))), by = new Map(add.map((m) => [m.id, m]))
+  soonest((await (api as LocalApi).state()).until)   // somebody answers then
   return all.map((c): Comment => {
-    const m = beside.get(c.id), seeded = c.vs && !r.lap(c.vs) ? { vs: undefined } : {}, drawing = m?.drawing && readDrawing(m.drawing)
-    const own = m && m.by === c.author.id ? { ...(m.toM !== undefined && c.atM !== undefined ? { toM: m.toM } : {}), ...(m.vs && r.lap(m.vs) ? { vs: m.vs } : {}), ...(drawing ? { drawing } : {}) } : {}
-    const tick = m?.answered ?? c.answered
-    return { ...c, ...seeded, ...own, answered: tick ? true : undefined, reacted: reactedOf(c, said, r) }
+    const m = by.get(c.id), vs = m?.vs ?? c.vs, reacted = of(`comment:${c.id}`), drawing = m?.drawing && readDrawing(m.drawing)
+    return { ...c, ...(m?.toM === undefined ? {} : { toM: m.toM }), vs: vs && r.lap(vs) ? vs : undefined, answered: (m?.answered ?? c.answered) || undefined, ...(drawing ? { drawing } : {}), ...(reacted ? { reacted } : {}) }
   })
 }
-/** Sample drivers react to what sample drivers said; the reader's own is counted with them. */
-function reactedOf(c: Comment, said: readonly Said[], r: Reader): Reacted {
-  const counts: Reacted['counts'] = {}, add = (what: Reaction, n = 1) => { if (n) counts[what] = (counts[what] ?? 0) + n }
-  if (c.id.startsWith('~q.') && !c.replyTo) { const h = seedOf(`felt ${c.id}`); if (h % 3) add((['fire', 'clean', 'how', 'late', 'fire'] as const)[h % 5]!, 1 + (h >>> 5) % 4) }
-  let mine: Reaction | undefined
-  for (const s of said) if (s.commentId === c.id && REACTIONS.includes(s.what) && visible(r, { by: s.by })) { add(s.what); if (s.by === r.id) mine = s.what }
-  return { counts, ...(mine ? { mine } : {}) }
-}
-
 export interface CommentPlace extends Partial<Place> { vs?: string; drawing?: Drawing }
 export async function commentAt(postId: string, text: string, at: CommentPlace = {}, key?: string, replyTo?: string): Promise<Comment> {
-  const { atM, toM, vs, drawing } = at, post = (await reader()).lap(postId)
-  if (toM !== undefined && (atM === undefined || toM < atM || (post && toM > post.track.lengthM * 1.5))) throw new SocialError('invalid', "That stretch isn't on this lap.")
-  if (drawing && !readDrawing(drawing)) throw new SocialError('invalid', "That drawing can't be kept.")
-  const c = await api.comment(postId, text, atM, key, replyTo)
-  if (toM !== undefined || vs || drawing) await extra.put({ id: c.id, by: c.author.id, postId, ...(toM === undefined ? {} : { toM: Math.round(toM * 10) / 10 }), ...(vs ? { vs } : {}), ...(drawing ? { drawing } : {}) })
+  const { atM, toM, vs, drawing } = at, beside = { ...(toM === undefined ? {} : { toM: Math.round(toM * 10) / 10 }), ...(vs ? { vs } : {}), ...(drawing ? { drawing } : {}) }
+  if (toM !== undefined && !(atM !== undefined && toM > atM)) throw no('A stretch ends after it begins, and not over the line.')
+  if (drawing && !readDrawing(drawing)) throw no("That drawing can't be kept.")
+  const c = await api.comment(postId, text, atM, key, replyTo), r = await reader()
+  if (Object.keys(beside).length) await more.put({ id: c.id, by: r.id, ...beside })
   saidOne()
-  return (await commentsAt(postId)).find((x) => x.id === c.id) ?? c
+  return { ...c, ...beside }
 }
 export async function reactToComment(id: string, what: Reaction | null): Promise<Reacted> {
-  const r = await reader(), me = signedIn(r), key = `${me.id}:${id}`
-  if (what === null) await felt.remove(key)
-  else await felt.put({ id: key, by: me.id, commentId: id, what })
-  const c = (await (api as LocalApi).state()).comments.find((x) => x.id === id)
-  if (!c) throw lost('That comment')
-  return reactedOf(c, await felt.list(), r)
+  await react(`comment:${id}`, what)
+  return (await reactedTo(await reader()))(`comment:${id}`) ?? { counts: {} }
 }
 /** By the lap's driver: the question is answered. */
 export async function markAnswered(postId: string, commentId: string, on = true): Promise<void> {
-  const r = await reader(), me = signedIn(r), post = r.lap(postId)
-  if (!post) throw lost('That lap')
-  if (post.author.id !== me.id) throw new SocialError('forbidden', "Only the lap's driver can mark a question as answered.")
-  const by = (await api.comments(postId)).find((c) => c.id === commentId)?.author.id
-  if (!by) throw lost('That comment')
-  await extra.change(commentId, (was) => ({ ...(was ?? { id: commentId, by, postId }), answered: on }))
-}
-
-/** What sample drivers dropped on the reader's own laps, newest first, for Activity. */
-export async function reactionsToMine(): Promise<{ postId: string; reactions: PlaceReaction[] }[]> {
   const r = await reader()
-  if (!r.me) return []
-  const mine = r.posts.filter((p) => p.author.id === r.id && !p.source && !p.demo).slice(0, 30)
-  return Promise.all(mine.map(async (p) => ({ postId: p.id, reactions: (await placeReactions(p.id)).filter((x) => !x.mine) })))
+  signedIn(r)
+  if (r.lap(postId)?.author.id !== r.id) throw new SocialError('forbidden', "Only the lap's driver can tick that off.")
+  await more.change(commentId, (was) => { const { answered: _, ...left } = was ?? { id: commentId, by: r.id }; return { ...left, answered: on } })
 }
-export type { More as CommentMore }

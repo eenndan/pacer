@@ -17,8 +17,8 @@ export const took = (x: number | null, s: Session, rate?: number | null, asked =
   if (rate) made = { of: s.raw, and: and?.raw, rate: rate * ASKED / asked }
 }
 
-const size = (b: number): string => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`)
-const long = (s: number): string => (s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`)
+export const size = (b: number): string => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`)
+export const long = (s: number): string => (s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`)
 /** The recording's length: its last chapter's end. */
 export const footageS = (s: Session): number => {
   const { chapterMediaStartS: st, chapterDurationS: d } = s.raw, k = st.length - 1
@@ -26,6 +26,9 @@ export const footageS = (s: Session): number => {
 }
 /** Whether a recording's own files (`source` bytes) hold so little that its export may come out smaller. */
 const isThin = (s: Session, source: number): boolean => 8 * source < THIN * footageS(s)
+
+/** How many times real time this visit's exports of a lap have run, or the usual. */
+export const pace = (): number => timed ?? USUAL
 
 /** [the line, the bytes] of `seconds` of film. `source`: the bytes of the recording's files; null: the demo. `pair`: a comparison, with the bits it asks for and
  *  the seconds it takes to make; `other`: the second recording in it. */

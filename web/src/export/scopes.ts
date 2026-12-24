@@ -6,6 +6,8 @@ import { deltaAlongLap, refAlongLap, type RefGap } from './deltaAlong'
 import { costOf, footageS } from './estimate'
 import { label, mediaAt } from '../analysis/pass'
 import { stretchOf } from '../analysis/typical'
+import type { FrameChoice } from './frameShape'
+import type { Extras } from './looks'
 import type { LapJob, LapSpan } from './protocol'
 
 export type Scope = 'lap' | 'best' | 'laps' | 'session' | 'pass'
@@ -13,7 +15,13 @@ export type Scope = 'lap' | 'best' | 'laps' | 'session' | 'pass'
 export const SCOPES: [Exclude<Scope, 'pass'>, string][] = [['lap', 'This lap'], ['best', 'Best lap'], ['laps', 'All laps — one file per lap'], ['session', 'Full session — the whole recording']]
 export interface Pass { lapN: number; key: number }
 /** `ref` (WEB-192): the reference loaded from another recording, which a lap's Δ is then against, as on the desktop. */
-export interface Options { bar: boolean; g: boolean; ref?: RefGap | null }
+export interface Options { bar: boolean; g: boolean; ref?: RefGap | null
+  /** WEB-208: seconds before the start line and after the flag, of a lap; the frame; and what the look is given besides. */
+  lead?: number; frame?: FrameChoice; extras?: Extras
+  /** The look's things for each film of a batch; the packets as they are, with no look; or the overlay alone, as pictures. */
+  extrasOf?: (what: Lap | Pass | null) => Extras; quick?: boolean; png?: boolean
+  /** Bits a second asked of the encoder. */
+  asked?: number }
 /** localStorage: the scope's row, the Δ bar, the g-meter: "0 0 0". */
 export const KEPT = 'pacer.export'
 export const parseKept = (v: string | null): [number, number, number] => {
@@ -46,15 +54,20 @@ export function telemetryOf(s: Session, what: Lap | Pass | null, o: Options): Te
   const lap = all ? null : s.laps.find((l) => l.n === (what && 'key' in what ? what.lapN : what!.n))!
   if (what && 'key' in what && !p) throw new Error(`Lap ${what.lapN} has no timed pass through ${label(what.key)} to export.`)
   const laps = all ? s.laps.filter((l) => l.valid).map((l) => span(s, l, o.ref)) : undefined
+  // the run-up and the run-off, as much of them as there is (export_video.lap_window_for_export)
+  const cut = lap && !p && o.lead ? { from: Math.min(lap.startMediaT, Math.max(0, lap.startMediaT - o.lead)), to: Math.max(lap.endMediaT, Math.min(lap.endMediaT + o.lead, footageS(s))) } : null
   // the lap's samples plus one either side, and the pass's run-up and run-off where they reach out of the lap
   let i0 = all ? 0 : Math.max(0, lap!.startIdx - 1), i1 = all ? s.mediaT.length : Math.min(s.mediaT.length, lap!.endIdx + 2)
-  if (p) {
-    while (i0 > 0 && s.mediaT[i0]! > p.cut.from) i0--
-    while (i1 < s.mediaT.length && s.mediaT[i1 - 1]! < p.cut.to) i1++
+  const own = [i0, i1] as const, reach = p?.cut ?? cut
+  if (reach) {
+    while (i0 > 0 && s.mediaT[i0]! > reach.from) i0--
+    while (i1 < s.mediaT.length && s.mediaT[i1 - 1]! < reach.to) i1++
   }
   return {
     lap: lap ? span(s, lap, o.ref) : { n: 0, timeS: 0, startMediaT: 0, endMediaT: footageS(s), isBest: false },
     ...(all ? { cut: { from: 0, to: footageS(s) }, laps } : p ?? {}),
+    ...(cut ? { cut, line: { x: Float32Array.from(s.x.subarray(...own)), y: Float32Array.from(s.y.subarray(...own)) } } : {}),
+    ...(o.frame ? { frame: o.frame } : {}), ...(o.extras ? { extras: o.extras } : {}),
     mediaT: s.mediaT.slice(i0, i1), x: Float32Array.from(s.x.subarray(i0, i1)), y: Float32Array.from(s.y.subarray(i0, i1)), speed: Float32Array.from(s.speed.subarray(i0, i1)),
     bar: o.bar && !p, ...(o.ref ? { ref: true } : {}), ...(o.g && s.g ? { g: { g: s.g, t: s.t, mediaT: s.mediaT, gpsLagS: s.gpsLagS } } : {}),
   }

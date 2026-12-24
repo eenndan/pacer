@@ -34,7 +34,10 @@ export function Scrubber(props: Props) {
       for (let i = 0; i < w; i++) {
         const v = d[i]!, y = (v / (low - top)) * (h - 2 * k)
         g.fillStyle = colour[Math.abs(v) < props.level ? 1 : v < 0 ? 0 : 2]!
+        g.globalAlpha = 0.42
         g.fillRect(i, Math.min(y0, y0 + y), 1, Math.abs(y))
+        g.globalAlpha = 1
+        g.fillRect(i, y0 + y - k, 1, 2 * k)   // its edge
       }
       g.fillStyle = ink('--c-line')
       g.fillRect(0, y0 - k / 2, w, k)

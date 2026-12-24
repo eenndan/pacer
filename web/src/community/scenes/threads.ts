@@ -1,8 +1,8 @@
-// What sample drivers say and drop at places of laps (WEB-219), as `trickle` does it (social/reactions.ts): pure, seeded, the same after a
+// What sample drivers say at places of laps, and answer (WEB-219), as `trickle` does it (social/reactions.ts, which has these too, so that they
+// can be liked and answered like any comment): pure, seeded, the same after a
 // reload, nothing before its time. Every figure in a text is read off the laps' own traces here, never typed by hand.
 import type { Comment, LapPost, LapTrace, User } from '../../social/contracts'
 import { rng } from '../../social/synthetic'
-import type { PlaceReaction, Reaction } from '../types'
 
 const MIN = 60_000, SEC = 1000
 export const seedOf = (s: string): number => {
@@ -116,32 +116,11 @@ function answer(c: Wrote, atM: number | undefined, p: LapPost, who: User, there:
   const pick = (all: string[]) => all[Math.floor(r() * all.length)]!
   // The answerer's own quickest lap there: what they can speak of.
   const own = p.author.id === who.id ? p : there.filter((q) => q.author.id === who.id).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
-  if (atM === undefined || !own?.trace) return ASKS.test(c.text) ? pick(['Good question. Pin it to a corner and I can be more exact.', own ? `On my ${own.lapTimeS.toFixed(3)} it was the slow corners that decided it.` : 'Mostly by going slower in and earlier out.'])
+  if (atM === undefined || !own?.trace) return ASKS.test(c.text) ? pick(['Good question. Pin it to a corner and I can be more exact.', own ? `I have a ${own.lapTimeS.toFixed(3)} here. Which corner do you mean?` : 'Which corner do you mean?'])
     : pick(['Thanks! See you out there.', 'Cheers. Still time left in it.', 'Appreciated. Yours next?'])
   const t = own.trace, f = Math.min(1, atM / p.track.lengthM), at = Math.round(f * (t.speed.length - 1)), i = slowest(t, at), mine = p.id === own.id ? '' : 'On my lap '
   const v = kmh(t.speed[i]!), d = lift(t, i), low = (s: string) => (mine ? mine + s : s[0]!.toUpperCase() + s.slice(1))
   return ASKS.test(c.text)
     ? d >= 8 ? pick([low(`the speed falls for ${d} m before this, down to ${v} km/h. After that it is all patience.`), low(`it is ${v} km/h at the slowest around here, and I start to slow ${d} m earlier.`)]) : low(`it never drops under ${v} km/h around here. I try not to lift at all.`)
     : pick([`Thanks. ${low(`it is ${v} km/h at the slowest around here.`)}`, `You noticed! ${low(`it is ${v} km/h at the slowest around here, and it felt slower.`)}`])
-}
-
-// ---- reactions ---------------------------------------------------------------------------------------------
-
-/** 6 to 14 on a sample lap, near its slowest and quickest places; on the reader's own lap (`since`: from when others saw it) one after another over the
- *  first half hour. `next`: when there will be another. */
-export function reactionsOn(p: LapPost, users: readonly User[], now: number, since?: number): { list: PlaceReaction[]; next: number } {
-  const t = p.trace, r = rng(seedOf(`react ${p.id}`)), corners = slowPoints(t), others = users.filter((u) => u.id !== p.author.id), list: PlaceReaction[] = []
-  let next = Infinity, at = since ?? p.createdAt
-  if (!others.length || !t) return { list, next }
-  const n = since === undefined ? 6 + Math.floor(r() * 9) : 5 + Math.floor(r() * 5), left = [...others], best = kmh(t.maxSpeed)
-  for (let k = 0; k < n && left.length; k++) {
-    const user = left.splice(Math.floor(r() * left.length), 1)[0]!, quick = !corners.length || r() < 0.3
-    const i = quick ? fastest(t) : corners[Math.floor(r() ** 1.7 * Math.min(4, corners.length))]!, off = (r() - 0.5) * 34
-    const what: Reaction = quick ? (best > 90 || r() < 0.6 ? 'fire' : 'late') : (['clean', 'how', 'fire', 'late', 'clean', 'ouch'] as const)[Math.floor(r() * 6)]!
-    at += since === undefined ? (2 + 50 * r()) * MIN : (0.4 + 4 * r() * (k + 1)) * MIN
-    const one = { atM: Math.round(Math.min(t.lengthM, Math.max(0, metresOf(t, i) + off)) * 10) / 10, what, user: { id: user.id, handle: user.handle, name: user.name }, at: Math.round(at), sample: true }
-    if (at <= now) list.push(one)
-    else next = Math.min(next, at)
-  }
-  return { list: list.sort((a, b) => a.atM - b.atM), next }
 }
