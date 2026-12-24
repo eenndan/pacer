@@ -8,7 +8,7 @@
 .pp-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 60px; padding: 0 var(--s2); border: 0; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; font-size: 15px; }
 @media (hover: hover) { button.pp-row:hover:not(:disabled) { background: var(--sf2); } }
 .pp-row:disabled { opacity: .5; }
-.pp-who { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pp-who b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-who { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pp-who > .k-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pp-who b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-tick { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--hair-2); }
 [aria-pressed=true] > .pp-tick { background: var(--flame); color: var(--on-flame); box-shadow: none; }
 .pp-none { padding: var(--s5); text-align: center; margin: 0; }

@@ -30,7 +30,7 @@ export function Bubble(props: BubbleProps) {
   const { m, of, open } = props, does = m.reacted ? REACTIONS.filter((k) => m.reacted!.counts[k]) : [], pinned = m.attach && !m.attach.gone && (m.attach.ref.kind === 'compare' || m.attach.ref.kind === 'lap')
   const pressed = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('a, button')) props.onOpen(!open) }
   return (
-    <li class={`ms-m ${m.mine ? 'mine' : ''} ${props.head ? 'head' : ''} ${props.tail ? 'tail' : ''} ${does.length ? 'does' : ''}`} id={`m-${m.id}`}>
+    <li class={`ms-m ${m.mine ? 'mine' : ''} ${props.head ? 'begins' : ''} ${props.tail ? 'ends' : ''} ${does.length ? 'does' : ''}`} id={`m-${m.id}`}>
       {m.mine ? null : props.tail ? <a class="ms-face" href={to.user(m.from.handle)} aria-label={m.from.name}><Avatar user={m.from} size={28} /></a> : <span class="ms-face" />}
       <div class="ms-col">
         {props.group && props.head && !m.mine ? <span class="ms-by">{first(m.from)}</span> : null}

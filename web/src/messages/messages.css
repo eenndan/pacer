@@ -22,7 +22,7 @@
 .ms-time { padding: var(--s4) 0 var(--s2); text-align: center; font-size: 12px; font-weight: 600; color: var(--fg-3); }
 .ms-new { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) 0; color: var(--flame-t); font-size: 12px; font-weight: 700; } .ms-new::before, .ms-new::after { content: ""; flex: 1; height: 1px; background: var(--flame); opacity: .35; }
 
-.ms-m { position: relative; display: flex; align-items: flex-end; gap: var(--s2); padding-top: 3px; } .ms-m.head { padding-top: 10px; } .ms-m.mine { justify-content: flex-end; }
+.ms-m { position: relative; display: flex; align-items: flex-end; gap: var(--s2); padding-top: 3px; } .ms-m.begins { padding-top: 10px; } .ms-m.mine { justify-content: flex-end; }
 .ms-face { flex: none; width: 28px; align-self: flex-end; } .ms-m.does .ms-face { margin-bottom: 14px; }
 .ms-col { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: min(76%, 460px); min-width: 0; } .mine > .ms-col { align-items: flex-end; }
 .ms-by { padding: 0 0 3px 14px; font-size: 12px; font-weight: 600; color: var(--fg-2); }
@@ -30,8 +30,8 @@
 .ms .ms-text { margin: 0; padding: 9px 14px; border-radius: 20px; background: var(--sf2); font-size: 15px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: default; }
 .ms .mine .ms-text { background: linear-gradient(100deg, #ff8a4f, #ff6a30); color: var(--on-flame); font-weight: 500; }
 /* What one says in one go holds together on its own side. */
-.ms-m:not(.head):not(.mine) .ms-text { border-top-left-radius: 6px; } .ms-m:not(.tail):not(.mine) .ms-text { border-bottom-left-radius: 6px; }
-.mine:not(.head) .ms-text { border-top-right-radius: 6px; } .mine:not(.tail) .ms-text { border-bottom-right-radius: 6px; }
+.ms-m:not(.begins):not(.mine) .ms-text { border-top-left-radius: 6px; } .ms-m:not(.ends):not(.mine) .ms-text { border-bottom-left-radius: 6px; }
+.mine:not(.begins) .ms-text { border-top-right-radius: 6px; } .mine:not(.ends) .ms-text { border-bottom-right-radius: 6px; }
 .ms .ms-text.gone { background: none !important; box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--fg-3); font-style: italic; }
 .ms-card { width: min(340px, 72vw); }
 .ms-m.lit .ms-body { animation: ms-lit 1.2s var(--out); } @keyframes ms-lit { 20% { filter: brightness(1.5); } }
@@ -55,7 +55,7 @@
 .ms-bar > textarea { flex: 1; min-width: 0; height: 44px; max-height: 132px; padding: 12px 6px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; line-height: 20px; resize: none; outline: none; } .ms-bar > textarea::placeholder { color: var(--fg-3); }
 .ms-send { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--g-heat); color: var(--on-flame); transition: transform var(--d-2) var(--spring), opacity var(--d-1); } .ms-send:hover { background: var(--g-heat); } .ms-send:disabled { transform: scale(.7); opacity: 0; }
 .ms-to { display: flex; align-items: center; gap: var(--s2); padding: 0 0 var(--s2) var(--s3); border-left: 3px solid var(--flame); margin: 0 0 var(--s2) var(--s2); } .ms-to-what { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 18px; color: var(--fg-2); } .ms-to-what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ms-to-what b { color: var(--fg); }
-.ms-att { padding-bottom: var(--s2); } .ms-att-row { position: relative; width: fit-content; max-width: 100%; } .ms-att-card { width: min(300px, 70vw); } .ms-att-row > .k-icon-btn { position: absolute; z-index: 2; top: 4px; right: 4px; } .ms-spots { padding-top: var(--s2); }
+.ms-att { padding-bottom: var(--s2); } .ms-att-row { position: relative; width: fit-content; max-width: 100%; } .ms-att-card { width: min(380px, 100vw - 72px); } .ms-att-row { display: flex; align-items: center; gap: var(--s2); } .ms-spots { padding-top: var(--s2); }
 .ms-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s4) var(--s5); border-top: 1px solid var(--hair); } .ms-ask > p { margin: 0; } .ms-ask > div { display: flex; gap: var(--s2); }
 .ms-idle { margin: auto; display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s5); text-align: center; } .ms-idle > p { margin: 0; } .ms-idle > .k-icon { color: var(--fg-3); }
 
@@ -70,6 +70,7 @@
   .ms-chat.none { display: none; }
   /* An open conversation has the whole window, over the bar; and what the keyboard leaves of it. */
   .ms.open { z-index: 20; inset: 0; } .ms.open > .ms-list { display: none; } .ms.open > .ms-chat { height: 100%; } .ms.open.kb { inset: var(--vt, 0px) 0 auto; height: var(--vh); }
+  .ms-pop > button { min-width: 44px; padding: 0 3px; }
   .ms-back { display: inline-flex; } .ms-top { min-height: 56px; padding: env(safe-area-inset-top) var(--s1) 0; } .ms-in { padding: var(--s3) var(--s3) var(--s2); } .ms-col { max-width: 82%; }
   .ms-say { padding: var(--s2) var(--s2) calc(var(--s2) + env(safe-area-inset-bottom)); } .ms.kb .ms-say { padding-bottom: var(--s2); }
   .nm-foot, .ap-foot { margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4) - env(safe-area-inset-bottom)); padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); bottom: calc(-1 * var(--s4) - env(safe-area-inset-bottom)); }

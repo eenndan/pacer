@@ -24,7 +24,7 @@ async function rows(r: Reader, where: 'list' | 'page'): Promise<Row[]> {
   const clubs = new Set((await api.clubs()).flatMap((c) => (c.member ? c.id : []))), all = await asks.list(), now = Date.now()
   const mine = all.filter((k) => k.by === r.id), acts = mine.map((k) => ({ id: k.id, at: k.at, postId: k.postId, people: k.people ?? [], open: !!k.anyone || !!k.clubId })), answers = await play(r, reviewsScene, acts, 'page')
   const own = all.filter((k) => k.by === r.id || k.anyone || k.people?.includes(r.id) || (k.clubId && clubs.has(k.clubId))).map((k): Row => ({ ...k, made: answers.filter((m) => m.it.of === k.id && m.it.vs).map((m) => ({ id: m.id, by: m.by, at: m.at, vs: m.it.vs! })) }))
-  const sample = (await play(r, asksScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, postId: m.it.postId, vs: m.it.vs, ask: m.it.ask, corners: [], anyone: true, sample: true, ...(m.it.by && m.it.answeredAt! <= now ? { made: [{ id: `rv-${m.id}`, by: m.it.by, at: m.it.answeredAt!, vs: m.it.vs }] } : {}) }))
+  const sample = (await play(r, asksScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, postId: m.it.postId, vs: m.it.vs, ask: m.it.ask, corners: [], ...(m.it.mine ? { people: [r.id] } : { anyone: true as const }), sample: true, ...(m.it.by && m.it.answeredAt! <= now ? { made: [{ id: `rv-${m.id}`, by: m.it.by, at: m.it.answeredAt!, vs: m.it.vs }] } : {}) }))
   return [...own, ...sample].filter((k) => visible(r, { by: k.by, laps: [k.postId] }, where)).sort((a, b) => b.at - a.at)
 }
 async function made(r: Reader, lap: LapPost, m: Made): Promise<KeptReview | null> {

@@ -14,6 +14,8 @@ export interface StageHandle { play: (corner: number) => void; seek: (f: number)
 export function Stage(props: { laps: Laps; window: Span; lit: number | null; pins: readonly Pin[]; onPin?: (id: string) => void; onCorner: (n: number) => void; onAt: (f: number) => void; onWindow: (w: Span) => void; handle: RefObject<StageHandle> }) {
   const { laps, window, lit } = props, { answer } = laps, sync = useRef<CompareEngine | null>(null), place = useRef(window[0]), now = useRef(props)
   now.current = props
+  // With no video the map is the picture.
+  const film = !!laps.a.clip || !!laps.b?.clip
   const part = lit === null ? null : answer.parts.findIndex((p) => p.corner === lit), chosen = part !== null && part >= 0 ? part : null
   const focus = laps.vs ? 1 : 0
   // The map says who is quicker, and at each corner what the lap reviewed loses: it is laid over the other one.
@@ -21,7 +23,7 @@ export function Stage(props: { laps: Laps; window: Span; lit: number | null; pin
   const parts = useMemo(() => answer.parts.map((p) => ({ ...p, ms: laps.vs ? [p.ms[1]!, p.ms[0]!] : p.ms })), [answer])
   const map: MapModel = { laps: order, focus, parts, mode: laps.vs ? 'quicker' : 'speed', selected: chosen }
   const view = useRef<MapAt | null>(null)
-  const m = useCanvas((ctx, size, ink) => { view.current = viewOf(size, order[0]!.lap, [0, 1], 40); drawQuickMap(ctx, size, ink, map, view.current) },
+  const m = useCanvas((ctx, size, ink) => { view.current = viewOf(size, order[0]!.lap, [0, 1], film ? 40 : 34); drawQuickMap(ctx, size, ink, map, view.current) },
     (ctx, size, ink) => { if (view.current) drawDots(ctx, size, ink, view.current, order.map(({ lap, slot }) => ({ x: atFraction(lap.x, place.current), y: atFraction(lap.y, place.current), slot })), 9) }, [answer, lit])
   const model = useMemo((): ChartModel => ({ laps: answer.laps.map((l, i) => ({ lap: l.lap, slot: i, name: i ? laps.vs!.author.name : laps.lap.author.name, spans: answer.spans[i] })).reverse(), focus, window, channels: laps.vs ? ['delta', 'speed'] : ['speed'], corners: answer.corners, lit: chosen === null ? null : answer.parts[chosen]! }), [answer, window, lit])
   const layout = useRef<ChartLayout | null>(null)
@@ -48,11 +50,10 @@ export function Stage(props: { laps: Laps; window: Span; lit: number | null; pin
     moved(hit.at)
   }
   const drawn = <div class="rs-map" onClick={press}><canvas ref={m.still} role="img" aria-label="The track: who is quicker where, and what the lap loses in each corner" /><canvas ref={m.moving} aria-hidden="true" /></div>
-  const film = !!laps.a.clip || !!laps.b?.clip
   return (
     <div class={`rs ${film ? 'film' : ''}`}>
-      <div class="rs-player"><ComparePlayer a={laps.a} b={laps.b} sync={sync as MutableRef<CompareEngine | null>} onPlace={moved} window={window} onWindow={props.onWindow} marks={laps.marks} pins={props.pins} onPin={(p) => props.onPin?.(p.id)} focus={0} level={laps.vs && laps.vs.author.id === laps.lap.author.id ? 0 : undefined} hotkeys /></div>
-      <div class="rs-data">{drawn}<div class="rs-chart" ref={chart}><canvas ref={c.still} role="img" aria-label="Gap and speed along the lap" /><canvas ref={c.moving} aria-hidden="true" /></div></div>
+      <div class="rs-player"><ComparePlayer a={film ? laps.a : { ...laps.a, empty: drawn }} b={laps.b} sync={sync as MutableRef<CompareEngine | null>} onPlace={moved} window={window} onWindow={props.onWindow} marks={laps.marks} pins={props.pins} onPin={(p) => props.onPin?.(p.id)} focus={0} level={laps.vs && laps.vs.author.id === laps.lap.author.id ? 0 : undefined} hotkeys /></div>
+      <div class="rs-data">{film ? drawn : null}<div class="rs-chart" ref={chart}><canvas ref={c.still} role="img" aria-label="Gap and speed along the lap" /><canvas ref={c.moving} aria-hidden="true" /></div></div>
     </div>
   )
 }
