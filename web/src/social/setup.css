@@ -1,0 +1,6 @@
+/* What a lap was driven with (WEB-283): the fields. */
+.su { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; } .su h3 { margin: 0 0 var(--s2); color: var(--fg-2); font-size: 14px; line-height: 20px; font-weight: 650; } .su .su-who { margin-top: var(--s4); }
+.su-line { display: flex; align-items: center; gap: var(--s3); } .su-line > .k-seg { flex: 1; min-width: 0; } .su-line > .k-btn { flex: none; }
+.su input { width: 112px; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 17px; font-variant-numeric: tabular-nums; } .su input[aria-invalid=true] { box-shadow: inset 0 0 0 2px var(--err); }
+.su-kg { display: flex; align-items: center; gap: var(--s2); color: var(--fg-2); } .su .soc-err { margin: var(--s2) 0 0; }
+.su .k-chips { flex-wrap: wrap; overflow: visible; -webkit-mask: none; mask: none; margin: 0; padding: 0; }

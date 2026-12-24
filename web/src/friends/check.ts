@@ -60,6 +60,12 @@ same('and nowhere when that lap is not here', renamed(d, () => undefined), undef
 const file = await writeLapFile({ lap, letter: l as Letter }), back = await readLapFile(file)
 same('there and back', checkLetter(back.letter, checkLap(back.lap), check), l)
 same('the same lap has the same name', await idOf(checkLap(back.lap)), await idOf(lap))
+{ // WEB-283: what each lap was driven with, in the lap and in the one beside it; as a stranger may have written it.
+  const setup = { kartType: 'Gearbox', tyres: { n: 3, of: 'sessions' }, weightKg: 181.5 } as const, mine = checkLap({ ...lapOf('Anna', 50), setup }), got = await readLapFile(await writeLapFile({ lap: mine, letter: { note: '', others: [checkLap({ ...other, setup })] } }))
+  same('a setup, there and back', [checkLap(got.lap).setup, checkLetter(got.letter, mine, check).others[0]!.setup, 'setup' in lap], [setup, setup, false])
+  same('of a newer Pacer', checkLap({ ...lapOf('Anna', 50), setup: { kartType: 'Hydrogen', tyres: { n: 3, of: 'hours', set: 'B' }, seat: 1, weightFor: 'public' } }).setup, undefined)
+  for (const s of [null, [], 'x', 5, { weightKg: '9' }, { weightKg: -1 }, { weightKg: 1e9 }, { weightKg: null }, { kartType: 7 }, { tyres: 3 }, { tyres: { n: 1.5, of: 'laps' } }, { tyres: { n: 1 } }]) await refused(`a setup of ${JSON.stringify(s)}`, () => checkLap({ ...lapOf('Anna', 50), setup: s }), /driven with/)
+}
 same('a file without a letter', (await readLapFile(await writeLapFile({ lap }))).letter, undefined)
 { // The other lap's own video (WEB-238): its figures in the letter, its bytes a part of their own.
   const film = new Blob(['the other film']), clip = { bytes: film.size, width: 1280, height: 720, durationS: 51, t: other.trace.t }, with1 = checkLetter({ ...good, clip }, lap, check)
