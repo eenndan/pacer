@@ -12,7 +12,9 @@ import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, HANDLE_RE, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ClipFigures, type LapFiles, type LapPost, type LapTelemetry, type LapTrace, type SharedLap, type User } from './contracts'
 import type { Letter } from '../friends/letter'
 import { refreshFeed } from './kept'
-import { sectorsOf } from './maths'
+import type { LocalApi } from './localApi'
+import { astray } from './layouts'
+import { atFraction, sectorsOf } from './maths'
 import { jpegSize, plainText } from './outside'
 import { to } from './routes'
 import { lineOf } from './ui'
@@ -36,7 +38,9 @@ async function sealOf(b: Blob): Promise<Uint8Array<ArrayBuffer>> {
   return sha(all)
 }
 
-export async function writeLapFile({ lap, letter, clip, poster }: { lap: SharedLap; letter?: Letter } & LapFiles): Promise<Blob> {
+export async function writeLapFile({ lap, letter, clip: film, poster }: { lap: SharedLap; letter?: Letter } & LapFiles): Promise<Blob> {
+  for (const l of [lap, ...letter?.others ?? []]) ofItsTrack(l, "This lap can't go in a file")   // or its reader would refuse it
+  const clip = film && await undated(film)
   const parts = Object.entries({ poster, clip }).flatMap(([name, b]) => (b ? [{ name: name as keyof typeof TYPE, b }] : []))
   const text = new TextEncoder().encode(JSON.stringify({ format: 'pacerlap', lap, ...(letter ? { letter } : {}), parts: parts.map(({ name, b }) => ({ name, type: TYPE[name], bytes: b.size })) }))
   if (text.length > MANIFEST_MAX) refuse('there is too much in it. Send fewer laps', "This can't go in a file")
@@ -166,18 +170,60 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
   }
 }
 
-/** The kinds of track an MP4 has, by its index; none when it has no index, or is no MP4. */
-async function tracksOf(b: Blob): Promise<string[]> {
-  for (let at = 0, n = 0; at + 8 < b.size && n < 64; n++) {
-    const h = await b.slice(at, at + 16).arrayBuffer(), v = new DataView(h), type = String.fromCharCode(...new Uint8Array(h, 4, 4))
-    const size = v.getUint32(0) === 1 && h.byteLength === 16 ? Number(v.getBigUint64(8)) : v.getUint32(0)
-    if (size < 8 || (n === 0 && type !== 'ftyp')) break
-    if (type === 'moov' && size <= 16 * BLOCK) return [...new TextDecoder('latin1').decode(await b.slice(at, at + size).arrayBuffer()).matchAll(/hdlr[^]{8}([^]{4})/g)].map((m) => m[1]!)
-    at += size
+const PARTS = 8, SPEEDS = 3
+/** A lap out of a file is one lap (WEB-235): its line runs on its track, the track's way round, and its speeds are of its times. Else it
+ *  would stand at a track it was never driven on, with gaps that look as true as any. */
+export function ofItsTrack<T extends { track: Pick<SharedLap['track'], 'lengthM' | 'outline'>; trace: LapTrace }>(l: T, lead?: string): T {
+  const way = astray(l.track, l.trace)
+  if (way) refuse(way === 'turned' ? 'it goes round its track the other way' : 'it was not driven on the track it names', lead)
+  const { t, speed, lengthM } = l.trace, run = [0]
+  for (let i = 1; i < t.length; i++) run.push(run[i - 1]! + (t[i]! - t[i - 1]!) * (speed[i]! + speed[i - 1]!) / 2)
+  for (let k = 0; k < PARTS; k++) {
+    const m = atFraction(run, (k + 1) / PARTS) - atFraction(run, k / PARTS), by = (m * PARTS) / lengthM
+    if (!(by > 1 / SPEEDS && by < SPEEDS)) refuse('its speeds are not of its times', lead)
   }
-  return []
+  return l
 }
 
+type Moov = { at: number; size: number }
+/** Where an MP4's index is, from `at` on; null when it has none, or is no MP4. */
+async function moovOf(b: Blob, at = 0, within = false): Promise<Moov | null> {
+  for (let n = 0; at + 8 < b.size && n < 64; n++) {
+    const h = await b.slice(at, at + 32).arrayBuffer(), v = new DataView(h), type = kindAt(h, 4), long = v.getUint32(0) === 1 && h.byteLength >= 16
+    const size = long ? Number(v.getBigUint64(8)) : v.getUint32(0), head = long ? 16 : 8
+    if (size < 8 || (n === 0 && type !== 'ftyp')) break
+    if (type === 'moov' && !within && size <= 16 * BLOCK && at + size <= b.size) return { at, size }
+    if (type === 'mdat' && within) return kindAt(h, head + 4) === 'ftyp' ? moovOf(b, at + head) : null
+    at += size
+  }
+  return null
+}
+const kindAt = (h: ArrayBuffer, i: number): string => String.fromCharCode(...new Uint8Array(h).subarray(i, i + 4))
+/** The kinds of track an MP4 has, by its index. */
+async function tracksOf(b: Blob): Promise<string[]> {
+  const m = await moovOf(b)
+  return m ? [...new TextDecoder('latin1').decode(await b.slice(m.at, m.at + m.size).arrayBuffer()).matchAll(/hdlr[^]{8}([^]{4})/g)].map((x) => x[1]!) : []
+}
+/** The clip without the moment it was made (WEB-235), which an MP4 says of itself, of each track and of its media: the sheet promises no more
+ *  than the day of sending. As long as it was; 0 is the format's "not said". */
+export async function undated(clip: Blob): Promise<Blob> {
+  // export/longMp4.ts: the film as it was first written lies whole inside `mdat`, with an index of its own that no player reads.
+  for (const m of [await moovOf(clip), await moovOf(clip, 0, true)]) if (m) {
+    const b = new Uint8Array(await clip.slice(m.at, m.at + m.size).arrayBuffer()), v = new DataView(b.buffer)
+    const go = (from: number, to: number): void => {
+      for (let at = from; at + 8 <= to;) {
+        const size = v.getUint32(at), kind = kindAt(b.buffer, at + 4)
+        if (size < 8 || at + size > to) return
+        if (kind === 'trak' || kind === 'mdia') go(at + 8, at + size)
+        if ((kind === 'mvhd' || kind === 'tkhd' || kind === 'mdhd') && size >= 28) b.fill(0, at + 12, at + 12 + (b[at + 8] === 1 ? 16 : 8))
+        at += size
+      }
+    }
+    go(8, b.length)
+    clip = new Blob([clip.slice(0, m.at), b, clip.slice(m.at + m.size)], { type: clip.type })
+  }
+  return clip
+}
 /** Picture and sound and nothing else (a camera's own file has its GPS beside them), and its first frame decodes. */
 export async function checkClip(clip: Blob, v: ClipFigures): Promise<void> {
   const kinds = await tracksOf(clip), no = () => refuse('its video is not a video this browser can play')
@@ -237,20 +283,24 @@ export { trackLike } from './sameTrack'
 
 // ---- opening one, saving one -----------------------------------------------------------------------
 
+const sameDriver = (a: SharedLap, b: SharedLap): boolean => a.author.handle === b.author.handle && a.author.name === b.author.name
 export type Opened = { hash: string; added: boolean; trackId: string; by: string }
 /** Reads a file and keeps its lap, with what came beside it; where to go then, or the line that says why not. The way leads into the studio
  *  (WEB-229): their lap, and mine beside it. Everything in the file is checked before anything of it is kept. */
 export async function openLapFile(f: File): Promise<Opened | { line: string }> {
   try {
-    const { lap: given, letter: said, ...files } = await readLapFile(f), lap = checkLap(given)
-    const { checkLetter } = await import('../friends/letter'), letter = said === undefined ? undefined : checkLetter(said, lap, checkLap)
-    const { post, added } = await api.importPost(lap, files), beside: (LapPost | null)[] = []
-    // One of a driver the reader blocked is left out, and the notes about it with it.
-    for (const o of letter?.others ?? []) beside.push(await api.importPost(o).then((r) => r.post, () => null))
+    const { lap: given, letter: said, ...files } = await readLapFile(f), whole = (v: unknown) => ofItsTrack(checkLap(v)), lap = whole(given)
+    const { checkLetter } = await import('../friends/letter'), letter = said === undefined ? undefined : checkLetter(said, lap, whole)
+    const { post, added } = await api.importPost(lap, files), beside: (LapPost | null)[] = [], { known } = await import('./inOut')
+    // One of a driver the reader blocked is left out, and the notes about it with it. So is one said to be a third person's (WEB-235): nobody
+    // speaks for another, so it is the one that is here already, or none.
+    for (const o of letter?.others ?? []) beside.push(await (sameDriver(o, lap) ? api.importPost(o).then((r) => r.post) : known(api as LocalApi, o)).catch(() => null))
     if (added) refreshFeed()
     const at = { added, trackId: post.track.id, by: post.author.id }
     if (post.mine) return { ...at, hash: to.lap(post.id) }
-    const { keepLetter } = await import('../friends/letters'), k = await keepLetter(await idOf(lap), letter ?? { note: '', others: [] }, [post, ...beside])
+    const { keepLetter, letterOf } = await import('../friends/letters')
+    // The lap again without a word: what was said with it stays.
+    const k = (!letter && await letterOf(post.id)) || await keepLetter(await idOf(lap), letter ?? { note: '', others: [] }, [post, ...beside])
     const mine = k.answers ?? [k.analysis?.a, k.analysis?.b].find((id) => beside.some((p) => p?.mine && p.id === id))
     return { ...at, hash: mine ? to.compare(post.id, mine) : to.compare(post.id) }
   } catch (e) {

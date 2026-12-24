@@ -4,6 +4,7 @@
 
 import { store } from '../app/store'
 import type { Opened } from './lapFile'
+import { plainText } from './outside'
 import { to } from './routes'
 
 const isLap = (f: File) => /\.pacerlap$/i.test(f.name)
@@ -37,9 +38,10 @@ export async function openLapFiles(files: readonly File[]): Promise<void> {
   let at: Opened | null = null, line = ''
   const got: Opened[] = []
   for (const f of files) {
-    say(`Opening ${f.name}…`)
+    const name = plainText(f.name).slice(0, 80)   // whoever sent it chose it
+    say(`Opening ${name}…`)
     const r = await import('./lapFile').then((m) => m.openLapFile(f), (e) => { console.error(e); return { line: "This didn't load — check the connection and try again." } })
-    if ('line' in r) line = files.length > 1 ? `${f.name}: ${r.line}` : r.line
+    if ('line' in r) line = files.length > 1 ? `${name}: ${r.line}` : r.line
     else got.push(at = r)
   }
   // Several friends of one track are a board (WEB-229); one is a comparison.
