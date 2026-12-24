@@ -109,4 +109,5 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 .fd-rec-art { flex: none; width: 40px; height: 40px; border-radius: var(--r-s); overflow: hidden; } .fd-rec-time { font-weight: 700; color: var(--rank-record); }
 
 ::view-transition-group(lap-media) { animation-duration: var(--d-3); animation-timing-function: var(--glide); } ::view-transition-old(lap-media), ::view-transition-new(lap-media) { height: 100%; object-fit: cover; overflow: clip; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 @media (prefers-reduced-motion: reduce) { .fd-like > span, .fd-like.pop > svg, .fd-save.on > svg, .fd-fresh > button { animation: none; } .fd-slides { scroll-behavior: auto; } }
