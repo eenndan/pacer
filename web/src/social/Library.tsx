@@ -196,7 +196,7 @@ export default function Library() {
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
-  useEffect(() => { const on = () => void kept().then(page.set, () => {}); for (const e of ['pacer-diary', 'pacer-restored']) addEventListener(e, on); return () => { for (const e of ['pacer-diary', 'pacer-restored']) removeEventListener(e, on) } }, [])
+  useEffect(() => { const on = () => void kept().then(page.set, () => {}); for (const e of ['pacer-diary', 'pacer-restored', 'pacer-kept']) addEventListener(e, on); return () => { for (const e of ['pacer-diary', 'pacer-restored', 'pacer-kept']) removeEventListener(e, on) } }, [])
 
   const tracks = useMemo(() => [...new Set((all ?? []).map((k) => trackOf(k.rec)))].sort((a, b) => +(a === UNKNOWN) - +(b === UNKNOWN) || a.localeCompare(b)), [all])
   const track = tracks.includes(v.track) ? v.track : ''
