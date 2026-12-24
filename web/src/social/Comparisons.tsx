@@ -16,7 +16,7 @@ let kept: Awaited<ReturnType<typeof load>> | null = null, y = 0
 export default function Comparisons(props: { who: Who | null }) {
   const r = useLive(load, [], ['analyses', 'analysis-likes']), data = r.data ?? kept
   if (r.data) kept = r.data
-  useLayoutEffect(() => { if (kept && y) scrollTo(0, y) }, [])
+  useLayoutEffect(() => { scrollTo(0, kept ? y : 0) }, [])
   useEffect(() => { const on = () => { y = scrollY }; const t = setTimeout(() => addEventListener('scroll', on, { passive: true }), 100); return () => { clearTimeout(t); removeEventListener('scroll', on) } }, [])
   if (!data) return r.error ? <Failed line={r.error} retry={r.retry} /> : <div aria-busy="true" aria-label="Loading comparisons"><CardSkeleton /><CardSkeleton /></div>
   const n = data.posted.length + data.close.length

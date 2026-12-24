@@ -51,7 +51,7 @@ export default function Aside(props: { turn: number }) {
         <section aria-labelledby="fd-beat">
           <h2 id="fd-beat" class="k-head">Beat this week</h2>
           <a class="fd-beat" href={to.lap(target.post.id)} data-theme="dark"><TrackArt line={target.post.trace} turn={turnOf(target.post.trace) ? 0 : 90} foot={0.3} run />
-            <span class="fd-foot"><LapTime s={target.post.lapTimeS} size="l" /><span class="fd-side-who"><Avatar user={target.post.author} size={22} />{target.post.author.name}</span></span></a>
+            <span class="fd-foot"><span class="fd-side-who"><Avatar user={target.post.author} size={22} /><span>{target.post.author.name}</span></span><LapTime s={target.post.lapTimeS} size="l" /></span></a>
           <div class="fd-beat-do"><span class="k-meta">{target.why}</span><a class="k-btn small" href={compareHref(target.post.id)}><Icon name="square-split-horizontal" size={18} />Compare</a></div>
         </section>
       ) : null}

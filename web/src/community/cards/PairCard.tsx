@@ -29,7 +29,7 @@ export function mostly(a: LapPost, b: LapPost): string | null {
 export function PairPicture(props: { a: LapPost; b: LapPost; href?: string; onLike?: () => void; leave?: () => void; tag?: string }) {
   const { a, b } = props, turn = useMemo(() => turnOf(a.trace), [a]), href = props.href ?? compareHref(b.id, a.id)
   const side = (p: LapPost, cls: string) => (
-    <a class={`fd-side ${cls}`} href={to.lap(p.id)} onClick={props.leave}><span class="fd-side-who"><Avatar user={p.author} size={22} />{p.mine ? 'You' : p.author.name}</span><LapTime s={p.lapTimeS} size="m" /></a>
+    <a class={`fd-side ${cls}`} href={to.lap(p.id)} onClick={props.leave}><span class="fd-side-who"><Avatar user={p.author} size={22} /><span>{p.mine ? 'You' : p.author.name}</span></span><LapTime s={p.lapTimeS} size="m" /></a>
   )
   return (
     <Media label={`Compare ${a.author.name}, ${lapTime(a.lapTimeS)}, and ${b.author.name}, ${lapTime(b.lapTimeS)}, at ${a.track.name}`} scrim onLike={props.onLike}

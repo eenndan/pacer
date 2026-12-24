@@ -36,7 +36,7 @@ export async function people(n = 8): Promise<Suggested[]> {
   for (const t of near?.laps ?? []) add(t.post.author, `${t.byS.toFixed(3)} s ahead of you at ${near!.track.name}`)
   for (const { profile: { user, stats } } of ex.drivers) {
     const held = ex.records.find((x) => x.lap.author.id === user.id)
-    add(user, held ? `Holds ${held.track.name}` : stats.records ? plural(stats.records, 'record') : plural(stats.laps, 'lap'))
+    add(user, held ? `Holds ${held.track.name}, ${held.vehicleClass}` : stats.records ? plural(stats.records, 'record') : plural(stats.laps, 'lap'))
   }
   return [...out.values()].slice(0, n)
 }
@@ -45,7 +45,8 @@ async function record(): Promise<Between | null> {
   return x && lap ? { kind: 'record', id: `record ${lap.id}`, lap, byS: x.byS! } : null
 }
 async function challenge(): Promise<Between | null> {
-  const c = (await api.challenges()).find((x) => x.state === 'running'), art = c?.leader ? (await lapsOf([c.leader.id])).get(c.leader.id) ?? null : null
+  const c = (await api.challenges()).find((x) => x.state === 'running'), r = c && (await reader())
+  const id = c && (c.leader?.id ?? r!.posts.find((p) => p.track.id === c.track.id)?.id), art = id ? (await lapsOf([id], r)).get(id) ?? null : null   // the track's line
   return c ? { kind: 'challenge', id: `challenge ${c.id}`, challenge: c, art } : null
 }
 /** In the order they are shown. What fails is left out. */
@@ -98,7 +99,7 @@ function Row(props: { item: Between; i: number; n: number; leave: () => void }) 
           <a class="fd-wide" href={to.challenge(c.id)} onClick={props.leave} data-theme="dark">
             {x.art ? <TrackArt line={x.art.trace} class="fd-wide-art" zoom={1.5} /> : null}
             <span class="fd-wide-in"><span class="fd-glass"><Icon name="trophy" size={16} />Challenge · {days > 1 ? `${days} days left` : 'ends soon'}</span>
-              <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} leads with {lapTime(c.leader.lapTimeS)}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : plural(c.drivers, 'driver')}</span></span>
+              <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} leads with {lapTime(c.leader.lapTimeS)}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : c.drivers ? plural(c.drivers, 'driver') : 'Nobody has a lap in it yet'}</span></span>
           </a>
         </article>
       )
