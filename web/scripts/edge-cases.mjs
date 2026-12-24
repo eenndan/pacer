@@ -130,20 +130,24 @@ if os.environ.get('EDGE_MARKED'):
     # columns across the middle of the frame (clear of the overlay's pills), and a sound track.
     import subprocess
     import numpy as np
+    # WEB-192: or another camera's picture, "width height frames-a-payload encoder options": the columns fill its width too
+    W, H, PER, *CODEC = (os.environ.get('EDGE_PICTURE') or '320 180 30 libx264 -preset ultrafast').split()
+    W, H, PER = int(W), int(H), int(PER)
     def marked(path, truth, first_payload, n_payloads, ffmpeg):
-        k = first_payload * sg.FRAMES_PER_PAYLOAD + np.arange(n_payloads * sg.FRAMES_PER_PAYLOAD)
-        enc = subprocess.Popen([ffmpeg, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', '320x180',
-                                '-r', '30000/1001', '-i', 'pipe:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
-                                '-x264-params', 'keyint=30:min-keyint=30:scenecut=0:bframes=0', '-video_track_timescale', '30000',
+        k = first_payload * PER + np.arange(n_payloads * PER)
+        enc = subprocess.Popen([ffmpeg, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', f'{W}x{H}',
+                                '-r', f'{PER * 1000}/1001', '-i', 'pipe:0', '-c:v', *CODEC, '-pix_fmt', 'yuv420p',
+                                *(['-x264-params', 'keyint=30:min-keyint=30:scenecut=0:bframes=0'] if 'libx264' in CODEC else ['-g', str(PER), '-bf', '0']),
+                                '-video_track_timescale', str(PER * 1000),
                                 '-n', path], stdin=subprocess.PIPE)
         for n in k:
-            row = np.repeat(np.where((n >> np.arange(16)) & 1, 235, 20).astype(np.uint8), 20)
-            f = np.full((180, 320), 90, np.uint8)
-            f[60:120] = row
+            row = np.repeat(np.where((n >> np.arange(16)) & 1, 235, 20).astype(np.uint8), W // 16)
+            f = np.full((H, W), 90, np.uint8)
+            f[H // 3:H * 2 // 3] = row
             enc.stdin.write(f.tobytes())
         enc.stdin.close()
         assert enc.wait() == 0
-    kw = {'video': marked, 'audio': True}
+    kw = {'video': marked, 'audio': True, 'frames_per_payload': PER}
 for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
@@ -167,6 +171,9 @@ const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE:
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
 const joined = () => need('joined', () => gen('joined', 16, 2, false, 0, { EDGE_SLOW: '8:7:0.45' }))  // WEB-174: a slow pass, on over the join of its two chapters
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
+const HEVC = process.platform === 'darwin'   // as a GoPro codes it, where there is an encoder and a decoder for it
+const otherCamera = () => need('otherCamera', () => gen('otherCamera', 4, 1, false, 0, { EDGE_MARKED: '1', EDGE_DAY: '3', EDGE_SLOW: '0:0:0.95,1:0:0.95,3:0:0.95',   // WEB-192: marked()'s circuit three days
+  EDGE_PICTURE: `480 360 60 ${HEVC ? 'hevc_videotoolbox -tag:v hvc1 -b:v 3M' : 'libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 2M'}` }))                             // on: 4:3, 59.94 fps, another codec
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const lineCorner = () => need('lineCorner', () => gen('lineCorner', 4, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-125: a corner that ends at the line
 const lineCornerLong = () => need('lineCornerLong', () => gen('lineCornerLong', 8, 1, false, 0, { EDGE_LINE_CORNER: '1' }))  // WEB-150: the same, with laps enough to play that corner
@@ -647,9 +654,9 @@ const fits = async (page, what) => {
       const width = (x) => { c.font = `16px ${x}`; return c.measureText('This lap (s) Record').width }
       const boxed = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false }
       let worst = null, right = innerWidth + 0.5
-      for (const e of document.body.querySelectorAll('*')) {
+      for (const e of document.body.querySelectorAll('*')) {   // seen ones: Firefox lays out what a closed panel holds too
         const r = e.getBoundingClientRect()
-        if (r.width && r.right > right && !boxed(e)) { right = r.right; worst = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${e.textContent.trim().slice(0, 40)}" ends at ${right.toFixed(1)}` }
+        if (r.width && r.right > right && !boxed(e) && e.checkVisibility()) { right = r.right; worst = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${e.textContent.trim().slice(0, 40)}" ends at ${right.toFixed(1)}` }
       }
       const out = [root.scrollWidth, innerWidth, worst, f ? width(f) / width('Arial, "Liberation Sans"') : 1]
       for (const t of document.querySelectorAll('.soc-panel > .soc-table')) {
@@ -1043,7 +1050,7 @@ const allKept = async (page) => {
     db.close()
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
     for await (const [n, h] of dir.entries()) if (/^[uf]-/.test(n)) files[n] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await h.getFile()).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
-    return { social: social.filter((x) => !/^(key:|rev$)/.test(x.id)), sessions: sessions.map(({ dir: _, cached: __, ...x }) => ({ ...x, chapters: x.chapters.map(({ handle: ___, ...c }) => c) })), pbs, files, settings: Object.fromEntries(['pacer.units', 'pacer.previews', 'pacer.cues'].map((k) => [k, localStorage.getItem(k)])) }
+    return { social: social.filter((x) => !/^(key:|rev$)/.test(x.id)), sessions: sessions.map(({ dir: _, cached: __, ...x }) => ({ ...x, chapters: x.chapters.map(({ handle: ___, ...c }) => c) })), pbs, files, settings: Object.fromEntries(['pacer.units', 'pacer.previews', 'pacer.cues', 'pacer.small-video'].map((k) => [k, localStorage.getItem(k)])) }
   })
   const byName = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, byName(o[k])])) : Array.isArray(o) ? o.map(byName) : o)
   // A lap's trace is in its record or beside it (WEB-148); one of no lap is left to be seen.
@@ -2066,6 +2073,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.setViewportSize({ width: 1280, height: 800 })
     expect((await open(page, stops())) === 'laps', 'no laps')
     await page.waitForSelector('section.laps th[aria-sort]', { timeout: 15000 })
+    await page.waitForSelector('section.laps .lay', { state: 'attached', timeout: 15000 })   // the ticks, which come last, widen the first column: that is not the sort's
     const table = () => page.$$eval(LAPS, (r) => r.map((x) => ({ n: parseInt(x.id.slice(3)), t: x.cells[1].textContent, d: x.cells[2].textContent, bar: x.cells[2].dataset.bar ?? null, cut: 'clipped' in x.cells[2].dataset, tip: x.cells[2].title, sel: x.classList.contains('sel') })))
     const order = async () => (await table()).map((r) => r.n).join()
     const heads = () => page.$$eval('section.laps th', (h) => h.map((x) => [x.textContent, x.getAttribute('aria-sort'), x.tabIndex, x.title.length > 0]))
@@ -2151,6 +2159,23 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await page.keyboard.press('ArrowDown')
       await page.waitForFunction((n) => { const r = document.getElementById(`lap${n}`), f = document.querySelector('.lap-foot').getBoundingClientRect(); return r.classList.contains('sel') && r.getBoundingClientRect().bottom <= f.top + 1 }, last, { timeout: 5000 })
         .catch(async () => expect(false, `the foot lies on lap ${last}: ${await page.evaluate((n) => { const r = document.getElementById(`lap${n}`), f = document.querySelector('.lap-foot').getBoundingClientRect(), b = document.querySelector('section.laps'); return JSON.stringify([document.querySelector('tr.sel').id, r.getBoundingClientRect().bottom, f.top, f.height, b.scrollTop, b.scrollHeight, b.clientHeight, window.__pacerProxy.sync().playing]) }, last)}`))
+      // WEB-190: the lap clicked lands after ↓ and before the page has sent the player on, as on a slow machine: ↓ holds.
+      const [was, now] = await page.evaluate(async ([from, to]) => {
+        const S = window.__pacerProxy.sync(), row = document.getElementById(`lap${from}`), sel = () => document.querySelector('section.laps tr.sel').id, rest = () => new Promise((ok) => setTimeout(ok, 300))
+        document.getElementById(`lap${to}`).click()   // the playhead is in another lap than the one clicked next
+        S.pause()
+        while (S.seekBusy || S.loading || S.firstFrameAim) await rest()
+        const was = sel()
+        row.click()
+        S.pause()
+        const land = S.firstFrameAim?.localT
+        document.querySelector('section.laps > table').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+        if (land === undefined) return [was, 'the picture came too soon']
+        S.frame(land - (S.alt?.startLocal ?? 0))
+        await rest()
+        return [was, sel()]
+      }, [first.at(-2).n, last])
+      expect(was === `lap${last}` && now === was, `↓ from the lap clicked, its picture landing after: ${now}, not lap${last} (it was ${was})`)
       await page.click(b)
       expect(!(await lines()).length, 'does not close')
       return `${head}`
@@ -2664,6 +2689,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await page.waitForSelector('.cmp-pane')
         await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 }, null, { timeout: 5000 })   // both pictures, gone to
         await page.waitForSelector('.corner-ring')
+        await page.waitForSelector('.pass[data-pair] > .pass-ctl', { state: 'attached', timeout: 5000 })   // a part of its own (WEB-190: `press-before-chunk` has it come whatever the video does)
         const [ring, map] = [await box('.corner-ring'), await box('.slot-map canvas')]
         const off = await page.evaluate(() => { const m = document.querySelector('.slot-map canvas'), r = document.querySelector('.corner-ring'), c = window.__pacerProxy.sync().session.corners.list.find((x) => `C${x.n}` === r.dataset.corner), p = m.__map.toPx(c.x, c.y), a = r.getBoundingClientRect(), b = m.getBoundingClientRect(); return Math.hypot(a.x + 10 - b.x - p[0], a.y + 10 - b.y - p[1]) })
         const play = await box('.pass-ctl'), pics = await box('.slot-video > .player:not(.cmp-pane) .player-pic')
@@ -2770,6 +2796,17 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const reach = async (what) => {
       const bad = await page.$$eval('.slot-video :is(button, select, .seek)', (a) => a.filter((e) => e.checkVisibility({ visibilityProperty: true })).filter((e) => { const r = e.getBoundingClientRect(), m = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e.contains(m) || r.height < 43 }).map((e) => e.ariaLabel ?? e.textContent))
       expect(!bad.length, `${what}: out of reach in the small video: ${bad.join(', ')}`)
+      for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+        const off = await page.evaluate(async (font) => {
+          document.body.style.fontFamily = font
+          await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+          const box = (e) => e.getBoundingClientRect(), v = box(document.querySelector('.slot-video')), pics = [...document.querySelectorAll('.slot-video .player-pic')].map(box), say = box(document.querySelector('.pass-say'))
+          const out = [...document.querySelectorAll('.slot-video :is(.pass-ctl > *, .player-clock, .cmp-seam, .cmp-pane .player-row)')].filter((e) => { const r = box(e); return r.width && (r.left < v.left || r.right > v.right + 0.5 || r.top < v.top || r.bottom > v.bottom + 0.5 || e.matches('button') && e.scrollWidth > e.clientWidth + 1) }).map((e) => e.className || e.textContent)
+          document.body.style.fontFamily = ''
+          return { out, on: pics.some((p) => say.height && say.top < p.bottom - 1 && say.bottom > p.top + 1), tall: say.height }
+        }, font)
+        expect(!off.out.length && !off.on && off.tall < 24, `${what} ${font}: out of the small video, or words on its picture: ${JSON.stringify(off)}`)
+      }
     }
     try {
       expect((await open(page, slow(), '')) === 'laps', 'no laps')
@@ -2796,6 +2833,14 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
           expect(/corner of the window/.test(now.said), `nothing is said of it: "${now.said}"`)
           await reach(`at ${width}`)
           await fits(page, `the small video at ${width}`)
+          expect((await page.$$eval('.pass-ctl > *', (a) => a.filter((e) => e.checkVisibility()).map((e) => e.textContent))).slice(0, -1).join() === 'Whole lap,Loop,Slow,vs typical', 'not all of the pass\'s buttons')
+          if (width === 768) {
+            await page.click('.pass-ctl button:has-text("Whole lap")')   // a tablet has no Esc
+            await page.waitForFunction(() => !document.querySelector('.slot-chart canvas').__view.win)
+            expect((await look()).small, 'Whole lap took the video too')
+            await page.click(`${quick(2)} button`)
+            await page.waitForFunction(() => document.querySelector('.slot-chart canvas').__view.win && window.__pacerProxy.sync().playing)
+          }
           await page.keyboard.press('Escape')   // the pass's own: the whole lap
           expect((await look()).small, 'Esc for the whole lap took the video too')
           await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.seek(S.currentT); S.play() })   // on past the pass, whose end would stop it
@@ -2882,21 +2927,73 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
           await drawn()
           const now = await look(), [a, b] = [now.p, await page.$eval('.cmp-pane .player-pic', (e) => { const r = e.getBoundingClientRect(); return { y: r.y, w: r.width, x: r.x } })]
           await shot(`pair-${width}`)
-          expect(now.whole && now.videos === 2 && Math.abs(a.y - b.y) < 1 && a.w > 200 && b.w > 200, `the two: ${JSON.stringify([now, b])}`)
+          expect(now.whole && now.videos === 2 && Math.abs(a.y - b.y) < 1 && a.w > 185 && b.w > 185 && now.v.w <= Math.max(385, width * 0.34) && now.v.h < 300, `the two: ${JSON.stringify([now, b])}`)
           await reach(`two at ${width}`)
-          const cut = await page.$$eval('.slot-video .player', (ps) => ps.filter((p) => p.querySelector('.player-clock').getBoundingClientRect().right > p.getBoundingClientRect().right + 0.5).length)
-          expect(!cut, `a clock is cut in the small pair at ${width}`)
           await fits(page, `two small videos at ${width}`)
         }
         await page.keyboard.press('Escape')
         await page.waitForSelector('.cmp-pane', { state: 'detached' })
+      })
+      // Every other way there: a sector's row, a corner's, a lap's corners, and the keys pressed with the video out of sight.
+      await step('the rest that plays', async () => {
+        await page.setViewportSize({ width: 1280, height: 800 })
+        const away = async () => { while ((await look()).small) await page.keyboard.press('Escape'); await page.waitForTimeout(2100) }   // the press before is over
+        await page.evaluate(() => scrollTo(0, 0))
+        for (let n = 1; n <= 2; n++) {
+          await page.click('.sector-ctl button:has-text("Add sector")')
+          await page.waitForFunction((n) => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length === n, n)
+        }
+        await page.click('details.stats > summary')
+        for (const [tab, row] of [['corners', '.stats-table:not(.stats-quickest) tbody tr:nth-child(3)'], ['corners', '.stats-quickest tr.group'], ['splits', '.stats-splits tbody tr:nth-child(3)'], ['lapcorners', '.stats-table tbody tr:nth-child(3)']]) {
+          await page.click(`#stats-tab-${tab}`)
+          const go = `.stats-panel ${row} button`
+          await page.waitForSelector(go)
+          await at(go, 'center')
+          await page.evaluate(() => { const y = document.querySelector('.slot-map').getBoundingClientRect().bottom; if (y > 0) scrollBy(0, y) })
+          await drawn()
+          const t = await page.evaluate(() => window.__pacerProxy.sync().aimT)
+          await page.click(go)
+          await small(true)
+          expect(await page.evaluate(() => window.__pacerProxy.sync().aimT) !== t, `${tab}, ${row}: the video did not move`)
+          await away()
+        }
+        for (const key of ['Space', 'ArrowRight', 'Alt+ArrowRight', 'n']) {
+          await page.evaluate(() => document.activeElement.blur())
+          expect(!(await look()).small, `small before ${key}`)
+          await page.keyboard.press(key)
+          await small(true).catch((e) => { throw new Error(`${key}: ${e.message}`) })
+          await away()
+        }
+      })
+      await step('off, and on again', async () => {
+        await page.click('#stats-tab-corners')
+        await at(quick(2), 'center')
+        await page.click(`${quick(2)} button`)
+        await small(true)
+        await page.click('.stats .small-tick input')
+        await small(false)
+        expect(!(await look()).playing && await page.evaluate(() => localStorage.getItem('pacer.small-video')) === '0', 'turned off it plays on, or is not kept')
+        await page.click(`${quick(2)} button`)
+        await page.waitForFunction(() => window.__pacerProxy.sync().playing)
+        await drawn()
+        expect(!(await look()).small, 'turned off, it came')
+        // kept: another page of this browser, and Me's own tick
+        const me = await page.context().newPage()
+        await me.goto(page.base + '#/me?privacy')
+        const tick = me.locator('.soc-units .small-tick input')
+        await tick.waitFor({ state: 'attached' })
+        expect(!(await tick.isChecked()), 'the tick on Me is still set')
+        await me.close()
+        await page.click('.stats .small-tick input')
+        await page.click(`${quick(2)} button`)
+        await small(true)
       })
       await step('a phone\'s width', async () => {
         await page.setViewportSize({ width: 700, height: 844 })
         await small(false)
       })
       expect(!out.length, `foreign: ${out}`)
-      return 'a corner 1,900 px down plays in the window\'s corner at 1400, 1280 and 768, the page still; not over the row nor what Tab reaches; Esc and × stop it; at the top as it was; two at a corner; 0 foreign requests'
+      return 'a corner 1,900 px down plays in the window\'s corner at 1400, 1280 and 768, the page still; not over the row nor what Tab reaches; Esc and × stop it; at the top as it was; two at a corner in a third of the page; rows of corners, sectors and a lap\'s corners, Space, →, ⌥→ and N too; off and on by a tick; 0 foreign requests'
     } finally { await page.context().close() }
   },
 
@@ -5792,7 +5889,6 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       whole(await look(), 'a comparison')
       const left = await press('from a comparison')
       expect(!(await page.$('.vs-chip')), 'the pass did not leave the comparison')
-      await page.evaluate(() => scrollTo(0, 0))   // the small video has no room for it (WEB-191)
       await page.click('.pass-ctl button:nth-child(1)')
       whole(await look(), 'Whole lap')
       // N: a slower lap's losses, worst first, then the whole lap
@@ -5961,6 +6057,7 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     await step('three widths, both fonts', async () => {
       for (const width of [360, 768, 1280]) {
         await page.setViewportSize({ width, height: 800 })
+        await page.waitForSelector(cmp, { state: 'attached' })   // the panel is made anew where a phone has it (WEB-191)
         await page.evaluate((q) => document.querySelector(q).click(), cmp)
         await stopped(`${width} px`)
         await fits(page, `a comparison at a pass at ${width} px`)
@@ -6224,10 +6321,29 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       await page.waitForTimeout(300)
       say((await picked()) === later && !(await page.$eval('.pass-say', (e) => e.textContent)), `a pass asked for before lap ${later} was picked took its place: lap ${await picked()}`)
 
+      // WEB-190: a pass played, and a corner compared, while the page has had no idle moment: Loop, Slow and the speed are over the video all the same
+      for (const [name, press] of [['a pass played', async () => { await page.click('details.stats > summary'); await page.click('#stats-tab-corners'); await page.click('table.stats-quickest tbody tr button') }],
+        ['a corner compared', async () => { await page.click('.where:not(.stats, .gmeter, .ref-panel) > summary'); await page.click('.where-rows li > button:first-child'); await page.click('.where-cmp:not([aria-disabled=true])'); await page.waitForSelector('.cmp-pane') }]]) {
+        await fresh()
+        await page.addInitScript(() => { window.requestIdleCallback = (f, o) => (o?.timeout ? setTimeout(f, 4 * o.timeout) : 0) })   // none, and the latest moment far off
+        const phone = name === 'a corner compared'
+        if (phone) await page.setViewportSize({ width: 390, height: 844 })
+        expect((await open(page, slow())) === 'laps', 'no laps')
+        await page.waitForSelector('.slot-video .player-btn')
+        await page.waitForFunction(() => window.__pacerProxy?.sync?.())
+        await press()
+        say(await page.waitForSelector('.slot-video .pass-ctl [aria-label="Loop this pass"]:not([hidden])', { timeout: 5000 }).then(() => true, () => false), `${name} on a busy page has no controls`)
+        // what waits for an idle moment comes without one
+        if (!phone) for (const q of ['.slot-video .fs-btn', '.hands']) say(await page.waitForSelector(q, { state: 'attached', timeout: 15000 }).then(() => true, () => false), `on a page never idle ${q} does not come`)
+        // and there, where the controls end the video's staying in sight, it is gone to with them
+        const top = () => page.$eval('.slot-video', (v) => v.getBoundingClientRect().top)
+        if (phone) say(await page.waitForFunction(() => { const y = document.querySelector('.slot-video').getBoundingClientRect().top; return y > -2 && y < 60 && document.querySelector('.pass[data-pair]') }, null, { timeout: 5000 }).then(() => true, () => false), `${name} on a phone: its two videos are at ${await top()} px`)
+      }
+
       expect(!bad.length, bad.join('; '))
       expect(!errors.flat().length, errors.flat().join(' | '))
       expect(!out.flat().length, `requests beyond the origin: ${out.flat().join(' ')}`)
-      return 'pressed before its part is there: a row and Space play once the player comes, a lap picked since is left alone; five sheets stay off a page gone to since; ⌘K keeps what is typed; an export too late asks again; a pass gives way to a later pick; 0 foreign requests'
+      return 'pressed before its part is there: a row and Space play once the player comes, a lap picked since is left alone; five sheets stay off a page gone to since; ⌘K keeps what is typed; an export too late asks again; a pass gives way to a later pick; a pass has its controls on a page never idle; 0 foreign requests'
     } finally { await page.context().close() }
   },
 
@@ -7830,6 +7946,179 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!out.length, `asked ${out.slice(0, 3)}`)
     return `lap ${A} (across the seam) over lap ${B}: ${name}, ${v.width}×${v.height}, ${KEPT.n} frames, ${v.duration} s, ${KEPT.at.length} sampled frames show the desktop's moment of both laps` +
       `${desk ? '' : ' (the desktop not importable here: its kept answer)'}; ${ratio}x real time; side by side ${wide.v.width}×${wide.v.height}, the same frames; cancelled: no file, the held drop opened`
+  },
+
+  // WEB-192. The comparison video of laps from two recordings, whose cameras differ in shape, frame rate and codec, each way round: every
+  // frame numbered, so the file says which moment of each lap it shows, held to the desktop's plan of the same pair (or its kept answer).
+  // Its frame, size and time are said before it starts; a cancel and a reference whose file is gone leave no file behind.
+  async 'compare-two-recordings'(page) {
+    const mine = marked(), theirs = otherCamera(), out = foreign(page), R = 1000 / 1001
+    // the desktop's plan: [frame of the film, the numbers its two panes show], for a browser with no desktop beside it
+    const KEPT = { mine: { b: 4, n: 1361, at:
+        [[0,4342,11480], [1,4343,11482], [2,4344,11484], [43,4385,11580], [84,4426,11662], [125,4467,11744], [166,4508,11824], [207,4549,11908], [248,4590,11990],
+        [289,4631,12072], [330,4672,12154], [371,4713,12236], [412,4754,12316], [453,4795,12398], [494,4836,12478], [535,4877,12560], [576,4918,12640], [617,4959,12722],
+        [658,5000,12804], [699,5041,12884], [740,5082,12964], [781,5123,13044], [822,5164,13124], [863,5205,13206], [904,5246,13288], [945,5287,13372], [986,5328,13456],
+        [1027,5369,13540], [1068,5410,13622], [1109,5451,13704], [1150,5492,13786], [1191,5533,13866], [1232,5574,13946], [1273,5615,14026], [1314,5656,14104],
+        [1355,5697,14184], [1358,5700,14190], [1359,5701,14192], [1360,5702,14194]] },
+      theirs: { b: 5, n: 2748, at:
+        [[0,8734,7058], [1,8735,7059], [2,8736,7059], [43,8777,7075], [84,8818,7093], [125,8859,7113], [166,8900,7133], [207,8941,7153], [248,8982,7173], [289,9023,7193],
+        [330,9064,7213], [371,9105,7233], [412,9146,7253], [453,9187,7273], [494,9228,7293], [535,9269,7313], [576,9310,7333], [617,9351,7353], [658,9392,7374],
+        [699,9433,7394], [740,9474,7414], [781,9515,7435], [822,9556,7455], [863,9597,7475], [904,9638,7494], [945,9679,7514], [986,9720,7534], [1027,9761,7554],
+        [1068,9802,7574], [1109,9843,7593], [1150,9884,7613], [1191,9925,7633], [1232,9966,7653], [1273,10007,7673], [1314,10048,7693], [1355,10089,7713], [1396,10130,7734],
+        [1437,10171,7754], [1478,10212,7774], [1519,10253,7795], [1560,10294,7815], [1601,10335,7834], [1642,10376,7855], [1683,10417,7875], [1724,10458,7895],
+        [1765,10499,7916], [1806,10540,7936], [1847,10581,7957], [1888,10622,7977], [1929,10663,7996], [1970,10704,8016], [2011,10745,8036], [2052,10786,8056],
+        [2093,10827,8076], [2134,10868,8096], [2175,10909,8116], [2216,10950,8136], [2257,10991,8155], [2298,11032,8175], [2339,11073,8195], [2380,11114,8216],
+        [2421,11155,8237], [2462,11196,8258], [2503,11237,8278], [2544,11278,8299], [2585,11319,8320], [2626,11360,8341], [2667,11401,8362], [2708,11442,8383],
+        [2745,11479,8402], [2746,11480,8403], [2747,11481,8403]] } }
+    const A = 3
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, math, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/src/analysis']
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+import dump_compare_export as d
+from studio import export_video
+files = json.loads(sys.argv[2])
+def plan(mine, theirs, a, ra, rb):
+    s, ref = d.Session.load(files[mine]), d.Session.load(files[theirs])
+    why = s.set_reference_session(ref)
+    assert why is None, why
+    b, fps = s.reference_lap_id(), ra * 1000 / 1001
+    c = d.pair_case(s, a - 1, b, fps, ref)
+    tb = export_video.lap_window_for_export(ref, b)[0]
+    num = lambda t, r: math.floor((t + 1e-4) * r * 1000 / 1001)   # the frame showing at t
+    return {'b': b + 1, 'n': c['n'], 'at': [[r[0], num(r[1], ra), num(tb + r[2] / fps, rb)] for r in c['rows']]}
+print(json.dumps({'mine': plan('mine', 'theirs', 3, 30, 60), 'theirs': plan('theirs', 'mine', 3, 60, 30)}))
+`, root, JSON.stringify({ mine, theirs })], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    if (desk) expect(JSON.stringify(desk) === JSON.stringify(KEPT), `the desktop's plan is now ${JSON.stringify(desk)}: update KEPT`)
+    const till = (what, f, arg, timeout = 15000) => page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }).catch(async (e) => expect(false, `${what}: ${String(e).slice(0, 80)}; ${await page.$$eval('.ref-said, .export .err', (l) => l.map((x) => x.textContent).join(' | '))}`))
+    const button = '.export .more-body button:has-text("Export comparison video")', said = () => text(page, '[data-compare=cost]')
+    const more = async () => { if (!(await page.$('.export details[open]'))) await page.click('.export summary'); await page.waitForSelector('[data-compare=cost]') }
+    const left = () => page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) k.push(n); return k.filter((n) => /mp4|crswap/.test(n)) })
+    /** `files` read as the reference of the page that is up, and compared with lap A of it. */
+    const compared = async (files, bN) => {
+      await page.waitForSelector('.ref-panel', { timeout: 30000 })
+      await lineSettled(page)
+      await page.locator('section.laps tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${A}(\\D|$)`) }) }).locator('td:nth-child(2)').click()
+      if (!(await page.$('.ref-panel[open]'))) await page.click('.ref-panel > summary')
+      const [ask] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Load reference recording…')])
+      await ask.setFiles(files)
+      await till('no reference', () => document.querySelector('.ref-chip'), null, 30000)
+      expect(!(await page.$(button)), 'the control before the two are compared')
+      await page.click('text=Compare vs reference recording')
+      await till('no second picture', () => window.__pacerCompare?.settle?.doneAt > 0, null, 30000)
+      await more()
+      expect((await text(page, button)) === `Export comparison video (lap ${A} vs ref lap ${bN})`, `control: ${await text(page, button)}`)
+    }
+    /** One export, and what its file shows: lap A's picture w × h, the other's inside a pane that size, from (x, y) in it and k times its columns' 16th. */
+    const exported = async (name, plan, w, h, B, fps) => {
+      const line = await said(), m = /^(\d+) × (\d+): two panes of (\d+) × (\d+), one above the other\. (\d+) s of video: (?:about|at most) (\d+) MB, about \d+ (?:s|min) to make\.$/.exec(line)
+      expect(m && [m[1], m[2], m[3], m[4]].join() === [w, 2 * h, w, h].join() && Math.abs(m[5] - plan.n / fps) < 1, `before it starts it says "${line}"`)
+      const log = page.waitForEvent('console', { predicate: (c) => c.text().startsWith('[export]'), timeout: 180000 })
+      await page.click(button)
+      await Promise.race([log, page.waitForSelector('[data-export=error]', { timeout: 180000 })])
+      expect(!(await page.$('[data-export=error]')), await text(page, '[data-export=error] [role=alert]').catch(() => 'an error'))
+      await page.waitForSelector('.export .more-body button:has-text("Comparison saved ✓")')
+      const as = await page.evaluate(() => window.__savedAs), file = join(tmp, `two-${Date.now()}.mp4`)
+      writeFileSync(file, await fromStore(page, as))
+      expect(as === `${name}_lap${A}_vs_lap${plan.b}_compare.mp4`, `named ${as}`)
+      const v = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' })).streams, mb = statSync(file).size / 1e6
+      const pic = v.find((x) => x.codec_type === 'video'), snd = v.find((x) => x.codec_type === 'audio')
+      expect(pic.codec_name === 'h264' && pic.width === w && pic.height === 2 * h && Number(pic.nb_read_frames) === plan.n, `video ${pic.codec_name} ${pic.width}×${pic.height}, ${pic.nb_read_frames} frames, planned ${plan.n}`)
+      expect(snd && Math.abs(Number(snd.duration) - plan.n / fps) < 0.05, `audio ${snd?.duration} s of ${(plan.n / fps).toFixed(3)}`)
+      const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 2 ** 31 - 1 })
+      rmSync(file)
+      const at = (i, x, y) => px[i * w * 2 * h + Math.round(y) * w + Math.round(x)]
+      const number = (i, x0, y, col) => Array.from({ length: 16 }, (_, k) => (at(i, x0 + col * (k + 0.5), y) > 128 ? 2 ** k : 0)).reduce((a, b) => a + b, 0)
+      const wrong = plan.at.map(([i, a, b]) => [i, number(i, 0, h / 2, w / 16), a, number(i, B.x, h * 1.5, B.col), b]).filter(([, a, wa, b, wb]) => a !== wa || b !== wb)
+      expect(!wrong.length, `${wrong.length} of ${plan.at.length} sampled frames show another moment: ${wrong.slice(0, 4).map(([i, a, wa, b, wb]) => `frame ${i}: ${a} (want ${wa}) over ${b} (want ${wb})`).join('; ')}`)
+      const [bx, by] = B.black, bar = at(5, bx, h + by)
+      expect(bar < 40, `beside the other shape's picture it is ${bar}, not black`)
+      await more()
+      const now = await said(), after = Number(/about (\d+) MB/.exec(now)?.[1])
+      expect(Math.abs(after - mb) <= 0.1 * mb + 1, `the file is ${mb.toFixed(1)} MB; the next one is said to be: "${now}"`)
+      return `${w}×${2 * h} ${mb.toFixed(1)} MB (said "${line.split('. ')[1]}")`
+    }
+    const plans = desk ?? KEPT, stem = (f) => basename(f[0]).replace(/\.[^.]*$/, ''), got = []
+    expect((await open(page, mine)) === 'laps', 'no laps')
+    await step('a 4:3 HEVC lap at 59.94 under a 16:9 H.264 one at 29.97', async () => {
+      await compared(theirs, plans.mine.b)
+      got.push(await exported(stem(mine), plans.mine, 320, 180, { x: 40, col: 15, black: [10, 90] }, 30 * R))
+    })
+    await step('its choices fit, and say another file', async () => {
+      const was = await said()
+      await page.selectOption('.export select[data-compare=layout]', '1')
+      await till('the line stayed', (w) => document.querySelector('[data-compare=cost]').textContent !== w, was)
+      expect(/^640 × 180: two panes of 320 × 180, side by side\. /.test(await said()), await said())
+      for (const w of [360, 768, 1280]) { await sized(page, w); await more(); await fits(page, `the box at ${w}`) }
+      await page.selectOption('.export select[data-compare=layout]', '0')
+    })
+    await step('another of its laps in the second pane is the one exported', async () => {
+      const other = (await page.$$eval('.cmp-pick option', (o) => o.map((x) => Number(x.value)))).find((n) => n !== plans.mine.b)
+      await page.selectOption('.cmp-pick', String(other))
+      await till('the control kept the lap', (n) => [...document.querySelectorAll('.export button')].some((b) => b.textContent.endsWith(`vs ref lap ${n})`)), other)
+    })
+    await step('cancelled: no file', async () => {
+      await page.evaluate(async () => { const d = await navigator.storage.getDirectory(); for (const n of [`${window.__savedAs}`]) await d.removeEntry(n) })
+      await more()
+      await page.click(button)
+      await till('it does not run', () => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''))
+      await page.click('[data-export=running] button')
+      await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 10000 })
+      expect(!(await left()).length, `a cancelled one left ${await left()}`)
+    })
+    await step("a lap's own export is against the reference", async () => {
+      await page.evaluate(() => {
+        const post = Worker.prototype.postMessage
+        window.__asked = []
+        Worker.prototype.postMessage = function (m, ...r) { if (m?.type === 'start') window.__asked.push({ mode: m.mode, ref: m.ref, bar: m.bar, gap: m.lap?.delta?.gapS, end: m.lap?.delta?.deltaS.at(-1), best: m.lap?.isBest, time: m.lap?.timeS }); return post.call(this, m, ...r) }
+      })
+      const want = await page.evaluate(() => Number(document.querySelector('.slot-chart canvas').__view.delta.deltaS.at(-1)))
+      for (const go of [`button:has-text("Export selected lap (${A})")`, '[data-scope=go]']) {
+        await more()
+        if (go.startsWith('[')) { await page.waitForSelector(go); await page.check('[data-scope=bar]'); expect(/the gap to the reference lap/.test(await text(page, '[data-scopes]')), await text(page, '[data-scopes]')) }
+        const n = await page.evaluate(() => window.__asked.length)
+        await page.click(`.export ${go}`)
+        await till('no export', (k) => window.__asked.length > k, n)
+        await page.click('[data-export=running] button')
+        await page.waitForSelector('[data-export=running]', { state: 'detached' })
+      }
+      const asked = await page.evaluate(() => window.__asked)
+      expect(asked.length === 2 && asked.every((m) => m.ref && !m.best && Math.abs(m.gap - want) < 0.02 && Math.abs(m.end - want) < 0.02) && asked[1].bar, `the chart ends on ${want}, the export on ${JSON.stringify(asked)}`)
+      got.push(`Δref ${asked[0].gap.toFixed(3)} s in a lap's own`)
+    })
+    await step('left: no control', async () => {
+      await page.locator('section.laps table').focus()
+      await page.keyboard.press('c')
+      await till('the control stayed', () => ![...document.querySelectorAll('.export button')].some((b) => /omparison/.test(b.textContent)))
+    })
+    await step('the other way round', async () => {
+      await drop(page, theirs)
+      await till('the other did not open', (n) => window.__pacerProxy?.sync()?.session?.name.includes(n), stem(theirs), 30000)
+      const gone = join(tmp, `gone-${Date.now()}`)
+      cpSync(dirname(mine[0]), gone, { recursive: true })
+      const copies = mine.map((f) => join(gone, basename(f)))
+      await compared(copies, plans.theirs.b)
+      got.push(await exported(stem(theirs), plans.theirs, 480, 360, { x: 0, col: 30, black: [400, 30] }, 60 * R))
+      await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry(window.__savedAs))
+      rmSync(gone, { recursive: true })
+      await page.click('.export .more-body button:has-text("omparison")')
+      await page.waitForSelector('[data-export=error]', { timeout: 60000 })
+      const line = await text(page, '[data-export=error] [role=alert]')
+      expect(line === "Export failed: the reference recording's files can't be read — load it again", line)
+      expect(!(await left()).length, `a failed one left ${await left()}`)
+      got.push(`its file gone: "${line}"`)
+    })
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `${got.join('; ')}${desk ? '' : ' (the desktop not importable here: its kept answer)'}; cancelled and failed: no file; 0 foreign requests`
   },
 
   // WEB-170. "Choose what to export": the whole recording (across the chapter seam, the overlay following the laps, with the Δ bar and
@@ -10786,7 +11075,7 @@ print(json.dumps({
     })
 
     const found = () => page.$$eval('.soc-search section', (s) => s.map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent)))
-    const finds = (d, t) => page.waitForFunction(([d, t]) => { const s = [...document.querySelectorAll('.soc-search section')].map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent).join()); return s[0] === d && s[1] === t }, [d, t]).catch(async () => { throw new Error(`found ${JSON.stringify(await found())}`) })
+    const finds = (d, t) => page.waitForFunction(([d, t]) => { const s = [...document.querySelectorAll('.soc-search section')].map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent).join()); return s[0] === d && s[1] === t }, [d, t]).catch(async () => { throw new Error(`found ${JSON.stringify(await found())} at ${await page.evaluate(() => `${location.hash}, "${document.querySelector('.soc-search input')?.value}" typed`)}`) })
     await step('the search', async () => {
       await hash(page, '#/')
       await page.fill('.soc-bar1 input', 'hollow')
@@ -10800,6 +11089,9 @@ print(json.dumps({
       await page.fill('.soc-search input', '')
       await page.waitForFunction(() => document.querySelectorAll('.soc-search li').length > 14)
       await page.fill('.soc-search input', 'turn')
+      // WEB-190: the answer first. The page gives itself the address in the letter's own task, but a reload in the same moment can still
+      // be of the address before it: the browser's business, and with it everyone is there, as asked.
+      await finds('Turbo Turnip', '')
       await page.reload()
       await finds('Turbo Turnip', '')
       await page.click('.soc-search li a')
@@ -16592,7 +16884,7 @@ print(json.dumps({
         ['social', { id: `saved:${id}`, savedAt: at }], ['social', { id: 'goal:time-tinder-hollow-Junior-45000', goal: { id: 'time-tinder-hollow-Junior-45000', trackId: 'tinder-hollow', vehicleClass: 'Junior', targetS: 45, setAt: at } }],
         ['social', { id: 'club:u-0c1d', club: { name: 'Öz & friends', about: 'On Sundays', homeTrackId: 'tinder-hollow', createdAt: at } }], ['social', { id: 'member:u-0c1d', spans: [[at]] }], ['social', { id: 'privacy', privacy: { visibility: 'followers', comments: 'everyone' }, since: at }],
         ['social', { id: 'by:s-3:like:s1', at }], ['social', { id: 'comment:not-mine-0001', comment: { id: 'not-mine-0001', postId: 's1', text: 'as a sample driver', createdAt: at }, by: 's-3' }]])   // of `?social-as=`: the sample's, not the user's
-      await page.evaluate(() => { localStorage.setItem('pacer.units', 'mph'); localStorage.setItem('pacer.cues', 'cb') })
+      await page.evaluate(() => { localStorage.setItem('pacer.units', 'mph'); localStorage.setItem('pacer.cues', 'cb'); localStorage.setItem('pacer.small-video', '0') })
       await page.goto(`${page.base}?named#/library`)
       await page.click('.lib-list [data-do=name]')
       await page.keyboard.type('Rainy Tuesday')
@@ -16615,7 +16907,7 @@ print(json.dumps({
       await openBackingUp(page)
       const said = await text(page, '.soc-sheet'), films = await text(page, '[data-size]')
       expect(/In it: GPS coordinates of where you drove/.test(await text(page, '[data-private]')), 'nothing says that the file has places')   // WEB-187
-      expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 2 settings\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
+      expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 3 settings\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
       await fitsAll(page, (w) => `the backup sheet at ${w}`)
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => !document.querySelector('.soc-dialog') && /^Back up/.test(document.activeElement.textContent))
@@ -16645,7 +16937,7 @@ print(json.dumps({
       expect(/^Added: 1 recording/.test(await restoring(p)), 'not restored')
       const all = await allKept(p)
       sameAs(all, 'in the other browser')
-      expect(all.sessions[0].marks?.length === 1 && all.settings['pacer.cues'] === 'cb' && await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--slower').trim()) === '#F0902B', `the mark and the palette: ${JSON.stringify([all.sessions[0].marks, all.settings])}`)
+      expect(all.sessions[0].marks?.length === 1 && all.settings['pacer.cues'] === 'cb' && all.settings['pacer.small-video'] === '0' && await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--slower').trim()) === '#F0902B', `the mark and the palette: ${JSON.stringify([all.sessions[0].marks, all.settings])}`)
       await p.waitForSelector('.lib-open >> text=Rainy Tuesday')
       await openRestoring(p, paths[0])
       expect(/^Nothing to do: all of it is here already/.test(await text(p, '[data-adds]')) && !(await p.$('.soc-sheet button.primary')) && !(await p.$('.bak-differ')), `the second time: ${await text(p, '.soc-sheet')}`)
@@ -18001,6 +18293,9 @@ print(json.dumps({
         const [card, time, bar, cls] = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return [r('.soc-card').top, r('.soc-card-time').bottom, r('#nav').top, window.__cls] })
         expect(card < h / 2 + 30 && time < bar && cls === 0, `at ${w} × ${h} the first lap starts at ${card}, its time ends at ${time}, the bar is at ${bar}; layout shift ${cls}`)
         expect(!(await page.$('.soc-rail')) && await page.isVisible('#choose') && await page.isVisible('#demo'), 'the band or the records')
+        // WEB-190: a phone's own font may be wider: a line that wraps there puts the time under the dock. (After the shift is read: this is one.)
+        const wide = await page.evaluate((f) => { document.documentElement.style.setProperty('--font', f); const r = (s) => document.querySelector(s).getBoundingClientRect(); return [r('.soc-card').top, r('.soc-card-time').bottom, r('#nav').top, r('.soc-bar1').height] }, WIDE)
+        expect(wide[0] < h / 2 + 30 && wide[1] < wide[2] && wide[3] < 50, `at ${w} × ${h} in a wide font the first lap starts at ${wide[0]}, its time ends at ${wide[1]}, the bar is at ${wide[2]}; the row of filters is ${wide[3]} px high`)
       }
       await fits(page, 'Home at 360')
       await page.evaluate(() => { window.showOpenFilePicker = undefined })

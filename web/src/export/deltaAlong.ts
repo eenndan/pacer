@@ -23,6 +23,17 @@ export function deltaAlongLap(session: Session, lapN: number, refLapN: number):
   return { elapsed, deltaS }
 }
 
+/** WEB-192: a reference loaded from another recording, as the page's store has it: lap `n`'s Δ to it `tIn` seconds in, and at the flag
+ *  the two printed times' difference (Session.lap_delta_shown). */
+export interface RefGap { gap(n: number, tIn: number): number | null }
+/** That Δ along the lap, as deltaAlongLap's, and the gap it ends on. */
+export function refAlongLap(session: Session, lapN: number, ref: RefGap): { elapsed: Float64Array; deltaS: Float64Array; gapS: number } | null {
+  const lap = session.laps.find((l) => l.n === lapN), c = lap && lapColumnsOf(session, lap), gapS = lap && ref.gap(lapN, lap.timeS)
+  if (!c || gapS == null) return null
+  const { elapsed } = filled(c)
+  return { elapsed, deltaS: elapsed.map((t) => ref.gap(lapN, t)!), gapS }
+}
+
 /** The lap's odometer against its time, with a point at least every 0.15 s: across a hole in the fixes the odometer is a
  *  straight line (np.interp there too), but the reference's time at it is not (WEB-170: read at the hole's two ends alone,
  *  the Δ inside a 24 s hole was up to 0.96 s off the desktop's). */

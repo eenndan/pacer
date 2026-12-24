@@ -1,9 +1,10 @@
 // The page side of one run of export.worker.ts: asks where to save FIRST (the picker needs the user's click, so this must
 // run inside one), then hands the job over and reports back. The worker, and mediabunny with it, is only fetched here.
 import { mark } from '../perf'
-import type { ChapterFile, Session } from '../contracts'
-import type { ExportChapter, ExportFromWorker, ExportProgress, ExportToWorker } from './protocol'
+import type { ExportFromWorker, ExportProgress, ExportToWorker } from './protocol'
 import { download } from './saveTo'
+
+export { chaptersOf } from './chapters'
 
 interface SavePickerOptions {
   suggestedName?: string
@@ -59,13 +60,6 @@ async function removeUnfinished(handle: FileSystemFileHandle): Promise<void> {
   } catch {
     /* gone already, or not ours to remove: leave it */
   }
-}
-
-/** The files a stretch of the recording is in, each with its place on the chained media clock. */
-export function chaptersOf(session: Session, files: ChapterFile[], from: number, to: number): ExportChapter[] {
-  const { chapterMediaStartS: starts, chapterDurationS: durs } = session.raw
-  return files.map((f, i) => ({ file: f.file, mediaStartS: starts[i] ?? 0, durationS: durs[i] ?? Infinity }))
-    .filter((c) => c.mediaStartS + c.durationS > from && c.mediaStartS < to)
 }
 
 export function runExport(run: Run): RunHandle {

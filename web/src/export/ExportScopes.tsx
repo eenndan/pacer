@@ -3,9 +3,10 @@
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { subject } from '../app/pass'
-import { store } from '../app/store'
+import { store, useStore } from '../app/store'
 import type { ExportHandle, ExportProgress } from './index'
-import { expect, KEPT, parseKept, passOf, roomLine, SCOPES, type Pass, type Scope } from './scopes'
+import { roomLine, roomNow } from './estimate'
+import { expect, KEPT, parseKept, passOf, SCOPES, type Pass, type Scope } from './scopes'
 import { startScope } from './scopesRun'
 import { sweepTemp } from './tempFile'
 import { label } from '../analysis/pass'
@@ -23,8 +24,9 @@ export function ExportScopes({ session, files, lap, saved, onExport }: {
   const [room, setRoom] = useState<number | null>(window.showSaveFilePicker ? null : Infinity)
   const [, look] = useReducer((n: number) => n + 1, 0)
   const box = useRef<HTMLFieldSetElement>(null)
+  const ref = useStore((s) => s.reference) // WEB-192: a lap's Δ is then against it
   useEffect(() => {
-    if (!window.showSaveFilePicker) void sweepTemp().then(() => navigator.storage.estimate()).then((e) => setRoom((e.quota ?? Infinity) - (e.usage ?? 0)), () => {})
+    if (!window.showSaveFilePicker) void sweepTemp().then(roomNow).then(setRoom, () => {})
     // A pass is played or left while the box stands open: seen again as the reader comes back to it.
     const more = box.current!.closest('details')!
     const on = ['toggle', 'pointerenter', 'focusin']
@@ -45,7 +47,7 @@ export function ExportScopes({ session, files, lap, saved, onExport }: {
   const go = (): void => {
     ended = ''
     setChanged(false)
-    onExport((tell) => startScope(session, files, scope, lap, pass, { bar: !!at[1], g: !!at[2] }, tell, (line) => { ended = line }))
+    onExport((tell) => startScope(session, files, scope, lap, pass, { bar: !!at[1], g: !!at[2], ref }, tell, (line) => { ended = line }))
   }
   const tick = (i: 1 | 2, text: string, no?: string) => (
     <label class="note" title={no} style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'center', minHeight: '44px' }}>
@@ -69,7 +71,7 @@ export function ExportScopes({ session, files, lap, saved, onExport }: {
           {pass && <option value="pass">{`This pass — ${label(pass.key)}, lap ${pass.lapN}`}</option>}
         </select>
       </label>
-      {tick(1, 'Δ bar: the gap to your best lap', scope === 'pass' ? 'A pass shows its own time, and no gap' : undefined)}
+      {tick(1, `Δ bar: the gap to ${ref ? 'the reference' : 'your best'} lap`, scope === 'pass' ? 'A pass shows its own time, and no gap' : undefined)}
       {tick(2, 'G-meter', session.g ? undefined : 'No accelerometer data in this recording')}
       <p class="note" id="scope-cost" data-scope="cost" style={{ margin: 0 }}>
         {what} {cost}{roomLine(bytes, room)}

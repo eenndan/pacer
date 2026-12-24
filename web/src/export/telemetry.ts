@@ -46,9 +46,9 @@ export function makeTelemetry(job: Omit<LapJob, 'type' | 'mode' | 'chapters' | '
     // on the clock the lap was timed on, which the camera's runs a few parts in 100 000 past (_strip_runs)
     const run = (t - lap.startMediaT) * lap.timeS / (lap.endMediaT - lap.startMediaT)
     const elapsedS = laps ? Math.min(run, lap.timeS) : t + 1 / fps >= lap.endMediaT - EPS ? lap.timeS : Math.min(run, lap.timeS - 0.001)
-    // Δ to the fastest lap (WEB-31): none before the start line; the lap table's gap at the flag
+    // Δ to the fastest lap (WEB-31), or to the reference (WEB-192): none before the start line; the lap table's gap at the flag
     const dl = lap.delta
-    return { elapsedS, deltaS: !dl || t < lap.startMediaT ? null : elapsedS >= lap.timeS ? dl.gapS : interpAt(elapsedS, dl.elapsed, dl.deltaS, guess) }
+    return { elapsedS, deltaS: !dl || t < lap.startMediaT - EPS ? null : elapsedS >= lap.timeS ? dl.gapS : interpAt(elapsedS, dl.elapsed, dl.deltaS, guess) }
   }
   // the bar's scale, per lap: the largest Δ its own frames print
   const scales = new Map<number, number>()
@@ -100,7 +100,7 @@ export function makeTelemetry(job: Omit<LapJob, 'type' | 'mode' | 'chapters' | '
     }
     const { elapsedS, deltaS } = lapAt(lap, t)
     return {
-      lapN: lap.n, lapElapsedS: elapsedS, deltaS, lapTimeS: lap.timeS, isBest: lap.isBest, speedMs, ...places,
+      lapN: lap.n, lapElapsedS: elapsedS, deltaS, ref: job.ref, lapTimeS: lap.timeS, isBest: lap.isBest, speedMs, ...places,
       flagged: lap.flagged, tag: lap.flagged && !laps,
       bar: job.bar && deltaS !== null && !lap.isBest ? scaleOf(lap) : undefined,
       dial: dial ? feed(t, lap.n, false) : undefined,
