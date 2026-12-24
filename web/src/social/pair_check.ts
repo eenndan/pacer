@@ -5,6 +5,7 @@
 // What loses frames in Chrome is a rate that shakes, not one that is set often (numbers: docs/WEB-REPORT.md), so that is held:
 // how far the rate set is from the one the two laps ask for, and that the two stay together.
 
+import { SeamFilm } from '../video/seam'
 import { PairSync } from './pairSync'
 
 const FPS = 30, HZ = 60
@@ -14,7 +15,12 @@ class Video extends EventTarget {
   paused = true
   ended = false
   readyState = 4
-  duration = 100
+  loop = false
+  error = null
+  readonly classList = { toggle: () => {} }
+  /** `late`: this long after it is told to play it moves, s. */
+  constructor(readonly duration = 100, private readonly late = 0) { super() }
+  private wait = 0
   private rate = 1
   private s = 0
   private sought = false
@@ -24,16 +30,18 @@ class Video extends EventTarget {
   rates: [number, number][] = []
   get seeking() { return this.sought }
   get currentTime() { return this.s }
-  set currentTime(t: number) { this.s = t; this.sought = true }
+  set currentTime(t: number) { this.s = t; this.sought = true; this.ended = false }
   get playbackRate() { return this.rate }
   set playbackRate(r: number) { this.rate = r; this.rates.push([now, r]) }
   requestVideoFrameCallback(f: typeof this.next) { this.next = f; return 1 }
-  play() { this.paused = false; return Promise.resolve() }
-  pause() { this.paused = true; this.dispatchEvent(new Event('pause')) }
+  play() { if (this.paused) this.wait = this.late; this.paused = false; return Promise.resolve() }
+  pause() { if (this.paused) return; this.paused = true; this.dispatchEvent(new Event('pause')) }
   /** The screen's next refresh, `dt` s on. */
   refresh(dt: number) {
     if (this.sought) { this.sought = false; this.told = -1; this.dispatchEvent(new Event('seeked')) }
+    else if (!this.paused && this.wait > 0) this.wait -= dt
     else if (!this.paused) this.s += dt * this.rate
+    if (this.s >= this.duration && !this.paused) { this.s = this.duration; this.ended = true; this.pause(); this.dispatchEvent(new Event('ended')) }
     const k = Math.floor(this.s * FPS + 1e-6), f = this.next
     if (k === this.told || !f) return
     this.told = k
@@ -44,6 +52,12 @@ class Video extends EventTarget {
 Object.defineProperty(globalThis, 'performance', { value: { now: () => now }, configurable: true })
 globalThis.requestAnimationFrame = (f) => { frames.add(f); return 1 }
 globalThis.cancelAnimationFrame = () => {}
+// What they put off is put off in this file's time too.
+const truly = globalThis.setTimeout, put = new Map<number, [at: number, f: () => void]>()
+let timers = 0
+globalThis.setTimeout = ((f: () => void, ms = 0) => { put.set(++timers, [now + ms, f]); return timers }) as unknown as typeof setTimeout
+globalThis.clearTimeout = ((id: number) => { put.delete(id) }) as typeof clearTimeout
+const due = () => { for (const [id, [at, f]] of [...put]) if (at <= now && put.delete(id)) f() }
 
 /** B's rate at each second of A's lap. → how far from it the one set was (root mean square, %), and how far apart the two (frames: median, p99). */
 async function drive(rate: (s: number) => number, speed: number) {
@@ -62,7 +76,8 @@ async function drive(rate: (s: number) => number, speed: number) {
     a.refresh(1 / HZ)
     b.refresh(1 / HZ)
     for (const f of [...frames]) { frames.delete(f); f(now) }
-    await new Promise((ok) => setTimeout(ok, a.paused ? 9 : 0))   // the start is waited for by timers
+    due()
+    await new Promise((ok) => truly(ok, 0))
     if (now > 200000) throw new Error('it does not play')
     if (a.paused) continue
     from ||= now
@@ -76,6 +91,41 @@ async function drive(rate: (s: number) => number, speed: number) {
   return { shake: 100 * Math.sqrt(off.reduce((s, x) => s + x * x, 0) / off.length), median: apart[apart.length >> 1]!, p99: apart[Math.floor(0.99 * apart.length)]!, sets: b.rates.length }
 }
 
+/** Lap A runs over into the next file at 5 s, which is `late` in moving (WEB-242). → A's frames over the seam, and how far apart the two at the most, frames. */
+async function over(late: number) {
+  const N = 201, T = 10, SEAM = 5, t = Array.from({ length: N }, (_, i) => (i * T) / (N - 1))
+  now = 0
+  frames.clear()
+  put.clear()
+  const one = new Video(SEAM), two = new Video(20, late), a = new SeamFilm([one, two] as unknown as [HTMLVideoElement, HTMLVideoElement], SEAM), b = new Video(), p = new PairSync(a, b as unknown as HTMLVideoElement, t, t, FPS)
+  const seen: number[] = []
+  let apart = 0, stood = 0, was = 0
+  p.seek(0.35)
+  p.toggle()
+  while (a.currentTime < 7.5) {
+    now += 1000 / HZ
+    for (const v of [one, two, b]) v.refresh(1 / HZ)
+    for (const f of [...frames]) { frames.delete(f); f(now) }
+    due()
+    await new Promise((ok) => truly(ok, 0))
+    if (now > 60000) throw new Error('it stays at the seam')
+    if (a.paused || now < 700) continue
+    const k = Math.min(Math.floor(a.currentTime * FPS + 1e-6), a.currentTime < SEAM + 1e-9 && !two.currentTime ? SEAM * FPS - 1 : Infinity)
+    if (seen[seen.length - 1] !== k) { stood = Math.max(stood, seen.length ? now - was : 0); was = now; seen.push(k) }
+    apart = Math.max(apart, Math.abs(a.currentTime - b.currentTime) * FPS)
+  }
+  // Back over it while it plays, and stopped there.
+  p.seek(0.45)
+  for (let i = 0; i < 20; i++) { now += 1000 / HZ; for (const v of [one, two, b]) v.refresh(1 / HZ); due(); await new Promise((ok) => truly(ok, 0)) }
+  const back = !one.paused && two.paused && two.currentTime === 0 && Math.abs(a.currentTime - b.currentTime) * FPS < 1.5
+  p.toggle()
+  due()
+  const rest = one.paused && b.paused
+  p.close()
+  a.close()
+  return { lost: seen.slice(1).filter((x, i) => x > seen[i]! + 1).length, stood, apart, back, rest }
+}
+
 let bad = 0
 for (const [name, rate, speed, shake, median, p99] of [
   ['two laps alike', (s: number) => 1 + 0.12 * Math.sin(s * 0.9) + 0.06 * Math.sin(s * 2.3), 1, 1.2, 0.25, 1],
@@ -85,5 +135,10 @@ for (const [name, rate, speed, shake, median, p99] of [
   const r = await drive(rate, speed), ok = r.shake < shake && r.median < median && r.p99 < p99
   if (!ok) bad++
   console.log(`${ok ? 'ok   ' : 'FAIL '} ${name}: the rate ${r.shake.toFixed(2)} % off what the laps ask for (limit ${shake}), set ${r.sets} times; apart ${r.median.toFixed(2)} frames at the median, ${r.p99.toFixed(2)} at p99 (limits ${median}, ${p99})`)
+}
+for (const [name, late, stood, apart] of [['a lap over two files', 0.035, 70, 2.5], ['the next file 0.7 s late', 0.7, 900, 5]] as const) {
+  const r = await over(late), ok = !r.lost && r.stood < stood && r.apart < apart && r.back && r.rest
+  if (!ok) bad++
+  console.log(`${ok ? 'ok   ' : 'FAIL '} ${name}: ${r.lost} jumps, a frame stood ${r.stood.toFixed(0)} ms at the most (limit ${stood}), the two apart ${r.apart.toFixed(1)} frames (limit ${apart})${r.back ? '' : '; not played on after a seek back'}${r.rest ? '' : '; one plays on when stopped'}`)
 }
 process.exit(bad ? 1 : 0)

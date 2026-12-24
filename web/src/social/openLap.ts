@@ -7,6 +7,14 @@ type Doc = Document & { startViewTransition?: (f: () => Promise<void>) => { fini
 const HERO = '[data-lap-media]', NAME = 'view-transition-name'
 const WAIT = 320, BACK = 140
 let moving = false
+let over: Promise<unknown> = Promise.resolve()
+/** The picture has arrived and a frame has been shown: time for what is not in sight yet (WEB-242). */
+export const arrived = (): Promise<void> => over.then(() => new Promise((ok) => {
+  const t = setTimeout(ok, 300)   // a tab in the background has no frames
+  requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); ok() }))
+}))
+// The page is fetched at the press, not in the frame that is held for its picture: the first lap of a visit had all of that in one (WEB-242).
+addEventListener('pointerdown', (e) => { if ((e.target as Element).closest?.('.k-media, a[href^="#/lap/"]')) void import('./LapPage').catch(() => {}) }, { passive: true, capture: true })
 const can = (): boolean => !moving && !!(document as Doc).startViewTransition && !reducedMotion() && !document.hidden
 const inView = (e: Element): boolean => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 40 && r.top < innerHeight - 40 }
 
@@ -26,7 +34,7 @@ function morph(from: HTMLElement, go: () => void, find: () => HTMLElement | null
     }
     to?.style.setProperty(NAME, 'lap-media')
   })
-  void t.finished.catch(() => {}).then(() => {
+  over = t.finished.catch(() => {}).then(() => {
     to?.style.removeProperty(NAME)
     document.documentElement.classList.remove('to-lap')
     moving = false
@@ -54,6 +62,9 @@ let was = place()
 // Where each page of this visit was left. Back to one waits until it is long enough again, or until a hand moves it. Home does its own (FeedList.tsx).
 const left = new Map<number, number>()
 let seeking = 0
+/** The page being drawn is come back to, and was left further down: all of it is wanted at once. */
+let down = false
+export const cameBackDown = (): boolean => down
 addEventListener('scroll', () => { if (!seeking) left.set(was, scrollY) }, { passive: true })
 for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { clearInterval(seeking); seeking = 0 }, { passive: true, capture: true })
 function seek(y: number): void {
@@ -75,6 +86,7 @@ export function turnPage(leftLap: string | null, home: boolean, show: () => void
   was = now
   clearInterval(seeking)
   seeking = 0
+  down = y > 0
   const draw = () => { scrollTo(0, 0); show(); if (y) seek(y) }
   if (!hero || !inView(hero)) return draw()
   const id = CSS.escape(leftLap!), href = CSS.escape(`#/lap/${encodeURIComponent(leftLap!)}`)

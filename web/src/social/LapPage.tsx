@@ -37,6 +37,7 @@ import { LapStage } from './LapStage'
 import { LapTraces } from './LapTraces'
 import type { Corner, Learner } from './learn'
 import { stretchOf } from './lesson'
+import { arrived, cameBackDown } from './openLap'
 import { FromFile, Remove, mayShow } from './OwnPost'
 import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
@@ -87,6 +88,10 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   // How many the thread says there are: it counts one that is still being kept.
   const [told, tell] = useState<number | null>(null), reread = () => { api.comments(props.id).then(said.set, () => {}) }
   useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null); takePen(false); setDrawing(null); showDrawn(null) }, [props.id])
+
+  // What is under the picture is drawn once that has arrived: with it, it was one frame of 100 ms, 250 on a slower phone (WEB-242).
+  const [rest, setRest] = useState(() => !!props.deep || cameBackDown())
+  useEffect(() => { let on = true; void arrived().then(() => { if (on) setRest(true) }); return () => { on = false } }, [])
 
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
@@ -180,14 +185,14 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post analysis</Chip> : null}
           </div>
           {vs?.open && !rec.sure ? <p class="k-meta">Whether the open recording is from this track hasn't been checked.</p> : null}
-          {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer ? (
+          {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer && rest ? (
             <LapTraces answer={answer} names={[isMine ? 'This lap' : name, vsName ?? undefined]} cursor={cursor} onAt={scrub} playing={playing} onToggle={toggle} window={window_} onWindow={setWindow} pins={pins} deep={props.deep} />
           ) : <Skeleton h={360} radius="var(--r-m)" />}
         </Section>
         {isMine && board.data && !board.data.some((e) => e.post.author.id !== post.author.id) ? <Section title="Compare it with"><Later quiet load={choices} with={{ of: post.id }} /></Section> : null}
-        {answer ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
-        {post.demo ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
-        {board.data ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
+        {answer && rest ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
+        {post.demo || !rest ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
+        {board.data && rest ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
       </div>
       {wide ? <aside class="lp-side">{driver}<About post={post} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}
 
