@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import '../boards/board.css'
 import '../boards/puzzle.css'
+import { TEXT } from '../kit/textSize'
 import { gap, kmh, lapTime, U } from '../app/format'
 import { openSend } from '../community/actions'
 import { guess, puzzle, puzzleWeeks, thisWeek, weekFrom } from '../community/api/puzzle'
@@ -39,13 +40,13 @@ function Stage(props: { p: Puzzle; corner: number | null; pick: (n: number) => v
     if (told) drawQuickMap(ctx, size, ink, { laps: laps.map((lap, slot) => ({ lap, slot })), focus: 1, parts: p.answer!.parts ?? [], mode: 'quicker', selected: p.answer!.parts?.findIndex((x) => x.corner === props.corner) ?? null }, now.view)
     else drawLines(ctx, size, ink, { ...lines, corner: null }, now.view)
     if (told) return
-    ctx.font = '700 12px ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif'
+    ctx.font = `700 ${12 * TEXT}px ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     for (const c of p.corners) {
       const [x, y] = labelAt(c, size)
       ctx.fillStyle = c.n === props.corner ? ink.fg : ink.sf3
-      ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.fill()
+      ctx.beginPath(); ctx.arc(x, y, 14 * TEXT, 0, 2 * Math.PI); ctx.fill()
       ctx.fillStyle = c.n === props.corner ? ink.bg : ink.fg
       ctx.fillText(`C${c.n}`, x, y + 0.5)
     }
