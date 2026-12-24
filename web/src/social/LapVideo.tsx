@@ -7,6 +7,7 @@ import { store } from '../app/store'
 import { ClipSync, type Clip, type Stretch } from './clipSync'
 import type { ClipVideo, LapPost } from './contracts'
 import { shouldPlay } from './kept'
+import type { Corner } from './learn'
 import { atFraction } from './maths'
 import type { Ref } from './refs'
 import { Poster, lineOf, preparing, useMedia } from './ui'
@@ -94,7 +95,7 @@ export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: numb
 
 /** `vs`: the lap it is compared with. With a video of its own the two can be watched side by side (WEB-105):
  *  at once when it is a lap of the user's own, else at the press of a button. `stretch`: the part of the lap to keep to (WEB-120). */
-export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; vs: Ref | null; vsName: string; mine: boolean; stretch?: Stretch }) {
+export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; vs: Ref | null; vsName: string; mine: boolean; stretch?: Stretch; corners?: readonly Corner[] }) {
   const { post, vs } = props
   const { media, fraction } = useMedia(post)
   const [want, setWant] = useState<boolean | null>(null)
@@ -103,7 +104,7 @@ export function LapVideo(props: { post: LapPost; isMine: boolean; at: number | n
   const pair = can && (want ?? props.mine)
   useEffect(() => { if (pair && !Pair) import('./SideBySide').then((m) => setPair(() => m.default), (e) => { console.error(e); setWant(false) }) }, [pair])
   if (!media) return null
-  if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onClose={() => setWant(false)} />
+  if (pair && Pair) return <Pair key={vs!.id} post={post} fraction={fraction} vs={vs!} vsName={props.vsName} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} corners={props.corners} onClose={() => setWant(false)} />
   // Two that open by themselves have no button for it: it would be there for a moment only, and gone under the pointer.
   if (media.video) return <Player key={media.video.url} post={post} video={media.video} at={props.at} onAt={props.onAt} sync={props.sync} stretch={props.stretch} onPair={can && (want !== null || !props.mine) ? () => setWant(true) : undefined} />
   return <div class="soc-video"><Waiting post={post} isMine={props.isMine} fraction={fraction} /></div>

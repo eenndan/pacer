@@ -4,13 +4,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { useStore } from '../app/store'
+import { Icon } from '../kit/Icon'
+import { Segmented } from '../kit/controls'
 import { api } from './api'
 import { CONDITIONS, VEHICLE_CLASSES, type FeedScope } from './contracts'
 import { WHEN, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
 import { FeedList, type FeedHandle } from './FeedList'
 import { beside, follow as followOne, followed, homeList } from './kept'
 import { onGone } from './gone'
-import { chooseLapFile } from './openFile'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
 import { Avatar, Failed, Heading, failed, useAsync, type Loaded } from './ui'
@@ -88,8 +89,7 @@ function NoLaps() {
 function Open() {
   const s = useStore((x) => x.session)
   return s && !document.getElementById('drop') ? (
-    <p class="soc-panel soc-open"><span><b>{s.track.name ?? s.name}</b> is open: {s.laps.filter((l) => l.valid).length} laps.</span> <a class="soc-btn" href="#/analyse">Back to it</a>
-      <span class="note">Or drop another recording anywhere.</span></p>
+    <p class="soc-panel soc-open"><span><b>{s.track.name ?? s.name}</b> is open: {s.laps.filter((l) => l.valid).length} laps.</span> <a class="soc-btn" href="#/analyse">Back to it</a></p>
   ) : null
 }
 
@@ -134,23 +134,12 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
     <div class="soc-home">
       <header class="soc-head">
         <Open />
-        <div class="soc-first">
-          <Heading title="" class="soc-top">Laps</Heading>
-          <button type="button" class="soc-act soc-again" title="Refresh (R)" aria-label="Refresh" aria-keyshortcuts="R" onClick={() => list.current.refresh?.()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4.5v4.9h-4.9" /></svg></button>
-          <span class="note"><button type="button" class="link soc-file" onClick={shareALap}>Share a lap…</button> <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></span>
-        </div>
-        {/* Short, and each sentence a block of its own: the largest text of Home is its LCP, and the drop screen's is painted first (WEB-136). */}
-        <p class="note soc-what"><span>Samples by invented drivers, and the laps you share.</span> <span class="wide">All of it stays in this browser.</span></p>
+        <Heading title="" class="soc-top soc-sr">Laps</Heading>
         <div class="soc-bar1">
-          <nav class="soc-filter" aria-label="Whose laps">
-            <a href={to.home('everyone', q)} aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>
-            <a href={to.home('following', q)} aria-current={scope === 'following' ? 'page' : undefined}>Following</a>
-            <a class="soc-watch-all" href="#/watch" title="These laps full screen, one after another" onClick={() => list.current.watch?.()}>Watch</a>
-          </nav>
-          <button type="button" aria-expanded={open || !!q} aria-controls="soc-filters" disabled={!!q} onClick={() => setOpen(!open)}>Filters</button>
-          <form role="search" onSubmit={(e) => { e.preventDefault(); location.hash = to.search(String(new FormData(e.currentTarget).get('q')).trim()) }}>
-            <input type="search" name="q" aria-label="Search drivers and tracks" placeholder="Find a driver or a track" autocomplete="off" />
-          </form>
+          <Segmented look="tabs" label="Whose laps" value={scope} options={[{ value: 'everyone', label: 'For you', href: to.home('everyone', q) }, { value: 'following', label: 'Following', href: to.home('following', q) }]} />
+          <a class="k-icon-btn" href={to.search('')} aria-label="Search drivers and tracks"><Icon name="magnifying-glass" /></a>
+          <button type="button" class="k-icon-btn" aria-label="Filters" aria-expanded={open || !!q} aria-controls="soc-filters" disabled={!!q} onClick={() => setOpen(!open)}><Icon name="sliders-horizontal" /></button>
+          <button type="button" class="k-icon-btn soc-again" title="Refresh (R)" aria-label="Refresh" aria-keyshortcuts="R" onClick={() => list.current.refresh?.()}><Icon name="arrow-counter-clockwise" size={22} /></button>
         </div>
         {open || q ? <Filtered scope={scope} f={f} /> : null}
       </header>
