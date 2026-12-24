@@ -20,7 +20,7 @@ import { to } from './routes'
 import { fromFile } from './setup'
 import { lineOf } from './ui'
 
-const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 4   // 4: `setup` (WEB-283); 1: `letter` (WEB-229); 2: the other lap's video (WEB-238); 3: a talk and its sound (WEB-252)
+const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 5   // 1: `letter` (WEB-229); 2: the other lap's video (WEB-238); 3: a talk and its sound (WEB-252); 4: `setup` (WEB-283); 5: who sends it, where that is no driver of it (WEB-287)
 const HEAD = 16, HASH = 32, BLOCK = 1 << 20
 /** A quarter of an hour of video at the clips' own rate; and far more than any lap's text. */
 export const FILE_MAX = 512e6
@@ -309,18 +309,24 @@ export async function openLapFile(f: File): Promise<Opened | { line: string }> {
     if (heard && talk) talk.sound = heard.type
     const { post, added } = await api.importPost(lap, files), beside: (LapPost | null)[] = [], { known } = await import('./inOut')
     // One of a driver the reader blocked is left out, and the notes about it with it. So is one said to be a third person's (WEB-235): nobody
-    // speaks for another, so it is the one that is here already, or none.
+    // speaks for another, so it is the one that is here already, or none. A file that names its sender beside the laps' drivers says so on the page,
+    // and its laps come as they would in files of their own (WEB-287).
     // Only the sender's own brings its video along: nobody hands over another's (WEB-238). No room for it, and the lap comes without.
-    const whole1 = (o: SharedLap, i: number) => (i || !other.clip ? api.importPost(o) : api.importPost({ ...o, clip: letter!.clip! }, other).catch(() => api.importPost(o)))
-    for (const [i, o] of (letter?.others ?? []).entries()) beside.push(await (sameDriver(o, lap) ? whole1(o, i).then((r) => r.post) : known(api as LocalApi, o)).catch(() => null))
+    const whole1 = (o: SharedLap, i: number) => (i || !other.clip || letter!.from ? api.importPost(o) : api.importPost({ ...o, clip: letter!.clip! }, other).catch(() => api.importPost(o)))
+    for (const [i, o] of (letter?.others ?? []).entries()) beside.push(await (sameDriver(o, lap) || letter!.from ? whole1(o, i).then((r) => r.post) : known(api as LocalApi, o)).catch(() => null))
     if (added) refreshFeed()
     const why = files.clip || other.clip ? await import('./clipStore').then((m) => m.whyNoFiles()) : null
     const at = { added, trackId: post.track.id, by: post.author.id, ...(why ? { less: `Opened without the video: ${why}.` } : {}) }
-    if (post.mine) return { ...at, hash: to.lap(post.id) }
+    if (post.mine && !letter?.from) return { ...at, hash: to.lap(post.id) }
     const { keepLetter, letterOf, noteSeed } = await import('../friends/letters')
     // The lap again without a word: what was said with it stays.
     const k = (!letter && await letterOf(post.id)) || await keepLetter(await idOf(lap), letter ?? { note: '', others: [] }, [post, ...beside], heard?.bytes)
     await noteSeed([post, ...beside.filter((p, i): p is LapPost => !!p && sameDriver(letter!.others[i]!, lap))], lap.author.avatarSeed)
+    if (letter?.from) {
+      for (const [i, p] of beside.entries()) if (p && !sameDriver(letter.others[i]!, lap)) await noteSeed([p], letter.others[i]!.author.avatarSeed)
+      const all = [post, ...beside].flatMap((p) => p ?? []), own = all.find((p) => p.mine), rest = all.filter((p) => p !== own)
+      return { ...at, hash: to.compare(...[...rest, ...(own ? [own] : [])].map((p) => p.id)) }
+    }
     const mine = k.answers ?? [k.analysis?.a, k.analysis?.b].find((id) => beside.some((p) => p?.mine && p.id === id))
     return { ...at, hash: mine ? to.compare(post.id, mine) : to.compare(post.id) }
   } catch (e) {

@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks
 import { api } from './api'
 import type { User } from './contracts'
 import './mention.css'
+import { byFile } from '../friends/names'
 import { typingAt } from './mention'
 import { Avatar } from '../kit/Avatar'
 
@@ -63,7 +64,7 @@ export function MentionInput(props: { value: string; onValue: (v: string) => voi
       <ul id={id} role="listbox" aria-label="Drivers" class={props.up ? 'up' : undefined} hidden={!open}>
         {offer.map((u, i) => (
           <li key={u.id} id={`${id}-${i}`} role="option" aria-selected={i === on} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); take(u) }}>
-            <Avatar user={u} size={32} /><span><b>{u.name}</b><small>@{u.handle}</small></span>
+            <Avatar user={u} size={32} /><span><b>{u.name}</b><small>@{u.handle}{byFile(u) ? ', not told' : ''}</small></span>
           </li>
         ))}
       </ul>

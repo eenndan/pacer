@@ -7,6 +7,7 @@ import { readTalk, type Talk } from '../../talk/clock'
 import { dropSounds, putSound, soundOf } from '../../talk/keep'
 import { factsOf, why } from '../facts'
 import { dressed, paged } from '../paged'
+import { byFile } from '../../friends/names'
 import { lapsOf, lost, reader, signedIn, visible, type Reader } from '../reader'
 import { play } from '../scenes'
 import { asksScene, reviewsScene } from '../scenes/reviews.scene'
@@ -62,6 +63,7 @@ export async function askReview(d: ReviewAsk): Promise<ReviewRequest> {
   const r = await reader(), lap = r.lap(d.postId), people = (d.to.handles ?? []).map((h) => { const u = r.byHandle(h); if (!u || r.blocked(u.id)) throw lost('That driver'); return u.id })
   signedIn(r)
   if (lap?.author.id !== r.id || lap.source) throw new SocialError('forbidden', 'Ask about a lap of your own.')
+  if (people.some((id) => byFile({ id }))) throw no('Whoever came in a lap file reads no requests here. Send them a file.')
   if (lap.visibility === 'private') throw no('Only you can see this lap. Let others see it first.')
   if (lap.visibility === 'followers' && (d.to.anyone || d.to.clubId || people.some((id) => !r.follows(id, r.id)))) throw no('Only followers can see this lap: ask one of them.')
   if ((d.corners?.length ?? 0) > 3 || people.length > 3) throw no('Three corners and three drivers at most.')
