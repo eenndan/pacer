@@ -15,3 +15,5 @@
 .ex { max-width: 1440px; } .soc:has(> .ex) { max-width: 1488px; }
 @media (min-width: 1500px) { .mosaic { grid-template-columns: repeat(6, minmax(0, 1fr)); } .mosaic .right { grid-column: 5 / span 2; } }
 .mosaic { border-radius: var(--r-l); overflow: hidden; } @media (max-width: 767px) { .mosaic { border-radius: 0; } .dcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Collections share the row's width, and one shape. */
+@media (min-width: 768px) { .ex-shelf > .col-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; } .ex-shelf > .col-shelf > .col-card { min-width: 0; } .ex-shelf .col-cover { aspect-ratio: 16 / 10; border-radius: var(--r-l); } }

@@ -78,7 +78,7 @@ export default function Search(props: { q: string }) {
         {text ? <button type="button" class="k-icon-btn" aria-label="Clear" onClick={() => { type(''); field.current?.focus() }}><Icon name="x" size={18} /></button> : null}</div>
       {error ? <Failed line={error} retry={() => again((x) => x + 1)} /> : !asked ? <Before /> : !found ? <Skeleton h={200} /> : (
         <>
-          <div class={`sch-found ${found.laps.length + found.sets.length && found.drivers.length + found.tracks.length + found.clubs.length ? 'two' : ''}`}>
+          <div class={`sch-found ${!(found.laps.length + found.sets.length) ? '' : found.drivers.length + found.tracks.length + found.clubs.length > 3 ? 'two' : 'few'}`}>
           <div class="sch-names">
           {found.drivers.length ? <section aria-labelledby="sch-d"><h2 id="sch-d">Drivers</h2>{found.drivers.slice(0, 6).map(({ user, stats, isMe }) => <Row key={user.id} href={to.user(user.handle)} title={user.name} line={`@${user.handle} · ${plural(stats.laps, 'lap')}${isMe ? ' · you' : ''}`} keep={{ seed: user.avatarSeed }} pic={<Avatar user={user} size={44} />} />)}</section> : null}
           {found.tracks.length ? <section aria-labelledby="sch-t"><h2 id="sch-t">Tracks</h2>{found.tracks.slice(0, 6).map(({ track, record, laps }) => <Row key={track.id} href={to.track(track.id)} title={track.name} line={`${metres(track.lengthM)} · ${plural(laps, 'lap')}${record ? ` · record ${lapTime(record.lapTimeS)}` : ''}`} keep={{}} pic={<Line of={track} />} />)}</section> : null}
