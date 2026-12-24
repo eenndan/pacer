@@ -34,7 +34,13 @@ function Join(props: { done: () => void }) {
 }
 /** Does `act` as the reader. Closed without a name, nothing happens. */
 export async function asMe(from: HTMLElement | null, act: () => unknown): Promise<void> {
-  if (!(await api.me())) {
+  await joined(from, false, act)
+}
+/** The same for what leaves with a name on it (WEB-229): who is still called "You" is asked too. */
+export const asNamed = (from: HTMLElement | null, act: () => unknown): Promise<void> => joined(from, true, act)
+async function joined(from: HTMLElement | null, named: boolean, act: () => unknown): Promise<void> {
+  const me = await api.me()
+  if (!me || (named && me.handle === 'you')) {
     let there = false
     await openSheet({ title: 'Who is driving?' }, (close) => <Join done={() => { there = true; touch('~scenes'); close() }} />)
     if (!there) { from?.focus({ preventScroll: true }); return }

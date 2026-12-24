@@ -46,11 +46,11 @@ export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
 // `rows`: so many are drawn (WEB-148).
 const ROWS = 40
-type Tab = 'recordings' | 'tracks'
+type Tab = 'recordings' | 'tracks' | 'friends'
 const view: { text: string; track: string; sky: string; order: Order; rows: number; tab: Tab } = { text: '', track: '', sky: '', order: 'newest', rows: ROWS, tab: 'recordings' }
 /** WEB-172: the conditions filter's last (library_dialog._NO_RECORD). */
 const NO_RECORD = 'none'
-const logbook = () => import('./Logbook')
+const logbook = () => import('./Logbook'), friends = () => import('../friends/Shelf')
 /** The recording that is open, if all of it is: one chapter alone is not the recording in the list (WEB-172). */
 const openOne = (all: SessionRecord[]): string => {
   const { session: s, files } = store.get(), r = s && files[0] ? homeOf(all, s.key, refsOf(files)) : undefined
@@ -251,8 +251,8 @@ export default function Library() {
         {all.length ? <button type="button" class="k-btn small lib-add" onClick={() => dispatchEvent(new Event('pacer:add'))}><Icon name="plus" size={18} />Add video</button> : null}
         <button type="button" class="k-icon-btn lib-more" aria-label="Back up, restore and your data" onClick={() => openKeep(all, bytes, used, again)}><Icon name="sliders-horizontal" />{bare(all) ? <i /> : null}</button>
       </header>
-      <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }]} />
-      {v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
+      <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }, { value: 'friends', label: 'Friends' }]} />
+      {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
         <Empty title="No recordings yet" line="Every video you open is kept here with its laps." icon="folder-open" action={{ label: 'Add video', onClick: () => dispatchEvent(new Event('pacer:add')) }} />
       ) : (
         <>

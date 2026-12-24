@@ -1,5 +1,5 @@
 import type { Action } from '../actions'
-import { lapsOf } from './saves'
 
-export default { id: 'file', label: 'Lap file', icon: 'file-arrow-up', order: 63, when: (w, [p]) => w.kind === 'lap' && !!p?.mine,
-  run: async (w, from) => { const [[p], m] = await Promise.all([lapsOf(w), import('../../social/SaveFile')]); m.openSave(from, p) } } satisfies Action
+/** WEB-229: one file with the lap, or the comparison and its notes; the person sends it. */
+export default { id: 'file', label: 'Send to a friend as a file', icon: 'file-arrow-up', order: 6, when: (w, laps) => (w.kind === 'lap' || w.kind === 'compare' || w.kind === 'analysis') && laps.some((p) => p.mine),
+  run: async (w, from) => (await import('../../friends/SendFriend')).sendWhat(from, w) } satisfies Action

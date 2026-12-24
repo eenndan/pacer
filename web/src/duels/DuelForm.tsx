@@ -13,6 +13,7 @@ import type { User, VehicleClass } from '../social/contracts'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { FORMATS } from './words'
+import Choices from '../friends/Choices'
 import './duels.css'
 
 export interface DuelStart { handle?: string; trackId?: string; vehicleClass?: VehicleClass; format?: DuelFormat; days?: number }
@@ -53,6 +54,7 @@ function Form(props: DuelStart & { close: () => void }) {
     return (
       <div class="du-form">
         <label class="du-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Who do you want to beat?" aria-label="Find a driver" value={text} onInput={(e) => type(e.currentTarget.value)} /></label>
+        {text ? null : <Choices lone few={3} onGo={props.close} head={(x) => <h3>{x.local ? 'Your last lap' : `At ${x.post.track.name}`}</h3>} />}
         <ul class="du-people">{has.map(({ user, line }) => <li key={user.id}><button type="button" onClick={() => pick(user.handle)}><Avatar user={user} size={48} /><span><b>{user.name}</b><small class="k-meta">{line}</small></span><Icon name="caret-right" size={18} /></button></li>)}</ul>
         {has.length ? null : <p class="k-meta">No driver by that name.</p>}
       </div>

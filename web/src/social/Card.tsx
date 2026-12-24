@@ -104,6 +104,7 @@ function Over(props: { post: LapPost; film: boolean; note?: string }) {
         {record && !post.demo ? <RankChip rank="record">Record</RankChip> : h?.kind === 'best' && h.stands ? <RankChip rank="pb" /> : null}
         {post.demo ? <span class="fd-glass">Demo</span> : null}
         {post.visibility === 'public' || post.source ? null : <span class="fd-glass"><Icon name="lock-simple" size={14} />{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
+        {post.source ? <span class="fd-glass"><Icon name="file-arrow-up" size={14} />From a file</span> : null}
         {props.note ? <span class="fd-glass">{props.note}</span> : null}
       </span>
       <span class="fd-foot">
