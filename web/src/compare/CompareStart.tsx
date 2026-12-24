@@ -43,7 +43,7 @@ async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; clo
   const friends = flat(await Promise.all(bestOfEach(await friendLaps()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map(async (ref): Promise<Pair | null> => { const own = await myBestBeside(fromPost(ref)); return own ? { ref, own: own.post } : null })))
   // With no lap of the reader's own the page opens on the first of these: one with an answer.
   if (!mine.length && !friends.length) {
-    const far = close.filter((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4), first = await clearest((far.length ? far : close).map((p) => [p.own, p.ref] as const)).catch(() => null), i = close.findIndex((p) => p.own === first?.[0])
+    const far = close.filter((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4), first = await clearest([...far, ...close.filter((p) => !far.includes(p))].map((p) => [p.own, p.ref] as const), close.length).catch(() => null), i = close.findIndex((p) => p.own === first?.[0])
     if (i > 0) close.unshift(...close.splice(i, 1))
   }
   const both = (p: Pair) => [p.ref.id, p.own.id].sort().join(' '), shown = new Set([...mine, ...ahead].map(both))

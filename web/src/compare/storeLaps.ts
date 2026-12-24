@@ -157,10 +157,10 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
     const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]
     if (best) return [x, fromPost(best)]
   }
-  // A sample lap beside another: the quickest whose comparison has an answer, not always the record.
-  const quicker = isSample(post) ? board.filter((e) => e.post.lapTimeS < post.lapTimeS && isSample(e.post)).map((e) => [post, e.post] as const) : []
+  // A sample lap beside another: the quickest whose comparison has an answer, not always the record; and beside the record itself, who is next with one.
+  const others = isSample(post) ? board.filter((e) => e.post.author.id !== post.author.id && isSample(e.post) && e.post.conditions === post.conditions).map((e) => e.post) : [], ahead = others.filter((p) => p.lapTimeS < post.lapTimeS), quicker = (ahead.length ? ahead : others).map((p) => (ahead.length ? [post, p] : [p, post]) as readonly [LapPost, LapPost])
   const shown = quicker.length > 1 ? await import('../community/facts').then((m) => m.clearest(quicker)).catch(() => null) : null
-  if (shown) return [fromPost(shown[1]), x]
+  if (shown) return shown[0] === post ? [fromPost(shown[1]), x] : [x, fromPost(shown[0])]
   const list = board.filter((e) => e.post.author.id !== post.author.id), any = all.filter((e) => e.post.author.id !== post.author.id), next = list.find((e) => e.post.lapTimeS <= post.lapTimeS) ?? list[0] ?? any[0]
   if (!next) {
     const other = (await friends())[0] ?? (post.mine ? await myBestBeside(x) : null)

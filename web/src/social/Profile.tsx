@@ -52,12 +52,10 @@ async function lapsOf(handle: string): Promise<LapPost[]> {
 }
 /** The lap nearest its record: what stands behind their name. */
 const finest = (laps: readonly LapPost[]): LapPost | undefined => [...laps].sort((a, b) => (a.toRecordS ?? 1e3) / a.lapTimeS - (b.toRecordS ?? 1e3) / b.lapTimeS || b.createdAt - a.createdAt)[0]
-/** What Compare opens on a driver's page: the two of us where we are nearest, else their best lap beside the record there. */
+/** What Compare opens on a driver's page: the two of us where we are nearest, else their best lap and what is best beside it. */
 async function pairFor(apart: Apart | null, best: LapPost | undefined): Promise<string | null> {
   if (apart) return to.compare(apart.b.id, apart.a.id)
-  if (!best) return null
-  const other = (await api.leaderboard(best.track.id, { vehicleClass: best.vehicleClass }).catch(() => [])).find((e) => e.post.author.id !== best.author.id)?.post
-  return other ? to.compare(other.id, best.id) : to.compare(best.id)
+  return best ? to.compare(best.id) : null   // the studio finds the lap that says most beside it (storeLaps.ts besides)
 }
 
 const year = () => String(new Date().getFullYear())
