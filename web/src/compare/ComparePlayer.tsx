@@ -212,6 +212,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   }
   const rest = useRef(resting)
   rest.current = resting
+  useEffect(() => rest.current(), [placed])     // one just drawn stays on the picture
 
   // ---- the engine: one for the clips there are ----
   const again = useRef(false)
