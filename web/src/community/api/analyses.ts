@@ -10,7 +10,7 @@ import { analysesScene, analysisTalkScene } from '../scenes/analyses.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
 import { letters, writerOf } from '../../friends/letters'
-import { readTalk, type Talk } from '../../talk/clock'
+import type { Talk } from '../../talk/clock'
 import { dropSounds, putSound } from '../../talk/keep'
 import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
 
@@ -76,7 +76,7 @@ export async function postAnalysis(d: AnalysisDraft): Promise<Analysis> {
   if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
   // The sample drivers let everyone; the rule of this browser's own profile is for whoever else reads here (?social-as=).
   for (const p of [a, b]) if (!mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare)) throw new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`)
-  const id = newId('an', d.key), at = Date.now(), talk = d.talk && readTalk(d.talk, (p) => p === a.id || p === b.id)
+  const id = newId('an', d.key), at = Date.now(), talk = d.talk && (await import('../../talk/clock')).readTalk(d.talk, (p) => p === a.id || p === b.id)
   if (d.talk && (!talk || !talk.sound !== !d.sound)) throw no('That talk can’t be posted. Record it again.')
   // The sound first: a post never says it has one that is not there.
   if (d.sound) await putSound(id, r.id, d.sound)

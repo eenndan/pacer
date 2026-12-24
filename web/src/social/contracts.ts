@@ -809,6 +809,10 @@ export interface SocialApi {
   /** The words and tags of one of the user's own laps (WEB-117); 'invalid' for anything PostEdit does not name. Every record, rank and
    *  filter goes by the new class at once, as if it had been shared in it. */
   editPost(postId: string, change: PostEdit): Promise<LapPost>
+  /** How many of the user's own laps say their weight, and all of them without it, at once or not at all (WEB-292). What else a lap was driven
+   *  with stays, and nobody is told: no lap counts as edited for it. */
+  weighed(): Promise<number>
+  unweigh(): Promise<number>
   /** Who may see one of the user's own laps, from now on (WEB-111). Its place in time stays that of the share. */
   setVisibility(postId: string, visibility: Visibility): Promise<LapPost>
   /** One of the user's own laps, to be given to somebody (WEB-115): `clip` and `poster` once its video is ready. Another's is

@@ -1215,6 +1215,13 @@ export class LocalApi implements SocialApi {
     return this.ownLap(await this.state(), postId, '')
   }
 
+  async weighed(): Promise<number> { const s = await this.state(); return s.me ? (await words()).weighed(s).length : 0 }
+  async unweigh(): Promise<number> {
+    const s = await this.signedIn(), ops = (await words()).unweigh(s)
+    await this.keep(ops, s)
+    return ops.length
+  }
+
   async setVisibility(postId: string, visibility: Visibility): Promise<LapPost> {
     this.ownLap(await this.signedIn(), postId, 'Only its author can change who sees a lap.')
     if (!VISIBILITIES.includes(visibility)) throw new SocialError('invalid', "That can't be chosen here.")
@@ -1261,7 +1268,7 @@ export class LocalApi implements SocialApi {
 
 /** What is decided from a look at the store and says so to `keep`: asked again as long as another tab was quicker (WEB-134). */
 for (const name of ['follow', 'mute', 'block', 'rival', 'setGoal', 'seen', 'report', 'setPrivacy', 'like', 'save', 'tryCorner', 'comment', 'editComment', 'deleteComment', 'restoreComment', 'likeComment', 'renameTrack',
-  'share', 'importPost', 'editPost', 'remove', 'removeAll', 'updateMe', 'signIn', 'makeClub', 'joinClub', 'makeChallenge', 'dropChallenge', 'editClub', 'closeClub', 'editChallenge', 'closeChallenge', 'hideGroup'] as const) {
+  'share', 'importPost', 'editPost', 'unweigh', 'remove', 'removeAll', 'updateMe', 'signIn', 'makeClub', 'joinClub', 'makeChallenge', 'dropChallenge', 'editClub', 'closeClub', 'editChallenge', 'closeChallenge', 'hideGroup'] as const) {
   const f = LocalApi.prototype[name] as (...a: unknown[]) => Promise<unknown>
   LocalApi.prototype[name] = async function (this: LocalApi, ...a: unknown[]) {
     for (let n = 0; ; n++) {

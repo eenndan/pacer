@@ -99,6 +99,23 @@ const cases: Record<string, () => Promise<unknown> | unknown> = {
     is(await read(as((t) => new Date(ms(t)).toISOString().replace('Z', '+01:00')), 'a.csv'));
     is(await read(as((t) => new Date(ms(t)).toISOString().slice(11, -1)), 'a.csv'));
   },
+  // WEB-298: what a file says of its day and its heights is a stranger's word too.
+  async 'days nobody drove on, and heights nowhere on earth'() {
+    const as = (f: (s: number) => string) => ['Timestamp,Latitude,Longitude,Speed (m/s),Altitude (m)', ...Array.from(truth.t, (t, i) => [f(t), truth.lat[i]!.toFixed(7), truth.lon[i]!.toFixed(7), truth.speed[i]!.toFixed(3), i % 50 === 7 ? '1e308' : i % 50 === 9 ? '-1e300' : truth.alt[i]!.toFixed(2)].join(',')), ''].join('\r\n');
+    const from = truth.t[0]!, day = Date.UTC(2026, 11, 24, 10), long = (r: RawTelemetry) => lapsOf(r).laps.find((l) => l.valid)!.distanceM;
+    for (const [what, f] of [['9e15 ms', (t) => String(9e15 + Math.round(1000 * (t - from)))], ['1e14 s', (t) => String(1e10 + (t - from))], ['1973', (t) => String(1.1e8 + (t - from))], ['the year 9999', (t) => new Date(Date.UTC(9999, 11, 1) + 1000 * (t - from)).toISOString()]] as [string, (s: number) => string][]) {
+      const r = await read(as(f), 'a.csv');
+      must(r.gpsMs === undefined, `${what}: its day is taken, ${r.gpsMs?.[0]}`);
+      same(r, 5, `${what}:`);
+    }
+    const r = await read(as((t) => String(day + Math.round(1000 * (t - from)))), 'a.csv');
+    must(r.gpsMs !== undefined && r.gpsMs[0] === day, 'a right day');
+    must(r.alt.every((v) => Math.abs(v) < 1e4), `a height of ${Math.max(...r.alt)}`);
+    same(r, 5, 'heights:');
+    // Millimetres, or nonsense: a lap is no longer by it.
+    const high = await read(vboOf({ ...truth, alt: truth.alt.map(() => 1e7) }));
+    must(Math.abs(long(high) - long(r)) < 5, `a lap of ${long(high).toFixed(0)} m, not ${long(r).toFixed(0)}`);
+  },
   async 'rows twice, rows gone, damaged rows, no fix yet'() {
     const all = vboOf(truth);
     same(await read(rows(all, (c, i) => (i % 7 ? c : [c.join(' ') + '\r\n' + c.join(' ')]))), 5, 'twice:');

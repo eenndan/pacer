@@ -19,7 +19,7 @@ import { CONDITIONS, TITLE_MAX, VEHICLE_CLASSES, type ChallengePage, type Club, 
 import { standing as settled } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
-import { shareALap } from './shareFirst'
+import { shareALap } from './shareALap'
 import { Failed, Heading, failed, lineOf, nth, plural, useAsync } from './ui'
 
 const AT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

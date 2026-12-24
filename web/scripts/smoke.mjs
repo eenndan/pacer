@@ -430,7 +430,7 @@ const WALKS = {
     const size = (i) => b.readUInt32BE(o + 4 * i), same = (n) => { for (let i = 3000; i < 3300; i++) if (size(i) !== size(i + n)) return false; return true }
     while (!same(n)) n++
     const frame = (s) => at.findLastIndex((x) => x <= s + 1e-6), sheet = on('dialog', 'Line up a video'), press = (name) => sheet.getByRole('button', { name, exact: true }).click()
-    const times = () => sheet.locator('video').evaluateAll((all) => all.map((v) => v.currentTime)), still = () => until(page, () => { const v = [...document.querySelectorAll('dialog video')]; return v.length === 2 && v.every((x) => x.readyState >= 2 && !x.seeking) }, 'the two pictures do not come')
+    const times = () => sheet.locator('video').evaluateAll((all) => all.map((v) => v.currentTime)), still = () => until(page, () => { const v = [...document.querySelectorAll('dialog video')]; return v.length === 2 && v.every((x) => x.readyState >= 2 && !x.seeking) }, 'the two pictures do not come').catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('dialog video')].map((v) => ({ ready: v.readyState, net: v.networkState, seeking: v.seeking, at: v.currentTime, of: v.duration, error: v.error?.message, src: v.currentSrc.slice(0, 5) }))))} ${(await sheet.innerText()).slice(0, 200)}`) })
     const aim = async (s) => { await still(); await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s); await page.waitForTimeout(150); await still() }
     const add = async (file) => { await on('button', 'Add a lap').click(); const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^A video without telemetry/).click()]); await asked.setFiles(file); await sheet.waitFor() }
     await demo({ go, on })
@@ -503,9 +503,8 @@ const WALKS = {
     await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click()
     await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg (only me)').waitFor()
     await page.getByRole('dialog').getByRole('button', { name: 'Post', exact: true }).click()
-    await page.getByRole('article').filter({ hasText: words }).waitFor()   // on Home first: the sheet goes there by itself
     step('its page')
-    await on('button', 'See it').click()
+    await on('button', 'See it').click({ delay: 90 })   // as soon as it is there, with a finger's length of a press (WEB-292)
     await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg').waitFor()
     await page.getByText('only you see the weight').waitFor()
     // In a file to a friend with one more lap of the recording: the weight in neither, then in both.
@@ -540,6 +539,35 @@ const WALKS = {
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByText('only you see the weight').waitFor({ state: 'detached' })
     await page.getByText('Two-stroke · tyres 3 sessions', { exact: true }).waitFor()
+    // Typed once more, and off every lap at once, from Settings (WEB-292): it is nowhere in this browser then.
+    step('off every lap')
+    const edit = on('dialog', 'Edit lap')
+    await edit.waitFor({ state: 'detached' })   // the lap's own sheet is still there under it
+    await page.getByRole('dialog').getByRole('button', { name: /^Edit/ }).click()
+    await edit.getByRole('textbox', { name: /^Weight/ }).fill('2999,3')   // no figure along a lap is the same
+    await edit.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('Two-stroke · tyres 3 sessions · 2999.3 kg').waitFor()
+    await edit.waitFor({ state: 'detached' })
+    const kept = () => page.evaluate(async () => {
+      const out = []
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise((ok) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result) })
+        for (const s of db.objectStoreNames) out.push(...await new Promise((ok) => {
+          const r = db.transaction(s).objectStore(s).getAll()
+          r.onsuccess = () => ok(r.result.flatMap((x) => { const t = JSON.stringify(x), at = t.search(/2999\.3(?!\d)/); return at < 0 ? [] : [`${name} ${s} ${x.id}: ${t.slice(Math.max(0, at - 24), at + 8)}`] }))
+        }))
+        db.close()
+      }
+      return [...out, ...Object.keys(localStorage).filter((k) => localStorage[k].includes('2999.3'))]
+    })
+    expect((await kept()).length === 1, `the weight is kept in ${await kept()}`)
+    await go('#/me?privacy')
+    await page.getByText('On 1 lap I shared').waitFor()
+    await on('button', 'Remove my weight').click()
+    await page.getByRole('dialog').getByText(/already saved or sent still hold it/).waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove my weight' }).click()
+    await page.getByText('On no lap I shared').waitFor()
+    expect(!(await kept()).length, `the weight is still kept in ${await kept()}`)
     step('in the studio')
     await go('#/compare/s156/s1')
     const both = on('group', 'What they were driven with')
@@ -974,10 +1002,12 @@ const WALKS = {
       return out
     })
     const was = await kept()
+    // The marks put on somebody's video, and its name, are no recording: the sheet says that they stay (WEB-298).
+    await page.evaluate(() => localStorage.setItem('pacer.compare.films', JSON.stringify([{ lap: '50.000 900', name: 'a.mp4', size: 9, turn: 0, marks: [{ id: 'line', at: 0, t: 1, frame: 30 }] }])))
     step('clear')
     await on('button', 'Back up, restore and your data').click()
     await page.getByRole('dialog').getByRole('button', { name: /^Clear library/ }).click()
-    await page.getByRole('group', { name: 'Clear library?' }).getByText('The video files themselves').waitFor()
+    await page.getByRole('group', { name: 'Clear library?' }).getByText(/The video files themselves.* the names and marks of 1 video without telemetry/).waitFor()
     await on('button', 'Clear 1 recording').click()
     await on('button', 'Undo').waitFor()
     const now = await kept()

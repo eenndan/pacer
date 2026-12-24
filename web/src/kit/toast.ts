@@ -1,11 +1,12 @@
 // One line over the page, gone in 4 s (WEB-203): toast('Saved', { action: { label: 'Undo', run } }). A new one takes the last one's place.
 import './kit.css'
 
-let box: HTMLElement | null = null, timer = 0
+let box: HTMLElement | null = null, timer = 0, turn = 0
+const top = (): HTMLDialogElement | undefined => [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1)
 /** Puts the toast's box in the sheet that is open, the uppermost: all outside a modal one is inert, and the toast's button with it. When that
  *  sheet closes, it goes to the one below, or to the page. */
 function seat(): void {
-  const over = [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1), host = over ?? document.body
+  const over = top(), host = over ?? document.body
   box!.hidePopover?.()
   if (box!.parentElement !== host) host.append(box!)
   over?.addEventListener('close', () => { if (box!.parentElement === over && box!.childElementCount) seat() }, { once: true })
@@ -19,8 +20,7 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     box.setAttribute('aria-live', 'polite')
     box.popover = 'manual'   // over an open sheet too: both are in the top layer
   }
-  seat()
-  const t = document.createElement('div'), line = document.createElement('span')
+  const mine = ++turn, t = document.createElement('div'), line = document.createElement('span')
   t.className = o.bad ? 'k-toast bad' : 'k-toast'
   line.textContent = text
   t.append(line)
@@ -32,9 +32,17 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     b.onclick = () => { end(); run() }
     t.append(b)
   }
-  box.replaceChildren(t)
-  clearTimeout(timer)
   const wait = () => { timer = window.setTimeout(() => (t.matches(':hover, :focus-within') ? wait() : end()), o.ms ?? (o.action ? 6000 : 4000)) }
-  wait()
-  return end
+  const show = () => {
+    if (mine !== turn) return
+    seat()
+    box!.replaceChildren(t)
+    clearTimeout(timer)
+    wait()
+  }
+  // Said as a sheet goes: once it has gone (0.2 s). Moved from the sheet to the page under a finger, its button lost the press (WEB-292).
+  const over = top()
+  if (over?.classList.contains('going')) over.addEventListener('close', show, { once: true })
+  else show()
+  return () => { if (mine === turn) turn++; end() }
 }

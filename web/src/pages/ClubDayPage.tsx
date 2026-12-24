@@ -23,7 +23,7 @@ import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
 import { NotHere } from '../social/NotHere'
 import { to } from '../social/routes'
-import { shareALap } from '../social/shareFirst'
+import { shareALap } from '../social/shareALap'
 import { Heading, failed, plural } from '../social/ui'
 import type { PageProps } from './index'
 

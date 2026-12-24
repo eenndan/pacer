@@ -1,8 +1,8 @@
 // Where the studio's laps come from (WEB-212): shared laps, the open recording, my library; whom to put beside a lap; and what this browser
 // remembers of the comparisons made.
 import { isSample } from '../world/poster'
-import { store as app } from '../app/store'
-import type { ChapterFile, Lap, Session } from '../contracts'
+import { store as app, type AppState } from '../app/store'
+import type { Lap, Session } from '../contracts'
 import { api } from '../social/api'
 import { clipTimes } from '../social/clips'
 import type { LapMedia, LapPost, LapTelemetry, LapTrace, Track, User } from '../social/contracts'
@@ -20,9 +20,18 @@ const urls = new WeakMap<File, string>()
 const byUrl = new Map<string, File>()
 /** The file behind the address of a lap of the open recording (WEB-238). */
 export const fileAt = (url: string): File | undefined => byUrl.get(url.split('#')[0]!)
+type Films = Pick<AppState, 'files' | 'video'>
+/** The open recording's files. The demo's film comes after its laps, once its player has nothing to do (WEB-300): who is in Compare by then, where no
+ *  player waits for it, had the demo's laps without it for good. Four seconds, and the laps go without. */
+async function filmsOf(): Promise<Films> {
+  const { demo, files, video } = app.get()
+  if (!demo || files.length) return { files, video }
+  const { film, filmed } = await import('../demo/film'), f = await Promise.race([film(), new Promise<null>((ok) => setTimeout(ok, 4000, null))])
+  return f ? filmed(f) : { files, video }
+}
 /** The open recording's own file as the lap's film (WEB-233): the lap is a stretch of it, or of it and the next one (WEB-242). */
-function filmOf(s: Session, lap: Lap, files: readonly ChapterFile[]): LapMedia | undefined {
-  const { video } = app.get(), { chapterMediaStartS: starts, chapterDurationS: durs } = s.raw
+function filmOf(s: Session, lap: Lap, { files, video }: Films): LapMedia | undefined {
+  const { chapterMediaStartS: starts, chapterDurationS: durs } = s.raw
   const k = files.findIndex((_, i) => lap.startMediaT >= starts[i]! && lap.startMediaT < starts[i]! + durs[i]!), v = video?.[k], file = files[k]?.file
   if (!file || !v) return undefined
   const over = lap.endMediaT > starts[k]! + durs[k]!, after = files[k + 1]?.file, w = video?.[k + 1]
@@ -53,18 +62,18 @@ const placed = async (all: Slot[]): Promise<Slot[]> => (await Promise.all(all.ma
 /** The open recording's timed laps: its best as its own page has it, the clean ones, quickest first, then those it leaves out of the best. On a real
  *  recording the quickest of all was one that cut the track (WEB-262). */
 export async function openSlots(only?: number): Promise<{ slots: Slot[]; trackId: string | null }> {
-  const { session: s, files } = app.get()
+  const { session: s } = app.get()
   if (!s || s.videoOnly) return { slots: [], trackId: null }
-  const [me, id] = await Promise.all([api.me(), trackOf(s)])
+  const [me, id, films] = await Promise.all([api.me(), trackOf(s), filmsOf()])
   const track = { id: id ?? '', name: s.track.name ?? 'Open recording', country: '', lengthM: 0 }
   const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
-  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, files)) ?? []))
+  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, films)) ?? []))
   return { trackId: id ?? (slots[0]?.post.track.id || null), slots }
 }
 /** A kept recording's lap has its film while that recording is the open one. */
 const filmIfOpen = (token: string, lap: Pick<Lap, 'n' | 'timeS'>): LapMedia | undefined => {
-  const { session: s, files } = app.get(), own = s && tokenOf(s) === token ? s.laps.find((l) => l.n === lap.n && Math.abs(l.timeS - lap.timeS) < 1e-6) : null
-  return own ? filmOf(s!, own, files) : undefined
+  const { session: s, ...films } = app.get(), own = s && tokenOf(s) === token ? s.laps.find((l) => l.n === lap.n && Math.abs(l.timeS - lap.timeS) < 1e-6) : null
+  return own ? filmOf(s!, own, films) : undefined
 }
 /** WEB-257: a recording's best lap as it is drawn here, in a record of its own (`~lib:<recording>`, some 40 KB): thirty kept Sessions of a few MB each were
  *  read for thirty laps, on Home too. Made the first time its Session is read for it, as clocks.ts has it: a copy, in no backup, good for `of` alone. */

@@ -110,6 +110,11 @@ same('the same lap has the same name', await idOf(checkLap(back.lap)), await idO
   same('of a newer Pacer', checkLap({ ...lapOf('Anna', 50), setup: { kartType: 'Hydrogen', tyres: { n: 3, of: 'hours', set: 'B' }, seat: 1, weightFor: 'public' } }).setup, undefined)
   for (const s of [null, [], 'x', 5, { weightKg: '9' }, { weightKg: -1 }, { weightKg: 1e9 }, { weightKg: null }, { kartType: 7 }, { tyres: 3 }, { tyres: { n: 1.5, of: 'laps' } }, { tyres: { n: 1 } }]) await refused(`a setup of ${JSON.stringify(s)}`, () => checkLap({ ...lapOf('Anna', 50), setup: s }), /driven with/)
 }
+{ // WEB-298: one lap has one logger. A file that says so of half of it, or of the lap beside it, is held to the widest limits all the same.
+  const { lapLevel, LAP_LEVELS } = await import('../compare/level'), raw = lapOf('Anna', 50), tele = { ...raw.trace }, half = checkLap({ ...raw, trace: { ...raw.trace, logger: true }, telemetry: tele }), other_ = checkLap({ ...raw, telemetry: { ...tele, logger: true } })
+  same('a logger, said of the line alone or of the telemetry alone', [half, other_].map((l) => [l.trace.logger, l.telemetry!.logger]), [[true, true], [true, true]])
+  same('its limit', lapLevel(other_, lap), LAP_LEVELS[3])
+}
 { // WEB-283 with WEB-284: more of my laps in the file, one I shared and one only its recording has. My weight is in none of them unless I say so.
   const { api } = await import('../social/api'), { moreLaps, plain } = await import('./more'), setup = { kartType: 'Gearbox', tyres: { n: 3, of: 'sessions' }, weightKg: 181.5, weightFor: 'public' } as const, { weightKg, weightFor: _, ...rest } = setup
   const post = (id: string, timeS: number, more: object = {}) => { const l = lapOf('Anna', timeS); return { ...l, id, createdAt: 0, mine: true, track: { id: 'ring', name: 'Ring' }, setup, ...more } }

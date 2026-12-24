@@ -21,7 +21,7 @@ import { ABOUT_MAX, CLUB_NAME_MAX, VEHICLE_CLASSES, type Challenge, type Club, t
 import { standing } from './gone'
 import { requestKey } from './kept'
 import { to } from './routes'
-import { shareALap } from './shareFirst'
+import { shareALap } from './shareALap'
 import { Failed, Heading, LapList, failed, useAsync } from './ui'
 
 /** Per track and class; which, is the address (`?track=…&class=…`). */

@@ -200,7 +200,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   // ---- what it was driven with (WEB-283): the kart type of the last lap here, and the tyres of my private session record, go along only once they stood
   // on the sheet and were left there. The weight is never filled in.
   const before = mine?.track === track ? newest(mine.laps)?.setup : undefined, aged = !demo && diary?.tyre_laps !== undefined
-  const offered: LapSetup = { ...(before?.kartType ? { kartType: before.kartType } : {}), ...(aged ? { tyres: { n: diary!.tyre_laps!, of: 'laps' as const } } : {}) }, setup = ownSetup ?? offered, stood = useRef('')
+  const offered: LapSetup = { ...(before?.kartType ? { kartType: before.kartType } : {}), ...(aged ? { tyres: { n: diary!.tyre_laps!, of: 'laps' as const } } : {}) }, setup = ownSetup ?? offered, stood = useRef(''), [off, setOff] = useState(false)   // `off`: my weight went from every lap (WEB-292)
   useEffect(() => { if (step === 2 && !panel) stood.current = JSON.stringify(offered) })
 
   // ---- the words
@@ -265,7 +265,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     track: ['Track', () => <TrackPanel tracks={tracks ?? []} on={track} name={name} setName={setName} pick={(id) => { move(id); show(null) }} />],
     class: ['Class', () => choices('steering-wheel', VEHICLE_CLASSES, v.vehicleClass, (vehicleClass) => setOwn({ ...own, vehicleClass }))],
     sky: ['Conditions', () => choices('sun', CONDITIONS, v.conditions, (conditions) => setOwn({ ...own, conditions }))],
-    setup: ['Kart and weight', () => <SetupFields value={setup} set={setSetup} last={before?.weightKg} />],
+    setup: ['Kart and weight', () => <SetupFields value={setup} set={setSetup} last={off ? undefined : before?.weightKg} onOff={() => setOff(true)} />],
     who: ['Who can see it', () => <>{choices('eye', ['public', 'followers', 'private'] as const, v.visibility, (visibility) => setOwn({ ...own, visibility }), WHO)}<p class="k-meta">Only public laps count for records.</p></>],
   }
   const back = () => (panel ? show(null) : step ? go(step - 1) : close()), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
