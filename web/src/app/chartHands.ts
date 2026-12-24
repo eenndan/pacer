@@ -12,7 +12,7 @@
 // over ends on the map too. All else hangs on the view's own rebuild() and on chartMarker: nothing here runs in boot.js.
 
 import { AXES, AXIS_TIP, capNotice, capped, type Clock, clockAt, clockOf, type Curves, curveName, curves, DASH, DATUM_ALONE, datumBorn, datumLines, deltaOn, fmtClock, held, interval, MAX_LAPS, metresAt, MIN_SPAN_M, MIN_SPAN_S, NO_DATUM, onClock, place, readoutTip, secsAt, SERIES, type Stat, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
-import { DELTA_GRID_N, lapDelta } from '../analysis/delta'
+import { DELTA_GRID_N, lapDelta, type LapDelta } from '../analysis/delta'
 import { pyFixed } from '../analysis/ideal'
 import type { Lap, Session } from '../contracts'
 import { strokePolyline } from './canvas'
@@ -99,6 +99,7 @@ export function attach(s: Session): Hands | null {
     if (!deltas.has(n)) { const d = lapDelta(s, n, best); if (d) deltas.set(n, d.deltaS) }
     return deltas.get(n) ?? null
   }
+  let level: LapDelta | null = null
   let compared = false
   /** Why no lap is laid over it. A lap of another recording is drawn as the second of two (reference.tsx). */
   const full = (): string => (store.get().reference ? 'A lap of another recording is the reference: take it off, then laps can be laid over each other' : 'Two laps are compared: C leaves the comparison, then laps can be laid over each other')
@@ -107,10 +108,19 @@ export function attach(s: Session): Hands | null {
     const over = v!.primary && !v!.compare ? ticked.filter((n) => n !== v!.primary!.n).flatMap((n) => lapN(n) ?? []) : []
     compared = v!.compare
     // the best lap has no Δ of its own: with others beside it, it is their level line
-    if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = lapDelta(s, best, best)
+    if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = level ??= lapDelta(s, best, best)
     v!.more = over
     v!.inks = SERIES.slice(1)
     v!.moreD = v!.delta ? over.flatMap((l) => { const d = deltaOf(l.n); return d ? [d] : [] }) : []
+  }
+  /** WEB-190: of a line, the part in sight, and how long what comes before it is, for its dashes to lie as on the whole of it. Without a
+   *  graphics chip a zoomed lap's dashes, most of them out of sight, were most of a drawing's time. */
+  function seen(xy: Float32Array): [Float32Array, number] {
+    const x0 = xAt(v!.xLo) - 4, x1 = xAt(v!.xMax) + 4
+    let i = 0, run = 0, j = xy.length
+    while (i + 4 < j && xy[i + 2]! < x0) { run += Math.hypot(xy[i + 2]! - xy[i]!, xy[i + 3]! - xy[i + 1]!); i += 2 }
+    while (j - 4 > i && xy[j - 4]! > x1) j -= 2
+    return [xy.subarray(i, j), run]
   }
   /** After it: their lines on its layer, under what is there. */
   function paint(): void {
@@ -125,17 +135,18 @@ export function attach(s: Session): Hands | null {
     g.globalCompositeOperation = 'destination-over'
     g.lineWidth = 1.5
     g.lineJoin = 'round'
+    const draw = (xy: Float32Array): void => { const [part, run] = seen(xy); g.lineDashOffset = run; strokePolyline(g, part) }
     v!.more.forEach((l, k) => {
       // the fastest lap ticked: its own line, not hidden under the grey one it has anyway
       g.globalCompositeOperation = l.n === v!.secondary?.n ? 'source-over' : 'destination-over'
       g.strokeStyle = SERIES[k + 1]!
       g.setLineDash(DASH[k + 1]!.map((d) => d * 1.5))
-      strokePolyline(g, v!.polyline(v!.session!, l))
+      draw(traced(v!.session!, l))
       const d = v!.moreD[k]
       if (!d) return
       const xy = new Float32Array(2 * DELTA_GRID_N)
       for (let i = 0; i < DELTA_GRID_N; i++) { xy[2 * i] = v!.xPx((i / (DELTA_GRID_N - 1)) * (time ? l : p).distanceM, l); xy[2 * i + 1] = v!.dPx(d[i]!) }
-      strokePolyline(g, xy)
+      draw(xy)
     })
     g.restore()
   }
@@ -291,11 +302,11 @@ export function attach(s: Session): Hands | null {
   /** The view on the axis that is chosen. `whose`: the lap the view itself is drawing. */
   let whose: Lap | null = null
   const OWN = ['unit', 'xPx', 'polyline', 'setMarker', 'sampleAt', 'along'] as const
+  const traced = (S: Session, l: Lap): Float32Array => { whose = l; const xy = proto.polyline.call(v, S, l); whose = null; return xy }
   function setAxis(): void {
     if (time) {
       v!.unit = { m: 1, dist: 's' }
       v!.xPx = (d, l) => { const p = l === undefined ? (whose ?? v!.primary) : l; return xAt(p ? secsAt(clock(p), d) : d) }
-      v!.polyline = (S, l) => { whose = l; const xy = proto.polyline.call(v, S, l); whose = null; return xy }
       v!.setMarker = (i) => { // it may stand on the lap beside the selected one
         const b = v!.secondary, p = v!.primary
         whose = b && i !== null && i >= b.startIdx && i <= b.endIdx && !(p && i >= p.startIdx && i <= p.endIdx) ? b : null
@@ -305,13 +316,17 @@ export function attach(s: Session): Hands | null {
       v!.sampleAt = (x) => (v!.primary ? fixAt(v!.primary, v!.primary.startT + at(x - canvas!.getBoundingClientRect().left)) : null)
       v!.along = (n, w) => { const l = lapN(n); return l ? (w.map((m) => secsAt(clock(l), m)) as [number, number]) : w }
     } else for (const k of OWN) Reflect.deleteProperty(v!, k)
+    v!.polyline = (S, l) => { const xy = traced(S, l); return v!.compare ? xy : seen(xy)[0] }   // the solid ones
   }
   setAxis()
   v.rebuild = () => {
     fit()
+    // The picture is put on the page once, when all is drawn (WEB-190), not after each part of it.
+    const own = Object.hasOwn(v, 'setMarker') && v.setMarker
+    v.setMarker = () => {}
     const w = v.win
     if (time && v.primary) v.win ??= [0, whole()] // the view's own whole is the laps' metres
-    proto.rebuild.call(v)
+    try { proto.rebuild.call(v) } finally { if (own) v.setMarker = own; else Reflect.deleteProperty(v, 'setMarker') }
     v.win = w
     paint()
     v.setMarker(v.marker)
