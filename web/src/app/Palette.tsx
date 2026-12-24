@@ -35,7 +35,7 @@ const PLACES: readonly (readonly [string, string])[] = [
   ['Share', '.track-end button'],
   ['Track map', '.map-ctl button'],
   ['Laps', '.lap-foot button'],
-  ['Stats', '.stats > .where-body .cues input, .stats-tabs button:not(#stats-tab-lapcorners, #stats-tab-marks)'],
+  ['Stats', '.stats > .where-body :is(.cues, .small-tick) input, .stats-tabs button:not(#stats-tab-lapcorners, #stats-tab-marks)'],
   ['Where the time is', '.where-rows button[aria-label]'],
   ['Go to', '.track-end a:not([aria-current])'],
 ]

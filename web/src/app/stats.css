@@ -37,6 +37,7 @@
 
 /* WEB-183: on a phone four buttons and five rows of tabs stood above the first figure: one row each, moved sideways. */
 @media (max-width: 700px) {
+  .stats .small-tick { display: none !important; }   /* a phone's video stays at the top */
   .stats-tabs, .stats-body > .stats-acts { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--s4)); padding-inline: var(--s4); scroll-padding-inline: var(--s6); }
   .stats-tabs > *, .stats-acts > * { flex: none; }
   .stats-tab:focus-visible, .stats-acts :focus-visible { outline-offset: -3px; }
