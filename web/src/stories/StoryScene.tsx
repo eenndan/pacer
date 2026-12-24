@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { useGapWords } from '../community/cards/PairCard'
 import { RaceArt } from '../community/cards/RaceArt'
 import type { Attached, Story } from '../community/types'
-import { LEVEL_S } from '../compare/types'
+import { isLevel, lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime, RankChip } from '../kit/marks'
@@ -56,7 +56,7 @@ function Pair({ a, b, title, words, paused }: { a: LapPost; b: LapPost; title?: 
       <span class="st-shade" />
       <div class="st-foot">
         {words ?? title ? <p class="st-words">{words ?? title}</p> : null}
-        <div class="st-pair">{side(a, 'me')}<DeltaPill s={a.lapTimeS - b.lapTimeS} level={LEVEL_S} size="l" title={`${a.author.name} against ${b.author.name}`} />{side(b, 'rival')}</div>
+        <div class="st-pair">{side(a, 'me')}<DeltaPill s={a.lapTimeS - b.lapTimeS} level={lapLevel(a, b)} size="l" title={`${a.author.name} against ${b.author.name}`} />{side(b, 'rival')}</div>
         <p class="st-gap">{gap}</p>
       </div>
     </>
@@ -91,14 +91,14 @@ function Side(props: { post: LapPost; side: 0 | 1; votes?: [number, number]; min
 }
 function Poll({ s, vote }: { s: Story; vote: (side: 0 | 1) => void }) {
   if (s.body.kind !== 'poll' || s.body.a.gone || s.body.b.gone) return null
-  const { ask, votes, mine } = s.body, a = s.body.a.laps[0]!, b = s.body.b.laps[0]!, gap = a.lapTimeS - b.lapTimeS, level = Math.abs(gap) < LEVEL_S
+  const { ask, votes, mine } = s.body, a = s.body.a.laps[0]!, b = s.body.b.laps[0]!, gap = a.lapTimeS - b.lapTimeS, level = isLevel(gap, lapLevel(a, b))
   return (
     <div class="st-poll">
       <div class="st-ask"><p class="st-words">{ask}</p><span class="st-place"><b>{a.track.name}</b>{a.track.id === b.track.id ? '' : ` and ${b.track.name}`} · {a.vehicleClass}</span></div>
       <div class="st-sides">
         <Side post={a} side={0} votes={votes} mine={mine} won={!!votes && !level && gap < 0} press={() => vote(0)} />
         <Side post={b} side={1} votes={votes} mine={mine} won={!!votes && !level && gap > 0} press={() => vote(1)} />
-        {votes ? <span class="st-mid"><DeltaPill s={gap} level={LEVEL_S} size="l" /></span> : <span class="st-mid vs">or</span>}
+        {votes ? <span class="st-mid"><DeltaPill s={gap} level={lapLevel(a, b)} size="l" /></span> : <span class="st-mid vs">or</span>}
       </div>
       {votes ? <Speeds a={a} b={b} /> : null}
     </div>

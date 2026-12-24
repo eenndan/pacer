@@ -2,13 +2,13 @@
 // Facts of the laps alone: no forecast, no score, no trend (studio/docs/refused-2026-09.md §8, §10, §38). Pure, no DOM;
 // check.mjs holds it. The reference for a backend, in a chunk fetched only for a reader who has or opens any of it.
 
-import type { ActivityItem, Goal, LapPost, LapRef, ProgressLap, Track, TrackProgress, User } from './contracts'
+import { levelFor } from '../compare/level'
+import type { ActivityItem, Goal, LapPost, ProgressLap, Track, TrackProgress, User } from './contracts'
 import type { KeptGoal } from './localApi'
 import type { Compared } from './learn'
-import { driven, ranked } from './maths'
+import { driven, ranked, refOf } from './maths'
 
 const ms = (s: number): number => Math.round(s * 1000)
-const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
 const inTime = (a: LapPost, b: LapPost): number => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)
 const quickest = (laps: readonly LapPost[]): LapPost | null => laps.reduce<LapPost | null>((b, p) => (!b || p.lapTimeS < b.lapTimeS ? p : b), null)
 
@@ -86,7 +86,7 @@ export function withOwn(items: readonly ActivityItem[], me: User, posts: readonl
     if (was && was.lapTimeS <= p.lapTimeS) continue
     best.set(key(p.author.id), p)
     if (p.author.id === me.id || !mine || p.createdAt < rivals.get(p.author.id)! || told.has(p.id)) continue
-    if (p.lapTimeS < mine.lapTimeS && !(was && was.lapTimeS < mine.lapTimeS)) out.push({ id: `rival:${p.id}`, kind: 'rival', at: p.createdAt, who: p.author, lap: lap(mine), by: { id: p.id, lapTimeS: p.lapTimeS }, sample: sample(p.author) })
+    if (p.lapTimeS < mine.lapTimeS && !(was && was.lapTimeS < mine.lapTimeS)) out.push({ id: `rival:${p.id}`, kind: 'rival', at: p.createdAt, who: p.author, lap: lap(mine), by: { id: p.id, lapTimeS: p.lapTimeS }, ...levelFor(p, mine), sample: sample(p.author) })
   }
   return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
 }

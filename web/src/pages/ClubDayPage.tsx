@@ -1,12 +1,13 @@
 // A club's telemetry day (WEB-256; community.md §4.12): everybody's best lap of it laid over each other, and corner by corner who is quickest. The
 // map and the charts are the Compare studio's own, of the up to four that are picked, and lead straight into it.
+import { isLevel, lapLevel } from '../compare/level'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { Charts } from '../compare/Charts'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { fromPost, outlineFor, telemetryFor } from '../compare/storeLaps'
-import { LEVEL_S, MAX_LAPS } from '../compare/types'
+import { MAX_LAPS } from '../compare/types'
 import '../compare/Compare.css'
 import '../boards/board.css'
 import '../boards/kings.css'
@@ -88,7 +89,7 @@ function Laid({ d, me }: { d: DayPage; me: string }) {
               <li key={p.id}><button type="button" aria-pressed={slot >= 0} onClick={() => flip(p.id)}>
                 <span class={slot >= 0 ? `cd-slot on s${slot}` : 'cd-slot'}>{slot >= 0 ? slot + 1 : ''}</span><Avatar user={p.author} size={40} />
                 <span class="bd-who"><b>{called(p.author, me)}</b><span class="k-meta">{won[i] ? `Quickest in ${plural(won[i]!, 'corner')}` : 'No corner alone'}</span></span>
-                <span class="bd-fig"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta tnum">{!i ? 'Best' : `+${gap.toFixed(3)}${gap < LEVEL_S ? ', level' : ''}`}</span></span>
+                <span class="bd-fig"><LapTime s={p.lapTimeS} size="m" /><span class="k-meta tnum">{!i ? 'Best' : `+${gap.toFixed(3)}${isLevel(gap, lapLevel(p, laps[0])) ? ', level' : ''}`}</span></span>
               </button></li>
             )
           })}

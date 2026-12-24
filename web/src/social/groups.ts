@@ -5,12 +5,13 @@
 // A lap says when it was *shared*, never when it was driven: a challenge goes by the share. It is worked out anew each time and nothing of it is
 // kept, so a lap deleted, hidden or edited has left it at once. When it has ended a lap may still leave it, and none may come in.
 
+import { isLevel, lapLevel, levelFor } from '../compare/level'
 import {
   ABOUT_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, CONDITIONS, ENDING_MS, SocialError, TITLE_MAX, VEHICLE_CLASSES,
   type ActivityItem, type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type ChallengeState, type Club, type ClubDraft, type ClubEdit, type ClubPage, type HiddenGroups, type LapPost, type LapStanding, type LeaderboardEntry, type Report, type User,
 } from './contracts'
 import { ME, has, type LocalApi, type KeptChallenge, type KeptClub, type KeptPost, type Op, type Span, type State } from './localApi'
-import { rankLaps, ranked } from './maths'
+import { rankLaps, ranked, refOf } from './maths'
 import { plainText } from './outside'
 
 type SignedIn = State & { me: User }
@@ -95,10 +96,10 @@ function counting({ s, now, groups, kept }: Look, c: Full): LapPost[] {
 }
 
 function told(l: Look, c: Full, rows: LeaderboardEntry[]): Challenge {
-  const { s } = l, t = s.tracks.find((x) => x.id === c.trackId)!, first = rows[0]?.post, mine = s.me && rows.find((r) => r.post.author.id === s.me!.id), club = c.clubId ? l.groups.get(c.clubId)! : null
+  const { s } = l, t = s.tracks.find((x) => x.id === c.trackId)!, first = rows[0]?.post, level = rows.slice(1).filter((r) => isLevel(r.gapS, lapLevel(first, r.post))).length, mine = s.me && rows.find((r) => r.post.author.id === s.me!.id), club = c.clubId ? l.groups.get(c.clubId)! : null
   return { id: c.id, title: c.title, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, vehicleClass: c.vehicleClass, ...(c.conditions ? { conditions: c.conditions } : {}),
     ...(club ? { club: { id: club.id, name: club.name, member: !!s.me && within(club.in.get(s.me.id), l.now) } } : {}), startsAt: c.startsAt, endsAt: c.endsAt, state: stateOf(c, l.now),
-    drivers: rows.length, leader: first ? { id: first.id, author: first.author, lapTimeS: first.lapTimeS, createdAt: first.createdAt } : null,
+    drivers: rows.length, leader: first ? refOf(first) : null, ...(level ? { level } : {}),
     ...(mine ? { me: { rank: mine.rank, gapS: mine.gapS, postId: mine.post.id } } : {}), ...(s.me && c.by === s.me.id ? { mine: true } : {}), ...(hid(s, 'challenge', c.id) ? { hidden: true } : {}), ...(c.sample ? { sample: true } : {}) }
 }
 
@@ -173,7 +174,7 @@ export function withChallenges(s: State, items: readonly ActivityItem[]): Activi
       if (was && was.lapTimeS <= p.lapTimeS) continue
       best.set(p.author.id, p)
       if (p.author.id === me.id || !my || has(s.acts.mute, me.id, p.author.id)) continue
-      if (p.lapTimeS < my.lapTimeS && !(was && was.lapTimeS < my.lapTimeS)) out.push({ id: `passed:${c.id}:${p.id}`, kind: 'passed', at: p.createdAt, who: p.author, lap: lap(my), by: { id: p.id, lapTimeS: p.lapTimeS }, ...of, sample: p.author.id !== ME })
+      if (p.lapTimeS < my.lapTimeS && !(was && was.lapTimeS < my.lapTimeS)) out.push({ id: `passed:${c.id}:${p.id}`, kind: 'passed', at: p.createdAt, who: p.author, lap: lap(my), by: { id: p.id, lapTimeS: p.lapTimeS }, ...levelFor(p, my), ...of, sample: p.author.id !== ME })
     }
   }
   return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))

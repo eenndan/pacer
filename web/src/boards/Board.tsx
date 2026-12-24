@@ -1,5 +1,6 @@
 // Who is where (WEB-217): a podium of three, then rows of 60 px, for a track, a challenge and a club. A press on a row sets that lap beside the
 // reader's own, which stays in sight; with no lap here, beside the leader's. Being behind is no loss, so no gap is red.
+import { isLevel, lapLevel } from '../compare/level'
 import { useState } from 'preact/hooks'
 import './board.css'
 import { gap } from '../app/format'
@@ -23,6 +24,8 @@ export function Board(props: { rows: LeaderboardEntry[]; me: User | null; label:
     if (mine) return { href: compareHref(mine.post.id, e.post.id), what: `${t}: compare with my lap` }
     return e === lead ? { href: to.lap(e.post.id), what: `${t}: open the lap` } : { href: compareHref(e.post.id, lead.post.id), what: `${t}: compare with the leader` }
   }
+  /** With the first, by GPS: the order is of the times as they were measured. */
+  const near = (e: LeaderboardEntry): string => (isLevel(e.gapS, lapLevel(e.post, lead.post)) ? ', level' : '')
   const name = (e: LeaderboardEntry) => (e === mine ? 'You' : e.post.author.name)
   const row = (e: LeaderboardEntry, i: number) => {
     const { post, rank, gapS } = e, next = rows.slice(0, i).filter((r) => r.rank < rank).at(-1), g = go(e)
@@ -31,7 +34,7 @@ export function Board(props: { rows: LeaderboardEntry[]; me: User | null; label:
         <span class="bd-pos">{rank}</span>
         <a class="bd-over" href={to.user(post.author.handle)} aria-label={`${post.author.name}'s profile`}><Avatar user={post.author} size={40} /></a>
         <span class="bd-who"><b>{name(e)}</b><span class="k-meta">{e === mine && next ? `${(post.lapTimeS - next.post.lapTimeS).toFixed(3)} s to ${nth(next.rank)}` : `${post.vehicleClass} · ${ago(post.createdAt)}`}</span></span>
-        <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? gap(gapS) : 'Level'}</span></span>
+        <span class="bd-fig"><LapTime s={post.lapTimeS} size="m" /><span class="k-meta bd-gap">{gapS ? `${gap(gapS)}${near(e)}` : 'Level'}</span></span>
         <span class="bd-aim bd-over">{post.goal || !mine || (e !== mine && post.vehicleClass === mine.post.vehicleClass && post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={say} /> : null}</span>
         <a class="bd-go bd-to" href={g.href} aria-label={g.what} title={e === mine ? 'Open' : 'Compare'}><Icon name={e === mine ? 'caret-right' : 'arrows-left-right'} size={20} /></a>
         <span class="bd-bar" aria-hidden="true"><i style={{ width: `${(100 * gapS) / slowest}%` }} /></span>
@@ -49,7 +52,7 @@ export function Board(props: { rows: LeaderboardEntry[]; me: User | null; label:
               <span class="bd-place">{e.rank}</span>
               <a class="bd-go bd-name" href={g.href} aria-label={e === mine ? `You, ${g.what}` : g.what}>{name(e)}</a>
               <LapTime s={e.post.lapTimeS} size="m" />
-              <span class="k-meta bd-gap">{i ? (e.gapS ? gap(e.gapS) : 'Level') : e.post.vehicleClass}</span>
+              <span class="k-meta bd-gap">{i ? (e.gapS ? `${gap(e.gapS)}${near(e)}` : 'Level') : e.post.vehicleClass}</span>
             </li>
           )
         })}

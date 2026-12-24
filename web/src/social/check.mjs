@@ -291,7 +291,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('laps that all left the line count, as in the app', SL.countLaps({ bestN: 2, laps: [{ n: 1, timeS: 41, off: true }, { n: 2, timeS: 40, off: true }] }).medianS, 40.5)
   eq('a session\'s address', ['#/session/a%2Fb', '#/session', '#/session/a/b'].map((h) => RT.parseRoute(h)), [{ page: 'session', id: 'a/b' }, { page: 'lost' }, { page: 'lost' }])
   const straight = { lengthM: 400, ...flat(10), x: flat(10).t.map((_, i) => 2 * i), y: flat(10).t.map(() => 0) }
-  eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, straightsLevelMs: 140, lapMs: 0 } })
+  eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, straightsLevelMs: 140, lapMs: 0, lapLevelMs: 70 } })
   // ...and the sentence, on rows typed by hand: n, Δ ms (this lap - yours), then min km/h and brake metres of each
   const row = (n, dMs, ka, kb, ba, bb) => ({ n, dMs, levelMs: 100, a: { entry: 20, min: ka / 3.6, exit: 15, brakeM: ba }, b: { entry: 20, min: kb / 3.6, exit: 15, brakeM: bb } })
   const you = { is: 'b', name: 'your lap', other: 'this lap' }, me = { is: 'a', name: 'this lap', other: 'the record' }

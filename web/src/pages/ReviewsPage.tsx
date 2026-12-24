@@ -1,4 +1,5 @@
 // Requests for a review (WEB-220): those open to answer, those asked of me, and mine. `?ask=<lap>&vs=<lap>` opens the form.
+import { lapLevel } from '../compare/level'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -60,7 +61,7 @@ function Tile(props: { q: ReviewRequest; me: string; draft: boolean }) {
     <a class="rt" href={to.review(q.id)}>
       <span class="rt-art" data-theme="dark">{q.vs ? <Duo a={q.lap} b={q.vs} /> : <Shot post={q.lap} />}
         {state ? <span class={`rt-state ${q.reviews.length ? 'has' : ''}`}>{q.reviews.length ? <Icon name="check" size={14} /> : null}{state}</span> : null}
-        <span class="rt-over"><b>{q.ask}</b><span class="rt-times"><LapTime s={q.lap.lapTimeS} size="m" />{q.vs ? <DeltaPill s={q.lap.lapTimeS - q.vs.lapTimeS} size="s" level={0.07} /> : null}{q.corners.map((n) => <span key={n} class="rt-c">C{n}</span>)}</span></span>
+        <span class="rt-over"><b>{q.ask}</b><span class="rt-times"><LapTime s={q.lap.lapTimeS} size="m" />{q.vs ? <DeltaPill s={q.lap.lapTimeS - q.vs.lapTimeS} size="s" level={lapLevel(q.lap, q.vs)} /> : null}{q.corners.map((n) => <span key={n} class="rt-c">C{n}</span>)}</span></span>
       </span>
       <span class="rt-by"><Avatar user={q.lap.author} size={36} /><span><b>{q.mine ? 'You' : q.lap.author.name}</b><span class="k-meta">{q.lap.track.name} · {q.lap.vehicleClass} · <time title={full(q.at)}>{ago(q.at)}</time></span></span>{q.sample ? <span class="k-chip tag">Sample</span> : null}</span>
     </a>

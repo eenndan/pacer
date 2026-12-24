@@ -2,6 +2,7 @@
 // or any other stretch, as an MP4 to post somewhere. The preview plays with the comparison's own engine (compare/elementEngine.ts) and is
 // painted by the function the export worker paints with (export/duo.ts). The person saves the file; nothing is sent.
 
+import { slotLevel } from '../compare/level'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U, gap } from '../app/format'
 import { askCompare } from '../compare/ask'
@@ -13,7 +14,7 @@ import { mostIn, stretchLevel, stretchName, stretchSays } from '../compare/say'
 import { stopsOf } from '../compare/stops'
 import type { Slot } from '../compare/store'
 import { fits, outlineFor, slotOf, telemetryFor } from '../compare/storeLaps'
-import { type CompareAnswer, type CompareClip, LEVEL_S, type Span, partLevel } from '../compare/types'
+import { type CompareAnswer, type CompareClip, type Span, partLevel } from '../compare/types'
 import { type DuoHold, type Pair, DUO_SLOW, duoBytes, duoFps, duoGap, duoSeconds, holdsIn, paintDuo, slowAt } from '../export/duo'
 import type { DuoJob, ExportProgress } from '../export/protocol'
 import { canExport, runExport, type RunHandle } from '../export/run'
@@ -88,7 +89,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
     return { d, is, text: gap(d), first: is === 'level' ? null : is === 'ahead' ? 1 : 0 }
   }, [span, part])
   const laid = useMemo(() => layDuo({
-    align, answer, slots: [ra, rb], who, faces, at, shape, layout, map, crops, span, slow: slow ? slowSpan : null, level: slots.every((x) => x.key.startsWith('open-')) ? 0 : LEVEL_S,
+    align, answer, slots: [ra, rb], who, faces, at, shape, layout, map, crops, span, slow: slow ? slowSpan : null, level: slots.every((x) => x.key.startsWith('open-')) ? 0 : slotLevel(answer, ra, rb),
     words: { track: slots.find((x) => !x.local)?.post.track.name || slots[0].post.track.name, about, stretch: part === null ? stretchName(answer, span) : answer.parts[part]!.name, where, says: stretchSays(answer, span, part, { names: who.map((w) => w.name).reduce<string[]>((all, n, i) => { all[[ra, rb][i]!] = n; return all }, []), focus: rb, ref: ra }) },
   }), [shape, layout, map, crops, span, part, slow])
   const made = useMemo(() => {

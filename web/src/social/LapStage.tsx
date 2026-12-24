@@ -1,6 +1,7 @@
 // The picture a lap's page opens with (WEB-215): its video from edge to edge, or its line under floodlights, with the time, the driver and
 // the lap's standing on it. A tap plays and stops, two like. What moves at each frame is written straight into the page.
 
+import { isLevel } from '../compare/level'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
@@ -134,7 +135,7 @@ export function LapStage(props: Props) {
       <span class="ls-scrim" />
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
       <div class="ls-top">
-        {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'PB'}</RankChip> : null}
+        {honour ? <RankChip rank={honour} title={post.honour!.byS === null ? undefined : post.honour!.kind === 'record' && isLevel(post.honour!.byS, post.honour!.levelS) ? `Level with the one before, ${post.honour!.byS.toFixed(3)} s apart` : `By ${post.honour!.byS.toFixed(3)} s when it was shared`}>{honour === 'record' ? 'Class record' : 'PB'}</RankChip> : null}
         {props.place ? <span class="ls-place">{props.place}</span> : null}
       </div>
       <div class="ls-hud" aria-hidden="true"><b ref={speed} /><i>{U.speed}</i><span ref={clock} /></div>

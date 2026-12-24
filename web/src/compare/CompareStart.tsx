@@ -1,4 +1,5 @@
 // The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
+import { lapLevel } from './level'
 import { lapsOf } from '../community/reader'
 import { lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
@@ -16,7 +17,6 @@ import { nameOf } from './CompareStage'
 import { openTwo } from './Picker'
 import { clearest } from '../community/facts'
 import { recents } from './storeLaps'
-import { LEVEL_S } from './types'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { myBestBeside, fromPost } from './storeLaps'
 import Choices from '../friends/Choices'
@@ -59,7 +59,7 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
   const side = (p: LapPost, slot: 0 | 1) => <span class="cv-side" data-slot={slot}><Avatar user={p.author} size={big ? 40 : 28} /><span><b>{nameOf(p)}</b><LapTime s={p.lapTimeS} /></span></span>
   return (
     <a class={`cv-card ${big ? 'big' : ''}`} href={to.compare(ref.id, own.id)} aria-label={`Compare ${name}`}>
-      <span class="cv-pic" data-theme="dark"><Half post={ref} slot={0} /><Half post={own} slot={1} /><span class="cv-scrim" />{side(ref, 0)}{side(own, 1)}<DeltaPill s={own.lapTimeS - ref.lapTimeS} level={LEVEL_S} size={big ? 'l' : 'm'} class="cv-gap" /></span>
+      <span class="cv-pic" data-theme="dark"><Half post={ref} slot={0} /><Half post={own} slot={1} /><span class="cv-scrim" />{side(ref, 0)}{side(own, 1)}<DeltaPill s={own.lapTimeS - ref.lapTimeS} level={lapLevel(own, ref)} size={big ? 'l' : 'm'} class="cv-gap" /></span>
       <span class="cv-foot"><b>{ref.track.name}</b><small>{ref.vehicleClass === own.vehicleClass ? ref.vehicleClass : `${own.vehicleClass} v ${ref.vehicleClass}`}</small></span>
     </a>
   )

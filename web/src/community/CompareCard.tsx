@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../compare/mapDraw'
 import { SPREAD } from '../compare/spread'
-import { LEVEL_S } from '../compare/types'
+import { lapLevel } from '../compare/level'
 import { useCanvas, type Ink } from '../compare/useCanvas'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -91,7 +91,7 @@ export function CompareCard(props: CompareCardProps) {
   if (of.gone) return <div class={`cc ${look} gone ${props.class ?? ''}`}><Icon name="link-simple" size={20} /><span class="k-meta">No longer available</span></div>
   const open = (e: MouseEvent) => { if (props.onOpen) { e.preventDefault(); props.onOpen() } }
   if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={hrefOf(of.ref)} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
-  const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? undefined : LEVEL_S} title={`${a.author.name} to ${b.author.name}`} /> : null
+  const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? undefined : lapLevel(a, b)} title={`${a.author.name} to ${b.author.name}`} /> : null
   const key = f && !f.level ? keyCorner(f) : null
   return (
     <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${props.class ?? ''}`}>

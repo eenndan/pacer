@@ -1,5 +1,6 @@
 // One thing that happened, as Activity says it (WEB-219): its badge, its words, where it leads and what can be done at once. A new kind is a row
 // here, and its items come from community/news/<name>.news.ts; a kind without a row is left out.
+import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
 import { compareHref } from '../compare/href'
@@ -34,6 +35,8 @@ const opened = (i: ActivityItem): string => i.href ?? (i.open ? hrefOf(i.open) :
 const T = (s: number) => <span class="tnum">{lapTime(s)}</span>
 const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
+/** Too near for GPS to say who is quicker. */
+const even = (i: ActivityItem): boolean => !!i.lap && !!i.by && isLevel(i.lap.lapTimeS - i.by.lapTimeS, i.levelS)
 const said = (i: ActivityItem) => (i.text ? <q>{i.text}</q> : null)
 /** The reader's own lap beside the one that beat it. */
 const beat = (i: ActivityItem) => (i.lap && i.by ? { label: 'Beat it', href: compareHref(i.by.id, i.lap.id), strong: true } : null)
@@ -50,10 +53,10 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   mention: { icon: 'at', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>mentioned you: {said(i!)}</> },
   message: { icon: 'paper-plane-tilt', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
   follow: { icon: 'user-circle', tone: 'who', shelf: 'who', href: () => null, text: () => <>follows you now</> },
-  beaten: { icon: 'flag-checkered', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
+  beaten: { icon: 'flag-checkered', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with your {i!.lap!.vehicleClass} record at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
   'corner-lost': { icon: 'steering-wheel', tone: 'race', shelf: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
-  passed: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
-  rival: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>, your rival, is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
+  passed: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>is level with you in {i!.challenge!.title}, <b class="tnum">{by(i!)}</b> apart</> : <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
+  rival: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => even(i!) ? <>, your rival, is level with you at {i!.lap!.trackName}, <b class="tnum">{by(i!)}</b> apart</> : <>, your rival, is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
   goal: { icon: 'star', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
   ending: { icon: 'clock', tone: 'race', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
   ended: { icon: 'trophy', tone: 'win', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },

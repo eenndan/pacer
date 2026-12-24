@@ -27,7 +27,7 @@ const media: Full<KeptMedia> = { state: 'ready', line: 'It said this.', poster: 
 /** `by` and `source`: of a lap out of a file. */
 const post: Full<KeptPost> = { id: 'f-1', trackId: 'u-track', lapTimeS: S, createdAt: AT, vehicleClass: 'Junior', conditions: 'Dry', caption: 'Late', visibility: 'public', sectorsS: [S / 3, S / 3, S / 3], trace: line, media, session: { bestN: 2, laps },
   mentions, editedAt: AT, first: 'Senior', tags: [[AT, 'Senior', 'Wet']], source: 'file', demo: true, by: user('f:bo:1'), holder: 's-1', open: [AT, AT],
-  savedByMe: true, goal: 'x', honour: { kind: 'best', byS: 1, stands: true }, toRecordS: 1, commentsFor: 'nobody', offRecord: 1 }
+  savedByMe: true, goal: 'x', honour: { kind: 'best', byS: 1, stands: true, levelS: 1 }, levelS: 1, toRecordS: 1, commentsFor: 'nobody', offRecord: 1 }
 const comment: Full<KeptComment> = { id: '3f2b8c1e-aaaa', postId: 'f-1', text: 'Brake', createdAt: AT, atM: 5, replyTo: 'c', mentions, editedAt: AT, sample: true }
 const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-track', vehicleClass: 'Junior', targetS: 45, setAt: AT, lap: 'f-1' }
 const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT, by: ME }, spans: Full<Span>[] = [[AT, AT]]
@@ -54,7 +54,7 @@ export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recor
 const OF_READER = 'made for whoever reads it, never kept', SAMPLE = "a sample driver's, of `?social-as=`", MINE = 'whose is not said in the file: the user\'s'
 /** The fields that are left out, by their path in a record of the kind. */
 export const LEFT: Record<string, Record<string, string>> = {
-  lap: { 'post.media.video': 'comes back as `clip`, and is kept once the video is there and plays', 'post.holder': SAMPLE, 'post.savedByMe': OF_READER, 'post.goal': OF_READER, 'post.honour': OF_READER, 'post.toRecordS': OF_READER, 'post.commentsFor': OF_READER, 'post.offRecord': OF_READER,
+  lap: { 'post.levelS': 'worked out again from its trace, not believed from a file', 'post.media.video': 'comes back as `clip`, and is kept once the video is there and plays', 'post.holder': SAMPLE, 'post.savedByMe': OF_READER, 'post.goal': OF_READER, 'post.honour': OF_READER, 'post.toRecordS': OF_READER, 'post.commentsFor': OF_READER, 'post.offRecord': OF_READER,
     'post.by.vehicleClass': 'a lap file has none of its driver', 'post.by.kart': 'a lap file has none of its driver', 'post.by.homeTrackId': 'a lap file has none of its driver' },
   recording: { 'chapters.handle': 'no file can hold a way to another', dir: 'no file can hold a way to another' },
   comment: { 'comment.sample': OF_READER, by: MINE }, track: { by: MINE },

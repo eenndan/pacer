@@ -5,7 +5,7 @@ import './cards.css'
 import './records.css'
 import { gap, lapTime } from '../app/format'
 import { compareHref } from '../compare/href'
-import { LEVEL_S } from '../compare/types'
+import { isLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -25,11 +25,11 @@ import { held } from './words'
 export function RecordHistory(props: { r: ClassRecord; me?: string }) {
   return (
     <ol class="bd-hist">
-      {props.r.history.map(({ lap: l, byS, until }) => (
+      {props.r.history.map(({ lap: l, byS, until, levelS }) => (
         <li key={l.id}>
           <a class="tnum" href={to.lap(l.id)}><b>{lapTime(l.lapTimeS)}</b></a>
           <a class="who" href={to.user(l.author.handle)}>{whose({ author: l.author, mine: l.author.id === props.me })}</a>
-          <span class="k-meta tnum">{byS === null ? 'First' : gap(-byS)}</span>
+          <span class="k-meta tnum">{byS === null ? 'First' : `${gap(-byS)}${isLevel(byS, levelS) ? ', level' : ''}`}</span>
           <span class="k-meta">{until === null ? `${held(l.createdAt)} so far` : held(l.createdAt, until)}</span>
         </li>
       ))}
@@ -54,7 +54,7 @@ function Card(props: { of: TrackRecords; r: ClassRecord; me: User | null; mine?:
         <LapTime s={lap.lapTimeS} size={lead ? 'l' : 'm'} />
         <b>{track.name}</b>
         <a class="rcd-who" href={to.user(lap.author.handle)}><Avatar user={lap.author} size={lead ? 28 : 22} /><span>{own ? 'You' : lap.author.name}</span></a>
-        <span class="rcd-held">Held {held(lap.createdAt)}{r.marginS === null ? '' : r.marginS < LEVEL_S ? ' · by a hair' : ` · by ${r.marginS.toFixed(3)} s`}</span>
+        <span class="rcd-held">Held {held(lap.createdAt)}{r.marginS === null ? '' : isLevel(r.marginS, r.levelS) ? ` · level with ${r.second!.id === me?.id ? 'you' : r.second!.name}` : ` · by ${r.marginS.toFixed(3)} s`}</span>
       </span>
     </li>
   )
