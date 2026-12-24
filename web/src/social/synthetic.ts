@@ -140,7 +140,7 @@ function wayOf({ line, lengthM }: { line: P[]; lengthM: number }) {
   }
   // The quick way round (WEB-207): wide before a corner, to its inside in the middle, wide again: how far left of the middle, in metres.
   const turned = Float64Array.from(bend, (b, i) => { const [ax, ay] = at(i - 2), [x, y] = at(i), [bx, by] = at(i + 2); return Math.sign((x - ax) * (by - y) - (y - ay) * (bx - x)) * b }), near = soft(turned, 9 / ds), far = soft(turned, 34 / ds)
-  const race = soft(Float64Array.from(near, (v, i) => 2.5 * Math.tanh(45 * (v - 1.05 * far[i]!))), 5 / ds)
+  const race = soft(Float64Array.from(near, (v, i) => 1.9 * Math.tanh(45 * (v - 1.05 * far[i]!))), 5 / ds)
   return { line, ds, nx, ny, bend, race }
 }
 /** The mean of what is within `half` steps, twice, round and round. */
@@ -168,7 +168,7 @@ function drive({ line, ds, nx, ny, bend, race }: ReturnType<typeof wayOf>, kit: 
   const n = line.length
   const off = wobble(r, 5), feel = wobble(r, 9)
   const v = new Float64Array(n), most = top * (0.97 + 0.03 * skill)
-  for (let i = 0; i < n; i++) v[i] = Math.min(most, Math.sqrt((lat * grip * skill * (1 + 0.055 * own.feel[i]! + 0.018 * feel[i]!)) / bend[i]!))
+  for (let i = 0; i < n; i++) v[i] = Math.min(most, Math.sqrt((lat * grip * skill * (1 + 0.07 * own.feel[i]! + 0.018 * feel[i]!)) / bend[i]!))
   const pull = 2 * acc * grip * skill, stop = 2 * brk * grip * skill * ds, end = top * 1.06
   for (let i = 1; i < 2 * n; i++) {
     const p = v[(i - 1) % n]!, q = p / end
@@ -183,7 +183,7 @@ function drive({ line, ds, nx, ny, bend, race }: ReturnType<typeof wayOf>, kit: 
     const j = i % n, o = race[j]! + 0.42 * own.off[j]! + 0.22 * off[j]!
     c.dist[i] = i * ds
     c.t[i] = i ? c.t[i - 1]! + (2 * ds) / (v[i - 1]! + v[j]!) : 0
-    c.speed[i] = v[j]!
+    c.speed[i] = v[j]! + 0.035 * Math.sin(2.3 * j + 9 * off[0]!)   // as a receiver reads it: never quite steady
     c.x[i] = line[j]![0] + nx[j]! * o
     c.y[i] = line[j]![1] + ny[j]! * o
   }
@@ -354,7 +354,7 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
   })
   const users: User[] = PEOPLE.map(([handle, name, vehicleClass, bio, kart], i) => ({
     id: `s-${i + 1}`, handle, name, bio, avatarSeed: Math.floor(r() * 0xffffffff), homeTrackId: tracks[HOMES[i]!]!.id, vehicleClass, kart }))
-  const skill = users.map(() => 0.945 + 0.055 * r())
+  const skill = users.map(() => 0.97 + 0.03 * r())
   const habits = new Map<number, Habit>(), habit = (w: number, q: number) => { const k = 100 * w + q; if (!habits.has(k)) habits.set(k, habitOf(rng(seed * 7919 + k))); return habits.get(k)! }
   const followers = new Map(users.map((u) => [u.id, 3 + Math.floor(r() * 240)]))
   const posts: LapPost[] = []

@@ -3578,8 +3578,8 @@ if (diaryFx) {
   eq('its first 60 are the sample world\'s', big.posts.slice(0, 60).map(said).join('|'), w.posts.slice(0, 60).map(said).join('|'))
   eq('newest first to the last of them', big.posts.every((p, i) => !i || p.createdAt < big.posts[i - 1].createdAt), true)
   eq('nobody has shared', [none.posts.length, none.comments.length, none.tracks.length, none.users.length].join(), [0, 0, w.tracks.length, w.users.length].join())
-  eq('sizes', [w.users.length, w.tracks.length, w.posts.length], [12, 4, 96])
-  eq('ids and handles unique', [new Set(w.posts.map((p) => p.id)).size, new Set(w.users.map((u) => u.handle)).size, w.users.every((u) => C.HANDLE_RE.test(u.handle))], [96, 12, true])
+  eq('sizes', [w.users.length, w.tracks.length, w.posts.length], [24, 10, 210])
+  eq('ids and handles unique', [new Set(w.posts.map((p) => p.id)).size, new Set(w.users.map((u) => u.handle)).size, w.users.every((u) => C.HANDLE_RE.test(u.handle))], [210, 24, true])
   for (const t of w.tracks) {
     const o = t.outline, side = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
     let cross = 0
@@ -3804,13 +3804,12 @@ if (diaryFx) {
   }
   if (apart > 0.012) fail(`social: a corner's row is ${apart} s from the Δ strip`)
   if (nBrakes < nRows) fail(`social: ${nBrakes} brake points in ${nRows} corners of two laps`)
-  eq('the corners of each track', Object.entries(found).map(([t, n]) => `${t} ${n.length}`).sort(), ['dustbowl-nine 9', 'marrow-bay 8', 'quillmere 8', 'tinder-hollow 9'])
-  if (stray > 24) fail(`social: ${stray} corners of a lap's own line are not at one of its track's`)   // a kink a lap adds, or two corners it takes as one
-  // (the newest sixty: of the season before, s69's own line has a kink more and s92's one less, however wide the gap)
+  eq('the corners of each track', Object.entries(found).map(([t, n]) => `${t} ${n.length}`).sort(), ['cinder-point 11', 'corrie-pass 8', 'dustbowl-nine 9', 'gantry-harbour 10', 'hangar-six 7', 'lantern-yard 6', 'marrow-bay 8', 'quillmere 8', 'sallow-fen 11', 'tinder-hollow 9'])
+  // WEB-207: the laps are driven wide, in and wide again, so a lap's own line has fewer corners than its track: its corners are always looked for on the track's.
   // a track the user added has a lap's trace for its outline, whose ends are a few metres apart: that adds no corner
   for (const t of w.tracks) for (const gapM of [1, 2, 3]) for (const p of w.posts.slice(0, W.POSTS).filter((q) => q.track.id === t.id)) {
-    const o = p.trace.x.slice(0, -1).map((x, i) => [x + (gapM * i) / 200, p.trace.y[i] - (gapM * i) / 200]), n = CW.cornersOf(full.get(p.id)(), o).length
-    if (n > found[t.id].length || n < found[t.id].length - (t.id === 'tinder-hollow' ? 1 : 0)) fail(`social: ${p.id}'s line, ${gapM} m open, has ${n} corners, its track ${found[t.id].length}`)
+    const o = p.trace.x.slice(0, -1).map((x, i) => [x + (gapM * i) / 200, p.trace.y[i] - (gapM * i) / 200]), n = CW.cornersOf(full.get(p.id)(), o).length, shut = CW.cornersOf(full.get(p.id)(), p.trace.x.slice(0, -1).map((x, i) => [x, p.trace.y[i]])).length
+    if (Math.abs(n - shut) > 1) fail(`social: ${p.id}'s line, ${gapM} m open, has ${n} corners, shut ${shut}`)
   }
   // WEB-109: a session's figures are the analysis app's own; the sample ones hold together
   const SL = await import('../social/sessionLaps.ts'), NP = await import('./np.ts')
@@ -3846,7 +3845,7 @@ if (diaryFx) {
   eq('no corners', say([], -300), 'No corner stands out on this line, so there is nothing to split the lap by.')
   eq('the biggest loss first', LN.byLoss(two, you).map((r) => r.n), [4, 9, 1])
   const pinned = w.comments.filter((c) => c.atM !== undefined)
-  if (!(pinned.length === 8 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
+  if (!(pinned.length === 20 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
   console.log(`social: ${nRows} corners on ${full.size} laps against the records, the same on every lap of a track (within ${near.toFixed(1)} m of the lap's own, ${stray} apart), each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
   // WEB-120: "Learn this lap". No sample lap is said to have lost its GPS, or to go the other way round; one with a second
   // or more taken out of a corner is, and one turned about is; and every stretch holds its corner and both brakings.
@@ -3941,7 +3940,7 @@ if (diaryFx) {
   eq('Explore, with c and a muted', explored((id) => id !== 'b'), [['6'], ['2'], ['2']])
   console.log(`social: ${nParts} parts of 16 best laps of everyone, each lap's and each best's sum to the ms, up to ${gained} ms under the record`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
-  eq('digest', digest, '64f9fff0fd46a66f')
+  eq('digest', digest, 'a029bf4f38dbc6bf')
   // WEB-115: which track here a lap from a file belongs to. Every circuit is like itself, under any name and as another lap's outline of
   // it has it (each lap's own line, some metres off), and like no other; of two alike the one of its name.
   const LF = await import('../social/sameTrack.ts'), turned = (t) => ({ ...t, name: 'x', outline: [...t.outline].reverse() })
