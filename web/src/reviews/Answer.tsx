@@ -35,21 +35,21 @@ export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: nu
   return (
     <article class="ra">
       <header class="ra-by"><a href={to.user(v.by.handle)}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time></span></span></header>
-      <button type="button" class="ra-first" onClick={() => props.stage.current?.play(v.first)}><span class="ra-first-c">C{v.first}</span><span class="ra-first-w"><b>Work on this first</b>{v.summary ? <span>{v.summary}</span> : null}<Facts row={first} /></span><Icon name="play" size={24} fill /></button>
+      <button type="button" class="ra-first" onClick={() => props.stage.current?.play(v.first)}><span class="ra-first-c">C{v.first}</span><span class="ra-first-w"><b>Work on this first</b>{v.summary ? <span>{v.summary}</span> : null}<Facts row={laps.vs ? first : undefined} /></span><Icon name="play" size={24} fill /></button>
       <ol class="rn">
         {v.notes.map((n) => {
           const c = cornerAt(laps, n.atM / laps.lengthM)
           return (
             <li key={n.id} class={`rn-one ${n.done ? 'done' : ''} ${c && c.n === props.lit ? 'lit' : ''}`}>
               <button type="button" class="rn-at" aria-label={`Play ${c ? `C${c.n}` : 'this place'}`} onClick={() => play(n)}>{c ? `C${c.n}` : `${Math.round(n.atM)} m`}<Icon name="play" size={14} fill /></button>
-              <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={c} /></div>
+              <div class="rn-what"><Kind of={n.kind} /><p>{n.text}</p><Facts row={laps.vs ? c : undefined} /></div>
               {mine && n.kind === 'try' ? <button type="button" class="rn-tick" aria-pressed={!!n.done} onClick={() => tick(n)}><span>{n.done ? <Icon name="check" size={16} /> : null}</span>Tried</button> : null}
             </li>
           )
         })}
       </ol>
       {mine ? <footer class="ra-end">{todo.length ? <span class="k-meta">{done} of {todo.length} tried</span> : <span />}
-        <button type="button" class={`k-btn ${v.helped ? 'on' : ''}`} aria-pressed={!!v.helped} onClick={() => void markHelped(v.id, !v.helped).then(() => { if (!v.helped) toast(`${v.by.name} will see that it helped`) }, oops)}><Icon name="heart" size={20} fill={!!v.helped} />{v.helped ? 'Helped' : 'This helped'}</button>
+        <button type="button" class={`k-btn ${v.helped ? 'on' : ''}`} aria-pressed={!!v.helped} onClick={() => void markHelped(v.id, !v.helped).then(() => { if (!v.helped) toast('Marked as helpful') }, oops)}><Icon name="heart" size={20} fill={!!v.helped} />{v.helped ? 'Helped' : 'This helped'}</button>
       </footer> : v.helped ? <p class="ra-helped"><Icon name="heart" size={16} fill />Helped {q.lap.author.name}</p> : null}
     </article>
   )
