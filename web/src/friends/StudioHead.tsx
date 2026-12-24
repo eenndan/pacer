@@ -30,7 +30,7 @@ export default function StudioHead({ st }: { st: Studio }) {
   const what = k?.answers && slots.some((x) => x.key === k.answers) && !k.from ? 'answered your lap' : k?.from ? (k.analysis ? 'reviewed these laps' : 'sent you these laps') : 'sent you this lap'
   return (
     <header class="fh">
-      <a class="fh-face" href={got?.guest && !coach ? undefined : to.user(author.handle)} aria-label={author.name}><Avatar user={author} size={48} ring="new" /></a>
+      {coach ? <span class="fh-faces">{friends.slice(0, 3).map((u) => <a key={u.id} href={to.user(u.handle)} aria-label={u.name}><Avatar user={u} size={44} /></a>)}</span> : <a class="fh-face" href={got?.guest ? undefined : to.user(author.handle)} aria-label={author.name}><Avatar user={author} size={48} ring="new" /></a>}
       <div class="fh-says">
         <h1>{coach ? `${and(friends.map((u) => u.name))} sent you their laps` : `${author.name} ${what}`}</h1>
         {k?.note && !coach ? <p class="fh-note">{k.note}</p> : null}

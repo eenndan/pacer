@@ -98,7 +98,7 @@ export function Share(props: { st: Studio }) {
   const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
-      <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post analysis'}</button>
+      {back ? null : <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post analysis'}</button>}
       {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {clip}

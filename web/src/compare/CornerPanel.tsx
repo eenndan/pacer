@@ -5,7 +5,7 @@ import { U } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { toast } from '../kit/toast'
 import { DeltaPill } from '../kit/marks'
-import { useAsync } from '../social/ui'
+import { Later, useAsync } from '../social/ui'
 import { nameIn } from './CompareStage'
 import { Cells } from './CornerCards'
 import { hasOwn, showOwn } from './ownBrake'
@@ -13,7 +13,7 @@ import { brakeSpread, partSays } from './say'
 import { type Studio, useStudio } from './store'
 import { type CornerCard, partLevel } from './types'
 
-const work = () => import('./mine')
+const work = () => import('./mine'), always = () => import('./Always')
 /** My lap on the table that this browser has the recording of, and the recording. */
 function useMine(st: Studio) {
   const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), outline = useStudio(st, (s) => s.outline)
@@ -59,6 +59,7 @@ export function CornerPanel(props: { st: Studio; corner: CornerCard }) {
           {spread ? <p class="cs-foot">Braking is read from GPS speed, not a pedal. Nearer than ~{spread.limit} {U.dist} counts as one place: a fix and a half of GPS, a rule and not a measurement.</p> : null}
         </div>
       </div>
+      <Later load={always} with={{ st, corner: c }} quiet />
     </section>
   )
 }

@@ -2,7 +2,7 @@
 // What is in it and what is not is on the sheet before anything is made; its size is the real one, of the file as it stands. The app sends
 // nothing: the system's own share sheet, or a file to be sent any way one likes.
 import { lapLevel } from '../compare/level'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { asNamed } from '../community/asMe'
 import { analyses, analysis } from '../community/api/analyses'
@@ -14,16 +14,18 @@ import { Avatar } from '../kit/Avatar'
 import { Icon, type IconName } from '../kit/Icon'
 import { Chip } from '../kit/controls'
 import { DeltaPill, LapTime } from '../kit/marks'
+import { toast } from '../kit/toast'
 import { openSheet } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
 import { CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type SharedLap, type User, VISIBILITIES, type VehicleClass, type Visibility } from '../social/contracts'
-import { checkLap, fileName, idOf, writeLapFile } from '../social/lapFile'
+import { fileName, idOf, writeLapFile } from '../social/lapFile'
 import { sourcesOf } from '../social/mine'
 import { WHO, lineOf, preparing, useMedia } from '../social/ui'
 import { keepLap, postOf } from './keepLap'
-import { NOTE_MAX, renamed, type Letter } from './letter'
+import { NOTE_MAX, OTHERS_MAX, renamed, type Letter } from './letter'
 import { letterOf, noteSent } from './letters'
+import { type MyLap, moreLaps, plain } from './more'
 import { clockOf, type Talk } from '../talk/clock'
 import { soundOf } from '../talk/keep'
 import { and, friendsIn, mayGo } from './names'
@@ -46,10 +48,6 @@ export interface ToSend {
 }
 const DAY_MS = 864e5, TYPE = 'application/x-pacerlap'
 const mb = (n: number): string => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`)
-const plain = async (p: LapPost, sharedAt: number): Promise<SharedLap> => {
-  const [whole, telemetry, { track }] = await Promise.all([api.post(p.id), api.telemetry(p.id), api.track(p.track.id)])
-  return checkLap({ ...whole, media: undefined, session: undefined, track, telemetry, sharedAt, visibility: 'private' })
-}
 /** The day the recording's own clock says, where it has one. */
 async function dayOf(id: string): Promise<string | null> {
   const token = (await sourcesOf([id])).get(id), { kept, pbOf } = await import('../social/libraryWork'), k = token && (await kept()).find((x) => x.token === token)
@@ -72,28 +70,31 @@ function Send(props: ToSend & { me: User; close: () => void; onDone: () => void 
   const [day, setDay] = useState<string | null>(null), [file, setFile] = useState<File | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null), [busy, hold] = useState(false)
   const ref = useRef(''), turn = useRef(0), name = useMemo(() => fileName(post, `${lapTime(post.lapTimeS)} ${me.name}`), [])
   useEffect(() => { if (!coach) void dayOf(post.id).then(setDay, () => {}) }, [])
-  // The file as it stands, so that its size is true and a share opens at the press.
-  useEffect(() => {
+  // More of my laps (WEB-284): with several a friend sees what I always do.
+  const [laps, setLaps] = useState<MyLap[]>([]), [picked, pick] = useState<readonly MyLap[]>([]), room = OTHERS_MAX - ((both && other) || said ? 1 : 0), more = picked.slice(0, room)
+  useEffect(() => { if (!coach) void moreLaps(post, vs?.mine ? [vs] : []).then(setLaps, console.warn) }, [])
+  // The file as it stands, so that its size is true and a share opens at the press. Before the page is painted: no press is of the file before.
+  useLayoutEffect(() => {
     const now = ++turn.current
     setFile(null)
     const t = setTimeout(() => void (async () => {
       try {
         const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt) } : await api.exportPost(post.id), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
-        const beside = (both && other) || said ? [await plain(vs!, sharedAt)] : [], more = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply || coach ? (await letterOf((reply ?? post).id))?.ref : undefined
+        const beside = (both && other) || said ? [await plain(vs!, sharedAt)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply || coach ? (await letterOf((reply ?? post).id))?.ref : undefined
         const ids = [post.id, ...(beside.length ? [vs!.id] : [])], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
-        const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), ...(coach ? { from: { handle: me.handle, name: me.name, avatarSeed: me.avatarSeed } } : {}), others: beside, ...(more?.clip && more.lap.clip ? { clip: more.lap.clip } : {}),
+        const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), ...(coach ? { from: { handle: me.handle, name: me.name, avatarSeed: me.avatarSeed } } : {}), others: [...beside, ...(await Promise.all(more.map((l) => l.make(sharedAt))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
           ...(said && x ? { analysis: { title: x.title, text: x.text, a: Number(at(x.a.id)), b: Number(at(x.b.id)), notes: x.notes.map(({ id: _, drawing, ...n }) => { const d = drawing && renamed(drawing, at); return { ...n, ...(d ? { drawing: d } : {}) } }) } } : {}) }
         const talk: Talk | undefined = said && talks && spoken ? x!.talk : undefined, ink = talk?.ink && renamed(talk.ink, at)
         if (talk && letter.analysis) letter.analysis.talk = { ...talk, ...(ink ? { ink } : {}) }
         const sound = talk?.sound && voice ? { sound: voice } : {}
-        const other_ = letter.clip ? { other: { clip: more!.clip, poster: more!.poster } } : {}
+        const other_ = letter.clip ? { other: { clip: itsFilm!.clip, poster: itsFilm!.poster } } : {}
         const blob = await writeLapFile(video && clip && got.clip ? { lap: { ...lap, clip }, letter, ...got, ...other_, ...sound } : { lap, letter, ...other_, ...sound })
         ref.current = await idOf(lap)
         if (now === turn.current) { setFile(new File([blob], name, { type: TYPE })); say(null) }
       } catch (e) { if (now === turn.current) say(lineOf(e)) }
     })(), note ? 350 : 0)
     return () => clearTimeout(t)
-  }, [note, video, video2, both, said, spoken, voice, dated, day, film, film2])
+  }, [note, video, video2, both, said, spoken, voice, dated, day, film, film2, more.map((l) => l.ms).join()])
   const can = useMemo(() => { try { return !!file && !!navigator.canShare?.({ files: [file] }) } catch { return false } }, [file])
   // Painted before the press: a share has to begin with it. Of one's own lap alone, as every picture is.
   const [picture, paint] = useState<File | null>(null), said_ = said || !!note.trim()
@@ -125,7 +126,7 @@ function Send(props: ToSend & { me: User; close: () => void; onDone: () => void 
     </div>
   )
   const withOther = (both && other) || said, whose = `${vs?.author.name}'s lap`
-  const inside = ['your name, handle and face', coach ? `${post.author.name}'s lap, with their name and face` : '', 'the track, class and conditions', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', said ? 'your notes and drawings' : '', said && talks && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
+  const inside = ['your name, handle and face', coach ? `${post.author.name}'s lap, with their name and face` : '', 'the track, class and conditions', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', more.length ? `${more.length} more of your laps, without video` : '', said ? 'your notes and drawings' : '', said && talks && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
   return (
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
@@ -140,6 +141,10 @@ function Send(props: ToSend & { me: User; close: () => void; onDone: () => void 
         {withOther && vs?.mine && its && its.state !== 'still' ? <Switch icon="film-slate" title="Video of my other lap" line={film2 ? mb(its.video?.bytes ?? 0) : its.state === 'preparing' ? preparing(part2) : 'There is none on this lap'} on={film2 && video2} off={!film2} set={setVideo2} /> : null}
         {day ? <Switch icon="clock" title="The day I drove it" on={dated} set={setDated} /> : null}
       </div>
+      {laps.length ? <div><h3 class="save-h">More of my laps <span class="k-meta">{more.length} of {room}</span></h3><div class="k-chips">{laps.map((l) => {
+        const on = more.includes(l)
+        return <Chip key={l.ms} on={on} onClick={() => (on || more.length < room ? pick(on ? more.filter((x) => x !== l) : [...more, l]) : toast(`${OTHERS_MAX + 1} laps is the most in one file`))}>{lapTime(l.timeS)}</Chip>
+      })}</div></div> : null}
       <div class="save-says"><p><Icon name="file-arrow-up" size={18} /><span><b>In it</b> {inside.join(', ')}.</span></p>
         <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> GPS positions, the recording and its name{coach ? ', their videos' : ''}{day && !dated ? ', the day you drove it' : ''}.</span></p>
         {coach && withOther ? <p><Icon name="users" size={18} /><span>Whoever gets the file sees both laps.</span></p> : null}</div>
