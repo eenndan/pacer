@@ -1,4 +1,5 @@
 // Small pieces of a comparison (WEB-222): its two drivers, what was measured, a note's words, the corners.
+import { levelSays } from '../compare/say'
 import { U } from '../app/format'
 import type { AnalysisNote } from '../community/types'
 import type { CompareAnswer } from '../compare/types'
@@ -7,7 +8,7 @@ import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
-import { cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
+import { LAP, REF, cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
 import './parts.css'
 
 /** Slot 0, orange, is the lap to learn from; slot 1, blue, the learner's. The number says it as well as the colour. */
@@ -73,7 +74,7 @@ export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: s
           </tbody>
         </table>
       </div>
-      <p class="k-meta an-key"><Slot slot={0} />{props.names[0]}<Slot slot={1} />{props.names[1]}<span>GPS timing: under 0.07 s is level.</span></p>
+      <p class="k-meta an-key"><Slot slot={0} />{props.names[0]}<Slot slot={1} />{props.names[1]}<span>Level by GPS: {levelSays(cmp, LAP, REF).split(',')[0]}.</span></p>
     </section>
   )
 }

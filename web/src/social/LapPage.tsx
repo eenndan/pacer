@@ -104,7 +104,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     setLoop(on)
     if (!s) return
     if (!on) { s.stretch = null; setWindow(WHOLE); if (s.playing) s.toggle(); return }
-    const row = { ...on, dMs: 0, a: answer!.corners.find((k) => k.n === on.n)!.laps[0]!, b: answer!.corners.find((k) => k.n === on.n)!.laps[both ? 1 : 0]! }, part = stretchOf(row, len)
+    const row = { ...on, dMs: 0, levelMs: 0, a: answer!.corners.find((k) => k.n === on.n)!.laps[0]!, b: answer!.corners.find((k) => k.n === on.n)!.laps[both ? 1 : 0]! }, part = stretchOf(row, len)
     s.stretch = part
     cursor.set(part[0])
     setWindow(part)

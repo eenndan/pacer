@@ -3,7 +3,7 @@
 // name, as lapFile.ts checkLap does; what is not named here is not kept. The format: docs/social/LAPFILE.md, "The letter".
 import { readDrawing, type Drawing, type Shape } from '../compare/drawing'
 import { NOTES_MAX, type NoteMark } from '../community/types'
-import { SocialError, type SharedLap } from '../social/contracts'
+import { SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { trackLike } from '../social/sameTrack'
 
@@ -18,6 +18,8 @@ export interface Letter {
   /** The id (lapFile.ts idOf) of the lap this one answers. */
   answers?: string
   others: SharedLap[]
+  /** The figures of the first other lap's own video, whose bytes are a part of the file (WEB-238): there exactly when the part is. */
+  clip?: ClipFigures
   analysis?: LetterAnalysis
 }
 
@@ -46,6 +48,8 @@ export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => S
     if (clip) bad("another lap's video is missing")
     return trackLike(l.track, [lap.track]) ? l : bad('its laps are not of one track')
   })
+  // Held to its lap as the lap's own is: a time for each sample, no longer than it says.
+  const clip = v.clip === undefined ? undefined : check({ ...(more[0] ?? bad('its other video is of no lap')), clip: v.clip }).clip
   let analysis: LetterAnalysis | undefined
   if (v.analysis !== undefined) {
     const a = isObject(v.analysis) ? v.analysis : bad('its notes are missing'), laps = [lap, ...others]
@@ -58,7 +62,7 @@ export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => S
       return { atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM as number }), text: text(n.text, 'a note is', WORDS_MAX), ...(n.mark === undefined ? {} : { mark: markOf(n.mark) ?? bad('a mark is not one') }), ...(n.drawing === undefined ? {} : { drawing: drawingOf(n.drawing, (id) => /^[0-3]$/.test(id) && Number(id) < laps.length) ?? bad('a drawing is not one') }) }
     }) }
   }
-  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(analysis ? { analysis } : {}) }
+  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(clip ? { clip } : {}), ...(analysis ? { analysis } : {}) }
 }
 
 export function markOf(m: unknown): NoteMark | null {

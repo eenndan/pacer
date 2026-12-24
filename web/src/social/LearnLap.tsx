@@ -22,7 +22,7 @@ import { M, drawChart, readout } from './draw'
 import { GoalButton } from './GoalButton'
 import { patchFeed, requestKey } from './kept'
 import { LineClip } from './lapCursor'
-import { type CornerRow, LEVEL_MS } from './learn'
+import type { CornerRow } from './learn'
 import './learnLap.css'
 import { drawBrakes, drawStretch } from './learnDraw'
 import { type Step, factsOf, leadOf, sliceOf, stepsOf } from './lesson'
@@ -71,7 +71,7 @@ function Round(props: { post: LapPost; other: LapPost | undefined; w: Work; row:
   }, [row.n, film, a])
   return (
     <div class="lrn-stage" data-theme="dark">
-      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} loop rate={rate} onRate={setRate} chrome="bare" view={near ? 'stack' : 'side'} hotkeys={false}
+      {film ? <ComparePlayer a={one} b={two} at={row.part[0]} onPlace={props.onAt} onPlaying={setPlaying} sync={engine} window={row.part} levelHere={row.levelMs} loop rate={rate} onRate={setRate} chrome="bare" view={near ? 'stack' : 'side'} hotkeys={false}
         fallback={<span />} />
         : <button type="button" class="lrn-lines" aria-label={playing ? 'Pause' : 'Play'} onClick={() => clip.current?.toggle()}>
           <Canvas class="lrn-c" deps={[w, row, props.at, props.notes.length]} label={`C${row.n}: ${b ? 'both lines' : 'the line'} through it`}
@@ -94,7 +94,7 @@ function Three(props: { row: Step; other: string | null }) {
 }
 /** A speed the quicker lap was measured at, where the two are apart. Never a braking point, never a cause (refused, section 16). */
 function aim(row: Step, name: string): string | null {
-  if (row.dMs > -LEVEL_MS) return null
+  if (row.dMs > -row.levelMs) return null
   const by = (['min', 'exit', 'entry'] as const).map((k) => ({ k, d: row.a[k] - row.b[k] })).filter((x) => x.d >= SAME_KMH).sort((p, q) => q.d - p.d)[0]
   if (!by) return null
   const v = `${kmh(row.a[by.k])} ${U.speed}`
@@ -304,7 +304,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
   const timeS = row ? Math.round((atFraction(w.a.t, row.exit) - atFraction(w.a.t, row.enter)) * 1000) / 1000 : 0
   const own = [...refs.mine, ...refs.open.laps], other = !held ? null : !mine ? held.label : refs.isMine ? 'Other lap' : 'You'
   const target = row && !blind && me === 'you' && !here.length ? aim(row, name) : null
-  const quicker = row && held && !blind && Math.abs(row.dMs) >= LEVEL_MS ? (row.dMs < 0 ? 'lose' : 'gain') : ''
+  const quicker = row && held && !blind && Math.abs(row.dMs) >= row.levelMs ? (row.dMs < 0 ? 'lose' : 'gain') : ''
   return (
     <article class="lrn" onPointerDown={down} onPointerUp={up} onPointerCancel={() => (swipe.current = null)}>
       <header class="lrn-head">

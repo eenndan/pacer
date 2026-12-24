@@ -5,6 +5,7 @@
 //   npm run build && npm run smoke                 all of it
 //   npm run smoke -- compare,share                 the walks with one of these in their name
 //   npm run smoke -- --dist DIR --jobs 2 --show    another build · how many at once (3) · with a window
+//   npm run smoke -- --plain                         Chrome with no 3D at all, for a machine without a graphics chip (CI): the lap films are drawn the app's plain way
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
 //
@@ -98,8 +99,8 @@ const WALKS = {
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
     step('the two films')
     await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 100_000)   // drawn and encoded here first: minutes of a processor without a graphics chip
-    step('a loss')
-    const lost = on('button', /s lost.*Play it$/).first(), name = await lost.getAttribute('aria-label')
+    step('a corner')   // lost, won or level
+    const lost = on('button', /^C\d+: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
     // Both play a part of the lap and start it again: seen by their clocks going back.
     const seen = await page.evaluate(async () => {
@@ -309,8 +310,14 @@ const WALKS = {
       await go(r)
       await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) })
       await page.waitForTimeout(350)
-      const w = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)
-      if (w > 0) wide.push(`${r} by ${w} px`)
+      // One that lasts, not one of a page still being laid out, and by the innermost thing that sticks out.
+      let w
+      for (let i = 0; i < 8 && (w = await page.evaluate(() => {
+        const over = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth
+        const out = over > 0 && [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).at(-1)
+        return over > 0 ? `by ${over} px${out ? `: ${out.tagName.toLowerCase()}.${out.getAttribute('class')} "${out.textContent.slice(0, 30)}"` : ''}` : ''
+      })); i++) await page.waitForTimeout(250)
+      if (w) wide.push(`${r} ${w}`)
     }
     expect(!wide.length, `scrolls sideways: ${wide.join(', ')}`)
     return `${ROUTES.length} routes`
@@ -346,7 +353,7 @@ const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
 const browser = engine === 'chrome'
-  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required'] })
+  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
   : await { webkit, firefox }[engine].launch({ headless: !show })
 let bad = 0, asked = 0
 const abroad = new Set()

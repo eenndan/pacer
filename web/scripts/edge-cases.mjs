@@ -301,7 +301,7 @@ async function trustOnPage(page) {
 
 /** The first <video> plays: readyState ≥ 2, and once played its clock moves on by itself. */
 async function videoPlays(page) {
-  await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 15000 })
+  await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 60000 })
   const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; void v.play(); return v.currentTime })
   await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 10000 })
   return page.evaluate(() => document.querySelector('video').currentTime)
@@ -893,7 +893,7 @@ const cases = {
     expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
     // WEB-69: the line's promise kept — the held drop opens once the export ends, the line goes.
     const opened = await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n &&
-      !document.querySelector('.error'), [LAPS, before], { timeout: 15000 }).then(() => true, () => false)
+      !document.querySelector('.error'), [LAPS, before], { timeout: 60000 }).then(() => true, () => false)
     expect(opened, `after Cancel the dropped recording did not open (${await lapCount(page)} laps, was ${before}; line: ${await text(page, '.error span')})`)
     return `"${line}"; after Cancel no file is left, and the dropped recording opens (${before} → ${await lapCount(page)} laps)`
   },

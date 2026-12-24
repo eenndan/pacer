@@ -18,9 +18,11 @@ export function Dusk() {
   return <img class={`fs-dusk ${url ? 'on' : ''}`} src={url ?? undefined} alt="" width={1280} height={720} draggable={false} />
 }
 
-export function First(props: { title: string; line: string; bare?: boolean; children?: ComponentChildren }) {
+/** `way`: the first way on, `also`: the second; without them, the way to add a video and a comparison to look at. */
+export interface Way { label: string; go: (e: MouseEvent) => void }
+export function First(props: { title: string; line: string; bare?: boolean; way?: Way; also?: Way; children?: ComponentChildren }) {
   const [see, set] = useState('#/compare')
-  useEffect(() => { void import('./taste').then((m) => m.two()).then((p) => { if (p) set(to.compare(p[0].id, p[1].id)) }).catch(() => {}) }, [])
+  useEffect(() => { if (!props.also) void import('./taste').then((m) => m.two()).then((p) => { if (p) set(to.compare(p[0].id, p[1].id)) }).catch(() => {}) }, [])
   return (
     <div class={`fs ${props.bare ? 'bare' : ''}`} data-theme={props.bare ? undefined : 'dark'}>
       {props.bare ? null : <><Dusk /><span class="k-chip tag fs-tag">Sample</span></>}
@@ -28,8 +30,8 @@ export function First(props: { title: string; line: string; bare?: boolean; chil
         <p class="fs-title">{props.title}</p>
         <p class="fs-line">{props.line}</p>
         <div class="fs-do">
-          <button type="button" class="k-btn primary" onClick={() => dispatchEvent(new Event('pacer:add'))}>Add your video</button>
-          <a class="k-btn" href={see}>See a comparison</a>
+          <button type="button" class="k-btn primary" onClick={props.way?.go ?? (() => dispatchEvent(new Event('pacer:add')))}>{props.way?.label ?? 'Add your video'}</button>
+          {props.also ? <button type="button" class="k-btn" onClick={props.also.go}>{props.also.label}</button> : <a class="k-btn" href={see}>See a comparison</a>}
         </div>
       </div>
     </div>

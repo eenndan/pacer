@@ -11,7 +11,8 @@ import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyz
 import type { LapTrace, Track } from '../social/contracts'
 import { fractionAt } from '../social/maths'
 import { lineOf, matchTo, resampled, traceOf, turned, warpBetween } from './align'
-import type { CompareAnswer, CompareAsk, CornerCard, Part, Span, Spans, Through } from './types'
+import { unsteady } from './steady'
+import { type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Through, levelOf } from './types'
 
 const NOWHERE: Trace = { x: new Float64Array(0), y: new Float64Array(0), d: new Float64Array(0) }
 const LINE = 0
@@ -112,7 +113,8 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = laps.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
-  if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)) }], corners: [], spans }
+  const rough = laps.map(unsteady)
+  if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r) => levelOf(undefined, r)) }], corners: [], spans, unsteady: rough }
 
   const ids = laps.map((_, i) => i)
   const ca: CornerAnalysis = { totalRef: f.total, list: f.list, apexXY: [], stats: new Map(), warps: new Map(), segs: new Map(), aligns: new Map(f.on.map((w, i) => [i, w])) }
@@ -148,9 +150,10 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   }
   // Each lap's own clock at every edge, in whole milliseconds: a part is the step between two, so the parts are the lap.
   const ms = ids.map((i) => { let t = 0, was = 0; return Array.from(ca.segs.get(i)!.times, (s) => { const at = Math.round((t += s) * 1000), step = at - was; was = at; return step }) })
+  const passes = f.list.map((_, k) => ids.map((i) => through(i, k)))
   const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
-  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!) }))
-  const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: ids.map((i) => through(i, k)) }))
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!), level: ids.map((i) => levelOf(k % 2 ? passes[k >> 1]![i]!.min : undefined, rough[i]!)) }))
+  const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: passes[k]! }))
   ids.forEach((i) => {
     const c = channels.get(i), last = laps[i]!.t.length - 1
     if (!c) return
@@ -158,5 +161,5 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     for (let a = 0; a <= last; a++) if (c.on[a]) { const from = a; while (c.on[a + 1]) a++; spans[i]!.brake.push(run(from, a)) }
     spans[i]!.coast = c.coasts.map((s) => run(s.i0, s.i1))
   })
-  return { laps: aligned, parts, corners, spans }
+  return { laps: aligned, parts, corners, spans, unsteady: rough }
 }

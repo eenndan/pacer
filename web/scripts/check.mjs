@@ -11,6 +11,7 @@ const CHECKS = {
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
   compare: [tsx, 'src/compare/check.ts'],
+  truth: [tsx, 'src/compare/part_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
   gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
