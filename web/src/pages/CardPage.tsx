@@ -1,0 +1,106 @@
+// The card for the next session (WEB-282): one to three corners, each with the other driver's picture there, the measured difference and the driver's own
+// words. To be read at arm's length: a corner to a swipe on a phone, side by side on a computer, all on one sheet of paper.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { reader } from '../community/reader'
+import { useLive } from '../community/use'
+import { measured, momentOf, type Shown, type Since } from '../compare/cardMeasure'
+import { nameOf } from '../compare/names'
+import { Avatar } from '../kit/Avatar'
+import { Empty, Skeleton } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { DeltaPill, LapTime } from '../kit/marks'
+import { gently } from '../kit/theme'
+import { toast } from '../kit/toast'
+import { TrackArt } from '../kit/TrackArt'
+import { Taken } from '../place/DrawnPicture'
+import { to } from '../social/routes'
+import { lineOf, useMedia } from '../social/ui'
+import { allCards, CARDS, drop, putBack, WORDS, write, type Card } from '../store/card'
+import { isSample } from '../world/poster'
+import type { Slot } from '../compare/store'
+import type { PageProps } from './index'
+import './card.css'
+
+const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), oops = (e: unknown) => void toast(lineOf(e), { bad: true })
+
+/** Another lap of one's own may be on it too. */
+const nameFor = ({ post, local }: Slot): string => (post.mine ? (local ? post.caption : 'Your other lap') : nameOf(post))
+/** The other driver at the apex: the frame out of their lap's film; without one, and until it is there, their line through the corner. */
+function Picture({ x }: { x: Shown }) {
+  const vs = x.vs!, { post } = vs, name = nameFor(vs), el = useRef<HTMLCanvasElement>(null), [frame, set] = useState<HTMLCanvasElement | null>(null)
+  useMedia(post)
+  const m = momentOf(x), { trace } = post, n = trace.x.length - 1, a = Math.max(0, Math.floor((x.from - 0.02) * n)), b = Math.min(n + 1, Math.ceil((x.to + 0.02) * n) + 1), cut = (v: readonly number[]) => v.slice(a, b)
+  useEffect(() => { if (frame && el.current) { el.current.width = frame.width; el.current.height = frame.height; el.current.getContext('2d')!.drawImage(frame, 0, 0) } }, [frame])
+  return (
+    <figure class="nc-pic" data-theme="dark">
+      {frame ? <canvas ref={el} role="img" aria-label={`${name} at the apex of C${x.n}`} /> : <TrackArt line={{ x: cut(trace.x), y: cut(trace.y), speed: cut(trace.speed) }} piece foot={0.2} width={9} label={`${name}'s line through C${x.n}`} />}
+      {m && !frame ? <Taken url={m.url} s={m.s} w={1280} onFrame={set} /> : null}
+      <figcaption><Avatar user={post.author} size={32} /><b>{name}</b><LapTime s={post.lapTimeS} />{isSample(post) ? <span class="k-tag">Sample</span> : null}</figcaption>
+    </figure>
+  )
+}
+/** Of the lap that came after, as after a review (reviews/Answer.tsx). */
+const After = ({ of, vs }: { of: Since; vs: string }) => (
+  <a class="nc-next" href={`${to.compare(vs, of.x.key)}?p=c${of.n}`}>
+    <span>The next lap, {day(of.at)}</span>
+    <b class={of.s === null ? 'even' : Math.abs(of.s) < of.level ? 'even' : of.s < 0 ? 'gain' : 'loss'}>{of.s === null ? 'Not measured' : Math.abs(of.s) < of.level ? 'Level' : `${of.s < 0 ? '▲ −' : '▼ +'}${Math.abs(of.s).toFixed(2)} s`}</b>
+    {of.why ? <small>{of.why}</small> : null}
+  </a>
+)
+/** What is typed and not yet kept: a reload in the middle of a word loses none of it. Of this tab. */
+const DRAFT = 'pacer.card.'
+const draft = (id: string): string | null => { try { return sessionStorage.getItem(DRAFT + id) } catch { return null } }
+const hold = (id: string, t: string | null): void => { try { if (t === null) sessionStorage.removeItem(DRAFT + id); else sessionStorage.setItem(DRAFT + id, t) } catch { /* it is kept half a second later */ } }
+function Words({ card, x }: { card: Card; x: Shown }) {
+  const [text, set] = useState(() => draft(x.c.id) ?? x.c.words ?? ''), kept = useRef(x.c.words ?? ''), now = useRef(text)
+  now.current = text
+  const save = () => { const t = now.current; if (t.trim() === kept.current.trim()) return hold(x.c.id, null); const was = kept.current; kept.current = t; write(card, x.c.id, t).then(() => { if (now.current === t) hold(x.c.id, null) }, (e) => { kept.current = was; oops(e) }) }
+  useEffect(() => { const t = setTimeout(save, 500); return () => clearTimeout(t) }, [text])
+  useEffect(() => { const hide = () => { if (document.hidden) save() }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); save() } }, [])
+  return <><textarea class="nc-words" rows={2} maxLength={WORDS} value={text} placeholder="In your own words" aria-label={`C${x.n} in your own words`} onInput={(e) => { hold(x.c.id, e.currentTarget.value); set(e.currentTarget.value) }} onBlur={save} /><p class="nc-said" aria-hidden="true">{text}</p></>
+}
+function One({ card, x }: { card: Card; x: Shown }) {
+  const { c } = x, base = c.base, off = () => void drop(card, c.id).then(() => toast(`C${x.n} is off your card`, { action: { label: 'Undo', run: () => void putBack(card, c).catch(oops) } }), oops)
+  return (
+    <li class={`nc-one ${x.vs ? '' : 'alone'}`} aria-label={`C${x.n}`}>
+      {x.vs ? <Picture x={x} /> : null}
+      <div class="nc-in">
+        <header><h2>C{x.n}</h2><span>{x.turn}</span>
+          {x.s !== null ? <DeltaPill s={x.s} level={x.level} size="l" class="nc-by" /> : base && !x.vs ? <span class="nc-beat"><b class="tnum">{base.median.toFixed(2)} s</b> to beat</span> : null}</header>
+        {x.says ? <p class="nc-says">{x.says}</p> : null}
+        <Words card={card} x={x} />
+        {x.next && x.vs ? <After of={x.next} vs={x.vs.key} /> : null}
+        <div class="nc-foot">{x.vs && x.own ? <a class="k-btn nc-go" href={`${to.compare(x.vs.key, x.own.key)}?p=c${x.n}`}><Icon name="square-split-horizontal" size={20} />Both laps here</a>
+          : !c.pair ? <a class="k-btn nc-go" href={to.compare()}><Icon name="square-split-horizontal" size={20} />Compare with a quicker lap</a> : null}
+          <button type="button" class="k-icon-btn nc-off" aria-label={`Take C${x.n} off the card`} title="Take it off" onClick={off}><Icon name="x" size={20} /></button></div>
+      </div>
+    </li>
+  )
+}
+
+export default function CardPage({ args }: PageProps) {
+  const asked = args[0]?.toLowerCase(), list = useRef<HTMLOListElement>(null), [at, turn] = useState(0)
+  const live = useLive(async () => {
+    const all = await allCards((await reader()).id), card = (asked ? all.find((c) => c.name.toLowerCase() === asked) : null) ?? all[0]
+    return { all, card, shown: card ? await measured(card) : [] }
+  }, [asked], [CARDS]), d = live.data, card = d?.card
+  useEffect(() => { document.title = `${card ? `${card.name}: next session` : 'Next session'} — Pacer` }, [card?.name])
+  if (live.error) return <Empty icon="steering-wheel" title="Your card can't be read" line={live.error} action={{ label: 'Try again', onClick: live.retry }} />
+  if (!d) return <div class="k-page nc" aria-busy="true"><Skeleton w={240} h={34} /><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={120} radius={12} /></div>
+  if (!card) return <Empty icon="steering-wheel" title="Nothing on your card yet" line="Compare your lap with a quicker one and add up to three corners." action={{ label: 'Compare laps', href: to.compare() }} />
+  const n = d.shown.length, go = (i: number) => { const el = list.current?.children[i] as HTMLElement | undefined; if (el) list.current!.scrollTo({ left: el.offsetLeft - list.current!.offsetLeft, behavior: gently() }) }
+  const names = [...new Set(d.shown.flatMap((x) => (x.vs && !x.vs.post.mine ? nameOf(x.vs.post) : [])))]
+  return (
+    <div class="k-page nc">
+      <header class="nc-top"><div><h1 class="k-title" tabIndex={-1}>Next session</h1><p class="k-meta">{card.name}{names.length ? `, against ${names.join(' and ')}` : ''}</p></div>
+        <button type="button" class="k-btn" onClick={() => print()}>Print</button></header>
+      {d.all.length > 1 ? <nav class="k-chips nc-tracks" aria-label="Tracks">{d.all.map((c) => <a key={c.id} class={`k-chip ${c === card ? 'on' : ''}`} aria-current={c === card ? 'page' : undefined} href={to.card(c.name)}>{c.name}</a>)}</nav> : null}
+      <ol class="nc-list" data-n={n} ref={list} onScroll={(e) => { const l = e.currentTarget; turn(Math.min(n - 1, Math.round(l.scrollLeft / Math.max(1, l.clientWidth)))) }}>{d.shown.map((x) => <One key={x.c.id} card={card} x={x} />)}</ol>
+      {n > 1 ? <nav class="nc-turn" aria-label="Corners">
+        <button type="button" class="k-icon-btn" aria-label="Corner before" disabled={!at} onClick={() => go(at - 1)}><Icon name="caret-left" size={24} /></button>
+        {d.shown.map((x, i) => <button key={x.c.id} type="button" class="nc-dot" aria-current={i === at ? 'true' : undefined} onClick={() => go(i)}>C{x.n}</button>)}
+        <button type="button" class="k-icon-btn" aria-label="Next corner" disabled={at >= n - 1} onClick={() => go(at + 1)}><Icon name="caret-right" size={24} /></button>
+      </nav> : null}
+    </div>
+  )
+}

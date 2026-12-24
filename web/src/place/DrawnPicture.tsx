@@ -42,7 +42,7 @@ export default function DrawnPicture(props: { post: LapPost; drawing: Drawing })
 }
 
 /** A <video> nobody sees, gone as soon as it has given its frame. */
-function Taken(props: { url: string; s: number; onFrame: (f: HTMLCanvasElement) => void }) {
+export function Taken(props: { url: string; s: number; /** The frame's width, px. */ w?: number; onFrame: (f: HTMLCanvasElement) => void }) {
   const el = useRef<HTMLVideoElement>(null), src = useFilm(props.url, el)
   useEffect(() => {
     const v = el.current!, off = new AbortController()
@@ -50,8 +50,8 @@ function Taken(props: { url: string; s: number; onFrame: (f: HTMLCanvasElement) 
     const take = () => {
       if (!there || v.readyState < 2 || !v.videoWidth || !can()) return
       const c = document.createElement('canvas')
-      c.width = 2 * W
-      c.height = Math.round((2 * W * v.videoHeight) / v.videoWidth)
+      c.width = props.w ?? 2 * W
+      c.height = Math.round((c.width * v.videoHeight) / v.videoWidth)
       c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
       props.onFrame(c)
     }
