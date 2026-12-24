@@ -60,6 +60,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'session' && b && p.length === 2) return { page: 'session', id: b }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b, ...asked }
   if (a === 'u' && b && p.length === 2) { const tab = THEIRS.find((t) => t === q); return tab ? { page: 'user', handle: b, tab } : { page: 'user', handle: b } }
+  if (a === 'lap' && b && c === 'vs' && d && p.length === 4 && b !== d) return { page: 'more', path: 'compare', args: [d, b], q }   // two laps are the studio's (WEB-212), the reference first
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
   if (a === 'lap' && b && c === 'analysis' && (p.length === 3 || (d === 'vs' && e && p.length === 5))) return { page: 'study', id: b, vs: e ?? null }
   if (a === 'learn' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'learn', id: b, vs: d ?? null, q }
