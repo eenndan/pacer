@@ -8,6 +8,7 @@ import { NOTES_MAX, type Analysis, type AnalysisNote } from '../community/types'
 import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
 import type { Drawing } from '../compare/drawing'
 import { lossesOf } from '../compare/say'
+import { runsOf } from '../compare/spread'
 import type { CompareEngine } from '../compare/types'
 import { Chip, Segmented, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -90,8 +91,9 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
   useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); sync.current?.seek(c.drawing.at) } }, [])     // drawn in the studio
-  const losses = useMemo(() => lossesOf(cmp, LAP, REF).lose.slice(0, 4), [cmp])
-  const free = losses.filter((l) => { const p = cmp.parts[l.part]!; return !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= p.from && m <= p.to }) })
+  // Several parts together are one place to write about, too (WEB-290).
+  const losses = useMemo(() => [...lossesOf(cmp, LAP, REF).lose.map((l) => ({ name: l.name, lossMs: l.lossMs, from: cmp.parts[l.part]!.from, to: cmp.parts[l.part]!.to })), ...runsOf(cmp, LAP, REF).filter((r) => r.ms > 0).map((r) => ({ name: r.name, lossMs: r.ms, from: r.span[0], to: r.span[1] }))].sort((p, q) => q.lossMs - p.lossMs).slice(0, 4), [cmp])
+  const free = losses.filter((l) => !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= l.from && m <= l.to }))
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
   const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: spanOf(cmp, n)[0], label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
   const drawings = useMemo(() => d.notes.flatMap((n) => n.drawing ?? []), [d.notes])
@@ -149,7 +151,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
             : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={() => add({ ...noteAt(cmp, place.current), text: '' })}><Icon name="plus" size={18} />Note here</button></div>
-          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => { const p = cmp.parts[l.part]!; return <Chip key={l.part} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: p.from * b.trace.lengthM, toM: p.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(p.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip> })}</div> : null}
+          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => <Chip key={l.name} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: l.from * b.trace.lengthM, toM: l.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(l.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip>)}</div> : null}
           <ol class="an-notes" ref={list}>
             {d.notes.map((n, i) => (
               <li key={n.id} data-id={n.id} class={i === on ? 'on' : ''} onFocusIn={() => { if (i !== on) show(i) }}>
