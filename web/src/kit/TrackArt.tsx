@@ -143,6 +143,7 @@ function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
 /** The art alone, at a size, for a picture that is saved (cards/paint.ts). */
 export const artCanvas = (p: TrackArtProps, w: number, h: number): HTMLCanvasElement => shotOf(p, w, h, 1).from
 
+const LAPS = 3
 /** One observer for all: what is in view runs. */
 const seen = new Map<Element, (on: boolean) => void>()
 const io = new IntersectionObserver((all) => { for (const e of all) seen.get(e.target)?.(e.intersectionRatio >= 0.6) }, { threshold: [0, 0.6] })
@@ -194,7 +195,10 @@ export function TrackArt(props: TrackArtProps) {
       const { t, x } = now.current.line, end = t?.length ? t[t.length - 1]! : 40
       t0 ||= ms - held
       held = ms - t0
-      const at = ((held / 1000) * 4) % end
+      const run = (held / 1000) * 4
+      // Three laps, then it stands at the line until it is seen or pointed at again: a page nobody touches is at rest.
+      if (run >= LAPS * end) { put(0); held = 0; raf = 0; return }
+      const at = run % end
       if (t?.length) {
         let a = 0, z = t.length - 1
         while (z - a > 1) { const m = (a + z) >> 1; if (t[m]! <= at) a = m; else z = m }
@@ -209,7 +213,9 @@ export function TrackArt(props: TrackArtProps) {
       if (on) raf = requestAnimationFrame(tick)
     })
     io.observe(b)
-    return () => { cancelAnimationFrame(raf); io.unobserve(b); seen.delete(b) }
+    const again = () => { if (!raf && b.classList.contains('on')) { t0 = 0; raf = requestAnimationFrame(tick) } }
+    b.addEventListener('pointerenter', again)
+    return () => { cancelAnimationFrame(raf); io.unobserve(b); seen.delete(b); b.removeEventListener('pointerenter', again) }
   }, [runs])
   return (
     <span ref={box} class={`k-art ${props.bare ? 'bare' : ''} ${props.at != null ? 'on' : ''} ${props.class ?? ''}`} role={props.label ? 'img' : undefined} aria-label={props.label} aria-hidden={props.label ? undefined : 'true'}>

@@ -1,5 +1,5 @@
 // WEB-176: the demo's video (scripts/make_demo_video.py: drawn, not filmed), fetched once the demo's first lap is on the page and
-// the page is idle: 2.3 MB for whoever opens the demo, nothing for anybody else. Where the browser cannot play it, or it does
+// the page is idle: 2.1 MB for whoever opens the demo, nothing for anybody else. Where the browser cannot play it, or it does
 // not come whole, the demo keeps its drawn view.
 
 import url from './demo.mp4?url'
@@ -8,7 +8,7 @@ import type { SyncApi } from '../app/VideoPanel'
 import type { VirtualClockSync } from './virtualClock'
 
 const NAME = 'Synthetic demo.mp4', TYPE = 'video/mp4'
-const VIDEO = { codec: 'avc1', width: 1280, height: 720, fps: 30000 / 1001, hasAudio: false, hasGpmf: false }
+const VIDEO = { codec: 'avc1', width: 960, height: 540, fps: 30000 / 1001, hasAudio: false, hasGpmf: false }
 
 async function fetched(): Promise<File | null> {
   if (!document.createElement('video').canPlayType(`${TYPE}; codecs="avc1.64001f"`)) return null

@@ -128,7 +128,7 @@ export async function taleOfTime(from: number, to: number, handle?: string): Pro
   const top = [...bests].sort((a, b) => (a.toRecordS ?? Infinity) / a.lapTimeS - (b.toRecordS ?? Infinity) / b.lapTimeS)[0], best = top && whole.get(top.id), near = best && await nearOf(r, best), next = nextOf(near), place = best && placeOf(r, best)
   const met = who.id === r.id ? recordOf((await duels(who.handle)).filter((d) => d.endsAt >= from && d.endsAt < to)) : []
   const t = finish({ from, to }, { title, sub: who.name, who, mine: who.id === r.id, sample: r.sample(who.id), best: best ? { timeS: best.lapTimeS, line: best.trace, post: best } : null, ...(place ? { place } : {}), ...(near ? { near } : {}), ...(next ? { next } : {}),
-    time: { timed: laps.reduce((n, p) => n + (p.session?.laps.length ?? 1), 0), days: new Set(laps.map((p) => new Date(p.createdAt).toDateString())).size, records: laps.filter((p) => p.honour?.kind === 'record').length, duels: { won: met.reduce((n, m) => n + m.won, 0), lost: met.reduce((n, m) => n + m.lost, 0) }, grounds } }, laps.length, new Set(laps.map((p) => p.track.id)).size)
+    time: { timed: laps.reduce((n, p) => n + (p.session?.laps.length ?? 1), 0), days: new Set(laps.map((p) => new Date(p.createdAt).toDateString())).size, records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length, duels: { won: met.reduce((n, m) => n + m.won, 0), lost: met.reduce((n, m) => n + m.lost, 0) }, grounds } }, laps.length, new Set(laps.map((p) => p.track.id)).size)
   return t
 }
 /** `2026-12`, `2026`: from and to, on this machine's calendar. */

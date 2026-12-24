@@ -4,10 +4,10 @@ import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
 import { breath } from './localApi'
-import { Segmented } from '../kit/controls'
+import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
 import { parseRoute, type Route } from './routes'
-import { Failed, Later, day } from './ui'
+import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
@@ -15,6 +15,8 @@ const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({
 const learn = () => import('./LearnLap'), club = () => import('./Clubs'), clubs = () => club().then((m) => ({ default: m.Clubs })), challenge = () => import('./Challenges'), challenges = () => challenge().then((m) => ({ default: m.Challenges }))
 const library = () => import('./Library'), mine = () => import('./MineCompare')
 const lap = () => import('./LapPage'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
+
+const Lost = () => <><Heading title="Off the track" class="soc-sr" /><Empty title="Off the track" line="There is no page at this address." action={{ label: 'Back to Home', href: '#/' }} /></>
 
 function page(r: Route) {
   switch (r.page) {
@@ -42,9 +44,9 @@ function page(r: Route) {
     case 'mine': return <Later key="mine" load={mine} with={{ a: r.a, b: r.b }} />
     case 'more': {
       const p = pageAt(r.path, r.args)
-      return p ? <Later key={p.same?.(r.args) ?? `${r.path} ${r.args.join('/')}`} load={p.load} with={{ args: r.args, q: r.q }} /> : <Failed line="There is no page at this address." />
+      return p ? <Later key={p.same?.(r.args) ?? `${r.path} ${r.args.join('/')}`} load={p.load} with={{ args: r.args, q: r.q }} /> : <Lost />
     }
-    case 'lost': return <Failed line="There is no page at this address." />
+    case 'lost': return <Lost />
   }
 }
 
@@ -84,6 +86,13 @@ function SocialApp() {
   return p && <main class="soc">{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}{p}</main>
 }
 
+/** Before the navigation asks for the page: what Home's first screen will want, in one go. */
+export function warm(home: boolean): void {
+  if (!home) return
+  void import('../stories/StoryRow').catch(() => {})
+  void import('../community/cards/home').catch(() => {})
+  void import('../world/poster').then((m) => m.warmPosters()).catch(() => {})
+}
 let mounted = false
 export function mountSocial(el: HTMLElement): void {
   if (mounted) return
