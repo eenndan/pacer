@@ -10,6 +10,9 @@
 // frames: 32 in 40 s of two laps alike, where one that glides loses 5, however often it is set (WEB-141). So each
 // video has a clock here that runs on at its rate, and a frame told of moves it by a tenth of what it is off. A gap no rate closes soon (a stalled decoder, a hidden tab, the start) is closed by a seek.
 // Paused, both are sought to the middle of the frame A shows, so at rest the lock is exact.
+//
+// `lock` 'moment' (WEB-206): both leave one place, the stretch's start, at once and run at one rate; the quicker pulls away.
+// B then belongs where its own clock is as long after that place as A's is, and it waits at its lap's end if it is there first.
 
 import { frameAt } from '../video/shownFrame'
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from './clipSync'
@@ -48,6 +51,9 @@ export class PairSync implements Clip {
   private picked = 1
   private until: number | null = null
   private part: Stretch | null = null
+  private how: 'place' | 'moment' = 'place'
+  /** At the end of the stretch: back to its start (true), or stop there (WEB-206). */
+  loops = true
   /** Where on the lap both are, or are on their way to. */
   place = 0
   private sought = 0
@@ -60,6 +66,7 @@ export class PairSync implements Clip {
       moved(f)
       if (this.until !== null && f >= this.until) va.pause()
       else if (this.part && f >= this.part[1]) {
+        if (!this.loops) return va.pause()
         // Back to the start of the stretch, both: playing on, or from the clip's end, where A has stopped by itself.
         this.go(this.part[0])
         if (va.paused) void this.start()
@@ -84,7 +91,25 @@ export class PairSync implements Clip {
     this.a = this.b = null
     this.sought = performance.now()
     this.ca.seek(f)
-    this.cb.seek(f)
+    this.cb.seek(this.other(f))
+    // It waits, paused, at the end of its lap when the two are locked by the moment.
+    if (this.vb.paused && !this.va.paused && !this.starting) void this.vb.play().catch(() => {})
+  }
+  get lock(): 'place' | 'moment' {
+    return this.how
+  }
+  set lock(l: 'place' | 'moment') {
+    if (l === this.how) return
+    this.how = l
+    this.seek(this.place)
+  }
+  /** No seek is on its way in either. */
+  get settled(): boolean {
+    return this.ca.settled && this.cb.settled
+  }
+  /** Where B is on its lap when A is at `f`. */
+  private other(f: number): number {
+    return this.how === 'place' ? f : fractionAt(this.tb, this.follow(f).t)
   }
   toggle(): void {
     if (this.playing) {
@@ -110,6 +135,10 @@ export class PairSync implements Clip {
   set stretch(s: Stretch | null) {
     this.part = s
     if (s) this.seek(s[0])
+  }
+  /** The stretch without a seek to its start: a loop switched on or off where it plays. */
+  keep(s: Stretch | null): void {
+    this.part = s
   }
   private left(): void {
     if (this.until === null) return
@@ -140,8 +169,10 @@ export class PairSync implements Clip {
   /** Both on their first frame, then both at once. */
   private async start(): Promise<void> {
     const mine = (this.starting = performance.now())
-    if (this.place > 0.9995) this.moved(0)
-    this.go(this.place > 0.9995 ? 0 : this.place)
+    // From the end: the lap, or the stretch, again.
+    const [from, to] = (this.until === null && this.part) || [0, 1], again = this.place >= to - 5e-4
+    if (again) this.moved(from)
+    this.go(again ? from : this.place)
     await Promise.all([this.ready(this.va, this.ca), this.ready(this.vb, this.cb)])
     if (this.starting !== mine) return
     this.vb.playbackRate = this.follow(this.place).rate
@@ -190,6 +221,10 @@ export class PairSync implements Clip {
   }
   /** Where B belongs when A's lap is at `f`, and the rate that keeps it there. */
   private follow(f: number): { t: number; rate: number } {
+    if (this.how === 'moment') {
+      const from = this.part?.[0] ?? 0
+      return { t: atFraction(this.tb, from) + atFraction(this.ta, f) - atFraction(this.ta, from), rate: this.speed }
+    }
     const h = 0.5 / (this.ta.length - 1), lo = Math.max(0, f - h), hi = Math.min(1, f + h)
     const da = atFraction(this.ta, hi) - atFraction(this.ta, lo), db = atFraction(this.tb, hi) - atFraction(this.tb, lo)
     return { t: atFraction(this.tb, f), rate: this.speed * (da > 0 ? db / da : 1) }
@@ -200,12 +235,13 @@ export class PairSync implements Clip {
     const now = performance.now()
     const ta = on(a, now, va.playbackRate).t, b1 = on(b, now, rateOf(vb))
     const want = this.follow(fractionAt(this.ta, ta)).t, ahead = this.follow(fractionAt(this.ta, ta + LEAD_S * va.playbackRate)).rate
+    if (this.how === 'moment' && want >= this.tb[this.tb.length - 1]!) return vb.pause()
     const err = want - b1.t
     if (Math.abs(err) > SEEK_S * Math.max(this.speed, 0.5)) {
       if (now - this.sought < SEEK_AGAIN_MS) return
       this.sought = now
       this.b = null
-      this.cb.seek(fractionAt(this.ta, ta))
+      this.cb.seek(this.other(fractionAt(this.ta, ta)))
       if (vb.paused && !vb.ended) void vb.play().catch(() => {})
       return
     }

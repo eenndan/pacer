@@ -1,13 +1,8 @@
-/* The session view, lazy with its chunk. Every colour, space, radius and size is one of
-   index.html's :root tokens (WEB-27), so the drop screen and the view are one system. */
-
-/* Wide: the whole view fits the window — strip on top, then video + map, chart under them,
-   the laps down the right. Narrow (≤ 700 px, at the end): one column that scrolls as a page. */
-.session { flex: 1; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3) var(--s4) var(--s4);
-  min-width: 0; max-width: 1680px; margin: 0 auto; width: 100%; }
-@media (min-width: 701px) and (min-height: 600px) {
-  .session { height: 100vh; height: 100dvh; }
-}
+/* The session view, lazy with its chunk (WEB-209: one screen of panels, tabs beside the video, no boxes in boxes). Its surfaces are the
+   app's tokens; before they are there, the old ones. */
+.session { --p: var(--sf1, var(--panel)); --p2: var(--sf2, var(--raise)); --p3: var(--sf3, #ffffff1f); --mut: var(--fg-2, var(--dim)); --hot: var(--flame-t, var(--acc)); --g: 12px;
+  flex: 1; display: flex; flex-direction: column; gap: var(--g); padding: 12px 16px 16px; min-width: 0; max-width: 1920px; margin: 0 auto; width: 100%; position: relative; }
+@media (min-width: 701px) and (min-height: 600px) { .session { height: 100vh; height: 100dvh; } }
 
 /* ---- the one-line states -------------------------------------------------------------- */
 /* Floats over the view, so its arrival moves nothing; alone (no session) it sits in the flow. */
@@ -20,67 +15,100 @@
 .error.alone > span { white-space: normal; overflow-wrap: anywhere; }
 .notice { display: flex; align-items: center; gap: var(--s3); color: var(--fg); font-size: var(--t-s); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
-.main.video-only { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr); grid-template-areas: "video"; }
 .notice .again, .error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
 
-/* ---- header: where this is, and the way out -------------------------------------------- */
-.track { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 28px;
-  font-size: 14px; }
-.track-name { font-weight: 650; margin: 0; font-size: inherit; line-height: inherit; max-width: none; }
-.track-name:focus { outline: none; } /* focused once by script (App.tsx), not a control */
-/* The live region holds the error and notice lines in the column as if it were not there. */
+/* ---- the head: where this was, the time, what to do with it ------------------------------ */
+.track-end { align-self: flex-end; display: flex; } .track-end:empty { display: none; }
 .live { display: contents; }
-.track .note { font-size: var(--t-s); }
-.track .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.demo-tag { padding: 2px var(--s2); border-radius: 999px; font-size: var(--t-xs); font-weight: 600;
-  background: var(--sel); color: var(--acc); white-space: nowrap; }
-.track-end { margin-left: auto; display: flex; align-items: center; gap: var(--s3); }
-.demo-own, .open-other { font-size: var(--t-s); color: var(--dim); text-decoration: underline;
-  text-underline-offset: 3px; white-space: nowrap; }
-.demo-own:hover, .open-other:hover { color: var(--fg); }
-.demo-own { color: var(--acc); }
-.debrief-btn { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--sf2, #1d1d21); color: var(--fg); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
-.debrief-btn:hover { background: var(--sf3, #28282e); }
+.head { flex: none; display: flex; align-items: center; gap: 8px 28px; min-height: 56px; }
+.head-where { min-width: 0; flex: 0 1 auto; }
+.track-name { margin: 0; max-width: none; font-size: 20px; line-height: 26px; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-name:focus { outline: none; } /* focused once by script (App.tsx), not a control */
+.head-sub { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; font-size: 13px; color: var(--mut); }
+.head-sub .file { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 5px; min-width: 0; min-height: 24px; height: 24px; padding: 0 9px; border: 0; border-radius: 99px; background: var(--p2); color: var(--fg); font-size: 12px; font-weight: 600; line-height: 24px; white-space: nowrap; }
+.chip .ic { width: 15px; height: 15px; } .chip > span { overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
+button.chip { position: relative; } button.chip:hover { background: var(--p3); } @media (pointer: coarse) { button.chip::after { content: ""; position: absolute; inset: -10px 0; } }
+.chip.demo-tag { color: var(--hot); }
+.chip.pb-badge { background: var(--rank-pb, var(--faster)); color: var(--on-pb, #04200f); font-weight: 750; }
+.head-best { flex: none; }
+.head-time { font-size: 40px; line-height: 38px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.head-time small { font-size: .62em; font-weight: 700; color: var(--mut); letter-spacing: -.02em; }
+.head-of { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mut); white-space: nowrap; min-height: 24px; }
+.head-facts { display: flex; gap: 24px; min-width: 0; }
+.fact { display: flex; flex-direction: column; font-size: 12px; color: var(--mut); white-space: nowrap; }
+.fact b { font-size: 17px; line-height: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--fg); font-variant-numeric: tabular-nums; } .fact.muted b { font-style: italic; color: var(--mut); }
+.head-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.faster { color: var(--faster); } .slower { color: var(--slower); }
 
-/* ---- the summary strip: the fastest lap is the largest thing on the page ------------- */
-.strip { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)) minmax(220px, 260px);
-  gap: var(--s2) var(--s6); align-items: center; padding: var(--s3) var(--s5); background: var(--panel);
-  border: 1px solid var(--line); border-radius: var(--r3); }
-.stat { min-width: 0; }
-.stat-label { color: var(--dim); font-size: var(--t-xs); font-weight: 600; text-transform: uppercase;
-  letter-spacing: .06em; }
-.stat-value { font-size: var(--t-xl); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums;
-  white-space: nowrap; }
-.stat-why { color: var(--dim); font-size: var(--t-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat-why small { font-size: var(--t-xs); }
-.stat.hero .stat-value { font-size: clamp(44px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -.01em; }
-.stat.hero .stat-why { color: var(--fg); font-size: 14px; }
-.stat.hero { padding-right: var(--s3); border-right: 1px solid var(--line); }
-.pb-badge { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--acc); color: var(--on-acc);
-  font-size: 11px; font-weight: 750; line-height: 16px; vertical-align: 1px; }
-.pb .faster, .laps .faster { color: var(--faster); }
-.pb .slower, .laps .slower { color: var(--slower); } .laps tr:is(.sel, :hover) .slower { color: var(--behind-lit, #ff7070); }
-.strip-action { min-width: 0; align-self: center; }
-.ideal { color: var(--dim); } .ideal.muted { font-style: italic; }
+/* What is pressed: a pill. One filled, the rest a tone of the surface. */
+.ic { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.act { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; min-width: 0; padding: 0 15px 0 12px; border: 0; border-radius: 99px; background: var(--p2); color: var(--fg); font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .12s, transform .09s; }
+.act:hover { background: var(--p3); } .act:active { transform: scale(.96); }
+.act.go { background: var(--g-heat, var(--acc)); color: var(--on-flame, var(--on-acc)); } .act.go:hover { filter: brightness(1.08); }
+.act.round { width: 40px; padding: 0; justify-content: center; } .act.small { min-height: 30px; padding: 0 11px 0 8px; font-size: 12.5px; } .act.small .ic { width: 17px; height: 17px; } .act.small.round { width: 30px; padding: 0; background: none; color: var(--mut); } .act.small.round:hover { background: var(--p2); color: var(--fg); }
+.act[aria-pressed=true]:not(.max) { background: var(--fg); color: var(--bg); }
+.seg { display: flex; padding: 3px; border-radius: 99px; background: var(--p2); min-width: 0; }
+.seg > button { flex: 1 1 auto; min-width: 0; min-height: 32px; padding: 0 12px; border: 0; border-radius: 99px; background: none; color: var(--mut); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.seg > button:hover { color: var(--fg); } .seg > button:is([aria-selected=true], [aria-pressed=true]) { background: var(--p3); color: var(--fg); }
+.menu .seg, .picker .seg { background: var(--p2, #0003); --p2: #0000004d; --p3: var(--sf3, #ffffff24); --mut: var(--fg-2, var(--dim)); }
+@media (pointer: coarse) { .act, .act.small { min-height: 44px; } .act.round { width: 44px; } .seg > button { min-height: 38px; } }
 
-/* ---- where the time is (WEB-32): secondary, collapsed, below the panels ---------------- */
-.where { flex: none; border: 1px solid var(--line); border-radius: var(--r3); background: var(--panel);
-  font-size: 14px; }
-.where > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--s3);
-  min-height: var(--tap); padding: 0 var(--s4); user-select: none; }
-.where > summary::-webkit-details-marker { display: none; }
-.where > summary::after { content: ""; flex: none; margin-left: auto; width: 6px; height: 6px; border: solid var(--dim);
-  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
-.where[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
-.where-title { flex: none; font-weight: 650; }
-.where-head { min-width: 0; color: var(--dim); font-size: var(--t-s); white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; }
-.where-body { padding: 0 var(--s4) var(--s3); max-width: 60em; }
+/* ---- the panels ------------------------------------------------------------------------ */
+.main { --hands: 28px; --stacked: 0; position: relative; flex: 1; min-height: 0; display: grid; gap: var(--g);
+  grid-template-columns: calc((100% - var(--w-side) - 2 * var(--g)) * var(--w-a)) minmax(0, 1fr) min(var(--w-side), 50%);
+  grid-template-rows: calc((100% - var(--g)) * var(--w-top)) minmax(0, 1fr); }
+.pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--p); overflow: hidden; }
+.pane-video { grid-area: 1 / 1; background: #000; } .pane-map { grid-area: 1 / 2; } .pane-chart { grid-area: 2 / 1 / 3 / 3; } .pane-side { grid-area: 1 / 3 / 3 / 4; }
+.pane-head { flex: none; display: flex; align-items: center; gap: 4px; height: 42px; padding: 0 6px 0 16px; user-select: none; } .pane-head h2 { flex: 1; margin: 0; min-width: 0; font-size: 14px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.slot-chart { padding-bottom: var(--hands); }
+.slot-video { background: #000; }
+/* Between two panels, in their gap: a line that shows as it is reached for. */
+.split { position: relative; z-index: 6; touch-action: none; border-radius: 9px; }
+.split::after { content: ""; position: absolute; inset: 0; margin: auto; width: 4px; height: 44px; border-radius: 9px; background: var(--mut); opacity: 0; transition: opacity .15s; }
+.split:is([aria-orientation=horizontal])::after { width: 44px; height: 4px; }
+.split:is(:hover, .on, :focus-visible)::after { opacity: 1; } .split:focus-visible { outline: none; }
+.split-a { grid-area: 1 / 1; justify-self: end; width: var(--g); margin-right: calc(-1 * var(--g)); cursor: col-resize; }
+.split-side { grid-area: 1 / 3 / 3 / 4; width: var(--g); margin-left: calc(-1 * var(--g)); cursor: col-resize; }
+.split-top { grid-area: 1 / 1 / 2 / 3; align-self: end; height: var(--g); margin-bottom: calc(-1 * var(--g)); cursor: row-resize; }
+.split-map { display: none; }
+/* A narrower window: the video over the chart, the map over the tabs. */
+@media (min-width: 701px) and (max-width: 1263px) {
+  .main { --stacked: 1; grid-template-columns: minmax(0, 1fr) min(var(--w-side), 42%); grid-template-rows: calc((100% - 2 * var(--g)) * min(var(--w-map), var(--w-top) - .12)) calc((100% - 2 * var(--g)) * (var(--w-top) - min(var(--w-map), var(--w-top) - .12))) minmax(0, 1fr); }
+  .pane-video { grid-area: 1 / 1 / 3 / 2; } .pane-map { grid-area: 1 / 2; } .pane-chart { grid-area: 3 / 1; } .pane-side { grid-area: 2 / 2 / 4 / 3; }
+  .split-a { display: none; } .split-side { grid-area: 1 / 2 / 4 / 3; } .split-top { grid-area: 2 / 1; } .split-map { display: block; grid-area: 1 / 2; align-self: end; height: var(--g); margin-bottom: calc(-1 * var(--g)); cursor: row-resize; }
+  .head { gap: 8px 20px; } .head-facts { display: none; } .head-acts .go span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 701px) and (max-width: 1023px) { .head-acts .act:not(.go):not(.primary) > span { display: none; } }
+@media (min-width: 1264px) and (max-width: 1439px) { .head-facts .fact:nth-last-child(-n + 2) { display: none; } }
+@media (min-width: 701px) and (max-height: 599px) { .main { flex: none; height: 640px; } }
+/* One panel fills the page. */
+@media (min-width: 701px) { .main[data-max] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .main[data-max] > * { display: none; } .main[data-max=video] > .pane-video, .main[data-max=map] > .pane-map, .main[data-max=chart] > .pane-chart, .main[data-max=side] > .pane-side { display: flex; grid-area: 1 / 1; } }
+.main.video-only { grid-template: minmax(240px, 1fr) / minmax(0, 1fr); } .main.video-only .pane-video { grid-area: 1 / 1; }
+
+/* ---- the tabs beside the video ---------------------------------------------------------- */
+.side-head { flex: none; display: flex; align-items: center; padding: 0 6px 0 8px; height: 48px; box-shadow: inset 0 -1px var(--hair, #ffffff14); }
+.side-tabs { flex: 1; min-width: 0; display: flex; height: 100%; overflow-x: auto; scrollbar-width: none; }
+.side-tabs > button { position: relative; flex: none; min-width: 0; min-height: 0; height: 100%; padding: 0 11px; border: 0; border-radius: 0; background: none; color: var(--mut); font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.side-tabs > button:hover { color: var(--fg); } .side-tabs > button[aria-selected=true] { color: var(--fg); font-weight: 700; }
+/* the kerb: a slanted mark under the open tab */
+.side-tabs > button[aria-selected=true]::after { content: ""; position: absolute; left: 11px; right: 11px; bottom: 0; height: 3px; background: var(--flame, var(--acc)); transform: skewX(-24deg); }
+.side-tabs > button:focus-visible { outline-offset: -3px; }
+.side-body { flex: 1; min-height: 0; display: flex; }
+.side-panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--p3) transparent; } .side-panel[hidden] { display: none; }
+.side-laps { overflow: hidden; display: flex; }
+
+/* ---- where the time is (WEB-32): its rows ------------------------------------------------ */
+.where > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); padding: 0 var(--s4); }
+.where-title { font-weight: 650; } .where-head { color: var(--mut); font-size: 13px; }
+.where-body { padding: 4px 16px 16px; font-size: 14px; }
 .where-body p { margin: var(--s2) 0; }
 .where-sentence { font-weight: 600; }
 .where-rows { list-style: none; margin: var(--s2) 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
 .where-rows button { width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: var(--s4);
-  padding: 0 var(--s3); text-align: left; background: var(--raise); font-variant-numeric: tabular-nums; }
+  padding: 0 var(--s3); text-align: left; border: 0; background: var(--p2); font-variant-numeric: tabular-nums; }
 .where-c { flex: none; width: 3em; font-weight: 650; }
 .where-lost { flex: none; width: 5em; color: var(--behind-lit, #ff7070); }
 .where-done { min-width: 0; color: var(--dim); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis;
@@ -90,13 +118,6 @@
 .where-rows button:has(.where-reason) { flex-wrap: wrap; row-gap: 0; padding-block: var(--s1); }
 .where-reason { flex-basis: 100%; min-width: 0; color: var(--dim); font-size: var(--t-s); overflow-wrap: anywhere; }
 .where-cause { color: var(--dim); }
-/* Wide, the view fills the window: the panel hangs just under it, so nothing above the fold moves. */
-/* WEB-36: the panels stack in `.secondary`, which hangs there as one. */
-.secondary { flex: none; display: flex; flex-direction: column; gap: var(--s2); }
-@media (min-width: 701px) and (min-height: 600px) {
-  .session { position: relative; }
-  .secondary { position: absolute; top: 100%; left: var(--s4); right: var(--s4); margin-bottom: var(--s4); }
-}
 /* WEB-36: the g-meter — the circle beside its readout, wrapping under it on a phone. */
 .gmeter-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s4); }
 .gmeter-canvas { flex: none; display: block; }
@@ -121,27 +142,18 @@
 .export-line.wrap { white-space: normal; line-height: 1.35; }
 .more { position: relative; min-height: 24px; font-size: var(--t-s); }
 .more > summary { list-style: none; cursor: pointer; color: var(--dim); display: inline-flex; align-items: center;
-  gap: var(--s1); min-height: 24px; padding: 0 var(--s1); border-radius: var(--r1); user-select: none; }
+  gap: var(--s1); min-height: 40px; padding: 0 10px; border-radius: 99px; user-select: none; }
 .more > summary::-webkit-details-marker { display: none; }
 .more > summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
   transform: translateY(-2px) rotate(45deg); }
 .more[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 .more > summary:hover { color: var(--fg); }
-.more-body { position: absolute; z-index: 15; top: calc(100% + var(--s1)); left: 0; min-width: 240px;
+.more-body { position: absolute; z-index: 15; top: calc(100% + var(--s1)); right: 0; min-width: 280px;
   max-width: min(320px, calc(100vw - 2 * var(--s3))); display: flex; flex-direction: column; gap: var(--s2);
   padding: var(--s2); background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2);
   box-shadow: 0 8px 28px #0009; }
 .more-body button { width: 100%; text-align: left; background: var(--panel); }
 .more-body .note { padding: 0 var(--s1); }
-
-/* ---- the panels ------------------------------------------------------------------------ */
-.main { --hands: 28px; flex: 1; display: grid; gap: var(--s3); min-height: 0;
-  grid-template-columns: minmax(0, 16fr) minmax(0, 10fr) minmax(240px, 300px);
-  grid-template-rows: minmax(240px, 1fr) calc(clamp(150px, 24vh, 230px) + var(--hands));
-  grid-template-areas: "video map laps" "chart chart laps"; }
-.slot { min-width: 0; min-height: 0; border-radius: var(--r3); overflow: hidden; background: var(--panel);
-  border: 1px solid var(--line); }
-.slot-video { grid-area: video; background: #000; } .slot-map { grid-area: map; } .slot-chart { grid-area: chart; }
 
 /* The player (video/Player.tsx) and the demo's drawn one (demo/DemoPlayer.tsx). */
 .player { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
@@ -187,22 +199,20 @@
 .player-fail { margin: auto; padding: var(--s5); max-width: 36em; color: var(--err); font-size: 14px; text-align: center; }
 
 /* ---- lap table ------------------------------------------------------------------------ */
-.laps { grid-area: laps; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain;
-  border: 1px solid var(--line); border-radius: var(--r3); background: var(--panel); }
+.laps { flex: 1; min-width: 0; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--p3) transparent; }
 .laps table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.laps th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--dim); font-size: var(--t-xs);
-  font-weight: 600; text-transform: uppercase; letter-spacing: .06em; text-align: left; padding: var(--s2) var(--s3);
-  border-bottom: 1px solid var(--line); }
-.laps td { height: var(--tap); padding: 0 var(--s3); border-bottom: 1px solid var(--line); font-size: var(--t-m); }
+.laps th { position: sticky; top: 0; z-index: 1; background: var(--p); color: var(--mut); font-size: 12px;
+  font-weight: 600; text-align: left; padding: var(--s2) var(--s3); }
+.laps td { height: var(--tap); padding: 0 var(--s3); border-bottom: 1px solid var(--hair, #ffffff0f); font-size: 15px; } .laps td:nth-child(2) { font-weight: 650; letter-spacing: -.01em; }
 .laps td.num { text-align: right; } .laps th:not(:first-child) { text-align: right; }
 .laps td.gap { font-size: 14px; }
 /* WEB-55: the S columns, compact; a session-best split in the desktop's best-sector purple, bold. */
 .laps .s { padding: 0 var(--s1); font-size: var(--t-s); white-space: nowrap; } .laps .s:last-child { padding-right: var(--s3); }
 .laps td.sbest { color: var(--best, #b794f6); font-weight: 650; }
 .laps tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
-.laps tbody tr:hover td { background: var(--raise); }
-.laps tr.sel td, .laps tbody tr.sel:hover td { background: var(--sel); }
-.laps tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
+.laps tbody tr:hover td { background: color-mix(in srgb, var(--p2) 55%, transparent); }
+.laps tr.sel td, .laps tbody tr.sel:hover td { background: var(--p2); }
+.laps tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--me, var(--acc)); }
 .laps tr.fastest td { font-weight: 650; }
 .laps tr.fastest .star { color: var(--acc); }
 .laps.prov tr.fastest td { font-weight: inherit; } .laps.prov td:not(:first-child) { color: var(--dim); font-style: italic; }
@@ -217,7 +227,6 @@
 .laps .vs:hover, .laps .vs:focus-visible { border-color: var(--line); }
 .laps .vs[aria-pressed="true"] { color: var(--fg); border: 1px dashed var(--dim); }
 .laps .vs:disabled { visibility: hidden; }
-.slot-chart { position: relative; padding-bottom: var(--hands); }
 /* WEB-54: Add sector / Reset sectors over the map's lower right, full 44 px targets. */
 .slot-map { position: relative; }
 .sector-ctl { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: flex; gap: 6px; }
@@ -261,90 +270,29 @@
   gap: var(--s3); text-align: center; }
 .scanning > :first-child { font-weight: 650; font-size: var(--t-l); overflow-wrap: anywhere; }
 
-/* ---- medium: the strip wraps onto two rows ------------------------------------------- */
-@media (max-width: 1100px) {
-  .strip { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: var(--s2) var(--s5); }
-  .strip-action { grid-column: 1 / -1; display: flex; }
-  .export { flex-direction: row; align-items: center; gap: var(--s3); }
-  .export > .primary, .export > .export-run { width: auto; flex: 0 0 260px; }
-  .export-line { flex: 1; min-width: 0; }
-  .main { --hands: 47px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(200px, 240px); }
-}
-@media (max-width: 1100px) and (pointer: coarse) { .main { --hands: 67px; } }
 
-/* ---- phone: one column — strip, video, map, chart, laps ----------------------------- */
+/* ---- phone: the video stays on top, one row of tabs under it, one tab at a time ----------- */
 @media (max-width: 700px) {
-  .session { padding: var(--s2) var(--s3) var(--s5); gap: var(--s3); }
-  /* WEB-183: the video starts at 260 px, not at 384. One line for where this is, one for the two small facts, one for the export. */
-  .track { font-size: var(--t-s); flex-wrap: nowrap; white-space: nowrap; }
-  .track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .track .file { flex: 1 1 0; } .track .demo-tag { flex: none; }
-  .track:has(.demo-tag, .note:not(.file)) .file { display: none; }
-  .demo-own, .open-other { display: inline-flex; align-items: center; min-height: var(--tap); }
-  .strip { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); }
-  .stat.hero { grid-column: 1 / -1; border-right: 0; padding-right: 0; }
-  .stat.hero .stat-value { font-size: 44px; white-space: normal; } /* "No timed lap", in a wide font */
-  .stat:not(.hero) { display: flex; align-items: baseline; gap: var(--s2); white-space: nowrap; }
-  .stat:not(.hero) .stat-value { font-size: var(--t-m); }
-  .session .c-hide, .stat:not(.hero) .stat-why { display: none; }
-  .strip-action { grid-column: 1 / -1; display: block; }
-  .export { flex-flow: row wrap; gap: 0 var(--s2); }
-  .export > .primary, .export > .export-run { width: auto; flex: 1; }
-  .export-foot:has(> .export-line) { flex: 1 0 100%; }
-  /* While it runs its line is inside the bar, under the figures: nothing below moves as it starts or ends. */
-  .export-run > span { padding-bottom: 14px; }
-  .export-run + .export-line { position: absolute; left: var(--s3); right: 84px; bottom: 3px; min-height: 0; line-height: 16px; font-size: 11px; }
-  .more > summary { min-height: var(--tap); padding: 0 var(--s2); }
-  /* WEB-188: open, it is a part of the strip and as wide, not a box over the video: its margin takes back what it is wider than "More". */
-  .export { align-items: flex-start; } .export-foot { width: 76px; }
-  .more-body { --wide: calc(100vw - 2 * var(--s3) - 2 * var(--s4) - 2px); position: static; box-sizing: border-box; width: var(--wide); max-width: none; margin: var(--s1) 0 0 calc(76px - var(--wide)); box-shadow: none; }
-  .more-body button { padding-block: var(--s1); } .export-foot:has(> .export-line) .more-body { margin-left: 0; }
-  .where-cmp[aria-disabled=true] { display: none; }   /* a corner there is nothing to compare at: its row says why */
-  .main { display: flex; flex-direction: column; } .main > * { flex: none; }
-  /* 16:9 picture plus its 53 px control row. */
-  .session { --vid: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
-  .slot-video { height: var(--vid); }
-  /* Over the map, not on it: its choice and its key lay over the corners' names (WEB-145). */
-  .slot-map { height: calc(min(68vw, 300px) + 110px); padding-block: 54px 56px; } .sector-hs { inset: 54px 0 56px; } .slot-map .map-scale { bottom: calc(56px + var(--s3)); }
-  .line-ctl { display: flex; align-items: center; gap: 0 var(--s2); right: 6px; }
-  .line-ctl select { flex: 0 1 auto; width: 56%; } .line-key { flex: 1; min-width: 0; margin: 0; font-size: var(--t-xs); } .line-key i { flex: 1; width: 0; min-width: 20px; }
-  .slot-chart { height: calc(220px + var(--hands)); }
-  .laps { overflow: visible; }
-  /* WEB-188: what a lap's two small controls are for, said once over them; from the first paint, so that it moves nothing. */
-  .laps:has(.vs)::before { content: "vs: both videos \00a0 ☐: drawn on the chart"; display: block; padding: var(--s2) var(--s3) 0; color: var(--dim); font-size: var(--t-xs); }
-  .laps .vs { height: 24px; padding: 0 var(--s2); border-color: var(--line-2); border-radius: 999px; color: var(--fg); } .laps .vs::after { inset: -11px -10px; }
-  .laps th { position: static; }
-  .laps.has-s { overflow-x: auto; }   /* WEB-55: many S columns scroll inside the table, not the page */
+  .session { --g: 0px; gap: 0; padding: 0 0 24px; --vid: calc(100vw * 9 / 16 + 48px + 48px); }
+  .head { flex-wrap: wrap; gap: 0 12px; padding: 10px 16px 12px; } .head-where { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; } .track-name { flex: 0 1 auto; font-size: 17px; line-height: 24px; } .head-sub { flex: 1 0 auto; } .head-sub .file { display: none; } .chip > span { max-width: 9em; }
+  .head-best { flex: 1; min-width: 0; } .head-facts { display: none; }
+  .head-acts { flex: 1 1 100%; margin: 8px 0 0; } .head-acts .go { flex: 1 0 auto; justify-content: center; } .head-acts .act:not(.go):not(.primary) { width: 44px; padding: 0; justify-content: center; } .head-acts .act:not(.go):not(.primary) > span { display: none; }
+  .notice { padding: 8px 16px; }
+  .main { display: flex; flex-direction: column; gap: 0; } .pane { flex: none; border-radius: 0; background: none; overflow: visible; } .pane-side { display: contents; } .split, .act.max { display: none; }
+  .pane-video { position: sticky; z-index: 8; top: 0; height: min(var(--vid), 62dvh); background: #000; }
+  .side-head { position: sticky; z-index: 7; top: min(var(--vid), 62dvh); height: 48px; padding: 0; background: var(--bg); } .side-tabs { padding: 0 6px; } .side-tabs > button { flex: 1 0 auto; padding: 0 10px; }
+  .side-body { flex: none; display: block; min-height: 55dvh; } .main[data-tab=track] .side-body { display: none; } .main:not([data-tab=track]) > :is(.pane-map, .pane-chart) { display: none; }
+  .side-panel { overflow: visible; }
+  .slot-map { flex: none; height: calc(min(80vw, 340px) + 60px); padding-block: 54px 6px; } .sector-hs { inset: 54px 0 6px; }
+  .line-ctl { display: flex; align-items: center; gap: 0 var(--s2); right: 6px; } .line-ctl select { flex: 0 1 auto; width: 56%; } .line-key { flex: 1; min-width: 0; margin: 0; font-size: 12px; } .line-key i { flex: 1; width: 0; min-width: 20px; }
+  .slot-chart { flex: none; height: calc(240px + var(--hands)); }
+  .laps { overflow: visible; } .laps th { position: static; } .laps.has-s { overflow-x: auto; }
+  .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--vid) + 56px); }
   .error { top: auto; bottom: var(--s3); }
 }
-
-/* WEB-183: on a phone the video stays in sight over the map, the chart and the laps, which all move it; over the panels below them
-   once a row there has (Shortcuts.tsx: data-follow). WEB-188: it and the dock's 53 px take two fifths of a short window at most: what it is
-   taller than that goes past the top, and as much is taken off the picture (--cut, Shortcuts.tsx). Not two pictures at a pass, with its controls.
-   A phone's window grows by up to 80 px as the browser's bars go: one under 600 with them and over without would get the video in the
-   middle of a scroll. So a phone is told by its screen, which stays (WEB-182). */
-@media (max-width: 700px) and (min-height: 500px) and (min-device-height: 600px) {
-  .session { --stay: min(var(--vid), 40svh - 53px); }
-  .slot-video:where(:not(:has(.pass[data-pair]))) { position: sticky; top: calc(var(--stay) - var(--vid)); padding-top: var(--cut, 0px); z-index: 4; box-shadow: 0 0 0 6px var(--bg); }
-  .session[data-follow] > .main { display: contents; }
-  .session[data-follow] > .secondary > details { scroll-margin-top: calc(var(--stay) + 8px); }
-  .session:not(:has(.pass[data-pair])) :is(.main > :not(.slot-video), .secondary) :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--stay) + 8px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .export-run > i { transition: none; }
-}
-.export-foot { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 24px; }
-.export-foot > .export-line { flex: 1; }
-.more-body .note { margin: 0; }
-
-/* WEB-37: compare's second video pane (app/ComparePane.tsx) beside the first (comparePane.css: on a phone);
-   each pane's "Δ vs other" badge top right. Without a reference none of this matches. */
-.slot-video:has(.cmp-pane) { display: flex; gap: 2px; }
-.slot-video:has(.cmp-pane) > .player { flex: 1 1 0; min-width: 0; }
-.cmp-pane .player-row { min-height: calc(var(--tap) + 2 * var(--s1) + 1px); }
-.cmp-cap { font-size: var(--t-xs); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cmp-badge { position: absolute; z-index: 2; right: var(--s2); top: var(--s2); padding: 2px var(--s3); border-radius: 999px;
-  font-size: var(--t-s); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--fg); background: #15181ed9;
-  border: 1px solid var(--line-2); pointer-events: none; }
-.cmp-badge.ahead { color: var(--faster); } .cmp-badge.behind { color: var(--slower); }
-
+/* The export control in the head's row, until its dialog is there (WEB-208). */
+.strip-action:empty { display: none; }
+.strip-action .export { flex-direction: row; align-items: center; gap: 0; width: auto; } .strip-action .export > .primary { width: auto; min-height: 40px; border: 0; border-radius: 99px; padding: 0 16px; background: var(--p2); color: var(--fg); font-size: 14px; font-weight: 650; }
+.strip-action .export-run { width: 260px; min-height: 40px; height: 40px; border: 0; border-radius: 99px; } .strip-action .export-line { position: absolute; right: 0; top: 100%; }
+@media (max-width: 700px) { .strip-action .export > .primary { min-height: 44px; } .strip-action .more { display: none; } .strip-action .more-body { right: -100px; } }
+@media (prefers-reduced-motion: reduce) { .export-run > i, .act, .split::after { transition: none; } }
