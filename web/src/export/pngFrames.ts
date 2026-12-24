@@ -2,12 +2,13 @@
 // (export_video._PNG_PATTERN). No film is decoded. Several canvases at once: a PNG is made on another thread.
 import { paintLook } from './looks'
 import { makeTelemetry } from './telemetry'
+import { through } from './pageFile'
 import type { LapJob } from './protocol'
 
 const AT_ONCE = 6
 export async function pngFrames(o: { W: number; H: number; clear: [number, number]; job: LapJob; fps: number; from: number; to: number; check(): void; progress(total: number): (done: number, force?: boolean) => void }) {
   const fps = o.fps / Math.max(1, Math.ceil(o.fps / 30 - 0.01)), total = Math.max(1, Math.ceil((o.to - o.from) * fps - 1e-6))
-  const say = makeTelemetry(o.job, fps), tell = o.progress(total), dir = o.job.png!
+  const say = makeTelemetry(o.job, fps), tell = o.progress(total), to = through(o.job.png as MessagePort)
   let next = 0, done = 0, bytes = 0
   const one = async (): Promise<void> => {
     const c = new OffscreenCanvas(o.W, o.H), ctx = c.getContext('2d')!
@@ -17,9 +18,7 @@ export async function pngFrames(o: { W: number; H: number; clear: [number, numbe
       ctx.clearRect(0, 0, o.W, o.H)
       paintLook(ctx, o.W, o.H, say(o.from + k / fps), o.job.extras, o.clear)
       const png = await c.convertToBlob({ type: 'image/png' })
-      const w = await (await dir.getFileHandle(`overlay_${String(k + 1).padStart(6, '0')}.png`, { create: true })).createWritable()
-      await w.write(png)
-      await w.close()
+      await to.png(`overlay_${String(k + 1).padStart(6, '0')}.png`, png)
       bytes += png.size
       tell(++done)
     }
