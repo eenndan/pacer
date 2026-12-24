@@ -32,11 +32,11 @@ async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ group
 }
 
 export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; onPick: () => void }) {
-  const { slot: { post, local }, beside, on } = props, name = nameOf(post)
+  const { slot: { post, local, unclean }, beside, on } = props, name = nameOf(post)
   return (
     <button type="button" class="cp-row" aria-pressed={on} onClick={props.onPick}>
       <Avatar user={post.author} size={40} />
-      <span class="who"><b>{name}</b><small>{local ? post.caption : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
+      <span class="who"><b>{name}</b><small>{local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
       <span class="fig"><LapTime s={post.lapTimeS} />{beside === null ? null : <small class="tnum">{gap(post.lapTimeS - beside)}</small>}</span>
       <span class="add"><Icon name={on ? 'check' : 'plus'} size={20} /></span>
     </button>
