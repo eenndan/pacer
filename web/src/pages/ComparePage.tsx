@@ -8,8 +8,8 @@ import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
-import { openComposer } from '../compare/Composer'
-import { Share, Tray, attachOf } from '../compare/Tray'
+import { noteCompared } from '../messages/compared'
+import { Share, Tray, attachOf, post } from '../compare/Tray'
 import type { Channel, Lock } from '../compare/types'
 import { WHOLE, held } from '../compare/chartDraw'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
@@ -30,7 +30,12 @@ function Loaded({ args, q }: PageProps) {
   const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading')
   useEffect(() => {
     // An address this page wrote itself is where it is already.
-    if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) { if (/(^|&)post\b/.test(q) && attachOf(st) && st.s.answer) openComposer(st); return }
+    if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
+      const part = new URLSearchParams(q).get('p')
+      if (part && part !== st.partName()) st.want(part)
+      if (/(^|&)post\b/.test(q) && attachOf(st)) post(st, true)
+      return
+    }
     let live = true
     const p = new URLSearchParams(q)
     void (async () => {
@@ -76,14 +81,16 @@ function Table({ st, q }: { st: Studio; q: string }) {
     let live = true
     for (const x of slots) if (!x.tele && !x.failed) void telemetryFor(x).then((tele) => { if (live) st.update(x.key, { tele }) }, () => { if (live) st.update(x.key, { failed: 'no telemetry' }) })
     // A list has a lap without its film's address.
-    for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((post) => { if (live) st.update(x.key, { post, whole: true }) }, () => {})
+    for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
     remember(slots.map((x) => x.key))
     document.title = `${slots.map((x) => nameOf(x.post)).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
   // Another page's "Post analysis" leads here with `?post`.
   const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
-  useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; openComposer(st) } }, [answer])
+  useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
+  const focus = useStudio(st, (s) => s.focus)
+  useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
   const map = <QuickMap st={st} />, stage = <CompareStage st={st} />, losses = <Losses st={st} />, alone = slots.length < 2

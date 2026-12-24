@@ -1,4 +1,4 @@
-/* The laps being studied, on the Saved tab (WEB-120). */
-.soc-profile .soc-studied { margin-bottom: var(--s4); padding-bottom: var(--s2); } .soc-studied h3 { margin: 0 0 var(--s1); font-size: 14px; } .soc-studied ul { list-style: none; margin: 0; padding: 0; }
-.soc-studied li + li { border-top: 1px solid var(--line); } .soc-studied a { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-height: 52px; padding: var(--s1) 0; }
-.soc-studied a > :nth-child(2) { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+/* Saved (WEB-216). */
+.sv { display: flex; flex-direction: column; gap: var(--s6); } .soc .sv h3 { margin: 0 0 var(--s3); font-size: 17px; }
+.sv-study { display: flex; gap: var(--s3); overflow-x: auto; scrollbar-width: none; } .soc .sv-study a { display: flex; flex-direction: column; gap: 4px; flex: 0 0 150px; color: var(--fg); text-decoration: none; } .sv-art { display: block; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-m); }
+.sv-bar { display: block; height: 4px; border-radius: 2px; background: var(--sf3); overflow: hidden; } .sv-bar i { display: block; height: 100%; background: var(--g-heat); }
