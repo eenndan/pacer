@@ -58,12 +58,19 @@
 :root[data-big] .du-half-in { padding-inline: var(--s3) !important; } :root[data-big] .du-big.time { font-size: clamp(16px, 6vw, 28px); }
 :root[data-big] .pl-said { max-width: calc(100% - 24px); } :root[data-big] .pl-said b { flex-wrap: wrap; } :root[data-big] .pl-said > span > span { -webkit-line-clamp: 6; line-clamp: 6; }
 :root[data-big] .pl-bar > button { width: auto !important; min-width: calc(44px + var(--up)) !important; padding-inline: 4px !important; flex: 0 0 auto !important; } :root[data-big] .pl-bar { flex-wrap: wrap !important; }
-:root[data-big] .bd-hist li { grid-template-columns: 12px auto minmax(0, 1fr) auto; } :root[data-big] .bd-hist li > :nth-child(4) { grid-column: 3 / -1; }
+:root[data-big] .bd-hist li { grid-template-columns: 12px auto minmax(0, 1fr); row-gap: 0; padding-block: 4px; } :root[data-big] .bd-hist li > :nth-child(n + 2) { grid-column: 3; justify-self: start; } :root[data-big] .bd-hist li > :first-child { grid-column: 2; }
+:root[data-big] .bd-hist .who { line-height: inherit; } :root[data-big] .small .du-vs { top: 18%; } :root[data-big] .crt-tile:not(.wide) b { font-size: 16px; line-height: 20px; } :root[data-big] .crt-tile > span { padding-inline: var(--s3); }
 
-/* ---- a person's own session ---- */
+/* ---- a person's own session: with a head of several lines the panes would have no height left, so the page scrolls ---- */
+@media (min-width: 701px) {
+  :root[data-big] .session { height: auto; min-height: 100dvh; } :root[data-big] .main { --hands: calc(42px + var(--up) * 1.5); }
+  :root[data-big] .main:not([data-max]) { flex: none; height: max(calc(640px + var(--up) * 32), 100dvh - 150px); } :root[data-big] .main[data-max] { min-height: 80dvh; }
+  :root[data-big] .head-facts { width: auto; flex-wrap: nowrap; }
+}
+:root[data-big] .slot-chart { padding-top: calc(44px + var(--up)); }
 :root[data-big] .head-facts { height: auto; min-height: 40px; } :root[data-big] .fact { white-space: normal; }
 :root[data-big] .picker > .seg { display: flex; flex-wrap: wrap; } :root[data-big] .seg > button { white-space: normal; height: auto; }
-:root[data-big] .db-top h2 { font-size: 18px; } :root[data-big] .palette > div { max-height: 86dvh; } :root[data-big] .palette li { grid-template-columns: minmax(0, 1fr) auto; }
+@media (min-width: 768px) { :root[data-big] .debrief { grid-template-rows: auto minmax(min-content, 1fr) auto; } } :root[data-big] .palette > div { max-height: 86dvh; } :root[data-big] .palette li { grid-template-columns: minmax(0, 1fr) auto; }
 :root[data-big] .hands-ctl { flex-wrap: wrap; } :root[data-big] .hands-ctl button { white-space: nowrap; width: auto; } :root[data-big] .pane-head { flex-wrap: wrap; }
 :root[data-big] .slot-video:has(.fs-read:not([hidden], .fs-out)) .pass-say { bottom: calc(100% + var(--row) + 100px + var(--up) * 4); }
 
@@ -77,6 +84,7 @@
   :root[data-big] body:not(.home) #hero { bottom: auto; height: 420px; } :root[data-big] body:not(.home) #drop { padding-top: 400px; } :root[data-big] .target .row { flex-direction: column; align-items: stretch; }
   :root[data-big] :is(.mosaic, .pt-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); } :root[data-big] .pt.big { grid-column: 1 / -1; grid-row: auto; aspect-ratio: 1; }
   :root[data-big] .pf-stats { position: static; justify-content: space-between; margin-top: var(--s3); grid-template-columns: repeat(3, auto); }
+  :root[data-big] .race-rows { font-size: 9px; } :root[data-big] .race-rows :is(td, th) { font-size: inherit; padding-inline: 2px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 16px; line-height: 18px; } :root[data-big] .pass-say { font-size: 9px; line-height: 12px; }
   :root[data-big] .cmp[data-phone] .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { left: auto; right: 8px; translate: none; transform: none; top: auto; bottom: calc(50% + 6px); }
 }
 
