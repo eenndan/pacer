@@ -57,3 +57,5 @@
 /* One row of them, and the column ends where the first screen does. */
 @media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side { max-height: calc(100vh - 92px); } .cs .cs-side > .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs .cs-side > .cs-share > .primary { flex: 1 1 0; } .cs .cs-side > .cs-share > .primary > svg { display: none; }
   .cs .cs-side > .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; } }
+.cs-mid .cs-map-foot { flex-wrap: wrap; } .cs-mid .cs-map-foot > .k-seg { flex: 1 1 100%; } .cs-mid .cs-map-foot > .k-btn { flex: none; }
+.cs-wide .cs-share:has(> .primary) { flex-wrap: nowrap; } .cs-wide .cs-share > .primary { flex: 1 1 0; } .cs-wide .cs-share > .primary > svg { display: none; } .cs-wide .cs-share > .primary + .k-btn { flex: none; width: 44px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }
