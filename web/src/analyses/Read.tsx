@@ -1,5 +1,6 @@
 // A published comparison (WEB-222): the story its author tells over two videos and the map, then the figures, the answers and the talk.
 import { useEffect, useRef } from 'preact/hooks'
+import { lapTime } from '../app/format'
 import { openSend } from '../community/actions'
 import { ANALYSES, analysis, answerWith, answersTo, likeAnalysis, removeAnalysis } from '../community/api/analyses'
 import { useLive } from '../community/use'
@@ -47,7 +48,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
       const mine = await answerWith(x.id), start = (a: string) => { location.hash = composeHref({ a, b: x.b.id, answers: x.id }) }
       if (mine.length === 1) return start(mine[0]!.id)
       if (!mine.length) return void toast(`Share a lap at ${x.b.track.name} first.`, { action: { label: 'My laps', run: () => { location.hash = '#/library' } } })
-      void openSheet({ title: 'Answer with' }, (close) => <>{mine.slice(0, 12).map((p) => <SheetRow key={p.id} icon={<Icon name="flag-checkered" />} title={`${p.vehicleClass}, ${p.conditions.toLowerCase()}`} line={day(p.createdAt)} onClick={() => { close(); start(p.id) }} />)}</>)
+      void openSheet({ title: 'Answer with' }, (close) => <>{mine.slice(0, 12).map((p) => <SheetRow key={p.id} icon={<Icon name="flag-checkered" />} title={lapTime(p.lapTimeS)} line={`${p.vehicleClass}, ${p.conditions.toLowerCase()} · ${day(p.createdAt)}`} onClick={() => { close(); start(p.id) }} />)}</>)
     } catch (e) { toast(failed(e), { bad: true }) }
   }
   const more = () => void openSheet({ title: 'This comparison' }, (close) => (
@@ -73,14 +74,14 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
         <Drivers a={x.a} b={x.b} />
       </header>
       <div ref={stage}>
-        {error ? <Failed line={error} retry={retry} /> : pair ? <Story pair={pair} notes={notes} hands={hands} hotkeys after={<div class="an-after"><Answer /><Open /></div>} /> : <Skeleton ratio="16 / 9" radius={18} />}
+        {error ? <Failed line={error} retry={retry} /> : pair ? <Story pair={pair} notes={notes} hands={hands} hotkeys after={<div class="an-after">{x.mine ? null : <Answer />}<Open /></div>} /> : <Skeleton ratio="16 / 9" radius={18} />}
       </div>
       <div class="an-acts">
         <button type="button" class={`k-btn an-act ${x.likedByMe ? 'liked' : ''}`} aria-pressed={x.likedByMe} aria-label="Like" onClick={like}><Icon name="heart" fill={x.likedByMe} />{x.likeCount || null}</button>
         <button type="button" class="k-btn an-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'analysis', id: x.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         <button type="button" class="k-btn an-act" aria-pressed={!!saved.data} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={!!saved.data} /></button>
         <span class="an-gap" />
-        <Answer /><Open />
+        {x.mine ? null : <Answer />}<Open />
       </div>
       {x.text ? <p class="an-text">{x.text}</p> : null}
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}

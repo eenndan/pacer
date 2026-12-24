@@ -38,7 +38,7 @@ function One(props: { q: ReviewRequest; me: string }) {
   // It begins at the corner that was asked about, else where most of the time is.
   useEffect(() => { if (laps && lit === null) light(q.corners[0] ?? q.reviews[0]?.first ?? [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null) }, [laps])
   const writing = may && mode === 'write', pins: Pin[] = !laps ? [] : (writing ? (draft?.notes ?? []).map((n) => ({ id: n.key, atM: n.atM, text: n.text })) : q.reviews.flatMap((v) => v.notes)).map((n) => ({ id: 'id' in n ? n.id : '', at: n.atM / laps.lengthM, label: n.text, kind: 'comment' as const }))
-  const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['Anyone'] : [])].join(', ')
+  const whom = [...(q.to.users ?? []).map((u) => u.name), ...(q.to.club ? [q.to.club.name] : []), ...(q.to.anyone ? ['anyone'] : [])].join(', ')
   return (
     <div class="k-page rv">
       <header class="rv-top">

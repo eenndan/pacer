@@ -78,7 +78,9 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
   const [ask, setAsk] = useState<{ from: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
   const [sheet, open] = useState<'comments' | 'own' | 'laps' | null>(null)
-  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null) }, [props.id])
+  // How many the thread says there are: it counts one that is still being kept.
+  const [told, tell] = useState<number | null>(null), reread = () => { api.comments(props.id).then(said.set, () => {}) }
+  useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null); tell(null) }, [props.id])
 
   const answer = tele.data?.answer ?? null, both = !!answer && !!vs && tele.data!.of === vs.id && answer.laps.length > 1
   const corners = answer?.corners ?? [], len = post?.trace.lengthM ?? 1
@@ -120,8 +122,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const who: Learner = pick.picked && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: pick.picked ? 'your other lap' : `${vsName}'s lap` }
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   const address = (id: string | null) => { history.replaceState(history.state, '', props.deep ? to.study(post.id, id) : to.lap(post.id, id)); dispatchEvent(new HashChangeEvent('hashchange')) }
-  const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: () => { api.comments(props.id).then(said.set, () => {}) } }} />
-  const count = said.data?.length ?? post.commentCount
+  const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: (n: number) => { tell(n); reread() }, onSent: reread }} />
+  const count = told ?? said.data?.length ?? post.commentCount
 
   const driver = (
     <div class="lp-driver">
@@ -137,7 +139,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
         <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)} />
         <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} /></div>
         <div class="lp-acts">
-          <CompareButton post={{ ...post, mine: isMine }} vs={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
+          <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} vs={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
           <div>
             <button type="button" class="lp-act like" aria-pressed={post.likedByMe} aria-label={`Like, ${plural(post.likeCount, 'like')}`} onClick={() => marks.like(!post.likedByMe)}><Icon name="heart" fill={post.likedByMe} /><span>{post.likeCount}</span></button>
             <button type="button" class="lp-act" aria-label={plural(count, 'comment')} onClick={() => (wide ? commentAt(cursor.at) : open('comments'))}><Icon name="chat-circle" /><span>{count}</span></button>
@@ -159,7 +161,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">
             <Chip on={!vs} onClick={() => address(null)}>This lap</Chip>
             {record && record.id !== post.id ? <Chip on={vs?.id === record.id} onClick={() => address(record.id)}>Record {lapTime(record.lapTimeS)}</Chip> : null}
-            {own[0] ? <Chip on={vs?.id === own[0].id} onClick={() => address(own[0]!.id)}>My {isMine ? 'next ' : ''}best {lapTime(own[0].lapTimeS)}</Chip> : null}
+            {own[0] && !(isMine && own[0].id === record?.id) ? <Chip on={vs?.id === own[0].id} onClick={() => address(own[0]!.id)}>My {isMine ? 'next ' : ''}best {lapTime(own[0].lapTimeS)}</Chip> : null}
             {vs && vs.id !== record?.id && vs.id !== own[0]?.id ? <Chip on>{vsName} {lapTime(vs.lapTimeS)}</Chip> : null}
             {own.length > 1 ? <Chip icon="caret-down" onClick={() => open('laps')}>My laps</Chip> : null}
             {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post analysis</Chip> : null}

@@ -109,7 +109,7 @@ export function LapStage(props: Props) {
   return (
     <div ref={box} data-lap-media class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''}`} data-theme="dark">
       <div class="ls-pic">
-        {film ? <video ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline disableRemotePlayback aria-label="The lap's video" onError={() => fail(true)} />
+        {film ? <video disableRemotePlayback ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline aria-label="The lap's video" onError={() => fail(true)} />
           : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
       </div>
       <span class="ls-scrim" />

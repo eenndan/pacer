@@ -88,6 +88,7 @@ export default function Chat(props: { id: string }) {
   const t = data?.t, one = t?.people.length === 1 ? t.people[0]! : null, name = t ? nameOf(t) : '', by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>
+      {t ? <h1 class="soc-sr" tabIndex={-1} key={t.id}>{name}</h1> : null}
       <header class="ms-top">
         <Back />
         {t ? <>

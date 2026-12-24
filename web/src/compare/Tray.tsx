@@ -50,6 +50,7 @@ export function Tray(props: { st: Studio }) {
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
+      <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameOf(x.post)).join(', ')}`}</h1>
       {slots.map((x, i) => {
         const d = st.gapOf(i), { post } = x, odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
         return (
@@ -60,7 +61,7 @@ export function Tray(props: { st: Studio }) {
           </button>
         )
       })}
-      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
+      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
     </div>
   )
 }
