@@ -872,8 +872,21 @@ const cases = {
       await next.goto(own.url)
       // A page asks for its last files as Home comes in, and the new version waits for a rest in that (sw.js): it is timed from there (WEB-280).
       await next.waitForFunction(() => document.querySelector('#social article') && !document.querySelector('#social [aria-busy=true]'), null, { timeout: 45000 }).catch(() => { throw new Error('Home did not come in at the next visit') })
-      await until(next, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting && r.active.state === 'activated' && !!(await (await caches.open('pacer-deploy00001')).match('./')) && (await (await fetch('core.wasm?v=00000001')).text()) === 'core 1' }, 'the new version never took over', 20000).catch(async (e) => { throw new Error(`${e.message}: ${await next.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return ['installing', 'waiting', 'active'].map((k) => `${k} ${r[k]?.state ?? 'none'}`).join(', ') + '; kept: ' + (await caches.keys()).join(' ') })}`) })
-      return `closed while it waited, the new version is in charge ${((Date.now() - from) / 1000).toFixed(1)} s into the next visit`
+      const inCharge = (tab) => until(tab, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting && r.active.state === 'activated' && !!(await (await caches.open('pacer-deploy00001')).match('./')) && (await (await fetch('core.wasm?v=00000001')).text()) === 'core 1' }, 'the new version never took over', 20000)
+      // Opened again in the very second the new version steps in, this visit's requests hold the browser back from the change (WEB-305): the page has to
+      // work as it is, and the visit after it be the new version's.
+      let visit = 'the next visit'
+      await inCharge(next).catch(async (e) => {
+        if (await next.evaluate(async () => (await navigator.serviceWorker.getRegistration()).waiting?.state) !== 'installed') throw e
+        await next.evaluate(() => { location.hash = '#/compare' })
+        await next.waitForSelector('main h1, main h2', { timeout: 20000 })
+        visit = 'the visit after the next'
+        const last = await context.newPage()
+        await next.close()
+        await last.goto(own.url)
+        await inCharge(last).catch(async (e) => { throw new Error(`${e.message}: ${await last.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return ['installing', 'waiting', 'active'].map((k) => `${k} ${r[k]?.state ?? 'none'}`).join(', ') + '; kept: ' + (await caches.keys()).join(' ') })}`) })
+      })
+      return `closed while it waited, the new version is in charge ${((Date.now() - from) / 1000).toFixed(1)} s after the start of the next visit, in ${visit}`
     } finally {
       await context.close()
       own.server.kill()
