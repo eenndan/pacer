@@ -19,13 +19,13 @@ const phone = matchMedia('(max-width: 767px)')
 function Card(props: { p: TrackPage; best: LapPost | undefined }) {
   const { track, record, laps, drivers } = props.p, { best } = props
   return (
-    <li class="tk" data-theme="dark">
+    <li class="trk" data-theme="dark">
       <TrackPic track={track} lap={record} line={pageArt(props.p)} ratio={phone.matches ? '4:5' : '16:9'} foot={0.3} />
-      <span class="tk-foot">
-        <span class="tk-name"><b>{track.name}</b><span>{[track.country, metres(track.lengthM)].filter(Boolean).join(' · ')}</span></span>
-        {record ? <span class="tk-rec"><Icon name="crown" fill size={16} /><LapTime s={record.lapTimeS} size="m" /></span> : null}
+      <span class="trk-foot">
+        <span class="trk-name"><b>{track.name}</b><span>{[track.country, metres(track.lengthM)].filter(Boolean).join(' · ')}</span></span>
+        {record ? <span class="trk-rec"><Icon name="crown" fill size={16} /><LapTime s={record.lapTimeS} size="m" /></span> : null}
       </span>
-      {best ? <span class="tk-best">You <LapTime s={best.lapTimeS} /></span> : null}
+      {best ? <span class="trk-best">You <LapTime s={best.lapTimeS} /></span> : null}
       <a class="bd-go" href={to.track(track.id)} aria-label={`${track.name}, ${plural(laps, 'lap')} by ${plural(drivers, 'driver')}${record ? `, record ${lapTime(record.lapTimeS)}, ${record.vehicleClass}` : ''}${best ? `, your best ${lapTime(best.lapTimeS)}` : ''}`} />
     </li>
   )
@@ -38,7 +38,7 @@ export function TracksTab() {
   return (
     <section aria-label="Tracks">
       {!all.data || all.data.length > 6 || q ? <input type="search" aria-label="Search tracks by name" placeholder="Search tracks" value={q} onInput={(e) => setQ(e.currentTarget.value)} /> : null}
-      <ul class="tks" aria-busy={!shown}>{shown?.map(({ p, best }) => <Card key={p.track.id} p={p} best={best} />) ?? [0, 1, 2, 3, 4, 5].map((i) => <li key={i} class="tk"><Skeleton h="100%" radius="inherit" /></li>)}</ul>
+      <ul class="trks" aria-busy={!shown}>{shown?.map(({ p, best }) => <Card key={p.track.id} p={p} best={best} />) ?? [0, 1, 2, 3, 4, 5].map((i) => <li key={i} class="trk"><Skeleton h="100%" radius="inherit" /></li>)}</ul>
       {shown && !shown.length ? <Empty icon="map-trifold" title={q ? `No track called “${q.trim()}”` : 'No tracks yet'} line="Share a lap there and it is added." /> : null}
     </section>
   )

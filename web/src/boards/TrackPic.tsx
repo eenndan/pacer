@@ -9,9 +9,9 @@ export function TrackPic(props: { track: Pick<Track, 'id' | 'name' | 'lengthM'>;
   const { line, ratio = '16:9' } = props, air = useTrackPoster(props.track, ratio), lap = usePoster(air === null ? props.lap : null, ratio), url = air ?? lap
   if (air === null && !lap && !props.lap) return line ? <TrackArt line={line} foot={props.foot} run={props.run} /> : null
   return (
-    <span class="tk-pic">
+    <span class="trk-pic">
       <img class={url ? 'on' : ''} src={url ?? undefined} alt="" decoding="async" draggable={false} />
-      {props.mini && line ? <span class="tk-mini"><TrackArt line={line} bare run={props.run} /></span> : null}
+      {props.mini && line ? <span class="trk-mini"><TrackArt line={line} bare run={props.run} /></span> : null}
     </span>
   )
 }

@@ -12,6 +12,7 @@
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
 import { spawn } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
@@ -633,6 +634,46 @@ const WALKS = {
   'every-route-computer': async ({ page, go }) => {
     for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
     return `${ROUTES.length} routes`
+  },
+  /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
+  'styles-of-other-pages': async ({ page, go }) => {
+    const sheets = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.css')), wrong = []
+    let n = 0
+    for (const r of ['#/', '#/watch', '#/compare/s156/s1', '#/tracks', '#/records', '#/club/c-six-speed', '#/messages/th-rival', '#/analysis', '#/lap/s1', '#/me?goals', '#/analyse']) {
+      await page.goto('about:blank')
+      await go(r)
+      await until(page, () => document.querySelector('main, h1')?.textContent.trim(), `${r}: an empty page`)
+      // Not as links: the page asks for no sheet of its own that it finds linked already.
+      await page.evaluate(async (sheets) => {
+        const made = (text) => { const c = new CSSStyleSheet(); c.replaceSync(text); return c }
+        window.__sheets = await Promise.all(sheets.map(async (f) => { const c = made(await (await fetch(`assets/${f}`)).text()); c.disabled = true; return [f, c] }))
+        document.adoptedStyleSheets = [...window.__sheets.map(([, c]) => c), made('*, ::before, ::after { transition: none !important; animation: none !important }')]
+      }, sheets)
+      for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size)
+        await page.waitForTimeout(100)
+        // In one breath: without them, with them, and without them again. What differs by itself is no fault of theirs.
+        const look = () => page.evaluate(() => {
+          const all = [...document.body.querySelectorAll('*')].filter((e) => e.getClientRects().length), own = new Set([...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href.split('/').pop())), only = (on) => { for (const [f, c] of window.__sheets) c.disabled = !on || own.has(f) }
+          const LOOK = ['display', 'position', 'font-size', 'font-weight', 'line-height', 'color', 'background-color', 'padding', 'margin', 'gap', 'border', 'border-radius', 'overflow', 'opacity', 'grid-template-columns']
+          const look = () => all.map((e) => { const s = getComputedStyle(e), q = e.getBoundingClientRect(); return [...LOOK.map((k) => s.getPropertyValue(k)), [q.x, q.y, q.width, q.height].map(Math.round).join()] })
+          const was = look()
+          only(true)
+          const now = look()
+          only(false)
+          const again = look(), first = was.flatMap((w, i) => w.flatMap((v, k) => (v === again[i][k] && v !== now[i][k] ? [[i, k, v, now[i][k]]] : []))).sort((a, b) => (a[1] === LOOK.length) - (b[1] === LOOK.length))[0]
+          return { n: all.length, first: first && `${all[first[0]].tagName.toLowerCase()}.${all[first[0]].getAttribute('class')} ${LOOK[first[1]] ?? 'its place'}: ${first[2]}, then ${first[3]}` }
+        })
+        // A sheet of its own may still be on its way: what lasts is another page's.
+        let seen = await look()
+        for (let i = 0; i < 12 && seen.first; i++) { await page.waitForTimeout(400); seen = await look() }
+        n += seen.n
+        if (seen.first) wrong.push(`${r} at ${size.width}: ${seen.first}`)
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+    expect(!wrong.length, `another page's stylesheet changes ${wrong.join('\n        ')}`)
+    return `${n} elements`
   },
   /** The main pages can be read and worked without a mouse (WEB-249): each word stands out from the very pixels behind it (4.5 to 1, 3 to 1 a large one, over
    *  half of its box), what answers a press can be reached with Tab, has a name, and Tab goes on from it. Both themes; one screen of each page. */

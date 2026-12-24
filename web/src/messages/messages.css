@@ -64,7 +64,7 @@ a.ms-face { position: relative; z-index: 1; } a.ms-face::after { content: ""; po
 /* Drivers to write to: a row over the conversations, and a wall where none is open. */
 .st-to { list-style: none; margin: 0; padding: 0; } .st-to button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--fg-2); font-size: 12px; line-height: 16px; font-weight: 600; } .st-to button:hover { background: none; color: var(--fg); } .st-to button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-to .k-av { border-radius: 50%; transition: transform var(--d-3) var(--spring); } @media (hover: hover) { .st-to button:hover .k-av { transform: scale(1.06); } }
-.st-to.strip { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s2)) var(--s2); padding: var(--s1) var(--s5) var(--s3); } .st-to.strip button { width: 68px; } .st-wait { flex: none; display: grid; justify-items: center; align-content: start; gap: 8px; width: 68px; height: 82px; }
+.st-to.st-strip { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s2)) var(--s2); padding: var(--s1) var(--s5) var(--s3); } .st-to.st-strip button { width: 68px; } .st-to-wait { flex: none; display: grid; justify-items: center; align-content: start; gap: 8px; width: 68px; height: 82px; }
 .st-to.wall { display: flex; flex-wrap: wrap; justify-content: center; max-width: 512px; gap: var(--s5) var(--s3); margin: var(--s4) 0; } .st-to.wall > li { width: 116px; } .st-to.wall button { width: 100%; font-size: 13px; } @media (max-width: 1263px) { .st-to.wall { max-width: 250px; } .st-to.wall > li:nth-child(n + 5) { display: none; } }
 
 .nm { display: flex; flex-direction: column; } .nm-foot { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s5); background: var(--sf1); border-top: 1px solid var(--hair); }
@@ -74,7 +74,7 @@ a.ms-face { position: relative; z-index: 1; } a.ms-face::after { content: ""; po
 
 @media (max-width: 1263px) { .ms { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 767px) {
-  .ms { display: block; } .ms-list { height: 100%; border: 0; } .ms-head { min-height: 56px; padding: 0 var(--s2) 0 var(--s4); } .ms-rows { padding: 0 0 var(--s4); } .st-to.strip { margin-inline: 0; padding-inline: var(--s4); } .ms .ms-row { border-radius: 0; }
+  .ms { display: block; } .ms-list { height: 100%; border: 0; } .ms-head { min-height: 56px; padding: 0 var(--s2) 0 var(--s4); } .ms-rows { padding: 0 0 var(--s4); } .st-to.st-strip { margin-inline: 0; padding-inline: var(--s4); } .ms .ms-row { border-radius: 0; }
   .ms-chat.none { display: none; }
   /* An open conversation has the whole window, over the bar; and what the keyboard leaves of it. */
   .ms.open { z-index: 20; inset: 0; } body:has(.ms.open) #nav.dock { visibility: hidden; } .ms.open > .ms-list { display: none; } .ms.open > .ms-chat { height: 100%; } .ms.open.kb { inset: var(--vt, 0px) 0 auto; height: var(--vh); }

@@ -25,5 +25,3 @@
 @media (max-width: 767px) { .pl-bar { flex-wrap: wrap; } .pl-bar.row > button:not(.pl-eye, .pl-say) { flex: 1; } .pl-bar.row > .pl-eye { margin-left: 0; order: 9; } .pl-bar.row > .pl-say { flex: 1 0 calc(100% - 60px); } }
 /* Less motion: it appears where it is, and goes. */
 @media (prefers-reduced-motion: reduce) { .pl-sky { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; } .pl-sky > span { position: static; animation: pl-still 2s linear forwards; } .pl-said { animation: none; } @keyframes pl-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
-/* On the lap page, under its picture. */
-.lp-places { min-width: 0; padding-top: var(--s2); } .lp-places > .pl-bar { flex-wrap: wrap; margin-top: var(--s2); }

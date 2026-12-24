@@ -151,7 +151,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   return (
     <div class="pf">
       <header class="pf-head">
-        <div class="pf-cover" data-theme="dark">{best ? <Pic post={best} ratio={WIDE.matches ? '3:1' : '16:9'} run /> : null}{best ? <span class="pf-line"><TrackArt line={best.trace} bare run /></span> : own && laps.data ? <><Dusk /><span class="k-chip tag fs-tag">Sample</span></> : null}</div>
+        <div class="pf-cover" data-theme="dark">{best ? <Pic post={best} ratio={WIDE.matches ? '3:1' : '16:9'} run /> : null}{best ? <span class="pf-line"><TrackArt line={best.trace} bare run /></span> : own && laps.data ? <><Dusk /><span class="k-chip tag fst-tag">Sample</span></> : null}</div>
         {own ? <div class="pf-tools" data-theme="dark"><a class="k-icon-btn on-media" href="#/library" aria-label="Library"><Icon name="folder-open" size={20} /></a><a class="k-icon-btn on-media" href="#/me?privacy" aria-label="Settings"><Icon name="gear-six" size={20} /></a></div> : null}
         {rings.data ? <a class="pf-face" href={to.stories(user.handle)} aria-label={`${user.name}'s hot laps`}><Avatar user={user} size={150} ring={rings.data.unseen ? 'new' : 'seen'} /></a> : <div class="pf-face"><Avatar user={user} size={150} /></div>}
         <div class="pf-id">

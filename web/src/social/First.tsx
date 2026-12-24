@@ -17,7 +17,7 @@ export const hasRecordings = (): boolean => { try { return Number(localStorage.g
 export function Dusk() {
   const [post, set] = useState<LapPost | null>(null), url = usePoster(post, '16:9')
   useEffect(() => { void reader().then((r) => set(r.posts.find((p) => p.track.id === 'marrow-bay' && !p.mine) ?? null)).catch(() => {}) }, [])
-  return <img class={`fs-dusk ${url ? 'on' : ''}`} src={url ?? undefined} alt="" width={1280} height={720} draggable={false} />
+  return <img class={`fst-dusk ${url ? 'on' : ''}`} src={url ?? undefined} alt="" width={1280} height={720} draggable={false} />
 }
 
 /** `way`: the first way on, `also`: the second; without them, the way to add a video and a comparison to look at. */
@@ -28,12 +28,12 @@ export function First(props: { title: string; line: string; bare?: boolean; /** 
   const [see, set] = useState('#/compare')
   useEffect(() => { if (!props.also) void import('./taste').then((m) => m.two()).then((p) => { if (p) set(to.compare(p[0].id, p[1].id)) }).catch(() => {}) }, [])
   return (
-    <div class={`fs ${props.bare ? 'bare' : ''}`} data-theme={props.bare ? undefined : 'dark'}>
-      {props.bare ? null : <>{props.duo ? <Two /> : <Dusk />}<span class="k-chip tag fs-tag">Sample</span></>}
-      <div class="fs-in">
-        <p class="fs-title">{props.title}</p>
-        <p class="fs-line">{props.line}</p>
-        <div class="fs-do">
+    <div class={`fst ${props.bare ? 'bare' : ''}`} data-theme={props.bare ? undefined : 'dark'}>
+      {props.bare ? null : <>{props.duo ? <Two /> : <Dusk />}<span class="k-chip tag fst-tag">Sample</span></>}
+      <div class="fst-in">
+        <p class="fst-title">{props.title}</p>
+        <p class="fst-line">{props.line}</p>
+        <div class="fst-do">
           <button type="button" class="k-btn primary" onClick={props.way?.go ?? (() => dispatchEvent(new Event('pacer:add')))}>{props.way?.label ?? 'Add your video'}</button>
           {props.also ? <button type="button" class="k-btn" onClick={props.also.go}>{props.also.label}</button> : <a class="k-btn" href={see}>See a comparison</a>}
         </div>

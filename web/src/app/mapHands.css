@@ -7,6 +7,6 @@
 .slot-map > canvas.on-marker:first-of-type { cursor: ew-resize; }
 /* WEB-254: a corner under the pointer, on the map and on the chart. */
 .slot-map > canvas.on-corner:first-of-type, .slot-chart > canvas.on-corner { cursor: pointer !important; }
-.corner-ring[hidden], .corner-lit[hidden] { display: none; }
+.corner-lit[hidden] { display: none; }
 .corner-lit { position: absolute; z-index: 1; left: 0; top: 0; width: 28px; margin-left: -14px; pointer-events: none; text-align: center; font: 750 11px/13px var(--font); font-style: normal; color: var(--fg);
   background: linear-gradient(var(--p2), var(--p2)) 0 0 / 100% 14px no-repeat, radial-gradient(circle, var(--fg-2, var(--dim)) 0 .7px, transparent 1px) 50% 14px / 4px 4px repeat-y; border-radius: 4px; }

@@ -5,11 +5,11 @@ import { Heading } from './ui'
 
 export function NotHere(props: { title: string; label: string; href: string; retry?: () => void }) {
   return (
-    <div class="fs gone" data-theme="dark">
+    <div class="fst gone" data-theme="dark">
       <Dusk />
-      <div class="fs-in">
-        <Heading title={props.title.replace(/\.$/, '')} class="fs-title" />
-        <div class="fs-do"><a class="k-btn primary" href={props.href}>{props.label}</a>{props.retry ? <button type="button" class="k-btn" onClick={props.retry}>Try again</button> : null}</div>
+      <div class="fst-in">
+        <Heading title={props.title.replace(/\.$/, '')} class="fst-title" />
+        <div class="fst-do"><a class="k-btn primary" href={props.href}>{props.label}</a>{props.retry ? <button type="button" class="k-btn" onClick={props.retry}>Try again</button> : null}</div>
       </div>
     </div>
   )

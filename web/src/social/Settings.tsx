@@ -56,7 +56,7 @@ function Theme() {
     pick(THEMES[n]![0])
     ;(e.currentTarget as HTMLElement).querySelectorAll('button')[n]?.focus()
   }
-  const page = (of: string) => <span class="st-page" data-look={of}><i /><i /><i /></span>
+  const page = (of: string) => <span class="set-page" data-look={of}><i /><i /><i /></span>
   return (
     <div class="st-themes" role="radiogroup" aria-label="Theme" onKeyDown={key}>
       {THEMES.map(([v, said]) => <button key={v} type="button" role="radio" aria-checked={v === t} tabIndex={v === t ? 0 : -1} onClick={() => pick(v)}><span class="st-shot" aria-hidden="true">{v === 'system' ? <>{page('light')}{page('dark')}</> : page(v)}</span><b>{said}</b></button>)}
