@@ -1,17 +1,25 @@
 // The comparison's figures (WEB-205), held without a browser: npm run check -- compare. The sample laps stand in for real ones; the
 // one with a wide corner is made here, so that what is true of it is known.
 
-import type { LapTelemetry } from '../social/contracts'
-import { atFraction, deltaTo } from '../social/maths'
-import { type Duo, cardAt, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
+import type { Duel } from '../community/types'
+import { headline } from '../duels/words'
+import type { LapPost, LapTelemetry, LapTrace } from '../social/contracts'
+import { atFraction, deltaTo, honoursOf, rankLaps } from '../social/maths'
+import { asksOf, gainLevel, isLevel, lapLevel } from './level'
+import type { Pt } from './drawing'
+import { PLAIN, fitTwo, laid, turnedRound } from './pictureAlign'
+import { type Duo, type DuoHold, cardAt, duoFps, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
 import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
+import { widestThird } from './spread'
 import { decidedIn, raceAt, raceLength } from './race'
-import { gapOf, lossAt, lossesOf, mostIn, partSays, stretchSays, summary } from './say'
-import { type CompareAnswer, type Through, levelOf } from './types'
-import { compareMany } from './work'
+import { fracAt, xOf } from './axis'
+import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
+import { type CompareAnswer, LEVEL_S, type Through, levelOf, partLevel } from './types'
+import { matchTo, traceOf } from './align'
+import { compareMany, lineOfOutline } from './work'
 
 let failed = 0
 const fail = (s: string) => { failed++; console.error(`compare: ${s}`) }
@@ -71,7 +79,19 @@ for (const t of w.tracks) {
 if (unmatched) fail(`${unmatched} of ${pairs} pairs are not matched by corner`)
 if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through it`)
 
-// Four metres more road in one corner: outside it no time is lost or won, and the delta says so (0.029 s here, 0.030 s on CI's processor).
+// A sample comparison has something to say (WEB-272): of two drivers' bests of a class in one weather, most have a corner that is well over its limit.
+{
+  let of = 0, says = 0
+  for (const t of w.tracks) for (const cls of new Set(w.posts.map((p) => p.vehicleClass))) {
+    const best = rankLaps(w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls && p.conditions === 'Dry')).map((e) => e.post).slice(0, 3)
+    for (const p of best.slice(1)) { of++; if (compareMany({ laps: [lapOf(best[0]!.id), lapOf(p.id)], ref: 0, outline: t.outline }).parts.some((q) => q.corner && q.ms[1]! - q.ms[0]! >= 1.3 * partLevel(q))) says++ }
+  }
+  if (says < 0.75 * of) fail(`only ${says} of ${of} sample comparisons have a corner that says where the time went`)
+}
+
+// Four metres more road in one corner: outside it no time is lost or won, and the delta says so to 0.045 s. It was 0.032 while a lap
+// was laid on the line by the metres between its corners (before WEB-269): right for this lap, which has no GPS error and one wide corner, and wrong by
+// far more for real ones. By its shape alone a corner driven wide and a GPS that is off look a little alike, and that little is what is left here.
 let worst = 0, naive = 0, corners = 0
 for (const t of w.tracks) for (const p of w.posts.filter((p) => p.track.id === t.id).slice(0, 6)) {
   const a = lapOf(p.id), n = a.t.length - 1
@@ -81,12 +101,25 @@ for (const t of w.tracks) for (const p of w.posts.filter((p) => p.track.id === t
     const by = outline.length ? 0 : 15 / a.lengthM
     const wrong = (d: number[]) => Math.max(...d.map((v, i) => (i / n <= c.enter - by ? Math.abs(v) : i / n >= c.exit + by ? Math.abs(v - all) : 0)))
     const m = wrong(deltaTo(r.laps[1]!.lap, a))
-    if (m > 0.032) fail(`${p.id}: 4 m more in C${c.n} are ${m.toFixed(3)} s elsewhere`)
+    if (m > 0.045) fail(`${p.id}: 4 m more in C${c.n} are ${m.toFixed(3)} s elsewhere`)
     holds(`${p.id} wide in C${c.n}`, [a, b], r)
     worst = Math.max(worst, m)
     naive = Math.max(naive, wrong(deltaTo(b, a)))
     corners++
   }
+}
+
+// A lap driven 6 m to the side through a third of the track, as a kart does on a wide one, still has its places there (WEB-262).
+for (const t of w.tracks) {
+  const line = lineOfOutline(t.outline), a = lapOf(w.posts.find((p) => p.track.id === t.id)!.id), n = a.t.length - 1, l = { ...a, x: [...a.x], y: [...a.y] }
+  for (let i = 1; i < n; i++) {
+    const u = (i / n - 0.33) / 0.33, dx = a.x[i + 1]! - a.x[i - 1]!, dy = a.y[i + 1]! - a.y[i - 1]!, m = Math.hypot(dx, dy) || 1, h = 6 * Math.min(1, 5 * Math.max(0, Math.min(u, 1 - u)))
+    l.x[i]! -= (dy / m) * h
+    l.y[i]! += (dx / m) * h
+  }
+  const c = compareMany({ laps: [a], ref: 0, outline: t.outline }).corners, got = matchTo(line, traceOf(l), c.flatMap((k) => [k.enter * a.lengthM, k.exit * a.lengthM])), at = got ? [...got[0]].map((d) => d / line.d[line.d.length - 1]!) : [0, 1]
+  const hole = Math.max(...at.slice(1).map((v, i) => (at[i]! < 0.62 && v > 0.37 ? (v - at[i]!) * a.lengthM : 0)))
+  if (hole > 75) fail(`${t.id}: a lap driven wide has no place for ${hole.toFixed(0)} m`)
 }
 
 // One, two, three, four laps: a pair's times are the same in all of them, and swapped they are the same the other way round.
@@ -126,8 +159,8 @@ const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAns
     for (let i = 0; i < n; i++) for (let j = 1; j <= 10; j++) t.push(5 * i + sum(laps[k]!.slice(0, i)) / 1000 + (all[k]![i]! * j) / 1e4)
     return { lengthM: 100 * n, t, speed: t.map(() => 20), x: t.map((_, i) => 10 * i), y: t.map(() => 0), minSpeed: 20, maxSpeed: 20 }
   }
-  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, false)) }))
-  return { unsteady: laps.map(() => false), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
+  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, 0)) }))
+  return { unsteady: laps.map(() => 0), asks: laps.map(() => 0.07), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
     corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
 }
 const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
@@ -139,10 +172,14 @@ eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2]
 eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.11 s in C1.', 'You are quicker in C3 (0.10 s).'])
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
-eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['It is spread over the lap, a little in many places.'])
-eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap, a little in many places.'])
-eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap, a little in many places.'])
-eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest a little in many places.'])
+eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
+eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
+{ // The third to look at when every part is level (WEB-272), whichever way it goes; none where GPS cannot tell.
+  const third = (ms: number[]) => { const x = widestThird(typed([none, ms]), 1); return x && [x.name, x.ms, x.span.map((v) => +v.toFixed(3))] }
+  eq('the widest third', [third([0, 0, 10, 20, 0, 90, 60]), third([-60, -90, 0, 20, 0, 60, 60]), third([30, 30, 30, 30, 30, 30, 30])], [['last', 150, [0.714, 1]], ['first', -150, [0, 0.286]], null])
+}
+eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
+eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
 const ranks = lossesOf(typed([none, [0, 300, 200, 180, 90, 110, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
 eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 2, ''], ['way 2', 5, '']])
@@ -173,7 +210,7 @@ eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [
   eq('where it was decided', decidedIn(r), { part: 1, winner: 1, second: 0, gainMs: 300 })
   { const l = lossesOf(typed([none, [69, 99, 70, 100, 0, -99, -70]]), 1), names = (r: { name: string }[]) => r.map((x) => x.name); eq('one limit for a way, one for a corner', { lose: names(l.lose), level: names(l.level), gain: names(l.gain), blind: names(l.blind) }, { lose: ['C2', 'way 1'], level: ['way 0', 'C1', 'way 2', 'C3'], gain: ['way 3'], blind: [] }) }
   // The worse of the two laps decides; a third lap on the table changes nothing between them.
-  { const l = typed([none, [0, 120, 0, 120, 0, 0, 0], none]); l.parts[1]!.level = [100, 150, 100]; l.parts[3]!.level = [100, 100, 200]; eq('a slow corner, an old camera', [lossesOf(l, 1).lose.map((x) => x.name), lossesOf(l, 0, 1).gain.map((x) => x.name), levelOf(12, false), levelOf(12, true), levelOf(undefined, true)], [['C2'], ['C2'], 150, 200, 120]) }
+  { const l = typed([none, [0, 120, 0, 120, 0, 0, 0], none]); l.parts[1]!.level = [100, 150, 100]; l.parts[3]!.level = [100, 100, 200]; eq('a slow corner, an old camera', [lossesOf(l, 1).lose.map((x) => x.name), lossesOf(l, 0, 1).gain.map((x) => x.name), levelOf(12, 0), levelOf(12, 1), levelOf(undefined, 1)], [['C2'], ['C2'], 150, 200, 120]) }
   eq('nowhere', decidedIn(typed([none, [0, 50, 0, 0, 0, 0, 0]])), null)
 }
 // ...and every pair of the sample says something, with no figure missing.
@@ -186,13 +223,26 @@ for (const t of w.tracks) {
   if (process.argv.includes('--say')) console.log(summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus: 1 }).join(' '), '|', partSays(r, 3, { names: ['Owl', 'You'], focus: 1 }))
 }
 
+// Two pictures lined up (WEB-255): two points put on both give back how the second lies, either way round, and too little says nothing.
+{
+  const near = (p: Pt, q: Pt, by: number) => Math.hypot(p[0] - q[0], p[1] - q[1]) < by
+  let fitted = 0
+  for (const ar of [16 / 9, 4 / 3]) for (const l of [PLAIN, { dx: 0.08, dy: -0.05, scale: 1.2, rot: 3 }, { dx: -0.2, dy: 0.11, scale: 0.7, rot: -12 }]) {
+    const b: [Pt, Pt] = [[0.31, 0.72], [0.66, 0.4]], a = b.map((p) => laid(l, p, ar)) as [Pt, Pt], got = fitTwo(a, b, ar), back = turnedRound(l, ar)
+    if (!got || Math.abs(got.dx - l.dx) + Math.abs(got.dy - l.dy) + Math.abs(got.scale - l.scale) > 5e-5 || Math.abs(got.rot - l.rot) > 2e-3) fail(`lined up as ${JSON.stringify(got)}, not ${JSON.stringify(l)}`)
+    for (const p of [[0.1, 0.9], [0.5, 0.5], [0.8, 0.2]] as Pt[]) if (!near(laid(back, laid(l, p, ar), ar), p, 1e-4)) fail('swapped, the two pictures lie apart')
+    fitted++
+  }
+  if (fitTwo([[0.5, 0.5], [0.51, 0.5]], [[0.2, 0.2], [0.8, 0.8]], 16 / 9) || fitTwo([[0.2, 0.2], [0.8, 0.8]], [[0.8, 0.8], [0.2, 0.2]], 16 / 9) || fitted !== 6) fail('two points that say nothing line the pictures up')
+}
+
 // A clip of two laps (WEB-238): what its frames say is what the comparison says. The gap is read off the painted frame.
 {
   /** Every glyph a frame writes, in order: the figures are drawn a digit at a time. */
-  const painted = (d: Duo, f: number, card: number): string => {
+  const painted = (d: Duo, f: number, card: number, hold: DuoHold | null = null): string => {
     let said = ''
     const c = new Proxy({}, { get: (_, k) => (k === 'measureText' ? (s: string) => ({ width: 10 * s.length }) : k === 'fillText' ? (s: string) => { said += s } : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D
-    paintDuo(c, d, null!, null!, [null, null], f, card)
+    paintDuo(c, d, null!, null!, [null, null], f, card, hold)
     return said
   }
   let clips = 0
@@ -216,6 +266,15 @@ for (const t of w.tracks) {
           // Both pictures are of one place: each film at its own lap's time there.
           if (Math.abs(filmAt(d.laps[1], f)! - atFraction(y.lap.t, f) - 3) > 1e-9) fail(`${t.id}: the second film is elsewhere`)
         }
+        // Held (WEB-271): just as long as was asked, at the place itself, with what was measured there; the rest as it was, but for one frame.
+        const mid = (from + to) / 2, stop = (place: number, long: number): DuoHold => ({ at: place, s: long, name: 'C9 · Apex', says: ['Slowest: 61', 'Slowest: 64'], drawn: [[], []] }), holds = [stop(to, 1), stop(mid, 2), stop(to === 1 ? -0.1 : to + 0.01, 3)], h = duoFrames({ ...d, holds }, 30)
+        if (h.at.length !== at.length + 90 || h.held.filter((x) => x === holds[1]).length !== 60 || h.held.some((x, k) => x && h.at[k] !== x.at) || h.at.some((f, i) => i > 0 && f < h.at[i - 1]!)) fail(`${t.id}: the clip does not hold where it should`)
+        if (h.at.filter((_, k) => !h.held[k]).some((f, k) => f !== at[k])) fail(`${t.id}: a hold moves what is round it`)
+        const words = painted(d, mid, 0, holds[1])
+        if (![...holds[1]!.says, 'C9 · Apex'].every((x) => words.includes(x)) || painted(d, mid, 0).includes('Apex')) fail(`${t.id}: held it says ${words}`)
+        // A corner's clip ends on the corner's own gap, not on the lap's so far (WEB-271).
+        const own = painted({ ...d, last: { ...d.last, where: 'in C9', told: { d: 0.01, is: 'level', text: '+0.010', first: null } } }, to, 1)
+        if (!own.includes('Level in C9') || !own.includes('+0.010')) fail(`${t.id}: a corner's clip ends on ${own}`)
         if (to === 1 && Math.abs(atFraction(studio, 1) - gapOf(r, focus) / 1000) > 0.0011) fail(`${t.id}: the whole lap's gap is another`)
         if (stretchSays(r, [from, to], null, { names: ['Owl', 'Newt', 'Newt'], focus }).some((l) => /NaN|undefined|You/.test(l))) fail('a clip says nonsense')
         clips++
@@ -223,6 +282,52 @@ for (const t of w.tracks) {
     }
   }
   if (clips < 12) fail(`${clips} clips looked at`)
+  for (const [rates, smooth, want] of [[[59.94, 59.94], true, 59.94], [[59.94, 59.94], false, 29.97], [[59.94, 29.97], true, 29.97], [[50, 60], true, 60], [[119.88, 119.88], true, 59.94], [[], true, 30], [[25], true, 25]] as const) if (Math.abs(duoFps(rates, smooth) - want) > 1e-9) fail(`films of ${rates} make a clip of ${duoFps(rates, smooth)} a second`)
+}
+
+// The corner panel's figures and the charts' two axes (WEB-253).
+{
+  const a = typed([none, none, none], [[{ brakeM: 20 }], [{ brakeM: 31 }], [{ brakeM: null }]])
+  eq('brake points apart', brakeSpread(a, a.corners[0]!), { early: 1, late: 0, apart: 11, limit: 3, told: true })
+  { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: 22.5 }]]); eq('...one place', brakeSpread(b, b.corners[0]!)?.told, false) }
+  { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: null }]]); eq('...one of them unknown', brakeSpread(b, b.corners[0]!), null) }
+  eq('speeds at the brake point', [speedsAt(a, a.corners[0]!, 0), speedsAt(a, a.corners[0]!, 2)], [{ onset: 20, apex: 20 }, { onset: null, apex: 20 }])
+  const p = w.posts.filter((x) => x.track.id === w.tracks[0]!.id).slice(0, 2).map((x) => lapOf(x.id)), r = compareMany({ laps: p, ref: 0, outline: w.tracks[0]!.outline })
+  for (const along of ['m', 's'] as const) for (const window of [[0, 1], [0.31, 0.44]] as const) {
+    const l = { x0: 40, x1: 988, top: 0, bottom: 0, rows: [], window, ...(along === 's' ? { clock: r.laps[0]!.lap.t } : {}) }
+    let was = -Infinity
+    for (let k = 0; k <= 50; k++) { const f = window[0] + (k / 50) * (window[1] - window[0]), x = xOf(l, f); if (!(x > was) || Math.abs(fracAt(l, x) - f) > 1e-9) fail(`the axis by ${along}: ${f} is ${x} px, and that ${fracAt(l, x)}`); was = x }
+    if (Math.abs(xOf(l, window[0]) - l.x0) > 1e-9 || Math.abs(xOf(l, window[1]) - l.x1) > 1e-9) fail(`the axis by ${along} does not fill the plot`)
+  }
+}
+
+// Two lap times (WEB-275): what a lap asks for is one figure whichever of its columns is asked, and both sides of a pair read the same.
+{
+  /** The clock of a poor receiver: it comes and goes every two seconds by `ms`. */
+  const poor = (l: LapTrace, ms: number): LapTrace => { const T = l.t[l.t.length - 1]!; return { ...l, t: l.t.map((t) => t + (ms / 1000) * Math.sin(Math.PI * t) * Math.min(1, t, T - t)) } }
+  const p = w.posts[0]!, few = (l: LapTelemetry): LapTrace => ({ ...l, t: l.t.filter((_, i) => i % 4 === 0), speed: l.speed.filter((_, i) => i % 4 === 0), x: [], y: [] })
+  eq('a clock asks for more the poorer it is', [0, 20, 35, 60].map((ms) => asksOf(poor(p.trace, ms))), [0.07, 0.17, 0.25, 0.5])
+  for (const q of w.posts.slice(0, 40)) for (const ms of [0, 20, 35, 60]) { const l = poor(lapOf(q.id), ms) as LapTelemetry; if (asksOf(l) !== asksOf(few(l))) fail(`${q.id}, ${ms} ms: its telemetry asks for ${asksOf(l)} s, its trace for ${asksOf(few(l))}`) }
+  const off = w.posts.filter((q) => lapLevel(q) !== LEVEL_S).length
+  if (off) fail(`${off} sample laps ask for more than 0.07 s`)
+  const worse = { trace: poor(p.trace, 35) }
+  eq('the worse lap decides, either way round', [lapLevel(p, worse), lapLevel(worse, p), lapLevel(p), lapLevel(p, { levelS: 0.5 }), lapLevel()], [0.25, 0.25, 0.07, 0.5, 0.07])
+  eq('a limit is whole milliseconds', [0.069, 0.07, -0.0699999, 0.0700001].map((s) => isLevel(s)), [true, false, false, false])
+  // Records stay with the quickest time; only how it is told changes.
+  const at = (lapTimeS: number, createdAt: number, who: number, levelS?: number): LapPost => ({ ...w.posts[0]!, id: `x${createdAt}`, author: w.users[who]!, lapTimeS, createdAt, vehicleClass: 'Junior', visibility: 'public', source: undefined, demo: undefined, ...(levelS ? { levelS } : {}) })
+  const step = (a: LapPost, b: LapPost) => { const h = honoursOf([a, b]).honours.get(b.id)!; return [h.kind, h.byS, h.levelS ?? null, isLevel(h.byS!, h.levelS)] }
+  eq('a record by 0.1 s', [step(at(50, 1, 0), at(49.9, 2, 1)), step(at(50, 1, 0, 0.17), at(49.9, 2, 1)), step(at(50, 1, 0), at(49.7, 2, 1, 0.25))], [['record', 0.1, null, false], ['record', 0.1, 0.17, true], ['record', 0.3, 0.25, false]])
+  // A duel: the same words from either side, a draw once it is over, and the times as they were measured.
+  const side = (score: number, i: number) => ({ user: w.users[i]!, startBestS: null, lap: null, score }), duel = (x: number, y: number, more: Partial<Duel>): Duel => ({ id: 'd', track: p.track, vehicleClass: 'Junior', format: 'best', from: side(x, 0), to: side(y, 1), askedAt: 0, startsAt: 0, endsAt: 1, state: 'running', ...more })
+  const says = (d: Duel) => headline(d).replace(w.users[0]!.name, 'A').replace(w.users[1]!.name, 'B')
+  eq('a duel told', [duel(50, 50.1, { levelS: 0.07 }), duel(50, 50.1, { levelS: 0.17 }), duel(50, 50.1, { levelS: 0.17, state: 'finished', winner: 'level' }), duel(50, 50, { state: 'finished', winner: 'level' }), duel(50, 50.03, { state: 'finished', winner: 'from' }), duel(4, 2, { format: 'corners' })].map(says),
+    ['A leads by 0.100', 'Level, 0.100 s apart', 'A draw, 0.100 s apart', 'A dead heat', 'A won by 0.030', 'A leads by 2 corners'])
+  for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw, 0.100 s apart')
+  eq('two gains', [gainLevel([p, p], [p, p]), gainLevel([p, worse], [p, p])].map((s) => s.toFixed(3)), ['0.099', '0.260'])
+  // The words and the race at the line go by it.
+  const two = typed([[0, 0, 0, 0, 0, 0, 0], [100, 0, 0, 0, 0, 0, 0]]), rough = { ...two, asks: [0.07, 0.17] }
+  eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['You are 0.100 s slower than Owl.', 'The two laps are level: 0.100 s apart.'])
+  eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
 }
 
 if (failed) process.exit(1)

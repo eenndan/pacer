@@ -14,8 +14,10 @@ export interface Pair { a: LapPost; b: LapPost; track: Track | undefined; cmp: C
 
 const NOBODY = { id: '' } as LapPost
 
-export function usePair(aId: string | null, bId: string | null): { pair: Pair | null; error: string | null; retry: () => void } {
+/** `given`: laps that are in no post yet, in the studio's hands (WEB-268). */
+export function usePair(aId: string | null, bId: string | null, given?: () => Promise<Omit<Pair, 'sides'>>): { pair: Pair | null; error: string | null; retry: () => void } {
   const got = useAsync(async () => {
+    if (given) return given()
     if (!aId || !bId) return null
     const [a, b] = await Promise.all([api.post(aId), api.post(bId)])
     return { a, b, ...(await compared(a, b)) }
@@ -27,7 +29,7 @@ export function usePair(aId: string | null, bId: string | null): { pair: Pair | 
     const side = (post: LapPost, slot: 0 | 1): PlayerSide => {
       const { lap, warp } = data.cmp.laps[slot]!, v = post.media?.video
       const clip: CompareClip | null = v ? { id: post.id, name: '', url: v.url, ...(post.media!.posterUrl ? { poster: post.media!.posterUrl } : {}), width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp.map((w) => atFraction(v.t, w)) } : null
-      return { name: post.author.name, clip, t: lap.t, speed: lap.speed }
+      return { name: slot || data.a.author.id !== data.b.author.id ? post.author.name : post.mine ? 'Your other lap' : 'Other lap', clip, t: lap.t, speed: lap.speed }
     }
     return { ...data, sides: [side(data.b, 0), side(data.a, 1)] }
   }, [data, va?.url, vb?.url])

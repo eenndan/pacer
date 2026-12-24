@@ -5,16 +5,15 @@ import { store as app } from '../app/store'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { api } from '../social/api'
 import { clipTimes } from '../social/clips'
-import type { LapMedia, LapPost, LapTelemetry, Track, User } from '../social/contracts'
+import type { LapMedia, LapPost, LapTelemetry, LapTrace, Track, User } from '../social/contracts'
 import { telemetryOfLap, traceOfLap } from '../social/fromSession'
 import { astray, layouts, shapeOf } from '../social/layouts'
 import { sectorsOf } from '../social/maths'
 import { tokenOf, trackOf } from '../social/mine'
 import { trackOfLine } from '../social/prefill'
 import { bestOfEach, friendLaps } from '../friends/letters'
+import type { SessionRecord } from '../store/sessions'
 import type { Slot } from './store'
-
-export const isLocal = (key: string): boolean => /^(open-|rec:)/.test(key)
 const NOBODY: User = { id: 'me', handle: '', name: 'You', avatarSeed: 20, homeTrackId: null, bio: '' }
 
 const urls = new WeakMap<File, string>()
@@ -36,7 +35,9 @@ function filmOf(s: Session, lap: Lap, files: readonly ChapterFile[]): LapMedia |
 /** A lap that was never shared, in a post's clothes: what every part of the studio reads. */
 function dressed(key: string, s: Session, lap: Lap, me: User | null, track: LapPost['track'], at: number, media?: LapMedia): Slot | null {
   const tele = telemetryOfLap(s, lap), trace = traceOfLap(s, lap)
-  if (!tele || !trace) return null
+  return tele && trace ? { ...clothed(key, lap, tele, trace, me, track, at, media), ...(lap.clean ? {} : { unclean: true }) } : null
+}
+function clothed(key: string, lap: Pick<Lap, 'n' | 'timeS'>, tele: LapTelemetry, trace: LapTrace, me: User | null, track: LapPost['track'], at: number, media?: LapMedia): Slot {
   return { key, local: true, tele, post: { id: key, author: me ?? NOBODY, mine: true, track, lapTimeS: Math.round(lap.timeS * 1000) / 1000, createdAt: at, vehicleClass: me?.vehicleClass ?? 'Other', conditions: 'Dry',
     caption: `Lap ${lap.n}`, visibility: 'private', sectorsS: sectorsOf(trace), trace, likeCount: 0, commentCount: 0, likedByMe: false, ...(media ? { media } : {}) } }
 }
@@ -49,49 +50,79 @@ async function onTrack(x: Slot | null): Promise<Slot | null> {
 }
 const placed = async (all: Slot[]): Promise<Slot[]> => (await Promise.all(all.map(onTrack))).flatMap((x) => x ?? [])
 
-/** The open recording's timed laps, quickest first. */
+/** The open recording's timed laps: its best as its own page has it, the clean ones, quickest first, then those it leaves out of the best. On a real
+ *  recording the quickest of all was one that cut the track (WEB-262). */
 export async function openSlots(only?: number): Promise<{ slots: Slot[]; trackId: string | null }> {
   const { session: s, files } = app.get()
   if (!s || s.videoOnly) return { slots: [], trackId: null }
   const [me, id] = await Promise.all([api.me(), trackOf(s)])
   const track = { id: id ?? '', name: s.track.name ?? 'Open recording', country: '', lengthM: 0 }
-  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, files)) ?? []))
+  const rank = (l: Lap): number => (l.n === s.summary.fastestN ? 0 : l.clean ? 1 : 2)
+  const slots = await placed(s.laps.filter((l) => l.valid && (!only || l.n === only)).sort((a, b) => rank(a) - rank(b) || a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now(), filmOf(s, l, files)) ?? []))
   return { trackId: id ?? (slots[0]?.post.track.id || null), slots }
 }
 /** A kept recording's lap has its film while that recording is the open one. */
-const filmIfOpen = (token: string, lap: Lap): LapMedia | undefined => {
+const filmIfOpen = (token: string, lap: Pick<Lap, 'n' | 'timeS'>): LapMedia | undefined => {
   const { session: s, files } = app.get(), own = s && tokenOf(s) === token ? s.laps.find((l) => l.n === lap.n && Math.abs(l.timeS - lap.timeS) < 1e-6) : null
   return own ? filmOf(s!, own, files) : undefined
 }
+/** WEB-257: a recording's best lap as it is drawn here, in a record of its own (`~lib:<recording>`, some 40 KB): thirty kept Sessions of a few MB each were
+ *  read for thirty laps, on Home too. Made the first time its Session is read for it, as clocks.ts has it: a copy, in no backup, good for `of` alone. */
+interface Best { id: string; of: string; lap: Pick<Lap, 'n' | 'timeS'>; tele: LapTelemetry | null; trace: LapTrace | null }
+const NOTES = ['~lib:', '~lib;'] as const
+/** All that says which laps the Session has, and by the hash in this file's address, which build made something of them. */
+const stampOf = (r: SessionRecord): string => JSON.stringify([import.meta.env.DEV ? Math.random() : import.meta.url.split(/[?#]/)[0]!.split('/').pop(), r.savedAt, r.track, r.lapCount, r.fastestN, r.fastestS, r.lapTimes, r.startLine])
 /** The best lap of each recording kept here. */
 export async function librarySlots(): Promise<Slot[]> {
-  const [{ kept, bestOf, drivenAt }, { get }, me] = await Promise.all([import('../social/libraryWork'), import('../store/db'), api.me()])
-  const out: Slot[] = []
-  for (const k of (await kept().catch(() => [])).filter((x) => x.rec.cached && x.rec.fastestN !== null).slice(0, 30)) {
-    const s = (await get<{ id: string; session: Session }>('cache', k.rec.id).catch(() => undefined))?.session, lap = s && bestOf(s)
-    const slot = s && lap && dressed(`rec:${k.token}.${lap.n}`, s, lap, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap))
-    if (slot) out.push(slot)
+  const [{ kept, bestOf, drivenAt }, { get, change, inParts, write }, me] = await Promise.all([import('../social/libraryWork'), import('../store/db'), api.me()])
+  const out: Slot[] = [], all = await kept().catch(() => []), notes = new Map<string, Best>()
+  try { for await (const part of inParts<Best>('social', ...NOTES, 6)) for (const n of part) notes.set(n.id.slice(5), n) } catch { /* no store: there are no recordings either */ }
+  const gone = [...notes.keys()].filter((id) => !all.some((k) => k.rec.id === id))
+  if (gone.length) void write(gone.map((id) => ({ store: 'social', del: `~lib:${id}` }))).catch(() => {})
+  for (const k of all.filter((x) => x.rec.cached && x.rec.fastestN !== null).slice(0, 30)) {
+    const { id } = k.rec, of = stampOf(k.rec)
+    let best = notes.get(id)
+    if (best?.of !== of) {
+      const s = (await get<{ id: string; session: Session }>('cache', id).catch(() => undefined))?.session, lap = s && bestOf(s)
+      if (!s || !lap) continue
+      const made: Best = best = { id: `~lib:${id}`, of, lap: { n: lap.n, timeS: lap.timeS }, tele: telemetryOfLap(s, lap), trace: traceOfLap(s, lap) }
+      // Not beside a recording that was taken out, or opened anew, meanwhile.
+      void change(['sessions', 'social'], [['sessions', id]], (r?: SessionRecord) => (r && stampOf(r) === of ? [{ store: 'social', put: made }] : [])).catch(() => {})
+    }
+    const { lap, tele, trace } = best
+    if (tele && trace) out.push(clothed(`rec:${k.token}.${lap.n}`, lap, tele, trace, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)))
   }
   return placed(out)
+}
+/** A kept Session, whole. Several laps of one recording are asked for one after another (friends/choose.ts): the last one read is held for a moment. */
+let held: { of: string; s: Promise<Session | undefined> } | null = null
+function sessionOf(r: SessionRecord): Promise<Session | undefined> {
+  const of = JSON.stringify([r.id, stampOf(r), r.sectorLines])
+  if (held?.of !== of) {
+    const now = held = { of, s: import('../store/db').then(({ get }) => get<{ id: string; session: Session }>('cache', r.id)).then((c) => c?.session) }
+    const drop = (): void => { if (held === now) held = null }
+    now.s.then(() => setTimeout(drop, 2000), drop)
+  }
+  return held!.s
 }
 /** The recording and the lap behind `open-3` or `rec:<recording>.<lap>`. */
 export async function sourceOf(key: string): Promise<{ s: Session; lap: Lap } | null> {
   const s = key.startsWith('open-') ? app.get().session : null
   if (s) { const lap = s.laps.find((l) => l.n === Number(key.slice(5))); return lap ? { s, lap } : null }
-  const [token, n] = key.slice(4).split('.'), [{ kept }, { get }] = await Promise.all([import('../social/libraryWork'), import('../store/db')]), k = (await kept()).find((x) => x.token === token)
-  const from = k && (await get<{ id: string; session: Session }>('cache', k.rec.id))?.session, lap = from?.laps.find((l) => l.n === Number(n))
+  const [token, n] = key.slice(4).split('.'), { kept } = await import('../social/libraryWork'), k = (await kept()).find((x) => x.token === token)
+  const from = k && (await sessionOf(k.rec)), lap = from?.laps.find((l) => l.n === Number(n))
   return from && lap ? { s: from, lap } : null
 }
 /** My quickest lap that can stand beside this one, shared or not; of its class where there is one. The same lap shared is the shared one. */
 export async function myBestBeside(x: Slot): Promise<Slot | null> {
   const [mine, open, library] = await Promise.all([x.post.track.id ? api.myLaps(x.post.track.id).catch(() => []) : [], openSlots().then((o) => o.slots, () => []), librarySlots().catch(() => [])])
   const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && s.local !== x.local && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap, out of its recording
-    .sort((a, b) => a.post.lapTimeS - b.post.lapTimeS)
+    .sort((a, b) => Number(!!a.unclean) - Number(!!b.unclean) || a.post.lapTimeS - b.post.lapTimeS)
   return all.find((s) => !s.local && s.post.vehicleClass === x.post.vehicleClass && s.post.lapTimeS - all[0]!.post.lapTimeS < 0.0005) ?? all[0] ?? null
 }
 async function libraryLap(key: string): Promise<Slot | null> {
-  const [token, n] = key.slice(4).split('.'), [{ kept, bestOf, drivenAt }, { get }, me] = await Promise.all([import('../social/libraryWork'), import('../store/db'), api.me()])
-  const k = (await kept()).find((x) => x.token === token), s = k && (await get<{ id: string; session: Session }>('cache', k.rec.id))?.session, lap = s && (s.laps.find((l) => l.n === Number(n) && l.valid) ?? bestOf(s))
+  const [token, n] = key.slice(4).split('.'), [{ kept, bestOf, drivenAt }, me] = await Promise.all([import('../social/libraryWork'), api.me()])
+  const k = (await kept()).find((x) => x.token === token), s = k && (await sessionOf(k.rec)), lap = s && (s.laps.find((l) => l.n === Number(n) && l.valid) ?? bestOf(s))
   return k && s && lap ? dressed(key, s, lap, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec), filmIfOpen(k.token, lap)) : null
 }
 
@@ -124,10 +155,10 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
     const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]
     if (best) return [x, fromPost(best)]
   }
-  // A sample lap beside another: the quickest whose comparison has an answer, not always the record.
-  const quicker = isSample(post) ? board.filter((e) => e.post.lapTimeS < post.lapTimeS && isSample(e.post)).map((e) => [post, e.post] as const) : []
+  // A sample lap beside another: the quickest whose comparison has an answer, not always the record; and beside the record itself, who is next with one.
+  const others = isSample(post) ? board.filter((e) => e.post.author.id !== post.author.id && isSample(e.post) && e.post.conditions === post.conditions).map((e) => e.post) : [], ahead = others.filter((p) => p.lapTimeS < post.lapTimeS), quicker = (ahead.length ? ahead : others).map((p) => (ahead.length ? [post, p] : [p, post]) as readonly [LapPost, LapPost])
   const shown = quicker.length > 1 ? await import('../community/facts').then((m) => m.clearest(quicker)).catch(() => null) : null
-  if (shown) return [fromPost(shown[1]), x]
+  if (shown) return shown[0] === post ? [fromPost(shown[1]), x] : [x, fromPost(shown[0])]
   const list = board.filter((e) => e.post.author.id !== post.author.id), any = all.filter((e) => e.post.author.id !== post.author.id), next = list.find((e) => e.post.lapTimeS <= post.lapTimeS) ?? list[0] ?? any[0]
   if (!next) {
     const other = (await friends())[0] ?? (post.mine ? await myBestBeside(x) : null)
@@ -167,7 +198,6 @@ export function remember(ids: string[]): void {
   const same = (r: Recent): boolean => r.ids.length === ids.length && r.ids.every((i) => ids.includes(i))
   try { localStorage.setItem(KEY, JSON.stringify([{ ids, at: Date.now() }, ...recents().filter((r) => !same(r))].slice(0, KEPT))) } catch { /* no storage: nothing is remembered */ }
 }
-export const forget = (): void => { try { localStorage.removeItem(KEY) } catch { /* nothing kept */ } }
 /** A pasted link or an address out of it: the lap's id. */
 export function idIn(text: string): string | null {
   const m = /#\/(?:lap|session|watch|learn|compare)\/([^/?\s]+)/.exec(text)

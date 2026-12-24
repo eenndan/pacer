@@ -36,9 +36,10 @@ import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, pas
 import { makeTelemetry } from './telemetry'
 import { openTemp } from './tempFile'
 import { longMp4, type Room } from './longMp4'
-import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type DuoJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type VerticalJob } from './protocol'
+import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type DuoJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type Out, type VerticalJob } from './protocol'
+import { through } from './pageFile'
 import { limitedFrames, writesFullRange } from './levels'
-import { DUO_FPS, cardAt, duoFrames, filmAt, paintDuo } from './duo'
+import { cardAt, duoBits, duoFps, duoFrames, filmAt, paintDuo } from './duo'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 
 const Q_DECODE = 6 // packets queued inside the decoder
@@ -77,7 +78,7 @@ const check = () => { if (cancelled) throw new Cancelled() }
 self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
   const msg = ev.data
   if (msg.type === 'cancel') { cancelled = true; poke(); return }
-  toPicked = !!msg.out
+  toPicked = !!msg.out || ('png' in msg && !!msg.png)
   const t0 = performance.now()
   run(msg).then(
     (r) => post({ type: 'done', blob: r.blob, temp: r.temp, frames: r.frames, wallS: (performance.now() - t0) / 1000, bytes: r.bytes, encoder: r.encoder, clip: r.clip }),
@@ -112,8 +113,8 @@ function makeProgress(total: number) {
 // ---- output: the save handle's writable (streamed); with none, a file of the browser's own storage, or memory ----------
 // WEB-180: on a disk it is longMp4.ts's, whose memory does not grow with the length; `plain` (a sound it cannot index) and
 // a clip in memory are mediabunny's own.
-async function makeTarget(out: FileSystemFileHandle | null, room: Room, plain: boolean) {
-  const file = out ? await openPicked(out) : toDisk ? await openTemp() : null
+async function makeTarget(out: Out, room: Room, plain: boolean) {
+  const file = out ? out instanceof MessagePort ? await sent(out) : await openOwn(out) : toDisk ? await openTemp() : null
   if (!file) {
     const t = new BufferTarget()
     return {
@@ -139,10 +140,23 @@ async function makeTarget(out: FileSystemFileHandle | null, room: Room, plain: b
   }
 }
 
-/** The picked file. Chrome writes a swap file, which becomes the picked one at `done` and goes at `drop`. */
-async function openPicked(out: FileSystemFileHandle) {
+const told = () => { throw new Error(NOT_WRITTEN) }
+
+/** The picked file: the page writes it, lets go of it and takes it away if it is not finished (run.ts). */
+async function sent(port: MessagePort) {
+  const to = through(port)
+  await to.open()
+  return {
+    write: (data: Uint8Array<ArrayBuffer>, position: number) => to.write(data, position).catch(told),
+    done: () => to.close().catch(told),
+    made: async () => undefined,
+    drop: async () => {},
+  }
+}
+
+/** A file of the browser's own storage. Chrome writes a swap file, which becomes it at `done` and goes at `drop`. */
+async function openOwn(out: FileSystemFileHandle) {
   const fw = await out.createWritable()
-  const told = () => { throw new Error(NOT_WRITTEN) }
   return {
     write: (data: Uint8Array<ArrayBuffer>, position: number) => fw.write({ type: 'write', position, data }).catch(told),
     done: () => fw.close().catch(told),
@@ -241,7 +255,7 @@ interface SinkOptions {
   durS: number; total: number
   /** Pane A's chapters: the audio is copied from them, up to media time `to`. */
   segs: Seg[]; to: number
-  out: FileSystemFileHandle | null
+  out: Out
   keyS?: number
 }
 
@@ -364,7 +378,7 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
   const decCfg = (await s.vt.getDecoderConfig())!
   const dec = new VideoDecoder({
     output: (f) => { onFrame(f, f.timestamp / 1e6 + off); poke() },
-    error: (e) => { onError(e); poke() },
+    error: (e) => { console.warn('[export] the decoder:', e); onError(new Error("this browser could not read the recording's video")); poke() },
   })
   let dConf: VideoDecoderConfig = { ...decCfg, hardwareAcceleration: 'prefer-hardware' }
   if (!(await VideoDecoder.isConfigSupported(dConf)).supported) dConf = { ...decCfg }
@@ -534,10 +548,11 @@ async function readThrough(segs: Seg[], room: () => Promise<void>, handle: (f: V
           if (frameQ.length) await pump()
           else await tick()
         }
+        if (decErr) throw decErr // or the closed decoder's own complaint is what is told (WEB-270)
         dec.decode(p.toEncodedVideoChunk())
         await pump()
       }
-      await dec.flush()
+      await dec.flush().catch((e) => { throw decErr ?? e })
       await pump()
       if (decErr) throw decErr
     } finally {
@@ -719,16 +734,16 @@ async function compare(job: CompareJob) {
 
 // ---- two laps to be posted (WEB-238) ------------------------------------------------------------------
 const FROZEN_S = 0.5   // a video that ends this long before its lap does is said, not shown standing still
-async function duo({ duo: d, films, still, end, out }: DuoJob) {
+async function duo({ duo: d, films, smooth, still, end, out }: DuoJob) {
   const segs: (Seg[] | null)[] = [null, null], panes: (Pane | null)[] = [null, null]
   try {
     for (const i of [0, 1] as const) {
       const film = films[i], l = d.laps[i], shown = d.panes.some((p) => p.lap === i)
       if (film && l.at && shown) segs[i] = await openSegs(film, Math.max(0, filmAt(l, d.from)!), filmAt(l, d.to)! + REACH_S)
     }
-    const rates = await Promise.all(segs.flatMap((s) => (s ? [s[0]!.vt.computePacketStats(200)] : []))), fps = rates.length ? Math.max(...rates.map((r) => compareFps(r.averagePacketRate))) : DUO_FPS
-    const turns = await Promise.all(segs.map((s) => s?.[0]!.vt.getRotation() ?? 0)), { at, live } = duoFrames(d, fps), n = at.length
-    const sink = await openSink({ W: d.w, H: d.h, fps, bitrate: Math.min(VERTICAL_BITRATE, Math.round(d.w * d.h * fps * VERTICAL_BITS_PER_PIXEL)), durS: n / fps, total: n, segs: [], to: 0, out })
+    const rates = await Promise.all(segs.flatMap((s) => (s ? [s[0]!.vt.computePacketStats(200)] : []))), fps = duoFps(rates.map((r) => r.averagePacketRate), smooth)
+    const turns = await Promise.all(segs.map((s) => s?.[0]!.vt.getRotation() ?? 0)), { at, live, held } = duoFrames(d, fps), n = at.length
+    const sink = await openSink({ W: d.w, H: d.h, fps, bitrate: duoBits(d.w, d.h, fps), durS: n / fps, total: n, segs: [], to: 0, out })
     try {
       segs.forEach((s, i) => { if (s) panes[i] = new Pane(s) })
       for (let k = 0; k < n; k++) {
@@ -741,7 +756,7 @@ async function duo({ duo: d, films, still, end, out }: DuoJob) {
         }
         const a = await pic(0), b = await pic(1)
         await sink.room()
-        paintDuo(sink.ctx, d, still, end, [a, b], f, cardAt(k, live, fps))
+        paintDuo(sink.ctx, d, still, end, [a, b], f, cardAt(k, live, fps), held[k])
         sink.encode(k / fps, k === live - 1 || k === n - 1)
       }
       return await sink.finish()

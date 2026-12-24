@@ -13,6 +13,7 @@
 .pl-strip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 11px; height: 1px; background: var(--hair-2); pointer-events: none; }
 .pl-strip > i { position: absolute; top: 0; bottom: 6px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--fg); pointer-events: none; }
 .pl-strip > button { position: absolute; z-index: 1; bottom: 0; display: flex; align-items: flex-end; justify-content: center; width: 24px; height: 40px; margin-left: -12px; padding: 0; border: 0; background: none; } .pl-strip > button:hover { background: none; }
+@media (pointer: coarse) { .pl-strip > button { width: 44px; height: 44px; margin-left: -22px; } }
 .pl-strip button > span { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); color: #fff; font-size: 9px; font-weight: 750; transition: transform var(--d-2) var(--spring); } .pl-strip .many { background: var(--fg); color: var(--bg); font-size: 11px; } .pl-strip > button:hover > span { transform: scale(1.2); }
 
 .pl-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -24,5 +25,3 @@
 @media (max-width: 767px) { .pl-bar { flex-wrap: wrap; } .pl-bar.row > button:not(.pl-eye, .pl-say) { flex: 1; } .pl-bar.row > .pl-eye { margin-left: 0; order: 9; } .pl-bar.row > .pl-say { flex: 1 0 calc(100% - 60px); } }
 /* Less motion: it appears where it is, and goes. */
 @media (prefers-reduced-motion: reduce) { .pl-sky { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; } .pl-sky > span { position: static; animation: pl-still 2s linear forwards; } .pl-said { animation: none; } @keyframes pl-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
-/* On the lap page, under its picture. */
-.lp-places { min-width: 0; padding-top: var(--s2); } .lp-places > .pl-bar { flex-wrap: wrap; margin-top: var(--s2); }

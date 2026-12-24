@@ -69,7 +69,7 @@ async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine:
     lap: { n: lap.n, timeS: lap.timeS, startMediaT: lap.startMediaT, endMediaT: lap.endMediaT, isBest: false },
     mediaT: new Float64Array(0), x: none, y: none, speed: none,
   }
-  const w = new Worker(new URL('../export/export.worker.ts', import.meta.url), { type: 'module' })
+  const w = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'export' })
   let poster: Promise<unknown> = Promise.resolve()
   try {
     const { clip, frames, wallS, encoder } = await new Promise<Extract<ExportFromWorker, { type: 'done' }>>((ok, no) => {

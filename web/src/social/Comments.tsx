@@ -274,7 +274,7 @@ export default function Comments(props: CommentsProps) {
                 {drawn || !here ? null : <div class="cm-pick" role="radiogroup" aria-label="What it is about">
                   {choice('here', here.to === undefined ? 'This moment' : 'This stretch', 'push-pin')}{inCorner ? choice('corner', `All of C${inCorner.n}`) : null}{choice('lap', 'Whole lap')}
                 </div>}
-                {chip ? <p class="cm-at"><i aria-hidden="true" />{chip.text}{beside && withVs ? <button type="button" aria-label={`Without the comparison with ${beside.name}`} onClick={() => setWithVs(false)}>{deltaWords(beside.delta(chip.from, chip.to))} to {beside.name}<Icon name="x" size={12} /></button> : null}{props.onDraw && !drawn ? <button type="button" class="cm-pen" onClick={() => props.onDraw!(at!.from)}><Icon name="pencil-simple" size={14} />Draw</button> : null}</p> : null}
+                {chip ? <p class="cm-at"><i aria-hidden="true" />{chip.text}{beside && withVs ? <button type="button" aria-label={`Without the comparison with ${beside.name}`} onClick={() => setWithVs(false)}>{deltaWords(beside, chip.from, chip.to)} to {beside.name}<Icon name="x" size={12} /></button> : null}{props.onDraw && !drawn ? <button type="button" class="cm-pen" onClick={() => props.onDraw!(at!.from)}><Icon name="pencil-simple" size={14} />Draw</button> : null}</p> : null}
                 {drawn ? <div class="cm-mine"><span class="cm-drawn"><Later quiet load={picture} with={{ post, drawing: drawn }} /></span>{props.onDraw ? <button type="button" class="k-icon-btn" aria-label="Remove the drawing" onClick={() => props.onDraw!(null)}><Icon name="x" size={18} /></button> : null}</div> : null}
               </div>
             ) : null}
@@ -293,7 +293,7 @@ export default function Comments(props: CommentsProps) {
 /** Where a comment is about; pressed, the page goes there. */
 function Chip(props: { post: LapPost; c: Comment; corners: readonly Corner[]; onPlace?: (f: number, to?: number) => void; shared: Beside | null }) {
   const { post, c } = props, m = momentOf(post, props.corners, c.atM!, c.toM), other = useBeside(post, props.shared ? null : c.vs), b = props.shared ?? other
-  const in_ = <><i aria-hidden="true" /><span>{m.text}</span>{c.vs && b ? <em>{deltaWords(b.delta(m.from, m.to))} to {b.name}</em> : null}{c.drawing ? <Icon name="pencil-simple" size={14} label="With a drawing" /> : null}</>
+  const in_ = <><i aria-hidden="true" /><span>{m.text}</span>{c.vs && b ? <em>{deltaWords(b, m.from, m.to)} to {b.name}</em> : null}{c.drawing ? <Icon name="pencil-simple" size={14} label="With a drawing" /> : null}</>
   return props.onPlace ? <button type="button" class="cm-chip" aria-label={`Go to ${m.text}`} onClick={() => props.onPlace!(m.from, m.to)}>{in_}</button> : <a class="cm-chip" href={`${to.lap(post.id)}?at=${Math.round(c.atM!)}`}>{in_}</a>
 }
 

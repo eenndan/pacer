@@ -2,11 +2,13 @@
 // ticks, and pins. The bar is a native range laid over a canvas, so fingers, keys and screen readers all have it. The playhead is
 // one custom property, written by the player at each frame.
 import type { RefObject } from 'preact'
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { atFraction } from '../social/maths'
 import type { Mark, Pin } from './ComparePlayer'
 import { clamp } from './cssCompositor'
-import type { Span } from './types'
+import { gapTold } from './gapTold'
+import type { Peek } from './Thumbs'
+import type { CompareClip, Span } from './types'
 
 const FINE = 1000
 interface Props {
@@ -15,6 +17,8 @@ interface Props {
   /** Both laps' seconds at each sample of the reference; tb null: nothing to compare with. */
   ta: readonly number[]; tb: readonly number[] | null; level: number
   disabled: boolean; label: string; onAt: (f: number) => void; onPin: (p: Pin) => void
+  /** Both laps' films, for the small pictures under the pointer (WEB-255); null: none are shown. `focus`: whose gap is told. */
+  films?: readonly [CompareClip | null, CompareClip | null] | null
 }
 export function Scrubber(props: Props) {
   const { span: [from, to], ta, tb } = props, room = to - from || 1
@@ -49,9 +53,28 @@ export function Scrubber(props: Props) {
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] })
     return () => { watch.disconnect(); theme.disconnect() }
   }, [from, to, ta, tb, props.level])
+  // The small pictures: there from the first time a mouse points at the bar, gone a while after it has left.
+  const [Small, load] = useState<typeof import('./Thumbs') | null>(null), [near, setNear] = useState(false), peek = useRef<Peek | null>(null), away = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), { films } = props
+  useEffect(() => () => clearTimeout(away.current), [])
+  const hover = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || !films || !(films[0] || films[1])) return
+    clearTimeout(away.current)
+    if (!near) { setNear(true); if (!Small) import('./Thumbs').then(load, console.error) }
+    const r = props.root.current!.getBoundingClientRect(), share = clamp((e.clientX - r.left) / r.width, 0, 1), f = from + share * room, on = props.marks.find((m) => f >= m.from && f <= m.to)
+    // ta is whose gap it is, tb the other's.
+    const g = tb && gapTold(ta, tb, f, 0, props.level)
+    peek.current?.(f, share, [on?.name, g ? `${g.text} s` : null].filter(Boolean).join(' · '), g?.is ?? 'level')
+  }
+  const leave = () => {
+    const box = props.root.current?.querySelector<HTMLElement>('.cmp-thumbs')
+    if (box) box.dataset.on = ''
+    clearTimeout(away.current)
+    away.current = setTimeout(() => setNear(false), 8000)
+  }
   const x = (f: number) => `${clamp((f - from) / room, 0, 1) * 100}%`, inside = (f: number) => f >= from - 1e-6 && f <= to + 1e-6
   return (
-    <div ref={props.root} class="cmp-scrub">
+    <div ref={props.root} class="cmp-scrub" onPointerMove={hover} onPointerLeave={leave}>
+      {near && Small && films ? <Small.Thumbs key={`${films[0]?.url} ${films[1]?.url}`} a={films[0]} b={films[1]} api={peek} /> : null}
       <canvas ref={canvas} aria-hidden="true" />
       {props.marks.filter((m) => inside(m.at)).map((m) => <i key={m.name} class="cmp-tick" style={{ left: x(m.at) }} aria-hidden="true"><span>{m.name}</span></i>)}
       <i class="cmp-head-at" aria-hidden="true" />

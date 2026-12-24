@@ -57,7 +57,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
     step(null)
   }
   if (saved) return <Done close={props.close}><h2>Backed up</h2><p class="bak-name"><b>{saved}</b></p><p role="status">Keep a copy on another disk. “Restore” in the library reads it, in this browser or another.</p></Done>
-  const nothing = here && !here.posts.length && !here.recs.length && !here.recordings.length
+  const nothing = here && !here.posts.length && !here.recs.length && !here.recordings.length && !here.community.length
   return (
     <form class="bak" onSubmit={save}>
       <p class="bak-what">{!here ? (error ? '' : 'Looking at what there is…') : nothing ? 'No library to back up yet: open a recording first.' : <>One file with {counted({ ...here.counts, videos: 0 })}.</>}</p>
@@ -66,7 +66,8 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
           <span>Include the videos of the laps <span class="k-meta">{plural(here.films.length, 'video')}, {size(here.filmBytes)}. Without them the laps say so, and a later backup can bring them</span></span></label>
       ) : null}
       {here && !nothing ? <p>Size: <b class="tnum" data-size>about {size(here.bytes + (films ? here.filmBytes : 0))}</b></p> : null}
-      {here && !nothing ? <p class="k-meta" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names, and what you wrote in their session records.</p> : null}
+      {here && !nothing ? <p class="k-meta" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names, {here.sounds.length ? '' : 'and '}what you wrote in their session records{here.sounds.length ? `, and ${plural(here.sounds.length, 'talk')} with ${here.sounds.length === 1 ? 'its' : 'their'} sound` : ''}.</p> : null}
+      {here?.mute ? <p class="soc-warn" data-mute>{plural(here.mute, 'talk')} {here.mute === 1 ? 'goes' : 'go'} in without {here.mute === 1 ? 'its' : 'their'} sound: it isn’t in this browser any more.</p> : null}
       <p class="k-meta">Not in it: your camera recordings, the telemetry read from them (opening one reads it again) and the sample laps. The file is not locked: whoever has it can read it. Nothing is sent from here.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       {done !== null ? <Working what="Saving" done={done} /> : null}
@@ -81,7 +82,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
 function Load(props: { file: File; close: () => void; signal: AbortSignal; onDone: () => void }) {
   const { file, signal } = props
   const [held, set] = useState<Held | null>(null), [take, setTake] = useState(false), [p, setPlan] = useState<Plan | null>(null)
-  const [done, step] = useState<number | null>(0), [error, say] = useState<string | null>(null), [after, setAfter] = useState<(Plan & { unplayed: number }) | null>(null)
+  const [done, step] = useState<number | null>(0), [error, say] = useState<string | null>(null), [after, setAfter] = useState<Awaited<ReturnType<typeof restore>> | null>(null)
   const go = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     void (async () => {
@@ -114,7 +115,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
   }
   if (after) {
     return <Done close={props.close}><h2>Restored</h2>
-      <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}</p>
+      <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}{after.none ? ` The videos were left out: ${after.none}.` : ''}{after.mute ? ` ${plural(after.mute, 'talk')} came without ${after.mute === 1 ? 'its' : 'their'} sound: it is missing in the file, or can't be read.` : ''}</p>
       {after.counts.recordings ? <p class="k-meta">The video files of your recordings are not in a backup: choose them again to open one.</p> : null}</Done>
   }
   const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !p.community.length

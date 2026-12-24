@@ -1,4 +1,5 @@
 // Comparisons in a list (WEB-222): on a lap's page, a driver's, a track's. <AnalysesOf lapId={…} title="Analyses of this lap" />.
+import { lapLevel } from '../compare/level'
 import { ANALYSES, analyses } from '../community/api/analyses'
 import { useLive } from '../community/use'
 import type { Analysis, AnalysisQuery } from '../community/types'
@@ -17,8 +18,8 @@ export function AnalysisRow(props: { of: Analysis }) {
     <a class="an-row" href={to.analysis(x.id)}>
       <span class="an-thumb" data-theme="dark"><TrackArt line={x.b.trace} /><span class="an-faces"><Avatar user={x.b.author} size={24} /><Avatar user={x.a.author} size={24} /></span></span>
       <span class="an-row-what"><b>{x.title}</b><span class="k-meta">{x.b.author.name} and {x.a.author.name} · {x.b.track.name}</span>
-        <span class="k-meta an-row-by">{x.author.name} · {ago(x.createdAt)}{x.commentCount ? <><Icon name="chat-circle" size={16} />{x.commentCount}</> : null}{x.answerCount ? ` · ${plural(x.answerCount, 'answer')}` : ''}</span></span>
-      <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={0.07} size="s" />
+        <span class="k-meta an-row-by">{x.author.name} · {ago(x.createdAt)}{x.talk ? <Icon name="microphone" size={16} label="With a talk" /> : null}{x.commentCount ? <><Icon name="chat-circle" size={16} />{x.commentCount}</> : null}{x.answerCount ? ` · ${plural(x.answerCount, 'answer')}` : ''}</span></span>
+      <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={lapLevel(x.a, x.b)} size="s" />
     </a>
   )
 }

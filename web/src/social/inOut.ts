@@ -2,12 +2,14 @@
 // file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
 // chunk: Home only reads.
 
+import { asked } from '../compare/level'
 import { collection, wipe } from '../community/store'
 import { LETTERS, dropLetter } from '../friends/letters'
+import { SOUNDS, dropOwnSounds, sweepTalks } from '../talk/keep'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
-import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip } from './clipStore'
+import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip, whyNoFiles } from './clipStore'
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
@@ -20,10 +22,11 @@ export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: 
   if (clip) await F.checkClip(clip, lap.clip!)
   if (poster) await F.checkPoster(poster)
   await a.state()   // who reads is known from here on
+  const films = !clip || !(await whyNoFiles())   // a private window, Safari before 26: the lap comes without its video (WEB-270)
   const holder = a.reader === ME ? {} : { holder: a.reader }, id = `${holder.holder ? `${holder.holder}-` : ''}${await F.idOf(lap)}`
   // Its files are written before its record, so one at a time in this browser: a second one that failed would take the first one's
   // files along, and the clean-up would find files of no lap (WEB-134).
-  return holding(id, () => take(a, { lap, clip, poster, session: session ?? undefined, holder, id, F }))
+  return holding(id, () => take(a, { lap, ...(films ? { clip, poster } : {}), session: session ?? undefined, holder, id, F }))
 }
 const driver = (l: SharedLap): string => `f:${l.author.handle}:${l.author.name}`
 /** This lap as it is here already: my own, or this very driver's out of a file. By its line and its clock, whatever day it was sent (WEB-229). */
@@ -55,7 +58,7 @@ async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: 
     }
     const by = F.driverOf(author, s.friends, s.people.filter((u) => !s.friends.includes(u)))
     if (s.me && has(s.acts.block, s.me.id, by.id)) throw new SocialError('forbidden', `You blocked ${by.name}: unblock them first.`)
-    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } }, { put: { id: `~trace:${id}`, trace } }, { del: `~clock:${id}` })   // one an older build left behind when it deleted the lap
+    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(trace), ...asked(trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } }, { put: { id: `~trace:${id}`, trace } }, { del: `~clock:${id}` })   // one an older build left behind when it deleted the lap
     if (telemetry) ops.push({ put: { id: `~tele:${id}`, telemetry } })
   }
   try {
@@ -116,7 +119,8 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   for (const id of laps) await clear(a, id)
   // WEB-204: comparisons, stories, messages, duels and the rest go with it. WEB-261: not what friends said with their laps, which stay, nor the
   // reader's own shelf; and one that could not be deleted is said.
-  await wipe(a.reader, [LETTERS, 'analysis-saves'])
+  await wipe(a.reader, [LETTERS, 'analysis-saves', SOUNDS])
+  await dropOwnSounds(a.reader)
   return { laps: laps.size, comments: mine }
 }
 
@@ -165,6 +169,7 @@ async function strays(id: string, names: string[]): Promise<string[]> {
  *  files holds its lock, and what is to go is looked up again under that lock. A record without its file is told so when it is read. */
 export async function sweep(): Promise<number> {
   if (await get('social', '~restoring').catch(() => null)) await import('./backup').then((m) => m.tidy())   // a restore cut short (WEB-157)
+  await sweepTalks().catch((e) => console.warn('[talk]', e))
   if (!navigator.locks || !canWriteFiles()) return 0
   const by = new Map<string, string[]>()
   let gone = 0

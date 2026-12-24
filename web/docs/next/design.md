@@ -77,6 +77,11 @@ All times: `font-variant-numeric:tabular-nums`. Render thousandths at 62% size, 
 
 **Icons: Phosphor** (MIT, six weights incl. matching Regular and Fill [2]; the desktop app already uses Phosphor, so the two match). Inline `<path>`, viewBox 0 0 256 256, `fill=currentColor`. 24px in feed and rail, 26 in the bottom bar, 28 in watch, 20 in meta rows. Regular = off, Fill = on: that swap *is* the selected state. Needed: house, film-slate, columns (compare), compass, plus-square, heart, chat-circle, paper-plane-tilt, bookmark-simple, bell, magnifying-glass, trophy, flag-checkered, map-trifold, gauge, dots-three, x, play, pause, speaker-high/slash, caret-*, lock-simple, arrows-left-right, sliders-horizontal, share-network, user-circle. Copy the SVG paths from the repo and keep its licence text beside them.
 
+**Text size.** Write text sizes and line heights in px, as they are at the usual default of 16 px: the build says them in rem
+(`scripts/text-plugin.mjs`), so they follow the size a person set in their browser; width queries, in CSS and in `matchMedia`, too. `12PX` stays
+as it is. A box that holds text has no fixed `height`: `min-height`, with `calc(32px + var(--up))` where one line must still fit; a column of figures is
+`calc(48px + var(--up) * 2)` or `max-content`, not `48px`. On a canvas multiply by `TEXT` (`kit/textSize.ts`); saved pictures and clips never do.
+
 ## 3. App shell
 **Navigation, five destinations** (seven text words today): **Home · Watch · Compare · Explore · Me**. Tracks and Records become tabs in Explore. Library/Analyse live in Me and in Create. Activity is the bell, top right of Home (phone) or a rail item. Instagram moved Create to the top-left and gave Reels and DMs the two best slots because they drove growth [3]; our equivalents are Watch and Compare.
 

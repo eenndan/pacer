@@ -1,5 +1,6 @@
 // What a recap tells (WEB-221): the facts of these laps and no others. No trend, no forecast, no score (refusals §10, §24, §38). A shared session says its
 // best lap and its lap times; where the recording is in this browser too, or was never shared, the first clean lap is there as well, corner by corner.
+import { isLevel, lapLevel } from '../compare/level'
 import { store } from '../app/store'
 import { duels, recordOf } from '../community/api/duels'
 import { lapsOf, lost, reader, type Reader } from '../community/reader'
@@ -7,16 +8,16 @@ import type { Recap } from '../community/types'
 import type { Lap, Session } from '../contracts'
 import { type Cut, cutsOf, type Face, faceOf, faceOff } from '../duels/faceOff'
 import { api } from '../social/api'
-import type { LapPost, LapRef, LapTelemetry, LapTrace, SessionLaps, Track, User, VehicleClass } from '../social/contracts'
+import type { LapPost, LapTelemetry, LapTrace, SessionLaps, Track, User, VehicleClass } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
-import { driven, ranked } from '../social/maths'
+import { driven, ranked, refOf } from '../social/maths'
 import { sourcesOf, tokenOf } from '../social/mine'
 import { trackLike } from '../social/sameTrack'
 import { standingOf } from '../social/standing'
 import { get } from '../store/db'
 import { type CachedSession, listSessions } from '../store/sessions'
 
-export interface Near { user: User; timeS: number; byS: number; vehicleClass: VehicleClass; post: LapPost; face: Face | null }
+export interface Near { user: User; timeS: number; byS: number; /** Too near for GPS to say who is quicker. */ level: boolean; vehicleClass: VehicleClass; post: LapPost; face: Face | null }
 export interface Ground { name: string; id: string; vehicleClass: VehicleClass; bestS: number; /** Off the best before this time, or off the first lap of it. */ gainS: number; laps: number; line: LapTrace }
 export interface Tale {
   recap: Recap
@@ -34,7 +35,6 @@ export interface Tale {
   open?: boolean
 }
 const ms = (s: number): number => Math.round(s * 1000)
-const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
 
 async function nearOf(r: Reader, p: LapPost): Promise<Near | undefined> {
   const theirs = new Map<string, LapPost>()
@@ -42,7 +42,7 @@ async function nearOf(r: Reader, p: LapPost): Promise<Near | undefined> {
   const next = [...theirs.values()].sort((a, b) => b.lapTimeS - a.lapTimeS || a.createdAt - b.createdAt)[0], post = next && (await lapsOf([next.id], r)).get(next.id)
   if (!post) return undefined
   const byS = (ms(p.lapTimeS) - ms(post.lapTimeS)) / 1000
-  return { user: post.author, timeS: post.lapTimeS, byS, vehicleClass: post.vehicleClass, post, face: await faceOff(p.id, post.id, p.track.id).catch(() => null) }
+  return { user: post.author, timeS: post.lapTimeS, byS, level: isLevel(byS, lapLevel(p, post)), vehicleClass: post.vehicleClass, post, face: await faceOff(p.id, post.id, p.track.id).catch(() => null) }
 }
 /** The corner that costs most against the other lap; none that is level. */
 const nextOf = (near?: Near): Cut | undefined => near?.face ? cutsOf(near.face.answer).filter((c) => c.by === 1).sort((a, b) => a.ms - b.ms)[0] : undefined
@@ -99,7 +99,7 @@ async function taleOfRecording(s: Session, r: Reader): Promise<Tale> {
   // Nearest quicker, by the shape of the track: a public lap of one's own class where it is known.
   let near: Near | undefined
   const quicker = at && !demo ? r.posts.filter((p) => p.track.id === at.id && ranked(p) && p.author.id !== r.id && !r.muted(p.author.id) && (!me.vehicleClass || p.vehicleClass === me.vehicleClass) && ms(p.lapTimeS) < ms(best.timeS)).sort((a, b) => b.lapTimeS - a.lapTimeS)[0] : undefined
-  if (at && quicker) near = { user: quicker.author, timeS: quicker.lapTimeS, byS: (ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, vehicleClass: quicker.vehicleClass, post: (await lapsOf([quicker.id], r)).get(quicker.id) ?? quicker, face: await api.telemetry(quicker.id).then((t) => faceOf(tele, t, at.outline)).catch(() => null) }
+  if (at && quicker) near = { user: quicker.author, timeS: quicker.lapTimeS, byS: (ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, level: isLevel((ms(best.timeS) - ms(quicker.lapTimeS)) / 1000, lapLevel({ trace: tele }, quicker)), vehicleClass: quicker.vehicleClass, post: (await lapsOf([quicker.id], r)).get(quicker.id) ?? quicker, face: await api.telemetry(quicker.id).then((t) => faceOf(tele, t, at.outline)).catch(() => null) }
   const next = nextOf(near)
   return finish({ session: 'open' }, { title: at?.name ?? s.track.name ?? 'My track', sub: demo ? 'Synthetic demo' : `${valid.length} laps`, who: me, mine: true, sample: false, open: store.get().session === s, best: { timeS: ms(best.timeS) / 1000, line: tele, n: best.n },
     ...(laps.length > 1 ? { session: { bestN: best.n, laps } } : {}), ...(gain ? { gain } : {}), ...(near ? { near } : {}), ...(next ? { next } : {}) }, valid.length, 1)

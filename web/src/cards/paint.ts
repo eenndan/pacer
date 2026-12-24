@@ -1,6 +1,7 @@
 // The picture of a lap, a session or two laps (WEB-128), and what stands still in an upright clip. Drawn at the size it is
 // saved at, 1080 px wide; a phone shows it at about a third of that, so nothing is written smaller than MIN_PX.
 
+import { isLevel, lapLevel } from '../compare/level'
 import { THEME } from '../app/canvas'
 import { U, gap, kmh, lapTime } from '../app/format'
 import { artCanvas } from '../kit/TrackArt'
@@ -107,9 +108,9 @@ export function paintCard(c: Ctx, h: number, f: Facts, show: Shown): void {
   const quick = f.b && f.b.lapTimeS < f.a.lapTimeS ? f.b : f.a
   if (f.kind === 'pair') {
     const d = Math.round(Math.abs(f.a.lapTimeS - f.b!.lapTimeS) * 1000) / 1000, named = has.has('driver') && quick.name
-    line(c, d ? named ? `${quick.name} by ${d.toFixed(3)} s` : `${d.toFixed(3)} s apart` : 'Level', W / 2, up(84), inner, 52, THEME.fg, 700, 'center')
+    line(c, d ? isLevel(d, lapLevel(f.a, f.b)) ? `Level, ${d.toFixed(3)} s apart` : named ? `${quick.name} by ${d.toFixed(3)} s` : `${d.toFixed(3)} s apart` : 'Level', W / 2, up(84), inner, 52, THEME.fg, 700, 'center')
     const half = inner / 2 - 20, t = up(116)
-    for (const [s, x, align] of [[f.a, M, 'left'], [f.b!, W - M, 'right']] as const) line(c, lapTime(s.lapTimeS), x, t, half, 112, d && s === quick ? THEME.accent : THEME.fg, 750, align)
+    for (const [s, x, align] of [[f.a, M, 'left'], [f.b!, W - M, 'right']] as const) line(c, lapTime(s.lapTimeS), x, t, half, 112, d && !isLevel(d, lapLevel(f.a, f.b)) && s === quick ? THEME.accent : THEME.fg, 750, align)
     if (has.has('driver')) {
       const n = up(60)
       for (const [s, x, align] of [[f.a, M, 'left'], [f.b!, W - M, 'right']] as const) if (s.name) line(c, s.name, x, n, half, 44, THEME.fg, 600, align)

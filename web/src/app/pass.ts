@@ -24,6 +24,7 @@ import { type IconName, lineIcon } from './icons'
 import { type InSight, inSight } from './inSight'
 import { lapClicked } from './keys'
 import { mapSectors, scrubTo } from './marker'
+import { phone } from './panels'
 import './pass.css'
 import type { SpeedChartView } from './speedChartView'
 import { type AppState, pickedRef, store } from './store'
@@ -400,6 +401,9 @@ function onKey(e: KeyboardEvent): void {
 
 /** The controls on the player that is up, driving `sync`; returns what takes them off. `onLap` is told
  *  the lap the page is about to follow the playhead into. */
+/** WEB-263: the pass a player that went away was at: the demo's film takes the drawn view's place at that same moment of it, and the pass
+ *  stays framed and named. */
+let left: { p: Pass; s: Session | null } | null = null
 export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const host = document.createElement('div')
   host.className = 'pass'
@@ -414,6 +418,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     b('t-whole', 'whole', 'Whole lap', 'Show the whole lap and the whole track (Esc)', ' hidden') + '<i class="tool-gap"></i><span class="t-chap" hidden></span>' +
     `<select aria-label="Playback speed" title="Playback speed ([ slower, ] faster)">${RATES.map((r) => `<option value="${r}">${r}×</option>`).join('')}</select>` +
     b('t-mark', 'mark', 'Add a mark here', 'Mark this moment, with a note') + b('t-read', 'readout', 'Live readout', 'Lap clock, gap and speed on the picture (I)') + b('t-dial', 'dial', 'g dial', 'The g dial on the picture (G)') + '</div>'
+  if (phone.matches) host.lastElementChild!.append(host.querySelector('.tool-group')!)   // WEB-254: the row is wider than a phone: what is used least goes last
   const say = host.firstElementChild as HTMLElement, q = (c: string): HTMLButtonElement => host.querySelector(`.t-${c}`)!
   const whole = q('whole'), l = q('loop'), s = q('slow'), vs = q('vs'), rate = host.querySelector('select')!, here = q('at'), chap = q('chap')
   if (!('stepFrame' in sync)) q('fb').parentElement!.hidden = true
@@ -540,6 +545,9 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   addEventListener('pointerdown', down, true)
   addEventListener('pointerup', up, true)
   addEventListener('pointercancel', up, true)
+  const now = store.get(), was = left
+  left = null
+  if (!pass && was && was.s === now.session && was.p.lapN === now.selectedLapN && !now.at && sync.aimT >= was.p.from - SLACK_S && sync.aimT <= was.p.to + PARK_S) pass = was.p
   if (pass) begin() // a pass asked for before the player was up
   else draw()
   return () => {
@@ -551,6 +559,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     removeEventListener('pointerup', up, true)
     removeEventListener('pointercancel', up, true)
     if (ui !== me) return
+    left = pass && zoom ? { p: pass, s: store.get().session } : null
     endZoom()
     endPass()
     clearRing()

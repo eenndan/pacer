@@ -4,6 +4,7 @@
 // A new lap of the whole session goes with it if wished (WEB-109). The clip (WEB-100) is made behind the post, which is there at once.
 // Local only: the post is written to this browser's IndexedDB. From the open recording, or one of the library with no video asked for.
 
+import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { store } from '../app/store'
@@ -83,7 +84,7 @@ const canClip = (): boolean =>
 /** What there is to congratulate on (contracts.ts Honour). */
 function honour({ honour: h, vehicleClass: cls }: LapPost): string {
   const what = h!.kind === 'record' ? `New ${cls} record` : 'New personal best'
-  return h!.byS === null ? `First ${cls} lap here: the one to beat` : `${what}, by ${h!.byS.toFixed(3)}`
+  return h!.byS === null ? `First ${cls} lap here: the one to beat` : h!.kind === 'record' && isLevel(h!.byS, h!.levelS) ? `Level with the ${cls} record, ${h!.byS.toFixed(3)} s apart` : `${what}, by ${h!.byS.toFixed(3)}`
 }
 
 type Cover = 'video' | 'art' | 'picture'
@@ -191,7 +192,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     aim.current = to
     void Promise.all([look(), mineAt(to)]).then(([is, m]) => { if (aim.current === to) { setMine(m); setStart(startAt(m, is.start, noted)) } }).catch(() => {})   // Post asks again, and says it
   }
-  useEffect(() => { if (files.length) void loadClips().then((m) => m.whyNoFiles().then(setNoFiles)).catch(() => {}) }, [files])
+  useEffect(() => { void loadClips().then((m) => m.whyNoFiles().then(setNoFiles)).catch(() => {}) }, [files])
   useEffect(() => { look().catch((e) => say(lineOf(e))) }, [])
 
   // ---- the words
@@ -223,13 +224,13 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const all = { ...startAt(mine && mine.track === there ? mine : there === is.track ? is.mine : await mineAt(there), is.start, noted), ...own }
       const { video, ...rest } = all, clip = film && video, day = whole ? lapsOfSession(session, lap) : null
       const p0 = screen?.picture, art = view.current?.querySelector<HTMLCanvasElement>('.k-art canvas')
-      const poster = cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip && art ? await jpeg(still(art, art.width, art.height)) : null
+      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip && art ? await jpeg(still(art, art.width, art.height)) : null
       if (!demo) { last = all; chosen = true }
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, cover, frame]) })
       await remember(session, lap.n, p.id, p.track.id)
       if (clip) loadClips().then(async (m) => { if (poster) await api.setMedia(p.id, { state: 'preparing', poster }).catch(() => {}); return m.makeClip(p.id, session, files, lap, !!poster) }).catch((e) => { console.error(e); release(p.id) })
-      else if (poster) await api.setMedia(p.id, { state: 'still', poster })
+      else if (poster) await api.setMedia(p.id, { state: 'still', poster }).catch((e) => { console.error(e); return api.setMedia(p.id, { state: 'failed', line: "This browser didn't keep the picture." }) })   // the lap itself is posted by now
       refreshFeed()
       const safe = await Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]), ghost = ghostOf(view.current)
       close()
@@ -263,9 +264,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       {laps.length > 1 ? <Segmented label="What to post" options={[{ value: 'lap', label: 'One lap' }, { value: 'all', label: `Whole session` }]} value={whole ? 'all' : 'lap'} onChange={(x) => setWhole(x === 'all')} /> : null}
       <div class="mk-tiles" role="radiogroup" aria-label="Lap">
         {laps.map((l) => { const t = traces.get(l.n), best = l.n === props.bestN && !session.track.provisional; return (
-          <button key={l.n} type="button" role="radio" aria-checked={l.n === n} class="mk-tile" disabled={whole && l.n !== n} onClick={() => setN(l.n)} ref={(b) => { if (b && l.n === props.lapN && !b.dataset.on) { b.dataset.on = '1'; b.scrollIntoView({ block: 'nearest', inline: 'center' }) } }}>
+          <button key={l.n} type="button" role="radio" aria-checked={l.n === n} class="mk-tile" disabled={whole && l.n !== n} onClick={() => setN(l.n)} ref={(b) => { if (b && l.n === props.lapN && !b.dataset.on) { b.dataset.on = '1'; requestAnimationFrame(() => b.scrollIntoView({ block: 'center', inline: 'center' })) /* once the sheet is up: of 49 laps the chosen one was far below (WEB-262) */ } }}>
             {t ? <TrackArt line={t} foot={0.3} /> : null}
-            <span class="mk-tile-n">Lap {l.n}{best ? <Icon name="star" fill size={14} label="Best" /> : null}</span><LapTime s={l.timeS} />
+            <span class="mk-tile-n">Lap {l.n}{best ? <Icon name="star" fill size={14} label="Best" /> : l.clean ? null : <small> · not clean</small>}</span><LapTime s={l.timeS} />
           </button>) })}
       </div>
       {session.track.provisional ? <p class="k-meta">Provisional timing: the start/finish line isn't confirmed.</p> : null}
@@ -279,7 +280,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       {cover === 'video' && reel && trace ? <Strip film={reel} from={lap.startMediaT} to={lap.endMediaT} trace={trace} at={frame} onAt={setFrame} say={(x) => `${(x * lap.timeS).toFixed(1)} s`} /> : null}
       {cover === 'picture' ? <button type="button" class="k-btn" onClick={() => pick.current?.click()}><Icon name="images" size={20} />Another picture</button> : null}
       {film ? <button type="button" class="mk-row" role="switch" aria-checked={v.video} onClick={() => setOwn({ ...own, video: !v.video })}><Icon name="film-slate" size={20} /><span>Post the video with it</span><i class="mk-switch" /></button>
-        : files.length && noFiles ? <p class="k-meta">{noFiles}.</p> : null}
+        : noFiles ? <p class="k-meta">{noFiles[0]!.toUpperCase() + noFiles.slice(1)}. The lap goes up as its track art.</p> : null}
     </>
   ) : (
     <>

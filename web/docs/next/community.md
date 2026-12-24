@@ -81,7 +81,7 @@ interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number
 interface CornerBoard { corner: number; drivers: number; top: CornerEntry[]; around: CornerEntry[] }
 cornerBoards(trackId: string, f: LeaderboardFilters & { vehicleClass: VehicleClass }): Promise<CornerBoard[]>
 ```
-Locally: `lapClocks` + `corners.worker.ts` `partsOf`; the worker already computes this for the best of everyone. A backend stores a row per lap and corner on share.
+Locally: `lapClocks` + `cornerAsk.ts` `partsOf`; the worker already computes this for the best of everyone. A backend stores a row per lap and corner on share.
 **Seed.** None extra; the sample laps give it. Check that at least three drivers hold corners per track, else vary the sample drivers' per-corner strength.
 **Edge.** GPS timing is coarse: show hundredths and treat under 0.01 s as **shared** (my proposal; validate against the repo's accuracy page before claiming more). One entry per driver (their best). Corner borders are the track's, the same for all laps. Under two drivers: "Be the first to be compared". Entering slower to win one corner is normal: also show the time to the next corner.
 ### 4. Direct messages with a lap attached — P0 · impact 4 · effort 3

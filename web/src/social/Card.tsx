@@ -1,13 +1,14 @@
 // A lap on Home (WEB-98, WEB-213): the picture first, its own video or the line it drove, with what matters written on it; then what to do
 // about it, of which Compare is the one that has a word. A session is a row of three pictures: the lap, the day, what was found in it.
 
+import { gently } from '../kit/theme'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './feed.css'
 import { lapTime } from '../app/format'
 import { openSend } from '../community/actions'
 import { compareHref } from '../compare/href'
-import { LEVEL_S } from '../compare/types'
+import { isLevel, lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -156,7 +157,7 @@ function Found(props: { session: SessionLaps }) {
 /** Pictures side by side under a finger, with a dot for each and arrows for a mouse. */
 export function Carousel(props: { children: ComponentChildren[]; label: string }) {
   const all = props.children.filter(Boolean), [i, set] = useState(0), box = useRef<HTMLDivElement>(null)
-  const go = (n: number) => box.current!.scrollTo({ left: n * box.current!.clientWidth, behavior: 'smooth' })
+  const go = (n: number) => box.current!.scrollTo({ left: n * box.current!.clientWidth, behavior: gently() })
   return (
     <div class="fd-carousel" role="group" aria-label={props.label}>
       <div class="fd-slides" ref={box} onScroll={(e) => { const b = e.currentTarget; set(Math.round(b.scrollLeft / Math.max(1, b.clientWidth))) }}>
@@ -237,8 +238,8 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
         }} />
         <button type="button" class="fd-act" aria-label={plural(post.commentCount, 'comment')} aria-haspopup="dialog" onClick={comments}><Icon name="chat-circle" /><span class="tnum">{count(post.commentCount)}</span></button>
         <button type="button" class="fd-act" aria-label="Send" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
-        <a class="fd-compare" href={compareHref(post.id, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : Math.abs(off) < LEVEL_S ? 'Level with your best here' : `${Math.abs(off).toFixed(3)} s ${off < 0 ? 'quicker' : 'slower'} than your best here`}>
-          <Icon name="square-split-horizontal" size={20} />Compare{off === null ? null : <span class="tnum">{Math.abs(off) < LEVEL_S ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
+        <a class="fd-compare" href={compareHref(post.id, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : isLevel(off, lapLevel(post, best)) ? 'Level with your best here' : `${Math.abs(off).toFixed(3)} s ${off < 0 ? 'quicker' : 'slower'} than your best here`}>
+          <Icon name="square-split-horizontal" size={20} />Compare{off === null ? null : <span class="tnum">{isLevel(off, lapLevel(post, best)) ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
         </a>
         <button type="button" class={`fd-act fd-save ${saved ? 'on' : ''}`} aria-pressed={saved} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={saved} /></button>
       </div>

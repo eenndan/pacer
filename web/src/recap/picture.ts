@@ -1,5 +1,6 @@
 // A recap's card as a picture (WEB-221), the same facts as on the page.
 import { lapTime } from '../app/format'
+import { SPREAD } from '../compare/spread'
 import { BG, chip, type Ctx, FG, FG2, floodlight, helmet, mark, ME, RIVAL, say, time, track, W } from '../duels/ink'
 import { cutsOf } from '../duels/faceOff'
 import { HEAT, HEAT_N } from '../kit/theme'
@@ -43,7 +44,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
   } else if (card === 'near' && t.near && b) {
     const n = t.near, cuts = n.face ? cutsOf(n.face.answer) : []
     title(`${n.user.name} is next`)
-    under(`${n.byS.toFixed(3)} s ahead at ${n.post.track.name}`)
+    under(`${n.level ? `Level, ${n.byS.toFixed(3)} s apart,` : `${n.byS.toFixed(3)} s ahead`} at ${n.post.track.name}`)
     track(c, b.line, { x: M + 20, y: top + 290, w: most - 40, h: foot - top - 790 }, cuts.length ? (f) => { const k = cuts.find((x) => f >= x.from && f <= x.to); return k && k.by !== null ? (k.by ? RIVAL : ME) : '#6c6c76' } : undefined)
     helmet(c, M, foot - 440, 230, t.who.avatarSeed, ME, false)
     helmet(c, W - M - 230, foot - 440, 230, n.user.avatarSeed, RIVAL, true)
@@ -59,7 +60,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
     cells.forEach(([v, name], i) => { const x = M + (i % 2) * (most / 2), y = y0 + Math.floor(i / 2) * rh + rh * 0.62; say(c, String(v), x, y, { px: 130, weight: 800, track: -0.04 }); say(c, name, x + 4, y + 50, { px: 36, weight: 550, ink: FG2, track: 0 }) })
   } else {
     title(t.next ? `Next: C${t.next.corner}` : t.near ? 'Next: the small ones' : alone(t).head)
-    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? 'No one corner stands out' : alone(t).line)
+    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? SPREAD : alone(t).line)
     if (b) { const line = t.near?.face?.laps[0] ?? b.line, at = track(c, line, { x: M + 20, y: top + 320, w: most - 40, h: foot - top - 400 }, t.next ? (f) => (f >= t.next!.from && f <= t.next!.to ? '#ffb21e' : '#55555f') : undefined); if (t.next) { const [x, y] = at((t.next.from + t.next.to) / 2); chip(c, `C${t.next.corner}`, x, y - 34, '#ffb21e', BG, 46, 'center') } }
   }
   if (t.sample || t.near?.post) say(c, 'Sample drivers', W / 2, h - (tall ? 236 : 24), { px: 24, weight: 600, align: 'center', ink: '#8b8b96', track: 0 })

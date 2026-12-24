@@ -185,7 +185,7 @@ runs on at its rate and that a frame puts right by a tenth: a rate that shook wi
 `npm run check -- pair` holds how steady the rate is, and the lock, on two made-up laps). The edge case `social-side-by-side` reads the frame numbers off both
 pictures: at most one frame out while playing, none at rest.
 
-**Where the time goes** (`Corners.tsx`, its own chunk; `cornerWork.ts` in `corners.worker.ts`; WEB-107). The worker finds the corners of the
+**Where the time goes** (`Corners.tsx`, its own chunk; `cornerWork.ts` in `cornerAsk.ts`; WEB-107). The worker finds the corners of the
 track on its outline (WEB-109: one numbering for every lap there; on the page's lap only where the outline shows none) with the analysis app's own code (`analysis/corners.ts`, `channels.ts`, `brakePoints.ts`), and takes both
 laps' times, speeds and braking points at the same fractions of their distance, as the Δ does. The edges are whole milliseconds, so the rows
 and the straights are the lap's Δ exactly; `check.mjs` holds that for every sample lap, and each row to the step of the Δ strip.
@@ -203,7 +203,7 @@ A film that is ready only after its lap has been driven on the map goes on from 
 been told of, and the clock takes that frame's time (WEB-139; `watch-film-late`, which also goes round the end of a film: `loop` is a seek of the browser's own).
 
 **The best of everyone** (`BestOf.tsx` in `TrackPage.tsx`'s chunk; `segments.ts`; WEB-112). `lapClocks()` gives every lap's time at 801 places, and
-`cornerWork.ts` `partsOf` cuts each at the edges of the track's corners, in `corners.worker.ts`, by the code of the corner table. The edges are whole
+`cornerWork.ts` `partsOf` cuts each at the edges of the track's corners, in `cornerAsk.ts`, by the code of the corner table. The edges are whole
 milliseconds, so every lap's parts are its time, and the least of each is the total shown, exactly; `check.mjs` holds that for every class at every track, and
 `social-best-of-all` on the page. `segments.ts` says whose each part is, what the record and the reader's own best parts lose to it, and what their best lap
 loses to their own best parts.

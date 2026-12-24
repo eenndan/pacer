@@ -3,13 +3,15 @@
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
-import { breath } from './localApi'
+import { api } from './api'
+import { breath, type LocalApi } from './localApi'
 import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
 import { onLapLink, turnPage } from './openLap'
 import { parseRoute, type Route } from './routes'
 import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
+import { firstLap, warmPosters } from '../world/poster'
 
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
 const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus'), watch = () => import('./Watch')
@@ -117,7 +119,10 @@ export function warm(home: boolean): void {
   if (!home) return
   void import('../stories/StoryRow').catch(() => {})
   void import('../community/cards/home').catch(() => {})
-  void import('../world/poster').then((m) => m.warmPosters()).catch(() => {})
+  // The laps are read and made while the navigation is still coming in, and the first picture with them (WEB-267).
+  warmPosters()
+  ;(api as LocalApi).first = firstLap
+  void api.me().catch(() => {})
 }
 let mounted = false
 export function mountSocial(el: HTMLElement): void {
@@ -128,7 +133,11 @@ export function mountSocial(el: HTMLElement): void {
     el.textContent = ''
     render(<SocialApp />, el)
     return breath()
-  }).then(() => day(0))
-  // Once the page has long been there (WEB-134).
-  setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
+  }).then(() => { day(0); later() })
+  // Once the page has long been there (WEB-134): counted from when nothing of it loads any more, which on a slow computer is more than 10 s after
+  // this (WEB-280). What never comes in holds it up for a minute.
+  const from = performance.now(), later = (): void => {
+    if (el.querySelector('[aria-busy=true]') && performance.now() - from < 60_000) setTimeout(later, 1000)
+    else setTimeout(() => void import('./inOut').then((m) => m.sweep()).catch(() => {}), 10_000)
+  }
 }

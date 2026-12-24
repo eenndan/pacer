@@ -1,7 +1,6 @@
 // The corner table's place (WEB-107): the room it will take, until its chunk and the two laps are in.
 
 import { useEffect, useState } from 'preact/hooks'
-import { metres } from '../app/format'
 import type { Aligned } from '../compare/types'
 import type { LapPost, LapTelemetry, Track } from './contracts'
 import type { Corner } from './learn'
@@ -32,11 +31,6 @@ const LEAD_M = 30
 /** The corner a place on the lap belongs to. */
 export const cornerAt = (corners: readonly Corner[], f: number, lengthM: number): Corner | undefined =>
   corners.find((k) => k.enter <= f && f <= k.exit) ?? corners.find((k) => k.enter - LEAD_M / lengthM <= f && f < k.enter)
-/** A place on the lap in words: "C4 · 412 m", or the distance alone. */
-export function placeName(corners: readonly Corner[], f: number, lengthM: number): string {
-  const c = cornerAt(corners, f, lengthM)
-  return `${c ? `C${c.n} · ` : ''}${metres(f * lengthM)}`
-}
 
 /** Brings what a corner is shown in (the video, or else the trace) into the window, where it is out of it. */
 export function showStage(from: Element | null): void {

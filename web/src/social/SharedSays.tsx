@@ -2,8 +2,10 @@
 // the corner with the most time in it beside the nearest quicker lap, the goals it reached. Differences of measured laps and
 // nothing more: no cause, no praise, no advice, no trend. A chunk of its own, fetched when a lap was shared.
 
+import { isLevel, lapLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
+import { SPREAD } from '../compare/spread'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import type { LapPost, LapRef, LapPlace, LearnFrom } from './contracts'
@@ -15,7 +17,7 @@ import { Failed, plural, useAsync } from './ui'
 
 const against = (p: LapPost, r: LapRef): string => {
   const d = Math.round((p.lapTimeS - r.lapTimeS) * 1000)
-  return d ? `${(Math.abs(d) / 1000).toFixed(3)} s ${d < 0 ? 'quicker' : 'slower'} than` : 'as quick as'
+  return !d ? 'as quick as' : p.author.id !== r.author.id && isLevel(d / 1000, lapLevel(p, r)) ? `${(Math.abs(d) / 1000).toFixed(3)} s apart, level with` : `${(Math.abs(d) / 1000).toFixed(3)} s ${d < 0 ? 'quicker' : 'slower'} than`
 }
 interface Most { n: number; ms: number }
 /** The corner this lap loses most in beside the teacher's; null: none by enough to name, or the two go opposite ways. */
@@ -45,7 +47,7 @@ export default function SaysPanel(props: { post: LapPost; close: () => void }) {
           {row('My best before', s?.best ? <>{against(post, s.best)} <a class="soc-link" href={to.lap(s.best.id)} onClick={close}>{lapTime(s.best.lapTimeS)}</a></> : `None: my first ${cls} lap here`)}
           {row('Class record', !s?.record ? 'None yet' : s.record.id === post.id ? 'This lap' : <>{against(post, s.record)} <a class="soc-link" href={to.lap(s.record.id)} onClick={close}>{lapTime(s.record.lapTimeS)}</a>, {s.record.author.name}</>)}
           {row('Most time lost', !first ? `No quicker public ${cls} lap here to learn from` : (
-            <><span>{told ? (told.most ? <>C{told.most.n}: {(Math.round(told.most.ms / 10) / 100).toFixed(2)} s</> : 'No one corner stands out') : corner.error ? 'The corners could not be compared' : 'Comparing the corners…'} beside {first.post.author.name}'s {lapTime(first.post.lapTimeS)}, the nearest quicker lap.</span> {learn(first, told?.most?.n)}</>
+            <><span>{told ? (told.most ? <>C{told.most.n}: {(Math.round(told.most.ms / 10) / 100).toFixed(2)} s</> : SPREAD) : corner.error ? 'The corners could not be compared' : 'Comparing the corners…'} beside {first.post.author.name}'s {lapTime(first.post.lapTimeS)}, the nearest quicker lap.</span> {learn(first, told?.most?.n)}</>
           ))}
           {s?.goals.length ? row(s.goals.length > 1 ? 'Goals reached' : 'Goal reached', s.goals.map((g) => `under ${lapTime(g.targetS)}`).join(', ')) : null}
         </dl>

@@ -4,6 +4,7 @@ import { openSend } from '../community/actions'
 import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInDuel } from '../community/api/duels'
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'
+import { SPREAD } from '../compare/spread'
 import { Arena } from '../duels/Arena'
 import { burst } from '../duels/burst'
 import { CornerStrip } from '../duels/CornerStrip'
@@ -19,6 +20,7 @@ import { Icon } from '../kit/Icon'
 import { Empty, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
+import { NotHere } from '../social/NotHere'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareFirst'
 import { lineOf } from '../social/ui'
@@ -82,7 +84,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   // Out of time while it is looked at: the result.
   useEffect(() => { if (d?.state === 'running' && now >= d.endsAt) page.retry() }, [now, d?.endsAt])
   const names = useMemo(() => (d ? [nameIn(d, left), nameIn(d, right)] as const : ['', ''] as const), [d?.me, d?.from.user.name, d?.to.user.name])
-  if (page.error) return <Empty title="This duel isn't here any more" icon="lightning" action={{ label: 'All duels', href: to.duels() }} />
+  if (page.error) return <NotHere title="This duel isn't here any more" label="All duels" href={to.duels()} />
   if (!d) return <div class="du-page" aria-busy="true"><Skeleton h={420} radius={18} /></div>
   const done = d.state === 'finished', lead = leadOf(d), cut = got && part !== null ? got.cuts.find((c) => c.part === part) ?? null : null
   const act = async (f: () => Promise<unknown>, said?: string) => { setBusy(true); try { await f(); if (said) toast(said) } catch (e) { toast(lineOf(e), { bad: true }) } setBusy(false) }
@@ -103,13 +105,13 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <Arena duel={d} />
         <div class="du-lead" data-theme="dark">
           <strong class={won === null ? '' : `s${won}`}>{done && won !== null ? <Icon name="crown" size={24} fill /> : null}{headline(d)}</strong>
-          {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? 'To the thousandth' : 'Won a little in many places'} · {ago(d.endsAt, now)}</span>
+          {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? (lead?.by ? 'Too close to call by GPS' : 'To the thousandth') : SPREAD} · {ago(d.endsAt, now)}</span>
             : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left</span></span>
               : d.state === 'asked' ? <span class="k-meta">{d.days} days from the moment {d.me === 'to' ? 'you accept' : 'it is accepted'}</span> : null}
         </div>
       </div>
       <div class="du-acts">
-        {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false))}>Decline</button></>
+        {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false))}>Decline</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void openDuelForm({ handle: d.from.user.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days, instead: d.id })}>Suggest other terms</button></>
           : d.state === 'asked' && d.me === 'from' ? <button type="button" class="k-btn" disabled={busy} onClick={() => void act(async () => { await dropDuel(d.id); location.hash = to.duels() }, 'Taken back')}>Take it back</button>
             : done ? <><button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share result</button><button type="button" class="k-btn" onClick={() => void rematch()}><Icon name="arrow-counter-clockwise" size={20} />{rival ? 'Rematch' : 'Start your own'}</button></>
               : d.state === 'running' && d.me ? <button type="button" class={`k-btn ${a && b ? '' : 'primary'}`} onClick={shareALap}><Icon name="plus" size={20} />Add my lap</button> : null}

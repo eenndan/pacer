@@ -1,10 +1,11 @@
 // 9 "Where is the time?" (community.md §4.9): two laps of the sample drivers, without their names, and where one gains most on the other.
 // The week's number picks them, so it is one puzzle for everybody. Collection: `guesses`, one a reader and week.
+import { lapMs } from '../../compare/say'
 import { askCompare } from '../../compare/ask'
-import { LEVEL_S, type CompareAnswer, partLevel } from '../../compare/types'
+import { type CompareAnswer, partLevel } from '../../compare/types'
 import { api } from '../../social/api'
-import { SocialError, type LapPost, type LapRef, type LapTelemetry } from '../../social/contracts'
-import { ranked } from '../../social/maths'
+import { SocialError, type LapPost, type LapTelemetry } from '../../social/contracts'
+import { ranked, refOf } from '../../social/maths'
 import { rng } from '../../social/synthetic'
 import { reader, visible, type Reader } from '../reader'
 import { collection } from '../store'
@@ -25,7 +26,7 @@ async function look(week: number, a: LapPost, b: LapPost, r: Reader): Promise<Pa
   // Of the quicker lap, against the other.
   const lead = Math.round((lb.t.at(-1)! - la.t.at(-1)!) * 1000), aWins = lead > 0, totalMs = Math.abs(lead)
   const gains = w.corners.map((c) => { const [ma, mb] = w.parts[c.part]!.ms as [number, number]; return { n: c.n, ms: aWins ? mb - ma : ma - mb, level: partLevel(w.parts[c.part]!) } }), [top, next] = [...gains].sort((p, q) => q.ms - p.ms)
-  if (!top || !next || totalMs < LEVEL_S * 1000 || top.ms < top.level || top.ms - next.ms < Math.max(top.level, next.level)) return null   // the corner to find stands out from the second
+  if (!top || !next || totalMs < lapMs(w) || top.ms < top.level || top.ms - next.ms < Math.max(top.level, next.level)) return null   // the corner to find stands out from the second
   return { week, a, b, la, lb, w, quicker: aWins ? 'a' : 'b', totalMs, corner: top.n, ms: top.ms, gains }
 }
 
@@ -65,7 +66,6 @@ function others(p: Pair, r: Reader): Guessed[] {
   })
 }
 
-const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
 const idOf = (week: number) => `w${week}`
 function said(p: Pair, r: Reader, mine: Guessed | undefined): Puzzle {
   const { w } = p, out: Puzzle = { id: idOf(p.week), week: p.week, track: p.a.track, vehicleClass: p.a.vehicleClass, a: w.laps[0]!.lap, b: w.laps[1]!.lap,

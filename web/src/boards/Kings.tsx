@@ -23,7 +23,7 @@ const phone = matchMedia('(max-width: 1023px)')
 const nameOf = (e: CornerEntry, me: User | null) => (e.lap.author.id === me?.id ? 'You' : e.lap.author.name)
 
 /** Where the faces go: off the line on its outer side, then apart from each other. */
-function placed(line: ArtLine, boards: readonly CornerBoard[], w: number, h: number): { x: number; y: number; ax: number; ay: number }[] {
+export function placed(line: ArtLine, boards: readonly Pick<CornerBoard, 'apex'>[], w: number, h: number): { x: number; y: number; ax: number; ay: number }[] {
   const { px, py } = placeOf({ line }, w, h), at = (v: Float32Array, f: number) => atFraction(v as unknown as number[], f), R = 23, off = 36
   const free = (x: number, y: number) => { let d = Infinity; for (let i = 0; i < px.length; i += 2) d = Math.min(d, Math.hypot(px[i]! - x, py[i]! - y)); return d }
   const pins = boards.map((b) => {

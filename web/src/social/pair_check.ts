@@ -60,16 +60,17 @@ globalThis.clearTimeout = ((id: number) => { put.delete(id) }) as typeof clearTi
 const due = () => { for (const [id, [at, f]] of [...put]) if (at <= now && put.delete(id)) f() }
 
 /** B's rate at each second of A's lap. → how far from it the one set was (root mean square, %), and how far apart the two (frames: median, p99). */
-async function drive(rate: (s: number) => number, speed: number) {
+async function drive(rate: (s: number) => number, speed: number, even = false) {
   const N = 201, T = 40, ta: number[] = [], tb: number[] = []
   for (let i = 0, b = 0; i < N; i++) { ta.push((i * T) / (N - 1)); tb.push(b); b += (T / (N - 1)) * rate(((i + 0.5) * T) / (N - 1)) }
   now = 0
   frames.clear()
   const a = new Video(), b = new Video(), p = new PairSync(a as unknown as HTMLVideoElement, b as unknown as HTMLVideoElement, ta, tb, FPS)
   p.rate = speed
+  p.even = even
   p.seek(0.0127)   // inside a frame, as it is after any pause
   p.toggle()
-  let from = 0
+  let from = 0, most = 0
   const off: number[] = [], apart: number[] = []
   while (a.currentTime < (speed < 1 ? 8 : T - 1)) {
     now += 1000 / HZ
@@ -83,12 +84,13 @@ async function drive(rate: (s: number) => number, speed: number) {
     from ||= now
     if (now - from < 400) continue
     const x = (a.currentTime / T) * (N - 1), i = Math.floor(x)
-    off.push(b.playbackRate / speed / rate(a.currentTime) - 1)
+    off.push(b.playbackRate / (even ? a.playbackRate : speed) / rate(a.currentTime) - 1)
+    most = Math.max(most, b.playbackRate)
     apart.push(Math.abs(b.currentTime - (tb[i]! + (tb[i + 1]! - tb[i]!) * (x - i))) * FPS)
   }
   p.close()
   apart.sort((x, y) => x - y)
-  return { shake: 100 * Math.sqrt(off.reduce((s, x) => s + x * x, 0) / off.length), median: apart[apart.length >> 1]!, p99: apart[Math.floor(0.99 * apart.length)]!, sets: b.rates.length }
+  return { shake: 100 * Math.sqrt(off.reduce((s, x) => s + x * x, 0) / off.length), median: apart[apart.length >> 1]!, p99: apart[Math.floor(0.99 * apart.length)]!, sets: b.rates.length, most }
 }
 
 /** Lap A runs over into the next file at 5 s, which is `late` in moving (WEB-242). → A's frames over the seam, and how far apart the two at the most, frames. */
@@ -135,6 +137,12 @@ for (const [name, rate, speed, shake, median, p99] of [
   const r = await drive(rate, speed), ok = r.shake < shake && r.median < median && r.p99 < p99
   if (!ok) bad++
   console.log(`${ok ? 'ok   ' : 'FAIL '} ${name}: the rate ${r.shake.toFixed(2)} % off what the laps ask for (limit ${shake}), set ${r.sets} times; apart ${r.median.toFixed(2)} frames at the median, ${r.p99.toFixed(2)} at p99 (limits ${median}, ${p99})`)
+}
+{
+  // Even pace (WEB-255): the second never runs at much over twice the speed, and the two stay together all the same.
+  const r = await drive((s) => 0.95 * Math.exp(0.75 * Math.sin(s * 0.8) + 0.5 * Math.sin(s * 2.1)), 1, true), ok = r.most < 2.35 && r.median < 0.3 && r.p99 < 1.5
+  if (!ok) bad++
+  console.log(`${ok ? 'ok   ' : 'FAIL '} at an even pace: the second at ${r.most.toFixed(2)}× at the most (limit 2.35); apart ${r.median.toFixed(2)} frames at the median, ${r.p99.toFixed(2)} at p99 (limits 0.3, 1.5)`)
 }
 for (const [name, late, stood, apart] of [['a lap over two files', 0.035, 70, 2.5], ['the next file 0.7 s late', 0.7, 900, 5]] as const) {
   const r = await over(late), ok = !r.lost && r.stood < stood && r.apart < apart && r.back && r.rest

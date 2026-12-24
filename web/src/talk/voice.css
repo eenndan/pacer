@@ -1,0 +1,10 @@
+/* A talk in a message or a review (WEB-268). */
+.tv { display: grid; gap: var(--s2); width: min(340px, 72vw); max-width: 100%; min-width: 0; } .ra .tv { width: 100%; }
+.tv-go { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 56px; padding: 6px var(--s4) 6px 6px; border: 0; border-radius: 28px; background: var(--sf2); color: var(--fg); font-size: 15px; text-align: left; } @media (hover: hover) { .tv-go:hover { background: var(--sf3); } }
+.tv-play { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--g-heat); color: var(--on-flame); }
+.tv-what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s2); } .tv-what > span { color: var(--fg-2); font-size: 13px; } .tv-ms { font-weight: 650; font-variant-numeric: tabular-nums; }
+.tv-words { margin: 0; padding: 0 var(--s3); color: var(--fg); font-size: 15px; line-height: 21px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.tv.on { width: 560px; } .ra .tv.on { width: 100%; } .tv.on .tk { margin-inline: 0; border-radius: var(--r-l); } .tv.on .tk-stage { --c-h: 46vh; } .tv.on :is(.tk-words, .tk-no) { padding-inline: var(--s4); font-size: 15px; line-height: 21px; } .tv.on .tk-words { padding-bottom: var(--s4); }
+.ms-col:has(.tv.on) { width: 100%; max-width: 100%; } .ms-line:has(.tv.on) { width: 100%; } .ms-line:has(.tv.on) .ms-body { flex: 1; } .ms-m:has(.tv.on) .ms-do { display: none; }
+@media (max-width: 767px) { .ms-m:not(.mine):has(.tv.on) > .ms-face { display: none; } }
+.nm > .tk-keep { padding-bottom: var(--s4); }

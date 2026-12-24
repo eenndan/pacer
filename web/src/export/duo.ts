@@ -5,9 +5,20 @@
 
 import { U } from '../app/format'
 import { type Told, gapTold } from '../compare/gapTold'
+import type { Align } from '../compare/types'
+import { type Shape, paintShapes } from '../compare/drawing'
 import { atFraction, fractionAt } from '../social/maths'
 import { drawTabular, font } from './overlay'
 import { type Crop, type Picture, cropped } from './vertical'
+
+/** Draws a w × h picture as it lies on the box `on` of another one, contained in it, then moved, scaled and turned by `l` (compare/pictureAlign.ts `laid`). */
+export function alignedOn(c: Ctx, on: Rect, l: Align, w: number, h: number, draw: (x: number, y: number, w: number, h: number) => void): void {
+  const k = Math.min(on.w / w, on.h / h)
+  c.translate(on.x + on.w * (0.5 + l.dx), on.y + on.h * (0.5 + l.dy))
+  c.rotate((l.rot * Math.PI) / 180)
+  c.scale(l.scale, l.scale)
+  draw((-w * k) / 2, (-h * k) / 2, w * k, h * k)
+}
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export type Pair<T> = [T, T]
@@ -23,7 +34,14 @@ export interface DuoLap {
 }
 /** The line drawn on a map, px of the clip: samples `first` … of the laps' `of` + 1. */
 export interface DuoMap { x: number[]; y: number[]; first: number; of: number; /** The line's width. */ w: number; /** The dots' radius. */ r: number }
-export interface DuoPane extends Rect { lap: 0 | 1; crop: Crop; /** Over what is there already. */ alpha: number }
+export interface DuoPane extends Rect {
+  lap: 0 | 1; crop: Crop; /** Over what is there already. */ alpha: number
+  /** As much of it as is shown: a wipe's half (WEB-255). Absent: all. */ cut?: Rect
+  /** Its corners' radius: the small picture in the large one. */ round?: number
+  /** Laid on the first lap's picture, as the two were lined up (compare/pictureAlign.ts); the crop is then that one's. */ align?: Align
+}
+/** Both pictures stand at a place of the lap for `s` seconds (WEB-271): "C4 · Apex", what was measured there of either lap, and what is drawn on each. */
+export interface DuoHold { at: number; s: number; name: string; says: Pair<string>; drawn: Pair<readonly Shape[]> }
 /** Words that move: where they stand, their size, and which edge that is. */
 export interface DuoWord { x: number; y: number; px: number; side: 'left' | 'right' }
 export interface Duo {
@@ -35,10 +53,12 @@ export interface Duo {
   speeds: Pair<DuoWord>
   /** The gap's plate: its middle, its size. */
   gap: { x: number; y: number; px: number }
-  /** The same on the card at the end, and where on the lap that is: "after C4". */
-  last: { x: number; y: number; px: number; where: string }
+  /** The same on the card at the end, and where on the lap that is: "after C4". `told`: of a clip of a part, the part's own gap instead: "Mika quicker in C1". */
+  last: { x: number; y: number; px: number; where: string; told?: Told }
   /** From and to, 0..1 of the lap; `slow`: the stretch shown at half speed. */
   from: number; to: number; slow: readonly [number, number] | null
+  /** Where both stop, in the lap's order. */
+  holds?: readonly DuoHold[]
   /** Seconds under which two laps are level: 0 within one recording. */
   level: number
   gain: string; loss: string
@@ -52,16 +72,36 @@ const EDGE = 48
 const PLATE = 'rgba(11, 11, 13, 0.86)', TAIL_S = 1.4, TAIL = 16
 
 export const slowAt = (d: Pick<Duo, 'slow'>, f: number): boolean => !!d.slow && f >= d.slow[0] && f < d.slow[1]
-/** The place of each frame, at the first lap's pace. The last that moves is at `to` itself, and the card stands on it. */
-export function duoFrames(d: Pick<Duo, 'laps' | 'from' | 'to' | 'slow'>, fps: number): { at: number[]; live: number } {
-  const { t } = d.laps[0], end = atFraction(t, d.to), at: number[] = []
-  for (let s = atFraction(t, d.from), f = d.from; s < end - 1e-6; f = fractionAt(t, s)) { at.push(f); s += (slowAt(d, f) ? DUO_SLOW : 1) / fps }
-  at.push(d.to)
+/** The place of each frame, at the first lap's pace, and at which the two are held. The last that moves is at `to` itself, and the card stands on it. */
+export function duoFrames(d: Pick<Duo, 'laps' | 'from' | 'to' | 'slow' | 'holds'>, fps: number): { at: number[]; live: number; held: (DuoHold | null)[] } {
+  const { t } = d.laps[0], end = atFraction(t, d.to), at: number[] = [], held: (DuoHold | null)[] = [], left = holdsIn(d)
+  const put = (f: number, n = 1, h: DuoHold | null = null) => { for (; n > 0; n--) { at.push(f); held.push(h) } }, stand = (h: DuoHold) => put(h.at, Math.round(h.s * fps), h)
+  for (let s = atFraction(t, d.from), f = d.from; s < end - 1e-6; f = fractionAt(t, s)) {
+    while (left[0] && left[0].at <= f) stand(left.shift()!)
+    put(f)
+    s += (slowAt(d, f) ? DUO_SLOW : 1) / fps
+  }
+  left.forEach(stand)
+  put(d.to)
   const live = at.length
-  for (let k = Math.round(END_S * fps); k > 0; k--) at.push(d.to)
-  return { at, live }
+  put(d.to, Math.round(END_S * fps))
+  return { at, live, held }
 }
-export const duoSeconds = (d: Pick<Duo, 'laps' | 'from' | 'to' | 'slow'>): number => duoFrames(d, DUO_FPS).at.length / DUO_FPS
+/** Those the clip comes by. */
+export const holdsIn = (d: Pick<Duo, 'from' | 'to' | 'holds'>): DuoHold[] => (d.holds ?? []).filter((h) => h.s > 0 && h.at >= d.from && h.at <= d.to).sort((a, b) => a.at - b.at)
+export const duoSeconds = (d: Pick<Duo, 'laps' | 'from' | 'to' | 'slow' | 'holds'>): number => duoFrames(d, DUO_FPS).at.length / DUO_FPS
+/** Pictures a second of the clip, of the films' own `rates`: up to 60 where that is asked for and all have it, else up to 30. */
+export const duoFps = (rates: readonly number[], smooth: boolean): number => {
+  const most = smooth && rates.every((r) => r > 45) ? 60 : DUO_FPS
+  return rates.length ? Math.max(...rates.map((r) => r / Math.max(1, Math.ceil(r / most - 1e-9)))) : DUO_FPS
+}
+/** What the encoder is asked for, bits a second. */
+export const duoBits = (w: number, h: number, fps: number): number => Math.min(12e6, Math.round(w * h * fps * 0.13))
+/** What it will come to, bytes: the card at the end takes about a third of what is asked for, a picture that is held nearly all of it (measured in Chrome on an M3, WEB-271). */
+export function duoBytes(d: Duo, fps: number): number {
+  const { at, live } = duoFrames(d, DUO_FPS)
+  return ((at.length - 0.7 * (at.length - live)) / DUO_FPS) * duoBits(d.w, d.h, fps) / 8
+}
 /** How much of the card shows at frame `k`, 0..1. */
 export const cardAt = (k: number, live: number, fps: number): number => Math.min(1, Math.max(0, (k - live + 1) / (FADE_S * fps)))
 /** Seconds into a lap's video at a place. */
@@ -70,8 +110,8 @@ export const duoGap = (d: Duo, f: number): Told => gapTold(d.laps[0].t, d.laps[1
 
 const spot = (m: DuoMap, f: number): [number, number] => { const p = Math.min(m.x.length - 1, Math.max(0, f * m.of - m.first)) / (m.x.length - 1); return [atFraction(m.x, p), atFraction(m.y, p)] }
 
-function gapPlate(c: Ctx, d: Duo, f: number, p: Duo['gap'], bare: string | null): void {
-  const g = duoGap(d, f), who = g.first === null ? 'Level' : `${d.laps[g.first].name} ahead`, sub = Math.max(36, Math.round(p.px * 0.5)), said = bare === null ? who : `${who} ${bare}`
+function gapPlate(c: Ctx, d: Duo, f: number, p: Duo['gap'], bare: string | null, part?: Told): void {
+  const g = part ?? duoGap(d, f), who = g.first === null ? 'Level' : `${d.laps[g.first].name} ${part ? 'quicker' : 'ahead'}`, sub = Math.max(36, Math.round(p.px * 0.5)), said = bare === null ? who : `${who} ${bare}`
   // A long name is written smaller: it keeps off the picture's edges (the plate has its own margin inside).
   const room = 2 * Math.min(p.x, d.w - p.x) - 2 * EDGE - (bare === null ? p.px : 0)
   c.font = font(sub, 650)
@@ -136,23 +176,73 @@ function karts(c: Ctx, d: Duo, m: DuoMap, f: number): void {
   }
 }
 
-/** One frame: both laps at the place `f`; `card`: how much of the card at the end shows over it. */
-export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasImageSource, pics: Pair<Picture | null>, f: number, card: number): void {
+/** A picture's width and height as it is shown. */
+const shape = (p: Picture): [number, number] => ((p.turn ?? 0) % 180 !== 0 ? [p.h, p.w] : [p.w, p.h])
+
+/** Gives `draw` the picture as it lies in its pane: the origin is its middle, w × h its size there. */
+function onPane(c: Ctx, p: DuoPane, pic: Picture, first: Picture | null, draw: (w: number, h: number) => void): void {
+  const [w, h] = shape(pic), { k, x, y } = cropped(w, h, p.w, p.h, p.crop), cut = p.cut ?? p
+  c.save()
+  c.beginPath()
+  if (p.round) c.roundRect(cut.x, cut.y, cut.w, cut.h, p.round)
+  else c.rect(cut.x, cut.y, cut.w, cut.h)
+  c.clip()
+  if (p.align && first?.w) {
+    const [uw, uh] = shape(first), u = cropped(uw, uh, p.w, p.h, p.crop)
+    alignedOn(c, { x: p.x + u.x, y: p.y + u.y, w: uw * u.k, h: uh * u.k }, p.align, w, h, (_x, _y, ww, hh) => draw(ww, hh))
+  } else {
+    c.translate(p.x + x + (w * k) / 2, p.y + y + (h * k) / 2)
+    draw(w * k, h * k)
+  }
+  c.restore()
+}
+/** A few words over the gap's plate. */
+function chip(c: Ctx, d: Duo, text: string): void {
+  c.font = font(36, 700)
+  const w = c.measureText(text).width + 40, x = Math.min(d.w - 24 - w / 2, d.gap.x), y = d.gap.y - d.gap.px * 1.1 - 58
+  c.fillStyle = PLATE
+  c.beginPath()
+  c.roundRect(x - w / 2, y - 28, w, 56, 28)
+  c.fill()
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillStyle = '#fff'
+  c.fillText(text, x, y + 1)
+}
+/** What was measured where the two stand, over each one's speed. */
+function measured(c: Ctx, d: Duo, says: Pair<string>): void {
+  const beside = d.speeds[0].y === d.speeds[1].y, wide = d.panes[0]?.w ?? d.w, room = (beside && d.panes[0]?.x === (d.panes[1] ?? d.panes[0])?.x ? wide / 2 : wide) - 56
+  c.textBaseline = 'alphabetic'
+  c.fillStyle = '#fff'
+  c.shadowColor = '#000'
+  c.shadowBlur = 12
+  says.forEach((text, i) => {
+    const p = d.speeds[i as 0 | 1]
+    c.font = font(38, 650)
+    c.font = font(Math.min(38, (38 * room) / Math.max(1, c.measureText(text).width)), 650)
+    c.textAlign = p.side
+    c.fillText(text, p.x, p.y - p.px * 0.95)
+  })
+  c.shadowBlur = 0
+}
+
+/** One frame: both laps at the place `f`; `card`: how much of the card at the end shows over it; `hold`: the two stand there. */
+export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasImageSource, pics: Pair<Picture | null>, f: number, card: number, hold: DuoHold | null = null): void {
   c.fillStyle = '#0b0b0d'
   c.fillRect(0, 0, d.w, d.h)
   for (const p of d.panes) {
     const pic = pics[p.lap]
-    if (!pic?.w) continue
-    const side = (pic.turn ?? 0) % 180 !== 0, w = side ? pic.h : pic.w, h = side ? pic.w : pic.h, { k, x, y } = cropped(w, h, p.w, p.h, p.crop)
-    c.save()
-    c.beginPath()
-    c.rect(p.x, p.y, p.w, p.h)
-    c.clip()
-    c.globalAlpha = p.alpha
-    c.translate(p.x + x + (w * k) / 2, p.y + y + (h * k) / 2)
-    c.rotate(((pic.turn ?? 0) * Math.PI) / 180)
-    c.drawImage(pic.src, (-pic.w * k) / 2, (-pic.h * k) / 2, pic.w * k, pic.h * k)
-    c.restore()
+    if (pic?.w) onPane(c, p, pic, pics[0], (w, h) => {
+      const [pw, ph] = (pic.turn ?? 0) % 180 !== 0 ? [h, w] : [w, h]
+      c.globalAlpha = p.alpha
+      c.rotate(((pic.turn ?? 0) * Math.PI) / 180)
+      c.drawImage(pic.src, -pw / 2, -ph / 2, pw, ph)
+    })
+  }
+  // Over both pictures: a ghost must not lie on what is drawn on the one under it.
+  if (hold) for (const p of d.panes) {
+    const pic = pics[p.lap], drawn = hold.drawn[p.lap]
+    if (pic?.w && drawn.length) onPane(c, p, pic, pics[0], (w, h) => { c.translate(-w / 2, -h / 2); paintShapes(c, drawn, w, h, { a: d.laps[0].ink, b: d.laps[1].ink, white: '#fff' }) })
   }
   c.save()
   c.drawImage(still, 0, 0)
@@ -172,21 +262,11 @@ export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasIm
     }
   })
   gapPlate(c, d, f, d.gap, null)
-  if (slowAt(d, f)) {
-    c.font = font(36, 700)
-    c.fillStyle = PLATE
-    c.beginPath()
-    c.roundRect(d.gap.x - 48, d.gap.y - d.gap.px * 1.1 - 86, 96, 56, 28)
-    c.fill()
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.fillStyle = '#fff'
-    c.fillText('½×', d.gap.x, d.gap.y - d.gap.px * 1.1 - 57)
-  }
+  if (hold) { chip(c, d, hold.name); measured(c, d, hold.says) } else if (slowAt(d, f)) chip(c, d, '½×')
   if (card > 0) {
     c.globalAlpha = card
     c.drawImage(end, 0, 0)
-    gapPlate(c, d, f, d.last, d.last.where)
+    gapPlate(c, d, f, d.last, d.last.where, d.last.told)
   }
   c.restore()
 }

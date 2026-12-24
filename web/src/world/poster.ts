@@ -7,23 +7,28 @@ import { middleOf } from '../social/synthetic'
 import type { Cam, Lap } from './film'
 import { hash } from './livery'
 
-export type Ratio = '4:5' | '3:4' | '16:9' | '9:16' | '1:1'
-export const POSTER_SIZE: Record<Ratio, readonly [w: number, h: number]> = { '4:5': [1080, 1350], '3:4': [720, 960], '16:9': [1280, 720], '9:16': [900, 1600], '1:1': [720, 720] }
+export type Ratio = '4:5' | '3:4' | '16:9' | '9:16' | '1:1' | '3:1'
+export const POSTER_SIZE: Record<Ratio, readonly [w: number, h: number]> = { '4:5': [1080, 1350], '3:4': [720, 960], '16:9': [1280, 720], '9:16': [900, 1600], '1:1': [720, 720], '3:1': [1440, 480] }
 export interface PosterJob { key: string; lap: Lap; w: number; h: number; cam: Cam; corner: number; dice: number }
 export interface PosterDone { key: string; blob?: Blob; line?: string }
 type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
 
 /** Raised when the pictures change: the ones kept are drawn anew. */
-const VERSION = 4, STORE = 'world-pictures', KEEP = 600
+const VERSION = 5, STORE = 'world-pictures', KEEP = 600
 const urls = new Map<string, string>(), asked = new Map<string, Promise<string | null>>(), waiting = new Map<string, (b: Blob | null) => void>()
 let worker: Worker | null = null, broken = false
 
 /** Whether a lap is one of the sample's own, whose picture may be invented. */
 export const isSample = (p: { id: string }): boolean => /^s\d+$/.test(p.id)
 
+/** Under a roof there is nothing to see from the air. */
+const ROOFED = new Set(['lantern-yard'])
+
 /** Most laps are seen from beside the track, some from the kart or their driver's own head. */
 function shotOf(p: Posted): Pick<PosterJob, 'cam' | 'corner' | 'dice'> {
   const dice = hash(p.id), k = (dice >>> 5) % 20
+  // Under a roof the high camera stands on top of it: a black picture.
+  if (k === 19 && ROOFED.has(p.track.id)) return { dice, corner: (dice >>> 11) % 5, cam: 'grid' }
   return { dice, corner: (dice >>> 11) % 5, cam: k < 8 ? 'track' : k < 11 ? 'nose' : k < 15 ? 'onboard' : k < 17 ? 'chase' : k < 19 ? 'grid' : 'high' }
 }
 
@@ -44,7 +49,24 @@ function draw(job: PosterJob): Promise<Blob | null> {
   return new Promise((ok) => { waiting.set(job.key, ok); hire().postMessage(job) })
 }
 /** On a first visit the painter is sent for before the first lap is known. */
-export const warmPosters = (): void => void kept().then(async (c) => { if (typeof OffscreenCanvas !== 'undefined' && !(await c?.keys())?.length) hire() })
+const hireNow = (): void => void kept().then(async (c) => { if (typeof OffscreenCanvas !== 'undefined' && !(await c?.keys())?.length) hire() })
+
+/** The pictures Home opened with the last time (WEB-267): out of the cache while the laps are still being read, so that a card has its own from its
+ *  first frame. A key says all that a picture is of, so one that is not asked for is only not used. */
+const FIRST = 'pacer.pictures', early = new Map<string, Promise<unknown>>()
+let opening: string[] | null = null
+/** Home opens: its painter, and its pictures. */
+export function warmPosters(): void {
+  hireNow()
+  if (opening) return
+  opening = []
+  try {
+    for (const key of (localStorage.getItem(FIRST) ?? '').split(' ').filter(Boolean).slice(0, 2)) early.set(key, caches.match(addressOf(key), { cacheName: STORE }).then(async (r) => { if (r) urls.set(key, URL.createObjectURL(await r.blob())) }).catch(() => {}))
+  } catch { /* no storage: as on a first visit */ }
+}
+/** The newest sample lap, as soon as it is known: on a first visit its picture is drawn while the others are still being made (WEB-267). */
+export const firstLap = (p: Posted): void => void kept().then(async (c) => { if (c && !(await c.keys()).length) void posterFor(p, '4:5') }).catch(() => {})
+const addressOf = (key: string): string => new URL(`/world-poster/v${VERSION}/${key}`, location.origin).href
 
 let store: Promise<Cache | null> | null = null
 const kept = () => (store ??= (async () => {
@@ -58,7 +80,9 @@ const kept = () => (store ??= (async () => {
 function picture(key: string, job: () => Omit<PosterJob, 'key'>): Promise<string | null> {
   let p = asked.get(key)
   if (!p) asked.set(key, (p = (async () => {
-    const c = await kept(), at = new URL(`/world-poster/v${VERSION}/${key}`, location.origin).href, had = await c?.match(at).catch(() => undefined)
+    await early.get(key)
+    if (urls.has(key)) return urls.get(key)!
+    const c = await kept(), at = addressOf(key), had = await c?.match(at).catch(() => undefined)
     const blob = had ? await had.blob() : await draw({ key, ...job() })
     if (!blob) return null
     if (!had) void c?.put(at, new Response(blob, { headers: { 'content-type': 'image/jpeg' } })).catch(() => {})
@@ -73,15 +97,20 @@ export type As = 'start' | undefined
 const keyOf = (p: Posted, ratio: Ratio, as?: As) => `${hash(`${p.id}|${p.track.id}|${p.author.avatarSeed}|${p.conditions}|${p.trace.t.at(-1)}`).toString(36)}-${ratio.replace(':', 'x')}${as ? '-start' : ''}`
 
 /** The still of this lap in this shape. */
-export const posterFor = (post: Posted, ratio: Ratio, as?: As): Promise<string | null> => picture(keyOf(post, ratio, as), () => {
-  const [w, h] = POSTER_SIZE[ratio], { t, x, y } = post.trace
-  return { w, h, ...shotOf(post), ...(as ? { cam: 'onboard' as const, corner: -1 } : {}), lap: { t, x, y, trackId: post.track.id, trackName: post.track.name, conditions: post.conditions, seed: post.author.avatarSeed, middle: middleOf(post.track.id) ?? undefined } }
-})
+export function posterFor(post: Posted, ratio: Ratio, as?: As): Promise<string | null> {
+  const key = keyOf(post, ratio, as)
+  if (opening && opening.length < 2 && ratio === '4:5' && !as && !opening.includes(key)) {
+    opening.push(key)
+    try { localStorage.setItem(FIRST, opening.join(' ')) } catch { /* not kept: read when the card is there */ }
+  }
+  return picture(key, () => {
+    const [w, h] = POSTER_SIZE[ratio], { t, x, y } = post.trace
+    return { w, h, ...shotOf(post), ...(ratio === '3:1' ? { cam: 'track' as const } : {}), ...(as ? { cam: 'onboard' as const, corner: -1 } : {}), lap: { t, x, y, trackId: post.track.id, trackName: post.track.name, conditions: post.conditions, seed: post.author.avatarSeed, middle: middleOf(post.track.id) ?? undefined } }
+  })
+}
 /** The same if it is there already, for a first render that does not blink. */
 export const posterNow = (post: Posted, ratio: Ratio, as?: As): string | null => urls.get(keyOf(post, ratio, as)) ?? null
 
-/** Under a roof there is nothing to see from the air. */
-const ROOFED = new Set(['lantern-yard'])
 /** A sample track from the air. */
 export const trackPoster = (track: Pick<Track, 'id' | 'name' | 'lengthM'>, ratio: Ratio): Promise<string | null> => {
   const middle = middleOf(track.id)

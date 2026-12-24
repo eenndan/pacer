@@ -27,20 +27,20 @@ export default function AboutPage() {
   return (
     <div class="about">
       <Heading title="About Pacer" class="k-title" />
-      <p>Lap times, speeds and lines out of your GoPro video, side by side with other drivers' laps.</p>
-      <h2 class="k-head">Your data</h2>
-      <p class="about-big"><b class="tnum">{used ? size(used) : '—'}</b><span class="k-meta">in this browser{n === null ? '' : `, ${plural(n, 'recording')}`}</span></p>
+      <section class="about-mine" data-theme="dark" aria-label="Your data">
+        <p class="about-big"><b class="tnum">{used ? size(used) : '—'}</b><span>in this browser{n === null ? '' : `, ${plural(n, 'recording')}`}</span></p>
+        <p class="about-say">Your videos never leave this device.</p>
+      </section>
       <ul>
-        <li><Icon name="lock-simple" /><span><b>Stays here</b>Recordings are read on this device. Nothing is uploaded, and there is no tracking.</span></li>
-        <li><Icon name="folder-open" /><span><b>What is kept</b>Laps and telemetry, names, session records, tracks you saved, posts and the clips made for them.</span></li>
-        <li><Icon name="film-slate" /><span><b>What is not</b>Your video files: they stay where they are, never copied or changed.</span></li>
-        <li><Icon name="trash" /><span><b>Taking it out</b>Remove a recording in the library. To remove everything, clear this site's data in the browser's settings.</span></li>
+        <li><Icon name="lock-simple" size={28} /><b>Private</b><span>No upload, no tracking</span></li>
+        <li><Icon name="folder-open" size={28} /><b>Kept</b><span>Laps, telemetry, tracks, posts and clips</span></li>
+        <li><Icon name="film-slate" size={28} /><b>Untouched</b><span>Your video files stay where they are</span></li>
       </ul>
       <SheetRow icon={<Icon name="folder-open" />} title="Library" line="Back up, restore, remove" href="#/library" />
       <SheetRow icon={<Icon name="eye" />} title="Who sees what" href="#/me?privacy" />
-      {lasting === false ? <SheetRow icon={<Icon name="lock-simple" />} title="Ask the browser to keep it" line="It may clear what it keeps when the disk is full" onClick={persist} /> : null}
-      <h2 class="k-head">Report a problem</h2>
-      <SheetRow icon={<Icon name="info" />} title="Copy the details" line="Browser, window and storage. No names, no places" onClick={() => void copy()} />
+      {lasting === false ? <SheetRow icon={<Icon name="lock-simple" />} title="Ask the browser to keep it" line="It may clear data when the disk is full" onClick={persist} /> : null}
+      <SheetRow icon={<Icon name="info" />} title="Report a problem" line="Copies browser, window and storage. No names, no places" onClick={() => void copy()} />
+      <p class="k-meta">To remove everything, clear this site's data in the browser's settings.</p>
     </div>
   )
 }

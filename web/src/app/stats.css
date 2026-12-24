@@ -33,6 +33,8 @@
 .stats-table thead th { height: 32px; font-size: 12px; font-weight: 600; color: var(--mut); }
 .stats-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; padding-left: 16px; text-align: left; background: var(--row); }
 .stats-table :is(th, td).end { position: sticky; right: 0; width: 40px; padding: 0 6px 0 0; background: linear-gradient(to right, #0000, var(--row) 10px); }
+/* WEB-263: beside the video, and on a phone, one figure more is there whole; what is cut fades out before the dots. */
+@container stats (max-width: 420px) { .stats-table :is(th, td) { padding: 0 5px; } .stats-table :is(th, td).end { width: 46px; background: linear-gradient(to right, #0000, var(--row) 16px); } }
 .stats-table tbody tr { cursor: pointer; } .stats-table tr[data-still] { cursor: default; }
 .stats-table tbody tr:not([data-still]):hover, .stats-table tr.current { --row: var(--p2); background: var(--row); }
 .stats-table .best { color: var(--rank-record); font-weight: 700; } .stats-table .loss { color: var(--loss); font-weight: 700; } .stats-table .gain { color: var(--gain); font-weight: 700; }
@@ -66,6 +68,6 @@
 
 .stats-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--mut); }
 .stats-acts > button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--p2); font-size: 13px; font-weight: 600; } .stats-acts > button:hover { background: var(--p3); }
-@media (max-width: 700px) { .stats-top { top: calc(min(var(--vid), 62dvh) + 48px); background: var(--bg); } .stats-at { scroll-margin-top: calc(var(--vid) + 110px); } .sc { background: var(--p); --p2: var(--sf2); } .stats-table { --row: var(--p); } .stats-body { padding-inline: 8px; } .stats-top { margin-inline: -8px; } }
+@media (max-width: 700px) { .stats-top { top: calc(var(--mini) + 48px); background: var(--bg); } .stats-at { scroll-margin-top: calc(var(--mini) + 114px); } .sc { background: var(--p); --p2: var(--sf2); } .stats-table { --row: var(--p); } .stats-body { padding-inline: 8px; } .stats-top { margin-inline: -8px; } }
 @media (pointer: coarse) { .stats-acts > button { min-height: 44px; } .cn-play::after { content: ""; position: absolute; inset: -7px; } }
 .stats-moments tbody :is(th, td) { padding-block: 9px; line-height: 19px; }

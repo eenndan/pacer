@@ -2,7 +2,7 @@
 // lap leaves nothing behind. Pure, no DOM; check.mjs holds it, and the contract suite counts again by itself. The
 // reference for a backend, in a chunk of its own: Home does not carry it.
 
-import { LEVEL_S } from '../compare/types'
+import { isLevel, lapLevel } from '../compare/level'
 import { SAVES_TOLD, VEHICLE_CLASSES, type Comment, type Explore, type LapPost, type Regular, type SharedTrack, type TrackPage, type UserProfile } from './contracts'
 import { feedOf, rankLaps, ranked, recordBook } from './maths'
 
@@ -36,7 +36,7 @@ export function sharedTracks(posts: readonly LapPost[], a: string, b: string): S
 /** `posts`: what the reader may see. `hides`: whom they muted, who is offered nowhere here; a record is a fact and stays. */
 export function exploreOf(w: { posts: readonly LapPost[]; comments: readonly Comment[]; now: number; saves: (postId: string) => number; tracks: readonly TrackPage[]; drivers: readonly UserProfile[]; hides: (userId: string) => boolean }): Explore {
   const { posts } = w, since = w.now - RECENT_MS, late = posts.filter((p) => p.createdAt >= since), trackOf = new Map(posts.map((p) => [p.id, p.track.id]))
-  const records = recordBook(posts).flatMap(({ track, classes }) => classes.map((c) => ({ track, vehicleClass: c.vehicleClass, lap: c.lap, byS: c.history[0]!.byS })))
+  const records = recordBook(posts).flatMap(({ track, classes }) => classes.map((c) => ({ track, vehicleClass: c.vehicleClass, lap: c.lap, byS: c.history[0]!.byS, ...(c.history[0]!.levelS ? { levelS: c.history[0]!.levelS } : {}) })))
     .sort((a, b) => b.lap.createdAt - a.lap.createdAt || (a.lap.id < b.lap.id ? 1 : -1))
   const held = new Set(records.map((r) => r.lap.id)), told = new Set<string>()
   // In the order of the record's distance, so the first of a driver's laps of a class at a track is their best there.
@@ -64,7 +64,7 @@ export interface Apart { track: LapPost['track']; vehicleClass: SharedTrack['veh
 export function nearest(shared: readonly SharedTrack[]): Apart | null {
   const all = shared.filter((t) => t.vehicleClass).map(({ track, vehicleClass, a, b }): Apart => {
     const byS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000
-    return { track, vehicleClass, a, b, byS, level: Math.abs(byS) < LEVEL_S }
+    return { track, vehicleClass, a, b, byS, level: isLevel(byS, lapLevel(a, b)) }
   })
   return all.sort((p, q) => Math.abs(p.byS) - Math.abs(q.byS) || p.track.name.localeCompare(q.track.name))[0] ?? null
 }

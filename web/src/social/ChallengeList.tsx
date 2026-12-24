@@ -37,10 +37,6 @@ export const when = (c: Challenge, now: number): string => { const s = stateAt(c
 /** Those with a lap in them before those without, each in the order they came in (WEB-145): there is something to see. */
 export const seen = (list: Challenge[]): Challenge[] => [...list].sort((a, b) => Number(!a.drivers) - Number(!b.drivers))
 
-export function StateTag(props: { state: ChallengeState }) {
-  return <span class={props.state === 'running' ? 'soc-tag own' : 'soc-tag'}>{STATE[props.state]}</span>
-}
-
 /** "⋯" on a club or a challenge that somebody else made (WEB-173): hide it, or report it. */
 export function GroupMore(props: { of: Thing; onHidden: () => void }) {
   const [error, say] = useState(false), what = `Hide or report: ${props.of.name}`
@@ -70,7 +66,7 @@ export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?
               <span class="k-meta">{[c.track.name, c.vehicleClass, c.conditions, props.club ? null : c.club?.name].filter(Boolean).join(' · ')}</span>
               {s === 'running' ? <span class="bd-progress" aria-hidden="true"><i style={{ width: `${(100 * (now - c.startsAt)) / (c.endsAt - c.startsAt)}%` }} /></span> : null}
               {s === 'upcoming' ? null : c.leader ? (
-                <span class="bd-line"><span class="bd-lead"><Avatar user={c.leader.author} size={28} ring={over ? 'record' : undefined} /><span>{over ? 'Won by ' : ''}{c.leader.author.name}</span></span><span class="bd-line"><LapTime s={c.leader.lapTimeS} /><span class="k-meta">{plural(c.drivers, 'driver')}</span></span></span>
+                <span class="bd-line"><span class="bd-lead"><Avatar user={c.leader.author} size={28} ring={over ? 'record' : undefined} /><span>{over ? (c.level ? 'Shared by ' : 'Won by ') : ''}{c.leader.author.name}{over && c.level ? ` and ${c.level} more` : ''}</span></span><span class="bd-line"><LapTime s={c.leader.lapTimeS} /><span class="k-meta">{plural(c.drivers, 'driver')}</span></span></span>
               ) : <span class="k-meta">{over ? 'Nobody had a lap in it' : 'No lap yet'}</span>}
             </div>
           </li>

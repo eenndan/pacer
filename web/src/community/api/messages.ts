@@ -1,6 +1,8 @@
 // 4 Messages (community.md §4.4). Collections: `threads`, `messages`, `thread-marks`, `reactions`. Nothing is sent anywhere: the sample drivers
 // answer by themselves (scenes/messages.scene.ts), and the page says so once.
 import { SocialError, type User } from '../../social/contracts'
+import { readTalk, type Talk } from '../../talk/clock'
+import { dropSounds, putSound, soundOf } from '../../talk/keep'
 import { resolve } from '../attach'
 import { factsOf, say, voiceOf } from '../facts'
 import { dressed, paged } from '../paged'
@@ -13,7 +15,7 @@ import { no, words } from '../text'
 import { GROUP_MAX, MESSAGE_MAX, type Attach, type Message, type MessageDraft, type Page, type Reacted, type Reaction, type Thread } from '../types'
 
 interface KeptThread { id: string; by: string; people: string[]; name?: string; at: number }
-interface KeptMessage { id: string; by: string; thread: string; at: number; text: string; attach?: Attach; replyTo?: string; deleted?: true }
+interface KeptMessage { id: string; by: string; thread: string; at: number; text: string; attach?: Attach; talk?: Talk; replyTo?: string; deleted?: true }
 /** What the reader made of a thread; id `<reader>|<thread>`. */
 interface KeptMark { id: string; by: string; thread: string; seen?: number; muted?: true; left?: number; accepted?: true }
 const keptThreads = collection<KeptThread>('threads'), kept = collection<KeptMessage>('messages'), marks = collection<KeptMark>('thread-marks')
@@ -31,7 +33,7 @@ async function rows(r: Reader): Promise<Row[]> {
   const { since } = await worldOf(r), people = new Map(open.map((t) => [t.id, t.people]))
   const wrote = all.filter((m) => m.by === r.id && !m.deleted && people.has(m.thread)).sort((a, b) => a.at - b.at).map((m): Wrote => ({ ...m, people: people.get(m.thread)! }))
   const said = new Map<string, Said[]>()
-  for (const m of [...all.filter((m) => visible(r, { by: m.by }, 'page')), ...(await play(r, messagesScene, wrote, 'page')).map((m): Said => ({ id: m.id, by: m.by, at: m.at, thread: m.it.thread, text: m.it.text, attach: m.it.attach, more: m.it }))]) said.set(m.thread, [...(said.get(m.thread) ?? []), m])
+  for (const m of [...all.filter((m) => visible(r, { by: m.by }, 'page')), ...(await play(r, messagesScene, wrote, 'page')).map((m): Said => ({ id: m.id, by: m.by, at: m.at, thread: m.it.thread, text: m.it.text, attach: m.it.attach, more: m.it }))]) { const t = said.get(m.thread); if (t) t.push(m); else said.set(m.thread, [m]) }
   return open.flatMap((t): Row[] => {
     const m = mark.get(t.id), all = (said.get(t.id) ?? []).sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
     // Between two a block closes it for both; in a group the one blocked is not heard.
@@ -47,7 +49,7 @@ async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | un
     text = laps.size === 2 ? say(voiceOf(m.by), await factsOf(laps.get(a)!, laps.get(b)!), m.more.n) : 'One of those laps is gone.'
   }
   const does = reacted(`message:${m.id}`)
-  return { id: m.id, threadId: m.thread, from: r.person(m.by)!, at: m.at, text: m.deleted ? '' : text, ...(m.attach && !m.deleted ? { attach: await resolve(m.attach, r) } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}),
+  return { id: m.id, threadId: m.thread, from: r.person(m.by)!, at: m.at, text: m.deleted ? '' : text, ...(m.attach && !m.deleted ? { attach: await resolve(m.attach, r) } : {}), ...(m.talk && !m.deleted ? { talk: m.talk } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}),
     ...(m.deleted ? { deleted: true as const } : {}), ...(does ? { reacted: does } : {}), ...(m.by === r.id ? { mine: true } : {}), ...(r.sample(m.by) ? { sample: true } : {}) }
 }
 const dress = async (r: Reader, t: Row, reacted: (of: string) => Reacted | undefined): Promise<Thread> => ({ id: t.id, people: t.people.flatMap((id): User[] => { const u = r.person(id); return u ? [u] : [] }), ...(t.name ? { name: t.name } : {}),
@@ -85,14 +87,21 @@ export async function send(threadId: string, m: MessageDraft): Promise<Message> 
   const t = await row(r, threadId), text = words(m.text, MESSAGE_MAX), id = newId('ms', m.key)
   if (!text && !m.attach) throw no('Write something first.')
   if (m.attach && (await resolve(m.attach, r)).gone) throw lost('What you attached')
-  await kept.change(id, (was) => was ?? { id, by: r.id, thread: t.id, at: Date.now(), text, ...(m.attach ? { attach: m.attach } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}) })
+  const on = m.attach?.kind === 'compare' ? m.attach : null, talk = m.talk && on ? readTalk(m.talk, (p) => p === on.a || p === on.b) : null
+  if (m.talk && (!talk || !talk.sound !== !m.sound)) throw no('That talk can’t be sent. Record it again.')
+  // The sound first: a message never says it has one that is not there.
+  if (talk && m.sound) await putSound(id, r.id, m.sound)
+  await kept.change(id, (was) => was ?? { id, by: r.id, thread: t.id, at: Date.now(), text, ...(m.attach ? { attach: m.attach } : {}), ...(talk ? { talk } : {}), ...(m.replyTo ? { replyTo: m.replyTo } : {}) }).catch(async (e) => { if (m.sound) await dropSounds(id).catch(() => {}); throw e })
   if (t.request) await answerRequest(threadId, true)   // to answer is to accept
   return message(await reader(), (await kept.get(id))!, () => undefined)
 }
-/** The words go; that something was said stays. */
-export async function unsend(id: string): Promise<void> {
-  const r = await reader()
-  await kept.change(id, (was) => (was?.by === r.id ? { id, by: was.by, thread: was.thread, at: was.at, text: '', deleted: true } : was))
+/** The words go, and the voice; that something was said stays. Answers with how to bring it back, for as long as the page is open. */
+export async function unsend(id: string): Promise<() => Promise<void>> {
+  const r = await reader(), sound = await soundOf(id)
+  let had: KeptMessage | undefined
+  await kept.change(id, (was) => (was?.by === r.id && !was.deleted ? { id, by: (had = was).by, thread: was.thread, at: was.at, text: '', deleted: true } : was))
+  if (had) await dropSounds(id)
+  return async () => { if (!had) return; if (sound) await putSound(id, r.id, sound); await kept.change(id, (is) => (is?.deleted ? had : is)) }
 }
 export async function reactToMessage(id: string, what: Reaction | null): Promise<Reacted> {
   await react(`message:${id}`, what)

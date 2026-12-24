@@ -1,4 +1,5 @@
 // The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
+import { lapLevel } from './level'
 import { lapsOf } from '../community/reader'
 import { lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
@@ -16,7 +17,6 @@ import { nameOf } from './CompareStage'
 import { openTwo } from './Picker'
 import { clearest } from '../community/facts'
 import { recents } from './storeLaps'
-import { LEVEL_S } from './types'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { myBestBeside, fromPost } from './storeLaps'
 import Choices from '../friends/Choices'
@@ -43,7 +43,7 @@ async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; clo
   const friends = flat(await Promise.all(bestOfEach(await friendLaps()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map(async (ref): Promise<Pair | null> => { const own = await myBestBeside(fromPost(ref)); return own ? { ref, own: own.post } : null })))
   // With no lap of the reader's own the page opens on the first of these: one with an answer.
   if (!mine.length && !friends.length) {
-    const far = close.filter((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4), first = await clearest((far.length ? far : close).map((p) => [p.own, p.ref] as const)).catch(() => null), i = close.findIndex((p) => p.own === first?.[0])
+    const far = close.filter((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4), first = await clearest([...far, ...close.filter((p) => !far.includes(p))].map((p) => [p.own, p.ref] as const), close.length).catch(() => null), i = close.findIndex((p) => p.own === first?.[0])
     if (i > 0) close.unshift(...close.splice(i, 1))
   }
   const both = (p: Pair) => [p.ref.id, p.own.id].sort().join(' '), shown = new Set([...mine, ...ahead].map(both))
@@ -59,7 +59,7 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
   const side = (p: LapPost, slot: 0 | 1) => <span class="cv-side" data-slot={slot}><Avatar user={p.author} size={big ? 40 : 28} /><span><b>{nameOf(p)}</b><LapTime s={p.lapTimeS} /></span></span>
   return (
     <a class={`cv-card ${big ? 'big' : ''}`} href={to.compare(ref.id, own.id)} aria-label={`Compare ${name}`}>
-      <span class="cv-pic" data-theme="dark"><Half post={ref} slot={0} /><Half post={own} slot={1} /><span class="cv-scrim" />{side(ref, 0)}{side(own, 1)}<DeltaPill s={own.lapTimeS - ref.lapTimeS} level={LEVEL_S} size={big ? 'l' : 'm'} class="cv-gap" /></span>
+      <span class="cv-pic" data-theme="dark"><Half post={ref} slot={0} /><Half post={own} slot={1} /><span class="cv-scrim" />{side(ref, 0)}{side(own, 1)}<DeltaPill s={own.lapTimeS - ref.lapTimeS} level={lapLevel(own, ref)} size={big ? 'l' : 'm'} class="cv-gap" /></span>
       <span class="cv-foot"><b>{ref.track.name}</b><small>{ref.vehicleClass === own.vehicleClass ? ref.vehicleClass : `${own.vehicleClass} v ${ref.vehicleClass}`}</small></span>
     </a>
   )

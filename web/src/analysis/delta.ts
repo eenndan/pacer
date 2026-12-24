@@ -121,14 +121,3 @@ export function lapDelta(session: Session, lapN: number, refLapN: number, plain 
   for (let i = 0; i < g.length; i++) deltaS[i] = elapsed[i] - refOnGrid[i]
   return { dist, deltaS, speed }
 }
-
-/** Δ at `d` metres along the reference lap (linear between grid points, clamped to the ends). */
-export function deltaAt(delta: LapDelta, d: number): number {
-  const x = delta.dist, n = x.length
-  if (!(d > x[0])) return delta.deltaS[0]
-  if (d >= x[n - 1]) return delta.deltaS[n - 1]
-  const step = x[n - 1] / (n - 1)
-  const i = Math.min(n - 2, Math.floor(d / step))
-  const f = (d - x[i]) / (x[i + 1] - x[i])
-  return delta.deltaS[i] + f * (delta.deltaS[i + 1] - delta.deltaS[i])
-}

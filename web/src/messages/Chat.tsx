@@ -1,4 +1,5 @@
 // One conversation (WEB-220): newest at the foot, older ones as the page is scrolled up. What is sent is there at once.
+import { gently } from '../kit/theme'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
@@ -10,6 +11,8 @@ import { reader } from '../community/reader'
 import type { Message, Reaction, Thread, User } from '../community/types'
 import { useLive } from '../community/use'
 import { to } from '../social/routes'
+import { NoRoom, dropDraft } from '../talk/keep'
+import { talkHref } from '../talk/live'
 import { lineOf } from '../social/ui'
 import { Bubble } from './Bubble'
 import { Composer, type ComposerHandle, type Draft } from './Composer'
@@ -75,17 +78,22 @@ export default function Chat(props: { id: string }) {
     return () => { removeEventListener('pointerdown', off); removeEventListener('keydown', esc, true) }
   }, [open])
 
-  const post = async (d: Draft) => {
-    const r = await reader(), key = crypto.randomUUID(), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
+  const post = async ({ waits, ...d }: Draft) => {
+    const r = await reader(), key = crypto.randomUUID(), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
     setMine((a) => [...a, m])
-    try { await send(id, { key, ...d }) } catch (e) { setMine((a) => a.filter((x) => x !== m)); toast(lineOf(e), { bad: true, action: { label: 'Try again', run: () => void post(d) } }) }
+    try { await send(id, { key, ...d }); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
+      setMine((a) => a.filter((x) => x !== m))
+      // Back where it was written, the talk too: it waits in the store until it is sent.
+      say.current?.back({ ...d, ...(waits ? { waits } : {}) }, e instanceof NoRoom)
+      if (!(e instanceof NoRoom)) toast(lineOf(e), { bad: true })
+    }
   }
   const react = (m: Message, what: Reaction | null) => { setOpen(null); void reactToMessage(m.id, what).catch((e) => toast(lineOf(e), { bad: true })) }
-  const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: 'smooth' }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
+  const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: gently() }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
   const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
 
-  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p></div></section>
+  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
   const t = data?.t, one = t?.people.length === 1 ? t.people[0]! : null, name = t ? nameOf(t) : '', by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>
@@ -112,7 +120,8 @@ export default function Chat(props: { id: string }) {
                 still ? <li key={`t${m.id}`} class="ms-time"><time>{stamp(m.at)}</time></li> : null,
                 m.id === news ? <li key="new" class="ms-new">New</li> : null,
                 <Bubble key={m.id} m={m} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
-                  onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onUnsend={() => { setOpen(null); void unsend(m.id).catch((e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
+                  onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onTalk={() => { const at = m.attach && !m.attach.gone && m.attach.ref; if (at && at.kind === 'compare') location.hash = talkHref([at.b, at.a], { to: 'thread', id, re: m.id }, at.at?.atM) }}
+                  onUnsend={() => { setOpen(null); void unsend(m.id).then((undo) => { setMine((a) => a.filter((x) => x.id !== m.id)); toast('Message deleted', { action: { label: 'Undo', run: () => void undo().catch((e) => toast(lineOf(e), { bad: true })) } }) }, (e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
               ]
             })}
           </ol>
@@ -121,7 +130,7 @@ export default function Chat(props: { id: string }) {
       </div>
       {t?.request ? (
         <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button><button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
-      ) : t ? <Composer key={id} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} /> : null}
+      ) : t ? <Composer key={id} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} said={(m) => by.get(m)} /> : null}
     </section>
   )
 }

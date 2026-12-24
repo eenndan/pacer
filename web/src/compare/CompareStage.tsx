@@ -1,4 +1,5 @@
 // The videos (WEB-212): the studio's store in the player's words. The player is WEB-206's; a lap without a video has the map in its place.
+import { lapLevel } from './level'
 import { stretchLevel } from './say'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { carry } from '../analyses/compose'
@@ -11,16 +12,16 @@ import { saw, useHands } from '../talk/live'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
 import { attachOf, post } from './Tray'
-import { type Slot, type Studio, useStudio } from './store'
-import type { CompareClip, Span, View } from './types'
+import { type Studio, useStudio } from './store'
+import { sampleLap } from '../cards/duoFilm'
+import { nameIn, nameOf } from './names'
+import { stopsOf } from './stops'
+import { type CompareClip, type Span, partLevel } from './types'
 
-export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
-/** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
-export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
-  : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : nameOf(x.post))
+export { nameIn, nameOf }
 
-function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
-  const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
+export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
+  const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!, s.slots[s.focus]) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
   const post = slot?.post ?? first?.post, { media } = useMedia(post ?? (EMPTY as LapPost)), v = slot ? media?.video : null
   const drawn = usePoster(slot?.post, '16:9'), poster = media?.posterUrl ?? drawn, coming = !!slot && awaits(slot.post) && media?.state !== 'failed'
   const lap = slot ? st.laps[i] : undefined, warp = answer?.laps[i]?.warp
@@ -31,13 +32,13 @@ function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null
 export const awaits = (p: LapPost): boolean => !!p.media && p.media.state !== 'failed'
 const EMPTY = { id: '' }
 
-const phone = matchMedia('(max-width: 767px)')
-export function CompareStage(props: { st: Studio }) {
-  const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus)
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
+export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
+  const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), chosen = useStudio(st, (s) => s.part)
   const [stretch, lock, rate, loop] = [useStudio(st, (s) => s.stretch), useStudio(st, (s) => s.sync), useStudio(st, (s) => s.rate), useStudio(st, (s) => s.loop)]
-  const [view, setView] = useState<View | undefined>(phone.matches ? 'pip' : undefined)
+  const view = useStudio(st, (s) => s.view) ?? (phone.matches ? 'pip' : undefined)
   const a = useSide(st, pair[0]), b = useSide(st, pair[1]), alone = pair[0] === pair[1], talk = useHands()
-  const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to } }) ?? [], [answer])
+  const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to, stops: stopsOf(c, pair, answer.laps[0]!.lap.lengthM) } }) ?? [], [answer, pair])
   // After the player's own effect, which goes to the start of a new stretch: back to where the cursor was, if a hand only zoomed.
   const was = useRef<Span>(stretch)
   useEffect(() => {
@@ -53,15 +54,23 @@ export function CompareStage(props: { st: Studio }) {
     if (c) st.select(c.part)
     else st.whole()
   }
+  const track = useStudio(st, (s) => (s.slots.find((x) => !x.local) ?? s.slots[0])?.post.track.name ?? ''), slots = useStudio(st, (s) => s.slots)
+  const picture = useMemo(() => ({ track, sample: pair.map((i) => !!slots[i] && sampleLap(slots[i]!)) as [boolean, boolean] }), [track, pair, slots])
+  // All the laps on the stage, where there are more than the two.
+  const others = slots.map((_, i) => i).filter((i) => !pair.includes(i) && slots[i]!.tele), [all, showAll] = useState(false), [grid, load] = useState<typeof import('./Grid') | null>(null), many = !talk && !alone && others.length > 0 && !!b?.film
+  const turn = () => { showAll(!all); st.set({ sync: 'place', race: false }); if (!grid) import('./Grid').then((m) => load(m), console.error) }
   if (!a) return null
+  const part = answer && chosen !== null ? answer.parts[chosen] ?? null : null
   // Where there is no video the map stands, once.
   const map = <QuickMap st={st} stage />
   const sideA = a.film || a.empty ? a : { ...a, empty: map }, sideB = !b || alone ? null : b.film || b.empty || !a.film ? b : { ...b, empty: map }
   return (
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
-      <ComparePlayer numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
+      <ComparePlayer compact={props.compact} numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at}
+        more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={(i) => (bothMine(st) ? 0 : lapLevel(slots[0]?.post, slots[i]?.post))} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
-        view={view} onView={setView} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} levelHere={answer ? stretchLevel(answer, stretch, pair[0], pair[1]) : undefined} hotkeys sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
+        view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : lapLevel(slots[pair[0]]?.post, slots[pair[1]]?.post)} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
+        part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
 }

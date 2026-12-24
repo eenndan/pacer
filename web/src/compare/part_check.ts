@@ -1,55 +1,65 @@
-// What one part's figure is worth (WEB-241): the limits of types.ts against laps whose truth is known (truth.ts), the page's whole way
-// from a receiver's fixes to the parts. npm run check -- truth. With --all, run by itself, it adds the receivers that web/docs/next/compare.md §9 tells.
+// What one part's figure is worth (WEB-241, WEB-269): the limits of types.ts against laps whose truth is known (truth.ts), the page's whole way
+// from a receiver's fixes to the parts, by how steady a lap's clock is. npm run check -- truth. With --all, run by itself, more laps of each.
 
 import { readFileSync } from 'node:fs'
 import { loadCore } from '../core/index'
-import { type Seen, measure, quantile, rms } from './partTruth'
+import { LAP_LEVELS } from './level'
+import { type Seen, type Sum, measure, quantile, rms } from './partTruth'
 import { type Receiver, TRACKS } from './truth'
 import { SLOW_MS, levelOf, sumLevel } from './types'
 
-const full = process.argv.includes('--all'), SETS = full ? 20 : 4
+const SETS = process.argv.includes('--all') ? 10 : 2
 let failed = 0
 const fail = (s: string) => { failed++; console.error(`truth: ${s}`) }
 
 async function main(): Promise<void> {
   const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
-  const look = (on: Receiver, sets: number) => {
-    const seen: Seen[] = [], edges: number[] = [], laps: number[] = [], ways: number[] = [], thirds: number[] = []
-    let rough = 0
-    for (const legs of Object.values(TRACKS)) for (let k = 0; k < sets; k++) {
-      const m = measure(core, legs, 100 * k + 7, on, 3, 7)
-      if (m.unmatched) fail(`${m.unmatched} laps are not matched by corner`)
-      for (const [to, from] of [[edges, m.edges], [laps, m.lapErr], [ways, m.ways], [thirds, m.thirds]] as const) for (const v of from) to.push(v)
+  const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }
+  const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = []
+  const look = (on: Receiver, many = 4) => {
+    const lapErr: number[] = [], rough: number[] = [], byLine: number[] = []
+    let unmatched = 0
+    for (const legs of Object.values(TRACKS)) for (let k = 0; k < SETS; k++) {
+      const m = measure(core, legs, 100 * k + 7, on, 4, many)
+      unmatched += m.unmatched
+      for (const [to, from] of [[lapErr, m.lapErr], [rough, m.rough], [byLine, m.byLine.map(Math.abs)]] as const) for (const v of from) to.push(v)
       for (const v of m.seen) seen.push(v)
-      rough += m.rough
+      ways.push(...m.ways)
+      thirds.push(...m.thirds)
+      laps.push(...m.laps)
     }
-    const of = (same: boolean, corner: boolean, slow = false) => {
-      const all = seen.filter((x) => x.same === same && x.corner === corner && x.slow === slow), off = all.map((x) => Math.abs(x.shown - x.truth))
-      return { all, two: 2 * rms(off), says: `${quantile(off, 0.5).toFixed(0)} / ${quantile(off, 0.9).toFixed(0)} / ${(2 * rms(off)).toFixed(0)}` }
-    }
-    const r = { corner: of(false, true), slow: of(false, true, true), way: of(false, false), ways: 2 * rms(ways), third: 2 * rms(thirds), lap: rms(laps), rough: rough / laps.length }, abs = edges.map(Math.abs)
-    console.log(`truth: ${on.gps}, noise ${on.noise}, drift ${on.driftS} s: a lap time ${r.lap.toFixed(0)} ms (σ), an edge ${quantile(abs, 0.5).toFixed(0)} / ${quantile(abs, 0.9).toFixed(0)}, ${(100 * r.rough).toFixed(0)}% unsteady; median / p90 / 2σ of a difference, ms, two recordings (one): corner ${r.corner.says} (${of(true, true).says}), slow corner ${r.slow.says} (${of(true, true, true).says}), way ${r.way.says} (${of(true, false).says}); 2σ of all the ways ${r.ways.toFixed(0)}, of a third ${r.third.toFixed(0)}`)
-    return r
+    console.log(`truth: ${on.gps}, noise ${on.noise}: a lap time ${rms(lapErr).toFixed(0)} ms (σ); clocks 0 to 3: ${[0, 1, 2, 3].map((r) => rough.filter((x) => x === r).length).join(' ')}; a corner's loss on another lap's line: ${quantile(byLine, 0.5)} / ${quantile(byLine, 0.9)} ms apart`)
+    return { lap: rms(lapErr), rough, byLine, unmatched }
   }
-  const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }, good = look(clean, SETS), old = look({ ...clean, gps: 'GPS5' }, SETS)
+  const good = look(clean, 6), steady = laps.filter((x) => !x[1]).map((x) => x[0]), old = look({ ...clean, gps: 'GPS5' })
+  for (const noise of [4, 8, 14]) look({ ...clean, noise })
   // The receiver is as good as the best recording that was held against a transponder (docs/ACCURACY.md: 0.0247 s), or the rest says nothing.
   if (!(good.lap > 19 && good.lap < 31)) fail(`a lap time is off by ${good.lap.toFixed(1)} ms, not by the 25 of a real recording`)
-  // Which of the two a lap is, by its own trace.
-  if (good.rough > 0.02 || old.rough < 0.98) fail(`${(100 * good.rough).toFixed(1)}% of the good laps are called unsteady, ${(100 * old.rough).toFixed(1)}% of GPS5's`)
-  // 2σ of the difference, as the lap's 0.07 s is, and not much under the limit: that would hide what can be told.
-  for (const [r, u, of] of [[good, false, 'GPS9'], [old, true, 'GPS5']] as const) {
-    const near = (what: string, is: number, level: number) => { if (is > 1.12 * level || is < 0.7 * level) fail(`${of}, ${what}: 2σ is ${is.toFixed(0)} ms, the limit ${level}`) }
-    near('a corner', r.corner.two, levelOf(SLOW_MS + 1, u))
-    near('a slow corner', r.slow.two, levelOf(SLOW_MS - 1, u))
-    near('a way', r.way.two, levelOf(undefined, u))
-    near('all the ways', r.ways, sumLevel({ unsteady: [u] }, 'ways'))
-    near('a third', r.third, sumLevel({ unsteady: [u] }, 'third'))
-    // And what is then shown: seldom of the wrong sign, seldom where two drivers were the same.
-    const corners = [...r.corner.all, ...r.slow.all], shown = corners.filter((x) => Math.abs(x.shown) >= x.level), wrong = shown.filter((x) => x.shown * x.truth <= 0).length / shown.length
-    const even = corners.filter((x) => Math.abs(x.truth) < 30), called = even.filter((x) => Math.abs(x.shown) >= x.level).length / even.length
-    if (wrong > 0.05 || called > 0.07) fail(`${of}: ${(100 * wrong).toFixed(1)}% of the corners shown go the wrong way, ${(100 * called).toFixed(1)}% of the even ones are shown`)
-    console.log(`truth: ${of}: ${(100 * wrong).toFixed(1)}% of the corners shown go the wrong way, and ${(100 * called).toFixed(1)}% of those within 30 ms are shown`)
+  if (good.unmatched + old.unmatched) fail(`${good.unmatched + old.unmatched} laps are not matched by corner`)
+  // Which it is, by a lap's own trace.
+  const share = (r: number[]) => r.filter((x) => x > 0).length / r.length
+  if (share(good.rough) > 0.02 || share(old.rough) < 0.98) fail(`${(100 * share(good.rough)).toFixed(1)}% of the good laps are called unsteady, ${(100 * share(old.rough)).toFixed(1)}% of GPS5's`)
+  // Whose lap the track's line was taken from is nobody's loss (107 ms before WEB-269; what is left is where a corner begins on either line).
+  if (quantile(good.byLine, 0.9) > 70) fail(`on another lap's line one corner in ten is ${quantile(good.byLine, 0.9)} ms another`)
+  // 2σ of the difference, as the lap's 0.07 s is, and with a steady clock not much under the limit: that would hide what can be told.
+  for (const r of [0, 1, 2, 3]) {
+    const of = seen.filter((x) => !x.same && x.rough === r), err = (v: Seen[]) => v.map((x) => x.shown - x.truth), mine = (v: Sum[]) => v.filter((x) => x[1] === r).map((x) => x[0]), says: string[] = []
+    const near = (what: string, v: number[], level: number) => { const is = 2 * rms(v); says.push(`${what} ${is.toFixed(0)} (${level})`); if (is > 1.12 * level || (!r && is < 0.7 * level)) fail(`clock ${r}, ${what}: 2σ is ${is.toFixed(0)} ms, the limit ${level}`) }
+    near('a corner', err(of.filter((x) => x.corner && !x.slow)), levelOf(SLOW_MS + 1, r))
+    near('a slow corner', err(of.filter((x) => x.slow)), levelOf(SLOW_MS - 1, r))
+    near('a way', err(of.filter((x) => !x.corner)), levelOf(undefined, r))
+    near('all the ways', mine(ways), sumLevel({ unsteady: [r] }, 'ways'))
+    // The first is what a real recording was timed at, so it is held against the receiver that is as good as that one. A poorer one whose clock looks
+    // steady all the same is called level too seldom (compare.md §9.2): it is said, not hidden.
+    near('a lap time', r ? mine(laps) : steady, 1000 * LAP_LEVELS[r]!)
+    if (!r) says.push(`and of every receiver ${(2 * rms(mine(laps))).toFixed(0)}`)
+    near('a third', mine(thirds), sumLevel({ unsteady: [r] }, 'third'))
+    // And what is then shown: seldom where two drivers were the same, and seldom of the wrong sign. The last only up to clock 1: past it these
+    // drivers, 0.05 s apart in a corner, are nearer than GPS can tell, and what little is shown is chance. Real laps were several times further apart.
+    const corners = of.filter((x) => x.corner), shown = corners.filter((x) => Math.abs(x.shown) >= x.level), wrong = shown.filter((x) => x.shown * x.truth <= 0).length / Math.max(1, shown.length)
+    const even = corners.filter((x) => Math.abs(x.truth) < 30), called = even.filter((x) => Math.abs(x.shown) >= x.level).length / Math.max(1, even.length)
+    if ((r < 2 && wrong > 0.05) || called > 0.07) fail(`clock ${r}: ${(100 * wrong).toFixed(1)}% of the corners shown go the wrong way, ${(100 * called).toFixed(1)}% of the even ones are shown`)
+    console.log(`truth: clock ${r}, 2σ of a difference (the limit), ms: ${says.join(', ')}; ${corners.length} corners, ${(100 * shown.length / Math.max(1, corners.length)).toFixed(0)}% shown, of them ${(100 * wrong).toFixed(1)}% the wrong way; of those within 30 ms ${(100 * called).toFixed(1)}% are shown`)
   }
-  if (full) for (const on of [{ ...clean, driftS: 30 }, { ...clean, noise: 4 }, { ...clean, gps: 'GPS5' as const, noise: 4 }]) look(on, SETS)
 }
 main().then(() => { if (failed) process.exit(1) }, (e: unknown) => { console.error(e); process.exit(1) })

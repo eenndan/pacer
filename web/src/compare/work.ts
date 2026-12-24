@@ -1,5 +1,5 @@
 // Two to four laps through every corner and every way between (WEB-205): one answer for every page that sets laps side by side.
-// Pure, no DOM; compare/check.ts holds it. It runs in a worker (compare.worker.ts, social/corners.worker.ts), and is
+// Pure, no DOM; compare/check.ts holds it. It runs in a worker (compare.worker.ts), and is
 // imported by nothing on the page.
 //
 // Each lap is matched to the track by corner (align.ts), and measured on its own samples there: the times, the speeds, the
@@ -11,6 +11,7 @@ import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyz
 import type { LapTrace, Track } from '../social/contracts'
 import { fractionAt } from '../social/maths'
 import { lineOf, matchTo, resampled, traceOf, turned, warpBetween } from './align'
+import { asksOf } from './level'
 import { unsteady } from './steady'
 import { type CompareAnswer, type CompareAsk, type CornerCard, type Part, type Span, type Spans, type Through, levelOf } from './types'
 
@@ -113,8 +114,8 @@ export function compareMany(q: CompareAsk): CompareAnswer {
   /** From a place on a lap to that on the reference. */
   const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
   const spans = laps.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
-  const rough = laps.map(unsteady)
-  if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r) => levelOf(undefined, r)) }], corners: [], spans, unsteady: rough }
+  const rough = laps.map(unsteady), asks = laps.map(asksOf)
+  if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)), level: rough.map((r) => levelOf(undefined, r)) }], corners: [], spans, unsteady: rough, asks }
 
   const ids = laps.map((_, i) => i)
   const ca: CornerAnalysis = { totalRef: f.total, list: f.list, apexXY: [], stats: new Map(), warps: new Map(), segs: new Map(), aligns: new Map(f.on.map((w, i) => [i, w])) }
@@ -161,5 +162,5 @@ export function compareMany(q: CompareAsk): CompareAnswer {
     for (let a = 0; a <= last; a++) if (c.on[a]) { const from = a; while (c.on[a + 1]) a++; spans[i]!.brake.push(run(from, a)) }
     spans[i]!.coast = c.coasts.map((s) => run(s.i0, s.i1))
   })
-  return { laps: aligned, parts, corners, spans, unsteady: rough }
+  return { laps: aligned, parts, corners, spans, unsteady: rough, asks }
 }

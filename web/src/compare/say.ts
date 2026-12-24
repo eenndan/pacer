@@ -5,10 +5,13 @@
 
 import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { thirdOf } from './spread'
+import { SPREAD, thirdOf } from './spread'
+import { slotLevel } from './level'
 import { type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
-export const LEVEL = Math.round(1000 * LEVEL_S)   // ms, of a whole lap; a part's: partLevel
+export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told apart under it
+/** Under this many ms the two lap times are level. */
+export const lapMs = (a: Pick<CompareAnswer, 'asks'>, i = 0, j = 1): number => Math.round(1000 * slotLevel(a, i, j))
 /** Two brake points nearer than this are about the same place: 1.5 fixes of a 10 Hz GPS at the speed they begin at. */
 const BRAKE_M = 3, BRAKE_S = 0.15
 const SHARE = 0.6, MOST = 3      // the fewest corners that hold this much of what the corners lose, no more than three
@@ -32,14 +35,33 @@ export const gapOf = (a: Pick<CompareAnswer, 'parts'>, focus: number, ref = 0): 
 
 /** How the focus lap differs from the reference in a corner, m and m/s; 0 where the difference is too small to be told. `brakeM` above 0: it brakes earlier; the speeds above 0: it is quicker. */
 export interface Differs { brakeM: number; entry: number; min: number; exit: number }
+/** Two brake points nearer than this, in metres, are about the same place; the speed is the reference's where the earlier of them begins. */
+export function brakeLimit(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, brakeM: number, ref = 0): number {
+  const { lap } = a.laps[ref]!
+  return Math.max(BRAKE_M, BRAKE_S * atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM))
+}
 export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): Differs {
   const f = c.laps[focus]!, r = c.laps[ref]!, told = (d: number) => (Math.abs(d) >= LEVEL_SPEED ? d : 0)
   let brakeM = 0
-  if (f.brakeM !== null && r.brakeM !== null) {
-    const { lap } = a.laps[ref]!, onset = atFraction(lap.speed, c.apex - Math.max(f.brakeM, r.brakeM) / lap.lengthM), d = f.brakeM - r.brakeM
-    if (Math.abs(d) >= Math.max(BRAKE_M, BRAKE_S * onset)) brakeM = d
+  // A dip in the speed at the apex itself is no braking for the corner: set against a real brake point it read "35 m earlier" (WEB-272).
+  if (f.brakeM !== null && r.brakeM !== null && Math.min(f.brakeM, r.brakeM) >= BRAKE_M) {
+    const d = f.brakeM - r.brakeM
+    if (Math.abs(d) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), ref)) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
+}
+
+/** One lap's speed where it begins to brake for a corner, and at the corner's apex, m/s; null: no braking was found. */
+export function speedsAt(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, i: number): { onset: number | null; apex: number } {
+  const v = a.laps[i]!.lap.speed, m = c.laps[i]!.brakeM
+  return { onset: m === null ? null : atFraction(v, c.apex - m / a.laps[0]!.lap.lengthM), apex: atFraction(v, c.apex) }
+}
+/** How far apart the laps' brake points are, whole metres or feet as shown: null under two of them. `told`: GPS can tell. */
+export function brakeSpread(a: CompareAnswer, c: CornerCard): { early: number; late: number; apart: number; limit: number; told: boolean } | null {
+  const all = c.laps.flatMap((l, i) => (l.brakeM === null ? [] : [{ i, m: l.brakeM }])).sort((p, q) => q.m - p.m), [first] = all, last = all[all.length - 1]
+  if (!first || !last || all.length < 2) return null
+  const limit = brakeLimit(a, c, first.m, last.i)
+  return { early: first.i, late: last.i, apart: shownM(first.m - last.m), limit: Math.ceil(limit * U.m), told: first.m - last.m >= limit }
 }
 
 export interface Loss { part: number; name: string; corner?: number; lossMs: number; /** Its place; those that GPS cannot tell from the first of a place share it. 0: not ranked. */ rank: number; tied: boolean
@@ -93,6 +115,7 @@ function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: numbe
 /** The focus lap against the reference in at most three sentences. */
 export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): string[] {
   if (focus === ref) return []
+  const LEVEL = lapMs(a, focus, ref)
   const me = names[focus]!, them = names[ref]!, gap = gapOf(a, focus, ref), out: string[] = []
   const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lose.filter((r) => r.corner), inCorners = corners.reduce((s, r) => s + r.lossMs, 0)
   const ways = a.parts.reduce((s, p, k) => s + (p.corner || blind.some((b) => b.part === k) ? 0 : lossAt(a, k, focus, ref)), 0)
@@ -114,8 +137,8 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): strin
   else if (Math.abs(gap) >= LEVEL && a.corners.length && (behind || !gain.some((r) => r.corner))) {
     // Level in every corner, and not over the lap: it adds up.
     const way = (behind ? lose : gain)[0], third = thirdOf(a, focus, ref)
-    out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest a little in many places' : ''}.`
-      : third ? `Most of it is in the ${third} third of the lap, a little in many places.` : 'It is spread over the lap, a little in many places.')
+    out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
+      : third ? `Most of it is in the ${third} third of the lap.` : `${SPREAD}.`)
   }
 
   const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).slice(0, 2)
@@ -150,8 +173,8 @@ export function stretchName(a: CompareAnswer, [from, to]: Span): string {
   return a.parts.find((p) => mid_ >= p.from && mid_ <= p.to)?.name ?? 'The lap'
 }
 /** Under this many ms two laps are level on a stretch: as in the part it touches that is known the least. */
-export const stretchLevel = (a: Pick<CompareAnswer, 'parts'>, [from, to]: Span, i: number, j: number): number =>
-  Math.max(LEVEL, ...a.parts.filter((p) => (p.from + p.to) / 2 >= from && (p.from + p.to) / 2 <= to).map((p) => partLevel(p, i, j)))
+export const stretchLevel = (a: Pick<CompareAnswer, 'parts' | 'asks'>, [from, to]: Span, i: number, j: number): number =>
+  Math.max(from <= 0 && to >= 1 ? lapMs(a, i, j) : LEVEL, ...a.parts.filter((p) => (p.from + p.to) / 2 >= from && (p.from + p.to) / 2 <= to).map((p) => partLevel(p, i, j)))
 /** What is called level here, for the foot of a list: "under 0.10 s in a corner, 0.07 s elsewhere". */
 export function levelSays(a: Pick<CompareAnswer, 'parts'>, i: number, j: number): string {
   const of = (corner: boolean) => { const v = a.parts.filter((p) => !!p.corner === corner).map((p) => partLevel(p, i, j) / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo === hi ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` }

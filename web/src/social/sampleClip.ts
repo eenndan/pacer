@@ -1,4 +1,4 @@
-// The videos of the sample laps (WEB-105), drawn by this browser (world/clip.worker.ts) and played while they are (video/reels.ts, WEB-226);
+// The videos of the sample laps (WEB-105), drawn by this browser (world/clip.worker.ts, brought in by poster.worker.ts) and played while they are (video/reels.ts, WEB-226);
 // then kept where a shared lap's clip is kept. Asked for by the local api when such a lap is read; a server would simply have the file.
 
 import { Reel, canStream, reelUrl, reels } from '../video/reels'
@@ -31,7 +31,7 @@ const HANDS = 2, AHEAD = 4   // so many are made before they are asked to be see
 const hands: Hand[] = [], waiting: Making[] = []
 
 function hire(): Hand {
-  const h: Hand = { w: new Worker(new URL('../world/clip.worker.ts', import.meta.url), { type: 'module' }), at: new Set() }
+  const h: Hand = { w: new Worker(new URL('../world/poster.worker.ts', import.meta.url), { type: 'module' }), at: new Set() }
   const all = (line: string) => { hands.splice(hands.indexOf(h), 1); h.w.terminate(); for (const m of h.at) { m.reel.end(false); m.no(new Error(line)) } }
   h.w.onerror = (e) => all(e.message || 'the worker stopped')
   h.w.onmessage = ({ data }: MessageEvent<ClipTold>) => {
@@ -40,7 +40,7 @@ function hire(): Hand {
     if (data.part) m.reel.add(data.part)
     if (data.fraction !== undefined) { claimed(m.id, data.fraction) }
     if (data.line !== undefined) { m.reel.end(false); m.no(new Error(data.line)) }
-    if (data.done) m.reel.end(true)
+    if (data.done) m.reel.end(true, data.done)
     if (data.kept !== undefined) void prune().catch(() => []).then(m.ok)
     if (data.line !== undefined || data.kept !== undefined) { h.at.delete(m); next() }
   }

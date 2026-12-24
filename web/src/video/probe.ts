@@ -41,7 +41,7 @@ export function codecName(fourcc: string | undefined): string {
 /** The worker half: codec string, bitrate, WebCodecs support. Null when there is no worker. */
 async function askWorker(file: File): Promise<ProbeReply | null> {
   if (typeof Worker === 'undefined') return null
-  const w = new Worker(new URL('./proxy.worker.ts', import.meta.url), { type: 'module' })
+  const w = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'proxy' })
   try {
     return await new Promise<ProbeReply | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), 8000)
@@ -66,11 +66,12 @@ export async function probeVideo(file: File, info: ChapterVideo): Promise<ProbeR
   let mc: ProbeResult['info']
   try {
     if (navigator.mediaCapabilities?.decodingInfo) {
-      const r = await navigator.mediaCapabilities.decodingInfo({
+      // No answer in 3 s is none, as with the worker: the page must not stay without a word on a film that does not play (WEB-280).
+      const r = await Promise.race([navigator.mediaCapabilities.decodingInfo({
         type: 'file',
         video: { contentType, width: info.width, height: info.height, bitrate, framerate: info.fps || 30 },
-      })
-      mc = { supported: r.supported, smooth: r.smooth, powerEfficient: r.powerEfficient }
+      }), new Promise<null>((ok) => setTimeout(ok, 3000, null))])
+      if (r) mc = { supported: r.supported, smooth: r.smooth, powerEfficient: r.powerEfficient }
     }
   } catch {
     // An unparseable codec string throws: treat it as unknown, and let canPlayType decide.

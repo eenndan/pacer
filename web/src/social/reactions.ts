@@ -3,14 +3,16 @@
 // this browser's stand-in for other people: the sample drivers react to a shared lap over the minutes and days
 // after it. The same lap gets the same reactions at the same moments, and none is there before its time.
 
+import { levelFor } from '../compare/level'
 import type { ActivityItem, Comment, LapPost, LapTrace, User } from './contracts'
 import { answersTo, seedOf, threadsOn, type Wrote } from '../community/scenes/threads'
 import { honoursOf, sectorsOf } from './maths'
 import { rng } from './synthetic'
 
 const MIN = 60_000
-const SAID = ['Tidy lap. What are you running for gearing?', 'That last sector is quick!', 'I lose half a second to you before the hairpin alone.',
-  'Nice one. Was it windy?', 'You brake so late into turn one.', 'Saving this one to learn from.']
+// Said under a real lap by nobody who has looked at it: they ask, and claim nothing of its sectors or its braking (WEB-262).
+const SAID = ['Tidy lap. What are you running for gearing?', 'Which corner took you longest to get right?', 'What tyre pressures did you run?',
+  'Nice one. Was it windy?', 'Where do you brake for turn one?', 'Saving this one to learn from.']
 /** Two of them follow from the start, so the page has something to show before a lap is shared. */
 const FIRST_FOLLOWERS = Date.UTC(2026, 11, 20, 18, 40)
 
@@ -103,7 +105,7 @@ export function itemsOf(me: string, posts: readonly LapPost[], comments: readonl
   for (const steps of honoursOf(posts).book.values()) {
     steps.forEach((s, i) => {
       const by = steps[i - 1]?.lap
-      if (by && s.lap.author.id === me && by.author.id !== me) add('beaten', s.lap.id, by.author, by.createdAt, { lap: lap(mine.get(s.lap.id)!), by: { id: by.id, lapTimeS: by.lapTimeS } })
+      if (by && s.lap.author.id === me && by.author.id !== me) add('beaten', s.lap.id, by.author, by.createdAt, { lap: lap(mine.get(s.lap.id)!), by: { id: by.id, lapTimeS: by.lapTimeS }, ...levelFor(by, s.lap) })
     })
   }
   return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))

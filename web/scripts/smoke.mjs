@@ -8,17 +8,19 @@
 //   npm run smoke -- --plain                         Chrome with no 3D at all, for a machine without a graphics chip (CI): the lap films are drawn the app's plain way
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
+//   npm run smoke -- --throttle 6                  Chrome's processor so many times slower: what only CI's machine meets, here
 //
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
 import { spawn } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 
 const web = new URL('..', import.meta.url).pathname, args = process.argv.slice(2)
 const after = (k, none) => { const i = args.indexOf(k); return i < 0 ? none : args.splice(i, 2)[1] }
-const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
+const dist = after('--dist', join(web, 'dist')), jobs = Number(after('--jobs', 3)), throttle = Number(after('--throttle', 1)), engine = after('--browser', 'chrome'), show = args.includes('--show'), only = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(','))
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
 const RECORDING = ['GX019001.MP4', 'GX029001.MP4'].map((n) => join(web, 'src/demux/fixtures', n))   // two chapters of a made-up GoPro
 const expect = (ok, why) => { if (!ok) throw new Error(why) }
@@ -57,10 +59,80 @@ const demo = async ({ go, on }) => {
 /** The film in `video` moves by itself. */
 const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll('video')].filter((v) => { const was = v.__was; v.__was = v.currentTime; return !v.paused && was !== undefined && v.currentTime !== was }).length >= n, `${n} video(s) do not play`, n)
 
-const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/challenges',
+const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
   '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
 
+// A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up. __no: refused, by its name; __full:
+// there is no room for a sound.
+const voice = (page) => page.addInitScript(() => {
+  // On the prototype: WebKit makes `navigator.mediaDevices` anew, and what was put on it is gone.
+  if (typeof MediaDevices !== 'undefined') MediaDevices.prototype.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
+  const { warn } = console
+  console.warn = (...a) => { if (a[0] === '[talk] its sound:') window.__why = a[1]; warn(...a) }
+  const { put } = IDBObjectStore.prototype
+  IDBObjectStore.prototype.put = function (v, ...r) { if (window.__full && v?.v?.bytes) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
+})
+/** Two seconds of it, by the button that begins it. */
+const spoken = async (page, on, begin) => {
+  await on('button', begin).click()
+  await on('button', 'Stop').waitFor()
+  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await on('button', 'Stop').click()
+  await on('button', 'Listen').waitFor()
+}
+/** Whether this browser plays any sound at all: Firefox does not on a machine without a sound device, as CI's. It begins by the system's clock and fails
+ *  only then: the sound is to come to its end. Asked after a press; null: it does, else its reason. */
+const hears = (page) => page.evaluate(async () => {
+  const n = 16000, b = new DataView(new ArrayBuffer(44 + n)), put = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
+  put(0, 'RIFF'); b.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); put(36, 'data'); b.setUint32(40, n, true)
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128)
+  const url = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })), a = new Audio(url)
+  let no = ''
+  void a.play().catch((e) => { no = `${e.name} ${e.message}` })
+  for (let i = 0; i < 80 && !a.error && !no && !a.ended; i++) await new Promise((ok) => setTimeout(ok, 100))
+  URL.revokeObjectURL(url)
+  return a.ended && !a.error ? null : a.error?.message || no || `stood at ${a.currentTime} s`
+})
+/** The talk runs; its sound with it, or the page says that this browser plays none. */
+const given = async (page) => {
+  await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+  const deaf = await hears(page), said = deaf === null ? null : await page.locator('.tk-no').textContent({ timeout: 6000 }).catch(() => '')
+  if (said === null) { expect(!(await page.locator('.tk-no').count()), `a sound plays here, and the talk's does not: ${await page.locator('.tk-no').allInnerTexts()} ${await page.evaluate(() => window.__why)}`); return '' }
+  expect(/^(This browser can’t play its sound|Its sound didn’t start)/.test(said), `this browser plays no sound, and the page says "${said}": ${deaf}`)
+  return `no sound can be played here (${deaf}), and it says so`
+}
+/** A browser that has no recorder (Playwright's WebKit for Linux): it says so, offers no recording, and the same talk goes without a sound. */
+const recorder = (page) => page.evaluate(() => typeof MediaRecorder !== 'undefined')
+const unspoken = async (page, on, send) => {
+  await page.getByText('This browser can’t record sound. Go on without sound, or write.').waitFor()
+  expect(!(await on('button', 'Record').count()) && await on('button', 'Write').count(), 'a recording is offered, or writing is not')
+  await on('button', 'Without sound').click()
+  await on('button', 'Stop').waitFor()
+  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await on('button', 'Stop').click()
+  await on('button', 'Watch').waitFor()
+  await on('button', /^To the (message|review)$/).click()
+  await on('textbox', 'What is said').fill('Later on the brakes')
+  await on('button', send).click()
+  await on('button', /^Play the talk, /).filter({ hasText: 'No sound' }).click()
+  await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+  await page.getByText('Later on the brakes').first().waitFor()
+  expect(!(await page.locator('.tk-no').count()), 'a talk without a sound is said to have lost it')
+  return 'no recorder here: it says so, and the talk went without sound'
+}
+const toMessage = (page) => page.evaluate(() => { location.hash = '#/compare/s156/s1?talk&thread=th-rival' })
+/** Up to the recorder, from the request. */
+const toReview = async ({ page, go, on }) => {
+  await go('#/reviews')
+  await on('link', /What am I doing wrong here/).click()
+  await on('textbox', /^Note at C/).fill('Brake later')
+  await on('button', 'Answer by voice').click()
+  await on('region', 'Talk over it').or(on('button', /^Against/).first()).first().waitFor()
+  if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
+}
+/** How many sounds the community's store has; `n`: whether it is so many. */
+const sounds = (n) => new Promise((ok) => { const q = indexedDB.open('pacer-community'); q.onsuccess = () => { const db = q.result, all = db.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { db.close(); const k = all.result.filter((r) => r.c === '~talk-sounds').length; ok(n === undefined ? k : k === n) } } })
 const WALKS = {
   'home-picture': async ({ page, go }) => { await go('#/'); return lapPicture(page) },
   'home-picture-no-frames': async ({ page, go }) => {
@@ -115,6 +187,70 @@ const WALKS = {
     expect(Math.abs(seen[0].back - seen[1].back) < 500, `the films start again ${Math.abs(seen[0].back - seen[1].back).toFixed(0)} ms apart`)
     return `${name}: ${seen.map((r) => r.part.toFixed(1)).join(' and ')} s, over and over`
   },
+  // WEB-271: three laps on video at one place, and a clip that stands still at the apex and says so before it is saved.
+  'compare-three-and-freeze': async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1/s50')
+    await on('button', /^All 3/).click()
+    step('three films')
+    await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
+    await on('button', 'Play').first().click()
+    await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
+    const at = await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime))
+    expect(Math.max(...at) - Math.min(...at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)
+    step('a clip')
+    await page.locator('.cmp-play').click()
+    await on('button', 'Save a clip').click()
+    const save = page.locator('.card-go')
+    await save.waitFor({ timeout: 100_000 })
+    await page.locator('.card-set').getByRole('button', { name: 'Corner 1', exact: true }).click()
+    const long = async () => Number(/([\d.]+) s/.exec(await save.innerText())[1]), was = await long()
+    await page.locator('.card-set').getByRole('button', { name: 'Freeze', exact: true }).click()
+    await page.getByRole('group', { name: 'Freeze at' }).waitFor()
+    expect(Math.abs(await long() - was - 2) < 0.11, `held for 2 s, ${was} s are ${await long()} s`)
+    expect(/^About \d+ MB/.test(await page.locator('.card-said').innerText()), 'the size is not told')
+    return `${at.map((t) => t.toFixed(2)).join(', ')} s; a clip of ${was} s is ${await long()} s with a stop`
+  },
+  // What a view is made of is in its address: opened by somebody else, it is the same view.
+  'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
+    await go('#/compare/s156/s1/s50')
+    await on('button', 'C6, right 110 degrees').click()
+    await on('region', 'C6 in full').waitFor()
+    step('rows, axis, whose losses, reference')
+    await on('button', 'Speed difference').click()
+    await on('radio', 'Time').click()
+    await on('button', /^Make .* the reference$/).last().click()
+    await on('region', 'C6 in full').waitFor()   // the corner stays through a change of reference
+    // The address follows a third of a second after the last thing that changed: the laps that still come in are among them (WEB-280).
+    const says = () => /^#\/compare\/s50\/s1\/s156\?/.test(location.hash) && ['p=c6', 'x=s', 'diff'].every((x) => location.hash.includes(x))
+    await page.waitForFunction(says, null, { timeout: 10_000 }).catch(async () => expect(false, `the address says ${await page.evaluate(() => location.hash)}`))
+    step('opened anew')
+    const other = await ctx.newPage()
+    await other.addInitScript(() => localStorage.setItem('pacer.compare.channels', '["speed"]'))
+    await other.goto(page.url())
+    await other.getByRole('region', { name: 'C6 in full' }).waitFor()
+    expect(await other.getByRole('radio', { name: 'Time', exact: true }).getAttribute('aria-checked') === 'true', 'the axis is another')
+    expect(await other.getByRole('button', { name: 'Speed difference', exact: true }).getAttribute('aria-pressed') === 'true', 'the rows are others')
+    expect(await other.evaluate(() => localStorage.getItem('pacer.compare.channels')) === '["speed"]', "the reader's own rows are written over")
+  },
+  // A tablet, upright and on its side (WEB-272): one line of controls, a loss under the pictures plays in them, nothing hangs over the edge.
+  'compare-tablet': { as: { viewport: { width: 768, height: 1024 }, hasTouch: true }, walk: async ({ page, go, on, step }) => {
+    for (const [width, height] of [[768, 1024], [1024, 768]]) {
+      step(`${width} wide`)
+      await page.setViewportSize({ width, height })
+      // The second time the address is the same: nothing is loaded, the page is turned, and on a slow computer it is still drawn anew (WEB-280).
+      await go('#/compare/s156/s1/s50?ch=delta.speed')
+      const lost = on('button', /^C\d+: .* lost.*Play it$/).first()
+      await page.locator(width < 960 ? '.cs-tall' : '.cs-wide').waitFor().catch(() => { throw new Error(`the page is not drawn for ${width} px`) })
+      await lost.scrollIntoViewIfNeeded()
+      await lost.tap()
+      await on('group', /^Stop in C\d/).getByRole('button', { name: 'Apex' }).waitFor()
+      const seen = await page.evaluate(() => { const at = (n) => document.querySelector(`.cmp [aria-label="${n}"]`).getBoundingClientRect(); return { over: document.documentElement.scrollWidth - innerWidth, tops: ['One frame back', 'Loop', 'Full screen', 'More controls'].map((n) => Math.round(at(n).top + at(n).height / 2)), right: at('More controls').right, film: document.querySelector('.cmp-view').getBoundingClientRect().bottom } })
+      expect(seen.over <= 0 && seen.right <= width && new Set(seen.tops).size === 1 && seen.film > 120, `the bar is not one line in sight: ${JSON.stringify(seen)}`)
+      await on('button', 'More controls').tap()
+      await on('dialog', 'More controls').getByRole('button', { name: 'Zoom in' }).tap()
+      await page.keyboard.press('Escape')
+    }
+  } },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
@@ -173,6 +309,39 @@ const WALKS = {
     await on('radio', /^Running/).click()
     await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko' }).first().waitFor()
   },
+  'duel-other-terms': async ({ page, go, on }) => {
+    await go('#/duels')
+    await on('radio', /^Asked/).click()
+    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko challenges you' }).getByRole('link').first().click()
+    await on('button', 'Suggest other terms').click()
+    const sheet = on('dialog', 'New duel')
+    await sheet.getByRole('button', { name: /^Challenge / }).click()
+    await sheet.waitFor({ state: 'detached' })
+    await go('#/duels')
+    await on('radio', /^Asked/).click()
+    await page.getByText('Waiting for Gravel Gecko').first().waitFor()
+    if (await page.getByText('Gravel Gecko challenges you').count()) throw new Error('the first terms still wait for an answer')
+  },
+  club: async ({ page, go, on }) => {
+    await go('#/club/c-six-speed')
+    await on('button', 'Join the club').click()
+    await on('button', 'Pin a note').click()
+    const said = 'Wait for the kart to turn'
+    await page.getByRole('textbox', { name: /^Note at C/ }).fill(said)
+    await on('button', /^Pin at C/).click()
+    await page.getByText(said).waitFor()
+    await page.reload()
+    await page.getByText(said).waitFor()
+    await on('button', 'New day').click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Winter test')
+    await on('button', 'Make the day').click()
+    await on('heading', 'Winter test').waitFor()
+    await go('#/club/c-six-speed')
+    await page.getByRole('link', { name: /^Telemetry day: (?!Winter)/ }).first().click()
+    await on('button', /^C2: everybody/).click()
+    await on('link', 'Watch C2 in Compare').click()
+    await page.waitForURL(/#\/compare\/.+p=c2/)
+  },
   review: async ({ page, go, on }) => {
     await go('#/reviews')
     await on('link', /What am I doing wrong here/).click()
@@ -180,10 +349,15 @@ const WALKS = {
     await note.fill(said)
     await on('button', /^Add note at C/).click()
     await page.getByRole('radiogroup', { name: 'First thing to work on' }).getByRole('radio').first().click()
-    await on('button', 'Send review, 1 note').click()
-    await page.getByText(said).first().waitFor()
+    // Reloaded at once, a note is still there, to be sent (WEB-280).
     await page.reload()
-    await page.getByText(said).first().waitFor()
+    const send = on('button', 'Send review, 1 note')
+    await send.waitFor().catch(() => { throw new Error('a note is lost by a reload right after it was added') })
+    await send.click()
+    const sent = () => page.getByRole('article').filter({ hasText: said }).getByRole('button', { name: 'Delete your review' }).waitFor()
+    await sent().catch(() => { throw new Error('the review is not shown as sent') })
+    await page.reload()
+    await sent().catch(() => { throw new Error('a sent review is not there after a reload') })
   },
   'analysis-post': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1')
@@ -198,17 +372,18 @@ const WALKS = {
     await on('heading', title).first().waitFor()
   },
   'talk-over': async ({ page, go, on, step }) => {
-    // A made-up voice: no walk asks for a microphone.
-    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream } })
+    await voice(page)
     await go('#/compare/s156/s1')
     await on('button', 'Talk over it').first().click()
     await on('button', 'Record').click()
     step('recording')
     await on('button', 'Stop').waitFor()
     await on('button', 'C3').first().click()
-    await page.waitForTimeout(2500)
+    await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-7]$/).waitFor()
     await on('button', 'Stop').click()
-    await on('button', 'Keep').click()
+    await on('button', 'Listen').waitFor()
+    await on('button', 'Use it').click()
+    await on('button', /^Post it/).click()
     step('the composer')
     await on('textbox', 'What is said').fill('Later on the brakes')
     await page.getByRole('main').getByRole('button', { name: 'Post', exact: true }).click()
@@ -221,9 +396,98 @@ const WALKS = {
     await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]').value) > 1500, 'the talk does not run')
     expect(!(await page.getByText('isn’t in this browser').count()), 'the sound is not there')
   },
+  'talk-message': async ({ page, go, on, step }) => {
+    await voice(page)
+    await go('#/messages/th-rival')
+    const field = on('textbox', /^Message to/)
+    await field.fill('Look here')
+    await toMessage(page)
+    if (!(await recorder(page))) return unspoken(page, on, 'Send')
+    step('refused')
+    await on('button', 'Record').waitFor()
+    await page.evaluate(() => { window.__no = 'NotAllowedError' })
+    await on('button', 'Record').click()
+    await page.getByText(/^The microphone is blocked/).waitFor()
+    await page.evaluate(() => { window.__no = '' })
+    await spoken(page, on, 'Try again')
+    step('no room')
+    await page.evaluate(() => { window.__full = true })
+    await on('button', 'To the message').click()
+    await page.getByText(/^This browser has no room/).waitFor()
+    await page.evaluate(() => { window.__full = false })
+    await on('button', 'Try again').click()
+    step('sent')
+    await on('textbox', 'What is said').fill('Later on the brakes')
+    expect((await field.inputValue()) === 'Look here', 'what was typed is gone')
+    await on('button', 'Send').click()
+    const play = on('button', /^Play the talk, /)
+    await play.click()
+    const told = await given(page)
+    await on('button', 'Close the talk').click()
+    step('deleted')
+    await page.locator('.ms-m.mine').last().hover()
+    await page.locator('.ms-m.mine').last().getByRole('button', { name: 'React' }).click()
+    await on('button', 'Delete').click()
+    await until(page, sounds, 'its sound is still there', 0)
+    await on('button', 'Undo').click()
+    await play.waitFor()
+    await until(page, sounds, 'its sound did not come back', 1)
+    return told
+  },
+  'talk-no-recorder': async (at) => {
+    await at.page.addInitScript(() => { delete window.MediaRecorder })
+    await at.go('#/messages/th-rival')
+    await toMessage(at.page)
+    await unspoken(at.page, at.on, 'Send')
+    at.step('a review')
+    await toReview(at)
+    return unspoken(at.page, at.on, /^Send review/)
+  },
+  'talk-review': async ({ page, go, on, step }) => {
+    await voice(page)
+    await toReview({ page, go, on })
+    if (!(await recorder(page))) return unspoken(page, on, /^Send review/)
+    await spoken(page, on, 'Record')
+    await on('button', 'To the review').click()
+    step('waits')
+    await on('textbox', 'What is said').fill('Two corners')
+    await on('button', 'Remove the talk').click()
+    await on('button', 'Undo').click()
+    await on('textbox', 'What is said').waitFor()
+    expect((await on('textbox', /^Note at C/).inputValue()) === 'Brake later', 'the note is gone')
+    await on('button', /^Send review/).click()
+    step('sent')
+    await on('button', /^Play the talk, /).waitFor()
+    await on('button', 'Delete your review').click()
+    await until(page, sounds, 'its sound is still there', 0)
+    await on('button', 'Undo').click()
+    await on('button', /^Play the talk, /).click()
+    return given(page)
+  },
+  'talk-own-laps': async ({ page, go, on, step }) => {
+    await voice(page)
+    await go('#/analyse')
+    await on('button', 'Try the demo').click()
+    await on('button', 'Open analysis').click()
+    await on('group', 'Session summary').waitFor()
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    await on('button', 'Talk over it').click()
+    await spoken(page, on, 'Record')
+    await on('button', 'Use it').click()
+    await on('button', /^Keep it/).click()
+    step('whose')
+    await on('textbox', 'Your name').fill('Dana')
+    await on('button', 'Continue').click()
+    await on('button', 'Next').click()
+    await on('button', 'Open').click()
+    step('kept')
+    await on('slider', /^Place in the talk/).waitFor()
+    await page.getByText(/Only me/).first().waitFor()
+    expect((await page.evaluate(sounds)) === 1, 'its sound is not there')
+  },
   'analysis-play': async ({ page, go, on }) => {
     await go('#/analysis/an-s171-s4')
-    await on('button', '2 C3').click()
+    await on('button', /^2 C\d/).click()   // its second corner, whichever the figures name
     await on('link', 'Open in Compare').click()
     await on('heading', /loses time$/).waitFor()
   },
@@ -259,6 +523,32 @@ const WALKS = {
     await page.getByRole('row').filter({ hasText: '0:45.632' }).click()
     await page.getByRole('row', { selected: true }).filter({ hasText: '0:45.632' }).waitFor()
     await plays(page)   // a lap chosen starts by itself
+    // Tab goes as the eye does (WEB-251): the video, the map, the chart, then the laps at their right.
+    const names = ['Play', 'Track map', 'Speed and gap', 'Laps'], at = await page.evaluate(() => [...document.querySelectorAll('main :is(button, h2, [role=tab])')].map((e) => (e.ariaLabel || e.textContent).trim()))
+    const order = names.map((n) => at.findIndex((x) => x === n || (n === 'Play' && x === 'Pause')))
+    expect(order.every((n, i) => n >= 0 && (!i || n > order[i - 1])), `the panels do not follow what is seen: ${names.map((n, i) => `${n} ${order[i]}`).join(', ')}`)
+  },
+  // Half a window, or 200 % on a computer (WEB-263).
+  'demo-half-window': async ({ page, go, on }) => {
+    await demo({ go, on })
+    // Once more in a font a tenth wider than the Mac's, as Linux has them (WEB-280).
+    for (const font of ['its own font', 'a wide font']) for (const width of [720, 861, 1001]) {
+      if (font === 'a wide font') await page.evaluate(() => document.documentElement.style.setProperty('--font', 'Verdana, "DejaVu Sans"'))
+      await page.setViewportSize({ width, height: 900 })
+      await page.waitForTimeout(400)
+      const cut = await page.evaluate(() => ['.laps', '.track-name', '.side-tabs'].flatMap((q) => { const e = document.querySelector(q); return e.scrollWidth > e.clientWidth ? `${q} ${e.scrollWidth} in ${e.clientWidth} px` : [] }))
+      expect(!cut.length, `wider than its room at ${width}, ${font}: ${cut.join(', ')}`)
+    }
+  },
+  'corner-by-its-name': async ({ page, go, on }) => {
+    await demo({ go, on })
+    const map = on('img', /^Track map/)
+    await until(page, () => document.querySelector('.slot-map > canvas')?.__map?.comet, 'the map has no hands')
+    const [x, y] = await map.evaluate((c) => c.__map.names.get(5))
+    await map.click({ position: { x, y } })
+    await page.getByText(/^Playing lap 4 through C5/).waitFor()
+    // The player's clock, not a <video>: on a busy computer the corner is over on the drawn view before the demo's film is there (WEB-263)
+    await until(page, () => { const t = document.querySelector('.slot-video .player-clock')?.textContent, was = window.__clock; window.__clock = t; return was && t !== was }, 'the clock stands still')
   },
   'demo-compare': async ({ page, go, on }) => {
     await demo({ go, on })
@@ -298,6 +588,38 @@ const WALKS = {
     const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open /).first().click()])
     await asked.setFiles(RECORDING)
     await on('grid', 'Laps').waitFor()
+  },
+  // Clear library takes the recordings and nothing else, and Undo brings all of them back (WEB-263).
+  'library-clear': async ({ page, go, on, step }) => {
+    await go('#/u/apex_otter')
+    await on('button', 'Follow').click()
+    await on('button', /^Following/).waitFor()
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('grid', 'Laps').waitFor({ timeout: 40_000 })
+    await go('#/library')
+    await on('button', /^Open /).first().waitFor()
+    await page.waitForTimeout(500)
+    const kept = () => page.evaluate(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = no }), all = (n) => new Promise((ok) => { const q = db.transaction(n).objectStore(n).getAll(); q.onsuccess = () => ok(q.result) })
+      const out = { recordings: (await all('sessions')).map((r) => r.id).join(), laps: (await all('cache')).map((c) => `${c.id} ${c.session.laps.length} ${c.session.x.length}`).join(), rest: JSON.stringify([await all('pbs'), await all('social')]) }
+      db.close()
+      return out
+    })
+    const was = await kept()
+    step('clear')
+    await on('button', 'Back up, restore and your data').click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Clear library/ }).click()
+    await page.getByRole('group', { name: 'Clear library?' }).getByText('The video files themselves').waitFor()
+    await on('button', 'Clear 1 recording').click()
+    await on('button', 'Undo').waitFor()
+    const now = await kept()
+    expect(was.recordings && was.laps && !now.recordings && !now.laps, `not cleared: ${now.recordings}`)
+    expect(was.rest.length > 10 && now.rest === was.rest, 'something else went with the recordings')
+    step('undo')
+    await on('button', 'Undo').click()
+    await on('button', /^Open /).first().waitFor()
+    expect(JSON.stringify(await kept()) === JSON.stringify(was), 'Undo did not bring all of it back')
   },
   'backup-restore': async ({ page, ctx, go, on, step }) => {
     await go('#/u/apex_otter')
@@ -350,6 +672,46 @@ const WALKS = {
     for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
     return `${ROUTES.length} routes`
   },
+  /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
+  'styles-of-other-pages': async ({ page, go }) => {
+    const sheets = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.css')), wrong = []
+    let n = 0
+    for (const r of ['#/', '#/watch', '#/compare/s156/s1', '#/tracks', '#/records', '#/club/c-six-speed', '#/messages/th-rival', '#/analysis', '#/lap/s1', '#/me?goals', '#/analyse']) {
+      await page.goto('about:blank')
+      await go(r)
+      await until(page, () => document.querySelector('main, h1')?.textContent.trim(), `${r}: an empty page`)
+      // Not as links: the page asks for no sheet of its own that it finds linked already.
+      await page.evaluate(async (sheets) => {
+        const made = (text) => { const c = new CSSStyleSheet(); c.replaceSync(text); return c }
+        window.__sheets = await Promise.all(sheets.map(async (f) => { const c = made(await (await fetch(`assets/${f}`)).text()); c.disabled = true; return [f, c] }))
+        document.adoptedStyleSheets = [...window.__sheets.map(([, c]) => c), made('*, ::before, ::after { transition: none !important; animation: none !important }')]
+      }, sheets)
+      for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size)
+        await page.waitForTimeout(100)
+        // In one breath: without them, with them, and without them again. What differs by itself is no fault of theirs.
+        const look = () => page.evaluate(() => {
+          const all = [...document.body.querySelectorAll('*')].filter((e) => e.getClientRects().length), own = new Set([...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href.split('/').pop())), only = (on) => { for (const [f, c] of window.__sheets) c.disabled = !on || own.has(f) }
+          const LOOK = ['display', 'position', 'font-size', 'font-weight', 'line-height', 'color', 'background-color', 'padding', 'margin', 'gap', 'border', 'border-radius', 'overflow', 'opacity', 'grid-template-columns']
+          const look = () => all.map((e) => { const s = getComputedStyle(e), q = e.getBoundingClientRect(); return [...LOOK.map((k) => s.getPropertyValue(k)), [q.x, q.y, q.width, q.height].map(Math.round).join()] })
+          const was = look()
+          only(true)
+          const now = look()
+          only(false)
+          const again = look(), first = was.flatMap((w, i) => w.flatMap((v, k) => (v === again[i][k] && v !== now[i][k] ? [[i, k, v, now[i][k]]] : []))).sort((a, b) => (a[1] === LOOK.length) - (b[1] === LOOK.length))[0]
+          return { n: all.length, first: first && `${all[first[0]].tagName.toLowerCase()}.${all[first[0]].getAttribute('class')} ${LOOK[first[1]] ?? 'its place'}: ${first[2]}, then ${first[3]}` }
+        })
+        // A sheet of its own may still be on its way: what lasts is another page's.
+        let seen = await look()
+        for (let i = 0; i < 12 && seen.first; i++) { await page.waitForTimeout(400); seen = await look() }
+        n += seen.n
+        if (seen.first) wrong.push(`${r} at ${size.width}: ${seen.first}`)
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+    expect(!wrong.length, `another page's stylesheet changes ${wrong.join('\n        ')}`)
+    return `${n} elements`
+  },
   /** The main pages can be read and worked without a mouse (WEB-249): each word stands out from the very pixels behind it (4.5 to 1, 3 to 1 a large one, over
    *  half of its box), what answers a press can be reached with Tab, has a name, and Tab goes on from it. Both themes; one screen of each page. */
   readable: { as: { reducedMotion: 'reduce' }, walk: async ({ page, go }) => {
@@ -365,7 +727,9 @@ const WALKS = {
       await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
       await page.waitForFunction(() => document.querySelector('main')?.textContent.trim() && [...document.images].every((i) => i.complete), null, { timeout: 10_000 })
       await page.waitForTimeout(350)
-      const texts = await page.evaluate(() => {
+      // Words and picture are of two moments: something that came in between them would have a word measured where it no longer is. So both
+      // are taken again until every word is still there, the same, after the picture (WEB-251).
+      const read = () => page.evaluate(() => {
         const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
         for (let n; (n = walk.nextNode());) {
           const e = n.parentElement, range = document.createRange()
@@ -381,14 +745,24 @@ const WALKS = {
           const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
           if (A * alpha > 25) out.push({ said: n.data.trim().slice(0, 30), box: [r.x, r.y, r.width, r.height].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
         }
-        const s = window.__none = new CSSStyleSheet()
-        s.replaceSync('*, *::before, *::after { color: transparent !important; transition: none !important }')
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
         return out
       })
-      const shot = (await page.screenshot()).toString('base64')
+      let texts, shot
+      for (let tries = 0; ; tries++) {
+        texts = await read()
+        await page.evaluate(() => {
+          const s = window.__none = new CSSStyleSheet()
+          s.replaceSync('*, *::before, *::after { color: transparent !important; transition: none !important }')
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
+        })
+        shot = (await page.screenshot()).toString('base64')
+        await page.evaluate(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== window.__none) })
+        const after = new Set((await read()).map((t) => JSON.stringify(t))), gone = texts.filter((t) => !after.has(JSON.stringify(t)))
+        if (!gone.length) break
+        expect(tries < 20, `${r} ${theme}: never stands still: ${gone.slice(0, 3).map((t) => `"${t.said}"`).join(', ')}`)
+        await page.waitForTimeout(250)
+      }
       const { faint, stuck, n } = await page.evaluate(async ({ shot, texts }) => {
-        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== window.__none)
         const im = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true })
         c.drawImage(im, 0, 0)
         const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), light = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05
@@ -433,6 +807,37 @@ const WALKS = {
     expect(nodes[1] < nodes[0] + 1500, `the page keeps what it left: ${nodes.join(' nodes, then ')}`)
     return `${nodes.join(' nodes, then ')}`
   },
+  /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
+  'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
+    const c = await ctx.newCDPSession(page), finger = async (y, to) => {
+      const say = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y, id: 1 }] })
+      await say('touchStart', y)
+      for (let i = 1; i <= 12; i++) { await say('touchMove', y + ((to - y) * i) / 12); await page.waitForTimeout(14) }
+      await say('touchEnd')
+    }
+    await go('#/')
+    await page.locator('#topbar').getByRole('button', { name: 'Create' }).tap()
+    await on('dialog', 'Create').waitFor()
+    await page.waitForTimeout(400)
+    await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)
+    await on('dialog', 'Create').waitFor({ state: 'detached' })
+    await go('#/explore')
+    await page.locator('main a.pt').nth(9).waitFor()
+    await page.evaluate(() => scrollTo(0, 700))
+    await page.waitForTimeout(300)
+    const was = await page.evaluate(() => scrollY)
+    await page.evaluate(() => { location.hash = '#/lap/s1' })
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
+    await page.goBack()
+    await until(page, (y) => Math.abs(scrollY - y) < 3, 'Back does not return to the place on Explore', was, 5000)
+    await go('#/watch')
+    const at = (n) => page.locator(`.w-item:not([inert])[aria-posinset="${n}"]`).waitFor({ timeout: 5000 }).catch(() => { throw new Error(`Watch is not at lap ${n}`) })
+    await at(1)
+    await finger(700, 180)   // past the half: that is the next one, thrown or not
+    await at(2)
+    await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
+    await at(1)
+  } },
   'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await demo({ go, on })
     for (const width of [390, 360]) {
@@ -440,6 +845,13 @@ const WALKS = {
       await page.waitForTimeout(300)
       const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       expect(w <= 0, `the analysis scrolls sideways by ${w} px at ${width}`)
+      // The end of the page stands clear of the navigation under it (WEB-251).
+      const under = await page.evaluate(() => {
+        scrollTo(0, document.documentElement.scrollHeight)
+        const top = document.querySelector('nav').getBoundingClientRect().top, last = Math.max(...[...document.querySelectorAll('main button')].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom))
+        return last - top
+      })
+      expect(under <= 0, `the last button lies ${under.toFixed(0)} px under the navigation at ${width}`)
     }
   } },
 }
@@ -492,6 +904,7 @@ async function run(name) {
   })
   try {
     page = await ctx.newPage()
+    if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     const said = await walk({
       page, ctx, url,
       go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') },

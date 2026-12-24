@@ -139,7 +139,30 @@ Both `<video>`s go in one `.cmp-stage` grid. `data-view` on the stage picks the 
 - Cost: overlays blended by the compositor may lose the hardware overlay path. Measure on a phone before release.
 - The page has a strict `style-src` (`csp-plugin.mjs`): set styles through the DOM API, as the app does now, never a `style` string in HTML.
 
-### 4.3 Step two: FramePair (P0 behind a check, default after measuring)
+### 4.3 Step two: FramePair (measured in WEB-271, not shipped)
+**Built as a prototype, measured against the two `<video>` elements, and left out of the bundle.** The rule was: default only where it is better, and no worse in start-up and memory. It lost no fewer frames, and it starts later.
+
+How: synthetic films only (4K59.94 HEVC with a key frame a second; 720p29.97 H.264 likewise). Two laps from one file and from two; lap 2 near lap 1's pace ("mild") or gliding 0.5-2x ("wild"). Headless Chrome, 1440x900 at 2x, an M3 Pro, engines interleaved, 4 runs a cell. **The machine was busy with other work (load average 15-50), so start-up and seek vary a lot between runs.** Medians of the runs, elements / FramePair:
+
+| case | start-up ms | seek p50 ms | step p50 ms | apart p50, frames | apart p95, frames | memory MB |
+|---|---|---|---|---|---|---|
+| 4K, one file, mild, ghost | 172 / 239 | 125 / 176 | 83 / 17 | 0.7 / 0.3 | 2.0 / 0.7 | 638 / 323 |
+| 4K, two files, mild, side | 159 / 224 | 167 / 192 | 67 / 17 | 0.8 / 0.2 | 2.3 / 0.8 | 502 / 188 |
+| 4K, one file, wild, side | 373 / 348 | 184 / 257 | 91 / 17 | 0.9 / 0.3 | 3.8 / 0.9 | 554 / 248 |
+| 4K, two files, wild, side | 122 / 235 | 175 / 217 | 75 / 17 | 0.9 / 0.3 | 3.8 / 0.9 | 498 / 184 |
+| 720p, one file, mild, ghost | 31 / 92 | 17 / 50 | 17 / 17 | 0.7 / 0.3 | 1.8 / 0.8 | 210 / 109 |
+| 720p, two files, wild, side | 31 / 64 | 22 / 42 | 17 / 17 | 0.8 / 0.4 | 2.1 / 1.0 | 273 / 87 |
+
+- **Lost frames** (counted as in section 2: a frame the screen has no refresh for is no loss): medians -0.2 to 0.5 % at 4K for both. At 720p lap 2 lost 1.6-1.7 % with elements and 0 % with FramePair, but the elements' runs drew at 44-49 Hz there and FramePair's at 60, so that is not a clean win.
+- `droppedVideoFrames` says 180-206 in 10 s where lap 2 runs at up to 2x, while the avoidable loss is about nothing: 60 pictures a second cannot show 120. WEB-262's 3-11 % is probably this. That is a guess: its runs were not repeated.
+- **Apart, by a barcode in real screenshots:** at 4K about the same in the middle (0.1-0.9 frames against 0.3-0.8), with a better worst case for FramePair (up to 1.0 against up to 3.1). At 720p FramePair was worse in the middle (0.7-1.9 against 0.6-0.7): its two canvases are not shown in one refresh. One canvas for both would mend that; not built.
+- **What it wins:** a step takes one refresh instead of 4-5 at 4K, the two stay closer by the decoder's clock, and memory is a half to a third.
+- **What it costs:** it starts 60-110 ms later in five of the six cases, seeks 25-75 ms later, and adds about 159 KB (raw) of worker.
+
+If it is taken up again: use it for stepping while paused, where it is plainly better, and leave playing to the elements. The design below is kept for that.
+
+**Three and four laps** (`compare/Grid.tsx`) run on elements. Measured at load 13-16 with 2, 3 and 4 films: at 4K60 the further laps keep to lap 1 within 1.3 ms p50 and 2 ms p95, laps 2-4 each lose about 3.5 % of their frames, and it is the same 3.5 % with two films as with four. At 720p30 the loss is at most 0.3 %. Memory at 4K: 77 MB for two, 208 for three, 323-327 for four. So four is the cap because the table holds four laps, not because of the decoder. All of them ran at lap 1's pace here; four 4K films gliding at different paces, and any phone, were not measured.
+
 Why not rate control alone: rVFC is best effort and the web.dev article itself points to WebCodecs for frame-accurate work [S1]; WebKit has open bugs on wrong `mediaTime` and wrong frames from it [S4]. Two media elements have no promise of staying together.
 
 **Pipeline** (one worker, both clips):

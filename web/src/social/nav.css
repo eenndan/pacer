@@ -10,7 +10,7 @@
 :is(#nav, #topbar) :is(.activity, .messages).new::before { content: attr(data-n); position: absolute; left: 26px; top: 7px; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--like); color: #fff; box-shadow: 0 0 0 2px var(--bg); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
 [data-theme=dark] :is(#nav, #topbar) :is(.activity, .messages).new::before { color: #1a0008; }
 
-#nav.rail { position: fixed; z-index: 10; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s3) var(--s3); border-right: 1px solid var(--hair); background: var(--bg); }
+#nav.rail { position: fixed; z-index: 10; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s3) var(--s3) calc(var(--s3) + env(safe-area-inset-left)); border-right: 1px solid var(--hair); background: var(--bg); }
 #nav.rail > .nav-brand { flex: none; height: 72px; padding: 0 var(--s2); }
 #nav.rail > .nav-i { min-height: 48px; flex: 0 1 48px; padding: 0 11px; border-radius: var(--r-m); text-align: left; }
 #nav.rail > .more { margin-top: auto; }
@@ -52,7 +52,6 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
 #social { display: none; min-width: 0; }
 body.social > #app { display: none; }
 body:is(.social, .home) > #social { display: block; }
-@media (max-width: 767px) { .error:not(.alone) { bottom: calc(var(--bar-b) + var(--s3)); } }
 /* What becomes of a lap file (WEB-115), over any page. */
 #lapnote { position: fixed; z-index: 20; bottom: calc(var(--bar-b) + var(--s4)); left: calc(50% + var(--rail) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content;
   max-width: calc(100vw - var(--rail) - 2 * var(--s3)); margin: 0; padding-left: var(--s4); border-radius: var(--r-m); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -64,3 +63,5 @@ body:is(.social, .home) > #social { display: block; }
 @media (max-width: 767px) { .head-acts > a.act.round { display: none; } }
 /* As tall as its page, so that the room kept for the phone's bar is below the last line (WEB-217). */
 @media (max-width: 767px) { body:is(.social, .home) { height: auto; min-height: 100%; } }
+/* Beside its word there is room at the row's end: "99+" would lie on it. */
+@media (min-width: 1264px) { body:not(:has(.ms)) #nav :is(.activity, .messages).new::before { left: auto; right: 12px; top: 50%; margin-top: -8px; } }

@@ -105,14 +105,31 @@ export interface Removed { rec: SessionRecord; cache?: CachedSession }
 /** Out of the store, and what is needed to put it back. */
 export async function remove(rec: SessionRecord): Promise<Removed> {
   let out: Removed = { rec }
-  await change(['sessions', 'cache'], [['sessions', rec.id], ['cache', rec.id]], (now?: SessionRecord, cache?: CachedSession) => {
+  await change(['sessions', 'cache', 'social'], [['sessions', rec.id], ['cache', rec.id]], (now?: SessionRecord, cache?: CachedSession) => {
     out = { rec: now ?? rec, cache }
-    return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }]
+    return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }, { store: 'social', del: `~lib:${rec.id}` }]   // its best lap, noted by compare/storeLaps.ts
   })
   return out
 }
 /** `add`: opened again meanwhile, the newer one stands. */
 export const putBack = ({ rec, cache }: Removed): Promise<void> => write([{ store: 'sessions', add: rec }, ...(cache ? [{ store: 'cache' as const, add: cache }] : [])])
+/** WEB-263: "Clear library" (LibraryController._clear_library): every recording out in one step, all of them or none; what the desktop keeps apart
+ *  as session records and marks is in the record here, and goes with it. Nothing else is touched. What comes back is for the way back. */
+export async function clear(): Promise<Removed[]> {
+  let out: Removed[] = []
+  await change(['sessions', 'cache'], [['sessions', null], ['cache', null]], (recs: SessionRecord[], caches: CachedSession[]) => {
+    const by = new Map(caches.map((c) => [c.id, c]))
+    out = recs.map((rec) => ({ rec, cache: by.get(rec.id) }))
+    return [...recs.map((r) => ({ store: 'sessions' as const, del: r.id })), ...caches.map((c) => ({ store: 'cache' as const, del: c.id }))]
+  })
+  return out
+}
+/** One opened again meanwhile stands as it is now. */
+export const putAllBack = (gone: Removed[]): Promise<void> =>
+  change(['sessions', 'cache'], [['sessions', null]], (now: SessionRecord[]) => {
+    const here = new Set(now.map((r) => r.id))
+    return gone.filter(({ rec }) => !here.has(rec.id)).flatMap(({ rec, cache }) => [{ store: 'sessions' as const, put: rec }, ...(cache ? [{ store: 'cache' as const, put: cache }] : [])])
+  })
 
 export const TITLE_MAX = 60
 /** An empty name is the files' again. */

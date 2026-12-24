@@ -17,7 +17,7 @@ export interface PlayerProps {
   session: Session
   files: ChapterFile[]
   lapN: number | null
-  onFrame?: (sampleIdx: number) => void
+  onFrame?: (sampleIdx: number, mediaT: number) => void
   apiRef?: { current: VideoSync | null }
   onUnsupported?: (reason: string) => void
   /** Persistent dropped frames on the original (> 10 % over 3 s of play). */
@@ -193,7 +193,7 @@ export function Player(props: PlayerProps) {
     if (props.alternates?.length) sync.setAlternates(props.alternates)
     const off = sync.onFrame((idx, t) => {
       const p = propsRef.current
-      p.onFrame?.(idx)
+      p.onFrame?.(idx, t)
       bar.set(t)
       ruler?.at(t)
       const lap = p.lapN === null ? undefined : p.session.laps.find((l) => l.n === p.lapN)

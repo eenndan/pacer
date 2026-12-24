@@ -16,7 +16,13 @@
 .k-chips { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
 .k-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--sf2); color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: transform var(--d-2) var(--out), background var(--d-2); }
 .k-chip[aria-pressed=true], .k-chip[aria-current] { background: var(--fg); color: var(--bg); } .k-chip.tag { min-height: 24px; padding: 0 var(--s2); font-size: 12px; color: var(--fg-2); }
-@media (pointer: coarse) { :is(button, a).k-chip::after { content: ""; position: absolute; inset: -4px 0; } }
+/* A finger's 44 px, wherever the thing itself is lower (WEB-258). A row that scrolls would cut them off: it has the room, and takes none. */
+:where(.k-btn.small) { position: relative; }
+@media (pointer: coarse) {
+  :is(button, a):is(.k-chip, .k-btn.small)::after { content: ""; position: absolute; inset: -4px 0; }
+  .k-seg > :is(button, a)::after { content: ""; position: absolute; inset: -3px 0; } .k-tabs > :is(button, a)::before { content: ""; position: absolute; inset: 0 -9px; }
+  :where(.k-chips) { padding-block: 4px; margin-block: -4px; }
+}
 
 /* One moving mark under equal choices. */
 .k-seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: var(--r-m); background: var(--sf2); }
@@ -27,10 +33,11 @@
 /* The other look: words with the kerb under the chosen one. */
 .k-tabs { display: flex; gap: var(--s5); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--hair); }
 .k-tabs > :is(button, a) { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--fg-2); font-size: 15px; font-weight: 650; text-decoration: none; }
-.k-tabs > :is(button, a):hover { color: var(--fg); background: none; text-decoration: none; }
+@media (hover: hover) { .k-tabs > :is(button, a):hover { color: var(--fg); background: none; text-decoration: none; } }
 .k-tabs > :is([aria-checked=true], [aria-current]) { color: var(--fg); } .k-tabs > :is([aria-checked=true], [aria-current])::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--flame); transform: skewX(-12deg); transform-origin: 0 50%; }
 
-@media (max-width: 767px) { .k-tabs { gap: 18px; } }
+/* The first and the last word are as wide to a finger as those between: the row begins before them. */
+@media (max-width: 767px) { .k-tabs { gap: 18px; } .k-tabs:not(.fd-bar > *) { margin-inline: -9px; padding-inline: 9px; border: 0; background: linear-gradient(var(--hair), var(--hair)) 0 100% / 100% 1px no-repeat content-box; } }
 /* A row wider than the page fades where it goes on, until its end is reached. Without scroll timelines it is cut, as before. */
 @property --k-fade { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @supports (animation-timeline: scroll()) { :is(.k-tabs, .k-chips) { mask-image: linear-gradient(90deg, #000 calc(100% - var(--k-fade)), #0000); animation: k-fade linear both; animation-timeline: scroll(self inline); } @keyframes k-fade { 0%, 85% { --k-fade: 36px; } } }

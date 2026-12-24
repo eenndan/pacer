@@ -2,10 +2,12 @@
 // names here, each field held to its range, as social/backupCheck.ts does for the laps: one of another shape would stop every page that lists it,
 // at every start. A new collection, or a new field of one, belongs here too; scripts/contract/backup_check.ts looks for the collections. Pure, no DOM.
 import { drawingOf, markOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
+import { keyOf, meetOf } from '../clubs/rules'
 import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
 import { plainText } from '../social/outside'
+import { readTalk } from '../talk/clock'
 import type { Dump, Kept } from './store'
-import { DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { CLUB_NOTE_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -37,23 +39,30 @@ const attach: Of = (v) => {
 const notes = list(of({ ...place, id, text: text(WORDS_MAX), 'mark?': (m) => markOf(m) ?? no(), 'drawing?': drawing }), NOTES_MAX)
 const said = { id, by: id, at }, liked = { ...said, of: id }, side = or(of({ id, at, s: S }), null), score = two(or(num(-86400, 86400), null))
 
+/** Its drawings are on the two laps it is about. */
+const talked = (f: Of): Of => (v) => { const o = f(v) as Obj; return o.talk === undefined ? o : { ...o, talk: readTalk(o.talk, (p) => p === o.a || p === o.b) ?? no() } }, any: Of = (v) => v
+/** WEB-268. A message's is over the comparison in it; a review's names its two laps. */
+const spoke: Of = (v) => { const o = v as Obj, on = o.attach as Obj | undefined; if (o.talk === undefined) return o; if (on?.kind !== 'compare' || o.deleted) return no(); return { ...o, talk: (talked(any)({ a: on.a, b: on.b, talk: o.talk }) as Obj).talk } }
+const answered: Of = (v) => { const o = v as Obj; return (o.talk === undefined) !== (o.a === undefined) || (o.a === undefined) !== (o.b === undefined) || (o.a !== undefined && o.a === o.b) ? no() : o }
 export const SHAPES: Record<string, Of> = {
-  analyses: of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at }),
+  analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any })),
   'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
   sets: of({ ...said, title: text(60, 1), about: text(160), visibility: one(...VISIBILITIES) }), 'set-items': of({ ...said, set: id, post: id, 'note?': text(140) }),
   'place-reactions': of({ ...said, postId: id, atM: M, what: one(...REACTIONS) }), reactions: of({ ...liked, what: one(...REACTIONS) }), 'comment-more': of({ id, by: id, 'toM?': M, 'vs?': id, 'drawing?': drawing, 'answered?': one(true, false) }),
-  'friend-letters': of({ ...said, post: id, ref: id, note: text(NOTE_MAX), 'drivenOn?': (v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : no()), 'answers?': id, 'analysis?': of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes }) }),
+  'friend-letters': of({ ...said, post: id, ref: id, note: text(NOTE_MAX), 'drivenOn?': (v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : no()), 'answers?': id, 'analysis?': talked(of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes, 'talk?': any })) }),
   'friend-sent': of({ id, by: id, of: id }),
   stories: (v) => { const s = of({ ...said, 'attach?': attach, 'words?': text(140), 'poll?': of({ ask: text(80, 1), a: attach, b: attach, 'votes?': two(int(0, 1e6)) }) })(v) as Obj; return s.attach || s.poll ? s : no() },
   votes: of({ id, by: id, of: id, side: one(0, 1) }), highlights: of({ ...said, title: text(30, 1), stories: list(id, 1000) }),
   'review-asks': of({ ...said, postId: id, 'vs?': id, ask: text(200, 1), corners: list(corner, 3), 'people?': list(id, 3), 'clubId?': id, 'anyone?': yes, 'closed?': yes }),
-  reviews: of({ ...liked, first: corner, summary: text(500), notes: list(of({ ...place, id, kind: one('keep', 'try', 'question'), text: text(WORDS_MAX), 'done?': yes }), 20) }), 'review-marks': of(liked),
-  threads: of({ ...said, people: list(id, GROUP_MAX), 'name?': text(80, 1) }), messages: of({ ...said, thread: id, text: text(MESSAGE_MAX), 'attach?': attach, 'replyTo?': id, 'deleted?': yes }),
+  reviews: (v) => answered(talked(of({ ...liked, 'a?': id, 'b?': id, 'talk?': any, first: corner, summary: text(500), notes: list(of({ ...place, id, kind: one('keep', 'try', 'question'), text: text(WORDS_MAX), 'done?': yes }), 20) }))(v)), 'review-marks': of(liked),
+  threads: of({ ...said, people: list(id, GROUP_MAX), 'name?': text(80, 1) }), messages: (v) => spoke(of({ ...said, 'talk?': any, thread: id, text: text(MESSAGE_MAX), 'attach?': attach, 'replyTo?': id, 'deleted?': yes })(v)),
   'thread-marks': of({ id, by: id, thread: id, 'seen?': at, 'muted?': yes, 'left?': at, 'accepted?': yes }),
   // Laps the sample opponent drove for it are in no backup: while it runs they drive again (WEB-261).
   duels: (v) => { const { drove, ...k } = of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
     'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) })(v) as Obj; return k.result && drove !== undefined ? { ...k, drove } : k },
   'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
+  'club-days': of({ ...said, club: id, day: (v) => (typeof v === 'string' && meetOf(v) ? id(v) : no()), 'title?': text(TITLE_MAX, 1) }), 'club-corners': of({ ...said, club: id, week: int(0, 1e5), track: id, vehicleClass: one(...VEHICLE_CLASSES), corner }),
+  'club-notes': of({ ...said, club: id, track: id, vehicleClass: one(...VEHICLE_CLASSES), corner, text: text(CLUB_NOTE_MAX, 1) }), 'club-guests': of({ ...said, club: id, user: id }), 'club-covers': of({ ...said, track: id }),
   guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),
 }
 /** A record out of a backup, made anew; null: it does not hold; undefined: a collection this build knows nothing of. */
@@ -62,4 +71,11 @@ export function shaped(r: unknown, by: string): Dump[number] | null | undefined 
   if (typeof c !== 'string') return null
   if (!Object.hasOwn(SHAPES, c)) return /^[a-z][a-z-]{1,30}$/.test(c) ? undefined : null
   try { return obj(v).by === by ? { c, v: SHAPES[c]!(v) as Kept } : null } catch { return null }
+}
+
+/** A record at a track that is here under another id (WEB-261): `trackId`, `track`, and the first word of a club day's key. */
+export function atTracks<T extends object>(v: T, tracks: ReadonlyMap<string, string>): T {
+  const was = v as { trackId?: unknown; track?: unknown; day?: unknown }, to = (id: unknown): string | undefined => (typeof id === 'string' ? tracks.get(id) : undefined)
+  const a = to(was.trackId), b = to(was.track), m = typeof was.day === 'string' ? meetOf(was.day) : null, c = m && to(m.track)
+  return a || b || c ? { ...v, ...(a ? { trackId: a } : {}), ...(b ? { track: b } : {}), ...(c ? { day: keyOf({ ...m!, track: c }) } : {}) } : v
 }

@@ -66,9 +66,10 @@ export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
 
 // ---- 4 messages ------------------------------------------------------------------------------------------
 
-export interface Message { id: string; threadId: string; from: User; at: number; text: string; attach?: Attached; reacted?: Reacted; replyTo?: string; deleted?: true; mine?: boolean; sample?: boolean }
+/** `talk`: over the comparison that is attached (WEB-268); its sound is talk/keep.ts's, by the message's id. */
+export interface Message { id: string; threadId: string; from: User; at: number; text: string; attach?: Attached; talk?: Talk; reacted?: Reacted; replyTo?: string; deleted?: true; mine?: boolean; sample?: boolean }
 export interface Thread { id: string; people: User[] /* without the reader */; name?: string; last: Message | null; unread: number; request?: true; muted?: boolean; sample?: boolean }
-export interface MessageDraft { key?: string; text: string; attach?: Attach; replyTo?: string }
+export interface MessageDraft { key?: string; text: string; attach?: Attach; talk?: Talk; sound?: Blob; replyTo?: string }
 export const MESSAGE_MAX = 1000
 export const GROUP_MAX = 8
 
@@ -86,6 +87,9 @@ export interface Duel {
   /** WEB-221: how long it runs, and the corners each side is quicker through (the rest are level), once they were counted. */
   days?: number
   corners?: { from: number; to: number; level: number }
+  /** WEB-275: under this many seconds the two scores are level, and at the end nobody has won; from both sides' laps, so both read the same.
+   *  Absent: corners are counted, there are no two scores, or the result was kept: then `winner` says it. */
+  levelS?: number
 }
 /** WEB-221: one line of a duel's talk. */
 export interface DuelWord { id: string; duelId: string; author: User; text: string; at: number; mine?: boolean; sample?: boolean }
@@ -97,13 +101,13 @@ export const DUELS_MAX = 5
 
 export type NoteKind = 'keep' | 'try' | 'question'
 export interface ReviewNote extends Place { id: string; kind: NoteKind; text: string; done?: true }
-export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; helped?: true; sample?: boolean }
+export interface Review { id: string; by: User; at: number; notes: ReviewNote[]; first: number /* corner */; summary: string; /** An answer by voice (WEB-268), over laps `a` and `b`; its sound goes by the review's id. */ spoken?: { a: string; b: string; talk: Talk }; helped?: true; sample?: boolean }
 export interface ReviewRequest {
   id: string; lap: LapPost; vs?: LapPost; ask: string; corners: number[]; to: { users?: User[]; club?: Pick<Club, 'id' | 'name'>; anyone?: true }
   at: number; state: 'open' | 'answered' | 'closed'; reviews: Review[]; after?: LapRef /* the lap that followed */; mine?: boolean; sample?: boolean
 }
 export interface ReviewAsk { key?: string; postId: string; vs?: string; ask: string; corners?: number[]; to: { handles?: string[]; clubId?: string; anyone?: true } }
-export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string }
+export interface ReviewDraft { key?: string; notes: Omit<ReviewNote, 'id' | 'done'>[]; first: number; summary: string; spoken?: { a: string; b: string; talk: Talk }; sound?: Blob }
 export type ReviewBox = 'open' | 'asked' | 'mine'
 
 // ---- 7 recap ---------------------------------------------------------------------------------------------
@@ -144,6 +148,10 @@ export interface Puzzle {
 export interface Collection { id: string; owner: User; title: string; about: string; visibility: Visibility; items: { post: LapPost; note?: string }[]; mine?: boolean; sample?: boolean }
 export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility }
 export const COLLECTION_MAX = 100
+
+// ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
+
+export const CLUB_NOTE_MAX = 280
 
 /** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
 export type Compares = Commenters

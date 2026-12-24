@@ -2,44 +2,43 @@
 // with: every press on it, on the charts and on the lists is written down on the sound's clock (clock.ts). Nothing of the screen is recorded.
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { composeHref } from '../analyses/compose'
-import { usePair } from '../analyses/usePair'
 import { attachOf, post } from '../compare/Tray'
-import type { Studio } from '../compare/store'
+import type { Slot, Studio } from '../compare/store'
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { TALK_MAX_MS, Tape, WORDS_MAX, clockOf, type Moment, type Talk } from './clock'
-import { putDraft } from './keep'
-import { lookNow, take, type Hands } from './live'
+import { NoRoom, mute, putDraft } from './keep'
+import Listen from './Listen'
+import { aimOf, lookNow, take, type Aim, type Hands } from './live'
 import { Mic, NoMic, canRecord } from './mic'
-import { Replay } from './Replay'
+import { askWay, givenOf, goWay, idsOf, shared, type Made } from './Where'
 import './talk.css'
 
 type Phase = 'ask' | 'opening' | 'count' | 'on' | 'ending' | 'done'
-interface Made { talk: Talk; sound?: Blob; a: string; b: string }
 const FEW_MS = 1000
-
-function Listen(props: { made: Made }) {
-  const { made } = props, { pair, error } = usePair(made.a, made.b)
-  return error ? <p>{error}</p> : pair ? <Replay pair={pair} talk={made.talk} sound={async () => made.sound ?? null} /> : <div class="tk-wait" aria-busy="true" />
-}
+const backTo = (aim: Aim): string => (aim.to === 'thread' ? to.messages(aim.id) : to.review(aim.id))
+/** The lap in focus and the reference: what is talked over. */
+const pairOf = (st: Studio): readonly [Slot, Slot] | null => { const { slots, focus } = st.s, a = slots[focus], b = slots[0]; return a && b && focus ? [a, b] : null }
 
 function Bar(props: { st: Studio; close: () => void }) {
-  const { st, close } = props
-  const [phase, be] = useState<Phase>('ask'), [n, count] = useState(3), [no, refuse] = useState<string | null>(canRecord() ? null : 'This browser can’t record sound.'), [made, keep] = useState<Made | null>(null), [heard, hear] = useState(true)
+  const { st, close } = props, aim = aimOf(st), [full, noRoom] = useState(false), [busy, hold] = useState(false)
+  const [phase, be] = useState<Phase>('ask'), [n, count] = useState(3), [no, refuse] = useState<string | null>(canRecord() ? null : 'This browser can’t record sound.'), [made, keep] = useState<Made | null>(null), [heard, hear] = useState<string | null>(null)
   const mic = useRef<Mic | null>(null), rec = useRef<{ stop: () => Promise<void> } | null>(null), alive = useRef(true), level = useRef<HTMLElement>(null), left = useRef<HTMLSpanElement>(null), first = useRef<HTMLButtonElement>(null)
   const free = () => { mic.current?.close(); mic.current = null }
   useEffect(() => () => { alive.current = false; rec.current = null; take(null); free() }, [])
   useEffect(() => { first.current?.focus({ preventScroll: true }) }, [phase])
-  const leave = () => { if (phase === 'done' && made) toast('Talk thrown away', { action: { label: 'Undo', run: () => openBar(st, made) } }); close() }
+  const leave = () => { if (phase === 'done' && made) toast('Talk thrown away', { action: { label: 'Undo', run: () => openBar(st, made) } }); close(); if (phase === 'ask' && aim) location.hash = backTo(aim) }
 
   // A press on another way while the browser still asks: the microphone that is given after all is let go at once.
   const turn = useRef(0)
   const start = async (withSound: boolean) => {
-    const what = attachOf(st), mine = ++turn.current
-    if (what?.kind !== 'compare') return
+    const what = pairOf(st), mine = ++turn.current
+    if (!what) return
+    if (aim?.to === 'review' && !what.some((x) => x.key === aim.lap)) return void toast('Put the lap you were asked about back first.', { bad: true })
+    noRoom(false)
     keep(null)
     be('opening')
     free()
@@ -48,9 +47,9 @@ function Bar(props: { st: Studio; close: () => void }) {
     if (st.s.playing) st.toggle()
     be('count')
     for (let k = 3; k; k--) { count(k); await new Promise((ok) => setTimeout(ok, 700)); if (!alive.current) return free() }
-    record(what.a, what.b)
+    record(what)
   }
-  const record = async (a: string, b: string) => {
+  const record = async (slots: Made['slots']) => {
     const t = st.laps[0]!.t, pair = st.s.pair.join(), keys = st.s.slots.map((x) => x.key).join()
     let ink: readonly number[] = [], place = st.at, saved = false, words = ''
     const moment = (): Moment => ({ f: st.at, playing: st.s.playing, rate: st.s.rate, lock: st.s.sync, span: st.s.stretch, look: lookNow()!, ink })
@@ -95,11 +94,12 @@ function Bar(props: { st: Studio; close: () => void }) {
       const talk: Talk = { ...tape.end(end), words: words.slice(0, WORDS_MAX) }, raw = await mic.current?.stop()
       mic.current = null
       try {
-        const sound = raw && (await (await import('./sound')).clean(raw))
+        // No sound came, or none that can be played: what was done is there all the same.
+        const sound = raw && (await import('./sound').then((m) => m.clean(raw)).catch((e) => { console.warn('[talk]', e); return undefined }))
         if (!alive.current) return
         if (talk.ms < FEW_MS) { be('ask'); return }
-        hear(loud)
-        keep({ talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), a, b })
+        hear(!raw ? null : sound ? (loud ? null : 'It was very quiet. Listen before you keep it.') : 'The sound was lost. What you did is here.')
+        keep({ talk: sound ? { ...talk, sound: sound.type } : talk, ...(sound ? { sound: sound.bytes } : {}), slots, outline: st.s.outline })
         be('done')
       } catch (e) { console.error(e); if (alive.current) { refuse('That recording can’t be played here.'); be('ask') } }
     }
@@ -108,19 +108,35 @@ function Bar(props: { st: Studio; close: () => void }) {
     look()
   }
   useEffect(() => { if (back) { const m = back; back = null; keep(m); be('done') } }, [])
-  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Listen made={made!} />) }
-  const use = async () => {
-    try { const id = await putDraft(made!.talk, made!.sound); location.hash = composeHref({ a: made!.a, b: made!.b, talk: id }); close() } catch (e) { toast(lineOf(e), { bad: true }) }
+  const listen = () => { if (st.s.playing) st.toggle(); void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Listen {...idsOf(made!)} talk={made!.talk} sound={async () => made!.sound ?? null} given={givenOf(made!)} />) }
+  const use = async (from: HTMLElement, what = made!) => {
+    if (busy) return
+    if (st.s.playing) st.toggle()
+    hold(true)
+    noRoom(false)
+    try {
+      const way = aim ? null : await askWay(what)
+      if (!aim && !way) return
+      const m = await shared(what, way !== 'keep')
+      if (!m) return
+      // Asked once: whatever comes next, they are laps of one's own now.
+      if (alive.current) keep(m)
+      if (aim) {
+        await putDraft({ talk: m.talk, ...(m.sound ? { bytes: m.sound } : {}), ...idsOf(m), home: `${aim.to}:${aim.id}`, ...(aim.to === 'thread' && aim.re ? { re: aim.re } : {}) })
+        location.hash = backTo(aim)
+      }
+      if (aim || (await goWay(way!, m, from))) close()
+    } catch (e) { if (e instanceof NoRoom && alive.current) noRoom(true); else toast(e instanceof Error && e.constructor === Error ? e.message : lineOf(e), { bad: true }) } finally { if (alive.current) hold(false) }
   }
   return (
     <section class="tk-rec" data-is={phase} aria-label="Talk over it" onKeyDown={(e) => e.stopPropagation()}>
       {phase === 'ask' || phase === 'opening' ? (
         <>
-          <div class="tk-what"><h2 class="k-head">Talk over it</h2>{no ? <p role="alert">{no} Go on without sound, or write.</p> : <p>Play, stop and draw while you speak, up to a minute. The sound stays in this browser.</p>}</div>
+          <div class="tk-what"><h2 class="k-head">Talk over it</h2>{no ? <p role="alert">{no} {canRecord() ? 'Then try again, or go on without sound.' : 'Go on without sound, or write.'}</p> : <p>Play, stop and draw while you speak, up to a minute. The sound stays in this browser.</p>}</div>
           <div class="tk-do">
             {no && !canRecord() ? null : <button ref={no ? undefined : first} type="button" class={`k-btn ${no ? '' : 'primary'}`} disabled={phase === 'opening'} onClick={() => void start(true)}><Icon name="microphone" size={20} fill />{phase === 'opening' ? 'Allow the microphone' : no ? 'Try again' : 'Record'}</button>}
             <button ref={no ? first : undefined} type="button" class={`k-btn ${no ? 'primary' : ''}`} onClick={() => void start(false)}>Without sound</button>
-            {no ? <button type="button" class="k-btn" onClick={() => { close(); post(st) }}>Write</button> : null}
+            {no && (aim || attachOf(st)) ? <button type="button" class="k-btn" onClick={() => { close(); if (aim) location.hash = backTo(aim); else post(st) }}>Write</button> : null}
           </div>
         </>
       ) : phase === 'count' ? <p class="tk-count" role="status">{n}</p>
@@ -133,11 +149,12 @@ function Bar(props: { st: Studio; close: () => void }) {
           </>
         ) : phase === 'ending' ? <p class="tk-what" role="status">One moment…</p> : made ? (
           <>
-            <div class="tk-what"><h2 class="k-head">Your talk, {clockOf(made.talk.ms)}</h2>{heard ? null : <p role="alert">It was very quiet. Listen before you keep it.</p>}</div>
+            <div class="tk-what"><h2 class="k-head">Your talk, {clockOf(made.talk.ms)}</h2>{full ? <p role="alert">This browser has no room for the sound. Free some space and try again, or go on without it.</p> : heard ? <p role="alert">{heard}</p> : null}</div>
             <div class="tk-do">
               <button type="button" class="k-btn" onClick={listen}><Icon name="play" size={18} fill />{made.sound ? 'Listen' : 'Watch'}</button>
-              <button type="button" class="k-btn" onClick={() => void start(!!made.sound)}><Icon name="arrow-counter-clockwise" size={18} />Redo</button>
-              <button ref={first} type="button" class="k-btn primary" onClick={() => void use()}><Icon name="check" size={18} />Keep</button>
+              {full ? <button type="button" class="k-btn" disabled={busy} onClick={(e) => { const { sound: _, ...m } = made, quiet = { ...m, talk: mute(m.talk) }; keep(quiet); void use(e.currentTarget, quiet) }}>Without sound</button>
+                : <button type="button" class="k-btn" disabled={busy} onClick={() => void start(!!made.sound)}><Icon name="arrow-counter-clockwise" size={18} />Redo</button>}
+              <button ref={first} type="button" class="k-btn primary" disabled={busy} onClick={(e) => void use(e.currentTarget)}>{full ? 'Try again' : aim ? <><Icon name="check" size={18} />{aim.to === 'thread' ? 'To the message' : 'To the review'}</> : 'Use it'}</button>
             </div>
           </>
         ) : null}
@@ -148,7 +165,7 @@ function Bar(props: { st: Studio; close: () => void }) {
 
 let host: HTMLElement | null = null, back: Made | null = null
 export function openBar(st: Studio, made?: Made): void {
-  if (host || !attachOf(st)) return
+  if (host || !pairOf(st)) return
   back = made ?? null
   const el = (host = document.createElement('div')), close = () => { if (host !== el) return; host = null; removeEventListener('hashchange', close); render(null, el); el.remove() }
   ;(document.querySelector('.cs')?.closest('#social') ?? document.body).append(el)

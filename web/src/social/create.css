@@ -1,0 +1,10 @@
+/* What can be made (WEB-260). */
+.crt { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 var(--s3); border-radius: var(--r-l); overflow: hidden; }
+.crt-tile { position: relative; display: flex; align-items: flex-end; min-height: 0; aspect-ratio: 1 / 1; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: #0b0b0d; color: #f5f5f7; text-align: left; text-decoration: none; } .crt-tile.wide { grid-column: 1 / -1; aspect-ratio: 2 / 1; } .crt-tile > img { position: absolute; inset: 0; object-position: 50% 40%; }
+.crt-tile::after { content: ""; position: absolute; z-index: 1; inset: 30% 0 0; background: linear-gradient(to top, #0b0b0de6 10%, #0b0b0d00); }
+.crt-tile > span:not(.sh, .sh-duo) { position: relative; z-index: 2; display: grid; gap: 1px; padding: var(--s3) var(--s4); min-width: 0; font-size: 13px; line-height: 17px; color: #e6e6ea; overflow-wrap: anywhere; } .crt-tile b { font-size: 20px; line-height: 24px; font-weight: 800; letter-spacing: -.025em; color: #fff; } .crt-tile.wide b { font-size: 30px; line-height: 32px; letter-spacing: -.04em; }
+.crt-tile > i { position: absolute; z-index: 2; right: var(--s4); bottom: var(--s4); display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--g-heat); color: var(--on-flame); }
+.crt-tile :is(.fst-dusk, .sh) { transition: transform var(--d-4) var(--out); } @media (hover: hover) { .crt-tile:hover { background: #0b0b0d; } .crt-tile:hover :is(.fst-dusk, .sh) { transform: scale(1.04); } }
+.crt-tile:focus-visible { outline: 3px solid #ff7a45; outline-offset: -3px; }
+@media (max-width: 767px) { .crt-tile:not(.wide) { aspect-ratio: 5 / 4; } }
+@media (prefers-reduced-motion: reduce) { .crt-tile :is(.fst-dusk, .sh) { transition: none; } }

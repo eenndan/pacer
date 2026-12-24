@@ -5,6 +5,8 @@ import { swPlugin } from './scripts/sw-plugin.mjs'
 import { cspPlugin } from './scripts/csp-plugin.mjs'
 // @ts-expect-error a plain .mjs build script, no declarations
 import { chunkPlugin } from './scripts/chunk-plugin.mjs'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { textPlugin } from './scripts/text-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
 // static site, so SharedArrayBuffer / cross-origin behaviour matches production locally.
@@ -22,7 +24,8 @@ export default defineConfig({
   // dist/sw.js with the precache manifest (WEB-21), written after everything else.
   // dist/_headers' Content-Security-Policy, and the same header from `vite preview` (WEB-41).
   // Every import() tried once more when it fails (WEB-133).
-  plugins: [chunkPlugin(), swPlugin(), cspPlugin()],
+  // Text sizes in rem, from the px of the sources (WEB-278).
+  plugins: [textPlugin(), chunkPlugin(), swPlugin(), cspPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',
@@ -31,9 +34,12 @@ export default defineConfig({
     // Keep the entry chunk free of the modulepreload polyfill: the critical path is small
     // and every lazy chunk is fetched on idle by main.ts anyway.
     modulePreload: { polyfill: false },
+    // What keeps two videos together, apart from the player: a clip of two laps is made with the one and without the other (WEB-267).
+    rollupOptions: { output: { manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : undefined), onlyExplicitManualChunks: true } },
   },
   // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
-  worker: { format: 'es' },
+  // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
+  worker: { format: 'es', rollupOptions: { output: { manualChunks: (id) => (id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined) } } },
   server: { headers: isolation },
   preview: { headers: isolation },
 })

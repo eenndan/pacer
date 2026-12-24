@@ -3,7 +3,7 @@
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from '../social/clipSync'
 import { atFraction, fractionAt } from '../social/maths'
 import { PairSync } from '../social/pairSync'
-import type { Film } from '../video/seam'
+import { type Film, SeamFilm } from '../video/seam'
 import { applyLook } from './cssCompositor'
 import type { CompareClip, CompareEngine, Lock, Look } from './types'
 
@@ -95,6 +95,11 @@ export class ElementEngine implements CompareEngine {
     const lead = va && a ? va : vb && b ? vb : null
     for (const [e, is] of [['play', true], ['pause', false]] as const) lead?.addEventListener(e, () => on.playing(is), { signal: this.off.signal })
   }
+  /** Where the leading film is at this moment, between two frames as well: what more laps on the stage go by (Grid.tsx, WEB-271). */
+  get lead(): { f: number; t: readonly number[]; rate: number } {
+    const { a, b, va, vb, ta } = this.p, v = a && va ? va : b && vb ? vb : null, t = v ? (v === va ? a : b)!.t : ta
+    return { f: v && !v.paused && !v.seeking ? fractionAt(t, v.currentTime) : this.place, t, rate: v && !v.paused ? v.playbackRate : this.speed }
+  }
   private both(f: number): void { this.on.shown(0, f); this.on.shown(1, f) }
 
   get playing(): boolean { return this.inner.playing }
@@ -131,6 +136,13 @@ export class ElementEngine implements CompareEngine {
     const k = Math.floor(atFraction(t, this.place) * fps + 1e-3), f = fractionAt(t, Math.max(0, k + n + 0.5) / fps)
     this.seek(f)
     this.on.moved(f)
+  }
+  /** Slow both where the second would have to run at more than twice the speed (WEB-255). */
+  set even(on: boolean) { if (this.pair) this.pair.even = on }
+  async still(which: 0 | 1): Promise<ImageBitmap | null> {
+    await this.settled()
+    const f = which ? this.p.vb : this.p.va, v = f instanceof SeamFilm ? f.shown : (f as HTMLVideoElement | null)
+    return v && v.readyState >= 2 && v.videoWidth ? createImageBitmap(v) : null
   }
   look(l: Look): void { applyLook(this.p.stage, l) }
   async settled(): Promise<void> {

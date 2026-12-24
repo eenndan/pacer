@@ -9,6 +9,7 @@
 // `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
 // `?social-scale=N` makes the sample world N laps long (WEB-114): what a feed of 500 costs, or how an empty one looks.
 
+import { asked } from '../compare/level'
 import type { CircuitRec } from '../store/tracks'
 import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
@@ -227,6 +228,8 @@ export class LocalApi implements SocialApi {
     // A page brought back, from behind another or from the history, may have been told nothing meanwhile: it looks (WEB-156). Not on a server.
     for (const back of ['visibilitychange', 'pageshow']) globalThis.addEventListener?.(back, () => { if (this.made && !document.hidden) void this.state().catch(() => {}) })
   }
+  /** Told the newest sample lap as soon as there is one, long before the first answer (WEB-267). */
+  first?: (p: LapPost) => void
   /** The id of the reader, also while signed out. */
   get reader(): string {
     return (this.as && this.world?.users.find((u) => u.handle === this.as)?.id) || ME
@@ -251,7 +254,7 @@ export class LocalApi implements SocialApi {
     const rev = get<Rev>('social', 'rev').then((r) => ({ rev: r?.rev }), () => null)
     // Read while the sample's laps are being made.
     if (!this.world) this.turn = this.turn.then(() => this.stored()).catch(() => {})
-    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST)))).then((w) => {
+    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST), this.first))).then((w) => {
       this.world = w
       if (canFilm()) for (const p of w.posts) this.filmed.set(p.id, '')
     })
@@ -743,7 +746,7 @@ export class LocalApi implements SocialApi {
   async lapClocks(trackId: string, vehicleClass: VehicleClass): Promise<LapClock[]> {
     const s = await this.state(), laps = s.posts.filter((p) => p.track.id === trackId && p.vehicleClass === vehicleClass && ranked(p)).reverse()
     const t = await (await import('./clocks')).clocksOf(laps.filter((p) => !this.full.has(p.id)), (some) => this.dress(some))
-    return laps.map(({ id, author, lapTimeS, createdAt }) => ({ id, author, lapTimeS, createdAt, t: t.get(id) ?? this.full.get(id)!().t }))
+    return laps.map(({ id, author, lapTimeS, createdAt }) => ({ id, author, lapTimeS, createdAt, t: t.get(id) ?? this.sample(id)!.t }))
   }
 
   async versus(handleA: string, handleB: string): Promise<Versus> {
@@ -807,9 +810,9 @@ export class LocalApi implements SocialApi {
     return { ...(await standing()).standingOf(p, s.posts), goals: (await this.goalsOf(s)).filter((g) => g.reached?.id === postId) }
   }
 
-  async userLaps(handle: string, cursor?: string | null): Promise<FeedPage> {
+  async userLaps(handle: string, cursor?: string | null, limit = PAGE): Promise<FeedPage> {
     const s = await this.state(), u = this.userOf(s, handle)
-    return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
+    return pageOf(s.posts.filter((p) => p.author.id === u.id), cursor, Math.min(100, limit))
   }
 
   async myLaps(trackId: string, only: { ranked?: boolean; limit?: number } = {}): Promise<LapPost[]> {
@@ -880,8 +883,18 @@ export class LocalApi implements SocialApi {
     // A lap shared before WEB-102 has its trace alone.
     return (await this.whole(postId)) ?? (await this.dress(p)).trace
   }
+  /** The sample laps asked for last, 40 KB each (WEB-257): Me and Home ask for the same few dozen over and over, and what is compared is known by the object. */
+  private readonly samples = new Map<string, LapTelemetry>()
+  private sample(id: string): LapTelemetry | undefined {
+    const t = this.samples.get(id) ?? this.full.get(id)?.()
+    if (!t) return undefined
+    this.samples.delete(id)
+    this.samples.set(id, t)
+    if (this.samples.size > 64) this.samples.delete(this.samples.keys().next().value!)
+    return t
+  }
   private async whole(id: string): Promise<LapTelemetry | undefined> {
-    return this.full.get(id)?.() ?? (await get<{ telemetry: LapTelemetry }>('social', `~tele:${id}`).catch(() => undefined))?.telemetry
+    return this.sample(id) ?? (await get<{ telemetry: LapTelemetry }>('social', `~tele:${id}`).catch(() => undefined))?.telemetry
   }
 
   async comments(postId: string): Promise<Comment[]> {
@@ -1129,7 +1142,7 @@ export class LocalApi implements SocialApi {
     const caption = typed(d.caption, CAPTION_MAX)
     const post: KeptPost = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: ms(d.lapTimeS) / 1000, createdAt: Date.now(), ...by,
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption, visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.demo ? { demo: true as const } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+      sectorsS: sectorsOf(d.trace), ...asked(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.demo ? { demo: true as const } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } }, { put: { id: `~trace:${post.id}`, trace: d.trace } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read

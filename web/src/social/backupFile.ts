@@ -2,7 +2,7 @@
 // web/docs/social/BACKUP.md has it byte by byte. A file of any size passes through here 1 MiB at a time, both ways: the
 // videos in it can be more than a page may hold.
 
-const MAGIC = 'PACERBAK', MAJOR = 1, MINOR = 0
+const MAGIC = 'PACERBAK', MAJOR = 1, MINOR = 2   // 1: `TALK` (WEB-252); 2: a talk in a message or a review (WEB-268)
 const HEAD = 16, HASH = 32, BLOCK = 1 << 20
 /** A text of records; the app's own are a tenth of it at most. */
 const TEXT_MAX = 32 * BLOCK
@@ -16,7 +16,7 @@ const no = (why: string): never => { throw new Unreadable(why) }
 const cut = () => no('the file is cut short. Copy it once more from where it was saved')
 export const damaged = () => no('the file is damaged. Copy it once more from where it was saved')
 
-/** What is in a file, one after the other: `LAPS` and `RECS`, a list as JSON; `FILE`, a video or a picture. A reader passes over any other. */
+/** What is in a file, one after the other: `LAPS` and `RECS`, a list as JSON; `FILE`, a video or a picture; `TALK`, the sound of a talk. A reader passes over any other. */
 export interface Part { kind: string; name: string; size: number; /** Made when it is asked for: 200,000 of them held the browser up for half a minute. */ body: () => Blob }
 
 const utf8 = new TextEncoder()

@@ -2,16 +2,17 @@
 // part, the difference, and the corner that says most. "Play" runs both laps on the map; the card itself opens the full comparison.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../compare/mapDraw'
-import { LEVEL_S } from '../compare/types'
+import { SPREAD } from '../compare/spread'
+import { lapLevel } from '../compare/level'
 import { useCanvas, type Ink } from '../compare/useCanvas'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
-import { TrackArt } from '../kit/TrackArt'
 import type { LapPost } from '../social/contracts'
 import { atFraction, fractionAt } from '../social/maths'
 import { hrefOf } from './attach'
 import { factsOf, keyCorner, type Facts } from './facts'
+import { Shot } from './Shot'
 import type { Attached } from './types'
 import './CompareCard.css'
 
@@ -26,10 +27,10 @@ export interface CompareCardProps {
 const RATE = 4   // times as fast as it was driven, as kit/TrackArt.tsx runs a lap
 
 /** `slot`: 0 the reference, in its colour and with its number wherever the two are compared. */
-const Side = ({ p, slot }: { p: LapPost; slot?: 0 | 1 }) => (
+const Side = ({ p, slot, time = true }: { p: LapPost; slot?: 0 | 1; time?: boolean }) => (
   <span class={`cc-side ${slot === undefined ? '' : `s${slot}`}`}>
     <Avatar user={p.author} size={28} />
-    <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}{p.mine ? 'You' : p.author.name}</span><LapTime s={p.lapTimeS} size="m" /></span>
+    <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}<span>{p.mine ? 'You' : p.author.name}</span></span>{time ? <LapTime s={p.lapTimeS} size="m" /> : <span class="k-meta">{p.track.name} · {p.vehicleClass}</span>}</span>
   </span>
 )
 
@@ -90,18 +91,18 @@ export function CompareCard(props: CompareCardProps) {
   if (of.gone) return <div class={`cc ${look} gone ${props.class ?? ''}`}><Icon name="link-simple" size={20} /><span class="k-meta">No longer available</span></div>
   const open = (e: MouseEvent) => { if (props.onOpen) { e.preventDefault(); props.onOpen() } }
   if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={hrefOf(of.ref)} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
-  const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? undefined : LEVEL_S} title={`${a.author.name} to ${b.author.name}`} /> : null
+  const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? undefined : lapLevel(a, b)} title={`${a.author.name} to ${b.author.name}`} /> : null
   const key = f && !f.level ? keyCorner(f) : null
   return (
-    <div ref={box} class={`cc ${look} ${props.class ?? ''}`}>
+    <div ref={box} class={`cc ${look} ${b ? '' : 'one'} ${props.class ?? ''}`}>
       <div class="cc-media">
-        {b ? <PairMap small={look === 'row'} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <TrackArt line={a.trace} run={look === 'tile'} foot={0} />}
+        {b ? <PairMap small={look === 'row'} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <><Shot post={a} ratio="16:9" />{look === 'tile' ? <LapTime s={a.lapTimeS} size="l" class="cc-time" /> : null}</>}
         {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
         {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
       </div>
       <a class="cc-open" href={hrefOf(of.ref)} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
-        <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} />}</span>
-        <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : 'A little in many places') : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span>
+        <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} time={look === 'row'} />}</span>
+        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : SPREAD) : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span> : null}
       </a>
     </div>
   )

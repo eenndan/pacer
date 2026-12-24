@@ -14,7 +14,7 @@ export function showAck(names: string[], bytes: number): void {
   $('ack-names').textContent =
     names.length <= 4 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
   $('ack-size').textContent = `${names.length} file${names.length === 1 ? '' : 's'} · ${formatBytes(bytes)}`
-  setStatus('reading GPS…')
+  setStatus('Reading GPS…')
   document.body.className = 'acked'   // Home's band and laps (WEB-102) go with the classes this replaces
 }
 

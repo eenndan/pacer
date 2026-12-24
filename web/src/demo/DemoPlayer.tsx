@@ -14,7 +14,7 @@ import { VirtualClockSync } from './virtualClock'
 export interface DemoPlayerProps {
   session: Session
   lapN: number | null
-  onFrame?: (sampleIdx: number) => void
+  onFrame?: (sampleIdx: number, mediaT: number) => void
   apiRef?: { current: VirtualClockSync | null }
   /** WEB-176: the film is about to take this view's place; what the player it gets is to go on from. */
   carry: (go: (to: SyncApi) => void) => void
@@ -117,6 +117,9 @@ function draw(c: HTMLCanvasElement, s: Session, idx: number, t: number): void {
   g.fillText('SYNTHETIC DEMO — drawn from the telemetry, not filmed', 12 * dpr, 10 * dpr)
 }
 
+/** A slow machine may have no idle moment at all: the film was then never asked for, and "loading" stood there for good (WEB-264). */
+const LATEST = { timeout: 2000 } as IdleRequestOptions & number   // setTimeout, where there is no other, takes it for 0
+
 export default function DemoPlayer(props: DemoPlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
@@ -137,7 +140,7 @@ export default function DemoPlayer(props: DemoPlayerProps) {
     const off = sync.onFrame((idx, t) => {
       at = [idx, t]
       const p = propsRef.current
-      p.onFrame?.(idx)
+      p.onFrame?.(idx, t)
       draw(c, p.session, idx, t)
       const lap = p.lapN === null ? undefined : p.session.laps.find((l) => l.n === p.lapN)
       const el = clockRef.current
@@ -149,7 +152,7 @@ export default function DemoPlayer(props: DemoPlayerProps) {
     let stop: (() => boolean) | null = null, gone = false
     if (!props.noFilm) (window.requestIdleCallback ?? setTimeout)(() => {
       if (!gone) void film().then((f) => { if (gone) return; if (f) stop = change(sync, f, props.carry); else setNone(true) })
-    })
+    }, LATEST)
     return () => {
       gone = true
       const over = stop?.()

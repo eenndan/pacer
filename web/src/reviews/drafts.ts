@@ -4,11 +4,13 @@ import { collection } from '../community/store'
 import type { NoteKind } from '../community/types'
 
 export interface NoteDraft { key: string; kind: NoteKind; atM: number; corner: number | null; text: string }
-export interface Draft { notes: NoteDraft[]; first: number | null; summary: string; writing?: string }
+export interface Draft { notes: NoteDraft[]; first: number | null; summary: string; writing?: string; /** An answer by voice waits (talk/keep.ts): it lives as long as this does. */ talk?: true }
 const kept = collection<Draft & { id: string }>('~review-drafts'), NONE: Draft = { notes: [], first: null, summary: '' }
 /** What is still to be written of each: a draft that was sent must not come back by it (WEB-261). */
-const timers = new Map<string, number>()
-export const forget = (id: string): Promise<void> => { clearTimeout(timers.get(id)); return kept.remove(id) }
+const timers = new Map<string, { t: number; now: () => void }>()
+export const forget = (id: string): Promise<void> => { clearTimeout(timers.get(id)?.t); timers.delete(id); return kept.remove(id) }
+// Reloaded or closed right after a word, or while a slow computer still sends it: what waits is written now (WEB-280).
+addEventListener('pagehide', () => { for (const { now } of [...timers.values()]) now() })
 /** `drafted`: which requests have one, for the board. */
 export const drafted = async (): Promise<Set<string>> => new Set((await kept.list()).map((d) => d.id))
 export function useDraft(id: string): [Draft, (change: Partial<Draft>) => void] {
@@ -17,7 +19,9 @@ export function useDraft(id: string): [Draft, (change: Partial<Draft>) => void] 
   return [d, (change) => {
     now.current = { ...now.current, ...change }
     set(now.current)
-    clearTimeout(timers.get(id))
-    timers.set(id, window.setTimeout(() => { const { notes, first, summary, writing } = now.current; if (notes.length || summary || writing) void kept.put({ id, notes, first, summary, ...(writing ? { writing } : {}) }).catch(() => {}); else void kept.remove(id).catch(() => {}) }, 400))   // nothing left of it: nor in the store
+    clearTimeout(timers.get(id)?.t)
+    const write = () => { clearTimeout(timers.get(id)?.t); timers.delete(id); const { notes, first, summary, writing, talk } = now.current; if (notes.length || summary || writing || talk) void kept.put({ id, notes, first, summary, ...(writing ? { writing } : {}), ...(talk ? { talk } : {}) }).catch(() => {}); else void kept.remove(id).catch(() => {}) }   // nothing left of it: nor in the store
+    timers.set(id, { t: window.setTimeout(write, 400), now: write })
+    if (change.notes) write()   // a note is whole when it is added; only typing is waited for
   }]
 }

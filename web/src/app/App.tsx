@@ -2,6 +2,7 @@
 // (WEB-209; before, most of it lay in closed panels under the page). On a phone the video stays on top and the map with the
 // chart is a tab too. The map, chart, video and export come from other packages and arrive as slots (boot.ts).
 
+import { gently } from '../kit/theme'
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './app.css'
@@ -30,7 +31,7 @@ function Scanning() {
   return (
     <div class="scanning">
       <div>{files.length ? files.map((f) => f.name).join(', ') : 'scanning…'}</div>
-      <div class="note">reading GPS…</div>
+      <div class="note">Reading GPS…</div>
       <div class={`bar${pct !== null ? ' determinate' : ''}`}>
         <i style={pct !== null ? { width: `${pct.toFixed(1)}%` } : undefined} />
       </div>
@@ -117,7 +118,7 @@ function Side({ session }: { session: Session }) {
         <div class="side-tabs" role="tablist" aria-label="Laps, corners, coaching, figures and marks" onKeyDown={key}>
           {list.map(([t, name]) => (
             <button type="button" role="tab" key={t} id={`side-tab-${t}`} aria-selected={t === tab} aria-controls={`side-panel-${t}`} tabIndex={t === tab ? 0 : -1}
-              onClick={() => { if (t === tab && phone.matches) scrollTo({ top: 0, behavior: 'smooth' }); showTab(t) }}>{name}</button>
+              onClick={() => { if (t === tab && phone.matches) scrollTo({ top: 0, behavior: gently() }); showTab(t) }}>{name}</button>
           ))}
         </div>
         <MaxButton area="side" name="tabs" />
@@ -134,7 +135,12 @@ function Side({ session }: { session: Session }) {
 }
 
 function Main(props: AppProps & { session: Session }) {
-  const { tab, max } = usePanels(), box = useRef<HTMLDivElement>(null)
+  const { tab, max } = usePanels(), box = useRef<HTMLDivElement>(null), [narrow, setNarrow] = useState(phone.matches)
+  useEffect(() => {
+    const turn = (): void => setNarrow(phone.matches)
+    phone.addEventListener('change', turn)
+    return () => phone.removeEventListener('change', turn)
+  }, [])
   useLayoutEffect(() => {
     const el = box.current!
     applySizes(el)
@@ -167,22 +173,25 @@ function Main(props: AppProps & { session: Session }) {
     addEventListener('keydown', esc, true)
     return () => removeEventListener('keydown', esc, true)
   }, [])
+  // Tab goes as the eye does (WEB-251): the column at the right after what is left of it, a phone's tabs before what they open.
+  const side = <Side key="side" session={props.session} />
   return (
     <div class="main" ref={box} data-tab={tab} data-max={max ?? undefined}>
-      <div class="pane pane-video"><Slot area="video" child={props.videoSlot} /></div>
-      <Side session={props.session} />
-      <div class="pane pane-map">
+      <div key="video" class="pane pane-video"><Slot area="video" child={props.videoSlot} /></div>
+      {narrow ? side : null}
+      <div key="map" class="pane pane-map">
         <PaneHead area="map" title="Track map">
           <button type="button" class="act small" data-cmd="Lap race" aria-keyshortcuts="R" title="Every clean lap leaves the line together on the map (R)" onClick={() => dispatchEvent(new Event('pacer:race'))}><Icon n="race" /><span>Race laps</span></button>
         </PaneHead>
         <Slot area="map" child={props.mapSlot} />
       </div>
-      <div class="pane pane-chart">
+      <div key="chart" class="pane pane-chart">
         <PaneHead area="chart" title="Speed and gap">
           <button type="button" class="act small" aria-keyshortcuts="N" title="Zoom to the next place this lap lost time (N)" onClick={() => void import('./pass').then((m) => m.nextLoss())}><Icon n="next" /><span>Next loss</span></button>
         </PaneHead>
         <Slot area="chart" child={props.chartSlot} />
       </div>
+      {narrow ? null : side}
       <Splitter k="a" flow="x" label="Width of the video" />
       <Splitter k="map" flow="y" label="Height of the map" />
       <Splitter k="top" flow="y" label="Height of the video" />

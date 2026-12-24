@@ -2,7 +2,9 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, kmh } from '../app/format'
 import { askCompare } from '../compare/ask'
-import { LEVEL_S, type Aligned, type Part } from '../compare/types'
+import { SPREAD } from '../compare/spread'
+import { isLevel, lapLevel } from '../compare/level'
+import { type Aligned, type Part } from '../compare/types'
 import { api } from '../social/api'
 import type { LapPost, Track } from '../social/contracts'
 import { BRAKE_M, comparedOf, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
@@ -13,7 +15,7 @@ export interface Facts {
   a: LapPost; b: LapPost
   /** a − b, seconds: above 0, a is slower. */
   dS: number
-  /** Under 0.07 s between two people's laps nothing is said to be quicker (docs/ACCURACY.md). */
+  /** Under what GPS can tell (compare/level.ts) between two people's laps nothing is said to be quicker (docs/ACCURACY.md). */
   level: boolean
   corners: Corner[]
   compared: Compared
@@ -38,16 +40,23 @@ export function factsOf(a: LapPost, b: LapPost): Promise<Facts> {
 }
 async function work(a: LapPost, b: LapPost): Promise<Facts> {
   const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
-  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners, unsteady: more.unsteady }, 1)
-  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = !same && Math.abs(dS) < LEVEL_S
+  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
+  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = !same && isLevel(dS, lapLevel(a, b))
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
-/** Of these pairs, the slower lap first, the first in which a corner says where the time went; none does: the first. What a page opens on by itself
- *  is to have an answer. */
+/** How far over a corner's own limit it must be to be what a comparison is shown for, and how many such corners make one worth opening first. */
+const CLEARLY = 1.3, ENOUGH = 2
+/** Of these pairs, the slower lap first, the first in which two corners say clearly where the time went; else the one with most to say, by corners
+ *  clearly lost, then lost, then won. What a page opens on by itself is to have an answer. */
 export async function clearest(all: readonly (readonly [LapPost, LapPost])[], most = 6): Promise<readonly [LapPost, LapPost] | null> {
-  for (const p of all.slice(0, most)) if ((await factsOf(...p)).lost.length) return p
-  return all[0] ?? null
+  let best: { p: readonly [LapPost, LapPost]; says: number } | null = null
+  for (const p of all.slice(0, most)) {
+    const f = await factsOf(...p), clear = f.lost.filter((r) => r.dMs >= CLEARLY * r.levelMs).length, says = 100 * clear + 10 * f.lost.length + f.won.length
+    if (clear >= ENOUGH) return p
+    if (!best || says > best.says) best = { p, says }
+  }
+  return best?.p ?? null
 }
 let tracks: Promise<Track[]> | null = null
 const trackOf = async (id: string): Promise<Track | undefined> => {
@@ -70,7 +79,6 @@ export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
 export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y.replace(/^is /, '')}`}` }
 /** The corner that says most, in a few words for a card; null when no corner stands out. */
 export const keyCorner = (f: Facts): string | null => (f.lost[0] ? cornerLine(f.lost[0]) : null)
-export const titleOf = (f: Facts): string => (f.level ? `${f.b.track.name}: level` : f.lost.length ? `${s2(f.lost.slice(0, 2).reduce((t, r) => t + r.dMs, 0))} in ${f.lost.slice(0, 2).map((r) => `C${r.n}`).join(' and ')}` : `${s2(f.dS * 1000)} at ${f.b.track.name}`)
 
 // ---- voices ----------------------------------------------------------------------------------------------
 
@@ -81,7 +89,7 @@ export const voiceOf = (userId: string): Voice => (({ 's-10': 'coach', 's-2': 'r
 export function say(voice: Voice, f: Facts, n = 0): string {
   const top = f.lost[0], c = top ? `C${top.n}` : '', y = top ? why(top) : '', t = top ? s2(top.dMs) : s2(f.dS * 1000), slow = f.a.author.name.split(' ')[0]!, quick = f.b.author.name.split(' ')[0]!
   if (f.level) return { coach: 'These two are level. Look at the line, not at the clock.', rival: 'Too close to call. Again?', newcomer: 'They look the same to me. Which one would you copy?', joker: 'Call it a draw and get the kettle on.' }[voice]
-  if (!top) return { coach: 'No single corner stands out here. It is a little everywhere.', rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
+  if (!top) return { coach: `${SPREAD}: no one corner to start with.`, rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
   const all: Record<Voice, string[]> = {
     coach: [`Start with ${c}: ${t} is there.${y ? ` ${slow} ${y}.` : ''}`, `I would leave the rest alone and only work on ${c}.`],
     rival: [`${t} in ${c} alone. I'll take that.`, `${quick} owns ${c}. For now.`],
