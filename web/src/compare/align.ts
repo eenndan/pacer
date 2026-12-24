@@ -62,6 +62,9 @@ function laidOn(line: Trace, lap: Trace): Trace | null {
 }
 
 const EVERY_M = 30
+/** How far to the side a lap may pass a place and still be matched there. A kart track is 8 to 12 m wide: at the analysis app's 3 m, the laps of a real
+ *  recording had no match through two hairpins on end wherever one was driven wide, and the gap there was read up to 0.8 s off (WEB-262). */
+const REACH_M = 10
 const STEPS_M = [1, 0.4, 0.15], LOST_M = 1   // LOST_M: what a place that is not matched counts
 /** The places and more between them: a wide corner is put right soon after it, however far the next one is. */
 function denser(places: readonly number[], total: number): number[] {
@@ -75,7 +78,7 @@ function denser(places: readonly number[], total: number): number[] {
 function settled(places: readonly number[], total: number, end: number, line: Trace, lap: Trace | null): Alignment {
   if (!lap) return null
   const asked = [...places], at = (dx: number, dy: number): [Alignment, number] => {
-    const w = lapAlignment(asked, total, end, line, { d: lap.d, x: lap.x.map((v) => v + dx), y: lap.y.map((v) => v + dy) }, [0, 0], null)
+    const w = lapAlignment(asked, total, end, line, { d: lap.d, x: lap.x.map((v) => v + dx), y: lap.y.map((v) => v + dy) }, [0, 0], null, REACH_M)
     let off = 0
     if (w) for (let i = 1; i < w[0].length; i++) off += Math.abs(w[1][i]! - w[1][i - 1]! - w[0][i]! + w[0][i - 1]!)
     return [w, w ? off + (asked.length + 2 - w[0].length) * LOST_M : Infinity]

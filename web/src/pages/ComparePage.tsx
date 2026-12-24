@@ -94,7 +94,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     // A list has a lap without its film's address.
     for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
     remember(slots.map((x) => x.key))
-    document.title = `${slots.map((x) => nameIn(slots, x)).join(' v ')} — Pacer`
+    document.title = `${slots.map((x) => nameIn(slots, x, slots[st.s.focus])).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
   // Another page's "Post analysis" leads here with `?post`.

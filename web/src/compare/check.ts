@@ -13,7 +13,8 @@ import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { decidedIn, raceAt, raceLength } from './race'
 import { gapOf, lossAt, lossesOf, mostIn, partSays, stretchSays, summary } from './say'
 import { type CompareAnswer, type Through, levelOf } from './types'
-import { compareMany } from './work'
+import { matchTo, traceOf } from './align'
+import { compareMany, lineOfOutline } from './work'
 
 let failed = 0
 const fail = (s: string) => { failed++; console.error(`compare: ${s}`) }
@@ -73,7 +74,8 @@ for (const t of w.tracks) {
 if (unmatched) fail(`${unmatched} of ${pairs} pairs are not matched by corner`)
 if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through it`)
 
-// Four metres more road in one corner: outside it no time is lost or won, and the delta says so (0.029 s here, 0.030 s on CI's processor).
+// Four metres more road in one corner: outside it no time is lost or won, and the delta says so: 0.029 s, but for one corner
+// of one lap, 0.041 s since a lap is matched 10 m to the side too (align.ts REACH_M: on a real recording that took up to 0.8 s off what was wrong).
 let worst = 0, naive = 0, corners = 0
 for (const t of w.tracks) for (const p of w.posts.filter((p) => p.track.id === t.id).slice(0, 6)) {
   const a = lapOf(p.id), n = a.t.length - 1
@@ -83,12 +85,25 @@ for (const t of w.tracks) for (const p of w.posts.filter((p) => p.track.id === t
     const by = outline.length ? 0 : 15 / a.lengthM
     const wrong = (d: number[]) => Math.max(...d.map((v, i) => (i / n <= c.enter - by ? Math.abs(v) : i / n >= c.exit + by ? Math.abs(v - all) : 0)))
     const m = wrong(deltaTo(r.laps[1]!.lap, a))
-    if (m > 0.032) fail(`${p.id}: 4 m more in C${c.n} are ${m.toFixed(3)} s elsewhere`)
+    if (m > 0.045) fail(`${p.id}: 4 m more in C${c.n} are ${m.toFixed(3)} s elsewhere`)
     holds(`${p.id} wide in C${c.n}`, [a, b], r)
     worst = Math.max(worst, m)
     naive = Math.max(naive, wrong(deltaTo(b, a)))
     corners++
   }
+}
+
+// A lap driven 6 m to the side through a third of the track, as a kart does on a wide one, still has its places there (WEB-262).
+for (const t of w.tracks) {
+  const line = lineOfOutline(t.outline), a = lapOf(w.posts.find((p) => p.track.id === t.id)!.id), n = a.t.length - 1, l = { ...a, x: [...a.x], y: [...a.y] }
+  for (let i = 1; i < n; i++) {
+    const u = (i / n - 0.33) / 0.33, dx = a.x[i + 1]! - a.x[i - 1]!, dy = a.y[i + 1]! - a.y[i - 1]!, m = Math.hypot(dx, dy) || 1, h = 6 * Math.min(1, 5 * Math.max(0, Math.min(u, 1 - u)))
+    l.x[i]! -= (dy / m) * h
+    l.y[i]! += (dx / m) * h
+  }
+  const c = compareMany({ laps: [a], ref: 0, outline: t.outline }).corners, got = matchTo(line, traceOf(l), c.flatMap((k) => [k.enter * a.lengthM, k.exit * a.lengthM])), at = got ? [...got[0]].map((d) => d / line.d[line.d.length - 1]!) : [0, 1]
+  const hole = Math.max(...at.slice(1).map((v, i) => (at[i]! < 0.62 && v > 0.37 ? (v - at[i]!) * a.lengthM : 0)))
+  if (hole > 75) fail(`${t.id}: a lap driven wide has no place for ${hole.toFixed(0)} m`)
 }
 
 // One, two, three, four laps: a pair's times are the same in all of them, and swapped they are the same the other way round.

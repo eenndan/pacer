@@ -743,7 +743,7 @@ export class LocalApi implements SocialApi {
   async lapClocks(trackId: string, vehicleClass: VehicleClass): Promise<LapClock[]> {
     const s = await this.state(), laps = s.posts.filter((p) => p.track.id === trackId && p.vehicleClass === vehicleClass && ranked(p)).reverse()
     const t = await (await import('./clocks')).clocksOf(laps.filter((p) => !this.full.has(p.id)), (some) => this.dress(some))
-    return laps.map(({ id, author, lapTimeS, createdAt }) => ({ id, author, lapTimeS, createdAt, t: t.get(id) ?? this.full.get(id)!().t }))
+    return laps.map(({ id, author, lapTimeS, createdAt }) => ({ id, author, lapTimeS, createdAt, t: t.get(id) ?? this.sample(id)!.t }))
   }
 
   async versus(handleA: string, handleB: string): Promise<Versus> {
@@ -807,9 +807,9 @@ export class LocalApi implements SocialApi {
     return { ...(await standing()).standingOf(p, s.posts), goals: (await this.goalsOf(s)).filter((g) => g.reached?.id === postId) }
   }
 
-  async userLaps(handle: string, cursor?: string | null): Promise<FeedPage> {
+  async userLaps(handle: string, cursor?: string | null, limit = PAGE): Promise<FeedPage> {
     const s = await this.state(), u = this.userOf(s, handle)
-    return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
+    return pageOf(s.posts.filter((p) => p.author.id === u.id), cursor, Math.min(100, limit))
   }
 
   async myLaps(trackId: string, only: { ranked?: boolean; limit?: number } = {}): Promise<LapPost[]> {
@@ -880,8 +880,18 @@ export class LocalApi implements SocialApi {
     // A lap shared before WEB-102 has its trace alone.
     return (await this.whole(postId)) ?? (await this.dress(p)).trace
   }
+  /** The sample laps asked for last, 40 KB each (WEB-257): Me and Home ask for the same few dozen over and over, and what is compared is known by the object. */
+  private readonly samples = new Map<string, LapTelemetry>()
+  private sample(id: string): LapTelemetry | undefined {
+    const t = this.samples.get(id) ?? this.full.get(id)?.()
+    if (!t) return undefined
+    this.samples.delete(id)
+    this.samples.set(id, t)
+    if (this.samples.size > 64) this.samples.delete(this.samples.keys().next().value!)
+    return t
+  }
   private async whole(id: string): Promise<LapTelemetry | undefined> {
-    return this.full.get(id)?.() ?? (await get<{ telemetry: LapTelemetry }>('social', `~tele:${id}`).catch(() => undefined))?.telemetry
+    return this.sample(id) ?? (await get<{ telemetry: LapTelemetry }>('social', `~tele:${id}`).catch(() => undefined))?.telemetry
   }
 
   async comments(postId: string): Promise<Comment[]> {

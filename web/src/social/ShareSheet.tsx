@@ -263,9 +263,9 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       {laps.length > 1 ? <Segmented label="What to post" options={[{ value: 'lap', label: 'One lap' }, { value: 'all', label: `Whole session` }]} value={whole ? 'all' : 'lap'} onChange={(x) => setWhole(x === 'all')} /> : null}
       <div class="mk-tiles" role="radiogroup" aria-label="Lap">
         {laps.map((l) => { const t = traces.get(l.n), best = l.n === props.bestN && !session.track.provisional; return (
-          <button key={l.n} type="button" role="radio" aria-checked={l.n === n} class="mk-tile" disabled={whole && l.n !== n} onClick={() => setN(l.n)} ref={(b) => { if (b && l.n === props.lapN && !b.dataset.on) { b.dataset.on = '1'; b.scrollIntoView({ block: 'nearest', inline: 'center' }) } }}>
+          <button key={l.n} type="button" role="radio" aria-checked={l.n === n} class="mk-tile" disabled={whole && l.n !== n} onClick={() => setN(l.n)} ref={(b) => { if (b && l.n === props.lapN && !b.dataset.on) { b.dataset.on = '1'; requestAnimationFrame(() => b.scrollIntoView({ block: 'center', inline: 'center' })) /* once the sheet is up: of 49 laps the chosen one was far below (WEB-262) */ } }}>
             {t ? <TrackArt line={t} foot={0.3} /> : null}
-            <span class="mk-tile-n">Lap {l.n}{best ? <Icon name="star" fill size={14} label="Best" /> : null}</span><LapTime s={l.timeS} />
+            <span class="mk-tile-n">Lap {l.n}{best ? <Icon name="star" fill size={14} label="Best" /> : l.clean ? null : <small> · not clean</small>}</span><LapTime s={l.timeS} />
           </button>) })}
       </div>
       {session.track.provisional ? <p class="k-meta">Provisional timing: the start/finish line isn't confirmed.</p> : null}
