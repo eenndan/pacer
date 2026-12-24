@@ -11,7 +11,7 @@ import { astray, layouts, shapeOf } from '../social/layouts'
 import { sectorsOf } from '../social/maths'
 import { tokenOf, trackOf } from '../social/mine'
 import { trackOfLine } from '../social/prefill'
-import { bestOfEach, friendLaps } from '../friends/letters'
+import { bestOfEach, friendLaps, lapBefore, sentLaps } from '../friends/letters'
 import type { SessionRecord } from '../store/sessions'
 import type { Slot } from './store'
 const NOBODY: User = { id: 'me', handle: '', name: 'You', avatarSeed: 20, homeTrackId: null, bio: '' }
@@ -148,8 +148,10 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
   if (post.source) {
     const own = await myBestBeside(x)
     if (own) return [x, own]
+    const before = lapBefore(await sentLaps(), post.id)   // nor for somebody else's while there is their own one (WEB-288)
+    if (before && fits(fromPost(before.lap), x) === null) return [fromPost(before.lap), x]
   }
-  const friends = async (): Promise<Slot[]> => bestOfEach(await friendLaps(id)).filter((p) => p.author.id !== post.author.id).map(fromPost)
+  const friends = async (): Promise<Slot[]> => bestOfEach(await friendLaps(id)).filter((p) => p.id !== post.id && p.author.id !== post.author.id).map(fromPost)
   const [mine, board, all] = await Promise.all([api.myLaps(id).catch(() => []), api.leaderboard(id, { vehicleClass: post.vehicleClass }).catch(() => []), api.leaderboard(id).catch(() => [])])
   if (!post.mine) {
     const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]

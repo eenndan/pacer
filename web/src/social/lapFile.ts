@@ -315,9 +315,10 @@ export async function openLapFile(f: File): Promise<Opened | { line: string }> {
     const why = files.clip || other.clip ? await import('./clipStore').then((m) => m.whyNoFiles()) : null
     const at = { added, trackId: post.track.id, by: post.author.id, ...(why ? { less: `Opened without the video: ${why}.` } : {}) }
     if (post.mine) return { ...at, hash: to.lap(post.id) }
-    const { keepLetter, letterOf } = await import('../friends/letters')
+    const { keepLetter, letterOf, noteSeed } = await import('../friends/letters')
     // The lap again without a word: what was said with it stays.
     const k = (!letter && await letterOf(post.id)) || await keepLetter(await idOf(lap), letter ?? { note: '', others: [] }, [post, ...beside], heard?.bytes)
+    await noteSeed([post, ...beside.filter((p, i): p is LapPost => !!p && sameDriver(letter!.others[i]!, lap))], lap.author.avatarSeed)
     const mine = k.answers ?? [k.analysis?.a, k.analysis?.b].find((id) => beside.some((p) => p?.mine && p.id === id))
     return { ...at, hash: mine ? to.compare(post.id, mine) : to.compare(post.id) }
   } catch (e) {

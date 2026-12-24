@@ -6,7 +6,7 @@ import { dragDown, thrown } from '../kit/drag'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { comparable } from '../analysis/compare'
 import type { Session } from '../contracts'
-import type { LeaderboardEntry } from '../social/contracts'
+import type { LapPost, LeaderboardEntry } from '../social/contracts'
 import { gap, gapTo, lapTime } from './format'
 import { IconButton } from './Head'
 import { refHint } from './keys'
@@ -55,7 +55,16 @@ function Before({ session: s }: { session: Session }) {
 
 function Shared({ session: s }: { session: Session }) {
   const [list, set] = useState<LeaderboardEntry[] | null | undefined>(undefined), a = useStore((x) => x.selectedLapN) ?? s.summary.fastestN
-  const lapA = s.laps.find((l) => l.n === a)
+  const lapA = s.laps.find((l) => l.n === a), [friends, setFriends] = useState<LapPost[] | null>(null)
+  // What friends sent as files (WEB-288): on no board, and first here.
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const [{ fits, fromPost, openSlots }, { friendLaps }] = await Promise.all([import('../compare/storeLaps'), import('../friends/letters')]), all = await friendLaps(), own = all.length ? (await openSlots()).slots[0] : undefined
+      if (live) setFriends(own ? all.filter((p) => fits(fromPost(p), own) === null) : [])
+    })().catch((e) => { console.error(e); if (live) setFriends([]) })
+    return () => void (live = false)
+  }, [s])
   useEffect(() => {
     let live = true
     void (async () => {
@@ -66,16 +75,18 @@ function Shared({ session: s }: { session: Session }) {
     })().catch((e) => { console.error(e); if (live) set(null) })
     return () => void (live = false)
   }, [s])
-  if (list === undefined) return <p class="picker-none">Looking for laps at this track…</p>
-  if (!list?.length) return <div class="picker-none"><p>No lap shared at this track yet. Post yours, or pick any two laps in Compare.</p><a class="act" href="#/compare">Open Compare</a></div>
-  return <ul class="picker-list">
-    {list.map(({ post, rank }) => (
-      <li key={post.id}><button type="button" class="row" onClick={() => { close(); location.hash = `#/compare/${encodeURIComponent(post.id)}/open-${a}` }}>
-        <span>{rank}. {post.author.name}<br /><small>@{post.author.handle}{post.media ? ' · video' : ''}</small></span>
-        <span>{lapTime(post.lapTimeS)}</span><span>{lapA ? gap(post.lapTimeS - lapA.timeS) : ''}</span>
-      </button></li>
-    ))}
-  </ul>
+  if (list === undefined || !friends) return <p class="picker-none">Looking for laps at this track…</p>
+  const row = (post: LapPost, name: string, line: string) => (
+    <li key={post.id}><button type="button" class="row" onClick={() => { close(); location.hash = `#/compare/${encodeURIComponent(post.id)}/open-${a}` }}>
+      <span>{name}<br /><small>{line}{post.media ? ' · video' : ''}</small></span>
+      <span>{lapTime(post.lapTimeS)}</span><span>{lapA ? gap(post.lapTimeS - lapA.timeS) : ''}</span>
+    </button></li>
+  )
+  if (!list?.length && !friends.length) return <div class="picker-none"><p>No lap shared at this track yet. Post yours, or pick any two laps in Compare.</p><a class="act" href="#/compare">Open Compare</a></div>
+  return <>
+    {friends.length ? <><h3 class="picker-of">From friends</h3><ul class="picker-list">{friends.map((p) => row(p, p.author.name, 'From a file'))}</ul></> : null}
+    {list?.length ? <>{friends.length ? <h3 class="picker-of">Leaderboard</h3> : null}<ul class="picker-list">{list.map(({ post, rank }) => row(post, `${rank}. ${post.author.name}`, `@${post.author.handle}`))}</ul></> : null}
+  </>
 }
 
 export default function ComparePicker({ session }: { session: Session }) {
