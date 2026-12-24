@@ -1,0 +1,37 @@
+// `npm run check`: every calculation check at once, each a process of its own; the output of those that failed, a line for the rest.
+//   npm run check            all of them
+//   npm run check -- pair    those whose name has this in it
+import { spawn } from 'node:child_process'
+import { join } from 'node:path'
+
+const web = new URL('..', import.meta.url).pathname, tsx = join(web, 'node_modules/.bin/tsx')
+const CHECKS = {
+  core: ['node', 'core/check.mjs'],
+  analysis: ['node', 'src/analysis/check.mjs'],
+  social: ['node', 'src/social/check.mjs'],
+  compare: [tsx, 'src/compare/check.ts'],
+  demux: [tsx, 'src/demux/check.ts'],
+  hostile: [tsx, 'src/demux/hostile.ts'],
+  gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
+  outside: [tsx, 'src/social/hostile.ts'],
+  pair: [tsx, 'src/social/pair_check.ts'],
+  backup: [tsx, 'scripts/contract/backup_check.ts'],
+}
+const asked = process.argv.slice(2), names = Object.keys(CHECKS).filter((n) => !asked.length || asked.some((a) => n.includes(a)))
+if (!names.length) { console.error(`no check is called that: ${Object.keys(CHECKS).join(', ')}`); process.exit(2) }
+const from = performance.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
+const run = (name) => new Promise((done) => {
+  const [cmd, ...args] = CHECKS[name], p = spawn(cmd, args, { cwd: web, stdio: ['ignore', 'pipe', 'pipe'] }), out = []
+  p.stdout.on('data', (b) => out.push(b))
+  p.stderr.on('data', (b) => out.push(b))
+  p.on('error', (e) => { out.push(Buffer.from(String(e))); done([name, false]) })
+  p.on('close', (code, signal) => {
+    const text = Buffer.concat(out).toString().trimEnd(), ok = code === 0
+    if (!ok || asked.length) console.log(text)
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(9)} ${s(performance.now() - from)}${ok ? '' : `  (${signal ?? `exit ${code}`})`}`)
+    done([name, ok])
+  })
+})
+const failed = (await Promise.all(names.map(run))).filter(([, ok]) => !ok).map(([n]) => n)
+console.log(failed.length ? `${failed.length} of ${names.length} failed: ${failed.join(', ')}` : `${names.length} checks, ${s(performance.now() - from)}`)
+process.exit(failed.length ? 1 : 0)
