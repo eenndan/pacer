@@ -18,7 +18,7 @@
 .laps .star { background: var(--rank-pb); color: var(--on-pb); transform: skewX(-12deg); } .laps .star > span { transform: skewX(12deg); } .laps .star b { font-weight: inherit; white-space: pre; }
 .laps tr:not(.fastest) .star { background: color-mix(in srgb, var(--rank-pb) 16%, var(--p)); color: var(--rank-pb); } :root[data-theme=light] .laps .fastest .star { color: #fff; }
 .laps .mark { border-radius: 99px; background: var(--p2); color: var(--mut); font-weight: 650; } .laps tr.sel .mark { background: var(--p3); }
-.laps .cue { position: relative; background: color-mix(in srgb, var(--loss) 15%, var(--p)); color: var(--loss); cursor: pointer; }
+.laps .cue { position: relative; background: color-mix(in srgb, var(--loss) 15%, var(--p)); color: color-mix(in srgb, var(--loss) 85%, var(--fg)); cursor: pointer; }
 .laps .cue::after { content: ""; position: absolute; inset: -11px -4px; }
 
 /* the time, the headline of the row */
