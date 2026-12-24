@@ -13,7 +13,7 @@
 .cs-mid { display: flex; flex-direction: column; } .cs-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--s5); }
 .cs-phone { display: flex; flex-direction: column; gap: var(--s3); padding-top: 0; } .soc:has(> .cs-phone) { padding-top: var(--s2); }
 /* The pictures stay while the rest goes by under them. */
-.cs-pin { position: sticky; z-index: 5; top: var(--bar-t, 0px); margin-inline: calc(-1 * var(--gutter)); background: var(--bg); } .cs-pin .cmp-parts { display: none; } .cs-pin .cmp-scrub { height: 56px; } .cs-pin .cmp-tune, .cs-pin .cmp-top { display: none !important; }
+.cs-pin { position: sticky; z-index: 5; top: var(--bar-t, 0px); margin-inline: calc(-1 * var(--gutter)); background: var(--bg); } .cs-pin .cmp-parts { display: none; } .cs-pin .cmp-scrub { height: 56px; } .cs-pin .cmp-top { display: none !important; } .cs-pin .cmp-nav { display: flex; } .cs-pin .cmp[data-phone]:not([data-full]) .cmp-under { padding-bottom: 8px; }
 .cs-pin .cmp-stage[data-n="1"], .cs-pin .cs-stage[data-film="0"] .cmp-stage[data-n] { --ar: 1.4; --sar: 1.4; }
 .cs-tab { min-height: 46vh; }
 .cs-keys { margin: 0; } .cs-keys > div { display: flex; gap: var(--s4); min-height: 36px; align-items: center; } .cs-keys dt { width: 72px; font-weight: 700; } .cs-keys dd { margin: 0; color: var(--fg-2); }
@@ -27,6 +27,8 @@
   .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]) > .cmp-top { display: contents; }
   .cs:not(.cs-mid) .cmp:not([data-full], [data-phone]) .cmp-gap { display: none; } .cs:not(.cs-mid) .cmp .cmp-controls > .cmp-gap { display: block !important; }
   .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-top > .cmp-seg { grid-area: 1 / 1; } .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-tune { grid-area: 1 / 2; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts { grid-area: 1 / 3; padding: 0; gap: 2px; } .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-zoom { grid-area: 1 / 4; }
+  /* The ghost's mix and the wipe's turn have a row of their own under the corners. */
+  .cs:not(.cs-mid) .cmp:not([data-full]):has(.cmp-tune > :nth-child(2)) .cmp-tune { grid-area: 4 / 1 / 5 / -1; margin-top: var(--s2); }
   .cs:not(.cs-mid) .cmp:not([data-full]) > :is(.cmp-view, .cmp-bar) { grid-column: 1 / -1; min-width: 0; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-view { grid-row: 2; margin-top: var(--s2); } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-bar { grid-row: 3; }
   .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-top > .cmp-seg button { min-width: 42px; padding: 0; gap: 0; font-size: 0; }
   .cs:not(.cs-mid) .cmp:not([data-full]) .cmp-tune > .cmp-t:only-child { width: 44px; padding: 0; gap: 0; font-size: 0; }

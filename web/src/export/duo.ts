@@ -5,9 +5,19 @@
 
 import { U } from '../app/format'
 import { type Told, gapTold } from '../compare/gapTold'
+import type { Align } from '../compare/types'
 import { atFraction, fractionAt } from '../social/maths'
 import { drawTabular, font } from './overlay'
 import { type Crop, type Picture, cropped } from './vertical'
+
+/** Draws a w × h picture as it lies on the box `on` of another one, contained in it, then moved, scaled and turned by `l` (compare/pictureAlign.ts `laid`). */
+export function alignedOn(c: Ctx, on: Rect, l: Align, w: number, h: number, draw: (x: number, y: number, w: number, h: number) => void): void {
+  const k = Math.min(on.w / w, on.h / h)
+  c.translate(on.x + on.w * (0.5 + l.dx), on.y + on.h * (0.5 + l.dy))
+  c.rotate((l.rot * Math.PI) / 180)
+  c.scale(l.scale, l.scale)
+  draw((-w * k) / 2, (-h * k) / 2, w * k, h * k)
+}
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export type Pair<T> = [T, T]
@@ -23,7 +33,12 @@ export interface DuoLap {
 }
 /** The line drawn on a map, px of the clip: samples `first` … of the laps' `of` + 1. */
 export interface DuoMap { x: number[]; y: number[]; first: number; of: number; /** The line's width. */ w: number; /** The dots' radius. */ r: number }
-export interface DuoPane extends Rect { lap: 0 | 1; crop: Crop; /** Over what is there already. */ alpha: number }
+export interface DuoPane extends Rect {
+  lap: 0 | 1; crop: Crop; /** Over what is there already. */ alpha: number
+  /** As much of it as is shown: a wipe's half (WEB-255). Absent: all. */ cut?: Rect
+  /** Its corners' radius: the small picture in the large one. */ round?: number
+  /** Laid on the first lap's picture, as the two were lined up (compare/pictureAlign.ts); the crop is then that one's. */ align?: Align
+}
 /** Words that move: where they stand, their size, and which edge that is. */
 export interface DuoWord { x: number; y: number; px: number; side: 'left' | 'right' }
 export interface Duo {
@@ -136,6 +151,9 @@ function karts(c: Ctx, d: Duo, m: DuoMap, f: number): void {
   }
 }
 
+/** A picture's width and height as it is shown. */
+const shape = (p: Picture): [number, number] => ((p.turn ?? 0) % 180 !== 0 ? [p.h, p.w] : [p.w, p.h])
+
 /** One frame: both laps at the place `f`; `card`: how much of the card at the end shows over it. */
 export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasImageSource, pics: Pair<Picture | null>, f: number, card: number): void {
   c.fillStyle = '#0b0b0d'
@@ -143,12 +161,19 @@ export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasIm
   for (const p of d.panes) {
     const pic = pics[p.lap]
     if (!pic?.w) continue
-    const side = (pic.turn ?? 0) % 180 !== 0, w = side ? pic.h : pic.w, h = side ? pic.w : pic.h, { k, x, y } = cropped(w, h, p.w, p.h, p.crop)
+    const [w, h] = shape(pic), { k, x, y } = cropped(w, h, p.w, p.h, p.crop), cut = p.cut ?? p, under = p.align && pics[0]?.w ? pics[0] : null
     c.save()
     c.beginPath()
-    c.rect(p.x, p.y, p.w, p.h)
+    if (p.round) c.roundRect(cut.x, cut.y, cut.w, cut.h, p.round)
+    else c.rect(cut.x, cut.y, cut.w, cut.h)
     c.clip()
     c.globalAlpha = p.alpha
+    if (under) {
+      const [uw, uh] = shape(under), u = cropped(uw, uh, p.w, p.h, p.crop)
+      alignedOn(c, { x: p.x + u.x, y: p.y + u.y, w: uw * u.k, h: uh * u.k }, p.align!, w, h, (_x, _y, ww) => { c.rotate(((pic.turn ?? 0) * Math.PI) / 180); c.drawImage(pic.src, (-pic.w * ww) / w / 2, (-pic.h * ww) / w / 2, (pic.w * ww) / w, (pic.h * ww) / w) })
+      c.restore()
+      continue
+    }
     c.translate(p.x + x + (w * k) / 2, p.y + y + (h * k) / 2)
     c.rotate(((pic.turn ?? 0) * Math.PI) / 180)
     c.drawImage(pic.src, (-pic.w * k) / 2, (-pic.h * k) / 2, pic.w * k, pic.h * k)

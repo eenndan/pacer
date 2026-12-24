@@ -4,7 +4,7 @@ import { WHOLE, held } from './chartDraw'
 import { type Studio, rowsOf } from './store'
 import type { MapShows, View } from './types'
 
-const VIEWS: readonly View[] = ['side', 'stack', 'wipe', 'ghost', 'pip', 'diff'], SHOWS: readonly MapShows[] = ['quicker', 'gain', 'speed', 'lines'], RATES = [0.25, 0.5]
+const VIEWS: readonly View[] = ['side', 'stack', 'wipe', 'ghost', 'pip'], SHOWS: readonly MapShows[] = ['quicker', 'gain', 'speed', 'lines'], RATES = [0.25, 0.5]
 
 export function hrefOf(st: Studio): string {
   const { s } = st, p = new URLSearchParams(), part = st.partName(), usual = s.slots.findIndex((x, i) => i > 0 && x.post.mine)

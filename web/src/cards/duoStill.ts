@@ -3,7 +3,7 @@
 
 import { THEME } from '../app/canvas'
 import { lapTime } from '../app/format'
-import type { CompareAnswer, Span } from '../compare/types'
+import type { Align, CompareAnswer, Span } from '../compare/types'
 import type { Duo, DuoMap, DuoPane, Pair, Rect } from '../export/duo'
 import { font } from '../export/overlay'
 import { artCanvas, placeOf, type ArtLine } from '../kit/TrackArt'
@@ -16,8 +16,8 @@ import { line, mark } from './paint'
 
 export const DUO_SHAPES = { '9:16': [1080, 1920], '1:1': [1080, 1080], '16:9': [1920, 1080] } as const
 export type DuoShape = keyof typeof DUO_SHAPES
-/** One over the other, side by side, the second through the first; or, with no video, the map alone. */
-export type DuoLayout = 'stack' | 'split' | 'ghost' | 'map'
+/** One over the other, side by side, the second through the first, on the other side of a seam or small in its corner (WEB-255); or, with no video, the map alone. */
+export type DuoLayout = 'stack' | 'split' | 'wipe' | 'ghost' | 'pip' | 'map'
 
 /** Who drove a lap, as the clip says it. */
 export interface DuoWho { name: string; seed: number; lapTimeS: number; /** By an invented driver, or of the demo: it cannot be left out. */ sample: boolean }
@@ -28,6 +28,7 @@ export interface DuoAsk {
   at: Pair<number[] | null>
   shape: DuoShape; layout: DuoLayout; map: boolean; crops: Pair<number>
   span: Span; slow: Span | null; level: number
+  /** How the second was lined up with the first in the player (compare/pictureAlign.ts): for wipe and ghost. */ align?: Align
 }
 
 const M = 48, GAP = 8, BG = '#0b0b0d'
@@ -48,6 +49,9 @@ function rooms(shape: DuoShape, layout: DuoLayout): Rooms {
   const gap = { x: mid, y: p.y + p.h - (tall ? 130 : 104) }
   return layout === 'split' ? { panes: [{ ...p, w: side }, { ...p, x: p.x + side + GAP, w: side }], map, gap } : { panes: [p], map, gap }
 }
+
+/** The small picture's place in the large one: under the names, at the right. */
+const small = (b: Rect): Rect => { const w = Math.round(b.w * (b.w > b.h ? 0.34 : 0.44)), h = Math.round((w * 9) / 16); return { x: b.x + b.w - w - 32, y: b.y + (b.w > b.h ? 190 : 230), w, h } }
 
 /** The map of a stretch: all of the lap, or, of a short one, the road round it. */
 function mapOf(lap: LapTelemetry, r: Rect, span: Span, look: { large: boolean; head?: number; foot?: number }): { art: HTMLCanvasElement; map: DuoMap } {
@@ -134,7 +138,7 @@ function shade(c: C, r: Rect, from: number, to: number, a = 0.72): void {
 
 const inks = () => { const c = colours('dark'); return { slots: [c.me, c.rival] as Pair<string>, gain: c.gain, loss: c.loss } }
 export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HTMLCanvasElement } {
-  const [W, H] = DUO_SHAPES[q.shape], films = q.at.filter(Boolean).length, layout = !films ? 'map' : q.layout === 'ghost' && films < 2 ? 'split' : q.layout === 'map' ? 'split' : q.layout
+  const [W, H] = DUO_SHAPES[q.shape], films = q.at.filter(Boolean).length, layout = !films ? 'map' : (q.layout === 'ghost' || q.layout === 'wipe' || q.layout === 'pip') && films < 2 ? 'split' : q.layout === 'map' ? 'split' : q.layout
   const { panes: boxes, map, gap } = rooms(q.shape, layout), ink = inks(), laps = q.slots.map((i) => q.answer.laps[i]!.lap) as Pair<LapTelemetry>, tall = q.shape === '9:16'
   const [still, c] = canvas(W, H), panes: DuoPane[] = [], maps: DuoMap[] = [], over = boxes.length === 1
   c.fillStyle = BG
@@ -144,13 +148,32 @@ export function layDuo(q: DuoAsk): { duo: Duo; still: HTMLCanvasElement; end: HT
     const b = box(i)
     if (q.at[i]) {
       if (!over || !i) c.clearRect(b.x, b.y, b.w, b.h)
-      panes.push({ ...b, lap: i, crop: { x: q.crops[i], y: 0.5, zoom: 1 }, alpha: over && i ? 0.5 : 1 })
+      // Laid on the first one, it is cropped as that is.
+      const laid = i && q.align && (layout === 'ghost' || layout === 'wipe'), crop = { x: q.crops[laid ? 0 : i], y: 0.5, zoom: 1 }
+      if (i && layout === 'pip') panes.push({ ...small(b), lap: i, crop, alpha: 1, round: 28 })
+      else panes.push({ ...b, lap: i, crop, alpha: i && layout === 'ghost' ? 0.5 : 1, ...(i && layout === 'wipe' ? { cut: { ...b, x: b.x + b.w / 2, w: b.w / 2 } } : {}), ...(laid ? { align: q.align } : {}) })
     } else if (!over || !i) {
       const { art, map: m } = mapOf(laps[0], b, q.span, { large: true, head: over ? 0.12 : 0.2, foot: over ? 0.16 : 0.18 })
       c.drawImage(art, b.x, b.y)
       maps.push(m)
     }
     if (!over || !i) { shade(c, b, b.y, b.y + 220); shade(c, b, b.y + b.h, b.y + b.h - 200, 0.6) }
+  }
+  if (layout === 'wipe') { const b = box(0); for (const i of [0, 1] as const) { c.fillStyle = ink.slots[i]; c.fillRect(b.x + b.w / 2 + (i ? 0 : -4), b.y, 4, b.h) } }
+  if (layout === 'pip') {
+    const s = small(box(0))
+    // The shade is on the large picture alone.
+    c.save()
+    c.beginPath()
+    c.roundRect(s.x, s.y, s.w, s.h, 28)
+    c.clip()
+    c.clearRect(s.x, s.y, s.w, s.h)
+    c.restore()
+    c.strokeStyle = ink.slots[1]
+    c.lineWidth = 6
+    c.beginPath()
+    c.roundRect(s.x, s.y, s.w, s.h, 28)
+    c.stroke()
   }
   // What it is a clip of.
   const top = tall ? 96 : 44, edge = mark(c, W - M, top + 14)

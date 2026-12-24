@@ -65,7 +65,7 @@ export interface Align { dx: number; dy: number; scale: number; rot: number }
 export interface Look {
   view: View; wipe: number; wipeAxis: 'x' | 'y'; mix: number
   pip: { corner: 'tl' | 'tr' | 'bl' | 'br'; big: 0 | 1 }
-  zoom: { k: number; x: number; y: number }; align: Align
+  zoom: { k: number; x: number; y: number }; /** B's own, when the two are not zoomed as one (WEB-255). */ zoomB?: { k: number; x: number; y: number } | null; align: Align
 }
 export interface CompareEngine extends Clip {
   readonly kind: 'frames' | 'elements'
@@ -73,6 +73,8 @@ export interface CompareEngine extends Clip {
   rate: number; lock: Lock; sound: 'off' | 'a' | 'b'
   step(n: number): void
   look(l: Look): void
+  /** The picture on the screen now, of clip 0 or 1; null: there is none (WEB-255). */
+  still?(which: 0 | 1): Promise<ImageBitmap | null>
   settled(): Promise<void>
   close(): void
 }

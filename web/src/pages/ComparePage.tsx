@@ -77,7 +77,8 @@ const Waiting = () => (
 )
 
 const friend = () => import('../friends/StudioHead')
-const phone = matchMedia('(max-width: 767px)'), small = matchMedia('(max-width: 1179px)')
+// A phone on its side is one still: the page is not made anew under a lap that plays.
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)'), small = matchMedia('(max-width: 1179px)')
 function useMedia(m: MediaQueryList): boolean {
   const [on, set] = useState(m.matches)
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
@@ -161,7 +162,7 @@ function useAddress(st: Studio): void {
   }, [st])
 }
 
-const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['⇧ ↓ ↑', 'Next corner of the track, or the one before'], ['1 – 9', 'That corner; 0 the whole lap'], ['T', 'Losses of the next lap'], ['⇧ R', 'That lap is the reference'], ['G', 'Charts by distance or time'], ['C', 'Chart rows'], ['U', 'Copy a link to this view'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['S', 'Same place or same start'], ['R', 'Race'], ['V', 'Swap the videos'], ['W', 'Next view'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
+const KEYS = [['Space', 'Play or pause'], ['← →', 'One frame; with Shift 1 % of the lap'], ['↓ ↑', 'Next or previous loss'], ['⇧ ↓ ↑', 'Next corner of the track, or the one before'], ['1 – 9', 'That corner; 0 the whole lap'], ['T', 'Losses of the next lap'], ['⇧ R', 'That lap is the reference'], ['H', 'Charts by distance or time'], ['I', 'Chart rows'], ['Y', 'Copy a link to this view'], ['L', 'Loop'], ['[ ]', 'Slower or faster'], ['< >', 'Corner before or after'], ['G', 'Brake point, apex, exit of the corner'], ['S', 'Same place or race'], ['R', 'Race the whole lap'], ['V', 'Swap the videos'], ['W', 'Next view'], ['A', 'Line up the pictures'], ['+ −', 'Zoom; Alt and arrows move it, U each its own'], ['C', 'Save a picture'], ['M', 'Sound'], ['F', 'Full screen'], ['Esc', 'The whole lap']] as const
 /** The page's own keys; the player has the rest (ComparePlayer.tsx). */
 function useKeys(st: Studio): void {
   useEffect(() => {
@@ -172,7 +173,7 @@ function useKeys(st: Studio): void {
         const all = st.byLoss().filter((i) => st.lossMs(i) >= partLevel(st.s.answer!.parts[i]!, 0, st.s.focus)), at = all.indexOf(st.s.part ?? -1), i = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length]
         if (i !== undefined) st.select(i)
       }
-      const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), g: () => st.along(st.s.axis === 'm' ? 's' : 'm'), c: () => openRows(st), u: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
+      const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
         '?': () => void openSheet({ title: 'Keys' }, () => <dl class="cs-keys">{KEYS.map(([k, what]) => <div key={k}><dt>{k}</dt><dd>{what}</dd></div>)}</dl>) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || (e.key.startsWith('Arrow') && el.closest?.('[role=radiogroup], input'))) return
       e.preventDefault()

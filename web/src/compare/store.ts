@@ -41,10 +41,10 @@ export interface State {
   channels: Channel[]; axis: Axis
   /** What the map was asked to show; null: what the page thinks best there. */
   shows: MapShows | null
-  /** How the videos are laid out, once an address or a hand said. */
-  view?: View
   pair: [number, number]
   race: boolean
+  /** How the two pictures lie, once it was chosen here or named by the address (WEB-255). */
+  view?: View
 }
 export const ALL: readonly Channel[] = ['delta', 'speed', 'diff', 'across', 'along', 'pedals']
 type Hear = () => void
