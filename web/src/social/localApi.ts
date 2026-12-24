@@ -652,7 +652,7 @@ export class LocalApi implements SocialApi {
       const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(sampleFile(p.id), 'mp4') : null
       if (url) p.media = this.sampleClip(p, url)
     }))
-    this.warm(page.items[0])
+    this.warm(page.items[0], page.items.slice(1, 3))
     return page
   }
 
@@ -845,10 +845,12 @@ export class LocalApi implements SocialApi {
 
   private warmed = false
   /** What draws the sample's videos is made ready once the first laps are on the page (WEB-226). */
-  private warm(first: LapPost | undefined): void {
+  private warm(first: LapPost | undefined, then: LapPost[]): void {
     if (this.warmed || !first || !this.filmed.has(first.id) || !canStream()) return
     this.warmed = true
     setTimeout(() => void import('./sampleClip').then((m) => m.warm(first, this.full.get(first.id)!())).catch((e) => console.warn('[sample]', e)), 600)
+    // The next two, quietly: the last asked for is made first.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => { for (const p of then.reverse()) if (this.filmed.has(p.id)) void this.post(p.id).catch(() => {}) }, 2500)
   }
 
   private sampleClip({ trace }: Pick<LapPost, 'trace'>, url: string): LapMedia {
