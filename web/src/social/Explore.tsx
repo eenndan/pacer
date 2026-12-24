@@ -51,7 +51,7 @@ function Laps() {
   return (
     <>
       <div class="k-chips ex-chips" role="group" aria-label="Which laps">{SORTS.map(([id, name]) => <Chip key={id} on={sort === id} onClick={() => pick(id)}>{name}</Chip>)}</div>
-      {page.error ? <Failed line={page.error} retry={page.retry} /> : !page.data ? <Waiting n={12} /> : !laps.length ? <Empty icon="flag-checkered" title="No laps like that yet" action={{ label: 'Show the latest', onClick: () => pick('new') }} /> : (
+      {page.error ? <Failed line={page.error} retry={page.retry} /> : !page.data ? <Waiting n={12} mosaic /> : !laps.length ? <Empty icon="flag-checkered" title="No laps like that yet" action={{ label: 'Show the latest', onClick: () => pick('new') }} /> : (
         <>
           <Grid class="mosaic" label="Laps">{laps.slice(0, 12).map(tile)}</Grid>
           {others.length ? <section class="ex-shelf" aria-labelledby="ex-col"><h2 class="k-head" id="ex-col">Collections</h2><div class="col-shelf">{others.map((c) => <CollectionCard key={c.id} of={c} by />)}</div></section> : null}

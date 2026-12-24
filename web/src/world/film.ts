@@ -79,7 +79,7 @@ export class Film {
     if (cam === 'chase') return eyeAt(place(F, [-inner * (0.5 + 0.5 * r(1)), 1.25 + 0.5 * r(2), 2.9]), place(F, [inner * 0.35, 0.42, -2.2]), tall ? 1.12 : 0.92, 0.03 * k.g)
     if (cam === 'high') return see(place(F0, [inner * (5 + 4 * r(1)), 8.5 + 4 * r(2), -11]), place(F, [0, 0, -1]), tall ? 8.5 : 16, inner * -0.06)
     const side = cam === 'grid' ? 2.6 : (r(4) < 0.72 ? inner : -inner) * (2.3 + 1.5 * r(3))
-    return see(place(F0, [side, 0.36 + 0.55 * r(1), -(6.2 + 2.6 * r(2))]), place(F, [0, tall ? 0.5 : 0.46, 0]), tall ? 2.35 + 0.5 * r(5) : 3.7 + 0.8 * r(5), 0.03 * (r(3) - 0.5))
+    return see(place(F0, [side, 0.36 + 0.55 * r(1), -(6.2 + 2.6 * r(2))]), place(F, [0, tall ? 0.5 : 0.46, 0]), tall ? 2.35 + 0.5 * r(5) : asp > 2 ? 7.6 + r(5) : 3.7 + 0.8 * r(5), 0.03 * (r(3) - 0.5))
   }
 
   /** Draws the lap at `t` seconds on the stage's canvas. `shutter`: how long it is open. */
