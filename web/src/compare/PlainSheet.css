@@ -1,0 +1,27 @@
+.k-sheet.plain-sheet { max-height: 94dvh; } @media (min-width: 1200px) { .k-sheet.plain-sheet { width: min(1180px, calc(100vw - 64px)); } }
+.plain { display: flex; flex-direction: column; gap: var(--s3); outline: none; }
+.plain-stage { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.plain-pic { position: relative; margin: 0; aspect-ratio: 16 / 9; max-height: 52dvh; width: 100%; overflow: hidden; border-radius: var(--r-m); background: #0b0b0d; color: #f5f5f7; container-type: size; }
+.plain-pic > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; } .plain-pic > video.off { visibility: hidden; } .plain-pic > .k-art { position: absolute; inset: 0; }
+.plain-pic[data-turn="2"] > video { rotate: 180deg; }
+.plain-pic:is([data-turn="1"], [data-turn="3"]) > video { inset: 50% auto auto 50%; width: 100cqh; height: 100cqw; translate: -50% -50%; rotate: 90deg; } .plain-pic[data-turn="3"] > video { rotate: 270deg; }
+.plain-pic > figcaption { position: absolute; left: var(--s2); right: 60px; top: var(--s2); display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; } .plain-pic > figcaption:not(:has(span)) , .plain-pic > figcaption > * { width: fit-content; max-width: 100%; }
+.plain-pic > figcaption > span, .plain-pic > figcaption:not(:has(span)) { padding: 4px 10px; border-radius: var(--r-full); background: #0b0b0dcc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .plain-pic > figcaption > b { font-weight: 750; } .plain-pic > figcaption > span + b { padding: 4px 10px; border-radius: var(--r-full); background: #f5f5f7; color: #0b0b0d; }
+.plain-turn { position: absolute; right: var(--s1); top: var(--s1); }
+.plain-ask { margin: 0; font-size: 17px; line-height: 24px; font-weight: 650; }
+.plain-bar { position: relative; } .plain-bar > input { display: block; width: 100%; height: 44px; margin: 0; appearance: none; background: linear-gradient(var(--sf3), var(--sf3)) center / 100% 6px no-repeat; cursor: pointer; }
+.plain-bar > input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--flame); } .plain-bar > input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--flame); }
+.plain-bar > i { position: absolute; left: calc(10px + (100% - 20px) * var(--x)); top: 4px; width: 2px; height: 10px; margin-left: -1px; background: var(--fg); pointer-events: none; }
+.plain-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s2); } .plain-row > :last-child { justify-self: end; } .plain-now { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; } .plain-keys { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.plain-hop { min-width: 44px; height: 44px; padding: 0 6px; border: 0; border-radius: var(--r-m); background: none; color: var(--fg); font-size: 14px; font-weight: 650; white-space: nowrap; } @media (hover: hover) { .plain-hop:hover { background: var(--sf2); } }
+.plain-spots { display: flex; gap: var(--s2); overflow-x: auto; padding: 4px 2px; scrollbar-width: none; } .plain-spots > * { flex: none; }
+.plain-do { display: flex; align-items: center; gap: var(--s2); }
+.plain-no { margin: 0; color: var(--err); font-size: 15px; line-height: 21px; }
+.plain-times { width: 100%; max-width: 560px; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; } .plain-times caption { padding: var(--s2) 0; text-align: left; font-size: 14px; font-weight: 650; color: var(--fg-2); }
+.plain-times :is(th, td) { padding: 7px 0; text-align: right; font-weight: 500; } .plain-times :is(th, td):first-child { text-align: left; } .plain-times thead th { color: var(--fg-2); font-size: 13px; } .plain-times small { color: var(--fg-2); font-size: 13px; } .plain-times .all > * { font-weight: 750; border-top: 1px solid var(--hair-2); }
+.plain-foot { margin: 0; }
+.plain-bad { display: flex; align-items: center; gap: var(--s3); min-height: 160px; } .plain-bad > p { margin: 0; font-size: 16px; line-height: 24px; } .plain-bad > svg { flex: none; }
+@media (max-width: 767px) {
+  .plain { gap: var(--s2); } .plain-stage { grid-template-columns: 1fr; } .plain-pic { max-height: 25dvh; }
+  .plain-row { grid-template-columns: auto 1fr; } .plain-row > .plain-keys { grid-column: 1 / -1; grid-row: 1; justify-content: space-between; } .plain-do > .k-btn { flex: 1; padding: 0 var(--s2); }
+}

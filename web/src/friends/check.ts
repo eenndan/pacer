@@ -6,8 +6,8 @@ import type { SharedLap } from '../social/contracts'
 import { NOTE_MAX, checkLetter, renamed, type Letter } from './letter'
 
 // The pages, their style sheets and the store are nothing here: only what reads and writes a file is.
-const none = 'data:text/javascript,export const api = {}, refreshFeed = 0, lineOf = 0'
-registerHooks({ resolve: (spec, ctx, next) => (/\.css$|\/(api|kept|ui)$/.test(spec) ? { url: none, shortCircuit: true } : next(spec, ctx)) })
+const none = 'data:text/javascript,export const api = {}, refreshFeed = 0, lineOf = 0, sourceFor = async () => api.from, fromPost = (p) => p, traceOfLap = (_, l) => l.trace, telemetryOfLap = (_, l) => l.telemetry'
+registerHooks({ resolve: (spec, ctx, next) => (/\.css$|\/(api|kept|ui|mine|storeLaps|fromSession)$/.test(spec) ? { url: none, shortCircuit: true } : next(spec, ctx)) })
 const { checkLap, idOf, ofItsTrack, readLapFile, undated, writeLapFile } = await import('../social/lapFile')
 
 let bad = 0
@@ -60,6 +60,28 @@ same('and nowhere when that lap is not here', renamed(d, () => undefined), undef
 const file = await writeLapFile({ lap, letter: l as Letter }), back = await readLapFile(file)
 same('there and back', checkLetter(back.letter, checkLap(back.lap), check), l)
 same('the same lap has the same name', await idOf(checkLap(back.lap)), await idOf(lap))
+{ // WEB-283: what each lap was driven with, in the lap and in the one beside it; as a stranger may have written it.
+  const setup = { kartType: 'Gearbox', tyres: { n: 3, of: 'sessions' }, weightKg: 181.5 } as const, mine = checkLap({ ...lapOf('Anna', 50), setup }), got = await readLapFile(await writeLapFile({ lap: mine, letter: { note: '', others: [checkLap({ ...other, setup })] } }))
+  same('a setup, there and back', [checkLap(got.lap).setup, checkLetter(got.letter, mine, check).others[0]!.setup, 'setup' in lap], [setup, setup, false])
+  same('of a newer Pacer', checkLap({ ...lapOf('Anna', 50), setup: { kartType: 'Hydrogen', tyres: { n: 3, of: 'hours', set: 'B' }, seat: 1, weightFor: 'public' } }).setup, undefined)
+  for (const s of [null, [], 'x', 5, { weightKg: '9' }, { weightKg: -1 }, { weightKg: 1e9 }, { weightKg: null }, { kartType: 7 }, { tyres: 3 }, { tyres: { n: 1.5, of: 'laps' } }, { tyres: { n: 1 } }]) await refused(`a setup of ${JSON.stringify(s)}`, () => checkLap({ ...lapOf('Anna', 50), setup: s }), /driven with/)
+}
+{ // WEB-283 with WEB-284: more of my laps in the file, one I shared and one only its recording has. My weight is in none of them unless I say so.
+  const { api } = await import('../social/api'), { moreLaps, plain } = await import('./more'), setup = { kartType: 'Gearbox', tyres: { n: 3, of: 'sessions' }, weightKg: 181.5, weightFor: 'public' } as const, { weightKg, weightFor: _, ...rest } = setup
+  const post = (id: string, timeS: number, more: object = {}) => { const l = lapOf('Anna', timeS); return { ...l, id, createdAt: 0, mine: true, track: { id: 'ring', name: 'Ring' }, setup, ...more } }
+  const main = post('a', 50), shared = post('b', 51), posts = [main, shared, post('c', 52, { mine: false, source: 'file' })], raw = lapOf('Anna', 53)
+  Object.assign(api, { post: async (id: string) => posts.find((p) => p.id === id), myLaps: async () => [main, shared], telemetry: async () => undefined, track: async () => ({ track: raw.track }), from: { s: { laps: [{ n: 4, timeS: 53, clean: true, trace: raw.trace, telemetry: raw.trace }] } } })
+  const laps = await moreLaps(main as never, [])
+  same('more laps, and the weight each would bring', laps.map((l) => [l.timeS, l.setup?.weightKg]), [[51, weightKg], [53, weightKg]])
+  for (const weight of [false, true]) {
+    const others: SharedLap[] = []
+    for (const l of laps) others.push(await l.make(raw.sharedAt, weight))
+    const f = await writeLapFile({ lap: checkLap({ ...lapOf('Anna', 50), setup: rest }), letter: { note: '', others } }), text = await f.text(), got = await readLapFile(f)
+    same(`extra laps, weight ${weight}`, checkLetter(got.letter, checkLap(got.lap), check).others.map((l) => l.setup), laps.map(() => (weight ? { ...rest, weightKg } : rest)))
+    same(`the word of it in the file, weight ${weight}`, [text.includes('weightKg'), text.includes('weightFor')], [weight, false])
+    same(`a friend's lap, weight ${weight}`, (await plain(posts[2] as never, raw.sharedAt, weight)).setup, rest)
+  }
+}
 same('a file without a letter', (await readLapFile(await writeLapFile({ lap }))).letter, undefined)
 { // The other lap's own video (WEB-238): its figures in the letter, its bytes a part of their own.
   const film = new Blob(['the other film']), clip = { bytes: film.size, width: 1280, height: 720, durationS: 51, t: other.trace.t }, with1 = checkLetter({ ...good, clip }, lap, check)

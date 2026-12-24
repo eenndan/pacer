@@ -344,3 +344,29 @@ Seconds; in brackets the measured 2 sigma (`npm run check -- truth`). On the rec
 **Not proved.** Synthetic noise only. The last row rests on noise turned up until the clock looks as bad as the real recording of §9.1; the worst recording with official times needed 0.25 s. No GPS5 lap was ever timed officially. A poorer receiver whose clock still looks steady (noise 4, under 12 ms) needs about 0.13 s and gets 0.07. A personal best against one's own earlier lap is told as before, and a goal is reached by the measured time.
 
 Nothing is dropped: a level part keeps its figure in the list, in grey, and the parts are still the lap to the millisecond. `npm run check -- truth` measures it again (about 10 s) and fails when a limit and its 2 sigma part ways, when the two receivers are not told apart, or when a corner depends on whose lap the line was; `npx tsx src/compare/part_check.ts --all` (about 100 s) takes more laps.
+
+### 9.3 Several parts together (WEB-290)
+
+**The question.** Two laps 0.41 s apart, and the list told 0.08 of it: C4 and C5 lost 0.10 each, just under the limit of a corner. When may a run of neighbouring parts be told, though none of them can be?
+
+**How the error grows.** A run's error is that of its two ends: an edge moved between two parts takes from one what it gives the other. 2σ of the difference, ms, 53 509 pairs of two recordings (`partTruth.ts` `wholes`; 3 tracks, 24 seeds, five receivers), by the number of parts:
+
+| clock | 1 | 2 | 3 | 5 | 7 | 10 |
+|---|---|---|---|---|---|---|
+| 0 | 88 | 109 | 109 | 113 | 116 | 114 |
+| 1 | 135 | 160 | 162 | 167 | 171 | 170 |
+| 2 | 204 | 243 | 247 | 255 | 259 | 271 |
+| 3 | 389 | 467 | 492 | 520 | 524 | 538 |
+
+**The best of many.** A lap of 15 parts has some 80 runs, and the largest is the one looked at. The measured less the true time of each part is what two equal laps would show. The largest run of one sign, of up to 7 parts, in 95 of 100 such pairs is under 181 / 272 / 445 / 893 ms by clock. So 2σ would not do; the limits are 200 / 300 / 500 ms.
+
+**What it does**, with the shape rules of `spread.ts` `runsOf`, on the two halves of the seeds (a sample of every other pair):
+
+| clock, limit | equal laps with a run anywhere | runs told the wrong way | truly under half as large | gap less than a third explained, before → after |
+|---|---|---|---|---|
+| 0, 200 | 0.4 / 0.7 % | 0.1 / 0.3 % | 4 / 6 % | 11 → 7 / 10 → 6 % |
+| 1, 300 | 0.6 / 0.6 % | 0.1 / 0.1 % | 9 / 8 % | 22 → 16 / 22 → 16 % |
+| 2, 500 | 0.3 / 0.7 % | 0.0 / 0.5 % | 25 / 16 % | 46 → 41 / 46 → 39 % |
+| 3, 1000 | 0.6 / 0.5 % | 18 / 9 % | 96 / 68 % | 46 → 46 / 46 → 45 % |
+
+By the poorest clock nothing is told together: what would be shown is mostly chance. For comparison, with single parts at 2σ about a third of equal pairs have some part over its limit; a run is held to more, as it is picked. These drivers are near each other; no real recording was tried. `npm run check -- truth` holds the first two columns under 2 %.

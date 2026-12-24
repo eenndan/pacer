@@ -10,23 +10,25 @@ import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost } from './contracts'
 import { patchFeed, refreshFeed } from './kept'
 import { MentionInput } from './MentionInput'
+import { SetupFields } from './SetupFields'
 import { failed } from './ui'
 
 function Form(props: { post: LapPost; onChange: () => void; close: () => void }) {
   const { post, close } = props
   const [caption, setCaption] = useState(post.caption), [vehicleClass, setClass] = useState(post.vehicleClass), [conditions, setConditions] = useState(post.conditions)
+  const [setup, setSetup] = useState(post.setup ?? {}), [bad, setBad] = useState(false)
   const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false)
   const moved = vehicleClass !== post.vehicleClass
   const save = async (e: Event) => {
     e.preventDefault()
-    if (busy) return
+    if (busy || bad) return
     setBusy(true)
     say(null)
     try {
-      const p = await api.editPost(post.id, { caption, vehicleClass, conditions })
+      const p = await api.editPost(post.id, { caption, vehicleClass, conditions, setup: { kartType: null, tyres: null, weightKg: null, ...setup } })
       // Another class or other conditions: other laps are its rivals, and other filters let it through.
       if (moved || p.conditions !== post.conditions) refreshFeed()
-      else patchFeed(p.id, { caption: p.caption, mentions: p.mentions, editedAt: p.editedAt })
+      else patchFeed(p.id, { caption: p.caption, mentions: p.mentions, editedAt: p.editedAt, setup: p.setup })
       props.onChange()
       close()
     } catch (err) {
@@ -41,10 +43,11 @@ function Form(props: { post: LapPost; onChange: () => void; close: () => void })
         <label class="full">Caption<MentionInput label="Caption" value={caption} max={CAPTION_MAX} onValue={setCaption} /></label>
         <div class="full k-chips" role="group" aria-label="Class">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={vehicleClass === c} onClick={() => setClass(c)}>{c}</Chip>)}</div>
         <Segmented class="full" label="Conditions" options={CONDITIONS.map((c) => ({ value: c, label: c }))} value={conditions} onChange={setConditions} />
+        <div class="full"><SetupFields value={setup} set={setSetup} onBad={setBad} /></div>
       </div>
       {moved ? <p class="k-meta">Records and leaderboards count it as {vehicleClass} from now on.</p> : null}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <button type="submit" class="k-btn primary wide" disabled={busy}>Save</button>
+      <button type="submit" class="k-btn primary wide" disabled={busy || bad}>Save</button>
     </form>
   )
 }

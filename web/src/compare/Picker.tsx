@@ -1,42 +1,46 @@
 // Which lap to put on the table (WEB-212): mine, those I follow, the record and the next quicker, the leaderboard, the open recording, my
 // library, or a pasted link. Only laps of this track; the sheet stays open until there are four.
 import { useMemo, useState } from 'preact/hooks'
-import { gap } from '../app/format'
+import { gap, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Chip, Skeleton } from '../kit/controls'
 import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
-import { openSheet } from '../kit/Sheet'
+import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { LapPost, TrackPage, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
+import { mostAlike } from '../social/setup'
 import { useAsync } from '../social/ui'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { nameOf } from './CompareStage'
 import { type Slot, type Studio, useStudio } from './store'
 import { fits, fromPost, idIn, librarySlots, openSlots, slotOf } from './storeLaps'
 import { MAX_LAPS } from './types'
+import { keptFor, lapId } from './plainKept'
 import './Picker.css'
 
 interface Group { name: string; laps: Slot[] }
-async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
+async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ alike: { post: LapPost; why: string[] }[]; groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
   const [friends, mine, board, page, follow] = await Promise.all([friendLaps(trackId).catch(() => []), api.myLaps(trackId).catch(() => []), api.leaderboard(trackId), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
   const cls = focus?.vehicleClass, same = cls ? await api.leaderboard(trackId, { vehicleClass: cls }) : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
   const best = new Map<string, LapPost>()
   for (const p of follow.items) { const b = best.get(p.author.id); if (!b || p.lapTimeS < b.lapTimeS) best.set(p.author.id, p) }
   const top = [record, next].flatMap((p) => p ?? []).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
-  return { classes: page.classes, board: board.map((e) => e.post), groups: [
+  // Laps driven with much the same come first, and say why (WEB-283); every one of them is in its own list below as well.
+  const alike = focus ? mostAlike(focus, same.map((e) => e.post).filter((p) => p.id !== focus.id && p.author.id !== focus.author.id)) : []
+  return { alike, classes: page.classes, board: board.map((e) => e.post), groups: [
     { name: 'Mine', laps: mine.map(fromPost) }, { name: 'Friends', laps: friends.map(fromPost) }, { name: next && next.id !== record?.id ? 'Record and next quicker' : 'Record', laps: top.map(fromPost) }, { name: 'Following', laps: [...best.values()].filter((p) => !p.source).sort((a, b) => a.lapTimeS - b.lapTimeS).map(fromPost) }] }
 }
 
-export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; onPick: () => void }) {
+export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; why?: string; onPick: () => void }) {
   const { slot: { post, local, unclean }, beside, on } = props, name = nameOf(post)
   return (
     <button type="button" class="cp-row" aria-pressed={on} onClick={props.onPick}>
       <Avatar user={post.author} size={40} />
-      <span class="who"><b>{name}</b><small>{local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
+      <span class="who"><b>{name}</b><small>{props.why ? props.why : local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
       <span class="fig"><LapTime s={post.lapTimeS} />{beside === null ? null : <small class="tnum">{gap(post.lapTimeS - beside)}</small>}</span>
       <span class="add"><Icon name={on ? 'check' : 'plus'} size={20} /></span>
     </button>
@@ -65,11 +69,12 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   }
   const shown = (g: Group) => g.laps.filter((x) => !q || matches(x.post.author.name, q) || matches(nameOf(x.post), q) || matches(x.post.author.handle, q))
   const groups = got.data ? [...got.data.groups.slice(0, 3), ...(local.data ?? []), got.data.groups[3]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
+  const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
   const any = groups.some((g) => shown(g).length)
   return (
     <div class="cp">
       <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, or paste a link" aria-label="Find a driver, or paste a link to a lap" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
-      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : groups.map((g) => {
+      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{alike.length ? <section><h3>{focus!.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
         const laps = shown(g), is = g.name === 'Leaderboard'
         return laps.length || is ? (
           <section key={g.name}>
@@ -78,10 +83,23 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
             {laps.map((x) => <LapRow key={x.key} slot={x} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => props.onPick(x)} />)}
           </section>
         ) : null
-      })}
+      })}</>}
       {got.data && !any && !link ? <p class="k-meta">Nobody by that name has a lap here.</p> : null}
     </div>
   )
+}
+
+/** A video that has no telemetry, beside this lap (WEB-286): its sheet is a chunk of its own, and comes with the file. */
+function VideoRow(props: { slot: Slot; onFile: () => void }) {
+  const { slot } = props, was = keptFor(lapId(slot.post))[0]
+  const ask = (): void => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.accept = 'video/*,.mp4,.mov,.m4v,.insv,.mkv,.webm'
+    i.onchange = () => { const file = i.files?.[0]; if (file) { props.onFile(); import('./PlainSheet').then((m) => m.openPlain(slot, file), (e) => { console.error(e); toast("This didn't load. Check the connection and try again.", { bad: true }) }) } }
+    i.click()
+  }
+  return <SheetRow icon={<Icon name="video-camera" size={20} />} title="A video without telemetry" line={was ? `${was.name} has your marks: choose it again` : `Helmet camera, phone. Lined up by hand with ${slot.post.mine ? 'your' : `${nameOf(slot.post)}’s`} ${lapTime(slot.post.lapTimeS)}`} onClick={ask} />
 }
 
 function InStudio(props: { st: Studio; at: number | undefined; close: () => void }) {
@@ -96,7 +114,8 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
     st.add(x)
     if (st.s.slots.length >= 2 && st.s.slots.length === MAX_LAPS) close()
   }
-  return trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />
+  const own = focus.post.mine ? focus : slots.find((x) => x.post.mine) ?? first
+  return <>{at === undefined ? <VideoRow slot={own} onFile={() => { if (st.engine?.playing) st.toggle(); close() }} /> : null}{trackId ? <LapsOf trackId={trackId} focus={focus.post} ref_={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} /> : <Locals first={first} taken={(k) => slots.some((s) => s.key === k)} onPick={pick} />}</>
 }
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
@@ -116,6 +135,7 @@ function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void })
     <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{friend ? "Friends' laps" : mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
   return <>
     <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : 'Pick the first lap'}</span></div>
+    {one ? <VideoRow slot={one} onFile={props.close} /> : null}
     {at === 'mine' ? <div class="cp">{recs.map((x) => <LapRow key={x.key} slot={x} beside={one?.post.lapTimeS ?? null} on={one?.key === x.key} onPick={() => pick(x)} />)}</div>
       : <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
   </>

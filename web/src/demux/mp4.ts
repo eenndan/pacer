@@ -15,9 +15,9 @@ export async function readRange(blob: Blob, start: number, end: number): Promise
   return new DataView(await blob.slice(start, end).arrayBuffer());
 }
 
-interface Box { type: string; start: number; end: number }   // start = payload start (after header)
+export interface Box { type: string; start: number; end: number }   // start = payload start (after header)
 
-function* children(dv: DataView, start: number, end: number): Generator<Box> {
+export function* children(dv: DataView, start: number, end: number): Generator<Box> {
   let p = start;
   while (p + 8 <= end) {
     let size = dv.getUint32(p);
@@ -30,7 +30,7 @@ function* children(dv: DataView, start: number, end: number): Generator<Box> {
     p += size;
   }
 }
-const child = (dv: DataView, box: Box | null, type: string): Box | null => {
+export const child = (dv: DataView, box: Box | null, type: string): Box | null => {
   if (!box) return null;
   for (const c of children(dv, box.start, box.end)) if (c.type === type) return c;
   return null;
