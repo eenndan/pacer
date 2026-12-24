@@ -2,6 +2,15 @@
 import './kit.css'
 
 let box: HTMLElement | null = null, timer = 0
+/** Puts the toast's box in the sheet that is open, the uppermost: all outside a modal one is inert, and the toast's button with it. When that
+ *  sheet closes, it goes to the one below, or to the page. */
+function seat(): void {
+  const over = [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1), host = over ?? document.body
+  box!.hidePopover?.()
+  if (box!.parentElement !== host) host.append(box!)
+  over?.addEventListener('close', () => { if (box!.parentElement === over && box!.childElementCount) seat() }, { once: true })
+  box!.showPopover?.()
+}
 export function toast(text: string, o: { action?: { label: string; run: () => void }; bad?: boolean; ms?: number } = {}): () => void {
   if (!box) {
     box = document.createElement('div')
@@ -9,15 +18,13 @@ export function toast(text: string, o: { action?: { label: string; run: () => vo
     box.setAttribute('role', 'status')
     box.setAttribute('aria-live', 'polite')
     box.popover = 'manual'   // over an open sheet too: both are in the top layer
-    document.body.append(box)
   }
-  box.hidePopover?.()
-  box.showPopover?.()
+  seat()
   const t = document.createElement('div'), line = document.createElement('span')
   t.className = o.bad ? 'k-toast bad' : 'k-toast'
   line.textContent = text
   t.append(line)
-  const end = () => { if (t.isConnected) { t.remove(); box!.hidePopover?.() } }
+  const end = () => { if (t.parentElement) { t.remove(); if (box!.isConnected) box!.hidePopover?.() } }
   if (o.action) {
     const { label, run } = o.action, b = document.createElement('button')
     b.type = 'button'

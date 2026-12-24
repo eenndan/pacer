@@ -8,7 +8,7 @@ export const analysesScene: Scene<SampleAnalysis> = (w) => {
   // Laps of the last weeks first, and one comparison a learner.
   const all = pairs(w.laps).map(([a, b]) => ({ a, b, at: Math.max(a.createdAt, b.createdAt) })).sort((x, y) => y.at - x.at || (x.a.id < y.a.id ? -1 : 1))
   for (const { a, b, at } of all) {
-    if (out.length === 6) break
+    if (out.length === 8) break
     if (used.has(a.author.id) || at < newest - 40 * DAY) continue
     used.add(a.author.id)
     out.push({ id: `an-${a.id}-${b.id}`, by: a.author.id, at: at + d.int(2, 20) * HOUR, laps: [a.id, b.id], with: [b.author.id], it: { a: a.id, b: b.id } })

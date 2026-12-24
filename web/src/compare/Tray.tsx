@@ -1,0 +1,76 @@
+// The laps on the table (WEB-212): one to four, the reference first. A press opens what can be done with one; dragged onto the first it is the reference.
+import { gap } from '../app/format'
+import { action, openSend } from '../community/actions'
+import type { Attach } from '../community/types'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { LapTime } from '../kit/marks'
+import { SheetRow, openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
+import { to } from '../social/routes'
+import { lineOf } from '../social/ui'
+import { nameOf } from './CompareStage'
+import { openComposer } from './Composer'
+import { openPicker } from './Picker'
+import { type Studio, useStudio } from './store'
+import { LEVEL_S, MAX_LAPS } from './types'
+import './Tray.css'
+
+function menu(st: Studio, i: number): void {
+  const x = st.s.slots[i]!, { post } = x, name = nameOf(post), icon = (n: Parameters<typeof Icon>[0]['name']) => <Icon name={n} size={22} />
+  void openSheet({ title: `${name}, ${post.track.name}` }, (close) => {
+    const row = (n: Parameters<typeof Icon>[0]['name'], title: string, run: () => void, on = false) => <SheetRow icon={icon(n)} title={title} on={on} onClick={() => { close(); run() }} />
+    return <>
+      {i ? row('push-pin', 'Make it the reference', () => st.refer(i)) : null}
+      {i && i !== st.s.focus ? row('chart-line', 'Losses and video of this lap', () => st.look(i)) : null}
+      {x.local ? null : <SheetRow icon={icon('arrow-right')} title="Open the lap" href={to.lap(post.id)} />}
+      {row('swap', 'Replace it', () => openPicker(st, i))}
+      {st.s.slots.length > 1 ? row('trash', 'Take it out', () => st.remove(i)) : null}
+    </>
+  })
+}
+
+/** The comparison as it is sent, posted or asked about; null while one of the two was never shared. */
+export function attachOf(st: Studio): Attach | null {
+  const { slots, focus, part, answer } = st.s, a = slots[focus], b = slots[0], p = part === null ? null : answer?.parts[part]
+  if (!a || !b || !focus || a.local || b.local) return null
+  const m = b.post.trace.lengthM
+  return { kind: 'compare', a: a.key, b: b.key, ...(p ? { at: { atM: Math.round(p.from * m), toM: Math.round(p.to * m) } } : {}) }
+}
+export function Tray(props: { st: Studio }) {
+  const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
+  const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
+  return (
+    <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
+      {slots.map((x, i) => {
+        const d = st.gapOf(i), { post } = x, odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
+        return (
+          <button key={x.key} type="button" class="cs-lap" data-slot={i} data-focus={(i && i === focus) || undefined} draggable={i > 0} onDragStart={(e) => e.dataTransfer?.setData('text/pacer-slot', String(i))} onDragOver={i ? undefined : (e) => e.preventDefault()} onDrop={i ? undefined : drop} onClick={() => menu(st, i)}>
+            <span class="cs-face"><Avatar user={post.author} size={36} /><i class="cs-dot" data-slot={i}>{i + 1}</i></span>
+            <span class="who"><b>{nameOf(post)}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? post.caption : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : 'Reference'}</small></span>
+            <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={Math.abs(d) < LEVEL_S ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
+          </button>
+        )
+      })}
+      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
+    </div>
+  )
+}
+
+/** What a comparison is for: telling somebody. */
+export function Share(props: { st: Studio }) {
+  const { st } = props, slots = useStudio(st, (s) => s.slots)
+  useStudio(st, (s) => s.focus)
+  if (slots.length < 2) return null
+  const what = attachOf(st), own = st.s.slots[st.s.focus]
+  if (!what) return <p class="k-meta cs-share-no">Share your lap to send or post this comparison.</p>
+  const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
+  return (
+    <div class="cs-share">
+      <button type="button" class="k-btn primary" onClick={() => { if (st.s.answer) openComposer(st) }}><Icon name="chart-line" size={20} />Post analysis</button>
+      <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
+      <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>
+      {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}
+    </div>
+  )
+}

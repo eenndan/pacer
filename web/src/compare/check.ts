@@ -1,4 +1,4 @@
-// The comparison's figures (WEB-205), held without a browser: npm run check:compare. The sample laps stand in for real ones; the
+// The comparison's figures (WEB-205), held without a browser: npm run check -- compare. The sample laps stand in for real ones; the
 // one with a wide corner is made here, so that what is true of it is known.
 
 import type { LapTelemetry } from '../social/contracts'

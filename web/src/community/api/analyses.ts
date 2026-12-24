@@ -1,14 +1,15 @@
 // 2 Analysis posts (community.md §4.2). Collections: `analyses`, `analysis-likes`, `analysis-talk`.
+import { readDrawing } from '../../compare/drawing'
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type User, type Visibility } from '../../social/contracts'
-import { cornerLine, factsOf, say, titleOf, voiceOf } from '../facts'
+import { factsOf, say, voiceOf } from '../facts'
 import { dressed, paged } from '../paged'
 import { lapsOf, lost, mayReach, reader, signedIn, visible, widest, type Reader } from '../reader'
 import { dice, play } from '../scenes'
 import { analysesScene, analysisTalkScene } from '../scenes/analyses.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
-import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type Page } from '../types'
+import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
 
 interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number }
 interface KeptLike { id: string; by: string; of: string; at: number }
@@ -25,6 +26,8 @@ async function rows(r: Reader, where: 'list' | 'page'): Promise<Row[]> {
   const own = (await kept.list()).map((k): Row => ({ ...k, own: k })), sample = (await play(r, analysesScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, visibility: 'public', ...m.it }))
   return [...own, ...sample].filter((x) => {
     const a = r.lap(x.a), b = r.lap(x.b)
+    // Who wants no comparisons with their laps gets none from a sample driver either.
+    if (!x.own && r.privacy.compare === 'nobody' && [a, b].some((p) => p?.author.id === r.id)) return false
     return a && b && visible(r, { by: x.by, laps: [x.a, x.b], with: [a.author.id, b.author.id], visibility: narrower(x.visibility, widest([a, b])) }, where)
   }).sort((p, q) => q.at - p.at || (p.id < q.id ? 1 : -1))
 }
@@ -33,10 +36,8 @@ async function dress(r: Reader, all: readonly Row[], x: Row): Promise<Analysis> 
   if (!a || !b || !author) throw lost('One of the laps')
   let title = x.own?.title ?? '', text = x.own?.text ?? '', notes = x.own?.notes ?? []
   if (!x.own) {
-    const f = await factsOf(a, b)
-    title = titleOf(f)
-    text = f.line
-    notes = f.lost.slice(0, 3).map((c, i) => ({ id: `${x.id}-${i}`, atM: Math.round(c.apex * a.trace.lengthM), text: cornerLine(c) }))
+    const { sampleWords } = await import('../../analyses/seeds')
+    ;({ title, text, notes } = await sampleWords(x.id, x.by, a, b))
   }
   const liked = (await likes.list()).filter((l) => l.of === x.id && !r.blocked(l.by)), said = await comments(r, x)
   return { id: x.id, author, title, text, a, b, notes, createdAt: x.at, visibility: narrower(x.visibility, widest([a, b])), ...(x.answers ? { answers: x.answers } : {}), answerCount: all.filter((y) => y.answers === x.id).length,
@@ -55,9 +56,11 @@ export async function analyses(q: AnalysisQuery & { keep?: (a: LapPost, b: LapPo
   const some = all.filter((x) => { const a = r.lap(x.a)!, b = r.lap(x.b)!; return (!q.handle || x.by === by) && (!q.lapId || x.a === q.lapId || x.b === q.lapId) && (!q.trackId || a.track.id === q.trackId) && (!q.keep || q.keep(a, b, r.person(x.by)!)) })
   return dressed(paged(some, cursor, 8), (x) => dress(r, all, x))
 }
+const finite = (...v: (number | undefined)[]) => v.every((x) => x === undefined || Math.abs(x) < 1e5)
+const marked = (m: NoteMark | undefined): { mark?: NoteMark } => (m && (m.shape === 'arrow' || m.shape === 'ring') && finite(m.x, m.y, m.x2, m.y2) ? { mark: m } : {})
 const noted = (all: AnalysisDraft['notes']): AnalysisNote[] => {
   if (all.length > NOTES_MAX) throw no(`${NOTES_MAX} notes at most.`)
-  return all.map((n, i) => { if (n.toM !== undefined && !(n.toM > n.atM)) throw no('A stretch ends after it begins, and not over the line.'); return { ...n, id: `n${i + 1}`, text: words(n.text, 280) } }).sort((a, b) => a.atM - b.atM)
+  return all.map((n, i) => { if (n.toM !== undefined && !(n.toM > n.atM)) throw no('A stretch ends after it begins, and not over the line.'); return { atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM }), id: `n${i + 1}`, text: words(n.text, 280), ...marked(n.mark), ...(n.drawing && readDrawing(n.drawing) ? { drawing: n.drawing } : {}) } }).sort((a, b) => a.atM - b.atM)
 }
 export async function postAnalysis(d: AnalysisDraft): Promise<Analysis> {
   const r = await reader(), a = r.lap(d.a), b = r.lap(d.b)
@@ -111,7 +114,9 @@ async function comments(r: Reader, x: Row): Promise<Said[]> {
 export async function analysisComments(id: string): Promise<AnalysisComment[]> {
   const r = await reader(), [x] = await one(r, id), all = await comments(r, x), laps = await lapsOf([x.a, x.b], r)
   const f = all.some((c) => c.text === undefined) ? await factsOf(laps.get(x.a)!, laps.get(x.b)!) : null
-  return all.map(({ n, ...c }) => ({ id: c.id, analysisId: id, author: r.person(c.by)!, at: c.at, text: c.text ?? say(voiceOf(c.by), f!, n), ...(c.atM === undefined ? {} : { atM: c.atM }), ...(c.by === r.id ? { mine: true } : {}), ...(r.sample(c.by) ? { sample: true } : {}) }))
+  // Two of one voice do not say the same.
+  const said = new Set<string>(), one_ = (by: string, n = 0): string => { let t = say(voiceOf(by), f!, n); if (said.has(t)) t = say(voiceOf(by), f!, n + 1); return t }
+  return all.flatMap((c) => { const text = c.text ?? one_(c.by, c.n), again = c.text === undefined && said.has(text); said.add(text); return again ? [] : [{ ...c, text }] }).map(({ n: _, ...c }) => ({ id: c.id, analysisId: id, author: r.person(c.by)!, at: c.at, text: c.text, ...(c.atM === undefined ? {} : { atM: c.atM }), ...(c.by === r.id ? { mine: true } : {}), ...(r.sample(c.by) ? { sample: true } : {}) }))
 }
 export async function commentAnalysis(id: string, text: string, atM?: number, key?: string): Promise<AnalysisComment> {
   const r = await reader(), me = signedIn(r), t = words(text, 500, 'Write something first.'), cid = newId('at', key), at = Date.now()

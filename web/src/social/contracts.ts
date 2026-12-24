@@ -603,6 +603,8 @@ export interface ActivityItem {
   corner?: { n: number; ms: number }
   /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
   href?: string
+  /** WEB-219: with 'reaction', where on the lap, metres. */
+  place?: { atM: number }
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }

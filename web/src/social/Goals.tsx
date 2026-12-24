@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import './goals.css'
 import { gap, lapTime } from '../app/format'
+import { Chip } from '../kit/controls'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import { VEHICLE_CLASSES, type Goal, type Track, type User, type VehicleClass, type Versus } from './contracts'
@@ -61,11 +62,11 @@ function NewGoal(props: { me: User; tracks: Track[]; onSet: () => void }) {
     api.setGoal({ trackId: track, vehicleClass: cls, timeS }).then(() => { setText((t) => (t === text ? '' : t)); props.onSet() }, (err) => say(failed(err)))
   }
   return (
-    <form class="soc-panel soc-goal-new" onSubmit={save}>
-      <label>Track<select value={track} onChange={(e) => setTrack(e.currentTarget.value)}>{tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-      <label>Class<select value={cls} onChange={(e) => setCls(e.currentTarget.value as VehicleClass)}>{VEHICLE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+    <form class="soc-goal-new" onSubmit={save}>
+      <div class="k-chips" role="group" aria-label="Track">{tracks.map((t) => <Chip key={t.id} on={track === t.id} onClick={() => setTrack(t.id)}>{t.name}</Chip>)}</div>
+      <div class="k-chips" role="group" aria-label="Class">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={cls === c} onClick={() => setCls(c)}>{c}</Chip>)}</div>
       <label>Time to beat<input value={text} onInput={(e) => setText(e.currentTarget.value)} inputMode="text" autocomplete="off" placeholder="47.2 or 1:02.5" aria-invalid={!!error} /></label>
-      <button type="submit" class="primary">Set goal</button>
+      <button type="submit" class="k-btn primary">Set goal</button>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
     </form>
   )
@@ -98,10 +99,9 @@ export default function Goals(props: { me: User }) {
   const again = async () => goals.set(await standing(() => api.goals()))
   return (
     <div class="soc-strive">
-      <p class="note">Only you see these: they are kept in this browser.</p>
       <section aria-labelledby="soc-goals">
         <h2 id="soc-goals">Goals</h2>
-        {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-panel soc-goal-new" aria-busy="true" />}
+        {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-goal-new" aria-busy="true" />}
         {goals.error ? <Failed line={goals.error} retry={goals.retry} /> : !goals.data ? <div class="soc-skel head" aria-busy="true" aria-label="Loading the goals" />
           : goals.data.length ? <ul class="soc-goals">{goals.data.map((g) => <OneGoal key={g.id} goal={g} onDrop={async () => { await api.dropGoal(g.id); await again() }} />)}</ul>
             : <p class="soc-empty">No goal yet. Set a time above, or press Beat this lap on a lap or in a leaderboard.</p>}
@@ -112,8 +112,7 @@ export default function Goals(props: { me: User }) {
           : rivals.data.length ? (
             <>
               <ul class="soc-rivals">{rivals.data.map((v) => <Rival key={v.b.user.id} v={v} onUnpin={async () => { await api.rival(v.b.user.handle, false); rivals.set(await standing(() => api.rivals())) }} />)}</ul>
-              <p class="note">Each one's best public lap. The gap is yours minus theirs: below zero, you are quicker.</p>
-            </>
+                          </>
           ) : <div class="soc-empty"><p>No rival yet. Pin a driver on their page, and Activity says when they beat you. <a href="#/explore">Find a driver</a></p></div>}
       </section>
     </div>

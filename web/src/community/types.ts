@@ -1,6 +1,7 @@
 // The community's shapes (WEB-204; docs/next/community.md §3-§4), frozen before the features are built so that they can be built at once.
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
 import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
+import type { Drawing } from '../compare/drawing'
 
 import type { Part, Through } from '../compare/types'
 
@@ -33,7 +34,8 @@ export const REACTION_BIN_M = 25
 // ---- 2 analysis posts ------------------------------------------------------------------------------------
 
 export interface NoteMark { shape: 'arrow' | 'ring'; x: number; y: number; x2?: number; y2?: number }   // lap's local metres
-export interface AnalysisNote extends Place { id: string; text: string; mark?: NoteMark }
+/** Places and marks are on b, the quicker lap: it stays when somebody answers with a lap of their own. `drawing`: on the paused video (compare/drawing.ts). */
+export interface AnalysisNote extends Place { id: string; text: string; mark?: NoteMark; drawing?: Drawing }
 export interface Analysis {
   id: string; author: User; title: string; text: string; a: LapPost; b: LapPost; notes: AnalysisNote[]
   createdAt: number; visibility: Visibility; answers?: string /* analysis id */; answerCount: number
@@ -77,7 +79,12 @@ export interface Duel {
   askedAt: number; startsAt?: number; endsAt: number; state: DuelState; winner?: 'from' | 'to' | 'level'; decidedAt?: number; sample?: boolean
   /** Which side the reader is; absent: neither. */
   me?: 'from' | 'to'
+  /** WEB-221: how long it runs, and the corners each side is quicker through (the rest are level), once they were counted. */
+  days?: number
+  corners?: { from: number; to: number; level: number }
 }
+/** WEB-221: one line of a duel's talk. */
+export interface DuelWord { id: string; duelId: string; author: User; text: string; at: number; mine?: boolean; sample?: boolean }
 export const DUEL_DAYS = [3, 7, 14, 30] as const
 export interface DuelDraft { key?: string; handle: string; trackId: string; vehicleClass: VehicleClass; conditions?: Conditions; format: DuelFormat; days: (typeof DUEL_DAYS)[number] }
 export const DUELS_MAX = 5
@@ -102,6 +109,9 @@ export interface Recap {
   /** The session's laps, first to last, seconds. */
   times?: number[]
   gain?: { firstS: number; bestS: number; byS: number; corner?: { n: number; ms: number } }; near?: Teacher; next?: { corner: number; ms: number }
+  /** WEB-221: whose it is, and the best lap whole. */
+  by?: User
+  best?: LapPost
 }
 
 // ---- 8 stories -------------------------------------------------------------------------------------------
