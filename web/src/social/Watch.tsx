@@ -156,8 +156,9 @@ export default function Watch(props: { id: string | null }) {
   const towards = useRef(-1)
   useLayoutEffect(() => {
     const el = laps.current!, h = height(), from = el.scrollTop, by = i * h - from
-    if (dragged.current || (glide.current && towards.current === i)) return   // on its way; only the list has grown
+    const same = towards.current === i
     towards.current = i
+    if (dragged.current || same) return   // only the list has grown: put back here, it pulled the lap from under a finger on its way (WEB-258)
     stop()
     if (settled || still.matches || Math.abs(by) < 1) { el.scrollTop = i * h; if (!settled) rested(); return }
     el.style.scrollSnapType = 'none'

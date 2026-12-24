@@ -448,7 +448,7 @@ const WALKS = {
     await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)
     await on('dialog', 'Create').waitFor({ state: 'detached' })
     await go('#/explore')
-    await page.locator('main a[href^="#/lap/"]').nth(12).waitFor()
+    await page.locator('main a.pt').nth(9).waitFor()
     await page.evaluate(() => scrollTo(0, 700))
     await page.waitForTimeout(300)
     const was = await page.evaluate(() => scrollY)

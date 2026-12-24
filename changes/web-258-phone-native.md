@@ -6,3 +6,4 @@
 - Web on a phone: the page scrolls when the finger starts on a speed chart or a track map.
 - Web on a phone: nothing lies under the notch any more; a double tap no longer zooms the page.
 - Web on a phone: small chips, tabs and buttons answer in a full 44 px of height.
+- Web on a phone: a swipe in Watch is no longer pulled back when more laps load under the finger.
