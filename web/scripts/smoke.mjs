@@ -865,6 +865,36 @@ const WALKS = {
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
   } },
+  /** A person's default text of 24 px (WEB-278): no word is cut, and no page scrolls sideways. */
+  'big-text': { as: PHONE, walk: async ({ page, ctx, go }) => {
+    if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
+    await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 24 } })
+    for (const [to, there] of [['#/', 'article'], ['#/compare/s156/s1', '.cs-share'], ['#/track/quillmere', '.bd-podium'], ['#/messages/th-rival', '.ms-bar'], ['#/u/apex_otter', '.pf-stats'], ['#/challenges', '.bd-art']]) {
+      await go(to)
+      await page.locator(there).first().waitFor()
+      await until(page, () => 'big' in document.documentElement.dataset && [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.selectorText?.startsWith(':root[data-big]'))), `${to}: the rules for large text do not come`)
+      await page.waitForTimeout(400)
+      const wrong = await page.evaluate(() => {
+        const out = [], over = document.documentElement.scrollWidth - innerWidth, words = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT)
+        if (over > 0) out.push(`the page scrolls sideways by ${over} px`)
+        for (let n; (n = words.nextNode());) {
+          const e = n.parentElement
+          if (!n.data.trim() || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+          const range = document.createRange(); range.selectNodeContents(n)
+          const t = range.getBoundingClientRect()
+          if (t.width < 2) continue
+          for (let x = e; x; x = x.parentElement) {
+            if (x === document.body) { if (t.right > innerWidth + 2 || t.left < -2) out.push(`"${n.data.trim().slice(0, 30)}" lies beyond the edge of the screen`); break }
+            const c = getComputedStyle(x), b = x.getBoundingClientRect()
+            if (c.position === 'fixed' || b.width < 2 || /auto|scroll/.test(c.overflowX + c.overflowY)) break   // it scrolls, or it is for a screen reader
+            if (/hidden|clip/.test(c.overflowX) && (t.right > b.right + 2 || t.left < b.left - 2)) { out.push(`"${n.data.trim().slice(0, 30)}" is cut by ${x.className}`); break }
+          }
+        }
+        return out
+      })
+      expect(!wrong.length, `${to}: ${wrong.slice(0, 3).join('; ')}`)
+    }
+  } },
   'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await demo({ go, on })
     for (const width of [390, 360]) {

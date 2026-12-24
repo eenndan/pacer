@@ -55,7 +55,7 @@ export const rowsOf = (v: readonly string[]): Channel[] => [...new Set(v)].filte
 const axisKept = (): Axis => { try { return localStorage.getItem(AXIS_KEY) === 's' ? 's' : 'm' } catch { return 'm' } }
 const channelsKept = (): Channel[] => {
   try { const v = JSON.parse(localStorage.getItem(CHANNELS_KEY) ?? 'null') as Channel[] | null; if (Array.isArray(v)) { const ok = rowsOf(v); if (ok.length) return ok } } catch { /* the usual ones */ }
-  return innerWidth < 1100 ? ['delta', 'speed'] : ['delta', 'speed', 'pedals']
+  return matchMedia('(max-width: 1099px)').matches ? ['delta', 'speed'] : ['delta', 'speed', 'pedals']
 }
 
 export class Studio {

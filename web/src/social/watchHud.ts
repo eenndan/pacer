@@ -5,6 +5,7 @@ import { type CanvasSize, makeLayer, observeCanvasSize } from '../app/canvas'
 import { U, gap, kmh, lapTime } from '../app/format'
 import { lapLevel } from '../compare/level'
 import { type ArtLine, type Place, placeOf } from '../kit/TrackArt'
+import { TEXT } from '../kit/textSize'
 import { FONT, colours, heat } from '../kit/theme'
 import type { Clip } from './clipSync'
 import type { LapTrace } from './contracts'
@@ -87,7 +88,7 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ink
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = ink; ctx.fill()
 }
 const spot = ({ px, py }: Place, f: number): [number, number] => [atFraction(px as unknown as number[], f), atFraction(py as unknown as number[], f)]
-function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, level: number, h = 28): void {
+function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, level: number, h = 28 * TEXT): void {
   const { text, tone } = gapSaid(d, level)
   ctx.font = face(750, h / 2)
   ctx.textBaseline = 'middle'
@@ -121,11 +122,11 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
     lit(g)
     g.fillStyle = '#fff'
     g.textAlign = 'center'
-    g.font = face(600, 11)
-    g.fillText(U.speed, gx, gy + 25)
+    g.font = face(600, 11 * TEXT)
+    g.fillText(U.speed, gx, gy + 14 + 11 * TEXT)
     g.textAlign = 'left'
-    g.font = face(600, 12)
-    if (o) g.fillText(`vs ${o.short}`, 17, 80)
+    g.font = face(600, 12 * TEXT)
+    if (o) g.fillText(`vs ${o.short}`, 17, 37 + 43 * TEXT)
     return (ctx, f) => {
       const v = atFraction(lap.speed, f), part = Math.min(1, v / top)
       ctx.lineCap = 'round'
@@ -159,7 +160,7 @@ export function duo(canvas: HTMLCanvasElement, tick: Ticker, a: LapTrace, b: Aga
     const x = Math.max(16, w / 2 - 170), l = figure(ctx, kmh(atFraction(a.speed, f)), x, h / 2 + 1, 0)
     ctx.fillStyle = c.rival
     const s = figure(ctx, kmh(atFraction(b.speed, f)), w - x, h / 2 + 1, 1)
-    ctx.font = face(600, 11)
+    ctx.font = face(600, 11 * TEXT)
     ctx.fillStyle = '#fff'
     ctx.textAlign = 'left'; ctx.fillText(U.speed, x + l + 5, h / 2 + 5)
     ctx.textAlign = 'right'; ctx.fillText(U.speed, w - x - s - 5, h / 2 + 5)
@@ -227,13 +228,13 @@ export function comet(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, ar
   return () => { off(); gone() }
 }
 
-export const RIBBON = { l: 12, r: 12, t: 22, b: 20 }
+export const RIBBON = { l: 12, r: 12, t: 22 * TEXT, b: 20 * TEXT }
 /** The speed over the lap, the other's behind it, the corners under it. Drawn once: what moves over it is an element of its own. */
 export function ribbon(ctx: CanvasRenderingContext2D, { w, h }: Pick<CanvasSize, 'w' | 'h'>, lap: LapTrace, rival: Rival, corners: readonly Corner[]): void {
   const { l, r, t, b } = RIBBON, o = against(rival), c = colours('dark'), n = lap.speed.length
   const lo = Math.min(lap.minSpeed, ...(o?.speed ?? [])), hi = Math.max(lap.maxSpeed, ...(o?.speed ?? []))
   const X = (f: number) => l + f * (w - l - r), Y = (v: number) => h - b - ((v - lo) / (hi - lo || 1)) * (h - t - b)
-  ctx.font = face(700, 11)
+  ctx.font = face(700, 11 * TEXT)
   ctx.textBaseline = 'alphabetic'
   let free = -Infinity
   for (const k of corners) {
@@ -256,15 +257,15 @@ export function ribbon(ctx: CanvasRenderingContext2D, { w, h }: Pick<CanvasSize,
   for (let i = 0; i <= 6; i++) ink.addColorStop(i / 6, heat(i / 6))
   if (n) { ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.stroke(trace(lap.speed)) }
   ctx.textAlign = 'left'
-  ctx.font = face(600, 11)
+  ctx.font = face(600, 11 * TEXT)
   ctx.fillStyle = c.fg2
-  ctx.fillText(`${kmh(lo)}–${kmh(hi)} ${U.speed}`, l, 11)
+  ctx.fillText(`${kmh(lo)}–${kmh(hi)} ${U.speed}`, l, 11 * TEXT)
   if (!o) return
   const says = o.short
   ctx.textAlign = 'right'
-  ctx.fillText(says, w - r, 11)
+  ctx.fillText(says, w - r, 11 * TEXT)
   const x = w - r - ctx.measureText(says).width - 8
-  ctx.strokeStyle = c.rival; ctx.lineWidth = 2; ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.moveTo(x - 18, 7); ctx.lineTo(x, 7); ctx.stroke(); ctx.setLineDash([])
+  ctx.strokeStyle = c.rival; ctx.lineWidth = 2; ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.moveTo(x - 18, 7 * TEXT); ctx.lineTo(x, 7 * TEXT); ctx.stroke(); ctx.setLineDash([])
 }
 
 /** What Watch asks of a playing lap: a video's (clipSync.ts), or this clock's. */

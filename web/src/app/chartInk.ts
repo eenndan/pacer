@@ -20,10 +20,11 @@ import { pedalPoints } from '../analysis/mapLineModes'
 import type { LapDelta } from '../analysis/delta'
 import { type CanvasSize, context2d } from './canvas'
 import { gap, HUE, U } from './format'
+import { TEXT } from '../kit/textSize'
 import { FONT, type Ink, faint, plate } from './ink'
 import { store } from './store'
 
-const M = { l: 38, r: 10, t: 22 }, STRIP_GAP = 8 // speedChartView's own: exported, they would cost the boot
+const M = { l: 38 * TEXT, r: 10, t: 22 * TEXT }, STRIP_GAP = 8 // speedChartView's own: exported, they would cost the boot
 export const IDEAL_TIP = "Ideal lap: overlay the SYNTHETIC ideal lap's Δ — your quickest time through each corner and each straight, stitched together (dashed; it " +
   'drops below the y=0 best-lap line and finishes there, by the whole gap). Not a single drivable lap; it shows WHERE your achievable lap is faster than ' +
   'your best, and by how much.'
@@ -256,9 +257,9 @@ function band(v: Chart, ctx: CanvasRenderingContext2D, { d, p }: { d: Float64Arr
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   const words = 'Brake / throttle (est)'
-  plate(ctx, v.ink, x0 + 4, y + 2, ctx.measureText(words).width + 12, 14)
+  plate(ctx, v.ink, x0 + 4, y + 2, ctx.measureText(words).width + 12, 14 * TEXT)
   ctx.fillStyle = v.ink.fg2
-  ctx.fillText(words, x0 + 10, y + 9.5)
+  ctx.fillText(words, x0 + 10, y + 2.5 + 7 * TEXT)
   v.canvas.dataset.band = [y, v.band, p.filter((q) => q < 0).length, p.filter((q) => q > 0).length].join(' ')
 }
 
@@ -274,12 +275,12 @@ function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx
   const wide = (r: [string, string | null][]): number => r.reduce((a, [t, c]) => a + w(t) + 24 + (c ? 0 : lead), -10)
   let items = row(true)
   if (!items.length) return
-  const right = v.size.w - M.r, left = 50
+  const right = v.size.w - M.r, left = 50 * TEXT
   const room = right - w('Coasting') - w('Braking') - 48 - left   // the pedal bands' own legend is at the right
   let x = left, y = 2
   if (wide(items) > room) items = row(false)
   if (wide(items) > room) {
-    const W = wide(items) + 12, H = 18, foot = v.yPx(v.vMin) - 9
+    const W = wide(items) + 12, H = 18 * TEXT, foot = v.yPx(v.vMin) - 9
     const boxes = [[right - W, M.t + 14], [M.l, M.t + 14], [right - W, foot - H], [M.l, foot - H]] as const
     const ink = [p, v.secondary, ...v.more].flatMap((l) => {
       const c = l && l.n > 0 ? colsOf(s, l) : null, z = c && zero(s, l!)
@@ -298,10 +299,10 @@ function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx
     if (colour) {
       ctx.globalAlpha = GAIN_ALPHA
       ctx.fillStyle = colour
-      ctx.fillRect(x, y + 2, 10, 9)
+      ctx.fillRect(x, y + 2 * TEXT, 10, 9 * TEXT)
       ctx.globalAlpha = 1
     } else {
-      shapes.forEach((g, k) => { ctx.fillStyle = g.ink; ctx.fill(glyph(g.shape, x + 5 + 12 * k, y + 6, 9)) })
+      shapes.forEach((g, k) => { ctx.fillStyle = g.ink; ctx.fill(glyph(g.shape, x + 5 + 12 * k, y + 6 * TEXT, 9)) })
       x += lead
     }
     ctx.fillStyle = v.ink.fg3
@@ -369,7 +370,7 @@ function marks(this: Track, ctx: CanvasRenderingContext2D): void {
     cv.dataset.brakes = drawn.join(' ')
     // The key, at the bottom left, unless the track runs there or a pass is framed (its scale bar is there).
     ctx.font = FONT
-    const y = this.size.h - 14, text = ctx.measureText(KEY).width, w = text + (this.ghost ? 44 : 30)
+    const y = this.size.h - 14 * TEXT, text = ctx.measureText(KEY).width, w = text + (this.ghost ? 44 : 30)
     if (this.size.h > 190 && !Object.hasOwn(this, 'fit') && !s.x.some((v, i) => { const [px, py] = this.toPx(v, s.y[i]!); return px < w && py > y - 14 })) {
       marked(this, this.ghost).forEach((l, k) => {
         ctx.fillStyle = this.ink.slots[k ? 1 : 0]!
