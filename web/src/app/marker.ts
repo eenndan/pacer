@@ -16,15 +16,19 @@ export const chartMarker: MarkerRef = { current: null }
 export const gMarker: MarkerRef = { current: null }
 
 let scrubHandler: ((sampleIdx: number) => void) | null = null
-let lastIdx: number | null = null
+let lastIdx: number | null = null, media: number | null = null
 
-/** Puts the marker at `sampleIdx` (null hides it) on the map and the chart. */
-export function setMarker(sampleIdx: number | null): void {
+/** Puts the marker at `sampleIdx` (null hides it) on the map and the chart. `mediaT`: the media second of the picture that is up, where one is. */
+export function setMarker(sampleIdx: number | null, mediaT: number | null = null): void {
   lastIdx = sampleIdx
+  media = mediaT
   mapMarker.current?.(sampleIdx)
   chartMarker.current?.(sampleIdx)
   gMarker.current?.(sampleIdx)
 }
+
+/** WEB-254: the moment the marker was last put at: between two fixes as a rule. */
+export const markerMedia = (): number | null => media
 
 /** The marker's last position (null = hidden). */
 export function markerIdx(): number | null {

@@ -30,12 +30,16 @@ function lapsAt(r: Reader, trackId: string, cls: VehicleClass): LapPost[] {
 }
 /** Each of them through every part of the track. `behind`: nobody waits for it, so it takes the page's thread for a moment at a time (WEB-257). */
 export async function cornerTimes(track: Pick<Track, 'id' | 'outline'>, vehicleClass: VehicleClass, r?: Reader, behind = false): Promise<CornerTimes> {
-  const from = r ?? (await reader()), laps = lapsAt(from, track.id, vehicleClass)
+  const from = r ?? (await reader())
+  return timesOf(track, lapsAt(from, track.id, vehicleClass), vehicleClass, from.id, behind)
+}
+/** The same for these laps, the quickest first: the first says where the corners are. All of one track. `by`: whose note it is kept in; without, in none. */
+export async function timesOf(track: Pick<Track, 'id' | 'outline'>, laps: LapPost[], vehicleClass: string, by?: string, behind = false): Promise<CornerTimes> {
   if (!laps.length) return { corners: [], laps, ms: [], level: [] }
   const id = `${track.id} ${vehicleClass}`, key = `${id} ${laps.map((p) => `${p.id} ${p.lapTimeS}`).join(' ')}`
   let p = kept.get(key)
   if (!p) {
-    p = noted(id, `${BUILD} ${key}`, from.id, () => work(track, laps, behind))
+    p = by === undefined ? work(track, laps, behind) : noted(id, `${BUILD} ${key}`, by, () => work(track, laps, behind))
     kept.set(key, p)
     p.catch(() => kept.delete(key))
     if (kept.size > 12) kept.delete(kept.keys().next().value!)
