@@ -1,0 +1,64 @@
+// What a backup may bring into the community's store (WEB-235). The file may be anybody's, so a record is made anew out of what its collection
+// names here, each field held to its range, as social/backupCheck.ts does for the laps: one of another shape would stop every page that lists it,
+// at every start. A new collection, or a new field of one, belongs here too; scripts/contract/backup_check.ts looks for the collections. Pure, no DOM.
+import { drawingOf, markOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
+import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
+import { plainText } from '../social/outside'
+import type { Dump, Kept } from './store'
+import { DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+
+type Obj = Record<string, unknown>
+type Of = (v: unknown) => unknown
+const no = (): never => { throw new Error('no') }
+const obj: (v: unknown) => Obj = (v) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : no())
+const num = (lo: number, hi: number): Of => (v) => (typeof v === 'number' && v >= lo && v <= hi ? v : no())
+const int = (lo: number, hi: number): Of => (v) => (Number.isInteger(v) ? num(lo, hi)(v) : no())
+const one = (...all: readonly unknown[]): Of => (v) => (all.includes(v) ? v : no())
+const list = (of: Of, most: number): Of => (v) => (Array.isArray(v) && v.length <= most ? v.map(of) : no())
+const two = (of: Of): Of => (v) => (Array.isArray(v) && v.length === 2 ? v.map(of) : no())
+const text = (most: number, least = 0): Of => (v) => { const s = typeof v === 'string' && v.length <= 16 * most ? plainText(v).slice(0, most) : no(); return s.length < least ? no() : s }
+/** Only ever compared, or looked up. */
+const id: Of = (v) => (typeof v === 'string' && /^[^\p{Cc}\p{Zl}\p{Zp}]{1,200}$/u.test(v) ? v : no())
+/** Nothing here happened later than now: it would stand above everything for good. */
+const at: Of = (v) => Math.min(num(0, 1e13)(v) as number, Date.now())
+const yes = one(true), or = (of: Of, none: unknown): Of => (v) => (v === none ? none : of(v))
+/** The fields by their names; one that ends in `?` may be absent. Any other is not kept. */
+const of = (fields: Record<string, Of>): Of => (v) => {
+  const o = obj(v), out: Obj = {}
+  for (const [k, is] of Object.entries(fields)) { const name = k.replace('?', ''); if (o[name] !== undefined) out[name] = is(o[name]); else if (name === k) no() }
+  return out
+}
+
+const M = num(0, 1e5), place = { atM: M, 'toM?': M }, S = num(0, 86400), corner = int(1, CORNERS_MAX), drawing: Of = (v) => drawingOf(v, (p) => id(p) === p) ?? no()
+const attach: Of = (v) => {
+  const { kind } = obj(v), ref = { kind: one(kind) }
+  return (kind === 'lap' ? of({ ...ref, postId: id, 'at?': of(place) }) : kind === 'compare' ? of({ ...ref, a: id, b: id, 'at?': of(place) }) : of({ kind: one('analysis', 'duel', 'challenge', 'story', 'review', 'collection'), id }))(v)
+}
+const notes = list(of({ ...place, id, text: text(WORDS_MAX), 'mark?': (m) => markOf(m) ?? no(), 'drawing?': drawing }), NOTES_MAX)
+const said = { id, by: id, at }, liked = { ...said, of: id }, side = or(of({ id, at, s: S }), null), score = two(or(num(-86400, 86400), null))
+
+export const SHAPES: Record<string, Of> = {
+  analyses: of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at }),
+  'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
+  sets: of({ ...said, title: text(60, 1), about: text(160), visibility: one(...VISIBILITIES) }), 'set-items': of({ ...said, set: id, post: id, 'note?': text(140) }),
+  'place-reactions': of({ ...said, postId: id, atM: M, what: one(...REACTIONS) }), reactions: of({ ...liked, what: one(...REACTIONS) }), 'comment-more': of({ id, by: id, 'toM?': M, 'vs?': id, 'drawing?': drawing, 'answered?': one(true, false) }),
+  'friend-letters': of({ ...said, post: id, ref: id, note: text(NOTE_MAX), 'drivenOn?': (v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : no()), 'answers?': id, 'analysis?': of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes }) }),
+  'friend-sent': of({ id, by: id, of: id }),
+  stories: (v) => { const s = of({ ...said, 'attach?': attach, 'words?': text(140), 'poll?': of({ ask: text(80, 1), a: attach, b: attach, 'votes?': two(int(0, 1e6)) }) })(v) as Obj; return s.attach || s.poll ? s : no() },
+  votes: of({ id, by: id, of: id, side: one(0, 1) }), highlights: of({ ...said, title: text(30, 1), stories: list(id, 1000) }),
+  'review-asks': of({ ...said, postId: id, 'vs?': id, ask: text(200, 1), corners: list(corner, 3), 'people?': list(id, 3), 'clubId?': id, 'anyone?': yes, 'closed?': yes }),
+  reviews: of({ ...liked, first: corner, summary: text(500), notes: list(of({ ...place, id, kind: one('keep', 'try', 'question'), text: text(WORDS_MAX), 'done?': yes }), 20) }), 'review-marks': of(liked),
+  threads: of({ ...said, people: list(id, GROUP_MAX), 'name?': text(80, 1) }), messages: of({ ...said, thread: id, text: text(MESSAGE_MAX), 'attach?': attach, 'replyTo?': id, 'deleted?': yes }),
+  'thread-marks': of({ id, by: id, thread: id, 'seen?': at, 'muted?': yes, 'left?': at, 'accepted?': yes }),
+  duels: of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
+    'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) }),
+  'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
+  guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),
+}
+/** A record out of a backup, made anew; null: it does not hold; undefined: a collection this build knows nothing of. */
+export function shaped(r: unknown, by: string): Dump[number] | null | undefined {
+  const { c, v } = (r ?? {}) as { c?: unknown; v?: Obj }
+  if (typeof c !== 'string') return null
+  if (!Object.hasOwn(SHAPES, c)) return /^[a-z][a-z-]{1,30}$/.test(c) ? undefined : null
+  try { return obj(v).by === by ? { c, v: SHAPES[c]!(v) as Kept } : null } catch { return null }
+}
