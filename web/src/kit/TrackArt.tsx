@@ -136,6 +136,9 @@ function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
   return s
 }
 
+/** The art alone, at a size, for a picture that is saved (cards/paint.ts). */
+export const artCanvas = (p: TrackArtProps, w: number, h: number): HTMLCanvasElement => shotOf(p, w, h, 1).from
+
 /** One observer for all: what is in view runs. */
 const seen = new Map<Element, (on: boolean) => void>()
 const io = new IntersectionObserver((all) => { for (const e of all) seen.get(e.target)?.(e.intersectionRatio >= 0.6) }, { threshold: [0, 0.6] })
