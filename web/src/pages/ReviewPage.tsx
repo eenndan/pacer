@@ -13,6 +13,7 @@ import type { ReviewRequest } from '../community/types'
 import { useLive } from '../community/use'
 import type { Span } from '../compare/types'
 import type { Pin } from '../compare/ComparePlayer'
+import { NotHere } from '../social/NotHere'
 import { to } from '../social/routes'
 import { Heading, lineOf } from '../social/ui'
 import { ago, full } from '../messages/when'
@@ -26,7 +27,7 @@ import type { PageProps } from './index'
 
 export default function ReviewPage({ args }: PageProps) {
   const id = args[0]!, live = useLive(async () => { const [q, r] = await Promise.all([reviewRequest(id), reader()]); return { q, me: r.id } }, [id], [...REVIEWS, 'reactions'])
-  if (live.error) return <div class="k-page"><Empty title={live.error} icon="chat-circle-dots" action={{ label: 'All reviews', href: to.reviews() }} /></div>
+  if (live.error) return <NotHere title={live.error} label="All reviews" href={to.reviews()} />
   return live.data ? <One q={live.data.q} me={live.data.me} /> : <div class="k-page rv" aria-busy="true"><Skeleton w="40%" h={28} /><div class="rv-grid"><Skeleton ratio="16 / 9" radius={18} /><Skeleton h={420} radius={18} /></div></div>
 }
 

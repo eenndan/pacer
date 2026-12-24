@@ -13,6 +13,7 @@ import { toast } from '../kit/toast'
 import { to } from '../social/routes'
 import { Later } from '../social/ui'
 import { soundOf } from '../talk/keep'
+import { NotHere } from '../social/NotHere'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
 import { composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
@@ -28,7 +29,7 @@ import './read.css'
 export default function Read(props: { id: string }) {
   const got = useLive(() => analysis(props.id), [props.id], ANALYSES), x = got.data
   useEffect(() => { if (x) document.title = `${x.title} — Pacer` }, [x?.title])
-  if (got.error) return <Failed line={got.error} />
+  if (got.error) return <NotHere title={got.error} label="All comparisons" href="#/analysis" />
   return x ? <Post x={x} set={got.set} /> : <Waiting />
 }
 const replay = () => import('../talk/Shown')
