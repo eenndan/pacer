@@ -5,7 +5,11 @@
 
 import { coachPass, coachTip } from '../analysis/typical'
 import type { Session } from '../contracts'
+import { covered, MAX_ITEMS } from '../analysis/focus'
+import { Icon } from '../kit/Icon'
+import { add, type Look, remove } from '../store/focus'
 import './coaching.css'
+import { Focus, told, useFocus } from './Focus'
 import { U } from './format'
 import { scrubTo } from './marker'
 import { PhaseBar, phasesOf } from './PhaseBar'
@@ -36,8 +40,11 @@ export const rowsOf = (s: Session): Row[] => {
   return (U.mph && c?.page?.mph || c?.page)?.rows
     ?? c?.rows.map((r): Row => [r.n, r.lost, r.doneIt, [(U.mph && r.mph || r).reason, r.brakeLine].filter(Boolean).join('\n'), 1]) ?? []
 }
+/** The corners to start with, ranked (Coaching's shortlist). */
+export const topOf = (s: Session): number[] => s.coaching?.page?.top ?? s.coaching?.rows.map((r) => r.n) ?? []
 
-function Corner({ s, row: [n, lost, done, why, ranked] }: { s: Session; row: Row }) {
+function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; row: Row; look: Look | null | undefined }) {
+  const on = !!look && covered(look.items, look.ctx.corners).has(n), full = !!look && look.items.length >= MAX_ITEMS
   const c = s.corners?.list.find((x) => x.n === n), pass = ranked ? coachPass(s, n) : null, of = phasesOf(s, n), best = s.corners?.refLapN ?? s.summary.fastestN
   return (
     <li class={ranked ? 'co-row' : 'co-row quiet'}>
@@ -51,7 +58,7 @@ function Corner({ s, row: [n, lost, done, why, ranked] }: { s: Session; row: Row
       <div class="co-acts">
         <button type="button" disabled={best == null || !c} aria-label={`Play C${n} of your best lap, over and over`} title="Your best lap through here, over and over"
           onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); if (innerWidth <= 700) document.querySelector('.slot-video')?.scrollIntoView({ block: 'start' }) }) }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>Play
+          <Icon name="play" fill size={16} />Play
         </button>
         {/* WEB-155: the desktop's Compare; one that has nothing to show says why */}
         <button type="button" aria-label={`Compare at C${n}`} aria-disabled={!pass} title={coachTip(n, pass, !!ranked)}
@@ -59,6 +66,11 @@ function Corner({ s, row: [n, lost, done, why, ranked] }: { s: Session; row: Row
             if (e.detail) e.currentTarget.blur() // pressed with the pointer: Space is the two videos'
             void import('./atPass').then((m) => m.compareCorner(s, n, lost, why, !!ranked))
           }}>Compare</button>
+        {look && (on || !look.report.refusal) ? (
+          <button type="button" class="co-focus" aria-pressed={on} disabled={!on && full} title={on ? 'Take it off your focus corners' : full ? `${MAX_ITEMS} is the most: take one off first` : "Work on it: the next session here says whether it moved"}
+            aria-label={on ? `C${n} is a focus corner: take it off` : `Add C${n} to your focus corners`}
+            onClick={() => told(on ? remove(s, look.items.find((i) => covered([i], look.ctx.corners).has(n))!) : add(s, n))}>{on ? 'In focus' : 'Add to focus'}</button>
+        ) : null}
       </div>
     </li>
   )
@@ -66,6 +78,7 @@ function Corner({ s, row: [n, lost, done, why, ranked] }: { s: Session; row: Row
 
 export default function WhereBody({ session: s }: { session: Session }) {
   useStore((x) => x.late)   // the thirds come with the late message
+  const look = useFocus(s)
   const c = s.coaching
   if (!c) return null
   const rows = rowsOf(s)
@@ -74,7 +87,8 @@ export default function WhereBody({ session: s }: { session: Session }) {
       {c.empty ? <p>{c.empty.body}</p> : null}
       {c.sentence ? <p class="co-say">{c.sentence}</p> : null}
       {c.cause || c.start ? <p class="co-more">{[c.cause, c.start].filter(Boolean).join(' ')}</p> : null}
-      {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.map((r) => <Corner key={r[0]} s={s} row={r} />)}</ul> : null}
+      <Focus session={s} of={look} top={topOf(s)} />
+      {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.map((r) => <Corner key={r[0]} s={s} row={r} look={look} />)}</ul> : null}
     </div>
   )
 }

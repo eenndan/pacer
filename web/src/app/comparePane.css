@@ -9,7 +9,8 @@
 .cmp-pane > .player-row { position: absolute; z-index: 2; left: 8px; bottom: 8px; max-width: calc(100% - 16px); height: 30px; min-height: 0; gap: 8px; padding: 0 12px; border-radius: 99px; background: #000b; color: #fff; font-size: 13px; white-space: nowrap; }
 .cmp-pane .cmp-cap { overflow: hidden; text-overflow: ellipsis; } .cmp-pane .player-clock { flex: none; margin: 0; padding: 0; font-size: 14px; } .cmp-pane .cmp-pick { min-height: 26px; min-width: 0; padding-block: 0; border: 0; background-color: transparent; color: #fff; }
 .cmp-seam { grid-area: 2 / 1 / 3 / -1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 12px; background: var(--p); font-variant-numeric: tabular-nums; }
-.cmp-seam > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cmp-seam { position: relative; } .cmp-seam > .cmp-out { position: absolute; right: 6px; top: 50%; translate: 0 -50%; } .fs .cmp-out { display: none; }
+.cmp-seam > :not(.cmp-out) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cmp-seam-of, .cmp-seam small { font-size: 13px; color: var(--mut); font-weight: 400; } .cmp-seam-d { flex: none; font-size: 26px; font-weight: 800; letter-spacing: -.03em; } .cmp-seam small { letter-spacing: 0; }
 .cmp-seam .ahead { color: var(--faster); } .cmp-seam .behind { color: var(--slower); }
 .fs:has(> .cmp-seam) { --seam: 68px; } .fs .cmp-seam-d { font-size: 38px; }

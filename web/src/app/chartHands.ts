@@ -32,6 +32,8 @@ const metresOf = (s: Session, l: Lap): number => s.dist[l.endIdx]! - s.dist[l.st
 
 export { DASH }
 export interface Hands { marks(): void; stop(): void }
+/** WEB-211: "Add a lap" (ChartTools.tsx): the laps laid over the selected one, and one put on or off. Null until the chart has its hands. */
+export const laid: { current: null | { on(): number[]; toggle(n: number): void; why(): string; ink(n: number): string } } = { current: null }
 
 export function attach(s: Session): Hands | null {
   const canvas = document.querySelector<HTMLCanvasElement & { __view?: SpeedChartView }>('.slot-chart canvas'), v = canvas?.__view
@@ -284,15 +286,15 @@ export function attach(s: Session): Hands | null {
     if (bar.hidden !== !w) { if (document.activeElement === bar) more.focus(); bar.hidden = !w }
     if (l && w) {
       const m = whole(), x0 = xAt(w[0]), width = xAt(w[1]) - x0, u = time ? 1 : U.m, digits = time ? 1 : 0
-      Object.assign(bar.style, { left: `${x0}px`, width: `${width}px`, top: `${h - 22}px` })
+      Object.assign(bar.style, { left: `${x0}px`, width: `${width}px`, top: `${canvas!.offsetTop + h - 22}px` })
       Object.assign(thumb.style, { left: `${(100 * w[0]) / m}%`, width: `${(100 * (w[1] - w[0])) / m}%` })
       const to = (n: string, t: string): void => bar.setAttribute(`aria-${n}`, t)
       to('valuemin', '0'); to('valuemax', pyFixed((m - w[1] + w[0]) * u, digits)); to('valuenow', pyFixed(w[0] * u, digits))
       to('valuetext', `${fmt(w[0])} to ${fmt(w[1])} of ${fmt(m)}`)
     }
-    a.style.top = '22px'
+    a.style.top = `${canvas!.offsetTop + 22}px`
     a.style.height = `${Math.max(0, h - 44)}px`
-    b.style.top = `${h - 22}px`
+    b.style.top = `${canvas!.offsetTop + h - 22}px`
   }
 
   // ---- on the view, the marker and the store ---------------------------------------------------------------------------
@@ -505,6 +507,12 @@ export function attach(s: Session): Hands | null {
   table.addEventListener('click', rowClick, true)
   table.addEventListener('keydown', rowKey, true)
 
+  laid.current = {
+    on: () => v.more.map((l) => l.n),
+    toggle: (n) => lay(n, !ticked.includes(n)),
+    why: () => (compared ? full() : ''),
+    ink: (n) => { const k = v.more.findIndex((l) => l.n === n); return k < 0 ? '' : SERIES[k + 1]! },
+  }
   const ro = new ResizeObserver(() => main.style.setProperty('--hands', `${box.offsetHeight}px`))
   ro.observe(box)
   v.rebuild()
@@ -512,6 +520,7 @@ export function attach(s: Session): Hands | null {
   return {
     marks,
     stop() {
+      laid.current = null
       cancelAnimationFrame(frame)
       clearTimeout(hush)
       ro.disconnect()
