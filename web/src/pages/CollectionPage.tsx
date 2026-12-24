@@ -15,7 +15,8 @@ import { openCollectionForm } from '../social/Collect'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { Grid, Pic, Tile, Waiting } from '../social/Tile'
-import { Failed, Heading, WHO, failed, plural } from '../social/ui'
+import { NotHere } from '../social/NotHere'
+import { Heading, WHO, failed, plural } from '../social/ui'
 import type { PageProps } from './index'
 import './collection.css'
 
@@ -43,7 +44,7 @@ function firstTwo(c: Collection): string[] {
 
 export default function CollectionPage({ args }: PageProps) {
   const id = args[0]!, { data: c, error, retry } = useLive(() => collectionOf(id), [id], COLLECTIONS), [picked, pick] = useState<string[] | null>(null)
-  if (error) return <Failed line={error} retry={retry} />
+  if (error) return <NotHere title={error} label="Explore laps" href="#/explore" retry={retry} />
   if (!c) return <div class="cln"><Waiting /></div>
   const track = picked?.length ? c.items.find((i) => i.post.id === picked[0])?.post.track.id : null
   const flip = (p: LapPost) => pick((was) => {

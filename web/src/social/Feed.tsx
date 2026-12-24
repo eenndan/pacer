@@ -1,6 +1,7 @@
 // Home (WEB-98, WEB-213): laps from everyone or from the drivers I follow, newest first, and comparisons; a column of pictures with, on a
 // wide window, me, what to beat this week and the rivals beside it. Search and filters are two icons.
 
+import { gently } from '../kit/theme'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useStore } from '../app/store'
 import { Empty, Segmented } from '../kit/controls'
@@ -62,7 +63,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
         <Heading title="" class="soc-sr">Home</Heading>
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
         <Open />
-        <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: 'smooth' }); list.current.refresh?.() } }}>
+        <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: gently() }); list.current.refresh?.() } }}>
           <Segmented look="tabs" label="What to show" value={tab} options={[
             { value: 'everyone', label: 'For you', href: to.home('everyone', q) }, { value: 'following', label: 'Following', href: to.home('following', q) }, { value: 'pairs', label: 'Comparisons', href: '#/?show=compared' }]} />
           <a class="k-icon-btn" href={to.search('')} aria-label="Search" title="Search"><Icon name="magnifying-glass" /></a>
@@ -77,7 +78,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
               empty={q ? <Empty title="No laps like that" icon="sliders-horizontal" action={{ label: 'Clear the filters', href: to.home(scope) }} />
                 : scope === 'following' ? <Later key={went} load={nobody} with={{ onFollow: () => setFollows((n) => n + 1) }} />
                 : <Empty title="The track is yours" line="The first lap here can be your own." action={{ label: 'Share a lap', onClick: shareALap }} />}
-              end={<><Icon name="flag-checkered" size={28} /><p class="k-meta">You're all caught up</p><button type="button" class="k-btn small" onClick={() => scrollTo({ top: 0, behavior: 'smooth' })}>Back to the top</button></>} />
+              end={<><Icon name="flag-checkered" size={28} /><p class="k-meta">You're all caught up</p><button type="button" class="k-btn small" onClick={() => scrollTo({ top: 0, behavior: gently() })}>Back to the top</button></>} />
           </section>
         )}
       </div>

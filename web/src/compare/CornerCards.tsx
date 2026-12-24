@@ -1,4 +1,5 @@
 // Every corner as a card (WEB-212): how each lap went through it. The chosen one is above them in full (CornerPanel.tsx).
+import { gently } from '../kit/theme'
 import { useEffect, useRef } from 'preact/hooks'
 import { U, kmh } from '../app/format'
 import { DeltaPill } from '../kit/marks'
@@ -48,7 +49,7 @@ export function CornerCards(props: { st: Studio }) {
   // The chosen one into sight, sideways only: the page stays where it is.
   useEffect(() => {
     const b = box.current, el = b?.querySelector<HTMLElement>('[data-on]')
-    if (b && el) b.scrollTo({ left: el.offsetLeft - (b.clientWidth - el.clientWidth) / 2, behavior: 'smooth' })
+    if (b && el) b.scrollTo({ left: el.offsetLeft - (b.clientWidth - el.clientWidth) / 2, behavior: gently() })
   }, [part])
   if (!answer) return <div class="cs-cards" aria-busy="true">{[0, 1, 2, 3, 4].map((i) => <span key={i} class="k-skel cs-card" />)}</div>
   if (!answer.corners.length) return null

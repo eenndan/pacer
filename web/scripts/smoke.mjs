@@ -513,6 +513,37 @@ const WALKS = {
     expect(nodes[1] < nodes[0] + 1500, `the page keeps what it left: ${nodes.join(' nodes, then ')}`)
     return `${nodes.join(' nodes, then ')}`
   },
+  /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
+  'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
+    const c = await ctx.newCDPSession(page), finger = async (y, to) => {
+      const say = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y, id: 1 }] })
+      await say('touchStart', y)
+      for (let i = 1; i <= 12; i++) { await say('touchMove', y + ((to - y) * i) / 12); await page.waitForTimeout(14) }
+      await say('touchEnd')
+    }
+    await go('#/')
+    await page.locator('#topbar').getByRole('button', { name: 'Create' }).tap()
+    await on('dialog', 'Create').waitFor()
+    await page.waitForTimeout(400)
+    await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)
+    await on('dialog', 'Create').waitFor({ state: 'detached' })
+    await go('#/explore')
+    await page.locator('main a.pt').nth(9).waitFor()
+    await page.evaluate(() => scrollTo(0, 700))
+    await page.waitForTimeout(300)
+    const was = await page.evaluate(() => scrollY)
+    await page.evaluate(() => { location.hash = '#/lap/s1' })
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
+    await page.goBack()
+    await until(page, (y) => Math.abs(scrollY - y) < 3, 'Back does not return to the place on Explore', was, 5000)
+    await go('#/watch')
+    const at = (n) => page.locator(`.w-item:not([inert])[aria-posinset="${n}"]`).waitFor({ timeout: 5000 }).catch(() => { throw new Error(`Watch is not at lap ${n}`) })
+    await at(1)
+    await finger(700, 180)   // past the half: that is the next one, thrown or not
+    await at(2)
+    await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
+    await at(1)
+  } },
   'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await demo({ go, on })
     for (const width of [390, 360]) {
