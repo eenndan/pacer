@@ -11,6 +11,7 @@
 // it was filmed.
 
 import type { Attach, Reacted } from '../community/types'
+import type { Drawing } from '../compare/drawing'
 
 /** The class tags offered; a plain word each, never a make or a series. */
 export const VEHICLE_CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 'Other'] as const
@@ -320,6 +321,8 @@ export interface Comment {
   vs?: string
   answered?: true
   reacted?: Reacted
+  /** WEB-219: drawn on the paused pictures (compare/drawing.ts). */
+  drawing?: Drawing
 }
 /** For how long whoever deleted a comment can take that back, seconds (WEB-117). */
 export const UNDO_S = 60
@@ -596,6 +599,8 @@ export interface ActivityItem {
     // WEB-204. A page skips a kind it does not know. `open`: where it leads.
     | 'analysis' | 'duel' | 'duel-turn' | 'duel-ended' | 'review-asked' | 'reviewed' | 'message' | 'corner-lost' | 'reaction' | 'badge'
   open?: Attach
+  /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
+  href?: string
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }

@@ -4,6 +4,7 @@
 // after it. The same lap gets the same reactions at the same moments, and none is there before its time.
 
 import type { ActivityItem, Comment, LapPost, LapTrace, User } from './contracts'
+import { answersTo, seedOf, threadsOn, type Wrote } from '../community/scenes/threads'
 import { honoursOf, sectorsOf } from './maths'
 import { rng } from './synthetic'
 
@@ -18,16 +19,11 @@ export interface Followed { user: User; at: number }
 /** `next`: when there will be more (WEB-148). */
 export interface Reactions { likes: Liked[]; comments: Comment[]; follows: Followed[]; laps: LapPost[]; next: number }
 
-const seedOf = (s: string): number => {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
-  return h >>> 0
-}
 const paced = (t: LapTrace, k: number): LapTrace => ({ ...t, t: t.t.map((v) => v * k), speed: t.speed.map((v) => v / k), minSpeed: t.minSpeed / k, maxSpeed: t.maxSpeed / k })
 
 /** What the sample drivers have done by `now` about `mine`, the user's own laps, each from its `createdAt` until `ends` says
- *  that they could no longer see it (WEB-111); `sample` are the sample laps. */
-export function* trickle(mine: readonly LapPost[], sample: readonly LapPost[], users: readonly User[], now: number, ends?: ReadonlyMap<string, number>): Generator<void, Reactions> {
+ *  that they could no longer see it (WEB-111); `sample` are the sample laps, `wrote` what the user said on any (WEB-219: it is answered). */
+export function* trickle(mine: readonly LapPost[], sample: readonly LapPost[], users: readonly User[], now: number, ends?: ReadonlyMap<string, number>, wrote: readonly Wrote[] = []): Generator<void, Reactions> {
   const out: Reactions = { likes: [], comments: [], follows: [], laps: [], next: Infinity }
   if (!users.length) return out
   const fans = [...users]
@@ -75,6 +71,9 @@ export function* trickle(mine: readonly LapPost[], sample: readonly LapPost[], u
       g.came.splice(i, 0, answer)
     }
   }
+  yield
+  const threads = threadsOn(sample), laps = new Map([...sample, ...mine].map((p) => [p.id, p]))
+  for (const c of [...threads, ...(wrote.length ? answersTo(wrote, laps, [...out.comments, ...threads], sample, users) : [])]) { out.comments.push(c); wait(c.createdAt) }
   const by = <T,>(all: T[], when: (x: T) => number) => all.filter((x) => when(x) <= now)
   return { likes: by(out.likes, (x) => x.at), comments: by(out.comments, (x) => x.createdAt), follows: by(out.follows, (x) => x.at), laps: by(out.laps, (x) => x.createdAt), next: out.next }
 }
