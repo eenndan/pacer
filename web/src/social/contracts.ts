@@ -722,7 +722,8 @@ export interface SocialApi {
   versus(handleA: string, handleB: string): Promise<Versus>
   /** What a driver has shared, track by track and class by class, of the laps the reader may see (WEB-119): the last shared there first. */
   progress(handle: string): Promise<TrackProgress[]>
-  userLaps(handle: string, cursor?: string | null): Promise<FeedPage>
+  /** `limit`: so many to a page (WEB-257), 100 at most; it may answer with fewer and a cursor. */
+  userLaps(handle: string, cursor?: string | null, limit?: number): Promise<FeedPage>
   /** Sets, not toggles, so a retried request is harmless. */
   follow(handle: string, on?: boolean): Promise<UserProfile>
 
