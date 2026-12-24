@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { gapTo, lapTime } from './format'
-import { store, useStore } from './store'
+import { useStore } from './store'
 
 type Ink = typeof import('./chartInk')
 type Hands = typeof import('./chartHands')
@@ -53,10 +53,6 @@ export default function ChartTools({ session: s }: { session: Session }) {
       {chip('ideal', 'dash', 'Ideal lap', ink?.IDEAL_TIP ?? '')}
       {chip('brakes', 'tri', 'Brake points', 'Where each lap on the chart starts to brake, on the chart and on the map')}
       {chip('band', 'bars', 'Brake / throttle', ink?.BAND_TIP ?? '')}
-      <button type="button" class="tool-chip" title="Go to the next place where this lap loses the most to the fastest (N)" onClick={() => void import('./pass').then((m) => m.nextLoss()).catch((e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })}>
-        Next loss
-        <svg viewBox="0 0 256 256" aria-hidden="true"><path d="M181.700 133.700l-80 80a8 8 0 0 1-11.400-11.400L164.700 128 90.300 53.700a8 8 0 0 1 11.400-11.400l80 80a8 8 0 0 1 0 11.400Z" /></svg>
-      </button>
       <div class="lap-pick" ref={pop} popover="auto" role="menu" aria-label="Laps to lay over">
         <p>Laps to lay over lap {sel}</p>
         {clean.map((l) => (

@@ -35,7 +35,7 @@
 .slot-map { padding-block: 44px; }
 .slot-map .line-ctl { position: static; max-width: none; display: block; }
 .slot-map .line-ctl .chip-row { position: absolute; inset: 0 0 auto; height: 44px; z-index: 2; }
-.slot-map .line-key { position: absolute; left: var(--s3); right: 212px; bottom: 12px; z-index: 1; width: auto; max-width: none; margin: 0; padding: 0; background: none; color: var(--fg-2, var(--dim)); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.slot-map .line-key { position: absolute; left: var(--s3); right: 120px; bottom: 12px; z-index: 1; width: auto; max-width: none; margin: 0; padding: 0; background: none; color: var(--fg-2, var(--dim)); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .slot-map .line-key[data-line-legend=hint] { overflow: hidden; text-overflow: ellipsis; }
 .slot-map .line-key i { flex: 0 1 96px; width: auto; min-width: 24px; height: 6px; border-radius: 3px; }
 .slot-map.editing .line-key { display: none; }

@@ -1,0 +1,4 @@
+/* The lap page's two videos: the player of compare/, with no box of its own. */
+.soc-video.soc-pair { border: 0; border-radius: 0; background: none; overflow: visible; }
+.soc-pair .cmp-pic.soc-pane { min-width: 0; }
+@media (max-width: 640px) { .soc-pair > .cmp { margin-inline: calc(-1 * var(--s4)); } }

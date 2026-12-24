@@ -1,0 +1,62 @@
+// The comparison's time bar (WEB-206): the gap over the lap as a shape (above the line A is ahead, below it behind), the corners as
+// ticks, and pins. The bar is a native range laid over a canvas, so fingers, keys and screen readers all have it. The playhead is
+// one custom property, written by the player at each frame.
+import type { RefObject } from 'preact'
+import { useEffect, useRef } from 'preact/hooks'
+import { atFraction } from '../social/maths'
+import type { Mark, Pin } from './ComparePlayer'
+import { clamp } from './cssCompositor'
+import type { Span } from './types'
+
+const FINE = 1000
+interface Props {
+  root: RefObject<HTMLDivElement>; input: RefObject<HTMLInputElement>
+  span: Span; marks: readonly Mark[]; pins: readonly Pin[]
+  /** Both laps' seconds at each sample of the reference; tb null: nothing to compare with. */
+  ta: readonly number[]; tb: readonly number[] | null; level: number
+  disabled: boolean; label: string; onAt: (f: number) => void; onPin: (p: Pin) => void
+}
+export function Scrubber(props: Props) {
+  const { span: [from, to], ta, tb } = props, room = to - from || 1
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = canvas.current!, paint = () => {
+      const r = c.getBoundingClientRect(), k = devicePixelRatio || 1, w = Math.round(r.width * k), h = Math.round(r.height * k)
+      if (!w || !h) return
+      c.width = w
+      c.height = h
+      const g = c.getContext('2d')!, css = getComputedStyle(c), mid = h / 2, ink = (n: string) => css.getPropertyValue(n)
+      if (!tb) { g.fillStyle = ink('--c-line'); return g.fillRect(0, mid - k, w, 2 * k) }
+      // Of a stretch, what is won and lost since its start.
+      const gapAt = (f: number) => atFraction(ta, f) - atFraction(tb, f), first = gapAt(from), d = Array.from({ length: w }, (_, i) => gapAt(from + (room * i) / Math.max(1, w - 1)) - first)
+      // The line stands where nothing is gained or lost; the shape has the whole height, whichever side it is on.
+      const top = Math.min(-0.05, ...d), low = Math.max(0.05, ...d), y0 = k + ((0 - top) / (low - top)) * (h - 2 * k), colour = [ink('--c-gain'), ink('--c-line'), ink('--c-loss')]
+      for (let i = 0; i < w; i++) {
+        const v = d[i]!, y = (v / (low - top)) * (h - 2 * k)
+        g.fillStyle = colour[Math.abs(v) < props.level ? 1 : v < 0 ? 0 : 2]!
+        g.fillRect(i, Math.min(y0, y0 + y), 1, Math.abs(y))
+      }
+      g.fillStyle = ink('--c-line')
+      g.fillRect(0, y0 - k / 2, w, k)
+    }
+    const watch = new ResizeObserver(paint)
+    watch.observe(c)
+    // The theme changed under it.
+    const theme = new MutationObserver(paint)
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] })
+    return () => { watch.disconnect(); theme.disconnect() }
+  }, [from, to, ta, tb, props.level])
+  const x = (f: number) => `${clamp((f - from) / room, 0, 1) * 100}%`, inside = (f: number) => f >= from - 1e-6 && f <= to + 1e-6
+  return (
+    <div ref={props.root} class="cmp-scrub">
+      <canvas ref={canvas} aria-hidden="true" />
+      {props.marks.filter((m) => inside(m.at)).map((m) => <i key={m.name} class="cmp-tick" style={{ left: x(m.at) }} aria-hidden="true"><span>{m.name}</span></i>)}
+      <i class="cmp-head-at" aria-hidden="true" />
+      <input ref={props.input} type="range" class="soc-scrub" min={Math.round(from * FINE)} max={Math.round(to * FINE)} step="any" disabled={props.disabled} aria-label={props.label}
+        onInput={(e) => props.onAt(Number(e.currentTarget.value) / FINE)} />
+      {props.pins.filter((p) => inside(p.at)).map((p) => (
+        <button key={p.id} type="button" class="cmp-pin" data-kind={p.kind ?? 'comment'} style={{ left: x(p.at) }} aria-label={p.label} title={p.label} onClick={() => props.onPin(p)} />
+      ))}
+    </div>
+  )
+}

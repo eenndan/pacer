@@ -40,7 +40,8 @@ export function onTheme(fn: () => void): () => void {
   heard.add(fn)
   return () => void heard.delete(fn)
 }
-new MutationObserver(() => {
+// The checks run it in Node, where a page is a stub.
+if (typeof MutationObserver !== 'undefined') new MutationObserver(() => {
   known.clear()
   for (const fn of [...heard]) fn()
 }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-cues'] })

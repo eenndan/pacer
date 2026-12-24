@@ -24,7 +24,7 @@ import { modeColour, type LineMode } from '../analysis/mapLineModes'
 import { saveLineMode, storedLineMode } from '../store/sessions'
 import { mapSectors } from './marker'
 import { HUE, U } from './format'
-import { inkOf } from './ink'
+import { heatOf, inkOf } from './ink'
 import { refLapOf, store, useStore } from './store'
 import { registerLine, type Colourer } from './trackMapView'
 
@@ -40,9 +40,7 @@ let RAMP = rainbowColors()
  *  and gaining alone. The desktop's three anchors for a reader of its colour-blind cues, as there. */
 function heat(): string[] {
   const el = document.querySelector('.slot-map > canvas')
-  if (HUE.cb || !el) return RAMP
-  const a = inkOf(el).speed.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
-  return RAMP.map((_, i) => { const t = (i / (RAMP.length - 1)) * (a.length - 1), k = Math.min(Math.floor(t), a.length - 2); return `rgb(${a[k]!.map((v, c) => Math.round(v + (a[k + 1]![c]! - v) * (t - k))).join(',')})` })
+  return HUE.cb || !el ? RAMP : heatOf(inkOf(el), RAMP.length)
 }
 const HEATED: ReadonlySet<LineMode> = new Set(['speed', 'elevation'])
 const speedIn = (): Colourer => (_s, _l, line) => speedColour(line, U.speed, U.mph ? 0.621371 : 1)

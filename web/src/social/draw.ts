@@ -3,8 +3,7 @@
 
 import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
 import { U, gap, kmh, metres } from '../app/format'
-import { BOLD, FONT, fillDelta, figures, glow, inkOf } from '../app/ink'
-import { HEAT, HEAT_N } from '../kit/theme'
+import { BOLD, FONT, fillDelta, figures, glow, heatOf, inkOf } from '../app/ink'
 import { RAINBOW_N, bucketize, segValues } from '../analysis/mapLine'
 import type { LapTrace, SessionLaps, Track } from './contracts'
 import { atFraction, deltaTo } from './maths'
@@ -58,7 +57,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
   ctx.stroke(line)
   if (lap) {
     const { ids } = bucketize(segValues(lap.t.map(() => 0), lap.speed), RAINBOW_N)
-    const ramp = Array.from({ length: RAINBOW_N }, (_, i) => HEAT[Math.round((i / (RAINBOW_N - 1)) * (HEAT_N - 1))]!), paths = ramp.map(() => new Path2D())
+    const ramp = heatOf(ink, RAINBOW_N), paths = ramp.map(() => new Path2D())
     ids.forEach((b, i) => {
       if (b < 0) return
       if (b !== ids[i - 1]) paths[b]!.moveTo(X(xs[i]!), Y(ys[i]!))

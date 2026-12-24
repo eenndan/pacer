@@ -559,14 +559,7 @@ export default function SectorControls(props: { session: Session }) {
     <p class="map-say" role="status">{said}</p>
     <div class={editing ? 'map-ctl chip-row' : 'map-ctl'}>
     {!editing ? (
-      <>
-        {s.laps.filter((l) => l.valid).length > 1 ? (
-          <button type="button" class="tool-chip" title="Every clean lap from the line together (R)" onClick={() => void import('./Race').then((m) => m.toggleRace()).catch((x) => { console.error(x); say("That didn't load — try again.") })}>
-            <svg viewBox="0 0 256 256" aria-hidden="true"><path d="M240 128a15.7 15.7 0 0 1-7.600 13.500L88.300 229.700A16 16 0 0 1 64 216.200V39.800a16 16 0 0 1 24.300-13.500l144.100 88.200A15.700 15.700 0 0 1 240 128Z" /></svg>Race
-          </button>
-        ) : null}
-        <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
-      </>
+      <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
     ) : <button type="button" class="tool-chip main-act" onClick={() => setEditing(false)}>Done</button>}
     {editing ? <button type="button" class="tool-chip" aria-pressed={snap} title="Snap to track: when on, a released timing-line handle jumps to the nearest place driven" onClick={() => { snap = !snap; bump() }}>Snap to track</button> : null}
     {editing && (undoable || away || savable(s)) ? (

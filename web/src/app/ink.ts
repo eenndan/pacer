@@ -24,6 +24,12 @@ export function inkOf(el: Element): Ink {
   }
 }
 
+/** `n` steps of the speed ramp, slow to quick. */
+export const heatOf = (ink: Ink, n: number): string[] => {
+  const a = ink.speed.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
+  return Array.from({ length: n }, (_, i) => { const t = (i / (n - 1)) * (a.length - 1), k = Math.min(Math.floor(t), a.length - 2); return `rgb(${a[k]!.map((v, c) => Math.round(v + (a[k + 1]![c]! - v) * (t - k))).join(',')})` })
+}
+
 export const FONT = `500 11px ${FAMILY}`
 export const BOLD = FONT.replace('500', '700')
 /** Figures of one width: a canvas has no font-variant-numeric in every browser, so each digit is set in the widest one's room. */
