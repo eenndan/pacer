@@ -1,29 +1,22 @@
-/* The sheets that make a picture or a clip (WEB-128): what is made beside what can be chosen; on a phone, above it. */
-.card-dialog { width: min(760px, calc(100vw - 2 * var(--s3))); scroll-padding-bottom: 140px; }
-.card-both { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--s5); align-items: start; }
+/* The sheets that make a picture or a clip (WEB-128, WEB-218): what is made, large, and beside it (on a phone under it) what can be chosen. */
+.card-both { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: var(--s5); align-items: start; }
 /* One height for every shape: nothing beside or under it moves when another is chosen. */
-.card-view { height: 480px; display: flex; align-items: center; justify-content: center; min-width: 0; }
-.card-view canvas { display: block; max-width: 100%; max-height: 100%; min-width: 0; border-radius: var(--r2); box-shadow: 0 0 0 1px var(--line-2); }
-.card-view canvas.grab { cursor: grab; touch-action: none; }
-.card-view canvas.grab:active { cursor: grabbing; }
-.card-set { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
-.card-set fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.card-set legend { padding: 0; margin-bottom: var(--s1); font-size: var(--t-s); color: var(--dim); }
-.card-shapes { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.card-shapes legend { float: left; width: 100%; }
-.soc-sheet .card-shapes label { position: relative; flex: 1 1 0; min-width: max-content; }
-.soc-sheet .card-shapes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.card-shapes span { display: grid; place-items: center; min-height: var(--tap); padding: 0 var(--s3); border: 1px solid var(--line-2); border-radius: var(--r2); color: var(--dim); font-size: 14px; }
-.card-shapes input:checked + span { border-color: var(--fg); color: var(--fg); }
-.card-shapes input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
-.card-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: var(--s3); }
-.card-parts legend { float: left; grid-column: 1 / -1; }
-.soc-sheet.card-sheet input[type=range] { width: 100%; padding: 0; accent-color: var(--acc); }
-.card-said { min-height: 1.5em; overflow-wrap: anywhere; }
-.card-run { position: relative; display: flex; align-items: center; min-height: var(--tap); flex: 1 1 200px; border-radius: var(--r2); overflow: hidden; background: var(--bg); }
-.card-run i { position: absolute; inset: 0 auto 0 0; background: var(--acc); opacity: 0.25; }
-.card-run span { position: relative; padding: 0 var(--s3); font-size: 14px; }
-@media (max-width: 560px) {
-  .card-both { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
-  .card-view { height: 300px; }
-}
+.card-view { position: relative; height: min(600px, calc(86dvh - 90px)); display: flex; align-items: center; justify-content: center; min-width: 0; padding: var(--s4); border-radius: var(--r-m); background: var(--bg); }
+.card-view canvas { display: block; max-width: 100%; max-height: 100%; min-width: 0; border-radius: var(--r-m); box-shadow: var(--e2); }
+.card-view canvas.grab { cursor: grab; touch-action: none; } .card-view canvas.grab:active { cursor: grabbing; }
+.card-zoom { position: absolute; right: var(--s3); bottom: var(--s3); display: grid; gap: var(--s2); }
+.card-set { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; padding-top: 6px; } .card-set p { margin: 0; }
+.card-set > .k-chips { margin-inline: calc(-1 * var(--s1)); padding: var(--s1); }
+.card-chips { display: flex; flex-wrap: wrap; gap: var(--s2); } .card-chips.off { opacity: .5; }
+.card-chips .k-chip[aria-pressed=true] { background: var(--sel); color: var(--flame-t); } .card-chips .k-chip[aria-pressed=false] { color: var(--fg-2); }
+.card-acts { display: flex; align-items: center; gap: var(--s5); padding-top: var(--s2); } .card-go { flex: 1; }
+.card-act { display: grid; justify-items: center; gap: 6px; min-width: 64px; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 600; color: var(--fg); } .card-act:hover { background: none; }
+.card-act i { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--sf2); transition: transform var(--d-2) var(--out); } .card-act:hover i { background: var(--sf3); } .card-act:active i { transform: scale(.94); } .card-act.main i { background: var(--g-heat); color: var(--on-flame); }
+.card-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.card-looks button { display: flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 56px; padding: 0 var(--s2); border: 2px solid transparent; border-radius: var(--r-m); background: var(--sf2); color: var(--fg-2); font-size: 14px; font-weight: 600; } .card-looks [aria-checked=true] { border-color: var(--flame); color: var(--fg); }
+.card-looks i { width: 20px; height: 34px; border-radius: 4px; border: 1.5px solid currentColor; } .card-looks .over { background: linear-gradient(#0000 70%, currentColor 0) , color-mix(in srgb, currentColor 35%, #0000); } .card-looks .below { background: linear-gradient(color-mix(in srgb, currentColor 35%, #0000) 60%, #0000 0); } .card-looks .map { background: radial-gradient(circle, #0000 5px, currentColor 5.5px 7px, #0000 7.5px); }
+.card-said { min-height: 1.5em; font-size: 13px; overflow-wrap: anywhere; }
+.card-run { position: relative; display: flex; align-items: center; min-height: 48px; flex: 1; border-radius: var(--r-m); overflow: hidden; background: var(--sf2); } .card-run i { position: absolute; inset: 0 auto 0 0; background: var(--g-heat); opacity: .45; } .card-run span { position: relative; padding: 0 var(--s4); font-weight: 700; font-variant-numeric: tabular-nums; }
+.card-dialog:has([data-making]) .k-sheet-x { display: none; }
+@media (min-width: 768px) { .card-dialog.k-sheet { max-height: 92dvh; } }
+@media (max-width: 767px) { .card-both { grid-template-columns: minmax(0, 1fr); gap: var(--s4); } .card-view { height: 42dvh; padding: var(--s2); } .card-both.clip .card-view { height: 44dvh; } }
