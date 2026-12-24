@@ -1,0 +1,2 @@
+/* The video stays in sight over the sheet: no ground is laid on it. */
+body:has(.w.talk) .cm-sheet::backdrop { background: none; }

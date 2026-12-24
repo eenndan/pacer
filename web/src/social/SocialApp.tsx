@@ -3,7 +3,6 @@
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
-import { LapPage } from './LapPage'
 import { breath } from './localApi'
 import { Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
@@ -15,7 +14,7 @@ const profile = () => import('./Profile'), me = () => profile().then((m) => ({ d
 const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus'), watch = () => import('./Watch')
 const learn = () => import('./LearnLap'), club = () => import('./Clubs'), clubs = () => club().then((m) => ({ default: m.Clubs })), challenge = () => import('./Challenges'), challenges = () => challenge().then((m) => ({ default: m.Challenges }))
 const library = () => import('./Library'), mine = () => import('./MineCompare')
-const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
+const lap = () => import('./LapPage'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
 
 function page(r: Route) {
   switch (r.page) {
@@ -23,8 +22,8 @@ function page(r: Route) {
     case 'home': return <Feed key={r.scope} scope={r.scope} q={r.q} />
     case 'search': return <Later key="search" load={search} with={{ q: r.q }} />
     case 'activity': return <Later key="activity" load={activity} with={{}} />
-    case 'lap': return <LapPage key={r.id} id={r.id} vs={r.vs} />
-    case 'study': return <Later key={`study ${r.id}`} load={study} with={{ id: r.id, vs: r.vs }} />
+    case 'lap': return <Later key={`lap ${r.id}`} load={lap} with={{ id: r.id, vs: r.vs }} />
+    case 'study': return <Later key={`study ${r.id}`} load={lap} with={{ id: r.id, vs: r.vs, deep: true }} />
     case 'learn': return <Later key={`learn ${r.id}`} load={learn} with={{ id: r.id, vs: r.vs, q: r.q }} />
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'explore': return <Later key="explore" load={explore} with={{}} />

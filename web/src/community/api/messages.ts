@@ -6,7 +6,7 @@ import { factsOf, say, voiceOf } from '../facts'
 import { dressed, paged } from '../paged'
 import { lapsOf, lost, mayReach, reader, signedIn, visible, type Reader } from '../reader'
 import { react, reactedTo } from '../reacted'
-import { play } from '../scenes'
+import { HOUR, play, worldOf } from '../scenes'
 import { messagesScene, threadsScene, type SampleMessage, type Wrote } from '../scenes/messages.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
@@ -20,7 +20,7 @@ const keptThreads = collection<KeptThread>('threads'), kept = collection<KeptMes
 /** For useLive. */
 export const MESSAGES = ['threads', 'messages', 'thread-marks', 'reactions']
 
-interface Row { id: string; at: number; people: string[]; name?: string; request?: true; mark?: KeptMark; said: Said[] }
+interface Row { id: string; at: number; people: string[]; name?: string; request?: true; mark?: KeptMark; said: Said[]; /** Read up to here. */ seen: number }
 type Said = Omit<KeptMessage, 'text'> & { text?: string; more?: SampleMessage }
 /** Everything the reader is in, the last spoken in first. */
 async function rows(r: Reader): Promise<Row[]> {
@@ -28,7 +28,7 @@ async function rows(r: Reader): Promise<Row[]> {
   const [own, all, mine, sample] = await Promise.all([keptThreads.list(), kept.list(), marks.list(), play(r, threadsScene, undefined, 'page')]), mark = new Map(mine.filter((m) => m.by === r.id).map((m) => [m.thread, m]))
   const open = [...sample.filter((m) => !m.it.request || r.privacy.messages !== 'nobody').map((m) => ({ id: m.id, at: m.at, ...m.it, ...(m.it.request && r.privacy.messages === 'everyone' ? { request: undefined } : {}) })),
     ...own.filter((t) => t.by === r.id || t.people.includes(r.id)).map((t) => ({ ...t, people: [t.by, ...t.people].filter((id) => id !== r.id) }))]
-  const people = new Map(open.map((t) => [t.id, t.people]))
+  const { since } = await worldOf(r), people = new Map(open.map((t) => [t.id, t.people]))
   const wrote = all.filter((m) => m.by === r.id && !m.deleted && people.has(m.thread)).sort((a, b) => a.at - b.at).map((m): Wrote => ({ ...m, people: people.get(m.thread)! }))
   const said = new Map<string, Said[]>()
   for (const m of [...all.filter((m) => visible(r, { by: m.by }, 'page')), ...(await play(r, messagesScene, wrote, 'page')).map((m): Said => ({ id: m.id, by: m.by, at: m.at, thread: m.it.thread, text: m.it.text, attach: m.it.attach, more: m.it }))]) said.set(m.thread, [...(said.get(m.thread) ?? []), m])
@@ -37,7 +37,7 @@ async function rows(r: Reader): Promise<Row[]> {
     // Between two a block closes it for both; in a group the one blocked is not heard.
     if (t.people.length === 1 && r.blocked(t.people[0]!)) return []
     if (m?.left && !(all[0] && all[0].at > m.left)) return []
-    return [{ id: t.id, people: t.people.filter((id) => !r.blocked(id)), ...('name' in t && t.name ? { name: t.name } : {}), at: all[0]?.at ?? t.at, ...('request' in t && t.request && !m?.accepted ? { request: true as const } : {}), ...(m ? { mark: m } : {}), said: all }]
+    return [{ id: t.id, people: t.people.filter((id) => !r.blocked(id)), ...('name' in t && t.name ? { name: t.name } : {}), at: all[0]?.at ?? t.at, ...('request' in t && t.request && !m?.accepted ? { request: true as const } : {}), ...(m ? { mark: m } : {}), said: all, seen: m?.seen ?? since - 12 * HOUR }]
   }).sort((a, b) => b.at - a.at)
 }
 async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | undefined): Promise<Message> {
@@ -51,7 +51,7 @@ async function message(r: Reader, m: Said, reacted: (of: string) => Reacted | un
     ...(m.deleted ? { deleted: true as const } : {}), ...(does ? { reacted: does } : {}), ...(m.by === r.id ? { mine: true } : {}), ...(r.sample(m.by) ? { sample: true } : {}) }
 }
 const dress = async (r: Reader, t: Row, reacted: (of: string) => Reacted | undefined): Promise<Thread> => ({ id: t.id, people: t.people.flatMap((id): User[] => { const u = r.person(id); return u ? [u] : [] }), ...(t.name ? { name: t.name } : {}),
-  last: t.said[0] ? await message(r, t.said[0], reacted) : null, unread: t.said.filter((m) => m.by !== r.id && m.at > (t.mark?.seen ?? 0)).length, ...(t.request ? { request: true as const } : {}), ...(t.mark?.muted ? { muted: true } : {}), ...(t.people.some(r.sample) ? { sample: true } : {}) })
+  last: t.said[0] ? await message(r, t.said[0], reacted) : null, unread: t.said.filter((m) => m.by !== r.id && m.at > t.seen).length, ...(t.request ? { request: true as const } : {}), ...(t.mark?.muted ? { muted: true } : {}), ...(t.people.some(r.sample) ? { sample: true } : {}) })
 const row = async (r: Reader, id: string): Promise<Row> => { const t = (await rows(r)).find((x) => x.id === id); if (!t) throw lost('That conversation'); return t }
 
 /** The last spoken in first; requests are among them, marked. Signed out: none. */
@@ -114,5 +114,13 @@ export const answerRequest = (id: string, accept: boolean): Promise<void> => (ac
 /** Threads with something unread, muted ones and requests aside: the count on the navigation. */
 export async function unreadThreads(): Promise<number> {
   const r = await reader()
-  return (await rows(r)).filter((t) => !t.request && !t.mark?.muted && t.said.some((m) => m.by !== r.id && m.at > (t.mark?.seen ?? 0))).length
+  return (await rows(r)).filter((t) => !t.request && !t.mark?.muted && t.said.some((m) => m.by !== r.id && m.at > t.seen)).length
+}
+/** Which sample driver writes there next, and when it will be there: seen writing shortly before (WEB-220). */
+export async function writing(threadId: string): Promise<{ who: User; at: number } | null> {
+  const r = await reader(), t = (await rows(r)).find((x) => x.id === threadId)
+  if (!t) return null
+  const w = await worldOf(r), wrote = (await kept.list()).filter((m) => m.by === r.id && m.thread === threadId && !m.deleted).sort((a, b) => a.at - b.at).map((m): Wrote => ({ ...m, people: t.people }))
+  const m = messagesScene(w, wrote).filter((x) => x.it.thread === threadId && x.at > w.now && visible(r, { by: x.by }, 'page')).sort((a, b) => a.at - b.at)[0], who = m && r.person(m.by)
+  return who ? { who, at: m.at } : null
 }

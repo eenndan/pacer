@@ -16,7 +16,7 @@
 // for the row being cycled quickest_cycle_text without "playing"/"looping": the web plays no clip).
 // Above them "N laps not counted" (the laps a reader could expect counted that are no grid row, or
 // have a blank cell) and the legend "Level = within 0.07 s[ · sectors 0.15 s]"; with corners but no
-// grid, the view's empty state. NOT PORTED: the "Every lap" strip, the
+// grid, the view's empty state. NOT PORTED: the
 // not-counted and legend hovers (the cells' hovers: statsHoverMore.ts, WEB-80). A row's click plays the
 // pass and says so in the desktop's words: app/pass.ts over analysis/pass.ts (WEB-113).
 
@@ -199,4 +199,21 @@ export function quickestView(corners: QuickestPart | null, sectors: QuickestPart
   const level = `Level = within ${corners.levelS.toFixed(2)} s` + (sectors ? ` · sectors ${sectors.levelS.toFixed(2)} s` : '')
   return { level, notCounted: left.size ? `${plural(left.size, 'lap')} not counted` : null,
     rows: [...corners.rows, ...(sectors?.rows ?? [])], empty: null }
+}
+
+// ---- the "Every lap" strip (stats.pass_strip, WEB-223) ----------------------------------------------------------------
+/** One counted pass: `x` its place from the quickest (0) to the slowest on the scale (1); `behind` a ▼ pass, off the scale. */
+export interface StripMark { lapN: number; timeS: number; x: number; level: boolean; behind: boolean }
+/** `band`: how much of the scale the timing step is; `typical`: the median pass's place, null under five passes. */
+export interface PassStrip { band: number; typical: number | null; typicalS: number | null; marks: StripMark[] }
+const STRIP_MIN_SPAN_STEPS = 2
+/** `of`: the counted times by lap (typical.ts counted); `level`: the row's own play order; `behind`: its ▼ laps. */
+export function passStrip(of: ReadonlyMap<number, number>, level: readonly number[], behind: ReadonlySet<number>, levelS: number): PassStrip | null {
+  if (!of.size) return null
+  const all = [...of.values()].sort((a, b) => a - b), lo = all[0]!, k = all.length >> 1
+  const hi = Math.max(lo + STRIP_MIN_SPAN_STEPS * levelS, ...[...of].flatMap(([n, t]) => (behind.has(n) ? [] : [t]))), span = hi - lo
+  const x = (t: number): number => Math.min(Math.max((t - lo) / span, 0), 1)
+  const typicalS = all.length < MATRIX_MIN_LAPS ? null : all.length % 2 ? all[k]! : (all[k - 1]! + all[k]!) / 2
+  return { band: levelS / span, typicalS, typical: typicalS === null ? null : x(typicalS),
+    marks: [...of].sort((a, b) => a[0] - b[0]).map(([lapN, t]) => ({ lapN, timeS: t, x: behind.has(lapN) ? 1 : x(t), level: level.includes(lapN), behind: behind.has(lapN) })) }
 }

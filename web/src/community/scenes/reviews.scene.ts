@@ -1,7 +1,7 @@
 // Requests for a review by sample drivers, some answered, and the answer to the user's own. Corners and figures: api/reviews.ts.
 import { HOUR, boards, dice, pairs, type Moment, type Scene } from '../scenes'
 
-export interface SampleAsk { postId: string; vs: string; ask: string; /** Who answered, and when. */ by?: string; answeredAt?: number }
+export interface SampleAsk { postId: string; vs: string; ask: string; /** Who answered, and when. */ by?: string; answeredAt?: number; /** Asked of the user by name. */ mine?: true }
 const ASKS = ['Where do I start?', 'What am I doing wrong here?', 'Is it the braking or the line?', 'What would you change first?', 'Why am I slower on the way out?', 'One thing to work on, please.', 'Am I too early on the brakes?', 'Does my minimum speed look right?']
 export const asksScene: Scene<SampleAsk> = (w) => {
   const seen = new Set<string>(), out: Moment<SampleAsk>[] = []
@@ -11,6 +11,9 @@ export const asksScene: Scene<SampleAsk> = (w) => {
     const d = dice(`ask ${a.id}`), at = a.createdAt + d.int(1, 9) * HOUR, coach = d.pick(w.people.filter((u) => u.id !== a.author.id && u.id !== b.author.id))
     out.push({ id: `rq-${a.id}`, by: a.author.id, at, laps: [a.id, b.id], it: { postId: a.id, vs: b.id, ask: ASKS[out.length % ASKS.length]!, ...(out.length >= 5 && coach ? { by: b.author.id === 's-10' ? coach.id : 's-10', answeredAt: at + d.int(2, 8) * HOUR } : {}) } })
   }
+  // One is for the user: the first review they can give.
+  const one = out[0]
+  if (w.me && one) out[0] = { ...one, at: Math.max(one.at, w.since - HOUR), it: { ...one.it, mine: true } }
   return out
 }
 /** The user's own requests: one answer after a minute or two, by somebody asked, or else by a quicker driver there. */
