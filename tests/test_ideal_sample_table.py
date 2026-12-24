@@ -273,9 +273,12 @@ def _scanned_texts():
     """(path, flattened text) for every tracked file a quotation could live in. Skips this file
     (it prints the numbers it is checking) and CHANGELOG.md, whose released sections record what
     was measured AT that release — history, not a live claim. A changelog that is edited when a
-    later measurement moves is not a changelog."""
+    later measurement moves is not a changelog. Skips the web page's analysis fixtures too: they are
+    numbers and sentences made from invented sessions, and "C5 — … (3.33 s over 5 laps)" there is a
+    corner's time, not a gap of this table."""
     for rel in _tracked_files():
-        if rel.endswith(os.path.basename(__file__)) or rel == "CHANGELOG.md":
+        if (rel.endswith(os.path.basename(__file__)) or rel == "CHANGELOG.md"
+                or rel.startswith("web/src/analysis/fixtures/")):
             continue
         yield rel, _flatten(open(os.path.join(_REPO, rel), encoding="utf-8", errors="ignore").read())
 
