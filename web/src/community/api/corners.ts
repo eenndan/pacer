@@ -26,6 +26,10 @@ const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, a
 export async function cornerTimes(track: Pick<Track, 'id' | 'outline'>, vehicleClass: VehicleClass, r?: Reader): Promise<CornerTimes> {
   const from = r ?? (await reader()), all = from.posts.filter((p) => p.track.id === track.id && p.vehicleClass === vehicleClass && ranked(p)).sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)
   const n = new Map<string, number>(), laps = all.length <= MANY ? all : all.filter((p) => { const k = (n.get(p.author.id) ?? 0) + 1; n.set(p.author.id, k); return k <= EACH })
+  return timesOf(track, laps, vehicleClass)
+}
+/** The same for these laps, the quickest first: the first says where the corners are. All of one track. */
+export async function timesOf(track: Pick<Track, 'id' | 'outline'>, laps: LapPost[], vehicleClass: string): Promise<CornerTimes> {
   if (!laps.length) return { corners: [], laps, ms: [], level: [] }
   const key = `${track.id} ${vehicleClass} ${laps.map((p) => p.id).join(' ')}`
   let p = kept.get(key)

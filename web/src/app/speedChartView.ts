@@ -36,7 +36,7 @@ export class SpeedChartView {
   secondary: Lap | null = null
   marker: number | null = null
   /** The corner labels drawn on the layer, CSS px (WEB-38: the readout keeps off them). */
-  cornerLabels: { l: number; r: number; t: number; b: number }[] = []
+  cornerLabels: { l: number; r: number; t: number; b: number; n?: number }[] = []
   // data → CSS px
   xMax = 1
   xLo = 0
@@ -317,7 +317,7 @@ export class SpeedChartView {
     // scaled onto the primary lap's as the corner ticks are. Drawn into the static layer: the
     // per-frame marker blit does not see them. Their captions are kept clear by the corner labels,
     // as the desktop re-declutters the corners against them.
-    const kept: { l: number; r: number }[] = []
+    const kept: { l: number; r: number; n?: number }[] = []
     const sg = s.stats?.sectorGuides
     if (sg && sg.refDistM > 0) {
       const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / sg.refDistM
@@ -370,10 +370,10 @@ export class SpeedChartView {
         const box = { l: x - half - LABEL_GAP, r: x + half + LABEL_GAP }
         if (box.l < x0 - LABEL_GAP || box.r > x1 + LABEL_GAP) continue
         if (kept.some((k) => box.l < k.r && box.r > k.l)) continue
-        kept.push({ l: x - half, r: x + half })
+        kept.push({ l: x - half, r: x + half, n: c.n })
         ctx.fillText(text, x, y0 - 2)
       }
-      this.cornerLabels = kept.map((k) => ({ l: k.l, r: k.r, t: y0 - 2, b: y0 + 12 }))
+      this.cornerLabels = kept.map((k) => ({ ...k, t: y0 - 2, b: y0 + 12 }))
       // For scripts/edge-cases.mjs: the kept labels' boxes, compared for overlap at 360 px.
       this.canvas.dataset.cornerLabels = this.cornerLabels.slice(guides).map((b) => `${b.l.toFixed(1)},${b.r.toFixed(1)}`).join(' ')
     } else {

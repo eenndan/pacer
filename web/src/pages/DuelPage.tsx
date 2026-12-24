@@ -110,7 +110,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         </div>
       </div>
       <div class="du-acts">
-        {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false))}>Decline</button></>
+        {d.state === 'asked' && d.me === 'to' ? <><button type="button" class="k-btn primary big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, true), "It's on")}>Accept</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void act(() => answerDuel(d.id, false))}>Decline</button><button type="button" class="k-btn big" disabled={busy} onClick={() => void openDuelForm({ handle: d.from.user.handle, trackId: d.track.id, vehicleClass: d.vehicleClass, format: d.format, days: d.days, instead: d.id })}>Suggest other terms</button></>
           : d.state === 'asked' && d.me === 'from' ? <button type="button" class="k-btn" disabled={busy} onClick={() => void act(async () => { await dropDuel(d.id); location.hash = to.duels() }, 'Taken back')}>Take it back</button>
             : done ? <><button type="button" class="k-btn primary" onClick={() => void share()}><Icon name="share-network" size={20} />Share result</button><button type="button" class="k-btn" onClick={() => void rematch()}><Icon name="arrow-counter-clockwise" size={20} />{rival ? 'Rematch' : 'Start your own'}</button></>
               : d.state === 'running' && d.me ? <button type="button" class={`k-btn ${a && b ? '' : 'primary'}`} onClick={shareALap}><Icon name="plus" size={20} />Add my lap</button> : null}

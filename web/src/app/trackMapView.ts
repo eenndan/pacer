@@ -73,6 +73,11 @@ export class TrackMapView {
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
   /** WEB-186: the view by hand (app/mapHands.ts), which a pass puts back when it lets the map go. */
   declare hand?: () => void
+  /** WEB-254: draws the tail behind the marker and says where that is, between two fixes (app/corners.ts); without it, on the fix. */
+  declare comet?: (ctx: CanvasRenderingContext2D, i: number) => [number, number]
+  /** WEB-254: where the marker was drawn, and each corner's name, CSS px. */
+  dot: [number, number] | null = null
+  readonly names = new Map<number, [number, number]>()
   k = 1
   ox = 0
   oy = 0
@@ -152,6 +157,7 @@ export class TrackMapView {
   /** Cheap: one blit plus a dot. Safe at 60 calls a second. */
   setMarker(sampleIdx: number | null): void {
     this.marker = sampleIdx
+    this.dot = null
     const { dpr } = this.size
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
@@ -166,8 +172,7 @@ export class TrackMapView {
     const s = this.session
     if (!s || sampleIdx === null || sampleIdx < 0 || sampleIdx >= s.x.length) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const px = this.ox + this.k * s.x[sampleIdx]!
-    const py = this.oy - this.k * s.y[sampleIdx]!
+    const [px, py] = (this.dot = this.toPx(...(this.comet?.(ctx, sampleIdx) ?? [s.x[sampleIdx]!, s.y[sampleIdx]!])))
     const ink = this.ink
     for (const [rad, colour] of [[9, ink.bg], [6.5, ink.fg], [4.5, ink.slots[0]!]] as const) {
       ctx.beginPath()
@@ -372,6 +377,7 @@ export class TrackMapView {
     if (drawn.length) this.canvas.dataset.sectorLines = drawn.join(' ')
     else delete this.canvas.dataset.sectorLines
 
+    this.names.clear()
     // Corner labels (WEB-30) at their apexes on the best lap, small, with a dark halo.
     if (s.corners) {
       ctx.font = FONT.replace('500', '650')
@@ -382,9 +388,12 @@ export class TrackMapView {
       ctx.strokeStyle = ink.sf1
       ctx.fillStyle = ink.fg2
       for (const c of s.corners.list) {
+        const [ax, ay] = this.toPx(c.x, c.y)
+        if (ax < 0 || ax > w || ay < 0 || ay > h) continue   // WEB-254: zoomed, one out of sight is not named at the edge
         const [ux, uy] = c.dx === undefined && c.dy === undefined ? this.outside(s, c) : [0, 0]
         const px = Math.min(w - 12, Math.max(12, ox + k * c.x + (c.dx ?? 0) + 20 * ux))
         const py = Math.min(h - 8, Math.max(8, oy - k * c.y + (c.dy ?? 0) - 17 * uy))
+        this.names.set(c.n, [px, py])
         ctx.strokeText(`C${c.n}`, px, py)
         ctx.fillText(`C${c.n}`, px, py)
       }
