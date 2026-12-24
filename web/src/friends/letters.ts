@@ -49,7 +49,7 @@ export const FRIENDS = [LETTERS, 'friend-more', 'friend-same'] as const
 const more = collection<More>('friend-more'), sameAs = collection<Same>('friend-same')
 const beside = async (post: string, f: (m: More) => More): Promise<void> => { const { id } = await reader(), at = `${id}|${post}`; await more.change(at, (was) => f(was ?? { id: at, by: id })) }
 /** The helmet of the file these laps came in; what the first file said of a lap stands. */
-export const noteSeed = async (posts: readonly LapPost[], seed: number): Promise<void> => { for (const p of posts) if (p.source) await beside(p.id, (m) => ({ seed, ...m })) }
+export const noteSeed = async (posts: readonly LapPost[], seed: number): Promise<void> => { const is = seed < 0 ? 1e10 - seed : seed; for (const p of posts) if (p.source) await beside(p.id, (m) => ({ seed: is, ...m })) }   // none of ours is under 0; one that is stays its own
 export const noteAnswered = (post: string, lapTimeS: number): Promise<void> => beside(post, (m) => ({ ...m, sentMs: Math.round(lapTimeS * 1000), seen: Date.now() }))
 export const noteSeen = (post: string): Promise<void> => beside(post, (m) => ({ ...m, seen: m.seen ?? Date.now() }))
 /** This driver is `as`, or with their own name nobody else. Null: the reader takes it back. */

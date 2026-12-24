@@ -19,7 +19,7 @@ export async function claim(s: Session): Promise<boolean | (() => void)> {
   const [theirs, { slots }] = await Promise.all([slotOf(f.post), openSlots()]), own = slots[0]
   if (who !== f || !theirs) return false
   forget()
-  const no = own ? fits(theirs, own) : null, go = { label: `See ${f.name}'s lap`, run: () => { location.hash = `#/compare/${encodeURIComponent(f.post)}` } }
+  const no = own ? fits(theirs, own) : null, go = { label: 'See lap', run: () => { location.hash = `#/compare/${encodeURIComponent(f.post)}` } }
   if (own && no === null) { location.hash = `#/compare/${encodeURIComponent(f.post)}/${own.key}`; return true }
   const at = theirs.post.track.name, here = s.track.name
   return () => void toast(!own ? `No timed lap in this video to put beside ${f.name}'s` : /another track/.test(no!) ? `${f.name}'s lap is at ${at}, this video ${here && here !== at ? `at ${here}` : 'at another track or layout'}` : `${f.name}'s lap can't be compared with this video. ${no}`, { action: go, ms: 15_000 })

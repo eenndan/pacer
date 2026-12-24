@@ -41,7 +41,8 @@ export default function StudioHead({ st }: { st: Studio }) {
     addEventListener('drop', on, true)
     return () => removeEventListener('drop', on, true)
   }, [wanted])
-  useEffect(() => { if (got?.settled && got.f.letter?.answers && got.f.seen === undefined) void noteSeen(key!).catch(() => {}) }, [key, got?.settled])
+  // An answer, or a next lap beside their last, that was looked at waits no longer.
+  useEffect(() => { if (got && (got.last && got.before || got.settled && got.f.letter?.answers) && got.f.seen === undefined) void noteSeen(key!).catch(() => {}) }, [key, got?.settled, got?.last])
   const stop = useRef<(() => void) | null>(null)
   useEffect(() => () => stop.current?.(), [])
   if (!got) return null
