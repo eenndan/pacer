@@ -974,10 +974,12 @@ const WALKS = {
       return out
     })
     const was = await kept()
+    // The marks put on somebody's video, and its name, are no recording: the sheet says that they stay (WEB-298).
+    await page.evaluate(() => localStorage.setItem('pacer.compare.films', JSON.stringify([{ lap: '50.000 900', name: 'a.mp4', size: 9, turn: 0, marks: [{ id: 'line', at: 0, t: 1, frame: 30 }] }])))
     step('clear')
     await on('button', 'Back up, restore and your data').click()
     await page.getByRole('dialog').getByRole('button', { name: /^Clear library/ }).click()
-    await page.getByRole('group', { name: 'Clear library?' }).getByText('The video files themselves').waitFor()
+    await page.getByRole('group', { name: 'Clear library?' }).getByText(/The video files themselves.* the names and marks of 1 video without telemetry/).waitFor()
     await on('button', 'Clear 1 recording').click()
     await on('button', 'Undo').waitFor()
     const now = await kept()

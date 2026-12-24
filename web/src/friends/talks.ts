@@ -6,6 +6,7 @@ import { collection } from '../community/store'
 import type { LapPost, SharedLap, User } from '../social/contracts'
 import type { Talk } from '../talk/clock'
 import { dropSounds, mute, putSound, soundOf } from '../talk/keep'
+import { faceOf } from './faces'
 import { EXCHANGE_MAX, PEOPLE_MAX, bounded, merged, samePerson, voiced, type Exchange, type Turn } from './exchange'
 import { renamed, type Letter, type LetterAnalysis, type Person } from './letter'
 import { mayGo } from './names'
@@ -14,6 +15,8 @@ export interface KeptSaid { title: string; text: string; a: string; b: string; n
 export interface KeptTurn { id: string; by: number; at: number; note: string; /** A post. */ lap?: string; analysis?: KeptSaid; /** Sent from here. */ mine?: true; more?: string }
 export interface KeptTalk { id: string; by: string; at: number; talk: string; people: Person[]; turns: KeptTurn[] }
 export const TALKS = 'friend-talks', TURNS_KEPT = 60
+/** Each file may name eight people, and a backup takes no more than 200 of a talk: past so many, those who said nothing go. */
+const PEOPLE_KEPT = 60
 const kept = collection<KeptTalk>(TALKS)
 export const turnSound = (id: string): string => `file-${id}`
 const hex = (): string => crypto.randomUUID().replace(/-/g, '')
@@ -58,15 +61,23 @@ export async function takeTalk(ref: string, lap: SharedLap, letter: Letter, laps
       if (said?.talk && quiet.has(t.id)) said.talk = mute(said.talk)
       return { id: t.id, by: t.by < 0 ? mine : seats[t.by]!, at: Math.min(t.at, Date.now()), note: t.note, ...(post ? { lap: post } : {}), ...(said ? { analysis: said } : {}), ...(t.more ? { more: t.more } : {}) }
     })
-    return { id, by: r.id, at: Date.now(), talk: x.id, people, turns: merged(was?.turns ?? [], turns).slice(-TURNS_KEPT) }
+    const all = merged(was?.turns ?? [], turns).slice(-TURNS_KEPT), k = { id, by: r.id, at: Date.now(), talk: x.id, people, turns: all }
+    return people.length > PEOPLE_KEPT ? only(k, (_, i) => i === mine || seats.includes(i) || all.some((t) => t.by === i)) : k
   })
   return { talk: x.id, news: came.some((t) => !here.has(t.id)) }
 }
 
+/** A talk with these of its people, and what they said. */
+function only(k: KeptTalk, stays: (p: Person, i: number) => boolean): KeptTalk {
+  const at = k.people.map((p, i) => stays(p, i)), people = k.people.filter((_, i) => at[i])
+  return people.length === k.people.length ? k : { ...k, people, turns: k.turns.flatMap((t) => (at[t.by] ? { ...t, by: at.slice(0, t.by).filter(Boolean).length } : [])) }
+}
+/** As the reader sees it, answers it and hands it on: without whomever they blocked (WEB-298). The record keeps them, for when they no longer are. */
+const heard = (r: Reader, k: KeptTalk): KeptTalk => only(k, (p, i) => !r.blocked(faceOf(r, p).id) || k.turns.some((t) => t.mine && t.by === i))
 const about = (t: KeptTurn): string[] => [...(t.analysis ? [t.analysis.b, t.analysis.a] : []), ...(t.lap ? [t.lap] : [])]
 const inIt = (k: KeptTalk, lap: string): boolean => k.turns.some((t) => about(t).includes(lap))
-export const talks = async (): Promise<KeptTalk[]> => { const { id } = await reader(); return (await kept.list()).filter((k) => k.by === id).sort((a, b) => b.at - a.at) }
-export const talk = async (x: string): Promise<KeptTalk | null> => (await kept.get(`${(await reader()).id}|${x}`)) ?? null
+export const talks = async (): Promise<KeptTalk[]> => { const r = await reader(); return (await kept.list()).flatMap((k) => (k.by === r.id ? heard(r, k) : [])).filter((k) => k.turns.length).sort((a, b) => b.at - a.at) }
+export const talk = async (x: string): Promise<KeptTalk | null> => { const r = await reader(), k = await kept.get(`${r.id}|${x}`), is = k && heard(r, k); return is?.turns.length ? is : null }
 /** The last talk about each of these friends' laps. */
 export async function talksOver(laps: readonly LapPost[]): Promise<KeptTalk[]> {
   const all = await talks()
@@ -74,7 +85,9 @@ export async function talksOver(laps: readonly LapPost[]): Promise<KeptTalk[]> {
 }
 /** Whether each of them is in it already, and no two people here have that name: then nothing in it is news to anybody. */
 export const within = (r: Reader, k: KeptTalk, names: readonly string[]): boolean => !!names.length && names.every((n) => k.people.some((p) => p.name === n) && new Set([...k.people.filter((p) => p.name === n).map((p) => p.handle), ...r.people.filter((u) => u.name === n && !r.sample(u.id)).map((u) => u.id.split(':')[1])]).size === 1)
-export const othersIn = (k: KeptTalk, me: Pick<User, 'handle' | 'name'>): Person[] => k.people.filter((p) => !samePerson(p, me))
+/** Whether it is the reader who sits there: by the name they have, or by one they had when they said something from here. */
+export const isMe = (k: KeptTalk, i: number, me: Pick<User, 'handle' | 'name'>): boolean => { const said = k.turns.filter((t) => t.by === i); return samePerson(k.people[i]!, me) || (!!said.length && said.every((t) => t.mine)) }
+export const othersIn = (k: KeptTalk, me: Pick<User, 'handle' | 'name'>): Person[] => k.people.filter((_, i) => !isMe(k, i, me))
 
 /** The laps a talk is about, the newest turns' first, as far as there is room: a turn whose laps do not all go says it without them. */
 export function lapsFor(r: Reader, turns: readonly KeptTurn[], have: readonly string[], room: number): LapPost[] {
@@ -120,10 +133,18 @@ export async function keepSent(x: Exchange, from: readonly KeptTalk[], me: Perso
 }
 /** A lap that is deleted takes its place in the talks along; a talk without a friend's lap in it goes, and its sounds. */
 export async function dropFromTalks(r: Reader, lap: string): Promise<void> {
-  for (const k of await kept.list()) if (k.by === r.id && inIt(k, lap)) {
-    const turns = k.turns.map(({ lap: l, analysis, ...t }): KeptTurn => ({ ...t, ...(l && l !== lap ? { lap: l } : {}), ...(analysis && analysis.a !== lap && analysis.b !== lap ? { analysis } : {}) })), on = turns.some((t) => about(t).some((id) => id !== lap && r.lap(id)?.source))
-    await kept.change(k.id, () => (on ? { ...k, turns } : undefined))
-    await dropSounds(...k.turns.flatMap((t, i) => (t.analysis?.talk?.sound && !(on && turns[i]!.analysis) ? [turnSound(t.id)] : [])))
+  for (const { id, by } of await kept.list()) if (by === r.id) {
+    let quiet: string[] = []
+    // As it is when it is written: another tab may have put a turn to it meanwhile (WEB-298).
+    await kept.change(id, (k) => {
+      quiet = []
+      if (!k || !inIt(k, lap)) return k
+      const turns = k.turns.map(({ lap: l, analysis, ...t }): KeptTurn => ({ ...t, ...(l && l !== lap ? { lap: l } : {}), ...(analysis && analysis.a !== lap && analysis.b !== lap ? { analysis } : {}) })), on = turns.some((t) => about(t).some((id) => id !== lap && r.lap(id)?.source))
+      quiet = k.turns.flatMap((t, i) => (t.analysis?.talk?.sound && !(on && turns[i]!.analysis) ? [t.id] : []))
+      return on ? { ...k, turns } : undefined
+    })
+    // A turn may stand in a second talk, which goes on speaking.
+    if (quiet.length) { const still = new Set((await kept.list()).flatMap((k) => k.turns.flatMap((t) => (t.analysis?.talk?.sound ? [t.id] : [])))); await dropSounds(...quiet.filter((t) => !still.has(t)).map(turnSound)) }
   }
 }
 /** Everything the reader said, when all that is theirs goes. What friends said stays. */

@@ -441,6 +441,8 @@ export type LoggerTelemetry = RawTelemetry & { video: []; speed3d: Float64Array;
 export function telemetryOf(r: Rows): LoggerTelemetry {
   if (r.t.length < MIN_ROWS || r.bad > r.t.length) refuse(r.bad > r.t.length ? 'most of its lines cannot be read' : 'it has too few positions to time a lap');
   const c = tidy(r), n0 = c.t.length;
+  // A place is worked out with its height: one no road has (millimetres, or nonsense) would make a lap longer.
+  c.alt = c.alt.map((v) => (v > -500 && v < 9000 ? v : NaN));
   if (n0 < MIN_ROWS) refuse('it has too few positions to time a lap');
   if (c.t[n0 - 1]! - c.t[0]! > DAY_S) refuse('its clock says it is more than a day long');
   const steps: number[] = [];
@@ -454,7 +456,8 @@ export function telemetryOf(r: Rows): LoggerTelemetry {
   let high = 0;
   const alt = e.alt.map((v) => (high = none ? 0 : Number.isFinite(v) ? v : high));
   // Whole milliseconds of the epoch are finer than any file's own clock, but not than an even tenth: kept as they are.
-  const gpsMs = r.day === null ? undefined : e.t.map((v) => r.day! + 1000 * v);
+  // A day before there were such files, or one nobody has seen yet, is none: the laps stand without it.
+  const first = r.day === null ? NaN : r.day + 1000 * from, gpsMs = first > Date.UTC(1990, 0) && first < Date.UTC(2100, 0) ? e.t.map((v) => r.day! + 1000 * v) : undefined;
   // The same clock over the same midnight.
   const g = { across: r.g.across, t: r.g.t.map((v) => (r.clock && v < from - DAY_S / 2 ? v + DAY_S : v) - from) };
   return {

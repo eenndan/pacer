@@ -29,7 +29,7 @@ const kept = collection<KeptLetter>(LETTERS), sent = collection<Sent>('friend-se
 /** `laps`: the posts here of the file's laps, in its order; one that could not be taken in is null. `sound`: of the talk in it. */
 export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost | null)[], sound?: Blob): Promise<KeptLetter> {
   const r = await reader(), post = laps[0]!, said = l.analysis && saidHere(l.analysis, laps)
-  const answers = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of
+  const of = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of, answers = of && r.lap(of) ? of : undefined   // not one deleted since
   const k: KeptLetter = { id: `${r.id}|${post.id}`, by: r.id, post: post.id, ref, at: Date.now(), note: l.note, ...(l.drivenOn ? { drivenOn: l.drivenOn } : {}), ...(answers ? { answers } : {}), ...(l.from ? { from: l.from } : {}),
     ...(said ? { analysis: said } : {}) }, at = `file-${post.id}`
   // The sound first: a letter never says it has one that is not there. `checkLetter` holds the drawings to the two laps, so both are here.
@@ -38,8 +38,10 @@ export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost
   // The same lap sent again (WEB-261): what is not said this time stays as it was said before.
   return (await kept.change(k.id, (was) => ({ ...was, ...k, note: k.note || was?.note || '' })))!
 }
-export const letterOf = async (postId: string): Promise<KeptLetter | null> => (await kept.get(`${(await reader()).id}|${postId}`)) ?? null
-export const letters = async (r: Reader): Promise<KeptLetter[]> => (await kept.list()).filter((k) => k.by === r.id && !!r.lap(k.post))
+/** Not what somebody the reader blocked wrote of another's lap (WEB-298); their own laps are gone with them already. */
+const heard = (r: Reader, k: KeptLetter): boolean => k.by === r.id && !(k.from && r.blocked(`f:${k.from.handle}:${k.from.name}`))
+export const letterOf = async (postId: string): Promise<KeptLetter | null> => { const r = await reader(), k = await kept.get(`${r.id}|${postId}`); return k && heard(r, k) ? k : null }
+export const letters = async (r: Reader): Promise<KeptLetter[]> => (await kept.list()).filter((k) => heard(r, k) && !!r.lap(k.post))
 export const dropLetter = (by: string, postId: string): Promise<void> => kept.remove(`${by}|${postId}`).then(() => more.remove(`${by}|${postId}`)).then(() => dropSounds(`file-${postId}`))
 export const noteSent = async (ref: string, postId: string): Promise<void> => { const { id } = await reader(); await sent.put({ id: `${id}|${ref}`, by: id, of: postId }) }
 
@@ -57,6 +59,8 @@ const beside = async (post: string, f: (m: More) => More): Promise<void> => { co
 export const noteSeed = async (posts: readonly LapPost[], seed: number): Promise<void> => { const is = seed < 0 ? 1e10 - seed : seed; for (const p of posts) if (p.source) await beside(p.id, (m) => ({ seed: is, ...m })) }   // none of ours is under 0; one that is stays its own
 export const noteAnswered = (post: string, lapTimeS: number): Promise<void> => beside(post, (m) => ({ ...m, sentMs: Math.round(lapTimeS * 1000), seen: Date.now() }))
 export const noteSeen = (post: string): Promise<void> => beside(post, (m) => ({ ...m, seen: m.seen ?? Date.now() }))
+/** My lap times beside theirs go when all that is mine does (WEB-298). */
+export const forgetSent = async (by: string): Promise<void> => { for (const m of await more.list()) if (m.by === by && m.sentMs !== undefined) await more.change(m.id, (was) => { if (!was) return was; const { sentMs: _, ...rest } = was; return rest }) }
 /** This driver is `as`, or with their own name nobody else. Null: the reader takes it back. */
 export async function sayWho(raw: string, as: string | null): Promise<void> { const { id } = await reader(), at = `${id}|${raw}`; await (as === null ? sameAs.remove(at) : sameAs.put({ id: at, by: id, as })) }
 
@@ -70,7 +74,7 @@ export async function sentLaps(trackId?: string, r?: Reader): Promise<FriendLap[
   const from = r ?? (await reader()), mine = <T extends { by: string }>(all: T[]): T[] => all.filter((x) => x.by === from.id), post = (x: { id: string }) => x.id.slice(from.id.length + 1)
   const all = from.posts.filter((p) => p.source && p.author.id !== from.id)
   if (!all.length) return []
-  const [ls, ms, ss] = await Promise.all([kept.list().then(mine), more.list().then(mine), sameAs.list().then(mine)])
+  const [ls, ms, ss] = await Promise.all([kept.list().then((l) => l.filter((k) => heard(from, k))), more.list().then(mine), sameAs.list().then(mine)])
   const letter = new Map(ls.map((k) => [k.post, k])), extra = new Map(ms.map((m) => [post(m), m])), said: Said = new Map(ss.map((s) => [post(s), s.as]))
   // Every track's, or who is who would depend on where one looks.
   const sent = all.map((p) => { const k = letter.get(p.id), m = extra.get(p.id), x: FromFile = { id: p.id, author: p.author, ...(m?.seed === undefined ? {} : { seed: m.seed }) }; return { p, k, m, x, at: k?.at ?? p.createdAt, when: { ...(k?.drivenOn ? { drivenOn: k.drivenOn } : {}), createdAt: p.createdAt, at: k?.at ?? p.createdAt } } }).sort((a, b) => a.at - b.at || (a.p.id < b.p.id ? -1 : 1))

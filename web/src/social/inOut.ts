@@ -5,7 +5,7 @@
 import { asked } from '../compare/level'
 import { collection, wipe } from '../community/store'
 import { settle } from '../store/card'
-import { FRIENDS, dropLetter } from '../friends/letters'
+import { FRIENDS, dropLetter, forgetSent } from '../friends/letters'
 import { TALKS, dropFromTalks, dropMine } from '../friends/talks'
 import { reader } from '../community/reader'
 import { SOUNDS, dropOwnSounds, sweepTalks } from '../talk/keep'
@@ -125,6 +125,7 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   if (a.reader === ME) await settle()   // WEB-282: corners an older build kept elsewhere go with the card
   await wipe(a.reader, [...FRIENDS, TALKS, 'analysis-saves', SOUNDS])
   await dropMine(a.reader)
+  await forgetSent(a.reader)
   await dropOwnSounds(a.reader)
   return { laps: laps.size, comments: mine }
 }

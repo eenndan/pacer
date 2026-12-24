@@ -1,6 +1,7 @@
 // The library (WEB-127; as posters by day since WEB-218): every recording opened in this browser, found again, named, opened, posted, compared
 // or taken out. The Recent list on the drop screen is its newest few. Its words are the desktop's (studio/library_dialog.py) where both have one.
 
+import { markedFilms } from '../compare/plainKept'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import './library.css'
@@ -159,11 +160,11 @@ const from = (): HTMLElement => document.querySelector<HTMLElement>('.lib-more')
 /** WEB-263: "Clear library" (library_dialog._on_clear_library): what goes, what stays, and only then the button. */
 function Clear({ all, bytes, back, onGone }: { all: Kept[]; bytes: number; back: () => void; onGone: (gone: Removed[]) => void }) {
   const [busy, setBusy] = useState(false), n = (f: (k: Kept) => number) => all.reduce((m, k) => m + f(k), 0)
-  const marks = n((k) => k.rec.marks?.length ?? 0), notes = n((k) => +!!k.rec.diary), shared = n((k) => k.shared.length), them = all.length === 1 ? 'it' : 'them'
+  const marks = n((k) => k.rec.marks?.length ?? 0), notes = n((k) => +!!k.rec.diary), shared = n((k) => k.shared.length), films = markedFilms(), them = all.length === 1 ? 'it' : 'them'
   return (
     <div class="lib-form lib-clear" role="group" aria-label="Clear library?">
       <p><b>Goes</b><br />{plural(all.length, 'recording')} with laps and telemetry{bytes ? ` (${size(bytes)})` : ''}, names, timing lines{marks ? `, ${plural(marks, 'mark')}` : ''}{notes ? `, ${plural(notes, 'session record')}` : ''} and the links to the files.</p>
-      <p><b>Stays</b><br />The video files themselves, your posts and clips{shared ? ` (${shared} from ${them})` : ''}, saved tracks, best times and corners in focus.</p>
+      <p><b>Stays</b><br />The video files themselves, your posts and clips{shared ? ` (${shared} from ${them})` : ''}, saved tracks, best times and corners in focus{films ? `, and the names and marks of ${plural(films, 'video')} without telemetry` : ''}.</p>
       <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); clear().then(onGone, (e) => { console.error(e); setBusy(false); toast("Nothing was cleared: this browser's store refused it. Try again", { bad: true }) }) }}>Clear {plural(all.length, 'recording')}</button>
       <button type="button" class="k-btn" onClick={back}>Keep {them}</button>
     </div>
