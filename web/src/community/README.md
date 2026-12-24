@@ -8,3 +8,4 @@ Shapes: `types.ts` (spec: `docs/next/community.md`). Functions: `api/<feature>.t
 - **A page's data**: `useLive(load, deps, ['name'])` from `use.ts`: asked again when the collection changes, here or in another tab.
 - **An action** in the send sheet: `actions/<name>.action.ts` (`id label icon order when run`). Open it with `openSend(attach, button)`.
 - **A lap or comparison drawn small**: `<CompareCard of={await resolve(attach)} />`.
+- **Comments** (WEB-219): `<Comments post place onPlace corners? vs? ask? show? drawing? />` in a page, `<CommentsSheet open onClose …the same />` over it, `openComments(post)` from a card (`social/Comments.tsx`, import it lazily). `place()` is the playhead 0..1, `onPlace(f, to?)` moves video, map and chart. `place/use.ts` `useThread`, `useCorners`; `place/player.ts` `pinsOf`, `drawingsOf`, `saveDrawing` for ComparePlayer.
