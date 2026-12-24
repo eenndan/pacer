@@ -588,7 +588,7 @@ const WALKS = {
   'logger-file': async ({ page, go, on, step }) => {
     const dir = mkdtempSync(join(tmpdir(), 'pacer-logger-')), file = join(dir, 'friday.vbo')
     try {
-      execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), file, 'sample'], { stdio: 'pipe' })
+      execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), file, 'sample', 's2'], { stdio: 'pipe' })
       await go('#/analyse')
       await page.locator('input[type=file]').first().setInputFiles(file)
       await on('grid', 'Laps').waitFor({ timeout: 40_000 })
@@ -604,7 +604,7 @@ const WALKS = {
     await sheet.getByRole('button', { name: 'Next' }).click()
     expect(!(await sheet.getByRole('button', { name: 'Video', exact: true }).count()), 'a cover out of a video it has not')
     await sheet.getByRole('button', { name: 'Next' }).click()
-    await sheet.getByText('Quillmere Park').first().waitFor()   // known by the line of the lap
+    await sheet.getByText('Dustbowl Nine').first().waitFor()   // known by the line of the lap
     await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
     await sheet.getByRole('button', { name: 'Post', exact: true }).click()
     const post = page.getByRole('article').filter({ hasText: words })
@@ -618,10 +618,11 @@ const WALKS = {
     })
     await go(`#/lap/${id}`)
     await page.getByText('Another logger', { exact: true }).first().waitFor()
-    await go(`#/compare/${id}/s1`)
-    await page.getByText('Mika Marrow').first().waitFor()
+    await go(`#/compare/${id}/s2`)
+    await page.getByText('Kerb Heron').first().waitFor()
     await page.getByText(/C1/).first().waitFor()
-    const at = await page.evaluate(() => document.querySelector('main').innerText)
+    await page.getByText(/its error was never measured/).first().waitFor({ state: 'attached' })
+    const at = await page.evaluate(() => document.querySelector('main.soc').innerText)
     expect(!/NaN|undefined/.test(at), 'a figure that is none')
   },
   'demo-export-plays': async ({ page, go, on, step }) => {

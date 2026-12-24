@@ -21,7 +21,7 @@ export const EDGE_GUARD_FIXES = SMOOTH_REACH_FIXES + 1
 export const LINE_DROPOUT_MAJORITY = 0.5
 export const MEDIA_CLOCK_LAP_ERROR = 'up to ~0.15 s'
 /** WEB-285: nothing was measured on another logger's files, so nothing is said to have been. */
-export const LOGGER_LAP_ERROR = 'how far a lap may read off was never measured'
+export const LOGGER_LAP_ERROR = 'how far a lap time may be off was never measured'
 const LOGGER_CLOCK = `This recording is from another logger, not a GoPro: ${LOGGER_LAP_ERROR}. Laps under 0.15 s apart are called level here, ` +
   'and the absolute times are approximate.'
 

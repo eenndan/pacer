@@ -21,7 +21,7 @@ function draw(c: HTMLCanvasElement, s: Session, lapN: number | null, idx: number
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
   for (let i = from; i <= to; i += step) { x0 = Math.min(x0, s.x[i]!); x1 = Math.max(x1, s.x[i]!); y0 = Math.min(y0, s.y[i]!); y1 = Math.max(y1, s.y[i]!) }
   // The readout lies at the lower left (fullscreen.ts): where there is room for both, the line is over it.
-  const pad = 24 * dpr, foot = H > 260 * dpr ? 88 * dpr : 0, k = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - foot - 2 * pad) / Math.max(1, y1 - y0))
+  const pad = (H > 260 * dpr ? 24 : 16) * dpr, foot = H > 150 * dpr ? 84 * dpr : 0, k = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - foot - 2 * pad) / Math.max(1, y1 - y0))
   const at = (x: number, y: number): [number, number] => [W / 2 + (x - (x0 + x1) / 2) * k, (H - foot) / 2 - (y - (y0 + y1) / 2) * k]
   g.fillStyle = THEME.bg
   g.fillRect(0, 0, W, H)

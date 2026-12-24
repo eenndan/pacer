@@ -203,7 +203,7 @@ export function timingMeta(i: Pick<ReportInput, 'verified' | 'timing'>, where = 
   if (q) {
     // TimingQuality.concerns(), behind data_quality.timing_word (a concern implies a degraded clock)
     const concerns: string[] = []
-    if (q.logger) concerns.push('Timed by another logger: how far a lap may read off was never measured.')
+    if (q.logger) concerns.push('Timed by another logger: how far a lap time may be off was never measured.')
     else if (q.media) concerns.push(`Timing estimated from the video clock (older GoPro without GPS9) — a lap may read ${MEDIA_CLOCK_LAP_ERROR} off.`)
     if (q.droppedFraction >= DROPPED_FIX_CONCERN_FRAC) concerns.push(`GPS quality low — ${share(q)}; times may be less accurate.`)
     else if (lineDropouts(q)) concerns.push(lineSentence(q))

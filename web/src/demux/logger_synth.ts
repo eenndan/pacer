@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // Files of other loggers made of a recording whose truth is known (WEB-285): for the checks, the edge cases and the smoke walk. Not on any page.
 //
-//   npx tsx src/demux/logger_synth.ts <out.vbo | out.csv> [racechrono | aim | sample]      of the demo's session, or of laps of a sample track
+//   npx tsx src/demux/logger_synth.ts <out.vbo | out.csv> [racechrono | aim | sample <its id>]      of the demo's session, or of laps of a sample track
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -60,15 +60,16 @@ export function aimOf(r: Track, { unit = 'km/h', eol = '\r\n', sep = ',', point 
 }
 
 /** A made-up driver's laps of a sample track, a little slower each time: a lap of it can be laid beside the sample's own. */
-async function drivenOnSample(laps = 5): Promise<Track> {
+export async function drivenOnSample(id: string, laps = 5): Promise<Track> {
   const { NEWEST, POSTS, SEED, worldInSteps } = await import('../social/synthetic'), full = new Map<string, () => LapTrace>(), g = worldInSteps(SEED, full as never, POSTS, NEWEST);
   let w; do w = g.next(); while (!w.done);
-  const post = w.value.posts.find((p) => p.id === 's1')!, l = full.get('s1')!(), n = l.t.length, T: number[] = [], X: number[] = [], Y: number[] = [], V: number[] = [];
+  const l = full.get(id)!(), n = l.t.length, T: number[] = [], X: number[] = [], Y: number[] = [], V: number[] = [];
+  // Quickest at the sample's own line: that is where Pacer puts a line it was not told of, and a track is known by its shape from its line on.
+  const long = l.lengthM, fast = (i: number) => { const d = Math.min(i, n - 1 - i) * (long / (n - 1)); return 1 + 0.35 * Math.exp(-((d / 60) ** 2)) };
   let from = 0;
   for (let k = 0; k <= laps + 1; k++) {
     const by = [1.03, 1.02, 1.01, 1.005, 1.015, 1.012][k % 6]!;
-    for (let i = k ? 1 : 0; i < n; i++) { T.push(from + l.t[i]! * by); X.push(l.x[i]!); Y.push(l.y[i]!); V.push(l.speed[i]! / by) }
-    from += l.t[n - 1]! * by;
+    for (let i = k ? 1 : 0; i < n; i++) { if (i) from += ((l.t[i]! - l.t[i - 1]!) * by) / ((fast(i) + fast(i - 1)) / 2); T.push(from); X.push(l.x[i]!); Y.push(l.y[i]!); V.push((l.speed[i]! * fast(i)) / by) }
   }
   const at = (a: number[], t: number, j: number) => a[j]! + ((a[j + 1]! - a[j]!) * (t - T[j]!)) / (T[j + 1]! - T[j]!), m = Math.floor(from * 10) - 1, col = () => new Float64Array(m), out = { t: col(), lat: col(), lon: col(), alt: col(), speed: col() };
   for (let i = 0, j = 0; i < m; i++) {
@@ -76,13 +77,12 @@ async function drivenOnSample(laps = 5): Promise<Track> {
     while (T[j + 1]! < t) j++;
     out.t[i] = t; out.lat[i] = 47 + at(Y, t, j) / 111_170; out.lon[i] = -32 + at(X, t, j) / 76_050; out.speed[i] = at(V, t, j);
   }
-  console.log(post.track.name);
   return out;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { decodeDemo } = await import('../demo/format'), b = readFileSync(new URL('../demo/demo.bin', import.meta.url)), [out, kind] = process.argv.slice(2);
+  const { decodeDemo } = await import('../demo/format'), b = readFileSync(new URL('../demo/demo.bin', import.meta.url)), [out, kind, which] = process.argv.slice(2);
   const raw = decodeDemo(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer), keep = Array.from(raw.t.keys()).filter((i) => Number.isFinite(raw.t[i]) && raw.fix[i] === 3);
-  const pick = (a: Float64Array) => Float64Array.from(keep, (i) => a[i]!), r = kind === 'sample' ? await drivenOnSample() : { t: pick(raw.t), lat: pick(raw.lat), lon: pick(raw.lon), alt: pick(raw.alt), speed: pick(raw.speed) };
+  const pick = (a: Float64Array) => Float64Array.from(keep, (i) => a[i]!), r = kind === 'sample' ? await drivenOnSample(which!) : { t: pick(raw.t), lat: pick(raw.lat), lon: pick(raw.lon), alt: pick(raw.alt), speed: pick(raw.speed) };
   writeFileSync(out!, /\.vbo$/i.test(out!) ? vboOf(r) : kind === 'aim' ? aimOf(r) : raceChronoOf(r));
 }
