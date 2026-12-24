@@ -1,6 +1,7 @@
 // The community's shapes (WEB-204; docs/next/community.md §3-§4), frozen before the features are built so that they can be built at once.
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
 import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
+import type { Drawing } from '../compare/drawing'
 
 export type { LapPost, LapRef, Page, User }
 
@@ -31,7 +32,8 @@ export const REACTION_BIN_M = 25
 // ---- 2 analysis posts ------------------------------------------------------------------------------------
 
 export interface NoteMark { shape: 'arrow' | 'ring'; x: number; y: number; x2?: number; y2?: number }   // lap's local metres
-export interface AnalysisNote extends Place { id: string; text: string; mark?: NoteMark }
+/** Places and marks are on b, the quicker lap: it stays when somebody answers with a lap of their own. `drawing`: on the paused video (compare/drawing.ts). */
+export interface AnalysisNote extends Place { id: string; text: string; mark?: NoteMark; drawing?: Drawing }
 export interface Analysis {
   id: string; author: User; title: string; text: string; a: LapPost; b: LapPost; notes: AnalysisNote[]
   createdAt: number; visibility: Visibility; answers?: string /* analysis id */; answerCount: number

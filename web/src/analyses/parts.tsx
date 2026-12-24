@@ -1,0 +1,79 @@
+// Small pieces of a comparison (WEB-222): its two drivers, what was measured, a note's words, the corners.
+import { U } from '../app/format'
+import type { AnalysisNote } from '../community/types'
+import type { CompareAnswer } from '../compare/types'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { DeltaPill, LapTime } from '../kit/marks'
+import type { LapPost } from '../social/contracts'
+import { to } from '../social/routes'
+import { cornerFacts, factsAt, placeName, spanOf, type Fact } from './model'
+import './parts.css'
+
+/** Slot 0, orange, is the lap to learn from; slot 1, blue, the learner's. The number says it as well as the colour. */
+export const Slot = (props: { slot: 0 | 1 }) => <i class={`an-slot s${props.slot}`} aria-hidden="true">{props.slot + 1}</i>
+
+/** Both drivers, each a way to their lap. */
+export function Drivers(props: { a: LapPost; b: LapPost }) {
+  const { a, b } = props, one = (p: LapPost, slot: 0 | 1) => (
+    <a class="an-driver" href={to.lap(p.id)} aria-label={`${p.author.name}'s lap`}>
+      <Avatar user={p.author} size={40} /><span><b><Slot slot={slot} />{p.author.name}</b><LapTime s={p.lapTimeS} size="m" /></span>
+    </a>
+  )
+  const apart = [a.vehicleClass === b.vehicleClass ? '' : `${b.vehicleClass} and ${a.vehicleClass}`, a.conditions === b.conditions ? '' : `${b.conditions} and ${a.conditions.toLowerCase()}`].filter(Boolean)
+  return (
+    <div class="an-drivers">
+      {one(b, 0)}<DeltaPill s={a.lapTimeS - b.lapTimeS} level={0.07} size="l" title={`${a.author.name} against ${b.author.name}`} />{one(a, 1)}
+      {apart.map((s) => <span key={s} class="an-apart"><Icon name="warning-circle" size={18} />{s}</span>)}
+    </div>
+  )
+}
+
+const MARK = { gain: '▲', loss: '▼', level: '' } as const
+const WORD: Record<Fact['what'], string> = { Time: '', Slowest: 'at the slowest point', Brakes: '', Exit: 'on exit', Speed: '' }
+/** The measured facts of a note. Nobody types them. `names`: the learner's, said once. */
+export function Facts(props: { cmp: CompareAnswer; note: Pick<AnalysisNote, 'atM' | 'toM'>; name: string }) {
+  const all = factsAt(props.cmp, props.note), said = all.filter((f, i) => !i || f.says !== 'level' && f.says !== 'about the same place')
+  return (
+    <p class="an-facts" aria-label={`Measured, ${props.name}`}>
+      {said.map((f) => <span key={f.what} class={f.tone}><Mark tone={f.tone} />{f.what === 'Brakes' ? `brakes ${f.says}` : f.says}{WORD[f.what] ? ` ${WORD[f.what]}` : ''}</span>)}
+    </p>
+  )
+}
+const Mark = (props: { tone: Fact['tone'] }) => (MARK[props.tone] ? <i aria-hidden="true">{MARK[props.tone]}</i> : null)
+
+export function NoteWords(props: { cmp: CompareAnswer; note: AnalysisNote; n: number; name: string; children?: preact.ComponentChildren }) {
+  const { cmp, note } = props
+  return (
+    <>
+      <p class="an-place"><b class="an-num">{props.n}</b><span class="k-head">{placeName(cmp, note)}</span>{note.drawing ? <Icon name="pencil-simple" size={18} label="With a drawing" /> : null}{props.children}</p>
+      {note.text ? <p class="an-words">{note.text}</p> : null}
+      <Facts cmp={cmp} note={note} name={props.name} />
+    </>
+  )
+}
+
+/** Every corner, both laps, in figures. A corner with a note says its number. */
+export function CornerTable(props: { cmp: CompareAnswer; names: readonly [ref: string, lap: string]; notes: readonly AnalysisNote[]; onGo: (from: number) => void }) {
+  const { cmp, notes } = props
+  if (!cmp.corners.length) return null
+  const noted = (enter: number, exit: number) => notes.findIndex((n) => { const [a, b] = spanOf(cmp, n), m = (a + b) / 2; return m >= enter && m <= exit })
+  return (
+    <section class="an-table" aria-labelledby="an-corners">
+      <h2 class="k-head" id="an-corners">Corner by corner</h2>
+      <div class="an-scroll" tabIndex={0} role="group" aria-label="Corner by corner">
+        <table>
+          <thead><tr><th scope="col">Corner</th><th scope="col">Time, s</th><th scope="col">Slowest, {U.speed}</th><th scope="col">Brakes before, {U.dist}</th><th scope="col">Exit, {U.speed}</th></tr></thead>
+          <tbody>
+            {cmp.corners.map((c) => {
+              const f = cornerFacts(cmp, c), get = (w: Fact['what']) => f.find((x) => x.what === w), i = noted(c.enter, c.exit)
+              const cell = (w: Fact['what']) => { const x = get(w); return <td class={x?.tone}>{x ? <><span class="an-two"><span class="s0">{x.ref}</span><span class="s1">{x.lap}</span></span><small><Mark tone={x.tone} />{x.says}</small></> : <span class="k-meta">–</span>}</td> }
+              return <tr key={c.n}><th scope="row"><button type="button" class="an-go" onClick={() => props.onGo(c.enter)}><Icon name="play" size={16} fill />C{c.n}{i >= 0 ? <b class="an-num">{i + 1}</b> : null}</button></th>{cell('Time')}{cell('Slowest')}{cell('Brakes')}{cell('Exit')}</tr>
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p class="k-meta an-key"><Slot slot={0} />{props.names[0]}<Slot slot={1} />{props.names[1]}<span>GPS timing: under 0.07 s is level.</span></p>
+    </section>
+  )
+}

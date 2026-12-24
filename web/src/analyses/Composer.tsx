@@ -1,0 +1,156 @@
+// Writing a comparison post (WEB-222): the two laps on the left, one's notes on the right. What was measured is filled in and cannot be
+// typed over. The draft stays in this tab until it is posted.
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { analysis, editAnalysis, postAnalysis } from '../community/api/analyses'
+import { mayReach, reader, widest } from '../community/reader'
+import { NOTES_MAX, type Analysis, type AnalysisNote } from '../community/types'
+import ComparePlayer, { type Mark, type Pin } from '../compare/ComparePlayer'
+import type { Drawing } from '../compare/drawing'
+import { lossesOf } from '../compare/say'
+import type { CompareEngine } from '../compare/types'
+import { Chip, Segmented, Skeleton } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { toast } from '../kit/toast'
+import { SocialError, VISIBILITIES, type Visibility } from '../social/contracts'
+import { to } from '../social/routes'
+import { Failed, WHO, lineOf, useAsync } from '../social/ui'
+import { LAP, REF, inOrder, noteAt, placeName, spanOf, titleOf } from './model'
+import { Drivers, Facts } from './parts'
+import { Story } from './Story'
+import { StoryMap, type MarkTool } from './StoryMap'
+import { usePair, type Pair } from './usePair'
+import './composer.css'
+
+const TEXT_MAX = 280, TITLE_MAX = 80
+interface Draft { title: string | null; notes: AnalysisNote[]; visibility: Visibility | null; text: string }
+const draftKey = (a: string, b: string, more: string) => `pacer.analysis ${a} ${b} ${more}`
+const readDraft = (key: string): Draft | null => { try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as Draft | null } catch { return null } }
+const keepDraft = (key: string, d: Draft | null) => { try { if (d) sessionStorage.setItem(key, JSON.stringify(d)); else sessionStorage.removeItem(key) } catch { /* no storage: the draft is on the page alone */ } }
+
+export default function Composer(props: { q: string }) {
+  const q = useMemo(() => new URLSearchParams(props.q), [props.q]), edit = q.get('edit'), answers = q.get('answers')
+  // What is changed, or answered.
+  const was = useAsync(async () => (edit ?? answers ? analysis((edit ?? answers)!) : null), [edit, answers])
+  const a = edit ? was.data?.a.id ?? null : q.get('a'), b = edit ? was.data?.b.id ?? null : q.get('b'), { pair, error, retry } = usePair(a, b)
+  if (was.error) return <Failed line={was.error} retry={was.retry} />
+  if (error) return <Failed line={error} retry={retry} />
+  if (!edit && (!a || !b)) return <Failed line="Choose two laps first." />
+  if (!pair || ((edit || answers) && !was.data)) return <div class="an-page" aria-busy="true"><Skeleton h={28} w={220} /><Skeleton ratio="32 / 9" radius={18} /><Skeleton h={200} /></div>
+  if (pair.a.track.id !== pair.b.track.id) return <Failed line="Two laps of one track can be compared." />
+  return <Write key={`${a} ${b} ${edit} ${answers}`} pair={pair} edit={edit ? was.data! : null} answers={answers ? was.data! : null} atM={Number(q.get('atM')) || null} toM={Number(q.get('toM')) || null} />
+}
+
+let made = 0
+const fresh = (n: Omit<AnalysisNote, 'id'>): AnalysisNote => ({ ...n, id: `new-${++made}-${Date.now() % 1e6}` })
+
+function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | null; atM: number | null; toM: number | null }) {
+  const { pair, edit, answers } = props, { a, b, cmp, sides } = pair
+  const key = draftKey(a.id, b.id, edit?.id ?? answers?.id ?? ''), first = useMemo(() => titleOf(cmp, b.track.name), [cmp])
+  const [d, setD] = useState<Draft>(() => readDraft(key) ?? {
+    title: edit?.title ?? null, text: edit?.text ?? '', visibility: edit?.visibility ?? null,
+    notes: edit ? edit.notes : answers ? answers.notes.map(({ drawing: _, text: __, ...n }) => fresh({ ...n, text: '' }))
+      : props.atM !== null ? [fresh({ ...(props.toM ? { atM: props.atM, toM: props.toM } : noteAt(cmp, props.atM / b.trace.lengthM)), text: '' })] : [],
+  })
+  const change = (c: Partial<Draft>) => setD((x) => { const y = { ...x, ...c }; keepDraft(key, y); return y })
+  const [on, pick] = useState(0), [tool, setTool] = useState<MarkTool | null>(null), [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [error, say] = useState<string | null>(null)
+  const sync = useRef<CompareEngine | null>(null), move = useRef<((f: number) => void) | null>(null), place = useRef(0), list = useRef<HTMLOListElement>(null)
+  const note = d.notes[on], wide = widest([a, b]), can = VISIBILITIES.slice(VISIBILITIES.indexOf(wide)), visibility = d.visibility && can.includes(d.visibility) ? d.visibility : wide
+  const title = d.title ?? first, full = d.notes.length >= NOTES_MAX
+  // Whether the other driver lets their laps be used so; refused before anything is written, not after.
+  const refused = useAsync(async () => { const r = await reader(); return [a, b].find((p) => !mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare))?.author.name ?? null }, [a.id, b.id])
+
+  const put = (notes: AnalysisNote[], select?: string) => { const all = inOrder(notes); change({ notes: all }); if (select) pick(Math.max(0, all.findIndex((n) => n.id === select))) }
+  const set = (c: Partial<AnalysisNote>) => { if (note) put(d.notes.map((n) => (n.id === note.id ? { ...n, ...c } : n)), note.id) }
+  const focusNote = (id: string) => requestAnimationFrame(() => list.current?.querySelector<HTMLTextAreaElement>(`[data-id="${id}"] textarea`)?.focus())
+  const add = (n: Omit<AnalysisNote, 'id'>, focus = true) => {
+    if (full) return void toast(`${NOTES_MAX} notes at most.`)
+    const x = fresh(n)
+    put([...d.notes, x], x.id)
+    if (focus) focusNote(x.id)
+  }
+  const show = (i: number) => { pick(i); const n = d.notes[i]; if (n && !preview) { if (sync.current?.playing) sync.current.toggle(); sync.current?.seek(n.drawing?.at ?? spanOf(cmp, n)[0]) } }
+  const drew = (drawing: Drawing, text: string) => {
+    const here = note && spanOf(cmp, note), fits = here && drawing.at >= here[0] - 0.01 && drawing.at <= here[1] + 0.01
+    if (fits) set({ drawing, ...(text && !note.text ? { text: text.slice(0, TEXT_MAX) } : {}) })
+    else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
+  }
+  const losses = useMemo(() => lossesOf(cmp, LAP, REF).lose.slice(0, 4), [cmp])
+  const free = losses.filter((l) => { const p = cmp.parts[l.part]!; return !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= p.from && m <= p.to }) })
+  const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])
+  const pins = useMemo((): Pin[] => d.notes.map((n, k) => ({ id: String(k), at: spanOf(cmp, n)[0], label: `Note ${k + 1}, ${placeName(cmp, n)}` })), [d.notes])
+  const drawings = useMemo(() => d.notes.flatMap((n) => n.drawing ?? []), [d.notes])
+  useEffect(() => { document.title = `${edit ? 'Edit' : 'New'} analysis — Pacer` }, [])
+
+  const post = async (e: Event) => {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    say(null)
+    try {
+      const notes = d.notes.map(({ id: _, ...n }) => n), body = { title: title.trim() || first, text: d.text, notes, visibility }
+      const x = edit ? await editAnalysis(edit.id, body) : await postAnalysis({ ...body, a: a.id, b: b.id, ...(answers ? { answers: answers.id } : {}) })
+      keepDraft(key, null)
+      toast(edit ? 'Saved' : 'Posted')
+      location.replace(to.analysis(x.id))
+    } catch (err) {
+      setBusy(false)
+      if (err instanceof SocialError && err.code === 'signed-out') {
+        const back = location.hash
+        toast('Make a profile first. Your draft is kept.', { action: { label: 'Back to it', run: () => { location.hash = back } }, ms: 60_000 })
+        location.hash = '#/me'
+      } else say(lineOf(err))
+    }
+  }
+  const drawTool = (t: MarkTool, label: string, icon: 'arrow-right' | 'map-pin') => <Chip icon={icon} on={tool === t} onClick={() => setTool(tool === t ? null : t)}>{label}</Chip>
+
+  return (
+    <form class="an-page an-compose" onSubmit={post}>
+      <header class="an-top">
+        <h1 class="k-title">{edit ? 'Edit analysis' : answers ? 'Answer with your lap' : 'New analysis'}</h1>
+        <Segmented label="Show" options={[{ value: 'edit', label: 'Edit', icon: 'pencil-simple' }, { value: 'preview', label: 'Preview', icon: 'eye' }]} value={preview ? 'preview' : 'edit'} onChange={(v) => { setTool(null); setPreview(v === 'preview') }} />
+      </header>
+      <div class="an-cols">
+        <div class="an-left">
+          {preview ? <Story pair={pair} notes={d.notes} /> : (
+            <>
+              <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} focus={1} onPlace={(f) => { place.current = f; move.current?.(f) }} marks={marks} pins={pins} onPin={(p) => pick(Number(p.id))} drawings={drawings} onSave={drew} hotkeys
+                fallback={<div class="an-novideo"><Icon name="video-camera" size={28} /><span>No video</span></div>} />
+              <div class="an-mapbox" data-theme="dark">
+                <StoryMap cmp={cmp} notes={d.notes} on={d.notes.length ? on : null} close={!!note} move={move} onPick={show} tool={note ? tool : null} onMark={(mark) => { set({ mark }); setTool(null) }} label="Map: who is quicker where, and your notes" />
+                {note ? <div class="an-tools k-chips">{drawTool('arrow', 'Arrow', 'arrow-right')}{drawTool('ring', 'Ring', 'map-pin')}{note.mark ? <Chip icon="trash" onClick={() => set({ mark: undefined })}>Clear</Chip> : null}</div> : null}
+                {tool ? <p class="an-hint" role="status">{tool === 'arrow' ? 'Drag from the tail to the tip' : 'Tap the place, or drag its size'}</p> : null}
+              </div>
+            </>
+          )}
+        </div>
+        <div class="an-right">
+          <Drivers a={a} b={b} />
+          <label class="an-field"><span>Title</span><input type="text" value={title} maxLength={TITLE_MAX} placeholder={first} onInput={(e) => change({ title: e.currentTarget.value })} /></label>
+          <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
+            <button type="button" class="k-btn small" disabled={full || preview} onClick={() => add({ ...noteAt(cmp, place.current), text: '' })}><Icon name="plus" size={18} />Note here</button></div>
+          {free.length && !full ? <div class="k-chips" role="group" aria-label="Where the time goes">{free.map((l) => { const p = cmp.parts[l.part]!; return <Chip key={l.part} icon="plus" label={`Note at ${l.name}, ${(l.lossMs / 1000).toFixed(2)} s lost`} onClick={() => { add({ atM: p.from * b.trace.lengthM, toM: p.to * b.trace.lengthM, text: '' }); if (!preview) sync.current?.seek(p.from) }}>{l.name} <span class="an-lost">+{(l.lossMs / 1000).toFixed(2)}</span></Chip> })}</div> : null}
+          <ol class="an-notes" ref={list}>
+            {d.notes.map((n, i) => (
+              <li key={n.id} data-id={n.id} class={i === on ? 'on' : ''} onFocusIn={() => { if (i !== on) show(i) }}>
+                <div class="an-note-head">
+                  <button type="button" class="an-note-place" aria-label={`Note ${i + 1}, ${placeName(cmp, n)}: show it`} onClick={() => show(i)}><b class="an-num">{i + 1}</b><span class="k-head">{placeName(cmp, n)}</span></button>
+                  {n.drawing ? <Chip icon="pencil-simple" label="Remove the drawing on the video" onClick={() => put(d.notes.map((x) => (x.id === n.id ? { ...x, drawing: undefined } : x)), n.id)}>Drawing <Icon name="x" size={14} /></Chip> : null}
+                  <button type="button" class="k-icon-btn" aria-label={`Remove note ${i + 1}`} onClick={() => { const gone = d.notes; put(d.notes.filter((x) => x.id !== n.id)); pick(Math.max(0, i - 1)); toast('Note removed', { action: { label: 'Undo', run: () => change({ notes: gone }) } }) }}><Icon name="trash" size={20} /></button>
+                </div>
+                <Facts cmp={cmp} note={n} name={a.author.name} />
+                {answers?.notes.find((o) => o.atM === n.atM)?.text ? <p class="an-quote"><b>{answers.author.name}</b> {answers.notes.find((o) => o.atM === n.atM)!.text}</p> : null}
+                <textarea rows={2} maxLength={TEXT_MAX} value={n.text} aria-label={`Note ${i + 1}, ${placeName(cmp, n)}`} placeholder={answers ? 'And on your lap?' : 'What do you see here?'} onInput={(e) => { const { value } = e.currentTarget; change({ notes: d.notes.map((x) => (x.id === n.id ? { ...x, text: value } : x)) }) }} />
+              </li>
+            ))}
+          </ol>
+          <div class="an-field"><span>Who sees it</span>
+            {can.length > 1 ? <Segmented label="Who sees it" options={can.map((v) => ({ value: v, label: WHO[v] }))} value={visibility} onChange={(v) => change({ visibility: v })} /> : <p class="k-meta"><Icon name="lock-simple" size={18} />Only you: one of the laps isn't shown to others.</p>}
+            {can.length === 2 ? <p class="k-meta">One of the laps is for followers.</p> : null}</div>
+          {refused.data ? <p class="an-refused" role="alert">{refused.data} doesn't take comparisons with their laps.</p> : null}
+          {error ? <p class="an-refused" role="alert">{error}</p> : null}
+          <button type="submit" class="k-btn primary big wide" disabled={busy || !!refused.data}>{edit ? 'Save' : 'Post'}</button>
+        </div>
+      </div>
+    </form>
+  )
+}

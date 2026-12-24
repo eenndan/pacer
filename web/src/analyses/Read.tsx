@@ -1,0 +1,98 @@
+// A published comparison (WEB-222): the story its author tells over two videos and the map, then the figures, the answers and the talk.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { openSend } from '../community/actions'
+import { ANALYSES, analysis, answerWith, answersTo, likeAnalysis, removeAnalysis } from '../community/api/analyses'
+import { useLive } from '../community/use'
+import type { Analysis } from '../community/types'
+import { Avatar } from '../kit/Avatar'
+import { Skeleton } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { LapTime } from '../kit/marks'
+import { SheetRow, openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
+import { to } from '../social/routes'
+import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
+import { composeHref, editHref } from './compose'
+import { AnalysisRow } from './List'
+import { ago, inOrder, lengthOf } from './model'
+import { CornerTable, Drivers } from './parts'
+import { SAVES, isSaved, saveAnalysis } from './saved'
+import { Story, type StoryHands } from './Story'
+import { Talk } from './Talk'
+import { usePair } from './usePair'
+import './composer.css'
+import './read.css'
+
+export default function Read(props: { id: string }) {
+  const got = useLive(() => analysis(props.id), [props.id], ANALYSES), x = got.data
+  useEffect(() => { if (x) document.title = `${x.title} — Pacer` }, [x?.title])
+  if (got.error) return <Failed line={got.error} />
+  return x ? <Post x={x} set={got.set} /> : <Waiting />
+}
+const Waiting = () => <div class="an-page an-read" aria-busy="true"><Skeleton h={32} w="60%" /><Skeleton h={44} w="50%" /><Skeleton ratio="16 / 9" radius={18} /></div>
+
+function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
+  const { x } = props, { pair, error, retry } = usePair(x.a.id, x.b.id), hands = useRef<StoryHands | null>(null), stage = useRef<HTMLDivElement>(null)
+  const notes = useNotes(x), saved = useLive(() => isSaved(x.id), [x.id], [SAVES]), answers = useLive(() => answersTo(x.id), [x.id], ANALYSES), from = useLive(async () => (x.answers ? analysis(x.answers).catch(() => null) : null), [x.answers], ANALYSES)
+  const names = [x.b.author.name, x.a.author.name] as const
+  const seen = () => stage.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const go = (f: number) => { hands.current?.go(f); seen() }
+  const like = async () => {
+    const on = !x.likedByMe
+    props.set({ ...x, likedByMe: on, likeCount: x.likeCount + (on ? 1 : -1) })
+    try { await likeAnalysis(x.id, on) } catch (e) { props.set(x); toast(failed(e), { bad: true }) }
+  }
+  const save = async () => { const on = !saved.data; saved.set(on); try { await saveAnalysis(x.id, on); toast(on ? 'Saved' : 'Not saved any more', on ? { action: { label: 'See all', run: () => { location.hash = '#/analysis' } } } : {}) } catch (e) { saved.set(!on); toast(failed(e), { bad: true }) } }
+  const answer = async () => {
+    try {
+      const mine = await answerWith(x.id), start = (a: string) => { location.hash = composeHref({ a, b: x.b.id, answers: x.id }) }
+      if (mine.length === 1) return start(mine[0]!.id)
+      if (!mine.length) return void toast(`Share a lap at ${x.b.track.name} first.`, { action: { label: 'My laps', run: () => { location.hash = '#/library' } } })
+      void openSheet({ title: 'Answer with' }, (close) => <>{mine.slice(0, 12).map((p) => <SheetRow key={p.id} icon={<Icon name="flag-checkered" />} title={`${p.vehicleClass}, ${p.conditions.toLowerCase()}`} line={day(p.createdAt)} onClick={() => { close(); start(p.id) }} />)}</>)
+    } catch (e) { toast(failed(e), { bad: true }) }
+  }
+  const more = () => void openSheet({ title: 'This comparison' }, (close) => (
+    <>
+      <SheetRow icon={<Icon name="pencil-simple" />} title="Edit" onClick={() => { close(); location.hash = editHref(x.id) }} />
+      <SheetRow icon={<Icon name="trash" />} title="Delete" line="Its comments go with it" onClick={() => { close(); void remove() }} />
+    </>
+  ))
+  const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
+  const openAt = () => { const f = hands.current?.place ?? 0, m = pair ? Math.round(f * lengthOf(pair.cmp)) : 0; return `${to.compare(x.b.id, x.a.id)}?at=${f.toFixed(4)}${m ? '' : ''}` }
+  const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
+  const Open = () => <a class="k-btn" href={to.compare(x.b.id, x.a.id)} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
+  return (
+    <article class="an-page an-read">
+      <header class="an-head">
+        <div class="an-by-row">
+          <a class="an-author" href={to.user(x.author.handle)}><Avatar user={x.author} size={44} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b>
+            <span class="k-meta"><span title={day(x.createdAt)}>{ago(x.createdAt)}</span>{x.editedAt ? ' · edited' : ''} · {x.b.track.name}{x.mine ? ` · ${WHO[x.visibility]}` : ''}</span></span></a>
+          {x.mine ? <button type="button" class="k-icon-btn" aria-label="Edit or delete" aria-haspopup="dialog" onClick={more}><Icon name="dots-three" /></button> : null}
+        </div>
+        <h1 class="an-title">{x.title}</h1>
+        {from.data ? <a class="an-from" href={to.analysis(from.data.id)}><Icon name="arrow-left" size={18} />Answers {from.data.author.name}: {from.data.title}</a> : null}
+        <Drivers a={x.a} b={x.b} />
+      </header>
+      <div ref={stage}>
+        {error ? <Failed line={error} retry={retry} /> : pair ? <Story pair={pair} notes={notes} hands={hands} hotkeys after={<div class="an-after"><Answer /><Open /></div>} /> : <Skeleton ratio="16 / 9" radius={18} />}
+      </div>
+      <div class="an-acts">
+        <button type="button" class={`k-btn an-act ${x.likedByMe ? 'liked' : ''}`} aria-pressed={x.likedByMe} aria-label="Like" onClick={like}><Icon name="heart" fill={x.likedByMe} />{x.likeCount || null}</button>
+        <button type="button" class="k-btn an-act" aria-label="Send" onClick={(e) => void openSend({ kind: 'analysis', id: x.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
+        <button type="button" class="k-btn an-act" aria-pressed={!!saved.data} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={!!saved.data} /></button>
+        <span class="an-gap" />
+        <Answer /><Open />
+      </div>
+      {x.text ? <p class="an-text">{x.text}</p> : null}
+      {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
+      {answers.data?.length ? <section class="an-list" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
+      {pair ? <Talk id={x.id} cmp={pair.cmp} place={() => hands.current?.place ?? 0} onGo={go} /> : null}
+    </article>
+  )
+}
+/** The same array for as long as the notes say the same: an answer that comes again (a like, a comment) does not start the story anew. */
+function useNotes(x: Analysis): Analysis['notes'] {
+  const key = JSON.stringify(x.notes), had = useRef({ key: '', notes: x.notes }).current
+  if (had.key !== key) { had.key = key; had.notes = inOrder(x.notes) }
+  return had.notes
+}
