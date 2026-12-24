@@ -1,0 +1,96 @@
+// WEB-209: the head of the analysis page: where this was, what the weather was, the best lap and how it stands, and what can be done
+// with it. The figures are SummaryStrip's of before, in one line; what opens from the buttons is a chunk of its own (Menus.tsx).
+
+import type { VNode } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { msText } from '../analysis/ideal'
+import type { Session } from '../contracts'
+import { gap, lapTime, seconds } from './format'
+import { Icon, type IconName } from './icons'
+import { LazyConditions } from './lazySlots'
+import { setPanels, usePanels } from './panels'
+import { pickedRef, store, useStore } from './store'
+
+/** A time with its thousandths smaller. */
+export function Time({ s }: { s: number | null }) {
+  const [a, b] = lapTime(s).split('.')
+  return b ? <>{a}<small>.{b}</small></> : <>{a}</>
+}
+
+function Pb() {
+  const pb = useStore((s) => s.pb)
+  if (!pb) return null
+  if (pb.kind === 'pb') return <span class="chip pb-badge" title="Best clean lap ever on this track">★ PB</span>
+  return (
+    <span class="chip pb" title="Your best clean lap ever on this track, and this session's gap to it">
+      PB {lapTime(pb.bestS)} <span class={pb.gapS < 0 ? 'faster' : pb.gapS > 0 ? 'slower' : undefined}>{gap(pb.gapS)}{pb.gapS > 0 ? ' ▼' : pb.gapS < 0 ? ' ▲' : ''}</span>
+    </span>
+  )
+}
+
+function Fact(props: { label: string; value: string; title: string; class?: string }) {
+  return <div class={`fact ${props.class ?? ''}`} title={props.title}><span>{props.label}</span><b>{props.value}</b></div>
+}
+
+type Menu = 'share' | 'gear'
+const open = (what: Menu) => (e: MouseEvent): void => {
+  const from = e.currentTarget as HTMLElement
+  void import('./Menus').then((m) => m.openMenu(what, from)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) })
+}
+
+export function Head(props: { session: Session; exportSlot: VNode; heading: { current: HTMLHeadingElement | null } }) {
+  const s = props.session, { summary: u, laps, ideal } = s, timed = u.fastestN !== null
+  const demo = useStore((x) => !!x.demo), sel = useStore((x) => x.selectedLapN), ref = useStore(pickedRef), cross = useStore((x) => !!x.cross)
+  const pair = cross ? 'Comparing' : ref !== null && ref !== sel ? `Lap ${sel} vs ${ref}` : null
+  const { picker } = usePanels()
+  const prov = s.track.provisional
+  return (
+    <header class="head">
+      <div class="head-where">
+        <h1 class="track-name" ref={props.heading} tabIndex={-1}>{s.track.name ?? 'Unknown track'}</h1>
+        <div class="head-sub">
+          {demo ? <span class="chip demo-tag" title="Generated, not filmed: a simulated kart on a fictional circuit">Demo</span> : <span class="file" title={s.name}>{s.name}</span>}
+          {prov ? <span class="chip" title="The start line was placed by Pacer, not known: drag it on the map">Provisional timing</span> : null}
+          {demo ? null : <LazyConditions session={s} />}
+        </div>
+      </div>
+      <div class="head-best" aria-label="Session summary" role="group">
+        <div class="head-time" title={timed ? `Fastest lap: lap ${u.fastestN} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} /> : 'No timed lap'}</div>
+        <div class="head-of">
+          <span>{timed ? `Lap ${u.fastestN} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
+          <Pb />
+        </div>
+      </div>
+      <div class="head-facts">
+        {ideal ? <Fact class={prov ? 'ideal muted' : 'ideal'} label="Ideal" value={lapTime(ideal.totalS)}
+          title={`Your quickest time through each corner and each straight, stitched into one lap: a target, ${msText(ideal.gapMs, 2)} s under your fastest (${ideal.laps} clean laps, ${ideal.corners} corners)`} /> : null}
+        <Fact label="To 2nd" value={gap(u.gapToSecondS)} title="From the fastest lap to the next-best one" />
+        <Fact label="Clean" value={`${u.cleanCount}/${u.lapCount}`} title="Clean laps of all laps found" />
+        <Fact label="Spread" value={u.spreadS === null ? '—' : seconds(u.spreadS)} title={`Spread of the clean laps${u.sigmaS !== null ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
+      </div>
+      <div class="head-acts">
+        {timed ? <button type="button" class="act go" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
+        {timed ? <button type="button" class="act" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
+        {/* No timed lap, nothing to export (WEB-41) */}
+        <div class="strip-action">{timed ? props.exportSlot : null}</div>
+        <IconButton n="search" label="Find a command" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />
+        <IconButton n="gear" label="Settings" onClick={open('gear')} />
+        <a class="act round" href={location.pathname} title={demo ? 'Use your own file' : 'Open another recording'} aria-label={demo ? 'Use your own file' : 'Open another recording'}><Icon n="open" /></a>
+      </div>
+    </header>
+  )
+}
+
+export function IconButton(props: { n: IconName; label: string; keys?: string; pressed?: boolean; class?: string; onClick: (e: MouseEvent) => void }) {
+  return <button type="button" class={`act round ${props.class ?? ''}`} aria-label={props.label} title={props.label} aria-keyshortcuts={props.keys} aria-pressed={props.pressed} onClick={props.onClick}><Icon n={props.n} /></button>
+}
+
+/** The picker's box under the head: its own chunk, there while it is open. */
+export function PickerHost({ session }: { session: Session }) {
+  const { picker } = usePanels(), [P, set] = useState<typeof import('./ComparePicker') | null>(null), was = useRef<Element | null>(null)
+  useEffect(() => {
+    if (picker) { was.current = document.activeElement; void import('./ComparePicker').then((m) => set(() => m)) }
+    else if (was.current instanceof HTMLElement && was.current.isConnected && (document.activeElement === document.body || !document.activeElement)) was.current.focus({ preventScroll: true })
+  }, [picker])
+  return picker && P ? <P.default session={session} /> : null
+}
