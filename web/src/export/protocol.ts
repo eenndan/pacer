@@ -105,8 +105,8 @@ export interface DuoJob {
   type: 'start'
   mode: 'duo'
   duo: Duo
-  /** Each lap's own video file, on whose clock `duo.laps[i].at` is; null: it is drawn on the map. */
-  films: Pair<Blob | null>
+  /** Each lap's own video, on whose clock `duo.laps[i].at` is: one file, or two that it runs over; null: it is drawn on the map. */
+  films: Pair<ExportChapter[] | null>
   /** What does not move, and the card at the end: the clip's size, drawn by the page. */
   still: ImageBitmap
   end: ImageBitmap

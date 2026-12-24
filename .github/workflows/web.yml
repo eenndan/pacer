@@ -101,8 +101,8 @@ jobs:
           sudo ln -s "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
           ffmpeg -version | head -1
       - run: npm run build
-      # Three that write whole films go in software here, for minutes: run them on a Mac, `npm run edge -- --only export-no-room,sw-old-deploy-export,compare-export`.
-      - run: npm run edge -- --jobs 3 --skip export-no-room,sw-old-deploy-export,compare-export
+      # Four that write whole films go in software here, for minutes: run them on a Mac, `npm run edge -- --only export-no-room,sw-old-deploy-export,compare-export,duo-seam`.
+      - run: npm run edge -- --jobs 3 --skip export-no-room,sw-old-deploy-export,compare-export,duo-seam
         env:
           PACER_PYTHON: python
 
