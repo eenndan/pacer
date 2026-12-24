@@ -7,6 +7,8 @@
 @media (min-width: 1264px) { .fd { grid-template-columns: 560px 320px; padding-top: var(--s4); } }
 @media (max-width: 767px) { .fd { grid-template-columns: minmax(0, 1fr); padding-top: 0; } }
 
+/* Its height is there before the row is. */
+.fd-hot { height: 108px; margin-bottom: var(--s1); }
 .fd-bar { display: flex; align-items: center; margin-bottom: var(--s3); border-bottom: 1px solid var(--hair); } .fd-bar > .k-tabs { flex: 1; min-width: 0; border: 0; margin-bottom: -1px; }
 .fd-filter { position: relative; } .fd-filter.on::after { content: ""; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border: 2px solid var(--bg); border-radius: 50%; background: var(--flame); }
 @media (max-width: 767px) { .fd-bar { padding: 0 var(--s1) 0 var(--s4); margin-bottom: var(--s1); } .fd-bar > .k-tabs { gap: 20px; } }
