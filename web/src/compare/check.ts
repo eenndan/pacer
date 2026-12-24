@@ -3,6 +3,8 @@
 
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction, deltaTo } from '../social/maths'
+import type { Pt } from './drawing'
+import { PLAIN, fitTwo, laid, turnedRound } from './pictureAlign'
 import { type Duo, cardAt, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
 import { gap } from '../app/format'
 import { gapTold } from './gapTold'
@@ -184,6 +186,19 @@ for (const t of w.tracks) {
     if (said.length < r.parts.length + 1 || said.some((l) => /NaN|undefined|Infinity|—/.test(l))) fail(`${t.id}: ${said.join(' ')}`)
   }
   if (process.argv.includes('--say')) console.log(summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus: 1 }).join(' '), '|', partSays(r, 3, { names: ['Owl', 'You'], focus: 1 }))
+}
+
+// Two pictures lined up (WEB-255): two points put on both give back how the second lies, either way round, and too little says nothing.
+{
+  const near = (p: Pt, q: Pt, by: number) => Math.hypot(p[0] - q[0], p[1] - q[1]) < by
+  let fitted = 0
+  for (const ar of [16 / 9, 4 / 3]) for (const l of [PLAIN, { dx: 0.08, dy: -0.05, scale: 1.2, rot: 3 }, { dx: -0.2, dy: 0.11, scale: 0.7, rot: -12 }]) {
+    const b: [Pt, Pt] = [[0.31, 0.72], [0.66, 0.4]], a = b.map((p) => laid(l, p, ar)) as [Pt, Pt], got = fitTwo(a, b, ar), back = turnedRound(l, ar)
+    if (!got || Math.abs(got.dx - l.dx) + Math.abs(got.dy - l.dy) + Math.abs(got.scale - l.scale) > 5e-5 || Math.abs(got.rot - l.rot) > 2e-3) fail(`lined up as ${JSON.stringify(got)}, not ${JSON.stringify(l)}`)
+    for (const p of [[0.1, 0.9], [0.5, 0.5], [0.8, 0.2]] as Pt[]) if (!near(laid(back, laid(l, p, ar), ar), p, 1e-4)) fail('swapped, the two pictures lie apart')
+    fitted++
+  }
+  if (fitTwo([[0.5, 0.5], [0.51, 0.5]], [[0.2, 0.2], [0.8, 0.8]], 16 / 9) || fitTwo([[0.2, 0.2], [0.8, 0.8]], [[0.8, 0.8], [0.2, 0.2]], 16 / 9) || fitted !== 6) fail('two points that say nothing line the pictures up')
 }
 
 // A clip of two laps (WEB-238): what its frames say is what the comparison says. The gap is read off the painted frame.

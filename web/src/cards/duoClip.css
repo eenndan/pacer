@@ -6,4 +6,6 @@
 .card-looks .duo-stack { background: linear-gradient(currentColor 46%, #0000 0 54%, color-mix(in srgb, currentColor 45%, #0000) 0); }
 .card-looks .duo-split { background: linear-gradient(90deg, currentColor 44%, #0000 0 56%, color-mix(in srgb, currentColor 45%, #0000) 0); }
 .card-looks .duo-ghost { background: color-mix(in srgb, currentColor 35%, #0000); box-shadow: 4px 4px 0 -1.5px color-mix(in srgb, currentColor 55%, #0000); }
+.card-looks .duo-wipe { background: linear-gradient(90deg, currentColor 48%, #0000 0 52%, color-mix(in srgb, currentColor 45%, #0000) 0); }
+.card-looks .duo-pip { background: linear-gradient(currentColor, currentColor) 82% 26% / 38% 26% no-repeat, color-mix(in srgb, currentColor 35%, #0000); }
 .duo-crop { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: var(--s3); min-height: 44px; font-size: 14px; font-weight: 600; } .duo-crop span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .duo-crop input { width: 100%; min-height: 44px; margin: 0; accent-color: var(--flame); }
