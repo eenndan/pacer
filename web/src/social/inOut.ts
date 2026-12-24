@@ -6,7 +6,7 @@ import { wipe } from '../community/store'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
-import { canWriteFiles, clipFile, clipNames, removeClip } from './clipStore'
+import { canWriteFiles, clipFile, clipNames, isSampleFile, removeClip } from './clipStore'
 import { SocialError, type LapFiles, type LapPost, type SessionLaps, type SharedLap, type Track } from './contracts'
 import { ME, TRACK_NAME_MAX, has, type KeptMedia, type KeptPost, type LocalApi, type Op, type Rec, type State } from './localApi'
 import { sectorsOf } from './maths'
@@ -130,7 +130,7 @@ const OLD_MS = 3600e3
 /** Of the files `names` of the lap `id`, those that nothing points to: of no lap, of a video that was never finished, or the browser's own
  *  half-written ones. A sample lap's video needs no record. */
 async function strays(id: string, names: string[]): Promise<string[]> {
-  const media = (await get<{ post: KeptPost }>('social', `post:${id}`))?.post.media, sample = /^s\d+$/.test(id), out: string[] = []
+  const media = (await get<{ post: KeptPost }>('social', `post:${id}`))?.post.media, sample = isSampleFile(id), out: string[] = []
   for (const n of names) {
     const ext = n.slice(id.length + 1)
     if (ext === 'mp4' ? sample || media?.state === 'ready' : ext === 'jpg' && media?.poster) continue
