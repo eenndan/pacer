@@ -81,7 +81,8 @@ export class ClipSync implements Clip {
   }
   toggle(): void {
     if (!this.video.paused) return this.video.pause()
-    // From the end of a stretch it plays the stretch again.
+    // From the end of a stretch it plays the stretch again; from a lap's in a longer film, the lap.
+    if (!this.part && this.longer && this.want === null && this.video.currentTime >= this.t[this.t.length - 1]!) this.seek(0)
     if (this.part && this.want === null && fractionAt(this.t, this.video.currentTime) >= this.part[1] - 5e-4) this.seek(this.part[0])
     void this.video.play().catch(() => {})
   }
@@ -106,6 +107,10 @@ export class ClipSync implements Clip {
   /** The stretch without a seek to its start (WEB-206): a loop switched on or off where it plays. */
   keep(s: Stretch | null): void {
     this.part = s
+  }
+  /** The film goes on after the lap: it is a whole chapter of a recording, not a clip of the lap (WEB-233). */
+  private get longer(): boolean {
+    return this.video.duration - this.t[this.t.length - 1]! > 0.2
   }
   private left(): void {
     if (this.until === null) return
@@ -153,6 +158,7 @@ export class ClipSync implements Clip {
       this.moved(f)
       if (this.until !== null && f >= this.until) v.pause()
       else if (this.part && f >= this.part[1]) { if (this.loops) this.seek(this.part[0]); else v.pause() }
+      else if (f >= 1 && !this.busy && this.longer) v.pause()   // `busy`: whoever was told has sent it elsewhere
     }
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {

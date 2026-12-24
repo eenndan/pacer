@@ -1,7 +1,7 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
-import { CompareStage, awaits, nameOf } from '../compare/CompareStage'
+import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
 import { CompareStart } from '../compare/CompareStart'
 import { CornerCards } from '../compare/CornerCards'
 import { Headline, Losses } from '../compare/Losses'
@@ -90,7 +90,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     // A list has a lap without its film's address.
     for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((p) => { if (live) st.update(x.key, { post: p, whole: true }) }, () => {})
     remember(slots.map((x) => x.key))
-    document.title = `${slots.map((x) => nameOf(x.post)).join(' v ')} — Pacer`
+    document.title = `${slots.map((x) => nameIn(slots, x)).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
   // Another page's "Post analysis" leads here with `?post`.
