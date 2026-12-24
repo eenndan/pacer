@@ -1,0 +1,74 @@
+// A lap put in one's collections (WEB-216), and a collection made or changed: two sheets, opened after Save, from the send sheet and from Saved.
+import { useState } from 'preact/hooks'
+import { collect, collections, COLLECTIONS, putCollection, removeCollection } from '../community/api/collections'
+import type { Collection } from '../community/types'
+import { useLive } from '../community/use'
+import { Segmented } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
+import { api } from './api'
+import './collect.css'
+import { VISIBILITIES, type Visibility } from './contracts'
+import { Pic } from './Tile'
+import { WHO, failed, plural } from './ui'
+
+/** As api/collections.ts takes them. */
+const SET_TITLE_MAX = 60, SET_ABOUT_MAX = 160
+
+/** Up to four of its laps, as one picture. */
+export const Cover = (props: { of: Collection }) => {
+  const four = props.of.items.slice(0, 4)
+  return <span class={`col-cover n${four.length}`} data-theme="dark">{four.length ? four.map(({ post }) => <Pic key={post.id} post={post} />) : <Icon name="bookmark-simple" size={28} />}</span>
+}
+
+function Form(props: { of?: Collection; /** A new one gets this lap. */ postId?: string; close: () => void; onDone?: (c: Collection) => void }) {
+  const { of, close } = props, [title, setTitle] = useState(of?.title ?? ''), [about, setAbout] = useState(of?.about ?? ''), [who, setWho] = useState<Visibility>(of?.visibility ?? 'private'), [error, say] = useState<string | null>(null), [sure, ask] = useState(false)
+  const save = async (e: SubmitEvent) => {
+    e.preventDefault()
+    try {
+      const c = await putCollection({ id: of?.id, title, about, visibility: who })
+      if (props.postId) await collect(c.id, props.postId)
+      close()
+      props.onDone?.(c)
+    } catch (err) { say(failed(err)) }
+  }
+  const remove = async () => {
+    if (!sure) return ask(true)
+    try { await removeCollection(of!.id); close(); location.hash = '#/me?saved' } catch (err) { say(failed(err)) }
+  }
+  return (
+    <form class="col-form" onSubmit={save}>
+      <label class="k-meta">Name<input value={title} maxLength={SET_TITLE_MAX} required autofocus placeholder="Wet lines" onInput={(e) => setTitle(e.currentTarget.value)} autocomplete="off" /></label>
+      <label class="k-meta">About<input value={about} maxLength={SET_ABOUT_MAX} onInput={(e) => setAbout(e.currentTarget.value)} autocomplete="off" /></label>
+      <Segmented label="Who sees it" options={VISIBILITIES.map((v) => ({ value: v, label: WHO[v] }))} value={who} onChange={setWho} />
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+      <button type="submit" class="k-btn primary wide">{of ? 'Save' : 'Create'}</button>
+      {of ? <button type="button" class="k-btn wide danger" onClick={() => void remove()} onBlur={() => ask(false)}>{sure ? 'Delete it for good?' : 'Delete collection'}</button> : null}
+    </form>
+  )
+}
+export const openCollectionForm = (o: { of?: Collection; postId?: string; onDone?: (c: Collection) => void } = {}): void =>
+  void openSheet({ title: o.of ? 'Edit collection' : 'New collection' }, (close) => <Form {...o} close={close} />)
+
+function Pick(props: { postId: string; handle: string; close: () => void }) {
+  const { data } = useLive(() => collections(props.handle), [props.postId], COLLECTIONS)
+  const flip = (c: Collection, on: boolean) => void collect(c.id, props.postId, on).catch((e) => toast(failed(e), { bad: true }))
+  return (
+    <div class="col-pick">
+      <button type="button" class="k-row" onClick={() => { props.close(); setTimeout(() => openCollectionForm({ postId: props.postId, onDone: (c) => toast(`Added to ${c.title}`, { action: { label: 'Open', run: () => (location.hash = `#/collection/${encodeURIComponent(c.id)}`) } }) }), 200) }}>
+        <span class="k-row-icon"><Icon name="plus" /></span><span class="k-row-what"><b>New collection</b></span></button>
+      {data?.map((c) => {
+        const on = c.items.some((i) => i.post.id === props.postId)
+        return <button key={c.id} type="button" class="k-row" aria-pressed={on} onClick={() => flip(c, !on)}><Cover of={c} /><span class="k-row-what"><b>{c.title}</b><span class="k-meta">{plural(c.items.length, 'lap')} · {WHO[c.visibility]}</span></span><span class={`col-tick ${on ? 'on' : ''}`}>{on ? <Icon name="check" size={16} /> : null}</span></button>
+      })}
+    </div>
+  )
+}
+/** Which of my collections a lap is in. */
+export function openCollect(postId: string): void {
+  void api.me().then((me) => {
+    if (!me) return void (location.hash = '#/me')
+    void openSheet({ title: 'Add to a collection' }, (close) => <Pick postId={postId} handle={me.handle} close={close} />)
+  })
+}

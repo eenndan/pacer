@@ -1,16 +1,18 @@
 // The words and tags of one's own shared lap or session, changed (WEB-117). What was driven is not here: a time or a telemetry is
 // never edited. Its own chunk, fetched at the click on "Edit…". Who sees the lap is changed beside it, on the page itself.
 
-import { render } from 'preact'
 import { useState } from 'preact/hooks'
-import { lapTime } from '../app/format'
+import { Chip, Segmented } from '../kit/controls'
+import { LapTime } from '../kit/marks'
+import { openSheet } from '../kit/Sheet'
+import './collect.css'
 import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost } from './contracts'
 import { patchFeed, refreshFeed } from './kept'
 import { MentionInput } from './MentionInput'
 import { failed } from './ui'
 
-function Sheet(props: { post: LapPost; onChange: () => void; close: () => void }) {
+function Form(props: { post: LapPost; onChange: () => void; close: () => void }) {
   const { post, close } = props
   const [caption, setCaption] = useState(post.caption), [vehicleClass, setClass] = useState(post.vehicleClass), [conditions, setConditions] = useState(post.conditions)
   const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false)
@@ -33,34 +35,19 @@ function Sheet(props: { post: LapPost; onChange: () => void; close: () => void }
     }
   }
   return (
-    <form class="soc-sheet" onSubmit={save}>
-      <h2>Edit the {post.session ? 'session' : 'lap'}</h2>
-      <p><b class="tnum">{lapTime(post.lapTimeS)}</b> at {post.track.name}. <span class="note">The time and the telemetry stay as they were driven.</span></p>
+    <form class="soc-sheet flat" onSubmit={save}>
+      <p><LapTime s={post.lapTimeS} size="m" /> <span class="k-meta">{post.track.name}</span></p>
       <div class="soc-fields">
         <label class="full">Caption<MentionInput label="Caption" value={caption} max={CAPTION_MAX} onValue={setCaption} /></label>
-        <label>Class<select value={vehicleClass} onChange={(e) => setClass(e.currentTarget.value as typeof vehicleClass)}>{VEHICLE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-        <label>Conditions<select value={conditions} onChange={(e) => setConditions(e.currentTarget.value as typeof conditions)}>{CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+        <div class="full k-chips" role="group" aria-label="Class">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={vehicleClass === c} onClick={() => setClass(c)}>{c}</Chip>)}</div>
+        <Segmented class="full" label="Conditions" options={CONDITIONS.map((c) => ({ value: c, label: c }))} value={conditions} onChange={setConditions} />
       </div>
-      <p class="note">It will say “edited”.{moved ? ` Records and leaderboards count it as ${vehicleClass} from now on.` : ''}</p>
+      {moved ? <p class="k-meta">Records and leaderboards count it as {vehicleClass} from now on.</p> : null}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <div class="soc-acts"><button type="submit" class="primary" disabled={busy}>Save</button><button type="button" onClick={close}>Cancel</button></div>
+      <button type="submit" class="k-btn primary wide" disabled={busy}>Save</button>
     </form>
   )
 }
 
-export function openEdit(from: HTMLElement, post: LapPost, onChange: () => void): void {
-  if (document.querySelector('.soc-dialog')) return
-  const box = document.createElement('dialog')
-  box.className = 'soc-dialog'
-  box.setAttribute('aria-label', `Edit the ${post.session ? 'session' : 'lap'}`)
-  box.addEventListener('keydown', (e) => e.stopPropagation())
-  box.addEventListener('click', (e) => { if (e.target === box) box.close() })
-  box.addEventListener('close', () => {
-    render(null, box)
-    box.remove()
-    if (from.isConnected) from.focus()
-  })
-  document.body.append(box)
-  render(<Sheet post={post} onChange={onChange} close={() => box.close()} />, box)
-  box.showModal()
-}
+export const openEdit = (_from: HTMLElement, post: LapPost, onChange: () => void): void =>
+  void openSheet({ title: `Edit ${post.session ? 'session' : 'lap'}` }, (close) => <Form post={post} onChange={onChange} close={close} />)

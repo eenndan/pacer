@@ -18,6 +18,7 @@ import { ago } from '../kit/time'
 import { toast } from '../kit/toast'
 import { PlaceStrip } from '../place/PlaceStrip'
 import { ReactionBar } from '../place/ReactionBar'
+import { composeHref } from '../analyses/compose'
 import { api } from './api'
 import type { Clip } from './clipSync'
 import type { Comment, LapPost } from './contracts'
@@ -38,7 +39,7 @@ import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
 import { Counts, Edited, Failed, Handle, Later, More, Words, day, failed, nth, plural, useAsync } from './ui'
 
-const thread = () => import('./Comments'), menu = () => import('./OwnMenu')
+const thread = () => import('./Comments'), menu = () => import('./OwnMenu'), analyses = () => import('../analyses/List')
 const WIDE = matchMedia('(min-width: 1100px)')
 function useWide(): boolean {
   const [on, set] = useState(WIDE.matches)
@@ -161,6 +162,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             {own[0] ? <Chip on={vs?.id === own[0].id} onClick={() => address(own[0]!.id)}>My {isMine ? 'next ' : ''}best {lapTime(own[0].lapTimeS)}</Chip> : null}
             {vs && vs.id !== record?.id && vs.id !== own[0]?.id ? <Chip on>{vsName} {lapTime(vs.lapTimeS)}</Chip> : null}
             {own.length > 1 ? <Chip icon="caret-down" onClick={() => open('laps')}>My laps</Chip> : null}
+            {vs?.post && !post.demo ? <Chip icon="chart-line" href={composeHref(post.lapTimeS < vs.lapTimeS ? { a: vs.id, b: post.id } : { a: post.id, b: vs.id })}>Post analysis</Chip> : null}
           </div>
           {vs?.open && !rec.sure ? <p class="k-meta">Whether the open recording is from this track hasn't been checked.</p> : null}
           {tele.error ? <Failed line={tele.error} retry={tele.retry} /> : answer ? (
@@ -168,6 +170,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
           ) : <Skeleton h={360} radius="var(--r-m)" />}
         </Section>
         {answer ? <Section title="How it was driven"><Driven answer={answer} other={both ? vsName : null} who={who} looping={loop?.n ?? null} now={at} onLoop={loopOn} onComment={(c) => commentAt(c.apex)} /></Section> : null}
+        {post.demo ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
         {board.data ? <LapMore post={post} board={board.data} me={d.me} isMine={isMine} /> : null}
       </div>
       {wide ? <aside class="lp-side">{driver}<About post={post} counts={d.counts} first={d.first} /><Sectors post={post} />{comments}</aside> : null}

@@ -25,9 +25,10 @@ import { ranked } from './maths'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
 import { type BoardFilters, type BoardTab, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
-import { Canvas, Failed, Heading, LapList, day, failed, plural, useAsync } from './ui'
+import { Canvas, Failed, Heading, LapList, Later, day, failed, plural, useAsync } from './ui'
 
 export { TracksTab }
+const analyses = () => import('../analyses/List')
 
 /** One row of choices for the leaderboard and the corners: a class, then what the laps must be. */
 function Filters(props: { f: BoardFilters; cls: VehicleClass | 'all' | null; classes: VehicleClass[]; all: boolean; go: (patch: BoardFilters) => void }) {
@@ -171,7 +172,10 @@ export default function TrackView(props: { id: string; q?: string }) {
           <BestOfEveryone track={track} cls={cls} chosen me={me} onCorners={() => {}} />
         </>
       ) : <Empty icon="crown" title="No corners to hold here yet" action={{ label: 'Share a lap', onClick: shareALap }} />) : tab === 'laps' ? (
-        <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<Empty art={outlineArt(track)} title="No laps here yet" action={{ label: 'Share a lap', onClick: shareALap }} />} />
+        <>
+          <Later quiet load={analyses} with={{ trackId: id, title: 'Comparisons' }} />
+          <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<Empty art={outlineArt(track)} title="No laps here yet" action={{ label: 'Share a lap', onClick: shareALap }} />} />
+        </>
       ) : (
         <div class="tp-about">
           {holds ? <History r={holds} me={me} /> : null}

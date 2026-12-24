@@ -1,91 +1,109 @@
-// Explore (WEB-112): what there is to see for someone who follows nobody yet. New records, laps close to one, the laps most
-// saved to study, drivers to follow. The tracks have a page of their own, one press away on every width (WEB-173). One answer of the api, counted from the laps there are.
-
-import { useState } from 'preact/hooks'
-import './explore.css'
-import { lapTime } from '../app/format'
+// Explore (WEB-216, design.md §4.6): a mosaic of laps with one that plays in every six, and at `#/explore?drivers` drivers with a reason
+// to follow them. The tabs over it are SocialApp.tsx's; tracks and records are pages of their own.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { collections, COLLECTIONS } from '../community/api/collections'
+import { reader } from '../community/reader'
+import { useLive } from '../community/use'
+import { Avatar } from '../kit/Avatar'
+import { Chip, Empty, Skeleton } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { toast } from '../kit/toast'
 import { api } from './api'
 import { ChallengeList, ClubList, seen } from './ChallengeList'
-import type { Challenge, UserProfile } from './contracts'
+import { CollectionCard } from './CollectionList'
+import type { Challenge, FeedPage, FeedQuery, LapPost } from './contracts'
+import { suggest, type Suggested } from './discover'
+import './explore.css'
+import { standing } from './gone'
+import { More } from './grow'
 import { follow } from './kept'
 import { to } from './routes'
-import { Avatar, Failed, Heading, LapTile, day, failed, plural, useAsync, whose } from './ui'
+import { Grid, Tile, Waiting } from './Tile'
+import { Failed, Heading, failed, useAsync } from './ui'
 
-const WEEK_MS = 7 * 864e5
+const SORTS: readonly [id: string, name: string, q: FeedQuery][] = [['new', 'Latest', {}], ['near', 'Close to a record', { sort: 'pace' }], ['film', 'Video', { video: true }], ['wet', 'Wet', { conditions: 'Wet' }], ['damp', 'Damp', { conditions: 'Damp' }],
+  ...(['Rental', 'Junior', 'Senior', 'Shifter'] as const).map((c): [string, string, FeedQuery] => [c, c, { vehicleClass: c }])]
+/** What was being looked at, for Back. */
+const was = { sort: 'new', shown: new Map<string, FeedPage>() }
 
-function Driver(props: { profile: UserProfile; recent: number }) {
-  const [p, set] = useState(props.profile), [error, say] = useState<string | null>(null)
-  const { user, stats } = p
+/** In each six the first is large: one with a video, if there is one among them. */
+function sixes(laps: readonly LapPost[]): LapPost[] {
+  const out: LapPost[] = []
+  for (let i = 0; i < laps.length; i += 6) {
+    const six = laps.slice(i, i + 6), k = Math.max(0, six.findIndex((p) => p.media?.state === 'ready'))
+    out.push(six[k]!, ...six.filter((_, j) => j !== k))
+  }
+  return out
+}
+
+function Laps() {
+  const [sort, pick] = useState(was.sort), q = SORTS.find(([id]) => id === sort)![2], busy = useRef(false)
+  const page = useAsync(async () => was.shown.get(sort) ?? (await api.feed(null, q)), [sort], 'feed'), sets = useLive(() => collections(), [], COLLECTIONS)
+  useEffect(() => { was.sort = sort; if (page.data) was.shown.set(sort, page.data) }, [sort, page.data])
+  const more = () => {
+    const next = page.data?.next
+    if (!next || busy.current) return
+    busy.current = true
+    standing(() => api.feed(next, q)).then((p) => page.set((old) => { const had = new Set(old.items.map((x) => x.id)); return { items: [...old.items, ...p.items.filter((x) => !had.has(x.id))], next: p.next } }), () => {}).finally(() => (busy.current = false))
+  }
+  const laps = page.data ? sixes(page.data.items) : [], tile = (p: LapPost, i: number) => <Tile key={p.id} post={p} by={i % 6 === 0} big={i % 6 === 0} class={i % 12 === 6 ? 'right' : ''} />
+  const others = sets.data?.filter((c) => !c.mine) ?? []
   return (
-    <li>
-      <a class="soc-who" href={to.user(user.handle)}><Avatar user={user} /><span><b>{user.name}</b> <span class="note">{user.vehicleClass ? `${user.vehicleClass} · ` : ''}{stats.records ? <span class="has">{plural(stats.records, 'record')} · </span> : null}{plural(props.recent, 'lap')} in 30 days</span></span></a>
-      <button type="button" aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => follow(user.handle, !p.following).then((now) => { set(now); say(null) }, (e) => say(failed(e)))}>{p.following ? 'Following' : 'Follow'}</button>
-      {error ? <span class="soc-err" role="alert">{error}</span> : null}
-    </li>
+    <>
+      <div class="k-chips ex-chips" role="group" aria-label="Which laps">{SORTS.map(([id, name]) => <Chip key={id} on={sort === id} onClick={() => pick(id)}>{name}</Chip>)}</div>
+      {page.error ? <Failed line={page.error} retry={page.retry} /> : !page.data ? <Waiting n={12} /> : !laps.length ? <Empty icon="flag-checkered" title="No laps like that yet" action={{ label: 'Show the latest', onClick: () => pick('new') }} /> : (
+        <>
+          <Grid class="mosaic" label="Laps">{laps.slice(0, 12).map(tile)}</Grid>
+          {others.length ? <section class="ex-shelf" aria-labelledby="ex-col"><h2 class="k-head" id="ex-col">Collections</h2><div class="col-shelf">{others.map((c) => <CollectionCard key={c.id} of={c} by />)}</div></section> : null}
+          {laps.length > 12 ? <Grid class="mosaic" label="More laps">{laps.slice(12).map(tile)}</Grid> : null}
+          {page.data.next ? <More more={more} /> : null}
+        </>
+      )}
+    </>
   )
 }
 
+/** A driver, and one fact of the laps that says why. */
+export function DriverCard(props: { of: Suggested }) {
+  const [p, set] = useState(props.of.profile), { user } = p
+  const click = () => follow(user.handle, !p.following).then(set, (e) => toast(failed(e), { bad: true }))
+  return (
+    <li class="dc">
+      <a href={to.user(user.handle)}><Avatar user={user} size={72} /><b>{user.name}</b><span class="k-meta">{props.of.why}</span></a>
+      <button type="button" class={`k-btn small ${p.following ? '' : 'tonal'}`} aria-pressed={p.following} aria-label={`Follow ${user.name}`} onClick={() => void click()}>{p.following ? 'Following' : 'Follow'}</button>
+    </li>
+  )
+}
+export async function suggested(): Promise<Suggested[]> {
+  const [r, found] = await Promise.all([reader(), api.search('')])
+  return suggest({ posts: r.posts, me: r.me?.id ?? null, home: r.me?.homeTrackId ?? null, drivers: found.drivers, now: Date.now() })
+}
 /** Two that are running, one to come and the last that ended (WEB-126). */
 const some = (all: Challenge[]): Challenge[] => seen(([['running', 2], ['upcoming', 1], ['finished', 1]] as const).flatMap(([s, n]) => all.filter((c) => c.state === s).slice(0, n)))
+function Drivers() {
+  const all = useAsync(async () => { const [who, clubs, challenges] = await Promise.all([suggested(), api.clubs(), api.challenges()]); return { who, clubs, challenges } }, [], 'still')
+  if (all.error) return <Failed line={all.error} retry={all.retry} />
+  if (!all.data) return <div class="dcs" aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} h={214} radius={18} />)}</div>
+  const { who, clubs, challenges } = all.data
+  return (
+    <>
+      <p class="ex-note"><span class="k-chip tag">Sample drivers</span></p>
+      {who.length ? <ul class="dcs">{who.map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul> : <Empty icon="users" title="You follow everyone here" action={{ label: 'See their laps', href: '#/following' }} />}
+      <div class="ex-two">
+        <section aria-labelledby="ex-club"><h2 class="k-head" id="ex-club">Clubs<a class="k-btn small" href="#/clubs">All</a></h2><ClubList list={clubs.slice(0, 4)} /></section>
+        <section aria-labelledby="ex-chal"><h2 class="k-head" id="ex-chal">Challenges<a class="k-btn small" href="#/challenges">All</a></h2><ChallengeList list={some(challenges)} /></section>
+      </div>
+    </>
+  )
+}
 
 export default function Explore() {
-  const all = useAsync(async () => { const [found, clubs, challenges, me] = await Promise.all([api.explore(), api.clubs(), api.challenges(), api.me()]); return { ...found, clubs, challenges, me } }, [], 'feed')
-  const d = all.data
-  if (all.error) return <Failed line={all.error} retry={all.retry} />
-  const fresh = d?.records.filter((r) => r.lap.createdAt >= Date.now() - WEEK_MS) ?? [], [one, two] = d?.drivers ?? []
+  const drivers = location.hash.endsWith('?drivers')
   return (
-    <div class="soc-explore">
-      <header class="soc-head">
-        <Heading title="Explore" />
-        <p class="note">Counted from the laps in this browser: the sample drivers' and yours. <a class="soc-link" href="#/records">All lap records</a></p>
-      </header>
-      {!d ? [0, 1, 2].map((i) => <div key={i} class="soc-skel card" aria-busy="true" aria-label="Loading" />) : (
-        <>
-          <section class="soc-panel" aria-labelledby="ex-rec">
-            <h2 id="ex-rec">{fresh.length ? 'New records this week' : 'The latest records'}</h2>
-            {fresh.length || !d.records.length ? null : <p class="note">No record has fallen in the last seven days.</p>}
-            <ul class="soc-new">
-              {(fresh.length ? fresh : d.records).map(({ track, vehicleClass, lap, byS }) => (
-                <li key={lap.id}>
-                  <a class="soc-rec-time tnum" href={to.lap(lap.id)}>{lapTime(lap.lapTimeS)}</a>
-                  <span class="what"><a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span></span>
-                  <a class="who" href={to.user(lap.author.handle)}>{whose({ author: lap.author, mine: lap.author.id === d.me?.id })}</a>
-                  <span class="note tnum">{byS === null ? 'the first lap' : `by ${byS.toFixed(3)} s`} · {day(lap.createdAt)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section class="soc-panel" aria-labelledby="ex-who">
-            <h2 id="ex-who">Drivers to follow</h2>
-            {d.drivers.length ? <ul class="soc-people soc-follow">{d.drivers.map((x) => <Driver key={x.profile.user.id} {...x} />)}</ul> : <p class="note">You follow everyone here.</p>}
-            {two ? <p><a class="soc-btn" href={to.versus(one!.profile.user.handle, two.profile.user.handle)}>Two drivers head to head</a></p> : null}
-          </section>
-          <div class="soc-both">
-            <section class="soc-panel" aria-labelledby="ex-chal">
-              <h2 id="ex-chal">Challenges</h2>
-              <ChallengeList list={some(d.challenges)} />
-              <p><a class="soc-btn" href="#/challenges">All challenges</a> <a class="soc-act" href={to.challenge('new')}>New challenge</a></p>
-            </section>
-            <section class="soc-panel" aria-labelledby="ex-club">
-              <h2 id="ex-club">Clubs</h2>
-              <ClubList list={d.clubs.slice(0, 5)} />
-              <p><a class="soc-btn" href="#/clubs">All clubs</a> <a class="soc-act" href={to.club('new')}>New club</a></p>
-            </section>
-          </div>
-          {d.near.length ? (
-            <section aria-labelledby="ex-near">
-              <h2 id="ex-near">Nearly a record</h2>
-              <div class="soc-grid">{d.near.map((p) => <LapTile key={p.id} post={p} by="both" />)}</div>
-            </section>
-          ) : null}
-          {d.studied.length ? (
-            <section aria-labelledby="ex-study">
-              <h2 id="ex-study">Most studied</h2>
-              <div class="soc-grid">{d.studied.map(({ post, saves }) => <div key={post.id} class="soc-studied"><LapTile post={post} by="both" /><p class="note">Saved by {plural(saves, 'driver')}</p></div>)}</div>
-            </section>
-          ) : null}
-        </>
-      )}
+    <div class="ex">
+      <Heading title="Explore" class="soc-sr" />
+      <a class="ex-search" href="#/search"><Icon name="magnifying-glass" size={20} />Search drivers, tracks and laps</a>
+      {drivers ? <Drivers key="d" /> : <Laps key="l" />}
     </div>
   )
 }
