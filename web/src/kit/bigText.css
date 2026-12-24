@@ -104,5 +104,6 @@
   :root[data-big] .main[data-mini] .slot-video:not(.fs) .fs-read { top: 8px !important; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-lap { font-size: 9px; line-height: 14px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 15px; line-height: 20px; }
   :root[data-big] .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] .cmp-delta { left: 11px; right: auto; top: auto; bottom: 9px; } :root[data-big] .cmp[data-phone] .cmp-stage[data-n="2"][data-view=pip] .cmp-delta small { display: none; }
   :root[data-big] .cp-row { flex-wrap: wrap; } :root[data-big] .cp-row .who { flex: 1 1 60%; } :root[data-big] .cp-row .fig { order: 3; flex: 1 1 auto; padding-left: 52px; text-align: left; } :root[data-big] .cp-row .fig > small { justify-content: flex-start; } :root[data-big] .cp-row .add { order: 4; }
+  :root[data-big] .own-strip button { font-size: 9px; }
   :root[data-big] .st-line { flex-wrap: wrap; } :root[data-big] .st-line > .st-go { order: 1; } :root[data-big] .st-line > em { order: 2; flex: 1 0 100%; max-width: none; padding-left: 34px; box-sizing: border-box; text-align: left; } :root[data-big] .st-line > .k-btn { order: 2; margin-left: 34px; }
 }
