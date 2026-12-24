@@ -61,7 +61,7 @@ export const toggleMax = (area: Area): void => setPanels({ max: now.max === area
 /** a: the video's share of the row it has with the map · top: that row's share of the height · side: the tabs' width, px ·
  *  map: the map's share of the height where it stands over the tabs (a narrower window). */
 export interface Sizes { a: number; top: number; side: number; map: number }
-const START: Sizes = { a: 0.6, top: 0.62, side: 404, map: 0.36 }
+const START: Sizes = { a: 0.6, top: 0.55, side: 404, map: 0.36 }
 const LIMITS: { [K in keyof Sizes]: [number, number] } = { a: [0.3, 0.78], top: [0.35, 0.82], side: [300, 760], map: [0.2, 0.7] }
 const KEY = 'pacer.layout'
 let sizes: Sizes = { ...START }

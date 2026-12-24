@@ -13,7 +13,8 @@ import { CAPTION, clockLine, COLOURED_LAPS, durationOf, type Field, fieldOf, int
   raceState, readout, rowsOf, spreadText, UNRANKED } from '../analysis/race'
 import { FollowCam } from '../analysis/follow'
 import { niceLength } from '../analysis/pass'
-import { context2d, THEME } from './canvas'
+import { context2d } from './canvas'
+import { FONT } from './ink'
 import { HUE, lapTime } from './format'
 import { tell } from './pass'
 import './race.css'
@@ -72,7 +73,7 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
   const paint = (st: RaceState): void => {
     const { w, h, dpr } = view.size, W = Math.round(w * dpr), H = Math.round(h * dpr)
     if (over.width !== W || over.height !== H) { over.width = W; over.height = H; over.style.width = `${w}px`; over.style.height = `${h}px` }
-    const c = context2d(over, dpr), px = (x: number, y: number) => view.toPx(x, y), hue = hues()
+    const c = context2d(over, dpr), ink = view.ink, px = (x: number, y: number) => view.toPx(x, y), hue = hues()
     c.clearRect(0, 0, w, h)
     if (cam) {
       cam.step(st.t, st.x, st.y, w, h, !still.matches, st.over, f.laps.findIndex((l) => l.n === selected))
@@ -82,16 +83,18 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
       view.oy = h / 2 + view.k * cam.cy
       over.dataset.view = [cam.cx, cam.cy, cam.w].map((v) => v.toFixed(2)).join(' ')
     }
-    c.fillStyle = cam ? '#1e222a' : 'rgba(30, 34, 42, .78)'   // the map's own ground: what is on it goes quiet
+    c.fillStyle = ink.sf1   // the map's own ground: what is on it goes quiet
+    c.globalAlpha = cam ? 1 : 0.8
     c.fillRect(0, 0, w, h)
+    c.globalAlpha = 1
     c.lineJoin = c.lineCap = 'round'
-    c.strokeStyle = '#4a515e'
-    c.lineWidth = 5
+    c.strokeStyle = ink.sf3
+    c.lineWidth = 9
     c.beginPath()
     f.best.x.forEach((x, i) => c.lineTo(...px(x, f.best.y[i]!)))
     c.stroke()
     const [x1, y1, x2, y2] = s.track.line
-    c.strokeStyle = '#fff'
+    c.strokeStyle = ink.fg
     c.lineWidth = 3
     c.lineCap = 'butt'
     c.beginPath()
@@ -99,18 +102,18 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
     c.lineTo(...px(x2!, y2!))
     c.stroke()
     if (cam) {
-      c.font = THEME.font
+      c.font = FONT
       c.textAlign = 'center'
       c.textBaseline = 'middle'
-      c.fillStyle = THEME.dim
+      c.fillStyle = ink.fg2
       for (const q of s.corners?.list ?? []) { const [x, y] = px(q.x, q.y); c.fillText(`C${q.n}`, x + 16 * Math.sign(x - w / 2 || 1), y) }
       const m = niceLength(96 / view.k), long = m * view.k, x = w - 12, y = h - 12
-      c.fillStyle = '#1e222ae8'
+      c.fillStyle = ink.sf1
       c.fillRect(x - Math.max(long, 40) - 8, y - 24, Math.max(long, 40) + 16, 32)
-      c.fillStyle = '#dde1e8'
+      c.fillStyle = ink.fg
       c.textAlign = 'right'
       c.fillText(`${m} m`, x, y - 12)
-      c.strokeStyle = '#dde1e8'
+      c.strokeStyle = ink.fg
       c.lineWidth = 1.5
       c.beginPath()
       for (const [a, b] of [[x - long, y - 4], [x - long, y], [x, y], [x, y - 4]] as const) c.lineTo(a, b)
@@ -121,7 +124,7 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
       c.arc(...px(st.x[k]!, st.y[k]!), r, 0, 2 * Math.PI)
       c.fillStyle = fill
       c.fill()
-      c.strokeStyle = '#1e222a'
+      c.strokeStyle = ink.sf1
       c.lineWidth = 1
       c.stroke()
     }
@@ -143,7 +146,7 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
     if (k >= 0) {
       c.beginPath()
       c.arc(...px(st.x[k]!, st.y[k]!), (k < COLOURED_LAPS ? 5 : 3.5) + 3, 0, 2 * Math.PI)
-      c.strokeStyle = '#dde1e8'
+      c.strokeStyle = ink.fg
       c.lineWidth = 1.5
       c.stroke()
     }

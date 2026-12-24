@@ -6,7 +6,8 @@ import { SpeedChart } from './SpeedChart'
 import { pickedRef, refLapOf, setRef, store, useStore } from './store'
 import { TrackMap } from './TrackMap'
 import { chartMarker, mapMarker, mapSectors, scrubTo, setMarker } from './marker'
-import { LazyMapLine, LazySectors } from './lazySlots'
+import { LazyChartTools, LazyMapLine, LazySectors } from './lazySlots'
+import './chartInk.css'
 
 function useLapStartMarker(): void {
   const session = useStore((s) => s.session)
@@ -80,7 +81,10 @@ export function ChartView() {
   return session ? (
     <>
       <SpeedChart session={session} lapN={lapN} secondaryLapN={best} compare={picked} markerRef={chartMarker} onScrub={scrubTo} />
-      <RefChip />
+      <div class="chart-tools chip-row" role="group" aria-label="Chart">
+        <RefChip />
+        {session.laps.length ? <LazyChartTools session={session} /> : null}
+      </div>
     </>
   ) : null
 }
