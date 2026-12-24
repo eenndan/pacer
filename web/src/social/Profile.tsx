@@ -88,7 +88,7 @@ function RivalButton(props: { profile: UserProfile; set: (p: UserProfile) => voi
   const click = () => { say(null); api.rival(profile.user.handle, !profile.rival).then(props.set, (e) => say(failed(e))) }
   return <><button type="button" aria-pressed={!!profile.rival} onClick={click}>{profile.rival ? 'Rival pinned' : 'Pin as rival'}</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
-const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
+const analyses = () => import('../analyses/List'), privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
 const highlights = () => import('../stories/Highlights')
 const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Settings']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
 const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Settings' }
@@ -192,6 +192,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           empty={isMe ? <><p>Nothing shared yet. Choose a recording, and its fastest lap is ready to share.</p><p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
       </section>
+      {tab || blocked ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}
     </div>
   )
 }
