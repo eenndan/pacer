@@ -9,7 +9,7 @@ import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
-import { openTalk } from '../talk/live'
+import { aimAt, openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
 import { Share, Tray, attachOf, post } from '../compare/Tray'
 import type { Channel, Lock } from '../compare/types'
@@ -99,7 +99,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
   useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
   const talk = useRef(/(^|&)talk\b/.test(q))
-  useEffect(() => { if (talk.current && answer && attachOf(st)) { talk.current = false; openTalk(st) } }, [answer])
+  useEffect(() => { if (talk.current && answer && st.s.focus) { talk.current = false; aimAt(st, new URLSearchParams(q)); openTalk(st) } }, [answer])
   const focus = useStudio(st, (s) => s.focus)
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)

@@ -63,7 +63,7 @@ export function Losses(props: { st: Studio }) {
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small></span>
           <Spark d={d} from={p.from} to={p.to} />
           {/* A level part keeps its figure, in grey: the parts are the lap. */}
-          <span class="ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
+          <span class="ls-ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
           <span class="go"><Icon name={on && playing ? 'pause' : 'play'} fill size={18} /></span>
         </button>
       </li>

@@ -14,6 +14,7 @@ function lineOf(t: Thread, m: Message | null): string {
   const who = m.mine ? 'You: ' : t.people.length > 1 ? `${first(m.from)}: ` : ''
   if (m.deleted) return `${who}message deleted`
   if (m.text) return who + m.text
+  if (m.talk) return `${who}talked over a comparison`
   const k = m.attach?.ref.kind
   return `${who}${k === 'compare' ? 'sent a comparison' : k === 'lap' ? 'sent a lap' : 'sent something to look at'}`
 }

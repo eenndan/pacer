@@ -14,8 +14,10 @@ export interface Pair { a: LapPost; b: LapPost; track: Track | undefined; cmp: C
 
 const NOBODY = { id: '' } as LapPost
 
-export function usePair(aId: string | null, bId: string | null): { pair: Pair | null; error: string | null; retry: () => void } {
+/** `given`: laps that are in no post yet, in the studio's hands (WEB-268). */
+export function usePair(aId: string | null, bId: string | null, given?: () => Promise<Omit<Pair, 'sides'>>): { pair: Pair | null; error: string | null; retry: () => void } {
   const got = useAsync(async () => {
+    if (given) return given()
     if (!aId || !bId) return null
     const [a, b] = await Promise.all([api.post(aId), api.post(bId)])
     return { a, b, ...(await compared(a, b)) }

@@ -9,19 +9,20 @@ import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
 import { factsOf, type Facts as Pair } from '../community/facts'
 import { lapsOf, reader } from '../community/reader'
-import { markHelped, noteDone } from '../community/api/reviews'
+import { markHelped, noteDone, removeReview } from '../community/api/reviews'
 import { send, startThread } from '../community/api/messages'
 import type { Attached, Review, ReviewNote, ReviewRequest } from '../community/types'
 import { api } from '../social/api'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import { Voice } from '../talk/Voice'
 import { ago, full } from '../messages/when'
 import { Facts, Kind } from './Notes'
 import type { StageHandle } from './Stage'
 import { cornerAt, type Laps } from './useLaps'
 
 const oops = (e: unknown) => void toast(lineOf(e), { bad: true })
-export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: number | null; stage: RefObject<StageHandle> }) {
+export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; /** One's own: it can be taken back. */ own?: boolean }) {
   const { q, v, laps } = props, mine = !!q.mine, [best, setBest] = useState<number | null>(null), todo = v.notes.filter((n) => n.kind === 'try'), done = todo.filter((n) => n.done).length
   // Who reviews may be the slower one: said by their best there, not hidden.
   useEffect(() => { void reader().then((r) => { const t = r.posts.filter((p) => p.author.id === v.by.id && p.track.id === q.lap.track.id && p.vehicleClass === q.lap.vehicleClass).map((p) => p.lapTimeS); setBest(t.length ? Math.min(...t) : null) }) }, [v.id])
@@ -34,7 +35,8 @@ export function Answer(props: { q: ReviewRequest; v: Review; laps: Laps; lit: nu
   const first = laps.rows.find((r) => r.n === v.first)
   return (
     <article class="ra">
-      <header class="ra-by"><a href={to.user(v.by.handle)}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time></span></span></header>
+      <header class="ra-by"><a href={to.user(v.by.handle)}><Avatar user={v.by} size={44} /></a><span><b>{v.by.name}</b><span class="k-meta">{v.sample ? 'Sample driver · ' : ''}{best !== null ? <>Best here <LapTime s={best} /> · </> : null}<time title={full(v.at)}>{ago(v.at)}</time></span></span>{props.own ? <button type="button" class="k-icon-btn ra-del" aria-label="Delete your review" title="Delete your review" onClick={() => void removeReview(v.id).then((undo) => toast('Review deleted', { action: { label: 'Undo', run: () => void undo().catch(oops) } }), oops)}><Icon name="trash" size={20} /></button> : null}</header>
+      {v.spoken ? <Voice id={v.id} {...v.spoken} /> : null}
       <button type="button" class="ra-first" onClick={() => props.stage.current?.play(v.first)}><span class="ra-first-c">C{v.first}</span><span class="ra-first-w"><b>Work on this first</b>{v.summary ? <span>{v.summary}</span> : null}<Facts row={laps.vs ? first : undefined} /></span><Icon name="play" size={24} fill /></button>
       <ol class="rn">
         {v.notes.map((n) => {

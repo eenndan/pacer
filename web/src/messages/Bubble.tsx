@@ -5,6 +5,7 @@ import { CompareCard } from '../community/CompareCard'
 import { REACTIONS, REACTION_WORD, type Message, type Reaction } from '../community/types'
 import { useEffect, useState } from 'preact/hooks'
 import { to } from '../social/routes'
+import { Voice } from '../talk/Voice'
 import { first } from './faces'
 import { placeOf, spotAt, spotsOf } from './places'
 import { MARKS } from './reactions'
@@ -14,7 +15,7 @@ export interface BubbleProps {
   m: Message; of?: Message
   /** The first and the last of what one driver said in one go. */
   head: boolean; tail: boolean; group: boolean; open: boolean
-  onOpen: (on: boolean) => void; onReact: (what: Reaction | null) => void; onAnswer: () => void; onHere: () => void; onUnsend: () => void; onGo: (id: string) => void
+  onOpen: (on: boolean) => void; onReact: (what: Reaction | null) => void; onAnswer: () => void; onHere: () => void; onTalk: () => void; onUnsend: () => void; onGo: (id: string) => void
 }
 /** "At C4": once the corners of the laps are known. */
 function At(props: { m: Message }) {
@@ -34,10 +35,10 @@ export function Bubble(props: BubbleProps) {
       {m.mine ? null : props.tail ? <a class="ms-face" href={to.user(m.from.handle)} aria-label={m.from.name}><Avatar user={m.from} size={28} /></a> : <span class="ms-face" />}
       <div class="ms-col">
         {props.group && props.head && !m.mine ? <span class="ms-by">{first(m.from)}</span> : null}
-        {of ? <button type="button" class="ms-quote" onClick={() => props.onGo(of.id)}><Icon name="arrow-counter-clockwise" size={14} /><span>{of.mine ? 'You' : first(of.from)}: {of.text || 'a comparison'}</span></button> : null}
+        {of ? <button type="button" class="ms-quote" onClick={() => props.onGo(of.id)}><Icon name="arrow-counter-clockwise" size={14} /><span>{of.mine ? 'You' : first(of.from)}: {of.text || (of.talk ? 'a talk' : 'a comparison')}</span></button> : null}
         <div class="ms-line">
           <div class="ms-body" title={full(m.at)}>
-            {m.attach ? <CompareCard of={m.attach} class="ms-card" /> : null}
+            {m.talk && m.attach?.ref.kind === 'compare' ? <Voice id={m.id} a={m.attach.ref.a} b={m.attach.ref.b} talk={m.talk}><CompareCard of={m.attach} class="ms-card" /></Voice> : m.attach ? <CompareCard of={m.attach} class="ms-card" /> : null}
             {m.deleted ? <p class="ms-text gone">Message deleted</p> : m.text ? <p class="ms-text" onClick={pressed}>{m.text}</p> : null}
           </div>
           {m.deleted ? null : <span class="ms-do">
@@ -46,7 +47,7 @@ export function Bubble(props: BubbleProps) {
           </span>}
         </div>
         {does.length ? <button type="button" class="ms-does" aria-label={`Reactions: ${does.map((k) => `${REACTION_WORD[k]} ${m.reacted!.counts[k]}`).join(', ')}`} onClick={() => props.onOpen(!open)}>{does.map((k) => <Icon key={k} name={MARKS[k]} size={16} fill class={m.reacted!.mine === k ? 'mine' : ''} />)}{does.reduce((n, k) => n + m.reacted!.counts[k]!, 0) > 1 ? <b>{does.reduce((n, k) => n + m.reacted!.counts[k]!, 0)}</b> : null}</button> : null}
-        {pinned && !m.deleted ? <span class="ms-under"><At m={m} /><button type="button" class="ms-here" onClick={props.onHere}>Reply at this place</button></span> : null}
+        {pinned && !m.deleted ? <span class="ms-under"><At m={m} /><button type="button" class="ms-here" onClick={props.onHere}>Reply at this place</button>{m.attach?.ref.kind === 'compare' ? <button type="button" class="ms-here" onClick={props.onTalk}>Talk over it</button> : null}</span> : null}
         {open ? (
           <div class="ms-pop" role="group" aria-label="React or answer">
             {REACTIONS.map((k) => <button key={k} type="button" aria-label={REACTION_WORD[k]} title={REACTION_WORD[k]} aria-pressed={m.reacted?.mine === k} onClick={() => props.onReact(m.reacted?.mine === k ? null : k)}><Icon name={MARKS[k]} size={24} fill={m.reacted?.mine === k} /><small>{REACTION_WORD[k]}</small></button>)}

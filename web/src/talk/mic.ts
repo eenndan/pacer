@@ -48,7 +48,7 @@ export class Mic {
     if (!canRecord()) throw new NoMic('This browser can’t record sound.')
     try { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); return new Mic(s, await kindFor(s)) } catch (e) {
       const { name } = e as Error
-      throw new NoMic(name === 'NotAllowedError' || name === 'SecurityError' ? 'The microphone is off for this page.' : name === 'NotFoundError' ? 'No microphone found.' : 'The microphone didn’t start. Another app may have it.')
+      throw new NoMic(name === 'NotAllowedError' || name === 'SecurityError' ? 'The microphone is blocked for this page. Allow it in the browser’s settings for this site.' : name === 'NotFoundError' ? 'No microphone found. Connect one.' : 'The microphone didn’t start. Another app may have it.')
     }
   }
   /** 0..1, how loud it is now. */
