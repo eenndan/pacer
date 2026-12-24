@@ -4,6 +4,7 @@ import { openSend } from '../community/actions'
 import { answerDuel, dropDuel, duel, duelLaps, duels, duelTalk, recordOf, sayInDuel } from '../community/api/duels'
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'
+import { SPREAD } from '../compare/spread'
 import { Arena } from '../duels/Arena'
 import { burst } from '../duels/burst'
 import { CornerStrip } from '../duels/CornerStrip'
@@ -104,7 +105,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
         <Arena duel={d} />
         <div class="du-lead" data-theme="dark">
           <strong class={won === null ? '' : `s${won}`}>{done && won !== null ? <Icon name="crown" size={24} fill /> : null}{headline(d)}</strong>
-          {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? 'To the thousandth' : 'No one corner decided it'} · {ago(d.endsAt, now)}</span>
+          {done ? <span class="k-meta">{best ? `Decided in C${best.corner}, by ${(Math.abs(best.ms) / 1000).toFixed(2)} s` : d.winner === 'level' ? 'To the thousandth' : SPREAD} · {ago(d.endsAt, now)}</span>
             : d.state === 'running' ? <span class="du-clock"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (d.endsAt - now) / (d.endsAt - d.startsAt!)))})` }} /><span class="k-meta tnum"><Icon name="clock" size={16} />{span(d.endsAt - now)} left</span></span>
               : d.state === 'asked' ? <span class="k-meta">{d.days} days from the moment {d.me === 'to' ? 'you accept' : 'it is accepted'}</span> : null}
         </div>

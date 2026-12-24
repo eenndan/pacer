@@ -4,6 +4,7 @@ import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
+import { SPREAD } from '../compare/spread'
 import { LEVEL_S } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -32,7 +33,7 @@ export function saysOf({ a, b, compared }: Two): string {
     return `Level over the lap: ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
   }
   const most = [...compared.rows].sort((p, q) => sign * (q.dMs - p.dMs))[0]
-  const ahead = `${who} is ${(Math.abs(d) / 1000).toFixed(3)} s quicker`, spread = compared.third ? `, most of it in the ${compared.third} third` : ', a little in many places'
+  const ahead = `${who} is ${(Math.abs(d) / 1000).toFixed(3)} s quicker`, spread = compared.third ? `, most of it in the ${compared.third} third` : `, ${SPREAD.toLowerCase()}`
   return most && sign * most.dMs >= most.levelMs ? `${ahead}, ${(Math.abs(most.dMs) / 1000).toFixed(2)} s of it in C${most.n}` : ahead + spread
 }
 

@@ -2,6 +2,7 @@
 // driver's own quickest parts are hiding. The parts are cornerWork.ts's, in whole milliseconds, so every column here sums
 // to its total exactly. Pure, no DOM; check.mjs holds it.
 
+import { SPREAD } from '../compare/spread'
 import type { LapClock } from './contracts'
 import type { Corner } from './learn'
 
@@ -61,5 +62,5 @@ export function hiding({ segments, mine }: BestOf): string {
   for (const s of segments.filter((s) => s.hiddenMs! >= Math.max(1, ...s.level)).sort((a, b) => b.hiddenMs! - a.hiddenMs!)) if (top.length < 3 && ms < 0.6 * all) { top.push(s); ms += s.hiddenMs! }
   const names = top.map((s) => s.name), list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
   const more = `Your best parts add up to a lap ${s3(all)} quicker than your best one`
-  return !top.length ? `${more}, a little everywhere.` : `${more}: ${ms === all ? 'all' : s3(ms)} of that is in ${list}.`
+  return !top.length ? `${more}, ${SPREAD.toLowerCase()}.` : `${more}: ${ms === all ? 'all' : s3(ms)} of that is in ${list}.`
 }

@@ -6,7 +6,7 @@
 .lib-find { display: grid; gap: var(--s3); margin-top: var(--s5); } .lib-find .k-chips { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
 .lib-search { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-m); background: var(--sf2); color: var(--fg-2); } .lib-search:focus-within { box-shadow: 0 0 0 2px var(--flame); }
 .lib-search input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font-size: 16px; outline: none; }
-.soc .lib-day { margin: var(--s6) 0 var(--s3); }
+.soc .lib-day { position: sticky; z-index: 3; top: var(--bar-t); margin: var(--s5) calc(-1 * var(--gutter)) 0; padding: var(--s3) var(--gutter); background: var(--bg); }
 .lib-grid { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s5) var(--s4); } .lib-day + .lib-grid { margin-top: 0; }
 .lib-grid > li { min-width: 0; } .lib-grid .picked .lib-poster { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--flame); }
 .lib-under { display: flex; align-items: center; } .lib-under p { flex: 1; min-width: 0; margin: 0; padding-top: 4px; } .lib-under p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lib-under b { font-size: 14px; } .lib-under .k-icon-btn { margin-right: -10px; }
