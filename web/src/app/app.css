@@ -80,7 +80,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .main:not([data-stacked], [data-max]):has(.cmp-seam) > .pane-video { grid-area: 1 / 1 / 2 / 3; } .main:not([data-stacked], [data-max]):has(.cmp-seam) > .pane-map { grid-area: 2 / 2; } .main:not([data-stacked], [data-max]):has(.cmp-seam) > .pane-chart { grid-area: 2 / 1; } .main:not([data-stacked], [data-max]):has(.cmp-seam) > .split-a { grid-area: 2 / 1; } }
 /* A narrower window: the video over the chart, the map over the tabs. */
 @media (min-width: 701px) {
-  .main[data-stacked] { --stacked: 1; grid-template-columns: minmax(0, 1fr) min(var(--w-side), max(42%, 340px)); grid-template-rows: calc((100% - 2 * var(--g)) * min(var(--w-map), var(--w-top) - .12)) calc((100% - 2 * var(--g)) * (var(--w-top) - min(var(--w-map), var(--w-top) - .12))) minmax(0, 1fr); }
+  .main[data-stacked] { --stacked: 1; grid-template-columns: minmax(0, 1fr) min(var(--w-side), max(42%, 316px)); grid-template-rows: calc((100% - 2 * var(--g)) * min(var(--w-map), var(--w-top) - .12)) calc((100% - 2 * var(--g)) * (var(--w-top) - min(var(--w-map), var(--w-top) - .12))) minmax(0, 1fr); }
   [data-stacked] > .pane-video { grid-area: 1 / 1 / 3 / 2; } [data-stacked] > .pane-map { grid-area: 1 / 2; } [data-stacked] > .pane-chart { grid-area: 3 / 1; } [data-stacked] > .pane-side { grid-area: 2 / 2 / 4 / 3; }
   [data-stacked] > .split-a { display: none; } [data-stacked] > .split-side { grid-area: 1 / 2 / 4 / 3; } [data-stacked] > .split-top { grid-area: 2 / 1; } [data-stacked] > .split-map { display: block; grid-area: 1 / 2; align-self: end; height: var(--g); margin-bottom: calc(-1 * var(--g)); cursor: row-resize; }
 }
@@ -97,7 +97,6 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .head-best { grid-area: 2 / 1 / 3 / 3; display: flex; align-items: center; gap: 12px; } .head-time { font-size: 34px; line-height: 36px; }
   .head-facts { grid-area: 2 / 2; justify-self: end; width: 216px; }
 }
-@container pane (max-width: 395px) { .side-tabs > button { padding: 0 6px; font-size: 13px; } .side-tabs > button[aria-selected=true]::after { left: 6px; right: 6px; } .side-head { padding: 0 4px; } } @container pane (max-width: 345px) { .side-head .max { display: none; } } /* all five in sight; a double click still makes it fill the page */
 @media (min-width: 701px) and (max-height: 599px) { .main { flex: none; height: 640px; } }
 /* One panel fills the page. */
 @media (min-width: 701px) { .main[data-max], .main[data-max][data-stacked] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
@@ -112,6 +111,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 /* the kerb: a slanted mark under the open tab */
 .side-tabs > button[aria-selected=true]::after { content: ""; position: absolute; left: 11px; right: 11px; bottom: 0; height: 3px; background: var(--flame, var(--acc)); transform: skewX(-24deg); }
 .side-tabs > button:focus-visible { outline-offset: -3px; }
+@container pane (max-width: 395px) { .side-tabs > button { padding: 0 6px; font-size: 13px; } .side-tabs > button[aria-selected=true]::after { left: 6px; right: 6px; } .side-head { padding: 0 4px; } } @container pane (max-width: 345px) { .side-head .max { display: none; } } /* all five in sight; a double click still makes it fill the page */
 .side-body { flex: 1; min-height: 0; display: flex; }
 .side-panel { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--p3) transparent; } .side-panel[hidden] { display: none; }
 .side-laps { overflow: hidden; display: flex; }
@@ -271,7 +271,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .side-body { flex: none; display: block; min-height: 55dvh; } .main[data-tab=track] .side-body { display: none; } .main:not([data-tab=track]) > :is(.pane-map, .pane-chart) { display: none; }
   .side-panel { overflow: visible; }
   .slot-map { flex: none; height: calc(min(66vw, 320px) + 88px); }
-  .pane-map { position: relative; } .pane-map > .pane-head { position: absolute; z-index: 3; right: 116px; bottom: 0; height: 44px; padding: 0; } .pane-map > .pane-head :is(h2, .act > span) { display: none; } .pane-map > .pane-head .act { width: 44px; padding: 0; justify-content: center; }
+  .pane-map { position: relative; } .pane-map > .pane-head { position: absolute; z-index: 3; right: 116px; bottom: 0; height: 44px; padding: 0; } .pane-map > .pane-head :is(h2, .act > span) { display: none; } .pane-map > .pane-head .act { width: 44px; padding: 0; justify-content: center; } .pane-map:has(> .slot-map.editing) > .pane-head { display: none; } /* it lay on "Add sector" (WEB-263) */
   .slot-chart { flex: none; height: calc(300px + var(--hands)); }
   .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--bar-t) + var(--mini) + 56px); }
   .error { top: auto; bottom: var(--s3); }

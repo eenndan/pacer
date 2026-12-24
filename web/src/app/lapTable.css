@@ -1,7 +1,8 @@
 /* The lap table (LapTable.tsx; WEB-223: its new look). What its lazy parts add is lapPlus.css's. */
 .laps { --cell: 8px; flex: 1; min-width: 0; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--p3) transparent; }
 .laps > table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; outline: none; }
-.laps:has(> table:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; }
+.laps > table:focus-visible tr.sel td { box-shadow: inset 0 2px var(--acc), inset 0 -2px var(--acc); } .laps > table:focus-visible tr.sel td:first-child { box-shadow: inset 3px 0 var(--acc), inset 0 2px var(--acc), inset 0 -2px var(--acc); } .laps > table:focus-visible tr.sel td:last-child { box-shadow: inset -2px 0 var(--acc), inset 0 2px var(--acc), inset 0 -2px var(--acc); } /* the keyboard is on the lap (aria-activedescendant), not on all the room under them */
+.laps:has(> table:focus-visible):not(:has(tr.sel)) { outline: 2px solid var(--acc); outline-offset: -2px; }
 .laps th { position: sticky; top: 0; z-index: 3; height: 36px; padding: 0 var(--cell); background: var(--p); color: var(--mut); font-size: 12px; font-weight: 600; text-align: right; white-space: nowrap; }
 .laps td { height: 52px; padding: 0 var(--cell); border-bottom: 1px solid var(--hair); font-size: 15px; white-space: nowrap; }
 .laps td.num { text-align: right; }
@@ -70,7 +71,7 @@
 
 /* WEB-263: in a narrow column (a window of 720 px, 200 % on a computer) all of it is there without a scroll sideways: the row's menu has "vs" and the chart. */
 @container pane (max-width: 395px) {
-  .laps { --cell: 5px; } .laps :is(th, td):first-child { padding-left: 12px; } .laps td.time { font-size: 18px; } .laps td.gap { min-width: 62px; } .laps .more-col { width: 36px; padding-right: 2px; }
+  .laps { --cell: 4px; } .laps :is(th, td):first-child { padding-left: 12px; } .laps td.time { font-size: 17px; } .laps .mark { padding: 0 6px; } .laps td.gap { min-width: 58px; } .laps .star { padding: 0 6px; } .laps .on-chart { width: 40px; } .laps .more-col { width: 34px; padding-right: 2px; }
   .laps .vs:not([aria-pressed=true]) { display: none; } .laps .n { margin-right: 5px; }
   .laps.many .on-chart { display: none; } .laps.many td.time { font-size: 15px; } .laps.many td.gap { min-width: 0; font-size: 13px; } .laps.many { --cell: 4px; } .laps.many td.s > span { min-width: 0; padding: 0 5px; font-size: 12px; } .laps.many :is(th, td).s { padding-inline: 2px; }
 }
