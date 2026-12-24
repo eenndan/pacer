@@ -440,8 +440,9 @@ const WALKS = {
       await page.getByRole('button', { name: 'Done' }).click()
       const text = await texts(), n = text.split('"weightKg":162.5').length - 1, laps = text.split('"kartType":"Two-stroke"').length - 1
       expect(laps === 2 && n === (weight ? 2 : 0) && !text.includes('weightFor'), `a file of ${laps} laps has ${n} weights, asked for: ${weight}`)
+      await page.getByRole('dialog', { name: 'Send to a friend' }).waitFor({ state: 'detached' })   // on its way out it still takes the Escape
       await page.keyboard.press('Escape')
-      await page.getByRole('dialog').waitFor({ state: 'detached' })
+      await page.getByRole('dialog', { name: 'Your lap' }).waitFor({ state: 'detached' })
     }
     step('the weight taken away')
     await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
