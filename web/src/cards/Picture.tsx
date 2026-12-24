@@ -56,9 +56,9 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; s
     // First of all, while the click still counts as one.
     const to = (await window.showSaveFilePicker?.({ suggestedName: name, startIn: 'pictures', types: [{ description: 'PNG picture', accept: { [PNG]: ['.png'] } }] })) ?? null
     setBusy(true)
-    const b = await png()
+    const b = png()
     await keep(b, name, to)
-    return `Saved ${to?.name ?? name}, ${mb(b.size)}`
+    return `Saved ${to?.name ?? name}, ${mb((await b).size)}`
   })
   const copy = () => attempt(async () => {
     await navigator.clipboard.write([new ClipboardItem({ [PNG]: png() })])

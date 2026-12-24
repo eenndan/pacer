@@ -12,11 +12,12 @@ export function download(b: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-/** Into the file that was picked, or as a download where the browser has no such dialog. */
-export async function keep(b: Blob, name: string, to: FileSystemFileHandle | null): Promise<void> {
-  if (!to) return download(b, name)
+/** Into the file that was picked, or as a download where the browser has no such dialog. One still being made may fail: hand over its promise,
+ *  or the empty file stays. */
+export async function keep(b: Blob | Promise<Blob>, name: string, to: FileSystemFileHandle | null): Promise<void> {
+  if (!to) return download(await b, name)
   try {
-    await b.stream().pipeTo(await to.createWritable())   // whole, or not at all: the old file stands until it is closed
+    await (await b).stream().pipeTo(await to.createWritable())   // whole, or not at all: the old file stands until it is closed
   } catch (e) {
     // The dialog has made an empty file; one that was there before is left as it was.
     if (!(await to.getFile().catch(() => null))?.size) await (to as { remove?: () => Promise<void> }).remove?.().catch(() => {})
