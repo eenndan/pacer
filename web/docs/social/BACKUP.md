@@ -71,3 +71,7 @@ left in the store through the same. A new name in localStorage fails `npm run ch
 
  `readBackup` and `pacerbackup` in `scripts/edge-cases.mjs` are a second
 implementation, written from this page.
+
+**The community's records** (WEB-235: messages, stories, comparisons, duels and the like) are made anew by `community/shape.ts`, field by field, as the others are by
+`backupCheck.ts`: one of another shape is left out and counted. At most 100,000 of them, and 500,000 things of any kind in one file. A driver of a lap from a file
+who is here already stays as they are, and a new one never takes the handle of a friend or of a sample driver.
