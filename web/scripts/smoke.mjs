@@ -238,7 +238,7 @@ const WALKS = {
   },
   'corner-by-its-name': async ({ page, go, on }) => {
     await demo({ go, on })
-    const map = on('img', 'Track map')
+    const map = on('img', /^Track map/)
     await until(page, () => document.querySelector('.slot-map > canvas')?.__map?.comet, 'the map has no hands')
     const [x, y] = await map.evaluate((c) => c.__map.names.get(5))
     await map.click({ position: { x, y } })

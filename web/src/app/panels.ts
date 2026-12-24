@@ -44,9 +44,19 @@ export function usePanels(): Panels {
   return v
 }
 
+let rest: [number, number] | null = null
+/** WEB-254: the pointer lies where it pressed what opened the tab: the page came under it, nobody pointed at what is there now. */
+export function resting(e: Event): boolean {
+  const { clientX: x, clientY: y } = e as PointerEvent
+  if (e.type !== 'pointerover') return false
+  if (rest && (rest[0] !== x || rest[1] !== y)) rest = null
+  return !!rest
+}
+
 /** Shows a tab, on one of its parts: a group or any section of Stats, a view of Corners. `focus`: the keyboard goes there too. */
 export function showTab(tab: Tab, part?: string, focus = false): void {
-  const open = { ...now.open }
+  const open = { ...now.open }, by = window.event
+  rest = by instanceof MouseEvent ? [by.clientX, by.clientY] : null
   if (tab === 'stats' && part) open.stats = GROUPS.find((g) => g[0] === part || (g[2] as readonly string[]).includes(part))?.[0] ?? open.stats
   if (tab === 'corners' && part) open.corners = part
   setPanels({ tab, open, max: now.max === 'side' ? 'side' : null })
