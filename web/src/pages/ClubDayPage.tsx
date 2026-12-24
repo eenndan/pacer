@@ -21,7 +21,6 @@ import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
-import { NotHere } from '../social/NotHere'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareALap'
 import { Heading, failed, plural } from '../social/ui'
@@ -29,7 +28,7 @@ import type { PageProps } from './index'
 
 export default function ClubDayPage({ args }: PageProps) {
   const [club, key] = args as [string, string], d = useLive(() => dayPage(club, key), [club, key], CLUBS)
-  if (d.error) return <NotHere title={d.error} label="The club" href={to.club(club)} retry={d.retry} />
+  if (d.error) return <Empty icon="flag-checkered" title={d.error.replace(/\.$/, '')} action={{ label: 'All clubs', href: '#/clubs' }} />
   return d.data ? <Day d={d.data} /> : <div class="bd" aria-busy="true" aria-label="Loading the day"><Skeleton h={56} /><Skeleton h={420} radius={18} /></div>
 }
 
