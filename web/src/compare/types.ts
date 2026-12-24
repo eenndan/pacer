@@ -39,7 +39,12 @@ export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes
 export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }
 export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: its clock and its speed do not agree (steady.ts), so more is level. */ unsteady: boolean[] }
 
-export type Channel = 'delta' | 'speed' | 'across' | 'along' | 'pedals'
+/** `diff`: the speed difference to the reference. */
+export type Channel = 'delta' | 'speed' | 'diff' | 'across' | 'along' | 'pedals'
+/** The charts' x axis: the reference's metres, or its seconds. Either way what stands on one upright is one place on the track. */
+export type Axis = 'm' | 's'
+/** What the map shows. */
+export type MapShows = 'quicker' | 'gain' | 'speed' | 'lines'
 export interface CompareState {
   laps: LapPost[]            // slot order; slot 0 is the reference
   focus: number              // whose losses are listed

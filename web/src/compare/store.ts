@@ -9,7 +9,7 @@ import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { askCompare } from './ask'
 import { WHOLE, held } from './chartDraw'
-import { type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type Part, type Span, type View } from './types'
+import { type Axis, type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type MapShows, type Part, type Span, type View } from './types'
 
 /** A lap in the tray. */
 export interface Slot {
@@ -37,23 +37,29 @@ export interface State {
   part: number | null
   sync: Lock
   playing: boolean; rate: number; loop: boolean
-  channels: Channel[]
+  /** The chart's rows, top to bottom. */
+  channels: Channel[]; axis: Axis
+  /** What the map was asked to show; null: what the page thinks best there. */
+  shows: MapShows | null
   pair: [number, number]
   race: boolean
   /** How the two pictures lie, once it was chosen here or named by the address (WEB-255). */
   view?: View
 }
+export const ALL: readonly Channel[] = ['delta', 'speed', 'diff', 'across', 'along', 'pedals']
 type Hear = () => void
 
-const CHANNELS_KEY = 'pacer.compare.channels'
+const CHANNELS_KEY = 'pacer.compare.channels', AXIS_KEY = 'pacer.compare.axis'
+/** The rows there are of what a store or an address says, each once. */
+export const rowsOf = (v: readonly string[]): Channel[] => [...new Set(v)].filter((c): c is Channel => (ALL as readonly string[]).includes(c))
+const axisKept = (): Axis => { try { return localStorage.getItem(AXIS_KEY) === 's' ? 's' : 'm' } catch { return 'm' } }
 const channelsKept = (): Channel[] => {
-  try { const v = JSON.parse(localStorage.getItem(CHANNELS_KEY) ?? 'null') as Channel[] | null; if (Array.isArray(v) && v.length) return ALL.filter((c) => v.includes(c)) } catch { /* the usual ones */ }
+  try { const v = JSON.parse(localStorage.getItem(CHANNELS_KEY) ?? 'null') as Channel[] | null; if (Array.isArray(v)) { const ok = rowsOf(v); if (ok.length) return ok } } catch { /* the usual ones */ }
   return innerWidth < 1100 ? ['delta', 'speed'] : ['delta', 'speed', 'pedals']
 }
-export const ALL: readonly Channel[] = ['delta', 'speed', 'across', 'along', 'pedals']
 
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is while the lap plays: a second, thin line. */
   hover: number | null = null
@@ -69,8 +75,17 @@ export class Studio {
   set(p: Partial<State>): void {
     if (Object.entries(p).every(([k, v]) => this.s[k as keyof State] === v)) return
     this.s = { ...this.s, ...p }
-    if (p.channels) try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(p.channels)) } catch { /* until the page is left */ }
     for (const f of [...this.heard]) f()
+  }
+  /** The reader's own choice of rows and axis is kept; that of a link somebody sent is not (`set`). */
+  rows(channels: Channel[]): void { if (channels.length) { this.set({ channels }); try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(channels)) } catch { /* until the page is left */ } } }
+  along(axis: Axis): void { this.set({ axis }); try { localStorage.setItem(AXIS_KEY, axis) } catch { /* until the page is left */ } }
+  /** A row put in or out. It goes in after those that stand before it by habit. */
+  row(ch: Channel): void {
+    const was = this.s.channels
+    if (was.includes(ch)) return this.rows(was.filter((c) => c !== ch))
+    const at = Math.max(-1, ...was.map((c, i) => (ALL.indexOf(c) < ALL.indexOf(ch) ? i : -1)))
+    this.rows([...was.slice(0, at + 1), ch, ...was.slice(at + 1)])
   }
   on(f: Hear): () => void { this.heard.add(f); return () => void this.heard.delete(f) }
   onCursor(f: Hear): () => void { this.moved.add(f); return () => void this.moved.delete(f) }
@@ -112,12 +127,17 @@ export class Studio {
     if (no) toast(no, { bad: true })
     const was = this.s.slots[this.s.focus]?.key, kept = slots.findIndex((x) => x.key === was), mine = slots.findIndex((x, i) => i > 0 && x.post.mine)
     const f = slots.length < 2 ? 0 : focus ?? (kept > 0 ? kept : mine > 0 ? mine : 1)
+    // Another reference, a lap more or less: the corner that is looked at stays the one looked at.
+    if (this.s.slots.length) this.wanted = this.partName()
+    const keep = this.s.slots.length > 0 && slots.length > 1
     // The two on video: the reference and the focus lap.
-    this.set({ slots, answer: null, focus: f, part: null, window: WHOLE, stretch: WHOLE, race: false, sync: 'place', pair: [0, f || Math.min(1, slots.length - 1)] })
+    this.set({ slots, answer: null, focus: f, part: null, window: keep ? this.s.window : WHOLE, stretch: keep ? this.s.stretch : WHOLE, race: false, sync: 'place', pair: [0, f || Math.min(1, slots.length - 1)] })
     void this.ask()
   }
   /** Whose losses are listed, and whose video plays beside the reference's. */
-  look(i: number): void { if (i) this.set({ focus: i, pair: [0, i] }) }
+  look(i: number): void { if (i && this.s.slots[i]) this.set({ focus: i, pair: [0, i] }) }
+  /** The next lap's losses, round the table. */
+  lookNext(): void { const n = this.s.slots.length; if (n > 2) this.look((this.s.focus % (n - 1)) + 1) }
   update(key: string, p: Partial<Slot>): void {
     if (!this.s.slots.some((x) => x.key === key)) return
     this.set({ slots: this.s.slots.map((x) => (x.key === key ? { ...x, ...p } : x)) })
@@ -142,7 +162,8 @@ export class Studio {
     try {
       const answer = await askCompare({ laps: slots.map((x) => x.tele ?? x.post.trace), ref: 0, outline })
       if (turn !== this.turn) return
-      this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts) })
+      const lost = this.wanted !== null && this.partNamed(this.wanted, answer.parts) === null
+      this.set({ answer, part: this.wanted === null ? this.s.part : this.partNamed(this.wanted, answer.parts), ...(lost ? { window: WHOLE, stretch: WHOLE } : {}) })
       this.wanted = null
       if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
     } catch (e) { console.warn('[compare]', e) }
@@ -179,10 +200,10 @@ export class Studio {
   select(i: number, play = !reducedMotion()): void {
     const w = this.stretchOf(i), slow = this.s.part === null || this.s.race ? 0.5 : this.s.rate
     this.start = play
-    this.set({ part: i, window: w, stretch: w, loop: true, rate: slow, race: false, sync: 'place' })
+    this.set({ part: i, window: w, stretch: w, loop: true, rate: slow, race: false, sync: 'place', ...(this.s.part === i ? {} : { shows: null }) })
   }
   /** The whole lap again. */
-  whole(): void { this.set({ part: null, window: WHOLE, stretch: WHOLE, rate: 1 }) }
+  whole(): void { this.wanted = null; this.set({ ...(this.s.part === null ? {} : { shows: null }), part: null, window: WHOLE, stretch: WHOLE, rate: 1 }) }
   private resting: ReturnType<typeof setTimeout> | undefined
   /** A hand on a chart or the map. */
   zoom(window: Span): void {
@@ -196,6 +217,15 @@ export class Studio {
     this.start = on
     this.set(on ? { race: true, sync: 'moment', loop: false, part: null, window: WHOLE, stretch: WHOLE, rate: 1 } : { race: false, sync: 'place', loop: true, rate: 1 })
     if (on) this.seek(0)
+  }
+
+  /** The corner after the one looked at, or before it, as the track goes. */
+  corner(by: 1 | -1): void {
+    const all = this.s.answer?.corners ?? [], { part } = this.s
+    if (!all.length) return
+    const after = part === null ? all.findIndex((c) => c.apex > this.at) : all.findIndex((c) => c.part > part), here = all.findIndex((c) => c.part === part)
+    const to = by > 0 ? (after < 0 ? 0 : after) : here >= 0 ? here - 1 : (after < 0 ? all.length : after) - 1
+    this.select(all[(to + all.length) % all.length]!.part)
   }
 
   /** Whole milliseconds the focus lap loses (+) in a part. */
