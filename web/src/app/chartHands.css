@@ -35,14 +35,9 @@
 .hands-a { width: 1px; background: var(--fg); }
 .hands-a::after, .hands-b::after { content: "A"; position: absolute; right: 2px; bottom: 6px; padding: 0 3px; border-radius: 2px; background: #15181ed9; }
 .hands-b::after { content: "B"; } .hands-a[data-cap=B]::after { content: "B"; } .hands-b[data-cap=A]::after { content: "A"; }
-.laps .lay { position: relative; display: inline-flex; margin-left: var(--s1); vertical-align: middle; cursor: pointer; }
-.laps .lay input { width: 14px; height: 14px; margin: 0; accent-color: var(--lay, var(--dim)); cursor: inherit; }
-.laps .lay:has(:disabled) { opacity: .4; cursor: default; }
-.laps tr.sel .lay { visibility: hidden; }
 @media (pointer: coarse) {
   .hands button { height: 36px; } .hands button::after { content: ""; position: absolute; inset: -4px 0; } .hands-zoom button:not(:nth-child(2)) { width: 40px; } .stat-pick button { height: 48px; } .hands-key > * { height: 44px; }
   .hands-bar { height: 44px; margin-top: -22px; }
-  .laps .lay { margin-left: var(--s3); } .laps .lay::after { content: ""; position: absolute; inset: -15px -12px -15px -2px; }
 }
 @container pane (max-width: 620px) { .hands-say { flex-basis: 100%; } } /* the room app.css keeps, at any width */
 @media (max-width: 700px) { .hands-say { flex-basis: 100%; } .hands-ctl { width: 100%; margin: 0; } .hands-zoom { margin-left: auto; } .hands.part .hands-seg:not(.hands-zoom), .hands:not(.part) :is([aria-keyshortcuts="-"], [aria-keyshortcuts="0"]) { display: none; } }

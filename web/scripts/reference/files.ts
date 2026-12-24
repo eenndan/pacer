@@ -39,4 +39,4 @@ export async function removeClip(id: string, ext = ''): Promise<void> {
   for (const n of await clipNames()) if (n.startsWith(`${id}.${ext}`)) rmSync(join(CLIPS, n), { force: true })
 }
 
-export { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../../src/social/clipStore'
+export { isSampleFile, sampleFile, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../../src/social/clipStore'

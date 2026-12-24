@@ -187,7 +187,7 @@ export function attach(s: Session): Hands | null {
         e.onclick = (ev) => ev.stopPropagation() // the row's click plays the lap
         e.onmousedown = (ev) => ev.preventDefault() // nor does the keyboard leave the page's keys for a box pressed
         input.onchange = () => lay(n, (e.firstElementChild as HTMLInputElement).checked)
-        tr.cells[0]!.append(e)
+        ;(tr.querySelector('.on-chart') ?? tr.cells[0]!).append(e)
       }
       const k = v!.more.findIndex((x) => x.n === n)
       input.checked = ticked.includes(n)
