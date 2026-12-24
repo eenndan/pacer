@@ -33,3 +33,5 @@
   .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button { min-width: 44px; padding: 0 8px; background: none; } .cs:not(.cs-mid) .cmp:not([data-full]) > .cmp-parts button[aria-pressed=true] { background: var(--c-fg); }
   .cs:not(.cs-mid) .cs-stage[data-film="0"] .cmp:not([data-full]) .cmp-stage[data-n] { --ar: 3.5; --sar: 3.5; }
 }
+/* Where the time goes comes first; telling somebody of it stays in reach at the foot of the column. */
+@media (min-width: 1180px) { .cs:not(.cs-mid) > .cs-side > .cs-share { position: sticky; z-index: 2; bottom: -12px; margin: 0 -12px -12px; padding: 12px; background: var(--bg); } }

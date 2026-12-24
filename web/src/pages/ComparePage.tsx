@@ -141,7 +141,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       {from}
       <div class="cs-bar"><Tray st={st} /></div>
       <div class="cs-main">{stage}<Charts st={st} /><CornerCards st={st} /></div>
-      <aside class="cs-side">{two ? <><Headline st={st} /><Share st={st} /></> : null}{film ? map : null}{alone ? null : losses}</aside>
+      <aside class="cs-side">{two ? <Headline st={st} /> : null}{film ? map : null}{alone ? null : losses}{two ? <Share st={st} /> : null}</aside>
     </div>
   )
 }
