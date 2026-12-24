@@ -117,7 +117,7 @@ export default function Privacy(props: { onGone: () => void }) {
             <Groups of={groups} show={(kind, id) => void run(() => api.hideGroup(kind, id, false))} />
             <Reported list={reports} off={(r) => void run(() => api.unreport(r.id))} />
           </div></details>
-        <Line icon="trash" title="Delete everything I shared" line={gone ?? 'Laps, videos, comments, comparisons, stories, collections, messages and duels. Profile, recordings and friends’ laps stay'}><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete for good?' : 'Delete…'}</button></Line>
+        <Line icon="trash" title="Delete everything I shared" line={gone ?? 'Laps, videos, comments, comparisons, stories, collections, messages, duels and your card for the next session. Profile, recordings and friends’ laps stay'}><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete for good?' : 'Delete…'}</button></Line>
       </Group>
     </div>
   )

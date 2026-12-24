@@ -27,7 +27,8 @@ export const newCorner = (c: Omit<Corner, 'id' | 'at'>): Corner => ({ id: crypto
 
 /** What an older build kept of the corners in focus (`focus:<track>` in `social`), and what a backup of one brings back: into the free places of the track's card. */
 interface Old { id: string; track: string; items: Item[] }
-const settle = async (): Promise<void> => {
+export const settle = async (): Promise<void> => {
+  if (typeof indexedDB === 'undefined') return   // the reference server, in Node
   for (const o of await getAll<Old>('social', IDBKeyRange.bound('focus:', 'focus;', false, true)).catch(() => [])) {
     try {
       await cards.change(cardId('me', o.track), (was) => {

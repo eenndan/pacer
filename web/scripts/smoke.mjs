@@ -286,6 +286,13 @@ const WALKS = {
     await words.waitFor({ state: 'detached' })
     await on('button', 'Undo').click()
     await words.waitFor()
+    step('deleted with everything else')
+    await go('?social-as=apex_otter#/me?privacy')
+    await on('button', 'Delete…').click()
+    await on('button', 'Delete for good?').click()
+    await page.getByText(/^(Deleted: |There was nothing to delete)/).waitFor()
+    await go('?social-as=apex_otter#/card')
+    await on('link', 'Compare laps').waitFor()
   } },
   'card-takes-over-focus': async ({ page, go, on }) => {
     await go('#/card')
