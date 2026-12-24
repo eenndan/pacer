@@ -41,7 +41,7 @@ const STEP = 60
 async function lapsOf(handle: string): Promise<LapPost[]> {
   const all: LapPost[] = []
   for (let next: string | null = null, n = 0; n < 50; n++) {
-    const p = await api.userLaps(handle, next)
+    const p = await api.userLaps(handle, next, 100)   // in pages of 8 a season was 38 questions, one after another (WEB-257)
     all.push(...p.items)
     if (!(next = p.next)) break
   }

@@ -105,9 +105,9 @@ export interface Removed { rec: SessionRecord; cache?: CachedSession }
 /** Out of the store, and what is needed to put it back. */
 export async function remove(rec: SessionRecord): Promise<Removed> {
   let out: Removed = { rec }
-  await change(['sessions', 'cache'], [['sessions', rec.id], ['cache', rec.id]], (now?: SessionRecord, cache?: CachedSession) => {
+  await change(['sessions', 'cache', 'social'], [['sessions', rec.id], ['cache', rec.id]], (now?: SessionRecord, cache?: CachedSession) => {
     out = { rec: now ?? rec, cache }
-    return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }]
+    return [{ store: 'sessions', del: rec.id }, { store: 'cache', del: rec.id }, { store: 'social', del: `~lib:${rec.id}` }]   // its best lap, noted by compare/storeLaps.ts
   })
   return out
 }

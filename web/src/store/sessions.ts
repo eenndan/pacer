@@ -146,6 +146,7 @@ export async function forget(id: string): Promise<void> {
   await write([
     { store: 'sessions', del: id },
     { store: 'cache', del: id },
+    { store: 'social', del: `~lib:${id}` },   // its best lap, noted by compare/storeLaps.ts
   ])
   setCount((await listSessions()).length)
 }
