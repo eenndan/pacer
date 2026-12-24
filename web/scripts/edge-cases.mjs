@@ -961,7 +961,11 @@ const cases = {
     expect((await open(page, gp())) === 'laps', 'no laps')
     await exportStart(page)
     // "Exporting 0%" stands there before a file is picked.
-    await page.waitForFunction(() => window.__savedAs && /[1-9]\d*%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
+    // On CI's processor, three cases at once, a green run waited most of 15 s for the first frames (WEB-251). A failure says how far it was.
+    const far = () => page.evaluate(() => ({ kind: document.querySelector('[data-export]')?.dataset.export, says: ['.xp-open', '.export-foot'].map((q) => document.querySelector(q)?.textContent).join(', '), name: window.__savedAs }))
+    let is = await far()
+    for (const end = Date.now() + 60000; is.kind === 'running' && !(is.name && /[1-9]\d*%/.test(is.says)) && Date.now() < end; is = await far()) await page.waitForTimeout(50)
+    expect(is.kind === 'running' && /[1-9]\d*%/.test(is.says), `no export under way to reload in: ${JSON.stringify(is)}`)
     const name = await page.evaluate(() => window.__savedAs)
     expect(name, 'the export wrote before a file was picked: nothing to look for')
     await page.reload()
