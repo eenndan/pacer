@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { openSend } from '../community/actions'
 import { collect, collectionOf, COLLECTIONS } from '../community/api/collections'
 import type { Collection } from '../community/types'
+import { Shot } from '../community/Shot'
 import { useLive } from '../community/use'
 import { MAX_LAPS } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
@@ -44,7 +45,7 @@ export default function CollectionPage({ args }: PageProps) {
   const id = args[0]!, { data: c, error, retry } = useLive(() => collectionOf(id), [id], COLLECTIONS), [picked, pick] = useState<string[] | null>(null)
   if (error) return <Failed line={error} retry={retry} />
   if (!c) return <div class="cln"><Waiting /></div>
-  const track = picked?.length ? c.items.find((i) => i.post.id === picked[0])?.post.track.id : null, first = c.items[0]?.post
+  const track = picked?.length ? c.items.find((i) => i.post.id === picked[0])?.post.track.id : null
   const flip = (p: LapPost) => pick((was) => {
     const now = was ?? []
     if (now.includes(p.id)) return now.filter((x) => x !== p.id)
@@ -55,7 +56,7 @@ export default function CollectionPage({ args }: PageProps) {
   return (
     <div class="cln">
       <header class="cln-head" data-theme="dark">
-        {first ? <span class="cln-art"><Pic post={first} ratio="16:9" /></span> : null}
+        {c.items.length ? <span class="cln-art">{c.items.slice(0, 5).map(({ post }) => <span key={post.id}><Shot post={post} ratio="4:5" /></span>)}</span> : null}
         <div class="cln-id">
           <Heading title={c.title} class="k-title" />
           {c.about ? <p>{c.about}</p> : null}
@@ -68,7 +69,7 @@ export default function CollectionPage({ args }: PageProps) {
         {c.mine ? <button type="button" class="k-icon-btn" aria-label="Edit collection" onClick={() => openCollectionForm({ of: c })}><Icon name="pencil-simple" size={20} /></button> : null}
       </div>
       {c.items.length ? (
-        <Grid label="Laps" class="cln-grid">
+        <Grid label="Laps" class={`cln-grid ${c.items.length < 4 ? 'few' : ''}`}>
           {c.items.map(({ post, note }) => {
             const at = picked?.indexOf(post.id) ?? -1, other = !!track && post.track.id !== track
             return (
