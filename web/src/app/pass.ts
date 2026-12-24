@@ -31,8 +31,8 @@ import { sampleAtLapDist } from './WhereTime'
 const RATES = [0.25, 0.5, 1, 2], SLOW = 0.25
 const SLACK_S = 0.25, PARK_S = 2 // CentralView._PASS_ZOOM_SLACK_S, _PASS_PARK_MAX_S
 const SCALE_BAR_MAX_PX = 96, HINT_MS = 6000
-const NOT_WHOLE = 'Loop needs a corner: a whole-lap compare has no pass to loop. Compare at a corner (Where the time is ▸ Compare) and L loops it in both videos'
-const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Quickest passes"
+const NOT_WHOLE = 'Loop needs a corner: a whole-lap compare has no pass to loop. Compare at a corner (Coaching ▸ Compare) and L loops it in both videos'
+const NO_PASS = "Loop needs a pass playing: play one from Corners"
 
 /** What is driven: VideoSync, or the demo's VirtualClockSync (no sound). */
 export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'toggle' | 'onFrame' | 'lapN'> & Partial<Pick<VideoSync, 'playWanted'>> & { toggleMute?(): boolean }
@@ -313,7 +313,7 @@ function ownsSideways(el: HTMLElement | null): boolean {
 }
 
 /** N: the next biggest Δ loss of the lap on the chart; after the last, the whole lap. */
-function nextLoss(): void {
+export function nextLoss(): void {
   const c = chart(), s = store.get().session, n = store.get().selectedLapN, d = c?.delta
   const lap = s?.laps.find((l) => l.n === n)
   if (!c || !s || !lap) return
