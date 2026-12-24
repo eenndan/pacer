@@ -41,7 +41,7 @@ export function Tray(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (
-    <div class="cs-tray" role="group" aria-label="The laps compared">
+    <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
       {slots.map((x, i) => {
         const d = st.gapOf(i), { post } = x, odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
         return (

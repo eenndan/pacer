@@ -5,6 +5,8 @@ import { Icon } from '../kit/Icon'
 import { Skeleton } from '../kit/controls'
 import { DeltaPill, LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
+import { isSample } from '../world/poster'
+import { usePoster } from '../world/WorldPoster'
 import { api } from '../social/api'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
@@ -29,15 +31,15 @@ async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; clo
   const best = learn ? await api.post(learn.mine.id).catch(() => null) : null
   const ahead = learn && best ? learn.laps.filter((l) => l.post.id !== mine[0]?.ref.id || learn.laps.length === 1).map((l): Pair => ({ ref: l.post, own: best })) : []
   const kept = recents().filter((r) => !r.ids.some((i) => /^(open-|rec:)/.test(i))).slice(0, 6), found = await lapsOf(kept.flatMap((r) => r.ids.slice(0, 2)))
-  const last = flat(kept.map((r): Pair | null => { const [ref, own] = r.ids.map((i) => found.get(i)); return ref && own ? { ref, own } : null }))
+  const last = flat(kept.map((r): Pair | null => { const [ref, own] = r.ids.map((i) => found.get(i)); return ref && own ? { ref, own } : null })).filter((p, i, all) => all.findIndex((x) => x.ref.id === p.ref.id && x.own.id === p.own.id) === i)
   const tight = book.flatMap((t) => t.classes.flatMap((c) => (c.marginS !== null && c.marginS >= 0.15 ? [{ id: t.track.id, c }] : []))).sort((a, b) => a.c.marginS! - b.c.marginS!).slice(0, 7)
   const close = flat(await Promise.all(tight.map(async ({ id, c }): Promise<Pair | null> => { const [a, b] = await api.leaderboard(id, { vehicleClass: c.vehicleClass }); return a && b ? { ref: a.post, own: b.post } : null })))
   return { mine, ahead, last, close }
 }
 
 function Half(props: { post: LapPost; slot: 0 | 1 }) {
-  const { post, slot } = props, poster = post.media?.posterUrl
-  return <span class="cv-half" data-slot={slot}>{poster ? <img src={poster} alt="" loading="lazy" decoding="async" /> : <TrackArt line={post.trace} zoom={1.25} turn={slot ? 0 : 0} />}</span>
+  const { post, slot } = props, drawn = usePoster(post, '1:1'), poster = post.media?.posterUrl ?? drawn
+  return <span class="cv-half" data-slot={slot}>{poster ? <img src={poster} alt="" loading="lazy" decoding="async" /> : <TrackArt line={post.trace} zoom={1.1} />}</span>
 }
 function PairCard(props: { pair: Pair; big?: boolean }) {
   const { pair: { ref, own }, big } = props, name = `${nameOf(own)} and ${nameOf(ref)} at ${ref.track.name}`
@@ -55,7 +57,7 @@ export function CompareStart() {
   return (
     <div class="k-page cv">
       <header class="cv-top">
-        <h1 class="k-title" tabIndex={-1}>Compare</h1>
+        <h1 class="k-title" tabIndex={-1}>Compare{hero && isSample(hero.ref) ? <span class="k-tag">Sample</span> : null}</h1>
         <button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button>
       </header>
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}

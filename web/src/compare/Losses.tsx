@@ -5,6 +5,7 @@ import { U, kmh } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
+import { isSample } from '../world/poster'
 import { deltaOf } from './chartDraw'
 import { nameOf } from './CompareStage'
 import { type Loss, type Losses as Lists, lossesOf, summary } from './say'
@@ -39,7 +40,7 @@ export function Headline(props: { st: Studio }) {
     <header class="cs-head">
       <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{nameOf(own)} {d < 0 ? 'ahead of' : 'behind'} {ref.mine ? 'your other lap' : ref.author.name}</>}</span></div>
       <p class="cs-say">{line ?? <span class="k-skel" style={{ height: '42px' }} />}</p>
-      {apart.length ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}</p> : null}
+      {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-tag">Sample</span> : null}</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
     </header>
   )

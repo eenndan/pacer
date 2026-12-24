@@ -85,9 +85,10 @@ export function QuickMap(props: { st: Studio; stage?: boolean }) {
         onPointerUp={(e) => { const p = press.current; press.current = null; if (!p || Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 8) return; const h = hit(e); if (h && h.part !== part) st.select(h.part); else if (part !== null) st.whole() }}>
         <canvas ref={c.still} aria-hidden="true" /><canvas ref={c.moving} aria-hidden="true" />
         <div ref={tip} class="cs-tip" hidden><b /><span class="tnum" /></div>
-        {race ? <RaceLadder st={st} /> : null}
+        {race && props.stage ? <RaceLadder st={st} /> : null}
         {window[1] - window[0] < 0.999 ? <button type="button" class="cs-map-whole" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => st.whole()}><Icon name="arrows-out" size={18} />Whole lap</button> : null}
       </div>
+      {race && !props.stage ? <RaceLadder st={st} below /> : null}
       <div class="cs-map-foot" onPointerDown={(e) => e.stopPropagation()}>
         <Segmented label="What the map shows" options={MODES} value={mode} onChange={pick} />
         {slots.length > 1 ? <button type="button" class="k-btn small" aria-pressed={race} onClick={() => st.runRace(!race)}><Icon name={race ? 'x' : 'flag-checkered'} size={18} />{race ? 'End race' : 'Race'}</button> : null}

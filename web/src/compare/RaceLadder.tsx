@@ -10,7 +10,7 @@ import { type Studio, useCursor, useStudio } from './store'
 import './RaceLadder.css'
 
 const ROW = 40
-export function RaceLadder(props: { st: Studio }) {
+export function RaceLadder(props: { st: Studio; below?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), rate = useStudio(st, (s) => s.rate), playing = useStudio(st, (s) => s.playing), answer = useStudio(st, (s) => s.answer)
   const box = useRef<HTMLOListElement>(null), end = useRef<HTMLDivElement>(null)
   useCursor(st, () => {
@@ -20,14 +20,14 @@ export function RaceLadder(props: { st: Studio }) {
       if (!li) return
       li.style.transform = `translateY(${k * ROW}px)`
       li.classList.toggle('first', !k)
-      li.querySelector('.g')!.textContent = !k ? 'Leads' : r.gapS < TOGETHER_S ? 'Together' : gap(r.gapS)
+      li.querySelector('.g')!.textContent = !over && (runs[1]?.gapS ?? 1) < TOGETHER_S && r.gapS < TOGETHER_S ? 'Together' : !k ? (over ? 'Home' : 'Leads') : gap(r.gapS)
     })
     end.current!.hidden = st.at < 0.999
   }, [slots])
   const order = slots.map((x, i) => ({ x, i })).sort((a, b) => a.x.post.lapTimeS - b.x.post.lapTimeS)
   const where = answer ? decidedIn(answer) : null
   return (
-    <div class="cs-race" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+    <div class={`cs-race ${props.below ? 'below' : ''}`} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
       <ol ref={box} class="cs-ladder" style={{ height: `${slots.length * ROW}px` }}>
         {slots.map((x, i) => <li key={x.key}><i class="cs-dot" data-slot={i}>{i + 1}</i><b>{nameOf(x.post)}</b><span class="g tnum" /></li>)}
       </ol>
