@@ -13,7 +13,7 @@ import './taste.css'
 const RATE = 2, ROUNDS = 2, GAP_S = 1.4, ACROSS_M = 130   // times as fast as driven; a gap one can see
 
 /** A record and a lap of the same class and weather some way behind it. */
-async function two(): Promise<[LapPost, LapPost] | null> {
+export async function two(): Promise<[LapPost, LapPost] | null> {
   const r = await reader(), boards = new Map<string, LapPost[]>()
   for (const p of r.posts) if (ranked(p) && !p.mine) { const k = `${p.track.id}|${p.vehicleClass}|${p.conditions}`; boards.set(k, [...(boards.get(k) ?? []), p]) }
   let best: [LapPost, LapPost] | null = null, off = Infinity
