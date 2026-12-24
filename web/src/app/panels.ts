@@ -49,7 +49,7 @@ let rest: [number, number] | null = null
 export function resting(e: Event): boolean {
   const { clientX: x, clientY: y } = e as PointerEvent
   if (e.type !== 'pointerover') return false
-  if (rest && (rest[0] !== x || rest[1] !== y)) rest = null
+  if (rest && Math.hypot(rest[0] - x, rest[1] - y) > 2) rest = null   // a click is told in whole pixels
   return !!rest
 }
 

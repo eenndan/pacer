@@ -10,3 +10,7 @@
 
 - Web: on a phone the live readout and g dial buttons show without a scroll, the Coaching tab opens
   the debrief, and a chart button that can't be used says why.
+
+### Fixed
+
+- Web: on a phone the groups of Stats stay under the tabs, not across the middle of the page.
