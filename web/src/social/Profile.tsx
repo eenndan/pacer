@@ -31,6 +31,7 @@ import { shareALap } from './shareFirst'
 import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, plural, useAsync } from './ui'
 
+const myClubs = () => import('../clubs/MyClubs')
 const teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
 const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
@@ -161,7 +162,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
         {apart.data?.of ? <Between apart={apart.data.of} /> : null}
         <Later key={`kept ${user.handle}`} quiet load={kept} with={{ handle: user.handle }} />
-        <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />
+        <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />{own ? <Later quiet load={myClubs} with={{}} /> : null}
         {tracks.length > 1 ? (
           <div class="pf-high" role="group" aria-label="Tracks">
             {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackArt line={l.trace} /></span><span>{l.track.name}</span></button>)}

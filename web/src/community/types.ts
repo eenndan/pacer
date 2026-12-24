@@ -141,5 +141,9 @@ export interface Collection { id: string; owner: User; title: string; about: str
 export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility }
 export const COLLECTION_MAX = 100
 
+// ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
+
+export const CLUB_NOTE_MAX = 280
+
 /** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
 export type Compares = Commenters

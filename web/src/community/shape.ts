@@ -2,10 +2,11 @@
 // names here, each field held to its range, as social/backupCheck.ts does for the laps: one of another shape would stop every page that lists it,
 // at every start. A new collection, or a new field of one, belongs here too; scripts/contract/backup_check.ts looks for the collections. Pure, no DOM.
 import { drawingOf, markOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
+import { meetOf } from '../clubs/rules'
 import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
 import { plainText } from '../social/outside'
 import type { Dump, Kept } from './store'
-import { DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { CLUB_NOTE_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -53,6 +54,8 @@ export const SHAPES: Record<string, Of> = {
   duels: of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
     'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) }),
   'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
+  'club-days': of({ ...said, club: id, day: (v) => (typeof v === 'string' && meetOf(v) ? id(v) : no()), 'title?': text(TITLE_MAX, 1) }), 'club-corners': of({ ...said, club: id, week: int(0, 1e5), track: id, vehicleClass: one(...VEHICLE_CLASSES), corner }),
+  'club-notes': of({ ...said, club: id, track: id, vehicleClass: one(...VEHICLE_CLASSES), corner, text: text(CLUB_NOTE_MAX, 1) }), 'club-guests': of({ ...said, club: id, user: id }), 'club-covers': of({ ...said, track: id }),
   guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),
 }
 /** A record out of a backup, made anew; null: it does not hold; undefined: a collection this build knows nothing of. */
