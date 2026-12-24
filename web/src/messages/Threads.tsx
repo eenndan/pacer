@@ -24,14 +24,14 @@ function Row(props: { t: Thread; on: boolean }) {
   return (
     <a class={`ms-row ${news ? 'new' : ''}`} href={to.messages(t.id)} aria-current={on ? 'page' : undefined}>
       <Faces people={t.people} size={56} />
-      <span class="ms-what"><b>{nameOf(t)}</b><span class="ms-last"><span>{lineOf(t, t.last)}</span>{t.last ? <time title={full(t.last.at)}> · {ago(t.last.at)}</time> : null}</span></span>
+      <span class="ms-what"><b>{nameOf(t)}</b><span class="ms-last"><span>{lineOf(t, t.last)}</span>{t.last ? <time title={full(t.last.at)}> · {ago(t.last.at)}{t.sample ? ' · Sample' : ''}</time> : null}</span></span>
       {t.muted ? <Icon name="speaker-slash" size={18} label="Muted" class="ms-quiet" /> : null}
       {news ? <span class="ms-dot" role="img" aria-label={`${t.unread} new`} /> : null}
     </a>
   )
 }
 export function Threads(props: { all: Thread[] | null; error: string | null; retry: () => void; /** There are older ones. */ more?: () => void; open: string | null; signedIn: boolean | null; onNew: (from: HTMLElement) => void; onJoin: () => void }) {
-  const [met, meet] = useState(false), { open } = props, all = met ? props.all : null, asks = (all ?? []).filter((t) => t.request), rest = (all ?? []).filter((t) => !t.request)
+  const [met, meet] = useState(false), { open } = props, all = met && props.all ? [...props.all].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)) : null, asks = (all ?? []).filter((t) => t.request), rest = (all ?? []).filter((t) => !t.request)
   const [box, go] = useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest
   return (
     <section class="ms-list" aria-label="Conversations">

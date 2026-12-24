@@ -7,6 +7,7 @@ import type { AnalysisNote } from '../community/types'
 import type { LapPost, User } from '../social/contracts'
 import type { Person } from './letter'
 import type { Talk } from '../talk/clock'
+import type { Out } from './talks'
 import { doubtOf, earlier, rawOf, whoOf, type Doubt, type Said, type Sent as FromFile } from './person'
 
 export interface KeptLetter {
@@ -33,18 +34,18 @@ export const writerOf = (r: Reader, k: KeptLetter): User | undefined => { const 
 
 // ---- who sent it, and what became of it (WEB-288) ----------------------------------------------------------
 /** Beside a friend's lap, by its post. `sentMs`: my lap that went to them for it. `seen`: opened with mine beside it, or put aside. */
-interface More { id: string; by: string; /** The helmet its file came with. */ seed?: number; sentMs?: number; seen?: number }
+interface More { id: string; by: string; /** The helmet its file came with. */ seed?: number; sentMs?: number; /** What became of that file (went.ts). */ out?: Out; seen?: number }
 interface Same { id: string; by: string; as: string }
 export const FRIENDS = [LETTERS, 'friend-more', 'friend-same'] as const
 const more = collection<More>('friend-more'), sameAs = collection<Same>('friend-same')
 export const beside = async (post: string, f: (m: More) => More): Promise<void> => { const { id } = await reader(), at = `${id}|${post}`; await more.change(at, (was) => f(was ?? { id: at, by: id })) }
-export const noteAnswered = (post: string, lapTimeS: number): Promise<void> => beside(post, (m) => ({ ...m, sentMs: Math.round(lapTimeS * 1000), seen: Date.now() }))
+export const noteAnswered = (post: string, lapTimeS: number, out: Out = 'saved'): Promise<void> => beside(post, (m) => ({ ...m, sentMs: Math.round(lapTimeS * 1000), out, seen: Date.now() }))
 export const noteSeen = (post: string): Promise<void> => beside(post, (m) => ({ ...m, seen: m.seen ?? Date.now() }))
 /** This driver is `as`, or with their own name nobody else. Null: the reader takes it back. */
 export async function sayWho(raw: string, as: string | null): Promise<void> { const { id } = await reader(), at = `${id}|${raw}`; await (as === null ? sameAs.remove(at) : sameAs.put({ id: at, by: id, as })) }
 
 /** One lap a friend sent, with all that is known of it. `lap.author.id` is the person, whom two files may share or one name may hide two of. */
-export interface FriendLap { lap: LapPost; raw: string; at: number; letter?: KeptLetter; sentMs?: number; seen?: number; doubt?: Doubt }
+export interface FriendLap { lap: LapPost; raw: string; at: number; letter?: KeptLetter; sentMs?: number; out?: Out; seen?: number; doubt?: Doubt }
 /** What was put together under one name by the reader's word: to be taken apart again. */
 export const joinedBy = async (person: string): Promise<string[]> => { const { id } = await reader(); return (await sameAs.list()).flatMap((s) => (s.by === id && s.as === person && s.id !== `${id}|${person}` ? [s.id.slice(id.length + 1)] : [])) }
 
@@ -61,7 +62,7 @@ export async function sentLaps(trackId?: string, r?: Reader): Promise<FriendLap[
   const called = (who: string, name: string): string => { const l = names.get(name) ?? []; if (!l.includes(who)) names.set(name, [...l, who]); const i = names.get(name)!.indexOf(who); return i ? `${name} (${i + 1})` : name }
   const out = sent.map(({ p, k, m, x, at, when }, i) => {
     const raw = rawOf(x), who = whoOf(raw, said), doubt = doubtOf(x, sent.slice(0, i).map((o) => o.x), said)
-    return { p, when, author: { ...p.author, id: who, name: called(who, p.author.name), avatarSeed: x.seed ?? p.author.avatarSeed }, is: { raw, at, ...(k ? { letter: k } : {}), ...(m?.sentMs === undefined ? {} : { sentMs: m.sentMs }), ...(m?.seen === undefined ? {} : { seen: m.seen }), ...(doubt ? { doubt } : {}) } }
+    return { p, when, author: { ...p.author, id: who, name: called(who, p.author.name), avatarSeed: x.seed ?? p.author.avatarSeed }, is: { raw, at, ...(k ? { letter: k } : {}), ...(m?.sentMs === undefined ? {} : { sentMs: m.sentMs, ...(m.out ? { out: m.out } : {}) }), ...(m?.seen === undefined ? {} : { seen: m.seen }), ...(doubt ? { doubt } : {}) } }
   }).filter((o) => !trackId || o.p.track.id === trackId).sort((a, b) => earlier(a.when, b.when))
   const whole = await lapsOf(out.map((o) => o.p.id), from)
   return out.flatMap(({ p, author, is }) => { const lap = whole.get(p.id); return lap ? [{ lap: { ...lap, author }, ...is }] : [] })

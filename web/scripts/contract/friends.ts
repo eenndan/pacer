@@ -10,7 +10,8 @@ import { TALKS, dropFromTalks, noteSent, othersIn, talk, talks, turnSound, type 
 import { api } from '../../src/social/api'
 import type { LapPost, SharedLap, SocialApi } from '../../src/social/contracts'
 import { putSound, soundOf } from '../../src/talk/keep'
-import { openLapFile, readLapFile, writeLapFile } from '../../src/social/lapFile'
+import { insideOf, type Packed } from '../../src/friends/inside'
+import { heard, openLapFile, readLapFile, writeLapFile } from '../../src/social/lapFile'
 import { lapsOf, ok, same, sharing } from './suite'
 import type { Target } from './targets'
 
@@ -45,7 +46,8 @@ async function sent(what: ToSend, put: Record<string, boolean> = {}): Promise<{ 
   end.click()
   await done
   await until(() => !document.querySelector('form.save, .save-ok'), 'the sheet goes')
-  const f = new Blob(bytes), got = await readLapFile(f)
+  const f = new Blob(bytes), got = await readLapFile(f), read = `In it ${(await insideOf(got as Packed, (await api.me())!, heard)).join(', ')}.`
+  ok(says.startsWith(read), `the sheet says "${says}", the file has "${read}"`)   // of every file these cases make (WEB-308)
   return { says, talk, made: { lap: got.lap as SharedLap, letter: got.letter as Letter, text: await f.text() } }
 }
 const turn = (n: number, by: number, note: string, more: Partial<Turn> = {}): Turn => ({ id: id('t', n), by, at: Date.UTC(2026, 11, 20), note, ...more })

@@ -1059,6 +1059,10 @@ const WALKS = {
       await p.addInitScript(() => { window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(window.__saved = o.suggestedName, { create: true }) })
       await p.goto(new URL('#/analyse', url).href)
       await recording(p)
+      await p.getByRole('group', { name: 'Is this the start line?' }).getByRole('button', { name: 'Yes' }).click()
+      await p.getByRole('textbox', { name: 'Track name' }).fill('Harbour Loop')
+      await p.getByRole('button', { name: 'Save', exact: true }).click()
+      await p.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
       for (const [a, b] of [[1, 2], [2, 3]]) {
         await p.evaluate((h) => { location.hash = h }, `#/compare/open-${a}/open-${b}`)
         await p.getByRole('button', { name: 'Send to a friend' }).click()
@@ -1085,7 +1089,12 @@ const WALKS = {
     await asked.setFiles(RECORDING)
     await page.waitForURL(/#\/compare\/f-[^/]+\/open-/, { timeout: 40_000 })
     await on('button', 'Answer with my lap').waitFor()
-    await on('link', 'My analysis').waitFor()
+    step('my recording is at the track his file names')
+    await on('link', 'My analysis').click()
+    await until(page, () => document.querySelector('.track-name')?.textContent === 'Harbour Loop', 'my analysis does not know the track', undefined, 8000)
+    await page.goBack()
+    await on('button', 'Answer with my lap').waitFor()
+    const beside = new URL(page.url()).hash
     step('the second lap')
     await take(page, files[1], 'two.pacerlap')
     await on('heading', /^Dan is back: −0\.\d\d s$/).waitFor()
@@ -1094,7 +1103,26 @@ const WALKS = {
     expect(/#\/compare\/f-[^/]+\/f-/.test(page.url()), `not against Dan's own lap: ${page.url()}`)
     await go('#/compare')
     for (const n of [/^My best before/, /^Send my lap/, /^Open a file/]) await on('button', n).first().waitFor()
-    return (await page.locator('.ways').innerText()).replace(/\n+/g, ', ')
+    const ways = (await page.locator('.ways').innerText()).replace(/\n+/g, ', ')
+    step('an answer that is saved is not with him yet')
+    await page.evaluate((h) => { location.hash = h }, beside)
+    await on('button', 'Answer with my lap').click()
+    await on('dialog', 'About this lap').getByRole('button', { name: 'Next' }).click()
+    const name = on('textbox', 'Your name')
+    await page.getByRole('textbox', { name: /^(Your name|A note)$/ }).first().waitFor()
+    if (await name.count()) { await name.fill('Mia'); await on('button', 'Continue').click() }
+    await on('button', /^Save file/).click()
+    await on('button', 'Done').click()
+    await on('heading', 'Saved for Dan. Did you send it?').waitFor()
+    await on('button', 'Yes, sent').click()
+    await on('heading', 'You sent Dan your lap').waitFor()
+    step('what he did stands before what is invented')
+    await page.evaluate(() => { location.hash = '#/activity' })
+    await on('heading', 'From friends').waitFor()
+    await page.waitForTimeout(500)
+    const rows = await page.locator('.ac section[aria-labelledby] li').evaluateAll((l) => l.filter((x) => x.querySelector('.ac-what')).map((x) => x.querySelector('.ac-what').innerText.replace(/\n/g, ' ')))
+    expect(/^Dan /.test(rows[0]) && !/Sample/.test(rows[0]) && rows.slice(1).every((x) => /^(You|Dan) /.test(x) || /· Sample$/.test(x)), rows.join(' | '))
+    return ways
   },
   'every-route-phone': { as: PHONE, walk: async ({ page, go }) => {
     const wide = []
@@ -1344,8 +1372,19 @@ const WALKS = {
     const sheet = dan.on('dialog', /^Send to /)
     await sheet.getByRole('textbox').fill('I will try that on Sunday')
     expect(await sheet.getByRole('switch', { name: /^The talk so far/ }).getAttribute('aria-checked') === 'true', 'the talk does not go along by itself to those who are in it')
-    await sheet.getByRole('switch', { name: /^Video/ }).click()
+    // They have the lap already: its film is left out, by itself (WEB-308).
+    const film = sheet.getByRole('switch', { name: /^Video/ })
+    await until(dan.page, () => !/Preparing/.test(document.querySelector('.save-rows')?.textContent ?? 'Preparing'), 'the film is not ready', undefined, 60_000)
+    if (await film.count()) expect(await film.getAttribute('aria-checked') === 'false' && /[KM]B/.test(await film.innerText()), `a few words take the film along: ${await film.innerText()}`)
+    await sheet.getByText(/^In it/).waitFor()
+    expect(!/video/.test(await sheet.locator('.save-says p').first().innerText()), await sheet.locator('.save-says').innerText())
     const d = await saved(dan)
+    expect(d.buffer.length < 2e6, `a few words are ${d.buffer.length} bytes`)
+    step('saved is not sent')
+    await dan.on('heading', /^Saved for .*\. Did you send it\?$/).waitFor()
+    await dan.on('button', 'Yes, sent').click()
+    await dan.on('heading', /^Waiting for /).waitFor()
+    await dan.page.reload()
     await dan.on('heading', /^Waiting for /).waitFor()
     step('and Carla reads it as a story')
     await opened(coach, d)
@@ -1354,6 +1393,33 @@ const WALKS = {
     await coach.on('button', /^1 of 3: You$/).click()
     await coach.page.getByText('Brake later here, both of you').first().waitFor()
     return c.said
+  },
+  /** A copied link says where it opens, and a lap of mine is offered as a file instead (WEB-308). */
+  'link-says-where': async ({ page, go, on, step, person }) => {
+    await page.addInitScript(() => { navigator.clipboard.writeText = async (s) => { window.__copied = s } })
+    const copy = async (said) => { await on('button', 'Copy a link to this view').click(); await page.getByText(said).waitFor(); return page.evaluate(() => window.__copied) }
+    step('two laps of the sample')
+    await go('#/compare/s156/s1')
+    const link = await copy('Link copied. It opens on this computer only.'), other = await person()
+    await other.page.goto(link)
+    await other.on('button', 'Copy a link to this view').waitFor()
+    step('a lap of mine')
+    await demo({ go, on })
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
+    await on('menuitem', /^Post lap/).click()
+    const words = 'To be linked', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
+    await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+    await page.getByRole('article').filter({ hasText: words }).getByRole('button', { name: 'Send', exact: true }).click()
+    await on('button', 'Copy link').click()
+    await page.getByText('Link copied. It opens in this browser only.').waitFor()
+    step('as a file instead')
+    await on('button', 'Send a file').click()
+    await on('textbox', 'Your name').fill('Mia')
+    await on('button', 'Continue').click()
+    await on('dialog', 'Send to a friend').getByText(/^In it/).waitFor()
   },
   /** A person's default text of 24 px (WEB-278): no word is cut, and no page scrolls sideways. */
   'big-text': { as: PHONE, walk: async ({ page, ctx, go }) => {

@@ -36,7 +36,7 @@ export default function ReviewsPage({ q }: PageProps) {
     history.replaceState(null, '', to.reviews())   // Back does not open it once more
     ask({ lap, vs: p.get('vs') ?? undefined })
   }, [q])
-  const list = d?.[box] ?? [], tracks = [...new Map(list.map((x) => [x.lap.track.id, x.lap.track.name]))], classes = [...new Set(list.map((x) => x.lap.vehicleClass))], shown = list.filter((x) => (!track || x.lap.track.id === track) && (!cls || x.lap.vehicleClass === cls))
+  const list = d?.[box] ?? [], tracks = [...new Map(list.map((x) => [x.lap.track.id, x.lap.track.name]))], classes = [...new Set(list.map((x) => x.lap.vehicleClass))], shown = list.filter((x) => (!track || x.lap.track.id === track) && (!cls || x.lap.vehicleClass === cls)).sort((a, b) => Number(!!a.sample) - Number(!!b.sample))   // real ones first (WEB-308)
   const mineTo = d?.asked.filter((x) => !x.reviews.some((v) => v.by.id === d.me)).length ?? 0
   return (
     <div class="k-page rvs">

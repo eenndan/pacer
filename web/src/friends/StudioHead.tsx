@@ -1,9 +1,8 @@
 // Over the studio when a lap on the table came from a friend (WEB-229, WEB-288): who sent it, their words, what became of what was noted on their last
 // lap, and the one thing that comes next: the reader's own video, an answer, a better answer, or what to tell them.
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { store as app } from '../app/store'
-import { onKept } from '../community/store'
 import { useLive } from '../community/use'
 import { isLevel, lapLevel } from '../compare/level'
 import type { Slot, Studio } from '../compare/store'
@@ -17,7 +16,9 @@ import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { addVideoFor, expect } from './awaited'
 import { Doubtful, NotedLine, bySeconds, dayOf } from './bits'
-import { FRIENDS, lapBefore, noteAnswered, noteSeen, sentLaps, visits, type FriendLap } from './letters'
+import { FRIENDS, lapBefore, noteSeen, sentLaps, visits, type FriendLap } from './letters'
+import { saySent, wentWords } from './went'
+import { talksOver } from './talks'
 import ReviewHead, { TalkLink, useReview } from './ReviewHead'
 import './studioHead.css'
 
@@ -48,26 +49,24 @@ function FriendHead({ st }: { st: Studio }) {
   }, [wanted])
   // An answer, or a next lap beside their last, that was looked at waits no longer.
   useEffect(() => { if (got && (got.last && got.before || got.settled && got.f.letter?.answers) && got.f.seen === undefined) void noteSeen(key!).catch(() => {}) }, [key, got?.settled, got?.last])
-  const stop = useRef<(() => void) | null>(null)
-  useEffect(() => () => stop.current?.(), [])
   if (!got) return null
   const { f, before, last, settled, best } = got, { author } = f.lap, k = f.letter, name = author.name, gap = own ? own.post.lapTimeS - f.lap.lapTimeS : 0, ahead = own && gap < 0 && !isLevel(gap, lapLevel(own.post, f.lap))
   const answer = (e: MouseEvent) => {
     const from = e.currentTarget as HTMLElement, mine = own!, theirs = slots.find((x) => x.key === f.lap.id)!
-    // The sheet says nothing of how it ended: that a lap of mine went is kept by it (talks.ts noteSent).
-    stop.current?.()
-    const off = stop.current = onKept((names) => { if (names.includes('friend-sent')) { off(); void noteAnswered(f.lap.id, mine.post.lapTimeS).catch(() => {}) } })
     void import('./SendFriend').then((m) => m.sendSlots(from, [theirs, mine], 1, theirs.post)).catch((x) => toast(lineOf(x), { bad: true }))
   }
+  // A file that was saved is with nobody yet (WEB-308): only the reader knows whether they sent it.
+  const back = k?.answers && slots.some((x) => x.key === k.answers), asks = settled && !back && f.out !== 'sent', yes = () => void talksOver([f.lap]).then((t) => saySent(t, [f.lap.id])).catch((x) => toast(lineOf(x), { bad: true }))
   const better = settled && best && ms(best.post.lapTimeS) < ms(own!.post.lapTimeS) ? best : null
   const add = (label: string, first = true) => <button type="button" class={`k-btn ${first ? 'primary' : ''}`} onClick={() => addVideoFor(f.lap.id, name)}><Icon name="video-camera" size={20} />{label}</button>
   // The composer wants two laps that were kept.
   const write = attachOf(st) ? <button type="button" class={`k-btn ${ahead || before ? 'primary' : ''}`} onClick={() => compose(st)}><Icon name="pencil-simple" size={20} />Write to {name}</button> : null
   const next = !own ? (before ? <>{write}{best ? <a class="k-btn" href={to.compare(f.lap.id, best.key)}><Icon name="arrows-left-right" size={20} />Against my lap</a> : add('Add my video', false)}</> : best ? <a class="k-btn primary" href={to.compare(f.lap.id, best.key)}><Icon name="arrows-left-right" size={20} />Against my lap</a> : add('Add my video'))
     : !settled ? <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
+    : asks ? <><button type="button" class="k-btn primary" onClick={yes}><Icon name="check" size={20} />Yes, sent</button><button type="button" class="k-btn" onClick={answer}><Icon name="file-arrow-up" size={20} />Make the file again</button></>
     : better ? <><a class="k-btn primary" href={to.compare(f.lap.id, better.key)}><Icon name="arrows-left-right" size={20} />Answer with my {lapTime(better.post.lapTimeS)}</a>{write}</>
     : ahead && write ? <>{write}{add('Add my next video', false)}</> : <>{add('Add my next video')}{write}</>
-  const title = before ? (last ? <>{name} is back: {bySeconds(f.lap, before.lap)}</> : `Two of ${name}'s laps`) : k?.answers && slots.some((x) => x.key === k.answers) ? `${name} answered your lap` : settled ? `${name} has your lap` : `${name} sent you this lap`
+  const title = before ? (last ? <>{name} is back: {bySeconds(f.lap, before.lap)}</> : `Two of ${name}'s laps`) : back ? `${name} answered your lap` : settled ? wentWords(name, f.out) : `${name} sent you this lap`
   return (
     <header class="fh">
       <a class="fh-face" href={to.user(author.handle)} aria-label={name}><Avatar user={author} size={48} ring="new" /></a>

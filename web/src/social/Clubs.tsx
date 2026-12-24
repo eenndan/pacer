@@ -105,7 +105,7 @@ function OneClub(props: { id: string; q?: string }) {
         <section aria-labelledby="cl-board"><h2 id="cl-board">Leaderboard</h2><Board club={club} me={me} q={props.q} /></section>
         <section aria-labelledby="cl-who">
           <div class="bd-top"><h2 id="cl-who">Drivers</h2>{club.member ? <button type="button" class="k-btn small" onClick={(e) => void openFriends(e.currentTarget, club.id)}><Icon name="plus" size={18} />Add a friend</button> : null}</div>
-          <ul class="gr-people">{club.people.slice(0, all ? undefined : FIRST).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{u.vehicleClass}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
+          <ul class="gr-people">{club.people.slice(0, all ? undefined : FIRST).map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">{[u.vehicleClass, club.sample && u.id !== me?.id && 'Sample'].filter(Boolean).join(' · ')}</span></span></a></li>)}{sent.map((u) => <li key={u.id}><a href={to.user(u.handle)}><Avatar user={u} size={44} /><span><b>{u.name}</b><span class="k-meta">Friend, from lap files</span></span></a></li>)}</ul>
           {club.people.length > FIRST && !all ? <button type="button" class="k-btn small" onClick={() => showAll(true)}>Show all {club.people.length}</button> : null}
         </section>
       </div>
@@ -173,7 +173,7 @@ export function Clubs() {
   return (
     <div class="bd soc-group">
       <header class="bd-top"><Heading title="Clubs" /><div class="bd-acts"><a class="k-btn primary" href={to.club('new')}>New club</a></div></header>
-      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
+      {all.error ? <Failed line={all.error} retry={all.retry} /> : all.data ? all.data.length ? <ClubList list={[...all.data].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || Number(b.member) - Number(a.member))} /> : <Empty icon="users" title="No club yet" line="Make one for the people you drive with." /> : <div class="bd-cards" aria-busy="true" aria-label="Loading">{[0, 1, 2].map((i) => <Skeleton key={i} ratio="4 / 3" radius={18} />)}</div>}
     </div>
   )
 }

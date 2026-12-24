@@ -5,13 +5,14 @@ import { registerHooks } from 'node:module'
 import type { SharedLap } from '../social/contracts'
 import { and, byFile } from './names'
 import { shareWords } from './shareWords'
+import { insideOf, staysOf, type Packed } from './inside'
 import { TURNS_MAX, bounded, merged, voiced, type Turn } from './exchange'
 import { NOTE_MAX, checkLetter, renamed, type Letter } from './letter'
 
 // The pages, their style sheets and the store are nothing here: only what reads and writes a file is.
 const none = 'data:text/javascript,export const api = {}, refreshFeed = 0, lineOf = 0, sourceFor = async () => api.from, fromPost = (p) => p, traceOfLap = (_, l) => l.trace, telemetryOfLap = (_, l) => l.telemetry'
 registerHooks({ resolve: (spec, ctx, next) => (/\.css$|\/(api|kept|ui|mine|storeLaps|fromSession)$/.test(spec) ? { url: none, shortCircuit: true } : next(spec, ctx)) })
-const { checkLap, idOf, ofItsTrack, readLapFile, undated, writeLapFile } = await import('../social/lapFile')
+const { checkLap, heard, idOf, ofItsTrack, readLapFile, undated, writeLapFile } = await import('../social/lapFile')
 
 let bad = 0
 const same = (what: string, got: unknown, want: unknown) => { const [g, w] = [got, want].map((v) => JSON.stringify(v)); if (g !== w) { bad++; console.log(`FAIL ${what}: ${g?.slice(0, 300)}, not ${w?.slice(0, 300)}`) } }
@@ -50,8 +51,8 @@ for (const [what, f, why] of [
   same('nobody speaks as the reader', checkLetter({ ...good, from: { ...from, name: 'You' } }, lap, check).from!.name, 'A friend')
   for (const [what, x] of [['no name', { ...from, name: '\u200b' }], ['a tag', { ...from, name: '<b>x</b>' }], ['a handle that is a path', { ...from, handle: '../x' }], ['a colour of no number', { ...from, avatarSeed: 'red' }], ['a text', 'Carla'], ['a name of 10 MB', { ...from, name: 'x'.repeat(1e7) }]] as const) await refused(`a sender with ${what}`, of({ from: x }), /who sent it/)
   const here = (hostname: string) => ({ hostname, origin: `https://${hostname}`, pathname: '/web/' }), dan = { by: 'Dan', lapTimeS: 44.865, is: 'lap' as const }
-  same('what a shared file says', shareWords(dan, here('pacer.example')), 'Dan, 0:44.865. Can you beat it? Open it in Pacer: https://pacer.example/web/')
-  for (const h of ['localhost', '127.0.0.1', '[::1]', '192.168.1.7', '10.0.0.2', 'mac.local', 'x.localhost']) same(`no address of ${h}`, shareWords(dan, here(h)), 'Dan, 0:44.865. Can you beat it? Save the file, then in Pacer choose Create, Open a lap file.')
+  same('what a shared file says', shareWords(dan, here('pacer.example')), 'Dan, 0:44.865. Can you beat it? The file opens in Pacer, an app in the browser that compares laps: https://pacer.example/web/ (there choose Create, Open a lap file).')
+  for (const h of ['localhost', '127.0.0.1', '[::1]', '192.168.1.7', '10.0.0.2', 'mac.local', 'x.localhost']) same(`no address of ${h}`, shareWords(dan, here(h)), "Dan, 0:44.865. Can you beat it? The file opens in Pacer, an app in the browser that compares laps: there choose Create, Open a lap file. If you don't have it, ask Dan.")
   same('nor a lap of others as mine', shareWords({ ...dan, by: 'Carla', is: 'laps', notes: true }, here('pacer.example')).startsWith('Carla looked at your laps'), true)
   same('whom a file is for', [and([]), and(['Dan']), and(['Dan', 'Mia']), and(['Dan', 'Mia', 'Carl']), byFile({ id: 'f:dan:Dan' }), byFile({ id: 'me' })], ['', 'Dan', 'Dan and Mia', 'Dan, Mia and Carl', true, false])
 }
@@ -99,6 +100,30 @@ same('and nowhere when that lap is not here', renamed(d, () => undefined), undef
   const as = (s: string) => [...s].map((k) => ({ id: k, said: s })), put = (a: string, b: string) => merged(as(a), as(b)).map((x) => x.id).join('')
   same('what came is put to what is here', [put('', 'ab'), put('ab', 'abc'), put('abd', 'abcd'), put('bc', 'abc'), put('ab', 'xy'), put('abc', 'abc')], ['ab', 'abc', 'abcd', 'abc', 'abxy', 'abc'])
   same('and never says it anew', merged(as('ab'), as('abc')).map((x) => x.said), ['ab', 'ab', 'abc'])
+}
+
+{ // What the sheet says is in a file is what the file has when it is read (WEB-308).
+  const me = { handle: 'anna', name: 'Anna' }, ascii = (s: string) => new TextEncoder().encode(s), box = (kind: string, ...in_: Uint8Array[]) => { const n = 8 + in_.reduce((k, b) => k + b.length, 0), b = new Uint8Array(n); new DataView(b.buffer).setUint32(0, n); b.set(ascii(kind), 4); let at = 8; for (const x of in_) { b.set(x, at); at += x.length } return b }
+  const film = (...kinds: string[]) => new Blob([box('ftyp', ascii('isom')), box('moov', ...kinds.map((k) => box('hdlr', new Uint8Array(8), ascii(k)))), box('free', new Uint8Array(64))]), loud = film('vide', 'soun'), mute = film('vide')
+  const g = { across: Array(N).fill(0), along: Array(N).fill(0), source: 'accl' }, full = checkLap({ ...lapOf('Anna', 50), telemetry: { ...lapOf('Anna', 50).trace, g }, caption: 'Mine', setup: { kartType: 'Gearbox', weightKg: 180 }, session: { bestN: 1, laps: [{ n: 1, timeS: 50 }] } }), again = checkLap(lapOf('Anna', 50.5)), figures: any = { bytes: loud.size, width: 2, height: 2, durationS: 51, t: other.trace.t }
+  const talk: any = { v: 1, ms: 9000, first: {}, events: [], sound: 'audio/webm' }, sound = new Blob(['a voice']), said: any = { ...good.analysis }
+  const all: [string, Packed, RegExp[], RegExp[]][] = [
+    ['a lap alone', { lap }, [/line and speeds/], [/video|note|weight|g-force|caption|other|said before|you drove/]],
+    ['all of a lap, without its film', { lap: full, letter: { note: 'Hi', drivenOn: '2026-12-20', others: [] } }, [/g-forces/, /captions/, /weight/, /kart type/, /all laps that day/, /your note/, /day you drove it/], [/video/]],
+    ['its film', { lap, clip: loud }, [/the video with its sound/], []], ['a film without a sound', { lap, clip: mute }, [/the video, which has no sound/], [/with its sound/]],
+    ["a friend's lap beside mine", { lap, letter: { note: '', others: [other] } }, [/Bob's lap/], [/your other|video|your note/]], ['two more of mine', { lap, letter: { note: '', others: [again, checkLap(lapOf('Anna', 52))] } }, [/2 more of your laps, without video/], [/the video/]],
+    ['my other lap and its film', { lap, letter: { note: '', others: [again], clip: figures }, other: { clip: loud } }, [/your other lap, and its video with its sound/], [/the video/]],
+    ['notes', { lap, letter: { note: '', others: [other], analysis: said } }, [/your notes and drawings/], [/talk|voice/]], ['a voice', { lap, letter: { note: '', others: [other], analysis: { ...said, notes: [], text: '', talk } }, sound }, [/your talk, with your voice/], [/your notes/]],
+    ["friends' laps, sent back by somebody else", { lap: checkLap(lapOf('Dan', 49)), letter: { note: '', from: { ...me, avatarSeed: 1 }, others: [other] } }, [/Dan's lap, with their name and face/, /Bob's lap/], [/video|your other/]],
+    ['for somebody who is not in it', { lap, letter: { note: '', others: [], exchange: { id: `x-${'0'.repeat(32)}`, turn: `t-${'0'.repeat(32)}`, people: [{ ...me, avatarSeed: 1 }, { handle: 'mia', name: 'Mia', avatarSeed: 2 }], turns: [] } } }, [/Mia's name/], [/said before/]],
+  ]
+  for (const [what, f, yes, no] of all) {
+    const says = await insideOf(f, me, heard), got = await readLapFile(await writeLapFile(f as Parameters<typeof writeLapFile>[0])), read = await insideOf(got as Packed, me, heard), line = says.join(', ')
+    same(`${what}: said, and read out of the file`, read, says)
+    same(`${what}: ${line}`, [yes.filter((r) => !r.test(line)).map(String), no.filter((r) => r.test(line)).map(String)], [[], []])
+  }
+  const here = { films: [{ mine: true, went: false }], weight: true, day: true }, base = ['GPS positions', 'the recording and its name']
+  same('what stays', [staysOf({ lap }, here), staysOf({ lap: full, letter: { note: '', drivenOn: '2026-12-20', others: [] } }, { ...here, films: [{ mine: true, went: true }] }), staysOf({ lap }, { films: [{ mine: false, went: false }, { mine: false, went: false }], weight: false, day: false })], [[...base, 'your video', 'your weight', 'the day you drove it'], base, [...base, 'their videos']])
 }
 
 const file = await writeLapFile({ lap, letter: l as Letter }), back = await readLapFile(file)

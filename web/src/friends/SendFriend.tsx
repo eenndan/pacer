@@ -19,17 +19,18 @@ import { openSheet } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from '../social/api'
 import { CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type SharedLap, type User, VISIBILITIES, type VehicleClass, type Visibility } from '../social/contracts'
-import { MANIFEST_MAX, fileName, idOf, writeLapFile } from '../social/lapFile'
+import { MANIFEST_MAX, fileName, heard, idOf, writeLapFile } from '../social/lapFile'
 import { sourcesOf } from '../social/mine'
 import { WHO, lineOf, plural, preparing, useMedia } from '../social/ui'
 import { keepLap, postOf } from './keepLap'
 import { NOTE_MAX, OTHERS_MAX, type Letter } from './letter'
-import { letterOf } from './letters'
+import { letterOf, noteAnswered } from './letters'
 import { type MyLap, moreLaps, plain } from './more'
 import { reader, type Reader } from '../community/reader'
 import { and, friendsIn, mayGo } from './names'
 import type { Exchange } from './exchange'
-import { type KeptTalk, keepSent, lapsFor, newTurn, noteSent, othersIn, pack, saidAway, saidHere, talksOver, within } from './talks'
+import { insideOf, staysOf } from './inside'
+import { type KeptTalk, about, keepSent, lapsFor, newTurn, noteSent, othersIn, pack, saidAway, saidHere, talks as allTalks, talksOver, within } from './talks'
 import { clockOf, type Talk } from '../talk/clock'
 import { soundOf } from '../talk/keep'
 import { shareWords } from './shareWords'
@@ -64,20 +65,28 @@ function Switch(props: { icon: IconName; title: string; line?: string; on: boole
   return <button type="button" class="save-row" role="switch" aria-checked={props.on} disabled={props.off} onClick={() => props.set(!props.on)}><Icon name={props.icon} size={22} /><span><b>{props.title}</b>{props.line ? <span class="k-meta">{props.line}</span> : null}</span><i /></button>
 }
 
-function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[]; close: () => void; onDone: () => void }) {
-  const { post, vs, reply, me, close } = props, coach = !post.mine, whom = and(props.to ?? (reply ? [reply.author.name] : friendsIn(vs ? [post, vs] : [post]).map((u) => u.name))), it = whom || 'your friend', { media, fraction } = useMedia(post), film = media?.state === 'ready'
+/** Whom it is for, by name. */
+const forWhom = ({ to, reply, post, vs }: ToSend): readonly string[] => to ?? (reply ? [reply.author.name] : friendsIn(vs ? [post, vs] : [post]).map((u) => u.name))
+/** Of these laps, those that all of them have already (WEB-308): in what they said themselves, or in a file the reader says went. */
+async function had(names: readonly string[], laps: readonly string[]): Promise<string[]> {
+  const all = names.length ? (await allTalks()).filter((k) => names.every((n) => k.people.some((p) => p.name === n))).flatMap((k) => k.turns.filter((t) => !t.mine || t.out === 'sent').flatMap(about)) : []
+  return laps.filter((id) => all.includes(id))
+}
+
+function Send(props: ToSend & { me: User; /** They have these laps. */ had: readonly string[]; r: Reader; talks: readonly KeptTalk[]; close: () => void; onDone: () => void }) {
+  const { post, vs, reply, me, close } = props, coach = !post.mine, whom = and(forWhom(props)), it = whom || 'your friend', { media, fraction } = useMedia(post), film = media?.state === 'ready'
   // A friend's lap goes back to that friend; to anybody else only where the user says so (WEB-235).
   // What was said before goes on to those who are in it already; to anybody else only after it was looked at (WEB-287).
-  const { r, talks } = props, names = props.to ?? (reply ? [reply.author.name] : friendsIn(vs ? [post, vs] : [post]).map((u) => u.name)), same = talks.length === 1 && within(r, talks[0]!, names)
+  const { r, talks } = props, names = forWhom(props), same = talks.length === 1 && within(r, talks[0]!, names)
   const before = talks.flatMap((k) => k.turns.map((t) => ({ t, who: k.people[t.by]! }))).filter(({ t }, i, a) => a.findIndex((y) => y.t.id === t.id) === i)
   const [along, setAlong] = useState(same), [less, setLess] = useState(0)
   const x = props.analysis, notes = !!x && mayGo(vs), other = mayGo(vs) && vs!.id !== reply?.id, back = same || coach || !!vs?.mine || (!!reply && vs?.author.id === reply.author.id)
-  const [note, write] = useState(props.note ?? ''), [video, setVideo] = useState(true), [both, setBoth] = useState(coach || !!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false), [weight, setWeight] = useState(false), beside_ = (both && other) || said
-  const { media: its, fraction: part2 } = useMedia(vs ?? post), film2 = !!vs?.mine && its?.state === 'ready', [video2, setVideo2] = useState(true)
+  const [note, write] = useState(props.note ?? ''), [video, setVideo] = useState(!props.had.includes(post.id)), [both, setBoth] = useState(coach || !!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false), [weight, setWeight] = useState(false), beside_ = (both && other) || said
+  const { media: its, fraction: part2 } = useMedia(vs ?? post), film2 = !!vs?.mine && its?.state === 'ready', [video2, setVideo2] = useState(!!vs && !props.had.includes(vs.id))
   // A voice is somebody's own: it goes along only while its switch is on.
   const [spoken, setSpoken] = useState(true), [voice, setVoice] = useState<Blob | null>(null), talks_ = !!x?.talk && (!x.talk.sound || !!voice)
   useEffect(() => { if (x?.bytes) setVoice(x.bytes); else if (x?.talk?.sound && x.id) void soundOf(x.id).then(setVoice, console.error) }, [])
-  const [day, setDay] = useState<string | null>(null), [file, setFile] = useState<File | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null), [busy, hold] = useState(false)
+  const [day, setDay] = useState<string | null>(null), [file, setFile] = useState<File | null>(null), [says, tell] = useState<{ inside: string[]; stays: string[] } | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null), [busy, hold] = useState(false)
   const ids_ = useMemo(() => ({ turn: newTurn(), fresh: newTurn().replace('t-', 'x-') }), []), sent = useRef<{ x: Exchange; a: Parameters<typeof keepSent>[3]; sound?: Blob } | null>(null)
   const ref = useRef(''), turn = useRef(0), name = useMemo(() => fileName(post, `${lapTime(post.lapTimeS)} ${me.name}`), [])
   useEffect(() => { if (!coach) void dayOf(post.id).then(setDay, () => {}) }, [])
@@ -103,15 +112,19 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
         letter.exchange = packed.exchange
         const sound = talk?.sound && voice ? { sound: voice } : {}
         const other_ = letter.clip ? { other: { clip: itsFilm!.clip, poster: itsFilm!.poster } } : {}
-        const blob = await writeLapFile(video && clip && got.clip ? { lap: { ...lap, clip }, letter, ...got, ...other_, ...sound, voices: packed.voices } : { lap, letter, ...other_, ...sound, voices: packed.voices })
+        const what: Parameters<typeof writeLapFile>[0] = { ...(video && clip && got.clip ? { lap: { ...lap, clip }, ...got } : { lap }), letter, ...other_, ...sound, voices: packed.voices }, blob = await writeLapFile(what)
+        // Said of what was packed, and of nothing else (WEB-308).
+        const films = [{ p: post, went: !!what.clip }, ...(beside.length ? [{ p: vs!, went: !!what.other?.clip }] : []), ...theirs.map((p) => ({ p, went: false }))].filter(({ p }) => p.media?.state === 'ready').map(({ p, went }) => ({ mine: !!p.mine, went }))
+        const inside = await insideOf(what, me, heard), stays = staysOf(what, { films, weight: kgs.length > 0, day: !!day })
         ref.current = await idOf(lap)
         if (now !== turn.current) return
         const kept = letter.analysis && saidHere(letter.analysis, [post, ...(beside.length ? [vs!] : []), ...theirs])
         sent.current = { x: packed.exchange, a: { id: ids_.turn, at: sharedAt, note: letter.note, ...(coach ? {} : { lap: post.id }), ...(kept ? { analysis: kept } : {}) }, ...(sound.sound ? { sound: sound.sound } : {}) }
         setLess(packed.less)
+        tell({ inside, stays })
         setFile(new File([blob], name, { type: TYPE }))
         say(null)
-      } catch (e) { if (now === turn.current) say(lineOf(e)) }
+      } catch (e) { if (now === turn.current) { tell(null); say(lineOf(e)) } }
     })(), note ? 350 : 0)
     return () => clearTimeout(t)
   }, [note, video, video2, weight, both, said, spoken, voice, dated, day, film, film2, more.map((l) => l.ms).join(), along])
@@ -123,7 +136,7 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
     if (!file || busy) return
     hold(true)
     say(null)
-    try { const f = file, done = await how(); await noteSent(ref.current, post.id); const s = sent.current; if (s) await keepSent(s.x, along ? talks : [], { handle: me.handle, name: me.name, avatarSeed: me.avatarSeed }, s.a, s.sound).catch(console.error); props.onDone(); setSaved(done ? `${done}, ${mb(f.size)}` : '') } catch (e) {
+    try { const f = file, done = await how(), went = done === null ? 'shared' as const : 'saved' as const; await noteSent(ref.current, post.id); if (reply && !coach) await noteAnswered(reply.id, post.lapTimeS, went).catch(console.error); const s = sent.current; if (s) await keepSent(s.x, along ? talks : [], { handle: me.handle, name: me.name, avatarSeed: me.avatarSeed }, { ...s.a, out: went }, s.sound).catch(console.error); props.onDone(); setSaved(done ? `${done}, ${mb(f.size)}` : '') } catch (e) {
       if ((e as Error).name !== 'AbortError') say(e instanceof DOMException ? `The file couldn't be saved: ${e.message}` : lineOf(e))
     }
     hold(false)
@@ -146,8 +159,7 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
     </div>
   )
   // It goes with the talk, whatever its own switch says.
-  const withOther = beside_, inTalk = theirs.some((p) => p.id === vs?.id), whose = `${vs?.author.name}'s lap`
-  const inside = ['your name, handle and face', coach ? `${post.author.name}'s lap, with their name and face` : '', 'the track, class and conditions', [post, ...(beside_ && vs ? [vs] : []), ...theirs, ...more].some((p) => p.setup?.kartType || p.setup?.tyres) ? 'the kart type and tyre age typed with it' : '', kgs.length && weight ? 'your weight with the kart' : '', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', [post, ...(beside_ && vs ? [vs] : []), ...theirs].some((p) => p.caption) ? 'the captions of its laps' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', more.length ? `${more.length} more of your laps, without video` : '', theirs.length ? `${and([...new Set(theirs.map((p) => (p.mine ? 'your' : `${p.author.name}'s`)))])} ${theirs.length > 1 ? 'laps' : 'lap'} the talk is about` : '', along && before.length ? 'what was said before' : '', said ? 'your notes and drawings' : '', said && talks_ && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
+  const withOther = beside_, inTalk = theirs.some((p) => p.id === vs?.id)
   return (
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
@@ -155,11 +167,11 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
           {vs ? <p class="save-vs"><DeltaPill s={post.lapTimeS - vs.lapTimeS} level={vs.mine ? undefined : lapLevel(post, vs)} size="s" /><span class="k-meta">{vs.mine ? 'to your other lap' : `to ${vs.author.name}`}</span></p> : null}</div></div>
       <label class="save-note"><span class="soc-sr">A note</span><textarea rows={2} maxLength={NOTE_MAX} placeholder={whom ? `Say something to ${whom}` : 'Say something'} value={note} onInput={(e) => write(e.currentTarget.value)} /></label>
       <div class="save-rows">
-        {media && !coach && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? mb(media.video?.bytes ?? 0) : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}
+        {media && !coach && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? `${mb(media.video?.bytes ?? 0)}${props.had.includes(post.id) ? ', they have this lap' : ''}` : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}
         {notes ? <Switch icon="pencil-simple" title="Notes and drawings" line={x!.title} on={said} set={setSaid} /> : null}
         {notes && talks_ && said ? <Switch icon={voice ? 'microphone' : 'play'} title={voice ? 'Your voice' : 'Your talk'} line={`${clockOf(x!.talk!.ms)}${voice ? `, ${mb(voice.size)}` : ''}`} on={spoken} set={setSpoken} /> : null}
         {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : inTalk ? 'The talk is about it' : vs!.mine || coach ? lapTime(vs!.lapTimeS) : back ? 'They sent it to you' : `Only ${vs!.author.name}, or who has it, can open it`} on={withOther || inTalk} off={said || inTalk} set={setBoth} /> : null}
-        {withOther && vs?.mine && its && its.state !== 'still' ? <Switch icon="film-slate" title="Video of my other lap" line={film2 ? mb(its.video?.bytes ?? 0) : its.state === 'preparing' ? preparing(part2) : 'There is none on this lap'} on={film2 && video2} off={!film2} set={setVideo2} /> : null}
+        {withOther && vs?.mine && its && its.state !== 'still' ? <Switch icon="film-slate" title="Video of my other lap" line={film2 ? `${mb(its.video?.bytes ?? 0)}${props.had.includes(vs.id) ? ', they have this lap' : ''}` : its.state === 'preparing' ? preparing(part2) : 'There is none on this lap'} on={film2 && video2} off={!film2} set={setVideo2} /> : null}
         {kgs.length ? <Switch icon="lock-simple" title="My weight" line={`${[...new Set(kgs)].join(' and ')} kg with the kart`} on={weight} set={setWeight} /> : null}
         {day ? <Switch icon="clock" title="The day I drove it" on={dated} set={setDated} /> : null}
         {before.length ? <Switch icon="chat-circle" title="The talk so far" line={same ? `With ${whom}` : 'Look first at what goes with it'} on={along} set={setAlong} /> : null}
@@ -169,8 +181,8 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
         const on = more.includes(l)
         return <Chip key={l.ms} on={on} onClick={() => (on || more.length < room ? pick(on ? more.filter((x) => x !== l) : [...more, l]) : toast(`${OTHERS_MAX + 1} laps is the most in one file`))}>{lapTime(l.timeS)}</Chip>
       })}</div></div> : null}
-      <div class="save-says"><p><Icon name="file-arrow-up" size={18} /><span><b>In it</b> {inside.join(', ')}.</span></p>
-        <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> GPS positions, the recording and its name{coach ? ', their videos' : ''}{kgs.length && !weight ? ', your weight' : ''}{day && !dated ? ', the day you drove it' : ''}.</span></p>
+      <div class="save-says" aria-busy={!says && !error}>{says ? <><p><Icon name="file-arrow-up" size={18} /><span><b>In it</b> {says.inside.join(', ')}.</span></p>
+        <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> {says.stays.join(', ')}.</span></p></> : null}
         {coach && withOther ? <p><Icon name="users" size={18} /><span>Whoever gets the file sees both laps.</span></p> : null}</div>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="save-go">
@@ -216,8 +228,8 @@ const writtenOf = async (a: string, b: string): Promise<Analysis | null> => (awa
 export async function openSendFriend(from: HTMLElement | null, what: ToSend): Promise<boolean> {
   let done = false
   await asNamed(from, async () => {
-    const me = (await api.me())!, vs = what.vs ?? null, r = await reader(), over = what.talk ? [what.talk] : await talksOver([what.reply, what.post, vs].flatMap((p) => p ?? [])), to = what.to ?? (what.talk ? othersIn(what.talk, me).map((p) => p.name) : undefined), x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis
-    await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what) }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
+    const me = (await api.me())!, vs = what.vs ?? null, r = await reader(), over = what.talk ? [what.talk] : await talksOver([what.reply, what.post, vs].flatMap((p) => p ?? [])), to = what.to ?? (what.talk ? othersIn(what.talk, me).map((p) => p.name) : undefined), x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis, have = await had(forWhom({ ...what, ...(to ? { to } : {}) }), [what.post, vs].flatMap((p) => (p?.mine ? p.id : [])))
+    await openSheet({ title: what.reply && !what.talk ? `Answer ${what.reply.author.name}` : to?.length ? `Send to ${and(to)}` : sendTitle(what) }, (close) => <Send {...what} {...(to ? { to } : {})} analysis={x} had={have} me={me} r={r} talks={over} close={close} onDone={() => { done = true }} />)
     if (from?.isConnected) from.focus({ preventScroll: true })
   })
   return done

@@ -12,6 +12,7 @@ import { Media } from '../../kit/Media'
 import { turnOf } from '../../social/Card'
 import type { LapPost } from '../../social/contracts'
 import { openWith } from '../../social/openLap'
+import { invented } from '../../friends/names'
 import { to } from '../../social/routes'
 import { openSend } from '../actions'
 import { factsOf, keyCorner } from '../facts'
@@ -69,7 +70,7 @@ export function PairCard(props: { a: LapPost; b: LapPost; leave?: () => void; i?
       <header class="fd-head">
         <a class="fd-who" href={to.track(a.track.id)}>
           <span class="fd-two"><Avatar user={a.author} size={28} /><Avatar user={b.author} size={28} /></span>
-          <span class="fd-name"><b>Close at {a.track.name}</b><span class="k-meta">{a.vehicleClass} · {a.conditions === b.conditions ? a.conditions : `${a.conditions} and ${b.conditions}`}</span></span>
+          <span class="fd-name"><b>Close at {a.track.name}</b><span class="k-meta">{a.vehicleClass} · {a.conditions === b.conditions ? a.conditions : `${a.conditions} and ${b.conditions}`}{invented(a) || invented(b) ? ' · Sample' : ''}</span></span>
         </a>
       </header>
       <div class="fd-media"><PairPicture a={a} b={b} leave={props.leave} /></div>

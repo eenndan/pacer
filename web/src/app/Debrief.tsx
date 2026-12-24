@@ -19,7 +19,7 @@ import { landHere, landsHere, type Next, nextOf } from './debriefNext'
 import { Focus, useFocus } from './Focus'
 import { gapTo, lapTime, U } from './format'
 import { PhaseBar, phasesOf } from './PhaseBar'
-import { store, useStore } from './store'
+import { store, usePlace, useStore } from './store'
 import { phone, showTab } from './panels'
 import { plainWhy } from './plain'
 import { goToCorner, rowsOf, topOf } from './WhereBody'
@@ -126,7 +126,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
   return (
     <>
       <header class="db-top">
-        <h2 id="db-h">{s.track.name ?? 'Unknown track'}</h2>
+        <h2 id="db-h">{usePlace(s)}</h2>
         {demo ? <span class="db-tag">Sample</span> : null}
         <button type="button" class="db-x" aria-label="Close" onClick={() => close()}><Icon name="x" size={24} /></button>
       </header>

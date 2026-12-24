@@ -35,7 +35,7 @@ export function span(ms: number): string {
 export const when = (c: Challenge, now: number): string => { const s = stateAt(c, now); return s === 'upcoming' ? `starts in ${span(c.startsAt - now)}` : s === 'running' ? `${span(c.endsAt - now)} left` : `ended ${day(c.endsAt)}` }
 
 /** Those with a lap in them before those without, each in the order they came in (WEB-145): there is something to see. */
-export const seen = (list: Challenge[]): Challenge[] => [...list].sort((a, b) => Number(!a.drivers) - Number(!b.drivers))
+export const seen = (list: Challenge[]): Challenge[] => [...list].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || Number(!a.drivers) - Number(!b.drivers))
 
 /** "⋯" on a club or a challenge that somebody else made (WEB-173): hide it, or report it. */
 export function GroupMore(props: { of: Thing; onHidden: () => void }) {
@@ -63,7 +63,7 @@ export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?
             </span>
             <div class="bd-body">
               <a class="bd-go bd-title" href={to.challenge(c.id)}>{c.title}</a>
-              <span class="k-meta">{[c.track.name, c.vehicleClass, c.conditions, props.club ? null : c.club?.name].filter(Boolean).join(' · ')}</span>
+              <span class="k-meta">{[c.track.name, c.vehicleClass, c.conditions, props.club ? null : c.club?.name, c.sample ? 'Sample' : null].filter(Boolean).join(' · ')}</span>
               {s === 'running' ? <span class="bd-progress" aria-hidden="true"><i style={{ width: `${(100 * (now - c.startsAt)) / (c.endsAt - c.startsAt)}%` }} /></span> : null}
               {s === 'upcoming' ? null : c.leader ? (
                 <span class="bd-line"><span class="bd-lead"><Avatar user={c.leader.author} size={28} ring={over ? 'record' : undefined} /><span>{over ? (c.level ? 'Shared by ' : 'Won by ') : ''}{c.leader.author.name}{over && c.level ? ` and ${c.level} more` : ''}</span></span><span class="bd-line"><LapTime s={c.leader.lapTimeS} /><span class="k-meta">{plural(c.drivers, 'driver')}</span></span></span>
@@ -97,7 +97,7 @@ export function ClubList(props: { list: Club[] }) {
             <span class="bd-art" data-theme="dark">{line ? <TrackArt line={line} turn={20} zoom={1.25} /> : <Icon name="users" size={48} class="bd-none" />}{c.member ? <span class="bd-on top"><span class="bd-pill mine">Yours</span></span> : null}</span>
             <div class="bd-body">
               <a class="bd-go bd-title" href={to.club(c.id)}>{c.name}</a>
-              {c.homeTrack ? <span class="k-meta">{c.homeTrack.name}</span> : null}
+              {c.homeTrack || c.sample ? <span class="k-meta">{[c.homeTrack?.name, c.sample && 'Sample'].filter(Boolean).join(' · ')}</span> : null}
               <Members club={c} />
             </div>
           </li>
