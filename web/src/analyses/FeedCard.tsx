@@ -15,6 +15,7 @@ import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
 import { to } from '../social/routes'
 import { day, failed } from '../social/ui'
+import { usePoster } from '../world/WorldPoster'
 import { compared } from './compared'
 import { LAP, REF, ago, stopOf } from './model'
 import { Slot } from './parts'
@@ -38,8 +39,8 @@ function Awake(props: { x: Analysis }) {
   const { pair } = usePair(props.x.a.id, props.x.b.id)
   return pair ? <div class="an-live"><Live pair={pair} x={props.x} /></div> : null
 }
-const Half = (props: { p: LapPost; slot: 0 | 1 }) => {
-  const { p, slot } = props, poster = p.media?.posterUrl
+const Half = (props: { p: LapPost; slot: 0 | 1; still?: boolean }) => {
+  const { p, slot } = props, drawn = usePoster(p, props.still ? '1:1' : '16:9'), poster = p.media?.posterUrl ?? drawn
   return <span class="an-half">{poster ? <img src={poster} alt="" loading="lazy" /> : <TrackArt line={p.trace} />}<span class="an-half-who"><b><Slot slot={slot} />{p.author.name}</b><LapTime s={p.lapTimeS} size="m" /></span></span>
 }
 
@@ -65,7 +66,7 @@ export function LivePair(props: { of: Analysis; still?: boolean; leave?: () => v
   }, [still])
   return (
     <a ref={box} class={`an-media ${still ? 'still' : ''}`} href={to.analysis(x.id)} onClick={props.leave} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
-      <Half p={x.b} slot={0} /><Half p={x.a} slot={1} />
+      <Half p={x.b} slot={0} still={still} /><Half p={x.a} slot={1} still={still} />
       <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={0.07} size="l" />
       {seen ? <Awake x={x} /> : null}
       <span class="an-tag"><Icon name="square-split-horizontal" size={16} />Comparison</span>
