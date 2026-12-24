@@ -40,7 +40,7 @@ export function Headline(props: { st: Studio }) {
     <header class="cs-head">
       <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{nameOf(own)} {d < 0 ? 'ahead of' : 'behind'} {ref.mine ? 'your other lap' : ref.author.name}</>}</span></div>
       <p class="cs-say">{line ?? <span class="k-skel" style={{ height: '42px' }} />}</p>
-      {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-tag">Sample</span> : null}</p> : null}
+      {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
     </header>
   )

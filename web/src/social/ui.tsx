@@ -95,7 +95,7 @@ export function Failed(props: { line: string; retry?: () => void; label?: string
   return (
     <p class="soc-failed" role="alert" ref={box}>
       <span>{props.line}</span>
-      {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a href="#/">Back to Home</a>}
+      {props.retry ? <button type="button" onClick={props.retry}>{props.label ?? 'Try again'}</button> : <a class="k-btn small" href="#/">Back to Home</a>}
     </p>
   )
 }
