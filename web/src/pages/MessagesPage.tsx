@@ -1,7 +1,7 @@
 // Messages (WEB-220): the conversations and the open one beside them; on a phone one of the two.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
-import { asMe } from '../community/actions'
+import { asMe } from '../community/asMe'
 import { MESSAGES, threads } from '../community/api/messages'
 import { reader } from '../community/reader'
 import { useLive } from '../community/use'
