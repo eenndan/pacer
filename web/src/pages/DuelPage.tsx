@@ -19,6 +19,7 @@ import { Icon } from '../kit/Icon'
 import { Empty, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
 import type { LapPost } from '../social/contracts'
+import { NotHere } from '../social/NotHere'
 import { to } from '../social/routes'
 import { shareALap } from '../social/shareFirst'
 import { lineOf } from '../social/ui'
@@ -82,7 +83,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
   // Out of time while it is looked at: the result.
   useEffect(() => { if (d?.state === 'running' && now >= d.endsAt) page.retry() }, [now, d?.endsAt])
   const names = useMemo(() => (d ? [nameIn(d, left), nameIn(d, right)] as const : ['', ''] as const), [d?.me, d?.from.user.name, d?.to.user.name])
-  if (page.error) return <Empty title="This duel isn't here any more" icon="lightning" action={{ label: 'All duels', href: to.duels() }} />
+  if (page.error) return <NotHere title="This duel isn't here any more" label="All duels" href={to.duels()} />
   if (!d) return <div class="du-page" aria-busy="true"><Skeleton h={420} radius={18} /></div>
   const done = d.state === 'finished', lead = leadOf(d), cut = got && part !== null ? got.cuts.find((c) => c.part === part) ?? null : null
   const act = async (f: () => Promise<unknown>, said?: string) => { setBusy(true); try { await f(); if (said) toast(said) } catch (e) { toast(lineOf(e), { bad: true }) } setBusy(false) }

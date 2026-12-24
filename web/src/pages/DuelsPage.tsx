@@ -45,7 +45,7 @@ export default function DuelsPage({ q }: PageProps) {
       <header class="du-list-top"><h1 class="k-title" tabIndex={-1}>Duels</h1><span class="k-chip tag">Sample drivers</span><button type="button" class="k-btn primary" onClick={() => void openDuelForm()}><Icon name="plus" size={20} />New duel</button></header>
       {record.length ? <ul class="du-record" aria-label="Me against each rival">{record.map((r) => <li key={r.user.id}><a href={to.user(r.user.handle)}><Avatar user={r.user} size={56} /><b class="tnum">{r.won} : {r.lost}</b><small>{r.user.name}</small></a></li>)}</ul> : null}
       <Segmented label="Which duels" options={TABS.map(([value, label]) => ({ value, label: list && of(value).length ? `${label} ${of(value).length}` : label }))} value={tab} onChange={pick} />
-      {all.error ? <Empty title={all.error} action={{ label: 'Try again', onClick: all.retry }} /> : !list ? <ul class="du-cards"><li><Skeleton h={230} radius={18} /></li><li><Skeleton h={230} radius={18} /></li></ul> : (
+      {all.error ? <Empty title={all.error} action={{ label: 'Try again', onClick: all.retry }} /> : !list ? <ul class="du-cards"><li><Skeleton ratio="16 / 11" radius={18} /></li><li><Skeleton ratio="16 / 11" radius={18} /></li></ul> : (
         <>
           {mine.length ? <>{others.length ? <h2 class="du-h">Mine</h2> : null}<ul class="du-cards">{mine.map((d) => <Card key={d.id} d={d} />)}</ul></> : null}
           {others.length ? <><h2 class="du-h">{mine.length ? 'Around you' : 'Between others'}</h2><ul class="du-cards">{others.map((d) => <Card key={d.id} d={d} />)}</ul></> : null}

@@ -47,7 +47,7 @@
 /* All of them. */
 .du-list { max-width: 1080px; margin: 0 auto; } .du-list-top { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); } .du-list-top .k-btn { margin-left: auto; }
 .du-record { display: flex; gap: var(--s4); margin: 0 0 var(--s5); padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; } .du-record a { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 88px; text-align: center; } .du-record b { font-size: 20px; font-weight: 800; } .du-record small { font-size: 12px; line-height: 15px; color: var(--fg-2); }
-.du-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--s5); margin: var(--s4) 0; padding: 0; list-style: none; }
+.du-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s5); margin: var(--s4) 0; padding: 0; list-style: none; }
 .du-card > a { display: block; border-radius: var(--r-l); overflow: hidden; } .du-card-line { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0 0; font-size: 15px; } .du-card-line span small { display: block; } .du-card-line > small { white-space: nowrap; } .du-card-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-top: var(--s3); }
 .du-arena.small { height: auto; aspect-ratio: 16 / 11; } .small .du-half-in { padding: var(--s3); } .small .du-half::after { inset: 32% 0 0; } .small.du-arena .s0 > .du-half-in { padding-right: 22%; } .small.du-arena .s1 > .du-half-in { padding-left: 22%; } .small .du-name { font-size: 14px; line-height: 17px; } .small .du-big { font-size: 48px; } .small .du-big.time { font-size: 28px; line-height: 32px; } .small .du-sub { font-size: 13px; line-height: 17px; } .small .du-sub .k-time small { font-size: 1em; } .small .du-vs { top: 45%; width: 42px; height: 28px; margin: -14px 0 0 -21px; font-size: 14px; border-radius: 4px; animation: none; }
 
@@ -72,3 +72,4 @@
 }
 @media (prefers-reduced-motion: reduce) { .du-vs { animation: none; } .du-strip-row button i { transition: none; } }
 @media (forced-colors: active) { .du-arena, .du-strip-row i { forced-color-adjust: none; } }
+@media (min-width: 768px) { .du-cards > li { max-width: 560px; } }
