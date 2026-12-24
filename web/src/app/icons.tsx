@@ -22,7 +22,7 @@ const PATHS = {
   mark: 'M7 4h10v16l-5-4-5 4Z',
   dial: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 3.5v17M3.5 12h17M14.5 9.5v.01',
   readout: 'M4 17a8 8 0 1 1 16 0M12 17l4-6',
-  whole: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4',
+  whole: 'M4 5v14M20 5v14M8 12h8M10.5 9 7.800 12l2.700 3M13.5 9l2.700 3-2.700 3',
   check: 'M5 12.5l4.5 4.5L19 7.5',
 } as const
 export type IconName = keyof typeof PATHS

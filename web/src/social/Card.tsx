@@ -7,6 +7,7 @@ import './feed.css'
 import { lapTime } from '../app/format'
 import { openSend } from '../community/actions'
 import { compareHref } from '../compare/href'
+import { LEVEL_S } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -23,9 +24,6 @@ import { to } from './routes'
 import { countLaps } from './sessionLaps'
 import { failed, plural, preparing, useMedia, Words } from './ui'
 import type { Who } from './who'
-
-/** Two people's laps are level under this (docs/ACCURACY.md). */
-const LEVEL_S = 0.07
 
 /** The track turned so that it fills an upright picture. */
 export function turnOf(l: { x: readonly number[]; y: readonly number[] }): number {

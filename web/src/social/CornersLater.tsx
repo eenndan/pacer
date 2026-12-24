@@ -2,17 +2,20 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { metres } from '../app/format'
+import type { Aligned } from '../compare/types'
 import type { LapPost, LapTelemetry, Track } from './contracts'
 import type { Corner } from './learn'
 import type { Ref } from './refs'
 import { Failed } from './ui'
 
+export interface Laid { of: string; b: Aligned }
 /** `mine`: `vs` is a lap of the user's own; `film`: there is a video to play the corner in;
  *  `other`: whose lap `vs` is, where it is neither the record nor one's own (WEB-112); `both`: the two laps themselves,
  *  where neither was shared (WEB-127). */
 export interface CornersProps {
   post: Pick<LapPost, 'id'>; outline: Track['outline']; vs: Pick<Ref, 'id'> | null; mine: boolean; isMine: boolean; other?: string; both?: [LapTelemetry, LapTelemetry]; film: boolean; at: number | null
-  onCorners: (c: Corner[]) => void; onGo: (c: Corner) => void; onComment?: (c: Corner) => void
+  /** `b`: the other lap laid on this one, `of` its id. */
+  onCorners: (c: Corner[], b: Laid | null) => void; onGo: (c: Corner) => void; onComment?: (c: Corner) => void
 }
 type View = typeof import('./Corners').default
 

@@ -1,12 +1,8 @@
-import { analyses } from '../api/analyses'
 import type { FeedKind } from '../timeline'
+import { fits } from './fits'
 
-export default {
-  kind: 'analysis',
-  async load(q, cursor) {
-    const p = await analyses(q.trackId ? { trackId: q.trackId } : {}, cursor)
-    const fits = p.items.filter((x) => (!q.vehicleClass || x.a.vehicleClass === q.vehicleClass) && (!q.conditions || x.a.conditions === q.conditions) && (!q.since || x.createdAt >= q.since))
-    return { items: fits.map((analysis) => ({ kind: 'analysis' as const, id: analysis.id, at: analysis.createdAt, analysis })), next: p.next }
-  },
-  card: () => import('../cards/AnalysisCard'),
-} satisfies FeedKind<'analysis'>
+export default { kind: 'analysis', card: () => import('../cards/AnalysisCard'),
+  load: async (q, cursor) => {
+    const [{ analyses }, ok] = await Promise.all([import('../api/analyses'), fits(q)]), p = await analyses({}, cursor)
+    return { items: p.items.filter((x) => ok(x.a, x.createdAt, x.author.id)).map((analysis) => ({ kind: 'analysis', id: analysis.id, at: analysis.createdAt, analysis })), next: p.next }
+  } } satisfies FeedKind<'analysis'>

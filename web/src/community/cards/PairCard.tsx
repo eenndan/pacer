@@ -1,8 +1,9 @@
 // Two laps side by side as a post (WEB-213): of an analysis somebody published, or two real laps of one class that stand close on the board.
 import type { ComponentChildren } from 'preact'
-import { useMemo } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { lapTime } from '../../app/format'
 import { compareHref } from '../../compare/href'
+import { LEVEL_S } from '../../compare/types'
 import { Avatar } from '../../kit/Avatar'
 import { Icon } from '../../kit/Icon'
 import { DeltaPill, LapTime } from '../../kit/marks'
@@ -12,17 +13,20 @@ import type { LapPost } from '../../social/contracts'
 import { openWith } from '../../social/openLap'
 import { to } from '../../social/routes'
 import { openSend } from '../actions'
+import { factsOf, keyCorner } from '../facts'
 import type { Attach } from '../types'
 import { RaceArt } from './RaceArt'
 
-const LEVEL_S = 0.07
-const THIRD = ['first', 'middle', 'last']
-/** Where most of the gap came from, in words, out of the laps' own thirds; null when the two are level. */
-export function mostly(a: LapPost, b: LapPost): string | null {
-  const gap = a.lapTimeS - b.lapTimeS
-  if (Math.abs(gap) < LEVEL_S) return null
-  const [quick, slow] = gap < 0 ? [a, b] : [b, a], by = quick.sectorsS.map((s, i) => slow.sectorsS[i]! - s), k = by.indexOf(Math.max(...by))
-  return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker, ${by[k]! >= Math.abs(gap) ? 'all' : `${by[k]!.toFixed(3)}`} of it in the ${THIRD[k]} third.`
+/** How far apart the two are, and once it is worked out (facts.ts) the corner that says most. */
+function useStory(a: LapPost, b: LapPost): string {
+  const gap = a.lapTimeS - b.lapTimeS, [quick, slow] = gap < 0 ? [a, b] : [b, a], [corner, set] = useState<string | null>(null)
+  useEffect(() => {
+    let on = true
+    const t = setTimeout(() => void factsOf(slow, quick).then((f) => { if (on) set(keyCorner(f)) }, () => {}), 300)
+    return () => { on = false; clearTimeout(t) }
+  }, [a.id, b.id])
+  if (Math.abs(gap) < LEVEL_S) return 'Level: under 0.07 s apart.'
+  return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
 }
 
 /** `a` in the first colour. The tap opens `href`, or the comparison. */
@@ -57,7 +61,7 @@ export function PairActs(props: { what: Attach; href: string; leave?: () => void
 
 /** Two laps nobody has published together: said as what it is, a comparison to open. */
 export function PairCard(props: { a: LapPost; b: LapPost; leave?: () => void; i?: number; n?: number }) {
-  const { a, b } = props, href = compareHref(b.id, a.id)
+  const { a, b } = props, href = compareHref(b.id, a.id), story = useStory(a, b)
   return (
     <article class="fd-card fd-post" tabIndex={-1} aria-posinset={props.i === undefined ? undefined : props.i + 1} aria-setsize={props.n} aria-label={`${a.author.name} and ${b.author.name} at ${a.track.name}`}>
       <header class="fd-head">
@@ -68,7 +72,7 @@ export function PairCard(props: { a: LapPost; b: LapPost; leave?: () => void; i?
       </header>
       <div class="fd-media"><PairPicture a={a} b={b} leave={props.leave} /></div>
       <PairActs what={{ kind: 'compare', a: a.id, b: b.id }} href={href} leave={props.leave} />
-      <p class="fd-caption open"><span>{mostly(a, b) ?? 'Level: under 0.07 s apart.'}</span></p>
+      <p class="fd-caption open"><span>{story}</span></p>
     </article>
   )
 }

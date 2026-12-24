@@ -1,7 +1,108 @@
-// One lap, or two laps compared, drawn small (WEB-204). A first form; its props stay.
-import type { Attached } from './types'
+// What was attached, drawn small (WEB-204): one lap, or two compared: both faces and times, the map in the colour of whoever is quicker in each
+// part, the difference, and the corner that says most. "Play" runs both laps on the map; the card itself opens the full comparison.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { drawDots, drawQuickMap, toPx, viewOf, winners, type MapAt } from '../compare/mapDraw'
+import { LEVEL_S } from '../compare/types'
+import { useCanvas, type Ink } from '../compare/useCanvas'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { DeltaPill, LapTime } from '../kit/marks'
+import { TrackArt } from '../kit/TrackArt'
+import type { LapPost } from '../social/contracts'
+import { atFraction, fractionAt } from '../social/maths'
 import { hrefOf } from './attach'
-export function CompareCard(props: { of: Attached; /** Instead of going to the page. */ onOpen?: () => void; class?: string }) {
-  const { of } = props
-  return of.gone ? <p class="cc-gone">This isn't here any more.</p> : <a class={props.class} href={hrefOf(of.ref)}>{of.title}</a>
+import { factsOf, keyCorner, type Facts } from './facts'
+import type { Attached } from './types'
+import './CompareCard.css'
+
+export interface CompareCardProps {
+  of: Attached
+  /** Instead of going to the page. */
+  onOpen?: () => void
+  /** 'row': beside words, in a message or a list; 'tile': over the whole width, in a feed or a story. */
+  look?: 'tile' | 'row'
+  class?: string
+}
+const RATE = 4   // times as fast as it was driven, as kit/TrackArt.tsx runs a lap
+
+/** `slot`: 0 the reference, in its colour and with its number wherever the two are compared. */
+const Side = ({ p, slot }: { p: LapPost; slot?: 0 | 1 }) => (
+  <span class={`cc-side ${slot === undefined ? '' : `s${slot}`}`}>
+    <Avatar user={p.author} size={28} />
+    <span class="cc-who"><span class="cc-name">{slot === undefined ? null : <i aria-hidden="true">{slot + 1}</i>}{p.mine ? 'You' : p.author.name}</span><LapTime s={p.lapTimeS} size="m" /></span>
+  </span>
+)
+
+/** The same in a few pixels: no numbers, no cuts. */
+function drawSmall(ctx: CanvasRenderingContext2D, size: { w: number; h: number }, ink: Ink, f: Facts, v: MapAt): void {
+  const l = f.laps[0]!.lap, n = l.x.length - 1, who = winners(f.parts), path = (a: number, b: number) => { ctx.beginPath(); for (let i = Math.floor(a * n); i <= Math.ceil(b * n); i++) ctx.lineTo(...toPx(size, v, l.x[i]!, l.y[i]!)); ctx.stroke() }
+  ctx.lineWidth = 3.5
+  ctx.strokeStyle = ink.fg3
+  path(0, 1)
+  f.parts.forEach((p, i) => { if (who[i] === null || who[i] === undefined) return; ctx.strokeStyle = ink.slots[who[i] ? 0 : 1]!; path(p.from, p.to) })
+}
+
+function PairMap(props: { small: boolean; f: Facts | null; a: LapPost; playing: boolean; onEnd: () => void }) {
+  const { f, a, playing } = props, at = useRef<number | null>(null)
+  const line = f?.laps[0]?.lap, pad = props.small ? 14 : 30
+  const layers = useCanvas((ctx, size, ink) => {
+    if (f && line && props.small) drawSmall(ctx, size, ink, f, viewOf(size, line, [0, 1], pad))
+    else if (f && line) drawQuickMap(ctx, size, ink, { laps: [{ lap: line, slot: 1 }, { lap: f.laps[1]!.lap, slot: 0 }], focus: 0, parts: f.parts, mode: 'quicker' }, viewOf(size, line, [0, 1], pad))
+  }, (ctx, size, ink) => {
+    if (!f || !line || at.current === null) return
+    const v = viewOf(size, line, [0, 1], pad), t = at.current
+    drawDots(ctx, size, ink, v, f.laps.map(({ lap }, i) => { const k = fractionAt(lap.t, t); return { x: atFraction(line.x, k), y: atFraction(line.y, k), slot: i ? 0 : 1 } }), props.small ? 6 : 9)
+  }, [f])
+  useEffect(() => {
+    if (!playing || !f) return
+    let raf = 0, t0 = 0
+    const end = Math.max(a.lapTimeS, f.b.lapTimeS), step = (ms: number) => {
+      t0 ||= ms
+      at.current = ((ms - t0) / 1000) * RATE
+      if (at.current >= end) { at.current = null; layers.over(); return props.onEnd() }
+      layers.over()
+      raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => { cancelAnimationFrame(raf); at.current = null; layers.over() }
+  }, [playing, f])
+  return <span class="cc-map" data-theme="dark" role="img" aria-label={f ? `The track, each part marked with who is quicker there` : 'The track'}><canvas ref={layers.still} /><canvas ref={layers.moving} /></span>
+}
+
+export function CompareCard(props: CompareCardProps) {
+  const { of, look = 'tile' } = props, [a, b] = of.gone ? [] : of.laps
+  const [f, set] = useState<Facts | null>(null), [failed, fail] = useState(false), [playing, play] = useState(false), box = useRef<HTMLDivElement>(null)
+  // Worked out once it is nearly in view: a long feed asks for no more than what is looked at.
+  useEffect(() => {
+    set(null)
+    fail(false)
+    play(false)
+    if (!a || !b) return
+    let on = true
+    const io = new IntersectionObserver((all) => {
+      if (!all.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      factsOf(a, b).then((x) => { if (on) set(x) }, () => { if (on) fail(true) })
+    }, { rootMargin: '300px' })
+    io.observe(box.current!)
+    return () => { on = false; io.disconnect() }
+  }, [a?.id, b?.id])
+  if (of.gone) return <div class={`cc ${look} gone ${props.class ?? ''}`}><Icon name="link-simple" size={20} /><span class="k-meta">No longer available</span></div>
+  const open = (e: MouseEvent) => { if (props.onOpen) { e.preventDefault(); props.onOpen() } }
+  if (!a) return <div class={`cc ${look} bare ${props.class ?? ''}`}><a class="cc-open" href={hrefOf(of.ref)} onClick={open}><b>{of.title}</b><Icon name="caret-right" size={18} /></a></div>
+  const delta = b ? <DeltaPill s={a.lapTimeS - b.lapTimeS} size={look === 'row' ? 's' : 'm'} bare={look === 'row'} level={a.author.id === b.author.id ? undefined : LEVEL_S} title={`${a.author.name} to ${b.author.name}`} /> : null
+  const key = f && !f.level ? keyCorner(f) : null
+  return (
+    <div ref={box} class={`cc ${look} ${props.class ?? ''}`}>
+      <div class="cc-media">
+        {b ? <PairMap small={look === 'row'} f={f} a={a} playing={playing} onEnd={() => play(false)} /> : <TrackArt line={a.trace} run={look === 'tile'} foot={0} />}
+        {b ? <button type="button" class="k-icon-btn on-media cc-play" disabled={!f} aria-label={playing ? 'Stop' : 'Play both laps on the map'} onClick={() => play(!playing)}><Icon name={playing ? 'pause' : 'play'} fill size={20} /></button> : null}
+        {b && look === 'tile' ? <span class="cc-delta">{delta}</span> : null}
+      </div>
+      <a class="cc-open" href={hrefOf(of.ref)} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
+        <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} />}</span>
+        <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : 'A little everywhere') : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span>
+      </a>
+    </div>
+  )
 }
