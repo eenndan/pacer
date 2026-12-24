@@ -2,7 +2,7 @@
 // web/spikes/export/src/worker.js, which measured 3.4x real time for 60 s of 1080p60 + overlay).
 //
 //   overlay: File.slice demux (mediabunny) -> VideoDecoder -> OffscreenCanvas (frame + overlay)
-//            -> VideoEncoder (H.264 High, prefer-hardware) -> mediabunny MP4 (fastStart 'reserve')
+//            -> VideoEncoder (H.264 High, prefer-hardware) -> mediabunny MP4 (longMp4.ts)
 //   quick:   keyframe-aligned packet copy of video + audio, nothing decoded
 //   clip:    overlay's path without the overlay, small, for a shared lap's page (WEB-100)
 //   compare: two laps, one over the other (WEB-97): two such decoders at once, each reading its own
@@ -12,8 +12,11 @@
 //   sample:  the video of a sample lap (WEB-105), each frame drawn, nothing decoded
 //
 // Audio packets are always copied, never decoded. Every stage is bounded (Q_* below), so memory
-// stays flat however long the lap is, and the output streams to the save handle's writable: the
-// clip is held in memory only when there is no handle (the <a download> fallback).
+// stays flat however long the export is (WEB-180), and the output streams to the save handle's writable: the
+// clip is held in memory only when there is neither a handle nor private storage (the <a download> fallback).
+//
+// WEB-170: an overlay job's window may be a pass or the whole recording, of any number of chapters; what each frame says
+// is telemetry.ts's.
 //
 // A lap may run across a chapter seam: the chapters are read one after another with their packet
 // timestamps moved onto the chained media clock. Only chapters whose streams cannot be joined
@@ -24,11 +27,13 @@ import {
   type InputAudioTrack, type InputVideoTrack, type StreamTargetChunk, type Target,
 } from 'mediabunny'
 import { setCues, setUnits } from '../app/format'
-import { interpAt } from '../analysis/lag'
 import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
-import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan } from './comparePlan'
-import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob, type VerticalJob } from './protocol'
+import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, passPlan } from './comparePlan'
+import { makeTelemetry } from './telemetry'
+import { openTemp } from './tempFile'
+import { longMp4, type Room } from './longMp4'
+import { CROSSES_FILES, FULL_BROWSER, NOT_WRITTEN, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob, type VerticalJob } from './protocol'
 import { limitedFrames, writesFullRange } from './levels'
 import { CLIP_H, CLIP_W, REPLAY_FPS, momentAt, paintVertical } from './vertical'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../social/clipStore'
@@ -39,7 +44,6 @@ const Q_FRAMES = 3 // decoded frames waiting to be drawn
 const Q_ENCODE = 4 // frames queued inside the encoder
 const Q_MUX = 32 // encoded packets waiting for the muxer / writer
 const EPS = 1e-4 // s: timestamp slack for the cut
-const TAIL_S = 2.4 // the comet tail on the mini-map
 const MAX_LONG = 1920
 const MAX_SHORT = 1080
 const BITRATE = 15e6
@@ -61,6 +65,8 @@ const REACH_S = 0.05 // past the finish line, for a comparison's finish frame (_
 class Cancelled extends Error {}
 
 let cancelled = false
+let toPicked = false
+let toDisk = false // WEB-170: a whole recording is many GB
 let wake: (() => void)[] = [] // several waiters: a comparison's two decoders and its encoder
 const tick = () => new Promise<void>((r) => { wake.push(r) })
 const poke = () => { const w = wake; wake = []; for (const f of w) f() }
@@ -70,9 +76,10 @@ const check = () => { if (cancelled) throw new Cancelled() }
 self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
   const msg = ev.data
   if (msg.type === 'cancel') { cancelled = true; poke(); return }
+  toPicked = !!msg.out
   const t0 = performance.now()
   run(msg).then(
-    (r) => post({ type: 'done', blob: r.blob, frames: r.frames, wallS: (performance.now() - t0) / 1000, encoder: r.encoder, clip: r.clip }),
+    (r) => post({ type: 'done', blob: r.blob, temp: r.temp, frames: r.frames, wallS: (performance.now() - t0) / 1000, bytes: r.bytes, encoder: r.encoder, clip: r.clip }),
     (e) => {
       if (e instanceof Cancelled) post({ type: 'cancelled' })
       else post({ type: 'error', line: oneLine(e) })
@@ -82,7 +89,8 @@ self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
 
 function oneLine(e: unknown): string {
   const s = e instanceof Error ? e.message : String(e)
-  if (s === CROSSES_FILES) return s
+  if (s === CROSSES_FILES || s === NOT_WRITTEN) return s
+  if (e instanceof Error && e.name === 'QuotaExceededError') return toPicked ? NOT_WRITTEN : FULL_BROWSER
   return `Export failed: ${s.split('\n')[0]}`
 }
 
@@ -100,25 +108,45 @@ function makeProgress(total: number) {
   }
 }
 
-// ---- output: the save handle's writable (streamed) or memory --------------------------------------
-async function makeTarget(out: FileSystemFileHandle | null) {
-  if (!out) {
+// ---- output: the save handle's writable (streamed); with none, a file of the browser's own storage, or memory ----------
+// WEB-180: on a disk it is longMp4.ts's, whose memory does not grow with the length; `plain` (a sound it cannot index) and
+// a clip in memory are mediabunny's own.
+async function makeTarget(out: FileSystemFileHandle | null, room: Room, plain: boolean) {
+  const file = out ? await openPicked(out) : toDisk ? await openTemp() : null
+  if (!file) {
     const t = new BufferTarget()
-    return { target: t as Target, abort: async () => {}, blob: () => new Blob([t.buffer!], { type: 'video/mp4' }) }
+    return {
+      target: t as Target, format: new Mp4OutputFormat({ fastStart: 'reserve' }), temp: false,
+      abort: async (o: Output) => { await o.cancel().catch(() => {}) },
+      blob: async (): Promise<Blob | undefined> => new Blob([t.buffer!], { type: 'video/mp4' }),
+    }
   }
-  const fw = await out.createWritable()
+  const long = plain ? null : longMp4(room, file.write)
   let aborted = false
   const ws = new WritableStream<StreamTargetChunk>({
-    write: (c) => fw.write({ type: 'write', position: c.position, data: c.data as Uint8Array<ArrayBuffer> }),
-    // mediabunny closes the stream on finalize AND on cancel: a cancelled export must not leave a
-    // half-written file behind, so the close becomes an abort (Chrome then drops its swap file).
-    close: () => (aborted ? fw.abort() : fw.close()),
-    abort: () => fw.abort(),
+    write: async (c) => { await (long ?? file).write(c.data as Uint8Array<ArrayBuffer>, c.position) },
+    // mediabunny closes the stream on finalize AND on cancel: a cancelled export must not become a file
+    close: async () => { if (!aborted) { await long?.finish(); await file.done() } },
   })
   return {
     target: new StreamTarget(ws, { chunked: true, chunkSize: 4 << 20 }) as Target,
-    abort: async () => { aborted = true },
-    blob: () => undefined,
+    format: long?.format ?? new Mp4OutputFormat({ fastStart: 'reserve' }),
+    temp: !out,
+    // Dropped here, not by the stream: one whose write failed (a full disk) is never told to abort.
+    abort: async (o: Output) => { aborted = true; await o.cancel().catch(() => {}); await file.drop() },
+    blob: async (): Promise<Blob | undefined> => file.made(),
+  }
+}
+
+/** The picked file. Chrome writes a swap file, which becomes the picked one at `done` and goes at `drop`. */
+async function openPicked(out: FileSystemFileHandle) {
+  const fw = await out.createWritable()
+  const told = () => { throw new Error(NOT_WRITTEN) }
+  return {
+    write: (data: Uint8Array<ArrayBuffer>, position: number) => fw.write({ type: 'write', position, data }).catch(told),
+    done: () => fw.close().catch(told),
+    made: async () => undefined,
+    drop: () => fw.abort().catch(() => {}),
   }
 }
 
@@ -130,7 +158,11 @@ interface Seg {
   at: InputAudioTrack | null
   from: number // local seconds, inclusive
   to: number // local seconds, exclusive
+  users: number // who still reads it: its picture, its sound
 }
+
+/** WEB-180: a chapter that nobody reads any more gives back its cache (8 MB) and its index, so an hour holds two at most. */
+const leave = (s: Seg) => { if (!--s.users) s.input.dispose() }
 
 async function openSegs(chapters: ExportChapter[], T0: number, T1: number): Promise<Seg[]> {
   const segs: Seg[] = []
@@ -141,7 +173,7 @@ async function openSegs(chapters: ExportChapter[], T0: number, T1: number): Prom
     const input = new Input({ source: new BlobSource(ch.file), formats: [MP4, QTFF] })
     const vt = await input.getPrimaryVideoTrack()
     if (!vt) throw new Error(`${ch.file.name} has no video track`)
-    segs.push({ ch, input, vt, at: await input.getPrimaryAudioTrack(), from, to })
+    segs.push({ ch, input, vt, at: await input.getPrimaryAudioTrack(), from, to, users: 1 })
   }
   if (!segs.length) throw new Error('the lap is outside the video')
   return segs
@@ -181,7 +213,7 @@ async function* audioPackets(segs: Seg[], from: number, to: number): AsyncGenera
     const off = s.ch.mediaStartS
     const lo = Math.max(s.from, from - off)
     const hi = Math.min(s.ch.durationS, to - off)
-    if (hi <= lo) continue
+    if (hi <= lo) { leave(s); continue }
     const sink = new EncodedPacketSink(s.at)
     let p = await sink.getPacket(lo)
     if (!p) p = await sink.getFirstPacket()
@@ -190,63 +222,15 @@ async function* audioPackets(segs: Seg[], from: number, to: number): AsyncGenera
       yield { p, t: p.timestamp + off }
       p = await sink.getNextPacket(p)
     }
+    leave(s)
   }
 }
 
-function packetBudget(durS: number, fps: number, sampleRate: number) {
-  // an upper bound is required by fastStart 'reserve'; it only sizes the reserved moov
+function packetBudget(durS: number, fps: number, sampleRate: number): Room {
+  // an upper bound: it sizes the room kept for the index at the file's head
   return {
     v: Math.ceil((durS + 10) * fps * 1.2) + 64,
     a: Math.ceil(((durS + 10) * sampleRate) / 1024 * 1.33) + 64,
-  }
-}
-
-// ---- telemetry lookup -------------------------------------------------------------------------
-function makeTelemetry(job: LapJob, fps: number) {
-  const { mediaT: T, x, y, speed } = job
-  const n = T.length
-  const find = (t: number) => {
-    // last i with T[i] <= t, clamped to [0, n-2]
-    let lo = 0, hi = n - 1
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m; else hi = m }
-    return Math.max(0, Math.min(n - 2, lo))
-  }
-  const lerp = (a: ArrayLike<number>, i: number, u: number) => a[i] + (a[i + 1] - a[i]) * u
-  const at = (t: number) => {
-    if (n < 2) return { i: 0, u: 0 }
-    const i = find(t)
-    const span = T[i + 1] - T[i]
-    const u = span > 0 ? Math.max(0, Math.min(1, (t - T[i]) / span)) : 0
-    return { i, u }
-  }
-  const lap = job.lap
-  const dl = job.delta
-  const dGuess = { j: 0 }
-  return (t: number) => {
-    const { i, u } = at(t)
-    const mx = n ? lerp(x, i, u) : NaN, my = n ? lerp(y, i, u) : NaN
-    // the comet tail: samples inside (t - TAIL_S, t], then the marker itself
-    const j0 = find(t - TAIL_S) + 1
-    const m = Math.max(0, i - j0 + 1)
-    const tailX = new Float32Array(m + 1), tailY = new Float32Array(m + 1)
-    for (let k = 0; k < m; k++) { tailX[k] = x[j0 + k]; tailY[k] = y[j0 + k] }
-    tailX[m] = mx; tailY[m] = my
-    // the lap's last frame (the one the finish falls inside or after) shows the lap's own time,
-    // not the media-clock span, so the clip ends on the number in the lap table
-    const lapElapsedS = t + 1 / fps >= lap.endMediaT - EPS ? lap.timeS : Math.min(t - lap.startMediaT, lap.timeS - 0.001)
-    // Δ to the fastest lap (WEB-31): none before the start line; the lap table's gap at the flag
-    const deltaS = !dl || t < lap.startMediaT ? null
-      : lapElapsedS >= lap.timeS ? dl.gapS : interpAt(lapElapsedS, dl.elapsed, dl.deltaS, dGuess)
-    return {
-      lapN: lap.n,
-      lapElapsedS,
-      deltaS,
-      lapTimeS: lap.timeS,
-      isBest: lap.isBest,
-      speedMs: n ? lerp(speed, i, u) : NaN,
-      trackX: x, trackY: y,
-      markerX: mx, markerY: my, tailX, tailY,
-    }
   }
 }
 
@@ -277,12 +261,13 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
   }
   const full = writesFullRange(encConf)   // asked while the file is opened
   const budget = packetBudget(durS, fps, aCfg?.sampleRate ?? 48000)
-  const tgt = await makeTarget(out)
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'reserve' }), target: tgt.target })
+  const tgt = await makeTarget(out, budget, !!aCodec && aCodec !== 'aac')
+  const output = new Output({ format: tgt.format, target: tgt.target })
   const vs = new EncodedVideoPacketSource('avc')
   output.addVideoTrack(vs, { frameRate: fps, maximumPacketCount: budget.v })
   const as = aCodec ? new EncodedAudioPacketSource(aCodec) : null
   if (as) output.addAudioTrack(as, { maximumPacketCount: budget.a })
+  if (as) for (const s of segs) s.users++
   await output.start()
   // ---- canvas ----
   const canvas = new OffscreenCanvas(W, H)
@@ -294,7 +279,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
 
   let base = NaN // media time of the first output frame
   let encErr: unknown = null
-  let muxPending = 0, encoded = 0, outIdx = 0
+  let muxPending = 0, encoded = 0, outIdx = 0, bytes = 0
   let muxChain: Promise<void> = Promise.resolve()
   let audioChain: Promise<void> = Promise.resolve()
   let firstEnc = true, aFirst = true
@@ -311,6 +296,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
       const { p, t } = aNext.value
       if (t - base > upTo) break
       aNext = null
+      bytes += p.byteLength
       await as!.add(p.clone({ timestamp: t - base }), aFirst ? { decoderConfig: aCfg! } : undefined)
       aFirst = false
     }
@@ -318,16 +304,17 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
   const enc = new VideoEncoder({
     output: (chunk, meta) => {
       const p = EncodedPacket.fromEncodedChunk(chunk)
+      bytes += chunk.byteLength
       const m = firstEnc ? meta : undefined
       firstEnc = false
       muxPending++
-      if (as) audioChain = audioChain.then(() => feedAudio(p.timestamp + 0.25))
+      if (as) audioChain = audioChain.then(() => feedAudio(p.timestamp + 0.25)).catch((e) => { encErr ??= e; poke() })
       muxChain = muxChain.then(async () => {
         await vs.add(p, m)
         muxPending--; encoded++
         progress(encoded)
         poke()
-      }).catch((e) => { encErr = e; poke() })
+      }).catch((e) => { encErr ??= e; poke() })
     },
     error: (e) => { encErr = e; poke() },
   })
@@ -355,17 +342,17 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS =
       await muxChain
       if (encErr) throw encErr
       if (as && outIdx) { audioChain = audioChain.then(() => feedAudio(Infinity)); await audioChain }
+      if (encErr) throw encErr
       check()
       if (outIdx === 0) throw new Error('no video frames inside the lap')
       await output.finalize()
       if (enc.state !== 'closed') enc.close()
       progress(total, true)
-      return { blob: tgt.blob(), frames: outIdx, encoder: encConf.hardwareAcceleration ?? '' }
+      return { blob: await tgt.blob(), temp: tgt.temp, frames: outIdx, bytes, encoder: encConf.hardwareAcceleration ?? '' }
     },
     async abort() {
-      await tgt.abort()
       if (enc.state !== 'closed') enc.close()
-      await output.cancel().catch(() => {})
+      await tgt.abort(output)
     },
   }
 }
@@ -386,13 +373,14 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
 }
 
 // ---- the job ------------------------------------------------------------------------------------
-async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; frames: number; encoder: string; clip?: ClipFacts }> {
+async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; temp?: boolean; frames: number; bytes?: number; encoder: string; clip?: ClipFacts }> {
   if (job.mode === 'sample') return sample(job)
   setUnits(!!job.mph)
   setCues(!!job.cb)
+  toDisk = job.mode !== 'vertical' && !('clip' in job)
   if (job.mode === 'compare') return compare(job)
   if (job.mode === 'vertical') return vertical(job)
-  const segs = await openSegs(job.chapters, job.lap.startMediaT, job.lap.endMediaT)
+  const segs = await openSegs(job.chapters, job.cut?.from ?? job.lap.startMediaT, job.cut?.to ?? job.lap.endMediaT)
   try {
     return job.mode === 'quick' ? await quick(job, segs) : await overlay(job, segs)
   } finally {
@@ -439,12 +427,13 @@ async function quick(job: LapJob, segs: Seg[]) {
   const endMedia = endKey ? endKey.timestamp + last.ch.mediaStartS : Infinity
 
   const budget = packetBudget(T1 - base, fps, aCfg?.sampleRate ?? 48000)
-  const tgt = await makeTarget(job.out)
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'reserve' }), target: tgt.target })
+  const tgt = await makeTarget(job.out, budget, !!aCodec && aCodec !== 'aac')
+  const output = new Output({ format: tgt.format, target: tgt.target })
   const vs = new EncodedVideoPacketSource(vCodec)
   output.addVideoTrack(vs, { frameRate: fps, maximumPacketCount: budget.v })
   const as = aCodec ? new EncodedAudioPacketSource(aCodec) : null
   if (as) output.addAudioTrack(as, { maximumPacketCount: budget.a })
+  if (as) for (const s of segs) s.users++
   await output.start()
 
   const total = Math.max(1, Math.round((Math.min(endMedia, segs.at(-1)!.ch.mediaStartS + segs.at(-1)!.ch.durationS) - base) * fps))
@@ -470,6 +459,7 @@ async function quick(job: LapJob, segs: Seg[]) {
         vFirst = false
         progress(++n)
       }
+      leave(s)
     }
     while (!a.done) {
       check()
@@ -479,17 +469,16 @@ async function quick(job: LapJob, segs: Seg[]) {
     }
     await output.finalize()
   } catch (e) {
-    await tgt.abort()
-    await output.cancel().catch(() => {})
+    await tgt.abort(output)
     throw e
   }
   progress(total, true)
-  return { blob: tgt.blob(), frames: n, encoder: 'copy' }
+  return { blob: await tgt.blob(), temp: tgt.temp, frames: n, encoder: 'copy' }
 }
 
 async function overlay(job: LapJob, segs: Seg[]) {
   await checkJoinable(segs, false) // video is re-encoded, so only the audio has to join
-  const T0 = job.lap.startMediaT, T1 = job.lap.endMediaT
+  const T0 = job.cut?.from ?? job.lap.startMediaT, T1 = job.cut?.to ?? job.lap.endMediaT
   const first = segs[0]
   const stats = await first.vt.computePacketStats(200)
   // a clip takes every 2nd frame of a 60 fps source, every 4th of 120 (never a rate in between)
@@ -565,6 +554,7 @@ async function readThrough(segs: Seg[], room: () => Promise<void>, handle: (f: V
       while (frameQ.length) frameQ.shift()!.f.close()
       if (dec.state !== 'closed') dec.close()
     }
+    leave(s)
   }
 }
 
@@ -684,17 +674,18 @@ async function compare(job: CompareJob) {
   const lap = (n: number) => job.session.laps.find((l) => l.n === n)!
   const A = lap(job.a), B = lap(job.b)
   // each source reaches past its finish line for the finish frame, into the next chapter if need be
-  const segsA = await openSegs(job.chapters, A.startMediaT, A.endMediaT + REACH_S)
-  const segsB = await openSegs(job.chapters, B.startMediaT, B.endMediaT + REACH_S)
+  const [ca, cb] = job.pass?.clips ?? [[A.startMediaT, A.endMediaT + REACH_S], [B.startMediaT, B.endMediaT + REACH_S]]
+  const segsA = await openSegs(job.chapters, ca[0], ca[1])
+  const segsB = await openSegs(job.chapters, cb[0], cb[1])
   try {
     await checkJoinable(segsA, false)
     const vt = segsA[0].vt
     const fps = compareFps((await vt.computePacketStats(200)).averagePacketRate)
-    const plan = comparePlan(job.session, job.a, job.b, fps)
-    const n = plan.frames.length
+    const plan = job.pass ? passPlan(job.session, job.a, job.b, job.pass, fps) : comparePlan(job.session, job.a, job.b, fps)
+    const n = plan.frames.length, lastA = plan.t0 + (plan.framesA - 1) / fps // from there on a pass's shorter clip holds its last frame
     const geo = compareGeometry(await vt.getDisplayWidth(), await vt.getDisplayHeight(), job.config)
     const { outW: W, outH: H, paneW, paneH, side } = geo
-    const sink = await openSink({ W, H, fps, bitrate: compareBitrate(W, H, fps, job.config?.quality), durS: n / fps, total: n, segs: segsA, to: plan.t0 + n / fps, out: job.out })
+    const sink = await openSink({ W, H, fps, bitrate: compareBitrate(W, H, fps, job.config?.quality), durS: n / fps, total: n, segs: segsA, to: plan.t0 + plan.framesA / fps, out: job.out })
     const { ctx } = sink
     const paint = comparePainter(ctx, geo, plan)
     // the whole picture inside the pane, on black (pane B may be another shape: another chapter)
@@ -709,10 +700,11 @@ async function compare(job: CompareJob) {
     try {
       for (let i = 0; i < n; i++) {
         const tA = plan.t0 + i / fps
-        const fa = await a.at(tA), fb = await b.at(plan.tB0 + plan.kB[i] / fps)
+        const showA = Math.min(tA, lastA)
+        const fa = await a.at(showA), fb = await b.at(plan.tB0 + plan.kB[i] / fps)
         if (!fa || !fb) throw new Error(`lap ${fa ? job.b : job.a} has no picture`)
         // lap A's video ran out before its finish: say so, never a clip that freezes (lap B's holds)
-        if (tA - fa.t > 0.25) throw new Error(`lap ${job.a}'s video ends before the lap does`)
+        if (showA - fa.t > 0.25) throw new Error(`lap ${job.a}'s video ends before the lap does`)
         await sink.room()
         draw(fa.f, 0, 0)
         draw(fb.f, side ? paneW : 0, side ? 0 : paneH)

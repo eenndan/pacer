@@ -10,8 +10,10 @@ import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts
 import type { Aside } from './refusals'
 import { AnalysisError, analyzeDetailed, type Analysis, type AnalyzeOptions, type LatePatch } from '../analysis/index'
 import type { SectorLine } from '../analysis/sectors'
+import type { TrackSeed } from '../analysis/track'
 import { summarize } from '../analysis/stats'
 import { loadCore, type Line } from '../core/index'
+import { savedTracks } from './saved'
 import { shown, WHY_SHORT } from '../analysis/unread'
 import { groupRecordings, hasGpmfTrack, nowhere, parseGoProName, readRecording, refusalOf, UnreadError, type ChapterVideo } from '../demux/index'
 
@@ -38,6 +40,12 @@ export interface SectorsRequest {
    *  whether the user placed it. */
   start?: Line | undefined
   confirmed?: boolean | undefined
+  /** WEB-172, with `raw`: where the session's line was when it was opened, and of which track. */
+  home?: AnalyzeOptions['home']
+  /** WEB-172: answer with the start line and `lines` as a track to be saved. */
+  asTrack?: boolean
+  /** WEB-179: answer with these lines on the Earth in the session's own metres. */
+  local?: TrackSeed['start'][]
   /** WEB-154: answer with the Session as that line cuts it, too. */
   retime?: boolean
   lines?: SectorLine[]
@@ -75,7 +83,7 @@ export type ScanWorkerMessage =
 export type Cut = Pick<Session, (typeof CUT)[number]>
 const CUT = ['laps', 'track', 'summary', 'lapEdges', 'timing', 'noLaps', 'corners', 'ideal', 'coaching', 'brake', 'coast', 'stats'] as const
 export type SectorsWorkerMessage =
-  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut }
+  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number; cut?: Cut; circuit?: Omit<TrackSeed, 'name'>; local?: Line[] }
   | { type: 'sectors'; seq: number; key: string; needRaw: true }
 
 // The DOM lib's Worker has the same postMessage/onmessage shape as the worker scope (whose
@@ -134,7 +142,7 @@ function videoOnly(raw: RawTelemetry, meta: { key: string; name: string; bytes: 
 async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   const recs = groupRecordings(files)
   // The core compiles while the file is read.
-  const core = loadCore(coreUrl)
+  const core = loadCore(coreUrl), tracks = savedTracks()
   let noCore = false // no recording's fault: none is tried after it
   core.catch(() => (noCore = true))
   const failed = new Set<Recording>()
@@ -143,7 +151,7 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
     const rec = await pick(recs.filter((r) => !failed.has(r)))
     if (!rec) break
     try {
-      return await openOne(rec, recs, files, core, failed)
+      return await openOne(rec, recs, files, core, failed, tracks)
     } catch (e) {
       if (noCore) throw e
       if (!(e instanceof UnreadError)) console.error(e)
@@ -155,7 +163,7 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   post({ type: 'error', line: recs.length > 1 ? say.noneOpened(await Promise.all(recs.map(aside)), failed) : say.failure(err instanceof UnreadError ? err.chapters : null) })
 }
 
-async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], core: ReturnType<typeof loadCore>, failed: Set<Recording>): Promise<void> {
+async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], core: ReturnType<typeof loadCore>, failed: Set<Recording>, tracks: Promise<TrackSeed[]>): Promise<void> {
   const first = rec.chapters[0]!
   // Looked into while the telemetry is read. The desktop's listing is of the folder: here, of what came from the same one.
   const others = recs.length > 1 ? Promise.all(recs.filter((r) => r !== rec).map((r, k): Aside | Promise<Aside> => k < ASIDES ? aside(r) : [r, null])) : null
@@ -173,7 +181,7 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
   let session: Session
   let late: (() => LatePatch) | undefined
   try {
-    ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true }))
+    ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true, tracks: await tracks }))
   } catch (err) {
     // Nothing to time, but the picture is there: the video-only view (only when there is video).
     const plays = raw.video.length > 0 && raw.chapterDurationS.some((d) => d > 0)
@@ -230,9 +238,13 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
     // The same pipeline as the scan, on the same GPS: the same laps, the same local frame (check.mjs
     // proves the tables string-equal). No IMU in a stored Session: what was measured with it comes along (WEB-154).
     held = { key: r.key, at: '', ...analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
-      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {} }) }
+      { key: r.key, name: '', bytes: 0 }, { gpsLagS: r.kept?.lagS ?? 0, kept: r.kept ?? {}, home: r.home }) }
   }
   const at = r.start ? `${r.start} ${r.confirmed}` : ''
+  if (r.asTrack || r.local) {
+    postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: [], tables: null, ms: 0, ...(r.local ? { local: held.analysis.toLocal(r.local) } : { circuit: held.analysis.asTrack(r.start!, r.lines ?? []) }) })
+    return
+  }
   if (r.start && at !== held.at) held = { key: r.key, at, ...held.analysis.recut(r.start, !!r.confirmed) }
   const a = held.analysis
   const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
@@ -246,6 +258,7 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   }
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
     ...(r.retime ? { cut: Object.fromEntries(CUT.map((k) => [k, held!.session[k]])) as Cut } : {}),
+    ...(r.retime || lines.length ? { circuit: a.asTrack(r.start ?? held!.session.track.line, lines) } : {}),   // WEB-179: kept with them
     ms: performance.now() - t0 })
 }
 

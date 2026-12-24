@@ -1,10 +1,10 @@
-// Who sees what (WEB-111), a tab of one's own page: what a new lap starts as, who may comment, whom one muted, blocked and
+// Who sees what (WEB-111), under "Settings" on one's own page: what a new lap starts as, who may comment, whom one muted, blocked and
 // reported, what a shared lap holds, and the way to take all of it back. Its own chunk.
 
 import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { api } from './api'
-import { COMMENTERS, VISIBILITIES, type Commenters, type Privacy as Rules, type Report, type User } from './contracts'
+import { COMMENTERS, VISIBILITIES, type Commenters, type HiddenGroups, type Privacy as Rules, type Report, type User } from './contracts'
 import { refreshFeed } from './kept'
 import './privacy.css'
 import { told } from './mine'
@@ -12,6 +12,8 @@ import { to } from './routes'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
 const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'My followers', nobody: 'Nobody' }
+
+const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : r.kind === 'driver' ? r.who!.name : `${r.who!.name}'s ${r.kind}`)
 
 function Drivers(props: { title: string; none: string; undo: string; list: User[]; off: (u: User) => void }) {
   return (
@@ -29,6 +31,18 @@ function Drivers(props: { title: string; none: string; undo: string; list: User[
   )
 }
 
+/** The clubs and challenges one hid (WEB-173). */
+function Groups(props: { of: HiddenGroups; show: (kind: 'club' | 'challenge', id: string) => void }) {
+  const rows = [...props.of.clubs.map((c) => ['club', c.id, c.name, to.club(c.id)] as const), ...props.of.challenges.map((c) => ['challenge', c.id, c.title, to.challenge(c.id)] as const)]
+  return (
+    <section aria-label="Hidden">
+      <h3>Hidden clubs and challenges</h3>
+      {rows.length ? <ul class="soc-people">{rows.map(([kind, id, name, href]) => <li key={id}><p><a class="soc-link" href={href}>{name}</a> <span class="note">{kind}</span></p><button type="button" aria-label={`Show ${name}`} onClick={() => props.show(kind, id)}>Show</button></li>)}</ul>
+        : <p class="note">None hidden.</p>}
+    </section>
+  )
+}
+
 function Reported(props: { list: Report[]; off: (r: Report) => void }) {
   return (
     <section aria-label="Reported">
@@ -38,8 +52,8 @@ function Reported(props: { list: Report[]; off: (r: Report) => void }) {
         <ul class="soc-people">
           {props.list.map((r) => (
             <li key={r.id}>
-              <p><b>{r.kind === 'driver' ? r.who.name : `${r.who.name}'s ${r.kind}`}</b>{r.lap ? <span class="note tnum"> {lapTime(r.lap.lapTimeS)} at {r.lap.trackName}</span> : null}{r.text ? <> “{r.text}”</> : null}<br /><span class="note">{r.reason} · {day(r.at)}</span></p>
-              <button type="button" aria-label={`Undo the report of ${r.who.name}`} onClick={() => props.off(r)}>Undo</button>
+              <p><b>{whatOf(r)}</b>{r.lap ? <span class="note tnum"> {lapTime(r.lap.lapTimeS)} at {r.lap.trackName}</span> : null}{r.text ? <> “{r.text}”</> : null}<br /><span class="note">{r.reason} · {day(r.at)}</span></p>
+              <button type="button" aria-label={`Undo the report of ${r.about?.name ?? r.who?.name}`} onClick={() => props.off(r)}>Undo</button>
             </li>
           ))}
         </ul>
@@ -50,13 +64,13 @@ function Reported(props: { list: Report[]; off: (r: Report) => void }) {
 
 /** `onGone`: what one shared was deleted, so the counts above are others. */
 export default function Privacy(props: { onGone: () => void }) {
-  const load = () => Promise.all([api.privacy(), api.hidden(), api.reports()])
+  const load = () => Promise.all([api.privacy(), api.hidden(), api.reports(), api.hiddenGroups()])
   const page = useAsync(load, [])
   const [error, say] = useState<string | null>(null)
   const [sure, setSure] = useState(false), [gone, setGone] = useState<string | null>(null)
   if (page.error) return <Failed line={page.error} retry={page.retry} />
   if (!page.data) return <div class="soc-skel card" aria-busy="true" aria-label="Loading" />
-  const [rules, { muted, blocked }, reports] = page.data
+  const [rules, { muted, blocked }, reports, groups] = page.data
   // Each is done, then all of it read again in place.
   const run = async (f: () => Promise<unknown>) => {
     say(null)
@@ -96,12 +110,13 @@ export default function Privacy(props: { onGone: () => void }) {
       <div class="soc-panel soc-hidden">
         <Drivers title="Muted" none="Nobody muted." undo="Unmute" list={muted} off={(u) => void run(() => api.mute(u.handle, false))} />
         <Drivers title="Blocked" none="Nobody blocked." undo="Unblock" list={blocked} off={(u) => void run(() => api.block(u.handle, false))} />
+        <Groups of={groups} show={(kind, id) => void run(() => api.hideGroup(kind, id, false))} />
         <Reported list={reports} off={(r) => void run(() => api.unreport(r.id))} />
       </div>
       <section class="soc-panel" aria-labelledby="soc-all">
         <h2 id="soc-all">Delete everything I shared</h2>
         <p class="note">Every lap and session with its video and what was said of it, every comment you wrote, and the tracks you added that nobody else has a lap on. Your profile, what you like, follow and saved, and your recordings stay.</p>
-        <div class="soc-acts"><button type="button" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete everything I shared'}</button><span class="note" role="status">{gone}</span></div>
+        <div class="soc-acts"><button type="button" onClick={() => void all()} tabIndex={0} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete everything I shared'}</button><span class="note" role="status">{gone}</span></div>
       </section>
     </div>
   )

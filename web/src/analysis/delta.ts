@@ -45,7 +45,7 @@ export interface LapDelta {
   speed: Float64Array
 }
 
-interface LapCols { dist: Float64Array; elapsed: Float64Array; speed: Float64Array }
+export interface LapCols { dist: Float64Array; elapsed: Float64Array; speed: Float64Array }
 
 /** The core's lapColumns(lap) (odometer from 0, seconds from the start crossing, full speed),
  *  rebuilt from the Session; null without the scan's crossing edges or for a degenerate lap. */
@@ -76,7 +76,7 @@ export function lapColumnsOf(s: Session, lap: Lap): LapCols | null {
   return { dist, elapsed, speed }
 }
 
-function fraction(d: Float64Array): Float64Array {
+export function fraction(d: Float64Array): Float64Array {
   const out = new Float64Array(d.length)
   const total = d[d.length - 1]
   for (let i = 0; i < d.length; i++) out[i] = d[i] / total
@@ -85,7 +85,7 @@ function fraction(d: Float64Array): Float64Array {
 
 /** The lap's warp onto `ref` when the desktop would read through one (Session._real_warp: a real
  *  warp has an interior knot), else null: the equal-fraction pairing. */
-function warpOf(session: Session, lap: Lap, ref: Lap): Lap['warpToBest'] | null {
+export function warpOf(session: Session, lap: Lap, ref: Lap): Lap['warpToBest'] | null {
   if (lap === ref || session.corners?.refLapN !== ref.n) return null
   const w = lap.warpToBest
   return w && w.best.length > 2 ? w : null
@@ -131,23 +131,4 @@ export function deltaAt(delta: LapDelta, d: number): number {
   const i = Math.min(n - 2, Math.floor(d / step))
   const f = (d - x[i]) / (x[i + 1] - x[i])
   return delta.deltaS[i] + f * (delta.deltaS[i + 1] - delta.deltaS[i])
-}
-
-/** Δ at every sample of lap `lapN`'s own columns, keyed by its elapsed time — what the desktop's
- *  per-frame delta_at_lap reads (elapsed_lap(t) − the reference's elapsed at the same distance
- *  fraction): the export's overlay interpolates it by time. Null as lapDelta. */
-export function deltaAlongLap(session: Session, lapN: number, refLapN: number):
-  { elapsed: Float64Array; deltaS: Float64Array } | null {
-  const lap = session.laps.find((l) => l.n === lapN)
-  const ref = session.laps.find((l) => l.n === refLapN)
-  if (!lap || !ref) return null
-  const lc = lapColumnsOf(session, lap), rc = lapColumnsOf(session, ref)
-  if (!lc || !rc || !(lc.dist[lc.dist.length - 1] > 0) || !(rc.dist[rc.dist.length - 1] > 0)) return null
-  // Session.delta_at_lap: through the warp, the best lap's odometer at this lap's place.
-  const w = warpOf(session, lap, ref)
-  const refAt = w ? interp(interp(lc.dist, w.lap, w.best), rc.dist, rc.elapsed)
-    : interp(fraction(lc.dist), fraction(rc.dist), rc.elapsed)
-  const deltaS = new Float64Array(refAt.length)
-  for (let i = 0; i < deltaS.length; i++) deltaS[i] = lc.elapsed[i] - refAt[i]
-  return { elapsed: lc.elapsed, deltaS }
 }

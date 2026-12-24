@@ -1,10 +1,11 @@
 // The messages between startExport (index.ts) and export.worker.ts. Kept apart so the page side
 // never imports the worker module (and with it mediabunny) into its own chunk.
 
-import type { CompareConfig, PlanSession } from './comparePlan'
+import type { Session } from '../contracts'
+import type { CompareConfig, PassPair, PlanSession } from './comparePlan'
 import type { Course, Look } from './vertical'
 
-export type ExportMode = 'overlay' | 'quick' | 'compare'
+export type ExportMode = 'overlay' | 'quick' | 'compare' | 'scope'
 
 /** One chapter file the lap touches, with where it sits on the chained media clock. */
 export interface ExportChapter {
@@ -13,19 +14,36 @@ export interface ExportChapter {
   durationS: number
 }
 
+/** One lap as the overlay prints it. */
+export interface LapSpan {
+  n: number; timeS: number; startMediaT: number; endMediaT: number; isBest: boolean
+  /** WEB-31: the Δ to the fastest lap along a lap that is not it, by the lap's elapsed time (s),
+   *  and the lap table's gap it ends on. Absent for the fastest lap (it prints ★ BEST). */
+  delta?: { elapsed: Float64Array; deltaS: Float64Array; gapS: number }
+  /** WEB-170: kept out of the bests (⚠): its Δ is no gain or loss. */
+  flagged?: boolean
+}
+
 export interface LapJob {
   type: 'start'
   mode: 'overlay' | 'quick'
   chapters: ExportChapter[] // only the ones the lap overlaps, in order
-  lap: { n: number; timeS: number; startMediaT: number; endMediaT: number; isBest: boolean }
+  lap: LapSpan
+  /** WEB-170: the window on the media clock where it is not the lap's own: a pass, or the whole recording. */
+  cut?: { from: number; to: number }
+  /** WEB-170: one lap's pass through a corner or a sector, in place of the lap's clock and Δ. */
+  pass?: { label: string; timeS: number; entry: number; exit: number }
+  /** WEB-170: the whole recording's laps, in order; the overlay follows them. */
+  laps?: LapSpan[]
+  /** WEB-170: draw the Δ bar. */
+  bar?: boolean
+  /** WEB-170: draw the g-meter, from the session's series and what reads it (analysis/readout.ts gAt). */
+  g?: Pick<Session, 'g' | 't' | 'mediaT' | 'gpsLagS'>
   // the lap's slice of the session (one sample either side for interpolation), media clock
   mediaT: Float64Array
   x: Float32Array
   y: Float32Array
   speed: Float32Array
-  /** WEB-31: the Δ to the fastest lap along a lap that is not it, by the lap's elapsed time (s),
-   *  and the lap table's gap it ends on. Absent for the fastest lap (it prints ★ BEST). */
-  delta?: { elapsed: Float64Array; deltaS: Float64Array; gapS: number }
   out: FileSystemFileHandle | null
   /** WEB-100: the clip of a shared lap, for the lap page's player: no overlay (the page draws the
    *  telemetry), at most 1280x720 at ~30 fps, a key frame a second; the first frame also comes back
@@ -44,6 +62,8 @@ export interface CompareJob {
   b: number
   /** WEB-113.10: the layout, the panes' size and the quality; absent = the desktop's defaults. */
   config?: CompareConfig
+  /** WEB-170: both laps at one pass, each from its own lead-in, instead of the whole laps. */
+  pass?: PassPair
   out: FileSystemFileHandle | null
 }
 
@@ -76,11 +96,6 @@ export interface VerticalJob {
   out: FileSystemFileHandle | null
 }
 
-/** The desktop's name for a comparison (export_controller._compare_door): the first chapter's stem
- *  and the pair, GX010067_lap14_vs_lap15_compare.mp4. */
-export const compareName = (file: string, a: number, b: number): string =>
-  `${file.replace(/\.[^.]*$/, '')}_lap${a}_vs_lap${b}_compare.mp4`
-
 /** `mph`: the speeds burnt in are miles an hour (WEB-105); `cb`: ahead and behind in the colour-blind pair (WEB-161); a worker cannot read the choice itself. */
 export type ExportJob = (LapJob | CompareJob | VerticalJob) & { mph?: boolean; cb?: boolean }
 export type ExportToWorker = ExportJob | SampleJob | { type: 'cancel' }
@@ -88,11 +103,13 @@ export type ExportToWorker = ExportJob | SampleJob | { type: 'cancel' }
 /** What was made: the media time of its first frame, its picture's size and rate. */
 export interface ClipFacts { t0: number; width: number; height: number; fps: number }
 
-export interface ExportProgress { done: number; total: number; etaS: number }
+/** `of` (WEB-170): which of several files. */
+export interface ExportProgress { done: number; total: number; etaS: number; of?: string }
 
 export type ExportFromWorker =
   | ({ type: 'progress' } & ExportProgress)
-  | { type: 'done'; blob?: Blob; frames: number; wallS: number; encoder: string; clip?: ClipFacts }
+  /** `temp`: `blob` is a file of the browser's own storage, not memory (tempFile.ts). */
+  | { type: 'done'; blob?: Blob; temp?: boolean; frames: number; wallS: number; bytes?: number; encoder: string; clip?: ClipFacts }
   | { type: 'poster'; blob: Blob } // a clip job only, once
   | { type: 'cancelled' }
   | { type: 'error'; line: string }
@@ -100,3 +117,7 @@ export type ExportFromWorker =
 // Said only when a lap spans two chapters whose streams cannot be joined (different codec setup);
 // GoPro's own chapters of one recording join, and those laps export normally.
 export const CROSSES_FILES = 'This lap crosses two video files; export of such laps is coming.'
+// WEB-180: the room ran out part way, on a picked disk or in the browser's own storage. The unfinished file is removed by then.
+// One line for a picked disk: Chrome names a full one in two tries of five, else it says "Failed to write data to data pipe".
+export const NOT_WRITTEN = 'The disk is full, was taken out, or takes no file this big: the video was not finished, and nothing of it is left there. Free some room, or pick another disk, and export again.'
+export const FULL_BROWSER = 'This browser has no more room for the video, so it was not finished and nothing of it is left. Free some room, or export one lap at a time.'

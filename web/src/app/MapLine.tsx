@@ -81,6 +81,8 @@ function colourer(mode: LineMode, refN: number | null): Colourer | null {
 
 export default function MapLine(props: { session: Session }) {
   const s = props.session
+  // WEB-168: the brake points, the gain shading and the ideal line, over the chart and the map once both are up.
+  useEffect(() => void import('./chartInk').then((m) => m.dress()).catch(() => {}), [])
   const [mode, setMode] = useState<LineMode>(() => modeOf(s))
   const [colour, setColour] = useState<LineColour | null>(() => mapSectors.current?.colour ?? null)
   const refN = useStore(refLapOf)
@@ -140,7 +142,8 @@ export default function MapLine(props: { session: Session }) {
       const ctx = document.createElement('canvas').getContext('2d')
       if (!ctx || colour?.kind !== 'painted') return
       ctx.font = getComputedStyle(el).font
-      const w = Math.max(0, row.clientWidth - 12)
+      const pick = el.previousElementSibling as HTMLElement   // beside it on a phone (WEB-183)
+      const w = Math.max(0, row.clientWidth - 12 - (el.offsetTop < pick.offsetHeight ? pick.offsetWidth + 20 : 0))
       const budget = (w * (1 - LEGEND_STRIP_MIN_SHARE)) / 2
       setNarrow(Math.max(ctx.measureText(colour.loText).width, ctx.measureText(colour.hiText).width) > budget)
     }

@@ -8,10 +8,10 @@
 import './marks.css'
 import { anchor, cap, clockOf, COLOURS, extended, newMark, normMark, type OwnMark, typeColour, TYPES } from '../analysis/ownMarks'
 import { change, getAll } from '../store/db'
-import { sessionId, type SessionRecord } from '../store/sessions'
+import { homeOf, refsOf, sessionId, type SessionRecord } from '../store/sessions'
 import { fmtClock } from '../video/qualityTip'
 import type { PassSync } from './pass'
-import { pickedRef, setRef, store } from './store'
+import { pickedRef, store } from './store'
 
 type Sync = PassSync & { pause(): void }
 const DEMO = 'demo', STATUS_MS = 6000
@@ -20,6 +20,7 @@ let id = ''                               // the open recording's record
 let marks: OwnMark[] = []
 let home = new Map<string, string>()      // a mark's record, where that is not `id`: the same card opened with other chapters
 let ready: Promise<void> = Promise.resolve()
+let there: Promise<void> | null = null   // the recording's record is written
 let sync: Sync | null = null
 let picked = '', said = '', timer = 0, box: HTMLElement | null = null
 let undo: OwnMark | null = null
@@ -55,7 +56,7 @@ function opened(): void {
   id = next
   marks = []
   home = new Map()
-  undo = null
+  there = undo = null
   picked = said = ''
   ready = session && next && next !== DEMO ? load(next, session.key, files.map(({ name, file }) => ({ name, size: file.size, lastModified: file.lastModified }))) : Promise.resolve()
   tell()
@@ -73,6 +74,15 @@ export function say(text: string): void {
   tell()
 }
 
+/** WEB-177: a recording just opened has its record a moment later (`remember`), which would then have none of a mark made before it. */
+async function recorded(own: string, key: string, files: SessionRecord['chapters']): Promise<void> {
+  for (let k = 0; k < 50; k++) {
+    const all = await getAll<SessionRecord>('sessions')
+    if (all.some((r) => r.id === own) || homeOf(all, key, files)) return
+    await new Promise((ok) => setTimeout(ok, 200))
+  }
+}
+
 /** One mark put (or, with null, taken out), here and in its record; then said. */
 async function save(mid: string, m: OwnMark | null, text: string): Promise<void> {
   const own = id
@@ -84,10 +94,14 @@ async function save(mid: string, m: OwnMark | null, text: string): Promise<void>
   tell()
   let lost = ''
   if (own !== DEMO) {
-    await change(['sessions'], [['sessions', home.get(mid) ?? own]], (r?: SessionRecord) => {
+    const { session, files } = store.get()
+    // One wait for all that is changed meanwhile, so that it is written in the order it was done.
+    await (there ??= recorded(own, session!.key, refsOf(files))).then(() => change(['sessions'], [['sessions', null]], (all: SessionRecord[]) => {
+      // WEB-172: one chapter opened alone has no record of its own beside the fuller recording's.
+      const r = all.find((x) => x.id === (home.get(mid) ?? own)) ?? homeOf(all, session!.key, refsOf(files))
       if (!r) throw new Error('not kept')
       return [{ store: 'sessions', put: { ...r, marks: [...without(r.marks ?? []), ...(m ? [m] : [])] } }]
-    }).catch(() => { lost = ' — but this browser could not save that: it is gone when this page is closed' })
+    })).catch(() => { lost = ' — but this browser could not save that: it is gone when this page is closed' })
   }
   if (id === own) say(text + lost)
 }
@@ -129,18 +143,16 @@ export function select(key: string): void {
 /** To a mark at `t`, in its words (`StudioWindow._jump_to_mark`), which the Marks page selects. */
 export function goTo(t: number, words: string, key: string): void {
   if (!sync) return
-  const st = store.get(), { session, selectedLapN: a } = st, ref = pickedRef(st)
+  const st = store.get(), { session, selectedLapN: a, cross } = st, ref = pickedRef(st)
   let ended = ''
-  if (ref !== null && a !== null && ref !== a) {
+  if (a !== null && (cross || (ref !== null && ref !== a))) {
     // leave_compare_for_seek: inside lap A it is pane A's own seek; elsewhere the compare ends, on the
     // lap the mark is in where that is a valid one
     const lap = session?.laps.find((l) => l.valid && l.startMediaT <= t && t < l.endMediaT)
     if (!lap || lap.n !== a) {
       ended = 'compare ended; '
-      if (lap) {
-        sync.lapN = lap.n // the pick shows the mark, not the lap's first frame
-        store.set({ selectedLapN: lap.n, refLapN: null })
-      } else setRef(null)
+      if (lap) sync.lapN = lap.n // the pick shows the mark, not the lap's first frame
+      store.set({ refLapN: null, cross: false, ...(lap ? { selectedLapN: lap.n } : {}) })
     }
   }
   sync.seek(t)
@@ -174,11 +186,14 @@ function ask(m: OwnMark, title: string, t: number | null): Promise<OwnMark | nul
   colour.onchange = paint
   paint()
   d.addEventListener('keydown', (e) => e.stopPropagation())
-  q<HTMLButtonElement>('[type=button]').onclick = () => d.close('')
+  const cancel = (): void => d.close('')
+  q('[type=button]').onclick = cancel
+  addEventListener('hashchange', cancel) // Back, to another page: it is not that one's (WEB-177)
   document.body.append(d)
   d.showModal()
   note.focus()
   return new Promise((ok) => d.addEventListener('close', () => {
+    removeEventListener('hashchange', cancel)
     d.remove()
     if (from?.isConnected) from.focus()
     ok(d.returnValue === 'ok' ? { ...m, type: type.value, colour: colour.value, note: note.value.trim() } : null)

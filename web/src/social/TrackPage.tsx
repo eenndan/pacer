@@ -13,8 +13,9 @@ import type { Marks } from './draw'
 import { GoalButton } from './GoalButton'
 import { refreshFeed } from './kept'
 import type { Corner } from './learn'
-import { plain } from './maths'
+import { plain, ranked } from './maths'
 import { to } from './routes'
+import { shareALap } from './shareFirst'
 import { type BoardFilters, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
 import { Country, Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
 
@@ -30,8 +31,8 @@ function standing(rows: LeaderboardEntry[], mine: LeaderboardEntry | undefined, 
 
 /** So many rows are shown; of a longer table the first eight, and the reader's own with its neighbours. */
 const WHOLE = 12, FIRST = 8
-function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass[]; me: User | null; has: boolean }) {
-  const { id, f, me } = props
+function Leaderboard(props: { id: string; laps: number; f: BoardFilters; classes: VehicleClass[]; me: User | null; mine: VehicleClass | null }) {
+  const { id, me } = props, f: BoardFilters = { ...props.f, class: props.f.class ?? props.mine ?? 'all' }
   const rows = useAsync(() => api.leaderboard(id, boardQuery(f, Date.now())), [id, f.class, f.cond, f.when])
   const [all, showAll] = useState(false), [refused, refuse] = useState<string | null>(null)
   // From the address, not from `f`: a second choice made before this one is drawn adds to it.
@@ -50,7 +51,7 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
       <div class="soc-board-by">
         {props.classes.length > 1 ? (
           <div class="soc-filter" role="group" aria-label="Class">
-            {[undefined, ...props.classes].map((c) => <button key={c ?? ''} type="button" aria-pressed={c === f.class} onClick={() => go({ class: c })}>{c ?? 'All'}</button>)}
+            {(['all', ...props.classes] as const).map((c) => <button key={c} type="button" aria-pressed={c === f.class} onClick={() => go({ class: c })}>{c === 'all' ? 'All' : c}</button>)}
           </div>
         ) : null}
         <div class="soc-filters" role="group" aria-label="Conditions and period">
@@ -58,9 +59,9 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
           {pick('Period', 'All time', f.when, PERIODS, (when) => go({ when }))}
         </div>
       </div>
-      <p class="soc-standing" role="status">{rows.data && list.length ? standing(list, mine, props.has) : ''}</p>
+      <p class="soc-standing" role="status">{rows.data && list.length ? standing(list, mine, !!props.mine) : ''}</p>
       {rows.error ? <Failed line={rows.error} retry={rows.retry} /> : rows.data && !list.length ? (
-        <p class="note soc-empty">{writeBoard(f) ? <>No lap like that here. <a href={to.track(id)}>Clear the filters</a></> : 'No laps here yet.'}</p>
+        <p class="note soc-empty">{writeBoard(props.f) ? <>No lap like that here. <a href={to.track(id)}>Clear the filters</a></> : props.laps ? 'Nobody has a place here yet: only public laps have one, and no lap of the demo.' : 'No laps here yet.'}</p>
       ) : (
         <div class="soc-scroll" aria-busy={!rows.data}>
           <table class="soc-table soc-board">
@@ -75,7 +76,7 @@ function Leaderboard(props: { id: string; f: BoardFilters; classes: VehicleClass
                   <td class="wide">{post.vehicleClass}</td>
                   <td class="wide">{day(post.createdAt)}</td>
                   {mine ? <td class="wide">{i === at ? null : <a class="soc-link" href={to.versus(me!.handle, post.author.handle)} aria-label={`You and ${post.author.name}, head to head`}>vs you</a>}</td> : null}
-                  <td class="aim">{post.goal || !mine || post.vehicleClass !== mine.post.vehicleClass || post.lapTimeS <= mine.post.lapTimeS ? <GoalButton post={post} small onError={refuse} /> : null}</td>
+                  <td class="aim">{post.goal || !mine || i !== at && (post.vehicleClass !== mine.post.vehicleClass || post.lapTimeS <= mine.post.lapTimeS) ? <GoalButton post={post} small onError={refuse} /> : null}</td>
                 </tr>
               ) : kept(i - 1) ? <tr key="more" class="more"><td colSpan={8}><button type="button" class="link" onClick={() => showAll(true)}>Show all {list.length}</button></td></tr> : null))}
             </tbody>
@@ -174,8 +175,8 @@ interface Loaded { page: Page; me: User | null; mine: VehicleClass | null; regul
 export default function TrackView(props: { id: string; q?: string }) {
   const { id } = props, f = readBoard(props.q)
   const t = useAsync(async (): Promise<Loaded> => {
-    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id), api.regulars(id), api.recordBook(id)])
-    return { page, me, mine: mine.find((p) => p.visibility === 'public')?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
+    const [page, me, mine, regulars, book] = await Promise.all([api.track(id), api.me(), api.myLaps(id, { ranked: true, limit: 1 }), api.regulars(id), api.recordBook(id)])
+    return { page, me, mine: mine.find(ranked)?.vehicleClass ?? null, regulars, records: book[0]?.classes ?? [] }
   }, [id])
   const [corners, setCorners] = useState<Corner[]>([])
   const marks = useMemo((): Marks => ({ corners, pins: [] }), [corners])
@@ -183,7 +184,7 @@ export default function TrackView(props: { id: string; q?: string }) {
   if (!t.data) return <div aria-busy="true" aria-label="Loading the track"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { page: { track, record, laps, drivers, classes, mine }, regulars, records, me } = t.data
   // Two classes are never one record: with none chosen, the reader's own, or that of the quickest lap.
-  const cls = (f.class && classes.includes(f.class) ? f.class : null) ?? t.data.mine ?? record?.vehicleClass ?? null, held = records.find((r) => r.vehicleClass === cls)
+  const cls = (f.class && f.class !== 'all' && classes.includes(f.class) ? f.class : null) ?? t.data.mine ?? record?.vehicleClass ?? null, held = records.find((r) => r.vehicleClass === cls)
   const facts: [string, string][] = [['Length', metres(track.lengthM)], ['Laps', String(laps)], ['Drivers', String(drivers)], ['Corners', corners.length ? String(corners.length) : '–']]
   return (
     <div class="soc-track-page">
@@ -199,12 +200,12 @@ export default function TrackView(props: { id: string; q?: string }) {
           </dl>
         </div>
       </header>
-      <Leaderboard id={id} f={f} classes={classes} me={me} has={!!t.data.mine} />
-      <BestOfEveryone track={track} cls={cls} chosen={!!f.class} me={me} onCorners={setCorners} />
+      <Leaderboard id={id} laps={laps} f={f} classes={classes} me={me} mine={t.data.mine} />
+      <BestOfEveryone track={track} cls={cls} chosen={!!f.class && f.class !== 'all'} me={me} onCorners={setCorners} />
       {held ? <div class="soc-two"><History r={held} /><Regulars list={regulars} /></div> : null}
       <section aria-labelledby="soc-recent">
         <h2 id="soc-recent">Recent laps</h2>
-        <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<p>No laps here yet. Open a recording under <a href="#/analyse">Analyse</a>, then Share lap….</p>} />
+        <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<><p>No laps here yet.</p><p><button type="button" onClick={shareALap}>Share a lap…</button></p></>} />
       </section>
     </div>
   )

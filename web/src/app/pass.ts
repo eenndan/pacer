@@ -85,9 +85,11 @@ function pin(cls: string, place: (el: HTMLElement) => void): () => void {
   // Its observer runs after the map view's own (made first), so the fit it reads is the new one.
   const ro = new ResizeObserver(() => place(el))
   ro.observe(canvas)
+  const moved = (): void => place(el)
+  canvas.addEventListener('fit', moved) // the map moved by hand (mapHands.ts)
   place(el)
   pins.set(el, place)
-  return () => { ro.disconnect(); el.remove(); pins.delete(el) }
+  return () => { ro.disconnect(); canvas.removeEventListener('fit', moved); el.remove(); pins.delete(el) }
 }
 const pins = new Map<HTMLElement, (el: HTMLElement) => void>()
 
@@ -103,6 +105,7 @@ function frame(win: [number, number] | null, sq: [number, number, number] | null
       m.ox = w / 2 - k * sq[0]
       m.oy = h / 2 + k * sq[1]
     }
+    else if (m.hand) m.fit = m.hand
     else if (had) delete (m as Partial<typeof m>).fit
     if (sq || had) m.rebuild()
   }
@@ -215,7 +218,7 @@ function show(p: Pass, text: string): void {
     dropRing = pin('corner-ring', (el) => {
       const q = mapSectors.current?.toPx(at.x, at.y)
       el.dataset.corner = label(p.key)
-      if (q) el.style.translate = `${q[0]}px ${q[1]}px`
+      if (q) el.style.translate = `${q[0]}px ${q[1] + document.querySelector<HTMLElement>('.slot-map canvas')!.offsetTop}px`   // on a phone the map starts lower in its box
     })
   }
   tell(text)
@@ -316,6 +319,30 @@ function nextLoss(): void {
   draw()
 }
 
+/** WEB-169: the driver took the chart's metres by hand (PlotsView._take_held_frame): they stay theirs, the pass's zoom ends on the map
+ *  too, and what plays goes on. `whole`: back to the whole lap, which ends a walk of the losses as well. */
+export function taken(whole: boolean): void {
+  if (whole && tour) { tour = null; tell('') }
+  if (zoom) {
+    const c = chart(), win = c?.win ?? null
+    zoom = null
+    frame(null, null, false)
+    if (c) c.win = win
+    tell('')
+  }
+  draw()
+}
+
+/** WEB-186: the driver took the map by hand (MapView._on_manual_range): the view stays theirs, the pass's zoom ends and the chart goes back
+ *  to the lap (CentralView, passZoomTaken); what plays goes on. */
+export function mapTaken(): void {
+  if (!zoom) return
+  zoom = null
+  frame(null, null)
+  tell('')
+  draw()
+}
+
 /** Esc: back to the whole lap, and the pass is over (CentralView.escape_pass). */
 function out(): void {
   endZoom()
@@ -398,11 +425,14 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   // CentralView._follow_current_lap: only a change of the lap the playhead is in moves the selection, so a
   // pick is never undone by a picture of the lap before; none between laps, in a compare or on a pass.
   followed = lapAt(store.get().session!, sync.currentT)
+  let aim = NaN, since = 0
   const follow = (t: number): void => {
     const st = store.get(), s = st.session, n = s && lapAt(s, t)
     // nor on the way to a seek's place: a file just opened shows its own start first, a lap nobody went to
     // (PlayerPane._on_position tells nothing until the switch's seek has landed)
-    if (t < sync.aimT) return
+    // nor a frame the seek before it left behind, further on than playing from that place can have come (WEB-176)
+    if (sync.aimT !== aim) { aim = sync.aimT; since = performance.now() }
+    if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
     if (!s || !n || n === followed) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap

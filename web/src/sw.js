@@ -50,6 +50,27 @@ async function put(cache, entry) {
   await cache.put(url, isolated(res))
 }
 
+/** WEB-174: a new version takes over once the one there has answered nothing for a moment. An open page that asked for something as they changed
+ *  places (its later chunks; a slow computer is long at them) left Chrome waiting for the old one's idle end, 39 s, and after such a change that
+ *  page's requests went past every service worker to the server, which has its files no more: 9 times of 9, in a Chrome no test drove. */
+const QUIET_MS = 1000
+let asked = 0   // when a page last asked this version for something
+self.addEventListener('message', (event) => event.ports[0]?.postMessage(Date.now() - asked))
+async function quiet() {
+  // Ten looks at most: a page that never rests does not keep a version out. One that does not answer (an earlier build) is taken for quiet.
+  for (let i = 0; i < 10 && self.registration.active; i++) {
+    const ms = await new Promise((ok) => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = (e) => ok(e.data)
+      self.registration.active.postMessage('quiet?', [port2])
+      setTimeout(ok, QUIET_MS, QUIET_MS)
+    })
+    if (ms >= QUIET_MS) return
+    // Never longer than that: with the clock put back meanwhile, `ms` is far below nought (WEB-187).
+    await new Promise((ok) => setTimeout(ok, Math.min(QUIET_MS, QUIET_MS - ms)))
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -62,6 +83,7 @@ self.addEventListener('install', (event) => {
       // Take over at once: a new version serves the next load with no prompt and no reload.
       // A page still open on an earlier version keeps working: its chunks stay in that version's
       // cache, which goes only when no page is open (tidy).
+      await quiet()
       await self.skipWaiting()
     })(),
   )
@@ -74,8 +96,12 @@ async function tidy(but) {
   const all = (await caches.keys()).filter((k) => k.startsWith(PREFIX)), here = all.indexOf(CACHE)   // in creation order
   const old = all.slice(0, Math.max(0, here)).slice(0, -1)
   if (!old.length) return
-  const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  if (open.every((c) => c.id === but)) await Promise.all(old.map((k) => caches.delete(k)))
+  // The page that `but` takes the place of is among those open until it has gone: reloaded alone, it never tidied. So a second look (WEB-174).
+  for (const later of but ? [0, 2000] : [0]) {
+    await new Promise((ok) => setTimeout(ok, later))
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    if (open.every((c) => c.id === but)) return void (await Promise.all(old.map((k) => caches.delete(k))))
+  }
 }
 
 self.addEventListener('activate', (event) => {
@@ -111,6 +137,7 @@ async function serve(key, request) {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request
+  asked = Date.now()
   // Only same-origin GETs for files we precached. Range requests (a <video> reading a file)
   // and everything else go straight through; blob: URLs never reach a service worker.
   if (req.method !== 'GET' || req.headers.has('range')) return

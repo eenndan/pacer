@@ -9,6 +9,7 @@
 // `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
 // `?social-scale=N` makes the sample world N laps long (WEB-114): what a feed of 500 costs, or how an empty one looks.
 
+import type { CircuitRec } from '../store/tracks'
 import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
@@ -19,11 +20,11 @@ import {
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LapTrace, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
-  type Challenge, type ChallengeDraft, type ChallengePage, type Club, type ClubDraft, type ClubPage, type LapStanding, type LapPlace, type LearnFrom,
+  type Challenge, type ChallengeDraft, type ChallengeEdit, type ChallengePage, type Club, type ClubDraft, type ClubEdit, type ClubPage, type HiddenGroups, type LapStanding, type LapPlace, type LearnFrom,
 } from './contracts'
 import { type Gone, type Where, tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
-import { feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
+import { driven, feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
 import { POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
@@ -45,6 +46,7 @@ export type Rec =
   | { id: string; at: number }                                // `seen`: how far Activity was read
   | { id: string; savedAt: number }
   | Mark
+  | CircuitRec                                                // `circuit:<name>` (WEB-172): of the recordings alone (store/tracks.ts)
   | { id: string; goal: KeptGoal }
   | { id: string; club: KeptClub }                            // `club:<id>` (WEB-126)
   | { id: string; spans: Span[] }                             // `member:<club>`: when they were in it
@@ -55,20 +57,22 @@ export type Rec =
  *  that whoever has read the store once reads those alone. */
 interface Rev { id: string; rev: string; log?: [was: string, ids: string[]][] }
 const LOG = 40, LOG_IDS = 100
-/** `like:<lap>`, `cheer:<comment>`, `follow:<driver>`, `block:<driver>`, `mute:<driver>`, and `saved:<lap>`. Without `at`: an older one.
+/** `like:<lap>`, `cheer:<comment>`, `follow:<driver>`, `block:<driver>`, `mute:<driver>`, `hide:club:<club>`, `hide:challenge:<challenge>` (WEB-173), and `saved:<lap>`. Without `at`: an older one.
  *  `on: false`: taken back, though the sample drivers' own doing (reactions.ts) says otherwise. */
 interface Act { id: string; at?: number; savedAt?: number; on?: false }
 /** `tried:<corner>:<lap>` (WEB-120): a record for each, so that two marks at once are both kept. The lap is last in the id, as in a like's. */
 interface Mark { id: string; at: number; of: number }
 /** What a goal is beside what is derived from the laps (WEB-119). `lap`: the id of the lap to beat. */
 export interface KeptGoal { id: string; trackId: string; vehicleClass: VehicleClass; targetS: number; setAt: number; lap?: string }
-export interface KeptClub { name: string; about: string; homeTrackId: string | null; createdAt: number }
+export interface KeptClub { name: string; about: string; homeTrackId: string | null; createdAt: number; /** The id of whoever made it (WEB-173); absent on those made before: groups.ts tells it by who was first in. */ by?: string }
 export type Span = [from: number, to?: number]
-/** `by`: the id of whoever made it. */
-export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string }
+/** `by`: the id of whoever made it. `closed`: they ended it early (WEB-173), so nobody was told that it was about to. */
+export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string; closed?: true }
 /** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB) and its trace (~7 KB) are read by its own id, never with the
  *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. A lap's id is a random one: half of them sort before `u-8`. */
-const READ = [['', 'at:'], ['at;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
+const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
+/** mine.ts's token of the demo's session (key 'demo', 168408 bytes): FNV-1a of `demo|168408`. */
+const OLD_DEMO = 'b316472d'
 const read = (id: string): boolean => READ.some(([from, below]) => id >= from && id < below)
 /** The traces kept in memory, those asked for last (WEB-148): 7 KB each. */
 const TRACES = 300
@@ -81,7 +85,7 @@ export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'l
 /** What an invented driver said is not in the store: that it was deleted has to stay there. */
 export const invented = (commentId: string): boolean => /^(sc\d|~)/.test(commentId)
 /** `first`: the class it was shared in, once that was changed; what the sample drivers did about it then stays done. */
-export type KeptPost = Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media' | 'mentions' | 'trace'> & { trackId: string; /** An older build's: `~trace:<lap>` has it since WEB-148. */ trace?: LapTrace; media?: KeptMedia; mentions?: Named[]; first?: VehicleClass; tags?: Tagged[]; by?: string | User; holder?: string; open?: Open }   // by: whose it is; a User, when it came in a file (WEB-115), which only `holder` has
+export type KeptPost = Omit<LapPost, 'author' | 'mine' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media' | 'mentions' | 'trace'> & { trackId: string; /** An older build's: `~trace:<lap>` has it since WEB-148. */ trace?: LapTrace; media?: KeptMedia; mentions?: Named[]; first?: VehicleClass; tags?: Tagged[]; by?: string | User; holder?: string; open?: Open }   // by: whose it is; a User, when it came in a file (WEB-115), which only `holder` has
 /** What a lap was tagged as before a change, and until when (WEB-126): a challenge that has ended goes by what stood at its end. */
 export type Tagged = [until: number, vehicleClass: VehicleClass, conditions: KeptPost['conditions']]
 /** While others could see it (WEB-111): since when, and until when. The sample drivers react in that time only. */
@@ -122,7 +126,7 @@ const GUEST: User = { id: ME, handle: 'you', name: 'You', avatarSeed: 7, homeTra
 /** For each driver, whom (or which laps) they did it to, and when. */
 type Acts = Map<string, Map<string, number>>
 export const has = (a: Acts, who: string, what: string): boolean => !!a.get(who)?.has(what)
-const KINDS = ['like', 'cheer', 'follow', 'saved', 'block', 'mute', 'rival'] as const
+const KINDS = ['like', 'cheer', 'follow', 'saved', 'block', 'mute', 'rival', 'hide'] as const
 type Kind = (typeof KINDS)[number]
 
 export interface State {
@@ -289,12 +293,14 @@ export class LocalApi implements SocialApi {
       const from = had ? (now?.log ?? []).findIndex(([was]) => was === (had.rev ?? '')) : -1
       if (had && from >= 0) {
         const ids = [...new Set(now!.log!.slice(from).flatMap(([, l]) => l))].filter(read), found = await gets<Rec>('social', ids)
-        ids.forEach((id, i) => { if (found[i]) had.recs.set(id, this.light(found[i])); else had.recs.delete(id) })
+        ids.forEach((id, i) => { this.lost.delete(id.slice(5)); if (found[i]) had.recs.set(id, this.light(found[i])); else had.recs.delete(id) })
         this.had = { recs: had.recs, rev: now!.rev }
         continue   // nothing changed meanwhile, or that too
       }
       const recs = new Map<string, Rec>()
+      this.lost.clear()
       let old = false
+      if (await get('social', `at:${OLD_DEMO}`)) this.demos = await inOut().then((m) => m.lapsFrom(OLD_DEMO)).catch(() => undefined)
       // The ranges are read side by side: the store looks for the next part of one while another's is taken in.
       const all = await Promise.all(READ.map(async ([a, b]) => { const got: Rec[] = []; for await (const part of inParts<Rec>('social', a, b, AT_ONCE)) for (const r of part) { old ||= 'post' in r && !!r.post.trace; got.push(this.light(r)) } return got }))
       for (const got of all) for (const r of got) recs.set(r.id, r)
@@ -303,11 +309,15 @@ export class LocalApi implements SocialApi {
       if ((await get<Rev>('social', 'rev'))?.rev === now?.rev) return this.had
     }
   }
+  /** WEB-187: the demo's laps that were shared before a lap said so (WEB-181), by what they were made from (mine.ts). */
+  private demos: Set<string> | undefined
   /** A record without the trace that an older build kept in it: it is asked for when it is shown. */
   private light(r: Rec): Rec {
-    if (!('post' in r) || !r.post.trace) return r
+    if (!('post' in r)) return r
+    const old = !r.post.demo && this.demos?.has(r.post.id)
+    if (!r.post.trace && !old) return r
     const { trace: _, ...post } = r.post
-    return { ...r, post }
+    return { ...r, post: { ...post, ...(old ? { demo: true as const } : {}) } }
   }
 
   private *derive(held: Map<string, Rec>, rev: string | undefined): Generator<void, State> {
@@ -315,7 +325,7 @@ export class LocalApi implements SocialApi {
     const reader = this.reader, now = Date.now(), users = w.users
     let profile: User | null = GUEST, seenAt = 0, step = 0
     const long = () => !(++step % 256)      // in a loop over all there is: whether to look at the clock
-    const acts = { like: new Map(), cheer: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map(), rival: new Map() } as Record<Kind, Acts>, off = new Set<string>()
+    const acts = { like: new Map(), cheer: new Map(), follow: new Map(), saved: new Map(), block: new Map(), mute: new Map(), rival: new Map(), hide: new Map() } as Record<Kind, Acts>, off = new Set<string>()
     const did = (kind: Kind, who: string, what: string, at: number) => { const m = acts[kind].get(who) ?? new Map<string, number>(); acts[kind].set(who, m.set(what, at)) }
     const kept: KeptPost[] = [], added: { track: Track; by: string }[] = [], said: (KeptComment & { by: string })[] = [], reports: Report[] = [], graves: State['gone'] = new Map(), goals: KeptGoal[] = [], tried: State['tried'] = new Map()
     const rules = new Map<string, { privacy: Privacy; since: number }>()
@@ -416,7 +426,7 @@ export class LocalApi implements SocialApi {
     for (const p of all) {
       if (long()) yield
       const who = p.author.id, to = rules.get(who)?.privacy.comments ?? 'everyone', goal = aims.size ? aims.get(p.id + p.vehicleClass) : undefined
-      full.push({ ...p, ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: has(acts.like, vid, p.id), savedByMe: has(acts.saved, vid, p.id), ...(goal ? { goal } : {}),
+      full.push({ ...p, ...(who === vid && !p.source ? { mine: true } : {}), ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: has(acts.like, vid, p.id), savedByMe: has(acts.saved, vid, p.id), ...(goal ? { goal } : {}),
         ...(!vid || heard(who, vid, to) ? {} : { commentsFor: to as Exclude<Commenters, 'everyone'> }),
         likeCount: p.likeCount + (liked.get(p.id) ?? 0), commentCount: talk.get(p.id) ?? 0 })
     }
@@ -468,6 +478,7 @@ export class LocalApi implements SocialApi {
   }
 
   private readonly traces = new Map<string, LapTrace>()
+  /** Those without one, until their record is written again: a backup may bring it back. */
   private readonly lost = new Set<string>()
   private async tracesOf(ids: string[]): Promise<Map<string, LapTrace>> {
     const out = new Map<string, LapTrace>()
@@ -586,7 +597,7 @@ export class LocalApi implements SocialApi {
     return `${this.reader === ME ? '' : `by:${this.reader}:`}${kind}${what && `:${what}`}`
   }
   /** Sets, or takes back, what `who` did. */
-  private act(who: string, kind: Kind, what: string, on: boolean): { put?: Rec; del?: string } {
+  act(who: string, kind: Kind, what: string, on: boolean): { put?: Rec; del?: string } {
     const id = `${who === ME ? '' : `by:${who}:`}${kind}:${what}`, at = Date.now()
     if (on) return { put: kind === 'saved' ? { id, savedAt: at } : { id, at } }
     return who === ME ? { del: id } : { put: { id, on: false } }
@@ -801,9 +812,9 @@ export class LocalApi implements SocialApi {
     return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
   }
 
-  async myLaps(trackId: string): Promise<LapPost[]> {
+  async myLaps(trackId: string, only: { ranked?: boolean; limit?: number } = {}): Promise<LapPost[]> {
     const s = await this.state()
-    return s.me ? s.posts.filter((p) => p.author.id === s.me!.id && p.track.id === trackId).sort((a, b) => a.lapTimeS - b.lapTimeS) : []
+    return s.me ? s.posts.filter((p) => p.author.id === s.me!.id && p.track.id === trackId && (!only.ranked || ranked(p))).sort((a, b) => a.lapTimeS - b.lapTimeS).slice(0, only.limit) : []
   }
 
   async saved(cursor?: string | null): Promise<FeedPage> {
@@ -918,7 +929,7 @@ export class LocalApi implements SocialApi {
     // Its id says what it is about, so the same one asked for twice, or at once, is one.
     const id = lap ? `lap-${lap.id}-${vehicleClass}` : `time-${trackId}-${vehicleClass}-${ms(targetS)}`
     if (!s.goals.some((g) => g.id === id)) {
-      const best = s.posts.filter((p) => p.author.id === s.me.id && !p.source && p.track.id === trackId && p.vehicleClass === vehicleClass).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
+      const best = s.posts.filter((p) => p.author.id === s.me.id && driven(p) && p.track.id === trackId && p.vehicleClass === vehicleClass).sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
       if (best && best.lapTimeS < targetS) throw new SocialError('invalid', `Your best ${vehicleClass} lap there, ${best.lapTimeS.toFixed(3)} s, is quicker already.`)
       const goal: KeptGoal = { id, trackId, vehicleClass, targetS, setAt: Date.now(), ...(lap ? { lap: lap.id } : {}) }
       await this.keep([{ put: { id: this.mine('goal', id), goal } }], s)
@@ -937,6 +948,12 @@ export class LocalApi implements SocialApi {
   async club(id: string): Promise<ClubPage> { return (await groups()).club(this, id) }
   async makeClub(d: ClubDraft): Promise<Club> { return (await groups()).makeClub(this, d) }
   async joinClub(id: string, on = true): Promise<Club | null> { return (await groups()).joinClub(this, id, on) }
+  async editClub(id: string, d: ClubEdit): Promise<Club> { return (await groups()).editClub(this, id, d) }
+  async closeClub(id: string): Promise<void> { return (await groups()).closeClub(this, id) }
+  async editChallenge(id: string, d: ChallengeEdit): Promise<ChallengePage> { return (await groups()).editChallenge(this, id, d) }
+  async closeChallenge(id: string): Promise<ChallengePage> { return (await groups()).closeChallenge(this, id) }
+  async hideGroup(kind: 'club' | 'challenge', id: string, on = true): Promise<void> { return (await groups()).hideGroup(this, kind, id, on) }
+  async hiddenGroups(): Promise<HiddenGroups> { return (await groups()).hiddenGroups(this) }
   async challenges(clubId?: string): Promise<Challenge[]> { return (await groups()).challenges(this, clubId) }
   async challenge(id: string): Promise<ChallengePage> { return (await groups()).challenge(this, id) }
   async makeChallenge(d: ChallengeDraft): Promise<ChallengePage> { return (await groups()).makeChallenge(this, d) }
@@ -946,6 +963,11 @@ export class LocalApi implements SocialApi {
   async report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report> {
     const s = await this.signedIn()
     if (!REPORT_REASONS.includes(reason)) throw new SocialError('invalid', 'Pick a reason from the list.')
+    if (kind === 'club' || kind === 'challenge') {
+      const report: Report = { id: `${kind}:${id}`, kind, reason, at: Date.now(), ...(await groups()).reported(s, kind, id) }
+      await this.keep([{ put: { id: this.mine('report', report.id), report } }], s)
+      return report
+    }
     const said = kind === 'comment' ? s.comments.find((c) => c.id === id && s.posts.some((p) => p.id === c.postId)) : null
     if (kind === 'comment' && !said) throw new SocialError('not-found', "That comment isn't here any more.")
     const lap = kind === 'driver' ? null : this.find(s, said?.postId ?? id), who = said?.author ?? lap?.author ?? this.userOf(s, id)
@@ -1093,7 +1115,7 @@ export class LocalApi implements SocialApi {
     const caption = typed(d.caption, CAPTION_MAX)
     const post: KeptPost = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: ms(d.lapTimeS) / 1000, createdAt: Date.now(), ...by,
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption, visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.demo ? { demo: true as const } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } }, { put: { id: `~trace:${post.id}`, trace: d.trace } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read
@@ -1203,7 +1225,7 @@ export class LocalApi implements SocialApi {
 
 /** What is decided from a look at the store and says so to `keep`: asked again as long as another tab was quicker (WEB-134). */
 for (const name of ['follow', 'mute', 'block', 'rival', 'setGoal', 'seen', 'report', 'setPrivacy', 'like', 'save', 'tryCorner', 'comment', 'editComment', 'deleteComment', 'restoreComment', 'likeComment', 'renameTrack',
-  'share', 'importPost', 'editPost', 'remove', 'removeAll', 'updateMe', 'signIn', 'makeClub', 'joinClub', 'makeChallenge', 'dropChallenge'] as const) {
+  'share', 'importPost', 'editPost', 'remove', 'removeAll', 'updateMe', 'signIn', 'makeClub', 'joinClub', 'makeChallenge', 'dropChallenge', 'editClub', 'closeClub', 'editChallenge', 'closeChallenge', 'hideGroup'] as const) {
   const f = LocalApi.prototype[name] as (...a: unknown[]) => Promise<unknown>
   LocalApi.prototype[name] = async function (this: LocalApi, ...a: unknown[]) {
     for (let n = 0; ; n++) {

@@ -113,11 +113,6 @@ export const Fold = (props: { open: boolean; set: (open: boolean) => void; class
   <button type="button" class={`${props.class ?? 'soc-act'} soc-fold`} aria-expanded={props.open} onClick={() => props.set(!props.open)}>{props.children}</button>
 )
 
-/** What cannot be done yet: under a mouse its title says why, at a press the page does, for a finger has no hover (WEB-123). */
-export const NotYet = (props: { label: string; why?: string; say: (why: string | null) => void }) => (
-  <button type="button" class="soc-act" aria-disabled="true" title={props.why} onClick={() => props.say(props.why ?? null)}>{props.label}</button>
-)
-
 /** Who may see a lap, in words. */
 export const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
 
@@ -302,6 +297,7 @@ export function Tags(props: { post: LapPost }) {
   const { post } = props
   return (
     <span class="soc-tags">
+      {post.demo ? <span class="soc-tag own" title="Made up, driven by nobody: it counts for no record, best or goal">Demo</span> : null}
       {post.session ? <span class="soc-tag">Session, {plural(post.session.laps.length, 'lap')}</span> : null}
       <span class="soc-tag">{post.vehicleClass}</span>
       <span class="soc-tag">{post.conditions}</span>
@@ -327,14 +323,22 @@ export const Edited = (props: { at?: number }) => (props.at ? <span class="note"
 /** A track's country before its figures: one in Arabic would else have the first of them put on its other side (WEB-152). */
 export const Country = (props: { of: string }) => (props.of ? <><bdi>{props.of}</bdi> · </> : null)
 
-export function Byline(props: { post: LapPost }) {
+/** The name one has until one gives another. */
+const YOU = 'You'
+/** Whose lap it is, in a list: one's own among the others' (WEB-173). */
+export const whose = (p: { author: User; mine?: boolean }): string => (p.mine ? YOU : p.author.name)
+/** Beside the name. A lap of one's own says so, once the name does not. */
+export const Handle = ({ of: { mine, author } }: { of: LapPost }) => <span class="note">{mine && author.name !== YOU ? 'You · ' : ''}@{author.handle}</span>
+/** `children`: what is done about its driver. */
+export function Byline(props: { post: LapPost; children?: ComponentChildren }) {
   const { author, createdAt, editedAt } = props.post
   return (
     <div class="soc-by">
       <a class="soc-who" href={to.user(author.handle)}>
         <Avatar user={author} />
-        <span><b>{author.name}</b> <span class="note">@{author.handle}</span></span>
+        <span><b>{author.name}</b> <Handle of={props.post} /></span>
       </a>
+      {props.children}
       <span class="note"><time dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time><Edited at={editedAt} /></span>
     </div>
   )
@@ -459,7 +463,7 @@ export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
     <a class="soc-tile" href={post.session && props.by !== 'both' ? to.session(post.id) : to.lap(post.id)}>
       <LapMap trace={post.trace} class="soc-map" width={3} />
       <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
-      <span class="soc-tile-what">{props.by === 'both' ? `${post.author.name} · ${post.track.name}` : props.by ? post.author.name : post.track.name}</span>
+      <span class="soc-tile-what">{props.by === 'both' ? `${whose(post)} · ${post.track.name}` : props.by ? whose(post) : post.track.name}</span>
       <span class="note">{day(post.createdAt)}</span>
       <Tags post={post} />
     </a>

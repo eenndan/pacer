@@ -417,7 +417,7 @@ CUT_CASE = ("cut", {"seed": 20260927, "laps": 10, "chapters": 1, "origin": (46.0
 def habit_of(tmp):
     """WEB-32's planted habit: the demo's own recording (web/scripts/make_demo.py: the desktop's
     demo seed, its habit at C1), loaded by the desktop. Only its corners, coaching and lap times go
-    into corners.json; check.mjs reads the raw from public/demo/demo.bin, and the lap times prove
+    into corners.json; check.mjs reads the raw from web/src/demo/demo.bin, and the lap times prove
     the two are one recording."""
     sys.path.insert(0, os.path.join(ROOT, "web", "scripts"))
     import make_demo as wd
@@ -606,6 +606,7 @@ def real_extra_of(s, paths):
     MOMENTS and IDEAL LAP; WEB-68 the GPS timing quality; WEB-73 the rotation cross-check; WEB-74 the
     skipped / desynced chapters; WEB-84 the GPS quality bar; WEB-90 the slow-lap notes."""
     sys.path.insert(0, HERE)
+    import dump_chart_ink as dci
     import dump_charts as dc
     import dump_gmeter as dg
     import dump_hovers as dh
@@ -669,6 +670,8 @@ def real_extra_of(s, paths):
             "marks": dmk.real_of(s),
             # WEB-113: the played passes' clips, framing and lines, and the N walk (dump_pass.real_of)
             "pass": dps.real_of(s),
+            # WEB-168: the brake points, the gain shading and the ideal line (dump_chart_ink.real_of)
+            "chart_ink": dci.real_of(s),
             # WEB-67: the PACE sparkline, DISTRIBUTIONS and the friction circle (dump_charts.real_of)
             "charts": dc.real_of(s),
             # WEB-68: Session.timing_quality with its census counts and printed words (dump_timing)

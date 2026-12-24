@@ -24,6 +24,9 @@ function useBeside<T>(name: string, load: () => Promise<T>, turn: number): Loade
   return { ...r, data: r.data ?? (beside.get(name) as T | undefined) ?? null }
 }
 
+/** There the first lap comes first (WEB-178): the records are on Explore. As social.css has it. */
+const phone = matchMedia('(max-width: 480px)')
+
 function Records(props: { turn: number }) {
   const r = useBeside('records', () => api.records(), props.turn)
   return (
@@ -131,9 +134,13 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
     <div class="soc-home">
       <header class="soc-head">
         <Open />
-        <Heading title="" class="soc-top">Laps</Heading>
-        {/* Each sentence a block of its own: as one, they were the largest text of Home and, painted after the drop screen's, its LCP (WEB-136). */}
-        <p class="note soc-what"><span>Open a lap to see where its time comes from.</span> <span>These are samples, by invented drivers, and the laps you share; all of it stays in this browser.</span> <button type="button" class="link soc-file" onClick={shareALap}>Share a lap…</button> <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></p>
+        <div class="soc-first">
+          <Heading title="" class="soc-top">Laps</Heading>
+          <button type="button" class="soc-act soc-again" title="Refresh (R)" aria-label="Refresh" aria-keyshortcuts="R" onClick={() => list.current.refresh?.()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4.5v4.9h-4.9" /></svg></button>
+          <span class="note"><button type="button" class="link soc-file" onClick={shareALap}>Share a lap…</button> <button type="button" class="link soc-file" onClick={chooseLapFile}>Open a lap file…</button></span>
+        </div>
+        {/* Short, and each sentence a block of its own: the largest text of Home is its LCP, and the drop screen's is painted first (WEB-136). */}
+        <p class="note soc-what"><span>Samples by invented drivers, and the laps you share.</span> <span class="wide">All of it stays in this browser.</span></p>
         <div class="soc-bar1">
           <nav class="soc-filter" aria-label="Whose laps">
             <a href={to.home('everyone', q)} aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>
@@ -141,14 +148,13 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
             <a class="soc-watch-all" href="#/watch" title="These laps full screen, one after another" onClick={() => list.current.watch?.()}>Watch</a>
           </nav>
           <button type="button" aria-expanded={open || !!q} aria-controls="soc-filters" disabled={!!q} onClick={() => setOpen(!open)}>Filters</button>
-          <button type="button" class="soc-again" title="Refresh (R)" aria-label="Refresh" aria-keyshortcuts="R" onClick={() => list.current.refresh?.()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4.5v4.9h-4.9" /></svg></button>
           <form role="search" onSubmit={(e) => { e.preventDefault(); location.hash = to.search(String(new FormData(e.currentTarget).get('q')).trim()) }}>
             <input type="search" name="q" aria-label="Search drivers and tracks" placeholder="Find a driver or a track" autocomplete="off" />
           </form>
         </div>
         {open || q ? <Filtered scope={scope} f={f} /> : null}
       </header>
-      <Records key={went} turn={turn} />
+      {phone.matches ? null : <Records key={went} turn={turn} />}
       <section class="soc-feed" aria-label="Laps">
         <FeedList key={`${here} ${follows}`} kept={kept} where={scope === 'following' ? scope : 'feed'} handle={list.current} newest={f.sort !== 'pace'} onRefresh={() => setTurn((n) => n + 1)}
           load={async (c) => { if (scope === 'following') await followed(); return api.feed(c, { ...queryOf(f, Date.now()), scope }) }}

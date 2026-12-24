@@ -29,16 +29,16 @@ export function registerLine(l: NonNullable<typeof LINE>): void {
  *  for "off" or a mode the chunk colours, until its control sets it. */
 const initial = (s: Session | null): Colourer | null | undefined => ((s?.lineMode ?? 'speed') === 'speed' ? undefined : null)
 
-/** A sector line as the desktop draws it (map_view.SECTOR_COLOR, the dim text grey) over a halo. */
-function sectorStroke(ctx: CanvasRenderingContext2D, l: readonly number[]): void {
+/** A sector line as the desktop draws it (map_view.SECTOR_COLOR, the dim text grey) over a halo; the start line, white. */
+function sectorStroke(ctx: CanvasRenderingContext2D, l: readonly number[], colour = '#9AA1AD', w = 2): void {
   ctx.beginPath()
   ctx.moveTo(l[0]!, l[1]!)
   ctx.lineTo(l[2]!, l[3]!)
   ctx.strokeStyle = 'rgba(8, 10, 12, 0.8)'
-  ctx.lineWidth = 4
+  ctx.lineWidth = w + 2
   ctx.stroke()
-  ctx.strokeStyle = '#9AA1AD'
-  ctx.lineWidth = 2
+  ctx.strokeStyle = colour
+  ctx.lineWidth = w
   ctx.stroke()
 }
 
@@ -66,6 +66,8 @@ export class TrackMapView {
   /** WEB-59: told when the primary lap's colouring changes (the legend). */
   onPaint: ((c: LineColour | null) => void) | null = null
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
+  /** WEB-186: the view by hand (app/mapHands.ts), which a pass puts back when it lets the map go. */
+  declare hand?: () => void
   k = 1
   ox = 0
   oy = 0
@@ -226,6 +228,9 @@ export class TrackMapView {
     this.oy = h / 2 + this.k * (y0 + y1) / 2
   }
 
+  /** WEB-168: what lies over the laps' lines, under the timing lines and the labels: app/chartInk.ts's, once it is in. */
+  marks(_ctx: CanvasRenderingContext2D): void {}
+
   rebuild(): void {
     const s = this.session
     const { w, h, dpr } = this.size
@@ -308,6 +313,8 @@ export class TrackMapView {
       if (this.paint) { this.paint = null; queueMicrotask(() => this.onPaint?.(null)) }
     }
 
+    this.marks(ctx)
+
     // Start/finish: the line's own segment, stretched to a visible minimum about its centre.
     const [ax, ay, bx, by] = (this.drag?.i === -1 ? [] : s.track.line) as number[]   // WEB-154: in hand, it is setMarker's
     let sx0 = ox + k * ax
@@ -325,16 +332,8 @@ export class TrackMapView {
       sx1 = cx + (ux * BAR_MIN_PX) / 2
       sy1 = cy + (uy * BAR_MIN_PX) / 2
     }
-    ctx.strokeStyle = 'rgba(8, 10, 12, 0.8)'
-    ctx.lineWidth = 5
     ctx.lineCap = 'butt'
-    ctx.beginPath()
-    ctx.moveTo(sx0, sy0)
-    ctx.lineTo(sx1, sy1)
-    ctx.stroke()
-    ctx.strokeStyle = '#ffffff'
-    ctx.lineWidth = 3
-    ctx.stroke()
+    sectorStroke(ctx, [sx0, sy0, sx1, sy1], '#ffffff', 3)
 
     // WEB-54: the sector lines, as the desktop draws them (quieter than the start line), at their
     // true ±15 m. The canvas says where they landed (data-sector-lines, CSS px) for the edge run;

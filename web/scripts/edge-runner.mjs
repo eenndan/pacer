@@ -12,7 +12,7 @@
 // at a time. One with room to spare is not here (an export that must beat real time does so 30 times over).
 // The run fails unless each planned case has exactly one answer, whatever became of its worker.
 
-import { fork } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,9 +23,21 @@ const TIMES = new URL('./edge-times.json', import.meta.url)
 // are in this file too, with the seconds GitHub's runner took (WEB-163), or one part of the suite would get card-clip as if it were short.
 const LINUX_TIMES = new URL('./edge-times-linux.json', import.meta.url)
 const SERIAL = new Set(['report-save', 'seek-ruler', 'play-pass', 'home-drop-during-feed', 'social-video',
-  'social-side-by-side', 'watch-feed', 'watch-video'])
+  'social-side-by-side', 'watch-feed', 'watch-video', 'chart-zoom'])
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const readTimes = (from = TIMES) => { try { return JSON.parse(readFileSync(from, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return {}; throw e } }
+
+/** WEB-174: ends a process and all it started: asked first, so that it closes its browser and takes the profile off the disk. A worker
+ *  killed outright left both the servers a case had started and Playwright's profile; one whose parent was killed, the preview server too. */
+const under = (pid) => { try { return execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).trim().split('\n').map(Number) } catch { return [] } }
+async function stop(p, ms = 5000) {
+  const left = under(p.pid), gone = p.exitCode !== null || p.signalCode !== null ? null : new Promise((ok) => p.once('exit', ok))
+  p.kill('SIGTERM')
+  let timer
+  if (gone && !(await Promise.race([gone.then(() => true), new Promise((ok) => { timer = setTimeout(ok, ms, false) })]))) p.kill('SIGKILL')
+  clearTimeout(timer)
+  for (const pid of left) for (const to of [-pid, pid]) try { process.kill(to, 'SIGKILL') } catch { /* gone, or no group of its own */ }
+}
 
 /** The runner's own options out of `args`; the rest are edge-cases.mjs's. */
 export function options(args) {
@@ -78,12 +90,15 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
   const t0 = Date.now(), done = [], workers = new Set()
   const tmp = mkdtempSync(join(tmpdir(), 'pacer-edge-'))
   let site = null, made = 0
-  const clean = () => {
-    for (const w of workers) w.kill('SIGKILL')
+  const clean = async () => {
+    await Promise.all([...workers].map((w) => stop(w)))
     site?.server.kill()
     rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
-  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(sig, () => { clean(); process.exit(code) })
+  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(sig, () => {
+    side.length = alone.length = 0   // or the next case, and its server, would begin as the others are taken down
+    void clean().finally(() => process.exit(code))
+  })
   const answer = (u, ms, ok, said) => {
     u.answers++
     done.push({ name: u.name, ms, ok })
@@ -95,7 +110,7 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
     while (queue.length) {
       const dir = join(tmp, `w${++made}`)
       mkdirSync(dir)
-      const w = fork(script, process.argv.slice(2), { silent: true, env: { ...process.env, ...env, PACER_EDGE_WORKER: JSON.stringify({ url: site.url, fixtures: join(tmp, 'fixtures'), tmp: dir }) } })
+      const w = fork(script, process.argv.slice(2), { silent: true, env: { ...process.env, ...env, PACER_EDGE_WORKER: JSON.stringify({ url: site.url, fixtures: join(tmp, 'fixtures'), tmp: dir, server: site.server.pid, all: tmp }) } })
       workers.add(w)
       let heard = '', tell = null
       w.on('error', () => {})   // a message to one that has just died: `gone` says so
@@ -114,13 +129,13 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
         m = await said
         await wait(20)   // the pipe may be behind the message
         print()
-        if (m.late) { w.kill('SIGKILL'); m = await gone; answer(u, limit, false, `no end after ${limit / 1000} s`) }
+        if (m.late) { await stop(w); m = await gone; answer(u, limit, false, `no end after ${limit / 1000} s`) }
         else if (m.gone) answer(u, Date.now() - from, false, `its worker died (${m.gone})`)
         else answer(u, m.ms, m.ok, m.said)
       }
       if (!m.gone) {
         w.send({ end: true }, () => {})
-        if ((await Promise.race([gone, wait(10_000)])) === undefined) w.kill('SIGKILL')
+        if ((await Promise.race([gone, wait(10_000)])) === undefined) await stop(w, 0)
       } else {
         print()
         // One that never got as far as asking for a case will not the next time either.
@@ -137,7 +152,7 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
     await Promise.all(Array.from({ length: Math.min(o.jobs, side.length) }, () => work(side)))
     await work(alone)
   } finally {
-    clean()
+    await clean()
   }
 
   const failed = done.filter((d) => !d.ok), off = planned.filter((u) => u.answers !== 1)
@@ -157,7 +172,13 @@ export async function runAll({ script, names, only, repeat, throttle, preview, e
 
 /** A worker's side: `run(name)` for each case the parent sends; it throws, or resolves to the case's line. */
 export async function serve(run, close) {
-  process.once('disconnect', () => process.exit(1))   // the parent is gone
+  // The parent is gone, killed outright: nobody else stops its server or takes its directory away. (The exit ends Playwright's browser.)
+  process.once('disconnect', () => {
+    const { server, all } = JSON.parse(process.env.PACER_EDGE_WORKER)
+    for (const pid of [server, ...under(process.pid)]) try { process.kill(pid) } catch { /* another worker was first */ }
+    rmSync(all, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    process.exit(1)
+  })
   await new Promise((ok) => {
     process.on('message', async (m) => {
       if (m.end) return ok()

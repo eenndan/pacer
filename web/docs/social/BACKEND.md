@@ -105,8 +105,10 @@ and nothing may be deployed: "nothing leaves the machine" stands (WEB-1, WEB-98.
 | `feed`, `leaderboard` with `clubId` | | as without | **The laps of who is in it now. The feed leaves out whom I muted, the leaderboard does not** (WEB-126) |
 | `challenges`, `challenge` | (club) → challenges; id → with standings | running, first to end first; upcoming, first to start first; finished, last ended first | **Each driver's best ranked lap that the reader may see, of the track, the class and the condition, shared from `startsAt` on and before `endsAt`; ties and gaps as in `leaderboard`. Of a club's: by its people, now, or at the end once it has ended. Deleted, hidden, edited or blocked is out at once; after the end nothing comes in, by an edit, a visibility or a joining. A muted driver stays. A lap out of a file never counts** (WEB-126) |
 | `makeChallenge`, `dropChallenge` | draft → challenge; id → | | **An hour to a year, not from the past: `invalid`. For a club one is not in: `forbidden`. Taken back by its maker alone, before its end, while nobody else has a lap in it: else `forbidden`** (WEB-126) |
+| `editClub`, `closeClub`, `editChallenge`, `closeChallenge` | id, change → as it is now; id → | | **By its maker alone, in the club or not: else `forbidden`. A name another club has: `taken`. All of a challenge but its club may change until somebody else has a lap in it, then its title only, and nothing once it has ended. Closing one ends it now, after the last lap in it, and its result stays; closing a club deletes it with its challenges, for everyone. No lap goes** (WEB-173) |
+| `hideGroup`, `hiddenGroups` | kind, id, on →; → clubs, challenges | last first | **Sets a state. Off the reader's own `clubs`, `challenges`, `challengesOf` and Activity, a club with its challenges; `club` and `challenge` still answer, with `hidden`. One's own: `invalid`. Signed out: empty** (WEB-173) |
 | `challengesOf` | lap → where it counts | as `challenges` | **`rank` is null where a quicker lap of the same driver stands. A lap that counts nowhere: empty** (WEB-126) |
-| `report`, `reports`, `unreport` | kind, id, reason → report; → all of mine; id → | last first | **A driver, a lap or a comment, one of five reasons. The same thing again changes the reason. It outlives what it is about. One's own: `invalid`. Changes nothing anybody sees. No one else reads it here: see "Moderation"** |
+| `report`, `reports`, `unreport` | kind, id, reason → report; → all of mine; id → | last first | **A driver, a lap, a comment, a club or a challenge (WEB-173: with `about`, and `who` only where its maker is known), one of five reasons. The same thing again changes the reason. It outlives what it is about. One's own: `invalid`. Changes nothing anybody sees. No one else reads it here: see "Moderation"** |
 | `privacy`, `setPrivacy` | (some of) visibility, comments → both | | **Who sees a new lap (the share sheet starts there; `share` takes what the draft says) and who may comment: `everyone`, `followers`, `nobody`, the author always. What was said before stays** |
 | `me` | → user or null | | **Null signed out. A like, comment, follow, save, share or delete is then `signed-out`, and so is every other change; everything public can still be read** |
 | `updateMe` | handle, name, bio, colour, home track, class, kart → user | | **Handle trimmed, `@` dropped, lower case, 2 to 20 of `a-z 0-9 _`; another's is `taken`. Whatever is left out, but handle and name, stays; `null` clears a home track or a class (WEB-109). An unknown home track: `not-found`. The new name is on old laps and comments at once. Signed out: `signed-out`; only `signIn` signs in (WEB-111)** |
@@ -219,8 +221,8 @@ server does them again, before anything is kept, and answers `invalid` with one 
 - A time is whatever the browser says. `share` holds it to the samples it came with (WEB-111), not to what a kart could drive.
 
 **Clubs and challenges** (WEB-126)
-- A club has no owner, no roles, no invitations and no private side: whoever wants to is in. Its name and text cannot be changed, and a club or a challenge
-  cannot be reported; its drivers and laps can.
+- A club has a maker, who may change what it says and close it (WEB-173), and no other roles, no invitations and no private side: whoever wants to is in, and its
+  maker can put nobody out. A maker who leaves is its maker still; nobody can take it over.
 - A challenge goes by the time of sharing. A lap driven long before it counts once it is shared in it, and nothing in a post can tell.
 
 **The network**
@@ -288,7 +290,7 @@ best times, the recordings), one of the laps the first version wrote, and one is
 12. *Every answer reads the whole store.* That is `localApi`'s way (`state()`), not the contract's, but the contract invites it: honours, `toRecordS` and the counts are on every lap of every list,
     and each depends on all other laps. Median of 15 on a busy Mac: `me()` 2.3 ms and a page of the feed 3.6 ms on the sample; with 300 laps shared, 14 and 17 ms. A real server has to
     keep these figures, and change them with each write.
-13. *Bytes and trips.* Home: 4 requests, 65 KB of JSON, not compressed. A lap's page: 13 requests, 76 KB, `post` and `telemetry` asked for twice each. The first request of a page has to end before any
+13. *Bytes and trips.* Home: 4 requests, 65 KB of JSON, not compressed. A lap's page: 13 requests, 76 KB (one more since WEB-178: its driver, for Follow), `post` and `telemetry` asked for twice each. The first request of a page has to end before any
     other begins, or each would be a newcomer of its own.
 14. *A clip is kept twice*: `clips.ts` writes it into the author's browser and then sends it. The copy goes with the clean-up an hour later at the earliest. It is sent whole and held in the server's memory.
 15. *The words.* "Shared on this browser", "sharing is local" and about twenty other lines in the pages are untrue over a server. They are not behind the interface.
@@ -312,4 +314,4 @@ None of these is answered here, and no default is applied. An agent may not take
 9. What becomes of the sample content once there are real people.
 10. Who answers for the personal data this would hold, and what it may cost.
 11. Who may run or moderate a club: who may name it, close it, let people in or put them out; who may make a challenge, who settles one, and
-    whether there may be anything to win. Today nobody runs a club, and whoever is in it may do what any other may (WEB-126.1).
+    whether there may be anything to win. Today its maker names it and closes it (WEB-173.1), and in everything else is a member like any other (WEB-126.1).

@@ -41,7 +41,7 @@ for (const [what, b] of Object.entries({ 'no frame': jpeg(0xff, 0xda, 0, 3, 0), 
 {
   const kept: string[] = [], heard: Record<string, (e: unknown) => void> = {}, types: Record<string, string> = { '/': 'text/html', '/assets/a-12345678.js': 'text/html; charset=utf-8', '/assets/late-12345678.js': 'text/html', '/core.wasm': 'application/wasm' }
   const cache = { put: async (k: string) => void kept.push(new URL(k).pathname), match: async () => undefined }
-  const self = { location: { href: 'https://pacer.test/sw.js' }, addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] = f), skipWaiting: async () => {}, clients: { claim: async () => {} } }
+  const self = { location: { href: 'https://pacer.test/sw.js' }, addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] = f), skipWaiting: async () => {}, registration: {}, clients: { claim: async () => {} } }
   class Req { url: string; method = 'GET'; mode = 'cors'; headers = new Headers(); constructor(u: string) { this.url = u } }
   const box = { self, URL, Set, Headers, Response, Request: Req, Object, Promise, Error, caches: { open: async () => cache, keys: async () => [], match: async () => undefined },
     fetch: async (r: Req) => new Response('x', { headers: { 'content-type': types[new URL(r.url).pathname]! } }) }
@@ -53,6 +53,17 @@ for (const [what, b] of Object.entries({ 'no frame': jpeg(0xff, 0xda, 0, 3, 0), 
   heard.fetch!({ request: new Req('https://pacer.test/assets/late-12345678.js'), respondWith: (p: Promise<Response>) => (answer = p) })
   await answer
   same('and asked for again', kept, ['/', '/core.wasm'])
+  // WEB-187: the version there says when it was last asked for something; the clock put back an hour since is no reason to wait an hour.
+  const waits: number[] = [], there = (ms: number) => ({ active: { postMessage: (_: string, [port]: { say(v: number): void }[]) => port!.say(ms) } })
+  class Channel { port1: { onmessage?: (e: object) => void } = {}; port2 = { say: (v: number) => this.port1.onmessage!({ data: v }) } }
+  Object.assign(box, { Math, Date, MessageChannel: Channel, setTimeout: (f: (v?: unknown) => void, ms: number, v?: unknown) => { if (v === undefined) waits.push(ms); queueMicrotask(() => f(v)) } })
+  for (const ms of [5000, 400, -3600e3]) {
+    Object.assign(self, { registration: there(ms) })
+    waits.length = 0
+    sw([{ url: './' }])
+    same(`a new version, the one there last asked ${ms} ms ago`, [await install(), waits.length, waits.every((w) => w <= 1000)], ['installed', ms > 1000 ? 0 : 10, true])
+  }
+  Object.assign(self, { registration: {} })
   sw([{ url: './' }, { url: 'assets/a-12345678.js' }])
   same('the service worker, a script answered with the start page', await install(), 'refused')
 }

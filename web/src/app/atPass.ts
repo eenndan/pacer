@@ -10,7 +10,7 @@
 // Leaving (C, Esc, a lap pick, a moved line) is app/pass.ts's, which also frames the pass, rings it and has its keys.
 
 import { interpAt } from '../analysis/lag'
-import { mediaAt } from '../analysis/pass'
+import { label, mediaAt } from '../analysis/pass'
 import { LEVEL_S } from '../analysis/quickest'
 import { Anchor, anchorTip, coachCaption, coachPass, coachStatus, coachTip, refusal, toSecond, stretchOf, versus, versusCaption, versusStatus, versusTip } from '../analysis/typical'
 import type { Lap, Session } from '../contracts'
@@ -35,10 +35,17 @@ export interface PairHost {
 export interface AtPass {
   a: number
   b: number
+  /** WEB-170: what the comparison's video needs of it: the stretch, both printed times, the level step. */
+  key: number
+  times: [number, number]
+  levelS: number
   laps: Lap[]
   rev: number | undefined
   caption: string
   tip: string
+  /** WEB-171: what the big readout says beside the gap: "Δtyp" or "Δbest", and the stretch (central_view._HERO_BASE_NAMES). */
+  name: string
+  stretch: string
   /** Pane B is up: the pair has a transport. */
   driven: boolean
   looping: boolean
@@ -55,7 +62,7 @@ const mediaEnd = (s: Session): number => {
   return (st[st.length - 1] ?? 0) + (d[d.length - 1] ?? Infinity) - 0.1 // short of the last frame, as a played pass
 }
 
-function enter(s: Session, key: number, laps: [number, number], times: [number, number], levelS: number, caption: string, say: string, rolling: boolean): void {
+function enter(s: Session, key: number, laps: [number, number], times: [number, number], levelS: number, caption: string, say: string, rolling: boolean, name: string): void {
   const ea = stretchOf(s, laps[0], key), eb = stretchOf(s, laps[1], key)
   if (!ea || !eb) return tell(`Lap ${laps[ea ? 1 : 0]}'s pass has no clip`, true)
   const anchor = new Anchor(s, laps, key, ea, eb, ...times, levelS), end = mediaEnd(s)
@@ -65,7 +72,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
   let go: ((to: number[], playing: boolean) => void) | null = null
   let toggle: (() => void) | null = null, busy = (): boolean => false, jumped = false
   const at: AtPass = {
-    a: laps[0], b: laps[1], laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), driven: false, looping: false,
+    a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
     loop(on) {
       at.looping = on
       if (on && !busy()) toggle?.()
@@ -139,7 +146,8 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
           if (Math.abs(now - wait.to[i]!) < 2.5 * frame) wait.ok[i] = true
           if (wait.ok[0] && wait.ok[1]) land()
         } else if (run[i]) {
-          if (!S[i]!.playing) { // its clip's end is on screen
+          // its clip's end is on screen; a chapter's end before that is not one: the next chapter goes on (WEB-174)
+          if (!S[i]!.playing && !(S[i]!.video.ended && now < to - PARK_S)) {
             run[i] = false
             parked[i] = now >= to - PARK_S
             if (still) parked[1] = parked[0]!
@@ -154,9 +162,10 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
             if (jumped && Math.abs(A.aimT - now) < 1e-6) { jumped = false; settle(); if (!run[1]) play(1) }
           } else if (!run[1] || jumped) { // paused: a scrub, ← →, a step
             if (Math.abs(now - rest) > frame / 2) {
+              // Moved by nobody, it is one picture more after the pause (WEB-174): at its end it is there still, or ▶ would go on past it.
+              if (jumped) parked.fill(false)
               jumped = false
               if (run[1]) { run[1] = false; B.pause() }
-              parked.fill(false)
               settle()
             }
           }
@@ -164,7 +173,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
         read()
       }
       // paused by something else (the system's keys, another tab): the pair
-      const paused = (): void => { if (run[0] && !wait && A.video.paused && !A.playWanted) halt() }
+      const paused = (): void => { if (run[0] && !wait && A.video.paused && !A.video.ended && !A.playWanted) halt() }
       const rate = (): void => void (B.video.playbackRate = A.video.playbackRate)
       const offs = [A.onFrame((_i, x) => seen(0, x)), B.onFrame((_i, x) => seen(1, x)), A.onPlayLap(() => store.set({ refLapN: null }))]
       A.video.addEventListener('pause', paused)
@@ -198,7 +207,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
       }
     },
   }
-  const alone = !!store.get().demo || !store.get().files.length
+  const alone = !store.get().files.length
   stage(s, at, { key, lapN: laps[0], from: clip[0]![0], to: clip[0]![1], text: say }, rolling, first[0]!, alone)
 }
 
@@ -206,13 +215,13 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
 export function compareCorner(s: Session, cid: number, lost: string, why: string, ranked: boolean): void {
   const p = ranked ? coachPass(s, cid) : null
   if (!p) return tell(coachTip(cid, p, ranked), true)
-  enter(s, cid, [p.lapN, p.bestN], [p.passS, p.bestS], LEVEL_S, coachCaption(p), coachStatus(p, lost, toSecond(why)), false)
+  enter(s, cid, [p.lapN, p.bestN], [p.passS, p.bestS], LEVEL_S, coachCaption(p), coachStatus(p, lost, toSecond(why)), false, 'Δbest')
 }
 /** "Compare with my typical pass": lap `lapN`'s through `key`, a corner or (below 0) a sector. */
 export function compareTypical(s: Session, lapN: number, key: number): void {
   const no = refusal(s, lapN, key), v = versus(s, lapN, key)
   if (no || !v) return tell(no ?? '', true)
-  enter(s, key, [lapN, v.typicalN], [v.passS, v.typicalS], key > 0 ? LEVEL_S : v.levelS, versusCaption(v), versusStatus(v), true)
+  enter(s, key, [lapN, v.typicalN], [v.passS, v.typicalS], key > 0 ? LEVEL_S : v.levelS, versusCaption(v), versusStatus(v), true, 'Δtyp')
 }
 /** The button for the pass being studied: what a press shows, or why there is nothing to. */
 export function offer(b: HTMLElement, s: Session, lapN: number, key: number): void {

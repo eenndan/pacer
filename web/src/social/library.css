@@ -21,3 +21,5 @@
 @media (max-width: 700px) { .soc-library .lib-bar select { flex: 1 1 140px; } .lib-count { min-height: 4.4em; } .lib-sides { grid-template-columns: minmax(0, 1fr); } }
 /* iOS zooms the page into a smaller field (WEB-123). */
 @media (pointer: coarse) { .soc-library .lib-bar select, .lib-sides select { font-size: 16px; } }
+/* WEB-172 */
+.lib-diary p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .lib-chart { min-height: 280px; } .lib-like { font-style: italic; }

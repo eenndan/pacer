@@ -118,7 +118,8 @@ try {
   // ---- offline --------------------------------------------------------------------------
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   const page = guardWaits(await context.newPage())
-  page.on('pageerror', (e) => console.error('page error:', e.message))
+  let errors = 0
+  page.on('pageerror', (e) => { errors++; console.error('page error:', e.message) })
   await page.goto(`${origin}/?perf`)
   await swReady(page)
   await context.setOffline(true)
@@ -147,12 +148,13 @@ try {
       .waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
       .then(() => 'first frame shown')
       .catch(() => 'no first frame')
+    offline.ok &&= offline.video === 'first frame shown'
   } else {
     offline.scan = 'not run (no recording given)'
     offline.ok = true
   }
   offline.missed = missed
-  offline.ok &&= offline.page.isolated && offline.page.controlled && !missed.length
+  offline.ok &&= offline.page.isolated && offline.page.controlled && !missed.length && !errors
   await context.close()
 } catch (e) {
   console.error(e)

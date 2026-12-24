@@ -17,7 +17,7 @@ import { ICON, Icon } from './LapVideo'
 import { fractionAt } from './maths'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
+import { Avatar, Handle, LikeButton, Later, More, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
 import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
 
 /** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
@@ -161,7 +161,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
   return (
     <div class="w-facts">
       <div class="w-who">
-        <a class="soc-who" href={to.user(author.handle)}><Avatar user={author} /><span><b>{author.name}</b> <span class="note">@{author.handle}</span></span></a>
+        <a class="soc-who" href={to.user(author.handle)}><Avatar user={author} /><span><b>{author.name}</b> <Handle of={post} /></span></a>
         <button type="button" class={who && !mine ? undefined : 'none'} aria-pressed={!!who?.following} aria-label={`Follow ${author.name}`} onClick={follow}>{who?.following ? 'Following' : 'Follow'}</button>
       </div>
       <p class="w-what"><a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a> <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>{post.media ? null : <span class="note">No video</span>}</p>
@@ -173,8 +173,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11.5h-8.5L7 20.5v-4H4z" /></svg><span class="tnum">{post.commentCount}</span>
         </button>
         <SaveButton post={post} small />
-        {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
-          : <NotYet label="Compare with my lap" why={known ? `Open a recording under Analyse, or share a lap at ${post.track.name}, to compare.` : undefined} say={say} />}
+        {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a> : null}
         <a class="soc-act" href={to.lap(post.id)}>Open the lap</a>
         <span class={mine === false ? undefined : 'none'}><More about={{ user: author, post }} onHidden={props.onHidden} /></span>
       </div>

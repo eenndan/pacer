@@ -98,6 +98,10 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
 /** What was deleted a minute ago goes from the store; not if it was brought back since `s` was looked at: the next look sees to the rest. */
 export const expire = (a: LocalApi, s: State, comments: string[]): Promise<void> => a.keep(without(s.recs, comments), s)
 
+/** WEB-187: the laps shared from the recording of this token (mine.ts). */
+export const lapsFrom = async (from: string): Promise<Set<string>> =>
+  new Set((await getAll<{ id: string; from: string }>('social', IDBKeyRange.bound('from:', 'from;', false, true))).flatMap((r) => (r.from === from ? r.id.slice('from:'.length) : [])))
+
 /** The traces that an older build kept in these laps' own records, each into one of its own (WEB-148): a few at a time, once a page is up. What a
  *  record says is the same after it, so nobody has to look again; one cut short goes on at the next start. */
 export async function setApart(ids: string[]): Promise<void> {

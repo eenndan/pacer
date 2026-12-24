@@ -19,6 +19,7 @@
 .mark-dialog :is(h2, p) { margin: 0; grid-column: 1 / -1; } .mark-dialog h2 { font-size: var(--t-l); font-weight: 650; }
 .mark-dialog label { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s1); min-width: 0; font-size: var(--t-s); color: var(--dim); }
 .mark-dialog label span { display: flex; align-items: center; gap: var(--s2); } .mark-dialog :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
+.mark-dialog select { appearance: none; padding-right: 26px; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); } /* WebKit's own is 22 px high whatever is said (WEB-123.1) */
 .mark-dialog .full { grid-column: 1 / -1; } .mark-acts { grid-column: 1 / -1; display: flex; gap: var(--s2); }
 .mark-dialog .primary { color: var(--on-acc); background: var(--acc); border-color: var(--acc); }
 @media (pointer: coarse) { .mark-bar :is(input, select), .mark-dialog :is(input, select) { font-size: 16px; } }
