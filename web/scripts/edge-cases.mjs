@@ -3633,7 +3633,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     // (the player, an export, the map, the chart's keys and the reference recording say what they themselves did)
     const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
       (l) => l.filter((e) => !e.closest('.slot-video, .export, .map-say, .ref-panel, .hands-note')).map((e) => e.className))
-    expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
+    expect(lives.length === 1 && lives[0] === 'app-live', `live regions: ${lives.join(', ')}`)
     await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
     await page.waitForTimeout(100)
     const n = await selected(page)
@@ -15668,10 +15668,10 @@ print(json.dumps({
       expect(LOST.test(await text(page, '#msg')), `the second says ${await text(page, '#msg')}`)
       await drop(page, gp())
       await page.waitForSelector(LAPS, { timeout: 30000 })
-      expect(!(await page.$('.live .error')), 'the recording opened with an error')
+      expect(!(await page.$('.app-live .error')), 'the recording opened with an error')
       await drop(page, [path])
-      await page.waitForSelector('.live .error')
-      expect(LOST.test(await text(page, '.live .error span')) && await lapCount(page) > 3, `over a recording: ${await text(page, '.live .error')}`)
+      await page.waitForSelector('.app-live .error')
+      expect(LOST.test(await text(page, '.app-live .error span')) && await lapCount(page) > 3, `over a recording: ${await text(page, '.app-live .error')}`)
       expect(!out.length, `requests beyond the origin: ${out}`)
       return 'said for a lap dropped before the navigation failed and for one after it; a recording opens all the same, and says it of the next; 0 foreign requests'
     } finally { await page.context().close() }
@@ -18177,8 +18177,8 @@ print(json.dumps({
       await step('a part of the analysis, never', async () => {
         await failing('Stats-', Infinity)
         expect(await open(page, gp(), '?stats') === 'laps', 'no laps')
-        await page.waitForSelector('.live .error')
-        expect(await text(page, '.live .error') === "A part of this page didn't load — reload it." && await lapCount(page) > 3, `it says: ${await text(page, '.live .error')}`)
+        await page.waitForSelector('.app-live .error')
+        expect(await text(page, '.app-live .error') === "A part of this page didn't load — reload it." && await lapCount(page) > 3, `it says: ${await text(page, '.app-live .error')}`)
       })
       await step('left under way', async () => {
         await page.unrouteAll()

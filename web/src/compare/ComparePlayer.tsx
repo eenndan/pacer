@@ -279,7 +279,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     return all.sort((p, q) => p.r.width - q.r.width)[0] ?? null
   }
   const down = (e: PointerEvent) => {
-    if (e.button || drawing || (e.target as Element).closest('button, input, a, .cmp-seam, .cmp-slot')) return
+    if (e.button || drawing || (e.target as Element).closest('button, input, a, .cmp-wiper, .cmp-slot')) return
     wake()
     hand.on.set(e.pointerId, [e.clientX, e.clientY])
     clearTimeout(hand.hold)
@@ -494,7 +494,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); blink(true) } }} onKeyUp={() => blink(false)} onContextMenu={(e) => e.preventDefault()}>Hold for {names[1]}</button>
     </div>
   ) : view === 'wipe' && films ? (
-    <div class="cmp-tune"><button type="button" class="cmp-t" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />Turn</button><button type="button" class="cmp-t" onClick={() => { put({ wipe: 0.5 }); stage.current?.querySelector('.cmp-seam')?.setAttribute('aria-valuenow', '50') }}>Centre</button></div>
+    <div class="cmp-tune"><button type="button" class="cmp-t" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />Turn</button><button type="button" class="cmp-t" onClick={() => { put({ wipe: 0.5 }); stage.current?.querySelector('.cmp-wiper')?.setAttribute('aria-valuenow', '50') }}>Centre</button></div>
   ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune"><button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button></div> : null
   const zooms = (
     <div class="cmp-zoom" role="group" aria-label="Zoom">
