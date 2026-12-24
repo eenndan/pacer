@@ -36,3 +36,4 @@
   .laps .lay { margin-left: var(--s3); } .laps .lay::after { content: ""; position: absolute; inset: -15px -12px -15px -2px; }
 }
 @media (max-width: 1100px) { .hands-say { flex-basis: 100%; } } /* the room app.css keeps, at any width */
+@media (max-width: 700px) { .hands.part select + select, .hands:not(.part) :is([aria-keyshortcuts="-"], [aria-keyshortcuts="0"]) { display: none; } }

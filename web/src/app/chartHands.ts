@@ -4,13 +4,15 @@
 //     Shift+drag, two fingers or the lap's axis move it; Whole lap, 0 or Esc put the lap back. A plain wheel is the page's;
 //   * the strip under the chart: the chosen statistic of what is shown, and the keys as buttons, for a finger;
 //   * D, the datum: a second cursor, dragged by hand, and what lies between the two;
+//   * x: distance or time (WEB-193). On the time axis a lap is drawn along its own clock and the window is seconds; all that asks the
+//     view where a lap's metre lies (chartInk.ts, pass.ts) is answered on the axis there is;
 //   * the laps ticked in the table, laid over the selected one, in the desktop's colours and dashes, named under the chart. The video,
 //     the clock and the readout stay with the selected lap; while two laps are compared the chart is theirs alone.
 // The window is SpeedChartView.win, as a played pass sets it (app/pass.ts): the last hand on it wins, and a pass's zoom that is taken
 // over ends on the map too. All else hangs on the view's own rebuild() and on chartMarker: nothing here runs in boot.js.
 
-import { capNotice, capped, clockAt, type Curves, curveName, curves, DASH, DATUM_ALONE, datumBorn, datumLines, deltaOn, held, interval, MAX_LAPS, NO_DATUM, place, readoutTip, SERIES, type Stat, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
-import { DELTA_GRID_N, lapDelta } from '../analysis/delta'
+import { AXES, AXIS_TIP, capNotice, capped, type Clock, clockAt, clockOf, type Curves, curveName, curves, DASH, DATUM_ALONE, datumBorn, datumLines, deltaOn, fmtClock, held, interval, MAX_LAPS, metresAt, MIN_SPAN_M, MIN_SPAN_S, NO_DATUM, onClock, place, readoutTip, secsAt, SERIES, type Stat, STAT_SHORT, STAT_TIP, STATS, windowLine, windowStat, zoomed } from '../analysis/chartHands'
+import { DELTA_GRID_N, lapDelta, type LapDelta } from '../analysis/delta'
 import { pyFixed } from '../analysis/ideal'
 import type { Lap, Session } from '../contracts'
 import { strokePolyline } from './canvas'
@@ -22,6 +24,7 @@ import { lapRows, store } from './store'
 
 type Win = [number, number] | null
 const STEP = 1.5, HINT_MS = 7000, SLOP_PX = 6
+let time = false // the axis; both are kept
 let stat: Stat = 'current' // kept from one recording to the next, as the desktop's selector is
 
 const el = <E extends HTMLElement>(html: string): E => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild as E }
@@ -42,13 +45,14 @@ export function attach(s: Session): Hands | null {
 
   const box = el(`<div class="hands"><div class="hands-key" hidden></div><p class="hands-say"></p><div class="hands-ctl">
 <select aria-label="Statistic of the part shown">${STATS.map((k) => `<option value="${k}"${k === stat ? ' selected' : ''}>${STAT_SHORT[k]}</option>`).join('')}</select>
+<select aria-label="Chart x-axis" title="${AXIS_TIP}">${AXES.map((t, i) => `<option${i === +time ? ' selected' : ''}>${t}</option>`).join('')}</select>
 <button type="button" aria-pressed="false" aria-keyshortcuts="D" title="Drop / clear the chart datum cursor (measures the interval between the cursors) (D)">Datum</button>
 <button type="button" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−)">−</button>
 <button type="button" aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+, or Ctrl or ⌘ with the wheel, or two fingers)">+</button>
 <button type="button" aria-keyshortcuts="0" title="Show the whole lap (0 or Esc)">Whole lap</button></div>
 <p class="hands-datum" hidden><span></span><span></span><span></span></p><p class="hands-note" role="status"></p></div>`)
   const [key, say, ctl, dat, note] = box.children as unknown as HTMLElement[] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement]
-  const [pick, drop, less, more, all] = ctl.children as unknown as [HTMLSelectElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement]
+  const [pick, axis, drop, less, more, all] = ctl.children as unknown as [HTMLSelectElement, HTMLSelectElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement]
   const bar = el('<div class="hands-bar" role="slider" tabindex="0" aria-label="Part of the lap shown" title="Drag to move along the lap (← →)" hidden><i></i></div>')
   const a = el('<i class="hands-a" hidden></i>'), b = el('<i class="hands-b" hidden></i>'), thumb = bar.firstElementChild as HTMLElement
   slot.append(a, b, bar, box)
@@ -58,10 +62,20 @@ export function attach(s: Session): Hands | null {
   const tell = (t: string): void => { put(note, t); clearTimeout(hush); if (t) hush = window.setTimeout(tell, HINT_MS, '') }
 
   // ---- the window ------------------------------------------------------------------------------------------------------
-  const whole = (): number => Math.max(1, ...[v.primary, v.secondary, ...v.more].map((l) => (l ? metresOf(v.session!, l) : 0)))
+  // The window is in the axis's own unit, the metres of the selected lap or the seconds into it, as the desktop's is.
+  const whole = (): number => Math.max(1, ...[v.primary, v.secondary, ...v.more].map((l) => (l ? (time ? l.timeS : metresOf(v.session!, l)) : 0)))
+  const least = (): number => (time ? MIN_SPAN_S : MIN_SPAN_M)
+  const clocks = new Map<Lap, Clock>()
+  const clock = (l: Lap): Clock => clocks.get(l) ?? (clocks.set(l, clockOf(v.session!, l, l.n > 0 ? cap0(l) : 0)), clocks.get(l)!)
+  /** Metre `m` of the selected lap on the axis, and back. */
+  const along = (m: number): number => (time ? secsAt(clock(v.primary!), m) : m)
+  const back = (x: number): number => (time ? metresAt(clock(v.primary!), x) : x)
   const now = (): [number, number] => v.win ?? [0, whole()]
-  const pxM = (): number => v.xPx(1) - v.xPx(0)
-  const at = (px: number): number => (px - v.xPx(0)) / pxM()
+  const proto = Object.getPrototypeOf(v) as SpeedChartView
+  /** A place on the axis there is. */
+  const xAt = (x: number): number => proto.xPx.call(v, x)
+  const pxM = (): number => xAt(1) - xAt(0)
+  const at = (px: number): number => (px - xAt(0)) / pxM()
   /** The window is `w` by hand; a burst of wheel or finger events is one drawing a frame. */
   function set(w: Win): void {
     if (!v!.primary) return
@@ -72,10 +86,10 @@ export function attach(s: Session): Hands | null {
     v!.win = mine = w
     frame ||= requestAnimationFrame(() => { frame = 0; v!.rebuild() })
   }
-  const zoom = (f: number, about: number): void => set(zoomed(now(), f, about, whole()))
-  const move = (m: number): void => { const w = v.win; if (w) set(held(w[0] + m, w[1] + m, whole()) ?? null) }
+  const zoom = (f: number, about: number): void => set(zoomed(now(), f, about, whole(), least()))
+  const move = (m: number): void => { const w = v.win; if (w) set(held(w[0] + m, w[1] + m, whole(), least()) ?? null) }
   /** + and −: about the cursor where it is in sight, else about the middle. */
-  const step = (f: number): void => { const [lo, hi] = now(), c = cursor(); zoom(f, c !== null && c >= lo && c <= hi ? c : (lo + hi) / 2) }
+  const step = (f: number): void => { const [lo, hi] = now(), m = cursor(), c = m === null ? null : along(m); zoom(f, c !== null && c >= lo && c <= hi ? c : (lo + hi) / 2) }
 
   // ---- the laps laid over the selected one -----------------------------------------------------------------------------
   const lapN = (n: number | null): Lap | undefined => laps.find((l) => l.n === n)
@@ -85,6 +99,7 @@ export function attach(s: Session): Hands | null {
     if (!deltas.has(n)) { const d = lapDelta(s, n, best); if (d) deltas.set(n, d.deltaS) }
     return deltas.get(n) ?? null
   }
+  let level: LapDelta | null = null
   let compared = false
   /** Why no lap is laid over it. A lap of another recording is drawn as the second of two (reference.tsx). */
   const full = (): string => (store.get().reference ? 'A lap of another recording is the reference: take it off, then laps can be laid over each other' : 'Two laps are compared: C leaves the comparison, then laps can be laid over each other')
@@ -93,35 +108,45 @@ export function attach(s: Session): Hands | null {
     const over = v!.primary && !v!.compare ? ticked.filter((n) => n !== v!.primary!.n).flatMap((n) => lapN(n) ?? []) : []
     compared = v!.compare
     // the best lap has no Δ of its own: with others beside it, it is their level line
-    if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = lapDelta(s, best, best)
+    if (over.length && !v!.secondary && v!.primary!.n === best) v!.delta = level ??= lapDelta(s, best, best)
     v!.more = over
     v!.inks = SERIES.slice(1)
     v!.moreD = v!.delta ? over.flatMap((l) => { const d = deltaOf(l.n); return d ? [d] : [] }) : []
+  }
+  /** WEB-190: of a line, the part in sight, and how long what comes before it is, for its dashes to lie as on the whole of it. Without a
+   *  graphics chip a zoomed lap's dashes, most of them out of sight, were most of a drawing's time. */
+  function seen(xy: Float32Array): [Float32Array, number] {
+    const x0 = xAt(v!.xLo) - 4, x1 = xAt(v!.xMax) + 4
+    let i = 0, run = 0, j = xy.length
+    while (i + 4 < j && xy[i + 2]! < x0) { run += Math.hypot(xy[i + 2]! - xy[i]!, xy[i + 3]! - xy[i + 1]!); i += 2 }
+    while (j - 4 > i && xy[j - 4]! > x1) j -= 2
+    return [xy.subarray(i, j), run]
   }
   /** After it: their lines on its layer, under what is there. */
   function paint(): void {
     const p = v!.primary, g = v!.layer?.getContext('2d')
     if (!g || !p || !v!.more.length) return
-    const { h, dpr } = v!.size, x0 = v!.xPx(v!.xLo)
+    const { h, dpr } = v!.size, x0 = xAt(v!.xLo)
     g.save()
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.beginPath()
-    g.rect(x0, 18, v!.xPx(v!.xMax) - x0, h - 36)
+    g.rect(x0, 18, xAt(v!.xMax) - x0, h - 36)
     g.clip()
     g.globalCompositeOperation = 'destination-over'
     g.lineWidth = 1.5
     g.lineJoin = 'round'
+    const draw = (xy: Float32Array): void => { const [part, run] = seen(xy); g.lineDashOffset = run; strokePolyline(g, part) }
     v!.more.forEach((l, k) => {
       // the fastest lap ticked: its own line, not hidden under the grey one it has anyway
       g.globalCompositeOperation = l.n === v!.secondary?.n ? 'source-over' : 'destination-over'
       g.strokeStyle = SERIES[k + 1]!
       g.setLineDash(DASH[k + 1]!.map((d) => d * 1.5))
-      strokePolyline(g, v!.polyline(v!.session!, l))
+      draw(traced(v!.session!, l))
       const d = v!.moreD[k]
       if (!d) return
       const xy = new Float32Array(2 * DELTA_GRID_N)
-      for (let i = 0; i < DELTA_GRID_N; i++) { xy[2 * i] = v!.xPx((i / (DELTA_GRID_N - 1)) * p.distanceM); xy[2 * i + 1] = v!.dPx(d[i]!) }
-      strokePolyline(g, xy)
+      for (let i = 0; i < DELTA_GRID_N; i++) { xy[2 * i] = v!.xPx((i / (DELTA_GRID_N - 1)) * (time ? l : p).distanceM, l); xy[2 * i + 1] = v!.dPx(d[i]!) }
+      draw(xy)
     })
     g.restore()
   }
@@ -178,10 +203,17 @@ export function attach(s: Session): Hands | null {
   }
 
   // ---- the readout -----------------------------------------------------------------------------------------------------
-  let memo: { l: Lap; u: number; k: Curves | null } | null = null
-  const curve = (l: Lap): Curves | null => (memo?.l === l && memo.u === U.kmh ? memo : (memo = { l, u: U.kmh, k: curves(s, l, U.kmh) })).k
+  let memo: { l: Lap; u: number; time: boolean; k: Curves | null } | null = null
+  /** Along the axis there is: the best lap's metres, or this lap's clock. */
+  function curve(l: Lap): Curves | null {
+    if (memo?.l !== l || memo.u !== U.kmh || memo.time !== time) {
+      const k = curves(s, l, U.kmh)
+      memo = { l, u: U.kmh, time, k: k && time ? onClock(k) : k }
+    }
+    return memo.k
+  }
   const cap0 = (l: Lap): number => s.lapEdges?.[4 * laps.indexOf(l)] ?? 0
-  const fmt = (m: number): string => `${pyFixed(m * U.m, 0)} ${U.dist}`
+  const fmt = (x: number): string => (time ? fmtClock(x) : `${pyFixed(x * U.m, 0)} ${U.dist}`)
   /** Metres into the selected lap where the playhead is; null outside it. */
   const cursor = (): number | null => { const l = v.primary, i = v.marker; return l && i !== null && i >= l.startIdx && i <= l.endIdx ? s.dist[i]! - s.dist[l.startIdx]! : null }
   function fixAt(l: Lap, t: number): number {
@@ -193,7 +225,9 @@ export function attach(s: Session): Hands | null {
     const l = v!.primary, k = l && curve(l), i = v!.marker, d = v!.delta
     if (!l || !k) return put(say, '')
     const c = cursor(), w = v!.win, o = cap0(l), ref = v!.secondary?.n === -1 // app/reference.tsx: its Δ is along this lap's own metres
-    const grid = (m: number): number => place(k, m + o), dx = ref ? (m: number) => m + o : grid
+    // from a place on the axis, and from a metre of the lap, to the curves' own x; a loaded reference's Δ lies along this lap's metres
+    const grid = (x: number): number => (time ? x : place(k, x + o)), dx = ref && !time ? (x: number) => x + o : grid
+    const refX = (): ArrayLike<number> => (time ? d!.dist.map((m) => secsAt(clock(l), m - o)) : d!.dist)
     const words = { unit: U.speed, base: ref ? 'Δ to ref' : !v!.secondary && !v!.more.length ? 'Δ to ideal' : v!.compare ? `Δ to lap ${v!.secondary!.n}` : 'Δ to best' }
     let speed: number | null = null, delta: number | null = null
     if (stat === 'current') {
@@ -201,8 +235,8 @@ export function attach(s: Session): Hands | null {
     } else {
       const [lo, hi] = w ? [grid(w[0]), grid(w[1])] : [0, k.x[k.x.length - 1]!]
       speed = windowStat(k.x, k.speed, lo, hi, stat)
-      const along = d && ref ? d.dist : k.x // against the ideal, the curve carries no metres of its own
-      delta = d && windowStat(along, d.deltaS, w ? dx(w[0]) : 0, w ? dx(w[1]) : along[along.length - 1]!, stat)
+      const xs = d && ref ? refX() : k.x // against the ideal, the curve carries no metres of its own
+      delta = d && windowStat(xs, d.deltaS, w ? dx(w[0]) : 0, w ? dx(w[1]) : xs[xs.length - 1]!, stat)
     }
     // On a phone it is one line (WEB-183): the laps' table and the choice under it say the lap and the figure, and a second line that
     // came with the cursor moved the table under the finger.
@@ -211,7 +245,7 @@ export function attach(s: Session): Hands | null {
 
     // the datum, and the letters by their place: A is always the earlier end
     const dm = datum === null ? null : datum * metresOf(s, l), x = dm === null ? 0 : v!.xPx(dm), cx = c === null ? 0 : v!.xPx(c)
-    const inside = (px: number): boolean => px >= v!.xPx(v!.xLo) - 1 && px <= v!.xPx(v!.xMax) + 1
+    const inside = (px: number): boolean => px >= xAt(v!.xLo) - 1 && px <= xAt(v!.xMax) + 1
     drop.setAttribute('aria-pressed', String(dm !== null))
     dat.hidden = dm === null
     a.hidden = dm === null || !inside(x)
@@ -224,10 +258,10 @@ export function attach(s: Session): Hands | null {
     const [one, two, three] = dat.children as unknown as [HTMLElement, HTMLElement, HTMLElement]
     const alone = (t: string): void => { put(one, t); put(two, ''); put(three, '') }
     if (c === null) return alone(DATUM_ALONE)
-    const ga = grid(dm), gb = grid(c), fa = fixAt(l, l.startT + timeAt(k, dm + o))
+    const ga = grid(along(dm)), gb = grid(along(c)), fa = fixAt(l, l.startT + timeAt(k, dm + o))
     const iv = Math.abs(dm - c) < 0.01 ? null : interval(k.x, k.speed, ga, gb, Math.abs(clockAt(k, gb) - clockAt(k, ga)), Math.abs(dm - c), s.speed[fa]! * U.kmh, s.speed[i!]! * U.kmh)
-    if (!iv) return alone(datumBorn(fmt(dm)))
-    const lines = datumLines(iv, d && (ref ? deltaOn({ ...k, x: d.dist }, d.deltaS, dx(dm), dx(c)) : deltaOn(k, d.deltaS, ga, gb)), `${pyFixed(iv.dd * U.m, 1)} ${U.dist}`, words)
+    if (!iv) return alone(datumBorn(fmt(along(dm))))
+    const lines = datumLines(iv, d && (ref ? deltaOn({ ...k, x: Float64Array.from(refX()) }, d.deltaS, dx(along(dm)), dx(along(c))) : deltaOn(k, d.deltaS, ga, gb)), `${pyFixed(iv.dd * U.m, 1)} ${U.dist}`, words)
     put(one, lines[0]); put(two, lines[1]); put(three, lines[2])
   }
   /** Seconds into the lap at `own` metres of its odometer. */
@@ -241,15 +275,19 @@ export function attach(s: Session): Hands | null {
   function furniture(): void {
     const w = v!.win, l = v!.primary, { h } = v!.size
     box.hidden = !l
+    // On a phone one row holds either what undoes a zoom or the choice of axis, which would undo it too (chartHands.css).
+    const on = document.activeElement
+    box.classList.toggle('part', !!w)
+    if (on && ctl.contains(on) && !on.getClientRects().length) more.focus()
     all.setAttribute('aria-disabled', String(!w))
     less.setAttribute('aria-disabled', String(!w))
     if (bar.hidden !== !w) { if (document.activeElement === bar) more.focus(); bar.hidden = !w }
     if (l && w) {
-      const m = whole(), x0 = v!.xPx(w[0]), width = v!.xPx(w[1]) - x0
+      const m = whole(), x0 = xAt(w[0]), width = xAt(w[1]) - x0, u = time ? 1 : U.m, digits = time ? 1 : 0
       Object.assign(bar.style, { left: `${x0}px`, width: `${width}px`, top: `${h - 22}px` })
       Object.assign(thumb.style, { left: `${(100 * w[0]) / m}%`, width: `${(100 * (w[1] - w[0])) / m}%` })
       const to = (n: string, t: string): void => bar.setAttribute(`aria-${n}`, t)
-      to('valuemin', '0'); to('valuemax', String(Math.round((m - w[1] + w[0]) * U.m))); to('valuenow', String(Math.round(w[0] * U.m)))
+      to('valuemin', '0'); to('valuemax', pyFixed((m - w[1] + w[0]) * u, digits)); to('valuenow', pyFixed(w[0] * u, digits))
       to('valuetext', `${fmt(w[0])} to ${fmt(w[1])} of ${fmt(m)}`)
     }
     a.style.top = '22px'
@@ -259,11 +297,37 @@ export function attach(s: Session): Hands | null {
 
   // ---- on the view, the marker and the store ---------------------------------------------------------------------------
   // The prototype's, asked each time: app/chartInk.ts puts its own there, before this chunk or after it.
-  const proto = Object.getPrototypeOf(v) as SpeedChartView, marker = chartMarker.current
+  const marker = chartMarker.current
   let shown = ''
+  /** The view on the axis that is chosen. `whose`: the lap the view itself is drawing. */
+  let whose: Lap | null = null
+  const OWN = ['unit', 'xPx', 'polyline', 'setMarker', 'sampleAt', 'along'] as const
+  const traced = (S: Session, l: Lap): Float32Array => { whose = l; const xy = proto.polyline.call(v, S, l); whose = null; return xy }
+  function setAxis(): void {
+    if (time) {
+      v!.unit = { m: 1, dist: 's' }
+      v!.xPx = (d, l) => { const p = l === undefined ? (whose ?? v!.primary) : l; return xAt(p ? secsAt(clock(p), d) : d) }
+      v!.setMarker = (i) => { // it may stand on the lap beside the selected one
+        const b = v!.secondary, p = v!.primary
+        whose = b && i !== null && i >= b.startIdx && i <= b.endIdx && !(p && i >= p.startIdx && i <= p.endIdx) ? b : null
+        proto.setMarker.call(v, i)
+        whose = null
+      }
+      v!.sampleAt = (x) => (v!.primary ? fixAt(v!.primary, v!.primary.startT + at(x - canvas!.getBoundingClientRect().left)) : null)
+      v!.along = (n, w) => { const l = lapN(n); return l ? (w.map((m) => secsAt(clock(l), m)) as [number, number]) : w }
+    } else for (const k of OWN) Reflect.deleteProperty(v!, k)
+    v!.polyline = (S, l) => { const xy = traced(S, l); return v!.compare ? xy : seen(xy)[0] }   // the solid ones
+  }
+  setAxis()
   v.rebuild = () => {
     fit()
-    proto.rebuild.call(v)
+    // The picture is put on the page once, when all is drawn (WEB-190), not after each part of it.
+    const own = Object.hasOwn(v, 'setMarker') && v.setMarker
+    v.setMarker = () => {}
+    const w = v.win
+    if (time && v.primary) v.win ??= [0, whole()] // the view's own whole is the laps' metres
+    try { proto.rebuild.call(v) } finally { if (own) v.setMarker = own; else Reflect.deleteProperty(v, 'setMarker') }
+    v.win = w
     paint()
     v.setMarker(v.marker)
     furniture()
@@ -271,7 +335,7 @@ export function attach(s: Session): Hands | null {
     if (k !== shown) { shown = k; legend() }
     read()
   }
-  v.describe = () => proto.describe.call(v) + (v.more.length ? `; with ${v.more.map((l) => curveName(l, best, s.track.provisional)).join(', ')} laid over it` : '')
+  v.describe = () => proto.describe.call(v).replace('distance', time ? 'time' : 'distance') + (v.more.length ? `; with ${v.more.map((l) => curveName(l, best, s.track.provisional)).join(', ')} laid over it` : '')
   chartMarker.current = (i) => { marker?.(i); read() }
   // Another lap is shown whole, as the desktop refits its charts, unless a pass has framed it; a tick is a tick until it is taken off.
   const off = store.subscribe((st) => {
@@ -324,13 +388,13 @@ export function attach(s: Session): Hands | null {
     if (touch) fingers.set(e.pointerId, x)
     if (mode === 'wait' && Math.abs(x - from) > SLOP_PX) mode = 'scrub'
     if (mode === 'scrub') v.scrub(e)
-    else if (mode === 'datum') dropAt(at(x))
-    else if (mode === 'pan') { const m = (from - x) / pxM(); set(held(fromWin[0] + m, fromWin[1] + m, whole())) }
+    else if (mode === 'datum') dropAt(back(at(x)))
+    else if (mode === 'pan') { const m = (from - x) / pxM(); set(held(fromWin[0] + m, fromWin[1] + m, whole(), least())) }
     else if (mode === 'pinch') {
-      const x0 = v.xPx(v.xLo), plot = v.xPx(v.xMax) - x0, p = fingers.get(ends[0]), q = fingers.get(ends[1])
+      const x0 = xAt(v.xLo), plot = xAt(v.xMax) - x0, p = fingers.get(ends[0]), q = fingers.get(ends[1])
       if (p === undefined || q === undefined) return
       const k = (ends[3] - ends[2]) / Math.max(12, q - p), mid = (ends[2] + ends[3]) / 2, lo = mid - ((p + q) / 2 - x0) * k
-      set(held(lo, lo + plot * k, whole()))
+      set(held(lo, lo + plot * k, whole(), least()))
     }
   }
   const up = (e: PointerEvent): void => {
@@ -374,6 +438,14 @@ export function attach(s: Session): Hands | null {
   more.onclick = () => step(STEP)
   all.onclick = () => set(null)
   pick.onchange = () => { stat = pick.value as Stat; read() }
+  // Another axis: the whole lap (PlotsView._on_mode_changed: the window is in the old one's unit), and the datum stays at its place.
+  axis.onchange = () => {
+    if (v.win) set(null)
+    time = !!axis.selectedIndex
+    setAxis()
+    v.rebuild()
+    canvas.setAttribute('aria-label', v.describe())
+  }
 
   let grip = NaN
   bar.onpointerdown = (e) => {
@@ -447,7 +519,7 @@ export function attach(s: Session): Hands | null {
       if (v.win && v.win === mine) v.win = null
       Object.assign(v, { more: [], moreD: [] })
       Reflect.deleteProperty(v, 'rebuild')
-      Reflect.deleteProperty(v, 'describe')
+      for (const k of ['describe', ...OWN]) Reflect.deleteProperty(v, k)
       if (chartMarker.current) chartMarker.current = marker
       canvas.removeEventListener('pointerdown', down, true)
       canvas.removeEventListener('pointermove', drag, true)

@@ -69,6 +69,8 @@ export const glyphShape = (best: boolean, k: number): Glyph => (best || !k ? 't'
 export const MAP_BRAKE = '#8a5cff', MAP_PLATE = '#21252e', RIM = '#15181e'
 
 export const GAIN_GATE_KMH = 1.75 // chart_stats.GAIN_GATE_KMH: twice the noise of the difference of two traces
+/** plots_view.GAIN_TIME_MODE_NOTE. */
+export const GAIN_ON_TIME = 'gain shading: x = distance only'
 export const GAIN_ALPHA = 110 / 255 // plots_view.GAIN_FILL_ALPHA
 
 /** Per point of the best lap's 400-point grid: +1 where lap `a` gains on `b`, −1 where it loses, 0 where nothing

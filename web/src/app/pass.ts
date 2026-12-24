@@ -20,6 +20,7 @@ import type { QuickestRow } from '../analysis/quickest'
 import type { VideoSync } from '../video/videoSync'
 import type { AtPass } from './atPass'
 import { THEME } from './canvas'
+import { type InSight, inSight } from './inSight'
 import { lapClicked } from './keys'
 import { mapSectors, scrubTo } from './marker'
 import './pass.css'
@@ -34,10 +35,10 @@ const NOT_WHOLE = 'Loop needs a corner: a whole-lap compare has no pass to loop.
 const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Quickest passes"
 
 /** What is driven: VideoSync, or the demo's VirtualClockSync (no sound). */
-export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'onFrame' | 'lapN'> & { toggleMute?(): boolean }
+export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'toggle' | 'onFrame' | 'lapN'> & { toggleMute?(): boolean }
 
 interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean; quick: boolean }
-interface Ui { vs: HTMLElement; sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
+interface Ui { sight: InSight; vs: HTMLElement; sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
 
 let ui: Ui | null = null
 let pass: Pass | null = null // what Loop and Slow are about
@@ -135,6 +136,8 @@ const hot = (s: Session, c: SpeedChartView, p: Pass, apex: number) => (g: Canvas
   g.stroke()
   g.setLineDash([])
 }
+/** Metres of lap `n` on the chart's axis: themselves, or its seconds (chartHands.ts). */
+const onAxis = (n: number, w: [number, number]): [number, number] => chart()?.along?.(n, w) ?? w
 const lapM = (s: Session, n: number): number => { const l = s.laps.find((x) => x.n === n)!; return s.dist[l.endIdx]! - s.dist[l.startIdx]! }
 
 /** WEB-154: the page is about to show lap `n` for a reason of its own (the laps were cut anew): the video stays where it is. */
@@ -228,7 +231,7 @@ function show(p: Pass, text: string): void {
 /** What of the page shows lap `lapN`'s pass: the chart's metres and the map's square. */
 function views(s: Session, key: number, lapN: number, clip: readonly [number, number], b: number): Pick<Pass, 'box' | 'fresh' | 'win'> {
   const w = stretch(s, key), best = key > 0 ? s.corners?.refDistM : s.stats?.sectorGuides?.refDistM, f = lapM(s, lapN) / (best || 1), was = store.get()
-  return { box: box(s, ...clip as [number, number]), fresh: was.selectedLapN !== lapN || (was.refLapN ?? 0) !== b, win: w && framed([w[0] * f, w[1] * f], key) }
+  return { box: box(s, ...clip as [number, number]), fresh: was.selectedLapN !== lapN || (was.refLapN ?? 0) !== b, win: w && framed(onAxis(lapN, [w[0] * f, w[1] * f]), key) }
 }
 /** WEB-155: a compare at one pass (app/atPass.ts): its two laps on the page, pane A at media second `t`, the pass framed (`square`: on
  *  the map too) and named. `alone`: no second video will drive the first. */
@@ -311,7 +314,7 @@ function nextLoss(): void {
   if (k >= all.length) return endZoom()
   zoom = null
   const [a, b, lost] = all[k]!, m = lap.distanceM / (d.deltaS.length - 1)
-  frame(framed([a * m, b * m]), null)
+  frame(framed(onAxis(lap.n, [a * m, b * m])), null)
   const i = sampleAtLapDist(s, lap.n, a * m)
   if (i !== null) scrubTo(i) // a seek of the driver's own: a pass ends
   tour = { of: d, k }
@@ -380,6 +383,7 @@ function onKey(e: KeyboardEvent): void {
   else if (key === 'n') nextLoss()
   else if (key === 'escape' && store.get().at) back(true)
   else if (key === 'escape' && (zoom || pass || tour)) out()
+  else if (key === 'escape' && ui.sight.close()) { /* WEB-191 */ }
   else return
   e.preventDefault()
 }
@@ -397,14 +401,17 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const [say, ctl] = host.children as unknown as [HTMLElement, HTMLElement]
   const [whole, l, s, vs, rate] = ctl.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLSelectElement]
   document.querySelector('.slot-video .player')?.append(host)
-  const me = (ui = { sync, onLap, loop: l, slow: s, vs, whole, rate, say })
+  const sight = inSight(sync)
+  const me = (ui = { sight, sync, onLap, loop: l, slow: s, vs, whole, rate, say })
   whole.onmousedown = l.onmousedown = s.onmousedown = vs.onmousedown = (e) => e.preventDefault() // the keyboard stays where it was
   whole.onclick = () => back(false)
   vs.onclick = () => { const p = pass, of = store.get().session; if (p && of) void import('./atPass').then((m) => m.compareTypical(of, p.lapN, p.key)) }
   l.onclick = () => setLoop(!loop)
   s.onclick = () => setSlow(slowWas === null)
   rate.onchange = () => setRate(Number(rate.value))
+  let again = false
   sync.onDrive = (played) => {
+    if (!again) sight.moved()
     if (mine) return
     if (played && loop) sync.stopAtT = Infinity // ▶ on a paused loop goes on looping
     else {
@@ -416,7 +423,9 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const off = sync.onFrame((_i, t) => {
     // the end is on screen (and no seek is on its way): back to the start, still playing
     if (loop && pass && sync.stopAtT === Infinity && t >= pass.to && sync.aimT >= pass.to) {
+      again = true
       quietly(() => sync.seek(pass!.from))
+      again = false
       sync.stopAtT = Infinity
     }
     look(t)
@@ -433,6 +442,8 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     // nor a frame the seek before it left behind, further on than playing from that place can have come (WEB-176)
     if (sync.aimT !== aim) { aim = sync.aimT; since = performance.now() }
     if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
+    // nor before the player is sent to the lap picked: a key pressed as the lap clicked before it lands was undone by that lap's picture (WEB-190)
+    if (sync.lapN !== st.selectedLapN) return
     if (!s || !n || n === followed) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
@@ -476,6 +487,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   return () => {
     off()
     unsub()
+    sight.stop()
     removeEventListener('keydown', onKey)
     removeEventListener('pointerdown', down, true)
     removeEventListener('pointerup', up, true)
