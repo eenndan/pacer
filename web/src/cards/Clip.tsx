@@ -1,18 +1,22 @@
-// "Save a vertical clip…" (WEB-128): a lap, or one corner of it, as an upright MP4 to post somewhere. The preview is painted by
+// "Vertical clip" (WEB-128, its editor made anew in WEB-218): a lap, or one corner of it, as an upright MP4 to post somewhere. The preview is painted by
 // the function the export worker paints with (export/vertical.ts), over the same video at the same crop.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U, lapTime } from '../app/format'
 import { canExport, runExport, type RunHandle } from '../export/run'
 import type { ExportProgress } from '../export/protocol'
-import { CLIP_H, CLIP_W, type Course, type Crop, cropped, momentAt, paintVertical, type Picture } from '../export/vertical'
+import { CLIP_H, CLIP_W, type Course, type Crop, cropped, momentAt, paintVertical } from '../export/vertical'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { setExporting } from '../exporting'
 import type { LapPost } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { Check, ShareButton, mb, openSheet, why } from './dialog'
+import { ShareButton, Shows, mb, openSheet, why } from './dialog'
+import { Chip } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { Screen } from './screen'
+import { Strip } from './Strip'
 import { type ClipShown, type Layout, PARTS, CLIP_PARTS, layOut, optional, partsOf } from './paint'
-import { type Film, type Reel, openReel, reelOf } from './reel'
+import { type Reel, openReel, reelOf } from './reel'
 
 const MP4 = 'video/mp4'
 /** A corner is shown with this much before it and after it, s: the braking, and the way out. */
@@ -20,70 +24,37 @@ const LEAD_S = 1.5
 /** The preview's pixels to the clip's. */
 const SCALE = 0.5
 
-/** The film's picture at a moment, one seek at a time and only the latest asked for. */
-class Screen {
-  private readonly v = Object.assign(document.createElement('video'), { muted: true, preload: 'auto', playsInline: true })
-  private url = ''
-  private want: number | null = null
-  private busy = false
-  bad = false
-  constructor(private readonly film: Film, shown: () => void) {
-    this.v.addEventListener('loadeddata', () => { this.busy = false; this.pump(); shown() })
-    this.v.addEventListener('seeked', () => { this.busy = false; shown(); this.pump() })
-    this.v.addEventListener('error', () => { if (this.url) { this.bad = true; this.busy = false; shown() } })
-  }
-  at(s: number): void {
-    this.want = s
-    this.pump()
-  }
-  private pump(): void {
-    if (this.busy || this.bad || this.want === null) return
-    const s = this.want, p = this.film.pieces.filter((x) => x.startS <= s).at(-1) ?? this.film.pieces[0]!
-    this.busy = true
-    if (p.url !== this.url) {   // its first frame first, then the place asked for
-      this.v.src = this.url = p.url
-      return
-    }
-    this.want = null
-    this.v.currentTime = Math.max(0, s - p.startS) + 0.001
-  }
-  get picture(): Picture | null {
-    return this.v.readyState >= 2 ? { src: this.v, w: this.v.videoWidth, h: this.v.videoHeight } : null
-  }
-  close(): void {
-    this.url = ''
-    this.v.removeAttribute('src')
-    this.v.load()
-  }
-}
-
 type State = { is: 'ready' } | { is: 'making'; p: ExportProgress | null } | { is: 'saved'; line: string; name: string; file: () => Promise<Blob> } | { is: 'failed'; line: string }
 
-const LAYOUTS: [Layout, string][] = [['over', 'Video, data over it'], ['below', 'Video, data below it'], ['map', 'The map alone']]
+const LAYOUTS: [Layout, string][] = [['over', 'Full'], ['below', 'Split'], ['map', 'Map']]
 
 /** `waiting`: the lap is to have a video, and has not yet. */
-function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
-  const { reel, close } = props, { facts, film } = reel, lap = facts.a.trace
+function Clip(props: { reel: Reel; waiting: boolean }) {
+  const { reel } = props, { facts, film } = reel, lap = facts.a.trace
   const canvas = useRef<HTMLCanvasElement>(null), job = useRef<RunHandle | null>(null), main = useRef<HTMLButtonElement>(null)
   const [layout, setLayout] = useState<Layout>(film ? 'over' : 'map')
   const [show, setShow] = useState<ClipShown>({ track: true, tags: true, driver: true, record: false, map: true, speed: true })
   const [crop, setCrop] = useState<Crop>({ x: 0.5, y: 0.5, zoom: 1 })
   const [sound, setSound] = useState(!facts.demo)
   const [corners, setCorners] = useState<Awaited<ReturnType<Reel['corners']>>>([])
-  const [which, pick] = useState('')
-  const [at, setAt] = useState(0.25)   // of the stretch
+  const [cut, setCut] = useState<[number, number]>([0, 1]), [which, pick] = useState<number | null>(null)
+  const [at, setAt] = useState(0.25)   // of the lap
   const [state, set] = useState<State>({ is: 'ready' })
   const [, redraw] = useState(0)
   const making = state.is === 'making', filmed = layout !== 'map'
 
   const course = useMemo((): Course => ({ at: filmed ? reel.at : lap.t, t: lap.t, speed: lap.speed }), [filmed])
-  const corner = corners.find((c) => String(c.n) === which)
-  const [from, to] = useMemo(() => {
-    const a = Math.max(0, course.at[0]!), b = course.at[course.at.length - 1]!
-    return corner ? [Math.max(a, atFraction(course.at, corner.enter) - LEAD_S), Math.min(b, atFraction(course.at, corner.exit) + LEAD_S)] : [a, b]
-  }, [course, corner])
+  const corner = corners.find((c) => c.n === which), start = Math.max(0, course.at[0]!), end = course.at[course.at.length - 1]!, whole = end - start
+  const from = start + cut[0] * whole, to = cut[1] === 1 ? end : start + cut[1] * whole
+  /** A corner, with the braking before it and the way out; null: the whole lap. */
+  const around = (c: (typeof corners)[number] | null) => {
+    const f = (at: number, by: number) => Math.min(1, Math.max(0, (atFraction(course.at, at) + by - start) / whole)), next: [number, number] = c ? [f(c.enter, -LEAD_S), f(c.exit, LEAD_S)] : [0, 1]
+    pick(c?.n ?? null)
+    setCut(next)
+    setAt(c ? (next[0] + next[1]) / 2 : 0.25)
+  }
   const { still, look } = useMemo(() => layOut(facts, layout, show, corner ? `Corner ${corner.n}` : null), [layout, show, corner])
-  const now = from + at * (to - from)
+  const now = start + at * whole
 
   const screen = useMemo(() => film && new Screen(film, () => redraw((n) => n + 1)), [])
   useEffect(() => () => { screen?.close(); film?.close(); job.current?.cancel() }, [])
@@ -92,7 +63,7 @@ function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
   useEffect(() => {
     const c = canvas.current!.getContext('2d', { alpha: false })!
     c.setTransform(SCALE, 0, 0, SCALE, 0, 0)
-    paintVertical(c, { ...look, crop }, course, still, filmed ? screen!.picture : null, momentAt(course, now, at === 1 && to === course.at[course.at.length - 1]))
+    paintVertical(c, { ...look, crop }, course, still, filmed ? screen!.picture : null, momentAt(course, now, at === 1))
   })
 
   // How far the picture can go in its box, in the clip's pixels: none, and there is nothing to move.
@@ -130,54 +101,48 @@ function Clip(props: { reel: Reel; waiting: boolean; close: () => void }) {
   const was = useRef(false)
   useEffect(() => { if (was.current !== making) { was.current = making; main.current?.focus() } }, [making])
 
-  const slide = (label: string, v: number, on: (v: number) => void, off: boolean, lo = 0, hi = 1) => (
-    <label>{label}<input type="range" min={lo} max={hi} step="any" value={v} disabled={off || making} onInput={(e) => on(Number(e.currentTarget.value))} /></label>
-  )
-  const p = making ? state.p : null, part = p?.total ? p.done / p.total : 0, able = canExport()
-  const secs = (to - from).toFixed(1)
+  const p = making ? state.p : null, part = p?.total ? p.done / p.total : 0, able = canExport(), secs = (to - from).toFixed(1), zoom = (by: number) => setCrop((c) => ({ ...c, zoom: Math.min(3, Math.max(1, c.zoom + by)) }))
   return (
-    <div class="soc-sheet card-sheet" data-making={making ? '' : undefined}>
-      <h2>Save a vertical clip</h2>
-      <div class="card-both">
-        <div>
-          <div class="card-view"><canvas ref={canvas} width={CLIP_W * SCALE} height={CLIP_H * SCALE} class={filmed ? 'grab' : undefined} style={{ aspectRatio: '9 / 16' }} role="img" aria-label={`Preview: ${lapTime(facts.a.lapTimeS)}, ${secs} s`}
-            onPointerDown={(e) => { if (e.button === 0 && filmed && !making) e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={drag} /></div>
-          {slide('Preview at', at, setAt, false)}
-        </div>
-        <div class="card-set">
-          <label>Part of the lap<select value={which} disabled={making} onChange={(e) => pick(e.currentTarget.value)}><option value="">The whole lap</option>{corners.map((c) => <option key={c.n} value={String(c.n)}>Corner {c.n}</option>)}</select></label>
-          {film ? <label>Picture<select value={layout} disabled={making} onChange={(e) => setLayout(e.currentTarget.value as Layout)}>{LAYOUTS.map(([v, said]) => <option key={v} value={v}>{said}</option>)}</select></label>
-            : <p class="note">{props.waiting ? "The lap's video isn't ready yet, so this clip is of its map." : 'This lap has no video, so its clip is of its map.'}</p>}
-          {filmed ? <>
-            {slide('Zoom', crop.zoom, (zoom) => setCrop({ ...crop, zoom }), !pic, 1, 3)}
-            {slide('Left to right', crop.x, (x) => setCrop({ ...crop, x }), slack.x <= 1)}
-            {slide('Up and down', crop.y, (y) => setCrop({ ...crop, y }), slack.y <= 1)}
-          </> : null}
-          <fieldset class="card-parts"><legend>Shown</legend>
-            {CLIP_PARTS.filter((k) => partsOf(facts).includes(k) && optional(facts)(k)).map((k) => <Check key={k} on={show[k]} off={making} set={(on) => setShow({ ...show, [k]: on })}>{PARTS[k]}</Check>)}
-            <Check on={show.speed} off={making} set={(speed) => setShow({ ...show, speed })}>Speed</Check>
-            {filmed ? <Check on={show.map} off={making} set={(map) => setShow({ ...show, map })}>Map</Check> : null}
-            {filmed && !facts.demo ? <Check on={sound} off={making} set={setSound}>Sound</Check> : null}
-          </fieldset>
-        </div>
+    <div class="card-both clip" data-making={making ? '' : undefined}>
+      <div class="card-view"><canvas ref={canvas} width={CLIP_W * SCALE} height={CLIP_H * SCALE} class={filmed ? 'grab' : undefined} style={{ aspectRatio: '9 / 16' }} role="img" aria-label={`Preview: ${lapTime(facts.a.lapTimeS)}, ${secs} s`}
+        onPointerDown={(e) => { if (e.button === 0 && filmed && !making) e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={drag} />
+        {filmed && !making ? <div class="card-zoom">
+          <button type="button" class="k-icon-btn on-media" aria-label="Nearer" disabled={crop.zoom >= 3} onClick={() => zoom(0.25)}><Icon name="plus" size={20} /></button>
+          <button type="button" class="k-icon-btn on-media" aria-label="Wider" disabled={crop.zoom <= 1} onClick={() => zoom(-0.25)}><Icon name="arrows-out" size={20} /></button>
+          {slack.x > 1 ? <><button type="button" class="k-icon-btn on-media" aria-label="Move the picture left" onClick={() => move(-90, 0)}><Icon name="caret-left" size={20} /></button><button type="button" class="k-icon-btn on-media" aria-label="Move the picture right" onClick={() => move(90, 0)}><Icon name="caret-right" size={20} /></button></> : null}
+          {slack.y > 1 ? <><button type="button" class="k-icon-btn on-media" aria-label="Move the picture up" onClick={() => move(0, -90)}><Icon name="caret-up" size={20} /></button><button type="button" class="k-icon-btn on-media" aria-label="Move the picture down" onClick={() => move(0, 90)}><Icon name="caret-down" size={20} /></button></> : null}
+        </div> : null}
       </div>
-      <p class="note">{secs} s, 1080 × 1920. Made here and saved on this computer; nothing is sent.{filmed ? (facts.demo ? " In it: the demo's drawn film, which has no sound." : ` In it: what the camera saw${sound ? ' and heard' : ''}.`) : ''}{screen?.bad && filmed ? " This browser can't show the video here, so check the clip once it is saved." : ''}</p>
-      <div class="soc-acts">
-        {making ? <>
-          <div class="card-run" role="progressbar" aria-label="Making the clip" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ width: `${part * 100}%` }} />
-            <span>{p ? `Making the clip ${Math.round(part * 100)}%` : 'Choose where to save…'}</span></div>
-          <button type="button" key="cancel" ref={main} onClick={() => job.current?.cancel()}>Cancel</button>
-        </> : <>
-          <button type="button" key="save" class="primary" ref={main} disabled={!able} onClick={go}>Save…</button>
-          {state.is === 'saved' ? <ShareButton name={state.name} type={MP4} file={state.file} /> : null}
-          <button type="button" onClick={close}>Close</button>
-        </>}
+      <div class="card-set">
+        <Strip film={film} from={start} to={end} trace={lap} at={at} onAt={setAt} cut={cut} off={making} say={(v) => `${(v * whole).toFixed(1)} s`}
+          onCut={(c) => { setAt(c[0] !== cut[0] ? c[0] : c[1]); setCut(c); pick(null) }} />
+        <div class="k-chips" role="group" aria-label="Part of the lap"><Chip on={cut[0] === 0 && cut[1] === 1} onClick={() => { if (!making) around(null) }}>Whole lap</Chip>{corners.map((c) => <Chip key={c.n} on={which === c.n} label={`Corner ${c.n}`} onClick={() => { if (!making) around(c) }}>C{c.n}</Chip>)}</div>
+        {film ? <Looks value={layout} set={(l) => { if (!making) setLayout(l) }} /> : <p class="k-meta">{props.waiting ? "The lap's video isn't ready yet: a clip of its map." : 'No video on this lap: a clip of its map.'}</p>}
+        <Shows label="Shown" off={making} of={[
+          ...CLIP_PARTS.filter((k) => partsOf(facts).includes(k) && optional(facts)(k)).map((k) => ({ key: k as string, label: PARTS[k], on: show[k], set: (on: boolean) => setShow({ ...show, [k]: on }) })),
+          { key: 'speed', label: 'Speed', on: show.speed, set: (speed) => setShow({ ...show, speed }) },
+          ...(filmed ? [{ key: 'map', label: 'Map', on: show.map, set: (map: boolean) => setShow({ ...show, map }) }] : []),
+          ...(filmed && !facts.demo ? [{ key: 'sound', label: 'Sound', on: sound, set: setSound }] : []),
+        ]} />
+        {screen?.bad && filmed ? <p class="k-meta">This browser can't show the video here: check the clip once it is saved.</p> : null}
+        <div class="card-acts">
+          {making ? <>
+            <div class="card-run" role="progressbar" aria-label="Making the clip" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ width: `${part * 100}%` }} /><span>{p ? `${Math.round(part * 100)}%` : 'Choose where to save…'}</span></div>
+            <button type="button" key="cancel" class="k-btn" ref={main} onClick={() => job.current?.cancel()}>Cancel</button>
+          </> : <>
+            <button type="button" key="save" class="k-btn primary big card-go" ref={main} disabled={!able} onClick={go}><Icon name="download-simple" size={20} />Save {secs} s</button>
+            {state.is === 'saved' ? <ShareButton name={state.name} type={MP4} file={state.file} /> : null}
+          </>}
+        </div>
+        <p class="card-said"><span role="status">{able ? state.is === 'saved' ? state.line : null : 'This browser cannot make a video.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
       </div>
-      <p class="card-said"><span role="status">{able ? state.is === 'saved' ? state.line : null : 'This browser cannot make a video. Chrome, Edge, Safari and Firefox on a computer can.'}</span>{state.is === 'failed' ? <span class="soc-err" role="alert">{state.line}</span> : null}</p>
     </div>
   )
 }
+const Looks = (props: { value: Layout; set: (l: Layout) => void }) => (
+  <div class="card-looks" role="radiogroup" aria-label="Style">{LAYOUTS.map(([v, said]) => <button key={v} type="button" role="radio" aria-checked={v === props.value} onClick={() => props.set(v)}><i class={v} />{said}</button>)}</div>
+)
 
-const open = (from: HTMLElement, reel: Reel, waiting = false) => openSheet(from, 'Save a vertical clip', (close) => <Clip reel={reel} waiting={waiting} close={close} />)
+const open = (from: HTMLElement, reel: Reel, waiting = false) => openSheet(from, 'Vertical clip', () => <Clip reel={reel} waiting={waiting} />)
 export const clipOf = (from: HTMLElement, p: LapPost): void => open(from, reelOf(p), p.media?.state === 'preparing')
 export const clipOfOpen = async (from: HTMLElement, s: Session, files: ChapterFile[], lap: Lap): Promise<void> => open(from, await openReel(s, files, lap))

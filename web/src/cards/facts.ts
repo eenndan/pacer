@@ -11,7 +11,7 @@ import { lapsOfSession, traceOfLap } from '../social/ui'
 
 export interface Side { name: string | null; lapTimeS: number; trace: LapTrace }
 export interface Facts {
-  kind: 'lap' | 'session' | 'pair'
+  kind: 'lap' | 'session' | 'pair' | 'strip'
   track: string | null
   /** Its class and the conditions, for a line of its own. */
   tags: string[]
@@ -23,6 +23,8 @@ export interface Facts {
   demo?: true
   sectorsS?: number[]
   session?: SessionLaps
+  /** Every lap a bar (WEB-218; the desktop's share_lapstrip.py): it paints itself, at 1080 × 1350. */
+  strip?: (c: CanvasRenderingContext2D) => void
 }
 
 /** Where the class would stand: a lap nobody drove has none (WEB-181). */
@@ -51,8 +53,16 @@ export async function openFacts(s: Session, lap: Lap): Promise<Facts> {
   const [me, shared] = await Promise.all([api.me().catch(() => null), at ? api.track(at).catch(() => null) : null])
   return { kind: 'lap', ...(store.get().demo ? { demo: true as const } : {}), track: shared?.track.name ?? s.track.name, tags: store.get().demo ? [DEMO] : s.track.provisional ? ['Provisional timing'] : [], a: { name: nameOf(me), lapTimeS: Math.round(lap.timeS * 1000) / 1000, trace }, sectorsS: sectorsOf(trace) }
 }
-/** A lap of the open recording, and its session when the lap is the best of it. */
+/** The session's laps as bars, where the desktop offers it: a confirmed line and two clean laps. */
+async function stripOf(s: Session, f: Facts): Promise<Facts[]> {
+  const demo = !!store.get().demo
+  const [{ reportInput }, r, { pbMark }] = await Promise.all([import('../analysis/report'), import('../analysis/reportFigures'), import('../store/pbMark')])
+  const i = reportInput(s, demo), card = i && r.cardData(s, i, demo ? '' : await pbMark(s)), d = card && r.stripData(s, demo ? { ...card, date: '' } : card)   // the demo was driven on no day
+  return d && r.stripOffered(d) ? [{ ...f, kind: 'strip', tags: [], track: null, strip: (c) => r.paintOps(c, r.stripOps(d, r.canvasMetrics(c))) }] : []
+}
+/** A lap of the open recording; its session when the lap is the best of it; and all its laps in a strip. */
 export async function openFactsOf(s: Session, lap: Lap): Promise<Facts[]> {
   const f = await openFacts(s, lap), session = lap.n === s.summary.fastestN ? lapsOfSession(s, lap) : null
-  return session ? [f, { ...f, kind: 'session', session }] : [f]
+  const strip = await stripOf(s, f).catch((e): Facts[] => { console.warn('[picture] no strip:', e); return [] })
+  return [f, ...(session ? [{ ...f, kind: 'session' as const, session }] : []), ...strip]
 }

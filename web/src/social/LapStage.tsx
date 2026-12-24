@@ -64,7 +64,9 @@ export function LapStage(props: Props) {
       sync.current = s
       off = () => s.close()
     }
-    if (want && !reducedMotion()) sync.current.toggle()
+    // A video runs by itself, without sound, unless less motion or less data is asked for.
+    const thrift = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+    if ((want || (film && !thrift)) && !reducedMotion()) sync.current.toggle()
     return () => { sync.current = null; off() }
   }, [film?.url, post.id])
   useEffect(() => { const s = sync.current; if (el.current) el.current.playbackRate = rate; if (s instanceof LineClip) s.rate = rate }, [rate, film?.url])

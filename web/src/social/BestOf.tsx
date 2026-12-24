@@ -1,15 +1,12 @@
 // The best of everyone (WEB-112): a lap put together from the quickest time anybody has through each part of the track, whose
 // each part is, beside the record; and for the reader, their own best parts against it and where their own best lap is
-// hiding. The times come from corners.worker.ts, the sums from segments.ts.
+// hiding. The times come from community/api/corners.ts, the sums from segments.ts.
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
-import { Segmented } from '../kit/controls'
-import './bestOf.css'
-import { api } from './api'
-import { askCorners } from './askCorners'
-import type { Track, User, VehicleClass } from './contracts'
+import { cornerTimes } from '../community/api/corners'
+import type { LapClock, Track, User, VehicleClass } from './contracts'
 import type { Corner } from './learn'
 import { to } from './routes'
 import { type Segment, bestOf, hiding } from './segments'
@@ -22,7 +19,9 @@ const sum = (all: readonly Segment[], f: (s: Segment) => number | null) => all.r
 export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; chosen: boolean; me: User | null; onCorners: (c: Corner[]) => void }) {
   const { track, cls, me } = props, [order, setOrder] = useState(false), [all, setAll] = useState(false)
   const load = useAsync(async () => {
-    const laps = cls ? await api.lapClocks(track.id, cls) : [], { corners, ms } = await askCorners({ outline: track.outline, clocks: laps.map((l) => l.t) })
+    // The corners' own times (WEB-217), so that a part here is what the corner's board and a comparison say it is; oldest first, as segments.ts wants.
+    const all = cls ? await cornerTimes(track, cls) : { laps: [], corners: [], ms: [] }, order = all.laps.map((_, i) => i).sort((a, b) => all.laps[a]!.createdAt - all.laps[b]!.createdAt)
+    const { corners } = all, laps = order.map((i): LapClock => ({ ...all.laps[i]!, t: [] })), ms = all.ms.length ? order.map((i) => all.ms[i]!) : []
     return { corners, n: laps.length, best: bestOf(laps, corners, ms, me?.id ?? null) }
   }, [track.id, cls, me?.id])
   const d = load.data, best = d?.best
@@ -33,7 +32,7 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
   const worth = (s: Segment) => (hides ? s.hiddenMs! : mine ? s.mineMs! : s.recordMs)
   const rows = best ? (order ? best.segments : [...best.segments].sort((a, b) => worth(b) - worth(a))) : []
   const shown = order || all || rows.length <= TOP + 1 ? rows : rows.slice(0, TOP), rest = rows.slice(shown.length)
-  const lost = (ms: number, c = '') => <td class={`${ms ? '' : 'none'}${c}`}>{gap(ms / 1000)}</td>
+  const lost = (ms: number, c = '') => <td class={`${ms ? 'slower' : 'note'}${c}`}>{gap(ms / 1000)}</td>
   const figures = (over: readonly Segment[], best: string, whose: ComponentChildren) => {
     const hid = sum(over, (s) => s.hiddenMs)
     return (
@@ -50,26 +49,28 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
   )
   const recordMs = best ? Math.round(best.held.lapTimeS * 1000) : 0, mineMs = mine ? Math.round(mine.lap.lapTimeS * 1000) : 0
   return (
-    <section class="bo" aria-labelledby="soc-bestof" aria-busy={!d && !load.error}>
-      <div class="bo-head">
+    <section class="soc-bestof" aria-labelledby="soc-bestof" aria-busy={!d && !load.error}>
+      <div class="soc-bestof-head">
         <h2 id="soc-bestof">The best of everyone</h2>
         {best ? (
-          <Segmented label="Order of the parts" options={[{ value: 'find', label: 'Most to find' }, { value: 'track', label: 'Track order' }] as const} value={order ? 'track' : 'find'} onChange={(v) => setOrder(v === 'track')} />
+          <div class="soc-filter" role="group" aria-label="Order of the parts">
+            {([[false, 'Most to find first'], [true, 'Track order']] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={order === v} onClick={() => setOrder(v)}>{t}</button>)}
+          </div>
         ) : null}
       </div>
       {load.error ? <Failed line={load.error} retry={load.retry} /> : null}
       {d && !best ? <p class="note">No corner stands out on this track's outline, so there is nothing to put a lap together from.</p> : null}
       {best ? (
         <>
-          <dl class="bo-stats">
+          <dl class="soc-stats">
             {tile('Best of everyone', best.totalMs, `${plural(d.n, 'lap')}, parts of ${plural(people, 'driver')}`)}
             {tile('Record', recordMs, `${gap((recordMs - best.totalMs) / 1000)} · ${best.held.author.name}`, to.lap(best.held.id))}
             {mine ? tile('Your best parts', mine.totalMs, `${gap((mine.totalMs - best.totalMs) / 1000)} · of ${plural(mine.laps, 'lap')}`) : null}
             {mine ? tile('Your best lap', mineMs, `${gap((mineMs - best.totalMs) / 1000)}`, to.lap(mine.lap.id)) : null}
           </dl>
-          {mine ? <p class="bo-hiding">{hiding(best)}</p> : null}
+          {mine ? <p class="soc-hiding">{hiding(best)}</p> : null}
           <div class="soc-scroll">
-            <table class="bo-table">
+            <table class="soc-table">
               <thead><tr><th scope="col">Part</th><th scope="col">Best (s)</th><th scope="col" class="whose">Whose</th><th scope="col" class={hides ? 'wide' : undefined}>Record</th>{mine ? <th scope="col">You</th> : null}{hides ? <th scope="col">Hiding</th> : null}</tr></thead>
               <tbody>
                 {shown.map((s) => (
@@ -77,16 +78,11 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
                     {figures([s], (s.bestMs / 1000).toFixed(3), <a class={s.lap.author.id === me?.id ? 'accent' : undefined} href={to.lap(s.lap.id)} title={`In ${lapTime(s.lap.lapTimeS)}`}>{s.lap.author.id === me?.id ? 'You' : s.lap.author.name}</a>)}
                   </tr>
                 ))}
-                {rest.length ? <tr><th scope="row"><button type="button" class="k-btn small" onClick={() => setAll(true)}>{rest.length} more</button></th>{figures(rest, (sum(rest, (s) => s.bestMs) / 1000).toFixed(3), null)}</tr> : null}
+                {rest.length ? <tr><th scope="row"><button type="button" class="link" onClick={() => setAll(true)}>{rest.length} more</button></th>{figures(rest, (sum(rest, (s) => s.bestMs) / 1000).toFixed(3), null)}</tr> : null}
                 <tr class="total"><th scope="row">Lap</th>{figures(best.segments, (best.totalMs / 1000).toFixed(3), null)}</tr>
               </tbody>
             </table>
           </div>
-          <p class="k-meta">
-            Every public {cls} lap here.<span class={hides ? 'rec' : undefined}> Record: what the record lap loses there to the best.</span>
-            {mine ? ' You: what the best you have done there loses to it.' : ''}{hides ? ' Hiding: what your best lap loses there to your own best.' : ''}
-            {props.chosen ? '' : ' Choose a class above for another.'}
-          </p>
         </>
       ) : null}
     </section>
