@@ -18,7 +18,7 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/^(C|c)onsistency: middle half of laps spans ([\d.]+ s)/, 'your passes here differ: the middle half of them are spread over $2'],
   [/^(C|c)onsistency(?=$| —|,)/, 'your passes here differ from lap to lap'],
   [/^back to throttle sooner \(~([\d.]+ s) longer coasting\)/, 'get back on the throttle sooner (~$1 longer off both pedals)'],
-  // why a corner is not in the list (abstainText)
+  // why a corner is not in the list (abstainSentence)
   [/^Not ranked: only (.+?) could be matched on track through this corner — too few to call\.$/, 'Only $1 could be followed through this corner: too few to say anything.'],
   [/^Not ranked: the ([\d.]+ s) on offer is inside your own lap-to-lap spread here — the middle half of your laps spans ([\d.]+ s)\.$/, 'Your own laps differ by more than the $1 to be found here: the middle half of them are spread over $2.'],
   [/^Not ranked: your typical pass here is level with your best lap — ([\d.]+ s), within timing precision \(under ([\d.]+ s)\)\.$/, 'You are as quick here as on your best lap: $1 apart, and under $2 GPS cannot tell.'],
