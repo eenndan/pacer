@@ -2199,6 +2199,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.click(`${LAPS}:not(.fastest) td:nth-child(2)`)
     await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap clicked plays
     await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading })
+    // WEB-199: a paused seek whose picture nobody reported has its place read off the video 250 ms later (WEB-46), some ms of film away
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(), now = performance.now(), w = window.__still; if (w?.[0] !== S.aimT) window.__still = [S.aimT, now]; return now - window.__still[1] > 400 })
     const box = await page.locator(C).boundingBox(), y = box.y + 70, x = box.x + box.width * 0.6
     const st0 = await look(), len = st0.hi
     expect(!st0.win && !st0.bar && st0.whole === 'true' && /window whole lap · value/.test(st0.said), `at rest: ${JSON.stringify(st0)}`)
@@ -2778,6 +2780,61 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     } finally { await page.context().close() }
   },
 
+  // WEB-200. Stats opened before the analysis's late message is here (held back): what a hand could be about to press, from the laps'
+  // last rows to the panels' lines, the tabs and the tables' rows, is where it was once that message has come; a key's tab is not
+  // forgotten meanwhile, and a message that never comes does not keep the panel from its figures. Not asked: a slow lap's cue, which
+  // comes with it too, still moves that row's "vs" and tick sideways.
+  async 'stats-late'() {
+    const said = []
+    for (const [what, files, width, height] of [['the demo', null, 360, 740], ['a recording', known(), 360, 740], ['the demo', null, 1280, 800]]) await step(`${what} at ${width}`, async () => {
+      const page = await newPage(site.url, { viewport: { width, height }, serviceWorkers: 'block' }), out = foreign(page)
+      try {
+        await page.addInitScript(() => {
+          const own = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')
+          window.__held = []
+          Object.defineProperty(Worker.prototype, 'onmessage', { ...own, set(f) { own.set.call(this, (e) => { if (e.data?.type === 'late' && window.__held) window.__held.push(() => f(e)); else f(e) }) } })
+        })
+        if (files) expect((await open(page, files, '')) === 'laps', 'no laps')
+        else { await page.goto(page.base); await page.click('#demo') }
+        await page.waitForSelector('details.stats')
+        await page.waitForSelector('.lap-foot', { state: 'attached' })
+        await page.waitForFunction(() => window.__held.length === 1)
+        await page.waitForTimeout(1500)   // the page's own chunks: their arrival is not what is asked here
+        const places = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('main.session :is(button, summary, a, select, input, tbody tr)')].filter((e) => e.checkVisibility()).map((e) => [e, e.getBoundingClientRect()])
+          .filter(([, r]) => r.width && r.bottom > 0 && r.top < innerHeight).map(([e, r]) => [e.id || `${e.tagName} ${e.ariaLabel ?? e.textContent.trim().slice(0, 30)}`, [e.closest('section.laps td') ? 0 : Math.round(r.x), Math.round(r.y)]])))
+        const come = async () => { await page.evaluate(() => { const go = window.__held; window.__held = null; go.forEach((f) => f()) }); await page.waitForSelector('.stats-acts [data-report=csv]', { state: 'attached' }); await page.waitForTimeout(600) }
+        await page.$eval('details.stats > summary', (e) => e.scrollIntoView({ block: 'center' }))
+        await page.click('details.stats > summary')
+        await page.waitForTimeout(200)
+        const was = await places()
+        expect(Object.keys(was).some((k) => /^SUMMARY Stats/.test(k)) && Object.keys(was).length > 2, `little to press: ${Object.keys(was)}`)
+        await come()
+        const now = await places(), moved = Object.entries(was).filter(([k, at]) => now[k]?.join() !== at.join()).map(([k, at]) => `${k}: ${at} → ${now[k] ?? 'gone'}`)
+        expect(!moved.length, `moved as the rest came: ${moved.slice(0, 6).join('; ')}`)
+        expect(await page.isVisible('#stats-tab-session') && await page.isVisible('table.stats-quickest'), 'the panel did not fill')
+        expect(!out.length && !page.errors.length, `${out} ${page.errors}`)
+        said.push(`${Object.keys(was).length} at ${width}`)
+        if (width < 1000) return
+        // the demo again, with the message held: 2 opens Stats on Lap corners once it is there
+        await page.reload()
+        if (await page.$('#demo')) await page.click('#demo')
+        await page.waitForFunction(() => window.__held?.length === 1 && document.querySelector('details.stats'))
+        await page.waitForTimeout(500)   // the keys are a chunk of their own
+        await page.keyboard.press('2')
+        await page.waitForSelector('.stats-wait', { timeout: 5000 }).catch(() => expect(false, 'the panel says nothing while it waits'))
+        await come()
+        await page.waitForSelector('#stats-tab-lapcorners[aria-selected=true]', { timeout: 5000 })
+        // and never sent
+        await page.reload()
+        if (await page.$('#demo')) await page.click('#demo')
+        await page.waitForFunction(() => window.__held?.length === 1 && document.querySelector('details.stats'))
+        await page.click('details.stats > summary')
+        await page.waitForSelector('#stats-tab-corners', { timeout: 15000 })
+      } finally { await page.context().close() }
+    })
+    return `nothing in sight moved: ${said.join(', ')}; 2 pressed meanwhile opens Lap corners; without the message the tabs come all the same; 0 foreign requests`
+  },
+
   // WEB-191. On a wide page a press far below the video plays it where it is seen: the video itself, small, in a corner of the window.
   // The page stays under the pointer, the row pressed and what Tab reaches are not under it, Esc and its button take it away and stop it,
   // and scrolled back to its place it is as it was.
@@ -2820,6 +2877,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       expect(!first.small && first.v.h > 240, `the first screen: ${JSON.stringify(first)}`)
       await page.click('details.stats > summary')
       await page.click('#stats-tab-corners')
+      // WEB-199: the rest of the analysis brings a block above the tabs; the browser scrolls by its height and holds the row where it is
+      await page.waitForSelector('.stats-acts [data-report=csv]', { timeout: 15000 })
+      await drawn()
       for (const [width, height] of [[1400, 900], [1280, 800], [768, 1024]]) {
         await step(`a corner at ${width}`, async () => {
           await page.setViewportSize({ width, height })
@@ -8918,12 +8978,18 @@ print(json.dumps({
     })
     await step('a pass, and the race', async () => {
       await page.focus('section.laps > table')
+      // WEB-199: at rest on lap 4's first picture, which in Chrome and WebKit begins before its line: the walk is lap 4's, not lap 3's
+      const said = () => page.textContent('.pass-say')
+      expect(await page.evaluate(() => { const S = window.__pacerProxy.sync(), l = S.session.laps.find((x) => x.n === 4); return S.lapN === 4 && Math.abs(S.aimT - l.startMediaT) < 0.05 }), 'the video does not rest at the start of lap 4')
       await page.keyboard.press('Alt+ArrowLeft')
+      expect(/^No earlier corner to play: this is the first one with a pass on lap 4$/.test(await said()), `⌥← at the start of lap 4: "${await said()}"`)
+      await page.keyboard.press('Alt+ArrowRight')
       await page.waitForSelector('.map-scale', { timeout: 10000 })
+      expect(/^Playing lap 4 through C1 /.test(await said()), `⌥→ at the start of lap 4: "${await said()}"`)
       await page.keyboard.press('Escape')
       await page.waitForSelector('.map-scale', { state: 'detached' })
       await same(mine, 'the view after a pass')
-      await page.keyboard.press('Alt+ArrowLeft')
+      await page.keyboard.press('Alt+ArrowRight')
       await page.waitForSelector('.map-scale', { timeout: 10000 })
       await send('wheel', { deltaY: -10, ctrlKey: true, x: P[0], y: P[1] })
       await page.waitForSelector('.map-scale', { state: 'detached', timeout: 5000 }).catch(() => expect(false, 'the pass keeps the map from the hand'))
@@ -9467,6 +9533,7 @@ print(json.dumps({
       await page.keyboard.press('ArrowUp')
       expect(await chosen() === first, 'the arrow left the list')
       for (let k = 0; k < 60; k++) await page.keyboard.press('PageDown')
+      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 50))))   // the list is scrolled after the frame that chose the row
       const last = await page.evaluate(() => { const d = document.querySelector('dialog.palette'), o = d.querySelector('[aria-selected=true]'), l = d.querySelector('ul').getBoundingClientRect(), r = o.getBoundingClientRect(); return [o === [...d.querySelectorAll('li:not([aria-disabled=true])')].at(-1), r.top >= l.top - 1 && r.bottom <= l.bottom + 1].join() })
       expect(last === 'true,true', `the end of the list, in sight: ${last}`)
       await page.keyboard.type('zzz')

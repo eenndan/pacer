@@ -212,6 +212,19 @@ export default function StatsPanel(props: { session: Session }) {
     for (const k of kinds) body.addEventListener(k, first)
     return () => { dead = true; off?.(); for (const k of kinds) body.removeEventListener(k, first) }
   }, [body])
+  // WEB-200: opened before the late message is here, the panel keeps its room and comes whole: that message brings the buttons above the
+  // tabs and six tabs in among the rest, and what was about to be pressed moved. Not for ever: a worker can end without a word.
+  // (`kept` comes with it; a session of an older build has none, but its `report`.)
+  const [tired, setTired] = useState('')
+  useStore((x) => x.late)   // the message fills the same Session in
+  useEffect(() => { const t = setTimeout(setTired, 10_000, raw.key); return () => clearTimeout(t) }, [raw.key])
+  const held = !raw.kept && !st?.report && tired !== raw.key
+  useEffect(() => {   // a key asked for a tab meanwhile (Shortcuts.tsx)
+    const box = body?.closest<HTMLElement>('details'), want = box?.dataset.tab
+    if (held || !want) return
+    delete box!.dataset.tab
+    setPicked(want as TilesTabId)
+  }, [held])
   const cur = tabs.find((t) => t.id === picked) ?? tabs[0]
   const charts = useCharts(cur?.id === 'pace' || cur?.id === 'session')
   // WEB-183: on a phone the tabs are one row that scrolls: the picked one is in its middle, as the panel opens and at each pick.
@@ -219,7 +232,20 @@ export default function StatsPanel(props: { session: Session }) {
     const tab = document.getElementById(`stats-tab-${cur?.id}`), row = tab?.parentElement
     if (row) row.scrollLeft = tab!.offsetLeft - row.offsetLeft - (row.clientWidth - tab!.offsetWidth) / 2
   }
-  useEffect(middle, [cur?.id])
+  useEffect(middle, [cur?.id, held])
+  const summary = (
+      <summary>
+        <span class="where-title">Stats</span>
+        <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
+      </summary>
+  )
+  if (held) return (<>
+    <details class="where stats">
+      {summary}
+      <div class="where-body stats-body" ref={setBody}><p class="note stats-wait">Working out the figures over your laps…</p></div>
+    </details>
+    <Shortcuts />
+  </>)
   if (!cur) return null
   const target = lapN ?? s.summary.fastestN
   const go = (n: number) => {
@@ -266,10 +292,7 @@ export default function StatsPanel(props: { session: Session }) {
   }
   return (<>
     <details class="where stats" onToggle={middle}>
-      <summary>
-        <span class="where-title">Stats</span>
-        <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
-      </summary>
+      {summary}
       <div class="where-body stats-body" ref={setBody}>
         {s.noLaps ? <div class="stats-nolaps" role="note">
           <p class="stats-nolaps-banner">{NO_LAPS_BANNER}</p>

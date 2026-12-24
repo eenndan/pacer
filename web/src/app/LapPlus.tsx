@@ -7,7 +7,7 @@
 //   the foot — what the gaps are against while a lap of another recording is the reference (WEB-171: not that lap), the slow-lap finder (LapNotes.tsx, a chunk of its own) and the strip of the laps left out, each with its reason.
 
 import type { ComponentType } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { deltaCells, excludedStrip, HEAD_TIPS, LAP, sorted, splitTip, starTip } from '../analysis/lapTable'
 import type { Hands } from './chartHands'
@@ -40,6 +40,8 @@ export default function LapPlus({ session: s }: { session: Session }) {
   const [open, setOpen] = useState(false)
   const rev = useStore((x) => x.sectorsRev), late = useStore((x) => x.late), selected = useStore((x) => x.selectedLapN)
   const order = useStore((x) => x.lapOrder), ref = useStore((x) => x.reference)
+  // WEB-200: on a phone the finder's line lies in the page: while it may still come its place is kept, and stays if it does not.
+  const room = useMemo(() => !s.kept && !s.stats?.report, [s])
   const table = (): HTMLTableElement => foot.current!.closest('section.laps')!.querySelector('table')!
   const heads = (): HTMLTableCellElement[] => [...table().tHead!.rows[0]!.cells]
 
@@ -127,7 +129,7 @@ export default function LapPlus({ session: s }: { session: Session }) {
   return (
     <div class="lap-foot" ref={foot}>
       {ref ? <p class="lap-ref">Δbest and its bars are against your own best lap, not the reference.</p> : null}
-      {s.stats?.slow ? <SlowNotes session={s} /> : null}
+      <div class={room ? 'slow-room kept' : 'slow-room'}>{s.stats?.slow ? <SlowNotes session={s} /> : null}</div>
       {x ? (
         <div class={x.warn ? 'lap-out warn' : 'lap-out'} title={x.tip}>
           {x.laps.length ? (

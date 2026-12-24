@@ -17,7 +17,8 @@ function show(panel: string, tab?: string): void {
   if (!box) return
   box.open = true
   const at = (tab && document.getElementById(`stats-tab-${tab}`)) || box.querySelector('summary')!
-  if (tab) at.click()
+  if (tab && at.id) at.click()
+  else if (tab) box.dataset.tab = tab // still working its figures out: it opens on it then (Stats.tsx)
   at.focus({ preventScroll: true })
   box.scrollIntoView({ block: 'start' })
 }

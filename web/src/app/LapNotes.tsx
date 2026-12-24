@@ -93,7 +93,7 @@ export default function LapNotes({ session: s }: { session: Session }) {
   const next = (): void => {
     const b = box(), all = rows(), phone = matchMedia('(max-width: 700px)').matches
     const cues = all.flatMap((tr, i) => (noteOf(tr)?.[1] ? [i] : []))
-    const r = b.getBoundingClientRect(), h = foot.current!.parentElement!.offsetHeight || foot.current!.offsetHeight
+    const r = b.getBoundingClientRect(), h = foot.current!.closest<HTMLElement>('.lap-foot')!.offsetHeight || foot.current!.offsetHeight
     // The rows' viewport: between the sticky head and the footer; a phone's table scrolls the page.
     const top = phone ? 0 : r.top + b.clientTop + b.querySelector('thead')!.offsetHeight
     const end = phone ? innerHeight - h : r.top + b.clientTop + b.clientHeight - h
