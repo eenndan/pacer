@@ -45,7 +45,15 @@ function Opened(props: SheetProps) {
     if (!d.querySelector('[autofocus]')) d.focus()   // not its x
     const turned = () => close()
     addEventListener('hashchange', turned)
-    return () => { removeEventListener('hashchange', turned); if (d.open) d.close() }
+    // A phone's keyboard covers the page's foot and moves nothing: the sheet stands on it, and is no higher than what is left (WEB-234).
+    const v = visualViewport, fit = () => {
+      const kb = phone.matches && v!.scale < 1.05 && innerHeight - v!.height > 120
+      d.style.bottom = kb ? `${Math.max(0, innerHeight - v!.height - v!.offsetTop)}px` : ''
+      d.style.maxHeight = kb ? `${v!.height - 8}px` : ''
+    }
+    v?.addEventListener('resize', fit)
+    v?.addEventListener('scroll', fit)
+    return () => { v?.removeEventListener('resize', fit); v?.removeEventListener('scroll', fit); removeEventListener('hashchange', turned); if (d.open) d.close() }
   }, [])
   // The drag: 1:1 under the finger, from the top row, or from the content while that is at its own top.
   const drag = useRef<{ id: number; y: number; at: number; v: number; dy: number; on: boolean } | null>(null)

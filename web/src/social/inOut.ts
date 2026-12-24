@@ -14,7 +14,7 @@ import { sectorsOf } from './maths'
 
 export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: still }: LapFiles = {}): Promise<{ post: LapPost; added: boolean }> {
   const poster = clip && still   // a picture of no video is nobody's: it would be a file nothing points to
-  const F = await import('./lapFile'), lap = F.checkLap(given), session = lap.session && sessionOf(lap.session, lap.lapTimeS)
+  const F = await import('./lapFile'), lap = F.ofItsTrack(F.checkLap(given)), session = lap.session && sessionOf(lap.session, lap.lapTimeS)
   if (session === null) F.refuse("its session's laps are not a session")
   if (!clip !== !lap.clip) F.refuse('its video is missing')
   if (clip) await F.checkClip(clip, lap.clip!)
@@ -25,12 +25,23 @@ export async function importPost(a: LocalApi, given: SharedLap, { clip, poster: 
   // files along, and the clean-up would find files of no lap (WEB-134).
   return holding(id, () => take(a, { lap, clip, poster, session: session ?? undefined, holder, id, F }))
 }
+const driver = (l: SharedLap): string => `f:${l.author.handle}:${l.author.name}`
+/** This lap as it is here already: my own, or this very driver's out of a file. By its line and its clock, whatever day it was sent (WEB-229). */
+async function twin(a: LocalApi, s: State, lap: SharedLap): Promise<LapPost | undefined> {
+  const same = new Set((await a.dress([...s.own, ...s.posts.filter((p) => p.source)].filter((p) => p.lapTimeS === lap.lapTimeS))).filter((p) => p.trace.t.join() === lap.trace.t.join()).map((p) => p.id))
+  return s.own.find((p) => same.has(p.id)) ?? s.posts.find((p) => same.has(p.id) && p.author.id === driver(lap))
+}
+export async function known(a: LocalApi, lap: SharedLap): Promise<LapPost | null> {
+  const p = await twin(a, await a.state(), lap)
+  return p ? a.post(p.id) : null
+}
 interface Taken { lap: SharedLap; clip?: Blob; poster?: Blob; session?: SessionLaps; holder: { holder?: string }; id: string; F: typeof import('./lapFile') }
 async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: Taken): Promise<{ post: LapPost; added: boolean }> {
   const s = await a.state()
-  // Sent back to who shared it, or sent again on another day (WEB-229), it is still the one lap: its line and its clock say so.
-  const same = new Set((await a.dress([...s.own, ...s.posts.filter((p) => p.source)].filter((p) => p.lapTimeS === lap.lapTimeS))).filter((p) => p.trace.t.join() === lap.trace.t.join()).map((p) => p.id))
-  const here = s.posts.find((p) => p.id === id) ?? s.own.find((p) => same.has(p.id)) ?? s.posts.find((p) => same.has(p.id) && p.author.id === `f:${lap.author.handle}:${lap.author.name}`)
+  // Sent back to who shared it, or sent again on another day (WEB-229), it is still the one lap.
+  const at = s.posts.find((p) => p.id === id), here = at ?? await twin(a, s, lap)
+  // Under another name it is no second lap, and neither its words nor its video go to the driver whose it is here (WEB-235).
+  if (at?.source && at.author.id !== driver(lap)) F.refuse(`it is here already, from ${at.author.name}`)
   if (here && (!clip || !here.source || (await a.dress(here)).media?.state === 'ready')) return { post: await a.post(here.id), added: false }
   if (here && here.id !== id) return holding(here.id, () => take(a, { lap, clip, poster, session, holder, id: here.id, F }))   // its video, for the lap that is here
   const media: KeptMedia | undefined = clip && { state: 'ready', poster: !!poster, video: lap.clip! }, ops: Op[] = []

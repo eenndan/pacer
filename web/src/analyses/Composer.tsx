@@ -14,6 +14,7 @@ import { toast } from '../kit/toast'
 import { SocialError, VISIBILITIES, type Visibility } from '../social/contracts'
 import { to } from '../social/routes'
 import { Failed, WHO, lineOf, useAsync } from '../social/ui'
+import { carried } from './compose'
 import { LAP, REF, inOrder, noteAt, placeName, spanOf, titleOf } from './model'
 import { Drivers, Facts } from './parts'
 import { Story } from './Story'
@@ -77,6 +78,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
     if (fits) set({ drawing, ...(text && !note.text ? { text: text.slice(0, TEXT_MAX) } : {}) })
     else add({ ...noteAt(cmp, drawing.at), text: text.slice(0, TEXT_MAX), drawing }, !text)
   }
+  useEffect(() => { const c = carried(); if (c) { drew(c.drawing, c.text); sync.current?.seek(c.drawing.at) } }, [])     // drawn in the studio
   const losses = useMemo(() => lossesOf(cmp, LAP, REF).lose.slice(0, 4), [cmp])
   const free = losses.filter((l) => { const p = cmp.parts[l.part]!; return !d.notes.some((n) => { const [x, y] = spanOf(cmp, n), m = (x + y) / 2; return m >= p.from && m <= p.to }) })
   const marks = useMemo((): Mark[] => cmp.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })), [cmp])

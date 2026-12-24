@@ -67,6 +67,7 @@ function Both(props: ItemProps & { two: Two }) {
     x.muted = y.muted = true
     let place = tick.f
     const p = (pair.current = new PairSync(x, y, va!.t, warped(vb!.t, two.warp), va!.fps, (f) => { place = f }, (i, f) => { if (i === 0) tick.at(x.paused ? tick.f : place, f) }, vb!.fps))
+    p.refused = () => props.onRefused(false)
     p.seek(0)
     const ready = () => { if (x.readyState >= 2 && y.readyState >= 2) come(true) }
     for (const v of [x, y]) v.addEventListener('loadeddata', ready)
