@@ -34,7 +34,7 @@ function DayCard(props: { club: string; day: Day }) {
   return (
     <li class="cb-day">
       <span class="bd-art shade" data-theme="dark">
-        {art ? <TrackArt line={art} foot={0.2} /> : null}
+        {art ? <TrackArt line={art} foot={0.36} /> : null}
         <span class="bd-on top"><span>{d.laps.slice(0, 5).map((l) => <Avatar key={l.who} user={l.post.author} size={34} />)}</span>{d.from === d.to ? null : <span class="bd-pill">{plural(Math.round((Date.parse(d.to) - Date.parse(d.from)) / 864e5) + 1, 'day')}</span>}</span>
         <span class="bd-on end"><b>{name}</b><span>{[when, d.title ? d.trackName : null, d.vehicleClass, d.conditions === 'Dry' ? null : d.conditions, d.laps.length ? plural(d.laps.length, 'driver') : 'No lap yet'].filter(Boolean).join(' · ')}</span></span>
       </span>

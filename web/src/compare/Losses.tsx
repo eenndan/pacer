@@ -10,6 +10,7 @@ import { deltaOf } from './chartDraw'
 import { nameIn, nameOf } from './CompareStage'
 import { signed } from './CornerCards'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, summary } from './say'
+import { SPREAD } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, LEVEL_S, partLevel } from './types'
 import './Losses.css'
@@ -77,7 +78,7 @@ export function Losses(props: { st: Studio }) {
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
         {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
-      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < 1000 * LEVEL_S ? 'Level in every part.' : 'A little in many places, each within GPS error.') : 'Nowhere by more than GPS can tell.'}</p>}
+      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < 1000 * LEVEL_S ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
       {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
       <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.</p>
