@@ -2,7 +2,7 @@
 // no video at all a clock runs over lap A's own times, so that the map and the charts can still be played.
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from '../social/clipSync'
 import { atFraction, fractionAt } from '../social/maths'
-import { PairSync } from '../social/pairSync'
+import { type Beside, besideReady, PairSync } from '../social/pairSync'
 import { type Film, SeamFilm } from '../video/seam'
 import { applyLook } from './cssCompositor'
 import type { CompareClip, CompareEngine, Lock, Look } from './types'
@@ -80,6 +80,11 @@ export class ElementEngine implements CompareEngine {
   private readonly inner: Inner
   private readonly pair: PairSync | null = null
   private readonly off = new AbortController()
+  /** The other films on the stage (Grid.tsx): all start together. */
+  readonly beside = new Set<Beside>()
+  /** They are being waited for, by the start with this number; with two of its own, the pair does it. */
+  private starting = 0
+  private starts = 0
   private speed = 1
   private how: Lock = 'place'
   private heard: 'off' | 'a' | 'b' = 'off'
@@ -92,24 +97,40 @@ export class ElementEngine implements CompareEngine {
       const which = a && va ? 0 : 1, c = (which ? b : a)!, v = (which ? vb : va)!
       this.inner = new ClipSync(v, c.t, moved, (f) => { on.shown(0, f); on.shown(1, f) }, c.fps)
     } else this.inner = new Clock(p.ta, (f) => { moved(f); this.both(f) }, on.playing)
+    if (this.pair) this.pair.beside = this.beside
     const lead = va && a ? va : vb && b ? vb : null
     for (const [e, is] of [['play', true], ['pause', false]] as const) lead?.addEventListener(e, () => on.playing(is), { signal: this.off.signal })
   }
   /** Where the leading film is at this moment, between two frames as well: what more laps on the stage go by (Grid.tsx, WEB-271). */
-  get lead(): { f: number; t: readonly number[]; rate: number } {
+  get lead(): { on: boolean; f: number; t: readonly number[]; rate: number } {
     const { a, b, va, vb, ta } = this.p, v = a && va ? va : b && vb ? vb : null, t = v ? (v === va ? a : b)!.t : ta
-    return { f: v && !v.paused && !v.seeking ? fractionAt(t, v.currentTime) : this.place, t, rate: v && !v.paused ? v.playbackRate : this.speed }
+    return { on: v ? !v.paused : this.inner.playing, f: v && !v.paused && !v.seeking ? fractionAt(t, v.currentTime) : this.place, t, rate: v && !v.paused ? v.playbackRate : this.speed }
   }
   private both(f: number): void { this.on.shown(0, f); this.on.shown(1, f) }
 
-  get playing(): boolean { return this.inner.playing }
+  get playing(): boolean { return this.inner.playing || this.starting > 0 }
   seek(f: number): void {
     this.place = f
     this.on.aimed(f)
     this.inner.seek(f)
     if (this.inner instanceof Clock) this.both(f)
   }
-  toggle(): void { this.inner.toggle() }
+  toggle(): void {
+    if (this.starting) { this.starting = 0; return this.on.playing(false) }
+    if (this.pair || this.inner.playing || [...this.beside].every((x) => x.ready())) {
+      this.inner.toggle()
+      if (!this.pair && this.inner.playing) for (const x of this.beside) x.go()
+      return
+    }
+    const mine = (this.starting = ++this.starts)
+    this.on.playing(true)
+    void besideReady(this.beside, () => this.starting === mine).then(() => {
+      if (this.starting !== mine) return
+      this.starting = 0
+      this.inner.toggle()
+      for (const x of this.beside) x.go()
+    })
+  }
   once(from: number, to: number): void { this.place = from; this.inner.once(from, to) }
   get stretch(): Stretch | null { return this.inner.stretch }
   set stretch(s: Stretch | null) {
@@ -149,6 +170,7 @@ export class ElementEngine implements CompareEngine {
     while (!this.off.signal.aborted && !this.inner.settled) await new Promise((ok) => setTimeout(ok, 8))
   }
   close(): void {
+    this.starting = 0
     this.off.abort()
     this.inner.close()
   }

@@ -49,7 +49,17 @@ export function paceRatio(ta: readonly number[], tb: readonly number[], f: numbe
   return da > 0 ? db / da : 1
 }
 
+/** Another film on the stage that goes by these two (compare/Grid.tsx): whether it stands ready where they are, and to play with them. */
+export interface Beside { ready(): boolean; go(): void }
+const WAIT_MS = 4000        // for those, at a start: one that cannot come does not hold up the rest
+/** All of them are ready, or have been waited for; at once where they are already. */
+export async function besideReady(all: ReadonlySet<Beside>, on: () => boolean): Promise<void> {
+  for (const end = performance.now() + WAIT_MS; on() && [...all].some((x) => !x.ready()) && performance.now() < end;) await new Promise((ok) => setTimeout(ok, 8))
+}
+
 export class PairSync implements Clip {
+  /** They start together with the two (WEB-292): a film that joins late is still catching up in the first second, where a comparison is looked at most. */
+  beside: ReadonlySet<Beside> = new Set()
   private readonly ca: ClipSync
   private readonly cb: ClipSync
   private readonly off = new AbortController()
@@ -220,10 +230,13 @@ export class PairSync implements Clip {
     if (again) this.moved(from)
     this.go(again ? from : this.place)
     await Promise.all([this.ready(this.va, this.ca), this.ready(this.vb, this.cb)])
+    await besideReady(this.beside, () => this.starting === mine)
     if (this.starting !== mine) return
     this.va.playbackRate = this.base(this.place)
     this.vb.playbackRate = this.follow(this.place).rate
-    await Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) this.refused() })))
+    const all = Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) this.refused() })))
+    for (const x of this.beside) x.go()
+    await all
     if (this.starting === mine) this.starting = 0
   }
   /** There, not only at rest: from the clip's end the seek back waits for the one before it, and a video told to play
