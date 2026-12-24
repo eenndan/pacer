@@ -53,7 +53,7 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
 
   // The video's dot is off the map while the race is on it, and back where it should be afterwards.
   let dot = (view as unknown as { marker: number | null }).marker
-  const setMarker = view.setMarker
+  const setMarker = view.setMarker, own = Object.hasOwn(view, 'setMarker') // a loaded reference's, with its kart (reference.tsx)
   view.setMarker = (i) => { if (i !== null) dot = i; setMarker.call(view, null) }
   view.setMarker(null)
 
@@ -211,7 +211,8 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
     box.remove()
     over.remove()
     slot.classList.remove('racing')
-    delete (view as { setMarker?: unknown }).setMarker
+    if (own) view.setMarker = setMarker
+    else delete (view as { setMarker?: unknown }).setMarker
     if (map.isConnected) { if (cam) view.rebuild(); view.setMarker(dot) }
     if (held && back?.isConnected) back.focus({ preventScroll: true })
   }

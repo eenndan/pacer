@@ -88,7 +88,7 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
     step = 0
     if (!kart?.to) return
     if (lands?.of !== s.laps) lands = { of: s.laps, ask: dragger(s) }
-    const st = store.get(), l = pickedRef(st) === null ? undefined : s.laps.find((x) => x.n === st.selectedLapN)
+    const st = store.get(), l = pickedRef(st) === null && !st.cross ? undefined : s.laps.find((x) => x.n === st.selectedLapN)
     let t = lands.ask(...v.toLocal(...kart.to) as [number, number], kart.t)
     kart.to = null
     if (t === null) return

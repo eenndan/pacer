@@ -730,6 +730,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-194.2 | The line that says what plays, in the small picture (after WEB-191.4) | one line under the bar, not on the picture; what does not fit is cut, and is whole when pointed at and at the video's place | default applied 2026-12-23 | Two or three rows lay on a picture 190 px high. Its place is kept while it is empty, so that nothing moves. |
 | WEB-194.3 | Turning the small video off for good (after WEB-191.3) | a tick under Stats, on Me and in ⌘K, on at first, kept in this browser and in a backup; turned off it closes the one that is up | default applied 2026-12-23 | It belongs to the browser, as Follow does (WEB-186.5). Off, the video plays at its place as before WEB-191. |
 | WEB-194.4 | "Whole lap" in the small picture (replaces that part of WEB-191.4) | is there, with the pass's other buttons, in smaller words | default applied 2026-12-23 | A tablet has no Esc. |
+| WEB-196.1 | The marker dragged out of a pass that is framed (adds to WEB-193.6) | the map and the chart keep the pass's zoom until it is let go, then show the whole lap | default applied 2026-12-24 | The map went back to the whole track under the pointer, and the video jumped to what then lay there. The chart's drag already waits so. |
+| WEB-196.2 | The small video closed while it only waits to play on (adds to WEB-191.3) | it stays stopped, two videos in a loop as well | default applied 2026-12-24 | Closed as the next chapter opened, or between two rounds of a loop, it played on unseen. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
