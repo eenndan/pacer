@@ -1,8 +1,6 @@
 /* One lap (WEB-215). */
 .soc:has(> .lp) { max-width: 1440px; padding: var(--s5) var(--gutter) var(--s8); }
-/* While the bar at the top is there. */
-body:has(#nav.top) .soc:has(> :is(.lp, .ses, .lrn, .vs2)) { padding-top: calc(52px + var(--s5)); } body:has(#nav.top) .lp-side { top: calc(52px + var(--s5)); max-height: calc(100dvh - 52px - 2 * var(--s5)); }
-.lp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s6); align-items: start; }
+.lp { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 380px); gap: var(--s5); align-items: start; }
 .lp-main { min-width: 0; container-type: inline-size; } .lp-wait { aspect-ratio: 16 / 9; border-radius: var(--r-l); }
 .lp-side { position: sticky; top: var(--s5); max-height: calc(100dvh - 2 * var(--s5)); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 .lp a { text-decoration: none; } .soc .lp h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.015em; text-transform: none; color: var(--fg); }

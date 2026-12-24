@@ -17,7 +17,7 @@ import { atFraction } from './maths'
 const FIRST = 6, W = 112, H = 36
 /** The speeds through it, from before the braking to past the exit. */
 function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; row: CornerRow }) {
-  const { a, b, row } = props, [from, till] = stretchOf(row, a.lengthM, b?.lengthM)
+  const { a, b, row } = props, [from, till] = stretchOf(row, a.lengthM)
   const all = [a, ...(b ? [b] : [])].flatMap((l) => Array.from({ length: 29 }, (_, i) => atFraction(l.speed, from + ((till - from) * i) / 28))), lo = Math.min(...all), hi = Math.max(...all, lo + 4)
   const path = (l: LapTelemetry) => Array.from({ length: 29 }, (_, i) => `${i ? 'L' : 'M'}${((i / 28) * W).toFixed(1)} ${(H - 3 - ((atFraction(l.speed, from + ((till - from) * i) / 28) - lo) / (hi - lo || 1)) * (H - 6)).toFixed(1)}`).join('')
   return <svg class="dr-line" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{b ? <path class="b" d={path(b)} /> : null}<path class="a" d={path(a)} /></svg>
