@@ -5,6 +5,7 @@ import { drawingOf, markOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/le
 import { keyOf, meetOf } from '../clubs/rules'
 import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
 import { plainText } from '../social/outside'
+import { readTalk } from '../talk/clock'
 import type { Dump, Kept } from './store'
 import { CLUB_NOTE_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
@@ -38,12 +39,14 @@ const attach: Of = (v) => {
 const notes = list(of({ ...place, id, text: text(WORDS_MAX), 'mark?': (m) => markOf(m) ?? no(), 'drawing?': drawing }), NOTES_MAX)
 const said = { id, by: id, at }, liked = { ...said, of: id }, side = or(of({ id, at, s: S }), null), score = two(or(num(-86400, 86400), null))
 
+/** Its drawings are on the two laps it is about. */
+const talked = (f: Of): Of => (v) => { const o = f(v) as Obj; return o.talk === undefined ? o : { ...o, talk: readTalk(o.talk, (p) => p === o.a || p === o.b) ?? no() } }, any: Of = (v) => v
 export const SHAPES: Record<string, Of> = {
-  analyses: of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at }),
+  analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any })),
   'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
   sets: of({ ...said, title: text(60, 1), about: text(160), visibility: one(...VISIBILITIES) }), 'set-items': of({ ...said, set: id, post: id, 'note?': text(140) }),
   'place-reactions': of({ ...said, postId: id, atM: M, what: one(...REACTIONS) }), reactions: of({ ...liked, what: one(...REACTIONS) }), 'comment-more': of({ id, by: id, 'toM?': M, 'vs?': id, 'drawing?': drawing, 'answered?': one(true, false) }),
-  'friend-letters': of({ ...said, post: id, ref: id, note: text(NOTE_MAX), 'drivenOn?': (v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : no()), 'answers?': id, 'analysis?': of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes }) }),
+  'friend-letters': of({ ...said, post: id, ref: id, note: text(NOTE_MAX), 'drivenOn?': (v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : no()), 'answers?': id, 'analysis?': talked(of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes, 'talk?': any })) }),
   'friend-sent': of({ id, by: id, of: id }),
   stories: (v) => { const s = of({ ...said, 'attach?': attach, 'words?': text(140), 'poll?': of({ ask: text(80, 1), a: attach, b: attach, 'votes?': two(int(0, 1e6)) }) })(v) as Obj; return s.attach || s.poll ? s : no() },
   votes: of({ id, by: id, of: id, side: one(0, 1) }), highlights: of({ ...said, title: text(30, 1), stories: list(id, 1000) }),

@@ -6,11 +6,12 @@ import { NOTES_MAX, type NoteMark } from '../community/types'
 import { SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { trackLike } from '../social/sameTrack'
+import { readTalk, type Talk } from '../talk/clock'
 
 export const NOTE_MAX = 500, OTHERS_MAX = 3, TITLE_MAX = 80, WORDS_MAX = 280
 export interface LetterNote { atM: number; toM?: number; text: string; mark?: NoteMark; /** Its layers name laps by their place in the file: '0' the lap, '1' the first of `others`. */ drawing?: Drawing }
 /** `a`, `b`: laps by their place in the file; the notes' places are on `b`. */
-export interface LetterAnalysis { title: string; text: string; a: number; b: number; notes: LetterNote[] }
+export interface LetterAnalysis { title: string; text: string; a: number; b: number; notes: LetterNote[]; /** WEB-252; its drawings name laps as a note's do, and its sound is a part of the file. */ talk?: Talk }
 export interface Letter {
   note: string
   /** `2026-12-24`: only when its driver ticked it. */
@@ -60,7 +61,8 @@ export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => S
     analysis = { title: text(a.title, 'its title is', TITLE_MAX) || bad('its title is empty'), text: text(a.text, 'its text is', NOTE_MAX), a: i, b: k, notes: all.map((n): LetterNote => {
       if (!isObject(n) || !num(n.atM, 0, len) || !(n.toM === undefined || (num(n.toM, 0, len) && n.toM > n.atM))) return bad('a note is about no place on the lap')
       return { atM: n.atM, ...(n.toM === undefined ? {} : { toM: n.toM as number }), text: text(n.text, 'a note is', WORDS_MAX), ...(n.mark === undefined ? {} : { mark: markOf(n.mark) ?? bad('a mark is not one') }), ...(n.drawing === undefined ? {} : { drawing: drawingOf(n.drawing, (id) => /^[0-3]$/.test(id) && Number(id) < laps.length) ?? bad('a drawing is not one') }) }
-    }) }
+    }), ...(a.talk === undefined ? {} : { talk: readTalk(a.talk, (id) => id === String(i) || id === String(k)) ?? bad('its talk is not one') }) }
+    if (analysis.talk && TAG.test(analysis.talk.words)) bad('its talk has HTML in it')
   }
   return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(clip ? { clip } : {}), ...(analysis ? { analysis } : {}) }
 }

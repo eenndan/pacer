@@ -488,7 +488,7 @@ export function offLineMetres(traces: Map<number, Trace>): Map<number, number> {
 // --- projection + per-lap stats -------------------------------------------------------------
 /** corners._spatial_matches */
 function spatialMatches(dRef: number[], totalRef: number, ref: Trace, lap: Trace,
-  shift: [number, number], anchor: Array<[number, number]> | null): Float64Array {
+  shift: [number, number], anchor: Array<[number, number]> | null, reachM = SPATIAL_MATCH_MAX_M): Float64Array {
   const out = new Float64Array(dRef.length).fill(NaN)
   const n = lap.d.length
   if (n < 2 || ref.d.length < 2 || totalRef <= 0 || !dRef.length) return out
@@ -527,7 +527,7 @@ function spatialMatches(dRef: number[], totalRef: number, ref: Trace, lap: Trace
       }
       if (cd2 < bestD2) { bestD2 = cd2; bestDist = cdist }
     }
-    if (bestD2 <= SPATIAL_MATCH_MAX_M ** 2) out[i] = bestDist
+    if (bestD2 <= reachM ** 2) out[i] = bestDist
   }
   return out
 }
@@ -536,9 +536,9 @@ export type Alignment = [Float64Array, Float64Array] | null
 
 /** corners.lap_alignment */
 export function lapAlignment(frame: number[], totalRef: number, totalLap: number, ref: Trace | null, lap: Trace | null,
-  shift: [number, number], anchor: Array<[number, number]> | null): Alignment {
+  shift: [number, number], anchor: Array<[number, number]> | null, reachM?: number): Alignment {
   if (!ref || !lap) return null
-  const m = spatialMatches(frame, totalRef, ref, lap, shift, anchor)
+  const m = spatialMatches(frame, totalRef, ref, lap, shift, anchor, reachM)
   const kr = [0.0], kl = [0.0]
   const order = frame.map((_, i) => i).sort((p, q) => frame[p] - frame[q])
   for (const i of order) {

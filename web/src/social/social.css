@@ -332,3 +332,5 @@ body.home .soc { padding-top: var(--s4); }
   .soc-rail li { padding-block: 0; } .soc-rail li > .soc-rec-track, .soc-rail li > .soc-rec-time { line-height: var(--tap); } .soc-rail .soc-rec-who { min-height: var(--tap); }
   .soc-rail .soc-skel.rec { height: 88px; }
 }
+/* A whole page that is not there says so in its middle (WEB-259), not in red in its corner. */
+.soc-failed.page { flex-direction: column; justify-content: center; gap: var(--s5); min-height: min(60vh, 480px); margin: 0; color: var(--fg); font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.01em; text-align: center; } .soc-failed.page > span { text-wrap: balance; outline: none; } .soc .soc-failed.page > a { color: var(--on-flame); text-decoration: none; font-size: 15px; }

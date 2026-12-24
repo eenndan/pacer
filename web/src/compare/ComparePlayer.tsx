@@ -67,6 +67,7 @@ export interface ComparePlayerProps {
   sync?: MutableRef<CompareEngine | null>
   window?: Span; onWindow?: (w: Span) => void
   /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
+  /** The part that is chosen, where the stretch played is longer than it: what is said is the part's own, as in the list beside it. d: b less a, s. */ part?: { name: string; d: number } | null
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void
   view?: View; onView?: (v: View) => void
   lock?: Lock; onLock?: (l: Lock) => void
@@ -486,7 +487,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
 
   // ---- the page ----
   /** Who was quicker through the stretch it keeps to, and by how much. */
-  const through = !b || wholeSpan ? 0 : atFraction(a.t, span[1]) - atFraction(a.t, span[0]) - atFraction(b.t, span[1]) + atFraction(b.t, span[0])
+  const through = !b || wholeSpan ? 0 : props.part ? -props.part.d : atFraction(a.t, span[1]) - atFraction(a.t, span[0]) - atFraction(b.t, span[1]) + atFraction(b.t, span[0])
   const quicker = 1000 * Math.abs(through) < (props.levelHere ?? 150) ? null : through < 0 ? 0 : 1
   const numbers = props.numbers ?? [1, 2]
   const chip = (i: 0 | 1, s: PlayerSide, ref: MutableRef<HTMLDivElement | null>) => (
@@ -494,7 +495,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       <b><i aria-hidden="true">{numbers[i]}</i>{s.name}</b>
       <span class="now" />
       {s.speed ? <span class="cmp-v"><span class="v" /> {U.speed}</span> : null}
-      {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s quicker here</span> : null}
+      {quicker === i ? <span class="cmp-won"><Ico is="check" />{Math.abs(through).toFixed(3)} s quicker {props.part ? `${/ to /.test(props.part.name) ? '' : 'in '}${props.part.name}` : 'here'}</span> : null}
       {i ? <span class="r" /> : null}
     </div>
   )
