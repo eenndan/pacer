@@ -12,7 +12,7 @@ import './corners.css'
 import { api } from './api'
 import type { CornersProps } from './CornersLater'
 import { askCorners } from './askCorners'
-import { type Corner, type CornerRow, type Learner, type Pass, LEVEL_MS, byLoss, takeaway } from './learn'
+import { type Corner, type CornerRow, type Learner, type Pass, byLoss, takeaway } from './learn'
 import { type Ref, telemetryOf } from './refs'
 import { Failed, useAsync } from './ui'
 
@@ -64,7 +64,7 @@ export default function Corners(props: CornersProps) {
                 ))}
                 {rest.length ? sum(<button type="button" class="link" onClick={() => setAll(true)}>{rest.length} more</button>, rest.reduce((s, r) => s + r.dMs, 0), c.straightsLevelMs) : null}
                 {sum('Straights', c.straightsMs, c.straightsLevelMs)}
-                {sum('Lap', c.lapMs, LEVEL_MS)}
+                {sum('Lap', c.lapMs, c.lapLevelMs)}
               </tbody>
             </table>
           </div>

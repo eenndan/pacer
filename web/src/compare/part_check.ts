@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { loadCore } from '../core/index'
+import { LAP_LEVELS } from './level'
 import { type Seen, type Sum, measure, quantile, rms } from './partTruth'
 import { type Receiver, TRACKS } from './truth'
 import { SLOW_MS, levelOf, sumLevel } from './types'
@@ -14,22 +15,23 @@ const fail = (s: string) => { failed++; console.error(`truth: ${s}`) }
 async function main(): Promise<void> {
   const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
   const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }
-  const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = []
-  const look = (on: Receiver, laps = 4) => {
+  const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = []
+  const look = (on: Receiver, many = 4) => {
     const lapErr: number[] = [], rough: number[] = [], byLine: number[] = []
     let unmatched = 0
     for (const legs of Object.values(TRACKS)) for (let k = 0; k < SETS; k++) {
-      const m = measure(core, legs, 100 * k + 7, on, 4, laps)
+      const m = measure(core, legs, 100 * k + 7, on, 4, many)
       unmatched += m.unmatched
       for (const [to, from] of [[lapErr, m.lapErr], [rough, m.rough], [byLine, m.byLine.map(Math.abs)]] as const) for (const v of from) to.push(v)
       for (const v of m.seen) seen.push(v)
       ways.push(...m.ways)
       thirds.push(...m.thirds)
+      laps.push(...m.laps)
     }
     console.log(`truth: ${on.gps}, noise ${on.noise}: a lap time ${rms(lapErr).toFixed(0)} ms (σ); clocks 0 to 3: ${[0, 1, 2, 3].map((r) => rough.filter((x) => x === r).length).join(' ')}; a corner's loss on another lap's line: ${quantile(byLine, 0.5)} / ${quantile(byLine, 0.9)} ms apart`)
     return { lap: rms(lapErr), rough, byLine, unmatched }
   }
-  const good = look(clean, 6), old = look({ ...clean, gps: 'GPS5' })
+  const good = look(clean, 6), steady = laps.filter((x) => !x[1]).map((x) => x[0]), old = look({ ...clean, gps: 'GPS5' })
   for (const noise of [4, 8, 14]) look({ ...clean, noise })
   // The receiver is as good as the best recording that was held against a transponder (docs/ACCURACY.md: 0.0247 s), or the rest says nothing.
   if (!(good.lap > 19 && good.lap < 31)) fail(`a lap time is off by ${good.lap.toFixed(1)} ms, not by the 25 of a real recording`)
@@ -47,6 +49,10 @@ async function main(): Promise<void> {
     near('a slow corner', err(of.filter((x) => x.slow)), levelOf(SLOW_MS - 1, r))
     near('a way', err(of.filter((x) => !x.corner)), levelOf(undefined, r))
     near('all the ways', mine(ways), sumLevel({ unsteady: [r] }, 'ways'))
+    // The first is what a real recording was timed at, so it is held against the receiver that is as good as that one. A poorer one whose clock looks
+    // steady all the same is called level too seldom (compare.md §9.2): it is said, not hidden.
+    near('a lap time', r ? mine(laps) : steady, 1000 * LAP_LEVELS[r]!)
+    if (!r) says.push(`and of every receiver ${(2 * rms(mine(laps))).toFixed(0)}`)
     near('a third', mine(thirds), sumLevel({ unsteady: [r] }, 'third'))
     // And what is then shown: seldom where two drivers were the same, and seldom of the wrong sign. The last only up to clock 1: past it these
     // drivers, 0.05 s apart in a corner, are nearer than GPS can tell, and what little is shown is chance. Real laps were several times further apart.

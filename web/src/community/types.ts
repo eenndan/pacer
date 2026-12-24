@@ -86,6 +86,9 @@ export interface Duel {
   /** WEB-221: how long it runs, and the corners each side is quicker through (the rest are level), once they were counted. */
   days?: number
   corners?: { from: number; to: number; level: number }
+  /** WEB-275: under this many seconds the two scores are level, and at the end nobody has won; from both sides' laps, so both read the same.
+   *  Absent: corners are counted, there are no two scores, or the result was kept: then `winner` says it. */
+  levelS?: number
 }
 /** WEB-221: one line of a duel's talk. */
 export interface DuelWord { id: string; duelId: string; author: User; text: string; at: number; mine?: boolean; sample?: boolean }

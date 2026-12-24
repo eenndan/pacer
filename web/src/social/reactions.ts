@@ -3,6 +3,7 @@
 // this browser's stand-in for other people: the sample drivers react to a shared lap over the minutes and days
 // after it. The same lap gets the same reactions at the same moments, and none is there before its time.
 
+import { levelFor } from '../compare/level'
 import type { ActivityItem, Comment, LapPost, LapTrace, User } from './contracts'
 import { answersTo, seedOf, threadsOn, type Wrote } from '../community/scenes/threads'
 import { honoursOf, sectorsOf } from './maths'
@@ -104,7 +105,7 @@ export function itemsOf(me: string, posts: readonly LapPost[], comments: readonl
   for (const steps of honoursOf(posts).book.values()) {
     steps.forEach((s, i) => {
       const by = steps[i - 1]?.lap
-      if (by && s.lap.author.id === me && by.author.id !== me) add('beaten', s.lap.id, by.author, by.createdAt, { lap: lap(mine.get(s.lap.id)!), by: { id: by.id, lapTimeS: by.lapTimeS } })
+      if (by && s.lap.author.id === me && by.author.id !== me) add('beaten', s.lap.id, by.author, by.createdAt, { lap: lap(mine.get(s.lap.id)!), by: { id: by.id, lapTimeS: by.lapTimeS }, ...levelFor(by, s.lap) })
     })
   }
   return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))

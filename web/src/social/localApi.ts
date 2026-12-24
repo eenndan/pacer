@@ -9,6 +9,7 @@
 // `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
 // `?social-scale=N` makes the sample world N laps long (WEB-114): what a feed of 500 costs, or how an empty one looks.
 
+import { asked } from '../compare/level'
 import type { CircuitRec } from '../store/tracks'
 import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
@@ -1139,7 +1140,7 @@ export class LocalApi implements SocialApi {
     const caption = typed(d.caption, CAPTION_MAX)
     const post: KeptPost = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: ms(d.lapTimeS) / 1000, createdAt: Date.now(), ...by,
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption, visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.demo ? { demo: true as const } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+      sectorsS: sectorsOf(d.trace), ...asked(d.trace), ...names(s, caption), ...(session ? { session } : {}), ...(d.demo ? { demo: true as const } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } }, { put: { id: `~trace:${post.id}`, trace: d.trace } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read

@@ -1,8 +1,11 @@
 // The comparison's figures (WEB-205), held without a browser: npm run check -- compare. The sample laps stand in for real ones; the
 // one with a wide corner is made here, so that what is true of it is known.
 
-import type { LapTelemetry } from '../social/contracts'
-import { atFraction, deltaTo } from '../social/maths'
+import type { Duel } from '../community/types'
+import { headline } from '../duels/words'
+import type { LapPost, LapTelemetry, LapTrace } from '../social/contracts'
+import { atFraction, deltaTo, honoursOf } from '../social/maths'
+import { asksOf, gainLevel, isLevel, lapLevel } from './level'
 import type { Pt } from './drawing'
 import { PLAIN, fitTwo, laid, turnedRound } from './pictureAlign'
 import { type Duo, cardAt, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
@@ -13,7 +16,7 @@ import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
 import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
-import { type CompareAnswer, type Through, levelOf } from './types'
+import { type CompareAnswer, LEVEL_S, type Through, levelOf } from './types'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
 
@@ -146,7 +149,7 @@ const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAns
     return { lengthM: 100 * n, t, speed: t.map(() => 20), x: t.map((_, i) => 10 * i), y: t.map(() => 0), minSpeed: 20, maxSpeed: 20 }
   }
   const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, 0)) }))
-  return { unsteady: laps.map(() => 0), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
+  return { unsteady: laps.map(() => 0), asks: laps.map(() => 0.07), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
     corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
 }
 const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
@@ -271,6 +274,35 @@ for (const t of w.tracks) {
     for (let k = 0; k <= 50; k++) { const f = window[0] + (k / 50) * (window[1] - window[0]), x = xOf(l, f); if (!(x > was) || Math.abs(fracAt(l, x) - f) > 1e-9) fail(`the axis by ${along}: ${f} is ${x} px, and that ${fracAt(l, x)}`); was = x }
     if (Math.abs(xOf(l, window[0]) - l.x0) > 1e-9 || Math.abs(xOf(l, window[1]) - l.x1) > 1e-9) fail(`the axis by ${along} does not fill the plot`)
   }
+}
+
+// Two lap times (WEB-275): what a lap asks for is one figure whichever of its columns is asked, and both sides of a pair read the same.
+{
+  /** The clock of a poor receiver: it comes and goes every two seconds by `ms`. */
+  const poor = (l: LapTrace, ms: number): LapTrace => { const T = l.t[l.t.length - 1]!; return { ...l, t: l.t.map((t) => t + (ms / 1000) * Math.sin(Math.PI * t) * Math.min(1, t, T - t)) } }
+  const p = w.posts[0]!, few = (l: LapTelemetry): LapTrace => ({ ...l, t: l.t.filter((_, i) => i % 4 === 0), speed: l.speed.filter((_, i) => i % 4 === 0), x: [], y: [] })
+  eq('a clock asks for more the poorer it is', [0, 20, 35, 60].map((ms) => asksOf(poor(p.trace, ms))), [0.07, 0.17, 0.25, 0.5])
+  for (const q of w.posts.slice(0, 40)) for (const ms of [0, 20, 35, 60]) { const l = poor(lapOf(q.id), ms) as LapTelemetry; if (asksOf(l) !== asksOf(few(l))) fail(`${q.id}, ${ms} ms: its telemetry asks for ${asksOf(l)} s, its trace for ${asksOf(few(l))}`) }
+  const off = w.posts.filter((q) => lapLevel(q) !== LEVEL_S).length
+  if (off) fail(`${off} sample laps ask for more than 0.07 s`)
+  const worse = { trace: poor(p.trace, 35) }
+  eq('the worse lap decides, either way round', [lapLevel(p, worse), lapLevel(worse, p), lapLevel(p), lapLevel(p, { levelS: 0.5 }), lapLevel()], [0.25, 0.25, 0.07, 0.5, 0.07])
+  eq('a limit is whole milliseconds', [0.069, 0.07, -0.0699999, 0.0700001].map((s) => isLevel(s)), [true, false, false, false])
+  // Records stay with the quickest time; only how it is told changes.
+  const at = (lapTimeS: number, createdAt: number, who: number, levelS?: number): LapPost => ({ ...w.posts[0]!, id: `x${createdAt}`, author: w.users[who]!, lapTimeS, createdAt, vehicleClass: 'Junior', visibility: 'public', source: undefined, demo: undefined, ...(levelS ? { levelS } : {}) })
+  const step = (a: LapPost, b: LapPost) => { const h = honoursOf([a, b]).honours.get(b.id)!; return [h.kind, h.byS, h.levelS ?? null, isLevel(h.byS!, h.levelS)] }
+  eq('a record by 0.1 s', [step(at(50, 1, 0), at(49.9, 2, 1)), step(at(50, 1, 0, 0.17), at(49.9, 2, 1)), step(at(50, 1, 0), at(49.7, 2, 1, 0.25))], [['record', 0.1, null, false], ['record', 0.1, 0.17, true], ['record', 0.3, 0.25, false]])
+  // A duel: the same words from either side, a draw once it is over, and the times as they were measured.
+  const side = (score: number, i: number) => ({ user: w.users[i]!, startBestS: null, lap: null, score }), duel = (x: number, y: number, more: Partial<Duel>): Duel => ({ id: 'd', track: p.track, vehicleClass: 'Junior', format: 'best', from: side(x, 0), to: side(y, 1), askedAt: 0, startsAt: 0, endsAt: 1, state: 'running', ...more })
+  const says = (d: Duel) => headline(d).replace(w.users[0]!.name, 'A').replace(w.users[1]!.name, 'B')
+  eq('a duel told', [duel(50, 50.1, { levelS: 0.07 }), duel(50, 50.1, { levelS: 0.17 }), duel(50, 50.1, { levelS: 0.17, state: 'finished', winner: 'level' }), duel(50, 50, { state: 'finished', winner: 'level' }), duel(50, 50.03, { state: 'finished', winner: 'from' }), duel(4, 2, { format: 'corners' })].map(says),
+    ['A leads by 0.100', 'Level, 0.100 s apart', 'A draw, 0.100 s apart', 'A dead heat', 'A won by 0.030', 'A leads by 2 corners'])
+  for (const me of ['from', 'to'] as const) eq('a draw for either side', headline(duel(50, 50.1, { me, state: 'finished', winner: 'level' })), 'A draw, 0.100 s apart')
+  eq('two gains', [gainLevel([p, p], [p, p]), gainLevel([p, worse], [p, p])].map((s) => s.toFixed(3)), ['0.099', '0.260'])
+  // The words and the race at the line go by it.
+  const two = typed([[0, 0, 0, 0, 0, 0, 0], [100, 0, 0, 0, 0, 0, 0]]), rough = { ...two, asks: [0.07, 0.17] }
+  eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['You are 0.100 s slower than Owl.', 'The two laps are level: 0.100 s apart.'])
+  eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
 }
 
 if (failed) process.exit(1)

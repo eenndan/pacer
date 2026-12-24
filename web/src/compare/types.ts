@@ -37,7 +37,7 @@ export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: 
 export type Span = readonly [from: number, to: number]
 export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes: Span[] }
 export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }
-export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: how far its clock and its speed are from agreeing, 0 to 3 (steady.ts): the further, the more is level. */ unsteady: number[] }
+export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: how far its clock and its speed are from agreeing, 0 to 3 (steady.ts): the further, the more is level. */ unsteady: number[]; /** Under how many seconds each lap's TIME is level with another's (level.ts slotLevel). */ asks: number[] }
 
 /** `diff`: the speed difference to the reference. */
 export type Channel = 'delta' | 'speed' | 'diff' | 'across' | 'along' | 'pedals'

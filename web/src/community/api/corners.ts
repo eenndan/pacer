@@ -4,9 +4,9 @@
 import { askCompare } from '../../compare/ask'
 import { partLevel } from '../../compare/types'
 import { api } from '../../social/api'
-import type { ActivityItem, LapPost, LapRef, LapTelemetry, Track, VehicleClass } from '../../social/contracts'
+import type { ActivityItem, LapPost, LapTelemetry, Track, VehicleClass } from '../../social/contracts'
 import { breath } from '../../social/localApi'
-import { ranked } from '../../social/maths'
+import { ranked, refOf } from '../../social/maths'
 import { reader, type Reader } from '../reader'
 import { collection } from '../store'
 import type { CornerBoard, CornerEntry, CornerFilters } from '../types'
@@ -21,7 +21,6 @@ const EACH = 8, MANY = 80, AT_ONCE = 12, FEW = 4
 const SHARED_MS = 10
 
 const kept = new Map<string, Promise<Times>>()
-const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
 
 /** The ranked laps of a class at a track that the reader may see, the quickest first. */
 function lapsAt(r: Reader, trackId: string, cls: VehicleClass): LapPost[] {

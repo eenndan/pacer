@@ -2,6 +2,7 @@
 // or any other stretch, as an MP4 to post somewhere. The preview plays with the comparison's own engine (compare/elementEngine.ts) and is
 // painted by the function the export worker paints with (export/duo.ts). The person saves the file; nothing is sent.
 
+import { slotLevel } from '../compare/level'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U } from '../app/format'
 import { askCompare } from '../compare/ask'
@@ -11,7 +12,7 @@ import { isPlain, keptAlign } from '../compare/pictureAlign'
 import { mostIn, stretchName, stretchSays } from '../compare/say'
 import type { Slot } from '../compare/store'
 import { fits, outlineFor, slotOf, telemetryFor } from '../compare/storeLaps'
-import { type CompareAnswer, type CompareClip, LEVEL_S, type Span } from '../compare/types'
+import { type CompareAnswer, type CompareClip, type Span } from '../compare/types'
 import { type Pair, DUO_SLOW, duoGap, duoSeconds, paintDuo, slowAt } from '../export/duo'
 import type { DuoJob, ExportProgress } from '../export/protocol'
 import { canExport, runExport, type RunHandle } from '../export/run'
@@ -75,7 +76,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
   // As the two were lined up in the player.
   const align = useMemo(() => { const [a, b] = films; if (!a || !b) return undefined; const l = keptAlign(slots[0].key, slots[1].key, a.width / a.height, Math.abs(a.width / a.height - b.width / b.height) < 0.01); return isPlain(l) ? undefined : l }, [])
   const made = useMemo(() => layDuo({
-    align, answer, slots: [ra, rb], who, faces, at, shape, layout, map, crops, span, slow: slow ? slowSpan : null, level: slots.every((x) => x.key.startsWith('open-')) ? 0 : LEVEL_S,
+    align, answer, slots: [ra, rb], who, faces, at, shape, layout, map, crops, span, slow: slow ? slowSpan : null, level: slots.every((x) => x.key.startsWith('open-')) ? 0 : slotLevel(answer, ra, rb),
     words: { track: slots.find((x) => !x.local)?.post.track.name || slots[0].post.track.name, about, stretch: part === null ? stretchName(answer, span) : answer.parts[part]!.name, where, says: stretchSays(answer, span, part, { names: who.map((w) => w.name).reduce<string[]>((all, n, i) => { all[[ra, rb][i]!] = n; return all }, []), focus: rb, ref: ra }) },
   }), [shape, layout, map, crops, span, part, slow])
 

@@ -44,7 +44,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
   } else if (card === 'near' && t.near && b) {
     const n = t.near, cuts = n.face ? cutsOf(n.face.answer) : []
     title(`${n.user.name} is next`)
-    under(`${n.byS.toFixed(3)} s ahead at ${n.post.track.name}`)
+    under(`${n.level ? `Level, ${n.byS.toFixed(3)} s apart,` : `${n.byS.toFixed(3)} s ahead`} at ${n.post.track.name}`)
     track(c, b.line, { x: M + 20, y: top + 290, w: most - 40, h: foot - top - 790 }, cuts.length ? (f) => { const k = cuts.find((x) => f >= x.from && f <= x.to); return k && k.by !== null ? (k.by ? RIVAL : ME) : '#6c6c76' } : undefined)
     helmet(c, M, foot - 440, 230, t.who.avatarSeed, ME, false)
     helmet(c, W - M - 230, foot - 440, 230, n.user.avatarSeed, RIVAL, true)

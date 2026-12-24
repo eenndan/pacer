@@ -70,7 +70,7 @@ export function ChallengeList(props: { list: Challenge[]; club?: boolean; state?
               <span class="k-meta">{[c.track.name, c.vehicleClass, c.conditions, props.club ? null : c.club?.name].filter(Boolean).join(' · ')}</span>
               {s === 'running' ? <span class="bd-progress" aria-hidden="true"><i style={{ width: `${(100 * (now - c.startsAt)) / (c.endsAt - c.startsAt)}%` }} /></span> : null}
               {s === 'upcoming' ? null : c.leader ? (
-                <span class="bd-line"><span class="bd-lead"><Avatar user={c.leader.author} size={28} ring={over ? 'record' : undefined} /><span>{over ? 'Won by ' : ''}{c.leader.author.name}</span></span><span class="bd-line"><LapTime s={c.leader.lapTimeS} /><span class="k-meta">{plural(c.drivers, 'driver')}</span></span></span>
+                <span class="bd-line"><span class="bd-lead"><Avatar user={c.leader.author} size={28} ring={over ? 'record' : undefined} /><span>{over ? (c.level ? 'Shared by ' : 'Won by ') : ''}{c.leader.author.name}{over && c.level ? ` and ${c.level} more` : ''}</span></span><span class="bd-line"><LapTime s={c.leader.lapTimeS} /><span class="k-meta">{plural(c.drivers, 'driver')}</span></span></span>
               ) : <span class="k-meta">{over ? 'Nobody had a lap in it' : 'No lap yet'}</span>}
             </div>
           </li>

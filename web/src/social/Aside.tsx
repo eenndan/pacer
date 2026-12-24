@@ -1,4 +1,5 @@
 // Beside Home on a wide window (WEB-213): me, one lap to beat this week, my rivals, the records.
+import { isLevel, lapLevel } from '../compare/level'
 import { lapTime } from '../app/format'
 import { people, type Suggested } from '../community/cards/home'
 import { lapsOf } from '../community/reader'
@@ -25,7 +26,7 @@ async function load(): Promise<All> {
   const [me, near, rivals, ppl, records, ex] = await Promise.all([api.me(), api.learnFrom().catch(() => null), api.rivals().catch(() => []), people(4), api.records(), api.explore()])
   let target: Target | null = null
   const t = near?.laps[0]
-  if (t) target = { post: t.post, why: `${t.byS.toFixed(3)} s quicker than your best` }
+  if (t) target = { post: t.post, why: isLevel(t.byS, lapLevel(t.post, near.mine)) ? 'Level with your best' : `${t.byS.toFixed(3)} s quicker than your best` }
   else {
     const theirs = ex.records.find((x) => x.lap.author.id !== me?.id), lap = theirs && (await lapsOf([theirs.lap.id])).get(theirs.lap.id)
     if (lap) target = { post: lap, why: `${lap.vehicleClass} record at ${lap.track.name}` }
@@ -63,7 +64,7 @@ export default function Aside(props: { turn: number }) {
         <section aria-labelledby="fd-riv"><div class="fd-row-head"><h2 id="fd-riv" class="k-head">Your rivals</h2><a href="#/me?goals">See all</a></div>
           <ul>{d.rivals.slice(0, 4).map((v) => {
             const t = v.tracks[0], by = t ? t.b.lapTimeS - t.a.lapTimeS : null
-            return <li key={v.b.user.id}><a href={me ? to.versus(me.handle, v.b.user.handle) : to.user(v.b.user.handle)}><Avatar user={v.b.user} size={36} /><span class="fd-name"><b>{v.b.user.name}</b><span class="k-meta">{by === null ? 'No track in common yet' : Math.abs(by) < 0.07 ? `Level at ${t!.track.name}` : `${Math.abs(by).toFixed(3)} s ${by < 0 ? 'ahead' : 'behind'} at ${t!.track.name}`}</span></span></a></li>
+            return <li key={v.b.user.id}><a href={me ? to.versus(me.handle, v.b.user.handle) : to.user(v.b.user.handle)}><Avatar user={v.b.user} size={36} /><span class="fd-name"><b>{v.b.user.name}</b><span class="k-meta">{by === null ? 'No track in common yet' : isLevel(by, lapLevel(t!.a, t!.b)) ? `Level at ${t!.track.name}` : `${Math.abs(by).toFixed(3)} s ${by < 0 ? 'ahead' : 'behind'} at ${t!.track.name}`}</span></span></a></li>
           })}</ul></section>
       ) : d.people.length ? <section aria-labelledby="fd-riv"><div class="fd-row-head"><h2 id="fd-riv" class="k-head">Rivals to follow</h2><a href={to.search('')}>See all</a></div><ul>{d.people.map((p) => <Follows key={p.user.id} {...p} />)}</ul></section> : null}
       {d.records.length ? (

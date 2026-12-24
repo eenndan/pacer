@@ -1,6 +1,7 @@
 // "Send to a friend" (WEB-229, after WEB-115's lap file): one file with my lap, whatever stands beside it, a note, and an analysis if there is one.
 // What is in it and what is not is on the sheet before anything is made; its size is the real one, of the file as it stands. The app sends
 // nothing: the system's own share sheet, or a file to be sent any way one likes.
+import { lapLevel } from '../compare/level'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { asNamed } from '../community/asMe'
@@ -15,7 +16,6 @@ import { Chip } from '../kit/controls'
 import { DeltaPill, LapTime } from '../kit/marks'
 import { openSheet } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
-import { LEVEL_S } from '../compare/types'
 import { api } from '../social/api'
 import { CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type SharedLap, type User, type VehicleClass } from '../social/contracts'
 import { checkLap, fileName, idOf, writeLapFile } from '../social/lapFile'
@@ -115,7 +115,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
         <div><span class="save-who"><Avatar user={me} size={28} /><b>{me.name}</b></span><LapTime s={post.lapTimeS} size="l" /><p class="k-meta">{post.track.name}</p>
-          {vs ? <p class="save-vs"><DeltaPill s={post.lapTimeS - vs.lapTimeS} level={vs.mine ? undefined : LEVEL_S} size="s" /><span class="k-meta">{vs.mine ? 'to your other lap' : `to ${vs.author.name}`}</span></p> : null}</div></div>
+          {vs ? <p class="save-vs"><DeltaPill s={post.lapTimeS - vs.lapTimeS} level={vs.mine ? undefined : lapLevel(post, vs)} size="s" /><span class="k-meta">{vs.mine ? 'to your other lap' : `to ${vs.author.name}`}</span></p> : null}</div></div>
       <label class="save-note"><span class="soc-sr">A note</span><textarea rows={2} maxLength={NOTE_MAX} placeholder={reply ? `Say something to ${reply.author.name}` : 'Say something'} value={note} onInput={(e) => write(e.currentTarget.value)} /></label>
       <div class="save-rows">
         {media && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? mb(media.video?.bytes ?? 0) : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}

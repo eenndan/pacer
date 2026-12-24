@@ -6,9 +6,12 @@
 import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
 import { SPREAD, thirdOf } from './spread'
+import { slotLevel } from './level'
 import { type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
-export const LEVEL = Math.round(1000 * LEVEL_S)   // ms, of a whole lap; a part's: partLevel
+export const LEVEL = Math.round(1000 * LEVEL_S)   // ms: no two laps are told apart under it
+/** Under this many ms the two lap times are level. */
+export const lapMs = (a: Pick<CompareAnswer, 'asks'>, i = 0, j = 1): number => Math.round(1000 * slotLevel(a, i, j))
 /** Two brake points nearer than this are about the same place: 1.5 fixes of a 10 Hz GPS at the speed they begin at. */
 const BRAKE_M = 3, BRAKE_S = 0.15
 const SHARE = 0.6, MOST = 3      // the fewest corners that hold this much of what the corners lose, no more than three
@@ -111,6 +114,7 @@ function shared(a: CompareAnswer, cs: readonly CornerCard[], q: number, s: numbe
 /** The focus lap against the reference in at most three sentences. */
 export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): string[] {
   if (focus === ref) return []
+  const LEVEL = lapMs(a, focus, ref)
   const me = names[focus]!, them = names[ref]!, gap = gapOf(a, focus, ref), out: string[] = []
   const { lose, gain, blind } = lossesOf(a, focus, ref), corners = lose.filter((r) => r.corner), inCorners = corners.reduce((s, r) => s + r.lossMs, 0)
   const ways = a.parts.reduce((s, p, k) => s + (p.corner || blind.some((b) => b.part === k) ? 0 : lossAt(a, k, focus, ref)), 0)
@@ -168,8 +172,8 @@ export function stretchName(a: CompareAnswer, [from, to]: Span): string {
   return a.parts.find((p) => mid_ >= p.from && mid_ <= p.to)?.name ?? 'The lap'
 }
 /** Under this many ms two laps are level on a stretch: as in the part it touches that is known the least. */
-export const stretchLevel = (a: Pick<CompareAnswer, 'parts'>, [from, to]: Span, i: number, j: number): number =>
-  Math.max(LEVEL, ...a.parts.filter((p) => (p.from + p.to) / 2 >= from && (p.from + p.to) / 2 <= to).map((p) => partLevel(p, i, j)))
+export const stretchLevel = (a: Pick<CompareAnswer, 'parts' | 'asks'>, [from, to]: Span, i: number, j: number): number =>
+  Math.max(from <= 0 && to >= 1 ? lapMs(a, i, j) : LEVEL, ...a.parts.filter((p) => (p.from + p.to) / 2 >= from && (p.from + p.to) / 2 <= to).map((p) => partLevel(p, i, j)))
 /** What is called level here, for the foot of a list: "under 0.10 s in a corner, 0.07 s elsewhere". */
 export function levelSays(a: Pick<CompareAnswer, 'parts'>, i: number, j: number): string {
   const of = (corner: boolean) => { const v = a.parts.filter((p) => !!p.corner === corner).map((p) => partLevel(p, i, j) / 1000), [lo, hi] = [Math.min(...v), Math.max(...v)]; return !v.length ? '' : lo === hi ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)} to ${hi.toFixed(2)} s` }

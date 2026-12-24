@@ -3,7 +3,7 @@
 
 import { type CanvasSize, makeLayer, observeCanvasSize } from '../app/canvas'
 import { U, gap, kmh, lapTime } from '../app/format'
-import { LEVEL_S } from '../compare/types'
+import { lapLevel } from '../compare/level'
 import { type ArtLine, type Place, placeOf } from '../kit/TrackArt'
 import { FONT, colours, heat } from '../kit/theme'
 import type { Clip } from './clipSync'
@@ -13,14 +13,16 @@ import type { Corner } from './learn'
 import { atFraction, fractionAt } from './maths'
 
 /** The lap this one is held against: its clock and speed at this lap's places (compare/ask.ts). */
-export interface Against { id: string; name: string; short: string; lapTimeS: number; t: readonly number[]; speed: readonly number[] }
+export interface Against { id: string; name: string; short: string; lapTimeS: number; /** What it asks for (level.ts). */ levelS?: number; t: readonly number[]; speed: readonly number[] }
 /** 'own': the lap is the record itself; null: there is nothing to hold it against; undefined: not known yet. */
 export type Rival = Against | 'own' | null | undefined
 export const against = (r: Rival): Against | null => (r && r !== 'own' ? r : null)
 export const gapAt = (lap: LapTrace, r: Against, f: number): number => atFraction(lap.t, f) - atFraction(r.t, f)
-/** A live gap, as a chip says it: its sign, its arrow and its colour. */
-export const gapSaid = (d: number): { text: string; tone: 'gain' | 'loss' | 'fg2' } =>
-  Math.abs(d) < LEVEL_S ? { text: 'Level', tone: 'fg2' } : { text: `${d < 0 ? '▲' : '▼'} ${gap(d)}`, tone: d < 0 ? 'gain' : 'loss' }
+/** What GPS can tell of the two times: the live gap goes by it too, so that it says at the line what the page says. */
+export const levelWith = (lap: LapTrace, r: Against): number => lapLevel({ trace: lap }, r)
+/** A live gap, as a chip says it: its sign, its arrow and its colour. `level`: levelWith. */
+export const gapSaid = (d: number, level: number): { text: string; tone: 'gain' | 'loss' | 'fg2' } =>
+  Math.abs(d) < level ? { text: 'Level', tone: 'fg2' } : { text: `${d < 0 ? '▲' : '▼'} ${gap(d)}`, tone: d < 0 ? 'gain' : 'loss' }
 /** The figures in words, for the position's control. */
 export const saidAt = (lap: LapTrace, r: Rival, f: number): string => {
   const o = against(r)
@@ -85,8 +87,8 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ink
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = ink; ctx.fill()
 }
 const spot = ({ px, py }: Place, f: number): [number, number] => [atFraction(px as unknown as number[], f), atFraction(py as unknown as number[], f)]
-function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, h = 28): void {
-  const { text, tone } = gapSaid(d)
+function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, side: number, level: number, h = 28): void {
+  const { text, tone } = gapSaid(d, level)
   ctx.font = face(750, h / 2)
   ctx.textBaseline = 'middle'
   let w = 0
@@ -141,7 +143,7 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
       ctx.font = face(800, 26)
       figure(ctx, lapTime(atFraction(lap.t, f)), 16, 27, 0)
       unlit(ctx)
-      if (o) chip(ctx, gapAt(lap, o, f), 14, 37, 0)
+      if (o) chip(ctx, gapAt(lap, o, f), 14, 37, 0, levelWith(lap, o))
     }
   })
 }
@@ -150,7 +152,7 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
 export function duo(canvas: HTMLCanvasElement, tick: Ticker, a: LapTrace, b: Against): () => void {
   const c = colours('dark')
   return live(canvas, tick, (_, { w, h }) => (ctx, f) => {
-    chip(ctx, gapAt(a, b, f), w / 2, h / 2 - 20, 0.5, 40)
+    chip(ctx, gapAt(a, b, f), w / 2, h / 2 - 20, 0.5, levelWith(a, b), 40)
     lit(ctx)
     ctx.textBaseline = 'middle'
     ctx.font = face(800, 28)

@@ -4,6 +4,7 @@
 // A new lap of the whole session goes with it if wished (WEB-109). The clip (WEB-100) is made behind the post, which is there at once.
 // Local only: the post is written to this browser's IndexedDB. From the open recording, or one of the library with no video asked for.
 
+import { isLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { store } from '../app/store'
@@ -83,7 +84,7 @@ const canClip = (): boolean =>
 /** What there is to congratulate on (contracts.ts Honour). */
 function honour({ honour: h, vehicleClass: cls }: LapPost): string {
   const what = h!.kind === 'record' ? `New ${cls} record` : 'New personal best'
-  return h!.byS === null ? `First ${cls} lap here: the one to beat` : `${what}, by ${h!.byS.toFixed(3)}`
+  return h!.byS === null ? `First ${cls} lap here: the one to beat` : h!.kind === 'record' && isLevel(h!.byS, h!.levelS) ? `Level with the ${cls} record, ${h!.byS.toFixed(3)} s apart` : `${what}, by ${h!.byS.toFixed(3)}`
 }
 
 type Cover = 'video' | 'art' | 'picture'

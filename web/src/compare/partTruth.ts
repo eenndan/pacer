@@ -7,6 +7,7 @@ import type { LapTelemetry, Track } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { makeTrace } from '../social/maths'
 import { lineOf } from './align'
+import { clockOf } from './level'
 import { type Circuit, type Driven, type Leg, type Receiver, circuitOf, dice, driveOf, placeAt, recorded, seedOf, timeAt } from './truth'
 import { SLOW_MS } from './types'
 import { compareMany } from './work'
@@ -23,9 +24,9 @@ export function lapsOf(core: Core, c: Circuit, rec: number, seed: number, on: Re
 export type Sum = readonly [ms: number, rough: number]
 /** One part of one pair: ms, the second lap against the first. `partS`: how long it takes. */
 export interface Seen { same: boolean; corner: boolean; /** Under this it is called level, and `slow`: a slow corner. */ level: number; /** The worse lap's (steady.ts). */ rough: number; slow: boolean; name: string; partS: number; shown: number; truth: number }
-export function measure(core: Core, legs: readonly Leg[], seed: number, on: Receiver, days: number, laps: number, ): { seen: Seen[]; /** How far every edge of every lap is from its place, by the clock, ms. */ edges: number[]; lapErr: number[]; /** All the straights of a pair together, and each third of the lap: shown less true, ms, and the worse lap's clock. Of two recordings. */ ways: Sum[]; thirds: Sum[]; /** Of the laps, how unsteady each is (steady.ts). */ rough: number[]; /** A corner's figure of two recordings on this track's line less that on another lap's, ms. */ byLine: number[]; recs: TrueLap[][]; outline: Track['outline']; unmatched: number } {
+export function measure(core: Core, legs: readonly Leg[], seed: number, on: Receiver, days: number, laps: number, ): { seen: Seen[]; /** How far every edge of every lap is from its place, by the clock, ms. */ edges: number[]; lapErr: number[]; /** All the straights of a pair together, and each third of the lap: shown less true, ms, and the worse lap's clock. Of two recordings. */ ways: Sum[]; thirds: Sum[]; /** Two lap times' difference, shown less true, ms, and the worse lap's clock by its trace (level.ts). Of two recordings. */ laps: Sum[]; /** Of the laps, how unsteady each is (steady.ts). */ rough: number[]; /** A corner's figure of two recordings on this track's line less that on another lap's, ms. */ byLine: number[]; recs: TrueLap[][]; outline: Track['outline']; unmatched: number } {
   const c = circuitOf(legs), outline = lineOf(makeTraceOf(lapsOf(core, c, -1, seed + 1000, on, 3)[0]!.lap))
-  const recs = Array.from({ length: days }, (_, k) => lapsOf(core, c, k, seed + k, on, laps)), all = recs.flat(), seen: Seen[] = [], edges: number[] = [], lapErr: number[] = [], ways: Sum[] = [], thirds: Sum[] = [], byLine: number[] = []
+  const recs = Array.from({ length: days }, (_, k) => lapsOf(core, c, k, seed + k, on, laps)), all = recs.flat(), seen: Seen[] = [], edges: number[] = [], lapErr: number[] = [], ways: Sum[] = [], thirds: Sum[] = [], pairs: Sum[] = [], byLine: number[] = []
   let unmatched = 0
   // Where each lap's edges are said to be, by its own clock and so by the kart's true place then.
   const said = all.map((l) => { const a = compareMany({ laps: [l.lap], ref: 0, outline }); if (!a.laps[0]!.real) unmatched++; let t = l.startT; return { a, at: [t, ...a.parts.map((p) => (t += p.ms[0]! / 1000))] } })
@@ -43,6 +44,7 @@ export function measure(core: Core, legs: readonly Leg[], seed: number, on: Rece
     // The page measures a lap against the outline alone, so a pair's parts are the two laps' own (compare/check.ts holds that).
     const [p, q] = [said[i]!.a.parts, said[j]!.a.parts], same = all[i]!.rec === all[j]!.rec, rough = Math.max(said[i]!.a.unsteady[0]!, said[j]!.a.unsteady[0]!), [p2, q2] = [again[i]!, again[j]!]
     if (p.length !== names.length || q.length !== names.length) continue
+    if (!same) pairs.push([lapErr[j]! - lapErr[i]!, Math.max(clockOf(all[i]!.lap), clockOf(all[j]!.lap))])
     const third = [0, 0, 0]
     let sum = 0
     names.forEach((name, k) => {
@@ -54,7 +56,7 @@ export function measure(core: Core, legs: readonly Leg[], seed: number, on: Rece
     })
     if (!same) { ways.push([sum, rough]); thirds.push(...third.map((v): Sum => [v, rough])) }
   }
-  return { seen, edges, lapErr, ways, thirds, rough: said.map((s) => s.a.unsteady[0]!), byLine, recs, outline, unmatched }
+  return { seen, edges, lapErr, ways, thirds, laps: pairs, rough: said.map((s) => s.a.unsteady[0]!), byLine, recs, outline, unmatched }
 }
 const makeTraceOf = (l: LapTelemetry) => { const n = l.t.length; return makeTrace({ dist: Float64Array.from({ length: n }, (_, i) => (l.lengthM * i) / (n - 1)), t: l.t, speed: l.speed, x: l.x, y: l.y }, l.t[n - 1]!)! }
 

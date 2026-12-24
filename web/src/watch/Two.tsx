@@ -5,7 +5,6 @@ import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { SPREAD } from '../compare/spread'
-import { LEVEL_S } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { TrackArt } from '../kit/TrackArt'
@@ -27,7 +26,7 @@ import './Two.css'
 /** What parts them, in the figures the comparison prints. */
 export function saysOf({ a, b, compared }: Two): string {
   const d = compared.lapMs, who = (d < 0 ? a : b).author.name, sign = d < 0 ? -1 : 1
-  if (Math.abs(d) < 1000 * LEVEL_S) {
+  if (Math.abs(d) < compared.lapLevelMs) {
     const by = [...compared.rows].sort((p, q) => p.dMs - q.dMs), won = by[0], lost = by[by.length - 1]
     if (!won || !lost || won.dMs > -won.levelMs || lost.dMs < lost.levelMs) return 'Level over the lap'
     return `Level over the lap: ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`

@@ -2,6 +2,7 @@
 // file (WEB-115), a lap deleted, words whose undo has passed, and the clean-up after a page that was closed half-way. Its own
 // chunk: Home only reads.
 
+import { asked } from '../compare/level'
 import { collection, wipe } from '../community/store'
 import { LETTERS, dropLetter } from '../friends/letters'
 import { SOUNDS, dropOwnSounds } from '../talk/keep'
@@ -56,7 +57,7 @@ async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: 
     }
     const by = F.driverOf(author, s.friends, s.people.filter((u) => !s.friends.includes(u)))
     if (s.me && has(s.acts.block, s.me.id, by.id)) throw new SocialError('forbidden', `You blocked ${by.name}: unblock them first.`)
-    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } }, { put: { id: `~trace:${id}`, trace } }, { del: `~clock:${id}` })   // one an older build left behind when it deleted the lap
+    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(trace), ...asked(trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } }, { put: { id: `~trace:${id}`, trace } }, { del: `~clock:${id}` })   // one an older build left behind when it deleted the lap
     if (telemetry) ops.push({ put: { id: `~tele:${id}`, telemetry } })
   }
   try {

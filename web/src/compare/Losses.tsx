@@ -1,5 +1,6 @@
 // Where the time goes (WEB-212), the page's first answer: the parts of the lap by what the focus lap loses there. A tap is the product:
 // both videos go to the corner and loop, and every chart and map goes with them.
+import { isLevel, lapLevel } from './level'
 import { useMemo, useState } from 'preact/hooks'
 import { U, gap, kmh } from '../app/format'
 import { Icon } from '../kit/Icon'
@@ -9,10 +10,10 @@ import { isSample } from '../world/poster'
 import { deltaOf } from './chartDraw'
 import { nameIn, nameOf } from './CompareStage'
 import { signed } from './CornerCards'
-import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, summary } from './say'
+import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, summary, lapMs } from './say'
 import { SPREAD } from './spread'
 import { type Studio, useStudio } from './store'
-import { type CompareAnswer, LEVEL_MS, LEVEL_S, partLevel } from './types'
+import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
 import './Losses.css'
 
 /** What is different there, as a difference and never as a cause; '': nothing that GPS can tell. */
@@ -35,7 +36,7 @@ function Spark(props: { d: readonly number[]; from: number; to: number }) {
 export function Headline(props: { st: Studio }) {
   const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots)
   if (!focus || !slots[focus]) return null
-  const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = own.lapTimeS - ref.lapTimeS, level = Math.abs(d) < LEVEL_S
+  const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = own.lapTimeS - ref.lapTimeS, level = isLevel(d, lapLevel(own, ref))
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
   const line = answer ? summary(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).slice(1).join(' ') : null
   return (
@@ -78,7 +79,7 @@ export function Losses(props: { st: Studio }) {
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
         {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
-      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < 1000 * LEVEL_S ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
+      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
       {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
       <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.</p>

@@ -2,11 +2,10 @@
 // holds it. The reference for a backend, in a chunk of its own. The laps given are those the reader may see (localApi.ts), so
 // nothing here names a lap of somebody blocked, or one that is not theirs to see; whom they muted is offered nowhere.
 
-import type { Comment, LapPost, LapRef, LapPlace, LearnFrom } from './contracts'
-import { driven, ranked } from './maths'
+import type { Comment, LapPost, LapPlace, LearnFrom } from './contracts'
+import { driven, ranked, refOf } from './maths'
 
 const ms = (s: number): number => Math.round(s * 1000)
-const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
 const inTime = (a: LapPost, b: LapPost): number => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)
 const byTime = (a: LapPost, b: LapPost): number => a.lapTimeS - b.lapTimeS || inTime(a, b)
 const beside = (p: LapPost) => (q: LapPost): boolean => q.track.id === p.track.id && q.vehicleClass === p.vehicleClass
