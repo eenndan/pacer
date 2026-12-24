@@ -3,7 +3,7 @@
 // are polygons typed below with their corners rounded, and every speed trace is a point mass driven
 // round one of them. The same seed gives the same world, to the last digit (check.mjs).
 
-import type { Comment, Conditions, LapPost, LapTelemetry, SessionLap, Track, User, VehicleClass } from './contracts'
+import type { Comment, Conditions, KartType, LapPost, LapSetup, LapTelemetry, SessionLap, Track, User, VehicleClass } from './contracts'
 import { TELEMETRY_N, alongLap, makeTrace, rankLaps, sectorsOf, TRACE_N } from './maths'
 
 export const SEED = 98
@@ -430,6 +430,16 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
       caption: '', visibility: 'public', sectorsS: sectorsOf(trace), trace, likeCount: Math.floor(r4() ** 2 * 60), commentCount: 0, likedByMe: false })
     full?.set(`s${posts.length}`, () => telemetryOf(lap, lapTimeS))
     yield
+  }
+  // What they drove with (WEB-283), made up: a kart as their page says, a weight that hardly moves. Most say something, some let only their followers
+  // see the weight, a few say nothing. Dice of its own again.
+  const r8 = rng(seed + 283), KG: Partial<Record<VehicleClass, readonly [number, number]>> = { Senior: [156, 172], Junior: [128, 146], Rental: [236, 268], Shifter: [174, 188] }
+  const kits = PEOPLE.map(([, , cls, , kart], i) => { const [lo, hi] = KG[cls] ?? [150, 180]; return { i, say: r8(), who: r8(), kg: Math.round(lo + (hi - lo) * r8()), of: r8() < 0.6 ? 'sessions' as const : 'laps' as const, kartType: (/electric/i.test(kart) ? 'Electric' : cls === 'Shifter' ? 'Gearbox' : cls === 'Rental' ? 'Four-stroke' : 'Two-stroke') as KartType } })
+  for (const p of posts) {
+    const k = kits[users.indexOf(p.author)]!, old = r8(), by = Math.round((r8() - 0.5) * 6) / 2
+    if (k.say < 0.12) continue
+    const setup: LapSetup = { kartType: k.kartType, ...(p.vehicleClass === 'Rental' ? {} : { tyres: { n: Math.floor(k.of === 'laps' ? old * 90 : old * 7), of: k.of } }), ...(k.say < 0.3 ? {} : { weightKg: k.kg + by, weightFor: k.who < 0.75 ? 'public' as const : 'followers' as const }) }
+    p.setup = setup
   }
   const saves = new Map(posts.map((p) => [p.id, Math.floor(r4() ** 3 * 40)]))
   // Pinned comments, on each track's record: the lap most opened to learn from. Dice of their own, so the rest

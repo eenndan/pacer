@@ -17,9 +17,10 @@ import { astray } from './layouts'
 import { atFraction, sectorsOf } from './maths'
 import { jpegSize, plainText } from './outside'
 import { to } from './routes'
+import { fromFile } from './setup'
 import { lineOf } from './ui'
 
-const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 4   // 1: `letter` (WEB-229); 2: the other lap's video (WEB-238); 3: a talk and its sound (WEB-252); 4: who sends it, where that is no driver of it, and what was said before (WEB-287)
+const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 5   // 1: `letter` (WEB-229); 2: the other lap's video (WEB-238); 3: a talk and its sound (WEB-252); 4: `setup` (WEB-283); 5: who sends it, where that is no driver of it, and what was said before (WEB-287)
 const HEAD = 16, HASH = 32, BLOCK = 1 << 20
 /** A quarter of an hour of video at the clips' own rate; and far more than any lap's text. */
 export const FILE_MAX = 512e6
@@ -163,6 +164,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
         ...(l.sectorsS === undefined ? {} : { sectorsS: list(l.sectorsS, 3, 0, DAY_S, what) }), ...(l.off === true ? { off: true } : {}) }
     }) }
   }
+  const with_ = o.setup === undefined ? undefined : fromFile(o.setup), setup = with_ === null ? bad('what it was driven with is out of range') : with_
   if (o.clip !== undefined) {
     const c = obj(o.clip, "its video's figures are"), what = "its video's figures are"
     const is = (x: unknown, lo: number, hi: number): number => (num(x, lo, hi) ? x : bad(`${what} out of range`))
@@ -175,7 +177,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     track: { name: text(k.name, "its track's name is", 1, 60).replace(/\p{Zs}+/gu, ' '), country: text(k.country, "its track's country is", 0, 60), lengthM, outline },
     lapTimeS, sharedAt: num(o.sharedAt, FIRST_MS, 1e13) && Number.isInteger(o.sharedAt) ? o.sharedAt : bad('its date is out of range'),
     vehicleClass: one(o.vehicleClass, VEHICLE_CLASSES, 'its class is'), conditions: one(o.conditions, CONDITIONS, 'its conditions are'), visibility: one(o.visibility, VISIBILITIES, 'who may see it is'),
-    caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(o.demo === true ? { demo: true as const } : {}), ...(clip ? { clip } : {}),
+    caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(setup ? { setup } : {}), ...(o.demo === true ? { demo: true as const } : {}), ...(clip ? { clip } : {}),
   }
 }
 

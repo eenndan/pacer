@@ -72,7 +72,7 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
   const before = talks.flatMap((k) => k.turns.map((t) => ({ t, who: k.people[t.by]! }))).filter(({ t }, i, a) => a.findIndex((y) => y.t.id === t.id) === i)
   const [along, setAlong] = useState(same), [less, setLess] = useState(0)
   const x = props.analysis, notes = !!x && mayGo(vs), other = mayGo(vs) && vs!.id !== reply?.id, back = same || coach || !!vs?.mine || (!!reply && vs?.author.id === reply.author.id)
-  const [note, write] = useState(props.note ?? ''), [video, setVideo] = useState(true), [both, setBoth] = useState(coach || !!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false)
+  const [note, write] = useState(props.note ?? ''), [video, setVideo] = useState(true), [both, setBoth] = useState(coach || !!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false), [weight, setWeight] = useState(false), beside_ = (both && other) || said
   const { media: its, fraction: part2 } = useMedia(vs ?? post), film2 = !!vs?.mine && its?.state === 'ready', [video2, setVideo2] = useState(true)
   // A voice is somebody's own: it goes along only while its switch is on.
   const [spoken, setSpoken] = useState(true), [voice, setVoice] = useState<Blob | null>(null), talks_ = !!x?.talk && (!x.talk.sound || !!voice)
@@ -82,7 +82,9 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
   const ref = useRef(''), turn = useRef(0), name = useMemo(() => fileName(post, `${lapTime(post.lapTimeS)} ${me.name}`), [])
   useEffect(() => { if (!coach) void dayOf(post.id).then(setDay, () => {}) }, [])
   // More of my laps (WEB-284): with several a friend sees what I always do.
-  const [laps, setLaps] = useState<MyLap[]>([]), [picked, pick] = useState<readonly MyLap[]>([]), with_ = (both && other) || said, theirs = along ? lapsFor(r, before.map((b) => b.t), [post.id, ...(with_ ? [vs!.id] : [])], OTHERS_MAX - (with_ ? 1 : 0)) : [], room = OTHERS_MAX - (with_ ? 1 : 0) - theirs.length, more = picked.slice(0, room)
+  const [laps, setLaps] = useState<MyLap[]>([]), [picked, pick] = useState<readonly MyLap[]>([]), theirs = along ? lapsFor(r, before.map((b) => b.t), [post.id, ...(beside_ ? [vs!.id] : [])], OTHERS_MAX - (beside_ ? 1 : 0)) : [], room = OTHERS_MAX - (beside_ ? 1 : 0) - theirs.length, more = picked.slice(0, room)
+  // A weight is personal (WEB-283): in the file only while its switch is on, and nobody else's ever.
+  const kgs = [...[post, ...(beside_ && vs ? [vs] : [])].filter((p) => p.mine).map((p) => p.setup?.weightKg), ...more.map((l) => l.setup?.weightKg)].filter((x) => x !== undefined)
   useEffect(() => { if (!coach) void moreLaps(post, vs?.mine ? [vs] : []).then(setLaps, console.warn) }, [])
   // The file as it stands, so that its size is true and a share opens at the press. Before the page is painted: no press is of the file before.
   useLayoutEffect(() => {
@@ -90,10 +92,10 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
     setFile(null)
     const t = setTimeout(() => void (async () => {
       try {
-        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt) } : await api.exportPost(post.id), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
-        const beside = (both && other) || said ? [await plain(vs!, sharedAt)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply || coach ? (await letterOf((reply ?? post).id))?.ref : undefined
-        const carried = await Promise.all(theirs.map((p) => plain(p, sharedAt))), ids = [post.id, ...(beside.length ? [vs!.id] : []), ...theirs.map((p) => p.id)], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
-        const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), ...(coach ? { from: person } : {}), others: [...beside, ...carried, ...(await Promise.all(more.map((l) => l.make(sharedAt))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
+        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt, false) } : await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
+        const beside = (both && other) || said ? [await plain(vs!, sharedAt, weight)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply || coach ? (await letterOf((reply ?? post).id))?.ref : undefined
+        const carried = await Promise.all(theirs.map((p) => plain(p, sharedAt, false))), ids = [post.id, ...(beside.length ? [vs!.id] : []), ...theirs.map((p) => p.id)], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
+        const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), ...(coach ? { from: person } : {}), others: [...beside, ...carried, ...(await Promise.all(more.map((l) => l.make(sharedAt, weight))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
           ...(said && x ? { analysis: saidAway({ ...x, talk: talks_ && spoken ? x.talk : undefined, a: x.a.id, b: x.b.id }, at) } : {}) }
         const talk: Talk | undefined = letter.analysis?.talk
         const packed = await pack(along ? talks : [], person, along && same ? othersIn(talks[0]!, me) : friendsIn([post, ...(vs ? [vs] : [])]).map((u) => ({ handle: u.id.split(':')[1] ?? u.handle, name: u.name, avatarSeed: u.avatarSeed })), ids_.turn, ids_.fresh, at, MANIFEST_MAX - 8192 - new TextEncoder().encode(JSON.stringify([lap, letter])).length)
@@ -106,11 +108,12 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
         const kept = letter.analysis && saidHere(letter.analysis, [post, ...(beside.length ? [vs!] : []), ...theirs])
         sent.current = { x: packed.exchange, a: { id: ids_.turn, at: sharedAt, note: letter.note, ...(coach ? {} : { lap: post.id }), ...(kept ? { analysis: kept } : {}) }, ...(sound.sound ? { sound: sound.sound } : {}) }
         setLess(packed.less)
-        { setFile(new File([blob], name, { type: TYPE })); say(null) }
+        setFile(new File([blob], name, { type: TYPE }))
+        say(null)
       } catch (e) { if (now === turn.current) say(lineOf(e)) }
     })(), note ? 350 : 0)
     return () => clearTimeout(t)
-  }, [note, video, video2, both, said, spoken, voice, dated, day, film, film2, more.map((l) => l.ms).join(), along])
+  }, [note, video, video2, weight, both, said, spoken, voice, dated, day, film, film2, more.map((l) => l.ms).join(), along])
   const can = useMemo(() => { try { return !!file && !!navigator.canShare?.({ files: [file] }) } catch { return false } }, [file])
   // Painted before the press: a share has to begin with it. Of one's own lap alone, as every picture is.
   const [picture, paint] = useState<File | null>(null), said_ = said || !!note.trim()
@@ -141,8 +144,9 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
       <button type="button" class="k-btn primary big wide" ref={(b) => b?.focus()} onClick={close}>Done</button>
     </div>
   )
-  const withOther = with_, whose = `${vs?.author.name}'s lap`
-  const inside = ['your name, handle and face', coach ? `${post.author.name}'s lap, with their name and face` : '', 'the track, class and conditions', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', more.length ? `${more.length} more of your laps, without video` : '', theirs.length ? `${and([...new Set(theirs.map((p) => (p.mine ? 'your' : `${p.author.name}'s`)))])} ${theirs.length > 1 ? 'laps' : 'lap'} the talk is about` : '', along && before.length ? 'what was said before' : '', said ? 'your notes and drawings' : '', said && talks_ && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
+  // It goes with the talk, whatever its own switch says.
+  const withOther = beside_, inTalk = theirs.some((p) => p.id === vs?.id), whose = `${vs?.author.name}'s lap`
+  const inside = ['your name, handle and face', coach ? `${post.author.name}'s lap, with their name and face` : '', 'the track, class and conditions', [post, ...(beside_ && vs ? [vs] : []), ...theirs, ...more].some((p) => p.setup?.kartType || p.setup?.tyres) ? 'the kart type and tyre age typed with it' : '', kgs.length && weight ? 'your weight with the kart' : '', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', more.length ? `${more.length} more of your laps, without video` : '', theirs.length ? `${and([...new Set(theirs.map((p) => (p.mine ? 'your' : `${p.author.name}'s`)))])} ${theirs.length > 1 ? 'laps' : 'lap'} the talk is about` : '', along && before.length ? 'what was said before' : '', said ? 'your notes and drawings' : '', said && talks_ && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
   return (
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
@@ -153,18 +157,19 @@ function Send(props: ToSend & { me: User; r: Reader; talks: readonly KeptTalk[];
         {media && !coach && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? mb(media.video?.bytes ?? 0) : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}
         {notes ? <Switch icon="pencil-simple" title="Notes and drawings" line={x!.title} on={said} set={setSaid} /> : null}
         {notes && talks_ && said ? <Switch icon={voice ? 'microphone' : 'play'} title={voice ? 'Your voice' : 'Your talk'} line={`${clockOf(x!.talk!.ms)}${voice ? `, ${mb(voice.size)}` : ''}`} on={spoken} set={setSpoken} /> : null}
-        {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : vs!.mine || coach ? lapTime(vs!.lapTimeS) : back ? 'They sent it to you' : `Only ${vs!.author.name}, or who has it, can open it`} on={withOther} off={said} set={setBoth} /> : null}
+        {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : inTalk ? 'The talk is about it' : vs!.mine || coach ? lapTime(vs!.lapTimeS) : back ? 'They sent it to you' : `Only ${vs!.author.name}, or who has it, can open it`} on={withOther || inTalk} off={said || inTalk} set={setBoth} /> : null}
         {withOther && vs?.mine && its && its.state !== 'still' ? <Switch icon="film-slate" title="Video of my other lap" line={film2 ? mb(its.video?.bytes ?? 0) : its.state === 'preparing' ? preparing(part2) : 'There is none on this lap'} on={film2 && video2} off={!film2} set={setVideo2} /> : null}
+        {kgs.length ? <Switch icon="lock-simple" title="My weight" line={`${[...new Set(kgs)].join(' and ')} kg with the kart`} on={weight} set={setWeight} /> : null}
         {day ? <Switch icon="clock" title="The day I drove it" on={dated} set={setDated} /> : null}
         {before.length ? <Switch icon="chat-circle" title="The talk so far" line={same ? `With ${whom}` : 'Look first at what goes with it'} on={along} set={setAlong} /> : null}
       </div>
-      {before.length ? <details class="save-talk" open={!same}><summary>What was said</summary><ul>{before.map(({ t, who }) => { const a = t.analysis, with__ = [a?.notes.length ? plural(a.notes.length, 'note') : '', a?.notes.some((n) => n.drawing) || a?.talk?.ink ? 'drawings' : '', a?.talk ? (a.talk.sound ? 'their voice' : 'a talk') : '', t.more ? 'something a newer Pacer wrote' : ''].filter(Boolean); return <li key={t.id}><b>{samePerson(who, me) ? 'You' : who.name}</b> {[t.note, a?.text, a?.talk?.words, ...(a?.notes.map((n) => n.text) ?? [])].filter(Boolean).map((w) => `“${w}”`).join(' ')} {with__.length ? <span class="k-meta">{and(with__)}</span> : t.note ? null : <span class="k-meta">a lap</span>}</li> })}</ul>{along && less ? <p class="k-meta">{plural(less, 'part')} of it won't fit whole.</p> : null}</details> : null}
+      {before.length ? <details class="save-talk" open={!same}><summary>What was said</summary><ul>{before.map(({ t, who }) => { const a = t.analysis, with__ = [a?.notes.length ? plural(a.notes.length, 'note') : '', a?.notes.some((n) => n.drawing) || a?.talk?.ink ? 'drawings' : '', a?.talk ? (a.talk.sound ? 'voice' : 'a talk') : '', t.more ? 'something a newer Pacer wrote' : ''].filter(Boolean); return <li key={t.id}><b>{samePerson(who, me) ? 'You' : who.name}</b> {[t.note, a?.text, a?.talk?.words, ...(a?.notes.map((n) => n.text) ?? [])].filter(Boolean).map((w) => `“${w}”`).join(' ')} {with__.length ? <span class="k-meta">{and(with__)}</span> : t.note ? null : <span class="k-meta">a lap</span>}</li> })}</ul>{along && less ? <p class="k-meta">{plural(less, 'part')} of it won't fit whole.</p> : null}</details> : null}
       {laps.length ? <div><h3 class="save-h">More of my laps <span class="k-meta">{more.length} of {room}</span></h3><div class="k-chips">{laps.map((l) => {
         const on = more.includes(l)
         return <Chip key={l.ms} on={on} onClick={() => (on || more.length < room ? pick(on ? more.filter((x) => x !== l) : [...more, l]) : toast(`${OTHERS_MAX + 1} laps is the most in one file`))}>{lapTime(l.timeS)}</Chip>
       })}</div></div> : null}
       <div class="save-says"><p><Icon name="file-arrow-up" size={18} /><span><b>In it</b> {inside.join(', ')}.</span></p>
-        <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> GPS positions, the recording and its name{coach ? ', their videos' : ''}{day && !dated ? ', the day you drove it' : ''}.</span></p>
+        <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> GPS positions, the recording and its name{coach ? ', their videos' : ''}{kgs.length && !weight ? ', your weight' : ''}{day && !dated ? ', the day you drove it' : ''}.</span></p>
         {coach && withOther ? <p><Icon name="users" size={18} /><span>Whoever gets the file sees both laps.</span></p> : null}</div>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="save-go">

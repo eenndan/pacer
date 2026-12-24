@@ -12,6 +12,7 @@ import { openTalk } from '../talk/live'
 import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import { apart, said } from '../social/setup'
 import { canLink } from './address'
 import { sendWord } from '../friends/names'
 import { nameIn, nameOf } from './CompareStage'
@@ -50,10 +51,18 @@ export function post(st: Studio, instead = false): void {
   if (instead) location.replace(href)
   else location.hash = href
 }
+/** What the reference and the lap in focus were driven with, as their drivers typed it, and what is different (WEB-283). Nothing where neither said anything. */
+function Setups(props: { st: Studio }) {
+  const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), ref = slots[0]!, own = focus ? slots[focus] : undefined
+  if (![ref, own].some((x) => x && said(x.post.setup).length)) return null
+  const what = (i: number) => { const x = slots[i]!, all = said(x.post.setup); return <span class="cs-with" role="group" aria-label={nameIn(slots, x, own)}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i><span>{all.length ? all.join(' · ') : 'Setup not said'}</span></span> }
+  const far = own ? apart(own.post.setup, ref.post.setup) : []
+  return <div class="cs-setup" role="group" aria-label="What they were driven with">{what(0)}{own ? what(focus) : null}{far.length ? <span class="cs-far" role="group" aria-label="Beside the reference">{far.map((x) => <b key={x}>{x}</b>)}</span> : null}</div>
+}
 export function Tray(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus)
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
-  return (
+  return (<>
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
       <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameIn(slots, x, slots[focus])).join(', ')}`}</h1>
       {slots.map((x, i) => {
@@ -72,7 +81,8 @@ export function Tray(props: { st: Studio }) {
       {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
       {slots.length > 1 && canLink(st) ? <button type="button" class="k-icon-btn cs-link" aria-label="Copy a link to this view" title="Copy a link to this view" onClick={() => void copyLink(st)}><Icon name="link-simple" size={22} /></button> : null}
     </div>
-  )
+    <Setups st={st} />
+  </>)
 }
 
 /** The two laps that are looked at, as a clip (WEB-238), with the figures that are on the page. */

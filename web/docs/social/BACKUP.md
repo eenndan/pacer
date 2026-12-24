@@ -31,6 +31,8 @@ Both ways the file goes through memory 1 MiB at a time; the lists are held, the 
 The recordings' records (name, laps' times, the start/finish and sector lines, the marks you made on it, its session record), the tracks you saved, the best times, the shared laps and those from lap files with telemetry, picture and, unless left out,
 video; tracks, comments, likes, follows, saved laps, marks, goals, rivals, clubs, challenges, reports, the profile, who sees what, and the settings.
 
+The weights typed for laps are left out unless the box for them is ticked (WEB-283); it is there only where there is one. A restore takes no weight away that is here because the file has none.
+
 A saved track and a recording's own start/finish and sector lines say where on Earth they are (latitude and longitude): nothing shared or put in a lap file is made from them.
 
 **Not in it:** the camera recordings, the link to them (no file can hold one), the telemetry computed from them (a few MB each; opening the

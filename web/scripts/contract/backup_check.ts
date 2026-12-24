@@ -28,6 +28,14 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   if (got?.id !== 'circuit:Our field' || got.circuit.name !== 'Our field') fail(`a saved track with an unseen character in its name: ${JSON.stringify(got)}`)
 }
 
+// WEB-283: a field of a setup that does not hold costs itself, not the lap; a weight nobody was chosen for is its driver's alone; one of a newer build is told.
+{
+  const { lap, strange } = await import('../../src/social/backupCheck'), one = SAMPLES.lap as { post: Record<string, unknown> }, { source: _, by: __, ...own } = one.post, of = (setup: unknown) => JSON.stringify(lap({ ...one, post: { ...own, id: 'u-1', setup } })?.post.setup)
+  for (const [setup, want] of [[undefined, undefined], [null, undefined], ['x', undefined], [{ weightKg: 1e9, kartType: 'Gearbox' }, { kartType: 'Gearbox' }], [{ tyres: { n: 2, of: 'laps', x: 1 }, weightKg: '9' }, { tyres: { n: 2, of: 'laps' } }], [{ weightKg: 160 }, { weightKg: 160, weightFor: 'private' }],
+    [{ weightKg: 160, weightFor: 'all' }, { weightKg: 160, weightFor: 'private' }], [{ weightFor: 'public' }, undefined], [{ kartType: 'Hydrogen', weightKg: 160, weightFor: 'public' }, { weightKg: 160, weightFor: 'public' }]]) if (of(setup) !== JSON.stringify(want)) fail(`a setup of ${JSON.stringify(setup)} comes back as ${of(setup)}`)
+  if (!strange('lap', { ...one, post: { ...own, setup: { heightCm: 180 } } }) || strange('lap', one)) fail('a field of a setup that only a newer build knows is not told')
+}
+
 // WEB-235: a stranger may have written the file. What the community's features keep comes back whole, and anything else than that does not.
 {
   const { SHAPES, atTracks, shaped } = await import('../../src/community/shape'), at = 5, by = 'me', drawing = { v: 1, at: 0.4, holdS: 2, layers: [{ postId: 'u-1', clipS: 3, shapes: [{ k: 'pen', p: [[0.1, 0.1], [0.5, 0.5]], c: 'a', w: 0.009 }, { k: 'text', at: [0.2, 0.2], s: 'late', c: 'white' }] }] }
