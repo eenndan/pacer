@@ -140,6 +140,7 @@ export default function Comments(props: CommentsProps) {
     const was = { answered, text }
     sent(text)
     answer(null)
+    field.current?.focus({ preventScroll: true })   // the button pressed goes away with the words
     if (me) reach(PENDING)
     try {
       const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top]), top)

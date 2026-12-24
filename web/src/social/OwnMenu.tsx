@@ -11,13 +11,13 @@ import { SaveButton, WHO, failed } from './ui'
 
 /** `onChange`: also what it ranks with, and what it is compared with, may be others. */
 const Edit = (props: { post: LapPost; onChange: () => void }) => (
-  <Opens label="Edit…" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
+  <Opens label="Edit" icon="pencil-simple" load={() => import('./EditPost')} open={(m, from) => m.openEdit(from, props.post, props.onChange)} />
 )
 /** The user's own lap or session, as a file to send. */
-const ToFile = (props: { post: LapPost }) => <Opens label="Send to a friend…" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
+const ToFile = (props: { post: LapPost }) => <Opens label="Send to a friend" icon="download-simple" load={() => import('../friends/SendFriend')} open={(m, from) => m.openSendFriend(from, { post: props.post })} />
 
 const ToClip = (props: { post: LapPost }) => (
-  <Opens label="Save a vertical clip…" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
+  <Opens label="Save a vertical clip" icon="video-camera" load={() => import('../cards/Clip')} open={(m, from) => m.clipOf(from, props.post)} />
 )
 /** Who sees one's own post, changed in place (WEB-111). `onChange`: what is ranked, and what it is compared with, may be others. */
 function Audience(props: { post: LapPost; onChange: () => void }) {
@@ -49,8 +49,8 @@ export default function OwnMenu(props: { post: LapPost; onChange: () => void; vs
   return (
     <div class="soc-own" role="group" aria-label={whole ? 'Your session' : 'Your lap'}>
       <div class="soc-acts"><Edit post={post} onChange={onChange} /><Audience post={post} onChange={onChange} /></div>
-      <div class="soc-acts"><ToPicture post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />{post.savedByMe ? <SaveButton post={post} /> : null}</div>
-      <div class="soc-acts"><Remove post={post} /></div>
+      <div class="soc-acts"><ToPicture row post={post} vs={props.vs} first={whole ? 'session' : undefined} />{whole ? null : <ToClip post={post} />}<ToFile post={post} />{post.savedByMe ? <SaveButton post={post} /> : null}</div>
+      <div class="soc-acts"><Remove row post={post} /></div>
     </div>
   )
 }

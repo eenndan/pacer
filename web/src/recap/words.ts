@@ -11,6 +11,7 @@ export const whose = (t: Tale): string => (t.mine ? 'Your' : `${t.who.name}'s`)
 export function placeLine(t: Tale): string {
   const p = t.place
   if (!p) return t.best?.n ? `Lap ${t.best.n} of ${t.recap.laps}` : t.sub
+  if (p.drivers < 2) return 'The first time here'
   return p.rank === 1 ? `Quickest of ${p.drivers} drivers` : `${nth(p.rank)} of ${p.drivers} drivers`
 }
 const THIRD = ['first', 'middle', 'last'] as const

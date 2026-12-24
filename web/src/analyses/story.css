@@ -15,7 +15,7 @@
 .an-chapters > button > span { color: var(--fg-3); } .an-chapters > button[aria-current] { color: var(--fg); }
 .an-chapters > button::before, .an-chapters > button::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--hair-2); }
 .an-chapters > button::after { background: var(--g-heat); transform: scaleX(0); transform-origin: left; } .an-chapters > button.was::after { transform: none; } .an-chapters > button[aria-current]::after { transform: scaleX(var(--p)); } .an-chapters > button.was[aria-current]::after { transform: none; }
-.an-under { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 42%); min-height: 280px; }
+.an-under { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 42%); min-height: 280px; } .an-under.alone { grid-template-columns: minmax(0, 1fr); }
 .an-caption { display: grid; align-content: start; gap: var(--s4); padding: var(--s4) var(--s5) var(--s5); }
 .an-say { display: grid; gap: var(--s3); animation: an-in var(--d-3) var(--out); } @keyframes an-in { from { opacity: 0; transform: translateY(8px); } }
 .an-story .an-words { font-size: 20px; line-height: 28px; font-weight: 500; }
