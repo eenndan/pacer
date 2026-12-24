@@ -3,7 +3,7 @@
 
 import type { Lap, Session } from '../contracts'
 
-const RAMP = [[168, 50, 20], [255, 90, 31], [255, 180, 94], [255, 243, 214]] as const // --v0 … --v3
+const RAMP = [[184, 58, 24], [255, 90, 31], [255, 180, 94], [255, 243, 214]] as const // --v0 … --v3
 const STEPS = 48, DRAW_MS = 1500, REPLAY = 5
 const heat = (f: number): string => {
   const x = Math.min(0.9999, Math.max(0, f)) * (RAMP.length - 1), k = Math.floor(x), a = RAMP[k]!, b = RAMP[k + 1]!

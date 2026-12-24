@@ -2,7 +2,7 @@
 .ls { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; max-height: min(74vh, 720px); overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: #fff; isolation: isolate; touch-action: manipulation; }
 .ls-pic, .ls-pic > :is(video, img, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; } .ls-pic > :is(video, img) { object-fit: cover; }
 .ls-scrim { position: absolute; inset: 30% 0 0; background: linear-gradient(to top, #000d 0, #0009 45%, #0000 100%); pointer-events: none; }
-.ls::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 110px; background: linear-gradient(#0008, #0000); pointer-events: none; }
+.ls::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 130px; background: linear-gradient(#000a, #0009 70px, #0000); pointer-events: none; }
 .ls-hit { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none !important; -webkit-user-select: none; user-select: none; } .ls-hit:focus-visible { outline-offset: -4px; }
 .ls-top { position: absolute; z-index: 2; left: var(--s4); top: var(--s4); display: flex; align-items: center; gap: var(--s3); pointer-events: none; font-size: 14px; font-weight: 700; text-shadow: 0 1px 6px #000a; } .ls-top .k-rank { text-shadow: none; }
 .ls-hud { position: absolute; z-index: 2; right: var(--s4); top: var(--s3); display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; gap: 0 5px; text-align: right; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 1px 8px #000b; }
@@ -26,7 +26,9 @@
   .ls { aspect-ratio: 4 / 5; max-height: min(78svh, 560px); border-radius: 0; }
   .ls-hud b { font-size: 34px; } .ls-full { display: none; } .ls-foot .k-time.xl { font-size: clamp(56px, 17vw, 84px); }
 }
-.ls-by { display: flex; align-items: center; gap: var(--s2); } .ls-sample { padding: 2px 8px; border-radius: 999px; background: #ffffff2e; font-size: 12px; font-weight: 650; }
+/* A computer at 200 %, a phone lying down: as wide as the page still, and lower. */
+@media (max-width: 767px) and (min-aspect-ratio: 1/1) { .ls { aspect-ratio: auto; height: max(300px, 78svh); max-height: none; } }
+.ls-by { display: flex; align-items: center; gap: var(--s2); } .ls-sample { padding: 2px 8px; border-radius: 999px; background: #0b0b0d99; font-size: 12px; font-weight: 650; }
 /* With a drawing on it (WEB-238): the whole picture, and nothing over it; while one is made, the tools under it. */
 .ls:is(.pen, .drawn) video { object-fit: contain; } .ls:is(.pen, .drawn) :is(.ls-foot, .ls-top, .ls-hud, .ls-scrim) { visibility: hidden; } .ls.pen { max-height: none; } .ls.pen :is(.ls-bar, .ls-hit, .pl) { display: none; } .ls.pen .ls-pic { height: calc(100% - var(--ld-foot)); } .ls { --ld-foot: 64px; }
 @media (max-width: 767px) { .ls { --ld-foot: 116px; } }

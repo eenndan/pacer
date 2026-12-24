@@ -18,9 +18,9 @@
 #nav.rail > [aria-current]:not(.new)::before { content: ""; position: absolute; left: calc(-1 * var(--s3)); top: 12px; bottom: 12px; width: 4px; background: var(--flame); clip-path: polygon(0 0, 100% 5px, 100% 100%, 0 calc(100% - 5px)); }
 @media (hover: hover) { #nav.rail > .nav-i:hover { background: var(--sf1); color: var(--fg); } }
 #nav.rail > .analyse { color: var(--flame-t); }
-/* No room for the words: they come beside the icon that is pointed at. */
-@media (max-width: 1263px) { #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { display: none; } #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); } }
-body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { display: none; }
+/* No room for the words: they come beside the icon that is pointed at, and stay its name. */
+@media (max-width: 1263px) { #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); } }
+body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav.rail > :is(.nav-i, .nav-brand) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav.rail > .nav-i:is(:hover, :focus-visible)::after { content: attr(data-tip); }
 #nav.rail > .nav-i:is(:hover, :focus-visible)::after { position: absolute; left: calc(100% + 14px); top: 50%; width: max-content; padding: 6px 10px; border-radius: var(--r-s); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 13px; line-height: 18px; font-weight: 600; transform: translateY(-50%); pointer-events: none; }
 @media (max-height: 620px) { #nav.rail > .nav-brand { height: 52px; } #nav.rail > .nav-i { min-height: 40px; } }

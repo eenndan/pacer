@@ -1,5 +1,6 @@
 [data-slot] { --ink: var(--me); } [data-slot="1"] { --ink: var(--rival); } [data-slot="2"] { --ink: var(--third); } [data-slot="3"] { --ink: var(--fourth); }
 .cs-dot { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 11px; line-height: 1; font-weight: 800; font-style: normal; }
+.cs-lap:focus-visible, .cs-add:focus-visible { outline-offset: -2px; }
 .cs-tray { display: flex; gap: var(--s2); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .cs-lap { position: relative; display: flex; align-items: center; gap: 10px; flex: 0 1 280px; min-width: 212px; min-height: 56px; padding: 0 var(--s3) 0 10px; border: 0; border-radius: var(--r-m); background: var(--sf1); color: var(--fg); text-align: left; overflow: hidden; transition: background var(--d-2); }
 .cs-lap::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ink); }

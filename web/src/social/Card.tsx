@@ -76,7 +76,7 @@ export function Caption(props: { by: string; children: ComponentChildren; long: 
   return (
     <p class={`fd-caption ${open || !props.long ? 'open' : ''}`}>
       <span><b>{props.by}</b> {props.children}</span>
-      {props.long && !open ? <button type="button" onClick={() => set(true)}>more</button> : null}
+      {props.long && !open ? <button type="button" aria-label="more of the caption" onClick={() => set(true)}>more</button> : null}
     </p>
   )
 }

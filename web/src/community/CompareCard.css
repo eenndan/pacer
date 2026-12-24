@@ -6,6 +6,7 @@
 .cc-play.k-icon-btn { position: absolute; left: var(--s2); bottom: var(--s2); background: #ffffff24; }
 .cc-delta { position: absolute; right: var(--s3); top: var(--s3); }
 .cc-open { display: grid; gap: 6px; padding: var(--s3); color: inherit; text-decoration: none; }
+.cc-open:focus-visible { outline-offset: -2px; border-radius: var(--r-m); }
 .cc-open:hover { text-decoration: none; background: var(--sf2); }
 .cc-sides { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s3); }
 .cc-side { display: flex; align-items: center; gap: var(--s2); min-width: 0; }

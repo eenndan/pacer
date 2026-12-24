@@ -60,9 +60,9 @@
 .cmp-bad { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 48px 16px 16px; text-align: center; background: #0b0b0dcc; }
 
 /* ---- on the pictures ---- */
-.cmp-chip { position: absolute; z-index: 2; top: 12px; left: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: calc(100% - 28px); text-shadow: 0 1px 3px #000c; pointer-events: none; transition: opacity .18s; font-variant-numeric: tabular-nums; }
+.cmp-chip { position: absolute; z-index: 2; top: 12px; left: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: calc(100% - 28px); padding: 5px 10px 6px; margin: -5px -8px 0; border-radius: 12px; background: #0b0b0d99; pointer-events: none; transition: opacity .18s; font-variant-numeric: tabular-nums; }
 .cmp-chip b { display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 13px; line-height: 18px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cmp-chip b i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--edge); color: #0b0b0d; font: 800 11px/1 inherit; font-style: normal; text-shadow: none; }
+.cmp-chip b i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--edge); color: #0b0b0d; font: 800 11px/1 inherit; font-style: normal; } [data-theme=light] .cmp-chip b i:not([data-theme=dark] *) { color: #fff; }
 .cmp .cmp-chip .now { margin: 0; font-size: 24px; line-height: 27px; font-weight: 750; letter-spacing: -.02em; }
 .cmp-chip .cmp-v { font-size: 13px; line-height: 17px; color: #e3e3e8; } .cmp-chip .cmp-v .v { font-weight: 700; color: #fff; }
 .cmp-chip .r { font-size: 11px; line-height: 15px; color: #d0d0d8; } .cmp-chip .r:empty { display: none; }
@@ -71,7 +71,7 @@
 .cmp-stage[data-n="2"]:is([data-view=side][data-big="0"], [data-view=wipe][data-axis=x], [data-view=ghost], [data-view=diff]) .b .cmp-chip, .cmp-stage[data-view=side][data-big="1"] .a .cmp-chip { left: auto; right: 14px; align-items: flex-end; text-align: right; }
 .cmp-stage[data-view=wipe][data-axis=y] .b .cmp-chip { top: auto; bottom: 16px; }
 .cmp-stage[data-narrow=a] .a .cmp-chip, .cmp-stage[data-narrow=b] .b .cmp-chip { opacity: 0; }
-.cmp-stage[data-view=pip][data-big="0"] .b .cmp-chip, .cmp-stage[data-view=pip][data-big="1"] .a .cmp-chip { top: 7px; left: 8px; }
+.cmp-stage[data-view=pip][data-big="0"] .b .cmp-chip, .cmp-stage[data-view=pip][data-big="1"] .a .cmp-chip { top: 4px; left: 4px; margin: 0; padding: 3px 8px; max-width: calc(100% - 8px); }
 .cmp-stage[data-view=pip][data-big="0"] .b .cmp-chip > :not(b), .cmp-stage[data-view=pip][data-big="1"] .a .cmp-chip > :not(b) { display: none; }
 
 .cmp-delta { --is: #c9c9d1; position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 7px; padding: 6px 16px 7px; border-radius: 16px; background: #0b0b0dd9; box-shadow: 0 4px 18px #0007; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }

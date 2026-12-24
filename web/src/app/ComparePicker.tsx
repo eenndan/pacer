@@ -2,7 +2,7 @@
 // was a closed panel at the page's foot) or from the laps shared at this track (the comparison studio's own page). Stays open while laps
 // are tried; its chunk is fetched as it opens.
 
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { comparable } from '../analysis/compare'
 import type { Session } from '../contracts'
 import type { LeaderboardEntry } from '../social/contracts'
@@ -62,8 +62,17 @@ function Shared({ session: s }: { session: Session }) {
 export default function ComparePicker({ session }: { session: Session }) {
   const [from, pick] = useState<From>(last), a = useStore((x) => x.selectedLapN), b = useStore(pickedRef), cross = useStore((x) => !!x.cross)
   const lapA = session.laps.find((l) => l.n === a), demo = !!store.get().demo
+  const box = useRef<HTMLElement>(null)
   useEffect(() => {
+    box.current?.focus({ preventScroll: true })
     const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Tab' && box.current?.contains(document.activeElement)) {   // round and round in it
+        const all = [...box.current.querySelectorAll<HTMLElement>('button, input, a[href], select')].filter((x) => x.tabIndex >= 0 && x.checkVisibility() && !x.matches(':disabled')), i = all.indexOf(document.activeElement as HTMLElement)
+        if (e.shiftKey ? i > 0 : i < all.length - 1) return
+        e.preventDefault()
+        all.at(e.shiftKey ? -1 : 0)?.focus()
+        return
+      }
       if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -76,7 +85,7 @@ export default function ComparePicker({ session }: { session: Session }) {
   }, [])
   const on = cross || (b !== null && b !== a)
   return (
-    <section class="picker" role="dialog" aria-label="Compare laps">
+    <section class="picker" role="dialog" tabIndex={-1} ref={box} aria-label="Compare laps">
       <div class="picker-top"><h2>Compare</h2><IconButton n="close" label="Close" onClick={close} /></div>
       <div class="picker-a"><i class="dot-a" /><span><b>Lap {a}</b> {lapA ? lapTime(lapA.timeS) : ''}</span><span>against</span><i class="dot-b" />
         <span>{cross ? <b>another recording</b> : on ? <><b>Lap {b}</b> {lapTime(session.laps.find((l) => l.n === b)?.timeS)}</> : 'pick a lap'}</span></div>

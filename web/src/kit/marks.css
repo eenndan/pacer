@@ -1,5 +1,5 @@
 .k-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.k-time small { font-size: .62em; font-weight: inherit; opacity: .74; letter-spacing: -.01em; }
+.k-time small { font-size: .62em; font-weight: inherit; opacity: .86; letter-spacing: -.01em; }
 .k-time.xl { font-size: clamp(56px, 16vw, 96px); line-height: .92; font-weight: 800; letter-spacing: -.045em; }
 .k-time.l { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.035em; }
 .k-time.m { font-size: 22px; line-height: 24px; font-weight: 750; letter-spacing: -.02em; }

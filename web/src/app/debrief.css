@@ -22,7 +22,7 @@
 .db-rings span { position: absolute; left: 50%; top: 50%; translate: calc(-50% + var(--ox, 0) * 38px) calc(-50% + var(--oy, 0) * 34px); padding: 3px 8px; border-radius: 999px; background: #0b0b0dd9; font-size: 14px; font-weight: 750;
   animation: db-in .3s 1.2s backwards; }
 .db-key { position: absolute; right: var(--pad); bottom: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #b4b4bd; font-variant-numeric: tabular-nums; }
-.db-key i { width: 72px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #a83214, #ff5a1f 33%, #ffb45e 66%, #fff3d6); }
+.db-key i { width: 72px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #b83a18, #ff5a1f 33%, #ffb45e 66%, #fff3d6); }
 
 .db-lead { grid-area: lead; align-self: center; min-width: 0; padding: 16px 0 16px var(--pad); position: relative; z-index: 1; }
 .db-label { font-size: 15px; font-weight: 600; color: #b4b4bd; }

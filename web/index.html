@@ -36,7 +36,7 @@
   :root {
     --g-heat:linear-gradient(100deg,#ffb21e,#ff5a1f 62%,#f0341a); --g-ring:conic-gradient(from 210deg,#ffb21e,#ff5a1f,#f0341a,#ff5a1f,#ffb21e);
     --g-scrim:linear-gradient(to top,#000c 0,#0009 35%,#0000 100%);
-    --v0:#a83214; --v1:#ff5a1f; --v2:#ffb45e; --v3:#fff3d6;
+    --v0:#b83a18; --v1:#ff5a1f; --v2:#ffb45e; --v3:#fff3d6;
     --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s8:48px;
     --r-s:8px; --r-m:12px; --r-l:18px; --r-xl:28px; --r-full:999px; --r1:var(--r-s); --r2:var(--r-m); --r3:var(--r-l);
     --blur:saturate(1.6) blur(20px);
@@ -72,6 +72,7 @@
   button:disabled { opacity: .5; cursor: default; }
   button.primary:disabled { opacity: 1; background: var(--raise); color: var(--dim); }
   :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  ::placeholder { color: var(--fg-2); opacity: 1; }
   .link { background: none; border: 0; color: var(--dim); text-decoration: underline;
     text-underline-offset: 3px; padding: 0 var(--s2); }
   .link:hover { color: var(--fg); }
