@@ -35,7 +35,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 .head-time small { font-size: .62em; font-weight: 700; color: var(--mut); letter-spacing: -.02em; }
 .head-of { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mut); white-space: nowrap; min-height: 24px; }
 /* the facts there is room for: one that does not fit goes to a line out of sight, whole (WEB-225) */
-.head-facts { flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 24px; min-width: 0; height: 40px; overflow: hidden; }
+.head-facts { flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 24px; min-width: 0; height: 40px; overflow: hidden; } .head-facts { container: facts / inline-size; } @container facts (max-width: 96px) { .head-facts > * { visibility: hidden; } } /* never half a figure */
 .fact { display: flex; flex-direction: column; font-size: 12px; color: var(--mut); white-space: nowrap; }
 .fact b { font-size: 17px; line-height: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--fg); font-variant-numeric: tabular-nums; } .fact.muted b { font-style: italic; color: var(--mut); }
 .head-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
