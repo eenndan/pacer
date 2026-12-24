@@ -1,0 +1,29 @@
+/* Cards with a track's art (WEB-217): tracks, challenges, clubs, records. No box round them: the art is the card. */
+.bd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--s5) var(--s4); margin: 0; padding: 0; list-style: none; }
+.bd-card { position: relative; display: flex; flex-direction: column; gap: var(--s3); min-width: 0; border-radius: var(--r-l); }
+.bd-art { position: relative; display: block; overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: #f5f5f7; aspect-ratio: 16 / 9; transition: transform var(--d-3) var(--out); }
+.bd-art > .k-art { position: absolute; inset: 0; } .bd-art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff14; pointer-events: none; }
+.bd-art .bd-on { position: absolute; z-index: 1; left: var(--s3); right: var(--s3); display: flex; align-items: center; gap: var(--s2); } .bd-on.top { top: var(--s3); justify-content: space-between; } .bd-on.end { bottom: var(--s3); }
+.bd-art.shade::before { content: ""; position: absolute; z-index: 1; inset: 40% 0 0; background: var(--g-scrim); }
+.bd-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 10px; border-radius: 13px; background: #0b0b0dcc; color: #fff; font-size: 12px; font-weight: 700; } .bd-pill.running { background: var(--g-heat); color: #1a0800; } .bd-pill.running::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.bd-pill.mine { background: #fff; color: #0b0b0d; }
+@media (hover: hover) { .bd-card:hover .bd-art { transform: scale(1.012); } }
+.bd-card .bd-title { font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.bd-card .bd-body { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s1); }
+.bd-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-width: 0; } .bd-line > :first-child { min-width: 0; } .bd-line .k-time { font-size: 18px; font-weight: 700; }
+.bd-lead { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-size: 14px; font-weight: 600; } .bd-lead > span:not(.k-av) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-progress { height: 4px; margin: var(--s2) 0; border-radius: 2px; background: var(--sf3); overflow: hidden; } .bd-progress i { display: block; height: 100%; border-radius: 2px; background: var(--g-heat); }
+.bd-faces { display: flex; align-items: center; } .bd-faces .k-av { box-shadow: 0 0 0 2px var(--bg); border-radius: 50%; } .bd-faces .k-av + .k-av { margin-left: -6px; } .bd-faces > .k-meta { margin-left: var(--s2); }
+/* A track: taller, its name on it. */
+.bd-tracks { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); } .bd-tracks .bd-art { aspect-ratio: 5 / 4; } .bd-tracks .bd-end { position: absolute; z-index: 2; left: var(--s4); right: var(--s4); bottom: var(--s3); display: flex; flex-direction: column; } .bd-tracks .bd-end b { font-size: 22px; line-height: 26px; font-weight: 750; letter-spacing: -.02em; } .bd-tracks .bd-end span { color: #d6d6dc; font-size: 13px; }
+.bd-body.bd-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); } .bd-two > span { display: flex; flex-direction: column; min-width: 0; } .bd-two .k-time { font-size: 18px; } .bd-rec .k-time { color: var(--rank-record); } .bd-two .none { font-size: 15px; line-height: 24px; color: var(--fg-3); }
+.bd input[type=search] { width: min(320px, 100%); border: 0; border-radius: var(--r-full); background: var(--sf2); padding: 0 var(--s4); }
+/* A record. */
+.bd-records { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: var(--s2) var(--s5); margin: 0; padding: 0; list-style: none; }
+.bd-record { position: relative; display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 0 var(--s4); align-items: center; padding: var(--s3) 0; }
+.bd-record .bd-art { width: 72px; aspect-ratio: 1; border-radius: var(--r-m); } .bd-record .bd-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .bd-record .bd-fig { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .bd-record .bd-fig .k-time { font-size: 24px; font-weight: 780; color: var(--rank-record); }
+.bd-record .bd-hist { grid-column: 1 / -1; } .bd-record .bd-lead { font-weight: 500; color: var(--fg-2); }
+.bd-hist { margin: var(--s2) 0 0; padding: 0; list-style: none; } .bd-hist li { position: relative; display: grid; grid-template-columns: 12px auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s3); min-height: 44px; font-size: 14px; } .bd-hist li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); justify-self: center; } .bd-hist li:first-child::before { background: var(--rank-record); } .bd-hist li:not(:last-child)::after { content: ""; position: absolute; left: 5.5px; top: 28px; bottom: -16px; width: 1px; background: var(--hair-2); }
+.bd-hist .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { .bd-record { gap: 0 var(--s3); } .bd-record .bd-fig .k-time { font-size: 21px; } .bd-tracks .bd-art { aspect-ratio: 16 / 10; } }
+.bd-seg { max-width: 520px; width: 100%; } .bd-skel + .bd-skel { margin-top: var(--s4); }

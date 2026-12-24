@@ -28,11 +28,12 @@ export interface TrackArtProps {
   label?: string
 }
 
-interface Place { px: Float32Array; py: Float32Array; w: number }
+export interface Place { px: Float32Array; py: Float32Array; w: number }
 interface Shot { from: HTMLCanvasElement; place: Place }
 const shots = new WeakMap<object, Map<string, Shot>>()
 
-function placeOf(p: TrackArtProps, w: number, h: number): Place {
+/** Where each sample of the line lies in a box of this size: for what a page puts on the art. */
+export function placeOf(p: TrackArtProps, w: number, h: number): Place {
   const { x, y } = p.line, n = x.length, a = ((p.turn ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
   const px = new Float32Array(n), py = new Float32Array(n)
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity

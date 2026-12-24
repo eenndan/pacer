@@ -62,3 +62,5 @@ body:is(.social, .home) > #social { display: block; }
 #nav-do > button { display: none; }
 /* Its seven buttons were wider than a phone. Another recording is opened from Create. */
 @media (max-width: 767px) { .head-acts > a.act.round { display: none; } }
+/* As tall as its page, so that the room kept for the phone's bar is below the last line (WEB-217). */
+@media (max-width: 767px) { body:is(.social, .home) { height: auto; min-height: 100%; } }
