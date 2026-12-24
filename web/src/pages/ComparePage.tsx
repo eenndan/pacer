@@ -12,12 +12,11 @@ import { openComposer } from '../compare/Composer'
 import { Share, Tray, attachOf } from '../compare/Tray'
 import type { Channel, Lock } from '../compare/types'
 import { WHOLE, held } from '../compare/chartDraw'
-import { Segmented, Skeleton } from '../kit/controls'
+import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import { to } from '../social/routes'
-import { Failed } from '../social/ui'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
@@ -53,7 +52,7 @@ function Loaded({ args, q }: PageProps) {
     })()
     return () => { live = false }
   }, [args.join(' '), q])
-  if (state === 'none') return <Failed line={"This lap isn't shared with you, or it is gone."} />
+  if (state === 'none') return <Empty icon="lock-simple" title="This lap isn't shared with you" line="Or it is gone." action={{ label: 'Compare other laps', href: to.compare() }} />
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
 }
 const Waiting = () => (

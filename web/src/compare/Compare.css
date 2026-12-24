@@ -7,7 +7,7 @@
 .cs-stage[data-a="0"] .cmp { --c-me: var(--me); } .cs-stage[data-b="1"] .cmp { --c-rival: var(--rival); } .cs-stage[data-b="2"] .cmp { --c-rival: #f5f5f7; } .cs-stage[data-b="3"] .cmp { --c-rival: #ff8ad8; }
 .cs-stage .cmp { --c-h: max(240px, min(46vh, calc(100vh - 470px))); } .cs-stage .cmp-top { padding-bottom: 8px; } .cs-stage .cmp[data-full] { --c-h: 100dvh; }
 .cs-stage[data-film="0"] .cmp-stage[data-n] { --ar: 2.4; --sar: 2.4; } .cs-stage[data-film="0"] .cmp-big { display: none; }
-@media (min-width: 1180px) { .cs-main .cs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); overflow: visible; margin: 0; padding: 0; } .cs-main .cs-card { min-width: 0; } .cs:not(.cs-mid) > .cs-side { position: sticky; top: var(--s4); align-self: start; margin: -12px; padding: 12px; max-height: calc(100vh - 2 * var(--s4)); overflow-y: auto; scrollbar-width: none; } }
+@media (min-width: 1180px) { .cs-main .cs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 216px), 1fr)); overflow: visible; margin: 0; padding: 0; } .cs-main .cs-card { min-width: 0; } .cs:not(.cs-mid) > .cs-side { position: sticky; top: var(--s4); align-self: start; margin: -12px; padding: 12px; max-height: calc(100vh - 2 * var(--s4)); overflow-y: auto; scrollbar-width: none; } }
 .cs-mid { display: flex; flex-direction: column; } .cs-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--s5); }
 .cs-phone { display: flex; flex-direction: column; gap: var(--s3); padding-top: 0; } .soc:has(> .cs-phone) { padding-top: var(--s2); }
 /* The pictures stay while the rest goes by under them. */
@@ -16,3 +16,4 @@
 .cs-tab { min-height: 46vh; }
 .cs-keys { margin: 0; } .cs-keys > div { display: flex; gap: var(--s4); min-height: 36px; align-items: center; } .cs-keys dt { width: 72px; font-weight: 700; } .cs-keys dd { margin: 0; color: var(--fg-2); }
 .soc:has(> .cs, > .cv) { max-width: none; padding-inline: 0; } .soc :is(.cs, .cv, .cp) h2.k-head { font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
+.cs:has([data-slot="2"]) { --card: 290px; } .cs:has([data-slot="3"]) { --card: 340px; } .cs-card { min-width: var(--card, 236px); }
