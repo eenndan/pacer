@@ -230,7 +230,7 @@ export class TrackMapView {
     const { w, h } = this.size
     const dx = Math.max(1, x1 - x0)
     const dy = Math.max(1, y1 - y0)
-    this.k = Math.max(1e-6, Math.min((w - 2 * PAD) / dx, (h - 2 * PAD) / dy))
+    this.k = Math.max(1e-6, Math.min((w - 2 * PAD) / dx, (h - 2 * Math.min(PAD, Math.max(16, h * 0.13))) / dy))
     this.ox = w / 2 - this.k * (x0 + x1) / 2
     this.oy = h / 2 + this.k * (y0 + y1) / 2
   }

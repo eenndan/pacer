@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './palette.css'
 import { playQuickest } from './pass'
 import { pickCues } from './Cues'
-import { HUE, U } from './format'
+import { HUE, lapTime, U } from './format'
 import { pickUnits, SHARE } from './Menus'
 import { CORNER_VIEWS, GROUPS, phone, resetSizes, setPanels, showTab, toggleMax } from './panels'
 import { pickedRef, store } from './store'
@@ -36,6 +36,7 @@ const FINDER = FINDER_NONE.split(':')[0]! // the button's name, slowTips.ts's
 /** [what the list says it belongs to, where its buttons are]. */
 const PLACES: readonly (readonly [string, string])[] = [
   ['Export', '.export button'],
+  ['Chart', '.chart-tools > button:not([aria-haspopup])'],
   ['Track map', '.slot-map button, .slot-map select + button'],
   ['Laps', '.lap-foot button'],
   ['Coaching', '.where-rows button[aria-label]'],
@@ -62,6 +63,8 @@ function own(): Entry[] {
   const timed = s.summary.fastestN !== null, many = s.laps.filter((l) => l.valid).length > 1
   return [
     ...(timed ? [e('Compare', 'Compare laps…', () => setPanels({ picker: true }))] : []),
+    ...(timed ? s.laps.filter((l) => l.valid && l.n !== st.selectedLapN && l.n !== pickedRef(st)).map((l) => e('Compare', `Compare with lap ${l.n} · ${lapTime(l.timeS)}`, () => store.set({ refLapN: l.n, cross: false }))) : []),
+    ...(timed ? [e('Laps', 'Session debrief', () => void import('./Debrief').then((m) => m.openDebrief(document.querySelector<HTMLElement>('.debrief-btn'))))] : []),
     ...(st.cross || pickedRef(st) !== null ? [e('Compare', 'Stop comparing', () => store.set({ refLapN: null, cross: false }))] : []),
     ...(timed ? SHARE.filter((x) => many || !x[3]).map(([, name, run]) => e('Share', name(), () => run(from))) : []),
     ...(phone.matches ? [] : ['video', 'map', 'chart', 'side'] as const).map((a) => e('Layout', `${{ video: 'Video', map: 'Track map', chart: 'Chart', side: 'Tabs' }[a]}: fill the page, or back`, () => toggleMax(a))),

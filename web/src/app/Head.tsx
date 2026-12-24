@@ -47,14 +47,15 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
   return (
     <header class="head">
       <div class="head-where">
-        <h1 class="track-name" ref={props.heading} tabIndex={-1}>{s.track.name ?? 'Unknown track'}</h1>
+        <h1 class="track-name" ref={props.heading} tabIndex={-1} title={demo ? 'Generated, not filmed: a simulated kart on a fictional circuit' : undefined}>{s.track.name ?? 'Unknown track'}</h1>
         <div class="head-sub">
-          {demo ? <span class="chip demo-tag" title="Generated, not filmed: a simulated kart on a fictional circuit">Demo</span> : <span class="file" title={s.name}>{s.name}</span>}
+          {demo ? null : <span class="file" title={s.name}>{s.name}</span>}
           {prov ? <span class="chip" title="The start line was placed by Pacer, not known: drag it on the map">Provisional timing</span> : null}
           {demo ? null : <LazyConditions session={s} />}
         </div>
       </div>
       <div class="head-best" aria-label="Session summary" role="group">
+        <div class="head-line">{s.track.name ?? 'Unknown track'}{timed ? ` · lap ${u.fastestN} of ${laps.length}` : ''}</div>
         <div class="head-time" title={timed ? `Fastest lap: lap ${u.fastestN} of ${laps.length}` : undefined}>{timed ? <Time s={u.fastestS} /> : 'No timed lap'}</div>
         <div class="head-of">
           <span>{timed ? `Lap ${u.fastestN} of ${laps.length}` : u.lapCount ? `${u.lapCount} found, none passed the checks` : 'No lap found'}</span>
@@ -70,11 +71,11 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <Fact label="Spread" value={u.spreadS === null ? '—' : seconds(u.spreadS)} title={`Spread of the clean laps${u.sigmaS !== null ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>
       <div class="head-acts">
-        {timed ? <button type="button" class="act go" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
+        {timed ? <button type="button" class="act go" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
         {timed ? <button type="button" class="act" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
         {/* No timed lap, nothing to export (WEB-41) */}
         <div class="strip-action">{timed ? props.exportSlot : null}</div>
-        <IconButton n="search" label="Find a command" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />
+        <IconButton n="search" class="find" label="Find a command (⌘K)" keys="Meta+K" onClick={() => dispatchEvent(new Event('pacer:commands'))} />
         <IconButton n="gear" label="Settings" onClick={open('gear')} />
         <a class="act round" href={location.pathname} title={demo ? 'Use your own file' : 'Open another recording'} aria-label={demo ? 'Use your own file' : 'Open another recording'}><Icon n="open" /></a>
       </div>
@@ -83,7 +84,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
 }
 
 export function IconButton(props: { n: IconName; label: string; keys?: string; pressed?: boolean; class?: string; onClick: (e: MouseEvent) => void }) {
-  return <button type="button" class={`act round ${props.class ?? ''}`} aria-label={props.label} title={props.label} aria-keyshortcuts={props.keys} aria-pressed={props.pressed} onClick={props.onClick}><Icon n={props.n} /></button>
+  return <button type="button" class={`act round ${props.class ?? ''}`} aria-label={props.label} title={props.label} aria-keyshortcuts={props.keys} aria-pressed={props.pressed} onMouseDown={(e) => e.preventDefault()} onClick={props.onClick}><Icon n={props.n} /></button>
 }
 
 /** The picker's box under the head: its own chunk, there while it is open. */

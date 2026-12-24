@@ -8,7 +8,7 @@ import './menus.css'
 import { pickCues } from './Cues'
 import { HUE, setUnits, U } from './format'
 import { Icon, type IconName } from './icons'
-import { resetSizes } from './panels'
+import { phone, resetSizes } from './panels'
 import { selectedLap, store } from './store'
 
 export function pickUnits(mph: boolean): void {
@@ -52,15 +52,19 @@ function Gear({ close }: { close: () => void }) {
   const [, again] = useState(0), did = <A extends unknown[]>(f: (...a: A) => void) => (...a: A): void => { f(...a); again((n) => n + 1) }
   return <div>
     <h2>Settings</h2>
+    {phone.matches && store.get().session?.summary.fastestN != null ? <button type="button" class="menu-act" onClick={() => { close(); void import('./Debrief').then((m) => m.openDebrief(document.querySelector<HTMLElement>('.head-acts button:last-of-type')!)).catch(failed) }}><Icon n="whole" /><span>Session debrief</span></button> : null}
+    {phone.matches ? <button type="button" class="menu-act" onClick={() => { close(); dispatchEvent(new Event('pacer:commands')) }}><Icon n="search" /><span>Find a command</span></button> : null}
     <div class="menu-row"><span>Units</span><div class="seg" role="group" aria-label="Units">
       <button type="button" aria-pressed={!U.mph} onClick={did(() => pickUnits(false))}>km/h</button>
       <button type="button" aria-pressed={U.mph} onClick={did(() => pickUnits(true))}>mph</button>
     </div></div>
     <Switch on={HUE.cb} label="Colour-blind colours" title="Blue and orange in place of green and red. The signs and arrows are always there." pick={did(pickCues)} />
-    <Switch on={said('pacer.small-video')} label="Small video when it is out of sight" pick={did(pickSmall)} />
+    {phone.matches ? null : <Switch on={said('pacer.small-video')} label="Small video when it is out of sight" pick={did(pickSmall)} />}
     <button type="button" class="menu-act" onClick={() => { location.href = location.pathname }}><Icon n="open" /><span>Open another recording</span></button>
-    <button type="button" class="menu-act" onClick={() => { close(); resetSizes() }}><Icon n="whole" /><span>First panel sizes</span></button>
-    <button type="button" class="menu-act" onClick={() => { close(); dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })) }}><Icon n="info" /><span>Keyboard shortcuts</span></button>
+    {phone.matches ? null : <>
+      <button type="button" class="menu-act" onClick={() => { close(); resetSizes() }}><Icon n="whole" /><span>First panel sizes</span></button>
+      <button type="button" class="menu-act" onClick={() => { close(); dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })) }}><Icon n="info" /><span>Keyboard shortcuts</span></button>
+    </>}
   </div>
 }
 

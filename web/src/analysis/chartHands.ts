@@ -16,7 +16,7 @@ import { interpAt } from './lag'
 export const STATS = ['current', 'min', 'max', 'mean', 'range', 'delta'] as const
 export type Stat = (typeof STATS)[number]
 export const STAT_SHORT: Record<Stat, string> = { current: 'value', min: 'min', max: 'max', mean: 'mean', range: 'range', delta: 'delta' }
-const STAT_LABELS: Record<Stat, string> = {
+export const STAT_LABELS: Record<Stat, string> = {
   current: 'the value under the playhead',
   min: 'minimum over the visible range',
   max: 'maximum over the visible range',

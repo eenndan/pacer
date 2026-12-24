@@ -3,6 +3,7 @@
 // marker every frame without re-rendering anything.
 
 import { useEffect, useRef } from 'preact/hooks'
+import { arrive } from './canvas'
 import type { Session } from '../contracts'
 import { TrackMapView } from './trackMapView'
 
@@ -50,6 +51,7 @@ export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, m
 
   useEffect(() => {
     viewRef.current?.setLaps(lapN, secondaryLapN, ghost)
+    arrive(canvasRef.current, `${lapN} ${secondaryLapN} ${ghost}`)
   }, [session, lapN, secondaryLapN, ghost])
 
   useEffect(() => {

@@ -47,16 +47,16 @@ const metresOf = (t: LapTrace, i: number) => Math.round(i * stepOf(t) * 10) / 10
 
 // ---- threads on the sample laps --------------------------------------------------------------------------
 
-const THREADS = 10
+const NEWEST = 6
 const made = new WeakMap<readonly LapPost[], Comment[]>()
-/** Two or three pinned threads on each of ten laps: the ones Home opens with. The first question of each is answered by its driver. */
+/** Two or three pinned threads on the laps Home opens with and on each track's quickest, which has a video. The first question of each is answered by its driver. */
 export function threadsOn(sample: readonly LapPost[]): Comment[] {
   const had = made.get(sample)
   if (had) return had
-  const out: Comment[] = [], newest = [...sample].sort((a, b) => b.createdAt - a.createdAt)
+  const out: Comment[] = [], quickest = new Map<string, LapPost>()
+  for (const p of sample) { const was = quickest.get(p.track.id); if (!was || p.lapTimeS < was.lapTimeS) quickest.set(p.track.id, p) }
   let laps = 0
-  for (const p of newest) {
-    if (laps === THREADS) break
+  for (const p of new Set([...[...sample].sort((a, b) => b.createdAt - a.createdAt).slice(0, NEWEST), ...quickest.values()])) {
     const { trace: t, author: driver } = p, corners = slowPoints(t), r = rng(seedOf(`places ${p.id}`))
     if (corners.length < 2) continue
     // Whoever asks has driven here: their own quickest lap of the class, else of any.
