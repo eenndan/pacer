@@ -44,11 +44,18 @@ async function work(a: LapPost, b: LapPost): Promise<Facts> {
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
-/** Of these pairs, the slower lap first, the first in which a corner says where the time went; none does: the first. What a page opens on by itself
- *  is to have an answer. */
+/** How far over a corner's own limit it must be to be what a comparison is shown for, and how many such corners make one worth opening first. */
+const CLEARLY = 1.3, ENOUGH = 2
+/** Of these pairs, the slower lap first, the first in which two corners say clearly where the time went; else the one with most to say, by corners
+ *  clearly lost, then lost, then won. What a page opens on by itself is to have an answer. */
 export async function clearest(all: readonly (readonly [LapPost, LapPost])[], most = 6): Promise<readonly [LapPost, LapPost] | null> {
-  for (const p of all.slice(0, most)) if ((await factsOf(...p)).lost.length) return p
-  return all[0] ?? null
+  let best: { p: readonly [LapPost, LapPost]; says: number } | null = null
+  for (const p of all.slice(0, most)) {
+    const f = await factsOf(...p), clear = f.lost.filter((r) => r.dMs >= CLEARLY * r.levelMs).length, says = 100 * clear + 10 * f.lost.length + f.won.length
+    if (clear >= ENOUGH) return p
+    if (!best || says > best.says) best = { p, says }
+  }
+  return best?.p ?? null
 }
 let tracks: Promise<Track[]> | null = null
 const trackOf = async (id: string): Promise<Track | undefined> => {

@@ -5,19 +5,31 @@ import { Icon } from '../kit/Icon'
 import { CompareCard } from '../community/CompareCard'
 import { resolve } from '../community/attach'
 import { MESSAGE_MAX, type Attach, type Attached, type Message, type User } from '../community/types'
+import type { Talk } from '../talk/clock'
+import Kept from '../talk/Kept'
+import type { Draft as Waits } from '../talk/keep'
+import { talkHref } from '../talk/live'
+import { useWaiting } from '../talk/useWaiting'
 import { pickAttach } from './AttachPicker'
 import { spotsOf, withPlace, placeOf, spotAt, type Spot } from './places'
 
-const drafts = new Map<string, string>()
+// Typed and not sent, while this tab lives: a page has to be loaded again before a microphone that was refused is asked for once more (WEB-268).
+interface Typed { text: string; ref?: Attach; re?: string }
+const KEY = 'pacer.typed.', typedIn = (id: string): Typed | null => { try { return JSON.parse(sessionStorage.getItem(KEY + id) ?? 'null') } catch { return null } }
+const type = (id: string, t: Typed): void => { try { if (t.text || t.ref) sessionStorage.setItem(KEY + id, JSON.stringify(t)); else sessionStorage.removeItem(KEY + id) } catch { /* no storage: it lasts as long as the page */ } }
 const wide = matchMedia('(pointer: fine)')
 
-export interface Draft { text: string; attach?: Attach; replyTo?: string }
-export interface ComposerHandle { answer: (m: Message) => void; put: (a: Attach, m?: Message) => void }
+export interface Draft { text: string; attach?: Attach; replyTo?: string; talk?: Talk; sound?: Blob; /** talk/keep.ts: to go once it is sent. */ waits?: string }
+export interface ComposerHandle { answer: (m: Message) => void; put: (a: Attach, m?: Message) => void; /** It could not be sent: all of it is here again. `full`: for want of room for the sound. */ back: (d: Draft, full: boolean) => void }
 
-export function Composer(props: { thread: string; people: readonly User[]; name: string; onSend: (d: Draft) => void; handle: RefObject<ComposerHandle> }) {
-  const [text, write] = useState(drafts.get(props.thread) ?? ''), [ref, attach] = useState<Attach | null>(null), [seen, see] = useState<Attached | null>(null), [to, answer] = useState<Message | null>(null), [spots, setSpots] = useState<Spot[]>([])
-  const field = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { if (text) drafts.set(props.thread, text); else drafts.delete(props.thread) }, [text])
+export function Composer(props: { thread: string; people: readonly User[]; name: string; onSend: (d: Draft) => void; handle: RefObject<ComposerHandle>; /** A message by its id, once it is read. */ said?: (id: string) => Message | undefined }) {
+  const [was] = useState(() => typedIn(props.thread)), [text, write] = useState(was?.text ?? ''), [ref, attach] = useState<Attach | null>(was?.ref ?? null), [seen, see] = useState<Attached | null>(null), [to, answer] = useState<Message | null>(null), [spots, setSpots] = useState<Spot[]>([])
+  const field = useRef<HTMLTextAreaElement>(null), [full, noRoom] = useState(false), re = useRef<string | undefined>(was?.re), sent = useRef<Waits | null>(null)
+  // A talk that was recorded for this conversation, over what is attached (WEB-268).
+  const waits = useWaiting(`thread:${props.thread}`, (d) => { if (d.re) re.current = d.re; setSpots([]); attach((was) => (was?.kind === 'compare' && was.a === d.a && was.b === d.b ? was : { kind: 'compare', a: d.a!, b: d.b! })) }), said = waits.d
+  const change = (a: Attach | null) => { if (said && !(a?.kind === 'compare' && a.a === said.a && a.b === said.b)) { const was = ref; waits.remove(() => attach(was)) } attach(a) }
+  useEffect(() => { if (re.current && props.said) { const m = props.said(re.current); if (m) { re.current = undefined; answer(m) } } })
+  useLayoutEffect(() => { const r = to?.id ?? re.current; type(props.thread, { text, ...(ref ? { ref } : {}), ...(r ? { re: r } : {}) }) }, [text, ref, to])
   // What is attached, as it will be seen; its corners once they are known.
   useEffect(() => {
     if (!ref) { see(null); setSpots([]); return }
@@ -31,7 +43,8 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
   }, [ref])
   props.handle.current = {
     answer: (m) => { answer(m); field.current?.focus() },
-    put: (a, m) => { setSpots([]); attach(a); if (m) answer(m); field.current?.focus() },
+    back: (d, full) => { if (d.text && !text) write(d.text); if (d.attach) attach(d.attach); if (d.waits && sent.current?.id === d.waits) waits.set(sent.current); noRoom(full); const m = d.replyTo && props.said?.(d.replyTo); if (m) answer(m) },
+    put: (a, m) => { setSpots([]); change(a); if (m) answer(m); field.current?.focus() },
   }
   useLayoutEffect(() => {
     const f = field.current!
@@ -41,21 +54,23 @@ export function Composer(props: { thread: string; people: readonly User[]; name:
   const ready = !!text.trim() || !!ref
   const go = () => {
     if (!ready) return
-    props.onSend({ text: text.trim(), ...(ref ? { attach: ref } : {}), ...(to ? { replyTo: to.id } : {}) })
-    write(''); attach(null); answer(null)
+    props.onSend({ text: text.trim(), ...(ref ? { attach: ref } : {}), ...(to ? { replyTo: to.id } : {}), ...(said ? { talk: said.talk, waits: said.id, ...(said.bytes ? { sound: said.bytes } : {}) } : {}) })
+    noRoom(false); sent.current = said; void waits.rest(); waits.set(null); write(''); attach(null); answer(null)
     field.current?.focus()
   }
-  const at = seen && spotAt(spots, placeOf(seen)), pick = async () => { const a = await pickAttach(props.people); if (a) { setSpots([]); attach(a) } field.current?.focus() }
+  const at = seen && spotAt(spots, placeOf(seen)), pick = async () => { const a = await pickAttach(props.people); if (a) { setSpots([]); change(a) } field.current?.focus() }
   return (
     <form class="ms-say" onSubmit={(e) => { e.preventDefault(); go() }}>
-      {to ? <div class="ms-to"><span class="ms-to-what"><b>{to.mine ? 'Your message' : to.from.name}</b><span>{to.text || 'A comparison'}</span></span><button type="button" class="k-icon-btn" aria-label="Don't answer this one" onClick={() => answer(null)}><Icon name="x" size={18} /></button></div> : null}
+      {to ? <div class="ms-to"><span class="ms-to-what"><b>{to.mine ? 'Your message' : to.from.name}</b><span>{to.text || 'A comparison'}</span></span><button type="button" class="k-icon-btn" aria-label="Don't answer this one" onClick={() => { re.current = undefined; answer(null) }}><Icon name="x" size={18} /></button></div> : null}
       {seen ? (
         <div class="ms-att">
-          <div class="ms-att-row"><CompareCard of={seen} look="row" class="ms-att-card" /><button type="button" class="k-icon-btn" aria-label="Take it out" onClick={() => attach(null)}><Icon name="x" size={18} /></button></div>
+          <div class="ms-att-row"><CompareCard of={seen} look="row" class="ms-att-card" /><button type="button" class="k-icon-btn" aria-label="Take it out" onClick={() => change(null)}><Icon name="x" size={18} /></button></div>
           {spots.length ? <div class="k-chips ms-spots" role="group" aria-label="The place it is about">
             <button type="button" class="k-chip" aria-pressed={!at} onClick={() => attach(withPlace(ref!, undefined))}>Whole lap</button>
             {spots.map((s) => <button key={s.n} type="button" class="k-chip" aria-pressed={at?.n === s.n} onClick={() => attach(withPlace(ref!, { atM: s.atM }))}>C{s.n}</button>)}
           </div> : null}
+          {said ? <Kept a={said.a!} b={said.b!} talk={said.talk} sound={async () => said.bytes ?? null} onWords={waits.words} onRemove={() => waits.remove()} onMute={full ? () => { waits.muted(); noRoom(false) } : undefined} />
+            : !seen.gone && ref?.kind === 'compare' ? <a class="k-btn small ms-talk" href={talkHref([ref.b, ref.a], { to: 'thread', id: props.thread, ...(to ? { re: to.id } : {}) }, ref.at?.atM)}><Icon name="microphone" size={18} />Talk over it</a> : null}
         </div>
       ) : null}
       <div class="ms-bar">

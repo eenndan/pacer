@@ -15,7 +15,7 @@ import { api } from './api'
 import { FIELDS, LAP, SETTINGS, best, kindOf, lap, record, recording, setting, shown, strange, type Lap } from './backupCheck'
 import { damaged, head, listOf, part, read, write, type Part } from './backupFile'
 import { holding } from './clipState'
-import { canWriteFiles, clipFile, removeClip } from './clipStore'
+import { canWriteFiles, clipFile, removeClip, whyNoFiles } from './clipStore'
 import type { FocusRec } from '../store/focus'
 import type { Circuit, CircuitRec } from '../store/tracks'
 import { RIVALS_MAX, type ClipFigures, type LapTelemetry, type LapTrace, type Track, type User } from './contracts'
@@ -140,7 +140,7 @@ export const backUp = (h: Here, films: boolean, to: FileSystemFileHandle | null,
 
 // ---- what a file holds ------------------------------------------------------------------------------------
 
-export interface Held { made: number; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
+export interface Held { made: number; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison, the message or the review. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
 /** Kinds that no backup has, and this build knows. */
 const KNOWN = ['rev', 'key', 'by', 'post']
 /** Reads a file whole, but for the videos, whose bytes stay where they are. Throws `Unreadable`. */
@@ -155,7 +155,7 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
   for (const p of parts) {
     signal.throwIfAborted()
     if (!['RECS', 'LAPS', 'FILE', 'TALK', 'END '].includes(p.kind)) h.strange++
-    if (p.kind === 'TALK') { if (/^(an|file)-[\w-]{1,80}$/.test(p.name) && p.size <= SOUND_MAX && h.sounds.size < NEW_MAX) first(h.sounds, p.name, p.body()); else h.bad++ }
+    if (p.kind === 'TALK') { if (/^(an|file|ms|rv)-[\w-]{1,80}$/.test(p.name) && p.size <= SOUND_MAX && h.sounds.size < NEW_MAX) first(h.sounds, p.name, p.body()); else h.bad++ }
     if (p.kind === 'FILE') { if (/\.(mp4|jpg)$/.test(p.name) && LAP.test(p.name.slice(0, -4))) first(h.files, p.name, p.body()); else h.bad++ }
     if (p.kind === 'LAPS') for (const v of await all(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }); if (strange('lap', v)) h.strange++ } else lost('lap', v) }
     if (p.kind === 'RECS') for (const v of await all(p)) {
@@ -361,7 +361,7 @@ async function tornOf(h: Held): Promise<Set<string>> {
 }
 export async function preview(h: Held, take: boolean, torn?: Set<string>): Promise<Plan> {
   const [t, a, b, c, d] = await Promise.all([there(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~')), dump()])
-  const p = plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles), has = new Set(d.map((r) => `${r.c} ${r.v.id}`))
+  const keeps = !(await whyNoFiles()), p = plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, () => keeps), has = new Set(d.map((r) => `${r.c} ${r.v.id}`))
   // A duel is at a track, as a club's days, corners and notes are, and that may be here under another id (WEB-261).
   p.community = h.community.filter((r) => !has.has(`${r.c} ${r.v.id}`)).map((r) => ({ c: r.c, v: atTracks(r.v, p.tracks) }))
   add(p.counts, 'community', p.community.length)
@@ -380,11 +380,11 @@ async function undo({ laps, files }: Staged): Promise<void> {
 export const tidy = (): Promise<void> => alone(async () => { const s = await get<Staged>('social', STAGED); if (s) await undo(s) }).catch(() => {})
 
 /** All of it or nothing. Traces, telemetry and videos go first, where nothing shows them (and so past `commit`, as inOut.ts's `setApart`), a few at a time; then every record in one transaction. */
-export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number; /** Talks that came without their sound. */ mute: number }> => alone(async () => {
+export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal): Promise<Plan & { unplayed: number; /** Why its videos stayed out, where this browser can keep none. */ none: string | null; /** Talks that came without their sound. */ mute: number }> => alone(async () => {
   const left = await get<Staged>('social', STAGED)
   if (left) await undo(left)
-  const here = await there(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>()
-  const files = first.films.map((id) => `${id}.mp4`).concat([...first.laps.filter((id) => !torn.has(id)), ...first.films].map((id) => `${id}.jpg`).filter((n, i, all) => h.files.has(n) && all.indexOf(n) === i && canWriteFiles()))
+  const here = await there(), torn = await tornOf(h), first = await preview(h, take, torn), wanted = new Set(first.laps), unplayed = new Set<string>(), none = await whyNoFiles()
+  const files = first.films.map((id) => `${id}.mp4`).concat([...first.laps.filter((id) => !torn.has(id)), ...first.films].map((id) => `${id}.jpg`).filter((n, i, all) => h.files.has(n) && all.indexOf(n) === i && !none))
   const bytes = files.reduce((n, f) => n + h.files.get(f)!.size, 0) + [...h.sounds.values()].reduce((n, b) => n + b.size, 0) + 1, { quota, usage } = await navigator.storage?.estimate?.().catch(() => null) ?? {}
   if (quota !== undefined && quota - (usage ?? 0) < bytes) throw new DOMException('no room', 'QuotaExceededError')
   const staged: Staged = { id: STAGED, laps: first.laps, files }
@@ -417,7 +417,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     let kept = first
     // Through the one way that open pages and other tabs hear of (localApi.ts).
     await (api as LocalApi).commitAll([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
-      kept = plan(store(here, a, b, c, torn), h, take, (id) => canWriteFiles() && !unplayed.has(id))
+      kept = plan(store(here, a, b, c, torn), h, take, (id) => !none && !unplayed.has(id))
       // Another tab may have taken in, or deleted, one of the laps meanwhile: its telemetry or its video would be missing.
       if (kept.laps.join() !== first.laps.join() || kept.films.some((id) => !first.films.includes(id))) throw new Refused('another tab changed the same laps. Try again')
       return [...kept.writes, { store: 'social', del: STAGED }]
@@ -433,7 +433,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
     refreshFeed()
     told()
-    return { ...kept, unplayed: unplayed.size, mute: without(more, new Set(heard)) }
+    return { ...kept, unplayed: unplayed.size, none: none && [...h.files.keys()].some((f) => f.endsWith('mp4')) ? none : null, mute: without(more, new Set(heard)) }
   } catch (e) {
     await takeBack(more).catch(() => {})
     await dropSounds(...heard).catch(() => {})

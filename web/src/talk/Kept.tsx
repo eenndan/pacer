@@ -1,18 +1,21 @@
-// A talk in the composer (WEB-252): as it will be given, and the words of it, for whoever can't hear or doesn't want to.
-import type { Pair } from '../analyses/usePair'
+// A talk that waits to be sent (WEB-252): in the composer of a comparison, a message or a review. As it will be given, and the words of it, for
+// whoever can't hear or doesn't want to.
 import { Icon } from '../kit/Icon'
 import { openSheet } from '../kit/Sheet'
 import { WORDS_MAX, clockOf, type Talk } from './clock'
-import { Replay } from './Replay'
+import Listen from './Listen'
+import './talk.css'
 
-export default function Kept(props: { pair: Pair; talk: Talk; sound: () => Promise<Blob | null>; onWords: (s: string) => void; onRemove: () => void }) {
-  const { talk } = props
+export interface KeptProps { a: string; b: string; talk: Talk; sound: () => Promise<Blob | null>; onWords: (s: string) => void; onRemove?: () => void; /** There was no room for its sound: what leaves it out. */ onMute?: () => void }
+export default function Kept(props: KeptProps) {
+  const { a, b, talk, sound } = props
   return (
     <section class="tk-keep" aria-label="Your talk">
       <div class="tk-kept"><Icon name={talk.sound ? 'microphone' : 'play'} size={20} fill /><b>Your talk</b><span class="k-meta">{clockOf(talk.ms)}</span>
-        <button type="button" class="k-btn small" onClick={() => void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Replay {...props} />)}>{talk.sound ? 'Listen' : 'Watch'}</button>
-        <button type="button" class="k-icon-btn" aria-label="Remove the talk" onClick={props.onRemove}><Icon name="trash" size={20} /></button></div>
-      <label class="an-field"><span>What is said</span><textarea rows={3} maxLength={WORDS_MAX} value={talk.words} placeholder={talk.sound ? 'For those who read' : 'Say it in words'} onInput={(e) => props.onWords(e.currentTarget.value)} /></label>
+        <button type="button" class="k-btn small" onClick={() => void openSheet({ title: 'Your talk', kind: 'wide', class: 'tk-sheet' }, () => <Listen {...{ a, b, talk, sound }} />)}>{talk.sound ? 'Listen' : 'Watch'}</button>
+        {props.onRemove ? <button type="button" class="k-icon-btn" aria-label="Remove the talk" onClick={props.onRemove}><Icon name="trash" size={20} /></button> : null}</div>
+      {props.onMute && talk.sound ? <div class="tk-full" role="alert"><p>This browser has no room for the sound. Free some space and send again, or go on without it.</p><button type="button" class="k-btn small" onClick={props.onMute}>Leave out the sound</button></div> : null}
+      <label class="tk-said"><span>What is said</span><textarea rows={2} maxLength={WORDS_MAX} value={talk.words} placeholder={talk.sound ? 'For those who read' : 'Say it in words'} onInput={(e) => props.onWords(e.currentTarget.value)} /></label>
     </section>
   )
 }

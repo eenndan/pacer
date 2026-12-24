@@ -11,6 +11,8 @@ import { reader } from '../community/reader'
 import type { Message, Reaction, Thread, User } from '../community/types'
 import { useLive } from '../community/use'
 import { to } from '../social/routes'
+import { NoRoom, dropDraft } from '../talk/keep'
+import { talkHref } from '../talk/live'
 import { lineOf } from '../social/ui'
 import { Bubble } from './Bubble'
 import { Composer, type ComposerHandle, type Draft } from './Composer'
@@ -76,11 +78,16 @@ export default function Chat(props: { id: string }) {
     return () => { removeEventListener('pointerdown', off); removeEventListener('keydown', esc, true) }
   }, [open])
 
-  const post = async (d: Draft) => {
-    const r = await reader(), key = crypto.randomUUID(), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
+  const post = async ({ waits, ...d }: Draft) => {
+    const r = await reader(), key = crypto.randomUUID(), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.talk ? { talk: d.talk } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
     foot.current = true
     setMine((a) => [...a, m])
-    try { await send(id, { key, ...d }) } catch (e) { setMine((a) => a.filter((x) => x !== m)); toast(lineOf(e), { bad: true, action: { label: 'Try again', run: () => void post(d) } }) }
+    try { await send(id, { key, ...d }); if (waits) await dropDraft(waits).catch(() => {}) } catch (e) {
+      setMine((a) => a.filter((x) => x !== m))
+      // Back where it was written, the talk too: it waits in the store until it is sent.
+      say.current?.back({ ...d, ...(waits ? { waits } : {}) }, e instanceof NoRoom)
+      if (!(e instanceof NoRoom)) toast(lineOf(e), { bad: true })
+    }
   }
   const react = (m: Message, what: Reaction | null) => { setOpen(null); void reactToMessage(m.id, what).catch((e) => toast(lineOf(e), { bad: true })) }
   const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: gently() }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
@@ -113,7 +120,8 @@ export default function Chat(props: { id: string }) {
                 still ? <li key={`t${m.id}`} class="ms-time"><time>{stamp(m.at)}</time></li> : null,
                 m.id === news ? <li key="new" class="ms-new">New</li> : null,
                 <Bubble key={m.id} m={m} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
-                  onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onUnsend={() => { setOpen(null); void unsend(m.id).catch((e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
+                  onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onTalk={() => { const at = m.attach && !m.attach.gone && m.attach.ref; if (at && at.kind === 'compare') location.hash = talkHref([at.b, at.a], { to: 'thread', id, re: m.id }, at.at?.atM) }}
+                  onUnsend={() => { setOpen(null); void unsend(m.id).then((undo) => { setMine((a) => a.filter((x) => x.id !== m.id)); toast('Message deleted', { action: { label: 'Undo', run: () => void undo().catch((e) => toast(lineOf(e), { bad: true })) } }) }, (e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
               ]
             })}
           </ol>
@@ -122,7 +130,7 @@ export default function Chat(props: { id: string }) {
       </div>
       {t?.request ? (
         <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button><button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
-      ) : t ? <Composer key={id} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} /> : null}
+      ) : t ? <Composer key={id} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} said={(m) => by.get(m)} /> : null}
     </section>
   )
 }

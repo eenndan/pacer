@@ -42,13 +42,13 @@ export class Mic {
     this.rec.ondataavailable = (e) => { if (e.data.size) this.parts.push(e.data) }
     stream.getAudioTracks()[0]!.onended = () => this.onGone?.()
     this.ctx = typeof AudioContext === 'undefined' ? null : new AudioContext()
-    if (this.ctx) { this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 1024; this.ctx.createMediaStreamSource(stream).connect(this.ear); void this.ctx.resume() }
+    if (this.ctx) { this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 1024; this.ctx.createMediaStreamSource(stream).connect(this.ear); this.ctx.resume().catch(() => {}) } // let go before it had begun: no fault (WEB-270)
   }
   static async open(): Promise<Mic> {
     if (!canRecord()) throw new NoMic('This browser can’t record sound.')
     try { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); return new Mic(s, await kindFor(s)) } catch (e) {
       const { name } = e as Error
-      throw new NoMic(name === 'NotAllowedError' || name === 'SecurityError' ? 'The microphone is off for this page.' : name === 'NotFoundError' ? 'No microphone found.' : 'The microphone didn’t start. Another app may have it.')
+      throw new NoMic(name === 'NotAllowedError' || name === 'SecurityError' ? 'The microphone is blocked for this page. Allow it in the browser’s settings for this site.' : name === 'NotFoundError' ? 'No microphone found. Connect one.' : 'The microphone didn’t start. Another app may have it.')
     }
   }
   /** 0..1, how loud it is now. */

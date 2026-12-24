@@ -2,7 +2,7 @@
 // web/docs/social/BACKUP.md has it byte by byte. A file of any size passes through here 1 MiB at a time, both ways: the
 // videos in it can be more than a page may hold.
 
-const MAGIC = 'PACERBAK', MAJOR = 1, MINOR = 1   // 1: `TALK` (WEB-252)
+const MAGIC = 'PACERBAK', MAJOR = 1, MINOR = 2   // 1: `TALK` (WEB-252); 2: a talk in a message or a review (WEB-268)
 const HEAD = 16, HASH = 32, BLOCK = 1 << 20
 /** A text of records; the app's own are a tenth of it at most. */
 const TEXT_MAX = 32 * BLOCK

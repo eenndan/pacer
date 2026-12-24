@@ -290,7 +290,7 @@ export { trackLike } from './sameTrack'
 // ---- opening one, saving one -----------------------------------------------------------------------
 
 const sameDriver = (a: SharedLap, b: SharedLap): boolean => a.author.handle === b.author.handle && a.author.name === b.author.name
-export type Opened = { hash: string; added: boolean; trackId: string; by: string }
+export type Opened = { hash: string; added: boolean; trackId: string; by: string; /** What of it could not be kept here. */ less?: string }
 /** Reads a file and keeps its lap, with what came beside it; where to go then, or the line that says why not. The way leads into the studio
  *  (WEB-229): their lap, and mine beside it. Everything in the file is checked before anything of it is kept. */
 export async function openLapFile(f: File): Promise<Opened | { line: string }> {
@@ -312,7 +312,8 @@ export async function openLapFile(f: File): Promise<Opened | { line: string }> {
     const whole1 = (o: SharedLap, i: number) => (i || !other.clip ? api.importPost(o) : api.importPost({ ...o, clip: letter!.clip! }, other).catch(() => api.importPost(o)))
     for (const [i, o] of (letter?.others ?? []).entries()) beside.push(await (sameDriver(o, lap) ? whole1(o, i).then((r) => r.post) : known(api as LocalApi, o)).catch(() => null))
     if (added) refreshFeed()
-    const at = { added, trackId: post.track.id, by: post.author.id }
+    const why = files.clip || other.clip ? await import('./clipStore').then((m) => m.whyNoFiles()) : null
+    const at = { added, trackId: post.track.id, by: post.author.id, ...(why ? { less: `Opened without the video: ${why}.` } : {}) }
     if (post.mine) return { ...at, hash: to.lap(post.id) }
     const { keepLetter, letterOf } = await import('../friends/letters')
     // The lap again without a word: what was said with it stays.

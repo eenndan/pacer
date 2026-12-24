@@ -48,6 +48,7 @@ export async function openLapFiles(files: readonly File[]): Promise<void> {
   const track = got[0]?.trackId, many = new Set(got.map((g) => g.by)).size > 1
   if (at) await go(!many ? at.hash : got.every((g) => g.trackId === track) ? to.friends(track) : to.friends())
   if (line) say(line, true)
+  else if (at?.less) say(at.less)
   else if (at?.added) hush()
   else say('This lap was here already.')
 }

@@ -41,6 +41,9 @@ const said = { id, by: id, at }, liked = { ...said, of: id }, side = or(of({ id,
 
 /** Its drawings are on the two laps it is about. */
 const talked = (f: Of): Of => (v) => { const o = f(v) as Obj; return o.talk === undefined ? o : { ...o, talk: readTalk(o.talk, (p) => p === o.a || p === o.b) ?? no() } }, any: Of = (v) => v
+/** WEB-268. A message's is over the comparison in it; a review's names its two laps. */
+const spoke: Of = (v) => { const o = v as Obj, on = o.attach as Obj | undefined; if (o.talk === undefined) return o; if (on?.kind !== 'compare' || o.deleted) return no(); return { ...o, talk: (talked(any)({ a: on.a, b: on.b, talk: o.talk }) as Obj).talk } }
+const answered: Of = (v) => { const o = v as Obj; return (o.talk === undefined) !== (o.a === undefined) || (o.a === undefined) !== (o.b === undefined) || (o.a !== undefined && o.a === o.b) ? no() : o }
 export const SHAPES: Record<string, Of> = {
   analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any })),
   'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
@@ -51,8 +54,8 @@ export const SHAPES: Record<string, Of> = {
   stories: (v) => { const s = of({ ...said, 'attach?': attach, 'words?': text(140), 'poll?': of({ ask: text(80, 1), a: attach, b: attach, 'votes?': two(int(0, 1e6)) }) })(v) as Obj; return s.attach || s.poll ? s : no() },
   votes: of({ id, by: id, of: id, side: one(0, 1) }), highlights: of({ ...said, title: text(30, 1), stories: list(id, 1000) }),
   'review-asks': of({ ...said, postId: id, 'vs?': id, ask: text(200, 1), corners: list(corner, 3), 'people?': list(id, 3), 'clubId?': id, 'anyone?': yes, 'closed?': yes }),
-  reviews: of({ ...liked, first: corner, summary: text(500), notes: list(of({ ...place, id, kind: one('keep', 'try', 'question'), text: text(WORDS_MAX), 'done?': yes }), 20) }), 'review-marks': of(liked),
-  threads: of({ ...said, people: list(id, GROUP_MAX), 'name?': text(80, 1) }), messages: of({ ...said, thread: id, text: text(MESSAGE_MAX), 'attach?': attach, 'replyTo?': id, 'deleted?': yes }),
+  reviews: (v) => answered(talked(of({ ...liked, 'a?': id, 'b?': id, 'talk?': any, first: corner, summary: text(500), notes: list(of({ ...place, id, kind: one('keep', 'try', 'question'), text: text(WORDS_MAX), 'done?': yes }), 20) }))(v)), 'review-marks': of(liked),
+  threads: of({ ...said, people: list(id, GROUP_MAX), 'name?': text(80, 1) }), messages: (v) => spoke(of({ ...said, 'talk?': any, thread: id, text: text(MESSAGE_MAX), 'attach?': attach, 'replyTo?': id, 'deleted?': yes })(v)),
   'thread-marks': of({ id, by: id, thread: id, 'seen?': at, 'muted?': yes, 'left?': at, 'accepted?': yes }),
   // Laps the sample opponent drove for it are in no backup: while it runs they drive again (WEB-261).
   duels: (v) => { const { drove, ...k } = of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),

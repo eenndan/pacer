@@ -1,13 +1,12 @@
 // The same place on two laps (WEB-205). Laps used to be paired by equal fractions of their distance: one wide corner, and all
-// between it and the line is shifted. Here a lap is laid on a line both share (`laidOn`) and matched to it at
-// the corners' edges (analysis/corners.ts lapAlignment), as the analysis app does. Pure, no DOM; compare/check.ts holds it.
+// between it and the line is shifted. Here a lap is laid on a line both share (`laidOn`) and matched to it where it
+// crosses the gates at the corners' edges. Pure, no DOM; compare/check.ts holds it.
 //
 // The shared line is the track's outline where every lap of the question lies on it: a corner's edges on a lap are then
 // that lap's own, whatever it is compared with, so swapping two laps, or adding a third, moves no figure. Where one
 // does not, they are matched to the reference's line itself; where that fails too, by distance, and `real` is false.
 
 import type { Alignment, Trace } from '../analysis/corners'
-import { lapAlignment } from '../analysis/corners'
 import { interp } from '../analysis/lag'
 import type { LapTelemetry, LapTrace, Track } from '../social/contracts'
 import { warped } from '../social/maths'
@@ -29,82 +28,106 @@ export function turned(a: Line, b: Line): boolean {
 
 const MATCHED = 0.5                       // of the edges, or the lap is not on that line
 const SLOPE_MIN = 0.6, SLOPE_MAX = 1.6    // metres of the lap to one of the line, between two places: past it, it is the GPS and not the kart
-const ROUNDS = 8, STRIDE = 4, REACH = 0.06, NEAR_M = 12, SOFT_M = 1
+const ROUNDS = 15, STRIDE = 4, REACH = 0.06, NEAR_M = 12, SAME_WAY = 0.7
+const LOCAL_M = 100, LOCAL_HOLD = 60   // the hold, in samples: what the whole lap says of one place
 
-/** The lap's points moved onto the line. Both are in metres east and north, so all that sets two recordings apart is a shift: found
- *  from how far the lap is to the side of the line all the way round, a wide corner counting for little (it is the driver's, not
- *  the GPS's). null: it stays too far off to be the same way round the same track. */
-function laidOn(line: Trace, lap: Trace): Trace | null {
-  const n = lap.d.length, m = line.d.length, mid = (v: Float64Array) => { let s = 0; for (const x of v) s += x; return s / v.length }
-  let tx = mid(line.x) - mid(lap.x), ty = mid(line.y) - mid(lap.y), rms = Infinity
-  const reach = Math.ceil(REACH * m)
+const mean = (v: Float64Array) => { let s = 0; for (const x of v) s += x; return s / v.length }
+/** Which way it goes at each sample, over the three to either side: unit steps. */
+function headings({ x, y }: Trace): [Float64Array, Float64Array] {
+  const n = x.length, hx = new Float64Array(n), hy = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    const p = Math.max(0, i - 3), q = Math.min(n - 1, i + 3), dx = x[q]! - x[p]!, dy = y[q]! - y[p]!, l = Math.hypot(dx, dy) || 1
+    hx[i] = dx / l
+    hy[i] = dy / l
+  }
+  return [hx, hy]
+}
+interface Sums { xx: number; xy: number; yy: number; ox: number; oy: number }
+/** The shift that takes most off the sides, by least squares. */
+const step = ({ xx, xy, yy, ox, oy }: Sums): [number, number] => { const det = xx * yy - xy * xy; return [(yy * ox - xy * oy) / det, (xx * oy - xy * ox) / det] }
+
+/** How far the lap is moved to lie on the line, at each place of it (WEB-269). Both are in metres east and north, so what sets two
+ *  recordings apart is a shift; it is found from how far the lap is to the side all the way round, every place counting alike. Round a whole
+ *  lap, what a driver does in the corners cancels in that: out and in at each bend, or a metre to one side throughout, adds up to no shift. To
+ *  count wide places for less, or to fit the lengths between the corners, as was done before, lets the driver's line move the GPS. As it is a plain
+ *  sum, the line's own faults move two laps alike. The GPS drifts within a lap too: near one place the lap may be moved a little otherwise.
+ *  null: it stays too far off to be the same way round the same track. */
+function laidOn(line: Trace, lap: Trace): ((at: number) => [number, number]) | null {
+  const n = lap.d.length, m = line.d.length, reach = Math.ceil(REACH * m), [lx, ly] = headings(line), [hx, hy] = headings(lap)
+  let tx = mean(line.x) - mean(lap.x), ty = mean(line.y) - mean(lap.y), sides: { at: number; nx: number; ny: number; side: number }[] = [], off = 0
   for (let round = 0; round < ROUNDS; round++) {
-    let xx = 0, xy = 0, yy = 0, ox = 0, oy = 0, all = 0, sum = 0
+    const s: Sums = { xx: 0, xy: 0, yy: 0, ox: 0, oy: 0 }
+    sides = []
+    off = 0
     for (let i = 0; i < n; i += STRIDE) {
       const px = lap.x[i]! + tx, py = lap.y[i]! + ty, c = Math.round((i * (m - 1)) / (n - 1))
       let best = Infinity, at = 0
-      for (let j = Math.max(1, c - reach); j < Math.min(m - 1, c + reach); j++) { const e = (line.x[j]! - px) ** 2 + (line.y[j]! - py) ** 2; if (e < best) { best = e; at = j } }
-      const dx = line.x[at + 1]! - line.x[at - 1]!, dy = line.y[at + 1]! - line.y[at - 1]!, l = Math.hypot(dx, dy)
-      if (!at || !(l > 0)) continue
-      const nx = -dy / l, ny = dx / l, side = (line.x[at]! - px) * nx + (line.y[at]! - py) * ny, w = 1 / (1 + (side / SOFT_M) ** 2)
-      xx += w * nx * nx; xy += w * nx * ny; yy += w * ny * ny; ox += w * side * nx; oy += w * side * ny
-      sum += best; all++
+      for (let j = Math.max(1, c - reach); j < Math.min(m - 1, c + reach); j++) {
+        const e = (line.x[j]! - px) ** 2 + (line.y[j]! - py) ** 2
+        if (e < best && lx[j]! * hx[i]! + ly[j]! * hy[i]! > SAME_WAY) { best = e; at = j }
+      }
+      if (!at) continue
+      const nx = -ly[at]!, ny = lx[at]!, side = (line.x[at]! - px) * nx + (line.y[at]! - py) * ny
+      s.xx += nx * nx; s.xy += nx * ny; s.yy += ny * ny; s.ox += side * nx; s.oy += side * ny
+      sides.push({ at: line.d[at]!, nx, ny, side })
+      off += best
     }
-    const det = xx * yy - xy * xy
-    rms = Math.sqrt(sum / Math.max(1, all))
-    if (!(det > 1e-6)) return null
-    const mx = (yy * ox - xy * oy) / det, my = (xx * oy - xy * ox) / det
+    const [mx, my] = step(s)
     tx += mx
     ty += my
     if (Math.hypot(mx, my) < 0.005) break
   }
-  return rms > NEAR_M ? null : { d: lap.d, x: lap.x.map((x) => x + tx), y: lap.y.map((y) => y + ty) }
+  if (sides.length < MATCHED * (n / STRIDE) || Math.sqrt(off / sides.length) > NEAR_M) return null
+  return (at) => {
+    const s: Sums = { xx: LOCAL_HOLD, xy: 0, yy: LOCAL_HOLD, ox: 0, oy: 0 }
+    for (const r of sides) {
+      const w = Math.exp(-(((r.at - at) / LOCAL_M) ** 2) / 2)
+      s.xx += w * r.nx * r.nx; s.xy += w * r.nx * r.ny; s.yy += w * r.ny * r.ny; s.ox += w * r.side * r.nx; s.oy += w * r.side * r.ny
+    }
+    const [dx, dy] = step(s)
+    return [tx + dx, ty + dy]
+  }
 }
 
 const EVERY_M = 30
-/** How far to the side a lap may pass a place and still be matched there. A kart track is 8 to 12 m wide: at the analysis app's 3 m, the laps of a real
- *  recording had no match through two hairpins on end wherever one was driven wide, and the gap there was read up to 0.8 s off (WEB-262). */
-const REACH_M = 10
-const STEPS_M = [1, 0.4, 0.15], LOST_M = 1   // LOST_M: what a place that is not matched counts
 /** The places and more between them: a wide corner is put right soon after it, however far the next one is. */
 function denser(places: readonly number[], total: number): number[] {
   const at = [0, ...places, total]
   return at.flatMap((a, i) => { const b = at[i + 1] ?? a, k = Math.round((b - a) / EVERY_M); return [...(i ? [a] : []), ...Array.from({ length: Math.max(0, k - 1) }, (_, j) => a + ((b - a) * (j + 1)) / k)] }).slice(0, -1)
 }
 
-/** The fit by the sides alone is weak where the track turns back on itself: moved 2 m along its straights, a lap still lies on the line, but each
- *  way out is then longer than the line's and each way back shorter. So the lap is moved, a little at a time, to where the metres between two
- *  places differ least in all; one wide corner is one such difference wherever the lap lies. */
-function settled(places: readonly number[], total: number, end: number, line: Trace, lap: Trace | null): Alignment {
-  if (!lap) return null
-  const asked = [...places], at = (dx: number, dy: number): [Alignment, number] => {
-    const w = lapAlignment(asked, total, end, line, { d: lap.d, x: lap.x.map((v) => v + dx), y: lap.y.map((v) => v + dy) }, [0, 0], null, REACH_M)
-    let off = 0
-    if (w) for (let i = 1; i < w[0].length; i++) off += Math.abs(w[1][i]! - w[1][i - 1]! - w[0][i]! + w[0][i - 1]!)
-    return [w, w ? off + (asked.length + 2 - w[0].length) * LOST_M : Infinity]
-  }
-  let x = 0, y = 0, best = at(0, 0)
-  for (const step of STEPS_M) for (let moved = true, k = 0; moved && k < 6; k++) {
-    moved = false
-    for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) {
-      const t = at(x + dx, y + dy)
-      if (t[1] < best[1]) { best = t; x += dx; y += dy; moved = true }
+/** How far to the side a lap may pass a place and still be matched there. A kart track is 8 to 12 m wide: at the analysis app's 3 m, the laps of a real
+ *  recording had no match through two hairpins on end wherever one was driven wide, and the gap there was read up to 0.8 s off (WEB-262). */
+const REACH_M = 10
+const GATE_M = 10, SEARCH = 0.05   // the line's direction at a gate is taken over so much to either side; how far along the lap it is looked for, of the lap
+/** Where the lap crosses the gates that stand across the line at `places`, in its own metres; NaN: nowhere near. One gate is one place on the
+ *  track for every lap, whatever line it drives; the nearest point of a lap to a point of the line is square to that lap instead. */
+function crossings(places: readonly number[], line: Trace, lap: Trace, shift: (at: number) => [number, number]): number[] {
+  const total = line.d[line.d.length - 1]!, n = lap.d.length, k = Math.ceil(SEARCH * n), on = (by: number) => { const q = places.map((p) => Math.min(total, Math.max(0, p + by))); return [interp(q, line.d, line.x), interp(q, line.d, line.y)] as const }
+  const [x, y] = on(0), [ax, ay] = on(-GATE_M), [bx, by] = on(GATE_M)
+  return places.map((p, i) => {
+    const [sx, sy] = shift(p), px = x[i]! - sx, py = y[i]! - sy, l = Math.hypot(bx[i]! - ax[i]!, by[i]! - ay[i]!), tx = (bx[i]! - ax[i]!) / l, ty = (by[i]! - ay[i]!) / l, c = Math.round((p / total) * (n - 1))
+    const past = (j: number) => (lap.x[j]! - px) * tx + (lap.y[j]! - py) * ty, side = (j: number) => (lap.y[j]! - py) * tx - (lap.x[j]! - px) * ty
+    let best = REACH_M, at = NaN
+    for (let j = Math.max(0, c - k); j < Math.min(n - 1, c + k); j++) {
+      const f = past(j), g = past(j + 1)
+      if (!(f <= 0 && g > 0)) continue
+      const u = f / (f - g), off = Math.abs(side(j) + u * (side(j + 1) - side(j)))
+      if (off < best) { best = off; at = lap.d[j]! + u * (lap.d[j + 1]! - lap.d[j]!) }
     }
-  }
-  return best[0]
+    return at
+  })
 }
 
 /** Metres of the line → metres of the lap, by the corners' edges (metres of the line) and more where the two were matched. null: they were not. */
 export function matchTo(line: Trace, lap: Trace, edges: readonly number[]): Alignment {
   const total = line.d[line.d.length - 1]!, end = lap.d[lap.d.length - 1]!
   if (!edges.length || !(total > 0) || !(end > 0)) return null
-  const places = denser(edges, total), w = settled(places, total, end, line, laidOn(line, lap))
-  if (!w || w[0].length - 2 < MATCHED * places.length) return null
-  const a = [0], b = [0], fits = (p: number, q: number) => q >= SLOPE_MIN * p && q <= SLOPE_MAX * p
-  for (let i = 1; i < w[0].length - 1; i++) {
-    const p = w[0][i]!, q = w[1][i]!
-    if (fits(p - a[a.length - 1]!, q - b[b.length - 1]!) && fits(total - p, end - q)) { a.push(p); b.push(q) }
-  }
+  const places = denser(edges, total), shift = laidOn(line, lap)
+  if (!shift) return null
+  const at = crossings(places, line, lap, shift), a = [0], b = [0], fits = (p: number, q: number) => q >= SLOPE_MIN * p && q <= SLOPE_MAX * p
+  if (at.filter(Number.isFinite).length < MATCHED * places.length) return null
+  places.forEach((p, i) => { if (fits(p - a[a.length - 1]!, at[i]! - b[b.length - 1]!) && p > a[a.length - 1]! && fits(total - p, end - at[i]!)) { a.push(p); b.push(at[i]!) } })
   return a.length === 1 ? null : [Float64Array.of(...a, total), Float64Array.of(...b, end)]
 }
 

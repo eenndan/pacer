@@ -10,7 +10,7 @@ import { deltaOf } from './chartDraw'
 import { nameIn, nameOf } from './CompareStage'
 import { signed } from './CornerCards'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, summary } from './say'
-import { SPREAD } from './spread'
+import { SPREAD, widestThird } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, LEVEL_S, partLevel } from './types'
 import './Losses.css'
@@ -50,7 +50,7 @@ export function Headline(props: { st: Studio }) {
 }
 
 export function Losses(props: { st: Studio }) {
-  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), playing = useStudio(st, (s) => s.playing), slots = useStudio(st, (s) => s.slots)
+  const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), playing = useStudio(st, (s) => s.playing), slots = useStudio(st, (s) => s.slots), stretch = useStudio(st, (s) => s.stretch)
   const [all, show] = useState(false), laps = st.laps
   const lists = useMemo(() => (answer && focus ? lossesOf(answer, focus) : null), [answer, focus]), back = useMemo(() => (answer && focus ? lossesOf(answer, 0, focus) : null), [answer, focus])
   if (!focus) return null
@@ -67,20 +67,24 @@ export function Losses(props: { st: Studio }) {
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small>{others.length ? <span class="cs-others">{others.map((i) => { const by = p.ms[i]! - p.ms[0]!, far = Math.abs(by) >= partLevel(p, 0, i), hole = [0, i].some((k) => answer.spans[k]!.holes.some(([a, b]) => a < p.to && b > p.from)); return <span key={i} class="tnum" data-is={hole || !far ? 'level' : by > 0 ? 'loss' : 'gain'}><i class="cs-dot" data-slot={i}>{i + 1}</i>{hole ? '–' : signed(by)}</span> })}</span> : null}</span>
           <Spark d={d} from={p.from} to={p.to} />
           {/* A level part keeps its figure, in grey: the parts are the lap. */}
-          <span class="ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
+          <span class="ls-ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
           <span class="go"><Icon name={on && playing ? 'pause' : 'play'} fill size={18} /></span>
         </button>
       </li>
     )
   }
-  const you = who === 'You', walk = lost.slice(0, 3), only = !lost.length && !won.length, open = all || only
+  const you = who === 'You', walk = lost.slice(0, 3), only = !lost.length && !won.length, wide = only ? widestThird(answer, focus) : null, there = !!wide && part === null && stretch[0] === wide.span[0] && stretch[1] === wide.span[1]
   return (
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
         {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
       {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < 1000 * LEVEL_S ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
+      {/* Nothing stands out by itself: the third in which the gap grows, where GPS can tell that much. */}
+      {wide ? <ol class="cs-third"><li><button type="button" class="cs-row" aria-pressed={there} aria-label={`${wide.name} third of the lap: ${Math.abs(wide.ms / 1000).toFixed(2)} s ${wide.ms > 0 ? 'lost' : 'won'}. ${there && playing ? 'Pause' : 'Play it'}`} onClick={() => (there ? st.toggle() : st.play(wide.span))}>
+        <span class="n" /><span class="what"><b>The {wide.name} third</b><small>{wide.ms > 0 ? 'Where the gap grows most' : `Where ${you ? 'you gain' : `${who} gains`} most`}</small></span><Spark d={d} from={wide.span[0]} to={wide.span[1]} />
+        <span class="ls-ms"><DeltaPill s={wide.ms / 1000} level={wide.level / 1000} bare size="m" /></span><span class="go"><Icon name={there && playing ? 'pause' : 'play'} fill size={18} /></span></button></li></ol> : null}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
-      {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
+      {level.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only ? `All ${level.length} parts, level` : `${level.length} more, level`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
       <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.</p>
     </div>
   )
