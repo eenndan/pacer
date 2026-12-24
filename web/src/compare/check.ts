@@ -13,7 +13,7 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { widestThird } from './spread'
+import { restOf, runsOf, widestThird } from './spread'
 import { byMin, passIn, sameCorners, spreadOf, tally } from './habit'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
@@ -180,6 +180,13 @@ eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice
   const third = (ms: number[]) => { const x = widestThird(typed([none, ms]), 1); return x && [x.name, x.ms, x.span.map((v) => +v.toFixed(3))] }
   eq('the widest third', [third([0, 0, 10, 20, 0, 90, 60]), third([-60, -90, 0, 20, 0, 60, 60]), third([30, 30, 30, 30, 30, 30, 30])], [['last', 150, [0.714, 1]], ['first', -150, [0, 0.286]], null])
 }
+{ // Parts side by side that hold it together (WEB-290): the shortest such run, from corner to corner; not where one part has it, nor by a poor clock.
+  const run = (ms: number[], more: Partial<CompareAnswer> = {}) => runsOf({ ...typed([none, ms]), ...more }, 1).map((r) => [r.name, r.ms, r.from, r.to]), far = [0, 95, 65, 95, 10, 0, 0]
+  eq('a run', [run(far), run(far.map((v) => -v)), run([0, 90, 0, 60, 60, 60, 0]), run([0, 60, 60, 60, 0, 0, 0]), run([0, 240, 10, 10, 0, 0, 0])], [[['C1 to C2', 255, 1, 3]], [['C1 to C2', -255, 1, 3]], [], [], []])
+  eq('...by the clock, and with no GPS', [run(far, { unsteady: [0, 1] }), run(far, { unsteady: [3, 0] }), run(far, { spans: [{ brake: [], coast: [], holes: [] }, { brake: [], coast: [], holes: [[0.3, 0.4]] }] })], [[], [], []])
+  eq('...in words', [summary(typed([none, [10, 95, 65, 95, -10, 90, 69]]), you).slice(1), summary(typed([none, [0, -95, -65, -95, 0, 0, 0]]), you).slice(1)], [['0.26 s of it is in C1 to C2 together, the rest spread over the lap.'], ['0.26 s of it is in C1 to C2 together.']])
+  eq('...and the rest', restOf(typed([none, [10, 95, 65, 95, -10, 90, 69]]), 1), 159)
+}
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
 eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
@@ -338,6 +345,17 @@ for (const t of w.tracks) {
   eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
 }
 
+{ // WEB-283: what laps were driven with; what differs is said, never a time.
+  const { alike, apart, mostAlike, said } = await import('../social/setup'), a = { kartType: 'Two-stroke', tyres: { n: 40, of: 'laps' }, weightKg: 184 } as const, b = { kartType: 'Four-stroke', tyres: { n: 2, of: 'laps' }, weightKg: 162 } as const
+  eq('a setup said', [said(a), said({ tyres: { n: 0, of: 'sessions' } }), said({ tyres: { n: 1, of: 'sessions' }, weightKg: 162.5 }), said(undefined)], [['Two-stroke', 'tyres 40 laps', '184 kg'], ['new tyres'], ['tyres 1 session', '162.5 kg'], []])
+  eq('what differs', [apart(a, b), apart(b, a), apart(a, a), apart(a, undefined), apart(a, { tyres: { n: 2, of: 'sessions' } }), apart({ weightKg: 160.3 }, { weightKg: 160.1 })], [['Two-stroke v four-stroke', 'tyres 38 laps older', '22 kg heavier'], ['Four-stroke v two-stroke', 'tyres 38 laps newer', '22 kg lighter'], [], [], [], ['0.2 kg heavier']])
+  const of = (setup: object | undefined, more: object = {}) => ({ id: 'x', vehicleClass: 'Senior', conditions: 'Dry', lapTimeS: 50, setup, ...more }) as unknown as LapPost
+  eq('alike', [alike(of(a), of({ ...a, weightKg: 180 })), alike(of(a), of(b)), alike(of(a), of(a, { conditions: 'Wet' })), alike(of(a), of(undefined)), alike(of(a), of({ weightKg: 195 })), alike(of({ kartType: 'Gearbox' }), of({ weightKg: 180 })), alike(of(a), of({ kartType: a.kartType }))], [['same kart type', '4 kg apart', 'tyres as old'], null, null, null, null, null, null])
+  const all = [of(undefined), of({ weightKg: 180 }), of(a, { lapTimeS: 53 }), of(a, { lapTimeS: 51 })]
+  eq('the most alike first, and no lap dropped from the list given', [mostAlike(of(a), all).map((x) => [x.post.lapTimeS, x.why.length]), all.length], [[[51, 3], [53, 3], [50, 1]], 4])
+  const kits = w.posts.filter((p) => p.setup)
+  eq("the sample drivers'", [kits.length > w.posts.length / 2, kits.length < w.posts.length, kits.every((p) => p.setup!.weightKg === undefined || (p.setup!.weightKg >= 100 && p.setup!.weightKg <= 300))], [true, true, true])
+}
 // WEB-284: several passes of a corner against one lap, counted by the limits of a comparison.
 {
   const went = (min: number, ms: number, level = 100) => ({ min, ms, level }), base = went(20, 3000)

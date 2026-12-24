@@ -26,13 +26,15 @@ import { reacquire } from '../store/recent'
 import { hasHandles, homeOf, refsOf, type SessionRecord } from '../store/sessions'
 import { api } from './api'
 import { release } from './clipState'
-import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type ShareDraft, type Track, type VehicleClass, type Visibility } from './contracts'
+import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type LapSetup, type ShareDraft, type Track, type VehicleClass, type Visibility } from './contracts'
 import { refreshFeed, requestKey } from './kept'
 import { driven } from './maths'
 import { MentionInput } from './MentionInput'
 import { remember, sourcesOf, tokenOf, trackOf } from './mine'
 import { audience, captionOf, newest, trackOfLine } from './prefill'
 import { to } from './routes'
+import { said } from './setup'
+import { SetupFields } from './SetupFields'
 import { ghostOf, land } from './shareFly'
 import { Counts, Later, WHO, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
 import './shareSheet.css'
@@ -88,7 +90,7 @@ function honour({ honour: h, vehicleClass: cls }: LapPost): string {
 }
 
 type Cover = 'video' | 'art' | 'picture'
-type Panel = 'track' | 'class' | 'sky' | 'who' | null
+type Panel = 'track' | 'class' | 'sky' | 'setup' | 'who' | null
 const STEPS = ['Lap', 'Cover', 'Words'] as const
 const COVERS: Record<Cover, [string, IconName]> = { video: ['Video', 'video-camera'], art: ['Track art', 'path'], picture: ['Picture', 'images'] }
 const jpeg = (c: HTMLCanvasElement) => new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.86))
@@ -120,7 +122,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   const [track, setTrack] = useState(NEW), [name, setName] = useState(''), [caption, setCaption] = useState('')
   const [start, setStart] = useState(last), [own, setOwn] = useState<Partial<Answers>>({}), v = { ...start, ...own }   // `own`: picked by hand here
   const [mine, setMine] = useState<Mine | null>(null), [byLine, told] = useState(false), [diary, setDiary] = useState<Diary | undefined>(undefined)
-  const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false)
+  const [error, say] = useState<string | null>(null), [busy, setBusy] = useState(false), [ownSetup, setSetup] = useState<LapSetup | null>(null)
   const key = useRef(requestKey()).current   // a retry makes no second lap
 
   // ---- the cover
@@ -195,6 +197,12 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   useEffect(() => { void loadClips().then((m) => m.whyNoFiles().then(setNoFiles)).catch(() => {}) }, [files])
   useEffect(() => { look().catch((e) => say(lineOf(e))) }, [])
 
+  // ---- what it was driven with (WEB-283): the kart type of the last lap here, and the tyres of my private session record, go along only once they stood
+  // on the sheet and were left there. The weight is never filled in.
+  const before = mine?.track === track ? newest(mine.laps)?.setup : undefined, aged = !demo && diary?.tyre_laps !== undefined
+  const offered: LapSetup = { ...(before?.kartType ? { kartType: before.kartType } : {}), ...(aged ? { tyres: { n: diary!.tyre_laps!, of: 'laps' as const } } : {}) }, setup = ownSetup ?? offered, stood = useRef('')
+  useEffect(() => { if (step === 2 && !panel) stood.current = JSON.stringify(offered) })
+
   // ---- the words
   const offer = useMemo(() => (trace && mine?.track === track && tracks
     ? captionOf({ ...v, lapTimeS: lap.timeS, maxSpeed: trace.maxSpeed, laps: whole ? laps.length : 0 }, mine.laps, mine.from, tokenOf(session)) : ''), [trace, mine, track, tracks, whole, v.vehicleClass, v.conditions, v.visibility])
@@ -213,6 +221,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
 
   const submit = async () => {
     if (busy || !trace) return
+    const with_ = ownSetup ?? (stood.current === JSON.stringify(offered) ? offered : {})
     setBusy(true)
     say(null)
     // Safari deletes what a site kept once it has not been opened for a week, others when the disk is short (WEB-123).
@@ -226,8 +235,8 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const p0 = screen?.picture, art = view.current?.querySelector<HTMLCanvasElement>('.k-art canvas')
       const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip && art ? await jpeg(still(art, art.width, art.height)) : null
       if (!demo) { last = all; chosen = true }
-      const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
-      const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, cover, frame]) })
+      const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, ...(Object.keys(with_).length ? { setup: with_ } : {}), video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
+      const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, with_, cover, frame]) })
       await remember(session, lap.n, p.id, p.track.id)
       if (clip) loadClips().then(async (m) => { if (poster) await api.setMedia(p.id, { state: 'preparing', poster }).catch(() => {}); return m.makeClip(p.id, session, files, lap, !!poster) }).catch((e) => { console.error(e); release(p.id) })
       else if (poster) await api.setMedia(p.id, { state: 'still', poster }).catch((e) => { console.error(e); return api.setMedia(p.id, { state: 'failed', line: "This browser didn't keep the picture." }) })   // the lap itself is posted by now
@@ -248,7 +257,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
   // ---- drawn
   const where = track === NEW ? name || named || (tracks ? 'Name the track' : '…') : tracks?.find((t) => t.id === track)?.name ?? '…'
   const row = (icon: IconName, title: string, value: string, to: Exclude<Panel, null>) => (
-    <button type="button" class="mk-row" onClick={() => show(to)}><Icon name={icon} size={20} /><span>{title}</span><b>{value}</b><Icon name="caret-right" size={16} /></button>
+    <button type="button" class={`mk-row ${to === 'setup' ? 'whole' : ''}`} onClick={() => show(to)}><Icon name={icon} size={20} /><span>{title}</span><b>{value}</b><Icon name="caret-right" size={16} /></button>
   )
   const choices = <T extends string>(icon: IconName, all: readonly T[], on: T, set: (x: T) => void, said?: Record<T, string>): ComponentChildren =>
     all.map((x) => <SheetRow key={x} icon={<Icon name={icon} size={20} />} title={said?.[x] ?? x} on={x === on} onClick={() => { set(x); show(null) }} />)
@@ -256,6 +265,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     track: ['Track', () => <TrackPanel tracks={tracks ?? []} on={track} name={name} setName={setName} pick={(id) => { move(id); show(null) }} />],
     class: ['Class', () => choices('steering-wheel', VEHICLE_CLASSES, v.vehicleClass, (vehicleClass) => setOwn({ ...own, vehicleClass }))],
     sky: ['Conditions', () => choices('sun', CONDITIONS, v.conditions, (conditions) => setOwn({ ...own, conditions }))],
+    setup: ['Kart and weight', () => <SetupFields value={setup} set={setSetup} last={before?.weightKg} />],
     who: ['Who can see it', () => <>{choices('eye', ['public', 'followers', 'private'] as const, v.visibility, (visibility) => setOwn({ ...own, visibility }), WHO)}<p class="k-meta">Only public laps count for records.</p></>],
   }
   const back = () => (panel ? show(null) : step ? go(step - 1) : close()), title = panel ? PANELS[panel][0] : whole ? 'Post a session' : 'Post a lap'
@@ -295,8 +305,10 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
         {row('map-pin', 'Track', where, 'track')}
         {row('steering-wheel', 'Class', v.vehicleClass, 'class')}
         {row('sun', 'Conditions', v.conditions, 'sky')}
+        {row('gauge', 'Kart and weight', said(setup).join(' · ') + (setup.weightKg === undefined ? '' : ` (${WHO[setup.weightFor ?? 'private'].toLowerCase()})`) || 'Add', 'setup')}
         {row(v.visibility === 'private' ? 'lock-simple' : 'eye', 'Who can see it', WHO[v.visibility], 'who')}
       </div>
+      {aged && !ownSetup ? <p class="k-meta mk-from"><span>Tyre age from your session record</span><button type="button" class="k-btn small" onClick={() => { const { tyres: _, ...rest } = offered; setSetup(rest) }}>Leave it out</button></p> : null}
       {byLine ? <p class="k-meta">Track known by the line of the lap.</p> : null}
     </>
   )

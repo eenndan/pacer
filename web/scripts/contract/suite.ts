@@ -4,7 +4,7 @@
 
 import {
   ABOUT_MAX, CAPTION_MAX, CHALLENGE_MAX_MS, CHALLENGE_MIN_MS, CLUB_NAME_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, RIVALS_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, TITLE_MAX, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type ChallengeDraft, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
-  type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
+  type LapSetup, type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
 } from '../../src/social/contracts'
 import { FILM, film, still } from './film'
 import { twoClients } from './twoClients'
@@ -1313,6 +1313,71 @@ const suite: Record<string, Run> = {
     for (const until = performance.now() + 60_000; seen?.state === 'preparing' && performance.now() < until;) { await new Promise((r) => setTimeout(r, 200)); seen = (await api.post(theirs!.id)).media }
     if (seen) ok(seen.state === 'ready' ? seen.video?.url && seen.video.t.length === theirs!.trace.t.length : seen.state === 'failed' && seen.line, `a listed video, opened: ${JSON.stringify(seen).slice(0, 200)}`)
     return `preparing, with a poster, ready and failed, each said twice; the clip's bytes whole and by range, wherever they came from; ${bad.length} whose figures are wrong refused; the filter follows; another's, opened, is ${seen?.state ?? 'not there'}`
+  },
+
+  // WEB-283. What a lap was driven with: as typed, or not at all; the weight for whom its driver chose, and in a file only when asked for.
+  async 'what it was driven with'(api, target) {
+    const like = (await lapsOf(api))[0]!, all = { kartType: 'Two-stroke', tyres: { n: 3, of: 'sessions' }, weightKg: 162.5 } as const, { weightKg: _, ...rest } = all
+    const bare = await sharing(api, like, 50), own = await sharing(api, like, 51, { setup: { ...all } })
+    same([bare.setup, 'setup' in bare, own.setup], [undefined, false, { ...all, weightFor: 'private' }], 'nothing said; a weight nobody was chosen for')
+    same((await sharing(api, like, 52, { setup: {} })).setup, undefined, 'an empty setup')
+    same((await target.open().post(own.id)).setup, own.setup, 'to a second client')
+    ok(!own.editedAt, 'edited, at its share')
+
+    // Hostile values: refused at a share and at an edit, nothing kept.
+    const n = (await lapsOf(api)).length, bad: [string, unknown][] = [['null', null], ['a list', []], ['words', 'heavy'], ['a kart there is not', { kartType: 'Rocket' }], ['a kart named as a method', { kartType: 'toString' }], ['a kart that is a list', { kartType: ['Gearbox'] }],
+      ['a weight in words', { weightKg: '162' }], ['no number for a weight', { weightKg: NaN }], ['a weight without end', { weightKg: Infinity }], ['a weight under nothing', { weightKg: -5 }], ['a weight of nothing', { weightKg: 0 }], ['the weight of a ship', { weightKg: 1e9 }],
+      ['half a session', { tyres: { n: 1.5, of: 'sessions' } }], ['tyres under new', { tyres: { n: -1, of: 'laps' } }], ['tyres in hours', { tyres: { n: 1, of: 'hours' } }], ['tyres of a million laps', { tyres: { n: 1e6, of: 'laps' } }], ['tyres with a name', { tyres: { n: 1, of: 'laps', name: '<b>' } }], ['tyres in words', { tyres: 'old' }],
+      ['a reader there is not', { weightKg: 160, weightFor: 'all' }], ['a height', { heightCm: 180 }], ['a time put right', { correctedS: 40 }]]
+    for (const [what, setup] of bad) {
+      await refused(api.share(await draftOf(api, like, 49, { setup: setup as LapSetup })), 'invalid', `a lap with ${what}`)
+      // Over JSON a number that is none is null, which in an edit takes the weight away.
+      if (!/^no number|without end/.test(what)) await refused(api.editPost(own.id, { caption: 'slipped in', setup: setup as LapSetup }), 'invalid', `an edit with ${what}`)
+    }
+    same([(await lapsOf(api)).length, await api.post(own.id)], [n, own], 'after the refusals')
+
+    // Who sees the weight: its driver, and whom they chose; the rest of it whoever sees the lap.
+    const other = target.as?.(like.author.handle), me = (await api.me())!
+    if (other) {
+      const seen = async () => [(await other.post(own.id)).setup, (await lapsOf(other)).find((p) => p.id === own.id)?.setup, (await other.leaderboard(own.track.id, { vehicleClass: own.vehicleClass })).find((r) => r.post.id === own.id)?.post.setup]
+      await other.follow(me.handle, false)
+      const hides = (l: (LapSetup | undefined)[], what: string) => { for (const s of l) if (s) same(s, rest, what) }
+      hides(await seen(), 'my weight, to another'); same((await seen())[0], rest, 'the rest of it, to another')
+      await other.follow(me.handle)
+      hides(await seen(), 'my weight, mine alone, to a follower')
+      const wide = await api.editPost(own.id, { setup: { weightFor: 'followers' } })
+      same([wide.setup, wide.editedAt, (await seen())[0]], [{ ...all, weightFor: 'followers' }, undefined, all], 'for followers, to one')
+      await other.follow(me.handle, false)
+      hides(await seen(), 'for followers, to somebody who is none')
+      await api.editPost(own.id, { setup: { weightFor: 'public' } })
+      same((await seen())[0], all, 'for everyone')
+      await api.signOut()
+      same((await api.post(own.id)).setup, all, 'signed out, what everyone sees')
+      await api.signIn({ handle: 'weighed', name: 'Weighed' })
+      await api.editPost(own.id, { setup: { weightFor: 'private' } })
+      await api.signOut()
+      same((await api.post(own.id)).setup, rest, 'signed out, a weight of mine alone')
+      await api.signIn({ handle: 'weighed', name: 'Weighed' })
+    }
+
+    // In a file: never the weight unless asked for, and never whom it is shown to.
+    const plain_ = (await api.exportPost(own.id)).lap, heavy = (await api.exportPost(own.id, true)).lap
+    same([plain_.setup, heavy.setup, /weight/i.test(flat(plain_))], [rest, all, false], 'in a file')
+    // Taken away again, a part at a time.
+    const light = await api.editPost(own.id, { setup: { weightKg: null } })
+    same([light.setup, light.editedAt, (await api.exportPost(own.id, true)).lap.setup], [rest, undefined, rest], 'the weight taken away, told to nobody')
+    ok((await api.editPost(own.id, { setup: { tyres: { n: 0, of: 'laps' } } })).editedAt, 'other tyres are an edit')
+    same((await api.editPost(own.id, { setup: { tyres: null, kartType: null } })).setup, undefined, 'all of it taken away')
+
+    // A file of a friend: kept as it says; what only a newer Pacer knows is passed over, and what is no setup is refused with the lap.
+    await api.removeAll()
+    const from = (k: number, setup: unknown) => ({ ...heavy, author: { ...heavy.author, handle: 'friend', name: 'A Friend' }, setup, trace: { ...heavy.trace, t: heavy.trace.t.map((v, i) => (i === k ? v + 0.001 : v)) }, telemetry: undefined }) as SharedLap
+    same((await api.importPost(from(1, { ...all, weightFor: 'public', heightCm: 180 }))).post.setup, all, 'from a file')
+    same((await api.importPost(from(2, { kartType: 'Hydrogen', tyres: { n: 2, of: 'hours' }, weightKg: 150 }))).post.setup, { weightKg: 150 }, 'from a newer Pacer')
+    same((await api.importPost(from(3, undefined))).post.setup, undefined, 'from an older one')
+    let k = 4
+    for (const [what, setup] of [['null', null], ['a list', []], ['a weight in words', { weightKg: '1' }], ['a weight of a ship', { weightKg: 1e9 }], ['a kart that is an object', { kartType: {} }], ['a kart of a million letters', { kartType: 'x'.repeat(1e6) }], ['half a lap', { tyres: { n: 0.5, of: 'laps' } }], ['tyres of nothing', { tyres: {} }]] as [string, unknown][]) await refused(api.importPost(from(k++, setup)), 'invalid', `a file with ${what}`)
+    return `${bad.length} hostile setups refused twice and 8 in files; the weight ${other ? 'to whom it is for and nobody else' : 'SKIP by another: the target cannot sign in as another'}; in a file only when asked for; taken away again`
   },
 
   // WEB-117. The words and tags of a lap after its share; never what was driven.

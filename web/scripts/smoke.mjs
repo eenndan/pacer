@@ -13,7 +13,7 @@
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -333,6 +333,53 @@ const WALKS = {
       await page.keyboard.press('Escape')
     }
   } },
+  // The demo's film as a video that has no telemetry (WEB-286). Its index plays one lap's frames over and over, so which of them is on the screen says where on
+  // the lap it is: lined up by the line alone, the two are to show the same place.
+  'compare-plain-video': async ({ page, go, on, step }) => {
+    const path = join(web, 'src/demo/demo.mp4'), b = readFileSync(path), at = []
+    let o = b.indexOf('stts') + 8, t = 0, n = 500
+    for (let i = 0, runs = b.readUInt32BE(o); i < runs; i++) for (let c = b.readUInt32BE(o + 4 + 8 * i); c > 0; c--) { at.push(t / 30000); t += b.readUInt32BE(o + 8 + 8 * i) }
+    o = b.indexOf('stsz') + 16
+    const size = (i) => b.readUInt32BE(o + 4 * i), same = (n) => { for (let i = 3000; i < 3300; i++) if (size(i) !== size(i + n)) return false; return true }
+    while (!same(n)) n++
+    const frame = (s) => at.findLastIndex((x) => x <= s + 1e-6), sheet = on('dialog', 'Line up a video'), press = (name) => sheet.getByRole('button', { name, exact: true }).click()
+    const times = () => sheet.locator('video').evaluateAll((all) => all.map((v) => v.currentTime)), still = () => until(page, () => { const v = [...document.querySelectorAll('dialog video')]; return v.length === 2 && v.every((x) => x.readyState >= 2 && !x.seeking) }, 'the two pictures do not come')
+    const aim = async (s) => { await still(); await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s); await page.waitForTimeout(150); await still() }
+    const add = async (file) => { await on('button', 'Add a lap').click(); const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^A video without telemetry/).click()]); await asked.setFiles(file); await sheet.waitFor() }
+    await demo({ go, on })
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    step('a file that is no video')
+    await add({ name: 'notes.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video at all') })
+    await sheet.getByRole('alert').filter({ hasText: 'can’t play this file' }).waitFor()
+    await press('Close')
+    step('mark the line')
+    await sheet.waitFor({ state: 'detached' })
+    await add(path)
+    for (const name of ['Start is here', 'Finish is here']) {
+      await sheet.getByRole('button', { name }).waitFor()
+      await still()
+      await aim(at[frame((await times())[0]) - 3 * n] + 0.002)   // lap 4, beside my lap 7
+      await press(name)
+    }
+    step('play both')
+    await press('Play both')
+    await sheet.getByText('Lined up by you').waitFor()
+    let most = 0
+    for (let i = 1; i < 20; i++) { await aim(i / 20); const [x, y] = await times(); most = Math.max(most, Math.abs(frame(y) - frame(x) + 3 * n)) }
+    expect(most <= 8, `the two are ${most} of ${n} frames of the lap apart`)
+    await press('Play')
+    await plays(page, 2)
+    await press('Pause')
+    const said = await sheet.getByRole('table').innerText()
+    expect(/Start to Finish\s+45\.\d\d s ± 0\.1\d/.test(said) && !/km\/h|mph|[+−]\d/.test(said), `the time between the marks says: ${said}`)
+    step('the file is asked for again')
+    await press('Close')
+    await sheet.waitFor({ state: 'detached' })
+    await on('button', 'Add a lap').click()
+    await on('button', /demo\.mp4 has your marks: choose it again/).waitFor()
+    expect(/^#\/compare\/open-4\/open-7(\?|$)/.test(await page.evaluate(() => location.hash)), 'the video has become a lap')
+    return `the same place to ${most} of ${n} frames of a lap`
+  },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
@@ -346,6 +393,69 @@ const WALKS = {
     await page.getByRole('article').filter({ hasText: words }).waitFor()
     await page.reload()
     await page.getByRole('article').filter({ hasText: words }).waitFor()
+  },
+  'fair-reference': async ({ page, go, on, step }) => {
+    // What a lap was driven with (WEB-283): typed on the sheet, on its page, the weight taken away again; and beside a rival's in the studio.
+    await demo({ go, on })
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
+    await on('menuitem', /^Post lap/).click()
+    const words = 'Weighed in', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
+    step('its setup')
+    await sheet.getByRole('button', { name: /^Kart and weight Add/ }).click()
+    const panel = page.locator('.mk-panel')
+    await panel.getByRole('button', { name: 'Two-stroke' }).click()
+    await panel.getByRole('textbox', { name: 'Tyre age' }).fill('3')
+    expect(!(await panel.getByRole('radiogroup', { name: 'Who sees your weight' }).count()), 'it is asked who sees a weight nobody typed')
+    await panel.getByRole('textbox', { name: /^Weight/ }).fill('9')
+    await panel.getByText('40 to 3000 kg').waitFor()
+    await panel.getByRole('textbox', { name: /^Weight/ }).fill('162,5')
+    expect(await panel.getByRole('radio', { name: 'Only me' }).getAttribute('aria-checked') === 'true', 'a weight does not start as mine alone')
+    await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click()
+    await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg (only me)').waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: 'Post', exact: true }).click()
+    await page.getByRole('article').filter({ hasText: words }).waitFor()   // on Home first: the sheet goes there by itself
+    step('its page')
+    await on('button', 'See it').click()
+    await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg').waitFor()
+    await page.getByText('only you see the weight').waitFor()
+    // In a file to a friend with one more lap of the recording: the weight in neither, then in both.
+    step('in a file')
+    const texts = async () => page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile()).text())
+    for (const weight of [false, true]) {
+      await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+      await page.getByRole('dialog').getByText('Send to a friend').click()
+      if (!weight) {
+        await page.getByRole('dialog').getByRole('textbox', { name: /name/i }).fill('Weighed')
+        await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click()
+      }
+      const form = page.locator('form.save'), mine = form.getByRole('switch', { name: /My weight/ })
+      await form.locator('.k-chips button').first().click()
+      expect(await mine.getAttribute('aria-checked') === 'false', 'the weight goes in a file unasked')
+      if (weight) await mine.click()
+      await form.getByText(weight ? /your weight with the kart/ : /1 more of your laps/).waitFor()
+      await page.waitForTimeout(500)
+      await form.getByRole('button', { name: /^Save file/ }).click()
+      await page.getByRole('button', { name: 'Done' }).click()
+      const text = await texts(), n = text.split('"weightKg":162.5').length - 1, laps = text.split('"kartType":"Two-stroke"').length - 1
+      expect(laps === 2 && n === (weight ? 2 : 0) && !text.includes('weightFor'), `a file of ${laps} laps has ${n} weights, asked for: ${weight}`)
+      await page.keyboard.press('Escape')
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+    }
+    step('the weight taken away')
+    await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Edit/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Leave it out' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('only you see the weight').waitFor({ state: 'detached' })
+    await page.getByText('Two-stroke · tyres 3 sessions', { exact: true }).waitFor()
+    step('in the studio')
+    await go('#/compare/s156/s1')
+    const both = on('group', 'What they were driven with')
+    await both.waitFor()
+    return (await both.innerText()).replace(/\s+/g, ' ')
   },
   'comment-at-a-place': async ({ page, go, on }) => {
     await go('#/lap/s1')

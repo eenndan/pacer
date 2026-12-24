@@ -1,4 +1,5 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
+import { runsOf } from '../compare/spread'
 import { partLevel } from '../compare/types'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
@@ -181,8 +182,9 @@ function useKeys(st: Studio): void {
       const el = e.target as HTMLElement
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || el.matches?.('input:not([type=range]), textarea, select, [contenteditable]')) return
       const loss = (by: 1 | -1): void => {
-        const all = st.byLoss().filter((i) => st.lossMs(i) >= partLevel(st.s.answer!.parts[i]!, 0, st.s.focus)), at = all.indexOf(st.s.part ?? -1), i = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length]
-        if (i !== undefined) st.select(i)
+        const { answer, focus, part, stretch } = st.s, go = [...st.byLoss().filter((i) => st.lossMs(i) >= partLevel(answer!.parts[i]!, 0, focus)).map((i) => ({ ms: st.lossMs(i), on: part === i, to: () => st.select(i) })),
+          ...(answer ? runsOf(answer, focus).filter((r) => r.ms > 0) : []).map((r) => ({ ms: r.ms, on: part === null && stretch[0] === r.span[0] && stretch[1] === r.span[1], to: () => st.play(r.span) }))].sort((p, q) => q.ms - p.ms), at = go.findIndex((x) => x.on)
+        go[at < 0 ? (by > 0 ? 0 : go.length - 1) : (at + by + go.length) % go.length]?.to()
       }
       const run = ({ ArrowDown: () => (e.shiftKey ? st.corner(1) : loss(1)), ArrowUp: () => (e.shiftKey ? st.corner(-1) : loss(-1)), n: () => loss(1), p: () => loss(-1), t: () => st.lookNext(), h: () => st.along(st.s.axis === 'm' ? 's' : 'm'), i: () => openRows(st), y: () => void copyLink(st), r: () => { if (e.shiftKey) st.refer(st.s.focus); else if (st.s.slots.length > 1) st.runRace(!st.s.race) }, Escape: () => (st.s.race ? st.runRace(false) : st.whole()),
         '?': () => void openSheet({ title: 'Keys' }, () => <dl class="cs-keys">{KEYS.map(([k, what]) => <div key={k}><dt>{k}</dt><dd>{what}</dd></div>)}</dl>) } as Record<string, () => void>)[e.key.length === 1 ? e.key.toLowerCase() : e.key]

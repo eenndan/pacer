@@ -15,7 +15,7 @@ import { to } from './routes'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
 const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Followers', nobody: 'Nobody' }, WRITE: Record<Messagers, string> = { everyone: 'Everyone', following: 'People I follow', nobody: 'Nobody' }
-const HOLDS = ['Your name and handle', "The track's name, length and outline", 'The lap time and its thirds; of a session, every lap', 'Speed, line and g-forces along the lap', 'Class, conditions and caption', 'That another logger recorded it, where one did', 'The day you shared it', "With a video: the lap's picture and sound"]
+const HOLDS = ['Your name and handle', "The track's name, length and outline", 'The lap time and its thirds; of a session, every lap', 'Speed, line and g-forces along the lap', 'Class, conditions and caption', 'That another logger recorded it, where one did', 'Kart type and tyre age, if you typed them; your weight only for whom you chose', 'The day you shared it', "With a video: the lap's picture and sound"]
 const LEFT = ['The place on Earth', "The recording's file name", 'When it was recorded', 'The camera']
 
 const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : r.kind === 'driver' ? r.who!.name : `${r.who!.name}'s ${r.kind}`)

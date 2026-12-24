@@ -24,6 +24,25 @@ export type Conditions = (typeof CONDITIONS)[number]
 export const VISIBILITIES = ['public', 'followers', 'private'] as const
 export type Visibility = (typeof VISIBILITIES)[number]
 
+/** What a lap was driven with (WEB-283), as its driver typed it, each part optional: nothing is measured, and nothing is worked out from it but what differs. */
+export const KART_TYPES = ['Four-stroke', 'Two-stroke', 'Gearbox', 'Electric'] as const
+export type KartType = (typeof KART_TYPES)[number]
+export const TYRE_UNITS = ['sessions', 'laps'] as const
+/** How much the set had done, 0: new. */
+export interface TyreAge { n: number; of: (typeof TYRE_UNITS)[number] }
+/** The kart, or the car, and its driver together, kg: from, to. */
+export const WEIGHT_KG = [40, 3000] as const
+export interface LapSetup {
+  kartType?: KartType
+  tyres?: TyreAge
+  /** To the 100 g. There only for whom its driver lets see it; to anybody else as if it was never said. */
+  weightKg?: number
+  /** Who sees the weight, of those who see the lap. Told to its driver alone, and there exactly when the weight is; 'private' unless chosen. */
+  weightFor?: Visibility
+}
+/** Each absent to stay as it is, null to be taken away. */
+export type SetupEdit = { [K in Exclude<keyof LapSetup, 'weightFor'>]?: LapSetup[K] | null } & Pick<LapSetup, 'weightFor'>
+
 export interface User {
   id: string
   /** Unique, lower case, HANDLE_RE; what `#/u/:handle` names. */
@@ -184,6 +203,8 @@ export interface LapPost {
   createdAt: number
   vehicleClass: VehicleClass
   conditions: Conditions
+  /** Absent: nothing was said, or nothing this reader may see. */
+  setup?: LapSetup
   caption: string
   visibility: Visibility
   /** Each third of the lap's distance; they sum to lapTimeS to the millisecond. */
@@ -225,12 +246,12 @@ export interface LapPost {
   demo?: true
   /** Whom the caption names (WEB-117); absent: nobody this reader may know of. */
   mentions?: Mention[]
-  /** When its caption, class or conditions were last changed (WEB-117); absent: never. */
+  /** When its caption, class, conditions, kart type or tyres were last changed (WEB-117); absent: never. A change of the weight is not told: not everyone sees it. */
   editedAt?: number
 }
 /** What an author may change of a lap once it is shared (WEB-117), each absent to stay as it is. What was driven, that is its time, its
  *  thirds, its telemetry, its track and its session, is not among them, and never will be. */
-export interface PostEdit { caption?: string; vehicleClass?: VehicleClass; conditions?: Conditions }
+export interface PostEdit { caption?: string; vehicleClass?: VehicleClass; conditions?: Conditions; setup?: SetupEdit }
 
 /** An `@handle` in a caption or a comment, as whom its writer meant (WEB-117). The text itself stays plain text. */
 export interface Mention {
@@ -251,6 +272,8 @@ export interface SharedLap {
   sharedAt: number
   vehicleClass: VehicleClass
   conditions: Conditions
+  /** Never with `weightFor`; with the weight only where its driver put it in. */
+  setup?: LapSetup
   caption: string
   visibility: Visibility
   /** For other readers of the file; `importPost` works them out from the trace. */
@@ -677,6 +700,8 @@ export interface ShareDraft {
   telemetry?: LapTelemetry
   vehicleClass: VehicleClass
   conditions: Conditions
+  /** 'invalid' for anything LapSetup does not name. */
+  setup?: LapSetup
   caption: string
   visibility: Visibility
   /** A clip will follow: the post starts with `media.state` 'preparing'. */
@@ -782,8 +807,8 @@ export interface SocialApi {
   /** Who may see one of the user's own laps, from now on (WEB-111). Its place in time stays that of the share. */
   setVisibility(postId: string, visibility: Visibility): Promise<LapPost>
   /** One of the user's own laps, to be given to somebody (WEB-115): `clip` and `poster` once its video is ready. Another's is
-   *  'forbidden'. lapFile.ts makes one file of it. */
-  exportPost(postId: string): Promise<{ lap: SharedLap } & LapFiles>
+   *  'forbidden'. lapFile.ts makes one file of it. Without the weight, unless asked for (WEB-283). */
+  exportPost(postId: string, withWeight?: boolean): Promise<{ lap: SharedLap } & LapFiles>
   /** Keeps a lap somebody gave the user, under its author's name (WEB-115). Everything in it is a stranger's: whatever is
    *  out of its range is 'invalid', and then nothing is kept. `added` is false when the lap was here already: that one
    *  is the answer, with the clip it lacked if this brings one. Needs nobody signed in. */
