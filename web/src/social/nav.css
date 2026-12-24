@@ -51,6 +51,8 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
 
 #social { display: none; min-width: 0; }
 body.social > #app { display: none; }
+/* As tall as its page, so that the room kept for the dock is below the page and not behind it (WEB-216). */
+body.social { height: auto; min-height: 100%; }
 body:is(.social, .home) > #social { display: block; }
 @media (max-width: 767px) { .error:not(.alone) { bottom: calc(var(--bar-b) + var(--s3)); } }
 /* What becomes of a lap file (WEB-115), over any page. */

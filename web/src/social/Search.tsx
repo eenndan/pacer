@@ -50,7 +50,7 @@ function Before() {
           {old.data.map((r) => <div key={r.id} class="sr-old"><Row href={r.id} title={r.title} line={r.line} keep={r.seed === undefined ? {} : { seed: r.seed }} pic={r.seed === undefined ? <span class="sr-pic icon"><Icon name="clock" /></span> : <Avatar user={{ name: r.title, avatarSeed: r.seed }} size={44} />} />
             <button type="button" class="k-icon-btn" aria-label={`Forget ${r.title}`} onClick={() => void recent.remove(r.id)}><Icon name="x" size={18} /></button></div>)}</section>
       ) : null}
-      {!who.data ? <Skeleton h={214} radius={18} /> : who.data.length ? <section aria-labelledby="sr-who"><h2 id="sr-who">Suggested for you</h2><ul class="dcs">{who.data.slice(0, 6).map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul></section> : null}
+      {!who.data ? <Skeleton h={214} radius={18} /> : who.data.length ? <section aria-labelledby="sr-who"><h2 id="sr-who">Suggested for you <span class="k-chip tag">Sample drivers</span></h2><ul class="dcs">{who.data.slice(0, 6).map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul></section> : null}
     </>
   )
 }
