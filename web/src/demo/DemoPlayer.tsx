@@ -14,7 +14,7 @@ import { VirtualClockSync } from './virtualClock'
 export interface DemoPlayerProps {
   session: Session
   lapN: number | null
-  onFrame?: (sampleIdx: number) => void
+  onFrame?: (sampleIdx: number, mediaT: number) => void
   apiRef?: { current: VirtualClockSync | null }
   /** WEB-176: the film is about to take this view's place; what the player it gets is to go on from. */
   carry: (go: (to: SyncApi) => void) => void
@@ -137,7 +137,7 @@ export default function DemoPlayer(props: DemoPlayerProps) {
     const off = sync.onFrame((idx, t) => {
       at = [idx, t]
       const p = propsRef.current
-      p.onFrame?.(idx)
+      p.onFrame?.(idx, t)
       draw(c, p.session, idx, t)
       const lap = p.lapN === null ? undefined : p.session.laps.find((l) => l.n === p.lapN)
       const el = clockRef.current

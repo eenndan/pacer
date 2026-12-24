@@ -30,7 +30,7 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
 
 // WEB-235: a stranger may have written the file. What the community's features keep comes back whole, and anything else than that does not.
 {
-  const { SHAPES, shaped } = await import('../../src/community/shape'), at = 5, by = 'me', drawing = { v: 1, at: 0.4, holdS: 2, layers: [{ postId: 'u-1', clipS: 3, shapes: [{ k: 'pen', p: [[0.1, 0.1], [0.5, 0.5]], c: 'a', w: 0.009 }, { k: 'text', at: [0.2, 0.2], s: 'late', c: 'white' }] }] }
+  const { SHAPES, atTracks, shaped } = await import('../../src/community/shape'), at = 5, by = 'me', drawing = { v: 1, at: 0.4, holdS: 2, layers: [{ postId: 'u-1', clipS: 3, shapes: [{ k: 'pen', p: [[0.1, 0.1], [0.5, 0.5]], c: 'a', w: 0.009 }, { k: 'text', at: [0.2, 0.2], s: 'late', c: 'white' }] }] }
   const note = { atM: 5, toM: 9, id: 'n1', text: 'Later', mark: { shape: 'ring', x: 1, y: 2 }, drawing }, lap = { kind: 'lap', postId: 's1', at: { atM: 3 } }, side = { id: 'u-1', at, s: 50 }
   const talk = { v: 1, ms: 9000, first: { f: 0, playing: false, rate: 1, lock: 'place', span: [0, 1], look: { view: 'side', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'br', big: 0 }, zoom: { k: 1, x: 0, y: 0 } }, ink: [] }, events: [{ at: 5, f: 0.1, playing: true }, { at: 9, f: 0.2, ink: [0] }], ink: { ...drawing, layers: [{ ...drawing.layers[0], shapes: [drawing.layers[0]!.shapes[0]] }] }, words: 'Brake later', sound: 'audio/webm' }
   const KEPT: Record<string, object> = {
@@ -41,6 +41,8 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
     'review-asks': { id: 'rq-1', by, postId: 'u-1', vs: 's1', ask: 'Where?', corners: [3], people: ['s-1'], clubId: 'c', anyone: true, at, closed: true }, reviews: { id: 'rv-1', by, of: 'rq-1', at, first: 3, summary: 'x', notes: [{ atM: 1, toM: 2, id: 'rv-1-0', kind: 'try', text: 'x', done: true }] }, 'review-marks': { id: 'me|rv-1', by, of: 'rv-1', at },
     threads: { id: 'th-1', by, people: ['s-1'], name: 'Us', at }, messages: { id: 'ms-1', by, thread: 'th-1', at, text: 'Hi', attach: { kind: 'duel', id: 'du-1' }, replyTo: 'ms-0', deleted: true }, 'thread-marks': { id: 'me|th-1', by, thread: 'th-1', seen: at, muted: true, left: at, accepted: true },
     duels: { id: 'du-1', by, to: 's-1', trackId: 't', vehicleClass: 'Junior', conditions: 'Dry', format: 'improved', days: 7, askedAt: at, answer: { at, yes: true }, result: { from: side, to: null, scores: [0.2, null], starts: [50, null], winner: 'from', corners: { from: 1, to: 2, level: 3 } }, drove: 1 }, 'duel-talk': { id: 'dw-1', by, duelId: 'du-1', text: 'x', at },
+    'club-days': { id: 'cd-1', by, at, club: 'c-1', day: 'q~Senior~Dry~2026-12-20~2026-12-21', title: 'Sunday' }, 'club-corners': { id: 'c-1|3', by, at, club: 'c-1', week: 3, track: 'q', vehicleClass: 'Senior', corner: 4 }, 'club-notes': { id: 'cn-1', by, at, club: 'c-1', track: 'q', vehicleClass: 'Senior', corner: 4, text: 'Later' },
+    'club-guests': { id: 'c-1|f:anna:Anna', by, at, club: 'c-1', user: 'f:anna:Anna' }, 'club-covers': { id: 'c-1', by, at, track: 'q' },
     guesses: { id: 'me w3', by, week: 3, a: 's1', b: 's2', quicker: 'a', corner: 4 },
   }
   const sorted = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x)), is = (c: string, v: unknown) => shaped({ c, v }, by)?.v
@@ -56,6 +58,10 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   if ((is('messages', { ...KEPT.messages, at: 9e12, text: 'An\u202ena' }) as unknown as { at: number; text: string }).at > Date.now()) fail('a message of tomorrow stands above all')
   if ((is('messages', { ...KEPT.messages, text: 'An\u202ena' }) as unknown as { text: string }).text !== 'Anna') fail('a sign that turns the text about is kept')
   { const { result: _, ...on } = KEPT.duels as { result: object; drove: number }; if ('drove' in (is('duels', on) as object)) fail('a duel that runs says its opponent has driven, and those laps are in no backup') }
+  // WEB-256: what a club keeps at a track goes with it, and nothing else changes.
+  const went = (v: object) => JSON.stringify(atTracks(v, new Map([['q', 'q2'], ['t', 'q2']]))), days = KEPT['club-days'] as { day: string }
+  for (const k of ['club-days', 'club-corners', 'club-notes', 'club-covers', 'duels']) { const v = JSON.stringify(KEPT[k]); if (went(KEPT[k] as object) !== v.replace(/"[qt]"/, '"q2"').replace('"q~', '"q2~')) fail(`${k}: not at the track that is here`) }
+  if (!days.day.startsWith('q~') || went(KEPT['club-guests'] as object) !== JSON.stringify(KEPT['club-guests'])) fail('a record with no track is changed')
   if (shaped({ c: 'later-kind', v: {} }, by) !== undefined || shaped({ c: '__proto__', v: {} }, by) !== null) fail('a collection nobody knows')
   const used = new Set(readdirSync(new URL('../../src', import.meta.url).pathname, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => { const s = readFileSync(join(new URL('../../src', import.meta.url).pathname, f), 'utf8'); return [...s.matchAll(/\bcollection<.*?>\(('[a-z-]+'|[A-Z]+)\)/g)].map(([, n]) => (n!.startsWith("'") ? n!.slice(1, -1) : new RegExp(`${n} = '([a-z-]+)'`).exec(s)![1]!)) }))
   // Which badges are hidden says nobody's `by`, so no backup has it.

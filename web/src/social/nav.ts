@@ -5,6 +5,7 @@
 // WEB-203: a rail at the left (its words go where there is no room), on a phone a bar at the bottom, and one at the top of Home and Me.
 // Their room is index.html's (--rail, --bar-b, --bar-t), so their arrival moves nothing.
 
+import { gently } from '../kit/theme'
 import './nav.css'
 import { h, render } from 'preact'
 import type { Lap, Session } from '../contracts'
@@ -127,6 +128,9 @@ function sync(): void {
   shown = page !== 'analyse'
   // Home keeps the drop screen's card (or how far the scan is) at its top, until a session has taken its place.
   const band = page === 'home' && !!document.getElementById('drop'), body = document.body
+  // The screen a video is added on: dark, with two laps behind it (WEB-260).
+  const drop = document.getElementById('drop')
+  if (page === 'analyse' && drop) { drop.dataset.theme = 'dark'; void import('./openHero').then((m) => m.openHero()).catch(console.error) } else if (drop) delete drop.dataset.theme
   body.dataset.page = page === 'home' || page === 'analyse' ? page : name ?? ''
   body.classList.toggle('home', band)
   body.classList.toggle('social', shown && !band)
@@ -176,7 +180,13 @@ addEventListener('scroll', () => {
   y = now
 }, { passive: true })
 // The page one is on, pressed again: its top.
-nav.addEventListener('click', (e) => { if ((e.target as Element).closest('[aria-current]') && shown) scrollTo({ top: 0, behavior: 'smooth' }) })
+nav.addEventListener('click', (e) => {
+  const a = (e.target as Element).closest('a[aria-current]')
+  if (!a || !shown || e.metaKey || e.ctrlKey || e.shiftKey) return
+  // Watch gives its address the lap it is at, and has a scroll of its own.
+  if (a === watch && document.querySelector('.w')) { e.preventDefault(); dispatchEvent(new Event('pacer:top')) }
+  else if (a.getAttribute('href') === (location.hash || '#/')) scrollTo({ top: 0, behavior: gently() })
+})
 
 addEventListener('hashchange', sync)
 phone.addEventListener('change', sync)

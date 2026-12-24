@@ -1,7 +1,7 @@
 // Everything the user made here, in one file, and back (WEB-157): what goes in, what a restore would do, and doing it whole or not
 // at all. The file's layout is backupFile.ts's and what may come out of one backupCheck.ts's; BACKUP.md says both. Nothing is sent.
 
-import { shaped } from '../community/shape'
+import { atTracks, shaped } from '../community/shape'
 import { dump, restore as putBack, takeBack, type Dump } from '../community/store'
 import { SOUND_MAX } from '../talk/clock'
 import { dropSounds, soundsOf, takeSounds, without } from '../talk/keep'
@@ -360,8 +360,8 @@ async function tornOf(h: Held): Promise<Set<string>> {
 export async function preview(h: Held, take: boolean, torn?: Set<string>): Promise<Plan> {
   const [t, a, b, c, d] = await Promise.all([there(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~')), dump()])
   const p = plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles), has = new Set(d.map((r) => `${r.c} ${r.v.id}`))
-  // A duel is at a track, and that may be here under another id (WEB-261).
-  p.community = h.community.filter((r) => !has.has(`${r.c} ${r.v.id}`)).map((r) => { const at = p.tracks.get((r.v as { trackId?: string }).trackId ?? ''); return at ? { c: r.c, v: { ...r.v, trackId: at } as typeof r.v } : r })
+  // A duel is at a track, as a club's days, corners and notes are, and that may be here under another id (WEB-261).
+  p.community = h.community.filter((r) => !has.has(`${r.c} ${r.v.id}`)).map((r) => ({ c: r.c, v: atTracks(r.v, p.tracks) }))
   add(p.counts, 'community', p.community.length)
   return p
 }

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { gapTo, lapTime } from './format'
+import { toast } from '../kit/toast'
 import { useStore } from './store'
 
 type Ink = typeof import('./chartInk')
@@ -27,7 +28,7 @@ export default function ChartTools({ session: s }: { session: Session }) {
     const st = now?.[m]
     return (
       <button type="button" class="tool-chip" data-mark={m} aria-pressed={!!st?.on && !st.why} aria-disabled={!st || !!st.why || undefined} title={st?.why ? `${tip}\n\n${st.why}` : tip}
-        onClick={() => { if (st && !st.why) { ink!.toggle(m); again((n) => n + 1) } }}>
+        onClick={() => { if (st?.why) toast(st.why.split(' — ')[0]!); else if (st) { ink!.toggle(m); again((n) => n + 1) } }}>
         <i class={icon} aria-hidden="true" />{name}
       </button>
     )
@@ -45,7 +46,7 @@ export default function ChartTools({ session: s }: { session: Session }) {
   return (
     <>
       {clean.length ? (
-        <button type="button" class="tool-chip" ref={add} aria-haspopup="menu" aria-disabled={!lay || !!why || undefined} title={why || 'Lay more laps over the selected one'} onClick={() => { if (lay && !why) open() }}>
+        <button type="button" class="tool-chip" ref={add} aria-haspopup="menu" aria-disabled={!lay || !!why || undefined} title={why || 'Lay more laps over the selected one'} onClick={() => { if (why) toast(why.split(' — ')[0]!); else if (lay) open() }}>
           <svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224 128a8 8 0 0 1-8 8h-80v80a8 8 0 0 1-16 0v-80H40a8 8 0 0 1 0-16h80V40a8 8 0 0 1 16 0v80h80a8 8 0 0 1 8 8Z" /></svg>
           Add a lap{over.length ? ` · ${over.length}` : ''}
         </button>

@@ -22,7 +22,7 @@ function None() {
   const [own, set] = useState<string | null | undefined>()   // my lap to send; null: there is none
   useEffect(() => { myLatest().then((x) => set(x?.key ?? null), () => set(null)) }, [])
   const send = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('./SendFriend').then((m) => m.sendKey(from, own!)).catch((x) => toast(lineOf(x), { bad: true })) }
-  return own === undefined ? <Skeleton h={320} radius="var(--r-l)" /> : <First title="Race your friends here" line={own ? 'Send your lap as a file. They send theirs back the same way.' : 'Add a video, send a lap of it as a file. They send theirs back the same way.'}
+  return own === undefined ? <Skeleton h={320} radius="var(--r-l)" /> : <First duo title="Race your friends" line={own ? 'Send your lap as a file. They send theirs back.' : 'Send a lap as a file. They send theirs back.'}
     way={own ? { label: 'Send my lap', go: send } : undefined} also={{ label: "Open a friend's file", go: chooseLapFile }} />
 }
 export default function Shelf(props: { page?: boolean }) {

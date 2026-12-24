@@ -66,6 +66,6 @@
 
 .stats-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--mut); }
 .stats-acts > button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--p2); font-size: 13px; font-weight: 600; } .stats-acts > button:hover { background: var(--p3); }
-@media (max-width: 700px) { .stats-top { top: calc(min(var(--vid), 62dvh) + 48px); background: var(--bg); } .stats-at { scroll-margin-top: calc(var(--vid) + 110px); } .sc { background: var(--p); --p2: var(--sf2); } .stats-table { --row: var(--p); } .stats-body { padding-inline: 8px; } .stats-top { margin-inline: -8px; } }
+@media (max-width: 700px) { .stats-top { top: calc(var(--mini) + 48px); background: var(--bg); } .stats-at { scroll-margin-top: calc(var(--mini) + 114px); } .sc { background: var(--p); --p2: var(--sf2); } .stats-table { --row: var(--p); } .stats-body { padding-inline: 8px; } .stats-top { margin-inline: -8px; } }
 @media (pointer: coarse) { .stats-acts > button { min-height: 44px; } .cn-play::after { content: ""; position: absolute; inset: -7px; } }
 .stats-moments tbody :is(th, td) { padding-block: 9px; line-height: 19px; }

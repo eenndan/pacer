@@ -24,6 +24,7 @@ import { type IconName, lineIcon } from './icons'
 import { type InSight, inSight } from './inSight'
 import { lapClicked } from './keys'
 import { mapSectors, scrubTo } from './marker'
+import { phone } from './panels'
 import './pass.css'
 import type { SpeedChartView } from './speedChartView'
 import { type AppState, pickedRef, store } from './store'
@@ -414,6 +415,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     b('t-whole', 'whole', 'Whole lap', 'Show the whole lap and the whole track (Esc)', ' hidden') + '<i class="tool-gap"></i><span class="t-chap" hidden></span>' +
     `<select aria-label="Playback speed" title="Playback speed ([ slower, ] faster)">${RATES.map((r) => `<option value="${r}">${r}×</option>`).join('')}</select>` +
     b('t-mark', 'mark', 'Add a mark here', 'Mark this moment, with a note') + b('t-read', 'readout', 'Live readout', 'Lap clock, gap and speed on the picture (I)') + b('t-dial', 'dial', 'g dial', 'The g dial on the picture (G)') + '</div>'
+  if (phone.matches) host.lastElementChild!.append(host.querySelector('.tool-group')!)   // WEB-254: the row is wider than a phone: what is used least goes last
   const say = host.firstElementChild as HTMLElement, q = (c: string): HTMLButtonElement => host.querySelector(`.t-${c}`)!
   const whole = q('whole'), l = q('loop'), s = q('slow'), vs = q('vs'), rate = host.querySelector('select')!, here = q('at'), chap = q('chap')
   if (!('stepFrame' in sync)) q('fb').parentElement!.hidden = true

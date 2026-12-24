@@ -3,6 +3,7 @@
 // setSession / setLaps / resize; setMarker blits it and draws the cursor and readout. Pointer
 // drags (mouse or touch, captured) scrub along the primary lap through onScrub.
 
+import { scrubs } from '../kit/scrub'
 import type { Lap, Session } from '../contracts'
 import { type LapDelta, lapDelta } from '../analysis/delta'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
@@ -36,7 +37,7 @@ export class SpeedChartView {
   secondary: Lap | null = null
   marker: number | null = null
   /** The corner labels drawn on the layer, CSS px (WEB-38: the readout keeps off them). */
-  cornerLabels: { l: number; r: number; t: number; b: number }[] = []
+  cornerLabels: { l: number; r: number; t: number; b: number; n?: number }[] = []
   // data → CSS px
   xMax = 1
   xLo = 0
@@ -75,9 +76,11 @@ export class SpeedChartView {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     ;(canvas as { __view?: SpeedChartView }).__view = this
-    canvas.style.touchAction = 'none'
+    canvas.style.touchAction = 'pan-y'   // up and down is the page's (WEB-258)
     canvas.addEventListener('pointerdown', this.onPointerDown)
     canvas.addEventListener('pointermove', this.onPointerMove)
+    canvas.addEventListener('pointerup', this.hand.onPointerUp)
+    canvas.addEventListener('pointercancel', this.hand.onPointerCancel)
     this.ink = inkOf(canvas)
     this.stopTheme = onTheme(() => this.rebuild())
     this.stopObserving = observeCanvasSize(canvas, (size) => {
@@ -220,6 +223,8 @@ export class SpeedChartView {
     this.stopObserving()
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     this.canvas.removeEventListener('pointermove', this.onPointerMove)
+    this.canvas.removeEventListener('pointerup', this.hand.onPointerUp)
+    this.canvas.removeEventListener('pointercancel', this.hand.onPointerCancel)
     this.onScrub = null
     this.layer = null
     this.session = null
@@ -317,7 +322,7 @@ export class SpeedChartView {
     // scaled onto the primary lap's as the corner ticks are. Drawn into the static layer: the
     // per-frame marker blit does not see them. Their captions are kept clear by the corner labels,
     // as the desktop re-declutters the corners against them.
-    const kept: { l: number; r: number }[] = []
+    const kept: { l: number; r: number; n?: number }[] = []
     const sg = s.stats?.sectorGuides
     if (sg && sg.refDistM > 0) {
       const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / sg.refDistM
@@ -370,10 +375,10 @@ export class SpeedChartView {
         const box = { l: x - half - LABEL_GAP, r: x + half + LABEL_GAP }
         if (box.l < x0 - LABEL_GAP || box.r > x1 + LABEL_GAP) continue
         if (kept.some((k) => box.l < k.r && box.r > k.l)) continue
-        kept.push({ l: x - half, r: x + half })
+        kept.push({ l: x - half, r: x + half, n: c.n })
         ctx.fillText(text, x, y0 - 2)
       }
-      this.cornerLabels = kept.map((k) => ({ l: k.l, r: k.r, t: y0 - 2, b: y0 + 12 }))
+      this.cornerLabels = kept.map((k) => ({ ...k, t: y0 - 2, b: y0 + 12 }))
       // For scripts/edge-cases.mjs: the kept labels' boxes, compared for overlap at 360 px.
       this.canvas.dataset.cornerLabels = this.cornerLabels.slice(guides).map((b) => `${b.l.toFixed(1)},${b.r.toFixed(1)}`).join(' ')
     } else {
@@ -536,14 +541,12 @@ export class SpeedChartView {
 
   private readonly onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || !this.primary) return
-    this.canvas.setPointerCapture(e.pointerId)
-    e.preventDefault()
-    this.scrub(e)
+    this.hand.onPointerDown(e)
+    if (e.pointerType !== 'touch') e.preventDefault()
   }
 
-  private readonly onPointerMove = (e: PointerEvent) => {
-    if (this.canvas.hasPointerCapture(e.pointerId)) this.scrub(e)
-  }
+  private readonly hand = scrubs((e) => this.scrub(e))
+  private readonly onPointerMove = this.hand.onPointerMove
 }
 
 const nameOf = (l: Lap): string => l.label ?? `lap ${l.n}`

@@ -1,4 +1,4 @@
-html:has(dialog.k-sheet[open]) { overflow: hidden; }
+html:has(dialog:modal) { overflow: hidden; }   /* the page under it stays where it is */
 .k-sheet { position: fixed; inset: 0; margin: auto; width: min(560px, calc(100vw - 32px)); height: fit-content; max-height: min(86dvh, 800px); padding: 0; border: 0; border-radius: var(--r-l); overflow: hidden; background: var(--sf1); color: var(--fg); box-shadow: var(--e3); overscroll-behavior: contain;
   transition: transform var(--d-3) var(--glide), opacity var(--d-2); }
 .k-sheet:focus { outline: none; } .k-sheet[open] { display: flex; } .k-sheet.wide { width: min(960px, calc(100vw - 48px)); }
@@ -27,5 +27,5 @@ html:has(dialog.k-sheet[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .k-sheet, .k-sheet.going { transform: none !important; } .k-sheet.going { opacity: 0 !important; } }
 .k-row { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 64px; padding: var(--s1) var(--s3); margin: 0; border: 0; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; text-decoration: none; font-size: 15px; }
 .k-sheet-body > .k-row, .k-sheet-body > * > .k-row { width: calc(100% + 2 * var(--s3)); margin: 0 calc(-1 * var(--s3)); }
-.k-row:hover { background: var(--sf2); } .k-row-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sf2); } .k-row:hover .k-row-icon { background: var(--sf3); }
+@media (hover: hover) { .k-row:hover { background: var(--sf2); } .k-row:hover .k-row-icon { background: var(--sf3); } } .k-row-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sf2); }
 .k-row-what { flex: 1; min-width: 0; } .k-row-what b { display: block; font-weight: 650; } .k-row-what .k-meta { display: block; }

@@ -1,9 +1,11 @@
-.fs { position: relative; display: flex; align-items: flex-end; min-height: min(440px, 62dvh); margin-top: var(--s4); border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: var(--fg); }
+.fs { position: relative; display: flex; align-items: flex-end; min-height: min(680px, 100dvh - 200px); margin-top: var(--s4); border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: var(--fg); }
 .fs-dusk { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--d-3); } .fs-dusk.on { opacity: 1; }
-.fs > .fs-dusk { position: absolute; inset: 0; } .fs:not(.bare)::after { content: ""; position: absolute; inset: 30% 0 0; background: linear-gradient(#0b0b0d00, #0b0b0de6 70%); }
-.fs-tag { position: absolute; z-index: 1; top: var(--s3); right: var(--s3); }
-.fs-in { position: relative; z-index: 1; width: 100%; padding: var(--s5); } .fs p { margin: 0; text-wrap: balance; } .fs-title { font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; } .fs .fs-line { margin-top: var(--s1); color: var(--fg-2); font-size: 15px; line-height: 21px; }
+.fs > .fs-dusk { position: absolute; inset: 0; } .fs:not(.bare)::after { z-index: 1; content: ""; position: absolute; inset: 30% 0 0; background: linear-gradient(#0b0b0d00, #0b0b0de6 70%); }
+.fs-tag { position: absolute; z-index: 2; top: var(--s3); right: var(--s3); }
+.fs-in { position: relative; z-index: 2; width: 100%; padding: var(--s5); } .fs p { margin: 0; text-wrap: balance; } .fs-title { font-size: clamp(36px, 5vw, 60px); line-height: .98; font-weight: 800; letter-spacing: -.045em; } .fs.bare .fs-title { font-size: 28px; line-height: 32px; } .fs .fs-line { margin-top: var(--s3); color: #d6d6dc; font-size: 15px; line-height: 21px; }
 .fs-do { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s4); }
-.fs.bare { min-height: 0; margin: 0; background: none; } .fs.bare .fs-in { padding: var(--s8) var(--s4); text-align: center; } .fs.bare .fs-do { justify-content: center; }
-@media (max-width: 767px) { .fs-do > .k-btn { flex: 1; padding-inline: var(--s2); white-space: nowrap; } .fs:not(.bare) { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .fs-in { padding: var(--s5) var(--gutter); } }
+.fs.bare .fs-line { margin-top: var(--s1); color: var(--fg-2); } .fs.bare { min-height: 0; margin: 0; background: none; } .fs.bare .fs-in { padding: var(--s8) var(--s4); text-align: center; } .fs.bare .fs-do { justify-content: center; }
+@media (max-width: 767px) { .fs-do > .k-btn { flex: 1; padding-inline: var(--s2); white-space: nowrap; } .fs:not(.bare) { min-height: calc(100dvh - var(--bar-b) - 126px); margin-bottom: calc(-1 * var(--s8)); margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .fs-in { padding: var(--s5) var(--gutter); } }
 .pf-cover > .fs-dusk { opacity: 0; object-position: 50% 32%; } .pf-cover > .fs-dusk.on { opacity: .85; } .pf-cover > .fs-tag { right: auto; left: var(--s3); }
+.fs.gone > .fs-dusk { filter: grayscale(.85) brightness(.8); } .soc .fs h1.fs-title { margin: 0; max-width: 14em; text-wrap: balance; outline: none; font-size: clamp(36px, 5vw, 60px); line-height: .98; font-weight: 800; letter-spacing: -.045em; }
+@media (max-width: 767px) { .soc:has(> .fs.gone) { padding-top: 0; } .fs.gone:not(.bare) { margin-top: 0; min-height: calc(100dvh - var(--bar-b)); } }

@@ -29,7 +29,7 @@
 .chip .ic { width: 15px; height: 15px; } .chip > span { overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
 button.chip { position: relative; } button.chip:hover { background: var(--p3); } @media (pointer: coarse) { button.chip::after { content: ""; position: absolute; inset: -10px 0; } }
 .chip.demo-tag { color: var(--hot); }
-.chip.pb-badge { background: var(--rank-pb, var(--faster)); color: var(--on-pb, #04200f); font-weight: 750; }
+.chip.pb-badge, button.chip.pb-badge:hover { background: var(--rank-pb, var(--faster)); color: var(--on-pb, #04200f); font-weight: 750; }
 .head-best { flex: none; } .head-line { display: none; } .head-sub:empty { display: none; }
 .head-time { font-size: 40px; line-height: 38px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .head-time small { font-size: .62em; font-weight: 700; color: var(--mut); letter-spacing: -.02em; }
@@ -256,16 +256,18 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .notice { padding: 8px 16px; }
   .main { display: flex; flex-direction: column; gap: 0; } .pane { flex: none; border-radius: 0; background: none; overflow: visible; } .pane-side { display: contents; } .split, .act.max { display: none; }
   /* The video's place goes up with the page until a strip of it is left; in that strip it is then small, whole, with its figures. */
-  .pane-video { position: sticky; z-index: 8; top: calc(var(--mini) - min(var(--vid), 62dvh)); height: min(var(--vid), 62dvh); background: none; pointer-events: none; } .pane-video > .slot { pointer-events: auto; }
-  .side-head { position: sticky; z-index: 7; top: var(--mini); height: 48px; padding: 0; background: var(--bg); } .side-tabs { padding: 0 6px; } .side-tabs > button { flex: 1 0 auto; padding: 0 10px; }
+  .pane-video { position: sticky; z-index: 8; top: calc(var(--bar-t) + var(--mini) - min(var(--vid), 62dvh)); height: min(var(--vid), 62dvh); background: none; pointer-events: none; } .pane-video > .slot { pointer-events: auto; }
+  .side-head { position: sticky; z-index: 7; top: calc(var(--bar-t) + var(--mini)); height: 48px; padding: 0; background: var(--bg); } .side-tabs { padding: 0 6px; } .side-tabs > button { flex: 1 0 auto; padding: 0 10px; }
   .side-body { flex: none; display: block; min-height: 55dvh; } .main[data-tab=track] .side-body { display: none; } .main:not([data-tab=track]) > :is(.pane-map, .pane-chart) { display: none; }
   .side-panel { overflow: visible; }
   .slot-map { flex: none; height: calc(min(66vw, 320px) + 88px); }
   .pane-map { position: relative; } .pane-map > .pane-head { position: absolute; z-index: 3; right: 116px; bottom: 0; height: 44px; padding: 0; } .pane-map > .pane-head :is(h2, .act > span) { display: none; } .pane-map > .pane-head .act { width: 44px; padding: 0; justify-content: center; }
   .slot-chart { flex: none; height: calc(300px + var(--hands)); }
-  .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--mini) + 56px); }
+  .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--bar-t) + var(--mini) + 56px); }
   .error { top: auto; bottom: var(--s3); }
 }
+/* Room for the navigation at the window's foot (WEB-251): the body's own is lost where the page is longer than the window. */
+@media (max-width: 767px) { .session { padding-bottom: calc(16px + var(--bar-b, 0px)); } html { scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom)); } }
 /* The export control in the head's row, until its dialog is there (WEB-208). */
 .strip-action:empty { display: none; }
 .strip-action .export { flex-direction: row; align-items: center; gap: 0; width: auto; } .strip-action .export > .primary { width: auto; white-space: nowrap; min-height: 40px; border: 0; border-radius: 99px; padding: 0 16px; background: var(--p2); color: var(--fg); font-size: 14px; font-weight: 650; }

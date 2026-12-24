@@ -10,3 +10,4 @@
 button.col-card:hover { background: none; }
 .col-shelf { display: flex; gap: var(--s3); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; } .col-shelf > .col-card { flex: 0 0 150px; scroll-snap-align: start; } @media (min-width: 768px) { .col-shelf > .col-card { flex-basis: 220px; } }
 .soc-sheet.flat { padding: 0; } .soc-sheet .full.k-chips { grid-column: 1 / -1; }
+@media (min-width: 768px) { .col-list .col-cover { aspect-ratio: 16 / 10; border-radius: var(--r-l); } }

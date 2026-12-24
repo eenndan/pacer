@@ -57,7 +57,7 @@ const demo = async ({ go, on }) => {
 /** The film in `video` moves by itself. */
 const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll('video')].filter((v) => { const was = v.__was; v.__was = v.currentTime; return !v.paused && was !== undefined && v.currentTime !== was }).length >= n, `${n} video(s) do not play`, n)
 
-const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/challenges',
+const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
   '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
 
@@ -173,6 +173,39 @@ const WALKS = {
     await on('radio', /^Running/).click()
     await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko' }).first().waitFor()
   },
+  'duel-other-terms': async ({ page, go, on }) => {
+    await go('#/duels')
+    await on('radio', /^Asked/).click()
+    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko challenges you' }).getByRole('link').first().click()
+    await on('button', 'Suggest other terms').click()
+    const sheet = on('dialog', 'New duel')
+    await sheet.getByRole('button', { name: /^Challenge / }).click()
+    await sheet.waitFor({ state: 'detached' })
+    await go('#/duels')
+    await on('radio', /^Asked/).click()
+    await page.getByText('Waiting for Gravel Gecko').first().waitFor()
+    if (await page.getByText('Gravel Gecko challenges you').count()) throw new Error('the first terms still wait for an answer')
+  },
+  club: async ({ page, go, on }) => {
+    await go('#/club/c-six-speed')
+    await on('button', 'Join the club').click()
+    await on('button', 'Pin a note').click()
+    const said = 'Wait for the kart to turn'
+    await page.getByRole('textbox', { name: /^Note at C/ }).fill(said)
+    await on('button', /^Pin at C/).click()
+    await page.getByText(said).waitFor()
+    await page.reload()
+    await page.getByText(said).waitFor()
+    await on('button', 'New day').click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Winter test')
+    await on('button', 'Make the day').click()
+    await on('heading', 'Winter test').waitFor()
+    await go('#/club/c-six-speed')
+    await page.getByRole('link', { name: /^Telemetry day: (?!Winter)/ }).first().click()
+    await on('button', /^C2: everybody/).click()
+    await on('link', 'Watch C2 in Compare').click()
+    await page.waitForURL(/#\/compare\/.+p=c2/)
+  },
   review: async ({ page, go, on }) => {
     await go('#/reviews')
     await on('link', /What am I doing wrong here/).click()
@@ -260,6 +293,19 @@ const WALKS = {
     await page.getByRole('row').filter({ hasText: '0:45.632' }).click()
     await page.getByRole('row', { selected: true }).filter({ hasText: '0:45.632' }).waitFor()
     await plays(page)   // a lap chosen starts by itself
+    // Tab goes as the eye does (WEB-251): the video, the map, the chart, then the laps at their right.
+    const names = ['Play', 'Track map', 'Speed and gap', 'Laps'], at = await page.evaluate(() => [...document.querySelectorAll('main :is(button, h2, [role=tab])')].map((e) => (e.ariaLabel || e.textContent).trim()))
+    const order = names.map((n) => at.findIndex((x) => x === n || (n === 'Play' && x === 'Pause')))
+    expect(order.every((n, i) => n >= 0 && (!i || n > order[i - 1])), `the panels do not follow what is seen: ${names.map((n, i) => `${n} ${order[i]}`).join(', ')}`)
+  },
+  'corner-by-its-name': async ({ page, go, on }) => {
+    await demo({ go, on })
+    const map = on('img', /^Track map/)
+    await until(page, () => document.querySelector('.slot-map > canvas')?.__map?.comet, 'the map has no hands')
+    const [x, y] = await map.evaluate((c) => c.__map.names.get(5))
+    await map.click({ position: { x, y } })
+    await page.getByText(/^Playing lap 4 through C5/).waitFor()
+    await plays(page)
   },
   'demo-compare': async ({ page, go, on }) => {
     await demo({ go, on })
@@ -366,7 +412,9 @@ const WALKS = {
       await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
       await page.waitForFunction(() => document.querySelector('main')?.textContent.trim() && [...document.images].every((i) => i.complete), null, { timeout: 10_000 })
       await page.waitForTimeout(350)
-      const texts = await page.evaluate(() => {
+      // Words and picture are of two moments: something that came in between them would have a word measured where it no longer is. So both
+      // are taken again until every word is still there, the same, after the picture (WEB-251).
+      const read = () => page.evaluate(() => {
         const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
         for (let n; (n = walk.nextNode());) {
           const e = n.parentElement, range = document.createRange()
@@ -382,14 +430,24 @@ const WALKS = {
           const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
           if (A * alpha > 25) out.push({ said: n.data.trim().slice(0, 30), box: [r.x, r.y, r.width, r.height].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
         }
-        const s = window.__none = new CSSStyleSheet()
-        s.replaceSync('*, *::before, *::after { color: transparent !important; transition: none !important }')
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
         return out
       })
-      const shot = (await page.screenshot()).toString('base64')
+      let texts, shot
+      for (let tries = 0; ; tries++) {
+        texts = await read()
+        await page.evaluate(() => {
+          const s = window.__none = new CSSStyleSheet()
+          s.replaceSync('*, *::before, *::after { color: transparent !important; transition: none !important }')
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
+        })
+        shot = (await page.screenshot()).toString('base64')
+        await page.evaluate(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== window.__none) })
+        const after = new Set((await read()).map((t) => JSON.stringify(t))), gone = texts.filter((t) => !after.has(JSON.stringify(t)))
+        if (!gone.length) break
+        expect(tries < 20, `${r} ${theme}: never stands still: ${gone.slice(0, 3).map((t) => `"${t.said}"`).join(', ')}`)
+        await page.waitForTimeout(250)
+      }
       const { faint, stuck, n } = await page.evaluate(async ({ shot, texts }) => {
-        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== window.__none)
         const im = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true })
         c.drawImage(im, 0, 0)
         const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), light = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05
@@ -434,6 +492,37 @@ const WALKS = {
     expect(nodes[1] < nodes[0] + 1500, `the page keeps what it left: ${nodes.join(' nodes, then ')}`)
     return `${nodes.join(' nodes, then ')}`
   },
+  /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
+  'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
+    const c = await ctx.newCDPSession(page), finger = async (y, to) => {
+      const say = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y, id: 1 }] })
+      await say('touchStart', y)
+      for (let i = 1; i <= 12; i++) { await say('touchMove', y + ((to - y) * i) / 12); await page.waitForTimeout(14) }
+      await say('touchEnd')
+    }
+    await go('#/')
+    await page.locator('#topbar').getByRole('button', { name: 'Create' }).tap()
+    await on('dialog', 'Create').waitFor()
+    await page.waitForTimeout(400)
+    await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)
+    await on('dialog', 'Create').waitFor({ state: 'detached' })
+    await go('#/explore')
+    await page.locator('main a.pt').nth(9).waitFor()
+    await page.evaluate(() => scrollTo(0, 700))
+    await page.waitForTimeout(300)
+    const was = await page.evaluate(() => scrollY)
+    await page.evaluate(() => { location.hash = '#/lap/s1' })
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
+    await page.goBack()
+    await until(page, (y) => Math.abs(scrollY - y) < 3, 'Back does not return to the place on Explore', was, 5000)
+    await go('#/watch')
+    const at = (n) => page.locator(`.w-item:not([inert])[aria-posinset="${n}"]`).waitFor({ timeout: 5000 }).catch(() => { throw new Error(`Watch is not at lap ${n}`) })
+    await at(1)
+    await finger(700, 180)   // past the half: that is the next one, thrown or not
+    await at(2)
+    await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
+    await at(1)
+  } },
   'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await demo({ go, on })
     for (const width of [390, 360]) {
@@ -441,6 +530,13 @@ const WALKS = {
       await page.waitForTimeout(300)
       const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       expect(w <= 0, `the analysis scrolls sideways by ${w} px at ${width}`)
+      // The end of the page stands clear of the navigation under it (WEB-251).
+      const under = await page.evaluate(() => {
+        scrollTo(0, document.documentElement.scrollHeight)
+        const top = document.querySelector('nav').getBoundingClientRect().top, last = Math.max(...[...document.querySelectorAll('main button')].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom))
+        return last - top
+      })
+      expect(under <= 0, `the last button lies ${under.toFixed(0)} px under the navigation at ${width}`)
     }
   } },
 }
