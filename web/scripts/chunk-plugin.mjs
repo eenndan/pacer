@@ -33,4 +33,11 @@ export const chunkPlugin = () => ({
   apply: 'build',
   enforce: 'pre',
   load: (id) => (id === ID ? { code: HELPER, moduleSideEffects: false } : undefined),
+  // What every page of the app is made of is asked for beside the entry and not after it has run (WEB-267). The scripts alone: a style sheet
+  // named here would count as one that is there (`fetched`).
+  transformIndexHtml: { order: 'post', handler(html, { bundle }) {
+    const all = new Set(), take = (c) => { if (c?.type === 'chunk' && !all.has(c.fileName)) { all.add(c.fileName); for (const f of c.imports) take(bundle[f]) } }
+    for (const c of Object.values(bundle ?? {})) if (c.moduleIds?.some((id) => /\/social\/(SocialApp\.tsx|nav\.ts)$/.test(id))) take(c)
+    return [...all].filter((f) => !html.includes(f)).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: `./${f}` }, injectTo: 'head' }))
+  } },
 })

@@ -13,7 +13,7 @@ const NAMES = {
 export type Colours = Record<keyof typeof NAMES, string>
 
 /** Canvas fonts: `600 12px ${FONT}`. */
-export const FONT = 'ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, sans-serif'
+export const FONT = 'ui-sans-serif, "Segoe UI Variable", "Segoe UI", system-ui, Roboto, sans-serif'
 
 const root = document.documentElement
 const known = new Map<Mode, Colours>()
