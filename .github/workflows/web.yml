@@ -97,8 +97,8 @@ jobs:
           python-version: '3.13'
       - run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: npm run build
-      # Two that write whole films go in software here, for minutes: run them on a Mac, `npm run edge -- --only export-no-room,sw-old-deploy-export`.
-      - run: npm run edge -- --jobs 3 --skip export-no-room,sw-old-deploy-export
+      # Three that write whole films go in software here, for minutes: run them on a Mac, `npm run edge -- --only export-no-room,sw-old-deploy-export,compare-export`.
+      - run: npm run edge -- --jobs 3 --skip export-no-room,sw-old-deploy-export,compare-export
         env:
           PACER_PYTHON: python
 
