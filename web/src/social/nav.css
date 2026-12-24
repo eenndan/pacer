@@ -66,4 +66,4 @@ body:is(.social, .home) > #social { display: block; }
 /* As tall as its page, so that the room kept for the phone's bar is below the last line (WEB-217). */
 @media (max-width: 767px) { body:is(.social, .home) { height: auto; min-height: 100%; } }
 /* Beside its word there is room at the row's end: "99+" would lie on it. */
-@media (min-width: 1264px) { body:not(:has(.ms)) #nav :is(.activity, .messages).new::before { left: auto; right: 12px; top: 50%; margin-top: -8px; } }
+@media (min-width: 1264px) { body:not([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) #nav :is(.activity, .messages).new::before { left: auto; right: 12px; top: 50%; margin-top: -8px; } }

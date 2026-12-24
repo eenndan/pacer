@@ -50,7 +50,7 @@ export default function Shelf(props: { page?: boolean }) {
             <a class="fb-art" data-theme="dark" href={to.friends(id)} aria-label={`The board at ${first.track.name}`}><TrackArt line={first.trace} foot={0.25} /><span><b>{first.track.name}</b><span class="fb-faces">{each.slice(0, 5).map((p) => <Avatar key={p.author.id} user={p.author} size={28} />)}</span></span></a>
             <ul>{laps.slice(0, 5).map((p) => <li key={p.id}><a href={to.compare(p.id)}><Avatar user={p.author} size={36} /><span class="fb-who"><b>{p.author.name}</b><small>From a file{p.media ? ', with video' : ''}</small></span><LapTime s={p.lapTimeS} /><Icon name="square-split-horizontal" size={20} label="Compare" /></a></li>)}</ul>
           </section>) })}</div>
-        <FriendIn line="Open several files at once: one track's laps make a board." />
+        {props.page ? null : <FriendIn line="Open several files at once: one track's laps make a board." />}
       </>}
     </div>
   )
