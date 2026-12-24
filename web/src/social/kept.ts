@@ -3,6 +3,7 @@
 
 import { api } from './api'
 import type { FeedPage, LapPost, UserProfile } from './contracts'
+import type { Beside } from '../community/cards/home'
 import { onGone, type Gone, type Where } from './gone'
 
 export interface Kept {
@@ -20,8 +21,10 @@ export interface Kept {
   gen: number
   /** The card a link was followed from: Back gives it the focus again. */
   left: string | null
+  /** What is no lap (WEB-213): analyses and duels by their time, and what stands every few laps. Null: not asked for yet. */
+  beside: { others: Beside[]; between: Beside[] } | null
 }
-const nothing = (): Kept => ({ items: [], next: null, done: false, y: 0, top: 0, h: new Map(), est: 372, w: 0, gen: 0, left: null })
+const nothing = (): Kept => ({ items: [], next: null, done: false, y: 0, top: 0, h: new Map(), est: 700, w: 0, gen: 0, left: null, beside: null })
 
 /** By address: whose laps, and the filters they are narrowed to. The last few looked at are kept. */
 const home = new Map<string, Kept>()
@@ -54,6 +57,7 @@ export const followed = (): Promise<unknown> => asked
 /** Takes the laps that are gone out of a list (WEB-138); one with none left is asked for from its start. */
 export function without(k: Pick<Kept, 'items' | 'next' | 'done'>, gone: Gone, from?: Where): void {
   const n = k.items.length
+  if ('beside' in k) k.beside = null   // asked for again
   k.items = k.items.filter((p) => !gone(p, from))
   if (n && !k.items.length) Object.assign(k, { next: null, done: false })
 }

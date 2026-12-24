@@ -1,0 +1,114 @@
+// What stands between the laps of Home (WEB-213): people to follow, a record that fell, a challenge that runs, two laps close together; and the
+// cards of everything that is no lap. One chunk, asked for once the first laps are there.
+import { useState } from 'preact/hooks'
+import { lapTime } from '../../app/format'
+import { compareHref } from '../../compare/href'
+import { Avatar } from '../../kit/Avatar'
+import { Icon } from '../../kit/Icon'
+import { LapTime, RankChip } from '../../kit/marks'
+import { toast } from '../../kit/toast'
+import { TrackArt } from '../../kit/TrackArt'
+import { ago } from '../../kit/when'
+import { signIn } from '../../social/Card'
+import { api } from '../../social/api'
+import type { Challenge, FeedQuery, LapPost, User } from '../../social/contracts'
+import { follow } from '../../social/kept'
+import { to } from '../../social/routes'
+import { failed, plural } from '../../social/ui'
+import { lapsOf, reader } from '../reader'
+import { PairCard } from './PairCard'
+import { cardOf, others, pairs, withCards, type Extra } from './kinds'
+import './home.css'
+
+export interface Suggested { user: User; why: string }
+export type Between =
+  | { kind: 'people'; id: string; people: Suggested[] }
+  | { kind: 'record'; id: string; lap: LapPost; byS: number }
+  | { kind: 'challenge'; id: string; challenge: Challenge; art: LapPost | null }
+  | { kind: 'pair'; id: string; a: LapPost; b: LapPost }
+type Others = Awaited<ReturnType<typeof others>>
+export type Beside = Others[number] | Between
+
+/** Whom to follow, each with the one reason that says most: just ahead of the reader, holds a record, drives a lot. */
+export async function people(n = 8): Promise<Suggested[]> {
+  const [near, ex, r] = await Promise.all([api.learnFrom().catch(() => null), api.explore(), reader()])
+  const out = new Map<string, Suggested>(), add = (user: User, why: string) => { if (!out.has(user.id) && user.id !== r.id && !r.follows(r.id, user.id)) out.set(user.id, { user, why }) }
+  for (const t of near?.laps ?? []) add(t.post.author, `${t.byS.toFixed(3)} s ahead of you at ${near!.track.name}`)
+  for (const { profile: { user, stats } } of ex.drivers) {
+    const held = ex.records.find((x) => x.lap.author.id === user.id)
+    add(user, held ? `Holds ${held.track.name}` : stats.records ? plural(stats.records, 'record') : plural(stats.laps, 'lap'))
+  }
+  return [...out.values()].slice(0, n)
+}
+async function record(): Promise<Between | null> {
+  const x = (await api.explore()).records.find((e) => e.byS !== null), lap = x && (await lapsOf([x.lap.id])).get(x.lap.id)
+  return x && lap ? { kind: 'record', id: `record ${lap.id}`, lap, byS: x.byS! } : null
+}
+async function challenge(): Promise<Between | null> {
+  const c = (await api.challenges()).find((x) => x.state === 'running'), art = c?.leader ? (await lapsOf([c.leader.id])).get(c.leader.id) ?? null : null
+  return c ? { kind: 'challenge', id: `challenge ${c.id}`, challenge: c, art } : null
+}
+/** In the order they are shown. What fails is left out. */
+export async function between(): Promise<Between[]> {
+  const none = (e: unknown) => { console.error(e); return null }
+  const [p, two, rec, ch] = await Promise.all([people().catch(none), pairs(3).catch(none), record().catch(none), challenge().catch(none)])
+  const pair = (i: number): Between | null => (two?.[i] ? { kind: 'pair', ...two[i] } : null)
+  return [pair(0), p && p.length > 1 ? { kind: 'people' as const, id: 'people', people: p } : null, rec, pair(1), ch, pair(2)].filter((x): x is Between => !!x)
+}
+export async function besides(q: FeedQuery, all: boolean): Promise<{ others: Others; between: Between[] }> {
+  const [o, b] = await Promise.all([others(q), all ? between() : []])
+  await withCards(o)
+  return { others: o, between: b }
+}
+
+function Person(props: Suggested & { onFollow?: () => void }) {
+  const { user } = props, [on, set] = useState(false)
+  const press = () => { set(!on); follow(user.handle, !on).then(props.onFollow, (e) => { set(on); toast(failed(e), { bad: true, ...signIn(e) }) }) }
+  return (
+    <li class="fd-person">
+      <a href={to.user(user.handle)}><Avatar user={user} size={72} /><b>{user.name}</b><span class="k-meta">{props.why}</span></a>
+      <button type="button" class={`k-btn small ${on ? '' : 'flame'}`} aria-pressed={on} aria-label={`Follow ${user.name}`} onClick={press}>{on ? 'Following' : 'Follow'}</button>
+    </li>
+  )
+}
+export const People = (props: { people: Suggested[]; onFollow?: () => void }) => <ul class="fd-people">{props.people.map((p) => <Person key={p.user.id} {...p} onFollow={props.onFollow} />)}</ul>
+
+function Row(props: { item: Between; i: number; n: number; leave: () => void }) {
+  const { item: x } = props, at = { tabIndex: -1, 'aria-posinset': props.i + 1, 'aria-setsize': props.n }
+  switch (x.kind) {
+    case 'pair': return <PairCard {...props} a={x.a} b={x.b} />
+    case 'people': return (
+      <article class="fd-card fd-row" {...at} aria-label="Drivers to follow">
+        <div class="fd-row-head"><h2 class="k-head">Rivals to follow</h2><a href={to.search('')} onClick={props.leave}>See all</a></div>
+        <People people={x.people} />
+      </article>
+    )
+    case 'record': return (
+      <article class="fd-card fd-row" {...at} aria-label={`The record of ${x.lap.track.name} fell`}>
+        <a class="fd-wide" href={compareHref(x.lap.id)} onClick={props.leave} data-theme="dark">
+          <TrackArt line={x.lap.trace} class="fd-wide-art" zoom={1.5} />
+          <span class="fd-wide-in"><RankChip rank="record">Record fell</RankChip><LapTime s={x.lap.lapTimeS} size="l" /><span class="fd-wide-line"><b>{x.lap.author.name}</b> took {x.lap.track.name}, {x.lap.vehicleClass}, by {x.byS.toFixed(3)} s</span><span class="k-meta">{ago(x.lap.createdAt)}</span></span>
+        </a>
+      </article>
+    )
+    case 'challenge': {
+      const c = x.challenge, days = Math.ceil((c.endsAt - Date.now()) / 864e5)
+      return (
+        <article class="fd-card fd-row" {...at} aria-label={`Challenge: ${c.title}`}>
+          <a class="fd-wide" href={to.challenge(c.id)} onClick={props.leave} data-theme="dark">
+            {x.art ? <TrackArt line={x.art.trace} class="fd-wide-art" zoom={1.5} /> : null}
+            <span class="fd-wide-in"><span class="fd-glass"><Icon name="trophy" size={16} />Challenge · {days > 1 ? `${days} days left` : 'ends soon'}</span>
+              <b class="k-title">{c.title}</b><span class="fd-wide-line">{c.track.name} · {c.vehicleClass}{c.leader ? <> · {c.leader.author.name} leads with {lapTime(c.leader.lapTimeS)}</> : null}</span><span class="k-meta">{c.me ? `You are ${c.me.rank} of ${c.drivers}` : plural(c.drivers, 'driver')}</span></span>
+          </a>
+        </article>
+      )
+    }
+  }
+}
+/** Any row of Home that is no lap. */
+export function BesideCard(props: { item: Beside; i: number; n: number } & Extra & { leave: () => void }) {
+  const { item: x } = props
+  if (x.kind !== 'analysis' && x.kind !== 'duel') return <Row {...props} item={x} />
+  const C = cardOf(x.kind)
+  return C ? <C {...props} item={x} /> : null
+}

@@ -28,3 +28,5 @@ export function queryOf(f: Filters, now: number): FeedQuery {
   return { trackId: f.track, vehicleClass: f.class as FeedQuery['vehicleClass'], conditions: f.cond as FeedQuery['conditions'], video: !!f.video,
     since: f.when ? now - DAYS[f.when]! * 864e5 : undefined, sort: f.sort === 'pace' ? 'pace' : 'newest' }
 }
+/** Home's third tab (WEB-213): `#/?show=compared`. */
+export const onlyCompared = (q = ''): boolean => new URLSearchParams(q).get('show') === 'compared'

@@ -1,0 +1,9 @@
+/* The rows of Home that are no post (WEB-213). */
+.fd-people { list-style: none; display: flex; gap: var(--s3); margin: 0; padding: 0; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; text-align: center; }
+.fd-person { flex: none; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s3); width: 156px; min-height: 212px; padding: var(--s4) var(--s3) var(--s3); border-radius: var(--r-l); background: var(--sf1); scroll-snap-align: start; }
+.fd-person > a { display: flex; flex-direction: column; align-items: center; gap: 2px; } .fd-person > a > b { margin-top: var(--s2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; } .fd-person .k-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 17px; min-height: 34px; }
+.fd-person > .flame { color: var(--flame-t); font-weight: 700; } .k-empty .fd-people { flex-wrap: wrap; justify-content: center; margin-top: var(--s4); }
+.fd-wide { position: relative; display: block; min-height: 220px; border-radius: var(--r-m); overflow: hidden; background: #0b0b0d; color: #fff; }
+.fd-wide-art.k-art { position: absolute; inset: 0 0 0 38%; width: 62%; } .fd-wide::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, #0b0b0d 34%, #0b0b0d66 70%, #0000); }
+.fd-wide-in { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: var(--s2); min-height: 220px; max-width: 78%; padding: var(--s4); } .fd-wide-in > :first-child { margin-bottom: auto; } .fd-wide-line { font-size: 14px; line-height: 20px; color: #ffffffd9; } .fd-wide-line b { color: #fff; }
+@media (max-width: 767px) { .fd-row > .fd-row-head { padding: 0 var(--s4); } .fd-row > .fd-people { padding: 0 var(--s4); scroll-padding: var(--s4); } .fd-wide { border-radius: 0; } }
