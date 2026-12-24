@@ -107,7 +107,7 @@ export function LapStage(props: Props) {
   const honour = post.honour?.stands ? (post.honour.kind === 'record' ? 'record' : 'pb') : null
   const making = media && !film
   return (
-    <div ref={box} class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''}`} data-theme="dark">
+    <div ref={box} data-lap-media class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''}`} data-theme="dark">
       <div class="ls-pic">
         {film ? <video ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline disableRemotePlayback aria-label="The lap's video" onError={() => fail(true)} />
           : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}

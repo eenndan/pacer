@@ -60,7 +60,7 @@
 .ms-idle { margin: auto; display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s5); text-align: center; } .ms-idle > p { margin: 0; } .ms-idle > .k-icon { color: var(--fg-3); }
 
 .nm { display: flex; flex-direction: column; } .nm-foot { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s5); background: var(--sf1); border-top: 1px solid var(--hair); }
-.st { display: flex; gap: var(--s2); } .st-say { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font-size: 16px; } .st-what { padding-bottom: var(--s4); display: flex; justify-content: center; }
+.snd { display: flex; gap: var(--s2); } .snd-say { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font-size: 16px; } .snd-what { padding-bottom: var(--s4); display: flex; justify-content: center; }
 .ap-list { padding-top: var(--s3); min-height: 240px; } .ap-pairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s3); padding-bottom: var(--s4); } .ap-pair { display: block; padding: 0; border: 0; border-radius: var(--r-l); overflow: hidden; background: none; text-align: left; } .ap-pair > span { display: block; }
 .ap-foot { position: sticky; bottom: calc(-1 * var(--s5)); display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s5); background: var(--sf1); border-top: 1px solid var(--hair); }
 

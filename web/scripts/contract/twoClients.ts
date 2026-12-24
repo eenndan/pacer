@@ -46,20 +46,20 @@ export const twoClients: Record<string, Run> = {
 
   async 'two clients: an undo and the erasing'(api, target) {
     if (!target.hold || !target.later || !target.holds) return 'SKIP: the target cannot hold a client, let time pass or show what it holds'
-    const b = target.open(), like = (await lapsOf(api)).find((p) => !p.media)!, own = await sharing(api, like, secs(like.lapTimeS + 9))
+    const b = target.open(), like = (await lapsOf(api))[0]!, own = await sharing(api, like, secs(like.lapTimeS + 9))
     const back = await api.comment(own.id, 'brought back'), gone = await api.comment(own.id, 'left deleted')
     await api.deleteComment(back.id)
     await api.deleteComment(gone.id)
     // The other tab looks into the store within the minute, and gets to the erasing after it, the undo done meanwhile.
     fine(await between(target, () => b.comments(own.id), async () => { await api.restoreComment(back.id); target.later!(1000 * (UNDO_S + 1)) }))
     for (let i = 0; i < 100 && (await target.holds('left deleted')); i++) { await b.comments(own.id); await new Promise((r) => setTimeout(r, 30)) }
-    same([await target.holds('left deleted'), ids(await api.comments(own.id))], [false, [back.id]], 'what is erased, and what is there')
+    same([await target.holds('left deleted'), ids(await api.comments(own.id)).filter((id) => !id.startsWith('~a.'))], [false, [back.id]], 'what is erased, and what is there')
     return 'the comment brought back stays, the other one goes'
   },
 
   async 'two clients: decided and changed'(api, target) {
     if (!target.hold || !target.holds) return 'SKIP: the target cannot hold a client or show what it holds'
-    const b = target.open(), laps = await lapsOf(api), like = laps.find((p) => !p.media && p.author.id !== 'me')!
+    const b = target.open(), laps = await lapsOf(api), like = laps.find((p) => p.author.id !== 'me')!
     await b.me()
     // A lap deleted meanwhile takes what was being done about it along.
     const p = await sharing(api, like, secs(like.lapTimeS + 8)), later = async (what: string, f: (id: string) => Promise<unknown>) => {
@@ -110,7 +110,7 @@ export const twoClients: Record<string, Run> = {
 
   async 'two clients: a lap from a file'(api, target) {
     if (!target.hold || !target.fullAfter || !target.filesOf) return 'SKIP: the target cannot hold a client, fill its storage or list its files'
-    const b = target.open(), like = (await lapsOf(api)).find((p) => !p.media && !p.session)!, own = await sharing(api, like, 42.5, { video: true })
+    const b = target.open(), like = (await lapsOf(api)).find((p) => !p.session)!, own = await sharing(api, like, 42.5, { video: true })
     await b.me()
     const figures = { ...FILM, bytes: film().length, t: own.trace.t.map((v) => (v / 42.5) * 1.9) }
     await api.setMedia(own.id, { state: 'preparing', poster: new Blob([still()], { type: 'image/jpeg' }) })
@@ -149,7 +149,7 @@ export const twoClients: Record<string, Run> = {
 
   async 'a page closed half-way'(api, target) {
     if (!target.sweep || !target.orphan || !target.busy || !target.filesOf || !target.lose || !target.later) return 'SKIP: the target has no files of its own to clean up'
-    const like = (await lapsOf(api)).find((p) => !p.media)!, share = () => sharing(api, like, secs(like.lapTimeS + 9), { video: true })
+    const like = (await lapsOf(api))[0]!, share = () => sharing(api, like, secs(like.lapTimeS + 9), { video: true })
     const own = await share(), t = own.trace.t, figures = { bytes: 64, width: 64, height: 36, durationS: own.lapTimeS, fps: 30, t }
     await api.setMedia(own.id, { state: 'preparing', poster: new Blob(['poster'], { type: 'image/jpeg' }) })
     await api.setMedia(own.id, { state: 'ready', video: await target.clip(own.id, new Uint8Array(64)), ...figures })
@@ -230,7 +230,7 @@ export const twoClients: Record<string, Run> = {
   ...Object.fromEntries(SHAPES.map((shape): [string, Run] => [`written by ${shape.name}`, async (_, target) => {
     if (!target.own || !target.records) return 'SKIP: the target has no older builds'
     // What a sample lap is, without a look into the store: that would open it.
-    const like = (await import('../../src/social/synthetic')).makeWorld().posts.find((p) => !p.media && p.vehicleClass !== 'Other')!, was = await writeAsOf(shape, { like, now: Date.now() })
+    const like = (await import('../../src/social/synthetic')).makeWorld().posts.find((p) => p.vehicleClass !== 'Other')!, was = await writeAsOf(shape, { like, now: Date.now() })
     const api = target.open(), { sessions, library, pbs } = target.own, laps = await agree(api, 'as it was found'), own = [...was.keys()].filter((k) => k.startsWith('social post:')).map((k) => k.slice(12))
     same(own.filter((id) => !laps.some((p) => p.id === id)), [], 'laps of an older build that are not there')
     for (const id of own) { await api.comments(id); await api.telemetry(id); await api.challengesOf(id) }

@@ -1,5 +1,5 @@
 /* Whose lap to learn from (WEB-131, WEB-215). */
-.tch { margin-top: var(--s8); min-width: 0; } .soc .tch h2 { margin: 0 0 var(--s3); font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.015em; text-transform: none; color: var(--fg); }
+.tch { margin-top: var(--s8); min-width: 0; } .soc .tch h2 { margin: 0 0 var(--s3); font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
 .tch ul { display: flex; gap: var(--s4); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; } .tch li { flex: 0 0 min(220px, 60vw); scroll-snap-align: start; } .soc .tch a { display: flex; flex-direction: column; gap: 4px; text-decoration: none; }
 .tch-art { position: relative; display: block; aspect-ratio: 16 / 10; margin-bottom: 6px; border-radius: var(--r-m); overflow: hidden; background: #0b0b0d; color: #fff; } .tch-art img { width: 100%; height: 100%; object-fit: cover; } .tch-art > svg { position: absolute; right: 8px; top: 8px; } .tch a:hover .tch-art { filter: brightness(1.15); }
 .tch-who { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-size: 14px; } .tch-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }

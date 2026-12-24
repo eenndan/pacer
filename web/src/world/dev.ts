@@ -1,7 +1,7 @@
 // A page for looking at the sample world (dev-world.html, under `vite`): pictures by track, camera and shape, and faces.
 import { middleOf, makeWorld } from '../social/synthetic'
 import { faceFor } from './face'
-import { Film, type Cam } from './film'
+import { Film, type Cam, type Lap } from './film'
 import { Stage } from './stage'
 
 const w = makeWorld(), c = new OffscreenCanvas(16, 16)
@@ -19,4 +19,17 @@ Object.assign(window, {
     return URL.createObjectURL(b)
   },
   faceFor,
+})
+
+// The demo's film (scripts/make_demo_video.py asks, through demo_frames.mjs): one lap, drawn frame by frame.
+let demo: Film | null = null
+Object.assign(window, {
+  demoLap(lap: Lap): void { stage ??= new Stage(c); demo = new Film(stage, lap) },
+  async demoFrame(t: number, W: number, H: number, still: boolean): Promise<string> {
+    demo!.draw(t, W, H, 'onboard', still ? { shutter: 0 } : {})
+    const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer())
+    let s = ''
+    for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768))
+    return btoa(s)
+  },
 })

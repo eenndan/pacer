@@ -28,9 +28,15 @@
 .k-tabs { display: flex; gap: var(--s5); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--hair); }
 .k-tabs > :is(button, a) { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--fg-2); font-size: 15px; font-weight: 650; text-decoration: none; }
 .k-tabs > :is(button, a):hover { color: var(--fg); background: none; text-decoration: none; }
-.k-tabs > :is([aria-checked=true], [aria-current]) { color: var(--fg); } .k-tabs > :is([aria-checked=true], [aria-current])::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--flame); transform: skewX(-12deg); }
+.k-tabs > :is([aria-checked=true], [aria-current]) { color: var(--fg); } .k-tabs > :is([aria-checked=true], [aria-current])::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--flame); transform: skewX(-12deg); transform-origin: 0 50%; }
 
 @media (max-width: 767px) { .k-tabs { gap: 18px; } }
+/* A row wider than the page fades where it goes on, until its end is reached. Without scroll timelines it is cut, as before. */
+@property --k-fade { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) { :is(.k-tabs, .k-chips) { mask-image: linear-gradient(90deg, #000 calc(100% - var(--k-fade)), #0000); animation: k-fade linear both; animation-timeline: scroll(self inline); } @keyframes k-fade { 0%, 85% { --k-fade: 36px; } } }
+/* Everything that is pressed answers. */
+:is(.pt, .cv-card, .fd-beat, .k-row, .bd-row, .k-seg > button, .k-tabs > *) { transition: scale var(--d-2) var(--out), background var(--d-2); } :is(.pt, .cv-card, .fd-beat):active { scale: .98; transition-duration: var(--d-1); } :is(.k-seg > button, .k-tabs > *):active { scale: .96; transition-duration: var(--d-1); } :is(.k-row, .bd-row):active { background: var(--sf3); }
+
 /* Not for the first 150 ms: what is there at once never flashes. */
 .k-skel { display: block; border-radius: var(--r-s); background: linear-gradient(100deg, #0000 30%, #ff7a451f 50%, #0000 70%) 150% 0 / 250% 100% no-repeat, var(--sf1); animation: k-in .18s .15s both, k-sheen 1.6s .15s linear infinite; }
 @keyframes k-in { from { opacity: 0; } } @keyframes k-sheen { to { background-position: -100% 0, 0 0; } }
@@ -42,4 +48,6 @@
 .k-toast > span { padding: var(--s2) var(--s2) var(--s2) 0; overflow-wrap: anywhere; } .k-toast.bad { background: var(--err); color: var(--bg); } .k-toast button { min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-s); background: none; color: inherit; font-size: 14px; font-weight: 800; }
 @keyframes k-up { from { transform: translateY(16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .k-skel { animation: k-in .18s .15s both; } .k-toast { animation: k-in .12s; } }
+/* No movement anywhere: what comes in is there at once. The bar that says a page is at work goes on. */
+@media (prefers-reduced-motion: reduce) { *:not(.bar > i, .k-skel), *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
 @media (forced-colors: active) { .k-seg-on { background: Highlight !important; } }
