@@ -68,6 +68,12 @@
 .laps.many .star b { display: none; } .laps.many .star { padding: 0 6px; }
 .laps.many .vs:not([aria-pressed=true]) { display: none; }
 
+/* WEB-263: in a narrow column (a window of 720 px, 200 % on a computer) all of it is there without a scroll sideways: the row's menu has "vs" and the chart. */
+@container pane (max-width: 395px) {
+  .laps { --cell: 5px; } .laps :is(th, td):first-child { padding-left: 12px; } .laps td.time { font-size: 18px; } .laps td.gap { min-width: 62px; } .laps .more-col { width: 36px; padding-right: 2px; }
+  .laps .vs:not([aria-pressed=true]) { display: none; } .laps .n { margin-right: 5px; }
+  .laps.many .on-chart { display: none; } .laps.many td.time { font-size: 15px; } .laps.many td.gap { min-width: 0; font-size: 13px; } .laps.many { --cell: 4px; } .laps.many td.s > span { min-width: 0; padding: 0 5px; font-size: 12px; } .laps.many :is(th, td).s { padding-inline: 2px; }
+}
 @media (hover: none) { .laps .vs:not([aria-pressed=true]) { display: none; } }
 @media (pointer: coarse) {
   .laps .vs { position: relative; } .laps .vs::after, .laps .lay::after, .dots::after { content: ""; position: absolute; inset: -10px -4px; }

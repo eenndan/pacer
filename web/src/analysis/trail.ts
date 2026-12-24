@@ -47,7 +47,7 @@ export function steps(path: readonly [number, number][]): [number, number][][] {
     return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])]
   }
   return Array.from({ length: STEPS }, (_, k) => {
-    const lo = (whole * k) / STEPS, hi = (whole * (k + 1)) / STEPS
+    const lo = (whole * k) / STEPS, hi = k + 1 < STEPS ? (whole * (k + 1)) / STEPS : whole   // not whole * 6 / 6, which may be a hair more: the head would be there twice
     return [at(lo), ...path.filter((_p, i) => d[i]! > lo && d[i]! < hi), at(hi)]
   })
 }
