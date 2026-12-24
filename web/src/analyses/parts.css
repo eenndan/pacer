@@ -25,3 +25,8 @@
 .an-two { display: flex; gap: var(--s3); color: var(--fg); font-size: 15px; font-weight: 600; } .an-two .s0::before, .an-two .s1::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; vertical-align: 2px; background: var(--me); } .an-two .s1::before { background: var(--rival); border-radius: 1px; }
 .an-table small { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; } .an-table td:not(.loss, .gain) small { color: var(--fg-3); }
 .an-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; } .an-key .an-slot:not(:first-child) { margin-left: var(--s3); } .an-key > span { margin-left: auto; }
+@media (max-width: 767px) {
+  .an-drivers { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s2); } .an-driver .k-av { display: none; } .an-driver b { font-size: 13px; line-height: 17px; } .an-driver b, .an-driver b > :not(.an-slot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .an-drivers .k-time { font-size: 20px; } .an-drivers > .k-delta { font-size: 17px; min-height: 32px; padding: 0 var(--s2); } .an-drivers > .an-driver:last-of-type { justify-content: end; } .an-drivers > .an-apart { grid-column: 1 / -1; justify-self: start; }
+  .an-table small { white-space: nowrap; } .an-two { white-space: nowrap; }
+}

@@ -25,6 +25,6 @@
   .an-story { border-radius: 0; margin-inline: calc(-1 * var(--gutter)); }
   .an-under { grid-template-columns: minmax(0, 1fr); } .an-caption { padding: var(--s3) var(--gutter) var(--s4); min-height: 148px; } .an-story .an-words { font-size: 17px; line-height: 24px; }
   .an-map { min-height: 260px; }
-  .an-bar { flex-wrap: wrap; padding: var(--s2) var(--s2); } .an-bar > .k-seg { width: 100%; }
+  .an-bar { flex-wrap: wrap; padding: var(--s1) var(--s2); } .an-bar > .an-chapters { order: 3; flex-basis: 100%; } .an-bar > .k-seg { margin-left: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .an-say { animation: none; } }

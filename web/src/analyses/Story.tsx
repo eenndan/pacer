@@ -31,8 +31,10 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   // What the frames read and write; `armed`: the player has been seen before the stop, so a late frame of the last place holds nothing.
   const s = useRef({ i: 0, phase: 'idle' as Phase, armed: false, free, place: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined }).current
   s.free = free
-  const now = useRef({ stops, onHold: props.onHold })
-  now.current = { stops, onHold: props.onHold }
+  // The videos there are: when one arrives the player starts anew, and a story that was running runs on (`clips` is what it last ran with).
+  const clips = sides.map((x) => x.clip?.url ?? '').join(' '), ran = useRef(clips)
+  const now = useRef({ stops, onHold: props.onHold, clips })
+  now.current = { stops, onHold: props.onHold, clips }
 
   const be = (p: Phase) => { s.phase = p; setPhase(p) }
   const fill = (p: number) => { (chips.current?.children[s.i] as HTMLElement | undefined)?.style.setProperty('--p', String(p)) }
@@ -71,12 +73,13 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
   // A press on the pictures plays and pauses them: the story goes along.
   const onPlaying = useCallback((on: boolean) => {
     if (s.free) return
-    if (!on) { if (s.phase === 'run') be('paused'); return }
+    if (!on) { if (s.phase === 'run' && now.current.clips === ran.current) be('paused'); return }
     if (s.phase === 'hold') next()
     else if (s.phase === 'done' || s.phase === 'idle') run(0)
     else if (s.phase === 'paused') { const st = now.current.stops[s.i]!; if (s.place >= st.end - 1e-4 || s.place < st.lead - 0.01) (s.place >= st.end - 1e-4 ? next : () => run(s.i))(); else be('run') }
   }, [])
   useEffect(() => () => clearTimeout(s.timer), [])
+  useEffect(() => { if (ran.current === clips) return; ran.current = clips; if (!s.free && s.phase === 'run') run(s.i) }, [clips])
   useEffect(() => { clearTimeout(s.timer); if (i >= notes.length) { s.i = 0; setI(0) } }, [notes.length])
 
   const toggle = () => {
