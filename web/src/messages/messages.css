@@ -24,6 +24,9 @@
 
 .ms-m { position: relative; display: flex; align-items: flex-end; gap: var(--s2); padding-top: 3px; } .ms-m.begins { padding-top: 10px; } .ms-m.mine { justify-content: flex-end; }
 .ms-face { flex: none; width: 28px; align-self: flex-end; } .ms-m.does .ms-face { margin-bottom: 14px; }
+/* What is said in passing stands over the line one writes in, not on it. */
+body:has(.ms-say) .k-toasts { bottom: calc(var(--bar-b) + 84px); }
+a.ms-face { position: relative; z-index: 1; } a.ms-face::after { content: ""; position: absolute; inset: -8px; }
 .ms-col { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: min(76%, 460px); min-width: 0; } .mine > .ms-col { align-items: flex-end; }
 .ms-by { padding: 0 0 3px 14px; font-size: 12px; font-weight: 600; color: var(--fg-2); }
 .ms-line { display: flex; align-items: center; gap: var(--s1); max-width: 100%; } .mine .ms-line { flex-direction: row-reverse; } .ms-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; } .mine .ms-body { align-items: flex-end; }
@@ -61,8 +64,8 @@
 /* Drivers to write to: a row over the conversations, and a wall where none is open. */
 .st-to { list-style: none; margin: 0; padding: 0; } .st-to button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--fg-2); font-size: 12px; line-height: 16px; font-weight: 600; } .st-to button:hover { background: none; color: var(--fg); } .st-to button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-to .k-av { border-radius: 50%; transition: transform var(--d-3) var(--spring); } @media (hover: hover) { .st-to button:hover .k-av { transform: scale(1.06); } }
-.st-to.strip { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s2)) var(--s2); padding: var(--s1) var(--s5) var(--s3); } .st-to.strip button { width: 68px; }
-.st-to.wall { display: grid; grid-template-columns: repeat(4, 116px); gap: var(--s5) var(--s3); margin: var(--s4) 0; } .st-to.wall button { width: 100%; font-size: 13px; } @media (max-width: 1263px) { .st-to.wall { grid-template-columns: repeat(2, 116px); } .st-to.wall > li:nth-child(n + 5) { display: none; } }
+.st-to.strip { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s2)) var(--s2); padding: var(--s1) var(--s5) var(--s3); } .st-to.strip button { width: 68px; } .st-wait { flex: none; display: grid; justify-items: center; align-content: start; gap: 8px; width: 68px; height: 82px; }
+.st-to.wall { display: flex; flex-wrap: wrap; justify-content: center; max-width: 512px; gap: var(--s5) var(--s3); margin: var(--s4) 0; } .st-to.wall > li { width: 116px; } .st-to.wall button { width: 100%; font-size: 13px; } @media (max-width: 1263px) { .st-to.wall { max-width: 250px; } .st-to.wall > li:nth-child(n + 5) { display: none; } }
 
 .nm { display: flex; flex-direction: column; } .nm-foot { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s5); background: var(--sf1); border-top: 1px solid var(--hair); }
 .snd { display: flex; gap: var(--s2); } .snd-say { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font-size: 16px; } .snd-what { padding-bottom: var(--s4); display: flex; justify-content: center; }

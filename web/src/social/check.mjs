@@ -305,7 +305,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('fewer seconds on the straights than in the corners', say([row(2, 300, 50, 50, null, 9), row(3, 250, 50, 50, 9, 9)], 400, me), '0.55 s of the 0.95 s this lap loses is in two corners, C2 and C3.')
   eq('on the straights', say([row(2, 50, 50, 51, 9, 9)], 400, me), '0.40 s of the 0.45 s this lap loses is on the straights, the braking for the corners included.')
   eq('quicker, and still', say([row(2, 100, 50, 52, 9, 9)], -300, me), 'This lap is 0.20 s quicker, but still loses 0.10 s in one corner, C2: there the record is 2 km/h quicker at the apex.')
-  eq('level in every part, not over the lap', LN.takeaway({ rows: [row(2, 60, 50, 50, 9, 9)], straightsMs: 100, straightsLevelMs: 140, lapMs: 160, third: 'last' }, me), 'This lap loses 0.16 s, a little in many places, most of it in the last third of the lap.')
+  eq('level in every part, not over the lap', LN.takeaway({ rows: [row(2, 60, 50, 50, 9, 9)], straightsMs: 100, straightsLevelMs: 140, lapMs: 160, third: 'last' }, me), 'This lap loses 0.16 s, most of it in the last third of the lap.')
   eq('equal', say([row(2, 0, 50, 50, 9, 9)], 0), 'The two laps are equally quick, corner by corner.')
   eq('no corners', say([], -300), 'No corner stands out on this line, so there is nothing to split the lap by.')
   eq('the biggest loss first', LN.byLoss(two, you).map((r) => r.n), [4, 9, 1])

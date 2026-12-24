@@ -132,6 +132,28 @@ const WALKS = {
     expect(Math.abs(seen[0].back - seen[1].back) < 500, `the films start again ${Math.abs(seen[0].back - seen[1].back).toFixed(0)} ms apart`)
     return `${name}: ${seen.map((r) => r.part.toFixed(1)).join(' and ')} s, over and over`
   },
+  // What a view is made of is in its address: opened by somebody else, it is the same view.
+  'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
+    await go('#/compare/s156/s1/s50')
+    await on('button', 'C6, right 110 degrees').click()
+    await on('region', 'C6 in full').waitFor()
+    step('rows, axis, whose losses, reference')
+    await on('button', 'Speed difference').click()
+    await on('radio', 'Time').click()
+    await on('button', /^Make .* the reference$/).last().click()
+    await on('region', 'C6 in full').waitFor()   // the corner stays through a change of reference
+    await page.waitForTimeout(500)
+    const hash = await page.evaluate(() => location.hash)
+    expect(/^#\/compare\/s50\/s1\/s156\?/.test(hash) && /p=c6/.test(hash) && /x=s/.test(hash) && /diff/.test(hash), `the address says ${hash}`)
+    step('opened anew')
+    const other = await ctx.newPage()
+    await other.addInitScript(() => localStorage.setItem('pacer.compare.channels', '["speed"]'))
+    await other.goto(page.url())
+    await other.getByRole('region', { name: 'C6 in full' }).waitFor()
+    expect(await other.getByRole('radio', { name: 'Time', exact: true }).getAttribute('aria-checked') === 'true', 'the axis is another')
+    expect(await other.getByRole('button', { name: 'Speed difference', exact: true }).getAttribute('aria-pressed') === 'true', 'the rows are others')
+    expect(await other.evaluate(() => localStorage.getItem('pacer.compare.channels')) === '["speed"]', "the reader's own rows are written over")
+  },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()

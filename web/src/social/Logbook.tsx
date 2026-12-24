@@ -57,7 +57,7 @@ function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way
   const days: [number, string][] = byDay(c) ? dayTicks(c, w, size.label).map((d) => [(d + 0.5) * DAY_S, new Date(d * DAY_S * 1000).toISOString().slice(0, 10)]) : monthTicks(c.x, w, size.label)
   const best = Math.min(...c.points.map((p) => p.y)), title = c.title.split(' — ')
   // Of the desktop's summary, which stands elsewhere there, only what the title does not say already.
-  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1], /(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0]].filter(Boolean).join('  ·  ')
+  const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1]?.replace(/^.*$/, (d) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })), /(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0]].filter(Boolean).join('  ·  ')
   return (
     <figure class="pb-chart" data-way={way ? wayWord(way) : undefined}>
       <figcaption>{called.startsWith(track) || title[1]?.startsWith(track) ? <><b class="k-head">{track}</b><span class="k-meta">{title[0]}: {title.slice(1).join(' — ').slice(track.length).trim().replace(/^\((.*?)\)/, '$1')}</span></> : <><b>{title[0]} — </b>{title.slice(1).join(' — ')}</>}{more ? <span class="k-meta" title={c.summary}>best on {more}</span> : null}</figcaption>
