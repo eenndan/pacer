@@ -451,6 +451,7 @@ const WALKS = {
     await page.getByText('Two-stroke · tyres 3 sessions', { exact: true }).waitFor()
     // Typed once more, and off every lap at once, from Settings (WEB-292): it is nowhere in this browser then.
     step('off every lap')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })   // the edit's sheet goes first
     await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: /^Edit/ }).click()
     await page.getByRole('dialog').getByRole('textbox', { name: /^Weight/ }).fill('171,5')
