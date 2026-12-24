@@ -416,7 +416,7 @@ function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
   el.classList.add('on')
   const move = (m: PointerEvent) => {
     const px = m.clientX - box.left, py = m.clientY - box.top
-    const [x, y] = view.toLocal(px - dx, py - dy)
+    const at = view.toLocal(px - dx, py - dy), [x, y] = snap ? snapped(s, at[0], at[1]) : at   // seen on the way, not at the release alone (WEB-225)
     line = withEnd(line, e, x, y)
     view.moveDrag(line)
     el.style.left = `${px}px`
@@ -430,7 +430,6 @@ function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
     removeEventListener('blur', cancel)
     el.classList.remove('on')
     const kept = keep && line !== from
-    if (kept && snap) line = withEnd(line, e, ...snapped(s, line[2 * e]!, line[2 * e + 1]!))
     if (kept) { lastKey = null; push(s); commit(s, i, line) }
     else { el.style.left = left; el.style.top = top }
     view.setDrag(null)
