@@ -55,7 +55,7 @@ export function Tray(props: { st: Studio }) {
         return (
           <button key={x.key} type="button" class="cs-lap" data-slot={i} data-focus={(i && i === focus) || undefined} draggable={i > 0} onDragStart={(e) => e.dataTransfer?.setData('text/pacer-slot', String(i))} onDragOver={i ? undefined : (e) => e.preventDefault()} onDrop={i ? undefined : drop} onClick={() => menu(st, i)}>
             <span class="cs-face"><Avatar user={post.author} size={36} /><i class="cs-dot" data-slot={i}>{i + 1}</i></span>
-            <span class="who"><b>{nameOf(post)}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? post.caption : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : 'Reference'}</small></span>
+            <span class="who"><b>{nameOf(post)}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? post.caption : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : x.local ? `${post.caption}, reference` : 'Reference'}</small></span>
             <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={Math.abs(d) < LEVEL_S ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
           </button>
         )
