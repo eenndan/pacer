@@ -17,7 +17,7 @@ import './choices.css'
 
 const ICON: Record<Exclude<ChoiceKind, 'friend'>, IconName> = { best: 'trophy', previous: 'arrow-counter-clockwise', usual: 'rows', day: 'clock' }
 /** The quicker one is the reference, and mine is the one looked at. */
-const hrefOf = (x: Slot, c: Slot): string => (c.post.lapTimeS <= x.post.lapTimeS || !c.post.mine ? to.compare(c.key, x.key) : to.compare(x.key, c.key))
+export const hrefTo = (x: Slot, c: Slot): string => (c.post.lapTimeS <= x.post.lapTimeS || !c.post.mine ? to.compare(c.key, x.key) : to.compare(x.key, c.key))
 
 export function FriendIn(props: { of?: string; line?: string }) {
   const send = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('./SendFriend').then((m) => m.sendKey(from, props.of!)).catch((x) => toast(lineOf(x), { bad: true })) }
@@ -29,7 +29,7 @@ export function FriendIn(props: { of?: string; line?: string }) {
 export function Rows(props: { of: Slot; all: Choice[]; onGo?: () => void }) {
   return (
     <ul class="fc-rows">{props.all.map((c) => (
-      <li key={c.slot.key}><a href={hrefOf(props.of, c.slot)} onClick={props.onGo}>
+      <li key={c.slot.key}><a href={hrefTo(props.of, c.slot)} onClick={props.onGo}>
         <span class="fc-pic">{c.kind === 'friend' ? <Avatar user={c.slot.post.author} size={40} /> : <Icon name={ICON[c.kind]} size={22} />}</span>
         <span class="fc-what"><b>{c.title}</b><small>{c.line}</small></span>
         <span class="fc-fig"><LapTime s={c.slot.post.lapTimeS} /><DeltaPill s={props.of.post.lapTimeS - c.slot.post.lapTimeS} level={c.kind === 'friend' ? lapLevel(props.of.post, c.slot.post) : undefined} size="s" title="This lap against it" /></span>
@@ -39,9 +39,9 @@ export function Rows(props: { of: Slot; all: Choice[]; onGo?: () => void }) {
   )
 }
 /** `of`: a lap's name in an address; none: my latest. `lone`: only where nobody else has a lap. `few`: no more rows than that. */
-export default function Choices(props: { of?: string; lone?: boolean; few?: number; head?: (x: Slot) => ComponentChildren; onGo?: () => void }) {
+export default function Choices(props: { of?: string; lone?: boolean; few?: number; /** The ways to send and to open stand elsewhere on the page. */ bare?: boolean; head?: (x: Slot) => ComponentChildren; onGo?: () => void }) {
   const got = useAsync(async () => { const x = props.of ? await slotOf(props.of) : await myLatest(); return x && !(props.lone && !(await alone(x))) ? { x, all: await choicesFor(x) } : 'none' as const }, [props.of], 'still'), d = got.data
   if (!d || d === 'none') return !d && !got.error && !props.lone ? <div class="fc"><Skeleton h={56} /><Skeleton h={56} /></div> : null
-  return <section class="fc" onClick={(e) => { if (props.onGo && (e.target as HTMLElement).closest('.fc-in button')) props.onGo() }}>{props.head?.(d.x)}{d.all.length ? <Rows of={d.x} all={d.all.slice(0, props.few)} onGo={props.onGo} /> : null}<FriendIn of={d.x.key} /></section>
+  return <section class="fc" onClick={(e) => { if (props.onGo && (e.target as HTMLElement).closest('.fc-in button')) props.onGo() }}>{props.head?.(d.x)}{d.all.length ? <Rows of={d.x} all={d.all.slice(0, props.few)} onGo={props.onGo} /> : null}{props.bare ? null : <FriendIn of={d.x.key} />}</section>
 }
 export const openChoices = (of: string): Promise<void> => openSheet({ title: 'Compare with' }, (close) => <Choices of={of} onGo={close} />)

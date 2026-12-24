@@ -14,7 +14,7 @@ import { chooseLapFile } from '../social/openFile'
 import type { LapPost } from '../social/contracts'
 import { FriendIn } from './Choices'
 import { myLatest } from './choose'
-import { LETTERS, bestOfEach, friendLaps } from './letters'
+import { FRIENDS, bestOfEach, friendLaps } from './letters'
 import './board.css'
 
 /** Nobody's yet: how a friend's lap gets here. */
@@ -26,7 +26,7 @@ function None() {
     way={own ? { label: 'Send my lap', go: send } : undefined} also={{ label: "Open a friend's file", go: chooseLapFile }} />
 }
 export default function Shelf(props: { page?: boolean }) {
-  const got = useLive(() => friendLaps(), [], [LETTERS]), all = got.data
+  const got = useLive(() => friendLaps(), [], FRIENDS), all = got.data
   useEffect(() => { if (props.page) document.title = "Friends' laps — Pacer" }, [])
   const by = new Map<string, LapPost[]>()
   for (const p of all ?? []) by.set(p.track.id, [...(by.get(p.track.id) ?? []), p])
