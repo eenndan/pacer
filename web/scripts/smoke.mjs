@@ -287,6 +287,7 @@ const WALKS = {
     await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click()
     await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg (only me)').waitFor()
     await page.getByRole('dialog').getByRole('button', { name: 'Post', exact: true }).click()
+    await page.getByRole('article').filter({ hasText: words }).waitFor()   // on Home first: the sheet goes there by itself
     step('its page')
     await on('button', 'See it').click()
     await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg').waitFor()
