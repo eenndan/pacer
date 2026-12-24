@@ -245,7 +245,9 @@ export function attach(sync: PassSync): () => void {
     cv.hidden = !dialOn || two || !s.g?.t.length
     const p = subject()
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
-    const against = store.get().reference, l = linesAt(s, t, U.mph, s === s0 && rests(t), { best: !vsIdeal, ref: against })
+    const against = store.get().reference, rest = s === s0 && rests(t)
+    // a lap's first picture may be the one a frame before its line: that lap's, not the one before
+    const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), l = linesAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: !vsIdeal, ref: against })
     if (!plate.hidden) {
       put(lapEl, l.lap)
       lapEl.className = l.dim ? 'fs-dim' : ''
@@ -260,7 +262,7 @@ export function attach(sync: PassSync): () => void {
     }
     const now = `${plate.hidden}${cv.hidden}${[lapEl, run, tail, ofEl].map((e) => e.textContent!.length)}`
     if (now !== shape) { shape = now; place() }
-    if (cv.hidden) return
+    if (cv.hidden || !cv.isConnected) return
     const tick = performance.now()
     if (sync.playing && s === fedFor && tick - fedAt < TICK_MS) return
     if (s !== fedFor) { dial = new Dial(); fedFor = s }

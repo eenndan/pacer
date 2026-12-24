@@ -58,6 +58,7 @@ function Gear({ close }: { close: () => void }) {
     </div></div>
     <Switch on={HUE.cb} label="Colour-blind colours" title="Blue and orange in place of green and red. The signs and arrows are always there." pick={did(pickCues)} />
     <Switch on={said('pacer.small-video')} label="Small video when it is out of sight" pick={did(pickSmall)} />
+    <button type="button" class="menu-act" onClick={() => { location.href = location.pathname }}><Icon n="open" /><span>Open another recording</span></button>
     <button type="button" class="menu-act" onClick={() => { close(); resetSizes() }}><Icon n="whole" /><span>First panel sizes</span></button>
     <button type="button" class="menu-act" onClick={() => { close(); dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })) }}><Icon n="info" /><span>Keyboard shortcuts</span></button>
   </div>

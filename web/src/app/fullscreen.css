@@ -11,7 +11,7 @@
 .fs-read .ahead { color: var(--faster); } .fs-read .behind { color: var(--slower); }
 .fs-read .fs-dim { opacity: .75; }
 .fs-of { grid-column: 1 / -1; font-size: 13px; font-weight: 600; } .slot-video:not(.fs) .fs-of { display: none; }
-.fs-lead { grid-row: 1; grid-column: 2; min-height: 26px; min-width: 0; padding: 0 10px; border: 0; border-radius: 99px; font: inherit; font-size: 12px; font-weight: 650; color: #fff; background: #0009; cursor: pointer; pointer-events: auto; text-shadow: none; }
+.fs-lead { justify-self: start; grid-row: 1; grid-column: 2; min-height: 26px; min-width: 0; padding: 0 10px; border: 0; border-radius: 99px; font: inherit; font-size: 12px; font-weight: 650; color: #fff; background: #0009; cursor: pointer; pointer-events: auto; text-shadow: none; }
 .fs-lead[aria-pressed=true] { color: #0b0b0d; background: #fffe; } .fs-lead[aria-disabled=true] { display: none; }
 @media (pointer: coarse) { .fs-lead { position: relative; } .fs-lead::after { content: ""; position: absolute; inset: -9px 0; } }
 .fs-dial { border-radius: 16px; background: radial-gradient(closest-side, #0009, #0006 80%, transparent); }

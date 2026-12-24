@@ -13,6 +13,7 @@
 .tool-group { flex: none; display: flex; } .tool-step { border-radius: 99px; background: var(--p2); margin: 0 4px; } .tool-step > button { min-width: 34px; padding: 0 6px; } .tool-step > button:hover { background: var(--p3); }
 .pass-ctl .t-at { min-width: 38px; padding: 0; font-variant-numeric: tabular-nums; } .pass-ctl .t-at.on { color: var(--fg); font-weight: 750; }
 .tool-gap { flex: 1 0 0; } .t-chap { flex: none; padding: 0 6px; font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .slot-video:not(.fs) .t-chap { display: none; } }
 @media (pointer: coarse) { .pass-ctl > :is(button, select), .tool-group > button { min-width: 44px; min-height: 44px; } .pass-ctl { padding-bottom: 2px; } .tool-step > button { min-width: 40px; } }
 .pass-say { position: absolute; z-index: 1; left: 8px; bottom: calc(100% + var(--row) + 8px); max-width: calc(100% - 16px); box-sizing: border-box; padding: 5px 12px; border-radius: 14px; font-size: 12.5px; line-height: 17px; font-weight: 600; color: #fff; background: #000b;
   font-variant-numeric: tabular-nums; pointer-events: none; }

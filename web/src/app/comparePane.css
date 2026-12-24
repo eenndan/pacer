@@ -13,7 +13,7 @@
 .cmp-seam-of, .cmp-seam small { font-size: 13px; color: var(--mut); font-weight: 400; } .cmp-seam-d { flex: none; font-size: 26px; font-weight: 800; letter-spacing: -.03em; } .cmp-seam small { letter-spacing: 0; }
 .cmp-seam .ahead { color: var(--faster); } .cmp-seam .behind { color: var(--slower); }
 .fs:has(> .cmp-seam) { --seam: 68px; } .fs .cmp-seam-d { font-size: 38px; }
-.slot-video .cmp-badge { display: none; } .fs .cmp-badge { display: block; }
+.slot-video .cmp-badge { display: none; } /* the gap between the two says it */
 .slot-video:has(> .cmp-seam) .pass-say { bottom: calc(100% + var(--row) + var(--seam) + 8px); max-width: calc(50% - 16px); }
 @media (orientation: portrait) and (max-width: 700px) { .slot-video.fs:has(> .cmp-seam) { grid-template: minmax(0, 1fr) var(--seam) minmax(0, 1fr) var(--row) var(--tools) / minmax(0, 1fr); }
   .slot-video.fs:has(> .cmp-seam) > .cmp-pane { grid-area: 3 / 1; border: 0; } .slot-video.fs:has(> .cmp-seam) > .player:not(.cmp-pane) > .player-row { grid-area: 4 / 1; } }
