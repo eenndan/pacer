@@ -24,6 +24,7 @@ import { to } from './routes'
 import { countLaps } from './sessionLaps'
 import { failed, plural, preparing, useMedia, Words } from './ui'
 import type { Who } from './who'
+import { isSample } from '../world/poster'
 import { usePoster } from '../world/WorldPoster'
 
 /** The track turned so that it fills an upright picture. */
@@ -208,14 +209,21 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
   const best = who?.best(post) ?? null, off = best ? Math.round((post.lapTimeS - best.lapTimeS) * 1000) / 1000 : null
   const still = usePoster(media?.posterUrl ? null : post, '4:5')
   const said = `${lapTime(post.lapTimeS)} at ${post.track.name}`, film = media?.posterUrl ?? still ?? undefined, ready = media?.state === 'ready' && media.video
+  // A sample lap's video is drawn when it is to play; that of a card which has come near the window, quietly before (WEB-226).
+  const drawn = () => api.post(post.id).then((p) => p.media?.video?.url ?? null)
+  useEffect(() => {
+    if (ready || !isSample(post) || reducedMotion()) return
+    const t = setTimeout(() => void drawn().catch(() => {}), 1200)
+    return () => clearTimeout(t)
+  }, [post.id])
   const art = <TrackArt line={post.trace} run={!film} turn={turn} foot={0.27} />
   const picture = (
-    <Media key="lap" label={`Open the ${session ? 'session' : 'lap'}: ${said}`} poster={film} art={art} src={ready ? media.video!.url : undefined} scrim sound onOpen={open} onLike={() => void like(true)}>
+    <Media key="lap" label={`Open the ${session ? 'session' : 'lap'}: ${said}`} poster={film} art={art} src={ready ? media.video!.url : media?.state === 'ready' && isSample(post) ? drawn : undefined} scrim sound onOpen={open} onLike={() => void like(true)}>
       <Over post={post} film={!!film || !!ready} note={media?.state === 'preparing' ? preparing(fraction) : session ? plural(session.laps.length, 'lap') : undefined} />
     </Media>
   )
   return (
-    <article ref={box} class="fd-card fd-post" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${session ? `a session of ${session.laps.length} laps, ` : ''}${said}`}>
+    <article ref={box} data-lap={post.id} class="fd-card fd-post" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${session ? `a session of ${session.laps.length} laps, ` : ''}${said}`}>
       <PostHead user={post.author} at={post.createdAt} who={who} mine={post.mine} more={more} />
       <div class="fd-media">
         {session ? <Carousel label="The session">{[picture, <Day key="day" session={session} />, Found({ session })]}</Carousel> : picture}

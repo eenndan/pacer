@@ -29,11 +29,12 @@ export function turned(a: Line, b: Line): boolean {
 
 const MATCHED = 0.5                       // of the edges, or the lap is not on that line
 const SLOPE_MIN = 0.6, SLOPE_MAX = 1.6    // metres of the lap to one of the line, between two places: past it, it is the GPS and not the kart
-const ROUNDS = 8, STRIDE = 4, REACH = 0.06, NEAR_M = 12, SOFT_M = 1
+const ROUNDS = 12, STRIDE = 4, REACH = 0.06, NEAR_M = 12, SOFT_M = 1
 
 /** The lap's points moved onto the line. Both are in metres east and north, so all that sets two recordings apart is a shift: found
- *  from how far the lap is to the side of the line all the way round, a wide corner counting for little (it is the driver's, not
- *  the GPS's). null: it stays too far off to be the same way round the same track. */
+ *  from how far the lap is to the side of the line all the way round, a wide corner counting for less (it is the driver's, not
+ *  the GPS's); but no place for nothing: a driven line is a metre or two to one side of the track's in every corner, and with weights that
+ *  let those go (WEB-226) there were two answers, and one wide corner changed the lap from one to the other, 0.2 s. null: it stays too far off to be the same way round the same track. */
 function laidOn(line: Trace, lap: Trace): Trace | null {
   const n = lap.d.length, m = line.d.length, mid = (v: Float64Array) => { let s = 0; for (const x of v) s += x; return s / v.length }
   let tx = mid(line.x) - mid(lap.x), ty = mid(line.y) - mid(lap.y), rms = Infinity
@@ -46,7 +47,7 @@ function laidOn(line: Trace, lap: Trace): Trace | null {
       for (let j = Math.max(1, c - reach); j < Math.min(m - 1, c + reach); j++) { const e = (line.x[j]! - px) ** 2 + (line.y[j]! - py) ** 2; if (e < best) { best = e; at = j } }
       const dx = line.x[at + 1]! - line.x[at - 1]!, dy = line.y[at + 1]! - line.y[at - 1]!, l = Math.hypot(dx, dy)
       if (!at || !(l > 0)) continue
-      const nx = -dy / l, ny = dx / l, side = (line.x[at]! - px) * nx + (line.y[at]! - py) * ny, w = 1 / (1 + (side / SOFT_M) ** 2)
+      const nx = -dy / l, ny = dx / l, side = (line.x[at]! - px) * nx + (line.y[at]! - py) * ny, w = 1 / Math.sqrt(1 + (side / SOFT_M) ** 2)
       xx += w * nx * nx; xy += w * nx * ny; yy += w * ny * ny; ox += w * side * nx; oy += w * side * ny
       sum += best; all++
     }

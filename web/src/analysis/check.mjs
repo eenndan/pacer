@@ -3719,10 +3719,11 @@ if (diaryFx) {
   // ...and what others did about a lap of one's own: each reaction once, at its time, the same whenever it is asked
   const reactions = await import('../social/reactions.ts'), R = { ...reactions, trickle: (...a) => { const g = reactions.trickle(...a); for (;;) { const s = g.next(); if (s.done) return s.value } } }, t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
   const own = { ...base, id: 'u-1', author: { id: 'me' }, lapTimeS: 20, createdAt: t0, likeCount: 0 }
-  const by = (min) => R.trickle([own], w.posts, w.users, t0 + min * 6e4), count = (r) => [r.likes.length, r.comments.length, r.follows.length, r.laps.length]
+  const by = (min) => R.trickle([own], w.posts, w.users, t0 + min * 6e4), count = (r) => [r.likes.length, r.comments.filter((c) => c.postId === 'u-1').length, r.follows.length, r.laps.length]
   const later = by(1e5)
   eq('nothing before its time', count(by(1.9)), [0, 0, 2, 0])
   if (!(later.likes.length >= 3 && count(later).slice(1).join() === '1,3,1' && new Set(later.likes.map((l) => l.user.id)).size === later.likes.length)) fail(`social reactions: ${count(later)}`)
+  if (![by(1.9), later].every((r, i) => r.comments.every((c) => c.createdAt <= t0 + [1.9, 1e5][i] * 6e4))) fail('social: a comment before its time')   // WEB-219: those on the sample laps are among them
   eq('the same again', JSON.stringify(by(1e5)), JSON.stringify(later))
   for (const m of [3, 9, 13, 60]) if (!by(m).likes.every((l) => later.likes.some((k) => k.at === l.at && k.user.id === l.user.id && l.at <= t0 + m * 6e4))) fail(`social reactions at ${m} min`)
   const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true, [], () => false)
@@ -3940,7 +3941,7 @@ if (diaryFx) {
   eq('Explore, with c and a muted', explored((id) => id !== 'b'), [['6'], ['2'], ['2']])
   console.log(`social: ${nParts} parts of 16 best laps of everyone, each lap's and each best's sum to the ms, up to ${gained} ms under the record`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
-  eq('digest', digest, 'a029bf4f38dbc6bf')
+  eq('digest', digest, 'f99d1c0219961ff8')
   // WEB-115: which track here a lap from a file belongs to. Every circuit is like itself, under any name and as another lap's outline of
   // it has it (each lap's own line, some metres off), and like no other; of two alike the one of its name.
   const LF = await import('../social/sameTrack.ts'), turned = (t) => ({ ...t, name: 'x', outline: [...t.outline].reverse() })

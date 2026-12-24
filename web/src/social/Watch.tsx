@@ -7,6 +7,7 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './watch.css'
 import { lapTime } from '../app/format'
+import { useFilm } from '../video/reels'
 import { frameAt } from '../video/shownFrame'
 import { api } from './api'
 import { ClipSync, FPS } from './clipSync'
@@ -41,7 +42,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
   // Driven on its map until its film was ready: the map stays, at rest, until the film shows that place. Its first frame had
   // come up under the map's clock where the seek there took a while (WEB-139).
   const driven = useRef(false), [there, come] = useState(false), filmed = has && (there || !driven.current)
-  const film = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null), map = useRef<HTMLCanvasElement>(null)
+  const film = useRef<HTMLVideoElement>(null), src = useFilm(url, film), figures = useRef<HTMLCanvasElement>(null), map = useRef<HTMLCanvasElement>(null)
   const drawn = useRef<Live[]>([]), at = useRef(0), seen = useRef(0), clip = useRef<Playing | null>(null), inSight = useRef(now)
   inSight.current = now
   const handed = useRef<Playing | null>(null)
@@ -136,7 +137,7 @@ function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: b
     <article class="w-lap" data-id={post.id} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`} inert={!now}>
       <div class={filmed ? 'w-pic' : 'w-pic map'} onClick={props.onToggle}>
         {filmed && media!.posterUrl ? <Poster url={media!.posterUrl} /> : null}
-        {url ? <video key={url} ref={film} src={url} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
+        {url ? <video key={url} ref={film} src={src} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
         {filmed ? null : <canvas ref={map} role="img" aria-label="The lap driven again on its map" />}
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
         {now && !play ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.play} /></svg> : null}

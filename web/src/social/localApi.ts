@@ -12,6 +12,7 @@
 import type { CircuitRec } from '../store/tracks'
 import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
+import { canStream, reelUrl, reels } from '../video/reels'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFile, sampleFrames } from './clipStore'
 import {
@@ -97,7 +98,7 @@ export interface Op { put?: Rec; add?: Rec; del?: string; edit?: [string, (was: 
 export interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean; video?: ClipFigures }
 
 /** Every sample lap has a video (WEB-207), so that any two can be watched side by side. A list says they have one; it is made when one is
- *  opened, in some 5 s, and the oldest go when there are many (sampleClip.ts). */
+ *  opened, playing as it is drawn, and the oldest go when there are many (sampleClip.ts). */
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
 const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && canWriteFiles()
 
@@ -651,6 +652,7 @@ export class LocalApi implements SocialApi {
       const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(sampleFile(p.id), 'mp4') : null
       if (url) p.media = this.sampleClip(p, url)
     }))
+    this.warm(page.items[0])
     return page
   }
 
@@ -838,6 +840,14 @@ export class LocalApi implements SocialApi {
     return this.filmed.has(id) ? { ...p, media: await this.sampleMedia(p) } : p
   }
 
+  private warmed = false
+  /** What draws the sample's videos is made ready once the first laps are on the page (WEB-226). */
+  private warm(first: LapPost | undefined): void {
+    if (this.warmed || !first || !this.filmed.has(first.id) || !canStream()) return
+    this.warmed = true
+    setTimeout(() => void import('./sampleClip').then((m) => m.warm(first, this.full.get(first.id)!())).catch((e) => console.warn('[sample]', e)), 600)
+  }
+
   private sampleClip({ trace }: Pick<LapPost, 'trace'>, url: string): LapMedia {
     return { ...LISTED, video: { url, bytes: 0, width: SAMPLE_W, height: SAMPLE_H, fps: SAMPLE_FPS, durationS: sampleFrames(trace.t[trace.t.length - 1]!) / SAMPLE_FPS, t: trace.t } }
   }
@@ -845,16 +855,18 @@ export class LocalApi implements SocialApi {
   /** The video of a sample lap: drawn by this browser when its lap is first opened, then kept as any clip is. */
   private async sampleMedia(p: LapPost): Promise<LapMedia> {
     const { id, trace } = p
+    if (reels.get(id)?.failed === false && canStream()) return this.sampleClip({ trace }, reelUrl(id))   // the address a player has stays
     const url = isMaking(id) ? null : await this.url(sampleFile(id), 'mp4')
     if (url) return this.sampleClip({ trace }, url)
     const line = this.filmed.get(id)
     if (line) return { state: 'failed', line, posterUrl: null, video: null }
-    if (!isMaking(id)) {
-      claim(id)
-      const make = async () => { for (const old of await (await import('./sampleClip')).makeSample(p, this.full.get(id)!())) this.forget(old, 'mp4') }
-      make().catch((e) => { console.warn('[sample]', e); this.filmed.set(id, `This sample's video couldn't be made${e instanceof NoFiles ? `: ${e.message}` : ' in this browser'}.`) })
-        .finally(() => { release(id); tell(id) })
-    }
+    const { makeSample } = await import('./sampleClip'), stream = canStream()
+    if (!stream && isMaking(id)) return { state: 'preparing', posterUrl: null, video: null }
+    if (!stream) claim(id)
+    const { url: now, made } = makeSample(p, this.full.get(id)!())
+    made?.then((gone) => { for (const old of gone) this.forget(old, 'mp4') }, (e) => { console.warn('[sample]', e); this.filmed.set(id, `This sample's video couldn't be made${e instanceof NoFiles ? `: ${e.message}` : ' in this browser'}.`) })
+      .finally(() => { if (!stream) { release(id); tell(id) } })
+    if (stream) return this.sampleClip({ trace }, now)   // it plays while it is drawn
     return { state: 'preparing', posterUrl: null, video: null }
   }
 

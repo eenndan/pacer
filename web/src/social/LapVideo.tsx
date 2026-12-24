@@ -10,6 +10,8 @@ import { shouldPlay } from './kept'
 import type { Corner } from './learn'
 import { atFraction } from './maths'
 import type { Ref } from './refs'
+import { useFilm } from '../video/reels'
+import { usePoster } from '../world/WorldPoster'
 import { Poster, lineOf, preparing, useMedia } from './ui'
 
 export const ICON = {
@@ -20,7 +22,7 @@ export const Icon = (props: { d: string }) => <svg viewBox="0 0 24 24" aria-hidd
 
 function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; onPair?: () => void; stretch?: Stretch }) {
   const { post, video, sync } = props
-  const el = useRef<HTMLVideoElement>(null)
+  const el = useRef<HTMLVideoElement>(null), src = useFilm(video.url, el), first = usePoster(post.media!.posterUrl ? null : post, '16:9', 'start')
   const [playing, setPlaying] = useState(false)
   const [muted, mute] = useState(true)
   const [error, say] = useState(false)
@@ -51,7 +53,7 @@ function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onA
   return (
     <div class="soc-video">
       <div class="soc-screen" style={{ aspectRatio: `${video.width} / ${video.height}` }}>
-        <video ref={el} src={video.url} poster={post.media!.posterUrl ?? undefined} preload="auto" playsInline onClick={toggle} aria-label="The lap's video"
+        <video ref={el} src={src} poster={post.media!.posterUrl ?? first ?? undefined} preload="auto" playsInline disableRemotePlayback onClick={toggle} aria-label="The lap's video"
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => say(true)} />
       </div>
       <div class="soc-controls">
@@ -70,17 +72,17 @@ type PairView = typeof import('./SideBySide').default
 
 /** While a clip is being made, or when it could not be. */
 export function Waiting(props: { post: LapPost; isMine?: boolean; fraction: number | null }) {
-  const { post, fraction } = props, media = post.media!
+  const { post, fraction } = props, media = post.media!, first = usePoster(media.posterUrl ? null : post, '16:9', 'start')
   const [error, say] = useState<string | null>(null)
   const retry = () => {
     const { session, files } = store.get()
     say(null)
     import('./clips').then((m) => m.retryClip(post, session, files)).catch((e) => say(lineOf(e)))
   }
-  const making = media.state === 'preparing'
+  const making = media.state === 'preparing', still = media.posterUrl ?? first
   return (
     <div class="soc-screen soc-wait">
-      {media.posterUrl ? <Poster url={media.posterUrl} /> : null}
+      {still ? <Poster url={still} /> : null}
       <div>
         {/* What it is doing is said once; how far it is, the bar has. Its line is there from the start: the text above it would move, and the page with it. */}
         <span role="status"><span>{making ? preparing(null) : media.line}</span></span>

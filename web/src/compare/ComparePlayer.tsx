@@ -36,6 +36,7 @@ import type { Pen } from './DrawLayer'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
 import { LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
+import { useFilm } from '../video/reels'
 import { Scrubber } from './Scrubber'
 import { LEVEL_S, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
 import { Wipe } from './Wipe'
@@ -98,7 +99,7 @@ const keptView = (): View | null => { try { const v = localStorage.getItem(KEPT)
 
 /** One <video>; it lets go of the decoder and the file as it leaves the page. */
 function Film(props: { clip: CompareClip; name: string; el: MutableRef<HTMLVideoElement | null>; children?: ComponentChildren }) {
-  const [bad, fail] = useState(false), { el, clip } = props
+  const [bad, fail] = useState(false), { el, clip } = props, src = useFilm(clip.url, el)
   useLayoutEffect(() => {
     const v = el.current!
     return () => { v.pause(); v.removeAttribute('src'); v.load() }
@@ -106,7 +107,7 @@ function Film(props: { clip: CompareClip; name: string; el: MutableRef<HTMLVideo
   return (
     <>
       <div class="cmp-film">
-        <video ref={el} src={clip.url} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
+        <video ref={el} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture disableRemotePlayback aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
         {props.children}
       </div>
       {bad ? <p class="cmp-bad" role="alert">This browser can't play this video.</p> : null}

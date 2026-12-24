@@ -12,18 +12,19 @@ import { Waiting } from './LapVideo'
 import { warped } from './maths'
 import type { Ref } from './refs'
 import { to } from './routes'
+import { usePoster } from '../world/WorldPoster'
 import { Failed, useAsync, useMedia } from './ui'
 import './SideBySide.css'
 
 /** `warp`: where the page's lap has its samples on this one, once the two are matched by corner (WEB-205). */
-const clipOf = (post: LapPost, name: string, warp?: number[]): CompareClip | null => {
+const clipOf = (post: LapPost, name: string, first: string | null, warp?: number[]): CompareClip | null => {
   const v = post.media?.video
-  return v ? { id: post.id, name, url: v.url, poster: post.media!.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null
+  return v ? { id: post.id, name, url: v.url, poster: post.media!.posterUrl ?? first ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null
 }
 /** One lap for the player. */
 function useSide(post: LapPost, trace: LapTrace, name: string, fraction: number | null, warp?: number[]): PlayerSide {
-  const url = post.media?.video?.url
-  return useMemo(() => ({ name, clip: clipOf(post, name, warp), t: trace.t, speed: trace.speed, empty: url || !post.media ? undefined : <Waiting post={post} fraction={fraction} /> }), [post, trace, warp, name, url, fraction, post.media?.state, post.media?.posterUrl])
+  const url = post.media?.video?.url, first = usePoster(post.media?.posterUrl ? null : post, '16:9', 'start')
+  return useMemo(() => ({ name, clip: clipOf(post, name, first, warp), t: trace.t, speed: trace.speed, empty: url || !post.media ? undefined : <Waiting post={post} fraction={fraction} /> }), [post, trace, warp, name, url, first, fraction, post.media?.state, post.media?.posterUrl])
 }
 
 export default function SideBySide(props: { post: LapPost; fraction: number | null; vs: Ref; vsName: string; at: number | null; onAt: (f: number) => void; sync: MutableRef<Clip | null>; stretch?: Stretch; corners?: readonly Corner[]; onClose: () => void }) {
