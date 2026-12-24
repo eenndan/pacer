@@ -1,0 +1,16 @@
+.cmp-line-up { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 2px; }
+.cmp-line-up p { margin: 0; min-height: 24px; font-size: 16px; line-height: 24px; font-weight: 600; } .cmp-line-up p b { margin-right: 6px; padding: 2px 9px; border-radius: 99px; background: var(--c-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.cmp-line-up .cmp-row.wrap { flex-wrap: wrap; }
+.cmp-pad { display: flex; align-items: center; padding: 0 4px 0 14px; border-radius: 12px; background: var(--c-2); }
+.cmp-pad > span { margin-right: 4px; color: var(--c-2f); font-weight: 600; } .cmp-pad > b { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+.cmp-dot { position: absolute; z-index: 2; width: 34px; height: 34px; margin: -17px 0 0 -17px; scale: calc(1 / var(--k, 1)); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px #000a, inset 0 0 0 1.5px #000a; pointer-events: none; }
+.cmp-dot::before { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #000a; }
+.cmp-dot b { position: absolute; left: 100%; top: -14px; padding: 1px 6px; border-radius: 99px; background: #fff; color: #0b0b0d; font: 800 12px/16px var(--font, inherit); }
+.cmp-end { margin-left: auto; }
+.cmp[data-lining=hand] .cmp-chip { opacity: 0; }
+.cmp[data-phone] .cmp-line-up { padding-inline: 12px; } .cmp[data-phone] .cmp-pad { flex: 1 1 calc(50% - 5px); justify-content: space-between; padding: 0 2px 0 10px; } .cmp[data-phone] .cmp-pad:first-child { flex-basis: 100%; }
+.cmp[data-phone] .cmp-pad > span { margin: 0; font-size: 13px; } .cmp[data-phone] .cmp-pad > b { min-width: 0; font-size: 13px; } .cmp[data-phone]:not([data-full]) .cmp-end { flex: 1 1 100%; } .cmp[data-phone]:not([data-full]) .cmp-end .cmp-t { flex: 1; }
+/* On its side the panel is at the top: the kart, which is what is lined up, is at the bottom of the picture. */
+.cmp[data-phone][data-full][data-lining] .cmp-bar { top: 0; bottom: auto; padding-top: 8px; padding-bottom: 20px; background: linear-gradient(#000c 60%, #0000); } .cmp[data-phone][data-full][data-lining] .cmp-scrub { display: none; }
+.cmp[data-phone][data-full] .cmp-line-up { gap: 6px; padding: 0; } .cmp[data-phone][data-full] .cmp-pad, .cmp[data-phone][data-full] .cmp-pad:first-child { flex: 1 1 0; }
+.cmp[data-phone][data-full][data-lining=points] .cmp-line-up { flex-direction: row; align-items: center; } .cmp[data-phone][data-full][data-lining=points] .cmp-line-up p { flex: 1; } .cmp[data-phone][data-full][data-lining=points] .cmp-chip { opacity: 0; }

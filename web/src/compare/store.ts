@@ -9,7 +9,7 @@ import type { LapPost, LapTelemetry, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { askCompare } from './ask'
 import { WHOLE, held } from './chartDraw'
-import { type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type Part, type Span } from './types'
+import { type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type Part, type Span, type View } from './types'
 
 /** A lap in the tray. */
 export interface Slot {
@@ -40,6 +40,8 @@ export interface State {
   channels: Channel[]
   pair: [number, number]
   race: boolean
+  /** How the two pictures lie, once it was chosen here or named by the address (WEB-255). */
+  view?: View
 }
 type Hear = () => void
 
