@@ -1,0 +1,13 @@
+/* Over the picture's lower part, from the edge of it to the edge: it hangs on the words at its foot. */
+.w-air { position: absolute; z-index: 2; inset: -320px -76px -26px -16px; overflow: hidden; pointer-events: none; }
+.w-air > span { position: absolute; bottom: 24px; font-size: 32px; line-height: 1; animation: w-rise 2.4s var(--out) forwards; }
+@keyframes w-rise { 0% { transform: translateY(12px) scale(.3); opacity: 0; } 14% { transform: translateY(-24px) scale(1.15); opacity: 1; } 60% { opacity: 1; } 100% { transform: translate(var(--sway), -210px) scale(1); opacity: 0; } }
+.w-passing { position: relative; display: flex; align-items: center; gap: var(--s2); max-width: 100%; min-height: 36px; padding: 6px 12px 6px 6px; border: 0; border-radius: 18px; background: #0b0b0db3; color: #fff; font-size: 14px; line-height: 18px; text-align: left; animation: w-pass 3s both; }
+.w-passing > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .w-passing b { font-weight: 700; }
+@keyframes w-pass { 0% { transform: translateX(-24px); opacity: 0; } 8%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+.w-react { display: flex; align-items: center; justify-content: flex-end; }
+.w-pick { display: flex; padding: 0 4px; border-radius: 999px; background: #1d1d21; box-shadow: var(--e2); animation: w-pop var(--d-3) var(--glide); transform-origin: right; }
+.w-pick button { width: 44px; height: 48px; padding: 0; border: 0; background: none; font-size: 26px; line-height: 1; transition: transform var(--d-2) var(--out); } .w-pick button:active { transform: scale(.85); }
+@media (hover: hover) { .w-pick button:hover { transform: scale(1.2); } }
+@keyframes w-pop { from { transform: scale(.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .w-air > span { animation-name: w-show; } .w-passing { animation-name: w-show; } .w-pick { animation: none; } @keyframes w-show { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } }

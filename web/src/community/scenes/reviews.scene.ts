@@ -20,7 +20,7 @@ export const asksScene: Scene<SampleAsk> = (w) => {
 export interface OwnAsk { id: string; at: number; postId: string; people: string[]; open: boolean }
 export interface SampleReview { of: string; vs?: string }
 export const reviewsScene: Scene<SampleReview, readonly OwnAsk[]> = (w, asks) => asks.flatMap((q) => {
-  const lap = w.mine.find((p) => p.id === q.postId), d = dice(`review ${q.id}`), row = lap && boards(w.laps).get(`${lap.track.id}|${lap.vehicleClass}`)?.filter((p) => p.lapTimeS < lap.lapTimeS)
+  const lap = w.mine.find((p) => p.id === q.postId), d = dice(`review ${q.id}`), row = lap && boards(w.laps).get(`${lap.track.id}|${lap.vehicleClass}`)?.filter((p) => p.lapTimeS < lap.lapTimeS && p.author.id !== lap.author.id)
   const by = d.pick(q.people.filter((id) => w.people.some((u) => u.id === id))) ?? (q.open ? row?.[row.length - 1]?.author.id : undefined)
   return by && row?.length ? [{ id: `rv-${q.id}`, by, at: q.at + d.int(60, 120) * 1000, it: { of: q.id, vs: row[row.length - 1]!.id } } satisfies Moment<SampleReview>] : []
 })

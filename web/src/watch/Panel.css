@@ -1,0 +1,2 @@
+.w-panel { position: relative; min-width: 0; min-height: 0; cursor: crosshair; touch-action: pan-y; } .w-ribbon { position: absolute; inset: 0; width: 100%; height: 100%; }
+.w-panel-run { position: absolute; inset: 16px 12px 20px; pointer-events: none; } .w-panel-run > i { position: absolute; inset: 0; will-change: transform; } .w-panel-run > i::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: #fff; box-shadow: 0 0 8px #ff5a1f; }
