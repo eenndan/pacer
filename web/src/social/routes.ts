@@ -81,6 +81,8 @@ export const to = {
   session: (id: string) => `#/session/${encodeURIComponent(id)}`,
   track: (id: string, q = '') => `#/track/${encodeURIComponent(id)}${q && `?${q}`}`,
   club: (id: string, q = '') => `#/club/${encodeURIComponent(id)}${q && `?${q}`}`,
+  /** WEB-256: everybody's best of a day, laid over each other. */
+  clubDay: (id: string, day: string) => at('clubday', id, day),
   challenge: (id: string, q = '') => `#/challenge/${encodeURIComponent(id)}${q && `?${q}`}`,
   versus: (a: string, b: string) => `#/vs/${encodeURIComponent(a)}/${encodeURIComponent(b)}`,
   watch: (id: string) => `#/watch/${encodeURIComponent(id)}`,

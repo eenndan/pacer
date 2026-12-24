@@ -1,6 +1,6 @@
 // A duel is asked for (WEB-221): against whom, where, how it is won, until when. What is known already is filled in.
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { askDuel, grounds, type Ground } from '../community/api/duels'
+import { answerDuel, askDuel, grounds, type Ground } from '../community/api/duels'
 import { reader } from '../community/reader'
 import { DUEL_DAYS, DUEL_FORMATS, type DuelFormat } from '../community/types'
 import { Avatar } from '../kit/Avatar'
@@ -16,7 +16,7 @@ import { FORMATS } from './words'
 import Choices from '../friends/Choices'
 import './duels.css'
 
-export interface DuelStart { handle?: string; trackId?: string; vehicleClass?: VehicleClass; format?: DuelFormat; days?: number }
+export interface DuelStart { handle?: string; trackId?: string; vehicleClass?: VehicleClass; format?: DuelFormat; days?: number; /** The duel this one is asked instead of: it is declined once this is sent. */ instead?: string }
 
 function Form(props: DuelStart & { close: () => void }) {
   const [who, setWho] = useState<{ user: User; line: string }[] | null>(null), [handle, pick] = useState(props.handle), [text, type] = useState('')
@@ -43,6 +43,7 @@ function Form(props: DuelStart & { close: () => void }) {
     say(null)
     try {
       const d = await askDuel({ key, handle, trackId: g.trackId, vehicleClass: g.vehicleClass, format, days: Number(days) as (typeof DUEL_DAYS)[number] })
+      if (props.instead) await answerDuel(props.instead, false).catch(() => {})
       props.close()
       location.hash = to.duel(d.id)
       toast(`Sent to ${d.to.user.name}`)
