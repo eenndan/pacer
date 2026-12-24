@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'p
 import { U, kmh, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
+import type { Drawing } from '../compare/drawing'
 import { PlaceLayer } from '../place/PlaceLayer'
 import { LapTime, RankChip } from '../kit/marks'
 import { burst } from '../kit/Media'
@@ -21,7 +22,7 @@ import { Waiting } from './LapVideo'
 import './lapStage.css'
 import { atFraction } from './maths'
 import { to } from './routes'
-import { useMedia } from './ui'
+import { Later, useMedia } from './ui'
 
 const RATES = [1, 0.5, 0.25] as const, SAID = { 1: '1×', 0.5: '½×', 0.25: '¼×' } as const
 type Rate = (typeof RATES)[number]
@@ -40,7 +41,16 @@ interface Props {
   looping: Corner | null; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
   /** What was said at a place was pressed (WEB-219). */
   onSaid: (c: Comment) => void
+  /** It does not begin by itself: the reader has come to one place. */
+  still?: boolean
+  /** The comments' drawings, each shown where the picture stands still at its place; `drawn`: the one that was pressed (WEB-238). */
+  drawings: readonly Drawing[]; drawn: Drawing | null
+  /** The glass is out: draw. null: nothing was. */
+  drawing: boolean; onDrew: (d: Drawing | null) => void
+  /** Whether there is a video to draw on. */
+  onFilm: (on: boolean) => void
 }
+const glass = () => import('./LapDraw'), NEAR_M = 1.5
 
 export function LapStage(props: Props) {
   const { post, cursor, sync, corners, looping } = props, { trace } = post
@@ -71,7 +81,7 @@ export function LapStage(props: Props) {
     }
     // A video runs by itself, without sound, unless less motion or less data is asked for.
     const thrift = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
-    if ((want || (film && !thrift)) && !reducedMotion()) sync.current.toggle()
+    if (!props.still && (want || (film && !thrift)) && !reducedMotion()) sync.current.toggle()
     return () => { sync.current = null; off() }
   }, [film?.url, post.id])
   useEffect(() => { const s = sync.current; if (el.current) el.current.playbackRate = rate; if (s instanceof LineClip) s.rate = rate }, [rate, film?.url])
@@ -92,6 +102,15 @@ export function LapStage(props: Props) {
     return () => document.removeEventListener('fullscreenchange', on)
   }, [])
 
+  const [near, setNear] = useState<Drawing | null>(null), drawable = !!film && !bad
+  useEffect(() => { props.onFilm(drawable) }, [drawable])
+  useEffect(() => {
+    if (playing || !drawable) return setNear(null)
+    const by = (d: Drawing, f: number) => Math.abs(d.at - f) * trace.lengthM, look = (f: number) => setNear(props.drawn && by(props.drawn, f) <= NEAR_M ? props.drawn : [...props.drawings].filter((d) => by(d, f) <= NEAR_M).sort((a, b) => by(a, f) - by(b, f))[0] ?? null)
+    look(cursor.at)
+    return cursor.on(look)
+  }, [playing, drawable, props.drawings, props.drawn])
+
   const src = useFilm(film?.url, el), first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start')
   const toggle = () => sync.current?.toggle()
   const last = useRef({ t: 0, timer: 0 })
@@ -107,7 +126,7 @@ export function LapStage(props: Props) {
   const honour = post.honour?.stands ? (post.honour.kind === 'record' ? 'record' : 'pb') : null
   const making = media && !film
   return (
-    <div ref={box} data-lap-media class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''}`} data-theme="dark">
+    <div ref={box} data-lap-media class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''} ${props.drawing ? 'pen' : near ? 'drawn' : ''}`} data-theme="dark">
       <div class="ls-pic">
         {film ? <video disableRemotePlayback ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline aria-label="The lap's video" onError={() => fail(true)} />
           : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
@@ -126,7 +145,8 @@ export function LapStage(props: Props) {
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass} · {post.conditions}</span>
       </div>
-      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={214} />
+      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={near ? 64 : 214} />
+      {props.drawing || near ? <Later quiet load={glass} with={{ post, video: el, cursor, shown: props.drawing ? null : near, onDone: props.onDrew }} /> : null}
       <div class="ls-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
         <div class="ls-scrub">
