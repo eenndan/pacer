@@ -12,6 +12,7 @@ import { toast } from '../kit/toast'
 import { api } from '../social/api'
 import type { LapPost, TrackPage, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
+import { mostAlike } from '../social/setup'
 import { useAsync } from '../social/ui'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { nameOf } from './CompareStage'
@@ -22,22 +23,24 @@ import { keptFor, lapId } from './plainKept'
 import './Picker.css'
 
 interface Group { name: string; laps: Slot[] }
-async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
+async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ alike: { post: LapPost; why: string[] }[]; groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
   const [friends, mine, board, page, follow] = await Promise.all([friendLaps(trackId).catch(() => []), api.myLaps(trackId).catch(() => []), api.leaderboard(trackId), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
   const cls = focus?.vehicleClass, same = cls ? await api.leaderboard(trackId, { vehicleClass: cls }) : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
   const best = new Map<string, LapPost>()
   for (const p of follow.items) { const b = best.get(p.author.id); if (!b || p.lapTimeS < b.lapTimeS) best.set(p.author.id, p) }
   const top = [record, next].flatMap((p) => p ?? []).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
-  return { classes: page.classes, board: board.map((e) => e.post), groups: [
+  // Laps driven with much the same come first, and say why (WEB-283); every one of them is in its own list below as well.
+  const alike = focus ? mostAlike(focus, same.map((e) => e.post).filter((p) => p.id !== focus.id && p.author.id !== focus.author.id)) : []
+  return { alike, classes: page.classes, board: board.map((e) => e.post), groups: [
     { name: 'Mine', laps: mine.map(fromPost) }, { name: 'Friends', laps: friends.map(fromPost) }, { name: next && next.id !== record?.id ? 'Record and next quicker' : 'Record', laps: top.map(fromPost) }, { name: 'Following', laps: [...best.values()].filter((p) => !p.source).sort((a, b) => a.lapTimeS - b.lapTimeS).map(fromPost) }] }
 }
 
-export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; onPick: () => void }) {
+export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; why?: string; onPick: () => void }) {
   const { slot: { post, local, unclean }, beside, on } = props, name = nameOf(post)
   return (
     <button type="button" class="cp-row" aria-pressed={on} onClick={props.onPick}>
       <Avatar user={post.author} size={40} />
-      <span class="who"><b>{name}</b><small>{local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
+      <span class="who"><b>{name}</b><small>{props.why ? props.why : local ? `${post.caption}${unclean ? ', not clean' : ''}` : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
       <span class="fig"><LapTime s={post.lapTimeS} />{beside === null ? null : <small class="tnum">{gap(post.lapTimeS - beside)}</small>}</span>
       <span class="add"><Icon name={on ? 'check' : 'plus'} size={20} /></span>
     </button>
@@ -66,11 +69,12 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
   }
   const shown = (g: Group) => g.laps.filter((x) => !q || matches(x.post.author.name, q) || matches(nameOf(x.post), q) || matches(x.post.author.handle, q))
   const groups = got.data ? [...got.data.groups.slice(0, 3), ...(local.data ?? []), got.data.groups[3]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
+  const alike = (got.data?.alike ?? []).filter((x) => !q || matches(x.post.author.name, q) || matches(x.post.author.handle, q)).map((x) => ({ slot: fromPost(x.post), why: x.why.join(', ') }))
   const any = groups.some((g) => shown(g).length)
   return (
     <div class="cp">
       <label class="cp-search"><Icon name="magnifying-glass" size={20} /><input type="search" placeholder="Driver, or paste a link" aria-label="Find a driver, or paste a link to a lap" value={q} onInput={(e) => ask(e.currentTarget.value)} /></label>
-      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : groups.map((g) => {
+      {link ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void paste()}><Icon name="link-simple" size={20} />Add the lap at this link</button> : got.error ? <p class="k-meta">{got.error}</p> : !got.data ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={56} />) : <>{alike.length ? <section><h3>{focus!.mine ? 'Most like your lap' : `Most like ${nameOf(focus!)}’s lap`}</h3>{alike.map(({ slot, why }) => <LapRow key={slot.key} slot={slot} why={why[0]!.toUpperCase() + why.slice(1)} beside={focus!.lapTimeS} on={props.taken(slot.key)} onPick={() => props.onPick(slot)} />)}</section> : null}{groups.map((g) => {
         const laps = shown(g), is = g.name === 'Leaderboard'
         return laps.length || is ? (
           <section key={g.name}>
@@ -79,7 +83,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
             {laps.map((x) => <LapRow key={x.key} slot={x} beside={focus?.lapTimeS ?? null} on={props.taken(x.key)} onPick={() => props.onPick(x)} />)}
           </section>
         ) : null
-      })}
+      })}</>}
       {got.data && !any && !link ? <p class="k-meta">Nobody by that name has a lap here.</p> : null}
     </div>
   )
