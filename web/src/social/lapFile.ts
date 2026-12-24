@@ -186,17 +186,19 @@ export function ofItsTrack<T extends { track: Pick<SharedLap['track'], 'lengthM'
 }
 
 type Moov = { at: number; size: number }
-/** Where an MP4's index is; null when it has none, or is no MP4. */
-async function moovOf(b: Blob): Promise<Moov | null> {
-  for (let at = 0, n = 0; at + 8 < b.size && n < 64; n++) {
-    const h = await b.slice(at, at + 16).arrayBuffer(), v = new DataView(h), type = String.fromCharCode(...new Uint8Array(h, 4, 4))
-    const size = v.getUint32(0) === 1 && h.byteLength === 16 ? Number(v.getBigUint64(8)) : v.getUint32(0)
+/** Where an MP4's index is, from `at` on; null when it has none, or is no MP4. */
+async function moovOf(b: Blob, at = 0, within = false): Promise<Moov | null> {
+  for (let n = 0; at + 8 < b.size && n < 64; n++) {
+    const h = await b.slice(at, at + 32).arrayBuffer(), v = new DataView(h), type = kindAt(h, 4), long = v.getUint32(0) === 1 && h.byteLength >= 16
+    const size = long ? Number(v.getBigUint64(8)) : v.getUint32(0), head = long ? 16 : 8
     if (size < 8 || (n === 0 && type !== 'ftyp')) break
-    if (type === 'moov' && size <= 16 * BLOCK && at + size <= b.size) return { at, size }
+    if (type === 'moov' && !within && size <= 16 * BLOCK && at + size <= b.size) return { at, size }
+    if (type === 'mdat' && within) return kindAt(h, head + 4) === 'ftyp' ? moovOf(b, at + head) : null
     at += size
   }
   return null
 }
+const kindAt = (h: ArrayBuffer, i: number): string => String.fromCharCode(...new Uint8Array(h).subarray(i, i + 4))
 /** The kinds of track an MP4 has, by its index. */
 async function tracksOf(b: Blob): Promise<string[]> {
   const m = await moovOf(b)
@@ -205,22 +207,23 @@ async function tracksOf(b: Blob): Promise<string[]> {
 /** The clip without the moment it was made (WEB-235), which an MP4 says of itself, of each track and of its media: the sheet promises no more
  *  than the day of sending. As long as it was; 0 is the format's "not said". */
 export async function undated(clip: Blob): Promise<Blob> {
-  const m = await moovOf(clip)
-  if (!m) return clip
-  const b = new Uint8Array(await clip.slice(m.at, m.at + m.size).arrayBuffer()), v = new DataView(b.buffer)
-  const go = (from: number, to: number): void => {
-    for (let at = from; at + 8 <= to;) {
-      const size = v.getUint32(at), kind = String.fromCharCode(...b.subarray(at + 4, at + 8))
-      if (size < 8 || at + size > to) return
-      if (kind === 'trak' || kind === 'mdia') go(at + 8, at + size)
-      if ((kind === 'mvhd' || kind === 'tkhd' || kind === 'mdhd') && size >= 28) b.fill(0, at + 12, at + 12 + (b[at + 8] === 1 ? 16 : 8))
-      at += size
+  // export/longMp4.ts: the film as it was first written lies whole inside `mdat`, with an index of its own that no player reads.
+  for (const m of [await moovOf(clip), await moovOf(clip, 0, true)]) if (m) {
+    const b = new Uint8Array(await clip.slice(m.at, m.at + m.size).arrayBuffer()), v = new DataView(b.buffer)
+    const go = (from: number, to: number): void => {
+      for (let at = from; at + 8 <= to;) {
+        const size = v.getUint32(at), kind = kindAt(b.buffer, at + 4)
+        if (size < 8 || at + size > to) return
+        if (kind === 'trak' || kind === 'mdia') go(at + 8, at + size)
+        if ((kind === 'mvhd' || kind === 'tkhd' || kind === 'mdhd') && size >= 28) b.fill(0, at + 12, at + 12 + (b[at + 8] === 1 ? 16 : 8))
+        at += size
+      }
     }
+    go(8, b.length)
+    clip = new Blob([clip.slice(0, m.at), b, clip.slice(m.at + m.size)], { type: clip.type })
   }
-  go(8, b.length)
-  return new Blob([clip.slice(0, m.at), b, clip.slice(m.at + m.size)], { type: clip.type })
+  return clip
 }
-
 /** Picture and sound and nothing else (a camera's own file has its GPS beside them), and its first frame decodes. */
 export async function checkClip(clip: Blob, v: ClipFigures): Promise<void> {
   const kinds = await tracksOf(clip), no = () => refuse('its video is not a video this browser can play')

@@ -89,7 +89,9 @@ await refused('a letter too long to be written', () => writeLapFile({ lap, lette
 
   // The moment a clip was made is not in what is written; every other byte is.
   const box = (kind: string, ...b: number[]) => { const n = b.length + 8; return [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255, ...[...kind].map((c) => c.charCodeAt(0)), ...b] }, head = (v: number, when: number) => [v, 0, 0, 7, ...Array(v ? 16 : 8).fill(when), ...Array(12).fill(5)]
-  const film = (when: number) => new Blob([Uint8Array.from([...box('ftyp', 1, 2, 3, 4), ...box('mdat', 9, 9), ...box('moov', ...box('mvhd', ...head(0, when)), ...box('trak', ...box('tkhd', ...head(1, when)), ...box('mdia', ...box('mdhd', ...head(0, when)), ...box('hdlr', 0, 0)))), ...box('free', 3)])]), bytesOf = async (b: Blob) => [...new Uint8Array(await b.arrayBuffer())]
+  const index = (when: number) => box('moov', ...box('mvhd', ...head(0, when)), ...box('trak', ...box('tkhd', ...head(1, when)), ...box('mdia', ...box('mdhd', ...head(0, when)), ...box('hdlr', 0, 0))))
+  // As export/longMp4.ts makes them: the film first written, index and all, inside the one that plays.
+  const film = (when: number) => new Blob([Uint8Array.from([...box('ftyp', 1, 2, 3, 4), ...index(when), ...box('free', 3), ...[0, 0, 0, 1], ...box('mdat').slice(4), 0, 0, 0, 0, 0, 0, 0, 16 + 12 + index(0).length + 9, ...box('ftyp', 1, 2, 3, 4), ...index(when), ...box('mdat', 9)])]), bytesOf = async (b: Blob) => [...new Uint8Array(await b.arrayBuffer())]
   same('a clip without its date', await bytesOf(await undated(film(0xe6))), await bytesOf(film(0)))
   same('what is no MP4 is left alone', await bytesOf(await undated(new Blob(['PACER']))), await bytesOf(new Blob(['PACER'])))
 }

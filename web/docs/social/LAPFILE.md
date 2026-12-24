@@ -67,7 +67,8 @@ What one friend tells another beside the lap. All of it is optional; a reader of
 | `others` | further `SharedLap`s: the lap it was compared with, its sender's own; or a lap the reader sent, going back. Anybody else's is passed over, unless that lap is here already (WEB-235) | at most 3, each checked as the lap is; no clip of their own |
 | `analysis`? | `title`, `text`, `a`, `b` (which laps of the file), `notes` with drawings | title 80, text 280; places on the lap; drawings as `analyses` checks them |
 
-`sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap, or a lap another friend sent, is not put in a file unless the user turns it on.
+`sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap is never put in a file; a lap another friend sent only where
+the user turns that on.
 
 **Opened**, one file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
 opened together land on that track's board (`#/friends/<track>`). The letter is kept beside the lap and goes with it.
