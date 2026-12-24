@@ -63,7 +63,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run smoke
+      - run: npm run smoke -- --plain
         env:
           SMOKE_PICTURES: ${{ runner.temp }}
       - run: npm run contract -- --target local
