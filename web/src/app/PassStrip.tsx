@@ -13,7 +13,7 @@ export function PassStrip(props: { strip: Strip; name: string; star: boolean; la
   }
   const quick = Math.min(...q.marks.map((m) => m.timeS)), slow = Math.max(...q.marks.map((m) => m.timeS)), mine = q.marks.find((m) => m.lapN === lapN)
   return (
-    <div class="strip" role="img" aria-label={`${name} on ${q.marks.length} laps: ${pyFixed(quick, 2)} to ${pyFixed(slow, 2)} s${q.typicalS === null ? '' : `, typically ${pyFixed(q.typicalS, 2)}`}${mine ? `; lap ${lapN}: ${pyFixed(mine.timeS, 2)}` : ''}`}
+    <div class="pstrip" role="img" aria-label={`${name} on ${q.marks.length} laps: ${pyFixed(quick, 2)} to ${pyFixed(slow, 2)} s${q.typicalS === null ? '' : `, typically ${pyFixed(q.typicalS, 2)}`}${mine ? `; lap ${lapN}: ${pyFixed(mine.timeS, 2)}` : ''}`}
       onPointerMove={(e) => { e.currentTarget.title = says(near(e)) }} onClick={props.onPick && ((e) => { e.stopPropagation(); props.onPick!(near(e).lapN) })}>
       <div>
         <b style={{ width: `${100 * q.band}%` }} />
