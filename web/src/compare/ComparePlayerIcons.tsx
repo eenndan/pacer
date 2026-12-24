@@ -3,7 +3,7 @@ import { ICONS } from '../kit/icons'
 
 const K = {
   play: 'play', pause: 'pause', back: 'skip-back', on: 'skip-forward', off: 'speaker-slash', sound: 'speaker-high', full: 'arrows-out', small: 'arrows-in',
-  plus: 'plus', x: 'x', check: 'check', swap: 'swap', undo: 'arrow-counter-clockwise', bin: 'trash', draw: 'pencil-simple', camera: 'camera', chain: 'link-simple', place: 'map-pin', race: 'flag-checkered', left: 'caret-left', right: 'caret-right', up: 'caret-up', down: 'caret-down',
+  plus: 'plus', more: 'dots-three', x: 'x', check: 'check', swap: 'swap', undo: 'arrow-counter-clockwise', bin: 'trash', draw: 'pencil-simple', camera: 'camera', chain: 'link-simple', place: 'map-pin', race: 'flag-checkered', left: 'caret-left', right: 'caret-right', up: 'caret-up', down: 'caret-down',
 } as const
 const FILLED = new Set<string>(['play', 'pause'])
 const L = {
