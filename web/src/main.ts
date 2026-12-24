@@ -291,6 +291,10 @@ async function startDemo(): Promise<void> {
     msg.textContent = "The demo didn't load — check the connection and try again."
   }
 }
+document.getElementById('hide')!.onclick = () => {
+  document.documentElement.dataset.mine = ''
+  try { localStorage.setItem('pacer.hi', '1') } catch { /* no storage: until the page is left */ }
+}
 const demoButton = document.getElementById('demo') as HTMLButtonElement
 demoButton.disabled = false
 demoButton.removeAttribute('title')
