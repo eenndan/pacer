@@ -70,7 +70,11 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
     if (best) return [x, fromPost(best)]
   }
   const list = board.filter((e) => e.post.author.id !== post.author.id), any = all.filter((e) => e.post.author.id !== post.author.id), next = list.find((e) => e.post.lapTimeS <= post.lapTimeS) ?? list[0] ?? any[0]
-  if (!next) return [x]
+  if (!next) {
+    // Nobody else has driven here: another lap of my own, shared or of the recording that is open.
+    const own = mine.find((p) => p.id !== post.id), o = own ? fromPost(own) : (await openSlots()).slots.find((l) => l.post.lapTimeS !== post.lapTimeS && fits(x, l) === null)
+    return !o ? [x] : o.post.lapTimeS <= post.lapTimeS ? [o, x] : [x, o]
+  }
   return next.post.lapTimeS <= post.lapTimeS ? [fromPost(next.post), x] : [x, fromPost(next.post)]
 }
 

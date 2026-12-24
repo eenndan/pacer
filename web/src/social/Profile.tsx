@@ -145,7 +145,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           {user.bio ? <p class="pf-bio">{user.bio}</p> : null}
           {line.length ? <p class="k-meta">{line.map((x, i) => <span key={i}>{i ? ' · ' : ''}{x === homeTrack?.name ? <a href={to.track(homeTrack!.id)}>{x}</a> : x}</span>)}</p> : null}
         </div>
-        <dl class="pf-stats">{([['Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
+        <dl class="pf-stats">{([[stats.laps === 1 ? 'Lap' : 'Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], [stats.records === 1 ? 'Record' : 'Records', stats.records]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
         <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button><button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Share a lap</button><button type="button" class="k-btn small icon" aria-label="More" onClick={mine}><Icon name="dots-three" size={20} /></button></div>
           : isMe ? <div class="pf-acts"><a class="k-btn small" href="#/me">This is you</a></div> : <Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}</div>
       </header>

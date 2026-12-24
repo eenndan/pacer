@@ -4,7 +4,7 @@
 .cs-say { margin: 0; font-size: 15px; line-height: 21px; color: var(--fg-2); }
 .cs-apart { display: flex; gap: var(--s2); margin: 0; } .cs-apart > span:not(.k-chip) { padding: 3px 10px; border-radius: 99px; background: color-mix(in srgb, var(--amber) 20%, transparent); color: var(--fg); font-size: 12px; font-weight: 650; }
 .cs-loss ol { list-style: none; margin: 0 calc(-1 * var(--s3)); padding: 0; } .cs-loss h2 { margin: 0; }
-.cs-loss-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; margin-bottom: 2px; } .cs-loss ol + h2 { margin-top: var(--s4); }
+.cs-loss-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; margin-bottom: 2px; } .cs-loss :is(ol, p) + h2 { margin-top: var(--s4); }
 .cs-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 56px 62px 32px; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 6px var(--s3); border: 0; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; transition: background var(--d-2); }
 .cs-row .n { color: var(--fg-3); font-size: 13px; font-weight: 700; } .cs-row .what { min-width: 0; } .cs-row .what b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; } .cs-row .what small { display: block; color: var(--fg-2); font-size: 12px; line-height: 16px; }
 .cs-row .k-delta { justify-self: end; font-size: 15px; } .cs-row .go { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--sf2); }

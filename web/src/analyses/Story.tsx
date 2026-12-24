@@ -130,11 +130,11 @@ export function Story(props: { pair: Pair; /** In the lap's order. */ notes: rea
         )}
         {notes.length ? <Segmented label="How it plays" options={[{ value: 'story', label: 'Story' }, { value: 'free', label: 'Free' }]} value={free ? 'free' : 'story'} onChange={change} /> : null}
       </div>
-      <div class="an-under">
-        <div class="an-caption" aria-live="polite">
+      <div class={notes.length ? 'an-under' : 'an-under alone'}>
+        {notes.length ? <div class="an-caption" aria-live="polite">
           {note ? <div key={note.id} class="an-say"><NoteWords cmp={cmp} note={note} n={i + 1} name={a.author.name} /></div> : null}
           {phase === 'done' ? props.after : null}
-        </div>
+        </div> : null}
         {map}
       </div>
     </div>

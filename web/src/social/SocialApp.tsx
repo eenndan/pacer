@@ -57,6 +57,24 @@ const samePage = (a: Extract<Route, { page: 'more' }>, b: typeof a) => a.path ==
 const EXPLORE: Record<string, string> = { explore: 'Laps', tracks: 'Tracks', records: 'Records', 'explore?drivers': 'Drivers', clubs: 'Clubs', challenges: 'Challenges' }
 const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, href: `#/${value}` }))
 
+/** A page that opened without taking the focus: its heading gets it once it is there, unless the reader has put it elsewhere (WEB-230). */
+let landing: MutationObserver | undefined
+function land(): void {
+  landing?.disconnect()
+  const find = () => document.querySelector<HTMLElement>('main.soc h1'), at = location.hash, from = document.activeElement, old = find(), seek = (): void => {
+    const now = document.activeElement
+    if (location.hash !== at || (now && now !== document.body && now !== from)) return void landing?.disconnect()
+    const h = find()
+    if (!h || h === old) return
+    landing?.disconnect()
+    if (!h.hasAttribute('tabindex')) h.tabIndex = -1
+    h.focus({ preventScroll: true })
+  }
+  const mo = (landing = new MutationObserver(() => requestAnimationFrame(seek)))
+  mo.observe(document.body, { childList: true, subtree: true })
+  setTimeout(() => mo.disconnect(), 5000)
+}
+
 function SocialApp() {
   const [hash, set] = useState(location.hash)
   // Before the page's own effects: an address it gives itself as it opens (Watch, by replaceState) is not another page (WEB-135).
@@ -67,7 +85,7 @@ function SocialApp() {
       // A new page starts at its top; Home puts itself back where it was (FeedList.tsx), and stays put
       // under a filter, as a lap does under another to compare it with.
       const same = a.page === b.page && (a.page === 'more' ? samePage(a, b as typeof a) : a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
-      if (!same) scrollTo(0, 0)
+      if (!same) { scrollTo(0, 0); land() }
       set(location.hash)
     }
     addEventListener('hashchange', on)
