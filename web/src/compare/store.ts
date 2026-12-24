@@ -202,6 +202,12 @@ export class Studio {
     this.start = play
     this.set({ part: i, window: w, stretch: w, loop: true, rate: slow, race: false, sync: 'place', ...(this.s.part === i ? {} : { shows: null }) })
   }
+  /** A stretch of the lap that is no one part: both loop there, and the charts and the map go with them. */
+  play(w: Span): void {
+    const slow = this.s.window === WHOLE || this.s.race ? 0.5 : this.s.rate
+    this.start = !reducedMotion()
+    this.set({ part: null, window: w, stretch: w, loop: true, rate: slow, race: false, sync: 'place' })
+  }
   /** The whole lap again. */
   whole(): void { this.wanted = null; this.set({ ...(this.s.part === null ? {} : { shows: null }), part: null, window: WHOLE, stretch: WHOLE, rate: 1 }) }
   private resting: ReturnType<typeof setTimeout> | undefined
