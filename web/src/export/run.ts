@@ -48,17 +48,26 @@ const abortError = () => new DOMException('The export was cancelled.', 'AbortErr
  *  removed from its folder when that folder is the origin's private one (resolve() finds it);
  *  anywhere else the file stays — nothing else can reach it. Never called after a completion. */
 async function removeUnfinished(handle: FileSystemFileHandle): Promise<void> {
+  // A worker stopped by force lets go of its file a moment later; until then the browser refuses to remove it.
+  for (const later of [100, 300, 900, 2700, 0]) {
+    if (await removed(handle) || !later) return
+    await new Promise((ok) => setTimeout(ok, later))
+  }
+}
+/** Whether there is nothing more to do: false while something still holds the file. */
+async function removed(handle: FileSystemFileHandle): Promise<boolean> {
   const h = handle as FileSystemFileHandle & { remove?: () => Promise<void> }
   try {
-    if (h.remove) return await h.remove()
+    if (h.remove) { await h.remove(); return true }
     const root = await navigator.storage?.getDirectory?.()
     const path = root ? await root.resolve(handle) : null
-    if (!root || !path?.length) return
+    if (!root || !path?.length) return true
     let dir = root
     for (const part of path.slice(0, -1)) dir = await dir.getDirectoryHandle(part)
     await dir.removeEntry(path.at(-1)!)
-  } catch {
-    /* gone already, or not ours to remove: leave it */
+    return true
+  } catch (e) {
+    return (e as Error).name !== 'NoModificationAllowedError'   // else gone already, or not ours to remove: leave it
   }
 }
 

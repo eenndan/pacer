@@ -302,8 +302,11 @@ async function trustOnPage(page) {
 /** The first <video> plays: readyState ≥ 2, and once played its clock moves on by itself. */
 async function videoPlays(page) {
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 60000 })
-  const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; void v.play(); return v.currentTime })
-  await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 10000 })
+  const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; v.play().catch((e) => { window.__noPlay = String(e) }); return v.currentTime })
+  // GitHub's machine decodes in software, three cases at once: 10 s were too few there twice.
+  await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 30000 }).catch(async (e) => {
+    throw new Error(`${e.message.split('\n')[0]} The video: ${await page.evaluate(() => { const v = document.querySelector('video'); return JSON.stringify({ at: v?.currentTime, paused: v?.paused, seeking: v?.seeking, ready: v?.readyState, error: v?.error?.message, play: window.__noPlay }) })}, from ${t0}`)
+  })
   return page.evaluate(() => document.querySelector('video').currentTime)
 }
 
@@ -956,8 +959,10 @@ const cases = {
   async 'reload-mid-export'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
     await exportStart(page)
-    await page.waitForFunction(() => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
+    // "Exporting 0%" stands there before a file is picked.
+    await page.waitForFunction(() => window.__savedAs && /[1-9]\d*%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
     const name = await page.evaluate(() => window.__savedAs)
+    expect(name, 'the export wrote before a file was picked: nothing to look for')
     await page.reload()
     await page.waitForTimeout(500)
     const left = await page.evaluate(async (n) => {

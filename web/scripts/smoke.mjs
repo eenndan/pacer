@@ -374,14 +374,22 @@ let bad = 0, asked = 0
 const abroad = new Set()
 
 async function run(name) {
-  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = []
+  const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
   if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
   let at = '', page
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
     p.on('pageerror', (e) => (engine === 'webkit' && /^ResizeObserver loop completed/.test(e.message)) || wrong.push(`page error: ${e.message}`))
-    p.on('console', (m) => m.type() === 'error' && wrong.push(`console: ${m.text()} (${p.url().split('#')[1] ?? ''})`))
+    // Firefox says this of every file a reload cut off. Said at any other time, the file did not come: that stays a fault.
+    let moved = -Infinity
+    p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) moved = Date.now() })
+    p.on('console', (m) => {
+      if (m.type() !== 'error') return
+      const said = `console: ${m.text()} (${p.url().split('#')[1] ?? ''})`, now = Date.now()
+      if (engine !== 'firefox' || !/A ServiceWorker intercepted the request/.test(said)) return void wrong.push(said)
+      waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
+    })
   }
   ctx.on('page', watched)
   ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
@@ -398,6 +406,7 @@ async function run(name) {
       on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }),
       step: (what) => { at = what },
     })
+    await Promise.all(waits)
     if (wrong.length) throw new Error([...new Set(wrong)].slice(0, 5).join('\n        '))
     console.log(`ok    ${name}  ${s(Date.now() - from)}${said ? `  ${said}` : ''}`)
   } catch (e) {
