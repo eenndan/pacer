@@ -2,7 +2,7 @@
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type LapRef } from '../../social/contracts'
 import { ranked } from '../../social/maths'
-import { cornerLine, factsOf, why } from '../facts'
+import { factsOf, why } from '../facts'
 import { dressed, paged } from '../paged'
 import { lapsOf, lost, reader, signedIn, visible, type Reader } from '../reader'
 import { play } from '../scenes'
@@ -24,22 +24,22 @@ async function rows(r: Reader, where: 'list' | 'page'): Promise<Row[]> {
   const clubs = new Set((await api.clubs()).flatMap((c) => (c.member ? c.id : []))), all = await asks.list(), now = Date.now()
   const mine = all.filter((k) => k.by === r.id), acts = mine.map((k) => ({ id: k.id, at: k.at, postId: k.postId, people: k.people ?? [], open: !!k.anyone || !!k.clubId })), answers = await play(r, reviewsScene, acts, 'page')
   const own = all.filter((k) => k.by === r.id || k.anyone || k.people?.includes(r.id) || (k.clubId && clubs.has(k.clubId))).map((k): Row => ({ ...k, made: answers.filter((m) => m.it.of === k.id && m.it.vs).map((m) => ({ id: m.id, by: m.by, at: m.at, vs: m.it.vs! })) }))
-  const sample = (await play(r, asksScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, postId: m.it.postId, vs: m.it.vs, ask: m.it.ask, corners: [], anyone: true, sample: true, ...(m.it.by && m.it.answeredAt! <= now ? { made: [{ id: `rv-${m.id}`, by: m.it.by, at: m.it.answeredAt!, vs: m.it.vs }] } : {}) }))
+  const sample = (await play(r, asksScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, postId: m.it.postId, vs: m.it.vs, ask: m.it.ask, corners: [], ...(m.it.mine ? { people: [r.id] } : { anyone: true as const }), sample: true, ...(m.it.by && m.it.answeredAt! <= now ? { made: [{ id: `rv-${m.id}`, by: m.it.by, at: m.it.answeredAt!, vs: m.it.vs }] } : {}) }))
   return [...own, ...sample].filter((k) => visible(r, { by: k.by, laps: [k.postId] }, where)).sort((a, b) => b.at - a.at)
 }
 async function made(r: Reader, lap: LapPost, m: Made): Promise<KeptReview | null> {
   const vs = (await lapsOf([m.vs], r)).get(m.vs)
   if (!vs) return null
   const f = await factsOf(lap, vs), at = (c: { apex: number }) => Math.round(c.apex * lap.trace.lengthM), top = f.lost[0], keep = f.won[0]
-  const notes: ReviewNote[] = [...f.lost.slice(0, 2).map((c, i): ReviewNote => ({ id: `${m.id}-${i}`, atM: at(c), kind: 'try', text: `${cornerLine(c)}. ${/brakes/.test(why(c)) ? 'Move the braking point a little later.' : /apex/.test(why(c)) ? 'Release the brake sooner and carry more speed in.' : 'Open the exit and get on the throttle sooner.'}` })),
-    ...(keep ? [{ id: `${m.id}-k`, atM: at(keep), kind: 'keep' as const, text: `${(-keep.dMs / 1000).toFixed(2)} s quicker than ${vs.author.name} in C${keep.n}.` }] : [])]
+  const notes: ReviewNote[] = [...f.lost.slice(0, 2).map((c, i): ReviewNote => ({ id: `${m.id}-${i}`, atM: at(c), kind: 'try', text: /brakes/.test(why(c)) ? 'Move the braking point a little later.' : /apex/.test(why(c)) ? 'Release the brake sooner and carry more speed in.' : 'Open the exit and get on the throttle sooner.' })),
+    ...(keep ? [{ id: `${m.id}-k`, atM: at(keep), kind: 'keep' as const, text: 'Quicker here. Leave it as it is.' }] : [])]
   const first = top?.n ?? f.corners[0]?.n ?? 1
   return { id: m.id, by: m.by, of: '', at: m.at, notes: notes.sort((a, b) => a.atM - b.atM), first, summary: top ? `Against ${vs.author.name}'s lap, start with C${first}.` : `Close to ${vs.author.name}'s lap: no single corner stands out.` }
 }
 async function dress(r: Reader, k: Row): Promise<ReviewRequest> {
   const laps = await lapsOf([k.postId, ...(k.vs ? [k.vs] : [])], r), lap = laps.get(k.postId), vs = k.vs ? laps.get(k.vs) : undefined, by = new Set((await marks.list()).map((m) => m.of))
   if (!lap) throw lost('That lap')
-  const all = [...(await kept.list()).filter((x) => x.of === k.id && visible(r, { by: x.by }, 'page')), ...(await Promise.all((k.made ?? []).filter((m) => visible(r, { by: m.by }, 'page')).map((m) => made(r, lap, m)))).flatMap((x) => x ?? [])].sort((a, b) => a.at - b.at)
+  const all = [...(await kept.list()).filter((x) => x.of === k.id && visible(r, { by: x.by }, 'page')), ...(await Promise.all((k.made ?? []).filter((m) => visible(r, { by: m.by }, 'page')).map((m) => made(r, lap, k.vs ? { ...m, vs: k.vs } : m)))).flatMap((x) => x ?? [])].sort((a, b) => a.at - b.at)
   const reviews = all.map((x): Review => ({ id: x.id, by: r.person(x.by)!, at: x.at, notes: x.notes.map((n) => (by.has(n.id) ? { ...n, done: true as const } : n)), first: x.first, summary: x.summary, ...(by.has(x.id) ? { helped: true as const } : {}), ...(r.sample(x.by) ? { sample: true } : {}) }))
   const next = reviews[0] && r.posts.filter((p) => p.author.id === k.by && ranked(p) && p.track.id === lap.track.id && p.vehicleClass === lap.vehicleClass && p.createdAt > reviews[0]!.at).pop(), after: LapRef | undefined = next && { id: next.id, author: next.author, lapTimeS: next.lapTimeS, createdAt: next.createdAt }
   const corners = k.corners.length || !vs ? k.corners : (await factsOf(lap, vs)).lost.slice(0, 2).map((c) => c.n).sort((a, b) => a - b)

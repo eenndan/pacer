@@ -1,0 +1,13 @@
+.w-scrub { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: 28px; touch-action: none; }
+.w-line { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #ffffff40; overflow: hidden; transform-origin: bottom; transition: transform var(--d-2) var(--out); }
+.w-line > i { position: absolute; inset: 0; background: var(--g-heat); transform-origin: left; will-change: transform; }
+.w-tick, .w-pin { position: absolute; bottom: 0; width: 2px; height: 7px; margin-left: -1px; border-radius: 1px; background: #ffffffb0; pointer-events: none; transition: height var(--d-2) var(--out); }
+.w-pin { width: 6px; height: 6px; margin-left: -3px; bottom: 9px; border-radius: 50%; background: var(--amber); }
+.w-run { position: absolute; inset: 0; pointer-events: none; } .w-run > i { position: absolute; inset: 0; will-change: transform; }
+.w-run b { position: absolute; left: -7px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: var(--e1); transform: scale(0); transition: transform var(--d-2) var(--out); }
+.w-bubble { position: absolute; left: 0; bottom: 30px; padding: 6px 12px; border-radius: 999px; background: #1d1d21; color: #fff; font: 700 14px/18px var(--font, inherit); font-variant-numeric: tabular-nums; font-style: normal; white-space: nowrap; opacity: 0; transition: opacity var(--d-1); }
+.w-scrub input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; touch-action: none; }
+.w-scrub:is(.held, :has(:focus-visible)) .w-line { transform: scaleY(2.7); } .w-scrub:is(.held, :has(:focus-visible)) .w-tick { height: 12px; }
+.w-scrub:is(.held, :has(:focus-visible)) b { transform: scale(1); } .w-scrub:is(.held, :has(:focus-visible)) .w-bubble { opacity: 1; }
+.w-scrub:has(:focus-visible) { outline: 2px solid var(--fg); outline-offset: -2px; }
+@media (hover: hover) { .w-scrub:hover .w-line { transform: scaleY(2); } .w-scrub:hover b { transform: scale(1); } }

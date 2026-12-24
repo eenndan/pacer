@@ -1,239 +1,74 @@
-// Watch (WEB-118): laps one after another, each filling the screen, to learn from by watching. A lap plays its shared
-// video with its telemetry over it, tied to the frame shown by clipSync.ts as on the lap's own page; one without a video
-// is driven again on its map. Only the lap in sight and its two neighbours are in the page, and at most the one in sight,
-// the one that leaves and the one ahead have a <video>: the next lap's first frame is decoded before it is asked for.
+// Watch (WEB-118, WEB-214): laps one after another, each filling the screen, and now and then two of them compared. This is the feed:
+// what is in it, from one item to the next, the keys and the buttons beside it. An item is watch/Lap.tsx or watch/Two.tsx. Only the one
+// in sight and its two neighbours are in the page, and at most the one in sight, the one that leaves and the one ahead have a <video>:
+// the next one's first frame is decoded before it is asked for.
 
-import type { ComponentChildren } from 'preact'
-import { PlaceLayer } from '../place/PlaceLayer'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './watch.css'
 import { lapTime } from '../app/format'
-import { frameAt } from '../video/shownFrame'
+import { Empty } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { toast } from '../kit/toast'
+import { type Around, loadAround, rowsOf, forYou } from '../watch/around'
+import { type Ctl, type ItemProps, LapItem } from '../watch/Lap'
+import { usePrefs } from '../watch/prefs'
+import { Settings } from '../watch/Settings'
+import { TwoItem } from '../watch/Two'
+import { WIDE, useMatch } from '../watch/use'
 import { api } from './api'
-import { ClipSync, FPS } from './clipSync'
-import type { LapPost, User, UserProfile } from './contracts'
+import type { FeedPage, FeedScope, LapPost } from './contracts'
 import { onGone, standing } from './gone'
-import { follow as followOne, keepWatching, patchFeed, refreshFeed, watching, whereOf, without, type Watching } from './kept'
-import { ICON, Icon } from './LapVideo'
-import { fractionAt } from './maths'
-import { type Refs, loadRefs } from './refs'
+import { keepWatching, patchFeed, refreshFeed, watching, whereOf, without, type Watching } from './kept'
 import { to } from './routes'
-import { Avatar, Handle, LikeButton, Later, More, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useMedia } from './ui'
-import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
+import { Later, lineOf } from './ui'
 
-/** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
-const GLIDE = 220, REST = 140
+const comments = () => import('../watch/Talk')
+/** From one item to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
+const GLIDE = 260, REST = 140
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
-/** What the lap in sight and the bar under it say to each other. */
-interface Bar {
-  clip: Playing | null
-  /** The lap is at `f` now: played there, or put there. */
-  at: (f: number) => void
-  /** The browser would not let it play: at all, or with its sound. */
-  refused: (sound: boolean) => void
+/** For you: a page of the laps with a video and a page of all of them, together; each has its own cursor. */
+const mixed = async (c: string | null): Promise<FeedPage> => {
+  const [video, all] = c ? (JSON.parse(c) as (string | null)[]) : ['', '']
+  const none: FeedPage = { items: [], next: null }, [v, a] = await Promise.all([video == null ? none : api.feed(video || null, { video: true }), all == null ? none : api.feed(all || null)])
+  return { items: forYou([...v.items, ...a.items.filter((p) => !v.items.some((q) => q.id === p.id))]), next: v.next === null && a.next === null ? null : JSON.stringify([v.next, a.next]) }
 }
-
-function Lap(props: { post: LapPost; i: number; n: number; now: boolean; film: boolean; play: boolean; sound: boolean; record: Record_; bar: Bar; onToggle: () => void; children: ComponentChildren }) {
-  const { post, now, play, sound, record, bar } = props, lap = post.trace
-  const { media, fraction } = useMedia(post)
-  const [bad, spoilt] = useState(false)
-  const video = bad ? null : media?.video ?? null, url = props.film ? video?.url : undefined, has = !!video
-  // Driven on its map until its film was ready: the map stays, at rest, until the film shows that place. Its first frame had
-  // come up under the map's clock where the seek there took a while (WEB-139).
-  const driven = useRef(false), [there, come] = useState(false), filmed = has && (there || !driven.current)
-  const film = useRef<HTMLVideoElement>(null), figures = useRef<HTMLCanvasElement>(null), map = useRef<HTMLCanvasElement>(null)
-  const drawn = useRef<Live[]>([]), at = useRef(0), seen = useRef(0), clip = useRef<Playing | null>(null), inSight = useRef(now)
-  inSight.current = now
-  const handed = useRef<Playing | null>(null)
-  /** A frame of the film is on the screen: until a seek has brought another, the figures are its own (WEB-141). */
-  const pictured = useRef(false)
-  const show = (f: number, pic = pictured.current ? seen.current : f) => { at.current = f; seen.current = pic; for (const d of drawn.current) d.at(f, pic) }
-  const moved = (f: number) => { if (inSight.current) { show(f, f); bar.at(f) } }
-
-  useEffect(() => {
-    const make = () => {
-      drawn.current = [hud(figures.current!, lap, record, filmed), ...(filmed ? [] : [replayMap(map.current!, lap)])]
-      show(at.current)
-    }
-    // The laps before and after are drawn once the one in sight is on the screen (WEB-135).
-    const later = inSight.current ? (make(), 0) : setTimeout(make, 60)
-    return () => { clearTimeout(later); for (const d of drawn.current) d.close(); drawn.current = [] }
-  }, [lap, record, filmed])
-
-  useEffect(() => {
-    const v = film.current
-    if (!url || !v) return
-    let off = !driven.current, told = NaN
-    if (off && media!.posterUrl) { pictured.current = true; show(at.current, 0) }   // the poster is the film's first frame
-    const s = new ClipSync(v, video!.t, moved, (f) => {
-      if (!off || (pictured.current && seen.current === f)) return
-      pictured.current = true
-      show(inSight.current ? at.current : f, f)
-    }, video!.fps)
-    clip.current = s
-    v.muted = true
-    if (now && at.current) s.seek(at.current)   // it was made while its lap was driven on the map: on from there
-    const look = () => {
-      if (off || !s.settled || v.seeking || !(Math.abs(told - v.currentTime) < 0.5)) return
-      off = pictured.current = true
-      const f = fractionAt(video!.t, told)
-      show(f, f)
-      if (inSight.current) bar.at(f)
-      come(true)
-    }
-    const next = (_: number, m: VideoFrameCallbackMetadata) => { told = frameAt(v, m.mediaTime, 1 / (video!.fps ?? FPS)) ?? told; look(); if (!off) v.requestVideoFrameCallback(next) }
-    const frames = 'requestVideoFrameCallback' in v
-    if (!off && frames) v.requestVideoFrameCallback(next)
-    // The frame may be told of before the seek is; and at rest Chrome does not always tell of it, though it is there: two frames on, it is taken so.
-    const landed = () => {
-      look()
-      if (!off && (!frames || v.paused)) requestAnimationFrame(() => requestAnimationFrame(() => { if (!frames || v.paused) told = (v as HTMLVideoElement).currentTime; look() }))
-    }
-    for (const e of ['seeked', 'playing']) v.addEventListener(e, landed)
-    return () => {
-      off = true
-      for (const e of ['seeked', 'playing']) v.removeEventListener(e, landed)
-      driven.current = pictured.current = false
-      come(false)
-      s.close()
-      clip.current = null
-      v.pause()
-      v.removeAttribute('src')   // lets go of the decoder and the file at once
-      v.load()
-    }
-  }, [url])
-
-  useEffect(() => {
-    if (has || !now) return
-    driven.current = true
-    const r = clip.current = new Replay(lap.t, moved)
-    r.seek(at.current)
-    return () => { r.close(); clip.current = null }
-  }, [has, now, lap])
-
-  // A lap that comes into sight starts at its line.
-  useEffect(() => {
-    if (!now) return
-    if (at.current) { show(0); clip.current?.seek(0) }
-    bar.at(0)
-    return () => { if (bar.clip === handed.current) bar.clip = null }   // the next lap may have taken it already
-  }, [now])
-
-  useEffect(() => {
-    const v = film.current, c = clip.current
-    if (now) bar.clip = handed.current = c && { get playing() { return c.playing }, toggle: () => c.toggle(), seek: (f) => { c.seek(f); show(f); bar.at(f) } }
-    if (!c) return
-    if (!url || !v) { if (c.playing !== (now && play)) c.toggle(); return }
-    v.muted = !(now && sound)
-    if (!now || !play) return v.pause()
-    v.play().catch((e: DOMException) => {
-      if (e.name !== 'NotAllowedError' || !inSight.current) return
-      bar.refused(!v.muted)
-    })
-  }, [url, has, now, play, sound])
-
-  return (
-    <article class="w-lap" data-id={post.id} style={{ top: `${100 * props.i}%` }} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`} inert={!now}>
-      <div class={filmed ? 'w-pic' : 'w-pic map'} onClick={props.onToggle}>
-        {filmed && media!.posterUrl ? <Poster url={media!.posterUrl} /> : null}
-        {url ? <video key={url} ref={film} src={url} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
-        {filmed ? null : <canvas ref={map} role="img" aria-label="The lap driven again on its map" />}
-        {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
-        {now && !play ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={ICON.play} /></svg> : null}
-      </div>
-      <canvas ref={figures} class="w-hud" role="img" aria-label={filmed ? 'Speed, lap time, gap to the class record, and the place on the map' : 'Speed, lap time, gap to the class record, and the speed over the lap'} />
-      {props.children}
-    </article>
-  )
-}
-
-/** What is asked of the lap in sight once the scroll rests on it. */
-interface Known { id: string; refs: Refs; who: UserProfile }
-
-function Facts(props: { post: LapPost; known: Known | null; onComments: () => void; onWho: (p: UserProfile) => void; onHidden: () => void; comments: boolean }) {
-  const { post, known } = props, { author } = post
-  const [error, say] = useState<string | null>(null)
-  const mine = known?.refs.isMine, who = known?.who, own = known ? [...known.refs.mine, ...known.refs.open.laps] : []
-  const follow = () => {
-    say(null)
-    followOne(author.handle, !who!.following).then((p) => props.onWho(p), (e) => say(failed(e)))
-  }
-  return (
-    <div class="w-facts">
-      <div class="w-who">
-        <a class="soc-who" href={to.user(author.handle)}><Avatar user={author} /><span><b>{author.name}</b> <Handle of={post} /></span></a>
-        <button type="button" class={who && !mine ? undefined : 'none'} aria-pressed={!!who?.following} aria-label={`Follow ${author.name}`} onClick={follow}>{who?.following ? 'Following' : 'Follow'}</button>
-      </div>
-      <p class="w-what"><a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a> <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>{post.media ? null : <span class="note">No video</span>}</p>
-      <Tags post={post} />
-      {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
-      <div class="soc-acts">
-        <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
-        <button type="button" class="soc-act w-say" aria-expanded={props.comments} aria-label={plural(post.commentCount, 'comment')} onClick={props.onComments}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11.5h-8.5L7 20.5v-4H4z" /></svg><span class="tnum">{post.commentCount}</span>
-        </button>
-        <SaveButton post={post} small />
-        {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a> : null}
-        <a class="soc-act" href={to.lap(post.id)}>Open the lap</a>
-        <span class={mine === false ? undefined : 'none'}><More about={{ user: author, post }} onHidden={props.onHidden} /></span>
-      </div>
-      {error ? <p class="soc-err" role="alert">{error}</p> : null}
-    </div>
-  )
-}
-
-const thread = () => import('./Comments')
-
-/** `onSaid`: how many there are is another number now, and it stands on the lap. */
-function Said(props: { post: LapPost; me: User | null; onSaid: () => void; place: () => number; onGo: (f: number) => void; onHidden: () => void; close: () => void }) {
-  const { post } = props
-  const end = useRef<HTMLButtonElement>(null)
-  useEffect(() => end.current?.focus(), [])
-  return (
-    <aside class="w-side" aria-label="Comments">
-      <div class="w-side-head">
-        <button type="button" ref={end} class="soc-act" aria-label="Close the comments" onClick={props.close}><Icon d={CROSS} /></button>
-      </div>
-      <Later load={thread} with={{ post, onHidden: props.onHidden, onCount: props.onSaid, place: props.place, onPlace: props.onGo }} />
-    </aside>
-  )
-}
-
-const CROSS = 'M6 6l12 12M18 6L6 18', UP = 'M5.5 15l6.5-6.5 6.5 6.5', DOWN = 'M5.5 9l6.5 6.5L18.5 9'
-
-/** The laps to go through: those handed over (kept.ts), else the lap asked for and then everyone's, newest first. */
+const fresh = (scope: FeedScope): Watching & { scope: FeedScope } => ({ items: [], next: null, done: false, home: null, scope, load: scope === 'following' ? (c) => api.feed(c, { scope }) : mixed })
+/** The laps to go through: those handed over (kept.ts), else the lap asked for and then everyone's. */
 function lapsFrom(id: string | null): Watching {
   const w = watching()
-  if (w && (id === null || w.items.some((p) => p.id === id))) return w
-  const fresh: Watching = { items: [], next: null, done: false, load: (c) => api.feed(c), home: null }
-  keepWatching(fresh)
-  return fresh
+  if (w && (id === null ? !w.home : w.items.some((p) => p.id === id))) return w
+  const f = fresh('everyone')
+  keepWatching(f)
+  return f
 }
+const scopeOf = (k: Watching): FeedScope | null => ('scope' in k ? (k.scope as FeedScope) : k.home === '#/following' ? 'following' : k.home ? null : 'everyone')
 
 export default function Watch(props: { id: string | null }) {
-  const [k] = useState(() => lapsFrom(props.id))
+  const [k, take] = useState(() => lapsFrom(props.id)), scope = scopeOf(k)
   const [, draw] = useState(0), again = () => draw((x) => x + 1)
-  const [i, setI] = useState(() => Math.max(0, k.items.findIndex((p) => p.id === props.id)))
+  const rows = rowsOf(k.items), n = rows.length
+  const [i, setI] = useState(() => Math.max(0, rows.findIndex((r) => r.key === props.id)))
   const [settled, settle] = useState(true)
-  /** Which way the last lap went, and which one it was: what to have ready, and what to keep until it is out of sight. */
+  /** Which way the last one went, and which it was: what to have ready, and what to keep until it is out of sight. */
   const way = useRef({ i, dir: 1, from: i })
   if (way.current.i !== i) way.current = { i, dir: i > way.current.i ? 1 : -1, from: way.current.i }
-  const [play, setPlay] = useState(!still.matches), [sound, setSound] = useState(false), [hidden, hide] = useState(document.hidden)
-  const [error, say] = useState<string | null>(null), [told, tell] = useState<string | null>(null)
-  const [known, know] = useState<Known | null>(null), [talk, setTalk] = useState(false)
-  const root = useRef<HTMLDivElement>(null), laps = useRef<HTMLDivElement>(null), range = useRef<HTMLInputElement>(null)
-  const post = k.items[i], n = k.items.length
+  const [prefs, put] = usePrefs(), [refused, refuse] = useState(false), sound = prefs.sound && !refused
+  const [play, setPlay] = useState(!still.matches), [rate, setRate] = useState(1), [fast, setFast] = useState(false), [hidden, hide] = useState(document.hidden)
+  const [error, say] = useState<string | null>(null)
+  const [around, know] = useState<Around | null>(null), [talk, setTalk] = useState(false), [set, setSet] = useState(false)
+  const root = useRef<HTMLDivElement>(null), laps = useRef<HTMLDivElement>(null), ctl = useRef<Ctl | null>(null), wide = useMatch(WIDE)
+  const row = rows[i], post = row?.kind === 'lap' ? row.post : undefined
 
   // ---- the laps -----------------------------------------------------------------------------------
 
-  const busy = useRef(false), live = useRef(true)
+  const busy = useRef<Watching | null>(null), live = useRef(true)
   const load = async () => {
-    if (busy.current || k.done) return
-    busy.current = true
+    if (busy.current === k || k.done) return
+    busy.current = k
     say(null)
     try {
-      const first = !k.items.length && props.id ? await standing(() => api.post(props.id!)).catch(() => { tell("That lap isn't here any more. These are."); return null }) : null
+      const first = !k.items.length && props.id && scope === 'everyone' ? await standing(() => api.post(props.id!)).catch(() => { toast("That lap isn't here any more"); return null }) : null
       if (first && live.current) { k.items = [first]; again() }
       const p = await standing(() => k.load(k.next)), seen = new Set(k.items.map((q) => q.id))
       if (!live.current) return
@@ -244,56 +79,57 @@ export default function Watch(props: { id: string | null }) {
     } catch (e) {
       if (live.current) say(lineOf(e))
     } finally {
-      busy.current = false
+      if (busy.current === k) busy.current = null
     }
   }
-  useEffect(() => { if (i > n - 4 && !error) void load() }, [i, n])
-
-  // The record of each class met, asked for once.
-  const records = useRef(new Map<string, LapPost | null | undefined>()), unanswered = useRef(new Set<string>())
-  const recordOf = (p: LapPost): Record_ => {
-    const key = `${p.track.id}|${p.vehicleClass}`, all = records.current
-    if (!all.has(key)) {
-      all.set(key, undefined)
-      standing(() => api.leaderboard(p.track.id, { vehicleClass: p.vehicleClass })).then((b) => { all.set(key, b[0]?.post ?? null); if (live.current) again() }, () => void unanswered.current.add(key))
-    }
-    const r = all.get(key)
-    return r && r.id === p.id ? 'own' : r
+  useEffect(() => { if (i > n - 4 && !error) void load() }, [i, n, k])
+  const turn = (to: FeedScope) => {
+    if (to === scope) return
+    const f = fresh(to)
+    keepWatching(f)
+    settle(true); setTalk(false); setI(0); know(null); say(null); setPlay(!still.matches)
+    way.current = { i: 0, dir: 1, from: 0 }
+    take(f)
   }
 
-  // At rest on a lap: its address, what the reader has to do with it, and the film of the one ahead.
+  // At rest on one: its address, what the reader has to do with it, and the film of the one ahead.
   useEffect(() => {
-    if (!settled || !post) return
-    history.replaceState(history.state, '', to.watch(post.id))
-    // A record that wasn't answered is asked for again at each rest, not at each frame (WEB-134).
-    if (unanswered.current.size) { for (const key of unanswered.current) records.current.delete(key); unanswered.current.clear(); again() }
+    if (!settled || !row) return
     let on = true
     const film = (p: LapPost, media: LapPost['media']) => { if (media) { Object.assign(p, { media }); again() } }
-    Promise.all([loadRefs(post.id), api.user(post.author.handle)]).then(async ([refs, who]) => {
+    const ahead = () => {
+      const next = rows[i + way.current.dir]
+      // Asked for whatever it has: with its film in hand already (Home had played it), one blocked in another tab stayed (WEB-133).
+      if (on && next?.kind === 'lap') void api.post(next.post.id).then((p) => { if (next.post.media?.state === 'ready' && !next.post.media.video) film(next.post, p.media) }, gone(next.post))
+    }
+    if (!post) { ahead(); return () => void (on = false) }
+    history.replaceState(history.state, '', to.watch(post.id))
+    loadAround(post, (a) => {
       if (!on) return
-      know({ id: post.id, refs, who })
+      know(a)
+      if (a.corners.length) return
+      const { refs } = a
       if (!post.media?.video) film(post, refs.post.media)
       // Changed since the list was asked for (WEB-132), in another tab say. Not its trace, which is being played, nor what is counted beside the buttons.
       const { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor } = refs.post
       Object.assign(post, { author, caption, mentions, vehicleClass, conditions, visibility, editedAt, honour, toRecordS, goal, commentsFor })
       again()
-      const next = k.items[i + way.current.dir]
-      // Asked for whatever it has: with its film in hand already (Home had played it), one blocked in another tab stayed (WEB-133).
-      if (next) await api.post(next.id).then((p) => { if (next.media?.state === 'ready' && !next.media.video) film(next, p.media) }, gone(next))
+      ahead()
     }).catch(gone(post))
     return () => void (on = false)
-  }, [settled, post?.id])
+  }, [settled, row?.key])
 
   /** Gone since the list was asked for, or not this reader's to see any more: that one alone goes from here. */
-  const gone = (p: LapPost) => (e: unknown) => { if (live.current && k.items[latest.current.i]?.id === post?.id && (e as { code?: string }).code === 'not-found') drop((q) => q.id === p.id) }
+  const gone = (p: LapPost) => (e: unknown) => { if (live.current && (e as { code?: string }).code === 'not-found') drop((q) => q.id === p.id) }
   const drop = (gone: (p: LapPost) => boolean) => {
-    const { i, items } = latest.current   // as last shown: some may have gone from the list by themselves
+    const { i, rows, k } = latest.current   // as last shown: some may have gone from the list by themselves
     k.items = k.items.filter((p) => !gone(p))
-    setI(items.slice(0, i).filter((p) => k.items.includes(p)).length)
+    const left = rowsOf(k.items).map((r) => r.key), here = rows.slice(i).find((r) => left.includes(r.key))
+    setI(here ? left.indexOf(here.key) : left.length)
     again()
   }
   // Gone by what the reader did, here or in another tab: neither it nor a neighbour stays for a frame (WEB-138).
-  useLayoutEffect(() => onGone((gone) => { records.current.clear(); without(k, gone, whereOf(k.home)); drop(() => false) }), [])
+  useLayoutEffect(() => onGone((gone) => { const { k } = latest.current; without(k, gone, whereOf(k.home)); drop(() => false) }), [])
   const onHidden = () => {
     const by = post?.author.id
     refreshFeed()
@@ -310,7 +146,7 @@ export default function Watch(props: { id: string | null }) {
   const stop = () => { cancelAnimationFrame(glide.current); glide.current = 0; laps.current?.style.removeProperty('scroll-snap-type') }
   const rested = () => { clearTimeout(rest.current); rest.current = window.setTimeout(() => settle(true), REST) }
   /** Whether it plays is said with it: a render later, the lap that comes had begun for a reader who asked for less motion. */
-  const come = (j: number) => { settle(false); setTalk(false); setI(j); setPlay(!still.matches) }
+  const come = (j: number) => { settle(false); setTalk(false); setFast(false); setI(j); setPlay(!still.matches) }
   const go = (j: number) => {
     if (j < 0 || j > n || j === i) return
     dragged.current = false
@@ -333,7 +169,7 @@ export default function Watch(props: { id: string | null }) {
       else { stop(); rested() }
     }
     glide.current = requestAnimationFrame(tick)
-  }, [i, n])
+  }, [i, n, k])
   /** The finger, or whatever else scrolls the page itself. */
   const dragged = useRef(false)
   const onScroll = () => {
@@ -346,14 +182,13 @@ export default function Watch(props: { id: string | null }) {
   }
   useEffect(() => { if (settled) dragged.current = false }, [settled])
 
-  const latest = useRef({ go, i, items: k.items })
-  latest.current = { go, i, items: k.items }
+  const latest = useRef({ go, i, rows, k })
+  latest.current = { go, i, rows, k }
   // In the frame it opens in: a key pressed before it had the focus was lost (WEB-137).
   useLayoutEffect(() => {
     live.current = true
-    const el = laps.current!, nav = document.getElementById('nav'), title = 'Watch — Pacer'
-    document.title = title
-    if (nav) nav.inert = true
+    const el = laps.current!
+    document.title = 'Watch — Pacer'
     root.current!.focus({ preventScroll: true })
     // One lap to a turn of the wheel, whatever its size; a trackpad's glide, which fades for a second, is no second turn.
     let sum = 0, last = 0, was = 0, armed = true, since = 0
@@ -378,7 +213,6 @@ export default function Watch(props: { id: string | null }) {
     still.addEventListener('change', calm)
     return () => {
       live.current = false
-      if (nav) nav.inert = false
       stop()
       clearTimeout(rest.current)
       sized.disconnect()
@@ -386,103 +220,81 @@ export default function Watch(props: { id: string | null }) {
       still.removeEventListener('change', calm)
     }
   }, [])
-  // Each lap plays as it comes, but for a reader who asked for less motion. What had the focus may have gone with its lap.
+  // What had the focus may have gone with its lap.
   const first = useRef(true)
   useEffect(() => {
     if (first.current) { first.current = false; return }
-    setPlay(!still.matches)
-    if (!root.current!.contains(document.activeElement) || document.activeElement!.closest('.w-lap')) root.current!.focus({ preventScroll: true })
-  }, [post?.id])
+    if (!root.current!.contains(document.activeElement) || document.activeElement!.closest('.w-item')) root.current!.focus({ preventScroll: true })
+  }, [row?.key])
 
-  // ---- the bar ------------------------------------------------------------------------------------
+  // ---- what is asked of the one in sight ----------------------------------------------------------
 
-  const place = useRef({ f: 0, told: 0 })
-  const write = () => {
-    const r = range.current
-    if (!r) return
-    place.current.told = performance.now()
-    r.value = String(Math.round(1000 * place.current.f))
-    if (post) r.setAttribute('aria-valuetext', saidAt(post.trace, recordOf(post), place.current.f))
-  }
-  const bar = useMemo((): Bar => ({ clip: null, at: () => {}, refused: () => {} }), [])
-  bar.at = (f) => {
-    place.current.f = f
-    if (!bar.clip?.playing || performance.now() - place.current.told > 200) write()
-  }
-  bar.refused = (withSound) => (withSound ? setSound(false) : setPlay(false))
-  useEffect(write, [play, post?.id, n])
-  const seek = useCallback((f: number) => bar.clip?.seek(f), [])
   // On the <video> itself, inside the press: Safari lets a video sound, or start at all on a phone saving its battery, only
   // while the press is being handled, and the effects that follow it are too late (WEB-123).
-  const onFilm = (f: (v: HTMLVideoElement) => void) => { const v = laps.current!.querySelector<HTMLVideoElement>('.w-lap:not([inert]) video'); if (v) f(v) }
-  const toggle = () => { if (!post) return; if (!play) onFilm((v) => void v.play().catch(() => {})); setPlay(!play) }
-  const listen = () => { onFilm((v) => { v.muted = sound }); setSound(!sound) }
-
-  const back = (e?: Event) => {
-    e?.preventDefault()
-    if (k.home) history.back()
-    else location.replace('#/')
-  }
-  // Back to the button that opened them for a keyboard, which would start again at the page's top (WEB-149).
-  const closeTalk = () => { setTalk(false); (document.activeElement?.matches(':focus-visible') && laps.current!.querySelector<HTMLElement>('.w-lap:not([inert]) .w-say') || root.current!).focus({ preventScroll: true }) }
+  const toggle = () => { if (!row) return; if (!play) for (const v of ctl.current?.films() ?? []) void v.play().catch(() => {}); setPlay(!play) }
+  const listen = () => { const v = ctl.current?.films()[0]; if (v) v.muted = sound; refuse(false); put({ sound: !sound }) }
+  const back = () => { if (k.home) history.back(); else location.hash = '#/' }
+  const step = (by: number) => ctl.current?.seek(Math.min(1, Math.max(0, ctl.current.place() + by)))
   const key = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.key === 'Escape') { e.preventDefault(); return talk ? closeTalk() : back() }
-    if (el.matches('input[type=text], textarea')) return
-    if (e.key === ' ' && !el.closest('button, a')) { e.preventDefault(); if (!e.repeat) toggle(); return }
-    if (el.closest('.w-side')) return
-    if (e.key === 'm') return listen()
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && el !== range.current) {
-      e.preventDefault()
-      return seek(Math.min(1, Math.max(0, place.current.f + (e.key === 'ArrowLeft' ? -0.02 : 0.02))))
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.closest('dialog')) return
+    if (e.key === 'Escape' && talk) { e.preventDefault(); return setTalk(false) }
+    if (el.closest('.cm-side') || el.matches('input:not([type=range]), textarea')) return
+    const ranged = el.matches('input[type=range]')
+    const does: Record<string, () => void> = {
+      Escape: back, ArrowDown: () => go(i + 1), PageDown: () => go(i + 1), j: () => go(i + 1), ArrowUp: () => go(i - 1), PageUp: () => go(i - 1), k: () => go(i - 1),
+      l: () => ctl.current?.like?.(), c: () => { if (post) setTalk(!talk) }, v: () => ctl.current?.compare(), m: listen, h: () => put({ hud: !prefs.hud }), f: () => put({ fit: !prefs.fit }),
+      ...(ranged ? {} : { ArrowLeft: () => step(-0.02), ArrowRight: () => step(0.02) }), ...(el.closest('button, a') ? {} : { ' ': toggle }),
     }
-    const by = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key]
-    if (!by) return
+    const act = does[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+    if (!act) return
     e.preventDefault()
-    if (!e.repeat || settled) go(i + by)
+    if (!e.repeat || /^Arrow(Left|Right)$/.test(e.key) || (/^(Arrow|Page)/.test(e.key) && settled)) act()
   }
-
   /** A button pressed by a pointer keeps no focus, so Space plays and pauses still; by a key, it does. */
-  const letGo = (e: MouseEvent) => { if (e.detail && (e.target as Element).closest('button, input')) root.current!.focus({ preventScroll: true }) }
+  const letGo = (e: MouseEvent) => { if (e.detail && (e.target as Element).closest('button, input') && !(e.target as Element).closest('dialog, .cm-side')) root.current!.focus({ preventScroll: true }) }
 
-  const { dir, from } = way.current
-  const slots = [i - 1, i, i + 1].filter((j) => j >= 0 && j <= n), d = known && known.id === post?.id ? known : null
+  const { dir, from } = way.current, here = around && around.id === post?.id ? around : null
+  const item = (j: number): ItemProps => ({ i: j, n: k.done ? n : -1, now: j === i, film: j === i || j === i + dir || (!settled && j === from), play: play && !hidden, rate: fast ? 2 : rate, sound, wide, fit: prefs.fit, hud: prefs.hud, said: prefs.said,
+    onToggle: toggle, onFast: setFast, onRefused: (loud) => (loud ? refuse(true) : setPlay(false)), give: (c) => { if (c || j === latest.current.i) ctl.current = c } })
+  const slots = [i - 1, i, i + 1].filter((j) => j >= 0 && j <= n)
   return (
-    <div class={talk ? 'w talk' : 'w'} ref={root} tabIndex={-1} role="region" aria-label="Watch laps" onKeyDown={key}>
+    <div class={talk ? 'w talk' : 'w'} data-theme="dark" ref={root} tabIndex={-1} role="region" aria-label="Watch laps" onKeyDown={key} onClick={letGo}>
       <h1 class="soc-sr">Watch</h1>
-      <p class="soc-sr" role="status">{post && settled ? `Lap ${i + 1}: ${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}` : ''}</p>
+      <p class="soc-sr" role="status">{row && settled ? (post ? `Lap: ${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}` : `Two laps compared at ${row.post.track.name}`) : ''}</p>
       <div class="w-top">
-        <a href={k.home ?? '#/'} aria-label="Close" title="Close (Esc)" onClick={back}><Icon d={CROSS} /></a>
-        {told ? <p class="note" role="status">{told}</p> : null}
+        {k.home ? <button type="button" class="k-icon-btn" aria-label="Back" title="Back (Esc)" onClick={back}><Icon name="arrow-left" size={24} /></button> : null}
+        <div class="w-tabs" role="group" aria-label="Whose laps">{([['everyone', 'For you'], ['following', 'Following']] as const).map(([v, name]) => <button key={v} type="button" aria-pressed={scope === v} onClick={() => turn(v)}>{name}</button>)}</div>
+        <span class="w-gap" />
+        {fast || rate !== 1 ? <button type="button" class="w-fast" aria-label="Normal speed" onClick={() => setRate(1)}><Icon name="fast-forward" fill size={14} />{fast ? 2 : rate}×</button> : null}
+        {wide || !post?.media || post.media.state === 'failed' ? null : <button type="button" class="k-icon-btn" aria-label={prefs.fit ? 'Fill the screen' : 'Fit the whole picture'} title={prefs.fit ? 'Fill' : 'Fit'} aria-pressed={prefs.fit} onClick={() => put({ fit: !prefs.fit })}><Icon name={prefs.fit ? 'arrows-out' : 'arrows-in'} size={24} /></button>}
+        <button type="button" class="k-icon-btn" aria-label="Sound" title="Sound (M)" aria-pressed={sound} onClick={listen}><Icon name={sound ? 'speaker-high' : 'speaker-slash'} size={24} /></button>
+        <button type="button" class="k-icon-btn" aria-label="Playback" title="Playback" onClick={() => setSet(true)}><Icon name="sliders-horizontal" size={24} /></button>
       </div>
-      <div class="w-laps" ref={laps} tabIndex={-1} onClick={letGo} onScroll={onScroll} onTouchStart={() => { if (glide.current) { stop(); rested() } }}>
+      <div class="w-laps" ref={laps} tabIndex={-1} onScroll={onScroll} onTouchStart={() => { if (glide.current) { stop(); rested() } }}>
         <i style={{ height: `${100 * (n + 1)}%` }} aria-hidden="true" />
         {slots.map((j) => {
-          const p = k.items[j]
-          if (!p) return (
-            <div key="end" class="w-lap w-end" style={{ top: `${100 * j}%` }} inert={j !== i} aria-busy={!k.done && !error}>
-              {error ? <p class="soc-failed" role="alert"><span>{error}</span><button type="button" onClick={() => void load()}>Try again</button></p>
-                : k.done ? <><p>{n ? 'That was every lap here.' : 'No laps here yet.'}</p><p class="soc-next">{n ? <button type="button" onClick={() => { settle(true); setI(0) }}>Back to the first</button> : null}<a class="soc-btn" href="#/">Home</a></p></>
-                  : <div class="soc-skel map" aria-label="Loading laps" />}
+          const r = rows[j]
+          if (!r) return (
+            <div key="end" class="w-item w-end" style={{ top: `${100 * j}%` }} inert={j !== i} aria-busy={!k.done && !error}>
+              {error ? <Empty icon="warning-circle" title="These laps didn't load" line={error} action={{ label: 'Try again', onClick: () => void load() }} />
+                : !k.done ? <span class="k-skel w-load" aria-label="Loading laps" />
+                  : n ? <Empty title="You're all caught up" action={{ label: 'Back to the first', onClick: () => { settle(true); setI(0) } }} />
+                    : scope === 'following' ? <Empty icon="users" title="Your grid is empty" line="Laps of the drivers you follow play here." action={{ label: 'Find drivers', href: '#/explore' }} />
+                      : <Empty title="No laps here yet" action={{ label: 'Go to Home', href: '#/' }} />}
             </div>
           )
-          return (
-            <Lap key={p.id} post={p} i={j} n={k.done ? n : -1} now={j === i} film={j === i || j === i + dir || (!settled && j === from)} play={play && !hidden} sound={sound} record={recordOf(p)} bar={bar} onToggle={toggle}>
-              <Facts post={p} known={j === i ? d : null} comments={talk && j === i} onComments={() => setTalk(!talk)} onWho={(who) => know((k) => (k?.who.user.id === who.user.id ? { ...k, who } : k))} onHidden={onHidden} />
-              {j === i && settled ? <PlaceLayer post={p} place={() => place.current.f} playing={play && !hidden} onOpen={() => setTalk(true)} foot={190} /> : null}
-            </Lap>
-          )
+          return r.kind === 'two' ? <TwoItem key={r.key} post={r.post} {...item(j)} />
+            : <LapItem key={r.key} post={r.post} {...item(j)} around={j === i ? here : null} talking={talk && j === i} onTalk={() => setTalk(!talk)} onWho={(who) => know((a) => (a?.who.user.id === who.user.id ? { ...a, who } : a))} onHidden={onHidden} drawn={again} />
         })}
       </div>
-      <div class="w-bar" onClick={letGo}>
-        <button type="button" aria-label={play ? 'Pause' : 'Play'} title={play ? 'Pause (Space)' : 'Play (Space)'} aria-disabled={!post} onClick={toggle}><Icon d={play ? ICON.pause : ICON.play} /></button>
-        <input type="range" ref={range} min={0} max={1000} step={5} aria-label="Position on the lap" onInput={(e) => seek(Number(e.currentTarget.value) / 1000)} />
-        <button type="button" class="line" aria-label="Sound" title="Sound (M)" aria-pressed={sound} onClick={listen}><Icon d={sound ? ICON.on : ICON.off} /></button>
-        <button type="button" class="line" aria-label="Previous lap" title="Previous lap (↑)" aria-disabled={i === 0} onClick={() => go(i - 1)}><Icon d={UP} /></button>
-        <button type="button" class="line" aria-label="Next lap" title="Next lap (↓)" aria-disabled={i >= n} onClick={() => go(i + 1)}><Icon d={DOWN} /></button>
+      <div class="w-step">
+        <button type="button" class="k-icon-btn" aria-label="Previous lap" title="Previous (↑)" disabled={i === 0} onClick={() => go(i - 1)}><Icon name="caret-up" size={24} /></button>
+        <button type="button" class="k-icon-btn" aria-label="Next lap" title="Next (↓)" disabled={i >= n} onClick={() => go(i + 1)}><Icon name="caret-down" size={24} /></button>
       </div>
-      {talk && post ? <Said key={post.id} post={post} me={d?.refs.me ?? null} onSaid={again} place={() => { setPlay(false); return place.current.f }} onGo={seek} onHidden={onHidden} close={closeTalk} /> : null}
+      {talk && post ? <Later key={post.id} load={comments} quiet with={{ post, corners: here?.corners, place: () => ctl.current?.place() ?? null, onPlace: (f: number) => ctl.current?.seek(f), vs: here && here.rival && here.rival !== 'own' ? here.rival.id : null,
+        onCount: (commentCount: number) => { if (commentCount !== post.commentCount) { patchFeed(post.id, { commentCount }); post.commentCount = commentCount; again() } ctl.current?.said?.() }, onHidden, onClose: () => setTalk(false) }} /> : null}
+      {set ? <Settings prefs={prefs} put={put} rate={rate} onRate={setRate} wide={wide} onClose={() => setSet(false)} /> : null}
     </div>
   )
 }

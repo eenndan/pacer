@@ -1,0 +1,8 @@
+/* One lap's charts, map and g circle on one cursor (WEB-215). */
+.lt { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "chart map" "chart g"; grid-template-rows: auto 1fr; gap: var(--s4) var(--s5); }
+.lt-chart { grid-area: chart; min-width: 0; } .lt-map { grid-area: map; min-width: 0; } .lt-g { grid-area: g; height: 200px; }
+.lt-chips { margin-bottom: var(--s2); }
+.lt-plot, .lt-map-in, .lt-g { position: relative; } .lt :is(.lt-plot, .lt-map-in, .lt-g) > canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .lt canvas + canvas { pointer-events: none; }
+.lt-plot { cursor: crosshair; touch-action: pan-y; border-radius: var(--r-s); } .lt-map-in { height: 280px; cursor: crosshair; touch-action: pan-y; } .lt-map .k-seg { margin-bottom: var(--s2); }
+@media (max-width: 1023px) and (min-width: 768px) { .lt { grid-template-columns: minmax(0, 1fr) 240px; } }
+@media (max-width: 767px) { .lt { grid-template: "map" "chart" "g" / minmax(0, 1fr); gap: var(--s4); } .lt-map-in { height: 250px; } .lt-g { height: 210px; } .lt-chart { margin-inline: calc(-1 * var(--s2)); } }

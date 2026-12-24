@@ -1,0 +1,11 @@
+/* A lap corner by corner (WEB-215). */
+.dr ul { list-style: none; margin: 0 calc(-1 * var(--s3)); padding: 0; } .dr li { display: flex; align-items: center; border-radius: var(--r-m); } .dr li:hover, .dr li.now { background: var(--sf1); } .dr li.loop { background: var(--sf2); }
+.dr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); margin-bottom: var(--s3); } .dr-head > p { flex: 1 1 320px; margin: 0; font-size: 15px; line-height: 21px; } .dr-head > .k-seg { flex: 0 1 260px; }
+.dr-go { flex: 1; min-width: 0; display: grid; grid-template-columns: 40px 84px 112px minmax(110px, 1fr) minmax(120px, 1fr) 84px; align-items: center; gap: var(--s4); min-height: 64px; padding: var(--s1) 0 var(--s1) var(--s3); border: 0; background: none !important; color: var(--fg); text-align: left; font-variant-numeric: tabular-nums; }
+.dr-play { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--sf2); } .dr li:hover .dr-play { background: var(--sf3); } .dr li.loop .dr-play { background: var(--fg); color: var(--bg); }
+.dr-go b { display: block; font-size: 17px; line-height: 22px; font-weight: 750; letter-spacing: -.01em; } .dr-go span > span:not(.k-delta) { display: block; font-size: 12px; line-height: 16px; color: var(--fg-2); white-space: nowrap; }
+.dr-line { width: 112px; height: 36px; overflow: visible; } .dr-line path { fill: none; stroke: var(--me); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .dr-line .b { stroke: var(--rival); stroke-width: 2; stroke-dasharray: 5 3; stroke-linecap: butt; }
+.dr-t { text-align: right; } .dr-t .k-delta { margin-top: 2px; } .dr-say { color: var(--fg-2); margin: 0 var(--s1); }
+.dr-more { margin-top: var(--s2); } .dr-foot { margin: var(--s3) 0 0; }
+@media (max-width: 1023px) { .dr-go { grid-template-columns: 40px 62px minmax(48px, 112px) 1fr auto; gap: var(--s3); } .dr-brake { display: none !important; } .dr-line { width: 100%; } }
+@media (max-width: 480px) { .dr-go { grid-template-columns: 40px 62px 48px 1fr auto; gap: var(--s2); padding-left: var(--s2); } .dr-say { margin: 0; } .dr-kmh span { white-space: nowrap; } }

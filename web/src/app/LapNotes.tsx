@@ -4,7 +4,7 @@
 //   the hover — a noted lap's Lap and Time cells say where its time went, the rule, the trust lines;
 //   the finder — "2 slow laps marked ▼ · next ›" under the rows: it scrolls to the next cue row and
 //     outlines it, and selects nothing (lap_table._next_slow_lap); ↓ and ↑ then walk on from it (WEB-193);
-//   the cue click — a Lap cell wearing the cue selects its lap, rings the culprit corner on the map
+//   the cue click — the cue pressed selects its lap, rings the culprit corner on the map
 //     and plays the lap's pass through it, zoomed (lap_table._on_cell_clicked; app/pass.ts, WEB-113).
 // The footer is sticky at the box's bottom, after the last row, so its arrival moves no row.
 
@@ -28,7 +28,7 @@ export default function LapNotes({ session: s }: { session: Session }) {
   const left = useRef(0) // where the finder's own scroll left the box (and a phone's page)
   const box = (): HTMLElement => foot.current!.closest<HTMLElement>('section.laps')!
   const at = (): number => box().scrollTop + scrollY
-  const rows = (): HTMLTableRowElement[] => [...box().querySelectorAll<HTMLTableRowElement>('tbody tr')]
+  const rows = (): HTMLTableRowElement[] => [...box().querySelectorAll<HTMLTableRowElement>('tbody tr[id]')]
   const noteOf = (tr: Element | null) => {
     const n = lapOf(tr)
     return n ? slow.notes.find((x) => x[0] === n) : undefined
@@ -46,7 +46,7 @@ export default function LapNotes({ session: s }: { session: Session }) {
     const click = (e: MouseEvent): void => {
       const t = e.target as Element, td = t.closest('td')
       if (!td || t.closest('button, .lay')) return
-      const note = td.cellIndex === 0 ? noteOf(td.parentElement) : undefined
+      const note = t.closest('.cue') ? noteOf(td.parentElement) : undefined
       clearRing() // a lap pick takes the owned ring down, and the cue then pins its own
       // Shift is the table's compare gesture, ⌘ / ⌃ a selection one: the row's own click.
       if (!note?.[4] || e.shiftKey || e.metaKey || e.ctrlKey) return

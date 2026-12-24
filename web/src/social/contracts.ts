@@ -599,10 +599,12 @@ export interface ActivityItem {
     // WEB-204. A page skips a kind it does not know. `open`: where it leads.
     | 'analysis' | 'duel' | 'duel-turn' | 'duel-ended' | 'review-asked' | 'reviewed' | 'message' | 'corner-lost' | 'reaction' | 'badge'
   open?: Attach
+  /** With 'corner-lost' (WEB-217): the corner most was lost in, and by how much; `text` names them all, `by` is the lap that took them. */
+  corner?: { n: number; ms: number }
   /** WEB-219: where it leads, where no Attach says it: a thread of messages. */
   href?: string
-  /** WEB-219: with 'corner-lost', the corner, by how much, ms, and where, metres; with 'reaction', the place. */
-  place?: { corner?: number; ms?: number; atM: number }
+  /** WEB-219: with 'reaction', where on the lap, metres. */
+  place?: { atM: number }
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }

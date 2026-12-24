@@ -35,9 +35,10 @@ const T = (s: number) => <span class="tnum">{lapTime(s)}</span>
 const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
 const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
 const said = (i: ActivityItem) => (i.text ? <q>{i.text}</q> : null)
-/** The reader's own lap beside the one that beat it, at the corner it is about. */
-const beat = (i: ActivityItem) => (i.lap && i.by ? { label: 'Beat it', href: compareHref(i.by.id, i.lap.id) + (i.place ? `?at=${Math.round(i.place.atM)}` : ''), strong: true } : null)
-const list = (a: readonly string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
+/** The reader's own lap beside the one that beat it. */
+const beat = (i: ActivityItem) => (i.lap && i.by ? { label: 'Beat it', href: compareHref(i.by.id, i.lap.id), strong: true } : null)
+/** The comparison, open at the corner most was lost in. */
+const corner = (i: ActivityItem) => `${pair(i)}?p=c${i.corner!.n}`
 const pair = (i: ActivityItem) => (i.lap && i.by ? compareHref(i.by.id, i.lap.id) : opened(i))
 const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won your duel', level: 'and you finished level', lapsed: 'and you let the duel lapse' }
 
@@ -50,7 +51,7 @@ export const LOOKS: Partial<Record<Kind, Look>> = {
   message: { icon: 'paper-plane-tilt', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
   follow: { icon: 'user-circle', tone: 'who', shelf: 'who', href: () => null, text: () => <>follows you now</> },
   beaten: { icon: 'flag-checkered', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
-  'corner-lost': { icon: 'steering-wheel', tone: 'race', shelf: 'race', merge: (i) => i.by!.id, href: pair, act: beat, text: ({ items }) => { const all = [...items].sort((a, b) => a.place!.corner! - b.place!.corner!); return <>took your {list(all.slice(0, 4).map((i) => `C${i.place!.corner}`))}{all.length > 4 ? ` and ${all.length - 4} more` : ''} at {all[0]!.lap!.trackName} by {all.length > 1 ? 'up to ' : ''}<b class="tnum">{(Math.max(...all.map((i) => i.place!.ms!)) / 1000).toFixed(2)} s</b></> } },
+  'corner-lost': { icon: 'steering-wheel', tone: 'race', shelf: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
   passed: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
   rival: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>, your rival, is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
   goal: { icon: 'star', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },

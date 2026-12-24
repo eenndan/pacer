@@ -129,7 +129,7 @@ function Week(props: { items: readonly ActivityItem[]; now: number; laps: Readon
   return (
     <section class="ac-week" aria-label="Your week">
       <div class="ac-facts">{facts.map(([n, what]) => <p key={what}><b class="tnum">{n}</b><span>{n === 1 ? what.replace(/s(?= |$)/, '') : what}</span></p>)}</div>
-      {chase ? <div class="ac-chase"><Avatar user={chase.who} size={44} ring="record" /><p><b>{chase.who.name}</b><span>{chase.kind === 'corner-lost' ? `quicker in C${chase.place!.corner}` : <><span class="tnum">{lapTime(chase.by!.lapTimeS)}</span> to your <span class="tnum">{lapTime(chase.lap!.lapTimeS)}</span></>} at {chase.lap!.trackName}</span></p><a class="k-btn primary" href={compareHref(chase.by!.id, chase.lap!.id)}>Beat it</a></div> : null}
+      {chase ? <div class="ac-chase"><Avatar user={chase.who} size={44} ring="record" /><p><b>{chase.who.name}</b><span>{chase.kind === 'corner-lost' ? `quicker in C${chase.corner!.n}` : <><span class="tnum">{lapTime(chase.by!.lapTimeS)}</span> to your <span class="tnum">{lapTime(chase.lap!.lapTimeS)}</span></>} at {chase.lap!.trackName}</span></p><a class="k-btn primary" href={compareHref(chase.by!.id, chase.lap!.id)}>Beat it</a></div> : null}
       {open.length ? <a class="ac-open" href={to.lap(open[0]!.lap!.id)}><Icon name="chat-circle-dots" size={20} /><span>{plural(open.length, 'question')} waiting for your answer</span><Icon name="caret-right" size={16} /></a> : null}
     </section>
   )

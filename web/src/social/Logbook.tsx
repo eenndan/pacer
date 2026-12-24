@@ -9,6 +9,9 @@ import { bothWays, byDay, dayTicks, oneWay, pbChart, wayWord, type PbChart, type
 import { type Circuit, NAME_MAX, NoTrack, builtIn, circuits, putCircuit, removeCircuit, renameCircuit } from '../store/tracks'
 import { type SessionRecord, nameOf } from '../store/sessions'
 import { pbOf } from './libraryWork'
+import { Empty } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { Poster } from './LibraryCard'
 import { day, plural } from './ui'
 
 interface Props { what: 'chart' | 'tracks'; recs: SessionRecord[]; track: string; onDone: () => void }
@@ -57,8 +60,8 @@ function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way
   const more = [/\((\d{4}-\d\d-\d\d)\)/.exec(c.summary)?.[1], /(?:level with|off) your PB$|improving$/.exec(c.summary)?.[0]].filter(Boolean).join('  ·  ')
   return (
     <figure class="pb-chart" data-way={way ? wayWord(way) : undefined}>
-      <figcaption><b>{title[0]} — </b>{title.slice(1).join(' — ')}{more ? <span class="note" title={c.summary}>best on {more}</span> : null}</figcaption>
-      {c.empty ? <p class="note pb-none">{c.empty}</p> : (
+      <figcaption>{called.startsWith(track) || title[1]?.startsWith(track) ? <><b class="k-head">{track}</b><span class="k-meta">{title[0]}: {title.slice(1).join(' — ').slice(track.length).trim().replace(/^\((.*?)\)/, '$1')}</span></> : <><b>{title[0]} — </b>{title.slice(1).join(' — ')}</>}{more ? <span class="k-meta" title={c.summary}>best on {more}</span> : null}</figcaption>
+      {c.empty ? <p class="k-meta pb-none">{c.empty}</p> : (
         <div ref={box}>
           {w > 0 ? (
             <svg width={size.w} height={H} role="group" aria-label={c.title}>
@@ -68,7 +71,7 @@ function Chart({ all, track, way, name }: { all: PbSession[]; track: string; way
               {c.points.map((p) => {
                 const said = `${p.date}: ${lapTime(p.y)}${p.y === best ? ', the best here' : `, ${gap(p.y - best)} s`}${p.pb ? ', a PB' : ''}${p.wet ? ', wet' : ''} — ${name.get(p.id)}`
                 return (
-                  <a key={p.id} href="#/library" aria-label={said} data-point={p.id} onClick={(e) => { e.preventDefault(); const li = document.querySelector<HTMLElement>(`.lib-list > [data-id="${CSS.escape(p.id)}"]`); li?.scrollIntoView({ block: 'center' }); li?.querySelector<HTMLElement>('.lib-open')?.focus({ preventScroll: true }) }}>
+                  <a key={p.id} href="#/library" aria-label={said} data-point={p.id} onClick={(e) => { e.preventDefault(); const li = document.querySelector<HTMLElement>(`.lib-grid > [data-id="${CSS.escape(p.id)}"]`); li?.scrollIntoView({ block: 'center' }); li?.querySelector<HTMLElement>('.lib-open')?.focus({ preventScroll: true }) }}>
                     <title>{said}</title>
                     <circle class="hit" cx={x(p.x)} cy={y(p.y)} r="12" />
                     {p.pb ? <circle class="ring" cx={x(p.x)} cy={y(p.y)} r="8" /> : null}
@@ -104,14 +107,12 @@ function Tracks({ recs, onDone }: Props) {
   }
   const drop = (c: Circuit) => { say(''); removeCircuit(c.name).then(async () => { setGone(c); await load(); back('.track-undo') }, failed) }
   return (
-    <section class="soc-panel your-tracks" aria-label="Your tracks" ref={box} tabIndex={-1}>
-      <h2>Your tracks</h2>
-      <p class="note">Start/finish and sector lines you saved: a recording made there is timed by them without asking. Kept in this browser only. “Save as track…” is on the map of an open recording whose line no track has yet.</p>
+    <section class="your-tracks" aria-label="Your tracks" ref={box} tabIndex={-1}>
       <div role="status">
-        {gone ? <p>{builtIn(gone.name) ? `Put Pacer's own line for ${gone.name} back.` : `Deleted ${gone.name}. Your recordings keep their lap times and their best under this name.`} <button type="button" class="track-undo" onClick={() => { const c = gone; setGone(null); putCircuit(c).then(load, () => { say(`${c.name} couldn't be put back: a track of that name was saved meanwhile.`); void load() }) }}>Undo</button></p> : null}
+        {gone ? <p>{builtIn(gone.name) ? `Put Pacer's own line for ${gone.name} back.` : `Deleted ${gone.name}. Your recordings keep their lap times and their best under this name.`} <button type="button" class="k-btn small track-undo" onClick={() => { const c = gone; setGone(null); putCircuit(c).then(load, () => { say(`${c.name} couldn't be put back: a track of that name was saved meanwhile.`); void load() }) }}>Undo</button></p> : null}
       </div>
       {said ? <p class="soc-err" role="alert">{said}</p> : null}
-      {all && !all.length && !gone ? <p>None yet.</p> : null}
+      {all && !all.length && !gone ? <Empty icon="map-trifold" title="No track saved yet" line="Save one from the map of an open recording: Pacer then times the next ones by it." /> : null}
       {all?.length ? (
         <ul>
           {all.map((c) => (
@@ -119,15 +120,16 @@ function Tracks({ recs, onDone }: Props) {
               {naming === c.name ? (
                 <form class="lib-name" onSubmit={rename(c.name)} onKeyDown={(e) => { if (e.key === 'Escape') { name(''); back(`[data-track="${CSS.escape(c.name)}"] button`) } }}>
                   <input name="name" aria-label={`Name of ${c.name}`} maxLength={NAME_MAX} defaultValue={c.name} autocomplete="off" ref={(i) => { if (i && !i.dataset.on) { i.dataset.on = '1'; i.focus(); i.select() } }} />
-                  <button type="submit" class="primary">Save</button>
-                  <button type="button" onClick={() => { name(''); back(`[data-track="${CSS.escape(c.name)}"] button`) }}>Cancel</button>
+                  <button type="submit" class="k-btn primary">Save</button>
+                  <button type="button" class="k-btn" onClick={() => { name(''); back(`[data-track="${CSS.escape(c.name)}"] button`) }}>Cancel</button>
                 </form>
               ) : (
                 <>
-                  <p><b>{c.name}</b><span class="note">{plural(recs.filter((r) => r.track === c.name).length, 'recording')} · {c.sectors?.length ? plural(c.sectors.length, 'sector line') : 'no sector lines'} · saved {day(c.savedAt)}{builtIn(c.name) ? ' · over Pacer’s own line' : ''}</span></p>
-                  <span class="soc-acts">
-                    {builtIn(c.name) ? null : <button type="button" class="soc-act" aria-label={`Rename ${c.name}`} onClick={() => { say(''); name(c.name) }}>Rename</button>}
-                    <button type="button" class="soc-act" aria-label={`Delete ${c.name}`} title="Recordings you make there are no longer known by it. Your recordings keep their lap times and their best under this name." onClick={() => drop(c)}>Delete</button>
+                  {(() => { const r = recs.filter((x) => x.track === c.name && x.fastestS !== null).sort((x, y) => x.fastestS! - y.fastestS!)[0]; return r ? <span class="track-art"><Poster rec={r} foot={0} /></span> : <span class="track-art none"><Icon name="map-pin" /></span> })()}
+                  <p><b>{c.name}</b><span class="k-meta">{plural(recs.filter((r) => r.track === c.name).length, 'recording')} · {c.sectors?.length ? plural(c.sectors.length, 'sector line') : 'no sector lines'} · saved {day(c.savedAt)}{builtIn(c.name) ? ' · over Pacer’s own line' : ''}</span></p>
+                  <span class="track-acts">
+                    {builtIn(c.name) ? null : <button type="button" class="k-icon-btn" aria-label={`Rename ${c.name}`} onClick={() => { say(''); name(c.name) }}><Icon name="pencil-simple" size={20} /></button>}
+                    <button type="button" class="k-icon-btn" aria-label={`Delete ${c.name}`} title="Recordings you make there are no longer known by it. Your recordings keep their lap times and their best under this name." onClick={() => drop(c)}><Icon name="trash" size={20} /></button>
                   </span>
                 </>
               )}

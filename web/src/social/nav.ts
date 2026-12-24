@@ -191,7 +191,11 @@ store.subscribe((s) => {
 
 // Under a social page the session view's keys (Space, ↑/↓, F, C) are not for it.
 addEventListener('keydown', (e) => {
-  if (shown && !social.contains(e.target as Node) && !(e.target as Element).closest?.('dialog')) e.stopImmediatePropagation()
+  if (shown && !social.contains(e.target as Node) && !(e.target as Element).closest?.('dialog')) {
+    e.stopImmediatePropagation()
+    // With nothing in focus it is still the page's own: Compare has keys (WEB-212).
+    if (e.target === document.body && !social.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, repeat: e.repeat, cancelable: true }))) e.preventDefault()
+  }
 }, true)
 social.addEventListener('keydown', (e) => e.stopPropagation())
 // A recording dropped on a social page opens as it would on the drop screen (main.ts takes it, and on Home,

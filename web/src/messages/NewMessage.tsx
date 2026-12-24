@@ -1,0 +1,19 @@
+// "New message" (WEB-220): to whom; one driver, or up to seven at once.
+import { useState } from 'preact/hooks'
+import { openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
+import { startThread } from '../community/api/messages'
+import { GROUP_MAX } from '../community/types'
+import { to } from '../social/routes'
+import { lineOf } from '../social/ui'
+import { People } from './People'
+
+function Who(props: { done: (id: string) => void }) {
+  const [picked, pick] = useState<string[]>([]), [busy, set] = useState(false)
+  const go = () => { set(true); startThread(picked).then((t) => props.done(t.id), (e) => { set(false); toast(lineOf(e), { bad: true }) }) }
+  return <div class="nm"><People picked={picked} onPick={pick} max={GROUP_MAX - 1} /><div class="nm-foot"><button type="button" class="k-btn primary wide" disabled={!picked.length || busy} onClick={go}>{picked.length > 1 ? `Start a group of ${picked.length + 1}` : 'Chat'}</button></div></div>
+}
+export function newMessage(): Promise<void> {
+  let go = ''
+  return openSheet({ title: 'New message', tall: 0.86 }, (close) => <Who done={(id) => { go = id; close() }} />).then(() => { if (go) location.hash = to.messages(go) })
+}

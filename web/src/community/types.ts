@@ -2,6 +2,8 @@
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
 import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
 
+import type { Part, Through } from '../compare/types'
+
 export type { LapPost, LapRef, Page, User }
 
 // ---- shared pieces (§3) ---------------------------------------------------------------------------------
@@ -52,7 +54,7 @@ export type FeedItem =
 // ---- 3 corner kings --------------------------------------------------------------------------------------
 
 /** `shared`: within 0.01 s of the one above, so the place is shared. */
-export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true }
+export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true; /** The same lap from here to the next corner. */ onwardMs?: number }
 export interface CornerBoard { corner: number; enter: number; apex: number; exit: number /* fractions of the lap */; drivers: number; top: CornerEntry[]; around: CornerEntry[]; mine?: CornerEntry }
 export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
 
@@ -75,7 +77,12 @@ export interface Duel {
   askedAt: number; startsAt?: number; endsAt: number; state: DuelState; winner?: 'from' | 'to' | 'level'; decidedAt?: number; sample?: boolean
   /** Which side the reader is; absent: neither. */
   me?: 'from' | 'to'
+  /** WEB-221: how long it runs, and the corners each side is quicker through (the rest are level), once they were counted. */
+  days?: number
+  corners?: { from: number; to: number; level: number }
 }
+/** WEB-221: one line of a duel's talk. */
+export interface DuelWord { id: string; duelId: string; author: User; text: string; at: number; mine?: boolean; sample?: boolean }
 export const DUEL_DAYS = [3, 7, 14, 30] as const
 export interface DuelDraft { key?: string; handle: string; trackId: string; vehicleClass: VehicleClass; conditions?: Conditions; format: DuelFormat; days: (typeof DUEL_DAYS)[number] }
 export const DUELS_MAX = 5
@@ -100,6 +107,9 @@ export interface Recap {
   /** The session's laps, first to last, seconds. */
   times?: number[]
   gain?: { firstS: number; bestS: number; byS: number; corner?: { n: number; ms: number } }; near?: Teacher; next?: { corner: number; ms: number }
+  /** WEB-221: whose it is, and the best lap whole. */
+  by?: User
+  best?: LapPost
 }
 
 // ---- 8 stories -------------------------------------------------------------------------------------------
@@ -118,7 +128,9 @@ export interface Puzzle {
   id: string; week: number; track: LapPost['track']; vehicleClass: VehicleClass; a: LapTrace; b: LapTrace; corners: { n: number; enter: number; apex: number; exit: number }[]
   guesses?: { right: number; of: number; byCorner: Record<number, number> }; mine?: PuzzleGuess
   /** Absent until guessed. */
-  answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] }
+  answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] /* a's, b's */
+    /** What the quicker lap gains in each corner, ms; below 0: it loses there. And both through the corner, m/s and metres. */
+    gains?: { n: number; ms: number }[]; through?: [Through, Through]; totalMs?: number; parts?: Part[] }
 }
 
 // ---- 10 collections --------------------------------------------------------------------------------------

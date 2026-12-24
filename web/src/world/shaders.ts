@@ -102,7 +102,7 @@ void main(){
     float w=max(px*.6,.02),s=abs(fract(vU.y/1.6)-.5); float k=smoothstep(.25-w,.25+w,s); alb=mix(vC,vec3(.80,.79,.76),k); float d=fbm(vW.xz*2.2); alb*=.72+.4*d; alb=mix(alb,vec3(.03),.5*smoothstep(.35,.0,vU.x)*ns(vec2(vU.y*.6,2.)));
     rough=.5; if(uWet>0.){ rough=.18; env=.5*uWet; alb*=.8; }
   } else if(vM==5){ // leaves
-    float n=ns(vL.xy*7.+vT*9.)+ns(vL.zy*11.+vT*5.)*.8; float e=dot(normalize(vN),V); if(uFlipY>0.&&abs(e)<(n-.5)*.42) discard; N=normalize(N+vec3(ns(vL.zy*13.)-.5,ns(vL.xz*13.)-.3,ns(vL.xy*13.)-.5)*1.1);
+    float n=ns(vL.xy*7.+vT*9.)+ns(vL.zy*11.+vT*5.)*.8; float e=dot(normalize(vN),V); float lf=ns(vL.xy*31.+vT*3.)*.6+ns(vL.zy*47.)*.55; if(uFlipY>0.&&abs(e)<(lf-.32)*.85) discard; N=normalize(N+vec3(ns(vL.zy*24.)-.5,ns(vL.xz*24.)-.3,ns(vL.xy*24.)-.5)*1.5); alb*=.45+.95*lf;
     alb*=(.30+.62*n*.8)*(.7+.5*vT); alb=mix(alb,alb*vec3(1.5,1.15,.6),.4*fract(vT*7.3)); sub=.42; ao=.4+.55*clamp(vL.y*.9+.25,0.,1.); rough=.8;
   } else if(vM==6){ // wire
     vec2 q=vec2(vU.x+vU.y,vU.x-vU.y)*9.; vec2 f=abs(fract(q)-.5),w=fwidth(q); float l=max(smoothstep(.46-w.x,.5,f.x),smoothstep(.46-w.y,.5,f.y)); l=mix(l,.16,clamp(max(w.x,w.y)*1.1-.15,0.,1.)); alpha=l*.75; if(alpha<.02) discard; rough=.5;
