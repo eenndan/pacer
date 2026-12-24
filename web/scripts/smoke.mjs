@@ -210,6 +210,60 @@ const WALKS = {
     expect(/^About \d+ MB/.test(await page.locator('.card-said').innerText()), 'the size is not told')
     return `${at.map((t) => t.toFixed(2)).join(', ')} s; a clip of ${was} s is ${await long()} s with a stop`
   },
+  // WEB-284: every lap of the other driver through a corner, and the quicker drivers', one lap each; one who is blocked is not counted.
+  'compare-several-passes': async ({ page, go, on, step }) => {
+    await go('#/compare/s88/s77?p=c3')
+    const theirs = on('region', "Velvet Vole's laps in C3"), quicker = on('region', 'Quicker laps in C3')
+    await theirs.getByText('5 laps here').waitFor()
+    await theirs.getByRole('img', { name: 'Speed through C3 on each lap' }).waitFor()
+    const said = await theirs.getByText(/^\d of 5/).first().innerText(), of = await quicker.getByText(/^\d of 3/).first().innerText()
+    step('to a pass')
+    await quicker.getByRole('link', { name: 'Watch both in C3: Gravel Gecko' }).click()
+    await on('region', /^Gravel Gecko's laps? in C3$/).waitFor()
+    step('without a blocked one')
+    await go('#/u/gravel_gecko')
+    await on('button', 'More about Gravel Gecko').click()
+    await page.getByRole('button', { name: /^Mute, block or report/ }).click()
+    await on('button', 'Block Gravel Gecko').click()
+    await on('button', 'Block Gravel Gecko for sure?').click()
+    await page.getByText(/blocked/i).first().waitFor()
+    await go('#/compare/s88/s77?p=c3')
+    await theirs.getByText('5 laps here').waitFor()
+    await page.waitForTimeout(1500)
+    expect(!(await quicker.count()), 'two drivers are said to agree')
+    return `${said.replace(/\s+/g, ' ')}; ${of.replace(/\s+/g, ' ')}`
+  },
+  // Four laps in one file (WEB-284): the friend, in another browser, sees four passes of a corner.
+  'friend-several-laps': async ({ page, ctx, go, on, step }) => {
+    await demo({ go, on })
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    step('the file')
+    await on('button', 'Send to a friend').click()
+    await on('dialog', 'About this lap').getByRole('button', { name: 'Next' }).click()
+    await on('textbox', 'Your name').fill('Wanda')
+    await on('button', 'Continue').click()
+    const sheet = on('dialog', 'Send to a friend')
+    for (const lap of ['0:45.420', '0:45.632']) await sheet.getByRole('button', { name: lap, exact: true }).click()
+    await sheet.getByText('2 more of your laps, without video').waitFor()
+    const save = sheet.getByRole('button', { name: /^Save file\s*\d+ [KM]B$/ })
+    await save.click({ timeout: 40_000 })
+    await sheet.getByText(/\.pacerlap, \d+/).waitFor()
+    const file = Buffer.from(await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return [...new Uint8Array(await f.arrayBuffer())] }))
+    step('at the friend')
+    const other = await ctx.browser().newContext()
+    try {
+      const p = await other.newPage()
+      p.setDefaultTimeout(30_000)
+      await p.goto(page.url().replace(/#.*/, '#/friends'))
+      const pick = p.waitForEvent('filechooser')
+      await p.getByRole('button', { name: /^Open a (friend's )?file$/ }).first().click()
+      await (await pick).setFiles({ name: 'Wanda.pacerlap', mimeType: 'application/octet-stream', buffer: file })
+      await p.waitForURL(/#\/compare\//)
+      await p.goto(`${p.url().replace(/\?.*/, '')}?p=c3`)
+      await p.getByRole('region', { name: "Wanda's laps in C3" }).getByText('4 laps here').waitFor()
+    } finally { await other.close() }
+    return `${Math.round(file.length / 1000)} KB`
+  },
   // WEB-281: each lap at its own brake point, not at the first one's, with the pictures either side of it; one that has none says so; and the picture of it.
   'compare-own-brake-points': async ({ page, go, on, step }) => {
     await go('#/compare/s1/s3/s28?p=c1')
@@ -319,6 +373,29 @@ const WALKS = {
     await on('button', 'See it').click()
     await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg').waitFor()
     await page.getByText('only you see the weight').waitFor()
+    // In a file to a friend with one more lap of the recording: the weight in neither, then in both.
+    step('in a file')
+    const texts = async () => page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile()).text())
+    for (const weight of [false, true]) {
+      await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+      await page.getByRole('dialog').getByText('Send to a friend').click()
+      if (!weight) {
+        await page.getByRole('dialog').getByRole('textbox', { name: /name/i }).fill('Weighed')
+        await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click()
+      }
+      const form = page.locator('form.save'), mine = form.getByRole('switch', { name: /My weight/ })
+      await form.locator('.k-chips button').first().click()
+      expect(await mine.getAttribute('aria-checked') === 'false', 'the weight goes in a file unasked')
+      if (weight) await mine.click()
+      await form.getByText(weight ? /your weight with the kart/ : /1 more of your laps/).waitFor()
+      await page.waitForTimeout(500)
+      await form.getByRole('button', { name: /^Save file/ }).click()
+      await page.getByRole('button', { name: 'Done' }).click()
+      const text = await texts(), n = text.split('"weightKg":162.5').length - 1, laps = text.split('"kartType":"Two-stroke"').length - 1
+      expect(laps === 2 && n === (weight ? 2 : 0) && !text.includes('weightFor'), `a file of ${laps} laps has ${n} weights, asked for: ${weight}`)
+      await page.keyboard.press('Escape')
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+    }
     step('the weight taken away')
     await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: /^Edit/ }).click()

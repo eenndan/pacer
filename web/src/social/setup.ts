@@ -52,6 +52,8 @@ export function unweighed(s: LapSetup | undefined): LapSetup | undefined {
   const { weightKg: _, weightFor: __, ...rest } = s ?? {}
   return some(rest)
 }
+/** What goes with a lap in a file to a friend: my own weight where I say so, and never anybody else's. */
+export const handed = (p: { mine?: boolean; setup?: LapSetup }, weight: boolean): LapSetup | undefined => (weight && p.mine ? p.setup : unweighed(p.setup))
 
 /** The same was said, in whatever order. */
 export const sameSetup = (a: LapSetup | undefined, b: LapSetup | undefined): boolean => {
