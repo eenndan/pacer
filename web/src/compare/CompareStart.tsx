@@ -34,7 +34,8 @@ async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; clo
   const last = flat(kept.map((r): Pair | null => { const [ref, own] = r.ids.map((i) => found.get(i)); return ref && own ? { ref, own } : null })).filter((p, i, all) => all.findIndex((x) => x.ref.id === p.ref.id && x.own.id === p.own.id) === i)
   const tight = book.flatMap((t) => t.classes.flatMap((c) => (c.marginS !== null && c.marginS >= 0.15 ? [{ id: t.track.id, c }] : []))).sort((a, b) => a.c.marginS! - b.c.marginS!).slice(0, 7)
   const close = flat(await Promise.all(tight.map(async ({ id, c }): Promise<Pair | null> => { const [a, b] = await api.leaderboard(id, { vehicleClass: c.vehicleClass }); return a && b ? { ref: a.post, own: b.post } : null })))
-  return { mine, ahead, last, close }
+  const both = (p: Pair) => [p.ref.id, p.own.id].sort().join(' '), shown = new Set([...mine, ...ahead].map(both))
+  return { mine, ahead, last, close: close.filter((p) => !shown.has(both(p))) }
 }
 
 function Half(props: { post: LapPost; slot: 0 | 1 }) {
