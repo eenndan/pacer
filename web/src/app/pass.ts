@@ -20,6 +20,7 @@ import type { QuickestRow } from '../analysis/quickest'
 import type { VideoSync } from '../video/videoSync'
 import type { AtPass } from './atPass'
 import { THEME } from './canvas'
+import { type IconName, lineIcon } from './icons'
 import { type InSight, inSight } from './inSight'
 import { lapClicked } from './keys'
 import { mapSectors, scrubTo } from './marker'
@@ -62,7 +63,7 @@ function draw(): void {
   if (!ui) return
   const { sync, loop: l, slow: s, vs, whole, rate } = ui, at = store.get().at
   whole.hidden = !zoom && !tour
-  l.hidden = s.hidden = !pass && !at?.driven
+  s.hidden = !pass && !at?.driven
   vs.hidden = !pass
   ui.say.parentElement!.toggleAttribute('data-pair', !!at)
   l.setAttribute('aria-pressed', String(at ? at.looping : loop))
@@ -402,20 +403,61 @@ function onKey(e: KeyboardEvent): void {
 export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
   const host = document.createElement('div')
   host.className = 'pass'
-  host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl"><button type="button" hidden title="Show the whole lap and the whole track (Esc)">Whole lap</button><button type="button" aria-label="Loop this pass" hidden ' +
-    'title="Loop this pass (L): play it again from its lead-in each time it ends. Stays on for the next pass you pick; a seek, a lap pick or a comparison stops it.">Loop</button>' +
-    '<button type="button" aria-label="Slow motion for this pass, 0.25×" hidden title="Slow motion: play the pass at 0.25×. Stays on for the next pass you pick; leaving the pass gives back your speed.">Slow</button>' +
-    '<button type="button" aria-label="Compare with my typical pass" hidden title="Compare with my typical pass">vs typical</button>' +
-    `<select aria-label="Playback speed" title="Playback speed ([ slower, ] faster)">${RATES.map((r) => `<option value="${r}">${r}×</option>`).join('')}</select></div>`
-  const [say, ctl] = host.children as unknown as [HTMLElement, HTMLElement]
-  const [whole, l, s, vs, rate] = ctl.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLSelectElement]
+  // WEB-209: the tools under the seek bar, always there; what is about one pass joins them while one plays.
+  const b = (cls: string, icon: IconName, name: string, tip: string, more = ''): string => `<button type="button" class="${cls}" aria-label="${name}" title="${tip}"${more}>${lineIcon(icon)}</button>`
+  host.innerHTML = '<div class="pass-say" role="status"></div><div class="pass-ctl" role="toolbar" aria-label="Video tools"><span class="tool-group">' +
+    b('t-fb', 'frameBack', 'One frame back', 'One frame back (⌥⇧←)') + b('t-ff', 'frameFwd', 'One frame on', 'One frame on (⌥⇧→)') + '</span><span class="tool-group tool-step">' +
+    b('t-prev', 'back', 'Previous corner', 'Play the corner before (⌥←)') + '<button type="button" class="t-at" title="Play this corner">C–</button>' + b('t-next', 'fwd', 'Next corner', 'Play the next corner (⌥→)') + '</span>' +
+    b('t-loop', 'loop', 'Loop this corner', 'Loop this corner (L): again from its lead-in each time it ends. A seek, a lap pick or a comparison stops it.') +
+    '<button type="button" class="t-slow" aria-label="Slow motion for this pass, 0.25×" hidden title="Slow motion: the corner at 0.25×. Leaving it gives back your speed.">Slow</button>' +
+    '<button type="button" class="t-vs" aria-label="Compare with my typical pass" hidden title="Compare with my typical pass">vs typical</button>' +
+    b('t-whole', 'whole', 'Whole lap', 'Show the whole lap and the whole track (Esc)', ' hidden') + '<i class="tool-gap"></i><span class="t-chap" hidden></span>' +
+    `<select aria-label="Playback speed" title="Playback speed ([ slower, ] faster)">${RATES.map((r) => `<option value="${r}">${r}×</option>`).join('')}</select>` +
+    b('t-mark', 'mark', 'Add a mark here', 'Mark this moment, with a note') + b('t-read', 'readout', 'Live readout', 'Lap clock, gap and speed on the picture (I)') + b('t-dial', 'dial', 'g dial', 'The g dial on the picture (G)') + '</div>'
+  const say = host.firstElementChild as HTMLElement, q = (c: string): HTMLButtonElement => host.querySelector(`.t-${c}`)!
+  const whole = q('whole'), l = q('loop'), s = q('slow'), vs = q('vs'), rate = host.querySelector('select')!, here = q('at'), chap = q('chap')
+  if (!('stepFrame' in sync)) q('fb').parentElement!.hidden = true
+  if (!store.get().session!.corners?.list.length) { here.parentElement!.hidden = true; l.hidden = true }
   document.querySelector('.slot-video .player')?.append(host)
   const sight = inSight(sync)
   const me = (ui = { sight, sync, onLap, loop: l, slow: s, vs, whole, rate, say })
-  whole.onmousedown = l.onmousedown = s.onmousedown = vs.onmousedown = (e) => e.preventDefault() // the keyboard stays where it was
+  host.addEventListener('mousedown', (e) => { if ((e.target as Element).closest('button')) e.preventDefault() }) // the keyboard stays where it was
+  // the player's own key does it (Player.tsx, compare too), so that there is one way
+  const frameStep = (key: string) => () => void host.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, shiftKey: true, bubbles: true, cancelable: true }))
+  q('fb').onclick = frameStep('ArrowLeft')
+  q('ff').onclick = frameStep('ArrowRight')
+  q('prev').onclick = () => stepCorner(-1)
+  q('next').onclick = () => stepCorner(1)
+  q('mark').onclick = () => void import('./myMarks').then((m) => m.add())
+  for (const w of ['read', 'dial'] as const) q(w).onclick = () => void import('./fullscreen').then((m) => m.overlay(w))
+  /** The corner the playhead is in, else, dimmed, the one nearest in time. */
+  let near: { n: number; laps: unknown; of: [number, number, number][] } | null = null, cid = 0
+  const where = (t: number): void => {
+    const st = store.get().session!, n = pass?.lapN ?? sync.lapN ?? lapAt(st, t)
+    if (n && (near?.n !== n || near.laps !== st.laps)) near = { n, laps: st.laps, of: (st.corners?.list ?? []).flatMap((c) => { const k = clipOf(st, n, c.n); return k ? [[c.n, mediaAt(st, k[0]), mediaAt(st, k[1])] as [number, number, number]] : [] }) }
+    let best = Infinity, inside = false
+    let to = 0
+    for (const [c, a, b] of near?.of ?? []) { const d = Math.abs(t - (a + b) / 2); if (d < best) { best = d; to = c; inside = t >= a && t <= b } }
+    if (pass && pass.key > 0) { to = pass.key; inside = true }
+    if (to !== cid) { cid = to; here.textContent = to ? `C${to}` : 'C–'; here.setAttribute('aria-label', to ? `Play corner ${to}` : 'No corner') }
+    here.classList.toggle('on', inside)
+    const ch = st.raw.chapterMediaStartS
+    if (ch.length > 1) {
+      let k = 0
+      while (k + 1 < ch.length && t >= ch[k + 1]!) k++
+      const text = `${k + 1}/${ch.length}`
+      if (chap.textContent !== text) { chap.hidden = false; chap.textContent = text; chap.title = `Chapter ${k + 1} of ${ch.length}` }
+    }
+  }
+  here.onclick = () => { const st = store.get().session; if (st && near && cid) playLapPass(st, near.n, cid) }
   whole.onclick = () => back(false)
   vs.onclick = () => { const p = pass, of = store.get().session; if (p && of) void import('./atPass').then((m) => m.compareTypical(of, p.lapN, p.key)) }
-  l.onclick = () => setLoop(!loop)
+  l.onclick = () => {
+    const st = store.get()
+    // with none playing, the corner the video is at
+    if (!pass && !st.at && !st.cross && pickedRef(st) === null) here.click()
+    setLoop(!(st.at ? st.at.looping : loop))
+  }
   s.onclick = () => setSlow(slowWas === null)
   rate.onchange = () => setRate(Number(rate.value))
   let again = false
@@ -439,7 +481,9 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     }
     look(t)
     follow(t)
+    where(t)
   })
+  where(sync.currentT)
   // CentralView._follow_current_lap: only a change of the lap the playhead is in moves the selection, so a
   // pick is never undone by a picture of the lap before; none between laps, in a compare or on a pass.
   followed = lapAt(store.get().session!, sync.currentT)

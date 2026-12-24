@@ -36,15 +36,6 @@ type FullMod = typeof import('./fullscreen')
 // WEB-155: a lap of another recording as the reference, fetched last.
 type RefMod = typeof import('./reference')
 const NONE: ProxySource[] = []
-// The full screen button's place in the player's bar (app/fullscreen.css), there with the bar itself: app.css, which the page
-// waits for, has no room for it. A bar too short for it (a small tablet's column, compare's halves) keeps its own, and the
-// button is on the picture.
-const bar = new CSSStyleSheet()   // the page's CSP takes no <style>
-bar.replaceSync(`
-.slot-video:not(:has(.cmp-pane)) .player-row, .slot-video.fs > .player:not(.cmp-pane) > .player-row { padding-right: calc(var(--tap) + var(--s2)); }
-@media (max-width: 700px) { .slot-video .player-row { gap: 0; } }
-@media (min-width: 701px) and (max-width: 1000px) { .slot-video:not(.fs):not(:has(.cmp-pane)) .player-row { padding-right: var(--s2); } }`)
-document.adoptedStyleSheets.push(bar)
 function CompareSlot(props: ComparePaneProps) {
   const [P, setP] = useState<ComponentType<ComparePaneProps> | null>(null)
   useEffect(() => {
