@@ -96,6 +96,9 @@ export default function FriendTalk(props: { id: string }) {
   const step = (d: number) => { const to = i + d; if (to >= 0 && to < n) { moved.current = true; go(to) } }
   const now = useRef(step)
   now.current = step
+  // One more turn is here, one's own that was just sent or a friend's: on to what comes after it.
+  const many = useRef(0)
+  useEffect(() => { if (is) { if (many.current && many.current !== is.steps.length) go(null); many.current = is.steps.length } }, [is?.steps.length])
   useEffect(() => { if (is) document.title = `${and(is.others) || 'A talk'} — Pacer` }, [is?.others.join()])
   useEffect(() => { if (moved.current) { page.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }); scrollTo({ top: 0 }) } }, [i])
   useEffect(() => {

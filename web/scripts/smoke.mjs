@@ -1042,6 +1042,7 @@ const WALKS = {
     const sheet = dan.on('dialog', /^Send to /)
     await sheet.getByRole('textbox').fill('I will try that on Sunday')
     expect(await sheet.getByRole('switch', { name: /^The talk so far/ }).getAttribute('aria-checked') === 'true', 'the talk does not go along by itself to those who are in it')
+    await sheet.getByRole('switch', { name: /^Video/ }).click()
     const d = await saved(dan)
     await dan.on('heading', /^Waiting for /).waitFor()
     step('and Carla reads it as a story')
