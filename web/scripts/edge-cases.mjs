@@ -7676,7 +7676,7 @@ print(json.dumps({'mine': plan('mine', 'theirs', 3, 30, 60), 'theirs': plan('the
     const compared = async (files, bN) => {
       await page.waitForSelector('.ref-panel', { timeout: 30000 })
       await lineSettled(page)
-      await (await (await lapRowOf(page, A)).asElement().$('td:nth-child(2)')).click()
+      await page.locator('section.laps tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${A}(\\D|$)`) }) }).locator('td:nth-child(2)').click()
       if (!(await page.$('.ref-panel[open]'))) await page.click('.ref-panel > summary')
       const [ask] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Load reference recording…')])
       await ask.setFiles(files)
