@@ -5,6 +5,7 @@
 //   npm run build && npm run smoke                 all of it
 //   npm run smoke -- compare,share                 the walks with one of these in their name
 //   npm run smoke -- --dist DIR --jobs 2 --show    another build · how many at once (3) · with a window
+//   npm run smoke -- --plain                         Chrome with no 3D at all, for a machine without a graphics chip (CI): the lap films are drawn the app's plain way
 //   npm run smoke -- --browser webkit home,route   in Playwright's WebKit or Firefox. Their Linux builds are not Safari's or a person's Firefox: no walk that
 //                                                  needs a film to play is asked of them on CI
 //
@@ -346,7 +347,7 @@ const t0 = Date.now(), s = (ms) => `${(ms / 1000).toFixed(1)} s`
 const { url, server } = await preview()
 // No name leads anywhere but to this machine: what a page asked of another place would fail, and be seen, and not go out.
 const browser = engine === 'chrome'
-  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required'] })
+  ? await chromium.launch({ channel: 'chrome', headless: !show, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--autoplay-policy=no-user-gesture-required', ...(args.includes('--plain') ? ['--disable-gpu', '--disable-software-rasterizer'] : [])] })
   : await { webkit, firefox }[engine].launch({ headless: !show })
 let bad = 0, asked = 0
 const abroad = new Set()
