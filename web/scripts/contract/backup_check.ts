@@ -34,6 +34,7 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   const note = { atM: 5, toM: 9, id: 'n1', text: 'Later', mark: { shape: 'ring', x: 1, y: 2 }, drawing }, lap = { kind: 'lap', postId: 's1', at: { atM: 3 } }, side = { id: 'u-1', at, s: 50 }
   const talk = { v: 1, ms: 9000, first: { f: 0, playing: false, rate: 1, lock: 'place', span: [0, 1], look: { view: 'side', wipe: 0.5, wipeAxis: 'x', mix: 0.5, pip: { corner: 'br', big: 0 }, zoom: { k: 1, x: 0, y: 0 } }, ink: [] }, events: [{ at: 5, f: 0.1, playing: true }, { at: 9, f: 0.2, ink: [0] }], ink: { ...drawing, layers: [{ ...drawing.layers[0], shapes: [drawing.layers[0]!.shapes[0]] }] }, words: 'Brake later', sound: 'audio/webm' }
   const KEPT: Record<string, object> = {
+    'session-cards': { id: 'me|our field', by, at, name: 'Our field', trackId: 'q', corners: [{ id: 'c1', n: 4, left: true, at, auto: true, words: 'Wait', pair: { vs: 's1', own: 'rec:ab.3', apex: 0.4, here: 0.41 }, base: { cid: 4, direction: 1, enter: 0.38, exit: 0.44, median: 4.2, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: 5, lapTotal: 900, rotation: 1, verified: true, degraded: false } }] },
     analyses: { id: 'an-1', by, a: 'u-1', b: 's1', title: 'C4', text: 'x', notes: [note], at, visibility: 'public', answers: 'an-2', editedAt: at, talk }, 'analysis-likes': { id: 'me|~a.1', by, of: '~a.1', at }, 'analysis-saves': { id: 'me|an-1', by, of: 'an-1', at }, 'analysis-talk': { id: 'at-1', by, of: 'an-1', text: 'Yes', at, atM: 4 },
     sets: { id: 'co-1', by, title: 'Wet', about: '', visibility: 'private', at }, 'set-items': { id: 'co-1|s1', by, set: 'co-1', post: 's1', note: 'x', at }, 'place-reactions': { id: 'me|s1|3', by, postId: 's1', atM: 80, what: 'fire', at }, reactions: { id: 'me|comment:~q.s1.2', by, of: 'comment:~q.s1.2', what: 'how', at }, 'comment-more': { id: 'c-1', by, toM: 9, vs: 's2', drawing, answered: false },
     'friend-letters': { id: 'me|f-1', by, post: 'f-1', ref: 'f-2', at, note: 'Hi', drivenOn: '2026-12-20', answers: 'u-1', analysis: { title: 'C4', text: '', a: 'f-1', b: 'u-1', notes: [note], talk } }, 'friend-sent': { id: 'me|f-1', by, of: 'u-1' },
@@ -93,7 +94,7 @@ for (const [f, s] of files) {
     const name = /^['"`](.*)['"`]$/.exec(arg!)?.[1] ?? [s, ...files.map(([, t]) => t)].map((t) => new RegExp(`\\b${arg} = '(pacer[^']+)'`).exec(t)?.[1]).find(Boolean)
     if (name) kept.add(name)
     // DuelPage's: which duel's end was told of in this tab (sessionStorage). The composer's: what is typed and not sent, in this tab.
-    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
+    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id') && !(f.endsWith('CardPage.tsx') && arg === 'DRAFT + id')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
   }
 }
 for (const n of kept) if (!(n in SETTINGS) && !(n in LEFT_SETTINGS)) fail(`${n}: in localStorage, and neither in SETTINGS (backupCheck.ts) nor in LEFT_SETTINGS (backup.ts)`)

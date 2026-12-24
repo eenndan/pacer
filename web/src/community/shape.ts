@@ -44,7 +44,12 @@ const talked = (f: Of): Of => (v) => { const o = f(v) as Obj; return o.talk === 
 /** WEB-268. A message's is over the comparison in it; a review's names its two laps. */
 const spoke: Of = (v) => { const o = v as Obj, on = o.attach as Obj | undefined; if (o.talk === undefined) return o; if (on?.kind !== 'compare' || o.deleted) return no(); return { ...o, talk: (talked(any)({ a: on.a, b: on.b, talk: o.talk }) as Obj).talk } }
 const answered: Of = (v) => { const o = v as Obj; return (o.talk === undefined) !== (o.a === undefined) || (o.a === undefined) !== (o.b === undefined) || (o.a !== undefined && o.a === o.b) ? no() : o }
+/** WEB-282: a corner of the card for the next session, and what it measured on a recording (analysis/focus.ts). */
+const F = num(0, 1), flag = one(true, false), few = int(0, 1e6)
+const base = of({ cid: corner, direction: int(-1, 1), enter: F, exit: F, median: S, iqr: S, n: few, of: few, fp: text(300, 1), date: or((v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : no()), null), startMs: num(0, 1e13), lapTotal: num(1, 1e5), rotation: int(-1, 1), verified: flag, degraded: flag })
+const picked: Of = (v) => { const c = of({ id, n: corner, left: flag, at, 'auto?': yes, 'words?': text(140, 1), 'pair?': of({ vs: id, own: id, apex: F, here: F }), 'base?': base })(v) as Obj; return c.pair || c.base ? c : no() }
 export const SHAPES: Record<string, Of> = {
+  'session-cards': (v) => { const c = of({ ...said, name: text(150, 1), 'trackId?': id, corners: list(picked, 3) })(v) as Obj; return (c.corners as unknown[]).length ? c : no() },
   analyses: talked(of({ ...said, a: id, b: id, title: text(TITLE_MAX, 1), text: text(NOTE_MAX), notes, visibility: one(...VISIBILITIES), 'answers?': id, 'editedAt?': at, 'talk?': any })),
   'analysis-likes': of(liked), 'analysis-saves': of(liked), 'analysis-talk': of({ ...liked, text: text(500, 1), 'atM?': M }),
   sets: of({ ...said, title: text(60, 1), about: text(160), visibility: one(...VISIBILITIES) }), 'set-items': of({ ...said, set: id, post: id, 'note?': text(140) }),

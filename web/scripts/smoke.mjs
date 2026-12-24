@@ -61,7 +61,7 @@ const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll(
 
 const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
-  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
+  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/card', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
 
 // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up. __no: refused, by its name; __full:
 // there is no room for a sound.
@@ -231,6 +231,46 @@ const WALKS = {
     expect(await other.getByRole('radio', { name: 'Time', exact: true }).getAttribute('aria-checked') === 'true', 'the axis is another')
     expect(await other.getByRole('button', { name: 'Speed difference', exact: true }).getAttribute('aria-pressed') === 'true', 'the rows are others')
     expect(await other.evaluate(() => localStorage.getItem('pacer.compare.channels')) === '["speed"]', "the reader's own rows are written over")
+  },
+  // WEB-282: corners out of a comparison onto the card, in one's own words, on one sheet; and of a later lap those corners alone.
+  'card-next-session': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
+    await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
+    await on('button', 'Add to card').click()
+    await on('button', 'On your card').waitFor()
+    await on('button', 'Next corner').first().click()
+    await on('button', 'Add to card').click()
+    await on('link', 'Your card, 2 of 3').click()
+    step('the card')
+    const words = page.getByRole('textbox', { name: 'C2 in your own words' })
+    await words.fill('Wait for the kart to turn')
+    await page.reload()
+    await words.waitFor()
+    expect((await words.inputValue()) === 'Wait for the kart to turn', `the words after a reload: "${await words.inputValue()}"`)
+    await page.getByRole('img', { name: 'Mika Marrow at the apex of C2' }).waitFor({ timeout: 40_000 })
+    expect(!(await page.getByText('The next lap').count()), 'a lap from before the corners were picked is held against them')
+    if (engine === 'chrome' && !show) { const n = (await page.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page\b/g)?.length; expect(n === 1, `it prints on ${n} pages`) }
+    step('a later lap')
+    await page.evaluate(() => new Promise((ok, no) => { const q = indexedDB.open('pacer-community'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('records', 'readwrite'), s = t.objectStore('records'), g = s.getAll(); g.onsuccess = () => { for (const r of g.result) if (r.c === 'session-cards') { for (const c of r.v.corners) c.at = 1; s.put(r) } }; t.oncomplete = () => { q.result.close(); ok() } } }))
+    await page.reload()
+    await on('link', /^The next lap/).first().waitFor()
+    expect((await on('link', /^The next lap/).count()) === 2, 'not the two corners that were picked')
+    await on('button', 'Take C2 off the card').click()
+    await words.waitFor({ state: 'detached' })
+    await on('button', 'Undo').click()
+    await words.waitFor()
+  } },
+  'card-takes-over-focus': async ({ page, go, on }) => {
+    await go('#/card')
+    await on('link', 'Compare laps').waitFor()
+    const social = (put) => page.evaluate((put) => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'), s = t.objectStore('social'), g = put ? s.put(put) : s.get('focus:Our field'); t.oncomplete = () => { q.result.close(); ok(g.result ?? null) } } }), put)
+    await social({ id: 'focus:Our field', track: 'Our field', items: [{ cid: 3, direction: -1, enter: 0.2, exit: 0.3, median: 4.2, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: 5, lapTotal: 900, rotation: 1, verified: true, degraded: false }] })
+    await page.reload()
+    await on('heading', 'C3').waitFor()
+    await page.getByText('4.20 s').waitFor()
+    expect((await social()) === null, 'the old list is still there')
+    await page.reload()
+    await on('heading', 'C3').waitFor()
   },
   // A tablet, upright and on its side (WEB-272): one line of controls, a loss under the pictures plays in them, nothing hangs over the edge.
   'compare-tablet': { as: { viewport: { width: 768, height: 1024 }, hasTouch: true }, walk: async ({ page, go, on, step }) => {
