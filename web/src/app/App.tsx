@@ -135,7 +135,17 @@ function Side({ session }: { session: Session }) {
 
 function Main(props: AppProps & { session: Session }) {
   const { tab, max } = usePanels(), box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => applySizes(box.current), [])
+  useLayoutEffect(() => {
+    const el = box.current!
+    applySizes(el)
+    // by the room there is, not the window's width: the rail beside the page opens and closes
+    const fit = (): void => void el.toggleAttribute('data-stacked', el.clientWidth < 1230)
+    const ro = new ResizeObserver(fit)
+    fit()
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  useEffect(() => void dispatchEvent(new Event('resize')), [max]) // the small video in the corner goes, or may come (inSight.ts)
   useEffect(() => {
     // before the keys of what lies under it: a pass, a zoomed chart
     const esc = (e: KeyboardEvent): void => {
@@ -228,7 +238,6 @@ export function App(props: AppProps) {
         </div>
       ) : session ? (
         <>
-          <span class="track-end" />
           <Head session={session} exportSlot={props.exportSlot} heading={heading} />
           <PickerHost session={session} />
           <Main session={session} {...props} />

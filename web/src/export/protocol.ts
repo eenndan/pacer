@@ -1,6 +1,7 @@
 // The messages between startExport (index.ts) and export.worker.ts. Kept apart so the page side
 // never imports the worker module (and with it mediabunny) into its own chunk.
 
+import type { Lap } from '../world/film'
 import type { Session } from '../contracts'
 import type { CompareConfig, OtherLap, PassPair, PlanSession } from './comparePlan'
 import type { Course, Look } from './vertical'
@@ -90,6 +91,10 @@ export interface SampleJob {
   y: number[]
   lengthM: number
   out: FileSystemFileHandle
+  /** Where and by whom (WEB-207): then it is drawn as world/ draws it, where the browser has WebGL2. */
+  world?: Omit<Lap, 't' | 'x' | 'y'>
+  /** Each frame with its number in cells along its foot: for tests. */
+  strip?: boolean
 }
 
 /** WEB-128: an upright clip of a lap or a part of it, to be posted by the one who made it (vertical.ts). */
