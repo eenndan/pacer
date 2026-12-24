@@ -264,6 +264,15 @@ const WALKS = {
     const order = names.map((n) => at.findIndex((x) => x === n || (n === 'Play' && x === 'Pause')))
     expect(order.every((n, i) => n >= 0 && (!i || n > order[i - 1])), `the panels do not follow what is seen: ${names.map((n, i) => `${n} ${order[i]}`).join(', ')}`)
   },
+  'corner-by-its-name': async ({ page, go, on }) => {
+    await demo({ go, on })
+    const map = on('img', /^Track map/)
+    await until(page, () => document.querySelector('.slot-map > canvas')?.__map?.comet, 'the map has no hands')
+    const [x, y] = await map.evaluate((c) => c.__map.names.get(5))
+    await map.click({ position: { x, y } })
+    await page.getByText(/^Playing lap 4 through C5/).waitFor()
+    await plays(page)
+  },
   'demo-compare': async ({ page, go, on }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Compare', exact: true }).first().click()
