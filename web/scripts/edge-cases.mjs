@@ -965,8 +965,7 @@ const cases = {
     const name = await page.evaluate(() => window.__savedAs)
     expect(name, 'the export wrote before a file was picked: nothing to look for')
     await page.reload()
-    await page.waitForTimeout(500)
-    const left = await page.evaluate(async (n) => {
+    const look = () => page.evaluate(async (n) => {
       const dir = await navigator.storage.getDirectory()
       const names = []
       for await (const k of dir.keys()) names.push(k)
@@ -976,9 +975,13 @@ const cases = {
         return { size: null, names }
       }
     }, name)
+    // The browser takes its swap file away itself once the old page's worker is gone: not at once on a slow machine.
+    let left = await look()
+    const from = Date.now()
+    for (; left.names.some((k) => k.endsWith('.crswap')) && Date.now() - from < 10000; left = await look()) await page.waitForTimeout(200)
     expect(left.size === null || left.size === 0, `a reload left ${name} at ${left.size} bytes`)
     expect(!left.names.some((k) => k.endsWith('.crswap')), `a swap file was left: ${left.names.join(', ')}`)
-    return `after the reload ${name} is ${left.size === null ? 'gone' : 'empty (0 bytes)'}; no swap file`
+    return `after the reload ${name} is ${left.size === null ? 'gone' : 'empty (0 bytes)'}; no swap file ${Date.now() - from} ms later`
   },
 
   // 8. A cut-short GoPro file says so, in the desktop's words (WEB-151).
