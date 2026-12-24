@@ -121,7 +121,7 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
   ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, size.h); ctx.clip()
   if (m.lit) { const a = xOf(l, m.lit.from), b = xOf(l, m.lit.to); ctx.fillStyle = ink.hair2; ctx.fillRect(a, top - 18, b - a, bottom - top + 18) }
   ctx.fillStyle = ink.hair
-  for (const c of m.corners) { const a = xOf(l, c.enter), b = xOf(l, c.exit); if (b > x0 && a < x1) faint(ctx, 0.75, () => ctx.fillRect(a, top, b - a, bottom - top)) }
+  for (const c of m.corners) { const a = xOf(l, c.enter), b = xOf(l, c.exit); if (b > x0 && a < x1) faint(ctx, m.window[1] - m.window[0] < 0.3 ? 0.3 : 0.75, () => ctx.fillRect(a, top, b - a, bottom - top)) }
   ctx.restore()
   ctx.font = BOLD
   ctx.textAlign = 'center'

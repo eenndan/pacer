@@ -70,7 +70,7 @@ export function Losses(props: { st: Studio }) {
   return (
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
-        {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />{walk.some((r) => r.part === part) ? 'Next' : 'Walk'}</button> : null}</div>
+        {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
       {lost.length ? <ol>{lost.map((r) => row(r, r.rank))}</ol> : <p class="k-meta cs-none">{only ? 'Level in every part.' : 'Nowhere by more than GPS can tell.'}</p>}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
       {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}

@@ -135,7 +135,7 @@ function useAddress(st: Studio): void {
       if (s.sync === 'moment') p.set('sync', 'moment')
       if (s.rate !== 1 && s.rate < 1 && !part) p.set('r', String(s.rate))
       const q = p.toString(), href = to.compare(...s.slots.map((x) => x.key)) + (q && `?${q}`)
-      if (location.hash.startsWith('#/compare/') && location.hash !== href) history.replaceState(history.state, '', href)
+      if (/^#\/(compare\/|lap\/[^/]+\/vs\/)/.test(location.hash) && location.hash !== href) history.replaceState(history.state, '', href)
     }
     const soon = (): void => { clearTimeout(timer); timer = setTimeout(write, 300) }
     const off = [st.on(soon), st.onCursor(() => { if (!st.s.playing && st.hover === null && st.at !== was) { was = st.at; soon() } })]
@@ -161,7 +161,8 @@ function useKeys(st: Studio): void {
       e.preventDefault()
       run()
     }
-    addEventListener('keydown', on)
-    return () => removeEventListener('keydown', on)
+    const at: EventTarget = document.querySelector('.cs')?.closest('#social') ?? window
+    at.addEventListener('keydown', on as (e: Event) => void)
+    return () => at.removeEventListener('keydown', on as (e: Event) => void)
   }, [st])
 }

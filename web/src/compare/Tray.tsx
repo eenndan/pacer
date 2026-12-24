@@ -69,8 +69,8 @@ export function Share(props: { st: Studio }) {
     <div class="cs-share">
       <button type="button" class="k-btn primary" onClick={() => { if (st.s.answer) openComposer(st) }}><Icon name="chart-line" size={20} />Post analysis</button>
       <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
-      <button type="button" class="k-btn" onClick={go('duel')}><Icon name="lightning" size={20} />Duel</button>
-      {own?.post.mine ? <button type="button" class="k-btn" onClick={go('review')}><Icon name="chat-circle-dots" size={20} />Ask for a review</button> : null}
+      <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>
+      {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
   )
 }
