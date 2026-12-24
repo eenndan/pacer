@@ -1,26 +1,28 @@
-// "Whose lap to learn from" (WEB-131), on Me and at the end of a lap's page: up to three laps, the nearest quicker than the reader's
+// "Whose lap to learn from" (WEB-131), on Me and on a lap's page: up to three laps, the nearest quicker than the reader's
 // own, each a way into "Learn this lap" beside it. Where there is none, nothing (WEB-178).
 
-import { lapTime } from '../app/format'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { LapTime } from '../kit/marks'
+import { TrackArt } from '../kit/TrackArt'
 import type { LearnFrom } from './contracts'
 import { to } from './routes'
-import './standing.css'
-import { Avatar, plural } from './ui'
+import './teachers.css'
+import { plural } from './ui'
 
 export function Teachers(props: { found: LearnFrom }) {
-  const { track, vehicleClass, mine, laps } = props.found
+  const { mine, laps } = props.found
   if (!laps.length) return null
   return (
-    <section class="soc-panel soc-teachers" aria-labelledby="soc-teach">
+    <section class="tch" aria-labelledby="soc-teach">
       <h2 id="soc-teach">Whose lap to learn from</h2>
-      <p class="note">The nearest quicker than my {lapTime(mine.lapTimeS)}, {vehicleClass} at <a href={to.track(track.id)}>{track.name}</a>.</p>
       <ul>
         {laps.map(({ post, byS, notes }) => (
-          <li key={post.id}>
-            <a href={to.learn(post.id, mine.id)}><Avatar user={post.author} />
-              <span><b>{post.author.name}</b> <span class="tnum">{lapTime(post.lapTimeS)}</span>
-                <span class="note">{[`${byS.toFixed(3)} s quicker`, post.media?.state === 'ready' && 'video', notes && plural(notes, 'corner note')].filter(Boolean).join(' · ')}</span></span></a>
-          </li>
+          <li key={post.id}><a href={to.learn(post.id, mine.id)}>
+            <span class="tch-art" data-theme="dark">{post.media?.posterUrl ? <img src={post.media.posterUrl} alt="" loading="lazy" /> : <TrackArt line={post.trace} />}{post.media?.state === 'ready' ? <Icon name="play" fill size={18} /> : null}</span>
+            <span class="tch-who"><Avatar user={post.author} size={24} /><b>{post.author.name}</b></span>
+            <LapTime s={post.lapTimeS} size="m" />
+            <span class="k-meta">{[`${byS.toFixed(3)} s quicker`, notes && plural(notes, 'corner note')].filter(Boolean).join(' · ')}</span></a></li>
         ))}
       </ul>
     </section>
