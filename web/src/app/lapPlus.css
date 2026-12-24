@@ -1,18 +1,18 @@
 /* WEB-161: the lap table's sort arrow, the Δbest bars and its foot (LapPlus.tsx). Nothing here moves a row. */
-.laps th[tabindex] { cursor: pointer; user-select: none; } .laps th:focus-visible { outline-offset: -2px; }
-.laps th[aria-sort]::after { content: ""; position: absolute; margin: 9px 0 0 2px; border: 3.5px solid #0000; border-top-color: currentColor; border-bottom: 0; }
+.laps th[data-col] { cursor: pointer; user-select: none; } .laps th[data-col]:hover { color: var(--fg); } .laps th:focus-visible { outline-offset: -2px; }
+.laps th[aria-sort] { color: var(--fg); }
+.laps th[aria-sort]::after { content: ""; position: absolute; margin: 8px 0 0 3px; border: 3.5px solid #0000; border-top-color: currentColor; border-bottom: 0; }
 .laps th[aria-sort=descending]::after { border-top: 0; border-bottom: 3.5px solid currentColor; }
+/* The bar is a track under the figures: its whole width is the slowest lap that is no outlier. */
 .laps td.gap { position: relative; }
-/* The bar is under the digits, its whole width up to their right edge: beside them, as on the desktop, a 300 px table leaves it 8 px. */
-.laps td[data-bar] { --track: calc(100% - var(--s3)); }
-.laps td[data-bar]::before { content: ""; position: absolute; left: 0; bottom: 6px; height: 4px; width: max(calc(var(--track) * var(--share)), 2px); border-radius: 1.5px; background: var(--slower); opacity: .59; }
-.laps td:is([data-bar=level], [data-bar=flagged])::before { background: var(--dim); }
-.laps td[data-clipped]::before { width: calc(var(--track) - 7px); }
-.laps td[data-clipped]::after { content: ""; position: absolute; right: var(--s3); bottom: 4px; width: 6px; height: 8px; background: linear-gradient(105deg, #0000 25%, var(--dim) 25% 45%, #0000 45% 65%, var(--dim) 65% 85%, #0000 85%); }
-.lap-foot { position: sticky; bottom: 0; left: 0; z-index: 1; background: var(--panel); } .slow-room { display: contents; }
-.lap-ref { margin: 0; padding: var(--s1) var(--s3); border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-xs); }
+.laps td[data-bar] { --track: calc(100% - 2 * var(--cell)); padding-bottom: 9px; }
+.laps td[data-bar]::before { content: ""; position: absolute; right: var(--cell); bottom: 12px; height: 3px; width: max(calc(var(--track) * var(--share)), 3px); border-radius: 2px; background: var(--loss); }
+.laps td:is([data-bar=level], [data-bar=flagged])::before { background: var(--fg-3); }
+.laps td[data-clipped]::before { width: var(--track); border-radius: 0 2px 2px 0; -webkit-mask: linear-gradient(105deg, #0000 4px, #000 4px 7px, #0000 7px 10px, #000 10px); mask: linear-gradient(105deg, #0000 4px, #000 4px 7px, #0000 7px 10px, #000 10px); }
+.lap-foot { position: sticky; bottom: 0; left: 0; z-index: 2; background: var(--p); } .slow-room { display: contents; }
+.lap-ref { margin: 0; padding: var(--s2) 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-xs); }
 .lap-out { border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-xs); }
-.lap-out button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 28px; padding: var(--s1) var(--s3); border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.lap-out button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 36px; padding: var(--s1) 16px; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .lap-out button:focus-visible { outline-offset: -2px; } .lap-out button > span { flex: 1; min-width: 0; } .lap-out :is(b, span span) { display: block; font-weight: inherit; }
 .lap-out svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; } .lap-out [aria-expanded=true] .caret { transform: rotate(90deg); }
 .lap-out.warn button { color: var(--acc); } .lap-out.warn span span { color: var(--fg); }
@@ -23,12 +23,9 @@
 @media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } .slow-find { position: static !important; } .slow-room.kept { display: block; min-height: 29px; } }
 /* WEB-96: the slow-lap finder under the rows, stuck to the box's bottom (LapNotes.tsx). */
 .slow-find { position: sticky; bottom: 0; left: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
-  padding-left: var(--s3); border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); font-size: var(--t-xs); }
+  min-height: 36px; padding-left: 16px; border-top: 1px solid var(--line); background: var(--p); color: var(--dim); font-size: var(--t-xs); }
 .slow-find[hidden] { display: none; }
 .slow-find button { min-width: 0; min-height: 28px; padding: 0 var(--s3); border: 0; background: none; font-size: inherit; }
 @media (hover: none) { .slow-find button { min-height: 44px; } }
 @media (hover: none) and (max-width: 700px) { .slow-room.kept { min-height: 45px; } }
 .lap-out.diary button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lap-out.diary b { display: inline; color: var(--fg); }
-/* WEB-169: the narrow table beside the map: a tick stays on its lap's line, or it lies over "vs" and the rows grow when it comes. */
-.laps td:first-child { white-space: nowrap; }
-@media (min-width: 701px) and (max-width: 1100px) { .laps :is(td, th) { padding-inline: 6px; } .laps .vs { margin-left: 2px; padding-inline: 4px; } .laps td .lay { margin-left: 4px; } .laps td .lay::after { left: 0; right: -4px; } }

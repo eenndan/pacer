@@ -17,24 +17,24 @@ export const threadsScene: Scene<SampleThread> = (w) => w.me ? [
 export interface Wrote { id: string; thread: string; at: number; text: string; attach?: Attach; people: string[] }
 export const messagesScene: Scene<SampleMessage, readonly Wrote[]> = (w, wrote) => {
   if (!w.me) return []
-  const out: Moment<SampleMessage>[] = [], say = (thread: string, by: string, at: number, it: Omit<SampleMessage, 'thread'>, laps?: string[]) => out.push({ id: `${thread}-${out.length}`, by, at, it: { thread, ...it }, ...(laps ? { laps } : {}) })
+  const out: Moment<SampleMessage>[] = [], say = (key: string, by: string, at: number, it: Omit<SampleMessage, 'thread'>, laps?: string[]) => { const thread = key.slice(0, key.indexOf('/')); out.push({ id: key.replace('/', '-'), by, at, it: { thread, ...it }, ...(laps ? { laps } : {}) }) }   // `key`: thread/name, the same whatever else is said
   const all = pairs(w.laps), coach = all.find(([, b]) => b.author.id === 's-5' || b.author.id === 's-10') ?? all[0], mine = w.mine[0]
   const ahead = mine && boards(w.laps).get(`${mine.track.id}|${mine.vehicleClass}`)?.filter((p) => p.lapTimeS < mine.lapTimeS).pop()
   if (coach) {
     const [a, b] = coach, ids = [a.id, b.id]
-    say('th-coach', 's-10', w.since - 26 * HOUR, { text: 'Before your next day out, have a look at these two laps together.', attach: { kind: 'compare', a: a.id, b: b.id } }, ids)
-    say('th-coach', 's-10', w.since - 26 * HOUR + 2 * MIN, { about: { a: a.id, b: b.id } }, ids)
-    say('th-coach', 's-10', w.since - 25 * HOUR, { text: 'Which corner would you work on first, and why that one?' })
+    say('th-coach/1', 's-10', w.since - 26 * HOUR, { text: 'Before your next day out, have a look at these two laps together.', attach: { kind: 'compare', a: a.id, b: b.id } }, ids)
+    say('th-coach/2', 's-10', w.since - 26 * HOUR + 2 * MIN, { about: { a: a.id, b: b.id } }, ids)
+    say('th-coach/3', 's-10', w.since - 25 * HOUR, { text: 'Which corner would you work on first, and why that one?' })
   }
   const best = w.laps.filter((p) => p.author.id === 's-2').sort((a, b) => a.lapTimeS - b.lapTimeS)[0]
-  if (best) say('th-rival', 's-2', w.since - 5 * HOUR, { text: 'That one is still standing, by the way.', attach: { kind: 'lap', postId: best.id } }, [best.id])
-  if (mine && ahead) say('th-rival', 's-2', mine.createdAt + 6 * MIN, { about: { a: mine.id, b: ahead.id }, attach: { kind: 'compare', a: mine.id, b: ahead.id } }, [mine.id, ahead.id])
-  say('th-team', 's-6', w.since - 2 * DAY, { text: 'Who is in for Marrow Bay on Sunday?' })
-  say('th-team', 's-3', w.since - 2 * DAY + 14 * MIN, { text: 'Me. Kart 7 if nobody else wants it.' })
-  say('th-team', 's-9', w.since - 2 * DAY + 31 * MIN, { text: 'In. Can somebody show me how to take the first corner?' })
-  say('th-team', 's-6', w.since - 40 * MIN, { text: 'Easy. Late, then later. Then into the tyres.' })
-  say('th-ask', 's-7', w.since + 2 * MIN, { text: 'Hi! May I ask you something about gearing at Marrow Bay?' })
-  say('th-old', 's-12', w.since - 19 * DAY, { text: 'Good racing with you. Same again when it is dry?' })
+  if (best) say('th-rival/best', 's-2', w.since - 5 * HOUR, { text: 'That one is still standing, by the way.', attach: { kind: 'lap', postId: best.id } }, [best.id])
+  if (mine && ahead) say('th-rival/ahead', 's-2', mine.createdAt + 6 * MIN, { about: { a: mine.id, b: ahead.id }, attach: { kind: 'compare', a: mine.id, b: ahead.id } }, [mine.id, ahead.id])
+  say('th-team/1', 's-6', w.since - 2 * DAY, { text: 'Who is in for Marrow Bay on Sunday?' })
+  say('th-team/2', 's-3', w.since - 2 * DAY + 14 * MIN, { text: 'Me. Kart 7 if nobody else wants it.' })
+  say('th-team/3', 's-9', w.since - 2 * DAY + 31 * MIN, { text: 'In. Can somebody show me how to take the first corner?' })
+  say('th-team/4', 's-6', w.since - 40 * MIN, { text: 'Easy. Late, then later. Then into the tyres.' })
+  say('th-ask/1', 's-7', w.since + 2 * MIN, { text: 'Hi! May I ask you something about gearing at Marrow Bay?' })
+  say('th-old/1', 's-12', w.since - 19 * DAY, { text: 'Good racing with you. Same again when it is dry?' })
   // Answers: 20 to 90 s after the last of what was written in one go.
   wrote.forEach((m, i) => {
     const again = wrote.slice(i + 1).find((x) => x.thread === m.thread)

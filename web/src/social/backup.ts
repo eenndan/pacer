@@ -105,7 +105,7 @@ async function* pieces(h: Here, films: boolean): AsyncGenerator<Blob> {
   for (let i = 0; i < rows.length; i += 500) yield part('RECS', JSON.stringify(rows.slice(i, i + 500)))
   const there = new Set((films ? h.films : []).map((f) => f.name.slice(0, -4)))
   for (let i = 0; i < h.posts.length; i += FEW) yield part('LAPS', JSON.stringify((await whole(h.posts.slice(i, i + FEW))).map(({ post: { media, ...post }, ...more }) =>
-    ({ ...more, post: { ...post, ...(media ? { media: there.has(post.id) ? media : { ...media, state: 'failed', line: media.state === 'ready' ? LEFT_OUT : media.line } } : {}) } }))))
+    ({ ...more, post: { ...post, ...(media ? { media: there.has(post.id) || media.state === 'still' ? media : { ...media, state: 'failed', line: media.state === 'ready' ? LEFT_OUT : media.line } } : {}) } }))))
   for (const f of [...h.pictures, ...(films ? h.films : [])]) yield part('FILE', f.file, f.name)
   yield part('END ')
 }

@@ -2,7 +2,7 @@
 // as pictures. Accounts are not connected: "Me" is a profile kept in this browser, with no password.
 import { useState } from 'preact/hooks'
 import { useLive } from '../community/use'
-import { highlights, stories, STORIES } from '../community/api/stories'
+import { stories, STORIES } from '../community/api/stories'
 import { reader } from '../community/reader'
 import { collections, COLLECTIONS } from '../community/api/collections'
 import { startThread } from '../community/api/messages'
@@ -30,7 +30,7 @@ import { shareALap } from './shareFirst'
 import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, plural, useAsync } from './ui'
 
-const progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
+const kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
 const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
 const THEIRS: readonly (readonly [UserTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['collections', 'Collections', 'bookmark-simple']]
@@ -116,7 +116,6 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   const { handle, tab } = props, own = !!props.onMe
   const p = useAsync(() => api.user(handle), [handle]), laps = useAsync(() => lapsOf(handle), [handle]), [track, setTrack] = useState<string | null>(null)
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = await reader(); return { sample: r.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
-  const kept = useLive(() => highlights(handle), [handle], STORIES)
   const rings = useLive(async () => (await stories()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
   if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton h={200} /><Waiting /></div>
@@ -143,10 +142,10 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
       </header>
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
         {apart.data?.of ? <Between apart={apart.data.of} /> : null}
+        <Later key={`kept ${user.handle}`} quiet load={kept} with={{ handle: user.handle }} />
         <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />
-        {tracks.length > 1 || kept.data?.length ? (
-          <div class="pf-high" role="group" aria-label="Highlights and tracks">
-            {kept.data?.map((h) => <a key={h.id} href={`${to.stories(user.handle)}?h=${encodeURIComponent(h.id)}`}><span class="pf-circle ring"><Icon name="star" fill size={24} /></span><span>{h.title}</span></a>)}
+        {tracks.length > 1 ? (
+          <div class="pf-high" role="group" aria-label="Tracks">
             {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackArt line={l.trace} /></span><span>{l.track.name}</span></button>)}
           </div>
         ) : null}</div>
