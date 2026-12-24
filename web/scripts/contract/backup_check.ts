@@ -54,6 +54,7 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   }
   if ((is('messages', { ...KEPT.messages, at: 9e12, text: 'An\u202ena' }) as unknown as { at: number; text: string }).at > Date.now()) fail('a message of tomorrow stands above all')
   if ((is('messages', { ...KEPT.messages, text: 'An\u202ena' }) as unknown as { text: string }).text !== 'Anna') fail('a sign that turns the text about is kept')
+  { const { result: _, ...on } = KEPT.duels as { result: object; drove: number }; if ('drove' in (is('duels', on) as object)) fail('a duel that runs says its opponent has driven, and those laps are in no backup') }
   if (shaped({ c: 'later-kind', v: {} }, by) !== undefined || shaped({ c: '__proto__', v: {} }, by) !== null) fail('a collection nobody knows')
   const used = new Set(readdirSync(new URL('../../src', import.meta.url).pathname, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => { const s = readFileSync(join(new URL('../../src', import.meta.url).pathname, f), 'utf8'); return [...s.matchAll(/\bcollection<.*?>\(('[a-z-]+'|[A-Z]+)\)/g)].map(([, n]) => (n!.startsWith("'") ? n!.slice(1, -1) : new RegExp(`${n} = '([a-z-]+)'`).exec(s)![1]!)) }))
   // Which badges are hidden says nobody's `by`, so no backup has it.
@@ -68,6 +69,11 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   const held = { made: 0, community: [], recs: new Map([['profile', { id: 'profile', user: { ...was, id: 'me', handle: 'bo' } }]]), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), parts: [], counts: {}, bad: 0, strange: 0, bytes: 0, laps: new Map([['f-1', post('f-1', { ...was, handle: 'x', name: 'Mallory' })], ['f-2', post('f-2', { ...was, id: 'f:bo:Bo', handle: 'bo', name: 'Bo' })]]) }
   const puts = (plan(here as never, held as never, false, () => false).writes as { put?: { post?: { by: { handle: string; name: string } }; user?: { handle: string } } }[]).flatMap((x) => (x.put?.post ? `${x.put.post.by.handle} ${x.put.post.by.name}` : x.put?.user ? x.put.user.handle : []))
   if (puts.sort().join() !== 'anna_2 Anna,bo_2 Bo,bo_3') fail(`who comes back out of a backup: ${puts}`)
+  // WEB-261: all four rules of the privacy sheet are held against those here; and which track here is the file's is told, for a duel at it.
+  const rules = { visibility: 'public', comments: 'everyone' }, more = { ...rules, compare: 'nobody', messages: 'nobody' }, told = (now: object, then: object) => plan({ ...here, recs: [{ id: 'privacy', privacy: now }] } as never, { ...held, laps: new Map(), recs: new Map([['privacy', { id: 'privacy', privacy: then }]]) } as never, false, () => false).differ.length
+  if (told(rules, more) !== 1 || told(more, more) !== 0 || told(more, rules) !== 0) fail('a restore says nothing of who may compare and write, or asks for nothing')
+  const ring = { ...track, name: 'Ring', lengthM: 628, outline: Array.from({ length: 100 }, (_, i) => [100 * Math.cos(i / 15.9), 60 * Math.sin(i / 15.9)]) }, twin = { ...ring, id: 'u-twin' }, moved = plan({ ...here, tracks: [], recs: [{ id: 'track:u-twin', track: twin }] } as never, { ...held, laps: new Map(), recs: new Map([['track:u-old', { id: 'track:u-old', track: { ...ring, id: 'u-old' } }]]) } as never, false, () => false)
+  if (moved.tracks.get('u-old') !== 'u-twin') fail('a track that is here under another id is not told of')
 }
 
 const src = new URL('../../src', import.meta.url).pathname, kept = new Set<string>(), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(join(src, f), 'utf8')] as const)

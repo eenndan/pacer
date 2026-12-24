@@ -179,10 +179,10 @@ export function Viewer(props: { from: string; rings: StoryRing[]; at: number; wh
     <dialog ref={dlg} class="st-view" data-theme="dark" aria-label={`${ring.author.name}'s story`} onCancel={(e) => { e.preventDefault(); close() }} onKeyDown={key}>
       <div class="st-wall" onClick={close} />
       {[-2, -1, 1, 2].map((d) => (rings[at.r + d] ? <Next key={rings[at.r + d]!.author.id} ring={rings[at.r + d]!} at={d} go={() => go(at.r + d, first(rings[at.r + d]!), d)} /> : null))}
-      <div class={`st-stage ${held ? 'held' : ''}`} ref={stage}>
+      <div class={`st-stage ${held ? 'held' : ''}`} ref={stage} tabIndex={-1} autofocus>
         <div class={`st-page ${at.way ? (at.way > 0 ? 'from-right' : 'from-left') : ''}`} key={ring.author.id} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <button type="button" class="st-tap prev" aria-label="Previous" onClick={tap(back)} />
-          <button type="button" class="st-tap next" aria-label="Next" autofocus onClick={tap(on)} />
+          <button type="button" class="st-tap next" aria-label="Next" onClick={tap(on)} />
           <div class="st-scene" key={s.id}><StoryScene s={s} paused={paused} vote={choose} /></div>
         </div>
         <header class="st-head">

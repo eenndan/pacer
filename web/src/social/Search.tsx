@@ -11,7 +11,8 @@ import { useLive } from '../community/use'
 import { Avatar } from '../kit/Avatar'
 import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { TrackArt } from '../kit/TrackArt'
+import { outlineArt } from '../boards/lines'
+import { TrackPic } from '../boards/TrackPic'
 import { api } from './api'
 import { CollectionCard } from './CollectionList'
 import type { Club, LapPost, SearchResults, Track } from './contracts'
@@ -39,7 +40,7 @@ async function find(text: string): Promise<Found> {
 const Row = (props: { href: string; pic: ComponentChildren; title: string; line: string; keep: Omit<Recent, 'at' | 'id' | 'title' | 'line'> }) => (
   <a class="sch-row" href={props.href} onClick={() => went({ id: props.href, title: props.title, line: props.line, ...props.keep })}>{props.pic}<span><b>{props.title}</b><span class="k-meta">{props.line}</span></span></a>
 )
-const Line = ({ of }: { of: Track }) => <span class="sch-pic"><TrackArt line={{ x: of.outline.map((p) => p[0]), y: of.outline.map((p) => p[1]) }} /></span>
+const Line = ({ of }: { of: Track }) => <span class="sch-pic"><TrackPic track={of} line={outlineArt(of)} ratio="1:1" /></span>
 
 function Before() {
   const old = useLive(() => recent.list().then((all) => all.sort((a, b) => b.at - a.at)), [], ['~recent']), who = useAsync(suggested, [], 'still')
@@ -50,7 +51,7 @@ function Before() {
           {old.data.map((r) => <div key={r.id} class="sch-old"><Row href={r.id} title={r.title} line={r.line} keep={r.seed === undefined ? {} : { seed: r.seed }} pic={r.seed === undefined ? <span class="sch-pic icon"><Icon name="clock" /></span> : <Avatar user={{ name: r.title, avatarSeed: r.seed }} size={44} />} />
             <button type="button" class="k-icon-btn" aria-label={`Forget ${r.title}`} onClick={() => void recent.remove(r.id)}><Icon name="x" size={18} /></button></div>)}</section>
       ) : null}
-      {!who.data ? <Skeleton h={214} radius={18} /> : who.data.length ? <section aria-labelledby="sch-who"><h2 id="sch-who">Suggested for you <span class="k-chip tag">Sample drivers</span></h2><ul class="dcs">{who.data.slice(0, 6).map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul></section> : null}
+      {!who.data ? <Skeleton h={214} radius={18} /> : who.data.length ? <section aria-labelledby="sch-who"><h2 id="sch-who">Suggested for you <span class="k-chip tag">Sample drivers</span></h2><ul class="dcs">{who.data.slice(0, 12).map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul></section> : null}
     </>
   )
 }
@@ -77,11 +78,17 @@ export default function Search(props: { q: string }) {
         {text ? <button type="button" class="k-icon-btn" aria-label="Clear" onClick={() => { type(''); field.current?.focus() }}><Icon name="x" size={18} /></button> : null}</div>
       {error ? <Failed line={error} retry={() => again((x) => x + 1)} /> : !asked ? <Before /> : !found ? <Skeleton h={200} /> : (
         <>
+          <div class={`sch-found ${found.laps.length + found.sets.length && found.drivers.length + found.tracks.length + found.clubs.length ? 'two' : ''}`}>
+          <div class="sch-names">
           {found.drivers.length ? <section aria-labelledby="sch-d"><h2 id="sch-d">Drivers</h2>{found.drivers.slice(0, 6).map(({ user, stats, isMe }) => <Row key={user.id} href={to.user(user.handle)} title={user.name} line={`@${user.handle} · ${plural(stats.laps, 'lap')}${isMe ? ' · you' : ''}`} keep={{ seed: user.avatarSeed }} pic={<Avatar user={user} size={44} />} />)}</section> : null}
           {found.tracks.length ? <section aria-labelledby="sch-t"><h2 id="sch-t">Tracks</h2>{found.tracks.slice(0, 6).map(({ track, record, laps }) => <Row key={track.id} href={to.track(track.id)} title={track.name} line={`${metres(track.lengthM)} · ${plural(laps, 'lap')}${record ? ` · record ${lapTime(record.lapTimeS)}` : ''}`} keep={{}} pic={<Line of={track} />} />)}</section> : null}
+          {found.clubs.length ? <section aria-labelledby="sch-c"><h2 id="sch-c">Clubs</h2>{found.clubs.slice(0, 5).map((c) => <Row key={c.id} href={to.club(c.id)} title={c.name} line={plural(c.members, 'member')} keep={{}} pic={<span class="sch-pic icon"><Icon name="users" /></span>} />)}</section> : null}
+          </div>
+          <div class="sch-pics">
           {found.laps.length ? <section aria-labelledby="sch-l"><h2 id="sch-l">Laps</h2><Grid label="Laps">{found.laps.map((p) => <Tile key={p.id} post={p} by />)}</Grid></section> : null}
           {found.sets.length ? <section aria-labelledby="sch-s"><h2 id="sch-s">Collections</h2><div class="col-shelf">{found.sets.map((c) => <CollectionCard key={c.id} of={c} by />)}</div></section> : null}
-          {found.clubs.length ? <section aria-labelledby="sch-c"><h2 id="sch-c">Clubs</h2>{found.clubs.slice(0, 5).map((c) => <Row key={c.id} href={to.club(c.id)} title={c.name} line={plural(c.members, 'member')} keep={{}} pic={<span class="sch-pic icon"><Icon name="users" /></span>} />)}</section> : null}
+          </div>
+          </div>
           {n ? <p class="soc-sr" role="status">{plural(n, 'result')}</p> : <div role="status"><Empty icon="magnifying-glass" title={`Nothing found for “${asked}”`} /></div>}
         </>
       )}
