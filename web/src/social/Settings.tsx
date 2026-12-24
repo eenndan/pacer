@@ -79,7 +79,7 @@ export default function Settings(props: { me: User | null; onOut: () => void }) 
       <Kept />
       <section class="set-group" aria-labelledby="st-app"><h2 id="st-app">About</h2>
         <InstallEntry />
-        <p class="set-about"><Icon name="lock-simple" size={20} /><span><b>Everything stays in this browser.</b> Pacer has no server yet: your videos, laps, messages and profile are never uploaded, and nobody else sees them. The other drivers are samples, invented so that there is somebody to compare with. Their laps are simulated.</span></p>
+        <p class="set-about"><Icon name="lock-simple" size={20} /><span><b>Everything stays in this browser.</b> No server, no upload. The other drivers are invented and their laps simulated.</span></p>
         {me ? <div class="set-row"><span>@{me.handle}<small>Your profile and laps stay here</small></span><button type="button" class="k-btn small" onClick={() => void api.signOut().then(() => { refreshFeed(); onOut(); location.hash = '#/me' }, () => {})}><Icon name="sign-out" size={18} />Sign out</button></div> : null}
       </section>
     </div>

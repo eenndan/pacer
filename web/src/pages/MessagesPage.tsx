@@ -7,6 +7,7 @@ import { reader } from '../community/reader'
 import { useLive } from '../community/use'
 import Chat from '../messages/Chat'
 import { newMessage } from '../messages/NewMessage'
+import { Starters } from '../messages/Starters'
 import { Threads } from '../messages/Threads'
 import '../messages/messages.css'
 import type { PageProps } from './index'
@@ -29,7 +30,7 @@ export default function MessagesPage({ args }: PageProps) {
   return (
     <div ref={box} class={`ms ${id ? 'open' : ''}`}>
       <Threads all={live.data?.all ?? null} error={live.error} retry={live.retry} open={id} signedIn={live.data?.me ?? null} onNew={write} onJoin={() => void asMe(box.current!, () => live.retry())} />
-      {id ? <Chat key={id} id={id} /> : <section class="ms-chat none"><div class="ms-idle"><Icon name="paper-plane-tilt" size={56} /><p class="k-head">Your messages</p><button type="button" class="k-btn primary" onClick={(e) => write(e.currentTarget)}>Write to a driver</button></div></section>}
+      {id ? <Chat key={id} id={id} /> : <section class="ms-chat none"><div class="ms-idle"><p class="ms-idle-h">Write to a driver</p><Starters look="wall" /><button type="button" class="k-btn" onClick={(e) => write(e.currentTarget)}><Icon name="magnifying-glass" size={20} />Find a driver</button></div></section>}
     </div>
   )
 }

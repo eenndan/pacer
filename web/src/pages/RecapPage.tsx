@@ -6,9 +6,10 @@ import { action, openSend } from '../community/actions'
 import { useLive } from '../community/use'
 import { openDuelForm } from '../duels/DuelForm'
 import { cutsOf } from '../duels/faceOff'
-import { Helmet } from '../duels/Helmet'
 import { openPicture } from '../duels/PictureSheet'
 import { RaceMap } from '../duels/RaceMap'
+import { Shot } from '../community/Shot'
+import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Empty } from '../kit/controls'
 import { DeltaPill, LapTime, RankChip } from '../kit/marks'
@@ -56,8 +57,8 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
   const head = (title: string, line?: ComponentChildren) => <header><h2>{title}</h2>{line ? <p>{line}</p> : null}</header>
   switch (kind) {
     case 'time': return <>
-      <header class="rc-time"><h2>{t.title}</h2><p>{t.who.name}</p></header>
-      <div class="rc-art">{b ? <TrackArt line={b.line} run={on} bare /> : null}</div>
+      {b?.post ? <span class="rc-back"><Shot post={b.post} ratio="9:16" /></span> : null}<header class="rc-time"><h2>{t.title}</h2></header>
+      <div class="rc-art">{b && !b.post ? <TrackArt line={b.line} run={on} bare /> : null}</div>
       <dl class="rc-numbers">{numbers(t).map(([v, name]) => <div key={name}><dd class="tnum">{v}</dd><dt>{name}</dt></div>)}</dl></>
     case 'best': return <>
       {head(t.time ? `Best lap of ${t.title}` : `${whose(t)} best lap`, `${b!.post?.track.name ?? t.title}${b!.post ? ` · ${b!.post.vehicleClass}` : ''}`)}
@@ -75,7 +76,7 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
     case 'near': { const won = n!.face ? cutsOf(n!.face.answer).filter((c) => c.by === 0).length : 0, theirs = n!.face ? cutsOf(n!.face.answer).filter((c) => c.by === 1).length : 0; return <>
       {head(`${n!.user.name} is next`, <><b class="tnum">{n!.byS.toFixed(3)} s</b> ahead{n!.face ? ` · corners ${won} : ${theirs}` : ''}</>)}
       <div class="rc-art">{n!.face && props.near ? <RaceMap face={n!.face} users={[t.who, n!.user]} names={[t.mine ? 'You' : t.who.name, n!.user.name]} auto bare /> : null}</div>
-      <div class="rc-foot rc-duel">{([[t.who, b!.timeS, t.mine ? 'You' : t.who.name], [n!.user, n!.timeS, n!.user.name]] as const).map(([u, s, name], i) => <span key={i} class={`s${i}`}><Helmet user={u} side={i as 0 | 1} left={!!i} /><small>{name}</small><LapTime s={s} /></span>)}</div>
+      <div class="rc-foot rc-duel">{([[t.who, b!.timeS, t.mine ? 'You' : t.who.name], [n!.user, n!.timeS, n!.user.name]] as const).map(([u, s, name], i) => <span key={i} class={`s${i}`}><Avatar user={u} size={84} /><small>{name}</small><LapTime s={s} /></span>)}</div>
       {b!.post ? <a class="k-btn rc-link" href={to.compare(n!.post.id, b!.post.id)}><Icon name="square-split-horizontal" size={20} />Compare the laps</a> : null}</> }
     case 'grounds': return <>
       {head('Track by track')}

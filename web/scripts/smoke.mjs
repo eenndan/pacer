@@ -281,6 +281,10 @@ const WALKS = {
     await page.getByRole('row').filter({ hasText: '0:45.632' }).click()
     await page.getByRole('row', { selected: true }).filter({ hasText: '0:45.632' }).waitFor()
     await plays(page)   // a lap chosen starts by itself
+    // Tab goes as the eye does (WEB-251): the video, the map, the chart, then the laps at their right.
+    const names = ['Play', 'Track map', 'Speed and gap', 'Laps'], at = await page.evaluate(() => [...document.querySelectorAll('main :is(button, h2, [role=tab])')].map((e) => (e.ariaLabel || e.textContent).trim()))
+    const order = names.map((n) => at.findIndex((x) => x === n || (n === 'Play' && x === 'Pause')))
+    expect(order.every((n, i) => n >= 0 && (!i || n > order[i - 1])), `the panels do not follow what is seen: ${names.map((n, i) => `${n} ${order[i]}`).join(', ')}`)
   },
   'demo-compare': async ({ page, go, on }) => {
     await demo({ go, on })
@@ -387,7 +391,9 @@ const WALKS = {
       await page.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
       await page.waitForFunction(() => document.querySelector('main')?.textContent.trim() && [...document.images].every((i) => i.complete), null, { timeout: 10_000 })
       await page.waitForTimeout(350)
-      const texts = await page.evaluate(() => {
+      // Words and picture are of two moments: something that came in between them would have a word measured where it no longer is. So both
+      // are taken again until every word is still there, the same, after the picture (WEB-251).
+      const read = () => page.evaluate(() => {
         const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
         for (let n; (n = walk.nextNode());) {
           const e = n.parentElement, range = document.createRange()
@@ -403,14 +409,24 @@ const WALKS = {
           const [R, G, B, A] = c.getImageData(0, 0, 1, 1).data
           if (A * alpha > 25) out.push({ said: n.data.trim().slice(0, 30), box: [r.x, r.y, r.width, r.height].map(Math.round), ink: [R, G, B, (A / 255) * alpha], need: px >= 24 || (px >= 18.66 && css.fontWeight >= 700) ? 3 : 4.5 })
         }
-        const s = window.__none = new CSSStyleSheet()
-        s.replaceSync('*, *::before, *::after { color: transparent !important; transition: none !important }')
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
         return out
       })
-      const shot = (await page.screenshot()).toString('base64')
+      let texts, shot
+      for (let tries = 0; ; tries++) {
+        texts = await read()
+        await page.evaluate(() => {
+          const s = window.__none = new CSSStyleSheet()
+          s.replaceSync('*, *::before, *::after { color: transparent !important; transition: none !important }')
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]
+        })
+        shot = (await page.screenshot()).toString('base64')
+        await page.evaluate(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== window.__none) })
+        const after = new Set((await read()).map((t) => JSON.stringify(t))), gone = texts.filter((t) => !after.has(JSON.stringify(t)))
+        if (!gone.length) break
+        expect(tries < 20, `${r} ${theme}: never stands still: ${gone.slice(0, 3).map((t) => `"${t.said}"`).join(', ')}`)
+        await page.waitForTimeout(250)
+      }
       const { faint, stuck, n } = await page.evaluate(async ({ shot, texts }) => {
-        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== window.__none)
         const im = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true })
         c.drawImage(im, 0, 0)
         const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), light = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05
@@ -462,6 +478,13 @@ const WALKS = {
       await page.waitForTimeout(300)
       const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       expect(w <= 0, `the analysis scrolls sideways by ${w} px at ${width}`)
+      // The end of the page stands clear of the navigation under it (WEB-251).
+      const under = await page.evaluate(() => {
+        scrollTo(0, document.documentElement.scrollHeight)
+        const top = document.querySelector('nav').getBoundingClientRect().top, last = Math.max(...[...document.querySelectorAll('main button')].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom))
+        return last - top
+      })
+      expect(under <= 0, `the last button lies ${under.toFixed(0)} px under the navigation at ${width}`)
     }
   } },
 }
