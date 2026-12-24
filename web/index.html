@@ -8,7 +8,7 @@
 <meta name="description" content="Put any two laps side by side: video, racing line and speed from your GoPro. Your video never leaves this device.">
 <title>Pacer — laps side by side</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0b0d'/%3E%3Cpath d='M9 26V13a7 7 0 0 1 7-7h2a6.500 6.500 0 0 1 0 13h-4' fill='none' stroke='%23ff5a1f' stroke-width='4.500' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='19' r='3' fill='%23fff'/%3E%3C/svg%3E">
-<script>try{var t=localStorage.getItem('pacer.theme');document.documentElement.dataset.theme=t=='light'||t=='system'&&matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('pacer.theme');document.documentElement.dataset.theme=t=='light'||t=='system'&&matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){}if(parseFloat(getComputedStyle(document.documentElement).fontSize)>16)document.documentElement.dataset.big=''</script>
 <style>
   /* The one visual system: "Night session" (WEB-203, docs/next/design.md §2). A part of the page may be dark in both themes
      (video, track art): data-theme="dark" on it. The surfaces are --sf*; --s* are spaces. */

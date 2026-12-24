@@ -13,6 +13,7 @@
 // click redraws nothing. window.__pacerStatsCharts counts builds and draws and their milliseconds
 // for scripts/edge-cases.mjs.
 
+import { TEXT } from '../kit/textSize'
 import { Heading } from './statsParts'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { Session } from '../contracts'
@@ -53,7 +54,7 @@ function ink(el: Element): Ink {
     acc: v('--acc', '#ffb21e'), bg: v('--bg', '#15181e'), faster: v('--faster', '#26e07a'), slower: v('--slower', '#ff4d4d') }
 }
 
-const FONT = '10px ui-monospace, SFMono-Regular, Menlo, monospace'
+const FONT = `${10 * TEXT}px ui-monospace, SFMono-Regular, Menlo, monospace`
 const px = (v: number) => Math.round(v) + 0.5       // a 1 px line on the device grid at dpr 1
 
 /** A canvas kept at its CSS size × dpr, `draw` re-run on a size or data change and timed. */
@@ -109,7 +110,7 @@ function ticksX(ctx: CanvasRenderingContext2D, k: Ink, ticks: [number, string][]
 }
 
 // ------------------------------------------------------------------ PACE sparkline
-const SPARK_H = 96, SPARK_AXIS_W = 58, SPARK_AXIS_H = 23, SPARK_PX_PER_LAP = 24, MEASURE = 440
+const SPARK_H = 73 + 23 * TEXT, SPARK_AXIS_W = 58 * TEXT, SPARK_AXIS_H = 23 * TEXT, SPARK_PX_PER_LAP = 24, MEASURE = 440
 
 function drawSpark(sp: Spark) {
   return (ctx: CanvasRenderingContext2D, z: CanvasSize, k: Ink) => {
@@ -150,12 +151,12 @@ export function PaceSpark(props: { session: Session }) {
 }
 
 // ------------------------------------------------------------------ DISTRIBUTIONS
-const BAND_H = 144, BAND_AXIS_W = 34, BAND_PX_PER_BAND = 32, LINE_H = 13
+const BAND_H = 98 + 46 * TEXT, BAND_AXIS_W = 34 * TEXT, BAND_PX_PER_BAND = 32, LINE_H = 13 * TEXT
 
 function drawBand(b: BandChart) {
   return (ctx: CanvasRenderingContext2D, z: CanvasSize, k: Ink) => {
     const label = b.xLabel.split('<br>')
-    const left = BAND_AXIS_W, bottom = z.h - 20 - label.length * LINE_H, right = z.w - 6, top = 4
+    const left = BAND_AXIS_W, bottom = z.h - 20 * TEXT - label.length * LINE_H, right = z.w - 6, top = 4
     const X = lin(b.x[0], b.x[1], left, right), Y = lin(b.y[0], b.y[1], bottom, top)
     const bw = (b.edges[1]! - b.edges[0]!) * BAND_BAR_FRAC
     ctx.globalAlpha = 90 / 255; ctx.fillStyle = k.acc
@@ -175,7 +176,7 @@ function drawBand(b: BandChart) {
     ticksY(ctx, k, b.yTicks, left, Y)
     ticksX(ctx, k, b.xTicks, bottom, X, z.w)
     ctx.fillStyle = k.dim; ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-    label.forEach((t, i) => ctx.fillText(t, (left + right) / 2, bottom + 18 + i * LINE_H))
+    label.forEach((t, i) => ctx.fillText(t, (left + right) / 2, bottom + 18 * TEXT + i * LINE_H))
   }
 }
 
@@ -201,7 +202,7 @@ export function Distributions(props: { session: Session; mph?: boolean }) {
 }
 
 // ------------------------------------------------------------------ the friction circle
-const GG_H = 220, GG_LEFT = 76, GG_BOTTOM = 52
+const GG_H = 168 + 52 * TEXT, GG_LEFT = 76 * TEXT, GG_BOTTOM = 52 * TEXT
 
 function drawGG(g: GG) {
   return (ctx: CanvasRenderingContext2D, z: CanvasSize, k: Ink) => {
@@ -224,7 +225,7 @@ function drawGG(g: GG) {
     ticksY(ctx, k, g.ticks, left, Y)
     ticksX(ctx, k, g.ticks, bottom, X, z.w)
     ctx.fillStyle = k.dim; ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-    GG_AXIS_X.split('<br>').forEach((t, i) => ctx.fillText(t, (left + right) / 2, bottom + 18 + i * LINE_H))
+    GG_AXIS_X.split('<br>').forEach((t, i) => ctx.fillText(t, (left + right) / 2, bottom + 18 * TEXT + i * LINE_H))
     ctx.save(); ctx.translate(4, (top + bottom) / 2); ctx.rotate(-Math.PI / 2)
     GG_AXIS_Y.split('<br>').forEach((t, i) => ctx.fillText(t, 0, i * LINE_H))
     ctx.restore()

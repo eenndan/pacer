@@ -2,6 +2,7 @@
 // line, the Δ's two fills, figures of one width, on kit/theme.ts's colours.
 
 import { SLOTS } from '../compare/types'
+import { TEXT } from '../kit/textSize'
 import { colours, FONT as FAMILY } from '../kit/theme'
 
 export { onTheme } from '../kit/theme'
@@ -30,7 +31,7 @@ export const heatOf = (ink: Ink, n: number): string[] => {
   return Array.from({ length: n }, (_, i) => { const t = (i / (n - 1)) * (a.length - 1), k = Math.min(Math.floor(t), a.length - 2); return `rgb(${a[k]!.map((v, c) => Math.round(v + (a[k + 1]![c]! - v) * (t - k))).join(',')})` })
 }
 
-export const FONT = `500 11px ${FAMILY}`
+export const FONT = `500 ${11 * TEXT}px ${FAMILY}`
 export const BOLD = FONT.replace('500', '700')
 /** Figures of one width: a canvas has no font-variant-numeric in every browser, so each digit is set in the widest one's room. */
 export function figures(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: 'left' | 'right' = 'left'): number {
