@@ -8,7 +8,7 @@ import { NOTE_MAX, checkLetter, renamed, type Letter } from './letter'
 // The pages, their style sheets and the store are nothing here: only what reads and writes a file is.
 const none = 'data:text/javascript,export const api = {}, refreshFeed = 0, lineOf = 0'
 registerHooks({ resolve: (spec, ctx, next) => (/\.css$|\/(api|kept|ui)$/.test(spec) ? { url: none, shortCircuit: true } : next(spec, ctx)) })
-const { checkLap, idOf, readLapFile, writeLapFile } = await import('../social/lapFile')
+const { checkLap, idOf, ofItsTrack, readLapFile, undated, writeLapFile } = await import('../social/lapFile')
 
 let bad = 0
 const same = (what: string, got: unknown, want: unknown) => { const [g, w] = [got, want].map((v) => JSON.stringify(v)); if (g !== w) { bad++; console.log(`FAIL ${what}: ${g?.slice(0, 300)}, not ${w?.slice(0, 300)}`) } }
@@ -54,6 +54,61 @@ hurt[900]! ^= 1
 await refused('one bit turned', () => readLapFile(new Blob([hurt])), /damaged/)
 await refused('cut short', () => readLapFile(new Blob([bytes.slice(0, 4000)])), /cut short|damaged/)
 await refused('a letter too long to be written', () => writeLapFile({ lap, letter: { ...l, note: 'x'.repeat(2 ** 20) } }), /too much/)
+
+// ---- WEB-235: a file that is well made, and a stranger's all the same ------------------------------------------------------------------------
+{
+  // The container, with its seal right: a length nobody has, parts beside the file, a text that is none.
+  const seal = async (b: Uint8Array<ArrayBuffer>) => { const sha = async (x: BufferSource) => new Uint8Array(await crypto.subtle.digest('SHA-256', x)); return new Blob([b, await sha(await sha(b))]) }
+  const made = (text: string, size?: number, major = 1) => { const t = new TextEncoder().encode(text), b = new Uint8Array(16 + t.length), v = new DataView(b.buffer); b.set(new TextEncoder().encode('PACERLAP')); v.setUint16(8, major, true); v.setUint32(12, size ?? t.length, true); b.set(t, 16); return seal(b) }
+  const deep = `${'['.repeat(3e5)}${']'.repeat(3e5)}`
+  for (const [what, text, why, size, major] of [
+    ['4 GB of text', '{}', /damaged/, 0xffffffff], ['a text longer than the file', '{}', /cut short/, 1e6], ['a newer version', '{}', /newer/, 2, 2], ['a text that is none', '{"lap":', /damaged/], ['a list', '[]', /damaged/], ['17 parts', JSON.stringify({ parts: Array(17).fill({ name: 'x', bytes: 0 }) }), /damaged/],
+    ['a part of 9e15 bytes', '{"parts":[{"name":"clip","bytes":9e15}]}', /cut short/], ['a part of less than nothing', '{"parts":[{"name":"clip","bytes":-1}]}', /damaged/], ['two clips', '{"parts":[{"name":"clip","bytes":0},{"name":"clip","bytes":0}]}', /damaged/], ['a part that is a path', '{"parts":[{"name":"../x","bytes":0}]}', /damaged/],
+  ] as [string, string, RegExp, number?, number?][]) await refused(what, async () => readLapFile(await made(text, size, major)), why)
+  const from = performance.now()
+  await refused('lists in lists, 300 000 deep', async () => { const f = await readLapFile(await made(`{"parts":[],"lap":${deep}}`)); checkLap(f.lap) }, /missing|damaged/)
+  await refused('a drawing as deep', note({ drawing: { ...drawing, x: JSON.parse(deep) } }), /drawing/)
+  if (performance.now() - from > 3000) { bad++; console.log('FAIL a deep file takes seconds') }
+
+  // The figures: what no JSON number is, and columns that are not one lap.
+  const raw = lapOf('Anna', 50), trace = (x: object) => () => ofItsTrack(checkLap({ ...raw, trace: { ...raw.trace, ...x } })), T = raw.trace.t
+  for (const [what, f, why] of [
+    ['a time that is no number', trace({ t: T.map((v, i) => (i === 7 ? NaN : v)) }), /out of range/], ['a time without end', trace({ t: T.map((v, i) => (i === 7 ? Infinity : v)) }), /out of range/], ['a time that goes back', trace({ t: T.map((v, i) => (i === 7 ? 0 : v)) }), /lap time/], ['one point', trace({ t: [0], speed: [1], x: [0], y: [0] }), /1 samples/],
+    ['a column too short', trace({ x: raw.trace.x.slice(1) }), /out of range/], ['a place on another planet', trace({ x: raw.trace.x.map((v) => v * 1e6) }), /out of range/], ['1 002 points', trace(Object.fromEntries(['t', 'speed', 'x', 'y'].map((k) => [k, Array(1002).fill(0)]))), /1002 samples/],
+    ['the other way round', trace({ x: [...raw.trace.x].reverse(), y: [...raw.trace.y].reverse() }), /other way/], ["another track's line", trace({ x: raw.trace.x.map((v) => v * 3), y: raw.trace.y.map((v) => v / 3) }), /track it names/], ['a line that goes nowhere', trace({ x: raw.trace.x.map(() => 0), y: raw.trace.y.map(() => 0) }), /track it names/],
+    ['half as long', trace({ lengthM: LEN / 2 }), /track it names/], ['two points for a lap', trace({ t: [0, 50], speed: [12, 12], x: [100, 100], y: [0, 0] }), /track it names/], ['a clock that stands still, then jumps', trace({ t: T.map((v, i) => (i < N / 2 ? 0 : v)) }), /speeds/], ['200 m/s on a slow lap', trace({ speed: T.map(() => 200) }), /speeds/], ['never moving', trace({ speed: T.map(() => 0) }), /speeds/],
+  ] as [string, () => unknown, RegExp][]) await refused(what, f, why)
+  await refused('a lap of another track is not written either', () => writeLapFile({ lap: checkLap({ ...raw, trace: { ...raw.trace, x: [...raw.trace.x].reverse(), y: [...raw.trace.y].reverse() } }) }), /can't go in a file.*other way/)
+  for (const s of ['<img src=x onerror=alert(1)>', 'a<svg/onload=x>', '</p><script>']) await refused(`a driver called ${s}`, () => checkLap({ ...raw, author: { ...raw.author, name: s } }), /HTML/)
+
+  // The sample's laps are all of their tracks: what is refused is no lap a person has.
+  const { SEED, worldInSteps } = await import('../social/synthetic'), steps = worldInSteps(SEED, new Map())
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  for (const p of step.value.posts) try { ofItsTrack({ track: step.value.tracks.find((t) => t.id === p.track.id)!, trace: p.trace }) } catch (e) { bad++; console.log(`FAIL the sample's ${p.id}: ${(e as Error).message}`) }
+
+  // The moment a clip was made is not in what is written; every other byte is.
+  const box = (kind: string, ...b: number[]) => { const n = b.length + 8; return [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255, ...[...kind].map((c) => c.charCodeAt(0)), ...b] }, head = (v: number, when: number) => [v, 0, 0, 7, ...Array(v ? 16 : 8).fill(when), ...Array(12).fill(5)]
+  const film = (when: number) => new Blob([Uint8Array.from([...box('ftyp', 1, 2, 3, 4), ...box('mdat', 9, 9), ...box('moov', ...box('mvhd', ...head(0, when)), ...box('trak', ...box('tkhd', ...head(1, when)), ...box('mdia', ...box('mdhd', ...head(0, when)), ...box('hdlr', 0, 0)))), ...box('free', 3)])]), bytesOf = async (b: Blob) => [...new Uint8Array(await b.arrayBuffer())]
+  same('a clip without its date', await bytesOf(await undated(film(0xe6))), await bytesOf(film(0)))
+  same('what is no MP4 is left alone', await bytesOf(await undated(new Blob(['PACER']))), await bytesOf(new Blob(['PACER'])))
+}
+// Who a lap is from: taken in as a page does it, into a store that is a list.
+{
+  Object.assign(globalThis, { self: globalThis, location: { search: '', hash: '' }, addEventListener: () => {} })   // what the store's module asks a page for
+  const { importPost, known } = await import('../social/inOut'), recs: any[] = [], sample = { id: 's-1', handle: 'anna', name: 'Anna' }, me = { id: 'me', handle: 'me', name: 'Me' }
+  const mine = { id: 'u-1', author: me, lapTimeS: 61, trace: { ...lapOf('Me', 61).trace }, mine: true }
+  const all = () => recs.flatMap((r) => (r.put?.post ? [{ ...r.put.post, author: r.put.post.by, trace: recs.find((q) => q.put?.id === `~trace:${r.put.post.id}`)!.put.trace }] : []))
+  const a: any = { reader: 'me', state: async () => ({ me, own: [mine], posts: [...all(), mine], tracks: recs.flatMap((r) => (r.put?.track ? [r.put.track] : [])), friends: all().map((p) => p.author), people: [me, sample], acts: { block: new Map() } }), dress: async (p: unknown) => p, post: async (id: string) => [...all(), mine].find((p) => p.id === id), keep: async (ops: unknown[]) => void recs.push(...ops), notKept: (e: unknown) => { throw e } }
+  const anna = await importPost(a, lapOf('Anna', 50)), kept = JSON.stringify(recs)
+  same("a sample driver's handle gets a number, and the lap is nobody's record", [anna.added, anna.post.author.handle, anna.post.author.id, anna.post.source, anna.post.mine], [true, 'anna_2', 'f:anna:Anna', 'file', undefined])
+  same('the same again is the one that is here', [(await importPost(a, lapOf('Anna', 50))).added, JSON.stringify(recs) === kept], [false, true])
+  await refused("another's name on it", () => importPost(a, { ...lapOf('Anna', 50), author: lapOf('Bob', 50).author }), /here already, from Anna/)
+  await refused('a lap of another track, taken in', () => importPost(a, { ...lapOf('Bob', 50), track: lapOf('Bob', 50, 300).track }), /track it names/)
+  same('nothing of either is kept', JSON.stringify(recs) === kept, true)
+  same('my own lap sent back is mine, and no copy', [(await importPost(a, lapOf('Me', 61))).post.id, JSON.stringify(recs) === kept], ['u-1', true])
+  same("a third person's lap: the one that is here, or none", [(await known(a, lapOf('Anna', 50)))?.id, await known(a, lapOf('Carl', 50)), await known(a, lapOf('Carl', 49))], [anna.post.id, null, null])
+}
 
 console.log(bad ? `${bad} did not hold` : 'a letter in a lap file, right and wrong: all held')
 process.exit(bad ? 1 : 0)

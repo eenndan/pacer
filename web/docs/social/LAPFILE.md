@@ -53,7 +53,7 @@ milliseconds.
 the camera, the post's id, its likes and comments. The edge case `lapfile-privacy` looks for them in the bytes. What
 that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": the outline can be recognised, the track's name says what
 the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
-clock says when the clip was made, which is at the share. The corners are not in it either: they come from the outline on every reader.
+clock, which says when the clip was made, is set to 0 in the file (WEB-235). The corners are not in it either: they come from the outline on every reader.
 
 ## The letter (1.1)
 
@@ -64,10 +64,10 @@ What one friend tells another beside the lap. All of it is optional; a reader of
 | `note` | | at most 500 characters |
 | `drivenOn`? | `2026-12-20` | a real day; written only when its box is ticked |
 | `answers`? | the id of the lap this one answers | the form of an id out of a file |
-| `others` | further `SharedLap`s: the lap it was compared with, its sender's own only | at most 3, each checked as the lap is; no clip of their own |
+| `others` | further `SharedLap`s: the lap it was compared with, its sender's own; or a lap the reader sent, going back. Anybody else's is passed over, unless that lap is here already (WEB-235) | at most 3, each checked as the lap is; no clip of their own |
 | `analysis`? | `title`, `text`, `a`, `b` (which laps of the file), `notes` with drawings | title 80, text 280; places on the lap; drawings as `analyses` checks them |
 
-`sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap, or a lap another friend sent, is never put in a file.
+`sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap, or a lap another friend sent, is not put in a file unless the user turns it on.
 
 **Opened**, one file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
 opened together land on that track's board (`#/friends/<track>`). The letter is kept beside the lap and goes with it.
@@ -82,6 +82,8 @@ A file is a stranger's word. In this order, and the first thing wrong is one lin
    or Hindi word), what turns the direction of the text around it, half characters, and every mark after the fourth on one letter; a line break
    is a space. A name of which nothing is left is refused. A line, or a track's outline, may be at most three times as long as its lap, and 1 km. A field with an HTML tag in it is refused; text is only ever shown
    as text, so this is a second lock. (`a < b` and `<3` are fine. A caption with a tag is refused on saving, too.)
+   The lap's line has to run on its track, its way round, and its speeds have to be of its times, in every eighth of the lap (WEB-235). `writeLapFile` holds
+   a lap to the same, so that no file is made that its reader refuses.
 3. The clip: an MP4 with a picture, at most a sound, and no other track (a GoPro original has its GPS in one); of the size and length
    it says; and its first frame has to decode. The poster has to be a JPEG that says it is at most 2048 points
    each way, which is read before it is decoded, and then has to decode.
@@ -90,13 +92,14 @@ A file is a stranger's word. In this order, and the first thing wrong is one lin
 What becomes of it:
 
 - **The lap** has an id made of its own time, date and line. The same file twice is one lap, and so is the same lap sent on two days (same friend, time and line); a file with the clip adds it to a lap that came
-  without. One's own lap, sent back, is the one that is here. `source: 'file'` marks it, and its page says "From a file".
+  without. One's own lap, sent back, is the one that is here. The very lap under another driver's name is refused:
+  neither a note nor a video goes to a driver who did not send it (WEB-235). `source: 'file'` marks it, and its page says "From a file".
 - **The driver** is somebody here from then on: with a page, in search, to follow, for as long as one of their laps is here. The same handle and
   name are the same friend. Another person's handle gets a number (`anna_2`), so a file can never speak for, or change, who is here. Whoever is called "You", the
   name of a profile nobody has filled in and of the reader on every page, becomes "A friend".
 - **The track** is found by shape: length within 3 %, and outlines from the same line within 10 m + 0.3 % of the length (root mean square). The name
   only decides between two alike. No such track: a new one, with a number if its name is taken by another circuit.
-- **Who may see it**: the reader who opened it, alone. What its author chose is kept with it, and shows nowhere.
+- **Who may see it**: the reader who opened it, alone. A file always says `private`: the author's own choice stays with the author.
 - **It ranks nowhere** (WEB-111.14): no leaderboard, record or honour, not the best of everyone, regulars or head to head. It can be compared with any lap.
 - Deleting it takes the clip, the poster, the telemetry and, with the last lap, the driver. A track that came with it stays, as one does after one's own lap.
 
