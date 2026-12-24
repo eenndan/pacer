@@ -57,8 +57,17 @@ export function onLapLink(e: MouseEvent): void {
   openWith(pic, href)
 }
 
-const place = (): number => (window as { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index ?? -1
-let was = place()
+let was = -1
+/** Which entry of this tab's history this is. Where the browser does not say (Safari before 26.2), a number is put on each as it is first seen. */
+const place = (): number => {
+  const said = (window as { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index
+  if (said !== undefined) return said
+  const at = (history.state as { at?: number } | null)?.at
+  if (at !== undefined) return at
+  history.replaceState({ ...history.state, at: was + 1 }, '')
+  return was + 1
+}
+was = place()
 // Where each page of this visit was left. Back to one waits until it is long enough again, or until a hand moves it. Home does its own (FeedList.tsx).
 const left = new Map<number, number>()
 let seeking = 0
@@ -69,9 +78,11 @@ addEventListener('scroll', () => { if (!seeking) left.set(was, scrollY) }, { pas
 for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { clearInterval(seeking); seeking = 0 }, { passive: true, capture: true })
 function seek(y: number): void {
   const end = performance.now() + 2500
+  // There for a while, not once: at first it is the page left that is long enough, then the one come back to grows (WEB-258).
+  let there = 0
   const at = () => {
-    scrollTo(0, y)
-    if (Math.abs(scrollY - y) > 2 && performance.now() < end) return
+    if (Math.abs(scrollY - y) > 2) { scrollTo(0, y); there = 0 } else there++
+    if (there < 12 && performance.now() < end) return
     clearInterval(seeking)
     seeking = 0
   }

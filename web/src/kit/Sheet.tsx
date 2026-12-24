@@ -1,8 +1,9 @@
-// A sheet (WEB-203): from the bottom of a phone, dragged by its top, a dialog in the middle elsewhere, or a panel at the right.
+// A sheet (WEB-203): from the bottom of a phone, dragged down by its top or, at its own top, by what is in it (drag.ts), a dialog in the middle elsewhere, or a panel at the right.
 // <Sheet open …> in a page, or openSheet((close) => …) from anywhere. Escape, the ground behind it and its x close it; the focus goes
 // back to what opened it (the browser's own rule for <dialog>).
 import { render, type ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
+import { dragDown } from './drag'
 import { Icon } from './Icon'
 import './Sheet.css'
 
@@ -53,48 +54,21 @@ function Opened(props: SheetProps) {
     }
     v?.addEventListener('resize', fit)
     v?.addEventListener('scroll', fit)
-    return () => { v?.removeEventListener('resize', fit); v?.removeEventListener('scroll', fit); removeEventListener('hashchange', turned); if (d.open) d.close() }
-  }, [])
-  // The drag: 1:1 under the finger, from the top row, or from the content while that is at its own top.
-  const drag = useRef<{ id: number; y: number; at: number; v: number; dy: number; on: boolean } | null>(null)
-  const down = (e: PointerEvent) => {
-    if (!phone.matches || e.button || (e.target as HTMLElement).closest('button, a, input, textarea')) return
-    drag.current = { id: e.pointerId, y: e.clientY, at: e.timeStamp, v: 0, dy: 0, on: false }
-  }
-  const move = (e: PointerEvent) => {
-    const g = drag.current, d = ref.current!
-    if (!g || g.id !== e.pointerId) return
-    const dy = e.clientY - g.y
-    if (!g.on) {
-      if (Math.abs(dy) < 6) return
-      g.on = true
-      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-      d.style.transition = 'none'
-    }
-    g.v = (dy - g.dy) / Math.max(1, e.timeStamp - g.at)
-    g.at = e.timeStamp
-    g.dy = dy
-    d.style.transform = `translateY(${dy > 0 ? dy : dy / 6}px)`
-  }
-  const up = () => {
-    const g = drag.current, d = ref.current!
-    drag.current = null
-    if (!g?.on) return
-    d.style.transition = ''
-    if (g.dy > d.offsetHeight * 0.35 || g.v > 0.5) {
-      // On from where the finger left it.
+    // Thrown: on from where the finger left it.
+    const still = dragDown(d, { when: () => phone.matches && !going.current, top: '.k-sheet-top', close: () => {
       going.current = true
       d.classList.add('going', 'thrown')
       d.style.transform = 'translateY(105%)'
       setTimeout(() => { d.close(); now.current.onClose() }, EXIT)
-    } else d.style.transform = ''
-  }
+    } })
+    return () => { still(); v?.removeEventListener('resize', fit); v?.removeEventListener('scroll', fit); removeEventListener('hashchange', turned); if (d.open) d.close() }
+  }, [])
   return (
     <dialog ref={ref} tabIndex={-1} class={`k-sheet ${props.kind ?? 'dialog'} ${props.class ?? ''}`} aria-label={props.title} style={props.tall ? { '--tall': `${props.tall * 100}dvh` } : undefined}
       onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }} onClick={(e) => { if (e.target === e.currentTarget) close() }}
       onKeyDown={(e) => e.stopPropagation()}>
       <div class="k-sheet-in">
-        <div class="k-sheet-top" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <div class="k-sheet-top">
           <i class="k-sheet-grab" aria-hidden="true" />
           {props.bare ? null : <div class="k-sheet-row"><h2 class="k-head">{props.title}</h2>{props.end}<button type="button" class="k-icon-btn k-sheet-x" aria-label="Close" onClick={close}><Icon name="x" size={20} /></button></div>}
         </div>

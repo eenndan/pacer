@@ -2,6 +2,7 @@
 // (WEB-209; before, most of it lay in closed panels under the page). On a phone the video stays on top and the map with the
 // chart is a tab too. The map, chart, video and export come from other packages and arrive as slots (boot.ts).
 
+import { gently } from '../kit/theme'
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import './app.css'
@@ -117,7 +118,7 @@ function Side({ session }: { session: Session }) {
         <div class="side-tabs" role="tablist" aria-label="Laps, corners, coaching, figures and marks" onKeyDown={key}>
           {list.map(([t, name]) => (
             <button type="button" role="tab" key={t} id={`side-tab-${t}`} aria-selected={t === tab} aria-controls={`side-panel-${t}`} tabIndex={t === tab ? 0 : -1}
-              onClick={() => { if (t === tab && phone.matches) scrollTo({ top: 0, behavior: 'smooth' }); showTab(t) }}>{name}</button>
+              onClick={() => { if (t === tab && phone.matches) scrollTo({ top: 0, behavior: gently() }); showTab(t) }}>{name}</button>
           ))}
         </div>
         <MaxButton area="side" name="tabs" />
