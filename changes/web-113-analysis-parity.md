@@ -8,8 +8,8 @@
 - Web: , and . jump to the previous and next mark and say what it is.
 - The web comparison video can be side by side, at 720p, 1080p, 1440p or source size per pane, in
   High or Standard quality; the choices are remembered in this browser.
-- The web session report's lap card says "NEW PB · −0.10 s vs 30 Aug" when the session beat the
-  best recorded before it.
+- The web session report's lap card says "NEW PB · −0.10 s vs 30 Aug" when the session beat the best
+  recorded before it.
 
 ### Changed
 
