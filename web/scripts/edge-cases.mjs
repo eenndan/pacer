@@ -5938,6 +5938,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
           await page.evaluate(() => { document.documentElement.style.removeProperty('--font') })
         }
       }
+      // WEB-197: WebKit logs the file of a second player that was left as it opened (the comparison above): its address is given back at once
+      if (browserName === 'webkit') page.errors = page.errors.filter((e) => !/WebKitBlobResource error 1/.test(e))
       expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
       expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
       return `${name}: laps ${first.n} and ${next.n} framed ${first.win.map((v) => v.toFixed(0)).join('–')} m, the map ${(first.k / k0).toFixed(1)}× in; Loop came back ${over.map((v) => v.toFixed(2)).join(', ')} frames past the end; ` +
@@ -6071,8 +6073,8 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     await step('three widths, both fonts', async () => {
       for (const width of [360, 768, 1280]) {
         await page.setViewportSize({ width, height: 800 })
-        await page.waitForSelector(cmp, { state: 'attached' })   // the panel is made anew where a phone has it (WEB-191)
-        await page.evaluate((q) => document.querySelector(q).click(), cmp)
+        // the panel is made anew where a phone has it (WEB-191): found and pressed in one go, or it is gone in between (WEB-197)
+        await page.waitForFunction((q) => { const b = document.querySelector(q); b?.click(); return !!b }, cmp)
         await stopped(`${width} px`)
         await fits(page, `a comparison at a pass at ${width} px`)
         const bad = await page.evaluate((wide) => ['', wide].flatMap((f) => {

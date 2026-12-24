@@ -340,8 +340,7 @@ export class VideoSync {
     v.pause()
     v.removeAttribute('src')
     v.load()
-    // WEB-197: a moment later: WebKit still asks for the file of a player left as it opened, and logs an error for an address already gone.
-    setTimeout((all: string[]) => all.forEach((u) => URL.revokeObjectURL(u)), 1000, [...this.urls.values()])
+    for (const u of this.urls.values()) URL.revokeObjectURL(u)
     this.urls.clear()
     this.listeners = []
     this.lapListeners = []
