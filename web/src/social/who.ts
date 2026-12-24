@@ -9,7 +9,7 @@ export interface Who {
   follows: (userId: string) => boolean
   sample: (userId: string) => boolean
   /** The reader's quickest lap where this one was driven, in its class; itself not. */
-  best: (p: Pick<LapPost, 'id' | 'track' | 'vehicleClass'>) => { id: string; lapTimeS: number } | null
+  best: (p: Pick<LapPost, 'id' | 'track' | 'vehicleClass'>) => { id: string; lapTimeS: number; levelS?: number } | null
 }
 export async function who(): Promise<Who> {
   const r = await reader(), best = new Map<string, LapPost[]>()

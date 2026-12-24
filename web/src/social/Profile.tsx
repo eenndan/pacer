@@ -1,5 +1,6 @@
 // A driver's page, and one's own (WEB-98; anew in WEB-216, design.md §4.5): their best lap behind, the face, what they have done, and their laps
 // as pictures. Accounts are not connected: "Me" is a profile kept in this browser, with no password.
+import { lapLevel } from '../compare/level'
 import { useState } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { stories, STORIES } from '../community/api/stories'
@@ -106,7 +107,7 @@ function Between(props: { apart: Apart }) {
       <span class="pf-apart-art"><TrackArt line={b.trace} /></span>
       <span class="pf-apart-what"><b>{level ? 'You are level' : `You are ${Math.abs(byS).toFixed(3)} s apart`} at {track.name}</b>
         <span class="k-meta">{lapTime(a.lapTimeS)} to {lapTime(b.lapTimeS)} · {vehicleClass}</span></span>
-      <DeltaPill s={byS} level={0.07} /><Icon name="caret-right" size={18} />
+      <DeltaPill s={byS} level={lapLevel(a, b)} /><Icon name="caret-right" size={18} />
     </a>
   )
 }

@@ -1,5 +1,6 @@
 // What stands between the laps of Home (WEB-213): people to follow, a record that fell, a challenge that runs, two laps close together; and the
 // cards of everything that is no lap. One chunk, asked for once the first laps are there.
+import { isLevel, lapLevel } from '../../compare/level'
 import { useState } from 'preact/hooks'
 import { lapTime } from '../../app/format'
 import { compareHref } from '../../compare/href'
@@ -23,7 +24,7 @@ import './home.css'
 export interface Suggested { user: User; why: string }
 export type Between =
   | { kind: 'people'; id: string; people: Suggested[] }
-  | { kind: 'record'; id: string; lap: LapPost; byS: number }
+  | { kind: 'record'; id: string; lap: LapPost; byS: number; levelS?: number }
   | { kind: 'challenge'; id: string; challenge: Challenge; art: LapPost | null }
   | { kind: 'pair'; id: string; a: LapPost; b: LapPost }
 type Others = Awaited<ReturnType<typeof others>>
@@ -33,7 +34,7 @@ export type Beside = Others[number] | Between
 export async function people(n = 8): Promise<Suggested[]> {
   const [near, ex, r] = await Promise.all([api.learnFrom().catch(() => null), api.explore(), reader()])
   const out = new Map<string, Suggested>(), add = (user: User, why: string) => { if (!out.has(user.id) && user.id !== r.id && !r.follows(r.id, user.id)) out.set(user.id, { user, why }) }
-  for (const t of near?.laps ?? []) add(t.post.author, `${t.byS.toFixed(3)} s ahead of you at ${near!.track.name}`)
+  for (const t of near?.laps ?? []) add(t.post.author, isLevel(t.byS, lapLevel(t.post, near!.mine)) ? `Level with you at ${near!.track.name}` : `${t.byS.toFixed(3)} s ahead of you at ${near!.track.name}`)
   for (const { profile: { user, stats } } of ex.drivers) {
     const held = ex.records.find((x) => x.lap.author.id === user.id)
     add(user, held ? `Holds ${held.track.name}, ${held.vehicleClass}` : stats.records ? plural(stats.records, 'record') : plural(stats.laps, 'lap'))
@@ -42,7 +43,7 @@ export async function people(n = 8): Promise<Suggested[]> {
 }
 async function record(): Promise<Between | null> {
   const x = (await api.explore()).records.find((e) => e.byS !== null), lap = x && (await lapsOf([x.lap.id])).get(x.lap.id)
-  return x && lap ? { kind: 'record', id: `record ${lap.id}`, lap, byS: x.byS! } : null
+  return x && lap ? { kind: 'record', id: `record ${lap.id}`, lap, byS: x.byS!, ...(x.levelS ? { levelS: x.levelS } : {}) } : null
 }
 async function challenge(): Promise<Between | null> {
   const c = (await api.challenges()).find((x) => x.state === 'running'), r = c && (await reader())
@@ -88,7 +89,7 @@ function Row(props: { item: Between; i: number; n: number; leave: () => void }) 
       <article class="fd-card fd-row" {...at} aria-label={`The record of ${x.lap.track.name} fell`}>
         <a class="fd-wide" href={compareHref(x.lap.id)} onClick={props.leave} data-theme="dark">
           <TrackArt line={x.lap.trace} class="fd-wide-art" zoom={1.5} />
-          <span class="fd-wide-in"><RankChip rank="record">Record fell</RankChip><LapTime s={x.lap.lapTimeS} size="l" /><span class="fd-wide-line"><b>{x.lap.author.name}</b> took {x.lap.track.name}, {x.lap.vehicleClass}, by {x.byS.toFixed(3)} s</span><span class="k-meta">{ago(x.lap.createdAt)}</span></span>
+          <span class="fd-wide-in"><RankChip rank="record">{isLevel(x.byS, x.levelS) ? 'Record level' : 'Record fell'}</RankChip><LapTime s={x.lap.lapTimeS} size="l" /><span class="fd-wide-line"><b>{x.lap.author.name}</b>{isLevel(x.byS, x.levelS) ? ' is level at ' : ' took '}{x.lap.track.name}, {x.lap.vehicleClass}, {isLevel(x.byS, x.levelS) ? `${x.byS.toFixed(3)} s apart` : `by ${x.byS.toFixed(3)} s`}</span><span class="k-meta">{ago(x.lap.createdAt)}</span></span>
         </a>
       </article>
     )

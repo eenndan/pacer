@@ -1,8 +1,9 @@
 // The board of a track among friends (WEB-229): the order, the gaps, and whose each corner is. Any row is one press from the studio.
+import { lapLevel } from '../compare/level'
 import { useEffect } from 'preact/hooks'
 import { useLive } from '../community/use'
 import { nameOf } from '../compare/CompareStage'
-import { LEVEL_S, MAX_LAPS } from '../compare/types'
+import { MAX_LAPS } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Empty, Skeleton } from '../kit/controls'
@@ -37,7 +38,7 @@ export default function Board(props: { trackId: string }) {
           <span class="fb-n tnum">{i + 1}</span><Avatar user={x.post.author} size={44} />
           <span class="fb-who"><b>{nameOf(x.post)}</b><small>{x.local ? x.post.caption : x.post.vehicleClass}{x.post.source ? ', from a file' : ''}</small></span>
           {held(i) ? <span class="fb-crown" title={`Quickest through ${held(i)}`}><Icon name="crown" size={18} fill />{held(i)}</span> : null}
-          <span class="fb-fig"><LapTime s={x.post.lapTimeS} />{i ? <DeltaPill s={x.post.lapTimeS - first.post.lapTimeS} level={LEVEL_S} size="s" /> : null}</span></a></li>
+          <span class="fb-fig"><LapTime s={x.post.lapTimeS} />{i ? <DeltaPill s={x.post.lapTimeS - first.post.lapTimeS} level={lapLevel(x.post, first.post)} size="s" /> : null}</span></a></li>
       ))}</ol>
       {all.length > 1 ? <section><h2 class="k-head">Corner kings</h2>{!kings ? <Skeleton h={96} /> : <ul class="fb-kings">{kings.map((k) => (
         <li key={k.n}><a href={`${to.compare(...(k.by.length > 1 ? k.by.slice(0, MAX_LAPS) : [k.by[0]!, k.by[0] ? 0 : 1]).map((i) => all[i]!.key))}?p=c${k.n}`}><b>C{k.n}</b><span class="fb-faces">{k.by.slice(0, 3).map((i) => <Avatar key={i} user={all[i]!.post.author} size={36} />)}</span>

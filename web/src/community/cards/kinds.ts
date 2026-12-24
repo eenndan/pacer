@@ -1,4 +1,5 @@
 // What Home shows beside laps (WEB-213): every kind of feed/*.feed.ts, asked at once, newest first; and pairs of laps that stand close.
+import { isLevel, lapLevel } from '../../compare/level'
 import type { FunctionComponent } from 'preact'
 import type { FeedQuery, LapPost } from '../../social/contracts'
 import { rankLaps, ranked } from '../../social/maths'
@@ -39,7 +40,7 @@ export async function pairs(n: number, q: FeedQuery = {}): Promise<Pair[]> {
     let best: (typeof found)[0] | null = null
     for (let i = 0; i + 1 < rows.length; i++) {
       const a = rows[i]!, b = rows[i + 1]!, gap = b.lapTimeS - a.lapTimeS
-      if (gap >= 0.07 && gap < 0.02 * a.lapTimeS && (!best || gap < best.b.lapTimeS - best.a.lapTimeS)) best = { a, b, at: Math.max(a.createdAt, b.createdAt) }
+      if (!isLevel(gap, lapLevel(a, b)) && gap < 0.02 * a.lapTimeS && (!best || gap < best.b.lapTimeS - best.a.lapTimeS)) best = { a, b, at: Math.max(a.createdAt, b.createdAt) }
     }
     if (best) found.push(best)
   }

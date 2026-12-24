@@ -1,4 +1,5 @@
 // The laps on the table (WEB-212): one to four, the reference first. A press opens what can be done with one; dragged onto the first it is the reference.
+import { isLevel, lapLevel } from './level'
 import { gap } from '../app/format'
 import { action, openSend } from '../community/actions'
 import type { Attach } from '../community/types'
@@ -16,7 +17,7 @@ import { nameIn, nameOf } from './CompareStage'
 import { copyLink } from './CopyLink'
 import { openPicker } from './Picker'
 import { type Studio, useStudio } from './store'
-import { LEVEL_S, MAX_LAPS } from './types'
+import { MAX_LAPS } from './types'
 import './Tray.css'
 
 function menu(st: Studio, i: number): void {
@@ -61,7 +62,7 @@ export function Tray(props: { st: Studio }) {
             <button type="button" class="cs-lap-go" onClick={() => menu(st, i)}>
             <span class="cs-face"><Avatar user={post.author} size={36} /><i class="cs-dot" data-slot={i}>{i + 1}</i></span>
             <span class="who"><b>{nameOf(post)}</b><small>{i ? (x.failed ? 'Did not load' : x.local ? post.caption : odd ? post.vehicleClass : post.conditions !== slots[0]!.post.conditions ? post.conditions : 'Lap') : x.local ? `${post.caption}, reference` : 'Reference'}</small></span>
-            <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={Math.abs(d) < LEVEL_S ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
+            <span class="fig"><LapTime s={post.lapTimeS} />{i ? <small data-is={isLevel(d, lapLevel(post, slots[0]!.post)) ? 'level' : d < 0 ? 'gain' : 'loss'}>{gap(d)}</small> : null}</span>
             </button>
             {i ? <button type="button" class="cs-ref" aria-label={`Make ${nameOf(post)} the reference`} title="Make it the reference" onClick={() => st.refer(i)}><Icon name="push-pin" size={18} /></button> : null}
           </div>

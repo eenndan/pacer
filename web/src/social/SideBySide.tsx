@@ -1,6 +1,7 @@
 // Two laps' videos on the lap page (WEB-105), since WEB-206 the comparison's own player (compare/ComparePlayer.tsx): this lap's in
 // real time, the other's locked to the same place on the track. The map and the trace under it carry the same cursor.
 
+import { lapLevel } from '../compare/level'
 import { composeHref } from '../analyses/compose'
 import { useEffect, useMemo, type MutableRef } from 'preact/hooks'
 import ComparePlayer, { type Mark, type PlayerSide } from '../compare/ComparePlayer'
@@ -46,7 +47,7 @@ function Two(props: Parameters<typeof SideBySide>[0] & { other: LapPost }) {
   const sync = props.sync as MutableRef<CompareEngine | null>
   useEffect(() => () => { sync.current = null }, [])
   return (
-    <ComparePlayer a={a} b={b} at={props.at ?? 0} onPlace={props.onAt} sync={sync} window={props.stretch} marks={props.stretch ? undefined : marks} level={post.author.id === other.author.id ? 0 : undefined}
+    <ComparePlayer a={a} b={b} at={props.at ?? 0} onPlace={props.onAt} sync={sync} window={props.stretch} marks={props.stretch ? undefined : marks} level={post.author.id === other.author.id ? 0 : lapLevel(post, other)}
       actions={<><a class="cmp-t" href={composeHref(props.post.lapTimeS < props.vs.lapTimeS ? { a: props.vs.id, b: props.post.id } : { a: props.post.id, b: props.vs.id })}>Post analysis</a><a class="cmp-t" href={to.lap(props.vs.id)}>Open {name === 'Your lap' ? 'your lap' : `${name}'s lap`}</a><button type="button" class="cmp-t soc-pair-off" onClick={props.onClose}>One video</button></>} />
   )
 }

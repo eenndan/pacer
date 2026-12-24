@@ -148,6 +148,8 @@ export interface Honour {
   byS: number | null
   /** Nothing quicker has been shared since. */
   stands: boolean
+  /** Of a record: under this many seconds it is level with what stood (LapPost.levelS). Absent: 0.07. */
+  levelS?: number
 }
 
 /** One timed lap of a shared session (WEB-109). */
@@ -195,6 +197,9 @@ export interface LapPost {
   /** The id of the reader's goal to beat this very lap (WEB-119); absent: none. Nobody else is told. */
   goal?: string
   honour?: Honour
+  /** Under this many seconds its time is level with another lap's, by how unsteady its clock is (WEB-275, compare/level.ts): from its trace when it was
+   *  shared, never from what a file says. Absent: 0.07. Beside another lap the larger of the two counts. */
+  levelS?: number
   /** Seconds slower than the record of its class at its track as it stands, to the millisecond; 0: nothing there is
    *  quicker (WEB-114). Derived from the laps that exist, as `honour` is. Absent: not known, or a lap that ranks nowhere (WEB-111)
    *  and is behind no record; then nothing is said. */
@@ -349,15 +354,17 @@ export interface LeaderboardFilters {
 }
 
 /** A lap where only its facts are wanted: no trace, no counts. */
-export type LapRef = Pick<LapPost, 'id' | 'author' | 'lapTimeS' | 'createdAt'>
+export type LapRef = Pick<LapPost, 'id' | 'author' | 'lapTimeS' | 'createdAt' | 'levelS'>
 /** One turn of a record: who set it, by how much, and until when it stood (null: it stands). */
-export interface RecordStep { lap: LapRef; byS: number | null; until: number | null }
+export interface RecordStep { lap: LapRef; byS: number | null; until: number | null; /** As Honour.levelS. */ levelS?: number }
 export interface ClassRecord {
   vehicleClass: VehicleClass
   /** The quickest lap; of equal ones the earliest. The same lap as history[0].lap. */
   lap: LapRef
   /** To the next driver's best (0 for a tie); null when nobody else has a lap in the class. */
   marginS: number | null
+  /** Under this many seconds the two are level (LapPost.levelS). Absent: 0.07. */
+  levelS?: number
   second: User | null
   /** Newest first; the last is the first lap shared there. */
   history: RecordStep[]
@@ -455,7 +462,7 @@ export interface LapPlace {
 /** Something to look at, for someone who follows nobody yet. Every list is short, whole and the reader's to see. */
 export interface Explore {
   /** The class records that stand now, the last set first. */
-  records: { track: LapPost['track']; vehicleClass: VehicleClass; lap: LapRef; byS: number | null }[]
+  records: { track: LapPost['track']; vehicleClass: VehicleClass; lap: LapRef; byS: number | null; /** As Honour.levelS. */ levelS?: number }[]
   /** The laps nearest the record of their class at their track without being it: a driver's best there, `offRecord` set. */
   near: LapPost[]
   /** The laps most saved to study. How many have saved one is all that is told, never who, and not under SAVES_TOLD. */
@@ -573,6 +580,8 @@ export interface Challenge {
   drivers: number
   /** The quickest lap in it; of equal ones the earliest. */
   leader: LapRef | null
+  /** How many more are level with it (LapPost.levelS), so that nobody has won alone. Absent: none. */
+  level?: number
   /** Where the reader is; absent: no lap of theirs counts. */
   me?: { rank: number; gapS: number; postId: string }
   /** The reader made it. */
@@ -610,6 +619,8 @@ export interface ActivityItem {
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }
+  /** With `by`: under this many seconds the two laps are level (LapPost.levelS). Absent: 0.07. */
+  levelS?: number
   text?: string
   by?: { id: string; lapTimeS: number }
   /** With 'goal': the time that was to beat. */

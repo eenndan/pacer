@@ -57,7 +57,7 @@ export function Driven(props: {
         })}
       </ul>
       {rows.length < order.length ? <button type="button" class="k-btn small dr-more" onClick={() => setAll(true)}>All {order.length} corners</button> : null}
-      <p class="k-meta dr-foot">Slowest point in {U.speed}.{b ? <> {other} against this lap; ▲ is quicker. Straights <DeltaPill bare size="s" s={-c.straightsMs / 1000} level={c.straightsLevelMs / 1000} />, lap <DeltaPill bare size="s" s={-c.lapMs / 1000} />.</> : null}</p>
+      <p class="k-meta dr-foot">Slowest point in {U.speed}.{b ? <> {other} against this lap; ▲ is quicker. Straights <DeltaPill bare size="s" s={-c.straightsMs / 1000} level={c.straightsLevelMs / 1000} />, lap <DeltaPill bare size="s" s={-c.lapMs / 1000} level={c.lapLevelMs / 1000} />.</> : null}</p>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 // A duel is asked for (WEB-221): against whom, where, how it is won, until when. What is known already is filled in.
+import { LEVEL_S } from '../compare/types'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { answerDuel, askDuel, grounds, type Ground } from '../community/api/duels'
 import { reader } from '../community/reader'
@@ -68,7 +69,7 @@ function Form(props: DuelStart & { close: () => void }) {
       {places ? <div class="du-places" role="radiogroup" aria-label="Track and class">{places.map((p, i) => (
         <button key={`${p.trackId}${p.vehicleClass}`} type="button" role="radio" aria-checked={i === at} onClick={() => setAt(i)}>
           <b>{p.trackName}</b><small>{p.vehicleClass}</small>
-          {p.mineS !== null && p.theirsS !== null ? <DeltaPill s={p.mineS - p.theirsS} size="s" level={0.0005} title="You against them, best laps" /> : <small class="du-none">{p.mineS === null ? <>They did <LapTime s={p.theirsS} /></> : 'They have no lap'}</small>}
+          {p.mineS !== null && p.theirsS !== null ? <DeltaPill s={p.mineS - p.theirsS} size="s" level={p.levelS ?? LEVEL_S} title="You against them, best laps" /> : <small class="du-none">{p.mineS === null ? <>They did <LapTime s={p.theirsS} /></> : 'They have no lap'}</small>}
         </button>
       ))}</div> : <Skeleton h={92} />}
       <h3>How it's won</h3>

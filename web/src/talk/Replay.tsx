@@ -84,7 +84,7 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
       if (!b) { lost('gone'); return begin_() }
       const a = new Audio((url = URL.createObjectURL(b)))
       a.preload = 'auto'
-      a.onerror = () => lost('kind')
+      a.onerror = () => { console.warn('[talk] its sound:', a.error?.message); lost('kind') }
       clock.give(a)
       begin_()
     }, () => { lost('gone'); if (!off) begin_() })

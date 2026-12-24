@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { lapTime } from '../../app/format'
 import { compareHref } from '../../compare/href'
 import { SPREAD } from '../../compare/spread'
-import { LEVEL_S } from '../../compare/types'
+import { isLevel, lapLevel } from '../../compare/level'
 import { Avatar } from '../../kit/Avatar'
 import { Icon } from '../../kit/Icon'
 import { DeltaPill, LapTime } from '../../kit/marks'
@@ -26,7 +26,8 @@ export function useGapWords(a: LapPost, b: LapPost): string {
     const t = setTimeout(() => void factsOf(slow, quick).then((f) => { if (on) set(keyCorner(f) ?? '') }, () => {}), 300)
     return () => { on = false; clearTimeout(t) }
   }, [a.id, b.id])
-  if (Math.abs(gap) < LEVEL_S) return 'Level: under 0.07 s apart.'
+  const level = lapLevel(a, b)
+  if (isLevel(gap, level)) return `Level: under ${level.toFixed(2)} s apart.`
   return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner === '' ? ` ${SPREAD}.` : corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
 }
 
@@ -43,7 +44,7 @@ export function PairPicture(props: { a: LapPost; b: LapPost; href?: string; onLi
       <span class="fd-top"><span class="fd-glass"><Icon name="square-split-horizontal" size={16} />{props.tag ?? 'Comparison'}</span></span>
       <span class="fd-foot pair">
         {side(a, 'me')}
-        <DeltaPill s={a.lapTimeS - b.lapTimeS} level={LEVEL_S} class="fd-pair-delta" title={`${a.author.name} against ${b.author.name}`} />
+        <DeltaPill s={a.lapTimeS - b.lapTimeS} level={lapLevel(a, b)} class="fd-pair-delta" title={`${a.author.name} against ${b.author.name}`} />
         {side(b, 'rival')}
       </span>
     </Media>

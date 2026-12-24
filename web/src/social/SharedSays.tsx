@@ -2,6 +2,7 @@
 // the corner with the most time in it beside the nearest quicker lap, the goals it reached. Differences of measured laps and
 // nothing more: no cause, no praise, no advice, no trend. A chunk of its own, fetched when a lap was shared.
 
+import { isLevel, lapLevel } from '../compare/level'
 import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
 import { SPREAD } from '../compare/spread'
@@ -16,7 +17,7 @@ import { Failed, plural, useAsync } from './ui'
 
 const against = (p: LapPost, r: LapRef): string => {
   const d = Math.round((p.lapTimeS - r.lapTimeS) * 1000)
-  return d ? `${(Math.abs(d) / 1000).toFixed(3)} s ${d < 0 ? 'quicker' : 'slower'} than` : 'as quick as'
+  return !d ? 'as quick as' : p.author.id !== r.author.id && isLevel(d / 1000, lapLevel(p, r)) ? `${(Math.abs(d) / 1000).toFixed(3)} s apart, level with` : `${(Math.abs(d) / 1000).toFixed(3)} s ${d < 0 ? 'quicker' : 'slower'} than`
 }
 interface Most { n: number; ms: number }
 /** The corner this lap loses most in beside the teacher's; null: none by enough to name, or the two go opposite ways. */

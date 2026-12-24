@@ -1,4 +1,5 @@
 // What Watch knows of a lap once the reader rests on it (WEB-214): its corners, the lap it is held against, who drove it.
+import { levelFor } from '../compare/level'
 import { askCorners } from '../social/askCorners'
 import { api } from '../social/api'
 import type { LapPost, Track, UserProfile } from '../social/contracts'
@@ -23,7 +24,7 @@ export async function loadAround(post: LapPost, tell: (a: Around) => void): Prom
   tell(first)
   const [a, b] = await Promise.all([api.telemetry(post.id), vs && vs !== 'own' ? telemetryOf(vs.ref) : null])
   const { corners, b: laid } = await askCorners({ a, b, outline: refs.outline })
-  tell({ ...first, corners, rival: laid && vs && vs !== 'own' ? { id: vs.ref.id, name: vs.name, short: vs.short, lapTimeS: vs.ref.lapTimeS, t: laid.lap.t, speed: laid.lap.speed } : first.rival })
+  tell({ ...first, corners, rival: laid && vs && vs !== 'own' ? { id: vs.ref.id, name: vs.name, short: vs.short, lapTimeS: vs.ref.lapTimeS, ...levelFor(vs.ref), t: laid.lap.t, speed: laid.lap.speed } : first.rival })
 }
 
 export interface Two { a: LapPost; b: LapPost; against: Against; warp: readonly number[]; corners: readonly Corner[]; compared: Compared; outline: Track['outline'] }
@@ -38,7 +39,7 @@ export async function loadTwo(a: LapPost): Promise<Two | null> {
   const said = await askCorners({ a: ta, b: tb, outline: page.track.outline })
   if (!said.b || !said.compared) return null
   return { a: pa, b: pb, warp: said.b.warp, corners: said.corners, compared: said.compared, outline: page.track.outline,
-    against: { id: pb.id, name: pb.author.name, short: pb.mine ? 'You' : pb.author.name, lapTimeS: pb.lapTimeS, t: said.b.lap.t, speed: said.b.lap.speed } }
+    against: { id: pb.id, name: pb.author.name, short: pb.mine ? 'You' : pb.author.name, lapTimeS: pb.lapTimeS, ...levelFor(pb), t: said.b.lap.t, speed: said.b.lap.speed } }
 }
 
 /** What is watched, one screen each: laps, and after every fifth a comparison of one of those five. */

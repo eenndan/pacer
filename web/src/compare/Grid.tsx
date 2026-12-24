@@ -58,18 +58,18 @@ function Film(props: { clip: CompareClip; name: string; sync: MutableRef<Element
   )
 }
 
-function Pane(props: { st: Studio; slot: number; at: number; level: number }) {
+function Pane(props: { st: Studio; slot: number; at: number; level: (slot: number) => number }) {
   const { st, slot, at } = props, side = useSide(st, slot), chip = useRef<HTMLDivElement>(null), sync = st.sync as MutableRef<ElementEngine | null>
   useEffect(() => {
     if (!side) return
     let raf = 0
     const [clock, v, gap] = ['.now', '.v', '.r'].map((k) => chip.current!.querySelector<HTMLElement>(k)!) as [HTMLElement, HTMLElement, HTMLElement], say = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s }
-    const paint = () => {
+    const level = props.level(slot), paint = () => {
       raf = requestAnimationFrame(paint)
       const f = sync.current?.place ?? 0, ref = st.laps[0]
       say(clock, lapTime(atFraction(side.t, f)))
       if (side.speed) say(v, kmh(atFraction(side.speed, f)))
-      if (ref) { const g = gapTold(ref.t, side.t, f, 1, props.level); say(gap, `${g.text} s`); gap.dataset.is = g.is }
+      if (ref) { const g = gapTold(ref.t, side.t, f, 1, level); say(gap, `${g.text} s`); gap.dataset.is = g.is }
     }
     paint()
     return () => cancelAnimationFrame(raf)
@@ -85,4 +85,4 @@ function Pane(props: { st: Studio; slot: number; at: number; level: number }) {
   )
 }
 /** `slots`: those that are not on the player already. */
-export const Panes = (props: { st: Studio; slots: readonly number[]; level: number }) => <>{props.slots.map((s, i) => <Pane key={s} st={props.st} slot={s} at={i + 2} level={props.level} />)}</>
+export const Panes = (props: { st: Studio; slots: readonly number[]; level: (slot: number) => number }) => <>{props.slots.map((s, i) => <Pane key={s} st={props.st} slot={s} at={i + 2} level={props.level} />)}</>

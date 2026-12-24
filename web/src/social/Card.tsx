@@ -8,7 +8,7 @@ import './feed.css'
 import { lapTime } from '../app/format'
 import { openSend } from '../community/actions'
 import { compareHref } from '../compare/href'
-import { LEVEL_S } from '../compare/types'
+import { isLevel, lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -238,8 +238,8 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
         }} />
         <button type="button" class="fd-act" aria-label={plural(post.commentCount, 'comment')} aria-haspopup="dialog" onClick={comments}><Icon name="chat-circle" /><span class="tnum">{count(post.commentCount)}</span></button>
         <button type="button" class="fd-act" aria-label="Send" aria-haspopup="dialog" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
-        <a class="fd-compare" href={compareHref(post.id, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : Math.abs(off) < LEVEL_S ? 'Level with your best here' : `${Math.abs(off).toFixed(3)} s ${off < 0 ? 'quicker' : 'slower'} than your best here`}>
-          <Icon name="square-split-horizontal" size={20} />Compare{off === null ? null : <span class="tnum">{Math.abs(off) < LEVEL_S ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
+        <a class="fd-compare" href={compareHref(post.id, best?.id)} onClick={props.leave} title={off === null ? 'Compare this lap' : isLevel(off, lapLevel(post, best)) ? 'Level with your best here' : `${Math.abs(off).toFixed(3)} s ${off < 0 ? 'quicker' : 'slower'} than your best here`}>
+          <Icon name="square-split-horizontal" size={20} />Compare{off === null ? null : <span class="tnum">{isLevel(off, lapLevel(post, best)) ? 'level' : `${off < 0 ? '−' : '+'}${Math.abs(off).toFixed(3)}`}</span>}
         </a>
         <button type="button" class={`fd-act fd-save ${saved ? 'on' : ''}`} aria-pressed={saved} aria-label="Save" onClick={save}><Icon name="bookmark-simple" fill={saved} /></button>
       </div>

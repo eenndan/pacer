@@ -1,5 +1,6 @@
 // A comparison in the feed (WEB-222): the two laps over each other with the live gap, and the first thing found, in one sentence. Its
 // videos are there while it is in sight, and play the first note's corner round and round.
+import { lapLevel } from '../compare/level'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { openSend } from '../community/actions'
 import { likeAnalysis } from '../community/api/analyses'
@@ -67,7 +68,7 @@ export function LivePair(props: { of: Analysis; still?: boolean; leave?: () => v
   return (
     <a ref={box} class={`an-media ${still ? 'still' : ''}`} href={to.analysis(x.id)} onClick={props.leave} data-theme="dark" aria-label={`Open the comparison: ${x.title}`}>
       <Half p={x.b} slot={0} still={still} /><Half p={x.a} slot={1} still={still} />
-      <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={0.07} size="l" />
+      <DeltaPill s={x.a.lapTimeS - x.b.lapTimeS} level={lapLevel(x.a, x.b)} size="l" />
       {seen ? <Awake x={x} /> : null}
       <span class="an-tag"><Icon name="square-split-horizontal" size={16} />Comparison</span>
     </a>

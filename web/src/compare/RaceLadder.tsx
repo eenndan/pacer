@@ -14,7 +14,7 @@ export function RaceLadder(props: { st: Studio; below?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), rate = useStudio(st, (s) => s.rate), playing = useStudio(st, (s) => s.playing), answer = useStudio(st, (s) => s.answer)
   const box = useRef<HTMLOListElement>(null), end = useRef<HTMLDivElement>(null)
   useCursor(st, () => {
-    const { laps, at } = st, over = at >= 0.9995, runs = raceAt(laps.map((lap) => ({ lap, warp: [], real: true })), over ? Infinity : atFraction(laps[0]!.t, at))
+    const { laps, at } = st, over = at >= 0.9995, runs = raceAt(laps.map((lap) => ({ lap, warp: [], real: true })), over ? Infinity : atFraction(laps[0]!.t, at), 0, answer?.asks)
     runs.forEach((r, k) => {
       const li = box.current?.children[r.slot] as HTMLElement | undefined
       if (!li) return
