@@ -78,9 +78,11 @@ export async function sentLaps(trackId?: string, r?: Reader): Promise<FriendLap[
   const whole = await lapsOf(out.map((o) => o.p.id), from)
   return out.flatMap(({ p, author, is }) => { const lap = whole.get(p.id); return lap ? [{ lap: { ...lap, author }, ...is }] : [] })
 }
-/** The lap before this one by the same person at the same track. */
+/** Sent for itself: another lap of theirs that a file brought beside its own has no letter, and is no visit of theirs. */
+export const visits = (all: readonly FriendLap[]): FriendLap[] => all.filter((f) => f.letter)
+/** The lap they sent before this one, the same person at the same track. */
 export function lapBefore(all: readonly FriendLap[], post: string): FriendLap | null {
-  const x = all.find((f) => f.lap.id === post), theirs = x ? all.filter((f) => f.lap.author.id === x.lap.author.id && f.lap.track.id === x.lap.track.id) : []
+  const x = visits(all).find((f) => f.lap.id === post), theirs = x ? visits(all).filter((f) => f.lap.author.id === x.lap.author.id && f.lap.track.id === x.lap.track.id) : []
   return theirs[theirs.findIndex((f) => f.lap.id === post) - 1] ?? null
 }
 /** Laps out of files, quickest first; of one track, or everywhere. */

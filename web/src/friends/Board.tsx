@@ -16,7 +16,7 @@ import { day, lineOf, useAsync } from '../social/ui'
 import { FriendIn } from './Choices'
 import { kingsAt, rowsAt } from './group'
 import { Doubtful, NotedLine, bySeconds, dayOf } from './bits'
-import { FRIENDS, joinedBy, lapBefore, sayWho, sentLaps, type FriendLap } from './letters'
+import { FRIENDS, joinedBy, lapBefore, sayWho, sentLaps, visits, type FriendLap } from './letters'
 import './board.css'
 
 export default function Board(props: { trackId: string }) {
@@ -53,7 +53,7 @@ export default function Board(props: { trackId: string }) {
 }
 /** One friend's laps here, the newest first, each against the one before it; and what became of what I noted (WEB-288). */
 function Person({ laps }: { laps: FriendLap[] }) {
-  const last = laps.at(-1)!, { author } = last.lap, joined = useLive(() => joinedBy(author.id), [author.id], ['friend-same']).data ?? []
+  const last = visits(laps).at(-1) ?? laps.at(-1)!, { author } = last.lap, joined = useLive(() => joinedBy(author.id), [author.id], ['friend-same']).data ?? []
   return (
     <article class="fb-person" aria-label={author.name}>
       <header><Avatar user={author} size={36} /><b>{author.name}</b>{joined.length ? <button type="button" class="k-btn small" title="Somebody else sent some of these" onClick={() => void Promise.all(joined.map((raw) => sayWho(raw, null))).catch((e) => toast(lineOf(e), { bad: true }))}>Not one person</button> : null}</header>
@@ -62,7 +62,7 @@ function Person({ laps }: { laps: FriendLap[] }) {
       <ol>{[...laps].reverse().map((f) => { const was = lapBefore(laps, f.lap.id); return (
         <li key={f.lap.id}><a href={was ? to.compare(was.lap.id, f.lap.id) : to.compare(f.lap.id)}>
           <span class="fb-who"><b>{f.letter?.drivenOn ? `Driven ${dayOf(f.letter.drivenOn)}` : `Sent ${day(f.lap.createdAt)}`}</b>{f.letter?.note ? <small>{f.letter.note}</small> : null}</span>
-          <LapTime s={f.lap.lapTimeS} /><span class="fb-was tnum">{was ? bySeconds(f.lap, was.lap) : 'First'}</span></a></li>) })}</ol>
+          <LapTime s={f.lap.lapTimeS} /><span class="fb-was tnum">{was ? bySeconds(f.lap, was.lap) : f.letter ? 'First' : ''}</span></a></li>) })}</ol>
     </article>
   )
 }

@@ -5,12 +5,12 @@ import { Avatar } from '../kit/Avatar'
 import { to } from '../social/routes'
 import { hrefOf, waiting } from './back'
 import { bySeconds } from './bits'
-import { FRIENDS, lapBefore, sentLaps, type FriendLap } from './letters'
+import { FRIENDS, lapBefore, sentLaps, visits, type FriendLap } from './letters'
 import './waiting.css'
 
 export default function Mine() {
   const d = useLive(async () => {
-    const all = await sentLaps(), last = new Map<string, FriendLap>()
+    const all = visits(await sentLaps()), last = new Map<string, FriendLap>()
     if (!all.length) return []
     for (const f of all) last.set(`${f.lap.author.id} ${f.lap.track.id}`, f)
     const open = new Map((await waiting()).map((w) => [w.f.lap.id, w]))

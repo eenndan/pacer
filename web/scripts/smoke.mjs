@@ -756,6 +756,7 @@ const WALKS = {
       }
     } finally { await other.close() }
     step('it waits on Home')
+    await page.addInitScript(() => { delete window.showOpenFilePicker })
     await go('#/')
     await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
     await take(page, files[0], 'one.pacerlap')
@@ -772,6 +773,8 @@ const WALKS = {
     step('the second lap')
     await take(page, files[1], 'two.pacerlap')
     await on('heading', /^Dan is back: −0\.\d\d s$/).waitFor()
+    await page.waitForURL(/#\/compare\/f-[^/]+\/f-/)
+    await page.waitForTimeout(1000)
     expect(/#\/compare\/f-[^/]+\/f-/.test(page.url()), `not against Dan's own lap: ${page.url()}`)
     await go('#/compare')
     for (const n of [/^My best before/, /^Send my lap/, /^Open a file/]) await on('button', n).first().waitFor()

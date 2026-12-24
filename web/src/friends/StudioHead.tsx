@@ -17,7 +17,7 @@ import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { addVideoFor, expect } from './awaited'
 import { Doubtful, NotedLine, bySeconds, dayOf } from './bits'
-import { FRIENDS, lapBefore, noteAnswered, noteSeen, sentLaps, type FriendLap } from './letters'
+import { FRIENDS, lapBefore, noteAnswered, noteSeen, sentLaps, visits, type FriendLap } from './letters'
 import './studioHead.css'
 
 const ms = (s: number): number => Math.round(s * 1000)
@@ -26,10 +26,10 @@ async function headOf(slots: readonly Slot[], focus: number): Promise<Head | nul
   const all = await sentLaps(), on = slots.flatMap((x) => all.find((f) => f.lap.id === x.key) ?? []), x = all.find((f) => f.lap.id === slots[focus]?.key) ?? on[0]
   if (!x) return null
   // Two of one driver: the newer one is what this is about.
-  const same = all.filter((f) => f.lap.author.id === x.lap.author.id && f.lap.track.id === x.lap.track.id), pair = same.filter((f) => on.includes(f)), f = pair.at(-1)!, own = slots.find((s) => s.post.mine)
+  const same = all.filter((f) => f.lap.author.id === x.lap.author.id && f.lap.track.id === x.lap.track.id), sent = visits(same), pair = sent.filter((f) => on.includes(f)), f = pair.at(-1) ?? x, own = slots.find((s) => s.post.mine)
   const before = pair.length > 1 ? pair.at(-2)! : null, slot = slots.find((s) => s.key === f.lap.id)!, best = await myBestBeside(slot).catch(() => null)
   const answered = f.letter?.answers && slots.find((s) => s.key === f.letter!.answers)
-  return { f, before, theirs: same, last: f === same.at(-1) && before === lapBefore(all, f.lap.id), best, settled: !!own && (!!answered || f.sentMs === ms(own.post.lapTimeS)) }
+  return { f, before, theirs: same, last: f === sent.at(-1) && before === lapBefore(all, f.lap.id), best, settled: !!own && (!!answered || f.sentMs === ms(own.post.lapTimeS)) }
 }
 export default function StudioHead({ st }: { st: Studio }) {
   const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), open = app.get().session

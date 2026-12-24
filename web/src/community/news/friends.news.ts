@@ -1,11 +1,11 @@
 import { hrefOf, waiting } from '../../friends/back'
-import { lapBefore, sentLaps } from '../../friends/letters'
+import { lapBefore, sentLaps, visits } from '../../friends/letters'
 import { levelFor } from '../../compare/level'
 import type { News } from '../news'
 
 /** A lap a friend sent as a file (WEB-288): each once, whatever came of it. What still waits leads where it is answered. */
 export default (async (r) => {
-  const all = (await sentLaps(undefined, r)).filter((f) => !r.muted(r.lap(f.lap.id)!.author.id))
+  const all = visits(await sentLaps(undefined, r)).filter((f) => !r.muted(r.lap(f.lap.id)!.author.id))
   if (!all.length) return []
   const open = new Map((await waiting(r)).map((w) => [w.f.lap.id, w]))
   return all.map((f) => {

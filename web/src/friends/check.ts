@@ -151,6 +151,12 @@ await refused('a letter too long to be written', () => writeLapFile({ lap, lette
   same('those without a name are nobody in particular', [rawOf(you('1')) === rawOf(you('2')), doubtOf(you('2'), [you('1')], none)], [false, null])
   same('by the day driven, else sent, else opened', [{ createdAt: 2, at: 1, drivenOn: '2026-12-01' }, { createdAt: 1, at: 3, drivenOn: '2026-12-02' }, { createdAt: 2, at: 4 }].sort(earlier).map((x) => x.at), [1, 3, 4])
 }
+// A lap that came beside another in one file is no visit: the lap it came with has none before it, nor is it the one before the next.
+{
+  const { lapBefore } = await import('./letters'), of = (id: string, who: string, track: string, sent: boolean): any => ({ lap: { id, author: { id: who }, track: { id: track } }, ...(sent ? { letter: {} } : {}) })
+  const all = [of('beside', 'dan', 't', false), of('first', 'dan', 't', true), of('mia', 'mia', 't', true), of('far', 'dan', 'u', true), of('beside2', 'dan', 't', false), of('second', 'dan', 't', true)]
+  same('the lap before', ['first', 'second', 'beside2', 'mia', 'far', 'none'].map((id) => lapBefore(all, id)?.lap.id ?? null), [null, 'first', null, null, null, null])
+}
 // What became of a note: the corners noted, three at most, and no more than was measured.
 {
   const { cornersOf, moved } = await import('./moved'), at = (n: number) => n / 10, corners = [1, 2, 3, 4, 5].map((n) => ({ n, enter: at(n), apex: at(n) + 0.03, exit: at(n) + 0.06, part: n - 1 }))
