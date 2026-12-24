@@ -23,6 +23,7 @@ import { Country, Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeBu
 
 /** What is said of the lap, at the end of its page: asked for with the lap, so it is there with it. */
 const thread = () => import('./Comments')
+const analyses = () => import('../analyses/List')
 const teachers = () => import('./TeachersLater')
 
 const MAP_W = 4.5
@@ -191,6 +192,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
       <Later load={thread} with={{ post, onHidden, corners, place, ask, onPlace: go, vs: vs?.post?.id, onCount: () => { api.comments(props.id).then(said.set, () => {}) } }} />
+      {post.demo ? null : <Later quiet load={analyses} with={{ lapId: post.id, title: 'Analyses of this lap' }} />}
       {post.demo ? null : <Later quiet load={teachers} with={{ post }} />}
     </article>
   )

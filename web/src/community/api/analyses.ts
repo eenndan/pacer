@@ -26,6 +26,8 @@ async function rows(r: Reader, where: 'list' | 'page'): Promise<Row[]> {
   const own = (await kept.list()).map((k): Row => ({ ...k, own: k })), sample = (await play(r, analysesScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, visibility: 'public', ...m.it }))
   return [...own, ...sample].filter((x) => {
     const a = r.lap(x.a), b = r.lap(x.b)
+    // Who wants no comparisons with their laps gets none from a sample driver either.
+    if (!x.own && r.privacy.compare === 'nobody' && [a, b].some((p) => p?.author.id === r.id)) return false
     return a && b && visible(r, { by: x.by, laps: [x.a, x.b], with: [a.author.id, b.author.id], visibility: narrower(x.visibility, widest([a, b])) }, where)
   }).sort((p, q) => q.at - p.at || (p.id < q.id ? 1 : -1))
 }

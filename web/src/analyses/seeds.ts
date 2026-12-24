@@ -8,11 +8,10 @@ import { atFraction } from '../social/maths'
 import { compared } from './compared'
 import { LAP, REF, cornerFacts, inOrder, placeOf, titleOf } from './model'
 
-const first = (p: LapPost) => p.author.name.split(' ')[0]!
 export async function sampleWords(id: string, by: string, a: LapPost, b: LapPost): Promise<{ title: string; text: string; notes: AnalysisNote[] }> {
   const { cmp } = await compared(a, b), d = dice(`words ${id}`), { lose, gain } = lossesOf(cmp, LAP, REF), ref = cmp.laps[REF]!.lap
   // Their own lap, as a rule; the user's is told to the user.
-  const own = by === a.author.id, me = own ? 'I' : 'You', them = own ? first(b) : 'I', does = (v: string) => (them === 'I' ? v : `${v}s`)
+  const own = by === a.author.id, me = own ? 'I' : 'You', them = own ? b.author.name : 'I', does = (v: string) => (them === 'I' ? v : `${v}s`)
   const picked = [...lose.filter((l) => l.corner).slice(0, 3), ...gain.filter((l) => l.corner).slice(0, 1)]
   const notes = picked.map((l, k): AnalysisNote => {
     const c = cmp.corners.find((x) => x.part === l.part)!, f = cornerFacts(cmp, c), says = (w: string) => f.find((x) => x.what === w)!.says.replace(' slower', '').replace(' quicker', '').replace(' earlier', ''), diff = differsAt(cmp, c, LAP, REF)

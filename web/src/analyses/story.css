@@ -28,3 +28,4 @@
   .an-bar { flex-wrap: wrap; padding: var(--s1) var(--s2); } .an-bar > .an-chapters { order: 3; flex-basis: 100%; } .an-bar > .k-seg { margin-left: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .an-say { animation: none; } }
+:is(.an-story, .an-live) .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { left: auto; right: var(--s3); translate: 0 -50%; }

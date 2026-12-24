@@ -17,8 +17,9 @@ import { plain, ranked } from './maths'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
 import { type BoardFilters, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
-import { Country, Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
+import { Country, Avatar, Canvas, Failed, Heading, LapList, Later, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
 
+const analyses = () => import('../analyses/List')
 /** Where the reader stands, in the table's own figures. */
 function standing(rows: LeaderboardEntry[], mine: LeaderboardEntry | undefined, has: boolean): string {
   if (!mine) return has ? 'None of your laps is in this list.' : 'Share a lap here to see where you stand.'
@@ -203,6 +204,7 @@ export default function TrackView(props: { id: string; q?: string }) {
       <Leaderboard id={id} laps={laps} f={f} classes={classes} me={me} mine={t.data.mine} />
       <BestOfEveryone track={track} cls={cls} chosen={!!f.class && f.class !== 'all'} me={me} onCorners={setCorners} />
       {held ? <div class="soc-two"><History r={held} /><Regulars list={regulars} /></div> : null}
+      <Later quiet load={analyses} with={{ trackId: id, title: 'Comparisons' }} />
       <section aria-labelledby="soc-recent">
         <h2 id="soc-recent">Recent laps</h2>
         <LapList grid by load={(c) => api.trackLaps(id, c)} empty={<><p>No laps here yet.</p><p><button type="button" onClick={shareALap}>Share a lap…</button></p></>} />
