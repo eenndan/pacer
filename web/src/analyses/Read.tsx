@@ -1,5 +1,5 @@
 // A published comparison (WEB-222): the story its author tells over two videos and the map, then the figures, the answers and the talk.
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks'
 import { openSend } from '../community/actions'
 import { ANALYSES, analysis, answerWith, answersTo, likeAnalysis, removeAnalysis } from '../community/api/analyses'
 import { useLive } from '../community/use'
@@ -7,14 +7,13 @@ import type { Analysis } from '../community/types'
 import { Avatar } from '../kit/Avatar'
 import { Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
-import { LapTime } from '../kit/marks'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
 import { composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
-import { ago, inOrder, lengthOf } from './model'
+import { ago, inOrder } from './model'
 import { CornerTable, Drivers } from './parts'
 import { SAVES, isSaved, saveAnalysis } from './saved'
 import { Story, type StoryHands } from './Story'
@@ -58,7 +57,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
     </>
   ))
   const remove = async () => { try { await removeAnalysis(x.id); toast('Deleted'); location.replace('#/analysis') } catch (e) { toast(lineOf(e), { bad: true }) } }
-  const openAt = () => { const f = hands.current?.place ?? 0, m = pair ? Math.round(f * lengthOf(pair.cmp)) : 0; return `${to.compare(x.b.id, x.a.id)}?at=${f.toFixed(4)}${m ? '' : ''}` }
+  const openAt = () => { const f = hands.current?.place ?? 0; return `${to.compare(x.b.id, x.a.id)}?at=${f.toFixed(4)}` }
   const Answer = () => <button type="button" class="k-btn primary" onClick={answer}><Icon name="arrows-left-right" size={20} />Answer with my lap</button>
   const Open = () => <a class="k-btn" href={to.compare(x.b.id, x.a.id)} onClick={(e) => { e.preventDefault(); location.hash = openAt() }}><Icon name="square-split-horizontal" size={20} />Open in Compare</a>
   return (

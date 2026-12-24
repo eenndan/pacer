@@ -1,28 +1,18 @@
 // Two laps ready to be shown together: matched corner by corner, with their videos once those are there.
 import { useMemo } from 'preact/hooks'
 import type { PlayerSide } from '../compare/ComparePlayer'
-import { askCompare } from '../compare/ask'
 import type { CompareAnswer, CompareClip } from '../compare/types'
 import { api } from '../social/api'
 import { FPS } from '../social/clipSync'
 import type { LapPost, Track } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { preparing, useAsync, useMedia } from '../social/ui'
+import { compared } from './compared'
 import { h } from 'preact'
 
 /** a: the learner's lap; b: the lap it is held against, whose places are everybody's. */
 export interface Pair { a: LapPost; b: LapPost; track: Track | undefined; cmp: CompareAnswer; /** b, then a: the player's order. */ sides: readonly [PlayerSide, PlayerSide] }
 
-let tracks: Promise<Track[]> | null = null
-export async function trackOf(id: string): Promise<Track | undefined> {
-  const found = (await (tracks ??= api.tracks())).find((t) => t.id === id)
-  if (!found) tracks = null   // one added since
-  return found
-}
-export async function compared(a: Pick<LapPost, 'id' | 'track'>, b: Pick<LapPost, 'id'>): Promise<{ track: Track | undefined; cmp: CompareAnswer }> {
-  const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
-  return { track, cmp: await askCompare({ laps: [lb, la], ref: 0, outline: track?.outline ?? [] }) }
-}
 const NOBODY = { id: '' } as LapPost
 
 export function usePair(aId: string | null, bId: string | null): { pair: Pair | null; error: string | null; retry: () => void } {
