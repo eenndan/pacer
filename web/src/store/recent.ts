@@ -71,7 +71,8 @@ export async function reopen(rec: SessionRecord, say: (line: string) => void, op
   mark('reopen')
   say('')
   if (!hasHandles(rec)) {
-    say(`Choose ${rec.chapters[0]?.name ?? 'the file'} again to reopen — this browser keeps no link to it.`)
+    const n = rec.chapters.length   // one chapter of three opens as another recording (WEB-233)
+    say(`Choose ${n > 1 ? `all ${n} files, ${rec.chapters.map((c) => c.name).join(', ')},` : rec.chapters[0]?.name ?? 'the file'} again to reopen — this browser keeps no link to ${n > 1 ? 'them' : 'it'}.`)
     document.getElementById('choose')!.click()   // while the press still counts: a phone has nothing to drop (WEB-123)
     return
   }

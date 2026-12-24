@@ -91,7 +91,7 @@ export default function MineCompare(props: { a: string | null; b: string | null 
     // Unless the address names one: my quickest lap on this layout in another recording.
     const kb = all.find((k) => k.token === tb) ?? all.filter((k) => k !== ka && same.has(k.token)).sort((x, y) => x.rec.fastestS! - y.rec.fastestS!)[0]
     const b = (kb && await sideOf(kb, kb.token === tb ? nb : 0)) || null
-    const how = b && layouts(mine, shapeOf(b.tele))
+    const how = b && (kb === ka ? 'same' : layouts(mine, shapeOf(b.tele)))   // two laps of one recording are of one track (WEB-233)
     if (b && how === 'same') b.on = (await askAligned(a.tele, b.tele, [])).lap
     return { at: `${props.a} ${props.b}`, a, b, how, same }
   }, [all, props.a, props.b])
