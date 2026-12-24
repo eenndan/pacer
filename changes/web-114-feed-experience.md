@@ -5,5 +5,5 @@
 - Web: an empty Home or Following says what to do next, and the list says where it ends. (WEB-114)
 
 ### Changed
-- Web: Home stays quick at any length: 500 laps scroll without a dropped-frame burst, and Back
-  finds the same cards in the same places at once. (WEB-114)
+- Web: Home stays quick at any length: 500 laps scroll without a dropped-frame burst, and Back finds
+  the same cards in the same places at once. (WEB-114)

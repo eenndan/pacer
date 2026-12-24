@@ -1,0 +1,3 @@
+#taste > canvas { mask-image: linear-gradient(90deg, #0000, #000 30%); position: absolute; inset: 0; width: 100%; height: 100%; }
+#taste > b { position: absolute; left: 50%; bottom: 10px; min-width: 76px; padding: 3px 10px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; line-height: 18px; font-weight: 750; text-align: center; transform: translateX(-50%); }
+#taste > * { opacity: 0; transition: opacity var(--d-3); } #taste.on > * { opacity: 1; }

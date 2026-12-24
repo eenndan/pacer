@@ -4,7 +4,7 @@
 import type { Conditions } from '../social/contracts'
 import type { V3 } from './geo'
 import { liveryOf } from './livery'
-import { lookOf } from './looks'
+import { lookOf, type Look } from './looks'
 import { blur, pathOf, read, type Path } from './path'
 import { sceneOf, type Scene } from './scene'
 import { eyeAt, kartFrame, place, type Eye, type KartPose, type Stage } from './stage'
@@ -21,6 +21,7 @@ const scenes = new Map<string, Scene>()
 export class Film {
   private path: Path
   private scene: Scene
+  private look: Look
   private bend: Float64Array
   private lookIn: Float64Array
   constructor(private stage: Stage, readonly lap: Lap) {
@@ -33,12 +34,14 @@ export class Film {
       scenes.set(key, scene)
     }
     this.scene = scene
-    stage.setWorld(scene, look, lap.trackName)
-    stage.setKart(liveryOf(lap.seed))
+    this.look = look
+    this.use()
     this.path = pathOf(lap.x, lap.y, 2)
     this.bend = blur(this.path.bend, 3)
     this.lookIn = blur(this.path.bend, 7)
   }
+  /** Its place and kart on the stage again, after another's. */
+  use(): void { this.stage.setWorld(this.scene, this.look, this.lap.trackName); this.stage.setKart(liveryOf(this.lap.seed)) }
   /** Samples along the lap at `t` seconds; it runs on past the finish as it did after the start. */
   private along(t: number): number {
     const T = this.lap.t, n = T.length - 1, all = T[n]!
