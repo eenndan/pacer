@@ -16,7 +16,7 @@ import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
-  CAPTION_MAX, COMMENTERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
+  CAPTION_MAX, COMMENTERS, MESSAGERS, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, KEY_RE, REPORT_REASONS, SocialError, UNDO_S, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type Commenters, type Hidden, type LapMedia, type LapPost, type LapTelemetry, type LapTrace, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type Mention, type PostEdit, type Privacy, type ProfileDraft, type Report, type ReportKind, type ReportReason,
   type SearchResults, type ShareDraft, type SocialApi, type Track, type TrackPage, type TrackRecords, type User, type UserProfile, type Visibility,
   RIVALS_MAX, type Explore, type Goal, type GoalDraft, type TrackProgress, type LapClock, type LapFiles, type Regular, type SharedLap, type VehicleClass, type Versus, type Lesson, type Page, type StudiedLap,
@@ -80,7 +80,8 @@ const TRACES = 300
 
 /** Whom a text names, and since when: found once, when it was written, so that a handle that changes hands takes nobody along. */
 export interface Named { handle: string; id: string; at: number }
-export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'likedByMe'> & { mentions?: Named[] }
+/** WEB-204's own fields of a comment are kept beside it, in community/store.ts. */
+export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'likedByMe' | 'toM' | 'vs' | 'answered' | 'reacted'> & { mentions?: Named[] }
 /** What an invented driver said is not in the store: that it was deleted has to stay there. */
 export const invented = (commentId: string): boolean => /^(sc\d|~)/.test(commentId)
 /** `first`: the class it was shared in, once that was changed; what the sample drivers did about it then stays done. */
@@ -975,8 +976,9 @@ export class LocalApi implements SocialApi {
   }
 
   async setPrivacy(d: Partial<Privacy>): Promise<Privacy> {
-    const s = await this.signedIn(), privacy = { visibility: d.visibility ?? s.privacy.visibility, comments: d.comments ?? s.privacy.comments }
-    if (!VISIBILITIES.includes(privacy.visibility) || !COMMENTERS.includes(privacy.comments)) throw new SocialError('invalid', "That can't be chosen here.")
+    const s = await this.signedIn(), compare = d.compare ?? s.privacy.compare, messages = d.messages ?? s.privacy.messages
+    const privacy: Privacy = { visibility: d.visibility ?? s.privacy.visibility, comments: d.comments ?? s.privacy.comments, ...(compare ? { compare } : {}), ...(messages ? { messages } : {}) }
+    if (!VISIBILITIES.includes(privacy.visibility) || !COMMENTERS.includes(privacy.comments) || (compare && !COMMENTERS.includes(compare)) || (messages && !MESSAGERS.includes(messages))) throw new SocialError('invalid', "That can't be chosen here.")
     const was = s.recs.find((r) => r.id === this.mine('privacy')) as { since: number } | undefined
     // Since when the rule about comments holds: what was said before stays.
     await this.keep([{ put: { id: this.mine('privacy'), privacy, since: was && privacy.comments === s.privacy.comments ? was.since : Date.now() } }], s)

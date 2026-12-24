@@ -1,0 +1,47 @@
+// What was put in a message, a story or a review, as this reader may see it (WEB-204). Anything missing, closed or blocked is `gone`.
+import { lapTime } from '../app/format'
+import { analysis } from './api/analyses'
+import { collectionOf } from './api/collections'
+import { duel } from './api/duels'
+import { reviewRequest } from './api/reviews'
+import { lapsOf, type Reader } from './reader'
+import type { Attach, Attached } from './types'
+import { to } from '../social/routes'
+import { api } from '../social/api'
+
+export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
+  try {
+    switch (ref.kind) {
+      case 'lap': {
+        const p = (await lapsOf([ref.postId], r)).get(ref.postId)
+        return p ? { ref, laps: [p], title: `${lapTime(p.lapTimeS)} at ${p.track.name}` } : { ref, gone: true }
+      }
+      case 'compare': {
+        const got = await lapsOf([ref.a, ref.b], r), a = got.get(ref.a), b = got.get(ref.b)
+        return a && b ? { ref, laps: [a, b], title: `${a.author.name} and ${b.author.name} at ${a.track.name}` } : { ref, gone: true }
+      }
+      case 'analysis': { const x = await analysis(ref.id); return { ref, laps: [x.a, x.b], title: x.title } }
+      case 'duel': {
+        const d = await duel(ref.id), got = await lapsOf([d.from.lap?.id, d.to.lap?.id].flatMap((id) => id ?? []), r)
+        return { ref, laps: [...got.values()], title: `${d.from.user.name} against ${d.to.user.name}` }
+      }
+      case 'review': { const q = await reviewRequest(ref.id); return { ref, laps: q.vs ? [q.lap, q.vs] : [q.lap], title: q.ask } }
+      case 'collection': { const c = await collectionOf(ref.id); return { ref, laps: c.items.map((i) => i.post), title: c.title } }
+      case 'challenge': { const c = await api.challenge(ref.id); return { ref, laps: c.standings.slice(0, 2).map((e) => e.post), title: c.title } }
+      case 'story': return { ref, laps: [], title: 'Story' }
+    }
+  } catch { return { ref, gone: true } }
+}
+/** Where it is opened in full. */
+export function hrefOf(ref: Attach): string {
+  switch (ref.kind) {
+    case 'lap': return to.lap(ref.postId)
+    case 'compare': return to.compare(ref.b, ref.a) + (ref.at ? `?at=${Math.round(ref.at.atM)}` : '')
+    case 'analysis': return to.analysis(ref.id)
+    case 'duel': return to.duel(ref.id)
+    case 'challenge': return to.challenge(ref.id)
+    case 'review': return to.review(ref.id)
+    case 'collection': return to.collection(ref.id)
+    case 'story': return '#/'
+  }
+}
