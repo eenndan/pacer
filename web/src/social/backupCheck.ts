@@ -146,7 +146,7 @@ const ALONE = ['profile', 'privacy', 'seen']
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
 export const FIELDS: Record<string, string> = {
   lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt demo durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
-  recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated wall way',
+  recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle heat hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated v wall way x y',
   best: 'date files key laps rows sessionId startMs timeS track way',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
   privacy: 'comments compare id messages privacy since visibility',
@@ -210,7 +210,8 @@ export const recording = (v: unknown): SessionRecord | null => held(() => {
     ...maybe('earth', r.earth, (v) => { const x = obj(v), by = list(x.by, 3, (y) => num(y, -1e9, 1e9)); return { by: by.length === 3 ? by as [number, number, number] : no(), sure: x.sure === 0 || x.sure === 1 ? x.sure : no(), ...maybe('start', x.start, across), sectors: list(x.sectors, 50, across) } }),
     // Its shape is laid over others point by point: as few as layouts.ts makes.
     ...(lib && lib.at === savedAt ? { lib: { at: savedAt, bytes: num(lib.bytes, 0, 1e12), wall: num(lib.wall, 0, FAR_MS), shape: shape && { lengthM: num(shape.lengthM, 1, FAR_M), outline: atLeast(2, list(shape.outline, 256, pair)) },
-      ...(lib.idealS === null ? { idealS: null } : maybe('idealS', lib.idealS, timeS)), ...maybe('trust', lib.trust, (t) => one(t, ['', 'estimated', 'dropout'])), ...maybe('way', lib.way, (w) => int(w, -1, 1)) } } : {}) } as SessionRecord
+      ...(lib.idealS === null ? { idealS: null } : maybe('idealS', lib.idealS, timeS)), ...maybe('trust', lib.trust, (t) => one(t, ['', 'estimated', 'dropout'])), ...maybe('way', lib.way, (w) => int(w, -1, 1)),
+      ...maybe('heat', lib.heat, (h) => { const o = obj(h), x = atLeast(2, list(o.x, 256, (k) => num(k, -FAR_M, FAR_M))), y = list(o.y, 256, (k) => num(k, -FAR_M, FAR_M)), v = list(o.v, 256, (k) => num(k, 0, 1000)); return y.length === x.length && v.length === x.length ? { x, y, v } : no() }) } } : {}) } as SessionRecord
 })
 
 export const best = (v: unknown): PbRecord | null => held(() => {
