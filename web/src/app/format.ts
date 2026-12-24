@@ -52,7 +52,7 @@ export function setCues(cb: boolean): void {
   const a = '#4C9BFF', b = '#F0902B'
   Object.assign(HUE, cb ? { cb, ahead: a, behind: b, best: '#38C7C7', ramp: [b, '#EDE7DC', a] } : STANDARD)
   const root = globalThis.document?.documentElement, page = root?.style, [lo, mid, hi] = HUE.ramp
-  if (root) root.dataset.cues = cb ? 'cb' : ''
+  if (root?.dataset) root.dataset.cues = cb ? 'cb' : ''
   // --behind-lit: the behind hue on a selected row; the rest are what the canvases draw with
   for (const [k, v] of Object.entries({ faster: HUE.ahead, slower: HUE.behind, 'behind-lit': cb ? b : '#ff7070', best: HUE.best, lo, mid, hi })) page?.setProperty(`--${k}`, v!)
 }

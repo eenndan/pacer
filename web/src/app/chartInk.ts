@@ -5,35 +5,38 @@
 //   * between the two speed curves, the ahead hue where the lap is quicker and the behind hue where it is slower
 //     (format.ts HUE: the palette the driver chose), by the desktop's gate; hover it for what it says;
 //   * the fastest lap alone: the strip is its Δ to the ideal lap, which N walks (pass.ts reads the view's `delta`);
-//   * "Ideal lap": the ideal's own line under another lap's Δ to the fastest.
+//   * "Ideal lap": the ideal's own line under another lap's Δ to the fastest;
+//   * WEB-211: the Brake/Throttle band as the desktop ships it (plots_view.py _draw_brake_throttle, driving.brake_throttle_intensity: the
+//     brake half is on or off, never graded: refused §12). The chips that turn these on are ChartTools.tsx's.
 // The models and the words are analysis/chartInk.ts's. A redraw (a pan, a zoom, a resize) computes nothing: a lap's
 // marks are kept until the Session's laps, corners, threshold or ideal change.
 
 import type { Lap, Session } from '../contracts'
 import { type BrakePoint, brakePoints, GAIN_ALPHA, GAIN_ON_TIME, type Gain, gainSigns, gainToRef, gainTip, gainWords, GLYPHS, type Glyph, glyphShape, glyphSize, IDEAL_WHY,
-  idealLine, type IdealState, idealState, lapName, MAP_BRAKE, MAP_PLATE, ownDelta, RIM, runsOf, SHAPES } from '../analysis/chartInk'
+  idealLine, type IdealState, idealState, lapName, MAP_BRAKE, ownDelta, runsOf, SHAPES } from '../analysis/chartInk'
 import { bestLap, cols } from '../analysis/compare'
+import { lapLine } from '../analysis/mapLine'
+import { pedalPoints } from '../analysis/mapLineModes'
 import type { LapDelta } from '../analysis/delta'
-import { type CanvasSize, THEME, context2d } from './canvas'
+import { type CanvasSize, context2d } from './canvas'
 import { gap, HUE, U } from './format'
+import { FONT, type Ink, faint, plate } from './ink'
 import { store } from './store'
-import './chartInk.css'
 
 const M = { l: 38, r: 10, t: 22 }, STRIP_GAP = 8 // speedChartView's own: exported, they would cost the boot
-const REF_INK = '#c8cdd4' // THEME.secondary, opaque: a glyph lies over its curve
-const IDEAL_TIP = "Ideal lap: overlay the SYNTHETIC ideal lap's Δ — your quickest time through each corner and each straight, stitched together (dashed; it " +
+export const IDEAL_TIP = "Ideal lap: overlay the SYNTHETIC ideal lap's Δ — your quickest time through each corner and each straight, stitched together (dashed; it " +
   'drops below the y=0 best-lap line and finishes there, by the whole gap). Not a single drivable lap; it shows WHERE your achievable lap is faster than ' +
   'your best, and by how much.'
 
 /** What the views keep to themselves and this draws with. */
 interface Chart {
   canvas: HTMLCanvasElement; layer: HTMLCanvasElement | null; size: CanvasSize; session: Session | null; primary: Lap | null; secondary: Lap | null
-  compare: boolean; delta: LapDelta | null; floor: number; strip: number; vMin: number; marker: number | null; more: Lap[]; inks?: readonly string[] // WEB-169: the laps laid over it (chartHands.ts)
+  compare: boolean; delta: LapDelta | null; floor: number; strip: number; band: number; ink: Ink; vMin: number; marker: number | null; more: Lap[]; inks?: readonly string[] // WEB-169: the laps laid over it (chartHands.ts)
   unit?: unknown // WEB-193: there while the axis is the time into the lap
   xPx(d: number, l?: Lap): number; yPx(v: number): number; dPx(v: number): number
   rebuild(): void; setMarker(i: number | null): void; describe(): string
 }
-interface Track { canvas: HTMLCanvasElement; size: CanvasSize; session: Session | null; primary: Lap | null; secondary: Lap | null; ghost: boolean
+interface Track { ink: Ink; canvas: HTMLCanvasElement; size: CanvasSize; session: Session | null; primary: Lap | null; secondary: Lap | null; ghost: boolean
   toPx(x: number, y: number): [number, number]; rebuild(): void; marks(ctx: CanvasRenderingContext2D): void }
 
 const chartNow = (): Chart | undefined => document.querySelector<HTMLCanvasElement & { __view?: unknown }>('.slot-chart canvas')?.__view as Chart | undefined
@@ -78,8 +81,8 @@ function marked(v: { primary: Lap | null; secondary: Lap | null }, pair: boolean
 /** The chart's: the laps laid over the selected one too, each in its curve's colour and the shape of its place (the desktop's SERIES_SYMBOL). */
 interface Who { l: Lap; shape: Glyph; ink: string }
 const whose = (v: Chart, s: Session): Who[] => [
-  ...marked(v, v.compare).map((l, k) => ({ l, shape: glyphShape(isBest(s, l), k), ink: k ? REF_INK : THEME.accent })),
-  ...v.more.map((l, k) => ({ l, shape: SHAPES[k + 1]!, ink: v.inks?.[k] ?? REF_INK }))]
+  ...marked(v, v.compare).map((l, k) => ({ l, shape: glyphShape(isBest(s, l), k), ink: k ? (v.compare ? v.ink.slots[1]! : v.ink.fg3) : v.ink.slots[0]! })),
+  ...v.more.map((l, k) => ({ l, shape: SHAPES[k + 1]!, ink: v.inks?.[k] ?? v.ink.fg3 }))]
 /** The lap the selected one is shaded against (PlotsView.gain_pair): the one laid over it, else the line beside it; none of several. */
 const other = (v: Chart): Lap | null => (v.more.length ? (v.more.length > 1 ? null : v.more[0]!) : v.secondary)
 /** The fastest lap with others laid over it is the level line of their Δ, so the ideal has its place there. */
@@ -97,18 +100,43 @@ const spots = new WeakMap<HTMLCanvasElement, { at: Spot[]; gain: Path2D[] }>()
 const spotText = (s: Session, l: Lap, p: BrakePoint): string => `Brake point, ${lapName(s, l.n)}: ${p.decel.toFixed(2)} g at the hardest`
 
 // ---- the chart ---------------------------------------------------------------------------------------------------------
-let ideal = false
-let button: HTMLButtonElement | null = null
+export type Mark = 'ideal' | 'brakes' | 'band'
+const KEPT = 'pacer.chart'
+/** What the reader has on; kept in this browser. */
+const on: Record<Mark, boolean> = { ideal: false, brakes: true, band: false }
+try { Object.assign(on, JSON.parse(localStorage.getItem(KEPT) ?? '{}')) } catch { /* as they are */ }
+const BAND_PX = 30, NO_BAND = 'No brake or throttle here: it needs the g-meter, which comes a moment after the laps'
+export const BAND_TIP = 'Brake/Throttle (ESTIMATED): a pedal-style trace under the speed, from the rate at which the GPS speed changes: Pacer has no pedal sensors. ' +
+  'It fills down while braking and up while on power. Not measured.'
+const pedal = (s: Session, l: Lap): { d: Float64Array; p: Float64Array } | null => keep(s, `p${l.n}`, () => { const x = lapLine(s, l), p = x && pedalPoints(s, x); return p && { d: x.dist, p } })
+/** For the chips: whether each is on, and why one can do nothing here ('' = it can). */
+export function marksNow(): Record<Mark, { on: boolean; why: string }> | null {
+  const v = chartNow(), s = v && real(v), p = v?.primary
+  if (!v || !s || !p) return null
+  const w = plain(v, s) ? idealOn(v, s) : 'baseline', ok = w === 'ok' && (!!v.secondary || !!v.more.length)
+  return {
+    ideal: { on: on.ideal && ok, why: ok ? '' : !plain(v, s) ? 'The ideal lap is a line under the Δ to the fastest lap: stop comparing to see it' : IDEAL_WHY[w === 'ok' ? 'baseline' : w] },
+    brakes: { on: on.brakes, why: '' },
+    band: { on: on.band, why: pedal(s, p) ? '' : NO_BAND },
+  }
+}
+export function toggle(m: Mark): void {
+  on[m] = !on[m]
+  try { localStorage.setItem(KEPT, JSON.stringify(on)) } catch { /* not kept */ }
+  redraw()
+  if (m === 'brakes') mapNow()?.rebuild()
+}
 
 /** Whether the strip is the lap's Δ to the fastest (no comparison, no loaded reference): where the ideal has a place. */
 const plain = (v: Chart, s: Session): boolean => !v.compare && !!v.primary && (!v.secondary || isBest(s, v.secondary))
 const line = (v: Chart, s: Session): Float64Array | null =>
-  ideal && plain(v, s) && (v.secondary || v.more.length) && v.delta && idealOn(v, s) === 'ok' ? keep(s, 'ideal', () => idealLine(s)) : null
+  on.ideal && plain(v, s) && (v.secondary || v.more.length) && v.delta && idealOn(v, s) === 'ok' ? keep(s, 'ideal', () => idealLine(s)) : null
 
 /** Before the view draws: the fastest lap's own Δ, and how far down the strip has to reach. */
 function before(v: Chart): void {
   const s = real(v), p = v.primary
   v.floor = 0
+  v.band = on.band && s && p && pedal(s, p) ? BAND_PX : 0
   if (!s || !p) return
   if (!v.secondary && !v.delta) {
     const own = keep(s, `o${p.n}`, () => ownDelta(s, p.n))
@@ -120,8 +148,8 @@ function before(v: Chart): void {
 /** After it: into its layer. */
 function after(v: Chart): void {
   const s = real(v), p = v.primary, cv = v.canvas
-  sync(v, s)
-  for (const k of ['brakes', 'gain', 'ideal', 'inkKey']) delete cv.dataset[k]
+  document.dispatchEvent(new Event('pacer:marks')) // the chips' state
+  for (const k of ['brakes', 'gain', 'ideal', 'band', 'inkKey']) delete cv.dataset[k]
   spots.delete(cv)
   if (!s || !p || !v.layer) return
   const ctx = context2d(v.layer, v.size.dpr), x0 = M.l, x1 = v.size.w - M.r, foot = v.yPx(v.vMin)
@@ -158,6 +186,7 @@ function after(v: Chart): void {
     cv.dataset.gain = ways.map((w) => `${w}:${runsOf(g.sign, w).map(([i, j]) => `${i}-${j}`).join(',')}`).join(' ')
   }
   ctx.restore()
+  if (v.band) band(v, ctx, pedal(s, p)!, zero(s, p), foot + STRIP_GAP, x0, x1)
   // The ▼, over everything but the cursor.
   const drawn: string[] = [], shown: Who[] = []
   ctx.save()
@@ -168,9 +197,9 @@ function after(v: Chart): void {
   for (const who of whose(v, s).reverse()) {
     const { l, shape, ink } = who, z = zero(s, l), mine: string[] = []
     ctx.fillStyle = ink
-    ctx.strokeStyle = RIM
-    ctx.lineWidth = 1
-    for (const b of brakesOf(s, l)) {
+    ctx.strokeStyle = v.ink.bg
+    ctx.lineWidth = 1.5
+    if (on.brakes) for (const b of brakesOf(s, l)) {
       const x = v.xPx(b.dist - z, l), y = v.yPx(b.speed * U.kmh), size = glyphSize(b.decel)
       if (x < x0 || x > x1) continue
       const path = glyph(shape, x, y, size)
@@ -189,11 +218,11 @@ function after(v: Chart): void {
   if (low) {
     ctx.save()
     ctx.beginPath()
-    ctx.rect(x0, foot + STRIP_GAP, x1 - x0, v.strip)
+    ctx.rect(x0, v.size.h - 22 - v.strip, x1 - x0, v.strip)
     ctx.clip()
     ctx.strokeStyle = HUE.best
-    ctx.lineWidth = 1.5
-    ctx.setLineDash([5, 3])
+    ctx.lineWidth = 2
+    ctx.setLineDash([5, 4])
     ctx.beginPath()
     const own = v.unit ? bestLap(s)! : p // on the time axis the ideal lies along the fastest lap's clock (Session.ideal_delta_to_best)
     low.forEach((d, i) => ctx.lineTo(v.xPx((i / (low.length - 1)) * own.distanceM, own), v.dPx(d)))
@@ -205,9 +234,37 @@ function after(v: Chart): void {
   spots.set(cv, seen)
 }
 
+/** The band in its own strip: down from the middle while braking, up while on power. */
+function band(v: Chart, ctx: CanvasRenderingContext2D, { d, p }: { d: Float64Array; p: Float64Array }, z: number, y: number, x0: number, x1: number): void {
+  const mid = y + v.band / 2, X = (i: number): number => v.xPx(d[i]! - z, v.primary!)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x0, y, x1 - x0, v.band)
+  ctx.clip()
+  ctx.fillStyle = v.ink.hair
+  ctx.fillRect(x0, y, x1 - x0, v.band)
+  for (const [way, colour] of [[-1, HUE.cb ? HUE.behind : v.ink.loss], [1, HUE.cb ? HUE.ahead : v.ink.gain]] as const) {
+    const area = new Path2D()
+    area.moveTo(X(0), mid)
+    p.forEach((q, i) => area.lineTo(X(i), mid - (q * way > 0 ? q : 0) * (v.band / 2 - 1)))
+    area.lineTo(X(p.length - 1), mid)
+    ctx.fillStyle = colour
+    faint(ctx, 0.75, () => ctx.fill(area))
+  }
+  ctx.restore()
+  ctx.font = FONT
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const words = 'Brake / throttle (est)'
+  plate(ctx, v.ink, x0 + 4, y + 2, ctx.measureText(words).width + 12, 14)
+  ctx.fillStyle = v.ink.fg2
+  ctx.fillText(words, x0 + 10, y + 9.5)
+  v.canvas.dataset.band = [y, v.band, p.filter((q) => q < 0).length, p.filter((q) => q > 0).length].join(' ')
+}
+
 /** What the marks mean: on the row over the plot where it has room, else in the corner of the plot with the least ink. */
 function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx: CanvasRenderingContext2D, mute: boolean): void {
-  ctx.font = THEME.font
+  ctx.font = FONT
   const w = (t: string): number => ctx.measureText(t).width
   const lead = 12 * Math.max(0, shapes.length - 1) // the key shows the glyph of every lap that has one here
   const row = (long: boolean): [string, string | null][] => [
@@ -217,8 +274,7 @@ function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx
   const wide = (r: [string, string | null][]): number => r.reduce((a, [t, c]) => a + w(t) + 24 + (c ? 0 : lead), -10)
   let items = row(true)
   if (!items.length) return
-  const chip = v.canvas.parentElement!.querySelector<HTMLElement>('.vs-chip, .ideal-btn:not([hidden])')
-  const right = v.size.w - M.r, left = (chip ? chip.offsetLeft + chip.offsetWidth : 40) + 10
+  const right = v.size.w - M.r, left = 50
   const room = right - w('Coasting') - w('Braking') - 48 - left   // the pedal bands' own legend is at the right
   let x = left, y = 2
   if (wide(items) > room) items = row(false)
@@ -231,8 +287,7 @@ function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx
     })
     const covers = boxes.map(([bx, by]) => ink.filter(([ix, iy]) => ix > bx - 4 && ix < bx + W + 4 && iy > by - 4 && iy < by + H + 4).length)
     ;[x, y] = boxes[covers.indexOf(Math.min(...covers))]!
-    ctx.fillStyle = 'rgba(33, 37, 46, 0.9)'
-    ctx.fillRect(x, y, W, H)
+    plate(ctx, v.ink, x, y, W, H)
     x += 6
     y += 3
   }
@@ -249,35 +304,10 @@ function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx
       shapes.forEach((g, k) => { ctx.fillStyle = g.ink; ctx.fill(glyph(g.shape, x + 5 + 12 * k, y + 6, 9)) })
       x += lead
     }
-    ctx.fillStyle = THEME.dim
+    ctx.fillStyle = v.ink.fg3
     ctx.fillText(text, x + 14, y)
     x += w(text) + 24
   }
-}
-
-/** The button over the chart: there while the strip is a lap's Δ to the fastest, dead with its reason where the line would say nothing. */
-function sync(v: Chart, s: Session | null): void {
-  const host = v.canvas.parentElement!
-  if (button?.parentElement !== host) {
-    button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'ideal-btn'
-    button.innerHTML = '<i></i>Ideal lap'
-    button.onclick = () => {
-      const c = chartNow()
-      if (button!.getAttribute('aria-disabled') === 'true' || !c) return
-      ideal = !ideal
-      c.rebuild()
-      relabel(c)
-    }
-    host.append(button)
-  }
-  button.hidden = !s?.stats || !plain(v, s)
-  if (button.hidden) return
-  const why = idealOn(v, s!), ok = why === 'ok' && (!!v.secondary || !!v.more.length)
-  button.setAttribute('aria-disabled', String(!ok))
-  button.setAttribute('aria-pressed', String(ok && ideal))
-  button.title = ok ? IDEAL_TIP : `${IDEAL_TIP}\n\n${IDEAL_WHY[why === 'ok' ? 'baseline' : why]}`
 }
 
 /** The words for what is drawn, after the chart's own. */
@@ -287,7 +317,7 @@ function more(v: Chart): string {
   const out: string[] = [], end = (d: Float64Array): string => `${gap(d[d.length - 1]!)} s at the line`, low = line(v, s)
   if (!v.secondary && !v.more.length && v.delta) out.push(`Δ to the ideal lap ${end(v.delta.deltaS)}`)
   if (low) out.push(`the ideal lap dashed, ${end(low)}`)
-  for (const { l } of whose(v, s)) { const n = brakesOf(s, l).length; if (n) out.push(`${n} brake point${n === 1 ? '' : 's'} of ${lapName(s, l.n)} marked`) }
+  for (const { l } of whose(v, s)) { const n = on.brakes ? brakesOf(s, l).length : 0; if (n) out.push(`${n} brake point${n === 1 ? '' : 's'} of ${lapName(s, l.n)} marked`) }
   const q = other(v)
   if (q && pairGain(s, p, q)?.sign.some((k) => k)) out.push(v.unit ? GAIN_ON_TIME : `shaded where ${lapName(s, p.n)} is quicker or slower than ${q.n > 0 ? lapName(s, q.n) : q.label}`)
   return out.map((t) => `; ${t}`).join('')
@@ -317,14 +347,14 @@ function marks(this: Track, ctx: CanvasRenderingContext2D): void {
   const cv = this.canvas
   delete cv.dataset.brakes
   spots.delete(cv)
-  const s = ours(this) ? real(this) : null
+  const s = ours(this) && on.brakes ? real(this) : null
   if (!s) return
   const at: Spot[] = [], drawn: string[] = []
   ctx.save()
   marked(this, this.ghost).forEach((l, k) => {
     const shape = glyphShape(isBest(s, l), k)
-    ctx.fillStyle = k ? MAP_PLATE : MAP_BRAKE
-    ctx.strokeStyle = k ? MAP_BRAKE : RIM
+    ctx.fillStyle = k ? this.ink.sf1 : MAP_BRAKE
+    ctx.strokeStyle = k ? MAP_BRAKE : this.ink.bg
     ctx.lineWidth = k ? 2 : 1
     for (const b of brakesOf(s, l)) {
       const [x, y] = this.toPx(b.x, b.y), size = glyphSize(b.decel), path = glyph(shape, x, y, size)
@@ -337,7 +367,7 @@ function marks(this: Track, ctx: CanvasRenderingContext2D): void {
   if (drawn.length) {
     cv.dataset.brakes = drawn.join(' ')
     // The key, at the bottom left, unless the track runs there or a pass is framed (its scale bar is there).
-    ctx.font = THEME.font
+    ctx.font = FONT
     const y = this.size.h - 14, text = ctx.measureText(KEY).width, w = text + (this.ghost ? 44 : 30)
     if (!Object.hasOwn(this, 'fit') && !s.x.some((v, i) => { const [px, py] = this.toPx(v, s.y[i]!); return px < w && py > y - 14 })) {
       marked(this, this.ghost).forEach((l, k) => {
@@ -346,7 +376,7 @@ function marks(this: Track, ctx: CanvasRenderingContext2D): void {
         if (k) ctx.stroke(g)
         else ctx.fill(g)
       })
-      ctx.fillStyle = THEME.dim
+      ctx.fillStyle = this.ink.fg3
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.fillText(KEY, w - text - 6, y)

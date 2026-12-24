@@ -4,6 +4,8 @@
 import type { Session } from '../contracts'
 import type { CompareConfig, OtherLap, PassPair, PlanSession } from './comparePlan'
 import type { Course, Look } from './vertical'
+import type { FrameChoice } from './frameShape'
+import type { Extras } from './looks'
 
 export type ExportMode = 'overlay' | 'quick' | 'compare' | 'scope'
 
@@ -51,6 +53,14 @@ export interface LapJob {
    *  telemetry), at most 1280x720 at ~30 fps, a key frame a second; the first frame also comes back
    *  as a small JPEG, and `done` says where on the media clock the clip starts. */
   clip?: true
+  /** WEB-208: the frame's shape, size and bits; absent: as filmed, at most 1080p, 15 Mb/s. */
+  frame?: FrameChoice
+  /** WEB-208: the look and what it is given besides; absent: Classic with none. */
+  extras?: Extras
+  /** WEB-208: the lap's own line, where the samples reach out of it (a lead-in). */
+  line?: { x: Float32Array; y: Float32Array }
+  /** WEB-208: the overlay alone, over nothing, a PNG a frame into this folder; no film is made. */
+  png?: FileSystemDirectoryHandle
 }
 
 /** WEB-97: lap `a` over lap `b` (1-based), locked to the same place on track. The worker plans it

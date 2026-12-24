@@ -7,7 +7,11 @@ import { render } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './palette.css'
 import { playQuickest } from './pass'
-import { store } from './store'
+import { pickCues } from './Cues'
+import { HUE, U } from './format'
+import { pickUnits, SHARE } from './Menus'
+import { CORNER_VIEWS, GROUPS, resetSizes, setPanels, showTab, toggleMax } from './panels'
+import { pickedRef, store } from './store'
 import { FINDER_NONE, matches, type Named } from './paletteRank'
 import { forKeys, MAC, ROWS, runs, WALK } from './shortcutRows'
 
@@ -31,27 +35,45 @@ const keyed = (): Entry[] => ROWS.flatMap(([group, rows]) => rows.flatMap(([cell
 const FINDER = FINDER_NONE.split(':')[0]! // the button's name, slowTips.ts's
 /** [what the list says it belongs to, where its buttons are]. */
 const PLACES: readonly (readonly [string, string])[] = [
-  ['Export', '.export button, button[data-report]'],
-  ['Share', '.track-end button'],
-  ['Track map', '.map-ctl button'],
+  ['Export', '.export button'],
+  ['Track map', '.slot-map button, .slot-map select + button'],
   ['Laps', '.lap-foot button'],
-  ['Stats', '.stats > .where-body :is(.cues, .small-tick) input, .stats-tabs button:not(#stats-tab-lapcorners, #stats-tab-marks)'],
-  ['Where the time is', '.where-rows button[aria-label]'],
-  ['Go to', '.track-end a:not([aria-current])'],
+  ['Coaching', '.where-rows button[aria-label]'],
 ]
 const live = (): Entry[] => PLACES.flatMap(([group, where]) => [...document.querySelectorAll<HTMLElement>(`main.session :is(${where})`)]
-  .filter((el) => !el.closest('[hidden]') && (el.tagName !== 'A' || el.getClientRects().length)).map((el): Entry => {
-    const said = (el.ariaLabel ?? (el.closest('label') ?? el).textContent ?? '').trim(), tab = el.closest('.stats-tabs')
-    return { title: tab ? `Stats: ${said}` : said, group, key: '', off: (el as HTMLButtonElement).disabled ? el.title || 'Not available now' : undefined,
+  .filter((el) => !el.closest('[hidden]:not(.side-panel)')).map((el): Entry => {
+    const said = (el.ariaLabel ?? (el.closest('label') ?? el).textContent ?? '').trim()
+    return { title: said, group, key: '', off: (el as HTMLButtonElement).disabled ? el.title || 'Not available now' : undefined,
       run: () => {
         if (!el.isConnected) return
-        const box = tab && el.closest('details')
-        if (box) box.open = true
-        if (el.ariaLabel === FINDER) el.closest('section')!.scrollIntoView({ block: 'nearest' }) // it lands on a row there
+        if (el.closest('.side-laps')) showTab('laps')
+        if (el.closest('.side-coach')) showTab('coach')
         el.click()
-        if (box) { el.focus({ preventScroll: true }); box.scrollIntoView({ block: 'start' }) }
       } }
-  }))
+  }).filter((e) => e.title))
+/** Clicks what is only there once its tab is. */
+const then = (sel: string): void => { let n = 0; const go = (): void => { const el = document.querySelector<HTMLElement>(sel); if (el) el.click(); else if (++n < 60) requestAnimationFrame(go) }; requestAnimationFrame(go) }
+const SECTION: Record<string, string> = { session: 'Session', trust: 'Data trust', moments: 'Moments', pace: 'Pace', stints: 'Stints', ideal: 'Ideal lap', perlap: 'Per lap', gmeter: 'g-meter', braking: 'Braking', coasting: 'Coasting', straights: 'Straights', sectors: 'Sectors', splits: 'Splits' }
+const REPORTS = [['copy', 'Copy stats summary'], ['save', 'Save session report…'], ['csv', 'Save lap times (CSV)…'], ['channels', "Save the lap's channels (CSV)…"]] as const
+/** WEB-209: what the head, the tabs and the settings hold, said once here: their menus are not in the page until they are opened. */
+function own(): Entry[] {
+  const st = store.get(), s = st.session!, from = document.querySelector<HTMLElement>('.head-acts button')!
+  const e = (group: string, title: string, run: () => void, off?: string): Entry => ({ title, group, key: '', off, run })
+  const timed = s.summary.fastestN !== null, many = s.laps.filter((l) => l.valid).length > 1
+  return [
+    ...(timed ? [e('Compare', 'Compare laps…', () => setPanels({ picker: true }))] : []),
+    ...(st.cross || pickedRef(st) !== null ? [e('Compare', 'Stop comparing', () => store.set({ refLapN: null, cross: false }))] : []),
+    ...(timed ? SHARE.filter((x) => many || !x[3]).map(([, name, run]) => e('Share', name(), () => run(from))) : []),
+    ...(['video', 'map', 'chart', 'side'] as const).map((a) => e('Layout', `${{ video: 'Video', map: 'Track map', chart: 'Chart', side: 'Tabs' }[a]}: fill the page, or back`, () => toggleMax(a))),
+    e('Layout', 'First panel sizes', resetSizes),
+    ...CORNER_VIEWS.map(([id, name]) => e('Corners', `Corners: ${name.toLowerCase()}`, () => showTab('corners', id))),
+    ...GROUPS.flatMap((g) => g[2]).filter((id) => id === 'gmeter' ? s.g : (id !== 'sectors' && id !== 'splits') || s.stats?.sectors?.length).map((id) => e('Stats', `Stats: ${SECTION[id]}`, () => showTab('stats', id))),
+    ...(s.stats?.idealSegs ? REPORTS.map(([id, name]) => e('Export', name, () => { showTab('stats', 'session'); then(`button[data-report=${id}]`) })) : []),
+    e('Settings', U.mph ? 'Speeds in km/h' : 'Speeds in mph', () => pickUnits(!U.mph)),
+    e('Settings', `Colour-blind colours: turn ${HUE.cb ? 'off' : 'on'}`, () => pickCues(!HUE.cb)),
+    e('Go to', st.demo ? 'Use your own file' : 'Open another recording', () => { location.href = location.pathname }),
+  ]
+}
 
 /** StudioWindow.quickest_pass_commands: a row for each corner with a quickest pass, played as its row in Stats plays it. */
 function passes(): Entry[] {
@@ -92,7 +114,7 @@ function Palette(props: { all: Entry[]; typed: string; run: (e: Entry) => void }
 
 /** `typed`: what was typed while this chunk was on its way (Shortcuts.tsx). */
 export function openPalette(typed = ''): void {
-  if (document.querySelector('dialog[open]') || !document.querySelector('section.laps')?.getClientRects().length) return   // or the page was left meanwhile (WEB-185)
+  if (document.querySelector('dialog[open]') || !document.querySelector('main.session > .main')?.getClientRects().length) return   // or the page was left meanwhile (WEB-185)
   const box = document.createElement('dialog'), close = (): void => {
     if (!box.isConnected) return
     removeEventListener('hashchange', close)
@@ -112,9 +134,9 @@ export function openPalette(typed = ''): void {
   box.addEventListener('close', close)
   addEventListener('hashchange', close)
   // The page's buttons first, as the desktop has its menus first, then the keys, then what this recording adds.
-  const page = live()
+  const page = [...own(), ...live()]
   if (!page.some((e) => e.title === FINDER)) page.push({ title: FINDER, group: 'Laps', key: '', off: FINDER_NONE, run: () => {} })
-  const late = ['Where the time is', 'Go to']
+  const late = ['Coaching', 'Go to']
   document.body.append(box)
   render(<Palette typed={typed} all={[...page.filter((e) => !late.includes(e.group)), ...keyed(), ...passes(), ...page.filter((e) => late.includes(e.group))]} run={(e) => { close(); e.run() }} />, box)
   box.showModal()

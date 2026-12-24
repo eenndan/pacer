@@ -4,7 +4,7 @@ import { dialGeom, onDial } from '../analysis/readout'
 import { ACCENT, deltaName, deltaTone, drawTabular, font, HALO, TEXT, type OverlayFrame } from './overlay'
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
-type Box = [number, number, number, number]
+export type Box = [number, number, number, number]
 const TEXT_DIM = '#E6EAF0', GLOW = '#FFD34D' // EXPORT.text_dim, accent_bright
 const MARGIN = 0.022, GAP = 0.014, BAR_W = 0.36, BAR_H = 0.05, DIAL = 0.26 // of the short side: layout.py, OverlayConfig.gmeter_frac
 const LEVEL_S = 0.07
@@ -23,14 +23,16 @@ export function moreBoxes(w: number, h: number, dial: boolean): { bar: Box; dial
   }
 }
 
-export function paintMore(ctx: Ctx, w: number, h: number, frame: OverlayFrame): void {
+/** `lower` (WEB-208): the track and date line stands where the bar would be under the strip. */
+export function paintMore(ctx: Ctx, w: number, h: number, frame: OverlayFrame, lower = 0): void {
   const at = moreBoxes(w, h, !!frame.dial), k = Math.min(w, h) / 1080
+  if (at.bar[1] > 100 * k) at.bar[1] += lower
   if (frame.bar) paintBar(ctx, at.bar, k, frame, frame.bar)
   if (frame.dial) paintDial(ctx, at.dial, Math.max(0.5, k), frame.dial)
   ctx.globalAlpha = 1
 }
 
-function paintBar(ctx: Ctx, [x, y, w, h]: Box, k: number, frame: OverlayFrame, scale: number): void {
+export function paintBar(ctx: Ctx, [x, y, w, h]: Box, k: number, frame: OverlayFrame, scale: number): void {
   const lab = h * 0.42, cx = x + w / 2, by = y + lab, bh = h - lab, side = 8 * k
   const box = (X: number, Y: number, W: number, H: number, r: number): void => { ctx.beginPath(); ctx.roundRect(X, Y, W, H, r) }
   box(x - side, y, w + 2 * side, h, 7 * k)
@@ -57,7 +59,7 @@ function paintBar(ctx: Ctx, [x, y, w, h]: Box, k: number, frame: OverlayFrame, s
   ctx.fillRect(cx - 1.2 * k, by + k, 2.4 * k, bh - 2 * k)
 }
 
-function paintDial(ctx: Ctx, [x0, y0, w, h]: Box, k: number, d: NonNullable<OverlayFrame['dial']>): void {
+export function paintDial(ctx: Ctx, [x0, y0, w, h]: Box, k: number, d: NonNullable<OverlayFrame['dial']>): void {
   const [gx, gy, r, band] = dialGeom(w, h), cx = x0 + gx, cy = y0 + gy
   const at = (p: [number, number]): [number, number] => { const [x, y] = onDial(r, p); return [cx + x, cy + y] }
   const pen = (ink: string, a: number, lw: number): void => { ctx.strokeStyle = ink + hex(a); ctx.lineWidth = lw; ctx.stroke() }

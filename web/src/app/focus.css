@@ -1,0 +1,20 @@
+/* WEB-210: the focus corners, on the coaching and on the debrief. */
+.focus { margin: var(--s4) 0; container-type: inline-size; }
+.focus h3 { margin: 0 0 var(--s2); font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.focus h3 span { font-weight: 450; color: var(--fg-3); }
+.focus ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.focus p { margin: var(--s2) 0 0 !important; color: var(--fg-2); font-size: 14px; line-height: 1.45; max-width: 60em; }
+.fo-tile { position: relative; display: grid; gap: 2px; padding: 10px 14px 12px; border-radius: var(--r-m); background: var(--sf2); align-content: start; min-width: 0; }
+.fo-tile b { font-size: 14px; font-weight: 700; color: var(--fg-2); padding-right: 24px; }
+.fo-big { font-size: 20px; line-height: 24px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.fo-sub { font-size: 13px; line-height: 17px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.fo-tile.improved .fo-big { color: var(--gain); } .fo-tile.slower .fo-big { color: var(--loss); }
+.fo-tile:is(.no_verdict, .unchanged) .fo-big { color: var(--fg-2); font-size: 17px; }
+.fo-tile button { position: absolute; top: -4px; right: -4px; width: 44px; height: 44px; padding: 14px; border: 0; background: none; color: var(--fg-2); cursor: pointer; }
+.fo-tile button:hover { color: var(--fg); } .fo-tile button svg { display: block; }
+.fo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s3); font-size: 14px; font-weight: 600; }
+.fo-acts button { min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r-full); background: var(--sf2); color: var(--fg); font: inherit; cursor: pointer; }
+.fo-acts button:hover { background: var(--sf3); }
+@container (max-width: 380px) { .fo-tile { padding: 8px 10px 10px; } .fo-big { font-size: 17px; } .fo-sub { font-size: 12px; } }
+.debrief .fo-tile, .debrief .fo-acts button { background: #ffffff14; }
+.debrief .focus { max-width: 520px; margin: clamp(14px, 2.4vh, 24px) 0 0; }

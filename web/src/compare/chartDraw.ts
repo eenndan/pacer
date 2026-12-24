@@ -4,6 +4,7 @@
 
 import { type CanvasSize, downsampleMinMax, niceStep, strokePolyline } from '../app/canvas'
 import { U, gap, kmh, metres } from '../app/format'
+import { fillDelta, glow, plate } from '../app/ink'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction, deltaTo } from '../social/maths'
 import { type Channel, LEVEL_MS, type Part, SLOTS, type Span, type Spans } from './types'
@@ -191,38 +192,6 @@ function line(ctx: CanvasRenderingContext2D, ink: Ink, slot: number, xy: Float32
   ctx.setLineDash([...dash])
   strokePolyline(ctx, xy)
   ctx.setLineDash([])
-}
-export function plate(ctx: CanvasRenderingContext2D, ink: Ink, x: number, y: number, w: number, h: number, r = h / 2, alpha = 0.86): void {
-  ctx.fillStyle = ink.sf1
-  faint(ctx, alpha, () => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill() })
-}
-const under = (xy: Float32Array, y: number): Path2D => {
-  const p = new Path2D(), n = xy.length
-  p.moveTo(xy[0]!, y)
-  for (let i = 0; i < n; i += 2) p.lineTo(xy[i]!, xy[i + 1]!)
-  p.lineTo(xy[n - 2]!, y)
-  p.closePath()
-  return p
-}
-function shade(ctx: CanvasRenderingContext2D, colour: string, y0: number, y1: number, a0: number, a1: number, area: Path2D): void {
-  // A gradient whose colour is the token's: painted through its own alpha, since a token may be written any way.
-  const g = ctx.createLinearGradient(0, y0, 0, y1), with_ = (a: number): string => `color-mix(in srgb, ${colour} ${Math.round(a * 100)}%, transparent)`
-  try { g.addColorStop(0, with_(a0)); g.addColorStop(1, with_(a1)); ctx.fillStyle = g; ctx.fill(area) } catch { ctx.fillStyle = colour; faint(ctx, (a0 + a1) / 2, () => ctx.fill(area)) }
-}
-/** The soft light under the lap that matters. */
-export function glow(ctx: CanvasRenderingContext2D, r: Pick<ChartRow, 'y' | 'h'>, colour: string, xy: Float32Array): void {
-  if (xy.length >= 4) shade(ctx, colour, r.y, r.y + r.h, 0.2, 0, under(xy, r.y + r.h))
-}
-/** Over the zero line the lap is slower, under it quicker. */
-export function fillDelta(ctx: CanvasRenderingContext2D, l: Pick<ChartLayout, 'x0' | 'x1'>, r: Pick<ChartRow, 'y' | 'h'>, ink: Pick<Ink, 'gain' | 'loss'>, xy: Float32Array, zero: number): void {
-  if (xy.length < 4) return
-  const area = under(xy, zero)
-  for (const [c, y0, y1] of [[ink.loss, r.y - 3, zero], [ink.gain, r.y + r.h + 3, zero]] as const) {
-    ctx.save()
-    ctx.beginPath(); ctx.rect(l.x0, Math.min(y0, y1), l.x1 - l.x0, Math.abs(y1 - y0)); ctx.clip()
-    shade(ctx, c, y0, y1, 0.5, 0.12, area)
-    ctx.restore()
-  }
 }
 /** Between two speeds, where they are further apart than GPS can tell. */
 function fillSpeed(ctx: CanvasRenderingContext2D, l: ChartLayout, ink: Ink, a: readonly number[], b: readonly number[], Y: (v: number) => number): void {

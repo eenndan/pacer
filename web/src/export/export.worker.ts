@@ -27,7 +27,9 @@ import {
   type InputAudioTrack, type InputVideoTrack, type StreamTargetChunk, type Target,
 } from 'mediabunny'
 import { setCues, setUnits } from '../app/format'
-import { drawOverlay } from './overlay'
+import { paintLook } from './looks'
+import { bitsOf, clearOf, frameOf } from './frameShape'
+import { pngFrames } from './pngFrames'
 import { comparePainter } from './compareOverlay'
 import { ASKED } from './estimate'
 import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, passPlan } from './comparePlan'
@@ -406,7 +408,7 @@ async function sample(job: SampleJob) {
 
 async function quick(job: LapJob, segs: Seg[]) {
   await checkJoinable(segs, true)
-  const T1 = job.lap.endMediaT
+  const T1 = job.cut?.to ?? job.lap.endMediaT
   const first = segs[0], last = segs[segs.length - 1]
   const vCfg = (await first.vt.getDecoderConfig())!
   const vCodec = (await first.vt.getCodec())!
@@ -487,9 +489,13 @@ async function overlay(job: LapJob, segs: Seg[]) {
   const srcW = await first.vt.getDisplayWidth(), srcH = await first.vt.getDisplayHeight()
   // at most 1920x1080 (or 1080x1920), aspect kept, even sizes
   const scale = Math.min(1, (job.clip ? CLIP_LONG : MAX_LONG) / Math.max(srcW, srcH), (job.clip ? CLIP_SHORT : MAX_SHORT) / Math.min(srcW, srcH))
-  const W = Math.round((srcW * scale) / 2) * 2, H = Math.round((srcH * scale) / 2) * 2
+  // WEB-208: or the shape and size asked for
+  const own = job.frame ? frameOf(srcW, srcH, job.frame) : null
+  const W = own?.W ?? Math.round((srcW * scale) / 2) * 2, H = own?.H ?? Math.round((srcH * scale) / 2) * 2
+  const pic = own ?? { x: 0, y: 0, w: W, h: H }, clear = clearOf(H, job.frame?.shape ?? 'source')
+  if (job.png) return pngFrames({ W, H, clear, job, fps, from: T0, to: T1, check, progress: makeProgress })
   const telemetry = job.clip ? null : makeTelemetry(job, fps)
-  const bitrate = job.clip ? Math.round(W * H * fps * CLIP_BITS_PER_PIXEL) : ASKED
+  const bitrate = job.clip ? Math.round(W * H * fps * CLIP_BITS_PER_PIXEL) : own ? bitsOf(W, H, job.frame!.quality) : ASKED
   let inLap = 0, start = NaN
   let poster: Promise<void> | null = null
   const sink = await openSink({ W, H, fps, bitrate, keyS: job.clip && CLIP_KEY_S, durS: T1 - T0, total: Math.max(1, Math.round((T1 - T0) * fps)), segs, to: T1, out: job.out })
@@ -499,9 +505,10 @@ async function overlay(job: LapJob, segs: Seg[]) {
       start = t
       poster = makePoster(f)
     }
-    sink.ctx.drawImage(f, 0, 0, W, H)
+    if (pic.y > 0.5 || pic.x > 0.5) { sink.ctx.fillStyle = '#000'; sink.ctx.fillRect(0, 0, W, H) } // the bars of a picture shown whole
+    sink.ctx.drawImage(f, pic.x, pic.y, pic.w, pic.h)
     f.close() // before the encoder's turn: a decoder has few buffers
-    if (telemetry) drawOverlay(sink.ctx, W, H, telemetry(t))
+    if (telemetry) paintLook(sink.ctx, W, H, telemetry(t), job.extras, clear)
     sink.encode(t)
   }
 

@@ -1,0 +1,88 @@
+// WEB-209: what of the analysis page is in sight: the tab beside the video, the part of it that is open, the panel that fills the
+// window, and how wide each is. The keys (Shortcuts.tsx), ⌘K (Palette.tsx) and the page itself (App.tsx) all go by it; sizes are
+// kept in this browser.
+
+import { useEffect, useState } from 'preact/hooks'
+
+export type Tab = 'track' | 'laps' | 'corners' | 'coach' | 'stats' | 'marks'
+export type Area = 'video' | 'map' | 'chart' | 'side'
+export const TABS: readonly (readonly [Tab, string])[] = [['track', 'Track'], ['laps', 'Laps'], ['corners', 'Corners'], ['coach', 'Coaching'], ['stats', 'Stats'], ['marks', 'Marks']]
+/** Stats' own four groups, each with its sections one under the other. */
+export const GROUPS = [
+  ['session', 'Session', ['session', 'trust', 'moments']],
+  ['pace', 'Pace', ['pace', 'stints', 'ideal', 'perlap']],
+  ['driving', 'Driving', ['gmeter', 'braking', 'coasting', 'straights']],
+  ['splits', 'Sectors', ['sectors', 'splits']],
+] as const
+export const CORNER_VIEWS = [['lapcorners', 'This lap'], ['corners', 'All laps'], ['bylap', 'Lap by lap']] as const
+
+export const phone = matchMedia('(max-width: 700px)')
+
+export interface Panels {
+  tab: Tab
+  /** The open group of Stats, the open view of Corners. */
+  open: { stats: string; corners: string }
+  max: Area | null
+  /** The Compare picker, asked for by the button, ⌘K or another panel. */
+  picker: boolean
+}
+let now: Panels = { tab: phone.matches ? 'track' : 'laps', open: { stats: 'session', corners: 'lapcorners' }, max: null, picker: false }
+const subs = new Set<() => void>()
+export const panels = (): Panels => now
+export function setPanels(patch: Partial<Panels>): void {
+  now = { ...now, ...patch }
+  for (const f of [...subs]) f()
+}
+export function usePanels(): Panels {
+  const [v, set] = useState(now)
+  useEffect(() => {
+    const f = (): void => set(now)
+    f()
+    subs.add(f)
+    return () => void subs.delete(f)
+  }, [])
+  return v
+}
+
+/** Shows a tab, on one of its parts: a group or any section of Stats, a view of Corners. `focus`: the keyboard goes there too. */
+export function showTab(tab: Tab, part?: string, focus = false): void {
+  const open = { ...now.open }
+  if (tab === 'stats' && part) open.stats = GROUPS.find((g) => g[0] === part || (g[2] as readonly string[]).includes(part))?.[0] ?? open.stats
+  if (tab === 'corners' && part) open.corners = part
+  setPanels({ tab, open, max: now.max === 'side' ? 'side' : null })
+  requestAnimationFrame(() => {
+    if (focus) document.querySelector<HTMLElement>(tab === 'laps' ? 'section.laps > table' : `#side-tab-${tab}`)?.focus({ preventScroll: true })
+    if (tab === 'stats' && part && !GROUPS.some((g) => g[0] === part)) document.getElementById(`stats-sec-${part}`)?.scrollIntoView({ block: 'start' })
+  })
+}
+export const toggleMax = (area: Area): void => setPanels({ max: now.max === area ? null : area })
+
+// ---- sizes -----------------------------------------------------------------------------------------------------------
+/** a: the video's share of the row it has with the map · top: that row's share of the height · side: the tabs' width, px ·
+ *  map: the map's share of the height where it stands over the tabs (a narrower window). */
+export interface Sizes { a: number; top: number; side: number; map: number }
+const START: Sizes = { a: 0.6, top: 0.55, side: 404, map: 0.36 }
+const LIMITS: { [K in keyof Sizes]: [number, number] } = { a: [0.3, 0.78], top: [0.35, 0.82], side: [300, 760], map: [0.2, 0.7] }
+const KEY = 'pacer.layout'
+let sizes: Sizes = { ...START }
+try {
+  const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Sizes>
+  for (const k of Object.keys(START) as (keyof Sizes)[]) if (typeof kept[k] === 'number' && Number.isFinite(kept[k])) sizes[k] = held(k, kept[k]!)
+} catch { /* the page's own */ }
+function held(k: keyof Sizes, v: number): number { return Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)) }
+export const sizeOf = (k: keyof Sizes): number => sizes[k]
+export const limitsOf = (k: keyof Sizes): [number, number] => LIMITS[k]
+export function applySizes(el: HTMLElement | null): void {
+  if (el) for (const [k, v] of Object.entries(sizes)) el.style.setProperty(`--w-${k}`, k === 'side' ? `${v}px` : v.toFixed(4))
+}
+/** `v` undefined: its first size again. */
+export function setSize(el: HTMLElement | null, k: keyof Sizes, v?: number): void {
+  sizes = { ...sizes, [k]: v === undefined ? START[k] : held(k, v) }
+  applySizes(el)
+  try { localStorage.setItem(KEY, JSON.stringify(sizes)) } catch { /* until this page closes */ }
+}
+export function resetSizes(): void {
+  sizes = { ...START }
+  applySizes(document.querySelector<HTMLElement>('.session > .main'))
+  try { localStorage.removeItem(KEY) } catch { /* nothing kept */ }
+}
