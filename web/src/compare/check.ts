@@ -13,7 +13,8 @@ import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
-import { widestThird, restOf, runsOf } from './spread'
+import { restOf, runsOf, widestThird } from './spread'
+import { byMin, passIn, sameCorners, spreadOf, tally } from './habit'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
 import { ownBrake } from './ownBrake'
@@ -342,6 +343,24 @@ for (const t of w.tracks) {
   const two = typed([[0, 0, 0, 0, 0, 0, 0], [100, 0, 0, 0, 0, 0, 0]]), rough = { ...two, asks: [0.07, 0.17] }
   eq('a lap said', [two, rough].map((a) => summary(a, { names: ['Owl', 'You'], focus: 1 })[0]), ['You are 0.100 s slower than Owl.', 'The two laps are level: 0.100 s apart.'])
   eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
+}
+
+// WEB-284: several passes of a corner against one lap, counted by the limits of a comparison.
+{
+  const went = (min: number, ms: number, level = 100) => ({ min, ms, level }), base = went(20, 3000)
+  eq('faster by more than 1.8 km/h, and no less', [19.4, 19.51, 20, 20.49, 20.5].map((v) => Math.sign(byMin(went(v, 0), base))), [-1, 0, 0, 0, 1])
+  eq('counted', tally([went(20.6, 2900), went(20.4, 2901), went(22, 2700), went(21, 2850, 200)], base), { of: 4, faster: 3, quicker: 2 })
+  eq('the spread of them', [spreadOf([went(20, 0), went(20.4, 0)]).level, spreadOf([went(20, 0), went(21, 0)]).level], [true, false])
+  // Asked with other laps, a pass has the figures the table prints.
+  const table = compareMany({ laps: [lapOf('s50'), lapOf('s1')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline }), more = compareMany({ laps: [lapOf('s50'), lapOf('s1'), lapOf('s39'), lapOf('s91')], ref: 0, outline: w.tracks.find((t) => t.id === 'quillmere')!.outline })
+  if (!table.corners.length || !sameCorners(more, table, [0, 1])) fail('two more laps moved the corners')
+  for (const c of table.corners) {
+    const p = passIn(more, 1, c, table.parts[c.part]!, [0, 1])
+    if (!p || p.ms !== table.parts[c.part]!.ms[1] || Math.abs(p.min - c.laps[1]!.min) > 1e-9) fail(`C${c.n}: a pass is not what the table says of it`)
+    if (passIn(more, 2, c, { ...table.parts[c.part]!, ms: table.parts[c.part]!.ms.map((v) => v + 6) }, [0, 1])) fail(`C${c.n}: a corner cut in another place is counted`)
+    const blind = { ...more, spans: more.spans.map((x, i) => (i === 2 ? { ...x, holes: [[c.enter, c.exit] as const] } : x)) }
+    if (passIn(blind, 2, c, table.parts[c.part]!, [0, 1])) fail(`C${c.n}: a pass with no GPS in it is counted`)
+  }
 }
 
 if (failed) process.exit(1)

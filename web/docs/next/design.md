@@ -81,6 +81,9 @@ All times: `font-variant-numeric:tabular-nums`. Render thousandths at 62% size, 
 (`scripts/text-plugin.mjs`), so they follow the size a person set in their browser; width queries, in CSS and in `matchMedia`, too. `12PX` stays
 as it is. A box that holds text has no fixed `height`: `min-height`, with `calc(32px + var(--up))` where one line must still fit; a column of figures is
 `calc(48px + var(--up) * 2)` or `max-content`, not `48px`. On a canvas multiply by `TEXT` (`kit/textSize.ts`); saved pictures and clips never do.
+With a default above 16 px the page has `data-big` and takes `kit/bigText.css`. In front of it the build puts, for every sheet, that text cut with an
+ellipsis wraps, a line clamp is twice as long and a one-line box of a fixed `height` grows; what a component needs besides stands in that file, as
+`:root[data-big] …`, never in the component's own. Heights in queries stay px. `npm run smoke -- big-text` walks six pages at 24 px.
 
 ## 3. App shell
 **Navigation, five destinations** (seven text words today): **Home · Watch · Compare · Explore · Me**. Tracks and Records become tabs in Explore. Library/Analyse live in Me and in Create. Activity is the bell, top right of Home (phone) or a rail item. Instagram moved Create to the top-left and gave Reels and DMs the two best slots because they drove growth [3]; our equivalents are Watch and Compare.
