@@ -1,0 +1,13 @@
+/* WEB-223: what one figure was made of (Inspect.tsx). */
+.insp { display: flex; flex-direction: column; gap: 20px; font-size: 15px; line-height: 21px; }
+.insp p, .insp ul, .insp ol, .insp dl { margin: 0; } .insp h3 { margin: 0 0 8px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.insp-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.insp-n { font-size: 56px; font-weight: 800; line-height: .95; letter-spacing: -.045em; font-variant-numeric: tabular-nums; } .insp-n small { font-size: .62em; color: var(--fg-2); }
+.insp-again { display: flex; align-items: flex-start; gap: 8px; margin-top: -6px !important; color: var(--fg-2); font-size: 14px; } .insp-again svg { flex: none; margin-top: 1px; } .insp-again.ok svg { color: var(--gain); } .insp-again.off { color: var(--rank-off); }
+.insp-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.insp-facts > div { padding: 12px 14px; border-radius: 14px; background: var(--sf2); } .insp-facts dt { font-size: 12px; color: var(--fg-2); } .insp-facts dd { margin: 2px 0 0; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .insp-facts small { display: block; font-size: 12px; line-height: 16px; font-weight: 450; letter-spacing: 0; color: var(--fg-2); }
+.insp-steps { padding: 0; list-style: none; } .insp-steps li { display: grid; grid-template-columns: 9em 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hair); font-size: 13px; } .insp-steps li:last-child { font-weight: 700; } .insp-steps span { color: var(--fg-2); } .insp-steps code { font: inherit; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.insp-scroll { max-height: 320px; overflow: auto; border-radius: 12px; background: var(--sf2); overscroll-behavior: contain; }
+.insp table { border-collapse: collapse; min-width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; } .insp th { position: sticky; top: 0; padding: 8px 10px; background: var(--sf3); font-weight: 600; text-align: right; } .insp td { padding: 4px 10px; text-align: right; border-top: 1px solid var(--hair); } .insp td.word { text-align: left; color: var(--fg-2); } .insp tr.edge td { color: var(--flame-t); }
+.insp .k-meta { margin-top: 8px; } .insp ul { padding-left: 1.1em; } .insp ul li { margin-bottom: 6px; color: var(--fg-2); }
+@media (max-width: 767px) { .insp-facts { grid-template-columns: 1fr 1fr; } .insp-n { font-size: 44px; } .insp-steps li { grid-template-columns: 1fr; gap: 2px; } }

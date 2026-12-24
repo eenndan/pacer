@@ -1,0 +1,36 @@
+// The two laps of a review, set place by place (WEB-220): what the player, the map and the notes read. One answer for all three (compare/ask.ts).
+import { useEffect, useState } from 'preact/hooks'
+import { askCompare } from '../compare/ask'
+import type { Mark, PlayerSide } from '../compare/ComparePlayer'
+import type { CompareAnswer } from '../compare/types'
+import { api } from '../social/api'
+import { FPS } from '../social/clipSync'
+import type { LapPost, LapTelemetry } from '../social/contracts'
+import { comparedOf, type CornerRow } from '../social/learn'
+import { warped } from '../social/maths'
+import { lineOf } from '../social/ui'
+
+export interface Laps { lap: LapPost; vs: LapPost | null; answer: CompareAnswer; a: PlayerSide; b: PlayerSide | null; marks: Mark[]; /** `a` is the lap reviewed: dMs above 0 is its loss. */ rows: CornerRow[]; lengthM: number }
+const sideOf = (p: LapPost, x: { lap: LapTelemetry; warp: number[] }): PlayerSide => {
+  const v = p.media?.video
+  return { name: p.author.name, t: x.lap.t, speed: x.lap.speed, clip: v ? { id: p.id, name: p.author.name, url: v.url, poster: p.media!.posterUrl ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warped(v.t, x.warp) } : null }
+}
+async function load(id: string, vsId: string | null): Promise<Laps> {
+  const [lap, vs, la, lb] = await Promise.all([api.post(id), vsId ? api.post(vsId) : null, api.telemetry(id), vsId ? api.telemetry(vsId) : null]), track = (await api.tracks()).find((t) => t.id === lap.track.id)
+  const answer = await askCompare({ laps: lb ? [la, lb] : [la], ref: 0, outline: track?.outline ?? [] })
+  return { lap, vs, answer, a: sideOf(lap, answer.laps[0]!), b: vs ? sideOf(vs, answer.laps[1]!) : null, rows: comparedOf(answer, vs ? 1 : 0).compared.rows, lengthM: lap.trace.lengthM,
+    marks: answer.corners.map((c) => ({ name: `C${c.n}`, at: c.apex, from: c.enter, to: c.exit })) }
+}
+export function useLaps(id: string, vsId: string | null): { laps: Laps | null; error: string | null } {
+  const [s, set] = useState<{ laps: Laps | null; error: string | null }>({ laps: null, error: null })
+  useEffect(() => {
+    let on = true
+    set({ laps: null, error: null })
+    load(id, vsId).then((laps) => { if (on) set({ laps, error: null }) }, (e) => { if (on) set({ laps: null, error: lineOf(e) }) })
+    return () => { on = false }
+  }, [id, vsId])
+  return s
+}
+/** The corner a place is in, or the nearest before or after it. */
+export const cornerAt = (l: Laps, f: number): CornerRow | undefined => l.rows.find((r) => f >= r.enter && f <= r.exit)
+export const nearest = (l: Laps, f: number): CornerRow | undefined => [...l.rows].sort((p, q) => Math.min(Math.abs(p.enter - f), Math.abs(p.apex - f), Math.abs(p.exit - f)) - Math.min(Math.abs(q.enter - f), Math.abs(q.apex - f), Math.abs(q.exit - f)))[0]

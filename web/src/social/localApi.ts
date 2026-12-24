@@ -672,7 +672,10 @@ export class LocalApi implements SocialApi {
     if (!s.me) return []
     const sample = (u: User) => u.id !== ME, items = itemsOf(s.me.id, s.posts, s.comments, s.likes, s.follows, sample, s.named, (id) => has(s.acts.mute, s.me!.id, id)), rivals = this.rivalsOf(s)
     const own = s.goals.length || rivals.size ? (await strive()).withOwn(items, s.me, s.posts, s.goals, new Map([...rivals].filter(([id]) => !has(s.acts.mute, s.me!.id, id))), sample) : items
-    return s.own.some(ranked) ? (await groups()).withChallenges(s, own) : own
+    if (!s.own.some(ranked)) return own
+    // Corners lost (WEB-217): as noted by community/api/corners.ts, which works them out when the page is idle.
+    const [all, lost] = await Promise.all([groups().then((g) => g.withChallenges(s, own)), import('../community/api/corners').then((m) => m.cornersLost()).catch(() => [])])
+    return lost.length ? [...all, ...lost].sort((a, b) => b.at - a.at) : all
   }
   async activity(cursor?: string | null): Promise<ActivityPage> {
     const s = await this.state()

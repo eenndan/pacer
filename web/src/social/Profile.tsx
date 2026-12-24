@@ -89,6 +89,7 @@ function RivalButton(props: { profile: UserProfile; set: (p: UserProfile) => voi
   return <><button type="button" aria-pressed={!!profile.rival} onClick={click}>{profile.rival ? 'Rival pinned' : 'Pin as rival'}</button>{error ? <span class="soc-err" role="alert">{error}</span> : null}</>
 }
 const privacy = () => import('./Privacy'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved')
+const highlights = () => import('../stories/Highlights')
 const MINE = [[undefined, 'My laps'], ['progress', 'Progress'], ['goals', 'Goals'], ['saved', 'Saved'], ['privacy', 'Settings']] as const, THEIRS = [[undefined, 'Laps'], ['progress', 'Progress']] as const
 const TITLES: Record<MeTab, string> = { progress: 'Progress', goals: 'Goals and rivals', saved: 'Saved laps', privacy: 'Settings' }
 
@@ -173,6 +174,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           </div>
         ) : null}
       </header>
+      {blocked ? null : <Later key={`kept ${user.handle}`} quiet load={highlights} with={{ handle: user.handle }} />}
       <section aria-labelledby="soc-laps">
         <h2 id="soc-laps" class="soc-sr">{tab ? TITLES[tab] : 'Laps'}</h2>
         {blocked ? null : (

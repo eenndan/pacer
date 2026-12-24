@@ -3,15 +3,6 @@
 .mark-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--dim); }
 .mark-dot[data-c=cyan] { background: #5BC8E0; } .mark-dot[data-c=purple] { background: #B794F6; } .mark-dot[data-c=blue] { background: #7FA8F5; }
 .mark-dot[data-c=coral] { background: #E89B6B; } .mark-dot[data-c=lime] { background: #9FD66B; } .mark-dot[data-c=warn] { background: var(--mid, #EFE45A); } .mark-dot[data-c=bad] { background: var(--slower); }
-.mark-bar { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }
-.mark-bar > *, .mark-dialog :is(input, select, button) { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: var(--t-s); color: var(--fg); background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); }
-.mark-bar input { flex: 1 1 11em; min-width: 0; } .mark-bar button, .mark-dialog button { cursor: pointer; }
-.mark-bar button:disabled { color: var(--dim); border-color: var(--line-2); cursor: default; }
-.mark-said { min-height: 1.5em; margin: 0 0 var(--s2); }
-.stats-marks { width: 100%; } .stats-table.stats-marks :is(th, td) { text-align: left; }
-.stats-marks thead button { min-height: var(--tap); padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.stats-table.stats-marks tbody td:last-child { white-space: normal; min-width: 14em; overflow-wrap: anywhere; }
-.stats-table.stats-marks tr.sel { background: var(--sel); } .stats-marks .mark-dot { margin-right: var(--s2); }
 .mark-dialog { box-sizing: border-box; width: min(420px, calc(100vw - 2 * var(--s3))); max-height: calc(100dvh - 2 * var(--s3)); overflow: auto; padding: var(--s5); color: var(--fg);
   background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r3); box-shadow: 0 8px 28px #0009; }
 .mark-dialog::backdrop { background: #0b0d11b3; }
@@ -23,3 +14,17 @@
 .mark-dialog .full { grid-column: 1 / -1; } .mark-acts { grid-column: 1 / -1; display: flex; gap: var(--s2); }
 .mark-dialog .primary { color: var(--on-acc); background: var(--acc); border-color: var(--acc); }
 @media (pointer: coarse) { .mark-bar :is(input, select), .mark-dialog :is(input, select) { font-size: 16px; } }
+
+/* the list (WEB-223) */
+.mark-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; } .mark-bar button[hidden] { display: none; }
+.mark-bar > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 16px 0 12px; border: 0; border-radius: 99px; font-size: 14px; font-weight: 650; } .mark-bar > .mark-add { flex: 1 1 auto; background: var(--fg); color: var(--bg); } .mark-bar > .mark-add:hover { opacity: .9; } .mark-bar > .mark-add:disabled { background: var(--p3); color: var(--fg-2); }
+.mark-bar .seg { flex: 1 1 auto; background: var(--p); } .mark-bar > .mark-order { width: 40px; padding: 0; background: var(--p); }
+.mark-find { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--p); color: var(--fg-2); } .mark-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; outline: none; } .mark-find:focus-within { outline: 2px solid var(--acc); }
+.mark-said { margin: 0 0 8px; font-size: 13px; color: var(--fg-2); }
+.mark-list { margin: 0 -8px; padding: 0; list-style: none; } .mark-list li { border-radius: 12px; } .mark-list li.sel { background: var(--p3); }
+.mark-go { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 52px; padding: 9px 8px; border: 0; border-radius: 12px; background: none; text-align: left; } .mark-go:hover { background: color-mix(in srgb, var(--p3) 60%, transparent); }
+.mark-go .mark-dot { margin-top: 5px; } .mark-what { flex: 1; min-width: 0; overflow-wrap: anywhere; } .mark-what b { display: block; font-size: 15px; font-weight: 650; line-height: 20px; } .mark-what span { display: block; font-size: 13px; line-height: 18px; color: var(--fg-2); }
+.mark-when { flex: none; font-size: 14px; font-weight: 650; line-height: 20px; text-align: right; font-variant-numeric: tabular-nums; } .mark-when small { display: block; font-size: 12px; font-weight: 450; line-height: 16px; color: var(--fg-2); }
+.mark-does { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 10px 30px; } .mark-does button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 99px; background: var(--hair); font-size: 13px; font-weight: 600; } .mark-does button:hover { background: var(--hair-2); }
+.mark-none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 12px 20px; color: var(--fg-2); font-size: 14px; line-height: 20px; text-align: center; } .mark-none p { margin: 0; text-wrap: balance; } .mark-none b { font-size: 17px; color: var(--fg); }
+@media (pointer: coarse) { .mark-bar > button, .mark-does button { min-height: 44px; } .mark-find { height: 44px; } }
