@@ -78,7 +78,7 @@ export function QuickMap(props: { st: Studio; stage?: boolean }) {
   const press = useRef<[number, number] | null>(null)
   const won = answer && slots.length > 1 ? winners(answer.parts) : [], count = slots.map((_, i) => won.filter((w) => w === i).length), level = won.filter((w) => w === null).length
   return (
-    <section class={`cs-map ${props.stage ? 'on-stage' : ''}`} aria-label="Who is quicker where">
+    <section class={`cs-map ${props.stage ? 'on-stage' : ''}`} data-theme={props.stage ? 'dark' : undefined} aria-label="Who is quicker where">
       {/* The stage would play at a press: this is the map's own. */}
       <div class="cs-map-box" onPointerDown={(e) => { e.stopPropagation(); press.current = [e.clientX, e.clientY] }} onPointerMove={over} onPointerLeave={() => { tip.current!.hidden = true; st.hoverAt(null) }}
         onPointerUp={(e) => { const p = press.current; press.current = null; if (!p || Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 8) return; const h = hit(e); if (h && h.part !== part) st.select(h.part); else if (part !== null) st.whole() }}>
