@@ -1,6 +1,9 @@
 // Where a gap lies that no one corner holds (WEB-241): two laps can be apart by more than GPS can miss, and level in every part. Pure.
 import { type CompareAnswer, sumLevel } from './types'
 
+/** What is said, everywhere, of a gap that no one corner holds (WEB-266): a clip, a chat, a duel, a card. A full stop is the sentence's own. */
+export const SPREAD = 'Spread over the lap'
+
 const NTH = ['first', 'middle', 'last'] as const
 /** The third of the lap where most of the gap between two laps came, by whole parts; null: in none, or by no more than GPS can tell. */
 export function thirdOf(a: Pick<CompareAnswer, 'parts' | 'unsteady'>, focus: number, ref: number): (typeof NTH)[number] | null {

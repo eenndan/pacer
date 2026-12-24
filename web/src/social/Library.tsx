@@ -13,7 +13,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
-import { type SessionRecord, homeOf, nameOf, refsOf, unsure } from '../store/sessions'
+import { canKeep, type SessionRecord, homeOf, nameOf, refsOf, unsure } from '../store/sessions'
 import { opener, reopen } from '../store/recent'
 import { First } from './First'
 import { More } from './grow'
@@ -48,6 +48,9 @@ export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
 // `rows`: so many are drawn (WEB-148).
 const ROWS = 40
+/** Of more than so many a heading is a month, not a day. */
+const MANY = 12
+const month = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), short = (ms: number): string => (new Date(ms).getFullYear() === new Date().getFullYear() ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : day(ms))
 type Tab = 'recordings' | 'tracks' | 'friends'
 const view: { text: string; track: string; sky: string; order: Order; rows: number; tab: Tab } = { text: '', track: '', sky: '', order: 'newest', rows: ROWS, tab: 'recordings' }
 /** WEB-172: the conditions filter's last (library_dialog._NO_RECORD). */
@@ -133,16 +136,16 @@ function Sheet(props: SheetOf) {
 
 /** A browser that keeps no links says so on every card's sheet, not on every card. */
 const ALERT: Partial<Record<Files, string>> = { gone: 'Files not found', changed: 'Files changed' }
-function Card(props: { k: Kept; files?: Files; open: boolean; behind: string; picking: boolean; picked: number; onPick: () => void; onOpen: () => void; onMore: () => void }) {
+function Card(props: { k: Kept; files?: Files; open: boolean; /** The day, where the heading does not say it. */ on: string; behind: string; picking: boolean; picked: number; onPick: () => void; onOpen: () => void; onMore: () => void }) {
   const { k: { rec, shared }, files, picking, picked } = props, name = nameOf(rec), bad = files && ALERT[files], can = rec.cached && rec.fastestN !== null, wet = rec.diary?.conditions
   return (
     <li data-id={rec.id} class={picked ? 'picked' : ''}>
       <button type="button" class="lib-poster" aria-pressed={picking ? !!picked : undefined} disabled={picking && !can} aria-label={`${picking ? 'Pick' : 'Open'} ${name}, best lap ${lapTime(rec.fastestS)}`} onClick={picking ? props.onPick : props.onOpen}>
-        <Poster rec={rec} />
+        <Poster rec={rec} titled />
         {picking && can ? <span class="lib-pick">{picked || null}</span> : props.open ? <span class="lib-now">Open now</span> : null}
         {bad ? <span class="lib-bad" title={FILES[files][1]}><Icon name="warning-circle" size={16} />{bad}</span> : null}
       </button>
-      <div class="lib-under"><p><b>{name}</b><span class="k-meta">{[plural(rec.lapCount, 'lap'), wet ? TAG_LABELS[wet] : '', shared.length ? 'shared' : '', props.behind].filter(Boolean).join(' · ')}</span></p>
+      <div class="lib-under"><p><b>{name}</b><span class="k-meta">{[props.on, plural(rec.lapCount, 'lap'), wet ? TAG_LABELS[wet] : '', shared.length ? 'shared' : '', props.behind].filter(Boolean).join(' · ')}</span></p>
         <button type="button" class="k-icon-btn lib-dots" aria-label={`More for ${name}`} onClick={props.onMore}><Icon name="dots-three" /></button></div>
     </li>
   )
@@ -218,6 +221,8 @@ export default function Library() {
     })()
     return () => void (live = false)
   }, [all])
+  const [off, setOff] = useState(false)
+  useEffect(() => { if (all && !all.length) void canKeep().then((ok) => setOff(!ok)) }, [all])
   // Another tab may have opened, named or removed one meanwhile.
   useEffect(() => {
     const on = () => { if (!document.hidden && !document.querySelector('.lib-form')) void kept().then(page.set, () => {}) }
@@ -269,8 +274,8 @@ export default function Library() {
   const pick2 = (k: Kept) => setPicks((p) => { const was = p ?? []; return was.includes(k.rec.id) ? was.filter((x) => x !== k.rec.id) : [...was.slice(-1), k.rec.id] })
   const two = (picks ?? []).map((id) => all?.find((k) => k.rec.id === id)).filter((k): k is Kept => !!k), at = (k: Kept) => `${k.token}.${k.rec.fastestN}`
   const skies = [...TAGS.filter((t) => all?.some((k) => k.rec.diary?.conditions === t)), ...(all?.some((k) => k.rec.diary) && all.some((k) => !k.rec.diary) ? [NO_RECORD] : [])]
-  const byDays = v.order === 'newest', groups: [string, Kept[]][] = []
-  for (const k of drawn) { const d = byDays ? day(drivenAt(k.rec)) : '', last = groups[groups.length - 1]; if (last && last[0] === d) last[1].push(k); else groups.push([d, [k]]) }
+  const byDays = v.order === 'newest', months = byDays && rows.length > MANY, groups: [string, Kept[]][] = []
+  for (const k of drawn) { const at = drivenAt(k.rec), d = months ? month(at) : byDays ? day(at) : '', last = groups[groups.length - 1]; if (last && last[0] === d) last[1].push(k); else groups.push([d, [k]]) }
   if (!all) return <div class="soc-library" aria-busy="true" aria-label="Loading your recordings"><Skeleton h={28} w={160} /><Skeleton class="lib-wait" h={230} /><div class="lib-grid">{[1, 2, 3, 4].map((i) => <Skeleton key={i} ratio="4 / 5" />)}</div></div>
   return (
     <div class="soc-library">
@@ -281,7 +286,7 @@ export default function Library() {
       </header>
       <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }, { value: 'friends', label: 'Friends' }]} />
       {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
-        <First title="Your track days" line="Every video you add, lap by lap." />
+        <First title="Your track days" line={off ? 'This browser keeps nothing: its storage is off or full. A video you add still opens.' : 'Every video you add, lap by lap.'} />
       ) : (
         <>
           {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => k.rec.track === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}
@@ -299,7 +304,7 @@ export default function Library() {
             <section key={d || 'all'} aria-label={d || 'Recordings'}>
               {d ? <h2 class="k-head lib-day">{d}</h2> : null}
               <ul class="lib-grid">
-                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
+                {of.map((k) => <Card key={k.rec.id} k={k} files={files[k.rec.id]} open={k.rec.id === openId} on={byDays && !months ? '' : short(drivenAt(k.rec))} behind={behind(k)} picking={!!picks} picked={(picks?.indexOf(k.rec.id) ?? -1) + 1} onPick={() => pick2(k)} onOpen={() => void open(k.rec)} onMore={() => more(k)} />)}
               </ul>
             </section>
           ))}
