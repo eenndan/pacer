@@ -8,16 +8,16 @@ export const MAX_LAPS = 4
 export const LEVEL_S = 0.07
 /** What GPS can tell of a part of the lap, ms: twice the σ of a difference between two laps, measured on laps whose truth is known (partTruth.ts;
  *  web/docs/next/compare.md §9). A corner's two edges are put in place by GPS, and it turns between them, so the error does not cancel as along a
- *  straight; it is a distance, so in a slow corner it is more time. The second figure is for a lap whose clock is not steady (steady.ts). */
-const LEVELS = { corner: [100, 150], slow: [150, 200], way: [70, 120], /** All the straights together. */ ways: [140, 300], /** A third of the lap. */ third: [130, 180] } as const
+ *  straight; it is a distance, so in a slow corner it is more time. By how unsteady the lap's clock is (steady.ts): 0 steady, to 3. */
+const LEVELS = { corner: [100, 150, 200, 300], slow: [150, 200, 300, 500], way: [70, 120, 210, 400], /** All the straights together. */ ways: [140, 300, 440, 1000], /** A third of the lap. */ third: [130, 180, 350, 700] } as const
 /** 58 km/h at the slowest point: under it a corner is a slow one, m/s. */
 export const SLOW_MS = 16
 /** What one lap asks for in a part; `min`: its slowest speed in the corner, none on the way between two. */
-export const levelOf = (min: number | undefined, unsteady: boolean): number => LEVELS[min === undefined ? 'way' : min < SLOW_MS ? 'slow' : 'corner'][unsteady ? 1 : 0]
+export const levelOf = (min: number | undefined, unsteady: number): number => LEVELS[min === undefined ? 'way' : min < SLOW_MS ? 'slow' : 'corner'][unsteady]!
 /** Under this many ms two laps, by their slots, are level in a part: the worse of the two decides. The one place that says so. */
 export const partLevel = (p: Pick<Part, 'level'>, i = 0, j = 1): number => Math.max(p.level[i] ?? 0, p.level[j] ?? 0)
 /** The same for many parts taken together. */
-export const sumLevel = (a: Pick<CompareAnswer, 'unsteady'>, of: 'ways' | 'third', i = 0, j = 1): number => LEVELS[of][a.unsteady[i] || a.unsteady[j] ? 1 : 0]
+export const sumLevel = (a: Pick<CompareAnswer, 'unsteady'>, of: 'ways' | 'third', i = 0, j = 1): number => LEVELS[of][Math.max(a.unsteady[i] ?? 0, a.unsteady[j] ?? 0)]!
 /** 1.8 km/h, in m/s: under this two speeds are level. */
 export const LEVEL_MS = 0.5
 
@@ -37,7 +37,7 @@ export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: 
 export type Span = readonly [from: number, to: number]
 export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes: Span[] }
 export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }
-export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: its clock and its speed do not agree (steady.ts), so more is level. */ unsteady: boolean[] }
+export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: how far its clock and its speed are from agreeing, 0 to 3 (steady.ts): the further, the more is level. */ unsteady: number[] }
 
 /** `diff`: the speed difference to the reference. */
 export type Channel = 'delta' | 'speed' | 'diff' | 'across' | 'along' | 'pedals'

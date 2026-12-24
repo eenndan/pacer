@@ -41,7 +41,7 @@ export function codecName(fourcc: string | undefined): string {
 /** The worker half: codec string, bitrate, WebCodecs support. Null when there is no worker. */
 async function askWorker(file: File): Promise<ProbeReply | null> {
   if (typeof Worker === 'undefined') return null
-  const w = new Worker(new URL('./proxy.worker.ts', import.meta.url), { type: 'module' })
+  const w = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'proxy' })
   try {
     return await new Promise<ProbeReply | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), 8000)

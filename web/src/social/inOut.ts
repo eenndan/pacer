@@ -4,7 +4,7 @@
 
 import { collection, wipe } from '../community/store'
 import { LETTERS, dropLetter } from '../friends/letters'
-import { SOUNDS, dropOwnSounds } from '../talk/keep'
+import { SOUNDS, dropOwnSounds, sweepTalks } from '../talk/keep'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
 import { LOCK, holding, release } from './clipState'
@@ -167,6 +167,7 @@ async function strays(id: string, names: string[]): Promise<string[]> {
  *  files holds its lock, and what is to go is looked up again under that lock. A record without its file is told so when it is read. */
 export async function sweep(): Promise<number> {
   if (await get('social', '~restoring').catch(() => null)) await import('./backup').then((m) => m.tidy())   // a restore cut short (WEB-157)
+  await sweepTalks().catch((e) => console.warn('[talk]', e))
   if (!navigator.locks || !canWriteFiles()) return 0
   const by = new Map<string, string[]>()
   let gone = 0

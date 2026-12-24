@@ -1,13 +1,21 @@
 // Who reviews (WEB-220): the corners with what each costs, notes at places, what to work on first; sent as a whole, once.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { RefObject } from 'preact'
+import { lapTime } from '../app/format'
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
 import { toast } from '../kit/toast'
 import { asMe } from '../community/asMe'
 import { sendReview } from '../community/api/reviews'
 import type { NoteKind, ReviewRequest } from '../community/types'
+import { SheetRow, openSheet } from '../kit/Sheet'
+import { api } from '../social/api'
+import type { LapPost } from '../social/contracts'
 import { lineOf } from '../social/ui'
+import Kept from '../talk/Kept'
+import { NoRoom, dropDraft } from '../talk/keep'
+import { talkHref } from '../talk/live'
+import { useWaiting } from '../talk/useWaiting'
 import { forget, useDraft, type Draft } from './drafts'
 import { starters } from './facts'
 import { Facts, KINDS, Kind, Losses } from './Notes'
@@ -17,6 +25,16 @@ import { cornerAt, type Laps } from './useLaps'
 export function Workspace(props: { q: ReviewRequest; laps: Laps; lit: number | null; stage: RefObject<StageHandle>; onLit: (n: number | null) => void; onDraft: (d: Draft) => void; onSent: () => void }) {
   const { q, laps, lit } = props, [d, change] = useDraft(q.id), [kind, setKind] = useState<NoteKind>('try'), [here, setHere] = useState<number | null>(null), [all, showAll] = useState(false), [busy, set] = useState(false), field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => props.onDraft(d), [d])
+  const waits = useWaiting(`review:${q.id}`, () => {}), spoken = waits.d, [full, noRoom] = useState(false), [mine, own] = useState<LapPost | null>(null)
+  useEffect(() => { if (!!spoken !== !!d.talk) change({ talk: spoken ? true : undefined }) }, [spoken, d.talk])
+  // The answerer's own quickest lap there that others may see, of the class asked about first.
+  useEffect(() => { void api.myLaps(q.lap.track.id).then((l) => { const all = l.filter((p) => p.id !== q.lap.id && p.visibility !== 'private').sort((a, b) => Number(b.vehicleClass === q.lap.vehicleClass) - Number(a.vehicleClass === q.lap.vehicleClass) || a.lapTimeS - b.lapTimeS); own(all[0] ?? null) }, () => {}) }, [q.id])
+  const talk = () => {
+    // Neither a lap that was asked about beside it nor one of one's own: the studio finds one.
+    const go = (vs?: string) => { location.hash = talkHref([...(vs ? [vs] : []), q.lap.id], { to: 'review', id: q.id, lap: q.lap.id }) }
+    if (!q.vs || !mine || mine.id === q.vs.id) return go(q.vs?.id ?? mine?.id)
+    void openSheet({ title: 'Talk over their lap' }, (close) => <>{([[q.vs!, `Against ${q.vs!.author.name}`], [mine, 'Against your lap']] as const).map(([p, title]) => <SheetRow key={p.id} icon={<Icon name="square-split-horizontal" />} title={title} line={lapTime(p.lapTimeS)} onClick={() => { close(); go(p.id) }} />)}</>)
+  }
   const text = d.writing ?? '', row = here !== null ? cornerAt(laps, here) : laps.rows.find((r) => r.n === lit), corner = row?.n ?? null
   const place = here !== null ? here : row?.apex ?? 0, said = corner !== null ? `C${corner}` : `${Math.round(place * laps.lengthM)} m`
   const hints = useMemo(() => (row ? starters(row, kind) : []), [row, kind])
@@ -28,15 +46,18 @@ export function Workspace(props: { q: ReviewRequest; laps: Laps; lit: number | n
     setHere(null)
   }
   // The words not added yet go with it: nobody loses them by pressing Send.
-  const loose = !!text.trim(), count = d.notes.length + (loose ? 1 : 0), first = d.first ?? (loose && kind === 'try' ? corner : null), firsts = [...new Set([...(first !== null ? [first] : []), ...d.notes.flatMap((n) => n.corner ?? []), ...[...laps.rows].sort((a, b) => b.dMs - a.dMs).slice(0, 3).map((r) => r.n)])].sort((a, b) => a - b)
+  const loose = !!text.trim(), count = d.notes.length + (loose ? 1 : 0), worst = [...laps.rows].sort((a, b) => b.dMs - a.dMs)[0]?.n ?? null, first = d.first ?? (loose && kind === 'try' ? corner : null) ?? (spoken && !count ? q.corners[0] ?? worst : null), firsts = [...new Set([...(first !== null ? [first] : []), ...d.notes.flatMap((n) => n.corner ?? []), ...[...laps.rows].sort((a, b) => b.dMs - a.dMs).slice(0, 3).map((r) => r.n)])].sort((a, b) => a - b)
   const go = async () => {
-    if (!count || first === null) return
+    if ((!count && !spoken) || first === null) return
     set(true)
+    noRoom(false)
     const notes = [...d.notes, ...(loose ? [{ kind, atM: Math.round(place * laps.lengthM), text: text.trim() }] : [])].sort((a, b) => a.atM - b.atM).map(({ kind, atM, text }) => ({ kind, atM, text }))
-    try { await sendReview(q.id, { notes, first, summary: d.summary.trim() }); await forget(q.id); toast(`Review sent to ${q.lap.author.name}`); props.onSent() } catch (e) { set(false); toast(lineOf(e), { bad: true }) }
+    try { await sendReview(q.id, { notes, first, summary: d.summary.trim(), ...(spoken ? { spoken: { a: spoken.a!, b: spoken.b!, talk: spoken.talk } } : {}), ...(spoken?.bytes ? { sound: spoken.bytes } : {}) }); if (spoken) { await waits.rest(); await dropDraft(spoken.id).catch(() => {}) } await forget(q.id); toast(`Review sent to ${q.lap.author.name}`); props.onSent() } catch (e) { set(false); if (e instanceof NoRoom) noRoom(true); else toast(lineOf(e), { bad: true }) }
   }
   return (
     <div class="rw">
+      {spoken ? <Kept a={spoken.a!} b={spoken.b!} talk={spoken.talk} sound={async () => spoken.bytes ?? null} onWords={waits.words} onRemove={() => waits.remove()} onMute={full ? () => { waits.muted(); noRoom(false) } : undefined} />
+        : <button type="button" class="k-btn wide" onClick={talk}><Icon name="microphone" size={20} />Answer by voice</button>}
       <section>
         <h2 class="k-head">{laps.vs ? 'Where the time goes' : 'Corners'}</h2>
         <Losses rows={laps.rows} lit={lit} asked={q.corners} alone={!laps.vs} all={all} onPick={pick} />
@@ -61,7 +82,7 @@ export function Workspace(props: { q: ReviewRequest; laps: Laps; lit: number | n
         <h2 class="k-head" id="rw-first">First thing to work on</h2>
         <div class="k-chips" role="radiogroup" aria-labelledby="rw-first">{firsts.map((n) => <button key={n} type="button" role="radio" aria-checked={first === n} class={`k-chip ${first === n ? 'on' : ''}`} onClick={() => change({ first: n })}>C{n}</button>)}</div>
         <input type="text" class="rw-sum" maxLength={280} placeholder="In one line (optional)" aria-label="The review in one line" value={d.summary} onInput={(e) => change({ summary: e.currentTarget.value })} />
-        <button type="button" class="k-btn primary big wide" disabled={!count || first === null || busy} onClick={(e) => void asMe(e.currentTarget, go)}>{count ? `Send review, ${count} ${count === 1 ? 'note' : 'notes'}` : 'Send review'}</button>
+        <button type="button" class="k-btn primary big wide" disabled={(!count && !spoken) || first === null || busy} onClick={(e) => void asMe(e.currentTarget, go)}>{count ? `Send review, ${count} ${count === 1 ? 'note' : 'notes'}` : 'Send review'}</button>
       </section>
     </div>
   )

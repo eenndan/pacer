@@ -56,7 +56,7 @@ export function startProxy(files: ChapterFile[], session: Session, lap: Lap | nu
     // Clipped to the chapter the lap starts in: past the seam playback rolls on to the next source.
     lapSpan = { n: lap.n, chapter: ch, fromLocal: pos.localT, toLocal: lap.endMediaT - (starts[ch] ?? 0) }
   }
-  const w = new Worker(new URL('./proxy.worker.ts', import.meta.url), { type: 'module' })
+  const w = new Worker(new URL('../export/media.worker.ts', import.meta.url), { type: 'module', name: 'proxy' })
   let over = false
   const end = () => {
     over = true

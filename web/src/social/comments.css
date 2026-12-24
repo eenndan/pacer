@@ -64,8 +64,6 @@
 .soc-does button { min-height: 32px; padding: 0 var(--s2); border: 0; background: none; color: var(--fg-2); font-size: var(--t-s); } .soc-does button:hover { color: var(--fg); }
 .soc-does [aria-pressed="true"] { color: var(--flame-t); font-weight: 650; }
 @media (pointer: coarse) { .soc-does button { min-height: var(--tap); min-width: var(--tap); } }
-.soc-comments .soc-comments { margin-top: var(--s3); padding-left: var(--s3); gap: var(--s3); } .soc-comments p { overflow-wrap: anywhere; }
 .soc-rewrite { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); } .soc-rewrite .soc-naming { flex-basis: 200px; } .soc-rewrite .soc-err { flex-basis: 100%; }
 .soc-toast p { position: fixed; z-index: 20; bottom: calc(var(--bar-b, 52px) + var(--s4)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: calc(100vw - 2 * var(--s3)); margin: 0; padding: 0 0 0 var(--s4); min-height: 48px; border-radius: var(--r-m); background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 600; box-shadow: var(--e2); }
 .soc-toast button { border: 0; background: none; color: inherit; font-weight: 800; font-size: 14px; } .soc-toast span:last-child { padding-right: var(--s4); }
-.w-side .cm { --cm-foot: 0px; padding: 0 var(--s4); --cm-bg: var(--panel); }

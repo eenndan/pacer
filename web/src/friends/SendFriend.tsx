@@ -7,7 +7,7 @@ import { asNamed } from '../community/asMe'
 import { analyses, analysis } from '../community/api/analyses'
 import type { Analysis, Attach } from '../community/types'
 import type { Slot } from '../compare/store'
-import { slotOf } from '../compare/storeLaps'
+import { slotOf, sourceOf } from '../compare/storeLaps'
 import { keep } from '../export/saveTo'
 import { Avatar } from '../kit/Avatar'
 import { Icon, type IconName } from '../kit/Icon'
@@ -17,11 +17,11 @@ import { openSheet } from '../kit/Sheet'
 import { TrackArt } from '../kit/TrackArt'
 import { LEVEL_S } from '../compare/types'
 import { api } from '../social/api'
-import { CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type SharedLap, type User, type VehicleClass } from '../social/contracts'
+import { CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type SharedLap, type User, VISIBILITIES, type VehicleClass, type Visibility } from '../social/contracts'
 import { checkLap, fileName, idOf, writeLapFile } from '../social/lapFile'
 import { sourcesOf } from '../social/mine'
-import { lineOf, preparing, useMedia } from '../social/ui'
-import { keepLap } from './keepLap'
+import { WHO, lineOf, preparing, useMedia } from '../social/ui'
+import { keepLap, postOf } from './keepLap'
 import { NOTE_MAX, renamed, type Letter } from './letter'
 import { letterOf, noteSent } from './letters'
 import { clockOf, type Talk } from '../talk/clock'
@@ -137,21 +137,33 @@ function Send(props: ToSend & { me: User; close: () => void }) {
 }
 
 /** A lap nobody shared yet: what a lap says of its kart and the day is asked first, then it is mine and only mine. */
-function About(props: { slot: Slot; done: (is: { vehicleClass: VehicleClass; conditions: Conditions }) => Promise<void> }) {
-  const [cls, setCls] = useState<VehicleClass>(props.slot.post.vehicleClass), [sky, setSky] = useState<Conditions>('Dry'), [busy, hold] = useState(false), [error, say] = useState<string | null>(null)
+function About(props: { slot: Slot; /** Others are to see it (WEB-268). */ others?: boolean; done: (is: { vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility }) => Promise<void> }) {
+  const [who, setWho] = useState<Visibility>(props.others ? 'public' : 'private'), [cls, setCls] = useState<VehicleClass>(props.slot.post.vehicleClass), [sky, setSky] = useState<Conditions>('Dry'), [busy, hold] = useState(false), [error, say] = useState<string | null>(null)
   useEffect(() => { const id = props.slot.post.track.id; if (id) void api.myLaps(id).then((l) => { if (l[0]) setCls(l[0].vehicleClass) }, () => {}) }, [])
   return (
-    <form class="save" onSubmit={(e) => { e.preventDefault(); hold(true); props.done({ vehicleClass: cls, conditions: sky }).catch((x: Error) => { say(x instanceof DOMException ? 'That did not work. Try again.' : x.message); hold(false) }) }}>
+    <form class="save" onSubmit={(e) => { e.preventDefault(); hold(true); props.done({ vehicleClass: cls, conditions: sky, visibility: who }).catch((x: Error) => { say(x instanceof DOMException ? 'That did not work. Try again.' : x.message); hold(false) }) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={props.slot.post.trace} foot={0} /></span><div><LapTime s={props.slot.post.lapTimeS} size="l" /><p class="k-meta">{props.slot.post.track.name}</p></div></div>
       <div><h3 class="save-h">Class</h3><div class="k-chips">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={c === cls} onClick={() => setCls(c)}>{c}</Chip>)}</div></div>
       <div><h3 class="save-h">Track was</h3><div class="k-chips">{CONDITIONS.map((c) => <Chip key={c} on={c === sky} onClick={() => setSky(c)}>{c}</Chip>)}</div></div>
+      {props.others ? <div><h3 class="save-h">Who sees your laps</h3><div class="k-chips">{VISIBILITIES.filter((v) => v !== 'private').map((v) => <Chip key={v} on={v === who} onClick={() => setWho(v)}>{WHO[v]}</Chip>)}</div></div> : null}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <p class="k-meta save-in"><Icon name="lock-simple" size={18} />Kept with your laps. Only you see it here.</p>
+      {props.others ? null : <p class="k-meta save-in"><Icon name="lock-simple" size={18} />Kept with your laps. Only you see it here.</p>}
       <button type="submit" class="k-btn primary big wide" disabled={busy}>{busy ? 'One moment…' : 'Next'}</button>
     </form>
   )
 }
 
+/** Laps of a recording as posts of mine, for a talk over them (WEB-268); asked about once. Null: closed without an answer. */
+export async function keepSlots(slots: readonly Slot[], others: boolean): Promise<LapPost[] | null> {
+  let out: LapPost[] | null = null
+  const had = await Promise.all(slots.map(async (x) => { if (!x.local) return api.post(x.key); const from = await sourceOf(x.key); return from && postOf(from.s, from.lap) }))
+  if (had.every((p) => p)) return had as LapPost[]
+  await asNamed(null, async () => {
+    const about = slots.find((x) => x.local)!
+    await openSheet({ title: slots.filter((x) => x.local).length > 1 ? 'About these laps' : 'About this lap' }, (close) => <About slot={about} others={others} done={async (is) => { const all: LapPost[] = []; for (const x of slots) all.push(await keepLap(x, is)); out = all; close() }} />)
+  })
+  return out
+}
 /** The analysis I wrote of these two, the last one. */
 const writtenOf = async (a: string, b: string): Promise<Analysis | null> => (await analyses({ lapId: a }).catch(() => ({ items: [] as Analysis[] }))).items.find((x) => x.mine && [x.a.id, x.b.id].includes(b)) ?? null
 

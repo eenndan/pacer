@@ -5,8 +5,9 @@
 import type { LapTrace } from '../social/contracts'
 
 const REACH_S = 1.5       // either side: longer than a packet, shorter than what a slow drift takes
-/** On laps whose truth is known (partTruth.ts): GPS9 with a good sky 6 to 10, GPS5 13 to 27, GPS9 with a poor one 9 to 16. */
-export const UNSTEADY_MS = 12
+/** On laps whose truth is known (partTruth.ts): GPS9 with a good sky 6 to 10, GPS5 13 to 27, GPS9 with a poor one 9 to 16. A real recording
+ *  was at 16 to 73 (WEB-269): past 20, and past 30, what GPS can tell is less again. */
+export const UNSTEADY_MS = [12, 20, 30] as const
 /** The σ of a lap's clock against the clock its speeds make, over a few seconds, ms. 0: too short to tell. */
 export function clockNoise({ t, speed, lengthM }: Pick<LapTrace, 't' | 'speed' | 'lengthM'>): number {
   const n = t.length, ds = lengthM / (n - 1), off = [0], sum = [0, 0], end = t[n - 1]! - REACH_S
@@ -25,4 +26,5 @@ export function clockNoise({ t, speed, lengthM }: Pick<LapTrace, 't' | 'speed' |
   }
   return many ? 1000 * Math.sqrt(all / many) : 0
 }
-export const unsteady = (l: Pick<LapTrace, 't' | 'speed' | 'lengthM'>): boolean => clockNoise(l) >= UNSTEADY_MS
+/** 0: steady; 1 to 3: which of them it is past. */
+export const unsteady = (l: Pick<LapTrace, 't' | 'speed' | 'lengthM'>): number => { const ms = clockNoise(l); return UNSTEADY_MS.filter((at) => ms >= at).length }

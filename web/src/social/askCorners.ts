@@ -5,7 +5,7 @@
 import { askCompare } from '../compare/ask'
 import type { Aligned } from '../compare/types'
 import type { LapTelemetry, Track } from './contracts'
-import type { AskParts, AskWalk, Parts } from './corners.worker'
+import type { AskParts, AskWalk, Parts } from './cornerAsk'
 import { type Compared, type Corner, comparedOf } from './learn'
 import type { Walk } from './lessonWork'
 
@@ -31,7 +31,7 @@ class NotStarted extends Error {}
 
 function run(q: AskParts | AskWalk): Promise<Parts | Walk> {
   return new Promise((ok, no) => {
-    const w = new Worker(new URL('./corners.worker.ts', import.meta.url), { type: 'module' })
+    const w = new Worker(new URL('../compare/compare.worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = (e: MessageEvent<Parts | Walk>) => { ok(e.data); w.terminate() }
     w.onerror = (e) => { no(e.message ? new Error(e.message) : new NotStarted('the corners worker did not start')); w.terminate() }
     w.postMessage(q)

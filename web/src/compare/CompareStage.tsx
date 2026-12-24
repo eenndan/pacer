@@ -8,28 +8,16 @@ import { warped } from '../social/maths'
 import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
 import { saw, useHands } from '../talk/live'
-import ComparePlayer, { type Mark, type PlayerSide, type Stop } from './ComparePlayer'
+import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
 import { attachOf, post } from './Tray'
-import { type Slot, type Studio, useStudio } from './store'
+import { type Studio, useStudio } from './store'
 import { sampleLap } from '../cards/duoFilm'
-import { U, kmh } from '../app/format'
-import { type CompareClip, type CornerCard, type Span, LEVEL_S, partLevel } from './types'
+import { nameIn, nameOf } from './names'
+import { stopsOf } from './stops'
+import { type CompareClip, type Span, LEVEL_S, partLevel } from './types'
 
-export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
-/** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
-export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
-  : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : nameOf(x.post))
-
-const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-/** What two laps are called on a picture that leaves here (WEB-266), where "You" and "Your other lap" tell nobody which is which: by the driver, and
- *  of one driver by the lap's number, else by the day, else by the hour. */
-export function namesOf(slots: readonly [Slot, Slot]): [string, string] {
-  const [a, b] = slots, of = (f: (x: Slot) => string): [string, string] | null => { const p = f(a), q = f(b); return p !== q ? [p, q] : null }
-  if (!(a.post.mine && b.post.mine) && a.post.author.id !== b.post.author.id) return [a, b].map((x) => (x.local ? nameIn(slots, x, b) : x.post.author.name)) as [string, string]
-  const num = (x: Slot) => (x.local ? x.post.caption : day(x.post.createdAt)), when = (x: Slot) => day(x.post.createdAt)
-  return of(num) ?? of((x) => `${num(x)}${x.local ? `, ${when(x)}` : ''}`) ?? of((x) => `${when(x)}, ${hour(x.post.createdAt)}`) ?? [`${when(a)}, 1`, `${when(b)}, 2`]
-}
+export { nameIn, nameOf }
 
 export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
   const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!, s.slots[s.focus]) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
@@ -84,15 +72,6 @@ export function CompareStage(props: { st: Studio }) {
         part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
-}
-/** Where a corner is worth a still of both, and what its card says of each lap there. Both are shown at one place: where the first of the two brakes. */
-export function stopsOf(c: CornerCard, [a, b]: readonly [number, number], lengthM: number): Stop[] {
-  const [x, y] = [c.laps[a], c.laps[b]], brakes = [x, y].flatMap((l) => (l && l.brakeM !== null ? [l.brakeM] : [])), both = (say: (l: NonNullable<typeof x>) => string): [string, string] => [x ? say(x) : '', y ? say(y) : '']
-  return [
-    ...(brakes.length ? [{ name: 'Brake', at: Math.max(0, c.apex - Math.max(...brakes) / lengthM), says: both((l) => (l.brakeM === null ? 'Does not brake here' : `Brakes ~${Math.round(l.brakeM * U.m)} ${U.dist} before apex`)) }] : []),
-    { name: 'Apex', at: c.apex, says: both((l) => `Slowest: ${kmh(l.min)} ${U.speed}`) },
-    { name: 'Exit', at: c.exit, says: both((l) => `Exit at ${kmh(l.exit)} ${U.speed}`) },
-  ]
 }
 /** Two laps of one recording differ by what they differ by; between people 0.07 s says nothing. */
 const bothMine = (st: Studio): boolean => { const k = st.s.pair.map((i) => st.s.slots[i]?.key ?? ''); return k.every((x) => x.startsWith('open-')) }
