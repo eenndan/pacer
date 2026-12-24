@@ -6,6 +6,6 @@
 .soc-comments .soc-comments { margin-top: var(--s3); padding-left: var(--s3); border-left: 2px solid var(--line); gap: var(--s3); } .soc-comments p { overflow-wrap: anywhere; }
 .soc-rewrite { margin-top: var(--s2); } .soc-rewrite .soc-naming { flex-basis: 200px; } .soc-rewrite .soc-err { flex-basis: 100%; }
 #soc-com:focus { outline: none; }
-.soc-toast p { position: fixed; z-index: 20; bottom: calc(52px + var(--s3)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: calc(100vw - 2 * var(--s3)); margin: 0;
+.soc-toast p { position: fixed; z-index: 20; bottom: calc(var(--bar-b) + var(--s3)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: calc(100vw - 2 * var(--s3)); margin: 0;
   padding: 0 0 0 var(--s4); min-height: var(--tap); border: 1px solid var(--line-2); border-radius: var(--r2); background: var(--raise); font-size: 14px; box-shadow: 0 4px 16px #0009; }
 .soc-toast button { border: 0; background: none; color: var(--acc); font-weight: 650; font-size: 14px; } .soc-toast span:last-child { padding-right: var(--s4); }

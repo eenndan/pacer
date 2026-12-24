@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="description" content="Lap times, track map and synced video from your GoPro, in the browser. Your video never leaves this device.">
 <title>Pacer — lap times from your GoPro video</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0b0d'/%3E%3Cpath d='M7 23a10 10 0 1 1 18 0' fill='none' stroke='%23ff5a1f' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 19l5-7' stroke='%23f5f5f7' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0b0d'/%3E%3Cpath d='M9 26V13a7 7 0 0 1 7-7h2a6.500 6.500 0 0 1 0 13h-4' fill='none' stroke='%23ff5a1f' stroke-width='4.500' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='19' r='3' fill='%23fff'/%3E%3C/svg%3E">
 <script>try{var t=localStorage.getItem('pacer.theme');document.documentElement.dataset.theme=t=='light'||t=='system'&&matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){}</script>
 <style>
   /* The one visual system: "Night session" (WEB-203, docs/next/design.md §2). A part of the page may be dark in both themes
@@ -45,22 +45,28 @@
     --t-xs:12px; --t-s:13px; --t-m:15px; --t-l:18px; --t-xl:28px;
     --font: ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
     --tap:44px;
-    --rail:0px; --bar-b:0px; --bar-t:0px; --gutter:24px;
+    --rail:244px; --bar-t:0px; --bar-b:0px; --gutter:24px;
   }
-  @media (max-width: 767px) { :root { --bar-b:calc(52px + env(safe-area-inset-bottom)); --gutter:16px; } }
+  /* The shell's room (WEB-203, kit/README.md): the rail at the left, on a phone a bar at the bottom and, on two pages, one at the top. */
+  @media (max-width: 1263px) { :root { --rail:72px; } }
+  body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=messages]) { --rail:72px; }
+  @media (max-width: 767px) {
+    :root, body[data-page] { --rail:0px; --bar-b:calc(50px + env(safe-area-inset-bottom)); --gutter:16px; }
+    body:is([data-page=home], [data-page=me]) { --bar-t:calc(48px + env(safe-area-inset-top)); }
+  }
   @supports (transition-timing-function:linear(0,1)) { :root {
     --spring:linear(0,.097,.315,.565,.79,.959,1.066,1.116,1.126,1.108,1.079,1.048,1.021,1.001,.99,.985,.984,.987,.991,.995,.998,1,1.002,1.002,1);
     --glide:linear(0,.065,.206,.369,.525,.658,.765,.846,.905,.946,.973,.989,.999,1.004,1.006,1.006,1.006,1.005,1.004,1.003,1); } }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);
+  html, body { height: 100%; margin: 0; } html { scrollbar-gutter: stable; background: var(--bg); }
+  body { padding: var(--bar-t) env(safe-area-inset-right) var(--bar-b) max(var(--rail), env(safe-area-inset-left)); background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);
     -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
   #app { min-height: 100%; display: flex; }
   button { font: inherit; font-size: var(--t-m); min-height: var(--tap); padding: 0 var(--s4);
     border-radius: var(--r2); cursor: pointer; border: 1px solid transparent; background: var(--raise);
     color: var(--fg); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   button:hover { background: var(--sf3); }
-  button.primary { background: var(--g-heat); border-color: transparent; color: var(--on-flame); font-weight: 700; }
+  button.primary { background: var(--g-heat) border-box; border-color: transparent; color: var(--on-flame); font-weight: 700; }
   button.primary:hover { filter: brightness(1.08); }
   button:disabled { opacity: .5; cursor: default; }
   button.primary:disabled { opacity: 1; background: var(--raise); color: var(--dim); }
@@ -71,48 +77,34 @@
   .note { color: var(--dim); font-size: var(--t-s); margin: 0; }
   .num, .tnum { font-variant-numeric: tabular-nums; }
 
-  /* The drop screen: the whole window is the target; the card is where to look. */
-  #drop { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: var(--s5); padding: var(--s6) var(--s4); text-align: center; }
-  .brand { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-l); font-weight: 700;
-    letter-spacing: .01em; margin: 0; }
-  .brand svg { width: 28px; height: 28px; }
-  .lede { margin: calc(-1 * var(--s3)) 0 0; color: var(--dim); }
-  .target { width: min(640px, 100%); display: flex; flex-direction: column; align-items: center;
-    gap: var(--s4); padding: var(--s6) var(--s5); border-radius: var(--r-xl); background: var(--sf1); }
-  .target svg { width: 40px; height: 40px; color: var(--acc); }
-  h1 { margin: 0; font-size: clamp(20px, 3.4vw, 26px); font-weight: 650; line-height: 1.25; max-width: 20em; }
-  .row { display: flex; gap: var(--s3); flex-wrap: wrap; justify-content: center; }
-  #msg { color: var(--err); min-height: 1.45em; margin: 0; font-size: var(--t-s); }
-  .privacy { display: flex; align-items: center; gap: var(--s2); }
-  .privacy svg { width: 14px; height: 14px; flex: none; }
-  /* Dragging anything over the window: the whole window lights up. */
-  body.over::after { content: "Drop to open"; position: fixed; inset: var(--s2); z-index: 9;
-    display: flex; align-items: center; justify-content: center; font-size: var(--t-xl); font-weight: 650;
-    color: var(--acc); border: 3px dashed var(--acc); border-radius: var(--r3); background: var(--scrim);
-    pointer-events: none; }
-  @media (max-width: 480px) { .row { width: 100%; } .row button { flex: 1 1 0; } .target { padding: var(--s5) var(--s4); } }
-
-  /* Home (WEB-102, WEB-178): the drop screen as a band; its laps come below it. */
-  .home { overflow-y: scroll; }
+  /* Adding a recording: a screen of its own under Analyse, a slim card over Home's laps until there is a first recording. */
+  #drop { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s6); padding: var(--s6) var(--gutter); }
+  .target { width: min(560px, 100%); display: flex; flex-direction: column; align-items: center; gap: var(--s5); text-align: center; }
+  .target > svg { width: 72px; height: 72px; flex: none; }
+  h1 { margin: 0; font-size: 28px; font-weight: 750; line-height: 1.15; letter-spacing: -.02em; }
+  .target p { margin: var(--s2) 0 0; color: var(--fg-2); }
+  .row { display: flex; gap: var(--s2); flex-wrap: wrap; justify-content: center; } .row button { font-weight: 650; white-space: nowrap; }
+  .home #drop { padding: var(--s5) var(--gutter) 0; }
   .home #app { min-height: 0; }
-  .home #drop { padding: 72px var(--s4) 0; gap: var(--s3); }
-  .home .brand { position: absolute; top: 12px; left: max(var(--s4), env(safe-area-inset-left)); }
-  .home .target > svg { display: none; }
-  .home .target, .home #recent { width: 100%; max-width: 1088px; }
-  .home .target { flex-flow: row wrap; justify-content: center; padding: var(--s4); }
-  .home #msg { width: 100%; min-height: 0; margin-top: -16px; }
-  @media (max-width: 480px) { .home #drop { padding-top: 56px; } .home .lede, .home #choose-dir { display: none; } }
+  .home .target { width: min(928px, 100%); flex-direction: row; gap: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-l); background: radial-gradient(120% 220% at 0 0, #ff5a1f26, #0000 60%), var(--sf1); text-align: left; }
+  .home .target > svg { width: 44px; height: 44px; } .home .target > div:first-of-type { flex: 1; min-width: 0; } .home h1 { font-size: 17px; line-height: 22px; letter-spacing: -.01em; } .home .target p { margin: 2px 0 0; font-size: 13px; line-height: 18px; }
+  .home #choose-dir, .home #recent, [data-mine] .home #drop { display: none; }
+  @media (max-width: 767px) { .home #drop { padding-top: var(--s2); } .home .target { flex-wrap: wrap; gap: var(--s3); } .home .row { flex: 1 0 100%; } .row button { flex: 1 1 0; } .target .row { width: 100%; } }
+  #msg { position: fixed; z-index: 40; left: calc(var(--rail) + var(--s4)); right: var(--s4); bottom: calc(var(--bar-b) + var(--s4)); width: fit-content; max-width: 560px; margin: 0 auto; padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 14px; font-weight: 600; }
+  #msg:empty { padding: 0; }
+  /* Dragging anything over the window: the whole window lights up. */
+  body.over::after { content: "Drop to open"; position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 800; letter-spacing: -.035em;
+    color: #fff; background: radial-gradient(70% 70% at 50% 60%, #ff5a1fb3, #a8321499 45%, #0b0b0de6); box-shadow: inset 0 0 0 6px var(--flame); pointer-events: none; }
 
   /* The acknowledgement (journey step 2). */
   #ack { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
     gap: var(--s3); padding: var(--s5); text-align: center; }
-  .acked #drop, .social #drop { display: none; }
+  .acked #drop, .social #app { display: none; }
   .acked #ack { display: flex; }
   #ack-names { font-weight: 650; font-size: var(--t-l); overflow-wrap: anywhere; max-width: 40em; }
   #ack-status { color: var(--dim); }
   .bar { width: min(420px, 80vw); height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
-  .bar > i { display: block; height: 100%; width: 30%; background: var(--acc); border-radius: 2px;
+  .bar > i { display: block; height: 100%; width: 30%; background: var(--g-heat); border-radius: 2px;
     animation: slide 1.1s ease-in-out infinite; }
   .bar.determinate > i { animation: none; transition: width .15s; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
@@ -120,30 +112,29 @@
     .bar > i { animation-duration: 4s; } *, ::after { transition: none !important; } }
 
   /* The Recent list (WEB-20, store/recent.css): its space is reserved before paint: 24 + 6 + 48n. */
-  #recent { width: min(640px, 100%); text-align: left; }
+  #recent { width: min(640px, 100%); }
   #recent[hidden] { display: none; }
 </style>
 </head>
 <body>
-<script>document.body.className=/^(#\/(following)?)?(\?|$)/.test(location.hash)?'home':/^#\/(?!analyse$)/.test(location.hash)?'social':''</script>
+<script>!function(b,p){p=p?p[1]||'home':location.hash?'analyse':'home';if(p=='following')p='home';b.dataset.page=p;b.className=p=='home'?p:p=='analyse'?'':'social';try{if(+localStorage.getItem('pacer.recent'))document.documentElement.dataset.mine=''}catch(e){}}(document.body,/^#\/([^/?]*)/.exec(location.hash))</script>
 <div id="app">
   <section id="drop">
-    <p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1e222a"/><path d="M7 23a10 10 0 1 1 18 0" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/><path d="M16 19l5-7" stroke="#dde1e8" stroke-width="3" stroke-linecap="round"/></svg>Pacer</p>
-    <p class="lede">Lap times, track map and synced video of every lap, from your GoPro.</p>
     <div class="target">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-      <h1>Drop your GoPro video, or the folder it's in</h1>
-      <div class="row">
-        <button id="choose" class="primary" type="button">Choose files</button>
-        <button id="demo" type="button" disabled>Try the demo</button>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="heat" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f0341a"/><stop offset=".45" stop-color="#ff5a1f"/><stop offset="1" stop-color="#ffb21e"/></linearGradient></defs><path d="M8 27V12a7 7 0 0 1 7-7h3a7 7 0 0 1 0 14h-5" fill="none" stroke="url(#heat)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="13" cy="19" r="3.4" fill="#fff"/></svg>
+      <div>
+        <h1>See every lap you drove</h1>
+        <p>Add your GoPro video: lap times, racing line and synced picture.</p>
       </div>
-      <button id="choose-dir" class="link" type="button" hidden>or choose a folder</button>
-      <p id="msg" role="status" aria-live="polite"></p>
+      <div class="row">
+        <button id="choose" class="primary" type="button">Add your video</button>
+        <button id="demo" type="button" disabled>Try the demo</button>
+        <button id="choose-dir" type="button" hidden>Choose a folder</button>
+      </div>
     </div>
-    <p class="note privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Your video never leaves this device.</p>
     <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
     <section id="recent" aria-label="Recent sessions" hidden></section>
-    <script>document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,document.body.className=='home'?innerWidth<481?1:3:6)*48+'px'}}catch(e){}</script>
+    <script>document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
   </section>
   <section id="ack" aria-live="polite">
     <div id="ack-names"></div>
@@ -152,6 +143,7 @@
     <div class="bar" id="ack-bar"><i></i></div>
   </section>
 </div>
+<p id="msg" role="status" aria-live="polite"></p>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

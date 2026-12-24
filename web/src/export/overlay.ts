@@ -9,12 +9,15 @@
 // worker on an OffscreenCanvas and on the main thread alike: no DOM.
 
 import { HUE, U } from '../app/format'
+import type { Extras } from './looks'
 import { paintMore } from './overlayMore'
 
 export const HALO = '#0A0C10'
 export const TEXT = '#FFFFFF'
 export const ACCENT = '#FFB21E'
 export const MARKER = '#FF5A36'
+/** The other lap, everywhere in the app: the compare cyan (theme.CHART_SERIES[1]). */
+const GHOST = '#5BC8E0'
 /** export_video.export_semantic_pair: [ahead, behind], vivid over footage, in the chosen palette. */
 export const burnt = (): [string, string] => (HUE.cb ? ['#2E90FF', '#FF9A1F'] : ['#26E07A', '#FF4D4D'])
 /** library.PB_PRECISION_S: a printed Δ closer to zero than this is level, drawn white. */
@@ -49,6 +52,12 @@ export interface OverlayFrame {
   bar?: number
   /** WEB-170: the g-meter (analysis/readout.ts Dial), felt g; absent draws none. */
   dial?: { x: number; y: number; have: boolean; trail: [number, number][]; hull: [number, number][]; text: string }
+  /** WEB-208: the media time; and that it is before the start line (a lead-in), or on or past the finish. */
+  at?: number
+  pending?: boolean
+  over?: boolean
+  /** WEB-208: of the whole recording, the lap that has just ended (the Broadcast look's LAST line). */
+  last?: { timeS: number; gapS: number | null; best: boolean; flagged: boolean }
 }
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -103,6 +112,19 @@ export function drawTabular(ctx: Ctx, text: string, x: number, y: number, color:
     ctx.fillStyle = color
   }
   return total
+}
+
+/** How wide drawTabular makes it, in the context's font. */
+export const tabularWidth = (ctx: Ctx, text: string): number => tabularWidths(ctx, text).widths.reduce((a, b) => a + b, 0)
+
+/** Where the best lap was as long into itself, parked on the line once it has finished (overlay/ghost.py); null outside the lap. */
+export function ghostAt({ ghost }: Extras, f: OverlayFrame): [number, number] | null {
+  if (!ghost || f.pending || f.over || f.pass || f.lapN === null) return null
+  const { t, x, y } = ghost, s = Math.min(f.lapElapsedS, t[t.length - 1]!)
+  let lo = 0, hi = t.length - 1
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m]! <= s) lo = m; else hi = m }
+  const u = t[hi]! > t[lo]! ? Math.max(0, Math.min(1, (s - t[lo]!) / (t[hi]! - t[lo]!))) : 0
+  return [x[lo]! + (x[hi]! - x[lo]!) * u, y[lo]! + (y[hi]! - y[lo]!) * u]
 }
 
 interface MapCache {
@@ -162,6 +184,65 @@ function mapFor(trackX: Float32Array, trackY: Float32Array, size: number, k: num
   return out
 }
 
+/** The mini-map, `size` square from (mx, my): static line, comet tail, coral marker. */
+export function drawMap(ctx: Ctx, mx: number, my: number, size: number, k: number, frame: OverlayFrame, extras?: Extras): void {
+  if (frame.trackX.length < 2) return
+  const map = mapFor(frame.trackX, frame.trackY, size, k)
+  ctx.drawImage(map.img, mx, my)
+  const P = (x: number, y: number): [number, number] => [mx + map.ox + x * map.sx, my + map.oy - y * map.sx]
+  // the best lap's place at this lap time (WEB-208): under the dot, or a ring round it where the two are side by side
+  const ghost = extras && ghostAt(extras, frame), g = ghost && P(...ghost), dot = P(frame.markerX, frame.markerY)
+  const near = !!g && Math.hypot(g[0] - dot[0], g[1] - dot[1]) < 15 * k
+  const ring = (r: number): void => {
+    for (const [ink, lw] of [[HALO, 8], [GHOST, 4]] as const) {
+      ctx.beginPath()
+      ctx.arc(g![0], g![1], r, 0, 2 * Math.PI)
+      ctx.strokeStyle = ink
+      ctx.lineWidth = lw * k
+      ctx.stroke()
+    }
+  }
+  if (extras?.corners?.length && extras.look === 'broadcast') nameCorners(ctx, extras.corners, P, [mx + size / 2, my + size / 2], k)
+  if (g && !near) ring(10 * k)
+  if (frame.tailX && frame.tailY && frame.tailX.length > 1) {
+    const n = frame.tailX.length
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = MARKER
+    for (let i = 1; i < n; i++) {
+      // fades in from the tail's end to the marker
+      const a = i / (n - 1)
+      ctx.globalAlpha = 0.35 + 0.65 * a
+      ctx.lineWidth = (4 + 6 * a) * k
+      const [ax, ay] = P(frame.tailX[i - 1], frame.tailY[i - 1])
+      const [bx, by] = P(frame.tailX[i], frame.tailY[i])
+      ctx.beginPath()
+      ctx.moveTo(ax, ay)
+      ctx.lineTo(bx, by)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+  if (g && near) ring(18 * k)
+  if (Number.isFinite(frame.markerX) && Number.isFinite(frame.markerY)) {
+    const [px, py] = P(frame.markerX, frame.markerY)
+    ctx.beginPath()
+    ctx.arc(px, py, 11 * k, 0, 2 * Math.PI)
+    ctx.fillStyle = MARKER
+    ctx.fill()
+    ctx.lineWidth = 3 * k
+    ctx.strokeStyle = HALO
+    ctx.stroke()
+  }
+}
+
+function nameCorners(ctx: Ctx, corners: NonNullable<Extras['corners']>, P: (x: number, y: number) => [number, number], mid: [number, number], k: number): void {
+  ctx.font = font(22 * k)
+  for (const c of corners) {
+    const [x, y] = P(c.x, c.y), dx = x - mid[0], dy = y - mid[1], l = Math.hypot(dx, dy) || 1
+    drawTabular(ctx, `C${c.n}`, x + (dx / l) * 24 * k, y + (dy / l) * 24 * k + 8 * k, TEXT, 4.4 * k, 'center')
+  }
+}
+
 export const deltaName = (f: Pick<OverlayFrame, 'ref'>): string => (f.ref ? 'Δref' : 'Δbest')
 /** The Δ's ink: white while level, and on a lap that is out of the bests. */
 export function deltaTone({ deltaS, flagged }: Pick<OverlayFrame, 'deltaS' | 'flagged'>): string {
@@ -169,7 +250,13 @@ export function deltaTone({ deltaS, flagged }: Pick<OverlayFrame, 'deltaS' | 'fl
   return flagged || Math.abs(v) < LEVEL_S ? TEXT : burnt()[v < 0 ? 0 : 1]
 }
 
-export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame): void {
+/** The lap's clock as it is printed: a pass's own text, no figure before the start line, the lap's time at the flag. */
+export function clockOf(frame: OverlayFrame): [string, boolean] {
+  const done = frame.pass ? frame.pass.done : frame.lapElapsedS >= frame.lapTimeS
+  return [frame.pass ? frame.pass.text : frame.pending ? '—' : fmtLapTime(done ? frame.lapTimeS : Math.max(0, frame.lapElapsedS)), done]
+}
+
+export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame, extras?: Extras): void {
   const u = Math.min(w, h)
   const k = u / 1080
   const m = 48 * k // the margin every corner keeps
@@ -179,8 +266,7 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
   // ---- lap strip, top-left: "LAP n" then the running clock; ★ BEST under it in amber ----------
   const base = m + 68 * k
   if (frame.lapN !== null) {
-    const done = frame.pass ? frame.pass.done : frame.lapElapsedS >= frame.lapTimeS
-    const clock = frame.pass ? frame.pass.text : fmtLapTime(done ? frame.lapTimeS : Math.max(0, frame.lapElapsedS))
+    const [clock, done] = clockOf(frame)
     ctx.font = font(44 * k)
     const label = `LAP ${frame.lapN}`
     const lw = drawTabular(ctx, label, m, base, TEXT, halo)
@@ -194,7 +280,11 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
   else if (frame.deltaS != null && Number.isFinite(frame.deltaS))
     x += drawTabular(ctx, `${deltaName(frame)} ${fmtDelta(frame.deltaS)}`, m, base + 56 * k, deltaTone(frame), halo) + 24 * k
   if (frame.tag) drawTabular(ctx, '⚠ not counted', x, base + 56 * k, TEXT, halo)
-  if (frame.bar || frame.dial) paintMore(ctx, w, h, frame)
+  if (extras?.title) {
+    ctx.font = font(26 * k, 600)
+    drawTabular(ctx, extras.title, m, base + 98 * k, TEXT, halo * 0.8)
+  }
+  if (frame.bar || frame.dial) paintMore(ctx, w, h, frame, extras?.title ? 42 * k : 0)
 
   // ---- speed, bottom-left: big number, small unit (the choice of unit is the page's) ---------------
   const kmh = Number.isFinite(frame.speedMs) ? Math.round(frame.speedMs * U.kmh) : NaN
@@ -204,41 +294,8 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
   drawTabular(ctx, U.speed, m + sw + 14 * k, h - m, TEXT, halo)
 
   // ---- mini-map, bottom-right: static line + comet tail + coral marker --------------------------
-  if (frame.trackX.length > 1) {
-    const size = 0.22 * u
-    const mx = w - m - size, my = h - m - size
-    const map = mapFor(frame.trackX, frame.trackY, size, k)
-    ctx.drawImage(map.img, mx, my)
-    const P = (x: number, y: number): [number, number] => [mx + map.ox + x * map.sx, my + map.oy - y * map.sx]
-    if (frame.tailX && frame.tailY && frame.tailX.length > 1) {
-      const n = frame.tailX.length
-      ctx.lineCap = 'round'
-      ctx.strokeStyle = MARKER
-      for (let i = 1; i < n; i++) {
-        // fades in from the tail's end to the marker
-        const a = i / (n - 1)
-        ctx.globalAlpha = 0.35 + 0.65 * a
-        ctx.lineWidth = (4 + 6 * a) * k
-        const [ax, ay] = P(frame.tailX[i - 1], frame.tailY[i - 1])
-        const [bx, by] = P(frame.tailX[i], frame.tailY[i])
-        ctx.beginPath()
-        ctx.moveTo(ax, ay)
-        ctx.lineTo(bx, by)
-        ctx.stroke()
-      }
-      ctx.globalAlpha = 1
-    }
-    if (Number.isFinite(frame.markerX) && Number.isFinite(frame.markerY)) {
-      const [px, py] = P(frame.markerX, frame.markerY)
-      ctx.beginPath()
-      ctx.arc(px, py, 11 * k, 0, 2 * Math.PI)
-      ctx.fillStyle = MARKER
-      ctx.fill()
-      ctx.lineWidth = 3 * k
-      ctx.strokeStyle = HALO
-      ctx.stroke()
-    }
-  }
+  const size = 0.22 * u
+  drawMap(ctx, w - m - size, h - m - size, size, k, frame, extras)
 
   // ---- honesty stamp, bottom-centre -------------------------------------------------------------
   ctx.font = font(24 * k, 600)
