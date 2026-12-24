@@ -47,6 +47,8 @@ export interface Duo {
 export const DUO_SLOW = 0.5, DUO_FPS = 30
 /** The card at the end stays so long, s, and takes so long to come. */
 const END_S = 2.8, FADE_S = 0.35
+/** No words come nearer to the side, px. */
+const EDGE = 48
 const PLATE = 'rgba(11, 11, 13, 0.86)', TAIL_S = 1.4, TAIL = 16
 
 export const slowAt = (d: Pick<Duo, 'slow'>, f: number): boolean => !!d.slow && f >= d.slow[0] && f < d.slow[1]
@@ -70,8 +72,12 @@ const spot = (m: DuoMap, f: number): [number, number] => { const p = Math.min(m.
 
 function gapPlate(c: Ctx, d: Duo, f: number, p: Duo['gap'], bare: string | null): void {
   const g = duoGap(d, f), who = g.first === null ? 'Level' : `${d.laps[g.first].name} ahead`, sub = Math.max(36, Math.round(p.px * 0.5)), said = bare === null ? who : `${who} ${bare}`
+  // A long name is written smaller: it keeps off the picture's edges (the plate has its own margin inside).
+  const room = 2 * Math.min(p.x, d.w - p.x) - 2 * EDGE - (bare === null ? p.px : 0)
+  c.font = font(sub, 650)
+  const small = Math.min(sub, (sub * room) / c.measureText(said).width)
   if (bare === null) {
-    c.font = font(sub, 650)
+    c.font = font(small, 650)
     const words = c.measureText(said).width
     c.font = font(p.px, 800)
     const w = Math.max(words, c.measureText(g.text).width) + p.px, h = p.px * 1.1 + sub * 1.3 + 22
@@ -83,7 +89,7 @@ function gapPlate(c: Ctx, d: Duo, f: number, p: Duo['gap'], bare: string | null)
   const top = p.y - (p.px * 1.1 + sub * 1.3) / 2
   c.font = font(p.px, 800)
   drawTabular(c, g.text, p.x, top + p.px * 0.92, g.is === 'level' ? '#fff' : g.is === 'ahead' ? d.gain : d.loss, 0.01, 'center')
-  c.font = font(sub, 650)
+  c.font = font(small, 650)
   c.textAlign = 'center'
   c.textBaseline = 'alphabetic'
   c.fillStyle = '#fff'
