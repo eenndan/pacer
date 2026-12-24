@@ -1,5 +1,5 @@
 /* "Post a lap" (WEB-218): full screen on a phone, 960 × 640 with the picture at the left elsewhere. */
-.k-sheet.mk-dialog { max-height: none; } .mk-dialog .k-sheet-top { display: none; } .mk-dialog .k-sheet-body { padding: 0; overflow: hidden; display: flex; }
+dialog.k-sheet.mk-dialog { max-height: none; } .mk-dialog .k-sheet-top { display: none; } .mk-dialog .k-sheet-body { padding: 0; overflow: hidden; display: flex; }
 .mk { flex: 1; min-width: 0; min-height: 0; display: grid; }
 .mk-top { grid-area: top; display: flex; align-items: center; gap: var(--s1); min-height: 56px; padding: 0 var(--s1); } .mk-top h2 { flex: 1; }
 .mk-view { grid-area: view; position: relative; overflow: hidden; min-width: 0; min-height: 0; background: #0b0b0d; color: #fff; } .mk-view > :is(canvas, .k-art) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .mk-view > [hidden] { display: none; }
@@ -29,15 +29,16 @@
 .mk-ghost { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; border-radius: var(--r-m); overflow: hidden; background: #0b0b0d; color: #fff; transform-origin: 0 0; pointer-events: none; box-shadow: var(--e3); } .mk-ghost canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mk-sparks { position: fixed; inset: auto; width: 0; height: 0; margin: 0; padding: 0; border: 0; overflow: visible; background: none; pointer-events: none; } .mk-sparks i { position: absolute; left: 0; top: -2px; width: 22px; height: 4px; border-radius: 2px; transform-origin: 0 50%; }
 @media (min-width: 768px) {
-  .k-sheet.mk-dialog { height: min(640px, calc(100dvh - 48px)); }
+  dialog.k-sheet.mk-dialog { height: min(640px, calc(100dvh - 48px)); }
   .mk { grid-template: "view top" 56px "view side" minmax(0, 1fr) / minmax(0, 1fr) 400px; }
   .mk-tiles { flex-wrap: wrap; } .mk-tile { width: calc((100% - 16px) / 3); height: 142px; }
 }
 @media (max-width: 767px) {
-  .k-sheet.mk-dialog { border-radius: 0; max-height: none; height: 100dvh; } .mk-dialog .k-sheet-in { max-height: none; }
+  dialog.k-sheet.mk-dialog { border-radius: 0; max-height: none; height: 100dvh; } .mk-dialog .k-sheet-in { max-height: none; } .mk-top .tag:last-child { margin-right: var(--s3); }
   .mk { grid-template: "top" auto "view" minmax(180px, 1fr) "side" auto / 100%; padding-top: env(safe-area-inset-top); }
   .mk-side { padding-top: var(--s3); max-height: 56dvh; }
   /* While it is written about, the picture stands small beside the title's line. */
   .mk[data-step="2"], .mk:has(.mk-panel) { grid-template: "top" auto "view" 132px "side" minmax(0, 1fr) / 100%; } .mk:is([data-step="2"], :has(.mk-panel)) .mk-side { max-height: none; }
+  .mk[data-step="2"] .mk-view > .k-art { left: auto; width: 46%; } .mk[data-step="2"] .mk-over { padding-top: var(--s4); }
   .mk:has(.mk-panel) .mk-view { display: none; } .mk:has(.mk-panel) { grid-template: "top" auto "side" minmax(0, 1fr) / 100%; }
 }

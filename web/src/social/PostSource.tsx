@@ -1,7 +1,6 @@
-// "Create" (WEB-218): what can be made, and where a lap to post comes from when no recording is open.
+// Where a lap to post comes from when no recording is open (WEB-218): one kept in the library, a video, the demo.
 
 import { useEffect, useState } from 'preact/hooks'
-import { store } from '../app/store'
 import { Icon } from '../kit/Icon'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { toast } from '../kit/toast'
@@ -9,8 +8,8 @@ import { loadCached } from '../store/sessions'
 import { Poster } from './LibraryCard'
 import { type Kept, drivenAt, filesOf, kept, look } from './libraryWork'
 import { reacquire } from '../store/recent'
-import { demoHere, fromDemo, fromFile, shareALap } from './shareFirst'
-import './create.css'
+import { demoHere, fromDemo, fromFile } from './shareFirst'
+import './shareSheet.css'
 
 /** `Post a lap` of a recording kept here: its laps from the store, its video too where the browser may read it without asking. */
 export async function postKept(k: Kept, lapN?: number): Promise<void> {
@@ -39,22 +38,3 @@ function Source({ close }: { close: () => void }) {
 }
 export const openSource = (): Promise<void> => openSheet({ title: 'Post a lap' }, (close) => <Source close={close} />)
 
-/** The four things to make. */
-export function openCreate(): Promise<void> {
-  return openSheet({ title: 'Create' }, (close) => {
-    const open = !!store.get().session
-    return (
-      <div class="make">
-        <SheetRow icon={<Icon name="video-camera" size={22} />} title="Add video" line={open ? 'Opens in place of the one that is open' : 'GoPro .mp4'} onClick={() => { close(); if (!open) location.hash = '#/analyse'; const b = document.querySelector<HTMLElement>('#drop #choose'); if (b) b.click(); else fromFile() }} />
-        <SheetRow icon={<Icon name="plus-square" size={22} />} title="Post a lap" onClick={() => { close(); setTimeout(shareALap, 200) }} />
-        <SheetRow icon={<Icon name="square-split-horizontal" size={22} />} title="Post a comparison" href="#/compare" />
-        <SheetRow icon={<Icon name="file-arrow-up" size={22} />} title="Open lap file" line=".pacerlap" onClick={() => { openLapFile(); close() }} />
-      </div>
-    )
-  })
-}
-function openLapFile(): void {
-  const i = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.pacerlap' })
-  i.onchange = () => { if (i.files?.length) void import('./openFile').then((m) => m.openLaps([...i.files!])) }
-  i.click()
-}
