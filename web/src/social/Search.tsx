@@ -1,61 +1,90 @@
-// Search (WEB-105): drivers and tracks by name, as it is typed; with nothing typed, everyone there is.
-
-import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
+// Search (WEB-105; anew in WEB-216): what was looked for before and who might be worth it while nothing is typed; then drivers, tracks, laps,
+// clubs and collections, as it is typed.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
 import { lapTime, metres } from '../app/format'
+import { collections } from '../community/api/collections'
+import { lapsOf, reader } from '../community/reader'
+import { collection } from '../community/store'
+import type { Collection } from '../community/types'
+import { useLive } from '../community/use'
+import { Avatar } from '../kit/Avatar'
+import { Empty, Skeleton } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
-import type { SearchResults } from './contracts'
+import { CollectionCard } from './CollectionList'
+import type { Club, LapPost, SearchResults, Track } from './contracts'
+import { DriverCard, suggested } from './Explore'
 import { onGone, spared, standing } from './gone'
+import { matches } from './maths'
 import { to } from './routes'
-import { Country, Avatar, Failed, Heading, TrackOutline, lineOf, plural } from './ui'
+import './search.css'
+import { Grid, Tile } from './Tile'
+import { Failed, Heading, lineOf, plural, useAsync } from './ui'
+
+interface Recent { id: string; title: string; line: string; at: number; seed?: number }
+/** This browser's own note, in no backup. */
+const recent = collection<Recent>('~recent')
+const KEEP = 8
+const went = (r: Omit<Recent, 'at'>): void => void recent.put({ ...r, at: Date.now() }).then(() => recent.list()).then((all) => recent.remove(...all.sort((a, b) => b.at - a.at).slice(KEEP).map((x) => x.id))).catch(() => {})
+
+type Found = SearchResults & { laps: LapPost[]; clubs: Club[]; sets: Collection[] }
+async function find(text: string): Promise<Found> {
+  const [found, r, clubs, sets] = await Promise.all([api.search(text), reader(), api.clubs(), collections()]), hit = (...w: string[]) => Math.max(...w.map((x) => matches(x, text)))
+  const laps = r.posts.filter((p) => !r.muted(p.author.id) && hit(p.caption, p.track.name, p.author.name, p.vehicleClass, p.conditions) > 0).slice(0, 9), whole = await lapsOf(laps.map((p) => p.id), r)
+  return { ...found, laps: laps.flatMap((p) => whole.get(p.id) ?? []), clubs: clubs.filter((c) => hit(c.name) > 0), sets: sets.filter((c) => hit(c.title, c.about) > 0) }
+}
+
+const Row = (props: { href: string; pic: ComponentChildren; title: string; line: string; keep: Omit<Recent, 'at' | 'id' | 'title' | 'line'> }) => (
+  <a class="sr-row" href={props.href} onClick={() => went({ id: props.href, title: props.title, line: props.line, ...props.keep })}>{props.pic}<span><b>{props.title}</b><span class="k-meta">{props.line}</span></span></a>
+)
+const Line = ({ of }: { of: Track }) => <span class="sr-pic"><TrackArt line={{ x: of.outline.map((p) => p[0]), y: of.outline.map((p) => p[1]) }} /></span>
+
+function Before() {
+  const old = useLive(() => recent.list().then((all) => all.sort((a, b) => b.at - a.at)), [], ['~recent']), who = useAsync(suggested, [], 'still')
+  return (
+    <>
+      {old.data?.length ? (
+        <section aria-labelledby="sr-old"><h2 id="sr-old">Recent<button type="button" class="k-btn small" onClick={() => void recent.remove(...old.data!.map((r) => r.id))}>Clear</button></h2>
+          {old.data.map((r) => <div key={r.id} class="sr-old"><Row href={r.id} title={r.title} line={r.line} keep={r.seed === undefined ? {} : { seed: r.seed }} pic={r.seed === undefined ? <span class="sr-pic icon"><Icon name="clock" /></span> : <Avatar user={{ name: r.title, avatarSeed: r.seed }} size={44} />} />
+            <button type="button" class="k-icon-btn" aria-label={`Forget ${r.title}`} onClick={() => void recent.remove(r.id)}><Icon name="x" size={18} /></button></div>)}</section>
+      ) : null}
+      {!who.data ? <Skeleton h={214} radius={18} /> : who.data.length ? <section aria-labelledby="sr-who"><h2 id="sr-who">Suggested for you</h2><ul class="dcs">{who.data.slice(0, 6).map((s) => <DriverCard key={s.profile.user.id} of={s} />)}</ul></section> : null}
+    </>
+  )
+}
 
 export default function Search(props: { q: string }) {
-  const [text, setText] = useState(props.q)
-  const [found, set] = useState<SearchResults | null>(null)
-  const [error, say] = useState<string | null>(null), [turn, again] = useState(0)
+  const [text, setText] = useState(props.q), [found, set] = useState<Found | null>(null), [error, say] = useState<string | null>(null), [turn, again] = useState(0), field = useRef<HTMLInputElement>(null), asked = text.trim()
   // The address follows the typing (one entry of the history, not one a letter), and Back the address.
   useEffect(() => { if (props.q !== text.trim()) setText(props.q) }, [props.q])
   useEffect(() => {
     let live = true
     say(null)
-    standing(() => api.search(text)).then((r) => live && set(r), (e) => live && say(lineOf(e)))
+    if (!asked) return set(null)
+    standing(() => find(asked)).then((r) => live && set(r), (e) => live && say(lineOf(e)))
     return () => void (live = false)
-  }, [text, turn])
+  }, [asked, turn])
   useLayoutEffect(() => onGone((gone) => { set((was) => was && spared(was, gone)!); again((n) => n + 1) }), [])
-  const type = (v: string) => {
-    setText(v)
-    location.replace(to.search(v.trim()))
-  }
+  useEffect(() => field.current?.focus(), [])
+  const type = (v: string) => { setText(v); location.replace(to.search(v.trim())) }
+  const n = found ? found.drivers.length + found.tracks.length + found.laps.length + found.clubs.length + found.sets.length : 0
   return (
-    <div class="soc-search">
-      <header class="soc-head">
-        <Heading title="Search" />
-        <input type="search" aria-label="Search drivers and tracks" placeholder="A driver or a track" value={text} onInput={(e) => type(e.currentTarget.value)} />
-      </header>
-      {error ? <Failed line={error} /> : null}
-      {found ? (
+    <div class="sr">
+      <Heading title="Search" class="soc-sr" />
+      <div class="sr-field"><Icon name="magnifying-glass" size={20} /><input ref={field} type="search" aria-label="Search drivers, tracks and laps" placeholder="Drivers, tracks, laps" value={text} onInput={(e) => type(e.currentTarget.value)} autocomplete="off" spellcheck={false} />
+        {text ? <button type="button" class="k-icon-btn" aria-label="Clear" onClick={() => { type(''); field.current?.focus() }}><Icon name="x" size={18} /></button> : null}</div>
+      {error ? <Failed line={error} retry={() => again((x) => x + 1)} /> : !asked ? <Before /> : !found ? <Skeleton h={200} /> : (
         <>
-          <section class="soc-panel" aria-labelledby="soc-s-d" hidden={!found.drivers.length}>
-            <h2 id="soc-s-d">{plural(found.drivers.length, 'driver')}</h2>
-            <ul class="soc-people">
-              {found.drivers.map(({ user, stats, followers, isMe }) => (
-                <li key={user.id}><a class="soc-who" href={to.user(user.handle)}><Avatar user={user} />
-                  <span><b>{user.name}</b> <span class="note">@{user.handle} · {plural(stats.laps, 'lap')}{isMe ? ' · you' : ` · ${plural(followers, 'follower')}`}</span></span></a></li>
-              ))}
-            </ul>
-          </section>
-          <section class="soc-panel" aria-labelledby="soc-s-t" hidden={!found.tracks.length}>
-            <h2 id="soc-s-t">{plural(found.tracks.length, 'track')}</h2>
-            <ul class="soc-people">
-              {found.tracks.map(({ track, record, laps }) => (
-                <li key={track.id}><a class="soc-who" href={to.track(track.id)}><TrackOutline track={track} class="soc-mini" />
-                  <span><b>{track.name}</b> <span class="note"><Country of={track.country} />{metres(track.lengthM)} · {plural(laps, 'lap')}{record ? ` · record ${lapTime(record.lapTimeS)}` : ''}</span></span></a></li>
-              ))}
-            </ul>
-          </section>
-          {found.drivers.length + found.tracks.length ? <p class="soc-sr" role="status">{plural(found.drivers.length, 'driver')}, {plural(found.tracks.length, 'track')}</p>
-            : <p class="note soc-empty" role="status">Nobody and no track is called “{text.trim()}”.</p>}
+          {found.drivers.length ? <section aria-labelledby="sr-d"><h2 id="sr-d">Drivers</h2>{found.drivers.slice(0, 6).map(({ user, stats, isMe }) => <Row key={user.id} href={to.user(user.handle)} title={user.name} line={`@${user.handle} · ${plural(stats.laps, 'lap')}${isMe ? ' · you' : ''}`} keep={{ seed: user.avatarSeed }} pic={<Avatar user={user} size={44} />} />)}</section> : null}
+          {found.tracks.length ? <section aria-labelledby="sr-t"><h2 id="sr-t">Tracks</h2>{found.tracks.slice(0, 6).map(({ track, record, laps }) => <Row key={track.id} href={to.track(track.id)} title={track.name} line={`${metres(track.lengthM)} · ${plural(laps, 'lap')}${record ? ` · record ${lapTime(record.lapTimeS)}` : ''}`} keep={{}} pic={<Line of={track} />} />)}</section> : null}
+          {found.laps.length ? <section aria-labelledby="sr-l"><h2 id="sr-l">Laps</h2><Grid label="Laps">{found.laps.map((p) => <Tile key={p.id} post={p} by />)}</Grid></section> : null}
+          {found.sets.length ? <section aria-labelledby="sr-s"><h2 id="sr-s">Collections</h2><div class="col-shelf">{found.sets.map((c) => <CollectionCard key={c.id} of={c} by />)}</div></section> : null}
+          {found.clubs.length ? <section aria-labelledby="sr-c"><h2 id="sr-c">Clubs</h2>{found.clubs.slice(0, 5).map((c) => <Row key={c.id} href={to.club(c.id)} title={c.name} line={plural(c.members, 'member')} keep={{}} pic={<span class="sr-pic icon"><Icon name="users" /></span>} />)}</section> : null}
+          {n ? <p class="soc-sr" role="status">{plural(n, 'result')}</p> : <div role="status"><Empty icon="magnifying-glass" title={`Nothing found for “${asked}”`} /></div>}
         </>
-      ) : error ? null : <div class="soc-skel card" aria-busy="true" aria-label="Loading" />}
+      )}
     </div>
   )
 }
