@@ -841,6 +841,55 @@ const WALKS = {
     } finally { await other.close() }
     return `${file.length} bytes`
   },
+  // A friend's lap stays in sight (WEB-288): it waits on Home after a reload, one's own video goes to it, and their next lap meets their last.
+  'friend-returns': async ({ page, ctx, go, on, step, url }) => {
+    const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('grid', { name: 'Laps' }).waitFor({ timeout: 40_000 }) }
+    const take = (p, bytes, name) => p.evaluate(({ bytes, name }) => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(bytes)], name)); dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }, { bytes, name })
+    step("Dan's two files")
+    const other = await ctx.browser().newContext(), files = []
+    try {
+      const p = await other.newPage()
+      p.setDefaultTimeout(20_000)
+      await p.addInitScript(() => { window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(window.__saved = o.suggestedName, { create: true }) })
+      await p.goto(new URL('#/analyse', url).href)
+      await recording(p)
+      for (const [a, b] of [[1, 2], [2, 3]]) {
+        await p.evaluate((h) => { location.hash = h }, `#/compare/open-${a}/open-${b}`)
+        await p.getByRole('button', { name: 'Send to a friend' }).click()
+        const box = p.getByRole('dialog'), name = p.getByRole('textbox', { name: 'Your name' })
+        await box.getByRole('button', { name: 'Next' }).click()
+        await p.getByRole('textbox', { name: /^(Your name|A note)$/ }).first().waitFor()
+        if (await name.count()) { await name.fill('Dan'); await p.getByRole('button', { name: 'Continue' }).click() }
+        await box.getByRole('button', { name: /^Save file/ }).click()
+        await box.getByRole('button', { name: 'Done' }).click()
+        files.push(await p.evaluate(async () => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile()).arrayBuffer())]))
+      }
+    } finally { await other.close() }
+    step('it waits on Home')
+    await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await go('#/')
+    await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
+    await take(page, files[0], 'one.pacerlap')
+    await on('heading', 'Dan sent you this lap').waitFor()
+    await go('#/')
+    await page.reload()
+    await on('region', 'From a friend').getByText('Dan is waiting for your lap').waitFor()
+    step('my video goes to it')
+    const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('region', 'From a friend').getByRole('button', { name: 'Add my video' }).click()])
+    await asked.setFiles(RECORDING)
+    await page.waitForURL(/#\/compare\/f-[^/]+\/open-/, { timeout: 40_000 })
+    await on('button', 'Answer with my lap').waitFor()
+    await on('link', 'My analysis').waitFor()
+    step('the second lap')
+    await take(page, files[1], 'two.pacerlap')
+    await on('heading', /^Dan is back: −0\.\d\d s$/).waitFor()
+    await page.waitForURL(/#\/compare\/f-[^/]+\/f-/)
+    await page.waitForTimeout(1000)
+    expect(/#\/compare\/f-[^/]+\/f-/.test(page.url()), `not against Dan's own lap: ${page.url()}`)
+    await go('#/compare')
+    for (const n of [/^My best before/, /^Send my lap/, /^Open a file/]) await on('button', n).first().waitFor()
+    return (await page.locator('.ways').innerText()).replace(/\n+/g, ', ')
+  },
   'every-route-phone': { as: PHONE, walk: async ({ page, go }) => {
     const wide = []
     for (const r of ROUTES) {
