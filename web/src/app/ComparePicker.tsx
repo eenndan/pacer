@@ -17,6 +17,8 @@ import { pickedRef, setRef, store, useStore } from './store'
 type From = 'here' | 'mine' | 'shared'
 const TABS: readonly (readonly [From, string])[] = [['here', 'This session'], ['mine', 'My recordings'], ['shared', 'Shared laps']]
 let last: From = 'here'
+/** WEB-254: the tab it opens on next. */
+export const startAt = (f: From): void => { last = f }
 const close = (): void => setPanels({ picker: false })
 
 function Here({ session: s }: { session: Session }) {
@@ -45,7 +47,7 @@ function Before({ session: s }: { session: Session }) {
   const { stood, rec } = is ?? {}
   if (!stood || !rec) return null
   return <ul class="picker-list"><li><button type="button" class="row" onClick={() => { void import('./best').then((m) => m.beside(rec)); if (phone.matches) close() }}>
-    <span>Your previous best{stood.prev!.startMs ? <small> · {new Date(stood.prev!.startMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small> : null}</span>
+    <span>Previous best{stood.prev!.startMs ? <><br /><small>{new Date(stood.prev!.startMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></> : null}</span>
     <span>{lapTime(stood.prev!.timeS)}</span><span>{s.summary.fastestS === null ? '' : gapTo(stood.prev!.timeS, s.summary.fastestS)}</span>
   </button></li></ul>
 }

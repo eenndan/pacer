@@ -52,7 +52,14 @@ export function showTab(tab: Tab, part?: string, focus = false): void {
   setPanels({ tab, open, max: now.max === 'side' ? 'side' : null })
   requestAnimationFrame(() => {
     if (focus) document.querySelector<HTMLElement>(tab === 'laps' ? 'section.laps > table' : `#side-tab-${tab}`)?.focus({ preventScroll: true })
-    if (tab === 'stats' && part && !GROUPS.some((g) => g[0] === part)) document.getElementById(`stats-sec-${part}`)?.scrollIntoView({ block: 'start' })
+    // the first time its chunk is still on its way
+    let tries = 40
+    const there = (): void => {
+      const e = document.getElementById(`stats-sec-${part}`)
+      if (e) e.scrollIntoView({ block: 'start' })
+      else if (--tries && now.tab === 'stats') setTimeout(there, 50)
+    }
+    if (tab === 'stats' && part && !GROUPS.some((g) => g[0] === part)) there()
   })
 }
 export const toggleMax = (area: Area): void => setPanels({ max: now.max === area ? null : area })

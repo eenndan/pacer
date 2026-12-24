@@ -5,6 +5,7 @@ import { toast } from '../kit/toast'
 import { recordingOf, standing, type Standing } from '../store/pbMark'
 import type { SessionRecord } from '../store/sessions'
 import { lapTime } from './format'
+import { setPanels } from './panels'
 import { store } from './store'
 
 export interface Before { stood: Standing; rec: SessionRecord | null }
@@ -14,7 +15,13 @@ export async function before(s: Session): Promise<Before | null> {
   return stood?.prev ? { stood, rec: await recordingOf(stood.prev, s.track.name!) } : null
 }
 export function beside(rec: SessionRecord): void {
-  void import('./reference').then((m) => m.compareWith(rec)).then((no) => { if (no) toast(no, { bad: true }) }).catch((e) => { console.error(e); toast("That comparison didn't open. Try again", { bad: true }) })
+  void import('./reference').then((m) => m.compareWith(rec)).then(async (no) => {
+    if (no) return void toast(no, { bad: true })
+    if (store.get().cross) return
+    // its film is asked for: Compare says which file
+    ;(await import('./ComparePicker')).startAt('mine')
+    setPanels({ picker: true })
+  }).catch((e) => { console.error(e); toast("That comparison didn't open. Try again", { bad: true }) })
 }
 /** The PB chip: the two videos, or why not. */
 export async function compareBest(s: Session): Promise<void> {
