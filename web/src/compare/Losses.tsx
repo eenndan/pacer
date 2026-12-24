@@ -7,7 +7,7 @@ import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
 import { isSample } from '../world/poster'
 import { deltaOf } from './chartDraw'
-import { nameOf } from './CompareStage'
+import { nameIn } from './CompareStage'
 import { type Loss, type Losses as Lists, lossesOf, summary } from './say'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, LEVEL_S } from './types'
@@ -33,12 +33,12 @@ function Spark(props: { d: readonly number[]; from: number; to: number }) {
 export function Headline(props: { st: Studio }) {
   const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots)
   if (!focus || !slots[focus]) return null
-  const own = slots[focus]!.post, ref = slots[0]!.post, d = own.lapTimeS - ref.lapTimeS, level = Math.abs(d) < LEVEL_S
+  const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = own.lapTimeS - ref.lapTimeS, level = Math.abs(d) < LEVEL_S
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
-  const line = answer ? summary(answer, { names: slots.map((x, i) => (x.post.mine ? (i === focus || own !== ref && !own.mine ? 'You' : 'your other lap') : x.post.author.name)), focus }).slice(1).join(' ') : null
+  const line = answer ? summary(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).slice(1).join(' ') : null
   return (
     <header class="cs-head">
-      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{nameOf(own)} {d < 0 ? 'ahead of' : 'behind'} {ref.mine ? 'your other lap' : ref.author.name}</>}</span></div>
+      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{name} {d < 0 ? 'ahead of' : 'behind'} {other.replace(/^You/, 'you')}</>}</span></div>
       <p class="cs-say">{line ?? <span class="k-skel" style={{ height: '42px' }} />}</p>
       {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
@@ -52,10 +52,10 @@ export function Losses(props: { st: Studio }) {
   const lists = useMemo(() => (answer && focus ? lossesOf(answer, focus) : null), [answer, focus]), back = useMemo(() => (answer && focus ? lossesOf(answer, 0, focus) : null), [answer, focus])
   if (!focus) return null
   if (!answer || !lists || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
-  const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameOf(slots[0]!.post)
-  const who = nameOf(slots[focus]!.post)   // whose lap it is
+  const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
+  const who = nameIn(slots, slots[focus]!)   // whose lap it is
   const row = (r: Loss, n?: string) => {
-    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref === 'You' && who === 'You' ? 'The other lap' : ref, back)
+    const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back)
     return (
       <li key={r.part}>
         <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}. ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>

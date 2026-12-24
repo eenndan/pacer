@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
 import { atFraction } from '../social/maths'
-import { nameOf } from './CompareStage'
+import { nameIn } from './CompareStage'
 import { type LineModel, drawLineDots, drawLines, lineView, offsetTo } from './lineDraw'
 import { type Dot, type MapAt, type MapMode, type MapModel, drawDots, drawQuickMap, glide, partAt, viewOf, winners } from './mapDraw'
 import { RaceLadder } from './RaceLadder'
@@ -73,7 +73,7 @@ export function QuickMap(props: { st: Studio; stage?: boolean }) {
     if (!race) st.point(h.at, 'hover')
     const p = answer!.parts[h.part]!, r = c.still.current!.getBoundingClientRect()
     el.querySelector('b')!.textContent = p.name
-    el.querySelector('span')!.textContent = slots.map((x, i) => `${nameOf(x.post)} ${(p.ms[i]! / 1000).toFixed(3)}`).join('  ·  ')
+    el.querySelector('span')!.textContent = slots.map((x, i) => `${nameIn(slots, x)} ${(p.ms[i]! / 1000).toFixed(3)}`).join('  ·  ')
     el.style.transform = `translate(${Math.min(r.width - el.offsetWidth - 6, Math.max(6, e.clientX - r.left - el.offsetWidth / 2))}px, ${Math.max(6, e.clientY - r.top - el.offsetHeight - 18)}px)`
   }
   const press = useRef<[number, number] | null>(null)

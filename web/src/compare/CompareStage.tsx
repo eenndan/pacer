@@ -8,19 +8,22 @@ import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
-import { type Studio, useStudio } from './store'
 import { attachOf, post } from './Tray'
+import { type Slot, type Studio, useStudio } from './store'
 import type { CompareClip, Span, View } from './types'
 
 export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
+/** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
+export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
+  : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : nameOf(x.post))
 
 function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
-  const slot = useStudio(st, (s) => s.slots[i]) ?? null, answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
+  const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
   const post = slot?.post ?? first?.post, { media } = useMedia(post ?? (EMPTY as LapPost)), v = slot ? media?.video : null
   const drawn = usePoster(slot?.post, '16:9'), poster = media?.posterUrl ?? drawn, coming = !!slot && awaits(slot.post) && media?.state !== 'failed'
   const lap = slot ? st.laps[i] : undefined, warp = answer?.laps[i]?.warp
-  const clip = useMemo((): CompareClip | null => (v && slot ? { id: slot.key, name: nameOf(slot.post), url: v.url, poster: poster ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null), [v?.url, warp, poster])
-  return useMemo(() => (slot && lap ? { name: nameOf(slot.post), clip, t: lap.t, speed: lap.speed, film: !!clip || coming, ...(clip || !coming ? {} : { empty: <div class="cs-wait">{poster ? <img src={poster} alt="" decoding="async" /> : null}<span>Preparing the video</span></div> }) } : null), [slot?.post, clip, lap, coming, poster])
+  const clip = useMemo((): CompareClip | null => (v && slot ? { id: slot.key, name, url: v.url, poster: poster ?? undefined, width: v.width, height: v.height, fps: v.fps ?? FPS, t: warp ? warped(v.t, warp) : v.t } : null), [v?.url, warp, poster, name])
+  return useMemo(() => (slot && lap ? { name, clip, t: lap.t, speed: lap.speed, film: !!clip || coming, ...(clip || !coming ? {} : { empty: <div class="cs-wait">{poster ? <img src={poster} alt="" decoding="async" /> : null}<span>Preparing the video</span></div> }) } : null), [slot?.post, clip, lap, coming, poster, name])
 }
 /** It has a film, or will have one in a moment. */
 export const awaits = (p: LapPost): boolean => !!p.media && p.media.state !== 'failed'

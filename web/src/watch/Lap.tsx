@@ -157,7 +157,7 @@ export function LapItem(props: ItemProps & { post: LapPost; around: Around | nul
         <div class="w-pic" ref={pic} {...taps}>
           {still ? <Blur url={still} /> : null}
           {live ? null : still ? <Poster url={still} /> : box ? <><TrackArt line={lap} turn={turn} {...room} label="The lap driven again on its track" /><canvas ref={trail} class="w-trail" /></> : null}
-          {url ? <video key={url} ref={film} class={live ? 'seen' : ''} src={src} preload="auto" loop playsInline disablePictureInPicture disableRemotePlayback tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
+          {url ? <video disableRemotePlayback key={url} ref={film} class={live ? 'seen' : ''} src={src} preload="auto" loop playsInline disablePictureInPicture tabIndex={-1} aria-label="The lap's video" onError={(e) => { if (e.currentTarget.getAttribute('src')) spoilt(true) }} /> : null}
         </div>
         <span class="w-shade" aria-hidden="true" />
         {now && !play ? <span class="w-paused" aria-hidden="true"><Icon name="play" fill size={36} /></span> : null}

@@ -33,7 +33,7 @@ function Lap({ post, words, paused }: { post: LapPost; words?: string; paused: b
   return (
     <>
       {still ? <img class="st-still" src={still} alt="" draggable={false} /> : src ? null : <TrackArt line={post.trace} run turn={turn} foot={0.3} />}
-      {src ? <video ref={film} class="st-still" src={url} muted playsInline loop disablePictureInPicture disableRemotePlayback aria-hidden="true" /> : null}
+      {src ? <video disableRemotePlayback ref={film} class="st-still" src={url} muted playsInline loop disablePictureInPicture aria-hidden="true" /> : null}
       <span class="st-shade" />
       <div class="st-foot">
         {words ? <p class="st-words">{words}</p> : null}

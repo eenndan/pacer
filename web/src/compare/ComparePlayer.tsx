@@ -109,7 +109,7 @@ function Film(props: { clip: CompareClip; name: string; el: MutableRef<HTMLVideo
   return (
     <>
       <div class="cmp-film">
-        <video ref={el} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture disableRemotePlayback aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
+        <video disableRemotePlayback ref={el} src={src} poster={clip.poster} preload="auto" muted playsInline disablePictureInPicture aria-label={`${props.name}: the lap's video`} onError={() => fail(true)} />
         {props.children}
       </div>
       {bad ? <p class="cmp-bad" role="alert">This browser can't play this video.</p> : null}
