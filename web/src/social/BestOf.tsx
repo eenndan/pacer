@@ -2,7 +2,7 @@
 // each part is, beside the record; and for the reader, their own best parts against it and where their own best lap is
 // hiding. The times come from community/api/corners.ts, the sums from segments.ts.
 
-import { SUM_LEVEL, partLevel } from '../compare/types'
+import { sumLevel } from '../compare/types'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
@@ -21,9 +21,9 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
   const { track, cls, me } = props, [order, setOrder] = useState(false), [all, setAll] = useState(false)
   const load = useAsync(async () => {
     // The corners' own times (WEB-217), so that a part here is what the corner's board and a comparison say it is; oldest first, as segments.ts wants.
-    const all = cls ? await cornerTimes(track, cls) : { laps: [], corners: [], ms: [] }, order = all.laps.map((_, i) => i).sort((a, b) => all.laps[a]!.createdAt - all.laps[b]!.createdAt)
-    const { corners } = all, laps = order.map((i): LapClock => ({ ...all.laps[i]!, t: [] })), ms = all.ms.length ? order.map((i) => all.ms[i]!) : []
-    return { corners, n: laps.length, best: bestOf(laps, corners, ms, me?.id ?? null) }
+    const all = cls ? await cornerTimes(track, cls) : { laps: [], corners: [], ms: [], level: [] }, order = all.laps.map((_, i) => i).sort((a, b) => all.laps[a]!.createdAt - all.laps[b]!.createdAt)
+    const { corners } = all, laps = order.map((i): LapClock => ({ ...all.laps[i]!, t: [] })), ms = all.ms.length ? order.map((i) => all.ms[i]!) : [], level = all.ms.length ? order.map((i) => all.level[i]!) : []
+    return { corners, n: laps.length, best: bestOf(laps, corners, ms, me?.id ?? null, level) }
   }, [track.id, cls, me?.id])
   const d = load.data, best = d?.best
   useEffect(() => { if (d) props.onCorners(d.corners) }, [d])
@@ -35,7 +35,7 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
   const shown = order || all || rows.length <= TOP + 1 ? rows : rows.slice(0, TOP), rest = rows.slice(shown.length)
   const lost = (ms: number, level: number, c = '') => <td class={`${ms >= level ? 'slower' : 'note'}${c}`}>{gap(ms / 1000)}</td>
   const figures = (over: readonly Segment[], best: string, whose: ComponentChildren) => {
-    const hid = sum(over, (s) => s.hiddenMs), level = over.length > 1 ? SUM_LEVEL : partLevel(over[0]!)
+    const hid = sum(over, (s) => s.hiddenMs), level = Math.max(over.length > 1 ? sumLevel({ unsteady: [] }, 'ways') : 1, ...over.flatMap((s) => s.level))
     return (
       <>
         <td>{best}</td><td class="whose">{whose}</td>{lost(sum(over, (s) => s.recordMs), level, hides ? ' wide' : '')}

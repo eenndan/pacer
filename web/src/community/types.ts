@@ -56,7 +56,7 @@ export type FeedItem =
 // ---- 3 corner kings --------------------------------------------------------------------------------------
 
 /** `shared`: within 0.01 s of the one above, so the place is shared. */
-export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true; /** The same lap from here to the next corner. */ onwardMs?: number }
+export interface CornerEntry { rank: number; lap: LapRef; timeMs: number; gapMs: number; shared?: true; /** The same lap from here to the next corner. */ onwardMs?: number; /** What the lap asks for there: compare/types.ts partLevel. */ levelMs: number }
 export interface CornerBoard { corner: number; enter: number; apex: number; exit: number /* fractions of the lap */; drivers: number; top: CornerEntry[]; around: CornerEntry[]; mine?: CornerEntry }
 export type CornerFilters = LeaderboardFilters & { vehicleClass: VehicleClass }
 
@@ -132,7 +132,7 @@ export interface Puzzle {
   /** Absent until guessed. */
   answer?: { quicker: 'a' | 'b'; corner: number; ms: number; laps: [LapRef, LapRef] /* a's, b's */
     /** What the quicker lap gains in each corner, ms; below 0: it loses there. And both through the corner, m/s and metres. */
-    gains?: { n: number; ms: number }[]; through?: [Through, Through]; totalMs?: number; parts?: Part[] }
+    gains?: { n: number; ms: number; /** Under it: level. */ level: number }[]; through?: [Through, Through]; totalMs?: number; parts?: Part[] }
 }
 
 // ---- 10 collections --------------------------------------------------------------------------------------

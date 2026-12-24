@@ -158,9 +158,9 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     const many = Array.from({ length: 5000 }, (_, i) => lap(`l${i}`, 60 - i / 1000, 1 + i / 500)), at = { n: 0 }
     const told = new Proxy(many, { get: (t, k) => { at.n++; return Reflect.get(t, k) } }), climb = ST.climbOf(many), seen = [...ST.bestThen(told, climb)]
     eq('5000 laps, each a step', [seen.length, seen.every(([a, b]) => a === b), at.n <= 3 * many.length], [5000, true, true])
-    const cmp = { rows: [100, -300, 69, -70, 5].map((dMs, i) => ({ n: i + 1, dMs })), straightsMs: -500, lapMs: -696 }
+    const cmp = { rows: [100, -300, 69, -70, 5].map((dMs, i) => ({ n: i + 1, dMs, levelMs: 100 })), straightsMs: -500, straightsLevelMs: 140, lapMs: -696 }
     eq('the parts of two laps', ST.partsBetween(cmp), [{ name: 'Straights', ms: -500 }, { name: 'C2', ms: -300 }, { name: 'C1', ms: 100 }, { name: 'The rest', ms: 4 }])
-    eq('level laps name no part', ST.partsBetween({ rows: [{ n: 1, dMs: 40 }], straightsMs: -20, lapMs: 20 }), [{ name: 'All of the lap', ms: 20 }])
+    eq('level laps name no part', ST.partsBetween({ rows: [{ n: 1, dMs: 40, levelMs: 100 }], straightsMs: -20, straightsLevelMs: 140, lapMs: 20 }), [{ name: 'All of the lap', ms: 20 }])
     eq('the corners a best loses in', ST.cornersLost(cmp), [{ n: 1, ms: 100 }])
   }
   // WEB-131: what the share sheet starts from, and the caption it offers: this lap beside the best of the last recording shared there.
@@ -291,11 +291,11 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('laps that all left the line count, as in the app', SL.countLaps({ bestN: 2, laps: [{ n: 1, timeS: 41, off: true }, { n: 2, timeS: 40, off: true }] }).medianS, 40.5)
   eq('a session\'s address', ['#/session/a%2Fb', '#/session', '#/session/a/b'].map((h) => RT.parseRoute(h)), [{ page: 'session', id: 'a/b' }, { page: 'lost' }, { page: 'lost' }])
   const straight = { lengthM: 400, ...flat(10), x: flat(10).t.map((_, i) => 2 * i), y: flat(10).t.map(() => 0) }
-  eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, lapMs: 0 } })
+  eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, straightsLevelMs: 140, lapMs: 0 } })
   // ...and the sentence, on rows typed by hand: n, Δ ms (this lap - yours), then min km/h and brake metres of each
-  const row = (n, dMs, ka, kb, ba, bb) => ({ n, dMs, a: { entry: 20, min: ka / 3.6, exit: 15, brakeM: ba }, b: { entry: 20, min: kb / 3.6, exit: 15, brakeM: bb } })
+  const row = (n, dMs, ka, kb, ba, bb) => ({ n, dMs, levelMs: 100, a: { entry: 20, min: ka / 3.6, exit: 15, brakeM: ba }, b: { entry: 20, min: kb / 3.6, exit: 15, brakeM: bb } })
   const you = { is: 'b', name: 'your lap', other: 'this lap' }, me = { is: 'a', name: 'this lap', other: 'the record' }
-  const say = (rows, straightsMs, who = you) => LN.takeaway({ rows, straightsMs, lapMs: straightsMs + rows.reduce((s, r) => s + r.dMs, 0) }, who)
+  const say = (rows, straightsMs, who = you) => LN.takeaway({ rows, straightsMs, straightsLevelMs: 140, lapMs: straightsMs + rows.reduce((s, r) => s + r.dMs, 0) }, who)
   const two = [row(1, -30, 60, 60, 20, 20), row(4, -220, 62, 56, 20, 26), row(9, -200, 48, 42, 15, 20)]
   eq('the sentence', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 5–6 m later and is 6 km/h quicker at the apex.')
   FM.setUnits(true)
@@ -305,6 +305,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('fewer seconds on the straights than in the corners', say([row(2, 300, 50, 50, null, 9), row(3, 250, 50, 50, 9, 9)], 400, me), '0.55 s of the 0.95 s this lap loses is in two corners, C2 and C3.')
   eq('on the straights', say([row(2, 50, 50, 51, 9, 9)], 400, me), '0.40 s of the 0.45 s this lap loses is on the straights, the braking for the corners included.')
   eq('quicker, and still', say([row(2, 100, 50, 52, 9, 9)], -300, me), 'This lap is 0.20 s quicker, but still loses 0.10 s in one corner, C2: there the record is 2 km/h quicker at the apex.')
+  eq('level in every part, not over the lap', LN.takeaway({ rows: [row(2, 60, 50, 50, 9, 9)], straightsMs: 100, straightsLevelMs: 140, lapMs: 160, third: 'last' }, me), 'This lap loses 0.16 s, a little in many places, most of it in the last third of the lap.')
   eq('equal', say([row(2, 0, 50, 50, 9, 9)], 0), 'The two laps are equally quick, corner by corner.')
   eq('no corners', say([], -300), 'No corner stands out on this line, so there is nothing to split the lap by.')
   eq('the biggest loss first', LN.byLoss(two, you).map((r) => r.n), [4, 9, 1])
@@ -335,7 +336,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     }
   }
   if (nHoles < 0.95 * nCut) fail(`learn: ${nHoles} of ${nCut} gaps of 1.5 s in a corner are noticed`)
-  const lr = { n: 4, enter: 0.4, apex: 0.45, exit: 0.5, left: true, turnDeg: 90, dMs: -120, a: { entry: 20, min: 15, exit: 18, brakeM: 30 }, b: { entry: 20, min: 13.6, exit: 18.3, brakeM: 37 } }
+  const lr = { n: 4, enter: 0.4, apex: 0.45, exit: 0.5, left: true, turnDeg: 90, dMs: -120, levelMs: 100, a: { entry: 20, min: 15, exit: 18, brakeM: 30 }, b: { entry: 20, min: 13.6, exit: 18.3, brakeM: 37 } }
   const words = (r, me) => LE.factsOf(r, 2.5, me).map((x) => `${x.what}: ${x.text}`)
   eq('a step\'s stretch', LE.stretchOf(lr, 1000).map((v) => +v.toFixed(6)), [0.388, 0.512])
   eq('...from before the braking', +LE.stretchOf({ ...lr, enter: 0.44 }, 1000)[0].toFixed(6), 0.401)

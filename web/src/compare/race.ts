@@ -45,6 +45,6 @@ export function decidedIn(a: Pick<CompareAnswer, 'laps' | 'parts'>): { part: num
   const [winner, second] = order, level = Math.round(1000 * LEVEL_S)
   if (winner === undefined || second === undefined || total[second]! - total[winner]! < level) return null
   const gain = (k: number) => a.parts[k]!.ms[second]! - a.parts[k]!.ms[winner]!
-  const part = a.parts.map((_, k) => k).filter((k) => gain(k) >= partLevel(a.parts[k]!)).sort((p, q) => gain(q) - gain(p) || p - q)[0]
+  const part = a.parts.map((_, k) => k).filter((k) => gain(k) >= partLevel(a.parts[k]!, winner, second)).sort((p, q) => gain(q) - gain(p) || p - q)[0]
   return part === undefined ? null : { part, winner, second, gainMs: gain(part) }
 }

@@ -1,7 +1,6 @@
 // The pieces of a review that both sides see (WEB-220): what kind a note is, and what was measured where it stands.
 import { Icon, type IconName } from '../kit/Icon'
 import type { NoteKind } from '../community/types'
-import { CORNER_LEVEL } from '../compare/types'
 import type { CornerRow } from '../social/learn'
 import { factsIn } from './facts'
 
@@ -10,11 +9,11 @@ export const Kind = (props: { of: NoteKind }) => <span class={`rn-kind ${props.o
 export const Facts = (props: { row: CornerRow | undefined }) => props.row ? <span class="rn-facts">{factsIn(props.row).map((f) => <span key={f.text} class={f.tone}>{f.tone === 'loss' ? <i aria-hidden="true">▼</i> : f.tone === 'gain' ? <i aria-hidden="true">▲</i> : null}{f.text}</span>)}</span> : null
 /** Every corner with its loss as a bar: where the time is. `asked`: the corners the driver asked about. */
 export function Losses(props: { rows: readonly CornerRow[]; lit: number | null; asked: readonly number[]; /** No other lap: nothing to say of a loss. */ alone?: boolean; all: boolean; onPick: (n: number) => void }) {
-  const most = Math.max(CORNER_LEVEL, ...props.rows.map((r) => Math.abs(r.dMs))), order = [...props.rows].sort((a, b) => Number(props.asked.includes(b.n)) - Number(props.asked.includes(a.n)) || b.dMs - a.dMs), shown = props.all ? order : order.slice(0, 4)
+  const most = Math.max(100, ...props.rows.map((r) => Math.abs(r.dMs))), order = [...props.rows].sort((a, b) => Number(props.asked.includes(b.n)) - Number(props.asked.includes(a.n)) || b.dMs - a.dMs), shown = props.all ? order : order.slice(0, 4)
   return (
     <ol class="rl">
       {shown.map((r) => {
-        const level = Math.abs(r.dMs) < CORNER_LEVEL, { alone } = props
+        const level = Math.abs(r.dMs) < r.levelMs, { alone } = props
         return (
           <li key={r.n}>
             <button type="button" class="rl-row" aria-pressed={props.lit === r.n} onClick={() => props.onPick(r.n)}>

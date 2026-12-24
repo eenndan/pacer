@@ -1,8 +1,8 @@
 // A published comparison (WEB-222) in figures: where its notes are and what was measured there. Slot 0 is b, the lap to learn from, and
 // every place is on it; slot 1 is a, the learner's. Nothing here is typed by anybody: the page works it out again each time it is opened.
 import { U, kmh } from '../app/format'
-import { LEVEL, differsAt, lossAt, lossesOf } from '../compare/say'
-import { CORNER_LEVEL, type CompareAnswer, type CornerCard, type Span } from '../compare/types'
+import { LEVEL, differsAt, lossAt, lossesOf, stretchLevel } from '../compare/say'
+import { type CompareAnswer, type CornerCard, type Span, partLevel } from '../compare/types'
 import type { AnalysisNote, Place } from '../community/types'
 import { atFraction, fractionAt } from '../social/maths'
 
@@ -40,7 +40,7 @@ const speeds = (what: Fact['what'], lap: number, ref: number, told: number): Fac
 const seconds = (ms: number) => (ms / 1000).toFixed(2)
 const time = (lapMs: number, refMs: number, under: number): Fact => { const d = lapMs - refMs, level = Math.abs(d) < under; return { what: 'Time', lap: seconds(lapMs), ref: seconds(refMs), says: level ? 'level' : `${d > 0 ? '+' : '−'}${seconds(Math.abs(d))} s`, tone: tone(d, level) } }
 export function cornerFacts(cmp: CompareAnswer, c: CornerCard): Fact[] {
-  const d = differsAt(cmp, c, LAP, REF), a = c.laps[LAP]!, b = c.laps[REF]!, p = cmp.parts[c.part]!, out = [time(p.ms[LAP]!, p.ms[REF]!, CORNER_LEVEL)]
+  const d = differsAt(cmp, c, LAP, REF), a = c.laps[LAP]!, b = c.laps[REF]!, p = cmp.parts[c.part]!, out = [time(p.ms[LAP]!, p.ms[REF]!, partLevel(p, LAP, REF))]
   out.push(speeds('Slowest', a.min, b.min, d.min))
   if (a.brakeM !== null && b.brakeM !== null) out.push({ what: 'Brakes', lap: `~${metres(a.brakeM)}`, ref: `~${metres(b.brakeM)}`, says: d.brakeM ? `~${metres(d.brakeM)} ${U.dist} ${d.brakeM > 0 ? 'earlier' : 'later'}` : 'about the same place', tone: 'level' })
   return [...out, speeds('Exit', a.exit, b.exit, d.exit)]
@@ -52,7 +52,7 @@ export function factsAt(cmp: CompareAnswer, n: Placed): Fact[] {
   const ta = cmp.laps[LAP]!.lap, tb = cmp.laps[REF]!.lap, part = cmp.parts.find((p) => span[0] >= p.from && span[0] <= p.to)
   const [from, to] = span[1] > span[0] ? span : [part?.from ?? 0, part?.to ?? 1], through = (t: readonly number[]) => 1000 * (atFraction(t, to) - atFraction(t, from)), at = (span[0] + span[1]) / 2
   const va = atFraction(ta.speed, at), vb = atFraction(tb.speed, at)
-  return [time(through(ta.t), through(tb.t), cs.length ? CORNER_LEVEL : LEVEL), speeds('Speed', va, vb, Math.abs(va - vb) >= 0.5 ? va - vb : 0)]
+  return [time(through(ta.t), through(tb.t), stretchLevel(cmp, [from!, to!], LAP, REF)), speeds('Speed', va, vb, Math.abs(va - vb) >= 0.5 ? va - vb : 0)]
 }
 
 const s2 = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)} s`

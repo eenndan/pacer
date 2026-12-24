@@ -1,5 +1,4 @@
 // A review as the driver reads it (WEB-220): what to work on first, then a list to tick off, each note a moment that plays.
-import { CORNER_LEVEL } from '../compare/types'
 import { useEffect, useState } from 'preact/hooks'
 import type { RefObject } from 'preact'
 import { Avatar } from '../kit/Avatar'
@@ -74,7 +73,7 @@ export function After(props: { q: ReviewRequest }) {
     <section class="rb" aria-label="Before and after">
       <h2 class="k-head">The next lap</h2>
       <CompareCard of={card} />
-      <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < CORNER_LEVEL; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'Level' : `${r.dMs < 0 ? '▲ −' : '▼ +'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`}</span></li> })}</ul>
+      <ul>{rows.map((r) => { const even = Math.abs(r.dMs) < r.levelMs; return <li key={r.n}><b>C{r.n}</b><span class={even ? 'even' : r.dMs < 0 ? 'gain' : 'loss'}>{even ? 'Level' : `${r.dMs < 0 ? '▲ −' : '▼ +'}${(Math.abs(r.dMs) / 1000).toFixed(2)} s`}</span></li> })}</ul>
       {q.mine && q.reviews[0] ? <button type="button" class="k-btn wide" disabled={busy} onClick={() => void show()}><Icon name="paper-plane-tilt" size={20} />Show {q.reviews[0].by.name}</button> : null}
     </section>
   )

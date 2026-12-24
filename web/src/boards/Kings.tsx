@@ -7,7 +7,7 @@ import { cornerBoards } from '../community/api/corners'
 import type { CornerBoard, CornerEntry, CornerFilters } from '../community/types'
 import { useLive } from '../community/use'
 import { compareHref } from '../compare/href'
-import { CORNER_LEVEL } from '../compare/types'
+import { partLevel } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
@@ -70,11 +70,11 @@ function KingMap(props: { line: ArtLine; boards: CornerBoard[]; me: User | null;
 const kingOf = (b: CornerBoard): CornerEntry => (b.mine?.rank === 1 ? b.mine : b.top[0]!)
 /** What the reader's place in a corner says. */
 function says(b: CornerBoard): string {
-  const m = b.mine, off = (a: CornerEntry, z: CornerEntry) => cornerGap(a.timeMs, z.timeMs).slice(1)
+  const m = b.mine, off = (a: CornerEntry, z: CornerEntry) => cornerGap(a.timeMs, z.timeMs).slice(1), level = (a: CornerEntry, z: CornerEntry) => partLevel({ level: [a.levelMs, z.levelMs] })
   if (!m) return b.drivers < 2 ? 'Be the first to be compared' : ''
-  if (m.rank > 1) return m.gapMs < CORNER_LEVEL ? `You: ${nth(m.rank)}, level` : `You: ${nth(m.rank)}, ${off(m, b.top[0]!)} s off`
+  if (m.rank > 1) return m.gapMs < level(m, b.top[0]!) ? `You: ${nth(m.rank)}, level` : `You: ${nth(m.rank)}, ${off(m, b.top[0]!)} s off`
   const next = b.top.find((e) => e.lap.author.id !== m.lap.author.id)
-  return !next ? 'Yours alone so far' : next.rank === 1 ? `Shared with ${next.lap.author.name}` : next.timeMs - m.timeMs < CORNER_LEVEL ? 'Yours, by a hair' : `Yours by ${off(next, m)} s`
+  return !next ? 'Yours alone so far' : next.rank === 1 ? `Shared with ${next.lap.author.name}` : next.timeMs - m.timeMs < level(next, m) ? 'Yours, by a hair' : `Yours by ${off(next, m)} s`
 }
 
 /** The first three and those round the reader. */

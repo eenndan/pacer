@@ -2,7 +2,7 @@
 // (`~corner-lost`): all of it is worked out from the laps, matched to the track corner by corner as the comparison does it (compare/work.ts),
 // so a corner's time here is the one a comparison of the two laps prints.
 import { askCompare } from '../../compare/ask'
-import { CORNER_LEVEL } from '../../compare/types'
+import { partLevel } from '../../compare/types'
 import { api } from '../../social/api'
 import type { ActivityItem, LapPost, LapRef, Track, VehicleClass } from '../../social/contracts'
 import { ranked } from '../../social/maths'
@@ -11,8 +11,8 @@ import { collection } from '../store'
 import type { CornerBoard, CornerEntry, CornerFilters } from '../types'
 
 export interface TrackCorner { n: number; enter: number; apex: number; exit: number; left: boolean; turnDeg: number }
-/** `ms[i]`: lap i through each part of the track: the line to C1, C1, C1 to C2 … to the line, in whole milliseconds. */
-export interface CornerTimes { corners: TrackCorner[]; laps: LapPost[]; ms: number[][] }
+/** `ms[i]`: lap i through each part of the track: the line to C1, C1, C1 to C2 … to the line, in whole milliseconds. `level[i]`: what it asks for there (compare/types.ts). */
+export interface CornerTimes { corners: TrackCorner[]; laps: LapPost[]; ms: number[][]; level: number[][] }
 
 /** So many of a driver's laps are looked at, the quickest first, once there are many. */
 const EACH = 8, MANY = 80, AT_ONCE = 12
@@ -26,7 +26,7 @@ const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, a
 export async function cornerTimes(track: Pick<Track, 'id' | 'outline'>, vehicleClass: VehicleClass, r?: Reader): Promise<CornerTimes> {
   const from = r ?? (await reader()), all = from.posts.filter((p) => p.track.id === track.id && p.vehicleClass === vehicleClass && ranked(p)).sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)
   const n = new Map<string, number>(), laps = all.length <= MANY ? all : all.filter((p) => { const k = (n.get(p.author.id) ?? 0) + 1; n.set(p.author.id, k); return k <= EACH })
-  if (!laps.length) return { corners: [], laps, ms: [] }
+  if (!laps.length) return { corners: [], laps, ms: [], level: [] }
   const key = `${track.id} ${vehicleClass} ${laps.map((p) => p.id).join(' ')}`
   let p = kept.get(key)
   if (!p) {
@@ -35,19 +35,19 @@ export async function cornerTimes(track: Pick<Track, 'id' | 'outline'>, vehicleC
     p.catch(() => kept.delete(key))
     if (kept.size > 12) kept.delete(kept.keys().next().value!)
   }
-  const { corners, ms } = await p
-  return { corners, ms, laps }
+  const { corners, ms, level } = await p
+  return { corners, ms, level, laps }
 }
 async function work(track: Pick<Track, 'id' | 'outline'>, laps: LapPost[]): Promise<CornerTimes> {
-  const [first, ...rest] = await Promise.all(laps.map((p) => api.telemetry(p.id))), ms: number[][] = []
+  const [first, ...rest] = await Promise.all(laps.map((p) => api.telemetry(p.id))), ms: number[][] = [], level: number[][] = []
   let corners: TrackCorner[] = []
   // The record lap is in every question, so all of them are measured on the same corners.
   for (let i = 0; i === 0 || i < rest.length; i += AT_ONCE) {
     const w = await askCompare({ laps: [first!, ...rest.slice(i, i + AT_ONCE)], ref: 0, outline: track.outline })
     if (!i) corners = w.corners.map(({ n, enter, apex, exit, left, turnDeg }) => ({ n, enter, apex, exit, left, turnDeg }))
-    for (let k = i ? 1 : 0; k < w.laps.length; k++) ms.push(w.parts.map((x) => x.ms[k]!))
+    for (let k = i ? 1 : 0; k < w.laps.length; k++) { ms.push(w.parts.map((x) => x.ms[k]!)); level.push(w.parts.map((x) => x.level[k]!)) }
   }
-  return { corners, laps, ms: corners.length ? ms : [] }
+  return { corners, laps, ms: corners.length ? ms : [], level }
 }
 
 /** Each driver's quickest time through corner `k`, ranked. */
@@ -63,7 +63,7 @@ function ranking(t: CornerTimes, k: number, of: readonly number[]): CornerEntry[
     // Shared with the first of its place: a row of near ones is not one place from end to end.
     const shared = j > 0 && ms(i) - ms(first) < SHARED_MS
     if (!shared) { rank = j + 1; first = i }
-    return { rank, lap: refOf(t.laps[i]!), timeMs: ms(i), gapMs: ms(i) - ms(rows[0]!), onwardMs: t.ms[i]![at + 1]!, ...(shared ? { shared: true } : {}) }
+    return { rank, lap: refOf(t.laps[i]!), timeMs: ms(i), gapMs: ms(i) - ms(rows[0]!), onwardMs: t.ms[i]![at + 1]!, levelMs: t.level[i]![at]!, ...(shared ? { shared: true } : {}) }
   })
 }
 
@@ -107,7 +107,7 @@ interface Lost { id: string; reader: string; n: number; lap: string; by: string;
 const lost = collection<Lost>('~corner-lost')
 
 /** The laps in the order they were shared: each time somebody else's took a corner the reader held, by more than two people's laps
- *  can be told apart (CORNER_LEVEL). */
+ *  can be told apart (types.ts partLevel). */
 function lossesOf(t: CornerTimes, me: string): Lost[] {
   const order = t.laps.map((_, i) => i).sort((a, b) => t.laps[a]!.createdAt - t.laps[b]!.createdAt), out: Lost[] = []
   t.corners.forEach((c, k) => {
@@ -117,7 +117,7 @@ function lossesOf(t: CornerTimes, me: string): Lost[] {
       const own = t.laps[i]!.author.id === me, holds = held >= 0 && t.laps[held]!.author.id === me
       if (held >= 0 && ms(i) >= ms(held)) continue
       // Not told while it is level: the reader's lap stays the one to beat until somebody is clear of it.
-      if (holds && !own && ms(held) - ms(i) < CORNER_LEVEL) continue
+      if (holds && !own && ms(held) - ms(i) < partLevel({ level: [t.level[held]![2 * k + 1]!, t.level[i]![2 * k + 1]!] })) continue
       if (holds && !own) out.push({ id: `${me} ${t.laps[held]!.id} ${t.laps[i]!.id} ${c.n}`, reader: me, n: c.n, lap: t.laps[held]!.id, by: t.laps[i]!.id, ms: ms(held) - ms(i), at: t.laps[i]!.createdAt })
       held = i
     }

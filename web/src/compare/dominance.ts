@@ -16,7 +16,7 @@ export function dominance(a: Pick<CompareAnswer, 'laps' | 'parts'>): Stretch[] {
     const ms = p.ms.map((v, i) => v + (held?.part.ms[i] ?? 0)), order = ms.map((_, i) => i).sort((x, y) => ms[x]! - ms[y]! || x - y)
     const marginMs = order.length > 1 ? ms[order[1]!]! - ms[order[0]!]! : 0
     out.push({ name: p.name, ...(p.corner ? { corner: p.corner } : {}), from: held?.part.from ?? p.from, to: p.to, ms, parts: held ? [held.k, k] : [k], marginMs,
-      winner: order.length > 1 && marginMs >= partLevel(p) ? order[0]! : null })
+      level: p.level, winner: order.length > 1 && marginMs >= partLevel(p, order[0], order[1]) ? order[0]! : null })
     held = null
   })
   return out

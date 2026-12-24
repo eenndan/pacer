@@ -14,6 +14,7 @@ import { to } from '../social/routes'
 import { useAsync } from '../social/ui'
 import { nameOf } from './CompareStage'
 import { openTwo } from './Picker'
+import { clearest } from '../community/facts'
 import { recents } from './storeLaps'
 import { LEVEL_S } from './types'
 import { bestOfEach, friendLaps } from '../friends/letters'
@@ -40,6 +41,11 @@ async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; clo
   const close = flat(await Promise.all(tight.map(async ({ id, c }): Promise<Pair | null> => { const [a, b] = await api.leaderboard(id, { vehicleClass: c.vehicleClass }); return a && b ? { ref: a.post, own: b.post } : null })))
   // What friends sent (WEB-229), each against my best there, shared or not.
   const friends = flat(await Promise.all(bestOfEach(await friendLaps()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map(async (ref): Promise<Pair | null> => { const own = await myBestBeside(fromPost(ref)); return own ? { ref, own: own.post } : null })))
+  // With no lap of the reader's own the page opens on the first of these: one with an answer.
+  if (!mine.length && !friends.length) {
+    const far = close.filter((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4), first = await clearest((far.length ? far : close).map((p) => [p.own, p.ref] as const)).catch(() => null), i = close.findIndex((p) => p.own === first?.[0])
+    if (i > 0) close.unshift(...close.splice(i, 1))
+  }
   const both = (p: Pair) => [p.ref.id, p.own.id].sort().join(' '), shown = new Set([...mine, ...ahead].map(both))
   return { friends, mine, ahead, last, close: close.filter((p) => !shown.has(both(p))) }
 }
@@ -59,7 +65,7 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
   )
 }
 export function CompareStart() {
-  const got = useAsync(pairs, []), d = got.data, hero = d ? d.friends[0] ?? d.mine[0] ?? d.close.find((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4) ?? d.close[0] : null
+  const got = useAsync(pairs, []), d = got.data, hero = d ? d.friends[0] ?? d.mine[0] ?? d.close[0] : null
   const row = (title: string, all: Pair[]) => (all.length ? <section class="cv-row"><h2 class="k-head">{title}</h2><div class="cv-strip">{all.map((p) => <PairCard key={`${p.ref.id} ${p.own.id}`} pair={p} />)}</div></section> : null)
   return (
     <div class="k-page cv">

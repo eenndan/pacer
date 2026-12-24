@@ -39,7 +39,7 @@ import { LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
 import { Scrubber } from './Scrubber'
-import { CORNER_LEVEL_S, LEVEL_S, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
+import { LEVEL_S, type CompareClip, type CompareEngine, type Lock, type Look, type Span, type View } from './types'
 import { Wipe } from './Wipe'
 import './ComparePlayer.css'
 
@@ -62,6 +62,7 @@ export interface ComparePlayerProps {
   at?: number; onPlace?: (f: number) => void; onPlaying?: (on: boolean) => void
   sync?: MutableRef<CompareEngine | null>
   window?: Span; onWindow?: (w: Span) => void
+  /** Under this many ms the two are level through the window (say.ts stretchLevel). Not said: as in a slow corner. */ levelHere?: number
   marks?: readonly Mark[]; pins?: readonly Pin[]; onPin?: (p: Pin) => void
   view?: View; onView?: (v: View) => void
   lock?: Lock; onLock?: (l: Lock) => void
@@ -460,8 +461,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   // ---- the page ----
   /** Who was quicker through the stretch it keeps to, and by how much. */
   const through = !b || wholeSpan ? 0 : atFraction(a.t, span[1]) - atFraction(a.t, span[0]) - atFraction(b.t, span[1]) + atFraction(b.t, span[0])
-  const turns = !marks.length || marks.some((m) => m.at >= span[0] && m.at <= span[1])   // a corner's own window comes with no marks
-  const quicker = Math.abs(through) < (turns ? CORNER_LEVEL_S : LEVEL_S) ? null : through < 0 ? 0 : 1
+  const quicker = 1000 * Math.abs(through) < (props.levelHere ?? 150) ? null : through < 0 ? 0 : 1
   const numbers = props.numbers ?? [1, 2]
   const chip = (i: 0 | 1, s: PlayerSide, ref: MutableRef<HTMLDivElement | null>) => (
     <div ref={ref} class="cmp-chip">

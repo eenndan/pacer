@@ -7,7 +7,6 @@ import { collection } from '../community/store'
 import { api } from '../social/api'
 import { askCorners } from '../social/askCorners'
 import type { LocalApi, State } from '../social/localApi'
-import { CORNER_LEVEL } from '../compare/types'
 import { badgesOf, monthsDriven, type About, type Badge } from './earn'
 
 interface Off { id: string; off: string[] }
@@ -30,7 +29,7 @@ async function learned(s: State): Promise<About['learned']> {
       if (!before || !after || ++asked > 6) continue
       const [a, b, page] = await Promise.all([api.telemetry(after.id), api.telemetry(before.id), api.track(at.track.id)])
       const row = (await askCorners({ a, b, outline: page.track.outline })).compared?.rows.find((r) => r.n === m.n)
-      if (row && row.dMs <= -CORNER_LEVEL) return { corner: m.n, trackName: at.track.name, ms: row.dMs, lap: after }
+      if (row && row.dMs <= -row.levelMs) return { corner: m.n, trackName: at.track.name, ms: row.dMs, lap: after }
     }
   }
   return null
