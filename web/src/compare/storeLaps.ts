@@ -1,0 +1,104 @@
+// Where the studio's laps come from (WEB-212): shared laps, the open recording, my library; whom to put beside a lap; and what this browser
+// remembers of the comparisons made.
+import { store as app } from '../app/store'
+import type { Lap, Session } from '../contracts'
+import { api } from '../social/api'
+import type { LapPost, LapTelemetry, Track, User } from '../social/contracts'
+import { telemetryOfLap, traceOfLap } from '../social/fromSession'
+import { layouts, shapeOf } from '../social/layouts'
+import { sectorsOf } from '../social/maths'
+import { trackOf } from '../social/mine'
+import type { Slot } from './store'
+
+export const isLocal = (key: string): boolean => /^(open-|rec:)/.test(key)
+const NOBODY: User = { id: 'me', handle: '', name: 'You', avatarSeed: 20, homeTrackId: null, bio: '' }
+
+/** A lap that was never shared, in a post's clothes: what every part of the studio reads. */
+function dressed(key: string, s: Session, lap: Lap, me: User | null, track: LapPost['track'], at: number): Slot | null {
+  const tele = telemetryOfLap(s, lap), trace = traceOfLap(s, lap)
+  if (!tele || !trace) return null
+  return { key, local: true, tele, post: { id: key, author: me ?? NOBODY, mine: true, track, lapTimeS: Math.round(lap.timeS * 1000) / 1000, createdAt: at, vehicleClass: me?.vehicleClass ?? 'Other', conditions: 'Dry',
+    caption: `Lap ${lap.n}`, visibility: 'private', sectorsS: sectorsOf(trace), trace, likeCount: 0, commentCount: 0, likedByMe: false } }
+}
+
+/** The open recording's timed laps, quickest first. */
+export async function openSlots(): Promise<{ slots: Slot[]; trackId: string | null }> {
+  const { session: s } = app.get()
+  if (!s || s.videoOnly) return { slots: [], trackId: null }
+  const [me, id] = await Promise.all([api.me(), trackOf(s)])
+  const track = { id: id ?? '', name: s.track.name ?? 'Open recording', country: '', lengthM: 0 }
+  return { trackId: id, slots: s.laps.filter((l) => l.valid).sort((a, b) => a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now()) ?? []) }
+}
+/** The best lap of each recording kept here. */
+export async function librarySlots(): Promise<Slot[]> {
+  const [{ kept, bestOf, drivenAt }, { get }, me] = await Promise.all([import('../social/libraryWork'), import('../store/db'), api.me()])
+  const out: Slot[] = []
+  for (const k of (await kept().catch(() => [])).filter((x) => x.rec.cached && x.rec.fastestN !== null).slice(0, 30)) {
+    const s = (await get<{ id: string; session: Session }>('cache', k.rec.id).catch(() => undefined))?.session, lap = s && bestOf(s)
+    const slot = s && lap && dressed(`rec:${k.token}.${lap.n}`, s, lap, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec))
+    if (slot) out.push(slot)
+  }
+  return out
+}
+async function libraryLap(key: string): Promise<Slot | null> {
+  const [token, n] = key.slice(4).split('.'), [{ kept, bestOf, drivenAt }, { get }, me] = await Promise.all([import('../social/libraryWork'), import('../store/db'), api.me()])
+  const k = (await kept()).find((x) => x.token === token), s = k && (await get<{ id: string; session: Session }>('cache', k.rec.id))?.session, lap = s && (s.laps.find((l) => l.n === Number(n) && l.valid) ?? bestOf(s))
+  return k && s && lap ? dressed(key, s, lap, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec)) : null
+}
+
+/** One lap by its name in the address, without its full telemetry yet. null: it is not here for this reader. */
+export async function slotOf(key: string): Promise<Slot | null> {
+  try {
+    if (key.startsWith('open-')) return (await openSlots()).slots.find((x) => x.key === key) ?? null
+    if (key.startsWith('rec:')) return await libraryLap(key)
+    return { key, post: await api.post(key), tele: null }
+  } catch { return null }
+}
+export const fromPost = (post: LapPost): Slot => ({ key: post.id, post, tele: null })
+export const telemetryFor = (x: Slot): Promise<LapTelemetry> => (x.tele ? Promise.resolve(x.tele) : api.telemetry(x.key))
+
+/** The lap to put beside this one: my best of its class there, else the record, else the next driver's best. In the address's order: the reference first. */
+export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
+  const { post } = x, id = post.track.id
+  if (!id) {
+    const { slots } = await openSlots(), other = slots.find((o) => o.key !== x.key && fits(x, o) === null)
+    return other ? [other, x] : [x]
+  }
+  const [mine, board, all] = await Promise.all([api.myLaps(id).catch(() => []), api.leaderboard(id, { vehicleClass: post.vehicleClass }).catch(() => []), api.leaderboard(id).catch(() => [])])
+  if (!post.mine) {
+    const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]
+    if (best) return [x, fromPost(best)]
+  }
+  const list = board.filter((e) => e.post.author.id !== post.author.id), any = all.filter((e) => e.post.author.id !== post.author.id), next = list.find((e) => e.post.lapTimeS <= post.lapTimeS) ?? list[0] ?? any[0]
+  if (!next) return [x]
+  return next.post.lapTimeS <= post.lapTimeS ? [fromPost(next.post), x] : [x, fromPost(next.post)]
+}
+
+/** Why a lap cannot be set beside another, in words; null: it can. */
+export function fits(ref: Slot, x: Slot): string | null {
+  if (ref.post.track.id && ref.post.track.id === x.post.track.id) return null
+  const how = layouts(shapeOf(ref.post.trace), shapeOf(x.post.trace))
+  return how === 'same' ? null : how === 'turned' ? 'That lap goes round the other way.' : how === 'line' ? 'That lap starts from another timing line.' : 'That lap is on another track or layout.'
+}
+export async function outlineFor(slots: readonly Slot[]): Promise<Track['outline']> {
+  const id = slots.find((x) => x.post.track.id)?.post.track.id
+  return id ? (await api.track(id).catch(() => null))?.track.outline ?? [] : []
+}
+
+// ---- the comparisons made here ---------------------------------------------------------------------------------------------
+const KEY = 'pacer.compare.recent', KEPT = 12
+export interface Recent { ids: string[]; at: number }
+export function recents(): Recent[] {
+  try { const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? (v as Recent[]).filter((r) => Array.isArray(r?.ids) && r.ids.length > 1 && r.ids.every((i) => typeof i === 'string')) : [] } catch { return [] }
+}
+export function remember(ids: string[]): void {
+  if (ids.length < 2) return
+  const same = (r: Recent): boolean => r.ids.length === ids.length && r.ids.every((i) => ids.includes(i))
+  try { localStorage.setItem(KEY, JSON.stringify([{ ids, at: Date.now() }, ...recents().filter((r) => !same(r))].slice(0, KEPT))) } catch { /* no storage: nothing is remembered */ }
+}
+export const forget = (): void => { try { localStorage.removeItem(KEY) } catch { /* nothing kept */ } }
+/** A pasted link or an address out of it: the lap's id. */
+export function idIn(text: string): string | null {
+  const m = /#\/(?:lap|session|watch|learn|compare)\/([^/?\s]+)/.exec(text)
+  try { return m ? decodeURIComponent(m[1]!) : /^[\w-]{4,80}$/.test(text.trim()) ? text.trim() : null } catch { return null }
+}
