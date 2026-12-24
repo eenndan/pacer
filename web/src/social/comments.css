@@ -42,9 +42,11 @@
 .cm-pick button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--sf2); color: var(--fg-2); font-size: 13px; font-weight: 600; } .cm-pick button:hover { background: var(--sf3); }
 .cm-pick [aria-checked=true] { background: color-mix(in srgb, var(--flame) 20%, var(--sf2)); color: var(--fg); } .cm-pick [aria-checked=true] svg { color: var(--flame-t); }
 .cm-at { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 2px !important; font-size: 13px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg); } .cm-at button, .cm-at span { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 var(--s2); border: 0; border-radius: 13px; background: var(--sf2); color: var(--fg-2); font-size: 12px; font-weight: 600; }
+.cm-drawn { position: relative; display: block; width: fit-content; max-width: 100%; margin: var(--s2) 0 0; padding: 0; border: 0; border-radius: var(--r-s); background: var(--sf2); overflow: hidden; } button.cm-drawn:hover, a.cm-drawn:hover { filter: brightness(1.08); }
+.cm-pen { position: relative; } .cm-mine { display: flex; align-items: center; gap: var(--s2); } .cm-mine .cm-drawn { margin: 0; } .cm-mine canvas { width: 112px; }
 .cm-to { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--fg-2); } .cm-to b { color: var(--fg); } .cm-to button { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-2); }
 .cm-err { color: var(--err); font-size: 13px; }
-@media (pointer: coarse) { .cm-does button, .cm-unfold { min-height: var(--tap); } .cm-pick button::after, .cm-felt button::after, .cm-order > .k-chip::after { content: ""; position: absolute; inset: -7px 0; } .cm-to button { width: var(--tap); height: var(--tap); } }
+@media (pointer: coarse) { .cm-does button, .cm-unfold { min-height: var(--tap); } .cm-pick button::after, .cm-pen::after, .cm-felt button::after, .cm-order > .k-chip::after { content: ""; position: absolute; inset: -7px 0; } .cm-to button { width: var(--tap); height: var(--tap); } }
 
 /* In a sheet: the list scrolls, the composer stands. */
 .cm-sheet { --cm-bg: var(--sf1); --cm-foot: 0px; } .cm-sheet .k-sheet-body { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }

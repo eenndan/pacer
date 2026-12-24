@@ -1,0 +1,3 @@
+/* A comment's drawing, small (WEB-238). */
+.dp { --dp-a: #ff7a1a; --dp-b: #35c8ff; display: block; width: 176px; max-width: 100%; aspect-ratio: var(--ar, 1.7778); max-height: 194px; object-fit: contain; }
+.dp-film { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; }

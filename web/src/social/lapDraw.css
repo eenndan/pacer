@@ -1,0 +1,5 @@
+/* The glass over a lap's picture, and the pens under it (WEB-238). The room at the foot is the stage's own (lapStage.css, --ld-foot). */
+.cmp.ld { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+.ld-pic { position: absolute; inset: 0; } .ld-pic.making { bottom: var(--ld-foot); }
+.ld-tools { position: absolute; inset: auto 0 0; height: var(--ld-foot); padding: 0 var(--s3); pointer-events: auto; background: #0b0b0d; }
+.ld .cmp-draw { flex-direction: row; justify-content: space-between; } @media (max-width: 767px) { .cmp.ld .cmp-draw { flex-direction: column; padding: 6px 0 0; gap: 4px; } .cmp.ld[data-phone] .cmp-draw .cmp-row { flex-wrap: nowrap; justify-content: space-between; } }

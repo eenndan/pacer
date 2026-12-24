@@ -23,3 +23,5 @@
   .lp-acts { flex-wrap: wrap; gap: var(--s1); } .lp-go { flex: 1 0 100%; } .lp-acts > div { flex: 1; margin: 0 -10px; } .lp-acts > div > :nth-child(3) { margin-right: auto; } .lp-chips { margin: var(--s2) calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter); }
   .lp-beside, .lt-chips { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } .lt-chart .lt-chips { margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); }
 }
+/* As tall as what is said in it: shrunk to the column, its composer stood over the middle of the list (WEB-238). */
+.lp-side > .cm { flex: none; }

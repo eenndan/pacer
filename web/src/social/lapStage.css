@@ -27,3 +27,8 @@
   .ls-hud b { font-size: 34px; } .ls-full { display: none; } .ls-foot .k-time.xl { font-size: clamp(56px, 17vw, 84px); }
 }
 .ls-by { display: flex; align-items: center; gap: var(--s2); } .ls-sample { padding: 2px 8px; border-radius: 999px; background: #ffffff2e; font-size: 12px; font-weight: 650; }
+/* With a drawing on it (WEB-238): the whole picture, and nothing over it; while one is made, the tools under it. */
+.ls:is(.pen, .drawn) video { object-fit: contain; } .ls:is(.pen, .drawn) :is(.ls-foot, .ls-top, .ls-hud, .ls-scrim) { visibility: hidden; } .ls.pen { max-height: none; } .ls.pen :is(.ls-bar, .ls-hit, .pl) { display: none; } .ls.pen .ls-pic { height: calc(100% - var(--ld-foot)); } .ls { --ld-foot: 64px; }
+@media (max-width: 767px) { .ls { --ld-foot: 116px; } }
+/* Its words are beside it on a wide page. */
+@media (min-width: 768px) { .ls.drawn .pl-said { display: none; } }

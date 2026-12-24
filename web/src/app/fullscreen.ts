@@ -119,7 +119,6 @@ function onChange(): void {
 function paintDial(c: CanvasRenderingContext2D, d: Dial, w: number, h: number): void {
   const [cx, cy, r, band] = dialGeom(w, h), css = getComputedStyle(c.canvas)
   const ink = css.getPropertyValue('--fg'), acc = css.getPropertyValue('--acc')
-  if (!acc) return   // off the page by now, and without its colours (WEB-233)
   const at = (p: [number, number]): [number, number] => { const [x, y] = onDial(r, p); return [cx + x, cy + y] }
   const ring = (k: number, a: number, lw: number): void => {
     c.globalAlpha = a
