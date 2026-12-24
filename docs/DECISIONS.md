@@ -719,6 +719,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-193.7 | ↓ and ↑ after "next ›" (replaces that part of WEB-96.2) | go to the lap below or above the one it found, until another lap is picked or the order changes; scrolling does not end it | default applied 2026-12-23 | The desktop's grid keeps its current row there. |
 | WEB-193.8 | "Next slow lap" in ⌘K with none to walk to | listed, greyed, with the desktop's reason | default applied 2026-12-23 | A command that is sometimes missing reads as a fault. |
 | WEB-193.9 | A lap picked while an earlier pick is still landing | the newest pick stands: for 0.1 s after it no picture moves the selection | default applied 2026-12-23 | Found by the new test: the earlier lap's first picture took the selection back. |
+| WEB-195.1 | Where a lap's clock is kept for the best of everyone | in a record of its own, `~clock:<lap>`, 1.6 KB, made behind the page the first time that lap's telemetry is read for it; the store stays at version 4 | default applied 2026-12-24 | Nothing is rewritten and an older build never looks at it. The first visit to a class after the update costs what it did. |
+| WEB-195.2 | A clock that is missing, not of its lap's time, or not in whole milliseconds | the telemetry is read, as before | default applied 2026-12-24 | A copy may save time, never change a figure. |
+| WEB-195.3 | The clock in a backup | left out | default applied 2026-12-24 | It is made again from the telemetry, which is in it; the file's format stays as it is, so older backups restore as before. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

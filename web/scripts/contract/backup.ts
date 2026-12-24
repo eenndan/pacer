@@ -59,11 +59,11 @@ export const LEFT: Record<string, Record<string, string>> = {
   ...Object.fromEntries(['saved', 'like', 'cheer', 'follow', 'block', 'mute', 'rival', 'hide'].map((k) => [k, { on: 'says that a sample driver took it back; the user\'s own record is deleted instead' }])),
 }
 /** The kinds that are in no backup, by the start of the id. */
-export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last change, of this browser alone', key: 'which request was answered already', by: SAMPLE, '~restoring': 'what a restore has put down so far', '~tele': 'with its lap', '~trace': 'with its lap' }
+export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last change, of this browser alone', key: 'which request was answered already', by: SAMPLE, '~restoring': 'what a restore has put down so far', '~clock': 'a copy of a column of its telemetry, made again when it is asked for (WEB-195)', '~tele': 'with its lap', '~trace': 'with its lap' }
 /** The names in localStorage that are in no backup. */
 export const LEFT_SETTINGS: Record<string, string> = { 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.backup': 'when the last backup was made: the file says when it was' }
 /** Here only to be held against the types: every field of `Rec`. */
-export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1, circuit: 1 }
+export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, clock: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1, circuit: 1 }
 
 /** The paths of all fields in `v`; a list's are those of what is in it. */
 export function paths(v: unknown, up = '', out = new Set<string>()): Set<string> {

@@ -81,6 +81,20 @@ async function once(dir) {
       add(name, ms ?? NaN)
       add(`${name}: longest task`, await longest(page, t0))
     }
+    // The best of everyone of a very busy class, by its address: the first time after the profile was made, and from then on (WEB-195).
+    if (want('bestof')) {
+      const [, hash, sel] = PAGES.find(([name]) => name === 'Track: best of')
+      await go('Best of, from Home', hash, sel)
+      for (let i = 0; i < 6; i++) {
+        await page.goto('about:blank')
+        await page.goto(base + hash)
+        add(i ? 'Best of, opened by its address' : 'Best of, the first reload', await page.evaluate((s) => window.__shown(s, 0), sel))
+        await quiet(page)
+      }
+      await page.evaluate(() => { location.hash = '#/' })
+      await page.waitForSelector('.soc-feed .soc-card canvas')
+      await quiet(page)
+    }
     if (want('pages')) for (const [name, hash, sel] of PAGES) {
       await go(name, hash, sel)
       if (name === 'Library') {
@@ -94,6 +108,10 @@ async function once(dir) {
     // The library as a logbook (WEB-185): the entries are written into this run's copy, so that a profile seeded before has them too.
     if (want('logbook')) {
       const n = await page.evaluate(seedLogbook)
+      // Written past the app: a page that has listed the library already (`pages`) would go on showing it without them.
+      await page.reload()
+      await page.waitForSelector('.soc-feed .soc-card canvas')
+      await quiet(page)
       await go('Logbook', '#/library', '.lib-list .lib-diary')
       // `set`: what the control is given; `there`: the page says what came of it, in the frame that is timed.
       const pick = async (name, sel, value, there) => {
