@@ -24,6 +24,7 @@ import { to } from './routes'
 import { countLaps } from './sessionLaps'
 import { failed, plural, preparing, useMedia, Words } from './ui'
 import type { Who } from './who'
+import { usePoster } from '../world/WorldPoster'
 
 /** The track turned so that it fills an upright picture. */
 export function turnOf(l: { x: readonly number[]; y: readonly number[] }): number {
@@ -205,7 +206,8 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
   const more = (from: HTMLElement) => void (post.mine ? import('./FeedMore').then((m) => m.openMine(post)) : import('./FeedMore').then((m) => m.openMore(post, from)))
   const comments = () => void import('./FeedComments').then((m) => m.openComments(post))
   const best = who?.best(post) ?? null, off = best ? Math.round((post.lapTimeS - best.lapTimeS) * 1000) / 1000 : null
-  const said = `${lapTime(post.lapTimeS)} at ${post.track.name}`, film = media?.posterUrl ?? undefined, ready = media?.state === 'ready' && media.video
+  const still = usePoster(media?.posterUrl ? null : post, '4:5')
+  const said = `${lapTime(post.lapTimeS)} at ${post.track.name}`, film = media?.posterUrl ?? still ?? undefined, ready = media?.state === 'ready' && media.video
   const art = <TrackArt line={post.trace} run={!film} turn={turn} foot={0.27} />
   const picture = (
     <Media key="lap" label={`Open the ${session ? 'session' : 'lap'}: ${said}`} poster={film} art={art} src={ready ? media.video!.url : undefined} scrim sound onOpen={open} onLike={() => void like(true)}>
