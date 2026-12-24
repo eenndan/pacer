@@ -95,7 +95,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      # ffmpeg out of a Python package, not by apt: the package mirror once kept this job waiting for more than ten minutes.
+      - run: |
+          pip install numpy==2.* imageio-ffmpeg==0.6.0
+          sudo ln -s "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+          ffmpeg -version | head -1
       - run: npm run build
       # Three that write whole films go in software here, for minutes: run them on a Mac, `npm run edge -- --only export-no-room,sw-old-deploy-export,compare-export`.
       - run: npm run edge -- --jobs 3 --skip export-no-room,sw-old-deploy-export,compare-export
