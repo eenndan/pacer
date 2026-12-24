@@ -57,7 +57,7 @@ export async function openFacts(s: Session, lap: Lap): Promise<Facts> {
 async function stripOf(s: Session, f: Facts): Promise<Facts[]> {
   const demo = !!store.get().demo
   const [{ reportInput }, r, { pbMark }] = await Promise.all([import('../analysis/report'), import('../analysis/reportFigures'), import('../store/pbMark')])
-  const i = reportInput(s, demo), d = i && r.stripData(s, r.cardData(s, i, demo ? '' : await pbMark(s)))
+  const i = reportInput(s, demo), card = i && r.cardData(s, i, demo ? '' : await pbMark(s)), d = card && r.stripData(s, demo ? { ...card, date: '' } : card)   // the demo was driven on no day
   return d && r.stripOffered(d) ? [{ ...f, kind: 'strip', tags: [], track: null, strip: (c) => r.paintOps(c, r.stripOps(d, r.canvasMetrics(c))) }] : []
 }
 /** A lap of the open recording; its session when the lap is the best of it; and all its laps in a strip. */

@@ -28,7 +28,7 @@ export function Shows(props: { label: string; of: { key: string; label: string; 
 }
 /** A round action with its word under it. */
 export const Act = (props: { icon: IconName; label: string; onClick: (e: MouseEvent) => void; off?: boolean; main?: boolean }) => (
-  <button type="button" class={`card-act ${props.main ? 'main' : ''}`} disabled={props.off} onClick={props.onClick}><i><Icon name={props.icon} size={24} /></i>{props.label}</button>
+  <button type="button" class={`card-act ${props.main ? 'lead' : ''}`} disabled={props.off} onClick={props.onClick}><i><Icon name={props.icon} size={24} /></i>{props.label}</button>
 )
 
 /** Whether the operating system's sheet takes such a file. */

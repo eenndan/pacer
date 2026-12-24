@@ -81,7 +81,7 @@ export const lap = (v: unknown): Lap | null => held(() => {
     ...maybe('tags', p.tags, (t) => list(t, 1000, (x) => { const [at, c, d] = list(x, 3, (y) => y); return [when(at), one(c, VEHICLE_CLASSES), one(d, CONDITIONS)] as [number, KeptPost['vehicleClass'], KeptPost['conditions']] })),
     ...(by ? { source: 'file' as const, by } : {}), ...(l.demo ? { demo: true as const } : {}),
     // Whether it has a video again is known once the file has shown one.
-    ...(media ? { media: { state: 'failed' as const, ...maybe('line', media.line, (s) => text(s, 300)), ...(media.poster === true ? { poster: true } : {}) } } : {}),
+    ...(media ? { media: { state: media.state === 'still' ? 'still' as const : 'failed' as const, ...maybe('line', media.line, (s) => text(s, 300)), ...(media.poster === true ? { poster: true } : {}) } } : {}),
   } }
 })
 

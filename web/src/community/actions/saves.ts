@@ -9,4 +9,4 @@ export async function lapsOf(w: Attach): Promise<[LapPost, LapPost?]> {
   return (l[1]?.mine && !l[0]!.mine ? [l[1], l[0]!] : l) as [LapPost, LapPost?]
 }
 /** A picture is of one's own lap; another's stands beside it only when everyone may see it already (OwnPost.tsx `mayShow`). */
-export const mayPicture = (laps: LapPost[]): boolean => laps.some((p) => p.mine) && laps.every((p) => p.mine || (p.visibility === 'public' && !p.source))
+export const mayPicture = (laps: readonly LapPost[]): boolean => laps.some((p) => p.mine) && laps.every((p) => p.mine || (p.visibility === 'public' && !p.source))
