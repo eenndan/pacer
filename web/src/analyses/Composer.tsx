@@ -24,9 +24,11 @@ import './composer.css'
 
 const TEXT_MAX = 280, TITLE_MAX = 80
 interface Draft { title: string | null; notes: AnalysisNote[]; visibility: Visibility | null; text: string }
-const draftKey = (a: string, b: string, more: string) => `pacer.analysis ${a} ${b} ${more}`
-const readDraft = (key: string): Draft | null => { try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as Draft | null } catch { return null } }
-const keepDraft = (key: string, d: Draft | null) => { try { if (d) sessionStorage.setItem(key, JSON.stringify(d)); else sessionStorage.removeItem(key) } catch { /* no storage: the draft is on the page alone */ } }
+/** The tab's one draft, with whose it is: of which laps, and what it changes or answers. */
+const DRAFT = 'pacer.analysis-draft'
+const draftKey = (a: string, b: string, more: string) => `${a} ${b} ${more}`
+const readDraft = (key: string): Draft | null => { try { const k = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null') as { key: string; d: Draft } | null; return k?.key === key ? k.d : null } catch { return null } }
+const keepDraft = (key: string, d: Draft | null) => { try { if (d) sessionStorage.setItem(DRAFT, JSON.stringify({ key, d })); else sessionStorage.removeItem(DRAFT) } catch { /* no storage: the draft is on the page alone */ } }
 
 export default function Composer(props: { q: string }) {
   const q = useMemo(() => new URLSearchParams(props.q), [props.q]), edit = q.get('edit'), answers = q.get('answers')
