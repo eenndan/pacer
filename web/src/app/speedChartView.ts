@@ -49,6 +49,10 @@ export class SpeedChartView {
   moreD: ArrayLike<number>[] = []
   /** Their colours, for the marks on them (app/chartInk.ts). */
   declare inks?: readonly string[]
+  /** WEB-193 (app/chartHands.ts), while the axis is the time into the lap: its unit, and stretches of a lap's metres put on it. `win`,
+   *  xLo and xMax are then seconds, and xPx, sampleAt are the instance's own. */
+  declare unit?: { m: number; dist: string }
+  declare along?: (lapN: number, metres: [number, number]) => [number, number]
   private vMin = 0
   private vMax = 1
   // WEB-31: Δ of the primary lap to the secondary (the fastest, Views.tsx), drawn as a strip under
@@ -212,7 +216,8 @@ export class SpeedChartView {
     this.session = null
   }
 
-  xPx(d: number): number {
+  /** `l`, for the time axis: whose metres they are (none: the selected lap's; null: a place on the axis already). */
+  xPx(d: number, _l?: Lap | null): number {
     return M.l + ((d - this.xLo) / (this.xMax - this.xLo)) * (this.size.w - M.l - M.r)
   }
 
@@ -279,17 +284,18 @@ export class SpeedChartView {
       ctx.stroke()
       ctx.fillText(String(Math.round(v)), x0 - 6, y)
     }
-    const dStep = niceStep((this.xMax - this.xLo) * U.m, Math.max(2, Math.floor((x1 - x0) / 90)))
+    const u = this.unit ?? U
+    const dStep = niceStep((this.xMax - this.xLo) * u.m, Math.max(2, Math.floor((x1 - x0) / 90)))
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
-    const tick0 = Math.max(0, Math.ceil((this.xLo * U.m) / dStep) * dStep)
-    for (let d = tick0; d <= this.xMax * U.m + 1e-9; d += dStep) {
-      const x = Math.round(this.xPx(d / U.m)) + 0.5
+    const tick0 = Math.max(0, Math.ceil((this.xLo * u.m) / dStep) * dStep)
+    for (let d = tick0; d <= this.xMax * u.m + 1e-9; d += dStep) {
+      const x = Math.round(this.xPx(d / u.m, null)) + 0.5
       ctx.beginPath()
       ctx.moveTo(x, y1)
       ctx.lineTo(x, y1 + 4)
       ctx.stroke()
-      ctx.fillText(d === tick0 ? `${Math.round(d)} ${U.dist}` : String(Math.round(d)), x, y1 + 6)
+      ctx.fillText(+d.toFixed(1) + (d === tick0 ? ` ${u.dist}` : ''), x, y1 + 6)
     }
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
@@ -494,7 +500,7 @@ export class SpeedChartView {
   }
 
   /** The primary lap's sample nearest a pointer's x, by binary search on distance. */
-  private sampleAt(clientX: number): number | null {
+  sampleAt(clientX: number): number | null {
     const s = this.session
     const l = this.primary
     if (!s || !l) return null

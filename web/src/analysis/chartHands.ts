@@ -97,6 +97,24 @@ export function curves(s: Session, lap: Lap, perMs: number): Curves | null {
     elapsed: d.deltaS.map((v, i) => v + interpAt((i / (d.dist.length - 1)) * total, bc.dist, bc.elapsed, g)),
   }
 }
+/** The same lap on the desktop's time axis (Session.delta, x_mode 'time'): along its own clock instead of the best lap's metres. */
+export const onClock = (k: Curves): Curves => ({ ...k, x: k.elapsed })
+/** The choice of axis (plots_view.x_mode_combo), its hover (CentralView) and a place on it as it is printed (PlotsView._fmt_x). */
+export const AXES = ['x: distance', 'x: time'] as const
+export const AXIS_TIP = 'Chart x-axis: DISTANCE around the lap (the same corner lines up across laps) or TIME into the lap (matches the video clock).'
+export const fmtClock = (t: number): string => `${pyFixed(t, 2)} s`
+/** A lap's own metres (from its first fix) and its clock, the two ways: how the time axis is laid. */
+export interface Clock { d: number[]; t: number[] }
+export function clockOf(s: Session, l: Lap, before: number): Clock {
+  const d: number[] = [], t: number[] = [], d0 = s.dist[l.startIdx]!
+  if (before > 0 && s.t[l.startIdx]! > l.startT) { d.push(-before); t.push(0) } // the line itself, ahead of the first fix
+  for (let i = l.startIdx; i <= l.endIdx; i++) { d.push(s.dist[i]! - d0); t.push(s.t[i]! - l.startT) }
+  const end = l.distanceM - before
+  if (end > d[d.length - 1]! && l.timeS > t[t.length - 1]!) { d.push(end); t.push(l.timeS) }
+  return { d, t }
+}
+export const secsAt = (c: Clock, metres: number): number => at(metres, c.d, c.t)
+export const metresAt = (c: Clock, secs: number): number => at(secs, c.t, c.d)
 /** TimelineController.plot_x_at_media_time: metres into the lap itself → its place on the grid. */
 export function place(k: Curves, own: number): number {
   if (isReal(k.w)) return at(own, k.w!.lap, k.w!.best)
@@ -160,15 +178,17 @@ export function capNotice(laps: readonly Lap[], kept: readonly number[]): string
 // ---- the window (the web's own arithmetic: on the desktop it is pyqtgraph's) ----------------------------------------------
 /** No closer than this many metres: about two samples of a kart at speed. */
 export const MIN_SPAN_M = 20
+/** The same on the time axis. */
+export const MIN_SPAN_S = 1
 /** [lo, hi] held inside a lap of `whole` metres, no closer than MIN_SPAN_M; null once it is all of the lap. */
-export function held(lo: number, hi: number, whole: number): [number, number] | null {
-  const span = Math.max(Math.min(MIN_SPAN_M, whole), hi - lo)
+export function held(lo: number, hi: number, whole: number, least = MIN_SPAN_M): [number, number] | null {
+  const span = Math.max(Math.min(least, whole), hi - lo)
   if (!(span < 0.999 * whole)) return null
   lo = Math.min(whole - span, Math.max(0, (lo + hi - span) / 2))
   return [lo, lo + span]
 }
 /** The window `factor` times closer, the place `about` staying where it is on the screen. */
-export const zoomed = ([lo, hi]: readonly [number, number], factor: number, about: number, whole: number): [number, number] | null => {
-  const span = Math.max(Math.min(MIN_SPAN_M, whole), (hi - lo) / factor), f = (about - lo) / (hi - lo)
-  return held(about - f * span, about + (1 - f) * span, whole)
+export const zoomed = ([lo, hi]: readonly [number, number], factor: number, about: number, whole: number, least = MIN_SPAN_M): [number, number] | null => {
+  const span = Math.max(Math.min(least, whole), (hi - lo) / factor), f = (about - lo) / (hi - lo)
+  return held(about - f * span, about + (1 - f) * span, whole, least)
 }
