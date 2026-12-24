@@ -10,7 +10,9 @@ import { toast } from '../kit/toast'
 import { TrackArt } from '../kit/TrackArt'
 import { useState } from 'preact/hooks'
 import { api } from './api'
-import { signIn, turnOf } from './Card'
+import { TrackPic } from '../boards/TrackPic'
+import { signIn } from './Card'
+import { Pic } from './Tile'
 import type { LapPost, User, Versus } from './contracts'
 import { beside, follow } from './kept'
 import { to } from './routes'
@@ -52,7 +54,7 @@ export default function Aside(props: { turn: number }) {
       {target ? (
         <section aria-labelledby="fd-beat">
           <h2 id="fd-beat" class="k-head">Beat this week</h2>
-          <a class="fd-beat" href={to.lap(target.post.id)} data-theme="dark"><TrackArt line={target.post.trace} turn={turnOf(target.post.trace) ? 0 : 90} foot={0.3} run />
+          <a class="fd-beat" href={to.lap(target.post.id)} data-theme="dark"><Pic post={target.post} ratio="4:5" run /><span class="fd-beat-line"><TrackArt line={target.post.trace} bare run width={3} /></span>
             <span class="fd-foot"><span class="fd-side-who"><Avatar user={target.post.author} size={22} /><span>{target.post.author.name}</span></span><LapTime s={target.post.lapTimeS} size="l" /></span></a>
           <div class="fd-beat-do"><span class="k-meta">{target.why}</span><a class="k-btn small" href={compareHref(target.post.id)}><Icon name="square-split-horizontal" size={18} />Compare</a></div>
         </section>
@@ -66,7 +68,7 @@ export default function Aside(props: { turn: number }) {
       ) : d.people.length ? <section aria-labelledby="fd-riv"><div class="fd-row-head"><h2 id="fd-riv" class="k-head">Rivals to follow</h2><a href={to.search('')}>See all</a></div><ul>{d.people.map((p) => <Follows key={p.user.id} {...p} />)}</ul></section> : null}
       {d.records.length ? (
         <section aria-labelledby="fd-rec"><div class="fd-row-head"><h2 id="fd-rec" class="k-head">Records</h2><a href="#/records">See all</a></div>
-          <ul>{d.records.map((p) => <li key={p.track.id}><a href={to.lap(p.id)}><span class="fd-rec-art"><TrackArt line={p.trace} width={2} /></span><span class="fd-name"><b>{p.track.name}</b><span class="k-meta">{p.author.name} · {p.vehicleClass}</span></span><span class="fd-rec-time tnum">{lapTime(p.lapTimeS)}</span></a></li>)}</ul></section>
+          <ul>{d.records.map((p) => <li key={p.track.id}><a href={to.lap(p.id)}><span class="fd-rec-art"><TrackPic track={p.track} lap={p} line={p.trace} ratio="1:1" /></span><span class="fd-name"><b>{p.track.name}</b><span class="k-meta">{p.author.name} · {p.vehicleClass}</span></span><span class="fd-rec-time tnum">{lapTime(p.lapTimeS)}</span></a></li>)}</ul></section>
       ) : null}
     </aside>
   )
