@@ -320,6 +320,16 @@ const WALKS = {
     const order = names.map((n) => at.findIndex((x) => x === n || (n === 'Play' && x === 'Pause')))
     expect(order.every((n, i) => n >= 0 && (!i || n > order[i - 1])), `the panels do not follow what is seen: ${names.map((n, i) => `${n} ${order[i]}`).join(', ')}`)
   },
+  // Half a window, or 200 % on a computer (WEB-263).
+  'demo-half-window': async ({ page, go, on }) => {
+    await demo({ go, on })
+    for (const width of [720, 861, 1001]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.waitForTimeout(400)
+      const cut = await page.evaluate(() => ['.laps', '.track-name', '.side-tabs'].filter((q) => { const e = document.querySelector(q); return e.scrollWidth > e.clientWidth }))
+      expect(!cut.length, `${cut.join(', ')} wider than its room at ${width}`)
+    }
+  },
   'corner-by-its-name': async ({ page, go, on }) => {
     await demo({ go, on })
     const map = on('img', /^Track map/)
@@ -327,7 +337,8 @@ const WALKS = {
     const [x, y] = await map.evaluate((c) => c.__map.names.get(5))
     await map.click({ position: { x, y } })
     await page.getByText(/^Playing lap 4 through C5/).waitFor()
-    await plays(page)
+    // The player's clock, not a <video>: on a busy computer the corner is over on the drawn view before the demo's film is there (WEB-263)
+    await until(page, () => { const t = document.querySelector('.slot-video .player-clock')?.textContent, was = window.__clock; window.__clock = t; return was && t !== was }, 'the clock stands still')
   },
   'demo-compare': async ({ page, go, on }) => {
     await demo({ go, on })
@@ -367,6 +378,38 @@ const WALKS = {
     const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open /).first().click()])
     await asked.setFiles(RECORDING)
     await on('grid', 'Laps').waitFor()
+  },
+  // Clear library takes the recordings and nothing else, and Undo brings all of them back (WEB-263).
+  'library-clear': async ({ page, go, on, step }) => {
+    await go('#/u/apex_otter')
+    await on('button', 'Follow').click()
+    await on('button', /^Following/).waitFor()
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    await on('grid', 'Laps').waitFor({ timeout: 40_000 })
+    await go('#/library')
+    await on('button', /^Open /).first().waitFor()
+    await page.waitForTimeout(500)
+    const kept = () => page.evaluate(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = no }), all = (n) => new Promise((ok) => { const q = db.transaction(n).objectStore(n).getAll(); q.onsuccess = () => ok(q.result) })
+      const out = { recordings: (await all('sessions')).map((r) => r.id).join(), laps: (await all('cache')).map((c) => `${c.id} ${c.session.laps.length} ${c.session.x.length}`).join(), rest: JSON.stringify([await all('pbs'), await all('social')]) }
+      db.close()
+      return out
+    })
+    const was = await kept()
+    step('clear')
+    await on('button', 'Back up, restore and your data').click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Clear library/ }).click()
+    await page.getByRole('group', { name: 'Clear library?' }).getByText('The video files themselves').waitFor()
+    await on('button', 'Clear 1 recording').click()
+    await on('button', 'Undo').waitFor()
+    const now = await kept()
+    expect(was.recordings && was.laps && !now.recordings && !now.laps, `not cleared: ${now.recordings}`)
+    expect(was.rest.length > 10 && now.rest === was.rest, 'something else went with the recordings')
+    step('undo')
+    await on('button', 'Undo').click()
+    await on('button', /^Open /).first().waitFor()
+    expect(JSON.stringify(await kept()) === JSON.stringify(was), 'Undo did not bring all of it back')
   },
   'backup-restore': async ({ page, ctx, go, on, step }) => {
     await go('#/u/apex_otter')

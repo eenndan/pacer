@@ -86,7 +86,7 @@ export default function Chat(props: { id: string }) {
   const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: gently() }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
   const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
 
-  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p></div></section>
+  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p><div class="k-chips"><a class="k-btn" href={to.messages()}>All messages</a><button type="button" class="k-btn" onClick={live.retry}>Try again</button></div></div></section>
   const t = data?.t, one = t?.people.length === 1 ? t.people[0]! : null, name = t ? nameOf(t) : '', by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
   return (
     <section class="ms-chat" aria-label={name || 'Conversation'}>

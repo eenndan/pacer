@@ -195,6 +195,7 @@ export function Me(props: { tab?: MeTab }) {
   const me = useAsync(async () => ({ is: await api.me() }), [], 'still')
   if (me.error) return <Failed line={me.error} retry={me.retry} />
   // Nobody signed in is an answer; until there is one, a form would be taken away again with what was typed in it (WEB-137).
+  if (!me.data && props.tab === 'privacy') return <div class="set-wait" aria-busy="true" aria-label="Loading the settings"><Skeleton w={140} h={30} /><Skeleton h={88} radius={18} /><Skeleton w={120} h={24} /><Skeleton h={290} radius={18} /><Skeleton w={90} h={24} /><Skeleton h={420} radius={18} /></div>
   if (!me.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
   const { is } = me.data
   if (props.tab === 'privacy') return <Later key="settings" load={settings} with={{ me: is, onOut: me.retry }} />
