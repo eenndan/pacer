@@ -97,7 +97,7 @@ const WALKS = {
     await go('#/')
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
     step('the two films')
-    await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 40_000)
+    await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 100_000)   // drawn and encoded here first: minutes of a processor without a graphics chip
     step('a loss')
     const lost = on('button', /s lost.*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
@@ -282,7 +282,7 @@ const WALKS = {
     step('back up')
     await on('button', 'Back up, restore and your data').click()
     await page.getByRole('dialog').getByRole('button', { name: /^Back up/ }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Back up…' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Back up', exact: true }).click()
     await on('heading', 'Backed up').waitFor()
     const file = Buffer.from(await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return [...new Uint8Array(await f.arrayBuffer())] }))
     // Another browser: nothing is kept there.

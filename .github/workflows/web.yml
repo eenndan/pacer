@@ -9,17 +9,18 @@ name: web
 on:
   push:
     branches: [main, web/main]
-    paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'pacer/**', 'changes/**', '.github/workflows/web.yml']
 
 permissions:
   contents: read
 
 concurrency:
   group: web-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}${{ github.event.pull_request.draft && '-draft' || '' }}
-  cancel-in-progress: true
+  # A branch's own run is let finish, and the latest push waits: merges minutes apart cancelled every one of them.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # WEB-227: four small jobs beside each other, each a few minutes at most. What describes the pages is `smoke`, by role and visible name.
@@ -96,7 +97,8 @@ jobs:
           python-version: '3.13'
       - run: pip install numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: npm run build
-      - run: npm run edge -- --jobs 3
+      # Two that write whole films go in software here, for minutes: run them on a Mac, `npm run edge -- --only export-no-room,sw-old-deploy-export`.
+      - run: npm run edge -- --jobs 3 --skip export-no-room,sw-old-deploy-export
         env:
           PACER_PYTHON: python
 
@@ -126,7 +128,7 @@ jobs:
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npm run smoke -- --browser ${{ matrix.browser }} home,stories,comment-at,message,duel,review,analysis-post,profile,kings,every-route
+      - run: npm run smoke -- --jobs 2 --browser ${{ matrix.browser }} home,stories,comment-at,message,duel,review,analysis-post,profile,kings,every-route
 
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).

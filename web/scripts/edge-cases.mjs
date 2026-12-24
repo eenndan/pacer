@@ -4,7 +4,7 @@
 // Starts `vite preview` on a free port, drives the installed Chrome, exits non-zero if a case fails. Synthetic recordings only, in a
 // `mktemp -d` directory that goes at the end: studio/dev/synth_gopro.py (numpy + ffmpeg).
 //
-//   npm run build && npm run edge [-- --only name,name] [--dist DIR] [--repeat N] [--throttle X] [--jobs N] [--shard I/N] [--list]
+//   npm run build && npm run edge [-- --only name,name] [--skip name,name] [--dist DIR] [--repeat N] [--throttle X] [--jobs N] [--shard I/N] [--list]
 //   PACER_PYTHON=<python with numpy>  (default python3)
 //
 // --dist previews another build (the base branch's, to see a case fail before its fix) · --repeat, --throttle (CDP) for a flake of a slow
@@ -21,12 +21,14 @@ import { guardWaits } from './wait-guard.mjs'
 
 const args = process.argv.slice(2)
 let only = null
+let skip = []
 let dist = null
 let repeat = 1
 let throttle = 1
 let browserName = 'chrome'
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--only') only = new Set(args[++i].split(','))
+  if (args[i] === '--skip') skip = args[++i].split(',')
+  else if (args[i] === '--only') only = new Set(args[++i].split(','))
   else if (args[i] === '--dist') dist = args[++i]
   else if (args[i] === '--repeat') repeat = Number(args[++i])
   else if (args[i] === '--throttle') throttle = Number(args[++i])
@@ -878,8 +880,7 @@ const cases = {
     expect((await lapCount(page)) === before && (await page.$('[data-export=running]')), 'the drop replaced the session')
     await page.click('.xp-stop')
     await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 10000 })
-    await page.waitForTimeout(300)
-    const left = await page.evaluate(async () => {
+    const there = () => page.evaluate(async () => {
       try {
         const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()
         return `${f.size} bytes`
@@ -887,6 +888,8 @@ const cases = {
         return null
       }
     })
+    let left
+    for (const end = Date.now() + 5000; (left = await there()) !== null && Date.now() < end;) await page.waitForTimeout(100)   // taken away just after the panel says so
     expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
     // WEB-69: the line's promise kept — the held drop opens once the export ends, the line goes.
     const opened = await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n &&
@@ -1734,5 +1737,5 @@ async function runCase(name) {
 }
 
 if (worker) await serve(runCase, () => browser.close())
-process.exit(await runAll({ script: new URL(import.meta.url).pathname, names: Object.keys(cases), only, repeat, throttle,
+process.exit(await runAll({ script: new URL(import.meta.url).pathname, names: Object.keys(cases), only: skip.length ? new Set(Object.keys(cases).filter((n) => !skip.includes(n) && (!only || only.has(n)))) : only, repeat, throttle,
   preview: () => preview(dist), env: { PACER_FFMPEG: ffmpeg }, o: options(args) }).catch((e) => (console.error(e.message), 2)))

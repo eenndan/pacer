@@ -1922,7 +1922,10 @@ const suite: Record<string, Run> = {
     await agree(api, 'with a lap from a file')
 
     // Another lap of the same friend; one of another circuit of the same name; one by somebody nobody has named.
-    const later = { ...without, sharedAt: lap.sharedAt + 1000 }, far = { ...later, sharedAt: lap.sharedAt + 2000, author: { ...lap.author, name: 'Anna Berg' }, track: { ...lap.track, name: 'OLD quarry', lengthM: 2 * track.lengthM, outline: track.outline.map(([x, y]): [number, number] => [2 * x, 2 * y]) } }
+    // By its line and clock a lap is one, whatever day it was sent (WEB-229): another lap has a clock of its own.
+    const another = (k: number): SharedLap => ({ ...without, sharedAt: lap.sharedAt + 1000 * k, trace: { ...lap.trace, t: lap.trace.t.map((v, i) => (i === k ? v + 0.001 : v)) } })
+    same((await api.importPost({ ...without, sharedAt: lap.sharedAt + 86_400_000 })).post.id, id, 'the same lap, sent on another day')
+    const later = another(1), far = { ...later, sharedAt: lap.sharedAt + 2000, author: { ...lap.author, name: 'Anna Berg' }, track: { ...lap.track, name: 'OLD quarry', lengthM: 2 * track.lengthM, outline: track.outline.map(([x, y]): [number, number] => [2 * x, 2 * y]) }, telemetry: undefined, trace: { ...lap.trace, lengthM: 2 * lap.trace.lengthM, x: lap.trace.x.map((v) => 2 * v), y: lap.trace.y.map((v) => 2 * v) } }
     const more = [await api.importPost(later), await api.importPost(far), await api.importPost({ ...later, sharedAt: Date.now() + 9e6, author: { handle: 'you', name: 'You', avatarSeed: 7 } })].map((x) => x.post)
     same([more[0]!.author, more[0]!.track.id], [author, track.id], 'the same friend and the same track')
     ok(new Set([author.id, more[1]!.author.id, more[2]!.author.id]).size === 3 && new Set([author.handle, more[1]!.author.handle, more[2]!.author.handle, 'you']).size === 4 && more[2]!.author.name !== 'You', 'two drivers of one handle, or somebody who is "You"')
@@ -1930,7 +1933,7 @@ const suite: Record<string, Run> = {
     ok(more[2]!.createdAt <= Date.now(), 'a lap of tomorrow')
 
     // WEB-111: a copy of this reader's alone, public or not, and it ranks nowhere; its driver is muted, reported and blocked as any other.
-    const other = (await lapsOf(api)).find((x) => !x.source && x.author.id !== author.id)!, copy = (await api.importPost({ ...without, visibility: 'public', sharedAt: lap.sharedAt + 3000 })).post
+    const other = (await lapsOf(api)).find((x) => !x.source && x.author.id !== author.id)!, copy = (await api.importPost({ ...another(3), visibility: 'public' })).post
     ok(ids(await every((c) => api.trackLaps(track.id, c), 'trackLaps')).includes(copy.id) && (await api.track(track.id)).laps > 1, 'a lap from a file is not on its track\'s page')
     for (const [where, l] of Object.entries(await rankedAt(api, copy, author.handle, other.author.handle))) ok(!l.includes(copy.id), `${where} has a lap from a file`)
     same([copy.honour, await api.regulars(track.id), (await api.track(track.id)).record, (await api.user(author.handle)).stats.records], [undefined, [], null, 0], 'what a lap from a file holds')
@@ -1947,7 +1950,7 @@ const suite: Record<string, Run> = {
     await api.mute(author.handle, false)
     same((await api.block(author.handle)).stats.laps, 0, 'a friend blocked')
     await refused(api.post(copy.id), 'not-found', 'a lap of a friend blocked')
-    await refused(api.importPost({ ...without, sharedAt: lap.sharedAt + 4000 }), 'forbidden', 'a lap by somebody blocked')
+    await refused(api.importPost(another(4)), 'forbidden', 'a lap by somebody blocked')
     same([ids((await api.hidden()).blocked), (await api.search('anna')).drivers.some((d) => d.user.id === author.id)], [[author.id], false], 'a friend blocked, in the lists')
     await api.block(author.handle, false)
     await api.follow(author.handle)
@@ -1973,7 +1976,7 @@ const suite: Record<string, Run> = {
     same([(await lapsOf(api)).length, (await api.tracks()).length], before, 'laps and tracks after the refusals')
 
     await api.signOut()
-    same((await api.importPost({ ...without, sharedAt: lap.sharedAt + 7000 })).added, true, 'a lap opened signed out')
+    same((await api.importPost(another(7))).added, true, 'a lap opened signed out')
     if (target.filesOf) same((await target.filesOf(id)).length, 2, 'the files of the lap')
     await api.remove(id)
     await refused(api.post(id), 'not-found', 'a lap from a file, deleted')
@@ -2020,7 +2023,9 @@ const suite: Record<string, Run> = {
 
   async 'storage off'(api, target) {
     if (!target.breakStorage) return 'SKIP: the target cannot break its storage'
-    const own = await sharing(api, (await lapsOf(api))[0]!, 50, { video: true, track: { name: 'In Haste' } }), other = (await lapsOf(api)).find((p) => p.author.id !== own.author.id)!, draft = await draftOf(api, other, 50), { lap: given } = await api.exportPost(own.id), n = (await lapsOf(api)).length
+    const own = await sharing(api, (await lapsOf(api))[0]!, 50, { video: true, track: { name: 'In Haste' } }), other = (await lapsOf(api)).find((p) => p.author.id !== own.author.id)!, draft = await draftOf(api, other, 50), sent = await sharing(api, other, 51), { lap: given } = await api.exportPost(sent.id)
+    await api.remove(sent.id)   // or it is here already, and there is nothing to write
+    const n = (await lapsOf(api)).length
     const words = await api.comment(other.id, 'mine'), gone = await api.comment(other.id, 'deleted')
     await api.deleteComment(gone.id)
     const club = await api.makeClub({ name: 'Kept' }), cup = await api.makeChallenge({ title: 'Cup', trackId: other.track.id, vehicleClass: other.vehicleClass, endsAt: Date.now() + DAY }), theirs = (await api.clubs()).find((c) => c.sample)!
