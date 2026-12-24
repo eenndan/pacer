@@ -5,8 +5,9 @@ import type { LapTrace } from '../../social/contracts'
 import { colours, reducedMotion } from '../../kit/theme'
 
 const FAST = 8, TAIL_S = 2.6, REST_S = 7
-export function RaceArt(props: { a: LapTrace; b: LapTrace; turn?: number; foot?: number; label: string }) {
-  const ref = useRef<HTMLCanvasElement>(null)
+export function RaceArt(props: { a: LapTrace; b: LapTrace; turn?: number; foot?: number; label: string; /** Stands still. */ paused?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null), stop = useRef(props.paused)
+  stop.current = props.paused
   useLayoutEffect(() => {
     const c = ref.current!, g = c.getContext('2d')!, { a, b } = props, ink = colours('dark'), rad = ((props.turn ?? 0) * Math.PI) / 180, ca = Math.cos(rad), sa = Math.sin(rad)
     const turned = (l: LapTrace) => l.x.map((x, i) => [x * ca - l.y[i]! * sa, -(x * sa + l.y[i]! * ca)] as const)
@@ -71,8 +72,8 @@ export function RaceArt(props: { a: LapTrace; b: LapTrace; turn?: number; foot?:
     }
     const tick = (ms: number) => {
       t0 ||= ms - held
-      held = ms - t0
-      paint(((held / 1000) * FAST) % (end + REST_S))
+      if (stop.current) t0 = ms - held
+      else { held = ms - t0; paint(((held / 1000) * FAST) % (end + REST_S)) }
       raf = requestAnimationFrame(tick)
     }
     const size = new ResizeObserver(([e]) => {

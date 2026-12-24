@@ -1,0 +1,69 @@
+// A new story (WEB-213): one lap, or two against each other as a comparison or as a question, and a line of words.
+import { useEffect, useState } from 'preact/hooks'
+import { addStory } from '../community/api/stories'
+import { lapsOf, reader } from '../community/reader'
+import type { Attach } from '../community/types'
+import { Empty, Segmented } from '../kit/controls'
+import { Icon } from '../kit/Icon'
+import { LapTime } from '../kit/marks'
+import { openSheet } from '../kit/Sheet'
+import { toast } from '../kit/toast'
+import { TrackArt } from '../kit/TrackArt'
+import { signIn } from '../social/Card'
+import type { LapPost } from '../social/contracts'
+import { to } from '../social/routes'
+import { shareALap } from '../social/shareFirst'
+import { failed } from '../social/ui'
+import { useStill } from './StoryScene'
+import './stories.css'
+
+function Tile({ post, n, press }: { post: LapPost; n: number; press: () => void }) {
+  const still = useStill(post)
+  return (
+    <button type="button" class="st-pick" aria-pressed={n > 0} aria-label={`${post.mine ? 'Your lap' : `${post.author.name}'s lap`} at ${post.track.name}`} onClick={press}>
+      {still ? <img class="st-still" src={still} alt="" loading="lazy" draggable={false} /> : <TrackArt line={post.trace} foot={0.25} />}
+      <span class="st-shade" />
+      <span class="st-pick-in"><LapTime s={post.lapTimeS} size="m" /><span>{post.mine ? post.track.name : post.author.name}</span></span>
+      <i aria-hidden="true">{n || ''}</i>
+    </button>
+  )
+}
+
+type Look = 'compare' | 'poll'
+function Body({ close }: { close: () => void }) {
+  const [all, load] = useState<LapPost[] | null>(null), [picked, pick] = useState<LapPost[]>([]), [look, setLook] = useState<Look>('compare'), [words, say] = useState(''), [busy, hold] = useState(false)
+  useEffect(() => {
+    void (async () => {
+      const r = await reader(), mine = r.posts.filter((p) => p.mine), rest = r.posts.filter((p) => !p.mine && !r.muted(p.author.id)), got = await lapsOf([...mine.slice(0, 60), ...rest.slice(0, 60)].map((p) => p.id), r)
+      load([...got.values()].sort((a, b) => +!!b.mine - +!!a.mine))
+    })().catch((e) => { toast(failed(e), { bad: true }); load([]) })
+  }, [])
+  const two = picked.length === 2, poll = two && look === 'poll'
+  // After the first lap: those of the same track, which it can be held against, its own class first.
+  const shown = all?.filter((p) => !picked[0] || p.track.id === picked[0].track.id).sort((a, b) => (picked[0] ? +(b.vehicleClass === picked[0].vehicleClass) - +(a.vehicleClass === picked[0].vehicleClass) : 0)) ?? []
+  const press = (p: LapPost) => pick(picked.includes(p) ? picked.filter((x) => x !== p) : [...picked.slice(0, 1), p])
+  const share = async () => {
+    const [a, b] = picked, lap = (p: LapPost): Attach => ({ kind: 'lap', postId: p.id })
+    hold(true)
+    try {
+      const s = await addStory(poll ? { poll: { ask: words.trim() || 'Who is quicker here?', a: lap(a!), b: lap(b!) } } : { attach: b ? { kind: 'compare', a: a!.id, b: b.id } : lap(a!), ...(words.trim() ? { words: words.trim() } : {}) })
+      close()
+      toast('Added to your story', { action: { label: 'View', run: () => { location.hash = to.stories(s.author.handle) } } })
+    } catch (e) { toast(failed(e), { bad: true, ...signIn(e) }); hold(false) }
+  }
+  if (all && !all.length) return <Empty title="Your first lap goes here" icon="film-slate" action={{ label: 'Share a lap', onClick: () => { close(); setTimeout(shareALap, 220) } }} />
+  return (
+    <div class="st-add">
+      {picked[0] ? <p class="k-meta">{picked[0].track.name} · {two ? 'both chosen' : 'pick a second lap to compare'}</p> : null}
+      <div class="st-picks" aria-busy={!all}>{all ? shown.map((p) => <Tile key={p.id} post={p} n={picked.indexOf(p) + 1} press={() => press(p)} />) : [0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="k-skel st-pick" />)}</div>
+      {picked.length ? (
+        <div class="st-end">
+          {two ? <Segmented label="Show the two as" value={look} onChange={setLook} options={[{ value: 'compare', label: 'Comparison' }, { value: 'poll', label: 'Poll' }]} /> : null}
+          <input class="st-input" value={words} maxLength={poll ? 80 : 140} onInput={(e) => say(e.currentTarget.value)} placeholder={poll ? 'Who is quicker here?' : 'Say something'} aria-label={poll ? 'Your question' : 'Your words'} />
+          <button type="button" class="k-btn primary big" disabled={busy} onClick={() => void share()}><Icon name="plus-circle" size={20} />Add to story</button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+export const openAddStory = (): Promise<void> => openSheet({ title: 'Add to your story', tall: 0.85, kind: 'dialog' }, (close) => <Body close={close} />)

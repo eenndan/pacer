@@ -18,7 +18,7 @@ import type { Attach } from '../types'
 import { RaceArt } from './RaceArt'
 
 /** How far apart the two are, and once it is worked out (facts.ts) the corner that says most. */
-function useStory(a: LapPost, b: LapPost): string {
+export function useGapWords(a: LapPost, b: LapPost): string {
   const gap = a.lapTimeS - b.lapTimeS, [quick, slow] = gap < 0 ? [a, b] : [b, a], [corner, set] = useState<string | null>(null)
   useEffect(() => {
     let on = true
@@ -61,7 +61,7 @@ export function PairActs(props: { what: Attach; href: string; leave?: () => void
 
 /** Two laps nobody has published together: said as what it is, a comparison to open. */
 export function PairCard(props: { a: LapPost; b: LapPost; leave?: () => void; i?: number; n?: number }) {
-  const { a, b } = props, href = compareHref(b.id, a.id), story = useStory(a, b)
+  const { a, b } = props, href = compareHref(b.id, a.id), story = useGapWords(a, b)
   return (
     <article class="fd-card fd-post" tabIndex={-1} aria-posinset={props.i === undefined ? undefined : props.i + 1} aria-setsize={props.n} aria-label={`${a.author.name} and ${b.author.name} at ${a.track.name}`}>
       <header class="fd-head">

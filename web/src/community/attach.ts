@@ -43,6 +43,6 @@ export function hrefOf(ref: Attach): string {
     case 'challenge': return to.challenge(ref.id)
     case 'review': return to.review(ref.id)
     case 'collection': return to.collection(ref.id)
-    case 'story': return '#/'
+    case 'story': return to.stories(ref.id)
   }
 }

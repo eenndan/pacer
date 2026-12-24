@@ -1,0 +1,141 @@
+// One conversation (WEB-220): newest at the foot, older ones as the page is scrolled up. What is sent is there at once.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { Icon } from '../kit/Icon'
+import { SheetRow, openSheet } from '../kit/Sheet'
+import { Skeleton } from '../kit/controls'
+import { toast } from '../kit/toast'
+import { answerRequest, leaveThread, messages, muteThread, reactToMessage, readThread, send, thread, unsend, writing, MESSAGES } from '../community/api/messages'
+import { resolve } from '../community/attach'
+import { reader } from '../community/reader'
+import type { Message, Reaction, Thread, User } from '../community/types'
+import { useLive } from '../community/use'
+import { to } from '../social/routes'
+import { lineOf } from '../social/ui'
+import { Bubble } from './Bubble'
+import { Composer, type ComposerHandle, type Draft } from './Composer'
+import { Faces, first, nameOf } from './faces'
+import { GROUP, SILENCE, stamp } from './when'
+
+interface Shown { t: Thread; all: Message[]; more: boolean }
+async function read(id: string, pages: number): Promise<Shown> {
+  const all: Message[] = []
+  let cursor: string | null = null, t: Thread | null = null
+  for (let i = 0; i < pages && (i === 0 || cursor); i++) { const [p, th]: [Awaited<ReturnType<typeof messages>>, Thread] = await Promise.all([messages(id, cursor), t ?? thread(id)]); all.push(...p.items); cursor = p.next; t = th }
+  return { t: t!, all: all.reverse(), more: !!cursor }
+}
+
+export default function Chat(props: { id: string }) {
+  const { id } = props, [pages, more] = useState(1), pagesNow = useRef(1)
+  pagesNow.current = pages
+  const live = useLive(() => read(id, pagesNow.current), [id], MESSAGES), { data } = live
+  const [mine, setMine] = useState<Message[]>([]), [open, setOpen] = useState<string | null>(null), [who, setWho] = useState<User | null>(null)
+  const box = useRef<HTMLDivElement>(null), foot = useRef(true), was = useRef(0), say = useRef<ComposerHandle>(null), unread = useRef<number | null>(null)
+  useEffect(() => { if (pages > 1) live.retry() }, [pages])
+  const kept = new Set(data?.all.map((m) => m.id)), all = [...(data?.all ?? []), ...mine.filter((m) => !kept.has(m.id))], last = all[all.length - 1]
+  if (data && unread.current === null) unread.current = data.t.unread
+
+  // Read while it is looked at.
+  useEffect(() => {
+    const seen = () => { if (last && !document.hidden && data?.t.unread) void readThread(id, last.at).catch(() => {}) }
+    seen()
+    document.addEventListener('visibilitychange', seen)
+    return () => document.removeEventListener('visibilitychange', seen)
+  }, [last?.id, data?.t.unread])
+
+  // The sample driver who is about to answer is seen writing.
+  useEffect(() => {
+    let on = true, timer = 0
+    setWho(null)
+    void writing(id).then((w) => { if (on && w) timer = window.setTimeout(() => setWho(w.who), Math.max(0, w.at - Date.now() - 6000)) }, () => {})
+    return () => { on = false; clearTimeout(timer) }
+  }, [last?.id, kept.size])
+
+  // At its foot, unless the reader went up; and older ones put above move nothing.
+  const settle = () => { const b = box.current; if (!b) return; if (foot.current) b.scrollTop = b.scrollHeight; else if (was.current) b.scrollTop += b.scrollHeight - was.current; was.current = 0 }
+  useLayoutEffect(settle, [last?.id, data?.all[0]?.id, who, !!data])
+  useEffect(() => {
+    const b = box.current
+    if (!b) return
+    const ro = new ResizeObserver(() => { if (foot.current) b.scrollTop = b.scrollHeight })
+    ro.observe(b)
+    if (b.firstElementChild) ro.observe(b.firstElementChild)
+    return () => ro.disconnect()
+  }, [!!data])
+  const scrolled = () => {
+    const b = box.current!
+    foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60
+    if (b.scrollTop < 120 && data?.more && !was.current) { was.current = b.scrollHeight; more(pages + 1) }
+  }
+  useEffect(() => {
+    if (!open) return
+    const off = (e: Event) => { if (!(e.target as HTMLElement).closest?.('.ms-pop, .ms-do, .ms-does, .ms-text')) setOpen(null) }, esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null) }
+    addEventListener('pointerdown', off)
+    addEventListener('keydown', esc, true)
+    return () => { removeEventListener('pointerdown', off); removeEventListener('keydown', esc, true) }
+  }, [open])
+
+  const post = async (d: Draft) => {
+    const r = await reader(), key = crypto.randomUUID(), m: Message = { id: `ms-${key}`, threadId: id, from: r.me!, at: Date.now(), text: d.text, mine: true, ...(d.attach ? { attach: await resolve(d.attach, r) } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}) }
+    foot.current = true
+    setMine((a) => [...a, m])
+    try { await send(id, { key, ...d }) } catch (e) { setMine((a) => a.filter((x) => x !== m)); toast(lineOf(e), { bad: true, action: { label: 'Try again', run: () => void post(d) } }) }
+  }
+  const react = (m: Message, what: Reaction | null) => { setOpen(null); void reactToMessage(m.id, what).catch((e) => toast(lineOf(e), { bad: true })) }
+  const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: 'smooth' }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
+  const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
+
+  if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p></div></section>
+  const t = data?.t, one = t?.people.length === 1 ? t.people[0]! : null, name = t ? nameOf(t) : '', by = new Map(all.map((m) => [m.id, m])), news = unread.current ? all.filter((m) => !m.mine).slice(-unread.current)[0]?.id : null
+  return (
+    <section class="ms-chat" aria-label={name || 'Conversation'}>
+      <header class="ms-top">
+        <Back />
+        {t ? <>
+          {one ? <a class="ms-who" href={to.user(one.handle)}><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">@{one.handle}{t.sample ? ' · Sample' : ''}</span></span></a>
+            : <span class="ms-who"><Faces people={t.people} size={40} /><span><b>{name}</b><span class="k-meta">{t.people.length + 1} drivers{t.sample ? ' · Sample' : ''}</span></span></span>}
+          {one ? <Against with={one} /> : null}
+          <button type="button" class="k-icon-btn" aria-label="More about this conversation" onClick={() => void menu(t, live.retry)}><Icon name="dots-three" /></button>
+        </> : null}
+      </header>
+      <div class="ms-scroll" ref={box} onScroll={scrolled}>
+        <div class="ms-in">
+          {t && !data!.more ? (
+            <div class="ms-intro"><Faces people={t.people} size={88} /><b class="k-head">{name}</b>{one?.bio ? <span class="k-meta">{one.bio}</span> : null}{t.sample ? <span class="ms-note">Sample drivers answer by themselves. Nothing is sent.</span> : null}</div>
+          ) : null}
+          {data ? null : <div class="ms-wait"><Skeleton w="60%" h={150} radius={18} /><Skeleton w="44%" h={40} radius={18} /><Skeleton w="52%" h={40} radius={18} class="r" /></div>}
+          <ol class="ms-all" aria-live="polite" aria-relevant="additions">
+            {all.flatMap((m, i) => {
+              const p = all[i - 1], n = all[i + 1], still = !p || m.at - p.at > SILENCE, together = (a?: Message, b?: Message) => !!a && !!b && a.from.id === b.from.id && b.at - a.at < GROUP
+              return [
+                still ? <li key={`t${m.id}`} class="ms-time"><time>{stamp(m.at)}</time></li> : null,
+                m.id === news ? <li key="new" class="ms-new">New</li> : null,
+                <Bubble key={m.id} m={m} of={m.replyTo ? by.get(m.replyTo) : undefined} head={still || !together(p, m)} tail={!together(m, n)} group={!one} open={open === m.id} onOpen={(on) => setOpen(on ? m.id : null)}
+                  onReact={(w) => react(m, w)} onAnswer={() => { setOpen(null); say.current?.answer(m) }} onHere={() => here(m)} onUnsend={() => { setOpen(null); void unsend(m.id).catch((e) => toast(lineOf(e), { bad: true })) }} onGo={goTo} />,
+              ]
+            })}
+          </ol>
+          {who ? <div class="ms-typing" role="status"><span class="ms-dots" aria-hidden="true"><i /><i /><i /></span><span class="k-meta">{first(who)} is writing</span></div> : null}
+        </div>
+      </div>
+      {t?.request ? (
+        <div class="ms-ask"><p class="k-body"><b>{name}</b> wants to write to you.</p><div><button type="button" class="k-btn" onClick={() => void answerRequest(id, false).then(() => { location.hash = to.messages() })}>Delete</button><button type="button" class="k-btn primary" onClick={() => void answerRequest(id, true)}>Accept</button></div></div>
+      ) : t ? <Composer key={id} thread={id} people={t.people} name={name} onSend={(d) => void post(d)} handle={say} /> : null}
+    </section>
+  )
+}
+const Back = () => <a class="k-icon-btn ms-back" href={to.messages()} aria-label="All conversations"><Icon name="caret-left" /></a>
+/** The driver against me: their page of two drivers. */
+function Against(props: { with: User }) {
+  const [me, set] = useState<User | null>(null)
+  useEffect(() => { void reader().then((r) => set(r.me)) }, [])
+  return me ? <a class="k-icon-btn" href={to.versus(me.handle, props.with.handle)} aria-label={`You against ${props.with.name}`} title={`You against ${props.with.name}`}><Icon name="square-split-horizontal" /></a> : null
+}
+function menu(t: Thread, again: () => void): Promise<void> {
+  const one = t.people.length === 1 ? t.people[0]! : null
+  return openSheet({ title: nameOf(t) }, (close) => <>
+    {one ? null : t.people.map((u) => <SheetRow key={u.id} icon={<Faces people={[u]} size={44} />} title={u.name} line={`@${u.handle}`} href={to.user(u.handle)} />)}
+    <SheetRow icon={<Icon name={t.muted ? 'speaker-high' : 'speaker-slash'} />} title={t.muted ? 'Unmute' : 'Mute'} onClick={() => { close(); void muteThread(t.id, !t.muted).then(() => toast(t.muted ? 'Unmuted' : 'Muted')) }} />
+    {one ? <SheetRow icon={<Icon name="warning-circle" />} title="Mute, block or report the driver" onClick={(e) => { const from = e.currentTarget as HTMLElement; void import('../social/Moderate').then((m) => m.openModeration(from, { user: one }, () => { close(); again() })) }} /> : null}
+    <SheetRow icon={<Icon name="trash" />} title={one ? 'Delete conversation' : 'Leave conversation'} line="It is back when somebody writes in it" onClick={() => { close(); void leaveThread(t.id).then(() => { location.hash = to.messages(); toast(one ? 'Deleted' : 'Left') }) }} />
+  </>)
+}
