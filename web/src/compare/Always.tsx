@@ -1,0 +1,122 @@
+// Under a corner in full (WEB-284): how the other driver goes through it on every lap they share here, and how the quicker drivers do, one lap each.
+// A chunk of its own; the figures: passes.ts, habit.ts.
+import { useState } from 'preact/hooks'
+import { U, kmh } from '../app/format'
+import { useLive } from '../community/use'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { to } from '../social/routes'
+import { type Pass, type Table, DRIVERS_MOST, LAPS_MOST, passOf, quickerLaps, theirLaps } from './passes'
+import { AGREE, byMin, spreadOf, tally } from './habit'
+import { compareHref } from './href'
+import { nameOf } from './names'
+import { type Slot, type Studio, useStudio } from './store'
+import { type CornerCard, LEVEL_MS } from './types'
+import './Always.css'
+
+/** Whose passes are shown, and beside whose: of the reference and the lap in focus the one that is not mine; of two strangers the quicker. */
+function who(slots: readonly Slot[], focus: number): { them: number; base: number | null } | null {
+  const [a, b] = [slots[0]!, slots[focus]!]
+  if (a.post.mine && b.post.mine) return null
+  const them = a.post.mine ? focus : b.post.mine || a.post.lapTimeS <= b.post.lapTimeS ? 0 : focus, base = them ? 0 : focus
+  return { them, base: base === them || slots[base]!.post.author.id === slots[them]!.post.author.id ? null : base }
+}
+/** Whose quicker drivers are looked for: my lap, where its class and conditions are known; with none of mine here, the slower of the two. */
+function ahead(slots: readonly Slot[], focus: number): number | null {
+  const mine = [focus, ...slots.keys()].filter((i) => slots[i]!.post.mine)
+  return mine.length ? mine.find((i) => !slots[i]!.local) ?? null : slots[focus]!.post.lapTimeS > slots[0]!.post.lapTimeS ? focus : 0
+}
+
+/** What the grey is. */
+const NEAR = (): string => ` · Grey: level, nearer than ${kmh(LEVEL_MS, 1)} ${U.speed}`
+const pct = (v: number): string => `${(100 * v).toFixed(2)}%`
+/** The slowest point of each pass on one scale of speed. The grey is what GPS cannot tell from the lap they are held against. */
+function Strip(props: { passes: readonly Pass[]; on?: Pass | null; ink?: number; base: Pass | null; baseInk: number; baseName: string }) {
+  const { passes, base } = props, v = [...passes, ...(base ? [base] : [])].map((p) => p.min), mid = (Math.min(...v) + Math.max(...v)) / 2, half = Math.max(1.5, (Math.max(...v) - Math.min(...v)) / 2) * 1.15
+  const at = (x: number) => (x - mid + half) / (2 * half), last: number[] = [], rows = [...passes].sort((a, b) => a.min - b.min).map((p) => {
+    // Beside one another where they would lie on one another.
+    let row = 0
+    while (row < 3 && at(p.min) - (last[row] ?? -1) < 0.045) row++
+    last[row] = at(p.min)
+    return { p, row }
+  }), high = Math.max(...rows.map((r) => r.row)) + 1
+  return (
+    <div class="hb-strip" data-slot={props.ink} role="img" aria-label={`Slowest point: ${rows.map(({ p }) => kmh(p.min)).join(', ')} ${U.speed}${base ? `; ${props.baseName}: ${kmh(base.min)}` : ''}`}>
+      <div class="hb-dots" style={{ height: `${high * 16 + 8}px` }}>
+        {base ? <><i class="hb-band" style={{ left: pct(at(base.min - LEVEL_MS)), width: pct(LEVEL_MS / half) }} /><i class="hb-base" data-slot={props.baseInk} style={{ left: pct(at(base.min)) }} /></> : null}
+        {rows.map(({ p, row }) => <i key={p.post.id} class={p === props.on ? 'hb-dot on' : 'hb-dot'} style={{ left: pct(at(p.min)), bottom: `${row * 16 + 4}px` }} />)}
+      </div>
+      <p class="hb-scale tnum"><span>{kmh(mid - half)}</span>{base ? <b data-slot={props.baseInk} style={{ left: pct(Math.min(0.8, Math.max(0.2, at(base.min)))) }}>{props.baseName} {kmh(base.min)}</b> : null}<span>{kmh(mid + half)} {U.speed}</span></p>
+    </div>
+  )
+}
+/** Speed through the corner, every pass on the reference's places. */
+function Traces(props: { st: Studio; c: CornerCard; passes: readonly Pass[]; on: Pass; ink: number; base: Pass | null; baseInk: number }) {
+  const { passes, on, base } = props, n = on.speed.length - 1, [a, b] = props.st.stretchOf(props.c.part), i0 = Math.max(0, Math.floor(a * n)), i1 = Math.min(n, Math.ceil(b * n))
+  const all = [...passes, ...(base ? [base] : [])].map((p) => p.speed.slice(i0, i1 + 1)), hi = Math.max(...all.flat()), lo = Math.min(...all.flat()), span = hi - lo || 1
+  const line = (p: Pass) => p.speed.slice(i0, i1 + 1).map((v, i) => `${i ? 'L' : 'M'}${((300 * i) / (i1 - i0)).toFixed(1)} ${(96 - (92 * (v - lo)) / span).toFixed(1)}`).join('')
+  return (
+    <div class="hb-plot" role="img" aria-label={`Speed through C${props.c.n} on each lap`}>
+      <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true" data-slot={props.ink}>
+        <line class="hb-apex" x1={(300 * (props.c.apex * n - i0)) / (i1 - i0)} x2={(300 * (props.c.apex * n - i0)) / (i1 - i0)} y1="0" y2="100" />
+        {passes.filter((p) => p !== on).map((p) => <path key={p.post.id} class="hb-more" d={line(p)} />)}
+        <path class="hb-on" d={line(on)} />
+        {base ? <path class="hb-own" data-slot={props.baseInk} d={line(base)} /> : null}
+      </svg>
+      <span class="hb-hi tnum">{kmh(hi)}</span><span class="hb-lo tnum">{kmh(lo)}</span>
+    </div>
+  )
+}
+const Count = (props: { n: number; of: number; children: string }) => <p class="hb-n"><b class="tnum">{props.n} of {props.of}</b><span>{props.children}</span></p>
+
+function Theirs(props: { t: Table; st: Studio; c: CornerCard; them: number; base: number | null }) {
+  const { t, c, them, base } = props, d = useLive(() => theirLaps(t, them, base ?? them), [t.answer, them, base]).data
+  const on = passOf(t, them, c), own = base === null ? null : passOf(t, base, c)
+  if (!d || !on) return null
+  const post = t.slots[them]!.post, name = nameOf(post), passes = [on, ...d.at(c, t.answer.parts[c.part]!)], n = passes.length, than = base === null ? '' : nameOf(t.slots[base]!.post), says = own && tally(passes, own), s = spreadOf(passes)
+  return (
+    <section class="hb-part" aria-label={`${name}'s laps in C${c.n}`}>
+      <header><Avatar user={post.author} size={28} /><h3>{name}</h3><span class="k-meta">{n === 1 ? '1 lap here' : d.there > LAPS_MOST ? `${n} quickest of ${d.there} laps` : `${n} laps here`}</span></header>
+      {n === 1 ? <p class="hb-one">One pass: no telling whether it is a habit.</p> : <>
+        <Traces st={props.st} c={c} passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} />
+        <Strip passes={passes} on={on} ink={them} base={own} baseInk={base ?? 0} baseName={than} />
+        {says ? <><Count n={says.faster} of={n}>{`faster than ${than === 'You' ? 'you' : than} at the slowest point`}</Count><Count n={says.quicker} of={n}>quicker through the corner</Count></> : null}
+        <p class="k-meta">{s.level ? `About ${kmh((s.lo + s.hi) / 2)} ${U.speed} at the slowest point each time` : `${kmh(s.lo)} to ${kmh(s.hi)} ${U.speed} at the slowest point`}{own ? NEAR() : ''}</p>
+      </>}
+    </section>
+  )
+}
+
+const FIRST = 5
+function Quicker(props: { t: Table; c: CornerCard; i: number }) {
+  const { t, c, i } = props, d = useLive(() => quickerLaps(t, i), [t.answer, i]).data, own = passOf(t, i, c), [open, show] = useState(false)
+  const all = d && own ? d.at(c, t.answer.parts[c.part]!).sort((a, b) => b.min - a.min) : []
+  if (!d || !own || all.length < AGREE) return null
+  const x = t.slots[i]!, name = nameOf(x.post), of = all.length, n = tally(all, own).faster
+  return (
+    <section class="hb-part" aria-label={`Quicker laps in C${c.n}`}>
+      <header><h3>Quicker laps</h3><span class="k-meta">{x.post.vehicleClass}, {x.post.conditions.toLowerCase()}, one lap per driver{d.there > DRIVERS_MOST ? `, the ${of} nearest` : ''}</span></header>
+      <Count n={n} of={of}>{`faster than ${name === 'You' ? 'yours' : `${name}'s`} at the slowest point`}</Count>
+      <Strip passes={all} base={own} baseInk={i} baseName={name} />
+      <p class="k-meta">{NEAR().slice(3)}</p>
+      <ul class="hb-list">{all.slice(0, open ? of : FIRST).map((p) => {
+        const by = byMin(p, own)
+        return (
+          <li key={p.post.id}>
+            <a href={to.user(p.post.author.handle)} aria-label={`${p.post.author.name}'s profile`}><Avatar user={p.post.author} size={32} /></a>
+            <b>{p.post.author.name}</b><span class="tnum" data-is={by ? (by > 0 ? 'gain' : 'loss') : 'level'}>{by ? `${by > 0 ? '+' : '−'}${kmh(Math.abs(by))} ${U.speed}` : 'Level'}</span>
+            <a class="k-btn small" href={`${compareHref(x.key, p.post.id)}?p=c${c.n}`} aria-label={`Watch both in C${c.n}: ${p.post.author.name}`}><Icon name="play" fill size={16} />Watch</a>
+          </li>
+        )
+      })}</ul>
+      {of > FIRST ? <button type="button" class="k-btn small" aria-expanded={open} onClick={() => show(!open)}>{open ? 'Fewer' : `All ${of}`}</button> : null}
+    </section>
+  )
+}
+
+export default function Always(props: { st: Studio; corner: CornerCard }) {
+  const { st, corner: c } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer)!, outline = useStudio(st, (s) => s.outline), focus = useStudio(st, (s) => s.focus)
+  if (answer.laps.length !== slots.length || slots.some((x) => !x.tele)) return null
+  const t = { slots, answer, outline }, w = who(slots, focus), i = ahead(slots, focus)
+  return <div class="hb">{w ? <Theirs t={t} st={st} c={c} them={w.them} base={w.base} /> : null}{i === null ? null : <Quicker t={t} c={c} i={i} />}</div>
+}

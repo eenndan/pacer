@@ -210,6 +210,60 @@ const WALKS = {
     expect(/^About \d+ MB/.test(await page.locator('.card-said').innerText()), 'the size is not told')
     return `${at.map((t) => t.toFixed(2)).join(', ')} s; a clip of ${was} s is ${await long()} s with a stop`
   },
+  // WEB-284: every lap of the other driver through a corner, and the quicker drivers', one lap each; one who is blocked is not counted.
+  'compare-several-passes': async ({ page, go, on, step }) => {
+    await go('#/compare/s88/s77?p=c3')
+    const theirs = on('region', "Velvet Vole's laps in C3"), quicker = on('region', 'Quicker laps in C3')
+    await theirs.getByText('5 laps here').waitFor()
+    await theirs.getByRole('img', { name: 'Speed through C3 on each lap' }).waitFor()
+    const said = await theirs.getByText(/^\d of 5/).first().innerText(), of = await quicker.getByText(/^\d of 3/).first().innerText()
+    step('to a pass')
+    await quicker.getByRole('link', { name: 'Watch both in C3: Gravel Gecko' }).click()
+    await on('region', /^Gravel Gecko's laps? in C3$/).waitFor()
+    step('without a blocked one')
+    await go('#/u/gravel_gecko')
+    await on('button', 'More about Gravel Gecko').click()
+    await page.getByRole('button', { name: /^Mute, block or report/ }).click()
+    await on('button', 'Block Gravel Gecko').click()
+    await on('button', 'Block Gravel Gecko for sure?').click()
+    await page.getByText(/blocked/i).first().waitFor()
+    await go('#/compare/s88/s77?p=c3')
+    await theirs.getByText('5 laps here').waitFor()
+    await page.waitForTimeout(1500)
+    expect(!(await quicker.count()), 'two drivers are said to agree')
+    return `${said.replace(/\s+/g, ' ')}; ${of.replace(/\s+/g, ' ')}`
+  },
+  // Four laps in one file (WEB-284): the friend, in another browser, sees four passes of a corner.
+  'friend-several-laps': async ({ page, ctx, go, on, step }) => {
+    await demo({ go, on })
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    step('the file')
+    await on('button', 'Send to a friend').click()
+    await on('dialog', 'About this lap').getByRole('button', { name: 'Next' }).click()
+    await on('textbox', 'Your name').fill('Wanda')
+    await on('button', 'Continue').click()
+    const sheet = on('dialog', 'Send to a friend')
+    for (const lap of ['0:45.420', '0:45.632']) await sheet.getByRole('button', { name: lap, exact: true }).click()
+    await sheet.getByText('2 more of your laps, without video').waitFor()
+    const save = sheet.getByRole('button', { name: /^Save file\s*\d+ [KM]B$/ })
+    await save.click({ timeout: 40_000 })
+    await sheet.getByText(/\.pacerlap, \d+/).waitFor()
+    const file = Buffer.from(await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return [...new Uint8Array(await f.arrayBuffer())] }))
+    step('at the friend')
+    const other = await ctx.browser().newContext()
+    try {
+      const p = await other.newPage()
+      p.setDefaultTimeout(30_000)
+      await p.goto(page.url().replace(/#.*/, '#/friends'))
+      const pick = p.waitForEvent('filechooser')
+      await p.getByRole('button', { name: /^Open a (friend's )?file$/ }).first().click()
+      await (await pick).setFiles({ name: 'Wanda.pacerlap', mimeType: 'application/octet-stream', buffer: file })
+      await p.waitForURL(/#\/compare\//)
+      await p.goto(`${p.url().replace(/\?.*/, '')}?p=c3`)
+      await p.getByRole('region', { name: "Wanda's laps in C3" }).getByText('4 laps here').waitFor()
+    } finally { await other.close() }
+    return `${Math.round(file.length / 1000)} KB`
+  },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
     await go('#/compare/s156/s1/s50')
