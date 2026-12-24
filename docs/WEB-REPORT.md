@@ -1,18 +1,21 @@
 # Pacer on the web — the status report
 
-As of 2026-12-24, `web/main` at 5b1a60e2. What the browser rebuild (`web/`, owner ruling WEB-1 in
+As of 2026-12-24, `web/main` at f9573ab4. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
+**Which parts are of today.** This first section and "The checks today" describe the app after the redesign of
+2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 247). Everything from "Budgets" on was measured
+before it, on the builds it names, and has not been measured again.
+
 ## In one screen
 
-**What it does.** You open the page and drop a GoPro recording. You see the laps and the fastest one, play
-it synced with the map and the speed chart, and export it with its overlay. The recording is there again
-the next day. The desktop's analysis is ported: corners, Δ to best, the ideal lap and coaching, compare with a
-second video, sectors, Stats, the HTML report. Beside it is a social front end: Home with other drivers'
-laps, sharing with video, leaderboards, Watch, Learn, clubs and challenges. Its people and laps are
-invented sample content plus your own laps, kept in this browser. **There is no backend and no account, nothing
-is uploaded, and nothing is deployed.**
+**What it does.** Home is a feed of laps with pictures, stories and comparisons. You add a GoPro recording and see its laps,
+the fastest one, the video with map and charts, a debrief of where the time goes, and exports with an overlay. **Compare**
+puts laps side by side, yours or other drivers': videos locked by place on the track, one cursor over video, map and charts,
+and a list of where the time goes that loops each corner. A comparison can be posted, sent, reviewed, turned into a duel or saved as a
+short clip (#1253). Friends exchange laps as files (`#/friends`). The other drivers are invented
+sample content. **There is no backend and no account, nothing is uploaded, and nothing is deployed.**
 
 **Run it** (Node 22, Chrome):
 
@@ -20,32 +23,38 @@ is uploaded, and nothing is deployed.**
 cd web && npm ci && npm run build && npm run preview     # then open the address it prints
 ```
 
-"Try the demo" needs no recording. `npm run dev` is the same with live reload. What checks it: "The
-checks", below.
+"Try the demo", under Create, needs no recording. `npm run dev` is the same with live reload.
 
-**Proven**
+**Proven on this build**
 
-- The numbers equal the desktop's: lap times within 1.9e-11 s, tables, hovers and report text string for
-  string, on synthetic sessions (`npm run check`) and on one real recording (24 GB, three chapters, 4K HEVC).
-- The journey is within its budgets at the median in Chrome on the dev Mac: the first lap 603 ms after the
-  drop on the real recording, against 1 s. One line is an exception: "+10 % with compare on", in Chrome at ≤ 30 fps.
-- The checks that can fail a run passed on GitHub's slower Linux machine too, on 702df8e1. Export and the first
-  frame at 4× are over their budgets there, and only reported: "On GitHub's machine", below.
-- No social edge case makes a request beyond the page's own origin.
+- The calculations: `npm run check`, 13 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
+  app, the largest difference in a lap time 4.5e-13 s (WEB-233).
+- Compare refused 328 of that recording's 1,176 valid pairs of laps; it takes them since #1254.
+- What Compare calls level follows measured error, on synthetic truth: DECISIONS WEB-241.1.
+- 23 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
 **Not proven**
 
-- **Real Safari, and real Firefox.** "WebKit" and "Firefox" here are always Playwright's builds.
-- **A real phone.** Only iPhone and Android profiles in desktop browsers were walked (WEB-123).
-- **A real install** of the app, and a file opened with it from Finder: driven through stand-ins (WEB-127).
-- **A production host**: every timing is over loopback from `vite preview`.
-- **The newest head on GitHub**: on 5b1a60e2 every budget held there, and three cases failed: `video-in-sight` in Chrome (the case's own fault, WEB-199), and `play-pass` and `chart-zoom` in Linux's WebKit, their first run there (report only; that build has yet to show a
-  frame of the journey's video, below). Here every gate passed on it: all 241 cases, twice, and the budgets.
+- **Real Safari, real Firefox, a real phone.** Those engines were Playwright's builds, the phones profiles in them.
+- **Two different real recordings against each other**: this Mac has one. Nor a real recording of an older GoPro (GPS5).
+- **A clip saved from real footage**, and the system's share sheet.
+- **A lap over two of the camera's files** plays in Compare in Chrome, on synthetic video only; a clip of it has no video.
+- **The budgets** below, on this build; and contrast, Tab order and text scaling, whose checks went with the old suite.
+- **A production host.** The deploy (WEB-26) is deferred by the owner, so the brief's done criteria are **not met**.
 
-The brief's done criteria are therefore **not met**: they ask for a production URL, real Safari and a screen
-recording, and the deploy (WEB-26) is deferred by the owner.
+**Where the code is.** `main` has batches 1 to 30. Batch 31 is #1218; what came after it is on `web/main`.
 
-**Where the code is.** `main` has batches 1 to 29 (#1172). Batch 30 is WEB-199 to 201; on it all cases ran once, and the one that failed (`a11y-session`) passes since WEB-201.
+## The checks today
+
+| command | what | how long |
+|---|---|---|
+| `npm run check` | the calculations, the changelog's rules, 13 parts | about 10 s |
+| `npm run smoke` | 23 walks through the pages, by role and visible name | about 30 s |
+| `npm run edge` | 26 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
+
+GitHub runs them on every push to `web/main`, but for three exports that need a Mac: `npm run edge -- --only
+export-no-room,sw-old-deploy-export,compare-export`, with `PACER_PYTHON` and `PACER_FFMPEG` set to the desktop app's env.
 
 ## Budgets
 
@@ -134,7 +143,7 @@ No social chunk is fetched before the drop screen is interactive. Pull requests 
 `gzip -9 file` puts the file's name in the header, and `boot.js` changes by some bytes whenever a chunk it names does
 ("hashes masked" leaves that out). Growth is best read inside one pull request.
 
-## The checks
+## The checks before the redesign
 
 | command (in `web/`) | what it holds | last known result |
 |---|---|---|
