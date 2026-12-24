@@ -146,6 +146,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     const near = (by: number, one: number[], all: number[]) => one.every((p, i) => Math.abs(all[i * step]! - p) <= by)
     if (!Number.isInteger(step) || !near(0.002, trace.t, f.t) || !near(0.02, trace.speed, f.speed) || !near(0.5, trace.x, f.x) || !near(0.5, trace.y, f.y)) bad('its telemetry is of another lap')
     telemetry = f
+    if (trace.logger || f.logger) trace.logger = f.logger = true   // one lap, one logger: said of either, it is so of both (WEB-298)
     if (g !== undefined) {
       const c = obj(g, 'its g-meter is')
       telemetry.g = { across: list(c.across, m, -50, 50, 'its g-meter is'), along: list(c.along, m, -50, 50, 'its g-meter is'), source: one(c.source, ['accl', 'gps'], "its g-meter's source is") }
@@ -329,12 +330,11 @@ export async function openLapFile(f: File): Promise<Opened | { line: string }> {
     const why = files.clip || other.clip ? await import('./clipStore').then((m) => m.whyNoFiles()) : null
     const at = { added, trackId: post.track.id, by: post.author.id, ...(why ? { less: `Opened without the video: ${why}.` } : {}) }
     if (post.mine && !letter?.from) return { ...at, hash: to.lap(post.id) }
-    const { keepLetter, letterOf, noteSeed } = await import('../friends/letters')
+    const { letterOf } = await import('../friends/letters'), { keepLetter, noteSeed, takeTalk } = await import('../friends/talks')
     // The lap again without a word: what was said with it stays.
     const k = (!letter && await letterOf(post.id)) || await keepLetter(await idOf(lap), letter ?? { note: '', others: [] }, [post, ...beside], heard?.bytes)
     await noteSeed([post, ...beside.filter((p, i): p is LapPost => !!p && sameDriver(letter!.others[i]!, lap))], lap.author.avatarSeed)
     if (letter?.from) for (const [i, p] of beside.entries()) if (p && !sameDriver(letter.others[i]!, lap)) await noteSeed([p], letter.others[i]!.author.avatarSeed)
-    const { takeTalk } = await import('../friends/talks')
     const so = letter && await takeTalk(k.ref, lap, letter, [post, ...beside], sounds, heard?.bytes).catch((e) => { console.error(e); return null })
     // Somebody spoke before, or speaks of others' laps: that is a story, and then it is the reader's turn. A first lap is raced.
     if (so && (letter?.from || letter?.exchange?.turns.length)) return { ...at, added: added || so.news, hash: to.talk(so.talk) }

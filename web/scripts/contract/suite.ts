@@ -7,6 +7,7 @@ import {
   type LapSetup, type LapTrace, type MediaUpdate, type Page, type Privacy, type ReportReason, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type User, type VehicleClass, type Visibility,
 } from '../../src/social/contracts'
 import { FILM, film, still } from './film'
+import { friends } from './friends'
 import { twoClients } from './twoClients'
 import type { Target } from './targets'
 
@@ -2138,7 +2139,7 @@ const suite: Record<string, Run> = {
 }
 
 /** Each case with a client of its own, its calls noted down. */
-export const cases: Record<string, (t: Target, called: Set<string>) => Promise<string>> = Object.fromEntries(Object.entries({ ...suite, ...twoClients }).map(([name, run]) => [name, (t, called) => {
+export const cases: Record<string, (t: Target, called: Set<string>) => Promise<string>> = Object.fromEntries(Object.entries({ ...suite, ...twoClients, ...friends }).map(([name, run]) => [name, (t, called) => {
   const api = new Proxy(t.open(), { get: (o, k: keyof SocialApi) => { called.add(k); return (o[k] as (...a: unknown[]) => unknown).bind(o) } })
   return run(api, t)
 }]))

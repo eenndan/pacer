@@ -22,10 +22,9 @@ import type { LapPost, User } from '../social/contracts'
 import { to } from '../social/routes'
 import { Failed, Later, lineOf } from '../social/ui'
 import { soundOf } from '../talk/keep'
-import { samePerson } from './exchange'
 import { dayAgo, faceOf } from './faces'
 import { and } from './names'
-import { TALKS, othersIn, talk, turnSound, type KeptSaid, type KeptTalk, type KeptTurn } from './talks'
+import { TALKS, isMe, othersIn, talk, turnSound, type KeptSaid, type KeptTalk, type KeptTurn } from './talks'
 import './friendTalk.css'
 
 interface Step { t: KeptTurn; who: User; me: boolean; to: string; lap: LapPost | null; before: LapPost | null }
@@ -34,10 +33,10 @@ async function told(id: string): Promise<Told | null> {
   const [r, k] = await Promise.all([reader(), talk(id)])
   if (!k) return null
   const me = r.me ?? { handle: '', name: '' }, posts = await lapsOf(k.turns.flatMap((t) => [t.lap, t.analysis?.a, t.analysis?.b]).flatMap((x) => (x && r.lap(x) ? x : [])), r), of = (x?: string) => (x && posts.get(x)) || null
-  const turns = k.turns.filter((t) => t.mine || !r.blocked(faceOf(r, k.people[t.by]!).id)), others = othersIn(k, me)
+  const { turns } = k, others = othersIn(k, me)
   const steps = turns.map((t, i): Step => {
     const p = k.people[t.by]!, lap = of(t.lap), before = turns.slice(0, i).map((x) => of(x.lap)).reverse().find((x) => x && lap && x.track.id === lap.track.id && x.id !== lap.id) ?? null
-    return { t, who: t.mine && r.me ? r.me : faceOf(r, p), me: !!t.mine, to: and(k.people.filter((x) => !samePerson(x, p)).map((x) => (samePerson(x, me) ? 'you' : x.name)).sort((x, y) => Number(y === 'you') - Number(x === 'you'))), lap, before }
+    return { t, who: t.mine && r.me ? r.me : faceOf(r, p), me: !!t.mine, to: and([...new Set(k.people.flatMap((x, j) => (x === p || (t.mine && isMe(k, j, me)) ? [] : isMe(k, j, me) ? 'you' : x.name)))].sort((x, y) => Number(y === 'you') - Number(x === 'you'))), lap, before }
   })
   const last = [...turns].reverse(), x = last.map((t) => t.analysis).find((a) => a && of(a.a) && of(a.b)), theirs = last.flatMap((t) => [of(t.lap), of(t.analysis?.a), of(t.analysis?.b)]).find((p) => p && !p.mine) ?? null
   const own = theirs && await myBestBeside(fromPost(theirs)).catch(() => null)

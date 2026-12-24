@@ -113,7 +113,7 @@ export async function remove(a: LocalApi, postId: string): Promise<void> {
   await dropLetter(a.reader, postId).then(async () => dropFromTalks(await reader(), postId)).catch(() => {})   // the note that came with it (WEB-229), and its place in a talk
 }
 export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: number }> {
-  const { FRIENDS, TALKS, dropMine } = await theirs(), s = await a.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === a.reader
+  const { FRIENDS, TALKS, dropMine, forgetSent } = await theirs(), s = await a.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === a.reader
   const said = s.recs.filter((r) => 'comment' in r && by(r) && !laps.has(r.comment.postId))
   const tracks = s.recs.filter((r) => 'track' in r && by(r) && !s.recs.some((q) => 'post' in q && q.post.trackId === r.track.id && (q.post.source || (q.post.by ?? ME) !== a.reader)))
   // mine.ts: the open recording's way to a track that goes.
@@ -126,6 +126,7 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   if (a.reader === ME) await settle()   // WEB-282: corners an older build kept elsewhere go with the card
   await wipe(a.reader, [...FRIENDS, TALKS, 'analysis-saves', SOUNDS])
   await dropMine(a.reader)
+  await forgetSent(a.reader)
   await dropOwnSounds(a.reader)
   return { laps: laps.size, comments: mine }
 }

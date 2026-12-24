@@ -54,7 +54,7 @@ function FriendHead({ st }: { st: Studio }) {
   const { f, before, last, settled, best } = got, { author } = f.lap, k = f.letter, name = author.name, gap = own ? own.post.lapTimeS - f.lap.lapTimeS : 0, ahead = own && gap < 0 && !isLevel(gap, lapLevel(own.post, f.lap))
   const answer = (e: MouseEvent) => {
     const from = e.currentTarget as HTMLElement, mine = own!, theirs = slots.find((x) => x.key === f.lap.id)!
-    // The sheet says nothing of how it ended: that a lap of mine went is kept by it (letters.ts noteSent).
+    // The sheet says nothing of how it ended: that a lap of mine went is kept by it (talks.ts noteSent).
     stop.current?.()
     const off = stop.current = onKept((names) => { if (names.includes('friend-sent')) { off(); void noteAnswered(f.lap.id, mine.post.lapTimeS).catch(() => {}) } })
     void import('./SendFriend').then((m) => m.sendSlots(from, [theirs, mine], 1, theirs.post)).catch((x) => toast(lineOf(x), { bad: true }))

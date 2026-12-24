@@ -156,14 +156,16 @@ const MUCH = { recordings: 10, shared: 3 }
 const lastBackup = (): number => { try { return Number(localStorage.getItem('pacer.backup')) || 0 } catch { return 0 } }
 const bare = (all: Kept[]): boolean => !lastBackup() && (all.length >= MUCH.recordings || all.reduce((n, k) => n + k.shared.length, 0) >= MUCH.shared)
 const from = (): HTMLElement => document.querySelector<HTMLElement>('.lib-more') ?? document.body
+/** Videos without telemetry that have marks of mine (compare/plainKept.ts, which would come along with it as a file of its own). */
+const markedFilms = (): number => { try { return new Set((JSON.parse(localStorage.getItem('pacer.compare.films') ?? '[]') as { name: string; size: number }[]).map((k) => `${k.name} ${k.size}`)).size } catch { return 0 } }
 /** WEB-263: "Clear library" (library_dialog._on_clear_library): what goes, what stays, and only then the button. */
 function Clear({ all, bytes, back, onGone }: { all: Kept[]; bytes: number; back: () => void; onGone: (gone: Removed[]) => void }) {
   const [busy, setBusy] = useState(false), n = (f: (k: Kept) => number) => all.reduce((m, k) => m + f(k), 0)
-  const marks = n((k) => k.rec.marks?.length ?? 0), notes = n((k) => +!!k.rec.diary), shared = n((k) => k.shared.length), them = all.length === 1 ? 'it' : 'them'
+  const marks = n((k) => k.rec.marks?.length ?? 0), notes = n((k) => +!!k.rec.diary), shared = n((k) => k.shared.length), films = markedFilms(), them = all.length === 1 ? 'it' : 'them'
   return (
     <div class="lib-form lib-clear" role="group" aria-label="Clear library?">
       <p><b>Goes</b><br />{plural(all.length, 'recording')} with laps and telemetry{bytes ? ` (${size(bytes)})` : ''}, names, timing lines{marks ? `, ${plural(marks, 'mark')}` : ''}{notes ? `, ${plural(notes, 'session record')}` : ''} and the links to the files.</p>
-      <p><b>Stays</b><br />The video files themselves, your posts and clips{shared ? ` (${shared} from ${them})` : ''}, saved tracks, best times and corners in focus.</p>
+      <p><b>Stays</b><br />The video files themselves, your posts and clips{shared ? ` (${shared} from ${them})` : ''}, saved tracks, best times and corners in focus{films ? `, and the names and marks of ${plural(films, 'video')} without telemetry` : ''}.</p>
       <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); clear().then(onGone, (e) => { console.error(e); setBusy(false); toast("Nothing was cleared: this browser's store refused it. Try again", { bad: true }) }) }}>Clear {plural(all.length, 'recording')}</button>
       <button type="button" class="k-btn" onClick={back}>Keep {them}</button>
     </div>

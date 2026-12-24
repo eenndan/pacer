@@ -22,7 +22,7 @@ export const plain = async (p: LapPost, sharedAt: number, weight: boolean): Prom
 export async function moreLaps(post: LapPost, not: readonly LapPost[]): Promise<MyLap[]> {
   const [from, shared] = await Promise.all([sourceFor(fromPost(post)).catch(() => null), api.myLaps(post.track.id).catch(() => [])]), took = new Set([post, ...not].map((p) => ms(p.lapTimeS))), out: MyLap[] = []
   const add = (l: MyLap): void => { if (!took.has(l.ms)) { took.add(l.ms); out.push(l) } }
-  for (const p of shared) if (p.vehicleClass === post.vehicleClass && p.conditions === post.conditions && !p.source && !!p.demo === !!post.demo) add({ ms: ms(p.lapTimeS), timeS: p.lapTimeS, setup: p.setup, make: (at, weight) => plain(p, at, weight) })
+  for (const p of shared) if (p.vehicleClass === post.vehicleClass && p.conditions === post.conditions && !p.source && !!p.demo === !!post.demo) add({ ms: ms(p.lapTimeS), timeS: p.lapTimeS, setup: p.setup, make: async (at, weight) => ({ ...(await plain(p, at, weight)), caption: '' }) })   // its words are nowhere on the sheet
   // The same kart on the same day: what the lap says of them is so of these.
   for (const l of from?.s.laps.filter((x) => x.clean) ?? []) add({ ms: ms(l.timeS), timeS: l.timeS, setup: post.setup, make: async (sharedAt, weight) => {
     const trace = traceOfLap(from!.s, l), telemetry = telemetryOfLap(from!.s, l), [{ track }, whole] = await Promise.all([api.track(post.track.id), api.post(post.id)])   // read anew: its driver may have been named since

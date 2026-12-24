@@ -84,7 +84,7 @@ There is no server: the conversation is the file. A reply carries what was said 
 |---|---|---|
 | `id` | `x-` and 32 hex digits: the talk. It stays from file to file | the form |
 | `turn` | `t-` and 32 hex digits: what this file itself says, in the letter's own `note` and `analysis`, so that an older reader shows it | the form; not one of `turns` |
-| `people` | who is in it, as `from` | at most 8 |
+| `people` | who is in it, as `from`: who sends the file, whoever spoke in `turns`, whom the file is for, and the driver of the other lap where that lap is in it. Nobody else (WEB-298) | at most 8 |
 | `turns` | what was said before, the oldest first: `id`, `by` (a place in `people`), `at` (the day), `note`, `lap`? (a place in the file), `analysis`? (as the letter's), `voice`? (1 to 3: its sound is the part `talk-1` to `talk-3`), `more`? | at most 12; a sound exactly where its part is |
 
 - **Bounded.** The turns take at most 240 kB of the text, less where the laps take more: the oldest talks and drawings go first, then the oldest turns. The newest three
@@ -93,6 +93,8 @@ There is no server: the conversation is the file. A reply carries what was said 
 - **Nobody rewrites.** A turn that is here already is never said anew by a file. One in the reader's own name that this browser did not send is shown under that name, not as "You".
 - **Whose words travel.** The turns go along by themselves only when everybody the file is for is in the talk already. Otherwise the sheet lists them and
   the sender turns them on; the file then begins a talk of its own, under a new `id`.
+- **Blocked.** What somebody the reader blocked said is neither shown nor handed on, and they are not among `people` (WEB-298). It is kept, and is there again once
+  they are unblocked.
 - A file with no `exchange` is a first turn; its names are made of the lap's id and what is said with it.
 
 Opened, a file with turns, or with `from`, lands on `#/talk/<id>`: turn by turn, then "Your turn". Kept in `friend-talks` (`friends/talks.ts`).
