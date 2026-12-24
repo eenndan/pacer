@@ -1,27 +1,16 @@
 /* A track's page (WEB-112), with its chunk. */
-.soc-board-by { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); } .soc-board-by .soc-filter { margin: 0; } .soc-board-by .soc-filters { max-width: 100%; }
-.soc-standing { margin: var(--s2) 0; min-height: 1.5em; font-weight: 600; }
- .soc-board tr.more td { text-align: center; } .soc-board .link { min-height: var(--tap); }
-.soc-board .aim { width: var(--tap); padding: 0; } .soc-board .soc-goal { padding: 0 12px; }
 .soc-bestof { min-height: 620px; } .soc-bestof-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--tap); } .soc-bestof-head h2, .soc-bestof-head .soc-filter { margin: 0; }
 .soc-bestof .soc-stats { margin: var(--s3) 0; } .soc-bestof .soc-stats .note { font-size: var(--t-s); font-weight: 400; } .soc-bestof .soc-stats > :first-child dd:not(.note) { color: var(--acc); }
 .soc-hiding { margin: 0 0 var(--s2); font-weight: 600; }
 .soc-bestof .soc-table .whose { text-align: left; }
 .soc-bestof td.whose a { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; }
 .soc-bestof .link { min-height: var(--tap); padding: 0; color: var(--fg); font-size: inherit; text-decoration: underline; } .soc-bestof tr.total > * { font-weight: 650; border-top: 1px solid var(--line-2); } .soc-bestof > .note { margin-top: var(--s3); }
-.soc-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s4); align-items: start; } .soc-two .soc-people { margin: 0; } .soc-two .soc-who { max-width: 100%; }
 canvas.soc-steps { display: block; width: 100%; height: 130px; }
-.soc-turns ol { list-style: none; margin: var(--s2) 0 0; padding: 0; font-size: 14px; } .soc-turns li { display: grid; grid-template-columns: 72px minmax(0, 1fr) 64px 100px; align-items: center; gap: var(--s2); min-height: var(--tap); border-top: 1px solid var(--line); }
-.soc-turns li a { display: flex; align-items: center; min-height: var(--tap); } .soc-turns .note { text-align: right; }
 @media (max-width: 700px) {
   /* The outline beside the name, not half a screen over the leaderboard (WEB-183). */
-  .soc-track-head { grid-template-columns: 148px minmax(0, 1fr); gap: 0 var(--s4); } .soc-track-head > .soc-map { grid-row: 1 / 5; height: 148px; }
-  .soc-track-head > div { display: contents; } .soc-track-head > div > * { grid-column: 2; } .soc-track-head > div > .soc-stats { grid-column: 1 / -1; gap: var(--s2) var(--s5); margin-top: var(--s3); }
-  .soc-bestof .rec { display: none; } .soc-two { grid-template-columns: minmax(0, 1fr); } .soc-bestof { min-height: 760px; }
-  .soc-turns li { grid-template-columns: 68px minmax(0, 1fr) 60px; } .soc-turns li > :last-child { display: none; }
+  .soc-bestof .rec { display: none; } .soc-bestof { min-height: 760px; }
   .soc-bestof td, .soc-bestof tbody th { font-size: 13px; }
 }
-@media (max-width: 480px) { .soc-board .soc-av { display: none; } }
 /* The page itself (WEB-217; WEB-259: the track from the air, and the lap that holds its record). */
 .tp-head { display: grid; gap: var(--s3); } .tp-head.two { grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 380px); }
 .tp-hero { position: relative; overflow: hidden; height: clamp(300px, 34vw, 440px); width: 100%; border-radius: var(--r-l); background: #0b0b0d; color: #f5f5f7; } .tp-hero > .k-art { position: absolute; inset: 0; }

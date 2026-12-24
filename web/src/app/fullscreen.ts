@@ -12,8 +12,9 @@
 //   * Where the browser has no full screen for a page's part (iPhone), or refuses it, the slot fills the page instead.
 //   * The rest of the page is inert meanwhile, and the keyboard goes back to where it was.
 
-import { Dial, convexHull, dialGeom, dialSize, gAt, hasIdeal, leadTip, linesAt, onDial, passLine } from '../analysis/readout'
+import { Dial, convexHull, dialGeom, dialSize, figuresAt, gAt, hasIdeal, leadTip, onDial, passLine } from '../analysis/readout'
 import type { Session } from '../contracts'
+import { deltaRoll } from './deltaRoll'
 import './fullscreen.css'
 import { U } from './format'
 import { type PassSync, subject } from './pass'
@@ -215,6 +216,7 @@ export function attach(sync: PassSync): () => void {
   }
   player.append(host)
   const ctx = cv.getContext('2d')!
+  const roll = deltaRoll()
   let dial = new Dial(), fedFor: Session | null = null, fedAt = -Infinity, shape = ''
 
   // the desktop's rest: from the best lap's first picture, which the page opens on, until the playhead moves
@@ -270,15 +272,19 @@ export function attach(sync: PassSync): () => void {
     slot.classList.toggle('fs-said', !plate.hidden && !!p)
     const against = store.get().reference, rest = s === s0 && rests(t)
     // a lap's first picture may be the one a frame before its line: that lap's, not the one before
-    const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), l = linesAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: !vsIdeal, ref: against })
+    const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), { lines: l, gap, base, run: said } = figuresAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: !vsIdeal, ref: against })
     if (!plate.hidden) {
       put(lapEl, l.lap)
       lapEl.className = l.dim ? 'fs-lap fs-dim' : 'fs-lap'
       // WEB-225: the gap is the figure; what it is against is the chip's word, and its arrow stands with the unit
-      const [, of, figure, arrow] = /^Δ(\S+) (\S+)(?: s)?(?: ([▲▼]))?$/.exec(l.delta) ?? ['', 'best', l.delta]
-      put(run, figure!)
-      put(unit, figure === '—' ? '' : arrow ? `s ${arrow}` : 's')
-      big.className = `fs-big ${l.tone}`
+      const words = /^Δ(\S+) (\S+)(?: s)?(?: ([▲▼]))?$/
+      roll.to(gap, `${base} ${against?.label ?? ''}`, sync.playing, (v) => {
+        const g = v === gap || v === null ? l : said(v), [, , figure, arrow] = words.exec(g.delta) ?? ['', '', g.delta]
+        put(run, figure!)
+        put(unit, figure === '—' ? '' : arrow ? `s ${arrow}` : 's')
+        big.className = `fs-big ${g.tone}`
+      })
+      const of = words.exec(l.delta)?.[1] ?? 'best'
       put(tail, l.tail)
       put(lead, `vs ${of === 'ref' ? 'reference' : of}`)
       put(ofEl, passLine(s, p))
@@ -357,6 +363,7 @@ export function attach(sync: PassSync): () => void {
   return () => {
     off()
     unsub()
+    roll.stop()
     ro.disconnect()
     for (const k of ['resize', 'loadeddata', 'seeked']) pic.removeEventListener(k, reshape)
     cancelAnimationFrame(soon)

@@ -112,7 +112,7 @@ export function runExport(run: Run): RunHandle {
     const png = 'png' in job && job.png, to = png || handle
     if (to instanceof MessagePort) throw new Error('a run holds its own file')
     held = to && hold(to)
-    worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
+    worker = new Worker(new URL('./media.worker.ts', import.meta.url), { type: 'module', name: 'export' })
     const w = worker
     const blob = await new Promise<Blob | undefined>((resolve, reject) => {
       rejectDone = reject
