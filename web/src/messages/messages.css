@@ -57,7 +57,12 @@
 .ms-to { display: flex; align-items: center; gap: var(--s2); padding: 0 0 var(--s2) var(--s3); border-left: 3px solid var(--flame); margin: 0 0 var(--s2) var(--s2); } .ms-to-what { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 18px; color: var(--fg-2); } .ms-to-what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ms-to-what b { color: var(--fg); }
 .ms-att { padding-bottom: var(--s2); } .ms-att-row { position: relative; width: fit-content; max-width: 100%; } .ms-att-card { width: min(380px, 100vw - 72px); } .ms-att-row { display: flex; align-items: center; gap: var(--s2); } .ms-spots { padding-top: var(--s2); }
 .ms-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s4) var(--s5); border-top: 1px solid var(--hair); } .ms-ask > p { margin: 0; } .ms-ask > div { display: flex; gap: var(--s2); }
-.ms-idle { margin: auto; display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s5); text-align: center; } .ms-idle > p { margin: 0; } .ms-idle > .k-icon { color: var(--fg-3); }
+.ms-idle { margin: auto; display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s5); text-align: center; } .ms-idle > p { margin: 0; } .ms-idle > .ms-idle-h { font-size: 40px; line-height: 42px; font-weight: 800; letter-spacing: -.04em; text-wrap: balance; }
+/* Drivers to write to: a row over the conversations, and a wall where none is open. */
+.st-to { list-style: none; margin: 0; padding: 0; } .st-to button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--fg-2); font-size: 12px; line-height: 16px; font-weight: 600; } .st-to button:hover { background: none; color: var(--fg); } .st-to button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-to .k-av { border-radius: 50%; transition: transform var(--d-3) var(--spring); } @media (hover: hover) { .st-to button:hover .k-av { transform: scale(1.06); } }
+.st-to.strip { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s2)) var(--s2); padding: var(--s1) var(--s5) var(--s3); } .st-to.strip button { width: 68px; }
+.st-to.wall { display: grid; grid-template-columns: repeat(4, 116px); gap: var(--s5) var(--s3); margin: var(--s4) 0; } .st-to.wall button { width: 100%; font-size: 13px; } @media (max-width: 1263px) { .st-to.wall { grid-template-columns: repeat(2, 116px); } .st-to.wall > li:nth-child(n + 5) { display: none; } }
 
 .nm { display: flex; flex-direction: column; } .nm-foot { position: sticky; bottom: calc(-1 * var(--s5)); z-index: 1; margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s5)); padding: var(--s3) var(--s5) var(--s5); background: var(--sf1); border-top: 1px solid var(--hair); }
 .snd { display: flex; gap: var(--s2); } .snd-say { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: 22px; background: var(--sf2); color: var(--fg); font-size: 16px; } .snd-what { padding-bottom: var(--s4); display: flex; justify-content: center; }
@@ -66,7 +71,7 @@
 
 @media (max-width: 1263px) { .ms { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 767px) {
-  .ms { display: block; } .ms-list { height: 100%; border: 0; } .ms-head { min-height: 56px; padding: 0 var(--s2) 0 var(--s4); } .ms-rows { padding: 0 0 var(--s4); } .ms .ms-row { border-radius: 0; }
+  .ms { display: block; } .ms-list { height: 100%; border: 0; } .ms-head { min-height: 56px; padding: 0 var(--s2) 0 var(--s4); } .ms-rows { padding: 0 0 var(--s4); } .st-to.strip { margin-inline: 0; padding-inline: var(--s4); } .ms .ms-row { border-radius: 0; }
   .ms-chat.none { display: none; }
   /* An open conversation has the whole window, over the bar; and what the keyboard leaves of it. */
   .ms.open { z-index: 20; inset: 0; } body:has(.ms.open) #nav.dock { visibility: hidden; } .ms.open > .ms-list { display: none; } .ms.open > .ms-chat { height: 100%; } .ms.open.kb { inset: var(--vt, 0px) 0 auto; height: var(--vh); }

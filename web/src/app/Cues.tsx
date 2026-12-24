@@ -31,7 +31,7 @@ export function SmallVideo() {
   return (
     <label class="small-tick" title="On a wide page: a corner, a sector or a lap pressed far below the video plays in a small picture in the window's corner. Without it the video plays at its own place, further up." style={ROW}>
       <input type="checkbox" checked={on} onChange={(e) => pick(e.currentTarget.checked)} />
-      <span>Small video in the window's corner when a press plays it out of sight</span>
+      <span>Small video in the corner when you scroll past it</span>
     </label>
   )
 }
@@ -47,7 +47,7 @@ export function Cues() {
     <label class="cues" title="Swap the red/green ahead/behind + best-lap colours for a colour-blind-safe blue/orange palette (across the Δ readout, lap table and track-map rainbow). The non-colour cues (± sign, ▲/▼ arrows, ★ best marks) are always shown regardless of this setting."
       style={ROW}>
       <input type="checkbox" checked={on} onChange={(e) => pickCues(e.currentTarget.checked)} />
-      <span>Colour-blind-safe cues: blue/orange instead of red/green</span>
+      <span>Blue and orange instead of green and red</span>
     </label>
   )
 }

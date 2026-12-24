@@ -4,7 +4,7 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime } from '../kit/marks'
 import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
-import { TrackArt } from '../kit/TrackArt'
+import { Duo, Shot } from '../community/Shot'
 import { asMe } from '../community/asMe'
 import { REVIEWS, reviews } from '../community/api/reviews'
 import { reader } from '../community/reader'
@@ -58,7 +58,7 @@ function Tile(props: { q: ReviewRequest; me: string; draft: boolean }) {
   const { q, me } = props, own = q.reviews.some((v) => v.by.id === me), state = props.draft && !own ? 'Draft' : own ? 'You reviewed it' : q.state === 'closed' ? 'Closed' : q.reviews.length ? `${q.reviews.length} ${q.reviews.length === 1 ? 'review' : 'reviews'}` : null
   return (
     <a class="rt" href={to.review(q.id)}>
-      <span class="rt-art" data-theme="dark"><TrackArt line={q.lap.trace} foot={0.42} />
+      <span class="rt-art" data-theme="dark">{q.vs ? <Duo a={q.lap} b={q.vs} /> : <Shot post={q.lap} />}
         {state ? <span class={`rt-state ${q.reviews.length ? 'has' : ''}`}>{q.reviews.length ? <Icon name="check" size={14} /> : null}{state}</span> : null}
         <span class="rt-over"><b>{q.ask}</b><span class="rt-times"><LapTime s={q.lap.lapTimeS} size="m" />{q.vs ? <DeltaPill s={q.lap.lapTimeS - q.vs.lapTimeS} size="s" level={0.07} /> : null}{q.corners.map((n) => <span key={n} class="rt-c">C{n}</span>)}</span></span>
       </span>

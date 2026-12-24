@@ -30,7 +30,7 @@ function Scanning() {
   return (
     <div class="scanning">
       <div>{files.length ? files.map((f) => f.name).join(', ') : 'scanning…'}</div>
-      <div class="note">reading GPS…</div>
+      <div class="note">Reading GPS…</div>
       <div class={`bar${pct !== null ? ' determinate' : ''}`}>
         <i style={pct !== null ? { width: `${pct.toFixed(1)}%` } : undefined} />
       </div>
