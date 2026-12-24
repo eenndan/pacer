@@ -43,7 +43,7 @@ const ORDERS = {
 type Order = keyof typeof ORDERS
 
 const trackOf = (r: SessionRecord): string => r.track ?? UNKNOWN
-export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e6).toFixed(1)} MB`)
+export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e7 ? `${Math.round(n / 1e6)} MB` : n >= 1e5 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
 
 // As it was left, for as long as the page is open: Back from a recording leads to the same list.
 // `rows`: so many are drawn (WEB-148).

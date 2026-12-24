@@ -3,6 +3,7 @@
 
 import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
+import { inkOf } from '../app/ink'
 import type { Stretch } from './clipSync'
 import type { LapTrace } from './contracts'
 import { M } from './draw'
@@ -78,9 +79,10 @@ export function drawBrakes(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, 
   const X = (f: number) => M.l + f * (w - M.l - M.r), bottom = h - M.b
   ctx.fillStyle = 'rgba(138, 144, 153, 0.12)'
   ctx.fillRect(X(enter), M.t, X(exit) - X(enter), bottom - M.t)
+  const ink = inkOf(ctx.canvas)
   brakes.forEach((f, i) => {
     if (f === null) return
-    ctx.strokeStyle = i ? THEME.secondary : THEME.accent
+    ctx.strokeStyle = ink.slots[i ? 1 : 0]!
     ctx.lineWidth = 2.5
     ctx.setLineDash(i ? [4, 3] : [])
     ctx.beginPath()

@@ -105,7 +105,8 @@ export default function MineCompare(props: { a: string | null; b: string | null 
   if (!d.a) {
     return (
       <article class="mine">{top(null)}
-        <Empty title="Not in this library" line="Open that recording once, or pick another." icon="folder-open" action={{ label: 'Library', href: '#/library' }} /></article>
+        {props.a ? <Empty title="Not in this library" line="Open that recording once, or pick another." icon="folder-open" action={{ label: 'Library', href: '#/library' }} />
+        : <Empty title="Pick two laps" line="Choose two of your own laps, or one of yours and a friend's." icon="square-split-horizontal" action={{ label: 'Compare laps', href: '#/compare' }} />}</article>
     )
   }
   const { a, b, how } = d, go = (x: string, y: string | null) => { history.replaceState(null, '', to.mine(x, y)); dispatchEvent(new HashChangeEvent('hashchange')) }
