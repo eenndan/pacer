@@ -1,0 +1,4 @@
+.duo-holds { display: grid; gap: var(--s3); min-width: 0; }
+.duo .duo-glass { position: absolute; z-index: 2; pointer-events: none; } .duo-pane { position: absolute; overflow: hidden; } .duo-glass canvas { max-width: none; max-height: none; border-radius: 0; box-shadow: none; }
+.duo-tools { padding: var(--s3); border-radius: var(--r-m); background: #141417; } .duo-tools b { font-weight: 650; }
+.duo-tools .cmp-row { flex-wrap: wrap; } .duo:has(.duo-glass) .duo-play { display: none; }

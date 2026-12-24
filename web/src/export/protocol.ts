@@ -111,6 +111,8 @@ export interface DuoJob {
   duo: Duo
   /** Each lap's own video, on whose clock `duo.laps[i].at` is: one file, or two that it runs over; null: it is drawn on the map. */
   films: Pair<ExportChapter[] | null>
+  /** Up to 60 pictures a second, where both films have them (WEB-271). */
+  smooth: boolean
   /** What does not move, and the card at the end: the clip's size, drawn by the page. */
   still: ImageBitmap
   end: ImageBitmap

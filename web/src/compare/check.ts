@@ -5,7 +5,7 @@ import type { LapTelemetry } from '../social/contracts'
 import { atFraction, deltaTo } from '../social/maths'
 import type { Pt } from './drawing'
 import { PLAIN, fitTwo, laid, turnedRound } from './pictureAlign'
-import { type Duo, cardAt, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
+import { type Duo, type DuoHold, cardAt, duoFps, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
 import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
@@ -220,10 +220,10 @@ for (const t of w.tracks) {
 // A clip of two laps (WEB-238): what its frames say is what the comparison says. The gap is read off the painted frame.
 {
   /** Every glyph a frame writes, in order: the figures are drawn a digit at a time. */
-  const painted = (d: Duo, f: number, card: number): string => {
+  const painted = (d: Duo, f: number, card: number, hold: DuoHold | null = null): string => {
     let said = ''
     const c = new Proxy({}, { get: (_, k) => (k === 'measureText' ? (s: string) => ({ width: 10 * s.length }) : k === 'fillText' ? (s: string) => { said += s } : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D
-    paintDuo(c, d, null!, null!, [null, null], f, card)
+    paintDuo(c, d, null!, null!, [null, null], f, card, hold)
     return said
   }
   let clips = 0
@@ -247,6 +247,15 @@ for (const t of w.tracks) {
           // Both pictures are of one place: each film at its own lap's time there.
           if (Math.abs(filmAt(d.laps[1], f)! - atFraction(y.lap.t, f) - 3) > 1e-9) fail(`${t.id}: the second film is elsewhere`)
         }
+        // Held (WEB-271): just as long as was asked, at the place itself, with what was measured there; the rest as it was, but for one frame.
+        const mid = (from + to) / 2, stop = (place: number, long: number): DuoHold => ({ at: place, s: long, name: 'C9 · Apex', says: ['Slowest: 61', 'Slowest: 64'], drawn: [[], []] }), holds = [stop(to, 1), stop(mid, 2), stop(to === 1 ? -0.1 : to + 0.01, 3)], h = duoFrames({ ...d, holds }, 30)
+        if (h.at.length !== at.length + 90 || h.held.filter((x) => x === holds[1]).length !== 60 || h.held.some((x, k) => x && h.at[k] !== x.at) || h.at.some((f, i) => i > 0 && f < h.at[i - 1]!)) fail(`${t.id}: the clip does not hold where it should`)
+        if (h.at.filter((_, k) => !h.held[k]).some((f, k) => f !== at[k])) fail(`${t.id}: a hold moves what is round it`)
+        const words = painted(d, mid, 0, holds[1])
+        if (![...holds[1]!.says, 'C9 · Apex'].every((x) => words.includes(x)) || painted(d, mid, 0).includes('Apex')) fail(`${t.id}: held it says ${words}`)
+        // A corner's clip ends on the corner's own gap, not on the lap's so far (WEB-271).
+        const own = painted({ ...d, last: { ...d.last, where: 'in C9', told: { d: 0.01, is: 'level', text: '+0.010', first: null } } }, to, 1)
+        if (!own.includes('Level in C9') || !own.includes('+0.010')) fail(`${t.id}: a corner's clip ends on ${own}`)
         if (to === 1 && Math.abs(atFraction(studio, 1) - gapOf(r, focus) / 1000) > 0.0011) fail(`${t.id}: the whole lap's gap is another`)
         if (stretchSays(r, [from, to], null, { names: ['Owl', 'Newt', 'Newt'], focus }).some((l) => /NaN|undefined|You/.test(l))) fail('a clip says nonsense')
         clips++
@@ -254,6 +263,7 @@ for (const t of w.tracks) {
     }
   }
   if (clips < 12) fail(`${clips} clips looked at`)
+  for (const [rates, smooth, want] of [[[59.94, 59.94], true, 59.94], [[59.94, 59.94], false, 29.97], [[59.94, 29.97], true, 29.97], [[50, 60], true, 60], [[119.88, 119.88], true, 59.94], [[], true, 30], [[25], true, 25]] as const) if (Math.abs(duoFps(rates, smooth) - want) > 1e-9) fail(`films of ${rates} make a clip of ${duoFps(rates, smooth)} a second`)
 }
 
 // The corner panel's figures and the charts' two axes (WEB-253).
