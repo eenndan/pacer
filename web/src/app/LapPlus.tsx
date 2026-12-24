@@ -10,9 +10,11 @@ import type { ComponentType } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { deltaCells, excludedStrip, headTip, LAP, sorted, starTip } from '../analysis/lapTable'
+import { degraded, detail } from '../analysis/timing'
 import type { Hands } from './chartHands'
 import { useLapCols } from './lapColumns'
 import './lapPlus.css'
+import { showTab } from './panels'
 import { store, useStore } from './store'
 
 /** The sort now: the column, downwards, and the recording it was chosen on. */
@@ -133,6 +135,11 @@ export default function LapPlus({ session: s }: { session: Session }) {
   const words = x && <>{x.head ? <b>{x.head}</b> : null}{x.note ? <span>{x.note}</span> : null}</>
   return (
     <div class="lap-foot" ref={foot}>
+      {s.timing && degraded(s.timing) ? (
+        <button type="button" class="lap-trust" title={detail(s.timing)} onClick={() => showTab('stats', 'trust', true)}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.300 13.300H1.700ZM8 6.500v3.200M8 11.500v.01" /></svg>{s.timing.media ? 'Estimated timing' : 'GPS low'}
+        </button>
+      ) : null}
       {ref ? <p class="lap-ref">Δbest and its bars are against your own best lap, not the reference.</p> : null}
       <div class={room ? 'slow-room kept' : 'slow-room'}>{s.stats?.slow ? <SlowNotes session={s} /> : null}</div>
       {x ? (
