@@ -12,7 +12,7 @@ import { telemetryOfLap } from '../social/fromSession'
 import { driven, ranked } from '../social/maths'
 import { sourcesOf, tokenOf } from '../social/mine'
 import { trackLike } from '../social/sameTrack'
-import { learnFromOf, standingOf } from '../social/standing'
+import { standingOf } from '../social/standing'
 import { get } from '../store/db'
 import { type CachedSession, listSessions } from '../store/sessions'
 
@@ -37,10 +37,11 @@ const ms = (s: number): number => Math.round(s * 1000)
 const refOf = ({ id, author, lapTimeS, createdAt }: LapPost): LapRef => ({ id, author, lapTimeS, createdAt })
 
 async function nearOf(r: Reader, p: LapPost): Promise<Near | undefined> {
-  const l = learnFromOf(p.author.id, r.posts, [], (id) => r.muted(id) || r.blocked(id), p)?.laps[0]
-  if (!l) return undefined
-  const post = (await lapsOf([l.post.id], r)).get(l.post.id), byS = (ms(p.lapTimeS) - ms(l.post.lapTimeS)) / 1000
-  if (!post || byS <= 0) return undefined
+  const theirs = new Map<string, LapPost>()
+  for (const q of r.posts) if (q.track.id === p.track.id && q.vehicleClass === p.vehicleClass && ranked(q) && q.author.id !== p.author.id && !r.muted(q.author.id) && ms(q.lapTimeS) < ms(theirs.get(q.author.id)?.lapTimeS ?? p.lapTimeS)) theirs.set(q.author.id, q)
+  const next = [...theirs.values()].sort((a, b) => b.lapTimeS - a.lapTimeS || a.createdAt - b.createdAt)[0], post = next && (await lapsOf([next.id], r)).get(next.id)
+  if (!post) return undefined
+  const byS = (ms(p.lapTimeS) - ms(post.lapTimeS)) / 1000
   return { user: post.author, timeS: post.lapTimeS, byS, vehicleClass: post.vehicleClass, post, face: await faceOff(p.id, post.id, p.track.id).catch(() => null) }
 }
 /** The corner that costs most against the other lap; none that is level. */

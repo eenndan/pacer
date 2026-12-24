@@ -50,7 +50,7 @@ function arm(at: number, then: () => void): void {
   timer = setTimeout(() => { nextAt = Infinity; then(); touch('duels') }, Math.min(2 ** 31 - 1, Math.max(0, at - Date.now() + 50)))
 }
 const tell = (id: string, line: string): void => {
-  if (saidOnce.has(line)) return
+  if (saidOnce.has(line) || document.body.classList.contains('rc-open')) return
   saidOnce.add(line)
   void import('../../kit/toast').then((m) => m.toast(line, { action: { label: 'Open', run: () => (location.hash = `#/duel/${encodeURIComponent(id)}`) } }))
 }
