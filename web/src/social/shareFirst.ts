@@ -1,33 +1,46 @@
-// "Share a lap…" where no recording is open (WEB-131; on a challenge, a club and a track too, WEB-173): the drop screen's own way to a file, and once its laps are there, the
-// share sheet, filled in. So from Home to one's first shared lap it is: this, the file, Share.
+// "Post a lap" from anywhere (WEB-131, WEB-173, WEB-218): of the open recording at once; with none open, from one of the library, a file or
+// the demo (PostSource.tsx). A file or the demo is opened first, by the drop screen's own ways, and the sheet comes once its laps are there.
 
 import { store } from '../app/store'
+import { toast } from '../kit/toast'
 
-const press = (sel: string): void => document.querySelector<HTMLElement>(sel)?.click()
-/** The share button, once the navigation shows it (nav.ts): it is hidden under a page and without a lap to share. */
-const SHARE = '#nav-do button:not([hidden])'
-function sheet(tries = 60): void {
-  if (document.querySelector(SHARE)) return press(SHARE)
-  if (tries) requestAnimationFrame(() => sheet(tries - 1))
-}
+const lost = (e: unknown): void => { console.error(e); toast("That didn't load. Try again", { bad: true }) }
 
 let forget: (() => void) | null = null
-export function shareALap(): void {
+/** The sheet, over the recording that is opened next. */
+export function whenOpen(): void {
   forget?.()
-  if (!document.getElementById('drop')) {      // a recording is open, or on its way
-    location.hash = '#/analyse'
-    if (store.get().session) return sheet()
-  }
   // Nothing says that the file dialog was cancelled. But a press, a key or a drop on the page before a file is being read says
   // that it is over, and then whatever is opened next was not opened to be shared.
   const over = () => { if (!document.body.classList.contains('acked')) forget?.() }
-  const events = ['pointerdown', 'keydown', 'drop'] as const
+  const events = ['pointerdown', 'keydown', 'drop'] as const, before = store.get().session
   const off = store.subscribe((s) => {
-    if (!s.session && !s.error) return
+    if ((!s.session || s.session === before) && !s.error) return
     forget?.()
-    if (s.session && location.hash === '#/analyse') sheet()
+    if (s.session && s.session !== before) openOne()
   })
   forget = () => { off(); for (const e of events) removeEventListener(e, over, true); forget = null }
-  for (const e of events) addEventListener(e, over, true)
-  press('#choose')
+  setTimeout(() => { if (forget) for (const e of events) addEventListener(e, over, true) })   // not the press that is going on
+}
+function openOne(): void {
+  void import('./ShareSheet').then((m) => {
+    const { session, files, selectedLapN, demo } = store.get()
+    if (session && !m.openComposer({ session, files, lapN: selectedLapN, demo: !!demo })) toast('No timed lap in this recording', { bad: true })
+  }).catch(lost)
+}
+
+/** A video chosen now, inside the press: over an open recording too (main.ts `pick`). */
+export function fromFile(): void {
+  whenOpen()
+  dispatchEvent(new Event('pacer:add'))
+}
+export const demoHere = (): boolean => !!document.getElementById('drop') && !!document.querySelector('#demo')
+export function fromDemo(): void {
+  whenOpen()
+  document.querySelector<HTMLElement>('#demo')?.click()
+}
+
+export function shareALap(): void {
+  if (store.get().session?.laps.some((l) => l.valid)) return openOne()
+  void import('./PostSource').then((m) => m.openSource()).catch(lost)
 }

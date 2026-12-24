@@ -4,7 +4,7 @@
 import type { Lap, Session } from '../contracts'
 import { change, get, getAll, gets, write } from '../store/db'
 import { type CachedSession, type SessionRecord, type Sum, hasHandles, listSessions, setCount, unsure } from '../store/sessions'
-import type { LapPost } from './contracts'
+import type { LapPost, LapTrace } from './contracts'
 import { shapeOf } from './layouts'
 import { type From, tokenOf } from './mine'
 import type { PbSession } from '../analysis/pbChart'
@@ -26,17 +26,23 @@ export const bestOf = (s: Session): Lap | undefined => s.laps.find((l) => l.n ==
 export const known = (r: SessionRecord): boolean => r.lib?.at === r.savedAt
 /** The ideal and what goes with it (WEB-179), or none: an older build let the Session go without them. */
 export const figures = (r: SessionRecord): Sum | undefined => r.sum ?? (known(r) && r.lib!.way !== undefined ? { idealS: r.lib!.idealS ?? null, trust: r.lib!.trust ?? '', way: r.lib!.way } : undefined)
+/** A line for a poster: some 160 of the lap's samples, to a decimetre. */
+const heatOf = (t: LapTrace): NonNullable<Lib['heat']> => {
+  const n = t.x.length - 1, at = Array.from({ length: Math.min(n, 160) + 1 }, (_, i) => Math.round((i * n) / Math.min(n, 160))), of = (c: number[]) => at.map((k) => Math.round(c[k]! * 10) / 10)
+  return { x: of(t.x), y: of(t.y), v: of(t.speed) }
+}
 /** What only the kept Session says, read once and written beside the record; null: it has none, or it can't be read. */
 export async function look(r: SessionRecord): Promise<Lib | null> {
-  if (known(r) && (figures(r) || !r.cached)) return r.lib!   // an older build's says nothing of the ideal, nor how far its best is to be trusted
+  if (known(r) && ((figures(r) && r.lib!.heat !== undefined) || !r.cached)) return r.lib!   // an older build's says nothing of the ideal, nor how far its best is to be trusted
   const s = r.cached ? (await get<CachedSession>('cache', r.id).catch(() => undefined))?.session : undefined
   if (!s) return null
-  let shape: Lib['shape'] = null
+  let shape: Lib['shape'] = null, heat: Lib['heat'] = null
   try {
     const l = bestOf(s), t = l && traceOfLap(s, l)
     shape = t ? shapeOf(t) : null
+    heat = t ? heatOf(t) : null
   } catch (e) { console.warn('[library]', r.name, e) }   // one that a much older build kept: listed still
-  const lib: Lib = { at: r.savedAt, bytes: bytesOf(s), wall: s.stats?.report?.wall ?? 0, shape }, sum = r.sum ?? figuresOf(s)
+  const lib: Lib = { at: r.savedAt, bytes: bytesOf(s), wall: s.stats?.report?.wall ?? 0, shape, heat }, sum = r.sum ?? figuresOf(s)
   Object.assign(r, { lib, sum })
   await write([{ store: 'sessions', edit: [r.id, ((was: SessionRecord) => (was.savedAt === lib.at ? { ...was, lib, sum: was.sum ?? sum } : was)) as (was: never) => unknown] }]).catch(() => {})
   return lib

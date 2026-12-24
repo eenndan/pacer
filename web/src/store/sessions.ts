@@ -79,6 +79,8 @@ export interface SessionRecord {
   sum?: Sum
   /** WEB-127: read off the cached Session by the library (social/libraryWork.ts), good for this `savedAt` alone. */
   lib?: { at: number; bytes: number; wall: number; shape: { lengthM: number; outline: [number, number][] } | null
+    /** WEB-218: that lap's line with its speeds, for the poster: local metres, m/s; null: none to draw. Absent: read by an older build. */
+    heat?: { x: number[]; y: number[]; v: number[] } | null
     /** WEB-172's place for `sum`; read, no longer written. */
     idealS?: number | null; trust?: '' | 'estimated' | 'dropout'; way?: number }
 }

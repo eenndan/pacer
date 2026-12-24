@@ -28,15 +28,15 @@ const isQuota = (s: string) => s.includes(NOT_WRITTEN) || /quota/i.test(s)
 let last: Promise<unknown> = Promise.resolve()
 
 export { whyNoFiles } from './clipStore'
-/** Never rejects: a failure is the post's own line. */
-export function makeClip(id: string, open: Session, files: ChapterFile[], lap: Lap): Promise<void> {
+/** Never rejects: a failure is the post's own line. `covered` (WEB-218): its author chose the picture, so the clip's first frame is not it. */
+export function makeClip(id: string, open: Session, files: ChapterFile[], lap: Lap, covered = false): Promise<void> {
   const s = { ...open }   // as its laps are cut now: the start line may be moved while this one is made (WEB-162)
   const mine = claim(id), before = last
   const work = async () => {
     await before
     if (mine.over) return
     try {
-      await run(id, s, files, lap, mine)
+      await run(id, s, files, lap, mine, covered)
     } catch (e) {
       // What was written is no clip; the poster stays, unless the lap itself was deleted.
       await removeClip(id, mine.over ? '' : 'mp4')
@@ -56,7 +56,7 @@ export function makeClip(id: string, open: Session, files: ChapterFile[], lap: L
   return p
 }
 
-async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine: ReturnType<typeof claim>): Promise<void> {
+async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine: ReturnType<typeof claim>, covered: boolean): Promise<void> {
   const { quota, usage } = await navigator.storage.estimate()
   if (quota !== undefined && (quota - (usage ?? 0)) * ROOM_SHARE < clipBytes(lap)) throw new NoRoom('no room')
   const out = await clipFile(id, 'mp4', true)
@@ -77,7 +77,7 @@ async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine:
       w.onmessage = ({ data: m }: MessageEvent<ExportFromWorker>) => {
         if (m.type === 'done') ok(m)
         else if (m.type === 'error') no(new Error(m.line))
-        else if (m.type === 'poster') poster = api.setMedia(id, { state: 'preparing', poster: m.blob }).then(() => tell(id), () => {})
+        else if (m.type === 'poster') poster = covered ? poster : api.setMedia(id, { state: 'preparing', poster: m.blob }).then(() => tell(id), () => {})
         else if (m.type === 'progress') {
           mine.fraction = m.total ? m.done / m.total : 0
           tell(id)

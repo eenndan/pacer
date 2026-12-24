@@ -462,6 +462,7 @@ export class LocalApi implements SocialApi {
       const posterUrl = poster ? await this.url(id, 'jpg') : null
       const failed = (why?: string): LapMedia => ({ state: 'failed', line: why, posterUrl, video: null })
       if (state === 'failed') return [id, failed(line)]
+      if (state === 'still') return [id, { state, posterUrl, video: null }]
       if (state === 'preparing') return [id, isMaking(id) || held?.has(LOCK + id) ? { state, posterUrl, video: null } : failed(STOPPED)]
       const url = await this.url(id, 'mp4')
       return [id, url && video ? { state, posterUrl, video: { ...video, url } } : failed("The video isn't in this browser's storage any more.")]
@@ -1142,6 +1143,9 @@ export class LocalApi implements SocialApi {
       if (there?.size === file.size && there.lastModified === (file as File).lastModified) this.forget(postId, 'mp4')
       else await store('mp4', file)
       next = (was) => ({ state, poster: was?.poster, video })
+    } else if (u.state === 'still') {
+      await store('jpg', u.poster)
+      next = () => ({ state: 'still', poster: true })
     } else if (u.state === 'failed') next = (was) => ({ state: 'failed', line: u.line, poster: was?.poster })
     else {
       if (u.poster) await store('jpg', u.poster)
