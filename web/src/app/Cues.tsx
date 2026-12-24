@@ -47,7 +47,7 @@ export function Cues() {
     <label class="cues" title="Swap the red/green ahead/behind + best-lap colours for a colour-blind-safe blue/orange palette (across the Δ readout, lap table and track-map rainbow). The non-colour cues (± sign, ▲/▼ arrows, ★ best marks) are always shown regardless of this setting."
       style={ROW}>
       <input type="checkbox" checked={on} onChange={(e) => pickCues(e.currentTarget.checked)} />
-      <span>Blue and orange instead of green and red</span>
+      <span>Colour-blind-safe cues</span>
     </label>
   )
 }

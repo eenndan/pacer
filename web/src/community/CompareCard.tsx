@@ -101,7 +101,7 @@ export function CompareCard(props: CompareCardProps) {
       </div>
       <a class="cc-open" href={hrefOf(of.ref)} onClick={open} aria-label={b ? `Compare ${a.author.name} with ${b.author.name} at ${a.track.name}` : `Open the lap: ${of.title}`}>
         <span class="cc-sides">{b ? <><Side p={b} slot={0} /><Side p={a} slot={1} /></> : <Side p={a} time={look === 'row'} />}</span>
-        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : 'A little in many places') : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span> : null}
+        {b || look === 'row' ? <span class="cc-line k-meta">{look === 'row' ? delta : null}{b ? (failed ? a.track.name : f ? key ?? (f.level ? 'Level' : 'No corner stands out') : ' ') : `${a.track.name} · ${a.vehicleClass}`}</span> : null}
       </a>
     </div>
   )
