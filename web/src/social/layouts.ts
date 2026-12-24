@@ -27,6 +27,14 @@ function begun(a: Shape, s: Shape): Shape {
   return best
 }
 
+/** Whether a lap can have been driven on the track it is said to be of (WEB-235): wider than `trackLike`, as two GPS may draw one circuit
+ *  differently, and narrower than another circuit. 'turned': the other way round. null: it can. */
+export function astray(track: Shape, lap: { lengthM: number; x: readonly number[]; y: readonly number[] }): 'turned' | 'other' | null {
+  const s = shapeOf(lap)
+  if (layouts(track, s) === 'turned') return 'turned'
+  return Math.abs(s.lengthM / track.lengthM - 1) > 0.1 || apart(named(track), named(s)) > 30 + 0.01 * track.lengthM ? 'other' : null
+}
+
 export function layouts(a: Shape, b: Shape): Layouts {
   if (same(a, b)) return 'same'
   if (Math.abs(a.lengthM / b.lengthM - 1) >= 0.03) return 'other'

@@ -78,11 +78,13 @@ export function Media(props: MediaProps) {
   const film = useFilm(url, video)
   const auto = props.auto !== false && !!props.src && !calm()
   const wanted = useRef(false)
+  /** A phone that saves its battery starts no video by itself: the sign to press is shown. */
+  const refused = (e: DOMException) => { if (e.name === 'NotAllowedError') setPaused(true) }
   const play = () => {
     wanted.current = true
     setPaused(false)
     const { src } = now.current
-    if (video.current?.src) return void video.current.play().catch(() => {})
+    if (video.current?.src) return void video.current.play().catch(refused)
     if (typeof src === 'string') setUrl(src)
     else void src?.().then((u) => { if (u && wanted.current) setUrl(u) }, () => {})
   }
@@ -99,7 +101,7 @@ export function Media(props: MediaProps) {
     const v = video.current
     if (!v) return
     now.current.onVideo?.(v)
-    if (wanted.current) void v.play().catch(() => {})
+    if (wanted.current) void v.play().catch(refused)
     return () => { now.current.onVideo?.(null); v.removeAttribute('src'); v.load() }
   }, [url])
   useEffect(() => { if (video.current) video.current.muted = !sound }, [sound, url])
