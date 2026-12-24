@@ -22,11 +22,15 @@ export function gaps(s: Session): Map<number, number> {
 // ---- the sort -------------------------------------------------------------------------------------------
 
 export const LAP = 0, TIME = 1, DELTA = 2, SPLIT = 3
+/** WEB-223: the two columns shown on request; far past any split's. */
+export const DIST = 100, ENTRY = 101
 /** The number column `col` sorts lap `l` by; NaN is a blank, which is last both ways. */
 function keyOf(s: Session, col: number): (l: Lap) => number {
   if (col === LAP) return (l) => l.n
   if (col === TIME) return (l) => l.timeS
   if (col === DELTA) { const g = gaps(s); return (l) => g.get(l.n) ?? NaN_ }
+  if (col === DIST) return (l) => l.distanceM
+  if (col === ENTRY) return (l) => s.lapEdges?.[4 * s.laps.indexOf(l) + 2] ?? NaN_
   const S = s.stats?.lapS, k = col - SPLIT
   return (l) => S?.raw?.[l.n]?.[k] ?? Number.parseFloat(S?.byN[l.n]?.[k] ?? '')
 }
@@ -81,6 +85,8 @@ export const HEAD_TIPS = [
   'Lap time, measured between start/finish crossings',
   "Gap to the session's best lap (seconds; the best lap reads —). The bar's full width is the slowest counted lap that is not an outlier — a slower lap's bar ends in a break mark. A gap under 0.07 s is inside timing precision, so it is not coloured as a difference. A ⚠ lap is not counted in your bests, so its gap stays neutral: never a gain or a loss. Blank while timing is provisional: there is no best lap to measure from until the start/finish line is confirmed.",
 ]
+export const headTip = (col: number): string => col === DIST ? "The lap's length on its own odometer, line to line" : col === ENTRY ? 'Speed over the start/finish line as the lap begins'
+  : HEAD_TIPS[col] ?? splitTip(col - 2)
 export const splitTip = (i: number): string => `Sector ${i} split (s) — time between this lap's sector lines. ★ Session best — no lap crossed this sector quicker.`
 
 // ---- the ★ ----------------------------------------------------------------------------------------------
