@@ -74,7 +74,7 @@ export class Film {
     const still = (q: number) => { const k = this.kart(q); return { k, F: kartFrame({ ...k, roll: 0, pitch: 0 }) } }, { k: k0, F: F0 } = still(t0), { k, F } = still(t), r = (n: number) => ((dice >>> (n * 4)) & 15) / 15, tall = asp < 1
     const inner = k0.g >= 0 ? -1 : 1   // the side of the kart (x) the corner turns to
     const see = (p: V3, target: V3, wide: number, roll = 0) => eyeAt(p, target, 2 * Math.atan(wide / asp / 2 / Math.hypot(p[0] - target[0], p[1] - target[1], p[2] - target[2])), roll)
-    if (cam === 'air') { const { mid, radius: R } = this.scene, a = r(1) * 6.28; return eyeAt([mid[0] + R * 1.35 * Math.cos(a), R * 1.05, mid[2] + R * 1.35 * Math.sin(a)], [mid[0], 0, mid[2]], tall ? 1.05 : 0.8) }
+    if (cam === 'air') { const { mid, radius: R } = this.scene, a = r(1) * 6.28; const c = Math.cos(a), s = Math.sin(a); return eyeAt([mid[0] + R * 1.45 * c, R * 1.28, mid[2] + R * 1.45 * s], [mid[0] + R * 0.16 * c, 0, mid[2] + R * 0.16 * s], tall ? 1.05 : 0.8) }
     if (cam === 'nose') { const s = r(1) < 0.5 ? -1 : 1; return eyeAt(place(F, [s * (0.42 + 0.25 * r(2)), 0.44 + 0.18 * r(3), -1.62]), place(F, [s * -0.06, tall ? 0.62 : 0.56, 0.15]), tall ? 1.05 : 0.86, -0.05 * k.g) }
     if (cam === 'chase') return eyeAt(place(F, [-inner * (0.5 + 0.5 * r(1)), 1.25 + 0.5 * r(2), 2.9]), place(F, [inner * 0.35, 0.42, -2.2]), tall ? 1.12 : 0.92, 0.03 * k.g)
     if (cam === 'high') return see(place(F0, [inner * (5 + 4 * r(1)), 8.5 + 4 * r(2), -11]), place(F, [0, 0, -1]), tall ? 8.5 : 16, inner * -0.06)
