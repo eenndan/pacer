@@ -14,7 +14,7 @@ const column = (v: unknown, n: number): boolean => Array.isArray(v) && v.length 
  *  never goes back, the slowest and the quickest those of its samples, its line about its own middle (so not a place). */
 export function traceHolds(c: LapTrace | LapTelemetry, lapTimeS: number, whole = false): boolean {
   const n = c?.t?.length, g = (c as LapTelemetry)?.g
-  if (!(n >= 2) || !only(c, whole ? [...TRACE, 'g'] : TRACE) || !COLUMNS.every((k) => column(c[k], n))) return false
+  if (!(n >= 2) || !only(c, whole ? [...TRACE, 'logger', 'g'] : [...TRACE, 'logger']) || (c.logger !== undefined && c.logger !== true) || !COLUMNS.every((k) => column(c[k], n))) return false
   const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b)), most = (v: number[]) => v.reduce((a, b) => Math.max(a, b))
   return c.t[0] === 0 && ms(c.t[n - 1]!) === ms(lapTimeS) && c.t.every((v, i) => !i || v >= c.t[i - 1]!)
     && c.lengthM > 0 && Number.isFinite(c.lengthM) && c.minSpeed === least(c.speed) && c.maxSpeed === most(c.speed)

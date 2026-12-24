@@ -17,6 +17,7 @@ const CHECKS = {
   plain: [tsx, 'src/compare/plain_check.ts'],
   demux: [tsx, 'src/demux/check.ts'],
   hostile: [tsx, 'src/demux/hostile.ts'],
+  logger: [tsx, 'src/demux/logger_check.ts'],
   gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
   friends: [tsx, 'src/friends/check.ts'],
   clubs: [tsx, 'src/clubs/check.ts'],

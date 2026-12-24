@@ -12,9 +12,10 @@
 //
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
-import { spawn } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 
@@ -833,6 +834,47 @@ const WALKS = {
     await page.getByRole('main').getByRole('button', { name: 'Compare', exact: true }).first().click()
     await on('dialog', 'Compare laps').getByRole('button', { name: /^Lap 7/ }).click()
     await until(page, () => [...document.querySelectorAll('video')].filter((v) => v.getClientRects().length && v.readyState >= 2).length === 2, 'the second film is not there')
+  },
+  // Another logger's file (WEB-285): laps with no video, one of them beside a sample driver's of the same track, and shared.
+  'logger-file': async ({ page, go, on, step }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-logger-')), file = join(dir, 'friday.vbo')
+    try {
+      execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), file, 'sample', 's2'], { stdio: 'pipe' })
+      await go('#/analyse')
+      await page.locator('input[type=file]').first().setInputFiles(file)
+      await on('grid', 'Laps').waitFor({ timeout: 40_000 })
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+    step('no video, and it goes')
+    await page.getByText("No video: another logger's VBO, 10 Hz").waitFor()
+    await page.locator('.slot-video').getByRole('button', { name: 'Play', exact: true }).click()
+    await until(page, () => { const t = document.querySelector('.slot-video .player-clock')?.textContent, was = window.__clock; window.__clock = t; return was && t !== was }, 'the clock stands still')
+    step('shared')
+    await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
+    await on('menuitem', /^Post lap/).click()
+    const words = 'Friday, by another logger', sheet = page.getByRole('dialog').filter({ hasText: 'Post a lap' })
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    expect(!(await sheet.getByRole('button', { name: 'Video', exact: true }).count()), 'a cover out of a video it has not')
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByText('Dustbowl Nine').first().waitFor()   // known by the line of the lap
+    await sheet.getByRole('combobox', { name: 'Caption' }).fill(words)
+    await sheet.getByRole('button', { name: 'Post', exact: true }).click()
+    const post = page.getByRole('article').filter({ hasText: words })
+    await post.waitFor()
+    step('beside a sample driver')
+    const id = await page.evaluate(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open('pacer'); r.onsuccess = () => ok(r.result); r.onerror = no })
+      const all = await new Promise((ok) => { const q = db.transaction('social').objectStore('social').getAll(); q.onsuccess = () => ok(q.result) })
+      db.close()
+      return all.find((r) => r.post?.caption === 'Friday, by another logger').post.id
+    })
+    await go(`#/lap/${id}`)
+    await page.getByText('Another logger', { exact: true }).first().waitFor()
+    await go(`#/compare/${id}/s2`)
+    await page.getByText('Kerb Heron').first().waitFor()
+    await page.getByText(/C1/).first().waitFor()
+    await page.getByText(/its error was never measured/).first().waitFor({ state: 'attached' })
+    const at = await page.evaluate(() => document.querySelector('main.soc').innerText)
+    expect(!/NaN|undefined/.test(at), 'a figure that is none')
   },
   'demo-export-plays': async ({ page, go, on, step }) => {
     await demo({ go, on })

@@ -11,6 +11,7 @@
 // stays on raw.mediaT. Session.mediaT and startMediaT/endMediaT map that axis to the picture through
 // the fitted affine media clock (media_clock.fit), minus the GPS lag when the caller passes one.
 
+import { measuredG, OWN_G, type LoggerG } from './loggerG'
 import { desyncedChapters, desyncNotice, skippedNotice } from './unread'
 import { brakeTimeOn, sessionChannels, type SessionChannels } from './channels'
 import type { Lap, RawTelemetry, Session } from '../contracts'
@@ -60,6 +61,7 @@ export interface RawExtras {
   speed3d?: Float64Array  // m/s, the 3D speed: the desktop's full_speed (gates, start, speed trace)
   gpsMs?: Float64Array    // the raw fix stamps, ms; 0 = unstamped
   imu?: Imu & { cori?: QuatColumns }   // GYRO + GRAV (the GPS lag), ACCL + GRAV + CORI (the g-meter)
+  loggerG?: LoggerG   // WEB-285: what another logger's own sensor measured
 }
 
 export interface AnalyzeOptions {
@@ -208,8 +210,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
 
   const times = gps9Times(f.ms, f.naive)
   // WEB-64: the first and last kept fix's wall clock (Session._wall_clock_ms; 0 = unstamped)
-  const wallMs: [number, number] = [f.ms[0] || 0, f.ms[f.ms.length - 1] || 0]
-  const estimated = !usedGps9(f.ms)
+  const wallMs: [number, number] = raw.logger && !raw.gpsMs ? [0, 0] : [f.ms[0] || 0, f.ms[f.ms.length - 1] || 0]
+  // WEB-285: another logger's clock was held against no truth, so its laps ask for what an estimated clock's do.
+  const estimated = !!raw.logger || !usedGps9(f.ms)
   const fitted = fit(times, f.naive)
   let clock = withGpsLag(fitted, opts.gpsLagS)
   let lag: LagMeasure | null = null
@@ -218,7 +221,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   f = smoothTrack(f, times)
 
   // The IMU columns stay in the worker: the Session carries the raw GPS only.
-  const { imu: _imu, ...rawNoImu } = raw
+  const { imu: _imu, loggerG: _g, ...rawNoImu } = raw
   const laps = core.createLaps()
   let disposeLaps = true
   try {
@@ -318,6 +321,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const kinds = [...sc.dropout].map((i) => lapDropoutKinds(sc.cols(i).t, steps))
     const timing = judge(census, keptNaive, times, info.length >= 2 ? [info[0].startT, info[info.length - 1].startT] : null,
       estimated, { flagged: kinds.length, laps: valid.length, atLine: kinds.filter((k) => k[0]).length, inside: kinds.filter((k) => k[1]).length })
+    if (raw.logger) timing.logger = true
     const mediaT = new Float64Array(cols.t.length)
     for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
     const session: Session = {
@@ -445,6 +449,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (!gm || !gm.times.length) return undefined
       const refusal = axisRefusal(gm.axis), notShown = coverageRefusal(gm.coverage)
       // WEB-71: central_view hands the toggle `refusal or coverage.refusal()`
+      const own = raw.loggerG && measuredG(raw.loggerG, gm.times, gm.lat)
+      if (own) return { t: gm.times, lat: own, long: gm.longGps ?? gm.long, source: gm.source, note: OWN_G }
       return { t: gm.times, lat: gm.lat, long: gm.longGps ?? gm.long, source: gm.source,
         ...(refusal ? { refusal } : {}), ...(notShown ? { notShown } : {}),
         ...(gm.source === 'gps' ? { note: sourceNote('gps', refusal ?? notShown)! } : {}) }
@@ -486,10 +492,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const excluded = new Map([...reasons].filter(([i]) => i + 1 < info.length))
       const pace = paceTable(out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
-        provisional: provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
-        quality: timing, coverage, strip: qualityRow(), rotation: rotation(), sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated }, chapters: chapterTrust })
+        provisional: provisional, g: g ? { source: g.source, ...(g.note === OWN_G ? { own: true as const } : {}), ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
+        quality: timing, coverage, strip: qualityRow(), rotation: rotation(), ...syncRow(), chapters: chapterTrust })
       // WEB-76: the card's hover — its computed sentences and figures; the prose is the Stats chunk's
-      const trustTip = trustTips({ quality: timing, sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated },
+      const trustTip = trustTips({ quality: timing, ...syncRow(),
         strip: qualityRow(), coverage, cross, rotation: rotation(), axis, device: raw.camera })
       // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
@@ -583,7 +589,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       return (holes0 = [...spans.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1])
         .map(([a, b]) => [toMedia(fitted, a), toMedia(fitted, b)] as [number, number]))
     }
-    const qualityRow = () => stripRow(strip, holesOf(), valid.map((i) => [info[i].startT, info[i].startT + info[i].timeS]))
+    // WEB-285: another logger's file grades no fix and has no picture to be in time with.
+    const qualityRow = () => raw.logger ? null : stripRow(strip, holesOf(), valid.map((i) => [info[i].startT, info[i].startT + info[i].timeS]))
+    const syncRow = () => raw.logger ? {} : { sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated } }
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
     const scValid = valid.filter((i) => !gapLaps.has(i))
     const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines,

@@ -21,7 +21,7 @@ export const UNRANKED = 'The start/finish line is not confirmed, so lap times ar
 
 export interface RaceLap { n: number; timeS: number; t: Float64Array; dist: Float64Array; x: Float64Array; y: Float64Array; warp: Warp }
 /** `laps`: the field, quickest first; `out`: [lap, why it is not raced], in lap order. */
-export interface Field { laps: RaceLap[]; best: RaceLap; out: [number, string][]; ranked: boolean; estimated: boolean; raceTie: number; finishTie: number }
+export interface Field { laps: RaceLap[]; best: RaceLap; out: [number, string][]; ranked: boolean; estimated: boolean; logger?: boolean; raceTie: number; finishTie: number }
 export interface Pack { laps: number[]; position: number; intervalS: number; spreadS: number }
 /** `x`, `y`, `done`, `toBest`: per lap, as Field.laps. */
 export interface RaceState { t: number; x: number[]; y: number[]; done: boolean[]; toBest: number[] | null; packs: Pack[]; over: boolean }
@@ -52,7 +52,7 @@ export function fieldOf(s: Session): Field | null {
   if (laps.length < MIN_FIELD) return null
   laps.sort((p, q) => p.timeS - q.timeS || p.n - q.n)
   const estimated = !!s.timing?.media
-  return { laps, best: b, out, ranked: !s.track.provisional, estimated, raceTie: estimated ? ESTIMATED_CLOCK_TIE_S : RACE_TIE_S, finishTie: estimated ? ESTIMATED_CLOCK_TIE_S : FINISH_TIE_S }
+  return { laps, best: b, out, ranked: !s.track.provisional, estimated, ...(s.timing?.logger ? { logger: true } : {}), raceTie: estimated ? ESTIMATED_CLOCK_TIE_S : RACE_TIE_S, finishTie: estimated ? ESTIMATED_CLOCK_TIE_S : FINISH_TIE_S }
 }
 export const durationOf = (f: Field): number => f.laps[f.laps.length - 1]!.timeS
 
@@ -126,4 +126,4 @@ export function outLine(f: Field, listed: ReadonlySet<number>): string | null {
 /** The laps the table and the strip under it list. */
 export const listedOf = (s: Session): Set<number> => new Set([...s.laps.filter((l) => l.valid).map((l) => l.n),
   ...(s.stats?.lapsTbl?.excl?.map((r) => r[0]) ?? s.laps.filter((l) => !l.valid && l.timeS >= 5).map((l) => l.n))])
-export const clockLine = (f: Field): string | null => (f.estimated ? `Timing from the video clock: ties within ${pyFixed(f.raceTie, 2)} s` : null)
+export const clockLine = (f: Field): string | null => (f.estimated ? `${f.logger ? "Another logger's clock" : 'Timing from the video clock'}: ties within ${pyFixed(f.raceTie, 2)} s` : null)

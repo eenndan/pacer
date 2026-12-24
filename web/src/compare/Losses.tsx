@@ -96,7 +96,7 @@ export function Losses(props: { st: Studio }) {
       {won.length || fewer.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{listed(won, fewer, () => '')}</ol></> : null}
       {!only && Math.abs(rest) >= lapMs(answer, 0, focus) ? <p class="k-meta cs-rest"><b class="tnum">{signed(rest)}</b> {SPREAD.toLowerCase()}</p> : null}
       {level.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only ? `All ${level.length} parts, level` : `${level.length} more, level`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
-      <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.</p>
+      <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.{[0, focus].some((i) => answer.laps[i]!.lap.logger) ? ' Another logger\u2019s lap: its error was never measured.' : ''}</p>
     </div>
   )
 }

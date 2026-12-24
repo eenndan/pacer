@@ -29,7 +29,7 @@ function Body({ p }: { p: Provenance }) {
   const facts: [string, string, string?][] = [
     ['Fixes', String(p.n), p.locks.every(([k]) => k === 'unknown') ? 'lock not reported' : p.locks.map(([k, n]) => `${n} ${k}`).join(', ')],
     ['Window', pyFixed(p.window.hi - p.window.lo, p.window.kind === 'time' ? 3 : 1) + (p.window.kind === 'time' ? ' s' : ' m'), windowText(p)],
-    ['DOP', p.dop ? pyFixed(p.dop[1], 2) : '—', p.dop ? `${pyFixed(p.dop[0], 2)} to ${pyFixed(p.dop[2], 2)}` : 'not reported by this camera'],
+    ['DOP', p.dop ? pyFixed(p.dop[1], 2) : '—', p.dop ? `${pyFixed(p.dop[0], 2)} to ${pyFixed(p.dop[2], 2)}` : 'not reported'],
     ['Between fixes', p.spacingS ? `${pyFixed(p.spacingS * 1000, 0)} ms` : '—', `${p.gaps || 'no'} gap${p.gaps === 1 ? '' : 's'}`],
   ]
   return <div class="insp">
