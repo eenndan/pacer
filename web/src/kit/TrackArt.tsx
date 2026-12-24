@@ -27,6 +27,8 @@ export interface TrackArtProps {
   side?: number
   /** No ground and no floodlight: the line alone, for a small one over media. */
   bare?: boolean
+  /** A piece of a lap: it does not begin at the line, so none is drawn. */
+  piece?: boolean
   class?: string
   /** What a screen reader says; without it the art is decoration. */
   label?: string
@@ -115,7 +117,7 @@ function drawArt(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
   c.lineWidth = place.w
   for (const q of parts) { c.strokeStyle = q.ink; c.stroke(q.path) }
   // The start line, square to the first step.
-  if (n > 1) {
+  if (n > 1 && !p.piece) {
     const dx = px[1]! - px[0]!, dy = py[1]! - py[0]!, l = Math.hypot(dx, dy) || 1, r = place.w * 1.7
     c.lineCap = 'butt'
     c.strokeStyle = '#fff'
@@ -131,7 +133,7 @@ function drawArt(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
 function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
   let of = shots.get(p.line)
   if (!of) shots.set(p.line, (of = new Map()))
-  const key = [w, h, dpr, p.width, p.turn, p.zoom, p.foot, p.head, p.side, p.bare].join()
+  const key = [w, h, dpr, p.width, p.turn, p.zoom, p.foot, p.head, p.side, p.bare, p.piece].join()
   let s = of.get(key)
   if (!s) {
     if (of.size > 5) of.delete(of.keys().next().value!)

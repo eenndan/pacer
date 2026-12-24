@@ -34,6 +34,7 @@ import { atFraction, fractionAt } from '../social/maths'
 import { Ico, type Sign } from './ComparePlayerIcons'
 import type { Pen } from './DrawLayer'
 import { HOLD_S, type Drawing, type Shape } from './drawing'
+import { gapTold } from './gapTold'
 import { LOOK, OVER, applyLook, clamp, fit, zoomAt } from './cssCompositor'
 import { ElementEngine } from './elementEngine'
 import { useFilm } from '../video/reels'
@@ -162,12 +163,11 @@ export default function ComparePlayer(props: ComparePlayerProps) {
       if (s.speed) say(el.current.querySelector('.v'), kmh(atFraction(s.speed, f)))
     }
     if (!b) return
-    const d = (atFraction(a.t, fa) - atFraction(b.t, fa)) * (focus ? -1 : 1), p = pill.current
+    const { d, is, text, first } = gapTold(a.t, b.t, fa, focus, level), p = pill.current
     if (p) {
-      const is = Math.abs(d) < level || Math.round(d * 1000) === 0 ? 'level' : d < 0 ? 'ahead' : 'behind'
       p.dataset.is = is
-      say(p.querySelector('b'), Math.round(d * 1000) ? gap(d) : '0.000')
-      say(p.querySelector('small'), is === 'level' ? 'level' : `${(d < 0) === !focus ? a.name : b.name} ahead`)
+      say(p.querySelector('b'), text)
+      say(p.querySelector('small'), first === null ? 'level' : `${first ? b.name : a.name} ahead`)
     }
     // Read out when it is asked for: the bar's own words.
     r?.setAttribute('aria-valuetext', `${Math.round(aim * 100)}% of the lap, ${names[focus]} ${gap(d)} s`)

@@ -1,0 +1,9 @@
+/* A clip of two laps (WEB-238): what cards.css has not. The two videos lie under the canvas that shows them, so the browser goes on decoding them. */
+.duo .card-view { overflow: hidden; } .duo .card-view canvas { position: relative; cursor: pointer; }
+.duo-film { position: absolute; left: 50%; top: 50%; width: 120px; height: 68px; margin: -34px 0 0 -60px; }
+.duo-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgb(11 11 13 / .62); } .duo-play.on { opacity: 0; } .card-view:hover .duo-play.on, .duo-play.on:focus-visible { opacity: 1; }
+.duo-wait { color: var(--fg-2); font-weight: 600; } .duo-w1, .duo-w2 { height: 56px; border-radius: var(--r-m); } .duo-w2 { height: 44px; }
+.card-looks .duo-stack { background: linear-gradient(currentColor 46%, #0000 0 54%, color-mix(in srgb, currentColor 45%, #0000) 0); }
+.card-looks .duo-split { background: linear-gradient(90deg, currentColor 44%, #0000 0 56%, color-mix(in srgb, currentColor 45%, #0000) 0); }
+.card-looks .duo-ghost { background: color-mix(in srgb, currentColor 35%, #0000); box-shadow: 4px 4px 0 -1.5px color-mix(in srgb, currentColor 55%, #0000); }
+.duo-crop { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: var(--s3); min-height: 44px; font-size: 14px; font-weight: 600; } .duo-crop span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .duo-crop input { width: 100%; min-height: 44px; margin: 0; accent-color: var(--flame); }
