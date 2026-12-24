@@ -12,6 +12,7 @@
 .lp-driver .soc-follows { min-height: 36px; padding: 0 var(--s4); border-radius: 10px; background: var(--fg); color: var(--bg); font-weight: 700; } .lp-driver .soc-follows[aria-pressed=true] { background: var(--sf2); color: var(--fg); }
 .lp-about:empty { display: none; } .lp-about p { margin: 0 0 var(--s2); font-size: 15px; line-height: 21px; } .lp-about .soc-counts { font-size: 13px; color: var(--fg-2); margin: 0; } .lp-tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s2); }
 .lp-beside { margin-bottom: var(--s4); }
+.lp-sheet { --cm-bg: var(--sf1); --cm-foot: 0px; } .lp-side { --cm-foot: 0px; padding: 0 4px 4px; margin-right: -4px; }
 /* The comments, without their old box. */
 :is(.lp-side, .lp-sheet) .soc-panel { padding: 0; border: 0; border-radius: 0; background: none; } .lp-side .soc-panel { border-top: 1px solid var(--hair); padding-top: var(--s4); } .lp-side .soc-panel > h2 { margin-bottom: var(--s4) !important; font-size: 17px !important; } .lp-sheet .soc-panel > h2 { display: none; }
 .lp-own .soc-acts { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: var(--s2) 0; } .lp-own .soc-act { min-height: 52px; font-size: 15px; color: var(--fg); }

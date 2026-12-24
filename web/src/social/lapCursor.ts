@@ -48,9 +48,3 @@ export class LineClip implements Clip {
     this.raf = requestAnimationFrame(this.step)
   }
 }
-
-/** "2 d", "3 w": how long ago; the date itself is its title. */
-export function ago(ms: number, now = Date.now()): string {
-  const m = Math.max(0, now - ms) / 60_000
-  return m < 1 ? 'now' : m < 60 ? `${Math.floor(m)} min` : m < 1440 ? `${Math.floor(m / 60)} h` : m < 10_080 ? `${Math.floor(m / 1440)} d` : m < 525_600 ? `${Math.floor(m / 10_080)} w` : `${Math.floor(m / 525_600)} y`
-}

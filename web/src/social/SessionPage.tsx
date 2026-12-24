@@ -9,12 +9,12 @@ import { Avatar } from '../kit/Avatar'
 import { Chip, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { DeltaPill, LapTime, RankChip } from '../kit/marks'
+import { ago } from '../kit/time'
 import { TrackArt } from '../kit/TrackArt'
 import { api } from './api'
 import type { SessionLap } from './contracts'
 import { standing } from './gone'
 import { patchFeed, refreshFeed } from './kept'
-import { ago } from './lapCursor'
 import './lapPage.css'
 import { FromFile, Own, Remove } from './OwnPost'
 import { to } from './routes'
@@ -26,10 +26,10 @@ const thread = () => import('./Comments')
 
 export default function SessionPage(props: { id: string }) {
   const load = async () => { const [post, me, counts] = await Promise.all([api.post(props.id), api.me(), api.challengesOf(props.id).catch(() => [])]); return { post, me, counts } }
-  const page = useAsync(load, [props.id]), said = useAsync(() => api.comments(props.id), [props.id])
-  const [pin, setPin] = useState<number | null>(null), say = useRef<HTMLInputElement>(null), strip = useRef<HTMLDivElement>(null)
+  const page = useAsync(load, [props.id])
+  const strip = useRef<HTMLDivElement>(null)
   const [picked, pick] = useState<number | null>(null), [table, setTable] = useState(false)
-  const again = () => { standing(load).then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
+  const again = () => { standing(load).then(page.set, () => (location.hash = '#/')) }
   const onHidden = () => { refreshFeed(); again() }
   const { post, me } = page.data ?? {}, session = post?.session
   // A lap shared alone has no session: its own page.
@@ -98,7 +98,7 @@ export default function SessionPage(props: { id: string }) {
       <div class="ses-two">
         <a class="ses-best" href={to.lap(post.id)} data-theme="dark">{post.media?.posterUrl ? <img src={post.media.posterUrl} alt="" /> : <TrackArt line={post.trace} foot={0.3} run />}<span class="lm-shade" />
           <span class="ses-best-what"><LapTime s={post.lapTimeS} size="l" /><span>Open the best lap <Icon name="arrow-right" size={18} /></span></span></a>
-        <div class="ses-said"><Later load={thread} with={{ post, me: me ?? null, onHidden, list: said, corners: [], pin, setPin, say }} /></div>
+        <div class="ses-said"><Later load={thread} with={{ post, onHidden }} /></div>
       </div>
 
       <section class="lp-sec"><header><h2>Every lap</h2><button type="button" class="k-btn small" aria-expanded={table} onClick={() => setTable(!table)}>{table ? 'Close' : 'Show the table'}</button></header>
