@@ -20,6 +20,8 @@ class Clock {
   private since = 0
   private on = false
   audio: HTMLAudioElement | null = null
+  /** The browser wants a press on play itself before it lets a sound out. */
+  onAsk: (() => void) | null = null
   constructor(private readonly end: number) {}
   get playing(): boolean { return this.on }
   get ms(): number { return Math.min(this.end, !this.on ? this.from : this.audio && !this.audio.ended ? Math.max(this.from, this.audio.currentTime * 1000) : this.from + performance.now() - this.since) }
@@ -35,7 +37,7 @@ class Clock {
     // A sound that is a little shorter than what was done: its end is the page's own time.
     audio.onended = () => { this.from = Math.max(this.from, audio.duration * 1000 || 0); this.since = performance.now() }
     // Paused before it had begun, it is no worse a sound; any other refusal leaves the page's own time.
-    await audio.play().catch((e: Error) => { if (e.name === 'AbortError' || this.audio !== audio) return; this.lose() })
+    await audio.play().catch((e: Error) => { if (e.name === 'AbortError' || this.audio !== audio) return; if (e.name === 'NotAllowedError' && this.onAsk) return this.onAsk(); this.lose() })
   }
   /** The sound is here. It may come after the press on play: then it joins where the talk is by now. */
   give(audio: HTMLAudioElement): void {
@@ -49,23 +51,32 @@ class Clock {
   pause(): void { this.from = this.ms; this.on = false; this.audio?.pause() }
 }
 
-export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in this browser. */ sound: () => Promise<Blob | null>; onPlace?: (f: number) => void }) {
+/** One talk plays at a time, wherever it stands. */
+let playing: (() => void) | null = null
+/** Why there is no sound: none is kept here, or this browser has no decoder for it. */
+type Lost = 'gone' | 'kind'
+
+export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in this browser. */ sound: () => Promise<Blob | null>; onPlace?: (f: number) => void; /** It begins once its sound is there. */ auto?: boolean; onClose?: () => void }) {
   const { pair, talk } = props, { cmp } = pair, { t } = cmp.laps[0]!.lap, { sides, moved } = useSides(pair)
-  const clock = useMemo(() => new Clock(talk.ms), [talk]), [now, show] = useState<Moment>(talk.first), [on, setOn] = useState(false), [begun, begin] = useState(false), [silent, setSilent] = useState(false)
-  const sync = useRef<CompareEngine | null>(null), sought = useRef(0), range = useRef<HTMLInputElement>(null), time = useRef<HTMLSpanElement>(null), bar = useRef<HTMLDivElement>(null), resume = useRef(false)
+  const clock = useMemo(() => new Clock(talk.ms), [talk]), [now, show] = useState<Moment>(talk.first), [on, setOn] = useState(false), [begun, begin] = useState(false), [silent, setSilent] = useState<Lost | null>(null)
+  const sync = useRef<CompareEngine | null>(null), sought = useRef(0), range = useRef<HTMLInputElement>(null), time = useRef<HTMLSpanElement>(null), bar = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), resume = useRef(false)
 
   useEffect(() => {
-    if (!talk.sound) return
-    let url = '', off = false
+    let url = '', off = false, raf = 0
+    // Nobody hears it begin over an empty picture; a film that never comes doesn't hold it for long.
+    const from = performance.now(), begin_ = () => { if (!props.auto || off) return; const films = [...(stage.current?.querySelectorAll('video') ?? [])]; if (sync.current && films.every((v) => v.readyState > 1 || v.error) || performance.now() - from > 5000) play(); else raf = requestAnimationFrame(begin_) }
+    if (!talk.sound) { begin_(); return () => { off = true; cancelAnimationFrame(raf) } }
+    const lost = (why: Lost) => { if (off) return; clock.lose(); setSilent(why) }
     void props.sound().then((b) => {
       if (off) return
-      if (!b) return setSilent(true)
+      if (!b) { lost('gone'); return begin_() }
       const a = new Audio((url = URL.createObjectURL(b)))
       a.preload = 'auto'
-      a.onerror = () => { if (!off) { clock.lose(); setSilent(true) } }
+      a.onerror = () => lost('kind')
       clock.give(a)
-    }, () => setSilent(true))
-    return () => { off = true; clock.audio?.pause(); clock.audio = null; if (url) URL.revokeObjectURL(url) }
+      begin_()
+    }, () => { lost('gone'); if (!off) begin_() })
+    return () => { off = true; cancelAnimationFrame(raf); clock.audio?.pause(); clock.audio = null; if (url) URL.revokeObjectURL(url) }
   }, [talk, clock])
 
   /** The player as it is to be now. Doing it twice changes nothing. */
@@ -94,20 +105,25 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
     return () => cancelAnimationFrame(raf)
   }, [on, talk])
   const stop = () => { clock.pause(); setOn(false); run.current() }
-  const play = () => { begin(true); void clock.play(); setOn(true) }
+  const quiet = useRef(stop)
+  quiet.current = stop
+  const hush = useRef(() => quiet.current()).current
+  const play = () => { if (playing !== hush) playing?.(); playing = hush; begin(true); clock.onAsk = () => { stop(); begin(false) }; void clock.play(); setOn(true) }
   const toggle = () => (on ? stop() : play())
-  useLayoutEffect(() => () => clock.pause(), [clock])
+  useLayoutEffect(() => () => { clock.pause(); if (playing === hush) playing = null }, [clock])
   useEffect(() => { const away = () => { if (document.hidden && clock.playing) stop() }; document.addEventListener('visibilitychange', away); return () => document.removeEventListener('visibilitychange', away) }, [clock])
   const seek = (ms: number) => { begin(true); clock.seek(ms); sought.current = 0; run.current() }
 
   const marks = useMemo(() => drawnAt(talk), [talk]), ink = useMemo(() => inkAt(talk, now.ink), [talk, now.ink])
-  // Side by side is no picture on a phone, and one above the other no more than one on a desk.
-  const view = now.look.view === 'side' || now.look.view === 'stack' ? (phone.matches ? 'stack' : 'side') : now.look.view
+  // Side by side is no picture on a phone or in a column as narrow, and one above the other no more than one on a desk.
+  const [narrow, tight] = useState(false)
+  useLayoutEffect(() => tight((stage.current?.clientWidth ?? 999) < 480), [])
+  const view = now.look.view === 'side' || now.look.view === 'stack' ? (phone.matches || narrow ? 'stack' : 'side') : now.look.view
   const corner = now.span[1] - now.span[0] < 0.999 ? cmp.corners.find((c) => c.apex >= now.span[0] && c.apex <= now.span[1]) : undefined
   const chips = [corner ? `C${corner.n}` : '', now.rate < 1 ? (now.rate === 0.5 ? '½×' : now.rate === 0.25 ? '¼×' : `${now.rate}×`) : ''].filter(Boolean)
   return (
     <div class="tk" data-theme="dark" role="group" aria-label={`${pair.b.author.name} and ${pair.a.author.name}, talked over`}>
-      <div class="tk-stage an-live">
+      <div ref={stage} class="tk-stage an-live">
         <ComparePlayer a={sides[0]} b={sides[1]} sync={sync} onPlace={(f) => { moved(f); props.onPlace?.(f) }} focus={1} chrome="bare" view={view} look={now.look} lock={now.lock} rate={now.rate} window={now.span} loop show={ink} />
         <button type="button" class="tk-cover" tabIndex={-1} aria-hidden="true" onClick={toggle}>{begun ? null : <span><Icon name="play" size={28} fill />{talk.sound && !silent ? 'Play the talk' : 'Play'}</span>}</button>
         {chips.length ? <span class="tk-now">{chips.map((c) => <b key={c}>{c}</b>)}</span> : null}
@@ -121,8 +137,9 @@ export function Replay(props: { pair: Pair; talk: Talk; /** Null: it is not in t
             onPointerDown={() => { resume.current = clock.playing; if (clock.playing) stop() }} onPointerUp={() => { if (resume.current) { resume.current = false; play() } }} onInput={(e) => { const v = Number(e.currentTarget.value); if (clock.playing) stop(); seek(v) }} />
         </div>
         <span ref={time} class="tk-time">{`0:00 / ${clockOf(talk.ms)}`}</span>
+        {props.onClose ? <button type="button" class="k-icon-btn" aria-label="Close the talk" onClick={props.onClose}><Icon name="x" size={20} /></button> : null}
       </div>
-      {silent ? <p class="tk-no" role="status">Its sound isn’t in this browser.</p> : null}
+      {silent ? <p class="tk-no" role="status">{silent === 'gone' ? 'Its sound isn’t in this browser.' : 'This browser can’t play its sound. Another one may.'}{talk.words ? ' What is said is written here.' : ' You can still watch it.'}</p> : null}
       {talk.words ? <p class="tk-words">{talk.words}</p> : null}
     </div>
   )

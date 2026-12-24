@@ -43,7 +43,8 @@ export function brakeLimit(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, brakeM
 export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): Differs {
   const f = c.laps[focus]!, r = c.laps[ref]!, told = (d: number) => (Math.abs(d) >= LEVEL_SPEED ? d : 0)
   let brakeM = 0
-  if (f.brakeM !== null && r.brakeM !== null) {
+  // A dip in the speed at the apex itself is no braking for the corner: set against a real brake point it read "35 m earlier" (WEB-272).
+  if (f.brakeM !== null && r.brakeM !== null && Math.min(f.brakeM, r.brakeM) >= BRAKE_M) {
     const d = f.brakeM - r.brakeM
     if (Math.abs(d) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), ref)) brakeM = d
   }

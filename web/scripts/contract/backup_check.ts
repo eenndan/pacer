@@ -38,7 +38,7 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
     sets: { id: 'co-1', by, title: 'Wet', about: '', visibility: 'private', at }, 'set-items': { id: 'co-1|s1', by, set: 'co-1', post: 's1', note: 'x', at }, 'place-reactions': { id: 'me|s1|3', by, postId: 's1', atM: 80, what: 'fire', at }, reactions: { id: 'me|comment:~q.s1.2', by, of: 'comment:~q.s1.2', what: 'how', at }, 'comment-more': { id: 'c-1', by, toM: 9, vs: 's2', drawing, answered: false },
     'friend-letters': { id: 'me|f-1', by, post: 'f-1', ref: 'f-2', at, note: 'Hi', drivenOn: '2026-12-20', answers: 'u-1', analysis: { title: 'C4', text: '', a: 'f-1', b: 'u-1', notes: [note], talk } }, 'friend-sent': { id: 'me|f-1', by, of: 'u-1' },
     stories: { id: 'st-1', by, at, poll: { ask: 'Who?', a: lap, b: { kind: 'compare', a: 's1', b: 's2' }, votes: [1, 2] } }, votes: { id: 'me|st-1', by, of: 'st-1', side: 1 }, highlights: { id: 'hl-1', by, title: 'Best', stories: ['st-1'], at },
-    'review-asks': { id: 'rq-1', by, postId: 'u-1', vs: 's1', ask: 'Where?', corners: [3], people: ['s-1'], clubId: 'c', anyone: true, at, closed: true }, reviews: { id: 'rv-1', by, of: 'rq-1', at, first: 3, summary: 'x', notes: [{ atM: 1, toM: 2, id: 'rv-1-0', kind: 'try', text: 'x', done: true }] }, 'review-marks': { id: 'me|rv-1', by, of: 'rv-1', at },
+    'review-asks': { id: 'rq-1', by, postId: 'u-1', vs: 's1', ask: 'Where?', corners: [3], people: ['s-1'], clubId: 'c', anyone: true, at, closed: true }, reviews: { id: 'rv-1', by, a: 'u-1', b: 's1', talk, of: 'rq-1', at, first: 3, summary: 'x', notes: [{ atM: 1, toM: 2, id: 'rv-1-0', kind: 'try', text: 'x', done: true }] }, 'review-marks': { id: 'me|rv-1', by, of: 'rv-1', at },
     threads: { id: 'th-1', by, people: ['s-1'], name: 'Us', at }, messages: { id: 'ms-1', by, thread: 'th-1', at, text: 'Hi', attach: { kind: 'duel', id: 'du-1' }, replyTo: 'ms-0', deleted: true }, 'thread-marks': { id: 'me|th-1', by, thread: 'th-1', seen: at, muted: true, left: at, accepted: true },
     duels: { id: 'du-1', by, to: 's-1', trackId: 't', vehicleClass: 'Junior', conditions: 'Dry', format: 'improved', days: 7, askedAt: at, answer: { at, yes: true }, result: { from: side, to: null, scores: [0.2, null], starts: [50, null], winner: 'from', corners: { from: 1, to: 2, level: 3 } }, drove: 1 }, 'duel-talk': { id: 'dw-1', by, duelId: 'du-1', text: 'x', at },
     'club-days': { id: 'cd-1', by, at, club: 'c-1', day: 'q~Senior~Dry~2026-12-20~2026-12-21', title: 'Sunday' }, 'club-corners': { id: 'c-1|3', by, at, club: 'c-1', week: 3, track: 'q', vehicleClass: 'Senior', corner: 4 }, 'club-notes': { id: 'cn-1', by, at, club: 'c-1', track: 'q', vehicleClass: 'Senior', corner: 4, text: 'Later' },
@@ -55,6 +55,10 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
     // Any field another thing than it is: refused, or the field alone is gone.
     for (const k of Object.keys(v)) for (const x of [{}, [], [[]], 1e300, -1, null, 'x'.repeat(1e5), { toString: 1 }]) { const got = is(c, { ...v, [k]: x }); wrong++; if (got && sorted((got as unknown as Record<string, unknown>)[k]) === sorted(x) && !(Array.isArray(x) && !x.length)) fail(`${c}: ${k} may be ${sorted(x).slice(0, 40)}`) }
   }
+  // WEB-268: a talk in a message is over the comparison it brings, in a review over two laps; anywhere else there is none.
+  const pair = { kind: 'compare', a: 'u-1', b: 's1' }, { deleted: _, ...sent } = KEPT.messages as { deleted: boolean }, spoken = { ...sent, attach: pair, talk }, { a: _a, ...half } = KEPT.reviews as { a: string }, { talk: _t, ...mute } = KEPT.reviews as { talk: object }
+  if (sorted(is('messages', spoken)) !== sorted(spoken)) fail('a talk in a message does not come back')
+  for (const [what, c, v] of [['in a deleted message', 'messages', { ...spoken, deleted: true }], ['over a duel', 'messages', { ...spoken, attach: { kind: 'duel', id: 'du-1' } }], ['over nothing', 'messages', { ...sent, attach: undefined, talk }], ['in a review, over one lap', 'reviews', half], ['in a review, over a lap and itself', 'reviews', { ...KEPT.reviews, b: 'u-1' }], ['of no words or sound, over two laps', 'reviews', mute]] as const) if (is(c, v)) fail(`a talk ${what} is let in`)
   if ((is('messages', { ...KEPT.messages, at: 9e12, text: 'An\u202ena' }) as unknown as { at: number; text: string }).at > Date.now()) fail('a message of tomorrow stands above all')
   if ((is('messages', { ...KEPT.messages, text: 'An\u202ena' }) as unknown as { text: string }).text !== 'Anna') fail('a sign that turns the text about is kept')
   { const { result: _, ...on } = KEPT.duels as { result: object; drove: number }; if ('drove' in (is('duels', on) as object)) fail('a duel that runs says its opponent has driven, and those laps are in no backup') }
@@ -88,8 +92,8 @@ for (const [f, s] of files) {
   for (const [, arg] of s.matchAll(/(?:local|session)Storage\.setItem\(([^,]+),/g)) {
     const name = /^['"`](.*)['"`]$/.exec(arg!)?.[1] ?? [s, ...files.map(([, t]) => t)].map((t) => new RegExp(`\\b${arg} = '(pacer[^']+)'`).exec(t)?.[1]).find(Boolean)
     if (name) kept.add(name)
-    // DuelPage's: which duel's end was told of in this tab (sessionStorage).
-    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
+    // DuelPage's: which duel's end was told of in this tab (sessionStorage). The composer's: what is typed and not sent, in this tab.
+    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key') && !(f.endsWith('messages/Composer.tsx') && arg === 'KEY + id')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
   }
 }
 for (const n of kept) if (!(n in SETTINGS) && !(n in LEFT_SETTINGS)) fail(`${n}: in localStorage, and neither in SETTINGS (backupCheck.ts) nor in LEFT_SETTINGS (backup.ts)`)
