@@ -40,7 +40,7 @@ export function factsOf(a: LapPost, b: LapPost): Promise<Facts> {
 }
 async function work(a: LapPost, b: LapPost): Promise<Facts> {
   const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
-  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
+  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, spans: more.spans, corners: more.corners, unsteady: more.unsteady, asks: more.asks }, 1)
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = !same && isLevel(dS, lapLevel(a, b))
   return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
@@ -78,7 +78,7 @@ export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
 /** "C4: 0.12 s, brakes 6 m earlier". */
 export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y.replace(/^is /, '')}`}` }
 /** The corner that says most, in a few words for a card; null when no corner stands out. */
-export const keyCorner = (f: Facts): string | null => (f.lost[0] ? cornerLine(f.lost[0]) : null)
+export const keyCorner = (f: Facts): string | null => (f.lost[0] ? cornerLine(f.lost[0]) : !f.level && f.dS > 0 && f.compared.run ? `${f.compared.run.name[0]!.toUpperCase()}${f.compared.run.name.slice(1)}: ${s2(f.compared.run.ms)}` : null)
 
 // ---- voices ----------------------------------------------------------------------------------------------
 
@@ -89,6 +89,7 @@ export const voiceOf = (userId: string): Voice => (({ 's-10': 'coach', 's-2': 'r
 export function say(voice: Voice, f: Facts, n = 0): string {
   const top = f.lost[0], c = top ? `C${top.n}` : '', y = top ? why(top) : '', t = top ? s2(top.dMs) : s2(f.dS * 1000), slow = f.a.author.name.split(' ')[0]!, quick = f.b.author.name.split(' ')[0]!
   if (f.level) return { coach: 'These two are level. Look at the line, not at the clock.', rival: 'Too close to call. Again?', newcomer: 'They look the same to me. Which one would you copy?', joker: 'Call it a draw and get the kettle on.' }[voice]
+  if (!top && f.dS > 0 && f.compared.run) return { coach: `Look at ${f.compared.run.name}: ${s2(f.compared.run.ms)} goes there.`, rival: `${s2(f.compared.run.ms)} in ${f.compared.run.name}. Nice.`, newcomer: `Is it one long thing, ${f.compared.run.name}?`, joker: `A little here, a little there: ${s2(f.compared.run.ms)} in ${f.compared.run.name}.` }[voice]
   if (!top) return { coach: `${SPREAD}: no one corner to start with.`, rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
   const all: Record<Voice, string[]> = {
     coach: [`Start with ${c}: ${t} is there.${y ? ` ${slow} ${y}.` : ''}`, `I would leave the rest alone and only work on ${c}.`],

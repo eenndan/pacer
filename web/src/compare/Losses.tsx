@@ -11,7 +11,7 @@ import { deltaOf } from './chartDraw'
 import { nameIn, nameOf } from './CompareStage'
 import { signed } from './CornerCards'
 import { type Loss, type Losses as Lists, gapOf, levelSays, lossesOf, summary, lapMs } from './say'
-import { SPREAD, widestThird } from './spread'
+import { type Run, SPREAD, inRun, restOf, runsOf, widestThird } from './spread'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, partLevel } from './types'
 import './Losses.css'
@@ -74,17 +74,27 @@ export function Losses(props: { st: Studio }) {
       </li>
     )
   }
-  const you = who === 'You', walk = lost.slice(0, 3), only = !lost.length && !won.length, wide = only ? widestThird(answer, focus) : null, there = !!wide && part === null && stretch[0] === wide.span[0] && stretch[1] === wide.span[1]
+  const runs = runsOf(answer, focus), more = runs.filter((r) => r.ms > 0), fewer = runs.filter((r) => r.ms < 0), rest = restOf(answer, focus, 0, runs)
+  const at = (r: Run) => part === null && stretch[0] === r.span[0] && stretch[1] === r.span[1]
+  /** Several parts together (WEB-290): it has no place among them, as those of its parts that are told by themselves are in the list too. */
+  const together = (r: Run) => {
+    const on = at(r), own = [...lost, ...won].filter((x) => inRun(r, x.part)).sort((x, y) => x.part - y.part), text = own.length ? `${own.map((x) => `${gap(x.lossMs / 1000).replace(/^[+−-]/, '').slice(0, 4)} s of it in ${x.name}`).join(', ')}` : 'Together, no one part by itself'
+    return <li key={r.name}><button type="button" class="cs-row" data-run aria-pressed={on} aria-label={`${r.name} together: ${Math.abs(r.ms / 1000).toFixed(2)} s ${r.ms > 0 ? 'lost' : 'won'}. ${text}. ${on && playing ? 'Pause' : 'Play it'}`} onClick={() => (on ? st.toggle() : st.play(r.span))}>
+      <span class="n" /><span class="what"><b>{r.name}</b><small>{text}</small></span><Spark d={d} from={r.span[0]} to={r.span[1]} /><span class="ls-ms"><DeltaPill s={r.ms / 1000} level={0} bare size="m" /></span><span class="go"><Icon name={on && playing ? 'pause' : 'play'} fill size={18} /></span></button></li>
+  }
+  const listed = (rows: readonly Loss[], rs: readonly Run[], n: (r: Loss) => string) => [...rows.map((r) => ({ ms: r.lossMs, is: () => row(r, n(r)) })), ...rs.map((r) => ({ ms: r.ms, is: () => together(r) }))].sort((x, y) => Math.abs(y.ms) - Math.abs(x.ms)).map((x) => x.is())
+  const you = who === 'You', walk = [...lost.map((r) => ({ ms: r.lossMs, on: part === r.part, go: () => st.select(r.part) })), ...more.map((r) => ({ ms: r.ms, on: at(r), go: () => st.play(r.span) }))].sort((x, y) => y.ms - x.ms).slice(0, 3), only = !lost.length && !won.length && !runs.length, wide = only ? widestThird(answer, focus) : null, there = !!wide && part === null && stretch[0] === wide.span[0] && stretch[1] === wide.span[1]
   return (
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
-        {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
-      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
+        {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => walk[(walk.findIndex((r) => r.on) + 1) % walk.length]!.go()}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
+      {lost.length || more.length ? <ol>{listed(lost, more, (r) => `${r.rank}${r.tied ? '=' : ''}`)}</ol> : <p class="k-meta cs-none">{only ? (Math.abs(gapOf(answer, focus)) < lapMs(answer, 0, focus) ? 'Level in every part.' : `${SPREAD}, each part within GPS error.`) : 'Nowhere by more than GPS can tell.'}</p>}
       {/* Nothing stands out by itself: the third in which the gap grows, where GPS can tell that much. */}
       {wide ? <ol class="cs-third"><li><button type="button" class="cs-row" aria-pressed={there} aria-label={`${wide.name} third of the lap: ${Math.abs(wide.ms / 1000).toFixed(2)} s ${wide.ms > 0 ? 'lost' : 'won'}. ${there && playing ? 'Pause' : 'Play it'}`} onClick={() => (there ? st.toggle() : st.play(wide.span))}>
         <span class="n" /><span class="what"><b>The {wide.name} third</b><small>{wide.ms > 0 ? 'Where the gap grows most' : `Where ${you ? 'you gain' : `${who} gains`} most`}</small></span><Spark d={d} from={wide.span[0]} to={wide.span[1]} />
         <span class="ls-ms"><DeltaPill s={wide.ms / 1000} level={wide.level / 1000} bare size="m" /></span><span class="go"><Icon name={there && playing ? 'pause' : 'play'} fill size={18} /></span></button></li></ol> : null}
-      {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
+      {won.length || fewer.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{listed(won, fewer, () => '')}</ol></> : null}
+      {!only && Math.abs(rest) >= lapMs(answer, 0, focus) ? <p class="k-meta cs-rest"><b class="tnum">{signed(rest)}</b> {SPREAD.toLowerCase()}</p> : null}
       {level.length ? <><button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{only ? `All ${level.length} parts, level` : `${level.length} more, level`}<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>{all ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
       <p class="cs-foot">Level by GPS: {levelSays(answer, 0, focus)}.</p>
     </div>

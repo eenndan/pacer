@@ -44,7 +44,7 @@ function Shared(props: { s: SharedTrack; a: User; b: User; me: string | null }) 
         <div class="vs2-in" aria-busy={!work.data && !work.error}>
           {work.error ? <p>{work.error}</p> : rows.length ? <>
             <div class="vs2-parts" role="img" aria-label={`${props.a.name} is quicker in ${rows.filter((r) => ahead(r.dMs, r.levelMs) < 0).length} of ${plural(rows.length, 'corner')}, ${props.b.name} in ${rows.filter((r) => ahead(r.dMs, r.levelMs) > 0).length}`}>{rows.map((r) => <i key={r.n} class={['a', '', 'b'][ahead(r.dMs, r.levelMs) + 1]}>{r.n}</i>)}</div>
-            <p>{[x ? `${props.a.name} gains most in C${x.n}, ${(Math.abs(x.dMs) / 1000).toFixed(2)} s` : '', y ? `${props.b.name} in C${y.n}, ${(Math.abs(y.dMs) / 1000).toFixed(2)} s` : ''].filter(Boolean).join('; ') || (Math.abs(work.data!.lapMs) < level ? 'Level in every corner' : SPREAD)}.</p></>
+            <p>{[x ? `${props.a.name} gains most in C${x.n}, ${(Math.abs(x.dMs) / 1000).toFixed(2)} s` : '', y ? `${props.b.name} in C${y.n}, ${(Math.abs(y.dMs) / 1000).toFixed(2)} s` : ''].filter(Boolean).join('; ') || (Math.abs(work.data!.lapMs) < level ? 'Level in every corner' : work.data!.run ? `${work.data!.lapMs < 0 ? props.a.name : props.b.name} gains ${(work.data!.run.ms / 1000).toFixed(2)} s in ${work.data!.run.name}` : SPREAD)}.</p></>
             : work.data ? <p>No corner stands out on this track.</p> : <Skeleton h={28} />}
         </div>
         <div class="vs2-does"><CompareButton post={page} vs={other.id} look="button" label="Compare the two laps" />
