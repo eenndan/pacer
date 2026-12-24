@@ -61,7 +61,7 @@ const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll(
 
 const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
-  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
+  '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/card', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
 
 // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up. __no: refused, by its name; __full:
 // there is no room for a sound.
@@ -349,6 +349,55 @@ const WALKS = {
     expect(await other.getByRole('button', { name: 'Speed difference', exact: true }).getAttribute('aria-pressed') === 'true', 'the rows are others')
     expect(await other.evaluate(() => localStorage.getItem('pacer.compare.channels')) === '["speed"]', "the reader's own rows are written over")
   },
+  // WEB-282: corners out of a comparison onto the card, in one's own words, on one sheet; and of a later lap those corners alone.
+  'card-next-session': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    // The pinned film holds the top half of a phone, a toast and the bar its foot: a button is brought between them, as a thumb would, then pressed.
+    const press = async (name) => { const b = on('button', name).first(); await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' })); await b.click() }
+    await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
+    await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
+    await press('Add to card')
+    await on('button', 'On your card').waitFor()
+    await press('Next corner')
+    await press('Add to card')
+    await on('link', 'Your card, 2 of 3').click()
+    step('the card')
+    const words = page.getByRole('textbox', { name: 'C2 in your own words' })
+    await words.fill('Wait for the kart to turn')
+    await page.reload()
+    await words.waitFor()
+    expect((await words.inputValue()) === 'Wait for the kart to turn', `the words after a reload: "${await words.inputValue()}"`)
+    await page.getByRole('img', { name: 'Mika Marrow at the apex of C2' }).waitFor({ timeout: 40_000 })
+    expect(!(await page.getByText('The next lap').count()), 'a lap from before the corners were picked is held against them')
+    if (engine === 'chrome' && !show) { const n = (await page.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page\b/g)?.length; expect(n === 1, `it prints on ${n} pages`) }
+    step('a later lap')
+    await page.evaluate(() => new Promise((ok, no) => { const q = indexedDB.open('pacer-community'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('records', 'readwrite'), s = t.objectStore('records'), g = s.getAll(); g.onsuccess = () => { for (const r of g.result) if (r.c === 'session-cards') { for (const c of r.v.corners) c.at = 1; s.put(r) } }; t.oncomplete = () => { q.result.close(); ok() } } }))
+    await page.reload()
+    await on('link', /^The next lap/).first().waitFor()
+    expect((await on('link', /^The next lap/).count()) === 2, 'not the two corners that were picked')
+    await on('button', 'Take C2 off the card').click()
+    await words.waitFor({ state: 'detached' })
+    await on('button', 'Undo').click()
+    await words.waitFor()
+    step('deleted with everything else')
+    await go('?social-as=apex_otter#/me?privacy')
+    await on('button', 'Delete…').click()
+    await on('button', 'Delete for good?').click()
+    await page.getByText(/^(Deleted: |There was nothing to delete)/).waitFor()
+    await go('?social-as=apex_otter#/card')
+    await on('link', 'Compare laps').waitFor()
+  } },
+  'card-takes-over-focus': async ({ page, go, on }) => {
+    await go('#/card')
+    await on('link', 'Compare laps').waitFor()
+    const social = (put) => page.evaluate((put) => new Promise((ok, no) => { const q = indexedDB.open('pacer'); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction('social', 'readwrite'), s = t.objectStore('social'), g = put ? s.put(put) : s.get('focus:Our field'); t.oncomplete = () => { q.result.close(); ok(g.result ?? null) } } }), put)
+    await social({ id: 'focus:Our field', track: 'Our field', items: [{ cid: 3, direction: -1, enter: 0.2, exit: 0.3, median: 4.2, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: 5, lapTotal: 900, rotation: 1, verified: true, degraded: false }] })
+    await page.reload()
+    await on('heading', 'C3').waitFor()
+    await page.getByText('4.20 s').waitFor()
+    expect((await social()) === null, 'the old list is still there')
+    await page.reload()
+    await on('heading', 'C3').waitFor()
+  },
   // A tablet, upright and on its side (WEB-272): one line of controls, a loss under the pictures plays in them, nothing hangs over the edge.
   'compare-tablet': { as: { viewport: { width: 768, height: 1024 }, hasTouch: true }, walk: async ({ page, go, on, step }) => {
     for (const [width, height] of [[768, 1024], [1024, 768]]) {
@@ -474,10 +523,12 @@ const WALKS = {
       await page.waitForTimeout(500)
       await form.getByRole('button', { name: /^Save file/ }).click()
       await page.getByRole('button', { name: 'Done' }).click()
+      await page.getByRole('dialog', { name: 'Send to a friend' }).waitFor({ state: 'detached' })
       const text = await texts(), n = text.split('"weightKg":162.5').length - 1, laps = text.split('"kartType":"Two-stroke"').length - 1
       expect(laps === 2 && n === (weight ? 2 : 0) && !text.includes('weightFor'), `a file of ${laps} laps has ${n} weights, asked for: ${weight}`)
+      await page.getByRole('dialog', { name: 'Send to a friend' }).waitFor({ state: 'detached' })   // on its way out it still takes the Escape
       await page.keyboard.press('Escape')
-      await page.getByRole('dialog').waitFor({ state: 'detached' })
+      await page.getByRole('dialog', { name: 'Your lap' }).waitFor({ state: 'detached' })
     }
     step('the weight taken away')
     await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
@@ -1114,6 +1165,61 @@ const WALKS = {
     await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
     await at(1)
   } },
+  /** Three people, each with a browser of their own (WEB-287): two laps go to a coach as files, and what the coach says of them comes back as one. */
+  'three-people': async ({ person, step }) => {
+    const [dan, mia, coach] = [await person(), await person(), await person()]
+    const named = async ({ page, on }, name) => {
+      const who = on('dialog', 'Who is driving?')
+      await who.getByRole('textbox').first().fill(name)
+      await who.locator('button[type=submit]').click()
+    }
+    const saved = async ({ page, on }) => {
+      await page.evaluate(() => { window.__saved = null })
+      await on('button', /^Save file/).click()
+      await on('heading', /^File saved\. Send it to .* yourself$/).waitFor()
+      const said = await on('heading', /^File saved/).innerText(), got = await page.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile(); return { name: window.__saved, bytes: [...new Uint8Array(await f.arrayBuffer())] } })
+      await on('button', 'Done').click()
+      return { said, name: got.name, mimeType: 'application/x-pacerlap', buffer: Buffer.from(got.bytes) }
+    }
+    const opened = async ({ page, go, on }, ...files) => {
+      await go('#/friends')
+      const [choose] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^Open (a friend's file|files)$/).click()])
+      await choose.setFiles(files)
+    }
+    const own = async (who, name, lap) => {
+      step(`${name}'s lap`)
+      await demo(who)
+      await who.page.evaluate((lap) => { location.hash = `#/compare/${lap}` }, lap)
+      await who.on('button', 'Send to a friend').click()
+      await who.on('dialog', 'About this lap').getByRole('button', { name: 'Next' }).click()
+      await named(who, name)
+      const other = who.on('switch', /^My other lap/)
+      if (await other.waitFor({ timeout: 5000 }).then(() => true, () => false) && await other.getAttribute('aria-checked') === 'true') await other.click()
+      return saved(who)
+    }
+    const a = await own(dan, 'Dan', 'open-4/open-3'), b = await own(mia, 'Mia', 'open-4/open-5')
+    step('the coach opens both')
+    await opened(coach, a, b)
+    await coach.on('link', 'Compare all').click()
+    await coach.on('heading', /^(Dan and Mia|Mia and Dan) sent you their laps$/).waitFor()
+    step('and reviews them')
+    await coach.on('button', 'Review these laps').click()
+    await coach.on('button', 'Note here').click()
+    await coach.on('textbox', /^Note 1/).fill('Brake later here, both of you')
+    await coach.page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click()
+    await coach.on('button', /^Send to (Dan and Mia|Mia and Dan)$/).click()
+    await named(coach, 'Carla')
+    const c = await saved(coach)
+    expect(/Dan and Mia|Mia and Dan/.test(c.said), c.said)
+    for (const [who, name] of [[dan, 'Dan'], [mia, 'Mia']]) {
+      step(`${name} opens it`)
+      await opened(who, c)
+      await who.on('heading', 'Carla reviewed these laps').waitFor()
+      await who.on('link', "Carla's notes").click()
+      await who.page.getByText('Brake later here, both of you').first().waitFor()
+    }
+    return c.said
+  },
   /** A person's default text of 24 px (WEB-278): no word is cut, and no page scrolls sideways. */
   'big-text': { as: PHONE, walk: async ({ page, ctx, go }) => {
     if (engine !== 'chrome') return 'only Chrome lets a walk set the default size'
@@ -1185,8 +1291,6 @@ const abroad = new Set()
 
 async function run(name) {
   const { walk = WALKS[name], as, pending } = WALKS[name], from = Date.now(), wrong = [], waits = []
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
-  if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
   let at = '', page
   const watched = (p) => {
     p.setDefaultTimeout(20_000)
@@ -1201,20 +1305,26 @@ async function run(name) {
       waits.push(new Promise((ok) => setTimeout(() => { if (Math.abs(moved - now) > 1000) wrong.push(said); ok() }, 1000)))
     })
   }
-  ctx.on('page', watched)
-  ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
-  await ctx.addInitScript(() => {
-    addEventListener('securitypolicyviolation', (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`))
-    // Where the dialog for a file would open: into the browser's own files, by its name.
-    window.showSaveFilePicker = async (o) => { window.__saved = o?.suggestedName ?? 'file'; return (await navigator.storage.getDirectory()).getFileHandle(window.__saved, { create: true }) }
-  })
+  // A browser of somebody's own: nothing in one is in another.
+  const all = [], open = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', acceptDownloads: true, ...as, ...(engine === 'firefox' ? { isMobile: undefined } : {}) })
+    if (engine !== 'chrome') await ctx.route((u) => !u.href.startsWith(url) && /^http/.test(u.protocol), (r) => r.abort())
+    all.push(ctx)
+    ctx.on('page', watched)
+    ctx.on('request', (r) => { const u = r.url(); asked++; if (!u.startsWith(url) && !/^(data|blob):/.test(u)) { abroad.add(u); wrong.push(`asked for ${u}`) } })
+    await ctx.addInitScript(() => {
+      addEventListener('securitypolicyviolation', (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`))
+      // Where the dialog for a file would open: into the browser's own files, by its name.
+      window.showSaveFilePicker = async (o) => { window.__saved = o?.suggestedName ?? 'file'; return (await navigator.storage.getDirectory()).getFileHandle(window.__saved, { create: true }) }
+    })
+    return ctx
+  }
+  const ctx = await open(), hands = (page) => ({ page, go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') }, on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }) })
   try {
     page = await ctx.newPage()
     if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
     const said = await walk({
-      page, ctx, url,
-      go: async (to) => { await page.goto(url + to); await page.waitForLoadState('load') },
-      on: (role, name) => page.getByRole(role, { name, ...(typeof name === 'string' ? { exact: true } : {}) }),
+      ctx, url, ...hands(page), person: async () => hands(page = await (await open()).newPage()),
       step: (what) => { at = what },
     })
     await Promise.all(waits)
@@ -1225,8 +1335,8 @@ async function run(name) {
     if (!known) bad++
     const lines = String(e.message).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/Call log/.test(l)), line = /smoke\.mjs:(\d+)/.exec(e.stack ?? '')?.[1]
     console.log(`${known ? 'later' : 'FAIL '} ${name}  ${s(Date.now() - from)}  ${known ? `(${known}) ` : ''}${at && `[${at}] `}${line ? `line ${line}: ` : ''}${lines.slice(0, 7).join('\n        ')}${wrong.length ? `\n        and ${[...new Set(wrong)].slice(0, 3).join('; ')}` : ''}`)
-    if (process.env.SMOKE_PICTURES) await page?.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}.png`) }).catch(() => {})
-  } finally { await ctx.close() }
+    if (process.env.SMOKE_PICTURES) for (const [i, p] of all.flatMap((c) => c.pages()).entries()) await p.screenshot({ path: join(process.env.SMOKE_PICTURES, `${name}${i ? `-${i}` : ''}.png`) }).catch(() => {})
+  } finally { for (const c of all) await c.close() }
 }
 const end = async (code) => { await browser.close().catch(() => {}); server.removeAllListeners('exit'); server.kill(); process.exit(code) }
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void end(130))

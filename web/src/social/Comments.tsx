@@ -278,11 +278,12 @@ export default function Comments(props: CommentsProps) {
                 {drawn ? <div class="cm-mine"><span class="cm-drawn"><Later quiet load={picture} with={{ post, drawing: drawn }} /></span>{props.onDraw ? <button type="button" class="k-icon-btn" aria-label="Remove the drawing" onClick={() => props.onDraw!(null)}><Icon name="x" size={18} /></button> : null}</div> : null}
               </div>
             ) : null}
+          {post.source ? <p class="k-meta cm-kept">Kept here. {post.author.name} won't see it: send them a file.</p> : null}
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
           <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}
             <MentionInput field={field} up label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : at ? 'Say it about this place' : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
-            {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>Send</button> : null}
+            {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>{post.source ? 'Keep' : 'Send'}</button> : null}
           </div>
         </form>
       )}

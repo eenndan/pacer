@@ -1,14 +1,12 @@
-// A corner of the comparison in my own recording (WEB-253): what my other laps did there, and the corners I am working on (store/focus.ts, whose list
-// this is; the analysis app shows it and says after the next session whether they moved). Nothing here is measured anew: the laps go through the same
-// comparison as the ones on the table.
-import { covered, MAX_ITEMS, todayCorners } from '../analysis/focus'
+// A corner of the comparison in my own recording (WEB-253): what it is called there, and what my other laps did there. Nothing here is measured anew: the
+// laps go through the same comparison as the ones on the table.
+import { todayCorners } from '../analysis/focus'
 import type { Lap, Session } from '../contracts'
 import { store as app } from '../app/store'
 import type { Track } from '../social/contracts'
 import { telemetryOfLap } from '../social/fromSession'
 import { atFraction } from '../social/maths'
 import { lapOf } from '../social/mine'
-import { add, look, remove } from '../store/focus'
 import { askCompare } from './ask'
 import type { Slot } from './store'
 import { sourceOf } from './storeLaps'
@@ -30,19 +28,6 @@ export async function sourceFor(x: Slot): Promise<Source | null> {
 export function cornerIn(s: Session, on: Aligned, c: CornerCard): number | null {
   const at = atFraction(on.warp, c.apex), all = todayCorners(s) ?? [], k = all.findIndex(([a, b, way]) => way > 0 === c.left && at >= a - 0.01 && at <= b + 0.01)
   return k < 0 ? null : s.corners!.list[k]!.n
-}
-
-export type Working = { on: boolean; full: boolean }
-/** Whether it is one of my focus corners; null: this recording keeps no such list (no name for its track, or it is not kept here). */
-export async function working(s: Session, cid: number): Promise<Working | null> {
-  const l = await look(s).catch(() => null)
-  return l && { on: covered(l.items, l.ctx.corners).has(cid), full: l.items.length >= MAX_ITEMS }
-}
-/** Puts it on the list, or takes it off. Returns why not, or ''. */
-export async function practise(s: Session, cid: number, on: boolean): Promise<string> {
-  if (on) return add(s, cid)
-  const l = await look(s), item = l?.items.find((i) => covered([i], l.ctx.corners).has(cid))
-  return item ? remove(s, item) : ''
 }
 
 export interface Pass { n: number; ms: number }

@@ -3,6 +3,7 @@
 import { SocialError, type User } from '../../social/contracts'
 import { readTalk, type Talk } from '../../talk/clock'
 import { dropSounds, putSound, soundOf } from '../../talk/keep'
+import { and, byFile } from '../../friends/names'
 import { resolve } from '../attach'
 import { factsOf, say, voiceOf } from '../facts'
 import { dressed, paged } from '../paged'
@@ -73,6 +74,8 @@ export async function startThread(handles: string[], key?: string): Promise<Thre
   signedIn(r)
   const people = [...new Set(handles)].map((h) => { const u = r.byHandle(h); if (!u || r.blocked(u.id)) throw lost('That driver'); return u }).filter((u) => u.id !== r.id)
   if (!people.length || people.length > GROUP_MAX - 1) throw no(`Write to one driver, or to ${GROUP_MAX - 1} at most.`)
+  // Nothing leaves this browser: whoever came in a lap file would never read it (WEB-287).
+  for (const u of people) if (byFile(u)) throw no(`${u.name} came in a lap file and reads no messages here. Send them a file.`)
   for (const u of people) if (!mayReach(r, u.id)) throw new SocialError('forbidden', `${u.name} doesn't take messages.`)
   const ids = people.map((u) => u.id).sort().join(), was = (await rows(r)).find((t) => !t.name && [...t.people].sort().join() === ids)
   if (was) return thread(was.id)
@@ -86,6 +89,7 @@ export async function send(threadId: string, m: MessageDraft): Promise<Message> 
   signedIn(r)
   const t = await row(r, threadId), text = words(m.text, MESSAGE_MAX), id = newId('ms', m.key)
   if (!text && !m.attach) throw no('Write something first.')
+  if (t.people.length && t.people.every((id) => byFile({ id }))) throw no(`${and(t.people.flatMap((id) => r.person(id)?.name ?? []))} reads no messages here. Send a file.`)
   if (m.attach && (await resolve(m.attach, r)).gone) throw lost('What you attached')
   const on = m.attach?.kind === 'compare' ? m.attach : null, talk = m.talk && on ? readTalk(m.talk, (p) => p === on.a || p === on.b) : null
   if (m.talk && (!talk || !talk.sound !== !m.sound)) throw no('That talk can’t be sent. Record it again.')
