@@ -58,7 +58,7 @@ function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; ro
       {why ? <p class="co-why">{why.split('\n').map(plainWhy).map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
       <div class="co-acts">
         <button type="button" disabled={best == null || !c} aria-label={`Play C${n} of your best lap, over and over`} title="Your best lap through here, over and over"
-          onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); if (innerWidth <= 700) document.querySelector('.slot-video')?.scrollIntoView({ block: 'start' }) }) }}>
+          onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); if (matchMedia('(max-width: 700px)').matches) document.querySelector('.slot-video')?.scrollIntoView({ block: 'start' }) }) }}>
           <Icon name="play" fill size={16} />Play
         </button>
         {/* WEB-155: the desktop's Compare; one that has nothing to show says why */}

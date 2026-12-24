@@ -4,6 +4,7 @@
 
 import { useState } from 'preact/hooks'
 import './progress.css'
+import { TEXT } from '../kit/textSize'
 import { type CanvasSize, THEME } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
@@ -16,7 +17,7 @@ import { shareALap } from './shareFirst'
 import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 
-const FIRST = 4, ROWS = 40, L = 66, R = 12, T = 14, B = 26
+const FIRST = 4, ROWS = 40, L = 66 * TEXT, R = 12, T = 14 * TEXT, B = 26 * TEXT
 
 /** Where each lap is on a canvas this big: the slowest at the top. */
 function places(laps: readonly ProgressLap[], { w, h }: Pick<CanvasSize, 'w' | 'h'>) {
@@ -35,7 +36,7 @@ function draw(ctx: CanvasRenderingContext2D, size: CanvasSize, laps: readonly Pr
   ctx.textAlign = 'right'
   // The best, the first and the slowest, and nothing where one would be written over another.
   const levels = [c.best]
-  for (const l of [c.first, laps.reduce((b, p) => (p.lapTimeS > b.lapTimeS ? p : b))]) if (levels.every((o) => Math.abs(Y(o.lapTimeS) - Y(l.lapTimeS)) >= 15)) levels.push(l)
+  for (const l of [c.first, laps.reduce((b, p) => (p.lapTimeS > b.lapTimeS ? p : b))]) if (levels.every((o) => Math.abs(Y(o.lapTimeS) - Y(l.lapTimeS)) >= 15 * TEXT)) levels.push(l)
   for (const l of levels) {
     ctx.strokeStyle = THEME.line
     ctx.lineWidth = 1

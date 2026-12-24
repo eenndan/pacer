@@ -13,3 +13,5 @@
 .own-open { display: flex; align-items: center; gap: var(--s4); margin: var(--s4) 0 0; color: var(--fg-2); font-size: 14px; } .own-open > span { flex: 1; } .own-open > .k-btn { flex: none; min-height: 44px; }
 .pf-stats dt { white-space: nowrap; } .pf-stats dt > .k-icon { display: inline-block; margin-right: 3px; vertical-align: -1px; }
 @media (max-width: 767px) { .fd-own { margin: 0 var(--s4); } .own-last { gap: var(--s3); } .own-last > .k-btn > svg { display: none; } .own-what h2 { white-space: nowrap; } .own > ul { display: flex; overflow-x: auto; scrollbar-width: none; } .own > ul > li { flex: 0 0 132px; } }
+:root[data-big] :is(.own-last, .own > .k-head, .own-rows li, .own-open) { flex-wrap: wrap; } :root[data-big] .own-rows li > :is(.k-btn, .own-best) { width: auto; }
+@media (max-width: 767px) { :root[data-big] .pf-stats { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); } }
