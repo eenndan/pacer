@@ -3,7 +3,7 @@
 import { useEffect, useRef, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime } from '../app/format'
 import { atFraction } from '../social/maths'
-import { paceRatio } from '../social/pairSync'
+import { type Beside, paceRatio } from '../social/pairSync'
 import { useFilm } from '../video/reels'
 import { type Film as Playing, SeamFilm } from '../video/seam'
 import type { PlayerSide } from './ComparePlayer'
@@ -16,7 +16,7 @@ import './Grid.css'
 
 const TAU_S = 0.25, SEEK_S = 0.2, AGAIN_MS = 500, SMOOTH = 0.12
 /** Keeps `v` where the leading lap is on the track: steered by its rate as it plays, sought when it is far off or all stand. */
-export function follow(v: Playing, t: readonly number[], fps: number, lead: () => { playing: boolean; f: number; t: readonly number[]; rate: number }): () => void {
+export function follow(v: Playing, t: readonly number[], fps: number, lead: () => { playing: boolean; f: number; t: readonly number[]; rate: number }): Beside & { stop: () => void } {
   let raf = 0, sought = 0, err = 0, stood: number | null = null
   const go = (s: number, now: number) => { sought = now; err = 0; v.currentTime = Math.max(0, s) }
   const look = (now: number) => {
@@ -39,7 +39,17 @@ export function follow(v: Playing, t: readonly number[], fps: number, lead: () =
     if (v.paused && !v.ended) void v.play().catch(() => {})
   }
   raf = requestAnimationFrame(look)
-  return () => { cancelAnimationFrame(raf); v.pause() }
+  return {
+    stop: () => { cancelAnimationFrame(raf); v.pause() },
+    ready: () => !!v.error || (stood === lead().f && !v.seeking && v.readyState >= 3),
+    go: () => {
+      const { f, t: ta, rate } = lead()
+      if (v.error || v.readyState < 3) return
+      stood = null
+      v.playbackRate = Math.min(4, Math.max(0.0625, rate * paceRatio(ta, t, f)))
+      void v.play().catch(() => {})
+    },
+  }
 }
 
 function Film(props: { clip: CompareClip; name: string; sync: MutableRef<ElementEngine | null> }) {
@@ -47,8 +57,9 @@ function Film(props: { clip: CompareClip; name: string; sync: MutableRef<Element
   useEffect(() => {
     const all = [one.current!, two.current].flatMap((v) => v ?? []), film = clip.next && two.current ? new SeamFilm([one.current!, two.current], clip.next.at) : one.current!
     for (const v of all) v.muted = true
-    const stop = follow(film, clip.t, clip.fps, () => { const e = props.sync.current; return e ? { playing: e.playing, ...e.lead } : { playing: false, f: 0, t: clip.t, rate: 1 } })
-    return () => { stop(); if (film instanceof SeamFilm) film.close(); for (const v of all) { v.removeAttribute('src'); v.load() } }
+    let to: ElementEngine | null = null
+    const its = follow(film, clip.t, clip.fps, () => { const e = props.sync.current; if (e !== to) { to?.beside.delete(its); e?.beside.add(its); to = e }; if (!e) return { playing: false, f: 0, t: clip.t, rate: 1 }; const { on, ...at } = e.lead; return { playing: on, ...at } })
+    return () => { its.stop(); to?.beside.delete(its); if (film instanceof SeamFilm) film.close(); for (const v of all) { v.removeAttribute('src'); v.load() } }
   }, [])
   return (
     <div class="cmp-film"><div class="cmp-laid">

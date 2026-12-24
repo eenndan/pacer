@@ -6,7 +6,6 @@ import { collection } from '../community/store'
 import type { AnalysisNote } from '../community/types'
 import type { LapPost, User } from '../social/contracts'
 import type { Letter, Person } from './letter'
-import { saidHere } from './talks'
 import type { Talk } from '../talk/clock'
 import { dropSounds, putSound } from '../talk/keep'
 import { doubtOf, earlier, rawOf, whoOf, type Doubt, type Said, type Sent as FromFile } from './person'
@@ -28,8 +27,13 @@ const kept = collection<KeptLetter>(LETTERS), sent = collection<Sent>('friend-se
 
 /** `laps`: the posts here of the file's laps, in its order; one that could not be taken in is null. `sound`: of the talk in it. */
 export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost | null)[], sound?: Blob): Promise<KeptLetter> {
+<<<<<<< HEAD
   const r = await reader(), post = laps[0]!, said = l.analysis && saidHere(l.analysis, laps)
   const of = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of, answers = of && r.lap(of) ? of : undefined   // not one deleted since
+=======
+  const r = await reader(), post = laps[0]!, said = l.analysis && (await import('./talks')).saidHere(l.analysis, laps)
+  const answers = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of
+>>>>>>> origin/web/main
   const k: KeptLetter = { id: `${r.id}|${post.id}`, by: r.id, post: post.id, ref, at: Date.now(), note: l.note, ...(l.drivenOn ? { drivenOn: l.drivenOn } : {}), ...(answers ? { answers } : {}), ...(l.from ? { from: l.from } : {}),
     ...(said ? { analysis: said } : {}) }, at = `file-${post.id}`
   // The sound first: a letter never says it has one that is not there. `checkLetter` holds the drawings to the two laps, so both are here.

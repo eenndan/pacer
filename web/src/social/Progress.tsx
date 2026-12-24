@@ -13,7 +13,7 @@ import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
 import { More } from './grow'
 import OwnProgress from './OwnRecordings'
-import { shareALap } from './shareFirst'
+import { shareALap } from './shareALap'
 import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
 

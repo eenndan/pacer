@@ -34,6 +34,9 @@ export interface Target {
   older?(like: LapPost, followed: string): Promise<{ plain: string; filmed: string }>
   /** This much time passes, ms. */
   later?(ms: number): void
+  /** From here on hardly any time passes, though one thing still comes after the other: the sample drivers answer a comment 20 s and more after it
+   *  (community/scenes/threads.ts), which on a slow machine is within a case that counts what was said (WEB-292). Not of a target whose others are people. */
+  still?(): void
   /** Whether storage still holds a text anywhere (WEB-117). */
   holds?(text: string): Promise<boolean>
   /** Storage refuses every write from here on. */
@@ -78,6 +81,10 @@ const local: Target = {
   later(ms) {
     const now = Date.now
     Date.now = () => now() + ms
+  },
+  still() {
+    let t = Date.now()
+    Date.now = () => ++t
   },
   // But for the ids of what changed last (localApi.ts `Rev`): they say nothing of a lap or of what was said.
   holds: async (text) => JSON.stringify((await getAll<{ id: string }>('social')).filter((r) => r.id !== 'rev')).includes(text),

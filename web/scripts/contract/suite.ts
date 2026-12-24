@@ -15,7 +15,7 @@ import type { Target } from './targets'
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
   user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, lesson: true, tryCorner: true, lessons: true, share: true, setMedia: true, myLaps: true,
-  setVisibility: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, learnFrom: true, standing: true, clubs: true, club: true, makeClub: true, joinClub: true, challenges: true, challenge: true, makeChallenge: true, dropChallenge: true, editClub: true, closeClub: true, editChallenge: true, closeChallenge: true, hideGroup: true, hiddenGroups: true, challengesOf: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
+  setVisibility: true, weighed: true, unweigh: true, remove: true, removeAll: true, mute: true, block: true, hidden: true, report: true, reports: true, unreport: true, privacy: true, setPrivacy: true, renameTrack: true, exportPost: true, importPost: true, regulars: true, lapClocks: true, explore: true, versus: true, progress: true, rival: true, rivals: true, goals: true, setGoal: true, dropGoal: true, learnFrom: true, standing: true, clubs: true, club: true, makeClub: true, joinClub: true, challenges: true, challenge: true, makeChallenge: true, dropChallenge: true, editClub: true, closeClub: true, editChallenge: true, closeChallenge: true, hideGroup: true, hiddenGroups: true, challengesOf: true, editPost: true, editComment: true, deleteComment: true, restoreComment: true, likeComment: true, mentionable: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
 
 const DAY = 864e5
@@ -487,9 +487,29 @@ const suite: Record<string, Run> = {
     return 'kept, shown to its author, changed afterwards; only public laps are ranked, as every list and count says'
   },
 
+  // WEB-292. The sample drivers answer while one reads and writes: whatever comes in between, nothing is in a list twice, and every count is its list's.
+  async 'answers as they come'(api, target) {
+    if (!target.later) return 'SKIP: time cannot pass'
+    target.still?.()
+    const like = (await lapsOf(api))[0]!, own = await sharing(api, like, 50), said: string[] = []
+    let most = 0
+    for (let i = 0; i < 24; i++) {
+      if (i % 2 === 0) said.push(...ids(await Promise.all([0, 1].map((k) => api.comment(own.id, `number ${i}.${k}`, undefined, `answers-${i}-${k}-key`)))))
+      const seen: string[] = []
+      for (let cursor: string | null | undefined; cursor !== null;) { const p = await api.activity(cursor); seen.push(...ids(p.items)); cursor = p.next; target.later(1500) }   // time goes on between two pages of it
+      const [list, post, second] = [await api.comments(own.id), await api.post(own.id), await target.open().comments(own.id)]
+      for (const [what, l] of Object.entries({ 'my activity': seen, 'the comments': ids(list), 'the comments, to a second client': ids(second) })) same(l.length, new Set(l).size, `${what} at look ${i}: something twice`)
+      same([post.commentCount, ids(second), said.filter((id) => !list.some((c) => c.id === id))], [list.length, ids(list), []], `the comments at look ${i}`)
+      most = Math.max(most, list.length)
+      target.later(9000)
+    }
+    return `24 looks, ${said.length} comments of mine and ${most - said.length} answers: none twice`
+  },
+
   // WEB-111. The same content, read by its author, by a follower and by anybody else.
   async 'another reader'(api, target) {
     if (!target.as) return 'SKIP: the target cannot sign in as another'
+    target.still?.()   // it counts what was said: no sample driver is to answer in the middle of it
     const me = (await api.me())!, laps = await lapsOf(api), like = laps[0]!, [a, b] = await twoOthers(target, laps, me)
     const share = (visibility: Visibility, name: string) => sharing(api, like, secs(like.lapTimeS / 2), { visibility, track: { name }, video: true })
     const all = await share('public', 'For All'), fans = await share('followers', 'For Followers'), mineOnly = await share('private', 'For Me')
@@ -1369,6 +1389,16 @@ const suite: Record<string, Run> = {
     same([light.setup, light.editedAt, (await api.exportPost(own.id, true)).lap.setup], [rest, undefined, rest], 'the weight taken away, told to nobody')
     ok((await api.editPost(own.id, { setup: { tyres: { n: 0, of: 'laps' } } })).editedAt, 'other tyres are an edit')
     same((await api.editPost(own.id, { setup: { tyres: null, kartType: null } })).setup, undefined, 'all of it taken away')
+
+    // Off every lap at once (WEB-292), whoever sees it and wherever it shows; nothing else goes, and no lap is marked for it.
+    const heavies = [await sharing(api, like, 53, { setup: { ...all, weightFor: 'public' } }), await sharing(api, like, 54, { setup: { weightKg: 170 }, visibility: 'private' }), await sharing(api, like, 55, { setup: { ...rest } })]
+    same([await api.weighed(), other ? await other.weighed() : 0], [2, 0], 'how many laps have it')
+    const told_ = (await api.importPost({ ...heavy, author: { ...heavy.author, handle: 'friend', name: 'A Friend' }, setup: { ...all }, trace: { ...heavy.trace, t: heavy.trace.t.map((v, i) => (i === 99 ? v + 0.001 : v)) }, telemetry: undefined })).post
+    same([await api.unweigh(), await api.weighed(), await api.unweigh()], [2, 0, 0], 'taken off, and once more')
+    same(await Promise.all(heavies.map(async (p) => { const q = await target.open().post(p.id); return [q.setup, q.editedAt] })), [[rest, undefined], [undefined, undefined], [rest, undefined]], 'my laps without it')
+    if (other) same((await other.post(heavies[0]!.id)).setup, rest, 'to another who saw it')
+    same((await api.exportPost(heavies[0]!.id, true)).lap.setup, rest, 'in a file that asks for it')
+    same((await api.post(told_.id)).setup, all, "a friend's weight, in their file")
 
     // A file of a friend: kept as it says; what only a newer Pacer knows is passed over, and what is no setup is refused with the lap.
     await api.removeAll()

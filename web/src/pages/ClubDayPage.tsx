@@ -22,7 +22,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
-import { shareALap } from '../social/shareFirst'
+import { shareALap } from '../social/shareALap'
 import { Failed, Heading, failed, plural } from '../social/ui'
 import type { PageProps } from './index'
 
