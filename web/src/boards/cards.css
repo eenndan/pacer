@@ -18,7 +18,7 @@
 .bd input[type=search] { width: min(320px, 100%); border: 0; border-radius: var(--r-full); background: var(--sf2); padding: 0 var(--s4); }
 /* A record. */
 .bd-hist { margin: var(--s2) 0 0; padding: 0; list-style: none; } .bd-hist li { position: relative; display: grid; grid-template-columns: 12px auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s3); min-height: 44px; font-size: 14px; } .bd-hist li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); justify-self: center; } .bd-hist li:first-child::before { background: var(--rank-record); } .bd-hist li:not(:last-child)::after { content: ""; position: absolute; left: 5.5px; top: 28px; bottom: -16px; width: 1px; background: var(--hair-2); }
-.bd-hist .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-hist .who { display: block; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-seg { max-width: 520px; width: 100%; } .bd-skel + .bd-skel { margin-top: var(--s4); }
 /* In its sheet too, where the pages' own links rules do not reach. */
 .bd-hist a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: none; } .bd-hist li:first-child > a.tnum { color: var(--rank-record); } .bd-hist a b { font-size: 16px; font-weight: 750; } @media (hover: hover) { .bd-hist a:hover { text-decoration: underline; } }
