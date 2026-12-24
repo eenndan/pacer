@@ -27,8 +27,7 @@ function shotOf(p: Posted): Pick<PosterJob, 'cam' | 'corner' | 'dice'> {
   return { dice, corner: (dice >>> 11) % 5, cam: k < 8 ? 'track' : k < 11 ? 'nose' : k < 15 ? 'onboard' : k < 17 ? 'chase' : k < 19 ? 'grid' : 'high' }
 }
 
-function draw(job: PosterJob): Promise<Blob | null> {
-  if (broken || typeof OffscreenCanvas === 'undefined') return Promise.resolve(null)
+function hire(): Worker {
   if (!worker) {
     worker = new Worker(new URL('./poster.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = ({ data }: MessageEvent<PosterDone>) => {
@@ -38,8 +37,14 @@ function draw(job: PosterJob): Promise<Blob | null> {
     }
     worker.onerror = (e) => { console.warn('[world]', e.message); broken = true; for (const f of waiting.values()) f(null); waiting.clear() }
   }
-  return new Promise((ok) => { waiting.set(job.key, ok); worker!.postMessage(job) })
+  return worker
 }
+function draw(job: PosterJob): Promise<Blob | null> {
+  if (broken || typeof OffscreenCanvas === 'undefined') return Promise.resolve(null)
+  return new Promise((ok) => { waiting.set(job.key, ok); hire().postMessage(job) })
+}
+/** On a first visit the painter is sent for before the first lap is known. */
+export const warmPosters = (): void => void kept().then(async (c) => { if (typeof OffscreenCanvas !== 'undefined' && !(await c?.keys())?.length) hire() })
 
 let store: Promise<Cache | null> | null = null
 const kept = () => (store ??= (async () => {
