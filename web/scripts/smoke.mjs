@@ -315,12 +315,14 @@ const WALKS = {
   },
   // WEB-282: corners out of a comparison onto the card, in one's own words, on one sheet; and of a later lap those corners alone.
   'card-next-session': { as: PHONE, walk: async ({ page, go, on, step }) => {
+    // The pinned film holds the top half of a phone, a toast and the bar its foot: a button is brought between them, as a thumb would, then pressed.
+    const press = async (name) => { const b = on('button', name).first(); await b.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.65, behavior: 'instant' })); await b.click() }
     await go('?social-as=apex_otter#/compare/s156/s1?p=c2')
     await on('tab', 'Corners').or(on('radio', 'Corners')).first().click()
-    await on('button', 'Add to card').click()
+    await press('Add to card')
     await on('button', 'On your card').waitFor()
-    await on('button', 'Next corner').first().click()
-    await on('button', 'Add to card').click()
+    await press('Next corner')
+    await press('Add to card')
     await on('link', 'Your card, 2 of 3').click()
     step('the card')
     const words = page.getByRole('textbox', { name: 'C2 in your own words' })
