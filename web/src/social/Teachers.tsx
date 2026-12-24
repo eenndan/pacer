@@ -5,10 +5,17 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { TrackArt } from '../kit/TrackArt'
+import { api } from './api'
 import type { LearnFrom } from './contracts'
 import { to } from './routes'
 import './teachers.css'
-import { plural } from './ui'
+import { plural, useAsync } from './ui'
+
+/** The same on Me: beside one's own best (WEB-230). */
+export default function MyTeachers() {
+  const found = useAsync(() => api.learnFrom(), [])
+  return found.data ? <Teachers found={found.data} /> : null
+}
 
 export function Teachers(props: { found: LearnFrom }) {
   const { mine, laps } = props.found

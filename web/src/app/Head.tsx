@@ -5,7 +5,7 @@ import type { VNode } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { msText } from '../analysis/ideal'
 import type { Session } from '../contracts'
-import { gap, lapTime, seconds } from './format'
+import { gap, gapTo, lapTime, seconds } from './format'
 import { Icon, type IconName } from './icons'
 import { LazyConditions } from './lazySlots'
 import { setPanels, usePanels } from './panels'
@@ -66,7 +66,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
       <div class="head-facts">
         {ideal ? <Fact class={prov ? 'ideal muted' : 'ideal'} label="Ideal" value={lapTime(ideal.totalS)}
           title={`Your quickest time through each corner and each straight, stitched into one lap: a target, ${msText(ideal.gapMs, 2)} s under your fastest (${ideal.laps} clean laps, ${ideal.corners} corners)`} /> : null}
-        <Fact label="To 2nd" value={gap(u.gapToSecondS)} title="From the fastest lap to the next-best one" />
+        <Fact label="To 2nd" value={u.gapToSecondS === null || u.fastestS === null ? gap(null) : gapTo(u.fastestS + u.gapToSecondS, u.fastestS)} title="From the fastest lap to the next-best one" />
         <Fact label="Clean" value={`${u.cleanCount}/${u.lapCount}`} title="Clean laps of all laps found" />
         <Fact label="Spread" value={u.spreadS === null ? '—' : seconds(u.spreadS)} title={`Spread of the clean laps${u.sigmaS !== null ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>

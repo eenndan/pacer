@@ -9,6 +9,7 @@ import { dice, play } from '../scenes'
 import { analysesScene, analysisTalkScene } from '../scenes/analyses.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
+import { letters } from '../../friends/letters'
 import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
 
 interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number }
@@ -16,16 +17,18 @@ interface KeptLike { id: string; by: string; of: string; at: number }
 interface KeptTalk { id: string; by: string; of: string; text: string; at: number; atM?: number }
 const kept = collection<Kept>('analyses'), likes = collection<KeptLike>('analysis-likes'), talk = collection<KeptTalk>('analysis-talk')
 /** For useLive. */
-export const ANALYSES = ['analyses', 'analysis-likes', 'analysis-talk']
+export const ANALYSES = ['analyses', 'analysis-likes', 'analysis-talk', 'friend-letters']
 
 /** One before it is dressed: a sample's has no words yet. */
-type Row = Pick<Kept, 'id' | 'by' | 'a' | 'b' | 'at' | 'visibility' | 'answers'> & { own?: Kept }
+type Row = Pick<Kept, 'id' | 'by' | 'a' | 'b' | 'at' | 'visibility' | 'answers'> & { own?: Kept; /** It came in a file (WEB-229): the reader's own copy. */ file?: true }
 const WIDE: Visibility[] = ['private', 'followers', 'public']
 const narrower = (a: Visibility, b: Visibility): Visibility => WIDE[Math.min(WIDE.indexOf(a), WIDE.indexOf(b))]!
 async function rows(r: Reader, where: 'list' | 'page'): Promise<Row[]> {
   const own = (await kept.list()).map((k): Row => ({ ...k, own: k })), sample = (await play(r, analysesScene, undefined, where)).map((m): Row => ({ id: m.id, by: m.by, at: m.at, visibility: 'public', ...m.it }))
-  return [...own, ...sample].filter((x) => {
+  const files = (await letters(r)).flatMap((k): Row[] => { const by = r.lap(k.post)!.author.id; return k.analysis ? [{ id: `file-${k.post}`, by, a: k.analysis.a, b: k.analysis.b, at: k.at, visibility: 'private', file: true, own: { ...k.analysis, id: `file-${k.post}`, by, at: k.at, visibility: 'private' } }] : [] })
+  return [...own, ...files, ...sample].filter((x) => {
     const a = r.lap(x.a), b = r.lap(x.b)
+    if (x.file) return !!a && !!b && visible(r, { by: x.by }, where)
     // Who wants no comparisons with their laps gets none from a sample driver either.
     if (!x.own && r.privacy.compare === 'nobody' && [a, b].some((p) => p?.author.id === r.id)) return false
     return a && b && visible(r, { by: x.by, laps: [x.a, x.b], with: [a.author.id, b.author.id], visibility: narrower(x.visibility, widest([a, b])) }, where)

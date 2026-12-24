@@ -50,6 +50,7 @@ export function Tray(props: { st: Studio }) {
   const drop = (e: DragEvent) => { e.preventDefault(); const i = Number(e.dataTransfer?.getData('text/pacer-slot')); if (i) st.refer(i) }
   return (
     <div class="cs-tray" data-n={slots.length} role="group" aria-label="The laps compared">
+      <h1 class="soc-sr" tabIndex={-1}>{`Compare: ${slots.map((x) => nameOf(x.post)).join(', ')}`}</h1>
       {slots.map((x, i) => {
         const d = st.gapOf(i), { post } = x, odd = i && !x.local && post.vehicleClass !== slots[0]!.post.vehicleClass
         return (
@@ -60,7 +61,7 @@ export function Tray(props: { st: Studio }) {
           </button>
         )
       })}
-      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
+      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
     </div>
   )
 }
@@ -71,13 +72,14 @@ export function Share(props: { st: Studio }) {
   useStudio(st, (s) => s.focus)
   if (slots.length < 2) return null
   const what = attachOf(st), own = st.s.slots[st.s.focus]
-  if (!what) return <p class="k-meta cs-share-no">Share your lap to send or post this comparison.</p>
+  const file = slots.some((x) => x.post.source), friend = (e: MouseEvent) => { const from = e.currentTarget as HTMLElement; void import('../friends/SendFriend').then((m) => m.sendSlots(from, slots, st.s.focus)).catch((x) => toast(lineOf(x), { bad: true })) }
+  if (!what) return slots.some((x) => x.post.mine) && !file ? <div class="cs-share"><button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />Send to a friend</button></div> : null
   const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
-      <button type="button" class="k-btn primary" onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
+      <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
       <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
-      <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>
+      {file ? null : <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>}
       {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}
     </div>
   )

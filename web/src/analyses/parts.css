@@ -1,7 +1,7 @@
 /* Pieces of a published comparison (WEB-222). */
 .an-slot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font: 800 11px/1 var(--font, inherit); font-style: normal; color: #0b0b0d; flex: none; }
 .an-slot.s0 { background: var(--me); } .an-slot.s1 { background: var(--rival); }
-[data-theme=light] .an-slot { color: #fff; }
+:root[data-theme=light] .an-slot:not([data-theme=dark] *) { color: #fff; }
 .an-drivers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
 .an-driver { display: flex; align-items: center; gap: var(--s3); min-height: 44px; color: var(--fg); text-decoration: none; min-width: 0; }
 .an-driver > span { display: grid; gap: 2px; min-width: 0; } .an-driver b { display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 19px; font-weight: 650; }
