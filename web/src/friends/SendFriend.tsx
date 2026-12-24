@@ -81,7 +81,7 @@ function Send(props: ToSend & { me: User; close: () => void; onDone: () => void 
     setFile(null)
     const t = setTimeout(() => void (async () => {
       try {
-        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt) } : await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
+        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got }: Awaited<ReturnType<typeof api.exportPost>> = coach ? { lap: await plain(post, sharedAt, false) } : await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
         const beside = (both && other) || said ? [await plain(vs!, sharedAt, weight)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply || coach ? (await letterOf((reply ?? post).id))?.ref : undefined
         const ids = [post.id, ...(beside.length ? [vs!.id] : [])], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
         const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), ...(coach ? { from: { handle: me.handle, name: me.name, avatarSeed: me.avatarSeed } } : {}), others: [...beside, ...(await Promise.all(more.map((l) => l.make(sharedAt, weight))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
