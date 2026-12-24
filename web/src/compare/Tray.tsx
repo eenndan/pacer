@@ -13,6 +13,7 @@ import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
 import { canLink } from './address'
+import { sendWord } from '../friends/names'
 import { nameIn, nameOf } from './CompareStage'
 import { copyLink } from './CopyLink'
 import { openPicker } from './Picker'
@@ -92,11 +93,13 @@ export function Share(props: { st: Studio }) {
   const clip = <button type="button" class={what ? 'k-icon-btn' : 'k-btn'} aria-label="Save a clip" title="Save a clip" onClick={(e) => saveClip(st, e.currentTarget)}><Icon name="film-slate" size={what ? 22 : 20} />{what ? null : 'Save a clip'}</button>
   const talk = <button type="button" class="k-icon-btn" aria-label="Talk over it" title="Talk over it" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
   if (!what) return slots.some((x) => x.post.mine) && !file ? <div class="cs-share"><button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />Send to a friend</button>{talk}{clip}</div> : <div class="cs-share">{talk}{clip}</div>
+  // Friends' laps and none of mine: what is said of them goes back to them (WEB-287).
+  const back = file && !slots.some((x) => x.post.mine)
   const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
-      <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
-      <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
+      <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />{file ? 'Write notes' : 'Post analysis'}</button>
+      {back ? <button type="button" class="k-btn" onClick={friend}><Icon name="file-arrow-up" size={20} />{sendWord(slots.map((x) => x.post))}</button> : <button type="button" class="k-btn" title="Send" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
       {talk}
       {clip}
       {file ? null : <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>}

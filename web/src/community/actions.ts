@@ -6,6 +6,8 @@ import type { Attach, LapPost } from './types'
 export interface Action {
   id: string
   label: string
+  /** Its name over these laps, where that says more. */
+  name?: (laps: readonly LapPost[]) => string
   icon: IconName
   order: number
   /** Whether it is offered for this. `laps`: those of it that are there, for a comparison the learner's first. */

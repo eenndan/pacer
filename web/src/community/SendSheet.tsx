@@ -7,7 +7,8 @@ import { toast } from '../kit/toast'
 import type { User } from '../social/contracts'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
-import { actionsFor } from './actions'
+import { friendsIn } from '../friends/names'
+import { actionsFor, type Action } from './actions'
 import { resolve } from './attach'
 import { CompareCard } from './CompareCard'
 import { send, startThread, threads } from './api/messages'
@@ -35,9 +36,19 @@ function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: (
     } catch (e) { toast(lineOf(e), { bad: true }) }
     hold(null)
   }
+  const laps = of && !of.gone ? of.laps : [], acts = laps.length || (of && !of.gone) ? actionsFor(what, laps) : []
+  // A friend's lap: what reaches them is a file, so that comes before those who are invented (WEB-287).
+  const first = friendsIn(laps).length ? acts.find((a) => a.id === 'file') : undefined
+  const row = (a: Action) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.name?.(laps) ?? a.label} line={a === first ? 'A file, which you send yourself' : undefined} onClick={() => {
+    close()
+    // The sheet leaves first: an action may open one of its own.
+    setTimeout(() => void Promise.resolve(a.run(what, from)).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220)
+  }} />
   return (
     <div class="sd">
       {of ? <CompareCard of={of} look="row" onOpen={() => {}} /> : <div class="k-skel sd-wait" />}
+      {first ? row(first) : null}
+      <h3 class="k-meta sd-h">Sample drivers</h3>
       <ul class="sd-people" aria-label="Send to">
         {people.map((u) => (
           <li key={u.id}><button type="button" disabled={busy !== null} onClick={() => void sendTo(u)} aria-label={sent.has(u.id) ? `Sent to ${u.name}` : `Send to ${u.name}`}>
@@ -47,11 +58,7 @@ function Body({ what, from, close }: { what: Attach; from: HTMLElement; close: (
         ))}
       </ul>
       <div class="sd-acts">
-        {of && !of.gone ? actionsFor(what, of.laps).map((a) => <SheetRow key={a.id} icon={<Icon name={a.icon} />} title={a.label} onClick={() => {
-          close()
-          // The sheet leaves first: an action may open one of its own.
-          setTimeout(() => void Promise.resolve(a.run(what, from)).catch((e: unknown) => toast(lineOf(e), { bad: true })), 220)
-        }} />) : null}
+        {acts.filter((a) => a !== first).map(row)}
       </div>
     </div>
   )
