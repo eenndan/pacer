@@ -3,7 +3,7 @@
 import { ClipSync, FPS, ONCE_RATE, type Clip, type Stretch } from '../social/clipSync'
 import { atFraction, fractionAt } from '../social/maths'
 import { PairSync } from '../social/pairSync'
-import type { Film } from '../video/seam'
+import { type Film, SeamFilm } from '../video/seam'
 import { applyLook } from './cssCompositor'
 import type { CompareClip, CompareEngine, Lock, Look } from './types'
 
@@ -131,6 +131,13 @@ export class ElementEngine implements CompareEngine {
     const k = Math.floor(atFraction(t, this.place) * fps + 1e-3), f = fractionAt(t, Math.max(0, k + n + 0.5) / fps)
     this.seek(f)
     this.on.moved(f)
+  }
+  /** Slow both where the second would have to run at more than twice the speed (WEB-255). */
+  set even(on: boolean) { if (this.pair) this.pair.even = on }
+  async still(which: 0 | 1): Promise<ImageBitmap | null> {
+    await this.settled()
+    const f = which ? this.p.vb : this.p.va, v = f instanceof SeamFilm ? f.shown : (f as HTMLVideoElement | null)
+    return v && v.readyState >= 2 && v.videoWidth ? createImageBitmap(v) : null
   }
   look(l: Look): void { applyLook(this.p.stage, l) }
   async settled(): Promise<void> {

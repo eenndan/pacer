@@ -25,6 +25,7 @@ const SEEK_S = 0.2          // an error (at real time) past this is sought, not 
 const SEEK_AGAIN_MS = 600   // a seek takes a while to show; not another meanwhile
 const RATE_MIN = 0.0625, RATE_MAX = 4   // Chrome's floor; a ceiling that decodes
 const HEARD = 0.1           // how much of what a clock is off by one frame puts right; more in slow motion, where they are few and told of as well
+export const EVEN_MAX = 2   // times A's speed: past it, A is slowed if that was asked for
 const LOST_S = 0.04         // off by more (at real time), it has jumped or stood still: the frame is believed at once
 
 /** A video's clock: it was at `t` (s) as the page's was at `at` (ms). `frame`: when the one last on the screen begins; `n`: how many were told of. */
@@ -41,6 +42,13 @@ const heard = (c: Seen | null, s: Seen, rate: number): Seen => {
 /** What a video runs at now. */
 const rateOf = (v: Film): number => (v.paused ? 0 : v.playbackRate)
 
+/** How fast lap B's clock runs through the place `f` for A's. */
+export function paceRatio(ta: readonly number[], tb: readonly number[], f: number): number {
+  const h = 0.5 / (ta.length - 1), lo = Math.max(0, f - h), hi = Math.min(1, f + h)
+  const da = atFraction(ta, hi) - atFraction(ta, lo), db = atFraction(tb, hi) - atFraction(tb, lo)
+  return da > 0 ? db / da : 1
+}
+
 export class PairSync implements Clip {
   private readonly ca: ClipSync
   private readonly cb: ClipSync
@@ -55,6 +63,9 @@ export class PairSync implements Clip {
   private how: 'place' | 'moment' = 'place'
   /** At the end of the stretch: back to its start (true), or stop there (WEB-206). */
   loops = true
+  /** Where B would have to run at more than twice the speed, A is slowed instead (WEB-255): both pictures stay smooth, and A's is then not
+   *  in real time, which whoever shows a clock says. */
+  private evenly = false
   /** Where on the lap both are, or are on their way to. */
   place = 0
   /** The browser would not let them play: a phone that saves its battery, and no press (WEB-234). */
@@ -88,7 +99,7 @@ export class PairSync implements Clip {
       v.addEventListener('go', () => {
         this.waits = false
         this.a = this.b = null
-        va.playbackRate = this.speed
+        va.playbackRate = this.base(this.place)
         vb.playbackRate = this.follow(this.place).rate
       }, { signal: this.off.signal })
     }
@@ -109,6 +120,16 @@ export class PairSync implements Clip {
     this.cb.seek(this.other(f))
     // It waits, paused, at the end of its lap when the two are locked by the moment.
     if (this.vb.paused && !this.va.paused && !this.starting) void this.vb.play().catch(() => {})
+  }
+  get even(): boolean { return this.evenly }
+  set even(on: boolean) {
+    if (on === this.evenly) return
+    this.evenly = on
+    this.pace(this.speed)
+  }
+  /** A's rate at the place `f`. */
+  private base(f: number): number {
+    return this.evenly && this.how === 'place' ? this.speed * Math.min(1, EVEN_MAX / this.ratio(f)) : this.speed
   }
   get lock(): 'place' | 'moment' {
     return this.how
@@ -167,7 +188,7 @@ export class PairSync implements Clip {
     this.speed = r
     if (this.waits) return
     if (this.a) this.a = on(this.a, performance.now(), rateOf(this.va))
-    this.va.playbackRate = r
+    this.va.playbackRate = this.base(this.place)
     this.steer()
   }
   /** One frame of clip A on (`n` ±1), counted from the one on the screen; the place is that frame's middle. */
@@ -200,6 +221,7 @@ export class PairSync implements Clip {
     this.go(again ? from : this.place)
     await Promise.all([this.ready(this.va, this.ca), this.ready(this.vb, this.cb)])
     if (this.starting !== mine) return
+    this.va.playbackRate = this.base(this.place)
     this.vb.playbackRate = this.follow(this.place).rate
     await Promise.all([this.va, this.vb].map((v) => v.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError' && v === this.va) this.refused() })))
     if (this.starting === mine) this.starting = 0
@@ -252,10 +274,9 @@ export class PairSync implements Clip {
       const from = this.part?.[0] ?? 0
       return { t: atFraction(this.tb, from) + atFraction(this.ta, f) - atFraction(this.ta, from), rate: this.speed }
     }
-    const h = 0.5 / (this.ta.length - 1), lo = Math.max(0, f - h), hi = Math.min(1, f + h)
-    const da = atFraction(this.ta, hi) - atFraction(this.ta, lo), db = atFraction(this.tb, hi) - atFraction(this.tb, lo)
-    return { t: atFraction(this.tb, f), rate: this.speed * (da > 0 ? db / da : 1) }
+    return { t: atFraction(this.tb, f), rate: this.base(f) * this.ratio(f) }
   }
+  private ratio(f: number): number { return paceRatio(this.ta, this.tb, f) }
   private steer(): void {
     const { a, b, va, vb } = this
     if (this.waits || !a || !b || va.paused || vb.seeking || va.seeking) return
@@ -263,6 +284,10 @@ export class PairSync implements Clip {
     const ta = on(a, now, va.playbackRate).t, b1 = on(b, now, rateOf(vb))
     const want = this.follow(fractionAt(this.ta, ta)).t, ahead = this.follow(fractionAt(this.ta, ta + LEAD_S * va.playbackRate)).rate
     if (this.how === 'moment' && want >= this.tb[this.tb.length - 1]!) return vb.pause()
+    if (this.evenly) {
+      const to = this.base(fractionAt(this.ta, ta))
+      if (Math.abs(to - va.playbackRate) > 0.01 * this.speed) { this.a = on(a, now, va.playbackRate); va.playbackRate = to }
+    }
     const err = want - b1.t
     if (Math.abs(err) > SEEK_S * Math.max(this.speed, 0.5)) {
       if (now - this.sought < SEEK_AGAIN_MS) return
