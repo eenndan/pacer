@@ -8,6 +8,8 @@ import { telemetryOfLap, traceOfLap } from '../social/fromSession'
 import { layouts, shapeOf } from '../social/layouts'
 import { sectorsOf } from '../social/maths'
 import { trackOf } from '../social/mine'
+import { trackOfLine } from '../social/prefill'
+import { bestOfEach, friendLaps } from '../friends/letters'
 import type { Slot } from './store'
 
 export const isLocal = (key: string): boolean => /^(open-|rec:)/.test(key)
@@ -21,13 +23,22 @@ function dressed(key: string, s: Session, lap: Lap, me: User | null, track: LapP
     caption: `Lap ${lap.n}`, visibility: 'private', sectorsS: sectorsOf(trace), trace, likeCount: 0, commentCount: 0, likedByMe: false } }
 }
 
+/** The track here that a lap was driven on, by its line (WEB-229): a recording nobody shared from is then beside a friend's lap of that track. */
+async function onTrack(x: Slot | null): Promise<Slot | null> {
+  if (!x || x.post.track.id) return x
+  const t = trackOfLine(x.post.trace, await api.tracks())
+  return t ? { ...x, post: { ...x.post, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM } } } : x
+}
+const placed = async (all: Slot[]): Promise<Slot[]> => (await Promise.all(all.map(onTrack))).flatMap((x) => x ?? [])
+
 /** The open recording's timed laps, quickest first. */
 export async function openSlots(): Promise<{ slots: Slot[]; trackId: string | null }> {
   const { session: s } = app.get()
   if (!s || s.videoOnly) return { slots: [], trackId: null }
   const [me, id] = await Promise.all([api.me(), trackOf(s)])
   const track = { id: id ?? '', name: s.track.name ?? 'Open recording', country: '', lengthM: 0 }
-  return { trackId: id, slots: s.laps.filter((l) => l.valid).sort((a, b) => a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now()) ?? []) }
+  const slots = await placed(s.laps.filter((l) => l.valid).sort((a, b) => a.timeS - b.timeS).slice(0, 40).flatMap((l) => dressed(`open-${l.n}`, s, l, me, track, Date.now()) ?? []))
+  return { trackId: id ?? (slots[0]?.post.track.id || null), slots }
 }
 /** The best lap of each recording kept here. */
 export async function librarySlots(): Promise<Slot[]> {
@@ -38,7 +49,22 @@ export async function librarySlots(): Promise<Slot[]> {
     const slot = s && lap && dressed(`rec:${k.token}.${lap.n}`, s, lap, me, { id: '', name: k.rec.track ?? 'My recording', country: '', lengthM: 0 }, drivenAt(k.rec))
     if (slot) out.push(slot)
   }
-  return out
+  return placed(out)
+}
+/** The recording and the lap behind `open-3` or `rec:<recording>.<lap>`. */
+export async function sourceOf(key: string): Promise<{ s: Session; lap: Lap } | null> {
+  const s = key.startsWith('open-') ? app.get().session : null
+  if (s) { const lap = s.laps.find((l) => l.n === Number(key.slice(5))); return lap ? { s, lap } : null }
+  const [token, n] = key.slice(4).split('.'), [{ kept }, { get }] = await Promise.all([import('../social/libraryWork'), import('../store/db')]), k = (await kept()).find((x) => x.token === token)
+  const from = k && (await get<{ id: string; session: Session }>('cache', k.rec.id))?.session, lap = from?.laps.find((l) => l.n === Number(n))
+  return from && lap ? { s: from, lap } : null
+}
+/** My quickest lap that can stand beside this one, shared or not; of its class where there is one. The same lap shared is the shared one. */
+export async function myBestBeside(x: Slot): Promise<Slot | null> {
+  const [mine, open, library] = await Promise.all([x.post.track.id ? api.myLaps(x.post.track.id).catch(() => []) : [], openSlots().then((o) => o.slots, () => []), librarySlots().catch(() => [])])
+  const all = [...mine.map(fromPost), ...open, ...library].filter((s) => s.key !== x.key && !(x.post.mine && s.local !== x.local && Math.abs(s.post.lapTimeS - x.post.lapTimeS) < 0.0005) && fits(x, s) === null)   // nor this very lap, out of its recording
+    .sort((a, b) => a.post.lapTimeS - b.post.lapTimeS)
+  return all.find((s) => !s.local && s.post.vehicleClass === x.post.vehicleClass && s.post.lapTimeS - all[0]!.post.lapTimeS < 0.0005) ?? all[0] ?? null
 }
 async function libraryLap(key: string): Promise<Slot | null> {
   const [token, n] = key.slice(4).split('.'), [{ kept, bestOf, drivenAt }, { get }, me] = await Promise.all([import('../social/libraryWork'), import('../store/db'), api.me()])
@@ -50,7 +76,7 @@ async function libraryLap(key: string): Promise<Slot | null> {
 export async function slotOf(key: string): Promise<Slot | null> {
   try {
     if (key.startsWith('open-')) return (await openSlots()).slots.find((x) => x.key === key) ?? null
-    if (key.startsWith('rec:')) return await libraryLap(key)
+    if (key.startsWith('rec:')) return await onTrack(await libraryLap(key))
     return { key, post: await api.post(key), tele: null, whole: true }
   } catch { return null }
 }
@@ -64,13 +90,22 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
     const { slots } = await openSlots(), other = slots.find((o) => o.key !== x.key && fits(x, o) === null)
     return other ? [other, x] : [x]
   }
+  // A friend's lap (WEB-229) is for mine, wherever I have it; with none, for another friend's.
+  if (post.source) {
+    const own = await myBestBeside(x)
+    if (own) return [x, own]
+  }
+  const friends = async (): Promise<Slot[]> => bestOfEach(await friendLaps(id)).filter((p) => p.author.id !== post.author.id).map(fromPost)
   const [mine, board, all] = await Promise.all([api.myLaps(id).catch(() => []), api.leaderboard(id, { vehicleClass: post.vehicleClass }).catch(() => []), api.leaderboard(id).catch(() => [])])
   if (!post.mine) {
     const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]
     if (best) return [x, fromPost(best)]
   }
   const list = board.filter((e) => e.post.author.id !== post.author.id), any = all.filter((e) => e.post.author.id !== post.author.id), next = list.find((e) => e.post.lapTimeS <= post.lapTimeS) ?? list[0] ?? any[0]
-  if (!next) return [x]
+  if (!next) {
+    const other = (await friends())[0] ?? (post.mine ? await myBestBeside(x) : null)
+    return !other ? [x] : other.post.lapTimeS <= post.lapTimeS ? [other, x] : [x, other]
+  }
   return next.post.lapTimeS <= post.lapTimeS ? [fromPost(next.post), x] : [x, fromPost(next.post)]
 }
 

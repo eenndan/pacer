@@ -3,6 +3,8 @@
 // critical path, which only keeps one that came before this chunk did (WEB-116); any other is left alone.
 
 import { store } from '../app/store'
+import type { Opened } from './lapFile'
+import { to } from './routes'
 
 const isLap = (f: File) => /\.pacerlap$/i.test(f.name)
 
@@ -32,14 +34,17 @@ const go = (hash: string) => new Promise<void>((ok) => {
 
 /** One after the other; the last lap that could be opened is the one shown. */
 export async function openLapFiles(files: readonly File[]): Promise<void> {
-  let at: { hash: string; added: boolean } | null = null, line = ''
+  let at: Opened | null = null, line = ''
+  const got: Opened[] = []
   for (const f of files) {
     say(`Opening ${f.name}…`)
     const r = await import('./lapFile').then((m) => m.openLapFile(f), (e) => { console.error(e); return { line: "This didn't load — check the connection and try again." } })
     if ('line' in r) line = files.length > 1 ? `${f.name}: ${r.line}` : r.line
-    else at = r
+    else got.push(at = r)
   }
-  if (at) await go(at.hash)
+  // Several friends of one track are a board (WEB-229); one is a comparison.
+  const track = got[0]?.trackId, many = new Set(got.map((g) => g.by)).size > 1
+  if (at) await go(!many ? at.hash : got.every((g) => g.trackId === track) ? to.friends(track) : to.friends())
   if (line) say(line, true)
   else if (at?.added) hush()
   else say('This lap was here already.')

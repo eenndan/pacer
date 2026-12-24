@@ -165,7 +165,7 @@ async function start(collect: Promise<Collected>): Promise<void> {
 let depth = 0
 addEventListener('dragenter', (e) => {
   e.preventDefault()
-  if (++depth === 1) document.body.classList.add('over')
+  if (++depth === 1 && e.dataTransfer?.types.includes('Files')) document.body.classList.add('over')
 })
 addEventListener('dragleave', () => {
   if (--depth <= 0) {
@@ -209,7 +209,7 @@ addEventListener('drop', (e) => {
   e.preventDefault()
   depth = 0
   document.body.classList.remove('over')
-  if (!e.dataTransfer) return
+  if (!e.dataTransfer?.types.includes('Files')) return   // or a lap dragged inside the page (WEB-230)
   // Once the navigation is there it takes such a drop before this listener (social/openFile.ts).
   const { files } = e.dataTransfer, laps = [...files].filter((f) => /\.pacerlap$/i.test(f.name))
   if (laps[0] && !fromFileList(files)[0]) {

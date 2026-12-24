@@ -6,6 +6,7 @@ import { Feed } from './Feed'
 import { breath } from './localApi'
 import { Empty, Segmented } from '../kit/controls'
 import { pageAt } from '../pages'
+import { onLapLink, turnPage } from './openLap'
 import { parseRoute, type Route } from './routes'
 import { Heading, Later, day } from './ui'
 import { askUnread } from './unread'
@@ -57,6 +58,26 @@ const samePage = (a: Extract<Route, { page: 'more' }>, b: typeof a) => a.path ==
 const EXPLORE: Record<string, string> = { explore: 'Laps', tracks: 'Tracks', records: 'Records', 'explore?drivers': 'Drivers', clubs: 'Clubs', challenges: 'Challenges' }
 const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, href: `#/${value}` }))
 
+/** A page that opened without taking the focus: its heading gets it once it is there, unless the reader has put it elsewhere (WEB-230). */
+let landing: MutationObserver | undefined
+function land(): void {
+  landing?.disconnect()
+  const find = () => [...document.querySelectorAll<HTMLElement>('main.soc h1')].find((h) => h.checkVisibility()), at = location.hash, from = document.activeElement, old = find()
+  let ours: Element | null = null
+  const seek = (): void => {
+    const now = document.activeElement
+    if (location.hash !== at || (now && now !== document.body && now !== from && now !== ours)) return void landing?.disconnect()
+    const h = find()
+    if (!h || h === old || h === now) return      // still watched: a page may draw its head again with its data
+    if (!h.hasAttribute('tabindex')) h.tabIndex = -1
+    ours = h
+    h.focus({ preventScroll: true })
+  }
+  const mo = (landing = new MutationObserver(() => requestAnimationFrame(seek)))
+  mo.observe(document.body, { childList: true, subtree: true })
+  setTimeout(() => mo.disconnect(), 5000)
+}
+
 function SocialApp() {
   const [hash, set] = useState(location.hash)
   // Before the page's own effects: an address it gives itself as it opens (Watch, by replaceState) is not another page (WEB-135).
@@ -67,8 +88,12 @@ function SocialApp() {
       // A new page starts at its top; Home puts itself back where it was (FeedList.tsx), and stays put
       // under a filter, as a lap does under another to compare it with.
       const same = a.page === b.page && (a.page === 'more' ? samePage(a, b as typeof a) : a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
-      if (!same) scrollTo(0, 0)
-      set(location.hash)
+      const show = () => set(location.hash)
+      if (same) { if (b.page === 'more' && innerWidth < 768) land(); show() }   // a conversation opened from the list, which goes
+      else {
+        land()
+        turnPage(b.page === 'lap' ? b.id : null, a.page === 'home', show)
+      }
     }
     addEventListener('hashchange', on)
     on()
@@ -83,7 +108,7 @@ function SocialApp() {
   }, [hash])
   const p = page(parseRoute(hash))
   const { page: on } = parseRoute(hash), at = on === 'explore' && hash.endsWith('?drivers') ? 'explore?drivers' : on
-  return p && <main class="soc">{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}{p}</main>
+  return p && <main class="soc" onClick={onLapLink}>{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}{p}</main>
 }
 
 /** Before the navigation asks for the page: what Home's first screen will want, in one go. */

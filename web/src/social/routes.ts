@@ -98,5 +98,7 @@ export const to = {
   stories: (handle: string) => at('stories', handle),
   recap: (session: string) => at('recap', session),
   puzzle: () => '#/puzzle',
+  /** Friends' laps out of files (WEB-229); of one track, its board. */
+  friends: (trackId?: string) => (trackId ? at('friends', trackId) : '#/friends'),
   collection: (id: string) => at('collection', id),
 }
