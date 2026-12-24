@@ -6,8 +6,9 @@ import { type CanvasSize, downsampleMinMax, niceStep, strokePolyline } from '../
 import { U, gap, kmh, metres } from '../app/format'
 import { fillDelta, glow, plate } from '../app/ink'
 import type { LapTelemetry } from '../social/contracts'
-import { atFraction, deltaTo } from '../social/maths'
-import { type Channel, LEVEL_MS, type Part, SLOTS, type Span, type Spans } from './types'
+import { atFraction, deltaTo, fractionAt } from '../social/maths'
+import { fracAt, xOf } from './axis'
+import { type Axis as Along, type Channel, LEVEL_MS, type Part, SLOTS, type Span, type Spans } from './types'
 import { BOLD, FONT, type Ink, faint, figures } from './useCanvas'
 
 export interface ChartLap { lap: LapTelemetry; /** 0..3: colour, dash and number. */ slot: number; name: string; spans?: Spans }
@@ -19,28 +20,28 @@ export interface ChartModel {
   window: Span; channels: readonly Channel[]; corners: readonly ChartCorner[]
   /** The part chosen, lit. */ lit?: Pick<Part, 'from' | 'to'> | null
   /** The cursor's row says no Δ: it is the question (WEB-217, the puzzle). */ quiet?: boolean
+  /** The x axis; metres when not said. */ along?: Along
 }
 export interface ChartRow { ch: Channel; y: number; h: number }
 /** Where everything is, CSS px: what a pointer and the cursor need. */
-export interface ChartLayout { x0: number; x1: number; top: number; bottom: number; rows: ChartRow[]; window: Span }
+export interface ChartLayout { x0: number; x1: number; top: number; bottom: number; rows: ChartRow[]; window: Span; /** By seconds: the reference's clock at its samples. */ clock?: readonly number[] }
 
 export const PLOT = { l: 40, r: 12, t: 48, b: 22, gap: 14 }
-const WANT: Record<Channel, number> = { delta: 80, speed: 158, across: 70, along: 70, pedals: 0 }, STRIP = 12, STRIP_GAP = 4
+const WANT: Record<Channel, number> = { delta: 80, speed: 158, diff: 70, across: 70, along: 70, pedals: 0 }, STRIP = 12, STRIP_GAP = 4
 const pedalsH = (laps: number): number => laps * STRIP + (laps - 1) * STRIP_GAP
 /** The height at which the rows have their own sizes; a phone's are lower. */
 export function chartHeight(channels: readonly Channel[], laps: number, phone = false): number {
   const rows = channels.reduce((a, c) => a + (c === 'pedals' ? pedalsH(laps) : WANT[c] * (phone ? 0.88 : 1)), 0)
   return Math.round(PLOT.t + PLOT.b + rows + PLOT.gap * Math.max(0, channels.length - 1))
 }
-export function layoutChart({ w, h }: Pick<CanvasSize, 'w' | 'h'>, m: Pick<ChartModel, 'channels' | 'laps' | 'window'>): ChartLayout {
+export function layoutChart({ w, h }: Pick<CanvasSize, 'w' | 'h'>, m: Pick<ChartModel, 'channels' | 'laps' | 'window' | 'along'>): ChartLayout {
   const top = PLOT.t, bottom = h - PLOT.b, fixed = m.channels.includes('pedals') ? pedalsH(m.laps.length) : 0
   const free = bottom - top - PLOT.gap * Math.max(0, m.channels.length - 1) - fixed, want = m.channels.reduce((a, c) => a + WANT[c], 0) || 1
   let y = top
   const rows = m.channels.map((ch) => { const rh = ch === 'pedals' ? fixed : Math.max(10, (free * WANT[ch]) / want), row = { ch, y, h: rh }; y += rh + PLOT.gap; return row })
-  return { x0: PLOT.l, x1: w - PLOT.r, top, bottom, rows, window: m.window }
+  return { x0: PLOT.l, x1: w - PLOT.r, top, bottom, rows, window: m.window, ...(m.along === 's' && m.laps[0] ? { clock: m.laps[0].lap.t } : {}) }
 }
-export const xOf = (l: ChartLayout, f: number): number => l.x0 + ((f - l.window[0]) / (l.window[1] - l.window[0])) * (l.x1 - l.x0)
-export const fracAt = (l: ChartLayout, px: number): number => l.window[0] + Math.min(1, Math.max(0, (px - l.x0) / (l.x1 - l.x0))) * (l.window[1] - l.window[0])
+export { fracAt, xOf }
 
 // ---- the window ---------------------------------------------------------------------------------------------------------
 export const WHOLE: Span = [0, 1]
@@ -58,7 +59,7 @@ export const zoomed = ([a, b]: Span, k: number, at: number, least?: number): Spa
 export const panned = ([a, b]: Span, by: number): Span => { const d = Math.min(1 - b, Math.max(-a, by)); return [a + d, b + d] }
 
 // ---- the figures --------------------------------------------------------------------------------------------------------
-const series = (l: LapTelemetry, ch: Channel): readonly number[] | null => (ch === 'speed' ? l.speed : ch === 'across' ? l.g?.across ?? null : ch === 'along' ? l.g?.along ?? null : null)
+const series = (l: LapTelemetry, ch: Channel, ref: LapTelemetry): readonly number[] | null => (ch === 'diff' ? diffOf(l, ref) : ch === 'speed' ? l.speed : ch === 'across' ? l.g?.across ?? null : ch === 'along' ? l.g?.along ?? null : null)
 const memo = new WeakMap<LapTelemetry, WeakMap<LapTelemetry, number[]>>()
 /** A lap's Δ to the reference, worked out once. */
 export function deltaOf(lap: LapTelemetry, ref: LapTelemetry): number[] {
@@ -68,6 +69,15 @@ export function deltaOf(lap: LapTelemetry, ref: LapTelemetry): number[] {
   if (!d) of.set(lap, (d = deltaTo(lap, ref)))
   return d
 }
+const diffs = new WeakMap<LapTelemetry, WeakMap<LapTelemetry, number[]>>()
+/** A lap's speed less the reference's at the same place, m/s, worked out once. */
+export function diffOf(lap: LapTelemetry, ref: LapTelemetry): number[] {
+  let of = diffs.get(ref)
+  if (!of) diffs.set(ref, (of = new WeakMap()))
+  let d = of.get(lap)
+  if (!d) { const n = lap.speed.length - 1; of.set(lap, (d = lap.speed.map((v, i) => v - atFraction(ref.speed, i / n)))) }
+  return d
+}
 function extent(v: readonly number[], [a, b]: Span): [number, number] {
   const n = v.length - 1
   let lo = Infinity, hi = -Infinity
@@ -75,7 +85,8 @@ function extent(v: readonly number[], [a, b]: Span): [number, number] {
   return [lo, hi]
 }
 interface Axis { lo: number; hi: number; step: number; k: number }
-/** Each row's scale. Δ is symmetric, on what is shown; speed and g are the whole lap's, so a move along the lap keeps them still. */
+const NEAR = 0.35   // of the lap: closer than this the speed's scale is of what is shown, or four laps through a corner are one line
+/** Each row's scale. Δ is symmetric, on what is shown; g is the whole lap's, and speed too until it is close, so a move along the lap keeps them still. */
 const axes = new WeakMap<ChartModel, Map<Channel, Axis | null>>()
 function axisOf(m: ChartModel, ch: Channel): Axis | null {
   let of = axes.get(m)
@@ -92,7 +103,11 @@ function axisFor(m: ChartModel, ch: Channel): Axis | null {
     const hi = Math.ceil(top * 10 - 1e-6) / 10
     return { lo: -hi, hi, step: hi, k: 1 }
   }
-  const all = m.laps.flatMap((l) => { const v = series(l.lap, ch); return v ? extent(v, WHOLE) : [] })
+  if (ch === 'diff') {
+    const top = Math.max(LEVEL_MS, ...m.laps.slice(1).flatMap((l) => extent(diffOf(l.lap, m.laps[0]!.lap), m.window).map(Math.abs))) * U.kmh, hi = Math.max(5, Math.ceil(top / 5 - 1e-6) * 5)
+    return { lo: -hi, hi, step: hi, k: U.kmh }
+  }
+  const all = m.laps.flatMap((l) => { const v = series(l.lap, ch, l.lap); return v ? extent(v, ch === 'speed' && m.window[1] - m.window[0] < NEAR ? m.window : WHOLE) : [] })
   if (!all.length) return null
   if (ch === 'speed') {
     const lo = Math.min(...all) * U.kmh, hi = Math.max(...all) * U.kmh, step = Math.max(10, niceStep(hi - lo, 4)), a = Math.floor(lo / step) * step
@@ -109,7 +124,7 @@ function lineOf(l: ChartLayout, v: readonly number[], Y: (v: number) => number):
   for (let i = i0; i <= i1; i++) { xy[2 * (i - i0)] = xOf(l, i / n); xy[2 * (i - i0) + 1] = Y(v[i]!) }
   return downsampleMinMax(xy)
 }
-const TITLE: Record<Channel, () => string> = { delta: () => 'Δ s', speed: () => U.speed, across: () => 'Across g', along: () => 'Along g', pedals: () => '' }
+const TITLE: Record<Channel, () => string> = { delta: () => 'Δ s', speed: () => U.speed, diff: () => `Δ ${U.speed}`, across: () => 'Across g', along: () => 'Along g', pedals: () => '' }
 
 /** Everything but the cursor. Returns the layout, for the pointer and for drawCursor. */
 export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize, 'w' | 'h'>, ink: Ink, m: ChartModel): ChartLayout {
@@ -120,9 +135,10 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
   // The corners: a band through every row, its name over them where it has room.
   ctx.save()
   ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, size.h); ctx.clip()
-  if (m.lit) { const a = xOf(l, m.lit.from), b = xOf(l, m.lit.to); ctx.fillStyle = ink.hair2; ctx.fillRect(a, top - 18, b - a, bottom - top + 18) }
+  // The chosen part: a line over it and a light tint, never a slab the laps are lost in.
+  if (m.lit) { const a = xOf(l, m.lit.from), b = xOf(l, m.lit.to); ctx.fillStyle = ink.hair; faint(ctx, 0.6, () => ctx.fillRect(a, top, b - a, bottom - top)); ctx.fillStyle = ink.fg; ctx.fillRect(a, top - 1, b - a, 2) }
   ctx.fillStyle = ink.hair
-  for (const c of m.corners) { const a = xOf(l, c.enter), b = xOf(l, c.exit); if (b > x0 && a < x1) faint(ctx, m.window[1] - m.window[0] < 0.3 ? 0.3 : 0.75, () => ctx.fillRect(a, top, b - a, bottom - top)) }
+  for (const c of m.corners) { const a = xOf(l, c.enter), b = xOf(l, c.exit); if (b > x0 && a < x1) faint(ctx, m.lit && m.lit.from < c.apex && m.lit.to > c.apex ? 0 : m.window[1] - m.window[0] < 0.3 ? 0.3 : 0.75, () => ctx.fillRect(a, top, b - a, bottom - top)) }
   ctx.restore()
   ctx.font = BOLD
   ctx.textAlign = 'center'
@@ -134,12 +150,13 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
     ctx.fillText(text, x, top - 9)
     free = x + half
   }
-  // Distance along the reference.
-  const len = ref.lap.lengthM * U.m, step = niceStep((m.window[1] - m.window[0]) * len, Math.max(2, (x1 - x0) / 110))
+  // Distance along the reference, or its seconds.
+  const clock = l.clock, len = clock ? clock[clock.length - 1]! : ref.lap.lengthM * U.m, on = (f: number): number => (clock ? atFraction(clock, f) : f * len), lo = on(m.window[0]), hi = on(m.window[1])
+  const step = niceStep(hi - lo, Math.max(2, (x1 - x0) / 110)), unit = clock ? 's' : U.dist
   ctx.font = FONT
   ctx.fillStyle = ink.fg3
-  for (let d = Math.ceil((m.window[0] * len) / step) * step, first = true; d <= m.window[1] * len + 1e-6; d += step) {
-    const text = first ? `${+d.toFixed(1)} ${U.dist}` : String(+d.toFixed(1)), half = ctx.measureText(text).width / 2, x = Math.min(x1 - half, xOf(l, d / len))
+  for (let d = Math.ceil(lo / step - 1e-9) * step, first = true; d <= hi + 1e-6; d += step) {
+    const text = first ? `${+d.toFixed(1)} ${unit}` : String(+d.toFixed(1)), half = ctx.measureText(text).width / 2, x = Math.min(x1 - half, xOf(l, clock ? fractionAt(clock, d) : d / len))
     ctx.fillText(text, Math.max(half, x), bottom + 12)
     first = false
   }
@@ -156,7 +173,7 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
       ctx.strokeStyle = zero ? ink.hair2 : ink.hair
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke()
       ctx.fillStyle = ink.fg3
-      const text = r.ch === 'speed' ? String(Math.round(v)) : zero ? '0' : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}`
+      const text = r.ch === 'speed' ? String(Math.round(v)) : zero ? '0' : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(r.ch === 'diff' ? 0 : 1)}`
       figures(ctx, text, x0 - 7, Math.min(r.y + r.h - 4, Math.max(r.y + 5, y)), 'right')
     }
     ctx.save()
@@ -165,10 +182,17 @@ export function drawCharts(ctx: CanvasRenderingContext2D, size: Pick<CanvasSize,
       if (own) fillDelta(ctx, l, r, ink, lineOf(l, deltaOf(own.lap, ref.lap), Y), Y(0))
       line(ctx, ink, ref.slot, new Float32Array([x0, Y(0), x1, Y(0)]), 1.5)
       for (const k of order(m, false)) { const p = m.laps[k]!; line(ctx, ink, p.slot, lineOf(l, deltaOf(p.lap, ref.lap), Y), k === m.focus ? 2.5 : 1.75) }
+    } else if (r.ch === 'diff') {
+      // Inside the band GPS cannot tell two speeds apart.
+      const y = Y(LEVEL_MS)
+      ctx.fillStyle = ink.hair
+      ctx.fillRect(x0, y, x1 - x0, Y(-LEVEL_MS) - y)
+      line(ctx, ink, ref.slot, new Float32Array([x0, Y(0), x1, Y(0)]), 1.5)
+      for (const k of order(m, false)) { const p = m.laps[k]!; line(ctx, ink, p.slot, lineOf(l, diffOf(p.lap, ref.lap), Y), k === m.focus ? 2.5 : 1.75) }
     } else {
       if (r.ch === 'speed' && own) fillSpeed(ctx, l, ink, own.lap.speed, ref.lap.speed, Y)
       if (r.ch === 'speed') glow(ctx, r, ink.slots[(own ?? ref).slot]!, lineOf(l, (own ?? ref).lap.speed, Y))
-      for (const k of order(m, true)) { const p = m.laps[k]!, v = series(p.lap, r.ch); if (v) line(ctx, ink, p.slot, lineOf(l, v, Y), k === m.focus || (!own && !k) ? 2.5 : 1.75) }
+      for (const k of order(m, true)) { const p = m.laps[k]!, v = series(p.lap, r.ch, ref.lap); if (v) line(ctx, ink, p.slot, lineOf(l, v, Y), k === m.focus || (!own && !k) ? 2.5 : 1.75) }
     }
     ctx.restore()
     // The row's name, on a plate of its own so that a line never runs through it.
@@ -273,8 +297,8 @@ export function drawCursor(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartMode
   if (x >= l.x0 - 1 && x <= l.x1 + 1) for (const r of l.rows) {
     const a = axisOf(m, r.ch)
     if (!a) continue
-    for (const k of order(m, r.ch !== 'delta')) {
-      const p = m.laps[k]!, v = r.ch === 'delta' ? deltaOf(p.lap, ref.lap) : series(p.lap, r.ch)
+    for (const k of order(m, r.ch !== 'delta' && r.ch !== 'diff')) {
+      const p = m.laps[k]!, v = r.ch === 'delta' ? deltaOf(p.lap, ref.lap) : series(p.lap, r.ch, ref.lap)
       if (!v) continue
       const y = yOf(r, a, atFraction(v, at))
       if (y < r.y - 3 || y > r.y + r.h + 3) continue
@@ -287,6 +311,22 @@ export function drawCursor(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartMode
     }
   }
   reading(ctx, ink, m, l, readingAt(m, hover ?? at))
+  for (const r of l.rows) if (r.ch === 'diff' || r.ch === 'across' || r.ch === 'along') told(ctx, ink, m, l, r, hover ?? at)
+}
+/** The figures of a row the top line has none of, at its right end. */
+function told(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: ChartLayout, r: ChartRow, at: number): void {
+  const ref = m.laps[0]!, all = m.laps.flatMap((p, k) => { const v = r.ch === 'diff' && !k ? null : series(p.lap, r.ch, ref.lap); return v ? [{ slot: p.slot, v: atFraction(v, at) }] : [] }), each = r.ch === 'diff' ? 48 : 58
+  if (!all.length || l.x1 - l.x0 < 80 + each * all.length) return
+  const x = l.x1 - each * all.length - 4, y = r.y + 9.5
+  ctx.textBaseline = 'middle'
+  plate(ctx, ink, x - 4, r.y, each * all.length + 8, 19)
+  all.forEach((p, k) => {
+    badge(ctx, ink, x + 7 + k * each, y, p.slot, 6)
+    const s = r.ch === 'diff' ? (p.v * U.kmh).toFixed(0) : p.v.toFixed(2), n = Number(s)
+    ctx.font = BOLD
+    ctx.fillStyle = ink.fg
+    figures(ctx, `${n < 0 ? '−' : n > 0 ? '+' : ''}${s.replace('-', '')}`, x + 16 + k * each, y)
+  })
 }
 /** The top row: the place, then a column a lap, each with its number, its speed and its Δ. */
 function reading(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: ChartLayout, r: Reading): void {
@@ -306,7 +346,7 @@ function reading(ctx: CanvasRenderingContext2D, ink: Ink, m: ChartModel, l: Char
     ctx.fillStyle = ink.fg
     let at = x + 18 + figures(ctx, p.speed, x + 18, y)
     if (!tight) { ctx.font = FONT; ctx.fillStyle = ink.fg3; ctx.fillText(U.speed, at + 3, y); at += 3 + ctx.measureText(U.speed).width }
-    if (p.delta === null || (tight && r.laps.length > 3)) return
+    if (p.delta === null || (tight && each < 72)) return
     const v = Math.abs(p.delta) < 0.0005 ? 0 : p.delta
     ctx.font = BOLD
     ctx.fillStyle = !v ? ink.fg2 : v > 0 ? ink.loss : ink.gain

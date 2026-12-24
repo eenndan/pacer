@@ -1,8 +1,10 @@
 [data-slot] { --ink: var(--me); } [data-slot="1"] { --ink: var(--rival); } [data-slot="2"] { --ink: var(--third); } [data-slot="3"] { --ink: var(--fourth); }
 .cs-dot { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 11px; line-height: 1; font-weight: 800; font-style: normal; }
-.cs-lap:focus-visible, .cs-add:focus-visible { outline-offset: -2px; }
+:is(.cs-lap-go, .cs-ref):focus-visible, .cs-add:focus-visible { outline-offset: -2px; }
 .cs-tray { display: flex; gap: var(--s2); min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.cs-lap { position: relative; display: flex; align-items: center; gap: 10px; flex: 0 1 280px; min-width: 212px; min-height: 56px; padding: 0 var(--s3) 0 10px; border: 0; border-radius: var(--r-m); background: var(--sf1); color: var(--fg); text-align: left; overflow: hidden; transition: background var(--d-2); }
+.cs-lap { position: relative; display: flex; align-items: center; gap: 10px; flex: 0 1 280px; min-width: 212px; border-radius: var(--r-m); background: var(--sf1); overflow: hidden; transition: background var(--d-2); }
+.cs-lap { gap: 0 !important; } .cs-lap-go { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; min-height: 56px; padding: 0 var(--s3) 0 10px; border: 0; background: none; color: var(--fg); text-align: left; }
+.cs-ref { display: grid; place-items: center; flex: none; width: 44px; align-self: stretch; margin-left: -8px; padding: 0; border: 0; background: none; color: var(--fg-3); } @media (hover: hover) { .cs-ref:hover { color: var(--fg); } } .cs-link { flex: none; align-self: center; margin-left: auto; }
 .cs-lap::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ink); }
 .cs-lap[data-focus] { background: var(--sf2); } @media (hover: hover) { .cs-lap:hover { background: var(--sf3); } }
 .cs-face { position: relative; flex: none; } .cs-face > .cs-dot { position: absolute; right: -4px; bottom: -3px; box-shadow: 0 0 0 2px var(--sf1); }
@@ -11,7 +13,7 @@
 .cs-add { display: inline-flex; align-items: center; gap: var(--s2); flex: none; min-height: 56px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: none; box-shadow: inset 0 0 0 1.5px var(--hair-2); color: var(--fg); font-size: 14px; font-weight: 650; } @media (hover: hover) { .cs-add:hover { background: var(--sf1); } }
 .cs-share { display: flex; align-items: center; gap: var(--s2); } .cs-share > .k-btn { min-width: 0; padding-inline: 14px; } .cs-share > .primary { flex: 1; } .cs-share > .k-icon-btn { flex: none; background: var(--sf2); } .cs-share-no { margin: 0; }
 @media (max-width: 767px) { .cs-tray { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } .cs-add { flex: none; width: 44px; min-height: 56px; padding: 0; justify-content: center; } .cs-add > span { display: none; }
-  .cs-lap { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 1fr 1fr; flex: 1 0 152px; min-width: 0; padding: 7px 6px 7px 11px; gap: 0 10px; } .cs-face { grid-row: 1 / 3; } .cs-face .k-av { --av: 32px !important; }
+  .cs-ref { display: none; } .cs-lap { flex: 1 0 152px; min-width: 0; } .cs-lap-go { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 1fr 1fr; padding: 7px 6px 7px 11px; gap: 0 10px; } .cs-face { grid-row: 1 / 3; } .cs-face .k-av { --av: 32px !important; }
   .cs-lap .who { align-self: end; } .cs-lap .who small { display: none; } .cs-lap .who b { font-size: 13px; line-height: 18px; } .cs-lap .fig { display: flex; align-items: baseline; gap: 4px; text-align: left; font-size: 13px; letter-spacing: -.02em; line-height: 20px; } 
   .cs-tray[data-n="2"] .fig > small { display: none; } .cs-tray:is([data-n="3"], [data-n="4"]) > .cs-lap { flex-basis: 176px; } }
 .cs-share:has(> :nth-child(4)) > .primary > svg { display: none; }
