@@ -38,14 +38,14 @@ export function Workspace(props: { q: ReviewRequest; laps: Laps; lit: number | n
   return (
     <div class="rw">
       <section>
-        <h2 class="k-head">Where the time goes</h2>
-        <Losses rows={laps.rows} lit={lit} asked={q.corners} all={all} onPick={pick} />
+        <h2 class="k-head">{laps.vs ? 'Where the time goes' : 'Corners'}</h2>
+        <Losses rows={laps.rows} lit={lit} asked={q.corners} alone={!laps.vs} all={all} onPick={pick} />
         {laps.rows.length > 4 ? <button type="button" class="rw-more" onClick={() => showAll(!all)}>{all ? 'Fewer corners' : 'All corners'}</button> : null}
       </section>
       <section class="rw-new" aria-label="New note">
         <Segmented label="Kind of note" value={kind} onChange={setKind} options={(['try', 'keep', 'question'] as const).map((k) => ({ value: k, label: KINDS[k].label, icon: KINDS[k].icon }))} />
         <div class="rw-place"><span class="rw-chip"><Icon name="map-pin" size={16} fill />{said}</span><button type="button" class="rw-here" onClick={() => { const f = props.stage.current?.at() ?? 0; setHere(f); props.onLit(cornerAt(laps, f)?.n ?? null) }}>Use the cursor's place</button></div>
-        <Facts row={row} />
+        <Facts row={laps.vs ? row : undefined} />
         <textarea ref={field} rows={2} maxLength={280} placeholder={kind === 'keep' ? 'What is good here?' : kind === 'question' ? 'What do you want to know?' : 'What should they try?'} aria-label={`Note at ${said}`} value={text} onInput={(e) => change({ writing: e.currentTarget.value })} />
         {text ? null : <div class="rw-hints">{hints.map((h) => <button key={h} type="button" class="k-chip" onClick={() => { change({ writing: h }); field.current?.focus() }}>{h}</button>)}</div>}
         <button type="button" class="k-btn wide" disabled={!loose} onClick={add}><Icon name="plus" size={18} />Add note at {said}</button>
