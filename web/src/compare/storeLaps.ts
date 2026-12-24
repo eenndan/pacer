@@ -51,7 +51,7 @@ export async function slotOf(key: string): Promise<Slot | null> {
   try {
     if (key.startsWith('open-')) return (await openSlots()).slots.find((x) => x.key === key) ?? null
     if (key.startsWith('rec:')) return await libraryLap(key)
-    return { key, post: await api.post(key), tele: null }
+    return { key, post: await api.post(key), tele: null, whole: true }
   } catch { return null }
 }
 export const fromPost = (post: LapPost): Slot => ({ key: post.id, post, tele: null })

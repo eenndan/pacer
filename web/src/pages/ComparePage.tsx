@@ -70,13 +70,13 @@ type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st }: { st: Studio }) {
   const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), [tab, turn] = useState<Tab>('losses'), two = slots.length > 1
-  const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && x.post.media?.state === 'ready')
+  const ids = slots.map((x) => x.key).join(' '), film = slots.some((x) => x.post.media && x.post.media.state !== 'failed')
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
     let live = true
     for (const x of slots) if (!x.tele && !x.failed) void telemetryFor(x).then((tele) => { if (live) st.update(x.key, { tele }) }, () => { if (live) st.update(x.key, { failed: 'no telemetry' }) })
     // A list has a lap without its film's address.
-    for (const x of slots) if (!x.local && x.post.media?.state === 'ready' && !x.post.media.video) void api.post(x.key).then((post) => { if (live) st.update(x.key, { post }) }, () => {})
+    for (const x of slots) if (!x.local && !x.whole) void api.post(x.key).then((post) => { if (live) st.update(x.key, { post, whole: true }) }, () => {})
     remember(slots.map((x) => x.key))
     document.title = `${slots.map((x) => nameOf(x.post)).join(' v ')} — Pacer`
     return () => { live = false }

@@ -1,6 +1,6 @@
 // The laps on the table (WEB-212): one to four, the reference first. A press opens what can be done with one; dragged onto the first it is the reference.
 import { gap } from '../app/format'
-import { actionsFor, openSend } from '../community/actions'
+import { action, openSend } from '../community/actions'
 import type { Attach } from '../community/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -8,6 +8,7 @@ import { LapTime } from '../kit/marks'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
 import { to } from '../social/routes'
+import { lineOf } from '../social/ui'
 import { nameOf } from './CompareStage'
 import { openPicker } from './Picker'
 import { type Studio, useStudio } from './store'
@@ -60,15 +61,15 @@ export function Share(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots)
   useStudio(st, (s) => s.focus)
   if (slots.length < 2) return null
-  const what = attachOf(st), more = what ? actionsFor(what).slice(0, 4) : []
-  const copy = async (): Promise<void> => { try { await navigator.clipboard.writeText(location.href); toast('Link copied') } catch { toast('The link is in the address bar') } }
+  const what = attachOf(st), own = st.s.slots[st.s.focus]
   if (!what) return <p class="k-meta cs-share-no">Share your lap to send or post this comparison.</p>
+  const go = (id: string) => (e: MouseEvent) => { const w = attachOf(st); if (w) void Promise.resolve(action(id)?.run(w, e.currentTarget as HTMLElement)).catch((x) => toast(lineOf(x), { bad: true })) }
   return (
     <div class="cs-share">
-      {more.map((a, k) => <button key={a.id} type="button" class={k ? 'k-btn' : 'k-btn primary'} onClick={(e) => { const w = attachOf(st); if (w) void a.run(w, e.currentTarget) }}><Icon name={a.icon as 'plus'} size={20} />{a.label}</button>)}
-      {more.length ? null : <button type="button" class="k-btn primary" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>}
-      <button type="button" class="k-icon-btn" aria-label="Copy the link" title="Copy the link" onClick={() => void copy()}><Icon name="link-simple" size={22} /></button>
-      {more.length ? <button type="button" class="k-icon-btn" aria-label="More ways to send it" title="More" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="dots-three" size={24} /></button> : null}
+      <button type="button" class="k-btn primary" onClick={go('analysis')}><Icon name="chart-line" size={20} />Post analysis</button>
+      <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
+      <button type="button" class="k-btn" onClick={go('duel')}><Icon name="lightning" size={20} />Duel</button>
+      {own?.post.mine ? <button type="button" class="k-btn" onClick={go('review')}><Icon name="chat-circle-dots" size={20} />Ask for a review</button> : null}
     </div>
   )
 }

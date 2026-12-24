@@ -18,6 +18,8 @@ export interface Slot {
   /** Read from this browser, never shared: it can be neither linked to nor posted. */
   local?: boolean
   failed?: string
+  /** The post itself, not as a list has it: with its film. */
+  whole?: boolean
 }
 export interface State {
   slots: Slot[]

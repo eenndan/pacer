@@ -13,3 +13,4 @@
 .cs-pin .cmp-stage[data-n="1"] { --ar: 1.45; }
 .cs-tab { min-height: 60vh; }
 .cs-keys { margin: 0; } .cs-keys > div { display: flex; gap: var(--s4); min-height: 36px; align-items: center; } .cs-keys dt { width: 72px; font-weight: 700; } .cs-keys dd { margin: 0; color: var(--fg-2); }
+.soc:has(> .cs, > .cv) { max-width: none; padding-inline: 0; } .soc :is(.cs, .cv, .cp) h2.k-head { font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }

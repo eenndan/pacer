@@ -30,7 +30,7 @@ async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; clo
   const ahead = learn && best ? learn.laps.filter((l) => l.post.id !== mine[0]?.ref.id || learn.laps.length === 1).map((l): Pair => ({ ref: l.post, own: best })) : []
   const kept = recents().filter((r) => !r.ids.some((i) => /^(open-|rec:)/.test(i))).slice(0, 6), found = await lapsOf(kept.flatMap((r) => r.ids.slice(0, 2)))
   const last = flat(kept.map((r): Pair | null => { const [ref, own] = r.ids.map((i) => found.get(i)); return ref && own ? { ref, own } : null }))
-  const tight = book.flatMap((t) => t.classes.flatMap((c) => (c.marginS !== null && c.marginS > 0 ? [{ id: t.track.id, c }] : []))).sort((a, b) => a.c.marginS! - b.c.marginS!).slice(0, 7)
+  const tight = book.flatMap((t) => t.classes.flatMap((c) => (c.marginS !== null && c.marginS >= 0.15 ? [{ id: t.track.id, c }] : []))).sort((a, b) => a.c.marginS! - b.c.marginS!).slice(0, 7)
   const close = flat(await Promise.all(tight.map(async ({ id, c }): Promise<Pair | null> => { const [a, b] = await api.leaderboard(id, { vehicleClass: c.vehicleClass }); return a && b ? { ref: a.post, own: b.post } : null })))
   return { mine, ahead, last, close }
 }
@@ -50,7 +50,7 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
   )
 }
 export function CompareStart() {
-  const got = useAsync(pairs, []), d = got.data, hero = d ? d.mine[0] ?? d.close[0] : null
+  const got = useAsync(pairs, []), d = got.data, hero = d ? d.mine[0] ?? d.close.find((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4) ?? d.close[0] : null
   const row = (title: string, all: Pair[]) => (all.length ? <section class="cv-row"><h2 class="k-head">{title}</h2><div class="cv-strip">{all.map((p) => <PairCard key={`${p.ref.id} ${p.own.id}`} pair={p} />)}</div></section> : null)
   return (
     <div class="k-page cv">
@@ -60,7 +60,7 @@ export function CompareStart() {
       </header>
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}
       {!d ? <><Skeleton ratio="16 / 7" radius={18} /><div class="cv-strip">{[0, 1, 2, 3].map((i) => <span key={i} class="cv-card"><Skeleton ratio="4 / 3" radius={18} /></span>)}</div></> : <>
-        {hero ? <section class="cv-hero"><h2 class="k-head">{d.mine[0] ? (hero.ref.lapTimeS <= hero.own.lapTimeS ? 'You against the record' : 'You and who is next') : 'The closest record'}</h2><PairCard pair={hero} big /></section> : null}
+        {hero ? <section class="cv-hero"><h2 class="k-head">{d.mine[0] ? (hero.ref.lapTimeS <= hero.own.lapTimeS ? 'You against the record' : 'You and who is next') : 'The record and who is after it'}</h2><PairCard pair={hero} big /></section> : null}
         {row('Just ahead of you', d.ahead)}
         {row('Your last comparisons', d.last)}
         {row('Your other tracks', d.mine.slice(1))}
