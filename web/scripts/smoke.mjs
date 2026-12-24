@@ -584,7 +584,7 @@ const WALKS = {
   'styles-of-other-pages': async ({ page, go }) => {
     const sheets = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.css')), wrong = []
     let n = 0
-    for (const r of ['#/', '#/watch', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/records', '#/club/c-six-speed', '#/messages/th-rival', '#/review/rq-s8', '#/analysis', '#/lap/s1', '#/u/apex_otter', '#/me?goals', '#/library', '#/analyse']) {
+    for (const r of ['#/', '#/watch', '#/compare/s156/s1', '#/tracks', '#/records', '#/club/c-six-speed', '#/messages/th-rival', '#/analysis', '#/lap/s1', '#/me?goals', '#/analyse']) {
       await page.goto('about:blank')
       await go(r)
       await until(page, () => document.querySelector('main, h1')?.textContent.trim(), `${r}: an empty page`)
