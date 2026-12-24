@@ -44,7 +44,7 @@ body:is([data-page=analyse], [data-page=watch], [data-page=compare], [data-page=
 
 /* In the open recording's header line. */
 #nav-do { display: inline-flex; align-items: center; gap: var(--s2); }
-#nav-do > button { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 650; } #nav-do > a { color: var(--fg-2); font-size: var(--t-s); }
+#nav-do > a { color: var(--fg-2); font-size: var(--t-s); }
 @media (max-width: 1080px) { #nav-do > .others { display: none; } }
 .video-only-line > #nav-do { margin-left: auto; }
 .nav-more { margin-top: var(--s3); } .nav-more > .k-row { min-height: 56px; }
@@ -58,5 +58,7 @@ body:is(.social, .home) > #social { display: block; }
   max-width: calc(100vw - var(--rail) - 2 * var(--s3)); margin: 0; padding-left: var(--s4); border-radius: var(--r-m); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 #lapnote.bad { background: var(--err); } #lapnote button { flex: none; border: 0; background: none; color: inherit; font-size: 14px; font-weight: 800; }
 @media (forced-colors: active) { .nav-i[aria-current]::before, .activity.new::before { forced-color-adjust: none; background: Highlight !important; } }
-/* On a phone the header's line has no room for all of it: what is done goes under the name. */
-@media (max-width: 767px) { .track-end:has(> #nav-do) { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; gap: var(--s2); } .track-end > :is(.demo-own, .open-other) { margin-left: auto; } }
+/* The head has a Share menu of its own (WEB-209): these two are only pressed by "Post a lap" (shareFirst.ts). */
+#nav-do > button { display: none; }
+/* Its seven buttons were wider than a phone. Another recording is opened from Create. */
+@media (max-width: 767px) { .head-acts > a.act.round { display: none; } }
