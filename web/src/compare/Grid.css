@@ -1,5 +1,5 @@
 /* Three or four laps on the stage (WEB-271). A computer: two by two. A phone: one large, the others small in a row under it; a press makes one large. */
-.cmp-stage[data-grid] { --sar: var(--ar) !important; }
+.cmp .cmp-stage[data-grid] { --sar: var(--ar) !important; }
 .cs .cs-stage .cmp:has([data-grid]):not([data-full]) { --c-h: max(320px, min(62vh, calc(100vh - 330px))); }
 .cmp-stage[data-grid] .cmp-pic { width: calc(50% - 1px); height: calc(50% - 1px); left: 0; top: 0; }
 .cmp-stage[data-grid] .b { left: calc(50% + 1px) !important; }

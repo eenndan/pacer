@@ -61,7 +61,7 @@ for (const [what, b] of Object.entries({ 'no frame': jpeg(0xff, 0xda, 0, 3, 0), 
     Object.assign(self, { registration: there(ms) })
     waits.length = 0
     sw([{ url: './' }])
-    same(`a new version, the one there last asked ${ms} ms ago`, [await install(), waits.length, waits.every((w) => w <= 1000)], ['installed', ms > 1000 ? 0 : 10, true])
+    same(`a new version, the one there last asked ${ms} ms ago`, [await install(), waits.length, waits.every((w) => w <= 1000)], ['installed', ms > 1000 ? 0 : 60, true])
   }
   Object.assign(self, { registration: {} })
   sw([{ url: './' }, { url: 'assets/a-12345678.js' }])

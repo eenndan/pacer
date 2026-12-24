@@ -92,7 +92,8 @@ export function collection<T extends Kept>(name: string): Collection<T> {
       wrote(name)
       return is
     },
-    async remove(...ids) { await write((s) => { for (const id of ids) s.delete([name, id]) }); wrote(name) },
+    // Nothing to take away is no write, and where no such store can be (the reference server, in Node) there is nothing (WEB-279).
+    async remove(...ids) { if (!ids.length || typeof indexedDB === 'undefined') return; await write((s) => { for (const id of ids) s.delete([name, id]) }); wrote(name) },
   }
 }
 

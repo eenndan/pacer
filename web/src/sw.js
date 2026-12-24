@@ -57,8 +57,9 @@ const QUIET_MS = 1000
 let asked = 0   // when a page last asked this version for something
 self.addEventListener('message', (event) => event.ports[0]?.postMessage(Date.now() - asked))
 async function quiet() {
-  // Ten looks at most: a page that never rests does not keep a version out. One that does not answer (an earlier build) is taken for quiet.
-  for (let i = 0; i < 10 && self.registration.active; i++) {
+  // A minute at most: a page that never rests does not keep a version out. Ten seconds were too few for a slow computer still at its first page:
+  // the change of places then came in the middle of its requests, and hung for more than a minute (WEB-280). One that does not answer (an earlier build) is taken for quiet.
+  for (let i = 0; i < 60 && self.registration.active; i++) {
     const ms = await new Promise((ok) => {
       const { port1, port2 } = new MessageChannel()
       port1.onmessage = (e) => ok(e.data)
