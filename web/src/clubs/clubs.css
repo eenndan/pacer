@@ -2,7 +2,6 @@
 .cb-cover { position: relative; display: flex; align-items: flex-end; min-height: 300px; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .cb-cover > .k-art { position: absolute; inset: 0 0 0 auto; width: 60%; height: 100%; } .cb-cover::after { content: ""; position: absolute; inset: 30% 0 0; background: linear-gradient(#0000, #0b0b0de6); pointer-events: none; }
 .cb-id { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s5); } .soc .bd .cb-id h1 { color: #fff; font-size: 34px; line-height: 38px; } .cb-id p { color: #d6d6dc; }
 .cb-id .bd-faces .k-meta { color: #d6d6dc; } .soc .cb-cover > .cb-pic { position: absolute; z-index: 2; right: var(--s3); top: var(--s3); }
-.cb-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); align-items: start; }
 
 /* A day: the track, and over it who drove. */
 .cb-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
@@ -37,6 +36,6 @@
 .cd-in { padding: 0 0 var(--s3) 50px; } .cd-in ol { margin: 0 0 var(--s2); padding: 0; list-style: none; } .cd-in li { display: flex; justify-content: space-between; gap: var(--s3); min-height: 30px; align-items: center; font-size: 15px; } .cd-in li b { font-weight: 600; }
 .cd-go { position: sticky; z-index: 3; bottom: calc(var(--bar-b) + var(--s3)); }
 .cb-mine { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
-@media (max-width: 1100px) { .cd { grid-template-columns: minmax(0, 1fr); } .cb-two, .cb-bench, .cb-week { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .cd { grid-template-columns: minmax(0, 1fr); } .cb-bench, .cb-week { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) { .cb-cover { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .cb-id { padding: var(--s4) var(--gutter); } .soc .bd .cb-id h1 { font-size: 28px; line-height: 32px; } .cd .kg-list { grid-template-columns: minmax(0, 1fr); } .cb-cover > .k-art { inset: 0; width: 100%; height: calc(100% - 150px); } .cb-cover { min-height: 340px; } .cb-turn { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .cb-days { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding: var(--gutter); scrollbar-width: none; } .cb-days > li { flex: 0 0 82%; scroll-snap-align: start; } .cd-main { order: 0; } }
 .cb-cover:not(:has(> .k-art)) { min-height: 0; padding-block: var(--s6) 0; }
