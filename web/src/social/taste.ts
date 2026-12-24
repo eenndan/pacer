@@ -1,5 +1,5 @@
 // What this place is, in one look (WEB-228): in the first visitor's card two of the sample's laps are driven, seen from above, with the difference
-// where they are. The laps and the figure are the ones the studio opens on. Three rounds, then it stands still until it is pointed at.
+// where they are. The laps and the figure are the ones the studio opens on. Two rounds, then it stands still until it is pointed at.
 import { factsOf, type Facts } from '../community/facts'
 import { lapsOf, reader } from '../community/reader'
 import { inkOf } from '../app/ink'
@@ -10,7 +10,7 @@ import { atFraction, fractionAt, rankLaps, ranked } from './maths'
 import { to } from './routes'
 import './taste.css'
 
-const RATE = 2, ROUNDS = 3, GAP_S = 1.4, ACROSS_M = 130   // times as fast as driven; a gap one can see
+const RATE = 2, ROUNDS = 2, GAP_S = 1.4, ACROSS_M = 130   // times as fast as driven; a gap one can see
 
 /** A record and a lap of the same class and weather some way behind it. */
 async function two(): Promise<[LapPost, LapPost] | null> {
@@ -50,7 +50,8 @@ function start(box: HTMLElement, f: Facts): void {
     drawDots(x, size, ink, v, ([[own, 1], [ref, 0]] as const).map(([lap, slot]) => { const [px, py] = at(lap, t); return { x: px, y: py, slot, tail: [1.2, 1, 0.8, 0.6, 0.4, 0.2, 0].map((s) => at(lap, t - s)) } }), 9)
     // At the place the slower one has reached: how much later it is there.
     const f = fractionAt(own.t, t), d = atFraction(own.t, f) - atFraction(ref.t, f)
-    gap.textContent = `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)} s`
+    const text = `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)} s`
+    if (text !== gap.textContent) gap.textContent = text
   }
   const step = (ms: number) => {
     t += last ? Math.min(0.05, (ms - last) / 1000) * RATE : 0

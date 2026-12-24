@@ -43,14 +43,17 @@ const io = new IntersectionObserver((es) => {
   for (const e of es) { const p = all.get(e.target); if (p) p.part = e.intersectionRatio }
   choose()
 }, { threshold: [0, 0.3, 0.6, 0.8, 1] })
-/** The nearest to the middle of those at least six tenths in view. */
+/** The nearest to the middle of those at least six tenths in view, and with their foot in view: from the driver's seat the kart is down
+ *  there, and a still of it gave way to an empty road (WEB-228). */
 function choose(): void {
   clearTimeout(asked)
   asked = window.setTimeout(() => {
     let best: Player | null = null, near = Infinity
+    const foot = innerHeight - (parseFloat(getComputedStyle(document.body).paddingBottom) || 0)
     if (!document.hidden) for (const p of all.values()) {
       if (p.part < 0.6 || !p.box.isConnected) continue
       const r = p.box.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - innerHeight / 2)
+      if (r.bottom - 0.12 * r.height > foot) continue
       if (d < near) { near = d; best = p }
     }
     if (best === on) return

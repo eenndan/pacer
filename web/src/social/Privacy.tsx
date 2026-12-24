@@ -93,23 +93,23 @@ export default function Privacy(props: { onGone: () => void }) {
   return (
     <div class="soc-privacy">
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
-      <section class="st-group" aria-labelledby="st-priv"><h2 id="st-priv">Privacy</h2>
-        <div class="st-row"><span>Who sees a new lap<small>Only public laps count for records</small></span><Segmented label="Who sees a new lap" options={choices(VISIBILITIES, WHO)} value={rules.visibility} onChange={(v) => set({ visibility: v })} /></div>
-        <div class="st-row"><span>Who can comment</span><Segmented label="Who can comment" options={choices(COMMENTERS, TALK)} value={rules.comments} onChange={(v) => set({ comments: v })} /></div>
-        <div class="st-row"><span>Who can publish a comparison with my laps</span><Segmented label="Who can publish a comparison with my laps" options={choices(COMMENTERS, TALK)} value={rules.compare ?? 'everyone'} onChange={(v) => set({ compare: v })} /></div>
-        <div class="st-row"><span>Who can message me<small>Anyone else can send a request</small></span><Segmented label="Who can message me" options={choices(MESSAGERS, WRITE)} value={rules.messages ?? 'following'} onChange={(v) => set({ messages: v })} /></div>
-        <details class="st-more"><summary>What a shared lap holds</summary>
+      <section class="set-group" aria-labelledby="set-priv"><h2 id="set-priv">Privacy</h2>
+        <div class="set-row"><span>Who sees a new lap<small>Only public laps count for records</small></span><Segmented label="Who sees a new lap" options={choices(VISIBILITIES, WHO)} value={rules.visibility} onChange={(v) => set({ visibility: v })} /></div>
+        <div class="set-row"><span>Who can comment</span><Segmented label="Who can comment" options={choices(COMMENTERS, TALK)} value={rules.comments} onChange={(v) => set({ comments: v })} /></div>
+        <div class="set-row"><span>Who can publish a comparison with my laps</span><Segmented label="Who can publish a comparison with my laps" options={choices(COMMENTERS, TALK)} value={rules.compare ?? 'everyone'} onChange={(v) => set({ compare: v })} /></div>
+        <div class="set-row"><span>Who can message me<small>Anyone else can send a request</small></span><Segmented label="Who can message me" options={choices(MESSAGERS, WRITE)} value={rules.messages ?? 'following'} onChange={(v) => set({ messages: v })} /></div>
+        <details class="set-more"><summary>What a shared lap holds</summary>
           <p>Your name and handle; the track's name, length and outline; the lap time and its thirds, and those of every lap when it is a session; speed, line and g-forces along the lap; class, conditions and caption; the day you shared it. With a video: the lap's picture and sound.</p>
           <p><b>Not in it:</b> the place on Earth, the recording's file name, when it was recorded, the camera. The outline is true to scale, so someone who knows the circuit can recognise it.</p></details>
       </section>
-      <details class="st-more soc-hidden" open={!!(muted.length + blocked.length + reports.length + groups.clubs.length + groups.challenges.length)}><summary>Muted, blocked and reported</summary>
+      <details class="set-more soc-hidden" open={!!(muted.length + blocked.length + reports.length + groups.clubs.length + groups.challenges.length)}><summary>Muted, blocked and reported</summary>
         <Drivers title="Muted" none="Nobody muted." undo="Unmute" list={muted} off={(u) => void run(() => api.mute(u.handle, false))} />
         <Drivers title="Blocked" none="Nobody blocked." undo="Unblock" list={blocked} off={(u) => void run(() => api.block(u.handle, false))} />
         <Groups of={groups} show={(kind, id) => void run(() => api.hideGroup(kind, id, false))} />
         <Reported list={reports} off={(r) => void run(() => api.unreport(r.id))} />
       </details>
-      <section class="st-group" aria-labelledby="soc-all"><h2 id="soc-all">Delete</h2>
-        <div class="st-row"><span>Everything I shared<small>{gone ?? 'Laps, their videos and my comments. Profile and recordings stay.'}</small></span><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete…'}</button></div>
+      <section class="set-group" aria-labelledby="soc-all"><h2 id="soc-all">Delete</h2>
+        <div class="set-row"><span>Everything I shared<small>{gone ?? 'Laps, their videos and my comments. Profile and recordings stay.'}</small></span><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete it all for good?' : 'Delete…'}</button></div>
       </section>
     </div>
   )

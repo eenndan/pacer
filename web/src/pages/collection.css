@@ -1,5 +1,5 @@
 /* A collection's page (WEB-216). */
-.cp { max-width: 935px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s4); }
+.colp { max-width: 935px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s4); }
 .cp-head { position: relative; display: flex; align-items: flex-end; min-height: 200px; overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: var(--fg); } .cp-art { position: absolute; inset: 0; opacity: .75; mask-image: linear-gradient(to left, #000 30%, #0003 80%); -webkit-mask-image: linear-gradient(to left, #000 30%, #0003 80%); } .cp-art > .k-art { width: 62%; margin-left: auto; }
 .cp-id { position: relative; padding: var(--s5) var(--s4) var(--s4); min-width: 0; } .cp-id p { margin: var(--s1) 0 0; } .cp-by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); } .cp-by a { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; }
 .cp-acts { display: flex; gap: var(--s2); } .cp-grid { gap: var(--s4) 4px; } .cp-item { min-width: 0; } .cp-item .pt { border-radius: var(--r-s); }

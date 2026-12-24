@@ -43,7 +43,7 @@ function firstTwo(c: Collection): string[] {
 export default function CollectionPage({ args }: PageProps) {
   const id = args[0]!, { data: c, error, retry } = useLive(() => collectionOf(id), [id], COLLECTIONS), [picked, pick] = useState<string[] | null>(null)
   if (error) return <Failed line={error} retry={retry} />
-  if (!c) return <div class="cp"><Waiting /></div>
+  if (!c) return <div class="colp"><Waiting /></div>
   const track = picked?.length ? c.items.find((i) => i.post.id === picked[0])?.post.track.id : null, first = c.items[0]?.post
   const flip = (p: LapPost) => pick((was) => {
     const now = was ?? []
@@ -53,7 +53,7 @@ export default function CollectionPage({ args }: PageProps) {
   })
   const can = firstTwo(c).length > 1
   return (
-    <div class="cp">
+    <div class="colp">
       <header class="cp-head" data-theme="dark">
         {first ? <span class="cp-art"><Pic post={first} ratio="16:9" /></span> : null}
         <div class="cp-id">
