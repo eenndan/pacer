@@ -10,9 +10,11 @@ import { analysesScene, analysisTalkScene } from '../scenes/analyses.scene'
 import { collection, newId } from '../store'
 import { no, words } from '../text'
 import { letters } from '../../friends/letters'
+import { readTalk, type Talk } from '../../talk/clock'
+import { dropSounds, putSound } from '../../talk/keep'
 import { NOTES_MAX, type Analysis, type AnalysisDraft, type AnalysisEdit, type AnalysisNote, type AnalysisQuery, type NoteMark, type Page } from '../types'
 
-interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number }
+interface Kept { id: string; by: string; a: string; b: string; title: string; text: string; notes: AnalysisNote[]; at: number; visibility: Visibility; answers?: string; editedAt?: number; talk?: Talk }
 interface KeptLike { id: string; by: string; of: string; at: number }
 interface KeptTalk { id: string; by: string; of: string; text: string; at: number; atM?: number }
 const kept = collection<Kept>('analyses'), likes = collection<KeptLike>('analysis-likes'), talk = collection<KeptTalk>('analysis-talk')
@@ -45,7 +47,7 @@ async function dress(r: Reader, all: readonly Row[], x: Row): Promise<Analysis> 
   const liked = (await likes.list()).filter((l) => l.of === x.id && !r.blocked(l.by)), said = await comments(r, x)
   return { id: x.id, author, title, text, a, b, notes, createdAt: x.at, visibility: narrower(x.visibility, widest([a, b])), ...(x.answers ? { answers: x.answers } : {}), answerCount: all.filter((y) => y.answers === x.id).length,
     likeCount: liked.length + (x.own ? 0 : dice(`likes ${x.id}`).int(4, 38)), likedByMe: liked.some((l) => l.by === r.id), commentCount: said.length,
-    ...(x.by === r.id ? { mine: true } : {}), ...(r.sample(x.by) ? { sample: true } : {}), ...(x.own?.editedAt ? { editedAt: x.own.editedAt } : {}) }
+    ...(x.by === r.id ? { mine: true } : {}), ...(r.sample(x.by) ? { sample: true } : {}), ...(x.own?.editedAt ? { editedAt: x.own.editedAt } : {}), ...(x.own?.talk ? { talk: x.own.talk } : {}) }
 }
 const one = async (r: Reader, id: string): Promise<[Row, Row[]]> => { const all = await rows(r, 'page'), x = all.find((y) => y.id === id); if (!x) throw lost('That comparison'); return [x, all] }
 
@@ -72,8 +74,11 @@ export async function postAnalysis(d: AnalysisDraft): Promise<Analysis> {
   if (a.id === b.id || a.track.id !== b.track.id) throw no('Two laps of one track can be compared.')
   // The sample drivers let everyone; the rule of this browser's own profile is for whoever else reads here (?social-as=).
   for (const p of [a, b]) if (!mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare)) throw new SocialError('forbidden', `${p.author.name} doesn't take comparisons with their laps.`)
-  const id = newId('an', d.key), at = Date.now()
-  await kept.change(id, (was) => was ?? { id, by: r.id, a: a.id, b: b.id, title: words(d.title, 80, 'Give it a title.'), text: words(d.text, 500), notes: noted(d.notes), at, visibility: narrower(d.visibility, widest([a, b])), ...(d.answers ? { answers: d.answers } : {}) })
+  const id = newId('an', d.key), at = Date.now(), talk = d.talk && readTalk(d.talk, (p) => p === a.id || p === b.id)
+  if (d.talk && (!talk || !talk.sound !== !d.sound)) throw no('That talk can’t be posted. Record it again.')
+  // The sound first: a post never says it has one that is not there.
+  if (d.sound) await putSound(id, r.id, d.sound)
+  await kept.change(id, (was) => was ?? { id, by: r.id, a: a.id, b: b.id, title: words(d.title, 80, 'Give it a title.'), text: words(d.text, 500), notes: noted(d.notes), at, visibility: narrower(d.visibility, widest([a, b])), ...(d.answers ? { answers: d.answers } : {}), ...(talk ? { talk } : {}) }).catch(async (e) => { if (d.sound) await dropSounds(id).catch(() => {}); throw e })
   return analysis(id)
 }
 async function mine(id: string): Promise<Reader> {
@@ -84,12 +89,18 @@ async function mine(id: string): Promise<Reader> {
 }
 export async function editAnalysis(id: string, c: AnalysisEdit): Promise<Analysis> {
   await mine(id)
-  await kept.change(id, (was) => was && { ...was, ...(c.title === undefined ? {} : { title: words(c.title, 80, 'Give it a title.') }), ...(c.text === undefined ? {} : { text: words(c.text, 500) }), ...(c.notes ? { notes: noted(c.notes) } : {}), ...(c.visibility ? { visibility: c.visibility } : {}), editedAt: Date.now() })
+  await kept.change(id, (was) => {
+    if (!was) return was
+    const { talk, ...rest } = was, next = c.talk === undefined ? talk : c.talk && talk ? { ...talk, words: words(c.talk.words, 1000) } : undefined
+    return { ...rest, ...(next ? { talk: next } : {}), ...(c.title === undefined ? {} : { title: words(c.title, 80, 'Give it a title.') }), ...(c.text === undefined ? {} : { text: words(c.text, 500) }), ...(c.notes ? { notes: noted(c.notes) } : {}), ...(c.visibility ? { visibility: c.visibility } : {}), editedAt: Date.now() }
+  })
+  if (c.talk === null) await dropSounds(id)
   return analysis(id)
 }
 export async function removeAnalysis(id: string): Promise<void> {
   await mine(id)
   await kept.remove(id)
+  await dropSounds(id)
   await likes.remove(...(await likes.list()).flatMap((l) => (l.of === id ? l.id : [])))
   await talk.remove(...(await talk.list()).flatMap((l) => (l.of === id ? l.id : [])))
 }
