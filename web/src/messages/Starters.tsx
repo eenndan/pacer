@@ -26,7 +26,7 @@ export function Starters(props: { look: 'strip' | 'wall'; onReady?: () => void }
     set(false)
   })
   useLayoutEffect(() => { if (known) props.onReady?.() }, [known])
-  if (!known && !wall) return <div class="st-to strip" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="st-wait"><Skeleton w={60} h={60} radius="50%" /><Skeleton w={40} h={12} /></span>)}</div>
+  if (!known && !wall) return <div class="st-to st-strip" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="st-to-wait"><Skeleton w={60} h={60} radius="50%" /><Skeleton w={40} h={12} /></span>)}</div>
   if (!all?.length) return null
   return (
     <ul class={`st-to ${props.look}`} aria-label="Write to">
