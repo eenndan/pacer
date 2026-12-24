@@ -10,7 +10,7 @@
 // in place of the placeholder public/_headers carries; under `vite preview` it sends the same
 // header, so the journeys run under it. The dev server sends none (Vite injects its own inline code).
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const PLACEHOLDER = '__PACER_CSP__'
@@ -56,8 +56,11 @@ export function cspPlugin() {
     configurePreviewServer(server) {
       const index = join(outDir, 'index.html')
       if (!existsSync(index)) return
-      const csp = contentSecurityPolicy(readFileSync(index, 'utf8'))
+      // Read again when the page is built again: a policy kept from the start refuses the new page's own style (WEB-265).
+      let csp = '', builtAt = -1
       server.middlewares.use((_req, res, next) => {
+        const at = statSync(index, { throwIfNoEntry: false })?.mtimeMs // none in the middle of a build: the last policy stays
+        if (at !== undefined && at !== builtAt) { csp = contentSecurityPolicy(readFileSync(index, 'utf8')); builtAt = at }
         res.setHeader('Content-Security-Policy', csp)
         next()
       })
