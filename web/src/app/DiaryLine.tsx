@@ -38,7 +38,7 @@ export default function DiaryLine({ session: s }: { session: Session }) {
   return (
     <div class="lap-out diary">
       <button type="button" title={said ? `${said}\n\nPrivate: kept in this browser only.` : 'Write down the conditions, the tyres and a note. Private: kept in this browser only.'} onClick={(e) => void open(e.currentTarget)}>
-        <span><b>Session record…</b> {said}</span>
+        <span><b>{said ? 'Session record' : 'Add conditions'}</b> {said}</span>
       </button>
       {line ? <p role="alert">{line}</p> : null}
     </div>

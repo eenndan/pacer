@@ -13,6 +13,7 @@
 // click redraws nothing. window.__pacerStatsCharts counts builds and draws and their milliseconds
 // for scripts/edge-cases.mjs.
 
+import { Heading } from './statsParts'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { observeCanvasSize, type CanvasSize } from './canvas'
@@ -191,7 +192,7 @@ export function Distributions(props: { session: Session; mph?: boolean }) {
   const width = BAND_AXIS_W + Math.max(d.speed ? d.speed.edges.length - 1 : 1, d.lat ? d.lat.edges.length - 1 : 1) * BAND_PX_PER_BAND
   return (
     <div class="stats-charts">
-      <h3 class="stats-h" data-hover="bands" tabIndex={0}>{d.heading}</h3>
+      <h3 class="stats-h" data-hover="bands" tabIndex={0}><Heading text={d.heading} /></h3>
       {d.speed ? <BandCanvas b={d.speed} name="speed-bands" width={width} /> : null}
       {d.lat ? <BandCanvas b={d.lat} name="lat-bands" width={width} /> : null}
       <p class="note stats-cap" data-hover={`bandNote:${+!!d.speed}${+!!d.lat}`} tabIndex={0}>{d.note}</p>

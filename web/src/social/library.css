@@ -1,25 +1,29 @@
-/* The library, and one lap of mine against another (WEB-127). */
-.lib-bar input { flex: 1 1 240px; width: auto; } .soc-library .lib-bar select { flex: 0 1 auto; width: 200px; font-size: 14px; }
-.lib-keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s2) 0; } .lib-keep p { flex-basis: 100%; margin: 0; }
-.lib-count { min-height: 2.9em; margin: 0 0 var(--s2); } .lib-count b { color: var(--fg); }
-.lib-list { list-style: none; margin: 0; padding: 0; }
-.lib-list > li { display: grid; grid-template-columns: minmax(0, 1fr) 104px auto; align-items: center; gap: 0 var(--s4); padding: var(--s2) var(--s2) var(--s2) var(--s4); }
-.lib-list > li + li { border-top: 1px solid var(--line); }
-.lib-list p { margin: 0; } .lib-what { min-width: 0; overflow-wrap: anywhere; }
-.lib-what .lib-open { min-height: 32px; padding: 0; color: var(--fg); font-weight: 650; text-align: left; text-decoration: none; overflow-wrap: anywhere; } .lib-what .lib-open:hover { text-decoration: underline; }
+/* The library (WEB-127, WEB-218), and one lap of mine against another. */
+.lib-head { display: flex; align-items: center; gap: var(--s2); } .lib-head :is(h1, h2) { flex: 1; margin: 0; }
+.lib-more { position: relative; } .lib-more > i { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--flame); box-shadow: 0 0 0 2px var(--bg); }
+.lib-wait { margin: var(--s5) 0; }
+.lib-chart { min-height: 268px; margin-top: var(--s5); }
+.lib-find { display: grid; gap: var(--s3); margin-top: var(--s5); } .lib-find .k-chips { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
+.lib-search { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-m); background: var(--sf2); color: var(--fg-2); } .lib-search:focus-within { box-shadow: 0 0 0 2px var(--flame); }
+.lib-search input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font-size: 16px; outline: none; }
+.soc .lib-day { margin: var(--s6) 0 var(--s3); }
+.lib-grid { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s5) var(--s4); } .lib-day + .lib-grid { margin-top: 0; }
+.lib-grid > li { min-width: 0; } .lib-grid .picked .lib-poster { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--flame); }
+.lib-under { display: flex; align-items: center; } .lib-under p { flex: 1; min-width: 0; margin: 0; padding-top: 4px; } .lib-under p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lib-under b { font-size: 14px; } .lib-under .k-icon-btn { margin-right: -10px; }
+.lib-now, .lib-bad, .lib-pick { position: absolute; top: var(--s2); left: var(--s2); display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 var(--s2); border-radius: 12px; background: #0b0b0db3; color: #fff; font-size: 12px; font-weight: 650; }
+.lib-bad { left: auto; right: var(--s2); } .lib-now ~ .lib-bad { top: 36px; right: auto; left: var(--s2); }
+.lib-pick { left: auto; right: var(--s2); justify-content: center; width: 28px; height: 28px; padding: 0; border: 2px solid #fff; border-radius: 50%; } .picked .lib-pick { background: var(--flame); color: var(--on-flame); border-color: var(--flame); } .lib-pick ~ .lib-bad { top: 40px; }
 .lib-warn { color: var(--err); }
-.lib-best { text-align: right; } .lib-best b { color: var(--acc); font-weight: 650; } .lib-best .prov { color: var(--dim); font-style: italic; } .lib-best .note { display: block; }
-.lib-list .soc-acts { gap: 0; } .lib-list .soc-act { padding: 0 var(--s2); }
-.lib-name { display: flex; flex-wrap: wrap; gap: var(--s2); } .lib-name input { flex: 1 1 160px; }
-.lib-remove, .lib-line { grid-column: 1 / -1; padding: var(--s2) 0; } .lib-remove { font-size: 14px; } .lib-remove .soc-acts { gap: var(--s2); margin-top: var(--s2); }
-.lib-gone { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); overflow-wrap: anywhere; }
-.lib-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); }
-.lib-sides fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; margin: 0; padding: 0; border: 0; } .lib-sides legend { padding: 0 0 var(--s1); color: var(--dim); font-size: var(--t-s); }
-.lib-sides select { flex: 1 1 160px; font-size: 14px; } .lib-sides p { flex-basis: 100%; margin: 0; }
-.lib-differ { font-weight: 600; margin: 0; } .lib-apart { height: 280px; }
-@media (max-width: 900px) { .lib-list > li { grid-template-columns: minmax(0, 1fr) auto; } .lib-list > li > .soc-acts { grid-column: 1 / -1; margin-left: calc(-1 * var(--s2)); } }
-@media (max-width: 700px) { .soc-library .lib-bar select { flex: 1 1 140px; } .lib-count { min-height: 4.4em; } .lib-sides { grid-template-columns: minmax(0, 1fr); } }
-/* iOS zooms the page into a smaller field (WEB-123). */
-@media (pointer: coarse) { .soc-library .lib-bar select, .lib-sides select { font-size: 16px; } }
-/* WEB-172 */
-.lib-diary p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .lib-chart { min-height: 280px; } .lib-like { font-style: italic; }
+.lib-facts { display: grid; grid-template-columns: repeat(4, auto); gap: var(--s3); margin: 0 0 var(--s3); } .lib-facts dt { font-size: 12px; color: var(--fg-2); } .lib-facts dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; } .lib-facts dd > small { display: block; font-size: 13px; font-weight: 600; }
+.lib-form { display: grid; gap: var(--s3); } .lib-form p { margin: 0; font-size: 14px; line-height: 20px; color: var(--fg-2); } .lib-form b { color: var(--fg); } .lib-form input { min-height: 48px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font-size: 16px; }
+.lib-count { margin: 0 0 var(--s2); }
+.lib-bar { position: sticky; z-index: 5; bottom: calc(var(--bar-b) + var(--s3)); display: flex; align-items: center; gap: var(--s3); margin: var(--s5) auto 0; max-width: 560px; padding: var(--s3); border-radius: var(--r-l, 20px); background: var(--sf2); box-shadow: var(--e2); }
+.lib-side { flex: 1; min-width: 0; display: grid; padding-left: var(--s2); border-left: 3px solid var(--hair-2); } .lib-side.a { border-color: var(--flame); } .lib-side .k-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lib-bar [aria-disabled=true] { opacity: .5; pointer-events: none; }
+@media (max-width: 767px) { .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s3); } .lib-facts { grid-template-columns: repeat(2, 1fr); } }
+/* Two laps of mine. */
+.mine-head { display: flex; align-items: center; gap: var(--s2); } .mine-head :is(h1, h2) { flex: 1; margin: 0; }
+.mine-sides { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s3); margin: var(--s4) 0; }
+.mine-side { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-width: 0; } .mine-side.b { justify-content: flex-end; text-align: right; } .mine-side > div { min-width: 0; } .mine-side .k-meta { margin: 0; overflow-wrap: anywhere; }
+.mine-pick { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font-weight: 650; text-align: inherit; } .mine-pick:hover { background: none; color: var(--flame-t); }
+.lib-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); } .lib-differ { font-weight: 600; margin: 0 0 var(--s4); } .lib-apart { height: 280px; }
+@media (max-width: 767px) { .mine-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } .mine-sides > .k-delta, .mine-sides > .k-meta { grid-row: 2; grid-column: 1 / -1; justify-self: center; } .mine-side.a, .mine-side.b { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; } .mine-side.b { align-items: flex-end; } .mine-side .k-time { font-size: 32px; } .lib-sides { grid-template-columns: minmax(0, 1fr); } }

@@ -1,11 +1,12 @@
-/* WEB-172: the chart of best laps and the user's saved tracks (Logbook.tsx). */
-.pb-chart { margin: 0 0 var(--s3); padding: var(--s3) var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r3); font-size: var(--t-xs); }
-.pb-chart figcaption { font-size: var(--t-s); overflow-wrap: anywhere; } .pb-chart figcaption .note { display: block; }
-.pb-chart > div { min-height: 190px; overflow: hidden; } .pb-chart svg { display: block; font-variant-numeric: tabular-nums; }
-.pb-chart line { stroke: var(--line); } .pb-chart text { fill: var(--dim); } .pb-chart polyline { fill: none; stroke: var(--acc); stroke-width: 1.5; opacity: .5; }
-.pb-chart .hit { fill: #0000; } .pb-chart .dot { fill: var(--acc); stroke: var(--acc); stroke-width: 1.5; } .pb-chart .dot.wet { fill: var(--panel); } .pb-chart .ring { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+/* WEB-172, WEB-218: the chart of best laps and the user's saved tracks (Logbook.tsx). */
+.pb-chart { margin: 0; font-size: 12px; } .pb-chart figcaption { font-size: 15px; overflow-wrap: anywhere; } .pb-chart figcaption .k-meta { display: block; }
+.pb-chart > div { min-height: 190px; margin-top: var(--s2); overflow: hidden; } .pb-chart svg { display: block; font-variant-numeric: tabular-nums; }
+.pb-chart line { stroke: var(--hair); } .pb-chart text { fill: var(--fg-2); } .pb-chart polyline { fill: none; stroke: var(--flame); stroke-width: 2.5; stroke-linejoin: round; }
+.pb-chart .hit { fill: #0000; } .pb-chart .dot { fill: var(--flame); stroke: var(--flame); stroke-width: 1.5; } .pb-chart .dot.wet { fill: var(--bg); } .pb-chart .ring { fill: none; stroke: var(--fg); stroke-width: 1.5; }
 .pb-chart a:focus-visible { outline: none; } .pb-chart a:focus-visible .hit { stroke: var(--fg); stroke-width: 2; }
 .pb-none { margin: var(--s3) 0 0; }
-.your-tracks { margin: 0 0 var(--s3); padding: var(--s3) var(--s4); overflow-wrap: anywhere; } .your-tracks h2 { margin: 0; font-size: var(--t-l); } .your-tracks p { margin: var(--s1) 0; }
-.your-tracks ul { list-style: none; margin: 0; padding: 0; } .your-tracks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s4); padding: var(--s2) 0; border-top: 1px solid var(--line); }
-.your-tracks li p { flex: 1 1 200px; min-width: 0; } .your-tracks li p .note { display: block; } .your-tracks form { flex: 1; } .your-tracks li .soc-acts { gap: 0; margin: 0 calc(-1 * var(--s3)); }
+.your-tracks { overflow-wrap: anywhere; outline: none; } .your-tracks p { margin: 0; } .your-tracks ul { list-style: none; margin: var(--s3) 0 0; padding: 0; }
+.your-tracks li { display: flex; align-items: center; gap: var(--s3); min-height: 88px; padding: var(--s2) 0; } .your-tracks li + li { border-top: 1px solid var(--hair); }
+.track-art { position: relative; flex: none; width: 72px; height: 72px; border-radius: var(--r-m); overflow: hidden; display: grid; place-items: center; background: var(--sf2); } .track-art .lib-over { display: none; }
+.your-tracks li p { flex: 1; min-width: 0; } .your-tracks li p :is(b, .k-meta) { display: block; } .track-acts { display: flex; }
+.lib-name { display: flex; flex-wrap: wrap; flex: 1; gap: var(--s2); } .lib-name input { flex: 1 1 160px; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font-size: 16px; }

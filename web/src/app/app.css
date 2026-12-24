@@ -202,35 +202,6 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   border: 0; font-variant-numeric: tabular-nums; }
 .player-fail { margin: auto; padding: var(--s5); max-width: 36em; color: var(--err); font-size: 14px; text-align: center; }
 
-/* ---- lap table ------------------------------------------------------------------------ */
-.laps { flex: 1; min-width: 0; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--p3) transparent; }
-.laps table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.laps th { position: sticky; top: 0; z-index: 1; background: var(--p); color: var(--mut); font-size: 12px;
-  font-weight: 600; text-align: left; padding: var(--s2) var(--s3); }
-.laps td { height: var(--tap); padding: 0 var(--s3); border-bottom: 1px solid var(--hair, #ffffff0f); font-size: 15px; } .laps td:nth-child(2) { font-weight: 650; letter-spacing: -.01em; }
-.laps td.num { text-align: right; } .laps th:not(:first-child) { text-align: right; }
-.laps td.gap { font-size: 14px; }
-/* WEB-55: the S columns, compact; a session-best split in the desktop's best-sector purple, bold. */
-.laps .s { padding: 0 var(--s1); font-size: var(--t-s); white-space: nowrap; } .laps .s:last-child { padding-right: var(--s3); }
-.laps td.sbest { color: var(--best, #b794f6); font-weight: 650; }
-.laps tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
-.laps tbody tr:hover td { background: color-mix(in srgb, var(--p2) 55%, transparent); }
-.laps tr.sel td, .laps tbody tr.sel:hover td { background: var(--p2); }
-.laps tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--me, var(--acc)); }
-.laps tr.fastest td { font-weight: 650; }
-.laps tr.fastest .star { color: var(--acc); }
-.laps.prov tr.fastest td { font-weight: inherit; } .laps.prov td:not(:first-child) { color: var(--dim); font-style: italic; }
-.laps tr.invalid td { color: var(--dim); }
-.laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
-.laps .mark { color: var(--dim); font-size: 0.85em; }
-/* WEB-35: compare — a row's quiet "vs", and the picked reference's chip over the chart. */
-.laps .vs { margin: 0 0 0 var(--s1); padding: 0 5px; min-width: 0; min-height: 0; height: 20px; line-height: 18px;
-  vertical-align: middle;
-  border: 1px solid transparent; border-radius: var(--r2); background: none; color: var(--dim); font: inherit;
-  font-size: var(--t-xs); cursor: pointer; }
-.laps .vs:hover, .laps .vs:focus-visible { border-color: var(--line); }
-.laps .vs[aria-pressed="true"] { color: var(--fg); border: 1px dashed var(--dim); }
-.laps .vs:disabled { visibility: hidden; }
 /* WEB-54: Add sector / Reset sectors over the map's lower right, full 44 px targets. */
 .slot-map { position: relative; }
 .sector-ctl { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: flex; gap: 6px; }
@@ -241,9 +212,8 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 .line-ctl select { min-height: 44px; }
 /* WebKit draws its own menu at 22 px, whatever its height is said to be (WEB-123); iOS zooms into a field under 16 px. */
 .session select { appearance: none; max-width: 100%; color: var(--fg); border-radius: 6px; font: inherit; padding: 0 26px 0 var(--s2); border: 1px solid #747c8a; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 15px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 10px center / 5px 5px no-repeat, var(--raise); }
-@media (pointer: coarse) { .main { --hands: 48px; } .session select { font-size: 16px; } .laps .vs { position: relative; } .vs-chip::after, .laps .vs::after { content: ""; position: absolute; inset: -13px -10px; }
-  /* In a narrow table "vs" wraps under the ▼ cue: the cue lies over its reach, and has one of its own (WEB-136). */
-  .laps th { z-index: 2; } .laps .mark { position: relative; z-index: 1; } .laps .mark::after { content: ""; position: absolute; inset: -14px -4px 0; } }
+@media (pointer: coarse) { .main { --hands: 48px; } .session select { font-size: 16px; } .vs-chip::after { content: ""; position: absolute; inset: -13px -10px; }
+}
 .line-key { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding: 2px 6px; font-size: var(--t-s);
   background: rgba(8, 10, 12, .7); border-radius: 4px; width: max-content; max-width: 100%; }
 .line-key i { width: 96px; height: 8px; flex: 0 1 auto; border-radius: 1px; }
@@ -265,9 +235,6 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 .vs-chip:hover, .vs-chip:focus-visible { border-color: var(--dim); }
 .vs-chip .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--acc); }
 .vs-chip .sw.dash { border-top: 2px dashed var(--dim); }
-.laps:has(> table:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; } .laps > table { outline: none; }
-/* Not a scroll-padding of the box: its own footer would scroll it when pressed (WEB-149). */
-.laps .vs { scroll-margin: 36px 0 48px; }
 
 /* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */
 .scanning { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -289,7 +256,6 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .side-panel { overflow: visible; }
   .slot-map { flex: none; height: calc(min(80vw, 340px) + 88px); }
   .slot-chart { flex: none; height: calc(300px + var(--hands)); }
-  .laps { overflow: visible; } .laps th { position: static; } .laps.has-s { overflow-x: auto; }
   .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--vid) + 56px); }
   .error { top: auto; bottom: var(--s3); }
 }

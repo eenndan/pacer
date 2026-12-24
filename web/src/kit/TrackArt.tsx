@@ -36,7 +36,7 @@ export interface Place { px: Float32Array; py: Float32Array; w: number }
 interface Shot { from: HTMLCanvasElement; place: Place }
 const shots = new WeakMap<object, Map<string, Shot>>()
 
-/** Where the line's samples lie in a box: for what is drawn over the art. */
+/** Where each sample of the line lies in a box of this size: for what a page puts on the art. */
 export function placeOf(p: TrackArtProps, w: number, h: number): Place {
   const { x, y } = p.line, n = x.length, a = ((p.turn ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
   const px = new Float32Array(n), py = new Float32Array(n)
@@ -139,6 +139,9 @@ function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
   }
   return s
 }
+
+/** The art alone, at a size, for a picture that is saved (cards/paint.ts). */
+export const artCanvas = (p: TrackArtProps, w: number, h: number): HTMLCanvasElement => shotOf(p, w, h, 1).from
 
 /** One observer for all: what is in view runs. */
 const seen = new Map<Element, (on: boolean) => void>()
