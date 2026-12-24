@@ -4,6 +4,7 @@
 // not only in the words. DOM-free; check.mjs holds every sample, verdict and sentence to the desktop's own (dump_focus.py).
 
 import type { Session } from '../contracts'
+import { MAX_ITEMS } from './focusMax'
 import { anchorOffsets, fitShift, lapAlignment, sessionGeometry, type Alignment, type Trace } from './corners'
 import { lapColumnsOf } from './delta'
 import { comparable, kartPair, type Diary } from './diary'
@@ -11,7 +12,8 @@ import { pyFixed } from './ideal'
 import { interpAt } from './lag'
 import { degraded, untrusted } from './timing'
 
-export const MAX_ITEMS = 3
+export { MAX_ITEMS }
+
 const MAX_LAP_TOTAL_DRIFT = 0.02, MIN_CORNER_LAPS = 3, SPREAD_MARGIN = 0.5, COVER_SHARE = 0.5, MIN_ROTATION_DEG = 180, SAME_HEAT_MS = 60_000
 /** level_step(): the timing step, as the cross-session one (0.05 s) is under it. */
 export const LEVEL_STEP_S = 0.07
