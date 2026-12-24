@@ -438,6 +438,7 @@ const WALKS = {
       await page.waitForTimeout(500)
       await form.getByRole('button', { name: /^Save file/ }).click()
       await page.getByRole('button', { name: 'Done' }).click()
+      await page.getByRole('dialog', { name: 'Send to a friend' }).waitFor({ state: 'detached' })
       const text = await texts(), n = text.split('"weightKg":162.5').length - 1, laps = text.split('"kartType":"Two-stroke"').length - 1
       expect(laps === 2 && n === (weight ? 2 : 0) && !text.includes('weightFor'), `a file of ${laps} laps has ${n} weights, asked for: ${weight}`)
       await page.keyboard.press('Escape')
