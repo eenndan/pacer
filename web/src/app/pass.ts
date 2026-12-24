@@ -35,7 +35,7 @@ const NOT_WHOLE = 'Loop needs a corner: a whole-lap compare has no pass to loop.
 const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Quickest passes"
 
 /** What is driven: VideoSync, or the demo's VirtualClockSync (no sound). */
-export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'toggle' | 'onFrame' | 'lapN'> & { toggleMute?(): boolean }
+export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'toggle' | 'onFrame' | 'lapN'> & Partial<Pick<VideoSync, 'playWanted'>> & { toggleMute?(): boolean }
 
 interface Pass { key: number; lapN: number; from: number; to: number; text: string; win: [number, number] | null; box: [number, number, number] | null; fresh: boolean; quick: boolean }
 interface Ui { sight: InSight; vs: HTMLElement; sync: PassSync; onLap: (n: number) => void; loop: HTMLElement; slow: HTMLElement; whole: HTMLElement; rate: HTMLSelectElement; say: HTMLElement }
@@ -444,7 +444,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     if (t < aim || t > aim + 0.5 + sync.rate * (performance.now() - since) / 1000) return
     // nor before the player is sent to the lap picked: a key pressed as the lap clicked before it lands was undone by that lap's picture (WEB-190)
     if (sync.lapN !== st.selectedLapN) return
-    if (!s || !n || n === followed) return
+    if (!s || !n || n === followed || (drag && zoom)) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
     if (sel && t < sel.startMediaT && t > sel.startMediaT - 0.1) return
@@ -456,7 +456,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     quietly(() => { sync.lapN = n; onLap(n); store.set({ selectedLapN: n }) })
   }
   /** CentralView._check_pass_zoom: the zoom lasts while the playhead is in the clip — and where the
-   *  clip's own pause landed, however late. A drag on the chart is let finish first. */
+   *  clip's own pause landed, however late. A drag on the chart, or of the map's marker, is let finish first. */
   const look = (t: number): void => {
     if (!zoom || drag) return
     if (t >= zoom.from - SLACK_S && t <= zoom.to + (zoom.left ? SLACK_S : PARK_S)) zoom.seen = true
@@ -476,8 +476,13 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     picked = now
     if (moved && !mine) { endZoom(); endPass(); clearRing() }
   })
-  const down = (e: PointerEvent): void => { drag = !!(e.target as Element).closest?.('.slot-chart') }
-  const up = (): void => { drag = false; look(sync.currentT) }
+  const down = (e: PointerEvent): void => { drag = !!(e.target as Element).closest?.('.slot-chart, .slot-map') }
+  // after the marker's own last step (mapHands.ts), which reads the map as it still lies
+  // Not of a pass that the same press began: its picture is not here yet.
+  const up = (): void => {
+    const was = drag && zoom
+    setTimeout(() => { drag = false; if (was && zoom === was && ui === me) { look(sync.currentT); follow(sync.currentT) } })
+  }
   addEventListener('keydown', onKey)
   addEventListener('pointerdown', down, true)
   addEventListener('pointerup', up, true)

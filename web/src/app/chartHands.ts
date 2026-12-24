@@ -38,7 +38,7 @@ export function attach(s: Session): Hands | null {
   const slot = canvas?.parentElement, table = document.querySelector<HTMLTableElement>('section.laps > table'), main = slot?.closest<HTMLElement>('.main')
   if (!canvas || !v || !slot || !table || !main) return null
   const laps = s.laps, best = s.corners?.refLapN ?? s.summary.fastestN
-  const phone = matchMedia('(max-width: 700px)')
+  const narrow = matchMedia('(max-width: 1100px)')
   let ticked: number[] = [], reach = 0, was = store.get().selectedLapN
   let datum: number | null = null // the datum's share of the lap: it stays at its place when another lap is selected
   let mine: Win = null, frame = 0, hush = 0
@@ -239,9 +239,9 @@ export function attach(s: Session): Hands | null {
       delta = d && windowStat(xs, d.deltaS, w ? dx(w[0]) : 0, w ? dx(w[1]) : xs[xs.length - 1]!, stat)
     }
     // On a phone it is one line (WEB-183): the laps' table and the choice under it say the lap and the figure, and a second line that
-    // came with the cursor moved the table under the finger.
+    // came with the cursor moved the table under the finger. On a tablet a second line, in a wide font, took 18 px off the map (WEB-196).
     const line = windowLine(l.n, w && [fmt(w[0]), fmt(w[1])], stat, speed, delta, words)
-    put(say, phone.matches ? line.replace(/^lap \d+ · window (whole lap)?(.*) · \S+ {3}/, (_, all, part) => (all ? '' : `${part}   `)) : line)
+    put(say, narrow.matches ? line.replace(/^lap \d+ · window (whole lap)?(.*) · \S+ {3}/, (_, all, part) => (all ? '' : `${part}   `)) : line)
 
     // the datum, and the letters by their place: A is always the earlier end
     const dm = datum === null ? null : datum * metresOf(s, l), x = dm === null ? 0 : v!.xPx(dm), cx = c === null ? 0 : v!.xPx(c)

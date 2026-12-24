@@ -14,6 +14,7 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mark } from '../perf'
+import { sampleIdxAt } from '../video/mediaClock'
 import { Player } from '../video/Player'
 import { codecName, type ProbeResult, probeVideo } from '../video/probe'
 import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
@@ -104,7 +105,11 @@ export default function VideoPanel() {
   const wanted = useRef<[number?, [number, number]?]>([])
   const start = useRef<(n: number, clip?: [number, number]) => void>(() => {})
   // WEB-190: a pass asked for has its controls at once: the page may not have been idle yet, nor the video drawn (`idle` below).
-  const withPasses = (): void => { if (api.current) void import('./pass').then((m) => setPasses(() => m)) }
+  const withPasses = (): void => {
+    if (!api.current) return
+    void import('./pass').then((m) => setPasses(() => m))
+    void import('./fullscreen').then((m) => setFull(() => m))
+  }
   const there = (): void => { const [n, clip] = wanted.current; wanted.current = []; if (n && n === store.get().selectedLapN) start.current(n, clip) }
   const idled = useRef(false)
 
@@ -156,6 +161,14 @@ export default function VideoPanel() {
   // A selection that did not come from a click (↑/↓, Shift+F, scan end) is shown, not played.
   useEffect(() => {
     if (played.current !== lapN) played.current = null
+    // WEB-196: a lap newly on the page has the marker at its start (Views.tsx, whose effect is of this same flush). Followed into it with the
+    // video paused, no picture comes after that: the marker goes where the video is.
+    queueMicrotask(() => {
+      const sync = api.current, st = store.get(), l = selectedLap(st)
+      if (!sync || !l || sync.lapN !== l.n) return
+      const i = sampleIdxAt(st.session!.mediaT, sync.aimT)
+      if (i >= l.startIdx && i <= l.endIdx) setMarker(i)
+    })
   }, [lapN])
 
   const cantPlay = `This browser can't play this video (${codecName(codec)}). Laps, map and chart still work — Chrome or Safari can play it.`
@@ -252,7 +265,7 @@ export default function VideoPanel() {
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
   useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo, over])
-  const paired = useStore((s) => !!s.at)
+  const paired = useStore((s) => !!s.at || pickedRef(s) !== null)
   useEffect(() => { if (paired) withPasses() }, [paired])
   const [full, setFull] = useState<FullMod | null>(null)
   useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo, over])

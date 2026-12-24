@@ -2718,6 +2718,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await drawn()
         const [a, b, clock, bar] = [await box('.slot-video > .player:not(.cmp-pane) .player-pic'), await box('.cmp-pane .player-pic, .cmp-pane video, .cmp-pane canvas'), await box('.cmp-pane .player-clock'), await box('.slot-video .seek')]
         expect(await seen() && a.y > -2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.h - b.h) < 2 && b.x >= a.r && a.w > 170, `the two pictures: ${JSON.stringify([a, b])}`)
+        await page.waitForSelector('.slot-video .fs-btn')
         const slot = await box('.slot-video'), full = await box('.slot-video .fs-btn')
         expect(slot.h < 215 && full.y - a.y < 10, `both take ${slot.h} px, the full screen's button is ${full.y - a.y} px down the picture`)
         expect(bar.w >= 60 && clock.b <= 791, `the seek bar ${bar.w} px, pane B's clock at ${clock.b}`)
@@ -9214,11 +9215,203 @@ print(json.dumps({
       const a = await st(), len = a.end - a.start
       expect(a.sel === 2 && a.t < a.end, JSON.stringify(a))
       await drag(a.at, await along(a.t - a.start, len + 3, 30))
+      await quiet()
       const b = await st()
       expect(b.t <= b.end + 1e-6 && b.t > b.end - 0.6 && b.sel === 2, `it left lap 2: ${JSON.stringify(b)}`)
     })
     expect(!out.length, `requests beyond the page's origin: ${out}`)
     return 'along the lap, over the line and back; beside it the map; in a comparison no further than its lap'
+  },
+  // WEB-196. The chart's time axis, the lap race and the marker's drag where they meet a lap of another recording and a pass being looped: that
+  // lap's line is on the time axis too, its kart on the map after a race; the drag keeps to the lap compared, and in a pass the map
+  // keeps still under the pointer until it is let go.
+  async 'chart-map-meet'(page) {
+    const out = foreign(page), C = '.slot-chart canvas', M = '.slot-map > canvas:first-of-type', X = '.hands select[aria-label="Chart x-axis"]'
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(page.base)
+    await keepIn(page, 'slower', slower())
+    await keepIn(page, 'known', known())
+    await openFrom(page, 'slower')
+    await openFrom(page, 'known')
+    await page.waitForSelector('.ref-panel', { timeout: 30000 })
+    await page.waitForSelector(`${M}[tabindex="0"]`, { timeout: 15000 })
+    await page.waitForSelector('.hands', { timeout: 15000 })
+    await lineSettled(page)
+    const quiet = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.playing && !S.seekBusy && !S.loading && !S.firstFrameAim })
+    const until = (what, f, arg) => page.waitForFunction(f, arg, { timeout: 15000 }).catch(() => expect(false, what))
+    const frames = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    /** The map now, and where on it the selected lap is `at` seconds in. */
+    const st = (at = 0) => frames().then(() => page.evaluate(([q, at]) => {
+      const v = document.querySelector('.slot-chart canvas').__view, s = window.__pacerProxy.sync().session, m = document.querySelector(q).__map, i = window.__pacerMarkerIdx(), l = s.laps.find((l) => l.n === v.primary.n)
+      const px = (k) => [m.ox + s.x[k] * m.k, m.oy - s.y[k] * m.k]
+      let j = 0
+      while (s.t[j] < l.startT + at) j++
+      return { t: s.t[i] - l.startT, at: px(i), to: px(j), len: l.timeS, n: l.n, k: m.k, win: v.win }
+    }, [M, at]))
+    /** Takes the marker and leads it to `to` seconds of the lap over the map as it lies at the press; `held` is told of each step. */
+    const lead = async (to, n, held = () => {}) => {
+      const a = await st(), way = [], b = await page.locator(M).boundingBox()
+      for (let k = 1; k <= n; k++) way.push((await st(a.t + ((to - a.t) * k) / n)).to)
+      await page.mouse.move(b.x + a.at[0], b.y + a.at[1])
+      await page.mouse.down()
+      for (const p of way) { await page.mouse.move(b.x + p[0], b.y + p[1]); held(a, await st()) }
+      await page.mouse.up()
+      await quiet()
+      return [a, await st()]
+    }
+    /** How far, px, a lap's line on the chart lies from its own clock at the worst of its fixes, and its end from its time. */
+    const off = () => page.$eval(C, (c) => {
+      const v = c.__view, s = v.session, real = window.__pacerProxy.sync().session
+      return [v.primary, v.secondary].filter(Boolean).map((l) => {
+        const xy = v.polyline(s, l)
+        let worst = 0
+        if (xy.some((x) => !Number.isFinite(x))) return [l.n, 'no line']
+        for (let i = l.startIdx; l.n > 0 && i <= l.endIdx; i++) {
+          const x = v.xPx(real.t[i] - l.startT, null), y = v.yPx(s.speed[i] * 3.6)
+          let best = Infinity
+          for (let j = 0; j + 3 < xy.length; j += 2) {
+            const [x1, y1, x2, y2] = xy.subarray(j, j + 4), dx = x2 - x1, dy = y2 - y1, f = Math.min(1, Math.max(0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)))
+            best = Math.min(best, Math.hypot(x - x1 - f * dx, y - y1 - f * dy))
+          }
+          worst = Math.max(worst, best)
+        }
+        return [l.n, +worst.toFixed(1), +(xy[xy.length - 2] - v.xPx(l.timeS, null)).toFixed(1)]
+      })
+    })
+    await step('two laps by time, one from another recording', async () => {
+      await page.selectOption(X, { label: 'x: time' })
+      await page.click('.ref-panel > summary')
+      await page.waitForSelector('.ref-rows button')
+      await page.click('.ref-rows button')
+      await until('no reference', () => document.querySelector('.ref-chip'))
+      await frames()
+      const o = await off()
+      expect(o.length === 2 && o.every((x) => x[1] < 2 && Math.abs(x[2]) < 8), `each lap, how far its line is from its clock and its end from its time, px: ${JSON.stringify(o)}`)
+    })
+    await step('its kart after a race', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('r')
+      await page.waitForSelector('.race-card')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('.race-card', { state: 'detached' })
+      await page.click('text=Compare vs reference recording')
+      await until('no second video', () => window.__pacerCompare?.settle?.doneAt > 0)
+      await until('no ghost on the map', () => document.querySelector('.slot-map > canvas').dataset.ghost)
+    })
+    await step('sought over the line, paused', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('c')
+      const at = () => page.evaluate(() => { const S = window.__pacerProxy.sync(); return { video: S.currentT, marker: S.session.mediaT[window.__pacerMarkerIdx()], lap: +document.querySelector('section.laps tr.sel td').firstChild.textContent } })
+      await (await lapRowOf(page, 2)).click()
+      await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); S.seek(S.session.laps.find((l) => l.n === 2).endMediaT + 4) })
+      await until('lap 3 is not followed', () => +document.querySelector('section.laps tr.sel td').firstChild.textContent === 3)
+      await quiet()
+      await page.waitForTimeout(300)
+      const a = await at()
+      expect(a.lap === 3 && Math.abs(a.video - a.marker) < 0.15, `the marker is not where the video is: ${JSON.stringify(a)}`)
+      await page.click('text=Compare vs reference recording')
+      await until('no second video again', () => window.__pacerCompare?.settle?.doneAt > 0)
+    })
+    await step('the drag in that comparison', async () => {
+      await page.evaluate(() => scrollTo(0, 0))
+      const { len } = await st(), [a, b] = await lead(len + 4, 40)
+      expect(a.n === b.n && b.t <= len + 1e-3 && b.t > len - 0.7, `it left its lap of ${len} s: ${JSON.stringify([a, b])}`)
+    })
+    await page.focus('section.laps > table')
+    await page.keyboard.press('c')
+    await (await lapRowOf(page, 3)).click()
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await quiet()
+    await step('a looping pass', async () => {
+      await page.focus('section.laps > table')
+      await page.keyboard.press('Alt+ArrowRight')
+      await until('no pass', () => document.querySelector('.slot-chart canvas').__view.win && document.querySelector('.map-scale'))
+      await page.keyboard.press('l')
+      await until('it does not play', () => { const S = window.__pacerProxy.sync(); return S.playing && !S.firstFrameAim })
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      await quiet()
+      const moved = [], [a, b] = await lead((await st()).t + 14, 14, (a, x) => { if (x.k !== a.k) moved.push(x.t) })
+      expect(!moved.length && Math.abs(b.t - a.t - 14) < 0.7, `the map moved under the pointer; from ${a.t}, asked 14 s on: ${JSON.stringify(b)}`)
+      await until('it stays zoomed, let go', () => !document.querySelector('.slot-chart canvas').__view.win && !document.querySelector('.map-scale'))
+      expect(await page.evaluate(() => !document.querySelector('.pass [aria-label="Loop this pass"][aria-pressed=true]')), 'the loop is on')
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return 'the other recording\'s lap on the time axis, its kart after a race; the marker at a video sought over the line, dragged no further than its lap, and over a still map out of a looping pass; 0 foreign requests'
+  },
+  // WEB-196. The small video closes for good, and the page above it keeps still: closed while it only waits to play on, as the next chapter opens or as two videos go back to a loop's start:
+  // it stays stopped, for it would play unseen. In a wide font at a tablet's width a pass's window under the chart took a second line, and 18 px of the map.
+  async 'small-video-closed'(page) {
+    const out = foreign(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect((await open(page, slow(), '')) === 'laps', 'no laps')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    const drawn = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    const look = () => page.evaluate(() => ({ is: document.querySelector('.slot-video').className, playing: [...document.querySelectorAll('.slot-video video')].map((v) => !v.paused) }))
+    const small = () => page.waitForSelector('.slot-video.aside', { timeout: 8000 })
+    const press = async (q) => {
+      await page.waitForSelector(q)
+      await page.$eval(q, (e) => e.scrollIntoView({ block: 'center' }))
+      await drawn()
+      await page.click(q)
+      await small()
+    }
+    /** Closed from inside the page, for the moment is over before this script could press. */
+    const stays = async (what) => {
+      await page.waitForTimeout(1000)
+      const l = await look()
+      expect(!/aside/.test(l.is) && !l.playing.some(Boolean), `${what}: ${JSON.stringify(l)}`)
+    }
+    await step('the map keeps its height, in a wide font', async () => {
+      await page.waitForSelector('.hands')
+      await (await lapRowOf(page, 11)).click()
+      await page.evaluate((f) => { document.documentElement.style.setProperty('--font', f); const S = window.__pacerProxy.sync(); S.pause(); S.seek(S.session.laps.find((l) => l.n === 11).startMediaT + 30) }, WIDE)
+      for (const width of [701, 768, 1100]) {
+        await page.setViewportSize({ width, height: 1024 })
+        await page.waitForFunction(() => /speed \d/.test(document.querySelector('.hands-say').textContent))
+        const tall = async () => { await drawn(); await drawn(); return page.evaluate(() => ['.slot-map', '.hands-say'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().height))) }
+        const was = await tall()
+        await page.focus('section.laps > table')
+        for (let k = 0; k < 3; k++) await page.keyboard.press('+')
+        const now = await tall()
+        await page.keyboard.press('0')
+        expect(now.join() === was.join() && now[1] < 24, `at ${width}, zoomed in, the map and the chart's figures went from ${was} to ${now} px: ${await page.textContent('.hands-say')}`)
+      }
+      await page.evaluate(() => document.documentElement.style.removeProperty('--font'))
+      await page.setViewportSize({ width: 1280, height: 800 })
+    })
+    await step('as the next chapter opens', async () => {
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      await press('table.stats-quickest tbody tr:nth-child(1) button')
+      await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S.playing && S.stopAtT && !S.firstFrameAim })
+      const was = await page.evaluate(() => new Promise((ok) => {
+        const S = window.__pacerProxy.sync()
+        S.video.addEventListener('ended', () => { const now = [S.loading, S.playing].join(); document.querySelector('.aside-x').click(); ok(now) }, { once: true })
+        S.seek(S.session.raw.chapterDurationS[0] - 0.4)
+        S.play()
+        setTimeout(ok, 20000, 'no end of a chapter')
+      }))
+      expect(was === 'true,false', `not between two chapters: ${was}`)
+      await stays('closed between two chapters, it plays the next one')
+      await page.click('details.stats > summary')
+    })
+    await step('as two videos go back to a loop\'s start', async () => {
+      await page.click('details.where:not(.stats, .gmeter, .ref-panel) > summary')
+      await press('.where-cmp[aria-disabled=false]')
+      // Loop, the moment it is there: the two pictures are still on their way, and both start all the same
+      await page.waitForFunction(() => { const b = document.querySelector('.slot-video:has(.cmp-pane) .pass [aria-label="Loop this pass"]:not([hidden])'); b?.click(); return b })
+      await page.waitForFunction(() => { const v = [...document.querySelectorAll('.slot-video video')]; return v.length === 2 && v.every((v) => !v.paused) }, null, { timeout: 8000 }).catch(async () => expect(false, `Loop is on and nothing plays: ${JSON.stringify(await look())}`))
+      const was = await page.evaluate(() => new Promise((ok) => {
+        const S = window.__pacerProxy.sync(), seek = S.seek
+        // both at their ends: the loop has just sent the first back, and waits for the two pictures
+        S.seek = function (t) { seek.call(this, t); S.seek = seek; setTimeout(() => { const now = [...document.querySelectorAll('.slot-video video')].filter((v) => !v.paused).length; document.querySelector('.aside-x').click(); ok(now) }) }
+        setTimeout(ok, 30000, 'no second round')
+      }))
+      expect(was === 0, `not between two rounds: ${was}`)
+      await stays('closed between two rounds of a loop, the two play on')
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return 'the map keeps its height; closed between two chapters and between two rounds of a loop of two, nothing plays on; 0 foreign requests'
   },
   // WEB-176. ⌘K, over the page that is open: found by a name, run by the keyboard and the mouse, the focus where it belongs, and
   // the browser's own on every other page. What it finds for what is typed is the desktop's (check.mjs).

@@ -78,13 +78,14 @@ interface Layered { canvas: HTMLCanvasElement; layer: HTMLCanvasElement | null; 
 type SetLaps = (a: number | null, b?: number | null, flag?: boolean) => void
 const chart = (): SpeedChartView | undefined => document.querySelector<HTMLCanvasElement & { __view?: SpeedChartView }>('.slot-chart canvas')?.__view
 
-/** The open session with the reference lap's speed appended to its columns: the chart draws a pair of its own laps. */
+/** The open session with the reference lap appended to its columns (its clock too, for the time axis): the chart draws a pair of its own laps. */
 let drawn: { x: CrossRef; s: Session; lap: Lap } | null = null
 function withRef(x: CrossRef): { s: Session; lap: Lap } {
   if (drawn?.x === x) return drawn
   const c = cols(x.ref, x.adopted)!, p = x.primary, n = p.dist.length
   const join = (a: Float64Array, b: Float64Array): Float64Array => { const out = new Float64Array(a.length + b.length); out.set(a); out.set(b, a.length); return out }
-  const view = Object.create(p, { dist: { value: join(p.dist, c.dist) }, speed: { value: join(p.speed, c.speed) } }) as Session
+  const view = Object.create(p, { dist: { value: join(p.dist, c.dist) }, speed: { value: join(p.speed, c.speed) },
+    t: { value: join(p.t, c.elapsed.map((e) => e + x.adopted.startT)) } }) as Session
   drawn = { x, s: view, lap: { ...x.adopted, n: -1, label: `ref lap ${x.adopted.n}`, startIdx: n, endIdx: n + c.dist.length - 1 } }
   return drawn
 }

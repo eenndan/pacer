@@ -7,6 +7,7 @@
 
 import './inSight.css'
 import type { VideoSync } from '../video/videoSync'
+import { store } from './store'
 
 /** A press's work may wait for a chunk or for the selection's effects: this long, its seek is still its own. */
 const PRESS_MS = 2000
@@ -22,7 +23,7 @@ export interface InSight {
   stop(): void
 }
 
-export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'>): InSight {
+export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'> & Partial<Pick<VideoSync, 'playWanted'>>): InSight {
   const slot = document.querySelector<HTMLElement>('.slot-video')!, wide = matchMedia('(min-width: 701px)')
   const x = document.createElement('button'), said = document.createElement('span')
   x.type = 'button'
@@ -83,7 +84,10 @@ export function inSight(sync: Pick<VideoSync, 'playing' | 'toggle'>): InSight {
     close() {
       if (!on()) return false
       const back = slot.contains(document.activeElement)
-      if (sync.playing || [...slot.querySelectorAll('video')].some((v) => !v.paused)) sync.toggle()
+      // also where it only waits to play on: the next chapter being opened, two videos put back to a loop's start
+      const { at } = store.get()
+      if (at?.driven) at.stop()
+      else if (sync.playWanted ?? sync.playing) sync.toggle()
       leave()
       if (back) (by?.matches('button') ? by as HTMLElement : by?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true })
       return true
