@@ -22,7 +22,7 @@ import { StoryMap, type MarkTool } from './StoryMap'
 import { usePair, type Pair } from './usePair'
 import { useSides } from './useSides'
 import { Later } from '../social/ui'
-import { draftOf, dropDraft, soundOf } from '../talk/keep'
+import { NoRoom, draftOf, dropDraft, keepDraft as putBack, mute, soundOf, type Draft as Waits } from '../talk/keep'
 import type { Talk } from '../talk/clock'
 import './composer.css'
 
@@ -66,7 +66,8 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
   const note = d.notes[on], wide = widest([a, b]), can = VISIBILITIES.slice(VISIBILITIES.indexOf(wide)), visibility = d.visibility && can.includes(d.visibility) ? d.visibility : wide
   // Recorded in the studio, or posted with this one.
   const [talk, setTalk] = useState<Talk | null>(edit?.talk ?? null), sound = useRef<() => Promise<Blob | null>>(async () => (edit ? soundOf(edit.id) : null))
-  useEffect(() => { if (props.talkId) void draftOf(props.talkId).then((k) => { if (!k) return; sound.current = async () => k.bytes ?? null; setTalk({ ...k.talk, words: d.words ?? k.talk.words }) }, console.error) }, [])
+  const [packed, noRoom] = useState(false), waits = useRef<Waits | null>(null)
+  useEffect(() => { if (props.talkId) void draftOf(props.talkId).then((k) => { if (!k) return; waits.current = k; sound.current = async () => k.bytes ?? null; setTalk({ ...k.talk, words: d.words ?? k.talk.words }) }, console.error) }, [])
   const title = d.title ?? first, full = d.notes.length >= NOTES_MAX
   // Whether the other driver lets their laps be used so; refused before anything is written, not after.
   const refused = useAsync(async () => { const r = await reader(); return [a, b].find((p) => !mayReach(r, p.author.id, r.sample(p.author.id) ? 'everyone' : r.privacy.compare))?.author.name ?? null }, [a.id, b.id])
@@ -108,6 +109,7 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
       location.replace(to.analysis(x.id))
     } catch (err) {
       setBusy(false)
+      if (err instanceof NoRoom) noRoom(true)
       if (err instanceof SocialError && err.code === 'signed-out') {
         const back = location.hash
         toast('Make a profile first. Your draft is kept.', { action: { label: 'Back to it', run: () => { location.hash = back } }, ms: 60_000 })
@@ -139,7 +141,8 @@ function Write(props: { pair: Pair; edit: Analysis | null; answers: Analysis | n
         <div class="an-right">
           <Drivers a={a} b={b} />
           <label class="an-field"><span>Title</span><input type="text" value={title} maxLength={TITLE_MAX} placeholder={first} onInput={(e) => change({ title: e.currentTarget.value })} /></label>
-          {talk ? <Later load={talkBox} with={{ pair, talk, sound: () => sound.current(), onWords: (words: string) => { setTalk({ ...talk, words }); change({ words }) }, onRemove: () => { const was = talk; setTalk(null); toast('Talk removed', { action: { label: 'Undo', run: () => setTalk(was) } }) } }} />
+          {talk ? <Later load={talkBox} with={{ a: a.id, b: b.id, talk, sound: () => sound.current(), onWords: (words: string) => { setTalk({ ...talk, words }); change({ words }) }, onRemove: () => { const was = talk, k = waits.current; setTalk(null); if (k) void dropDraft(k.id).catch(() => {}); toast('Talk removed', { action: { label: 'Undo', run: () => { setTalk(was); if (k) void putBack(k).catch(() => {}) } } }) },
+            ...(packed ? { onMute: () => { sound.current = async () => null; setTalk(mute(talk)); noRoom(false); say(null) } } : {}) }} />
             : edit ? null : <a class="k-btn" href={`${to.compare(b.id, a.id)}?talk`}><Icon name="microphone" size={20} />Talk over it</a>}
           <div class="an-notes-head"><h2 class="k-head">Notes <span class="k-meta">{d.notes.length} of {NOTES_MAX}</span></h2>
             <button type="button" class="k-btn small" disabled={full || preview} onClick={() => add({ ...noteAt(cmp, place.current), text: '' })}><Icon name="plus" size={18} />Note here</button></div>

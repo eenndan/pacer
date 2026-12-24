@@ -61,6 +61,23 @@ const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
   '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
 
+// A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up. __no: refused, by its name; __full:
+// there is no room for a sound.
+const voice = (page) => page.addInitScript(() => {
+  navigator.mediaDevices.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
+  const { put } = IDBObjectStore.prototype
+  IDBObjectStore.prototype.put = function (v, ...r) { if (window.__full && v?.v?.bytes) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
+})
+/** Two seconds of it, by the button that begins it. */
+const spoken = async (page, on, begin) => {
+  await on('button', begin).click()
+  await on('button', 'Stop').waitFor()
+  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await on('button', 'Stop').click()
+  await on('button', 'Listen').waitFor()
+}
+/** How many sounds the community's store has; `n`: whether it is so many. */
+const sounds = (n) => new Promise((ok) => { const q = indexedDB.open('pacer-community'); q.onsuccess = () => { const db = q.result, all = db.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { db.close(); const k = all.result.filter((r) => r.c === '~talk-sounds').length; ok(n === undefined ? k : k === n) } } })
 const WALKS = {
   'home-picture': async ({ page, go }) => { await go('#/'); return lapPicture(page) },
   'home-picture-no-frames': async ({ page, go }) => {
@@ -253,8 +270,7 @@ const WALKS = {
     await on('heading', title).first().waitFor()
   },
   'talk-over': async ({ page, go, on, step }) => {
-    // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up.
-    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream } })
+    await voice(page)
     await go('#/compare/s156/s1')
     await on('button', 'Talk over it').first().click()
     await on('button', 'Record').click()
@@ -264,7 +280,8 @@ const WALKS = {
     await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-7]$/).waitFor()
     await on('button', 'Stop').click()
     await on('button', 'Listen').waitFor()
-    await on('button', 'Keep').click()
+    await on('button', 'Use it').click()
+    await on('button', /^Post it/).click()
     step('the composer')
     await on('textbox', 'What is said').fill('Later on the brakes')
     await page.getByRole('main').getByRole('button', { name: 'Post', exact: true }).click()
@@ -276,6 +293,89 @@ const WALKS = {
     await on('button', 'Play the talk').last().click()
     await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]').value) > 1500, 'the talk does not run')
     expect(!(await page.getByText('isn’t in this browser').count()), 'the sound is not there')
+  },
+  'talk-message': async ({ page, go, on, step }) => {
+    await voice(page)
+    await go('#/messages/th-rival')
+    const field = on('textbox', /^Message to/)
+    await field.fill('Look here')
+    await page.evaluate(() => { location.hash = '#/compare/s156/s1?talk&thread=th-rival' })
+    step('refused')
+    await on('button', 'Record').waitFor()
+    await page.evaluate(() => { window.__no = 'NotAllowedError' })
+    await on('button', 'Record').click()
+    await page.getByText(/^The microphone is blocked/).waitFor()
+    await page.evaluate(() => { window.__no = '' })
+    await spoken(page, on, 'Try again')
+    step('no room')
+    await page.evaluate(() => { window.__full = true })
+    await on('button', 'To the message').click()
+    await page.getByText(/^This browser has no room/).waitFor()
+    await page.evaluate(() => { window.__full = false })
+    await on('button', 'Try again').click()
+    step('sent')
+    await on('textbox', 'What is said').fill('Later on the brakes')
+    expect((await field.inputValue()) === 'Look here', 'what was typed is gone')
+    await on('button', 'Send').click()
+    const play = on('button', /^Play the talk, /)
+    await play.click()
+    await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+    expect(!(await page.locator('.tk-no').count()), 'the sound is not there')
+    await on('button', 'Close the talk').click()
+    step('deleted')
+    await page.locator('.ms-m.mine').last().hover()
+    await page.locator('.ms-m.mine').last().getByRole('button', { name: 'React' }).click()
+    await on('button', 'Delete').click()
+    await until(page, sounds, 'its sound is still there', 0)
+    await on('button', 'Undo').click()
+    await play.waitFor()
+    await until(page, sounds, 'its sound did not come back', 1)
+  },
+  'talk-review': async ({ page, go, on, step }) => {
+    await voice(page)
+    await go('#/reviews')
+    await on('link', /What am I doing wrong here/).click()
+    await on('textbox', /^Note at C/).fill('Brake later')
+    await on('button', 'Answer by voice').click()
+    await on('button', 'Record').or(on('button', /^Against/).first()).first().waitFor()
+    if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
+    await spoken(page, on, 'Record')
+    await on('button', 'To the review').click()
+    step('waits')
+    await on('textbox', 'What is said').fill('Two corners')
+    await on('button', 'Remove the talk').click()
+    await on('button', 'Undo').click()
+    await on('textbox', 'What is said').waitFor()
+    expect((await on('textbox', /^Note at C/).inputValue()) === 'Brake later', 'the note is gone')
+    await on('button', /^Send review/).click()
+    step('sent')
+    await on('button', /^Play the talk, /).waitFor()
+    await on('button', 'Delete your review').click()
+    await until(page, sounds, 'its sound is still there', 0)
+    await on('button', 'Undo').click()
+    await on('button', /^Play the talk, /).click()
+    await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+  },
+  'talk-own-laps': async ({ page, go, on, step }) => {
+    await voice(page)
+    await go('#/analyse')
+    await on('button', 'Try the demo').click()
+    await on('button', 'Open analysis').click()
+    await on('group', 'Session summary').waitFor()
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    await on('button', 'Talk over it').click()
+    await spoken(page, on, 'Record')
+    await on('button', 'Use it').click()
+    await on('button', /^Keep it/).click()
+    step('whose')
+    await on('textbox', 'Your name').fill('Dana')
+    await on('button', 'Continue').click()
+    await on('button', 'Next').click()
+    await on('button', 'Open').click()
+    step('kept')
+    await on('slider', /^Place in the talk/).waitFor()
+    await page.getByText(/Only me/).first().waitFor()
+    expect((await page.evaluate(sounds)) === 1, 'its sound is not there')
   },
   'analysis-play': async ({ page, go, on }) => {
     await go('#/analysis/an-s171-s4')

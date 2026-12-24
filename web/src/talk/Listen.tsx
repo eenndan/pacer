@@ -1,0 +1,11 @@
+// A talk over two laps by their ids (WEB-268): the laps are fetched, then it is given. `given`: laps of a recording, in no post yet.
+import { usePair, type Pair } from '../analyses/usePair'
+import type { Talk } from './clock'
+import { Replay } from './Replay'
+
+export interface Heard { a: string; b: string; talk: Talk; sound: () => Promise<Blob | null>; given?: () => Promise<Omit<Pair, 'sides'>>; /** It begins by itself: the press was on what stood here before. */ auto?: boolean; onClose?: () => void }
+export default function Listen(props: Heard) {
+  const { talk } = props, { pair, error } = usePair(props.a, props.b, props.given)
+  if (pair) return <Replay pair={pair} talk={talk} sound={props.sound} auto={props.auto} onClose={props.onClose} />
+  return error ? <div class="tk-lost"><p role="alert">{error}</p>{talk.words ? <p>{talk.words}</p> : null}</div> : <div class="tk-wait" role="status" aria-label="Loading the laps" />
+}
