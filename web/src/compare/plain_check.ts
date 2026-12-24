@@ -1,0 +1,56 @@
+// How far the lined-up place is from the true one (WEB-286): npm run check -- plain. A sample driver's lap stands for the video without telemetry, whose
+// times at every place are therefore known; it is marked in whole frames by a hand that is right, and by one that misses by what plain.ts allows it.
+import type { LapTelemetry } from '../social/contracts'
+import { atFraction } from '../social/maths'
+import { SEED, worldInSteps } from '../social/synthetic'
+import { type PlainMark, type Spot, HAND, frameOf, offSays, paired, refuse, strange, timeAt, times } from './plain'
+import { compareMany } from './work'
+
+let failed = 0
+const hold = (ok: boolean, s: string) => { if (!ok) { failed++; console.error(`plain: ${s}`) } }
+const full = new Map<string, () => LapTelemetry>(), steps = worldInSteps(SEED, full)
+let step = steps.next()
+while (!step.done) step = steps.next()
+const w = step.value, BEGINS = 12.345, FRAME = 1 / 30
+let seed = 7
+const dice = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return (2 * seed) / 2147483648 - 1 }
+
+const off: Record<string, { s: number[]; m: number[] }> = {}
+let least = 1, pairs = 0
+for (const t of w.tracks) {
+  const laps = w.posts.filter((p) => p.track.id === t.id).slice(0, 7).map((p) => full.get(p.id)!())
+  for (const other of laps.slice(1)) {
+    const a = compareMany({ laps: [laps[0]!, other], ref: 0, outline: t.outline }), mine = a.laps[0]!.lap.t, true_ = a.laps[1]!.lap.t.map((s) => s + BEGINS), speed = a.laps[1]!.lap.speed
+    const spots: Spot[] = [{ id: 'start', name: 'Start', at: 0 }, ...a.corners.map((c) => ({ id: `c${c.n}`, name: `C${c.n}`, at: c.apex })), { id: 'finish', name: 'Finish', at: 1 }]
+    pairs++
+    for (const [name, on, hand] of [['the line alone', spots.filter((s) => s.at === 0 || s.at === 1), 0], ['every corner', spots, 0], ['every corner, a hand that misses', spots, 1]] as const) {
+      const marks = on.map((s): PlainMark => ({ id: s.id, at: s.at, t: Math.ceil((atFraction(true_, s.at) + hand * dice() * (s.at === 0 || s.at === 1 ? HAND.line : HAND.corner)) / FRAME) * FRAME, frame: FRAME })), p = paired(mine, mine, marks)!, to = (off[name] ??= { s: [], m: [] })
+      for (let i = 0; i <= 400; i++) { const d = Math.abs(atFraction(p.tb, i / 400) - atFraction(true_, i / 400)); to.s.push(d); to.m.push(d * atFraction(speed, i / 400)) }
+      hold(p.tb.every((x, i) => !i || x > p.tb[i - 1]!), `${t.id}: the video goes back`)
+      // What is said of a time holds: the truth is inside its ±.
+      const { parts, all } = times(mine, marks)
+      for (const b of [...parts, ...(all ? [all] : [])]) { const at = (id: string) => atFraction(true_, spots.find((s) => s.id === id)!.at), wrong = Math.abs(b.s - (at(b.to) - at(b.from))); hold(wrong <= b.off + 1e-9, `${t.id} ${b.from} to ${b.to}: ${wrong.toFixed(3)} s off, said ${offSays(b.off)}`); hold(!strange(b), `${t.id}: a sound lap is called strange`); least = Math.min(least, b.off - wrong) }
+    }
+  }
+}
+const q = (v: number[], p: number) => [...v].sort((x, y) => x - y)[Math.floor(p * (v.length - 1))]!
+for (const [name, { s, m }] of Object.entries(off)) console.log(`plain: ${name}: the place is ${q(m, 0.5).toFixed(1)} m off at the median, ${q(m, 0.95).toFixed(1)} at p95, ${q(m, 1).toFixed(1)} at the most (${q(s, 0.5).toFixed(3)}, ${q(s, 0.95).toFixed(3)}, ${q(s, 1).toFixed(3)} s), ${pairs} pairs`)
+hold(q(off['every corner']!.s, 0.95) < q(off['the line alone']!.s, 0.95), 'marking the corners does not help')
+hold(q(off['every corner']!.s, 0.95) < 0.2, 'with every corner marked the place is far off')
+
+// By hand: a lap of 40 s at an even pace, a video twice as slow in its first half.
+{
+  const lap = Array.from({ length: 81 }, (_, i) => i / 2), m = (id: string, at: number, t: number): PlainMark => ({ id, at, t, frame: 0.04 }), all = [m('finish', 1, 65), m('start', 0, 5), m('c1', 0.5, 45)]
+  hold(timeAt(lap, all, 0.25) === 25 && timeAt(lap, all, 0.75) === 55, 'between two marks it does not go as the lap does')
+  hold(timeAt(lap, [m('start', 0, 5)], 1) === 45 && timeAt(lap, [], 0) === null, 'one mark tells another time than it should')
+  hold(timeAt(lap, [m('c1', 0.25, 10), m('c2', 0.5, 30)], 1) === 70 && timeAt(lap, [m('c1', 0.25, 10), m('c2', 0.5, 30)], 0) === -10, 'beyond the marks it does not go on at their pace')
+  const p = paired(lap, lap, [m('c1', 0.25, 10), m('c2', 0.5, 30)])!
+  hold(p.from === 0.25 && p.to === 0.5 && p.tb[0] === 10 && p.tb.at(-1) === 30, 'a video of a part of the lap is played past its marks')
+  hold(paired(lap, lap, [m('start', 0, 5)]) === null, 'one mark lines two videos up')
+  const name = (id: string) => id
+  hold(!!refuse(all, { id: 'c2', name: 'C2', at: 0.7 }, 40, name) && !!refuse(all, { id: 'c2', name: 'C2', at: 0.7 }, 65, name) && refuse(all, { id: 'c2', name: 'C2', at: 0.7 }, 50, name) === null && refuse(all, { id: 'c1', name: 'C1', at: 0.5 }, 20, name) === null, 'the order of the marks is not held')
+  hold(offSays(0.1333) === '± 0.14' && offSays(0.14) === '± 0.14', 'an uncertainty is rounded down')
+  const frames = [0, 0.03, 0.1, 0.11]
+  hold([0, 0.029, 0.03, 0.09, 0.1, 5].map((t) => frameOf(frames, t)).join('') === '001123', 'another frame is on the screen')
+}
+process.exit(failed ? 1 : 0)
