@@ -24,7 +24,7 @@
 .bd-record .bd-art { width: 72px; aspect-ratio: 1; border-radius: var(--r-m); } .bd-record .bd-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .bd-record .bd-fig { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .bd-record .bd-fig .k-time { font-size: 24px; font-weight: 780; color: var(--rank-record); }
 .bd-record .bd-hist { grid-column: 1 / -1; } .bd-record .bd-lead { font-weight: 500; color: var(--fg-2); }
 .bd-hist { margin: var(--s2) 0 0; padding: 0; list-style: none; } .bd-hist li { position: relative; display: grid; grid-template-columns: 12px auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s3); min-height: 44px; font-size: 14px; } .bd-hist li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); justify-self: center; } .bd-hist li:first-child::before { background: var(--rank-record); } .bd-hist li:not(:last-child)::after { content: ""; position: absolute; left: 5.5px; top: 28px; bottom: -16px; width: 1px; background: var(--hair-2); }
-.bd-hist .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-hist .who { display: block; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px) { .bd-record { gap: 0 var(--s3); } .bd-record .bd-fig .k-time { font-size: 21px; } .bd-tracks .bd-art { aspect-ratio: 16 / 10; } }
 .bd-seg { max-width: 520px; width: 100%; } .bd-skel + .bd-skel { margin-top: var(--s4); }
 /* In its sheet too, where the pages' own links rules do not reach. */
