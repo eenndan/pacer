@@ -3,3 +3,4 @@
 .fh-note { justify-self: start; width: fit-content; max-width: 60ch; margin: 6px 0 !important; padding: 8px 14px; border-radius: 4px 18px 18px; background: var(--sf2); font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
 .fh-do { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); } .fh .fh-all { color: var(--fg); font-weight: 600; }
 @media (max-width: 767px) { .fh { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; } .fh h1 { font-size: 18px; line-height: 23px; } .fh-do { grid-column: 1 / -1; } .fh-do > * { flex: 1 1 auto; } }
+.fh-faces { flex: none; display: flex; } .fh-faces a { display: grid; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); } .fh-faces a + a { margin-left: -12px; }

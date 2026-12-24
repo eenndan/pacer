@@ -18,6 +18,7 @@ import { lineOf } from '../social/ui'
 import { addVideoFor, expect } from './awaited'
 import { Doubtful, NotedLine, bySeconds, dayOf } from './bits'
 import { FRIENDS, lapBefore, noteAnswered, noteSeen, sentLaps, visits, type FriendLap } from './letters'
+import ReviewHead, { useReview } from './ReviewHead'
 import './studioHead.css'
 
 const ms = (s: number): number => Math.round(s * 1000)
@@ -32,6 +33,10 @@ async function headOf(slots: readonly Slot[], focus: number): Promise<Head | nul
   return { f, before, theirs: same, last: f === sent.at(-1) && before === lapBefore(all, f.lap.id), best, settled: !!own && (!!answered || f.sentMs === ms(own.post.lapTimeS)) }
 }
 export default function StudioHead({ st }: { st: Studio }) {
+  const talked = useReview(st)
+  return talked ? <ReviewHead st={st} got={talked.got} /> : <FriendHead st={st} />
+}
+function FriendHead({ st }: { st: Studio }) {
   const slots = useStudio(st, (s) => s.slots), focus = useStudio(st, (s) => s.focus), open = app.get().session
   const got = useLive(() => headOf(slots, focus), [slots.map((x) => x.key).join(' '), focus], FRIENDS).data, key = got?.f.lap.id, own = slots.find((x) => x.post.mine), wanted = key && !own && !got!.best ? key : null
   // A video dropped here is for this lap, as one that is chosen is.
