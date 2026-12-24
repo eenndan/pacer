@@ -8,6 +8,7 @@ const web = new URL('..', import.meta.url).pathname, tsx = join(web, 'node_modul
 const CHECKS = {
   changes: ['node', 'scripts/changes_check.mjs'],
   css: ['node', 'scripts/css_check.mjs'],
+  text: ['node', 'scripts/text_check.mjs'],
   core: ['node', 'core/check.mjs'],
   analysis: ['node', 'src/analysis/check.mjs'],
   social: ['node', 'src/social/check.mjs'],
