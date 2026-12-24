@@ -867,7 +867,9 @@ const cases = {
       expect(await over === 'closed', 'it took over before the tab was closed: this proves nothing')
       const next = await context.newPage(), from = Date.now()
       await next.goto(own.url)
-      await until(next, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting && r.active.state === 'activated' && !!(await (await caches.open('pacer-deploy00001')).match('./')) && (await (await fetch('core.wasm?v=00000001')).text()) === 'core 1' }, 'the new version never took over', 20000)
+      // A page asks for its last files as Home comes in, and the new version waits for a rest in that (sw.js): it is timed from there (WEB-280).
+      await next.waitForFunction(() => document.querySelector('#social article') && !document.querySelector('#social [aria-busy=true]'), null, { timeout: 45000 }).catch(() => { throw new Error('Home did not come in at the next visit') })
+      await until(next, async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing && !r.waiting && r.active.state === 'activated' && !!(await (await caches.open('pacer-deploy00001')).match('./')) && (await (await fetch('core.wasm?v=00000001')).text()) === 'core 1' }, 'the new version never took over', 20000).catch(async (e) => { throw new Error(`${e.message}: ${await next.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return ['installing', 'waiting', 'active'].map((k) => `${k} ${r[k]?.state ?? 'none'}`).join(', ') + '; kept: ' + (await caches.keys()).join(' ') })}`) })
       return `closed while it waited, the new version is in charge ${((Date.now() - from) / 1000).toFixed(1)} s into the next visit`
     } finally {
       await context.close()
