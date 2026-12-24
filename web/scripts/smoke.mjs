@@ -310,8 +310,14 @@ const WALKS = {
       await go(r)
       await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) })
       await page.waitForTimeout(350)
-      const w = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)
-      if (w > 0) wide.push(`${r} by ${w} px`)
+      // One that lasts, not one of a page still being laid out, and by the innermost thing that sticks out.
+      let w
+      for (let i = 0; i < 8 && (w = await page.evaluate(() => {
+        const over = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth
+        const out = over > 0 && [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).at(-1)
+        return over > 0 ? `by ${over} px${out ? `: ${out.tagName.toLowerCase()}.${out.getAttribute('class')} "${out.textContent.slice(0, 30)}"` : ''}` : ''
+      })); i++) await page.waitForTimeout(250)
+      if (w) wide.push(`${r} ${w}`)
     }
     expect(!wide.length, `scrolls sideways: ${wide.join(', ')}`)
     return `${ROUTES.length} routes`
