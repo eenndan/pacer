@@ -21,6 +21,7 @@ const L = {
   circle: 'M12 5c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7-8.5-3.1-8.5-7 3.8-7 8.5-7z',
   text: 'M5.5 7.5V5.5h13v2M12 5.5v13M9.5 18.5h5',
   side: 'M4.5 6h6v12h-6zM13.5 6h6v12h-6z',
+  /** Each at a place of its own. */ own: 'M4 4.5h7v9H4zM13 10.5h7v9h-7z',
   stack: 'M5 4.5h14v6H5zM5 13.5h14v6H5z',
   wipe: 'M4 6h16v12H4zM12 3v18',
   ghost: 'M4 5h11v10H4zM9 9h11v10H9z',

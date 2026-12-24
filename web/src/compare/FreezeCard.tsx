@@ -20,8 +20,9 @@ export interface Frozen {
   /** "C4 · Apex". */
   where: string
   /** Both from the line at once, not the same place. */ clock: boolean
-  sides: { name: string; n: number; ink: string; sample: boolean; pic: ImageBitmap | null; s: number; speed: number | null; /** "Braked 42 m before the apex". */ says: string }[]
+  sides: { name: string; n: number; ink: string; sample: boolean; pic: ImageBitmap | null; s: number | null; speed: number | null; /** "Braked 42 m before the apex". */ says: string }[]
   gap: Told | null
+  /** Not one place: each at its own (OwnBrakes.tsx, up to four of them). What is said of that, two lines, where the gap would be. */ apart?: readonly [string, string]
   align: Align
 }
 type Kind = 'both' | 'wipe' | 'ghost'
@@ -58,11 +59,11 @@ function plate(c: C, s: Frozen['sides'][number], x: number, y: number, w: number
   if (s.sample) sampleTag(c, x + w, y + 40)
   let at = x
   if (s.speed !== null) { at += line(c, kmh(s.speed), x, y + 132, w, 84, THEME.fg, 800) + 12; at += line(c, U.speed, at, y + 132, 160, 38, THEME.fg, 600) + 28 }
-  line(c, lapTime(s.s), at, y + 132, x + w - at, 42, THEME.fg, 650)
+  if (s.s !== null) line(c, lapTime(s.s), at, y + 132, x + w - at, 42, THEME.fg, 650)
 }
 
 export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
-  const filmed = q.sides.filter((s) => s.pic), over = kind !== 'both' && filmed.length === 2, one = over || filmed.length < 2, tone = colours('dark')
+  const filmed = q.sides.filter((s) => s.pic), many = q.sides.length > 2, over = !many && kind !== 'both' && filmed.length === 2, one = over || (!many && filmed.length < 2), tone = colours('dark')
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.globalAlpha = 1
   c.fillStyle = BG
@@ -82,7 +83,20 @@ export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
   }
   const shade = (y: number, h: number) => { const g = c.createLinearGradient(0, y + h, 0, y); g.addColorStop(0, '#0b0b0de0'); g.addColorStop(1, '#0b0b0d00'); c.fillStyle = g; c.fillRect(0, y, W, h) }
   let foot = TOP + paneH
-  if (!one) {
+  if (many) {
+    // Two by two; the third of three in the middle.
+    const w = (W - GAP) / 2
+    q.sides.forEach((s, i) => {
+      const x = q.sides.length === 3 && i === 2 ? W / 4 : (i % 2) * (w + GAP), y = TOP + (i > 1 ? paneH + GAP : 0), at = x + 24
+      if (s.pic) { const k = Math.max(w / s.pic.width, paneH / s.pic.height); c.save(); c.beginPath(); c.rect(x, y, w, paneH); c.clip(); c.drawImage(s.pic, x + (w - s.pic.width * k) / 2, y + (paneH - s.pic.height * k) / 2, s.pic.width * k, s.pic.height * k); c.fillStyle = '#0b0b0d99'; c.fillRect(x, y + paneH - 226, w, 226); c.restore() }
+      else { c.fillStyle = '#1d1d21'; c.fillRect(x, y, w, paneH); line(c, 'No picture', at, y + 72, w - 48, 38, THEME.dim, 600) }
+      plate(c, s, at, y + paneH - 212, w - 48)
+      line(c, s.says, at, y + paneH - 26, w - 48, 36, THEME.fg, 600)
+      c.fillStyle = s.ink
+      c.fillRect(x, y, w, 8)
+    })
+    foot = TOP + 2 * paneH + GAP
+  } else if (!one) {
     q.sides.forEach((s, i) => {
       const y = TOP + i * (paneH + GAP)
       put(s, y, { x: 0, w: W }, 1, null)
@@ -101,7 +115,11 @@ export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
         put(q.sides[1]!, TOP, { x: W / 2, w: W / 2 }, 1, q.align)
         q.sides.forEach((s, i) => { c.fillStyle = s.ink; c.fillRect(W / 2 + (i ? 0 : -4), TOP, 4, paneH) })
       }
-    } else if (filmed[0]) put(filmed[0], TOP, { x: 0, w: W }, 1, null)
+    } else if (filmed[0]) {
+      put(filmed[0], TOP, { x: 0, w: W }, 1, null)
+      // One picture, two names under it: whose it is.
+      if (q.sides.length > 1) { c.fillStyle = filmed[0].ink; c.fillRect(0, TOP, 10, paneH); number(c, 58, TOP + paneH - 46, 28, filmed[0].n, filmed[0].ink) }
+    }
     const half = (W - 2 * M - 40) / 2
     q.sides.forEach((s, i) => {
       const x = M + i * (half + 40)
@@ -115,6 +133,7 @@ export function paintFrozen(c: C, q: Frozen, kind: Kind): void {
     foot += 244
   }
   const g = q.gap, mid = foot + (H - foot) / 2
+  if (q.apart) { line(c, q.apart[0], M, mid - 6, W - 2 * M, 44, THEME.fg, 700); line(c, q.apart[1], M, mid + 44, W - 2 * M, 36, THEME.dim, 600) }
   if (!g) return
   const ink = g.is === 'level' ? THEME.fg : g.is === 'ahead' ? tone.gain : tone.loss
   const w = line(c, `${g.text} s`, M, mid + 32, 480, 92, ink, 800)
@@ -143,7 +162,7 @@ function Freeze(props: { of: Frozen; first: Kind }) {
     <div class="card-both">
       <div class="card-view"><canvas ref={canvas} width={W} height={H} style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label={`${of.where}: ${of.sides.map((s) => `${s.name}${s.speed === null ? '' : ` ${kmh(s.speed)} ${U.speed}`}${s.says ? `, ${s.says}` : ''}`).join('; ')}${of.gap ? `; ${of.gap.text} s` : ''}`} /></div>
       <div class="card-set">
-        {of.sides.filter((s) => s.pic).length === 2 ? <Segmented label="Pictures" value={kind} onChange={pick} options={[{ value: 'both', label: 'Both' }, { value: 'wipe', label: 'Wipe' }, { value: 'ghost', label: 'Ghost' }]} /> : null}
+        {!of.apart && of.sides.filter((s) => s.pic).length === 2 ? <Segmented label="Pictures" value={kind} onChange={pick} options={[{ value: 'both', label: 'Both' }, { value: 'wipe', label: 'Wipe' }, { value: 'ghost', label: 'Ghost' }]} /> : null}
         <div class="card-acts">
           <Act main icon="download-simple" label="Save" off={busy} onClick={() => void save()} />
           {typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write ? <Act icon="images" label="Copy" onClick={() => void copy()} /> : null}
