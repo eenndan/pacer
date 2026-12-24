@@ -4,7 +4,10 @@
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction, deltaTo } from '../social/maths'
 import { SEED, worldInSteps } from '../social/synthetic'
-import type { CompareAnswer } from './types'
+import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
+import { decidedIn, raceAt, raceLength } from './race'
+import { lossesOf, partSays, summary } from './say'
+import type { CompareAnswer, Through } from './types'
 import { compareMany } from './work'
 
 let failed = 0
@@ -105,8 +108,73 @@ for (const t of w.tracks) for (const p of w.posts.filter((p) => p.track.id === t
   for (const [what, no] of [['the other way round', back], ['another track', other]] as const) {
     const r = on([a, no])
     if (r.laps[1]!.real || r.laps[1]!.warp.some((f, k) => Math.abs(f - k / n) > 1e-12)) fail(`${what}: matched by corner`)
+    const ms = JSON.stringify(on([no, a]).parts.map((p) => [p.ms[1], p.ms[0]]))
+    if (what === 'another track' && ms !== JSON.stringify(r.parts.map((p) => p.ms))) fail(`${what}: swapped, the parts are others`)
     if (!r.laps[0]!.real) fail(`${what}: the reference is not itself`)
   }
+}
+
+// The words, on figures typed by hand: 1000 m at 20 m/s, corners of 100 m with 100 m between them; times are ms on top of 5 s a part.
+const eq = (what: string, got: unknown, want: unknown) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${what}:\n  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`) }
+const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAnswer => {
+  const n = laps[0]!.length, all = laps.map((ms) => ms.map((v) => 5000 + v))
+  const lap = (k: number): LapTelemetry => {
+    const t = [0]
+    for (let i = 0; i < n; i++) for (let j = 1; j <= 10; j++) t.push(5 * i + sum(laps[k]!.slice(0, i)) / 1000 + (all[k]![i]! * j) / 1e4)
+    return { lengthM: 100 * n, t, speed: t.map(() => 20), x: t.map((_, i) => 10 * i), y: t.map(() => 0), minSpeed: 20, maxSpeed: 20 }
+  }
+  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!) }))
+  return { laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
+    corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
+}
+const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
+eq('level', summary(typed([none, [0, 20, 0, 10, 0, 4, 0]]), you), ['The two laps are level: 0.034 s apart.'])
+eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.'])
+const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
+eq('two corners', summary(lost, you), ['You are 0.344 s slower than Owl.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
+eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
+eq('quicker, and still', summary(typed([none, [0, 90, -300, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.09 s in C1.', 'You are quicker in C3 (0.10 s).'])
+eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
+eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
+eq('everywhere', summary(typed([none, [20, 40, 20, 40, 0, 40, 0]]), you).slice(1), ['It is a little everywhere: no corner holds 0.07 s of it.'])
+eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
+const ranks = lossesOf(typed([none, [0, 300, 200, 180, 0, 90, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
+eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 4, '']])
+eq('the other groups', [ranks.level.map((l) => l.name), ranks.gain.map((l) => [l.name, l.rank])], [['way 0', 'way 2'], [['way 3', 1]]])
+eq('a corner', [partSays(lost, 1, you), partSays(lost, 3, you), partSays(lost, 1, { ...you, alike: false }), partSays(lost, 1, { ...you, focus: 0, ref: 1 })], [
+  'C1: 0.18 s lost. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C2: level, 0.00 s apart.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.'])
+const gone = structuredClone(lost)
+gone.spans[1]!.holes.push([0.2, 0.25])
+eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind.map((l) => l.name), partSays(gone, 1, you)], [['C3'], ['C1'], 'C1: no GPS here on one of the laps, so its time is not known.'])
+
+const map = dominance(typed([[0, 100, 0, 0, 0, 0, 0], [0, 0, 69, 0, 0, 0, 0], [0, 200, 200, 200, 200, -70, 200]]))
+eq('who is quickest', map.map((s: Stretch) => s.winner), [null, 1, null, null, null, 2, null])
+eq('...in words', tallySays(map, ['Owl', 'You', 'Newt'], 1), 'You are quicker in 1 of 7 parts, level in 5.')
+const tight = typed([none, [40, 40, 0, 0, 0, 0, 0]])
+tight.parts[0]!.to = tight.parts[1]!.from = 0.02
+eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [s.name, s.parts, s.winner, s.marginMs]), [['C1', [0, 1], 0, 80], ['way 1', [2], null, 0]])
+{
+  const r = typed([none, [0, 500, 0, 0, 0, 0, 0]]), ramp = gainRamp(r.laps[0]!, r.laps[1]!)
+  if (Math.abs(ramp[15]! - 0.005) > 1e-9 || ramp[40] !== 0) fail(`the ramp ${ramp.slice(8, 24)}`)
+}
+{
+  const r = typed([[0, 300, 0, 0, 0, 0, 0], none, [0, 0, 0, 0, 0, 0, 340]]), at = (t: number, from = 0) => raceAt(r.laps, t, from).map((k) => [k.slot, k.place, +k.gapS.toFixed(3)])
+  eq('the start', at(0), [[0, 1, 0], [1, 1, 0], [2, 1, 0]])
+  eq('after the first corner', at(12), [[1, 1, 0], [2, 1, 0], [0, 3, 0.3]])
+  eq('at the flag', at(99), [[1, 1, 0], [0, 2, 0.3], [2, 2, 0.34]])
+  eq('from after that corner', at(5, 0.5), [[0, 1, 0], [1, 1, 0], [2, 1, 0]])
+  if (Math.abs(raceLength(r.laps) - 35.34) > 1e-9) fail(`the race lasts ${raceLength(r.laps)}`)
+  eq('where it was decided', decidedIn(r), { part: 1, winner: 1, second: 0, gainMs: 300 })
+  eq('nowhere', decidedIn(typed([none, [0, 50, 0, 0, 0, 0, 0]])), null)
+}
+// ...and every pair of the sample says something, with no figure missing.
+for (const t of w.tracks) {
+  const laps = w.posts.filter((p) => p.track.id === t.id).slice(0, 4).map((p) => lapOf(p.id)), r = compareMany({ laps, ref: 0, outline: t.outline })
+  for (const focus of [1, 2, 3]) {
+    const said = [...summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus }), ...r.parts.map((_, k) => partSays(r, k, { names: ['Owl', 'You', 'Newt', 'Moth'], focus }))]
+    if (said.length < r.parts.length + 1 || said.some((l) => /NaN|undefined|Infinity|—/.test(l))) fail(`${t.id}: ${said.join(' ')}`)
+  }
+  if (process.argv.includes('--say')) console.log(summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus: 1 }).join(' '), '|', partSays(r, 3, { names: ['Owl', 'You'], focus: 1 }))
 }
 
 if (failed) process.exit(1)

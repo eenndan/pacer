@@ -89,7 +89,10 @@ function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
     if (on.every((w) => w)) return { total: ca.totalRef, list: ca.list, on, real: on.map(() => true) }
     // Not all of them lie on it: its corners, where the reference has them, and the others on the reference's own line.
     const list = ca.list.map((c) => { const [enter, apex, exit] = projectOnLap([c.enter, c.apex, c.exit], ca.totalRef, m, on[ref]!); return { ...c, enter: enter!, apex: apex!, exit: exit! } })
-    return onRef(list)
+    const by = onRef(list)
+    // Two that do not lie on one another either are paired by distance, each corner at the track's own fraction of both: the same
+    // figures whichever of them is the reference.
+    return laps.length > 2 || by.real.every((r) => r) ? by : { total: ca.totalRef, list: ca.list, on: laps.map(() => null), real: laps.map((_, i) => i === ref) }
   }
   const mine = cornersOn(own)
   return mine && onRef(mine.list)
@@ -101,6 +104,7 @@ function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
   }
 }
 
+const FAR_M = 120
 export function compareMany(q: CompareAsk): CompareAnswer {
   const { laps, ref } = q, f = frameOf(q), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
   const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
@@ -136,6 +140,9 @@ export function compareMany(q: CompareAsk): CompareAnswer {
       const after = Math.max(c.enter - BRAKE_MATCH_LEAD_M, at[k - 1]?.apex ?? -Infinity)
       from = channels.get(i)!.events.map((e) => e.onsetDist).filter((x) => x > after && x < c.apex).pop()
     }
+    // It looks 30 m ahead of the corner; at the end of a long straight a kart brakes before that. On the way there from the
+    // corner before, braking is for this one.
+    from ??= channels.get(i)?.events.map((e) => e.onsetDist).filter((x) => x > Math.max(k ? at[k - 1]!.exit : 0, c.apex - FAR_M) && x < c.apex).pop()
     // The slowest sample, or an edge read between two of them, whichever is slower.
     return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, brakeM: from !== undefined && c.apex > from ? c.apex - from : null }
   }

@@ -8,7 +8,7 @@ import { api } from './api'
 import type { Clip, Stretch } from './clipSync'
 import type { LapPost, LapTrace } from './contracts'
 import { ICON, Icon, Waiting } from './LapVideo'
-import { atFraction } from './maths'
+import { atFraction, warped } from './maths'
 import { PairSync } from './pairSync'
 import type { Ref } from './refs'
 import { to } from './routes'
@@ -58,10 +58,18 @@ function Two(props: { post: LapPost; fraction: number | null; other: LapPost; vs
   const now = useRef({ at, onAt: props.onAt })
   now.current = { at, onAt: props.onAt }
   const ua = post.media?.video?.url, ub = other.media?.video?.url
+  // The other clip's times at the places of this lap (WEB-205). The same array throughout: the two players hold it, and the match may come after them.
+  const tb = useRef<number[]>([]).current, { warp } = props.vs, theirT = other.media?.video?.t
+  useEffect(() => {
+    if (!theirT) return
+    tb.splice(0, tb.length, ...(warp ? warped(theirT, warp) : theirT))
+    const p = pair.current
+    if (p && !p.playing) p.seek(p.place)
+  }, [theirT, warp])
   useEffect(() => {
     if (!ua || !ub) return
     const va = a.current!, vb = b.current!, v = post.media!.video!
-    const p = new PairSync(va, vb, v.t, other.media!.video!.t, v.fps, (f) => now.current.onAt(f), (i, f) => sees[i].current(f), other.media!.video!.fps)
+    const p = new PairSync(va, vb, v.t, tb, v.fps, (f) => now.current.onAt(f), (i, f) => sees[i].current(f), other.media!.video!.fps)
     pair.current = sync.current = p
     va.muted = vb.muted = true
     p.seek(now.current.at)

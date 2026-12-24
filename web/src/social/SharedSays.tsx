@@ -24,7 +24,7 @@ async function mostIn(post: LapPost, from: LearnFrom): Promise<Most | null> {
   const [lap, mine, track] = await Promise.all([api.telemetry(from.laps[0]!.post.id), api.telemetry(post.id), api.track(post.track.id)])
   const w = await askCorners({ lap, mine, outline: track.track.outline })
   if (w.mineTurned) return null
-  const r = stepsOf(w, lap.lengthM, mine.lengthM, false).find((s) => !s.blind[0] && !s.blind[1])
+  const r = stepsOf(w, lap.lengthM, false).find((s) => !s.blind[0] && !s.blind[1])
   return r && lossOf(LEARNER, r.dMs) >= LEVEL_MS ? { n: r.n, ms: lossOf(LEARNER, r.dMs) } : null
 }
 

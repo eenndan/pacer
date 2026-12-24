@@ -3,6 +3,7 @@
 
 import { useMemo } from 'preact/hooks'
 import { store } from '../app/store'
+import type { Aligned } from '../compare/types'
 import type { Lap, Session } from '../contracts'
 import { api } from './api'
 import type { LapPost, LapStanding, LapTelemetry, Track, User, UserProfile } from './contracts'
@@ -11,7 +12,9 @@ import { sectorsOf } from './maths'
 import { lapOf, trackOf } from './mine'
 import { day, useAsync } from './ui'
 
-export type Ref = Pick<LapPost, 'id' | 'lapTimeS' | 'sectorsS' | 'trace'> & { label: string; post?: LapPost; open?: [Session, Lap] }
+export type Ref = Pick<LapPost, 'id' | 'lapTimeS' | 'sectorsS' | 'trace'> & { label: string; post?: LapPost; open?: [Session, Lap]; /** Set where `trace` was laid on the page's lap (`laidOn`): that lap's samples as fractions of this one, which its clip's times are read by. */ warp?: number[] }
+/** The other lap place by place on the page's own (WEB-205): what is drawn, read and played beside it. */
+export const laidOn = (r: Ref, { lap, warp }: Aligned): Ref => ({ ...r, trace: lap, warp })
 
 /** The open recording's laps, quickest first; `sure`: it was shared to this track, or is known by its name. */
 async function openLaps(post: LapPost): Promise<{ laps: Ref[]; sure: boolean }> {

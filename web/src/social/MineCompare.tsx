@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import './library.css'
 import { deltaBetween } from '../analysis/compare'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
+import { askAligned } from '../compare/ask'
 import { SpeedChart } from '../app/SpeedChart'
 import { TrackMap } from '../app/TrackMap'
 import type { Lap, Session } from '../contracts'
@@ -25,7 +26,7 @@ const WHY = { dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'ch
 const partsOf = (at: string | null): [token: string, lap: number] => { const [t = '', n = ''] = (at ?? '').split('.'); return [t, Number(n)] }
 const titleOf = ({ rec }: Kept): string => `${nameOf(rec)} · ${day(drivenAt(rec))}`
 
-interface Side { k: Kept; session: Session; lap: Lap; tele: LapTelemetry }
+interface Side { k: Kept; session: Session; lap: Lap; tele: LapTelemetry; /** Laid on the other side's lap. */ on?: LapTelemetry }
 async function sideOf(k: Kept, n: number): Promise<Side | null> {
   const session = (await get<CachedSession>('cache', k.rec.id))?.session
   const lap = session && (session.laps.find((l) => l.n === n && l.valid) ?? bestOf(session)), tele = lap && telemetryOfLap(session, lap)
@@ -74,7 +75,9 @@ export default function MineCompare(props: { a: string | null; b: string | null 
     // Unless the address names one: my quickest lap on this layout in another recording.
     const kb = all.find((k) => k.token === tb) ?? all.filter((k) => k !== ka && same.has(k.token)).sort((x, y) => x.rec.fastestS! - y.rec.fastestS!)[0]
     const b = (kb && await sideOf(kb, kb.token === tb ? nb : 0)) || null
-    return { at: `${props.a} ${props.b}`, a, b, how: b && layouts(mine, shapeOf(b.tele)), same }
+    const how = b && layouts(mine, shapeOf(b.tele))
+    if (b && how === 'same') b.on = (await askAligned(a.tele, b.tele, [])).lap
+    return { at: `${props.a} ${props.b}`, a, b, how, same }
   }, [all, props.a, props.b])
   const [last, keep] = useState<typeof pair.data>(null)   // the two before stand until the next are read: nothing jumps
   useEffect(() => { if (pair.data) keep(pair.data) }, [pair.data])
@@ -134,7 +137,7 @@ function OtherOnes(props: { all: Kept[]; on: (at: string) => void }) {
 function Together({ a, b }: { a: Side; b: Side }) {
   const { tele } = a, last = tele.t.length - 1
   const [corners, setCorners] = useState<Corner[]>([]), both = useMemo((): [LapTelemetry, LapTelemetry] => [tele, b.tele], [tele, b.tele])
-  const session = useMemo(() => toSession(`${a.k.token}.${a.lap.n}`, nameOf(a.k.rec), a.k.rec.track ?? '', [{ tele, label: 'this lap' }, { tele: b.tele, label: 'the other lap' }], corners), [a, b, corners])
+  const session = useMemo(() => toSession(`${a.k.token}.${a.lap.n}`, nameOf(a.k.rec), a.k.rec.track ?? '', [{ tele, label: 'this lap' }, { tele: b.on!, label: 'the other lap' }], corners), [a, b, corners])
   const map = useRef<((i: number | null) => void) | null>(null), chart = useRef<((i: number | null) => void) | null>(null)
   const root = useRef<HTMLDivElement>(null), place = useRef(0), [at, setAt] = useState(0)
   const move = useCallback((f: number) => {
@@ -146,7 +149,7 @@ function Together({ a, b }: { a: Side; b: Side }) {
   }, [last])
   useEffect(() => move(place.current), [session])   // a new Session clears the views' markers
   const i = Math.round(at * last)
-  const said = `${metres(at * tele.lengthM)} · ${kmh(tele.speed[i]!)} vs ${kmh(atFraction(b.tele.speed, at))} ${U.speed} · Δ ${gap(deltaBetween(session, 1, 2, session.t[i]!))}`
+  const said = `${metres(at * tele.lengthM)} · ${kmh(tele.speed[i]!)} vs ${kmh(atFraction(b.on!.speed, at))} ${U.speed} · Δ ${gap(deltaBetween(session, 1, 2, session.t[i]!))}`
   const key = (e: KeyboardEvent) => {
     const step = (e.shiftKey ? 10 : 1) / 200, f = { ArrowLeft: at - step, ArrowRight: at + step, Home: 0, End: 1 }[e.key]
     if (f === undefined) return

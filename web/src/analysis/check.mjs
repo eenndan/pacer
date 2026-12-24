@@ -1119,7 +1119,7 @@ if (oi < 0) {
   let n = 0
   const is = (what, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${what}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`) }
   const note = cornerGridNote(5, [1], [10], [0.3], [[10]], [[true]], { excluded: 0, kinds: [] })
-  globalThis.document = { documentElement: { style: { setProperty: (k, v) => { vars[k] = v } } } }
+  globalThis.document = { documentElement: { dataset: {}, style: { setProperty: (k, v) => { vars[k] = v } } } }
   for (const name of ['cb', 'standard']) {
     const w = fx[name]
     setCues(name === 'cb')
@@ -3825,8 +3825,8 @@ if (diaryFx) {
     if (k.lapTurned || k.mineTurned || k.holes.a.length || k.holes.b.length) fail(`learn ${id}: ${JSON.stringify([k.lapTurned, k.mineTurned, k.holes])}`)
     if (!LW.walkOf(b, flip(a), line).mineTurned || !LW.walkOf(flip(b), null, line).lapTurned) fail(`learn ${id}: turned about, it is not noticed`)
     for (const r of k.compared.rows) {
-      const [from, to] = LE.stretchOf(r, b.lengthM, a.lengthM), cut = LE.sliceOf(b, [from, to]); nSteps++
-      if (!(from >= 0 && to <= 1 && from <= r.enter && to >= r.exit && (from === 0 || [[r.a, b], [r.b, a]].every(([v, l]) => v.brakeM === null || r.apex - v.brakeM / l.lengthM > from)))) fail(`learn ${id}: C${r.n}'s stretch ${from} to ${to}`)
+      const [from, to] = LE.stretchOf(r, b.lengthM), cut = LE.sliceOf(b, [from, to]); nSteps++
+      if (!(from >= 0 && to <= 1 && from <= r.enter && to >= r.exit && (from === 0 || [r.a, r.b].every((v) => v.brakeM === null || r.apex - v.brakeM / b.lengthM > from)))) fail(`learn ${id}: C${r.n}'s stretch ${from} to ${to}`)
       const want = Q.atFraction(b.t, to) - Q.atFraction(b.t, from)
       if (cut.t[0] !== 0 || Math.abs(cut.t.at(-1) - want) > 1e-9 || Math.abs(cut.lengthM - (to - from) * b.lengthM) > 1e-9 || cut.minSpeed > r.a.min + 0.15) fail(`learn ${id}: C${r.n} cut to ${cut.lengthM} m, ${cut.t.at(-1)} s, from ${cut.minSpeed} m/s`)
       // the GPS away for 1.5 s from where the corner starts
@@ -3846,7 +3846,7 @@ if (diaryFx) {
   eq('...of one lap', words(lr, null), ['Brakes: from 30 m before the apex', 'Entry: 72 km/h', 'Slowest: 54 km/h', 'Exit: 65 km/h', 'Time: 2.500 s'])
   const brk = (a, b) => LE.factsOf({ ...lr, a: { ...lr.a, brakeM: a }, b: { ...lr.b, brakeM: b } }, 2.5, 'you')[0].text
   eq('its braking', [brk(30, 32), brk(30, 22), brk(null, 20), brk(20, null), brk(null, null)], ['from 30 m before the apex; you from 32 m, about the same place', 'from 30 m before the apex; you from 22 m, 8 m later', 'none found; you: from 20 m before it', 'from 20 m before the apex; you: none found', 'none found; you: none found'])
-  eq('its first line', [-120, 80, -45, 45, 4, -4].map((dMs) => LE.leadOf({ ...lr, dMs }, 2.5, 'you')), ['You lose 0.12 s here.', 'You are 0.08 s quicker here.', 'You lose 0.05 s here.', 'You are 0.05 s quicker here.', ...Array(2).fill('Both laps take the same time here, to a hundredth.')])
+  eq('its first line', [-120, 80, -45, 45, 4, -4].map((dMs) => LE.leadOf({ ...lr, dMs }, 2.5, 'you')), ['You lose 0.12 s here.', 'You are 0.08 s quicker here.', ...Array(2).fill('The two laps are level here, 0.05 s apart.'), ...Array(2).fill('The two laps are level here.')])
   eq('...of one lap', LE.leadOf(lr, 2.5, null), '2.50 s from entry to exit.')
   eq('...of one\'s own two', LE.leadOf(lr, 2.5, 'your other lap'), 'Your other lap loses 0.12 s here.')
   FM.setUnits(true)

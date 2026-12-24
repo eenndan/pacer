@@ -9,7 +9,7 @@ import { api } from './api'
 import type { Clip } from './clipSync'
 import { FromFile, Own, Remove, mayShow } from './OwnPost'
 import type { LapPost, LapTrace } from './contracts'
-import { CornersLater, showStage } from './CornersLater'
+import { CornersLater, type Laid, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
 import { Follow } from './Follow'
 import { GoalButton } from './GoalButton'
@@ -17,7 +17,7 @@ import { standing } from './gone'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { patchFeed, refreshFeed } from './kept'
-import { type Ref, chosen, loadRefs, useOther } from './refs'
+import { type Ref, chosen, laidOn, loadRefs, useOther } from './refs'
 import { to } from './routes'
 import { Country, Byline, Canvas, Counts, Failed, Heading, LapMap, Later, LikeButton, More, MyLaps, SaveButton, Tags, Words, follows, useAsync } from './ui'
 
@@ -110,7 +110,10 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
   const playing = useCallback(() => video.current?.playing ?? false, [])
   const said = useAsync(() => api.comments(props.id), [props.id])
-  const [corners, setCorners] = useState<Corner[]>([])
+  const [corners, setCorners] = useState<Corner[]>([]), [laid, setLaid] = useState<Laid | null>(null)
+  // By distance until its corners are matched: then every figure and picture of the two is of one place.
+  const beside = useMemo(() => (vs && laid?.of === vs.id ? laidOn(vs, laid.b) : vs), [vs, laid])
+  const onCorners = useCallback((c: Corner[], b: Laid | null) => { setCorners(c); setLaid(b) }, [])
   const [pin, setPin] = useState<number | null>(null)
   const say = useRef<HTMLInputElement>(null), root = useRef<HTMLElement>(null)
   const len = d?.post.trace.lengthM ?? 1
@@ -168,7 +171,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           </div>
         </div>
       </header>
-      <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
+      <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={beside} vsName={vsName} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} marks={marks} at={at} onAt={scrub} playing={playing} />
         <p class="note soc-key"><span class="tnum">{kmh(post.trace.minSpeed)}</span><i aria-hidden="true" /><span class="tnum">{kmh(post.trace.maxSpeed)} {U.speed}</span>{post.media ? null : ' · No video'}</p>
       </section>
@@ -181,9 +184,9 @@ export function LapPage(props: { id: string; vs: string | null }) {
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
         </p>
         {unsure ? <p class="note soc-unsure">Whether the open recording is from this track hasn't been checked.</p> : null}
-        <Chart lap={post.trace} vs={vs?.trace ?? null} pins={marks.pins} at={at} onAt={scrub} playing={playing} onToggle={post.media?.video ? () => video.current?.toggle() : undefined} />
+        <Chart lap={post.trace} vs={beside?.trace ?? null} pins={marks.pins} at={at} onAt={scrub} playing={playing} onToggle={post.media?.video ? () => video.current?.toggle() : undefined} />
       </section>
-      <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
+      <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={onCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
       <Later load={thread} with={{ post, me: d.me, onHidden, list: said, corners, pin, setPin, say, onGo: go }} />

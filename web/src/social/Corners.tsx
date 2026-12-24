@@ -9,23 +9,23 @@ import { U, gap, kmh } from '../app/format'
 import { api } from './api'
 import type { CornersProps } from './CornersLater'
 import { askCorners } from './askCorners'
-import { type Corner, type CornerRow, type Learner, type Pass, byLoss, takeaway } from './learn'
+import { type Corner, type CornerRow, type Learner, type Pass, LEVEL_MS, byLoss, takeaway } from './learn'
 import { type Ref, telemetryOf } from './refs'
 import { Failed, useAsync } from './ui'
 
 const TOP = 5
 const SAY = 'M4 5.5h16v11H11l-4.5 3.5v-3.5H4z'
-const tone = (ms: number) => (ms === 0 ? undefined : ms > 0 ? 'slower' : 'faster')
+const tone = (ms: number) => (Math.abs(ms) < LEVEL_MS ? undefined : ms > 0 ? 'slower' : 'faster')
 
 export default function Corners(props: CornersProps) {
   const { post, vs, mine, isMine, at } = props
   const [track, setTrack] = useState(false), [all, setAll] = useState(false)
   const load = useAsync(async () => {
     const [a, b] = props.both ?? await Promise.all([api.telemetry(post.id), vs ? telemetryOf(vs as Ref) : null])
-    return askCorners({ a, b, outline: props.outline })
+    return { ...await askCorners({ a, b, outline: props.outline }), of: vs?.id }
   }, [post.id, vs?.id, props.both], 'still')
   const d = load.data
-  useEffect(() => { if (d) props.onCorners(d.corners) }, [d])
+  useEffect(() => { if (d) props.onCorners(d.corners, d.b && d.of ? { of: d.of, b: d.b } : null) }, [d])
   const theirs = mine ? 'your lap' : props.other ?? 'the record'
   // Whose lap is to learn: the user's own, when it is the one compared with; else the page's.
   const who: Learner = mine && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: mine ? 'your other lap' : theirs }
@@ -68,7 +68,7 @@ export default function Corners(props: CornersProps) {
               </tbody>
             </table>
           </div>
-          <p class="note">The upper figure is this lap's, the lower {theirs}'s, in {U.speed}; Brakes is how far before the apex, in {U.mph ? 'feet' : 'metres'}. Δ below zero: this lap is quicker there. {props.film ? 'Choose a corner to play it once at half speed.' : 'Choose a corner to go there.'}</p>
+          <p class="note">The upper figure is this lap's, the lower {theirs}'s, in {U.speed}; Brakes is how far before the apex, in {U.mph ? 'feet' : 'metres'}. Δ below zero: this lap is quicker there. {props.film ? 'Choose a corner to play it once at half speed.' : 'Choose a corner to go there.'}{d.b && !d.b.real ? ' Matched by distance, not by corner.' : ''}</p>
         </>
       ) : null}
     </section>

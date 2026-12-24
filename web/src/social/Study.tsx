@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { deltaBetween } from '../analysis/compare'
+import { askAligned } from '../compare/ask'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { loadGMeter } from '../app/lazySlots'
 import { SpeedChart } from '../app/SpeedChart'
@@ -17,7 +18,7 @@ import { CornersLater, showStage } from './CornersLater'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
-import { type Refs, chosen, loadRefs, useOther, telemetryOf } from './refs'
+import { type Refs, chosen, laidOn, loadRefs, useOther, telemetryOf } from './refs'
 import { to } from './routes'
 import { toSession } from './toSession'
 import { Byline, Failed, Heading, MyLaps, follows, useAsync } from './ui'
@@ -36,17 +37,18 @@ export default function Study(props: { id: string; vs: string | null }) {
   const places = useMemo(() => (tele ? pins!.map((c) => c.atM! / tele.lengthM) : []), [pins, tele])
   const { other: named, wait } = useOther(refs, props.vs), { picked, vs } = chosen(refs, props.vs, named)
   // Which lap an answer is of: the views wait for it rather than draw the lap that was there before.
-  const other = useAsync(async () => ({ id: vs?.id, tele: vs ? await telemetryOf(vs) : null }), [refs?.post.id, vs?.id], 'still')
+  const other = useAsync(async () => ({ id: vs?.id, b: vs ? await askAligned(tele!, await telemetryOf(vs), refs!.outline) : null }), [refs?.post.id, vs?.id], 'still')
   const ready = !!refs && !wait && other.data?.id === vs?.id && !!other.data
   const name = refs?.post.author.name ?? ''
   const vsName = !vs ? '' : picked ? (vs.post ? 'your lap' : `your ${vs.label.toLowerCase()}`) : named ? `${vs.label}'s lap` : `${vs.label}'s record`
   const [corners, setCorners] = useState<Corner[]>([])
   const session = useMemo(() => {
     if (!ready || !tele) return null
-    const t = other.data!.tele
+    const t = other.data!.b?.lap
     return toSession(refs!.post.id, name, refs!.post.track.name, [{ tele, label: refs!.isMine ? 'this lap' : `${name}'s lap` }, ...(t ? [{ tele: t, label: vsName }] : [])], corners)
   }, [ready, tele, other.data, corners])
 
+  const beside = useMemo(() => (vs && other.data?.b && other.data.id === vs.id ? laidOn(vs, other.data.b) : vs), [vs, other.data])
   const map = useRef<((i: number | null) => void) | null>(null), chart = useRef<((i: number | null) => void) | null>(null), dial = useRef<((i: number | null) => void) | null>(null)
   const view = useRef<TrackMapView | null>(null)
   const video = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
@@ -73,7 +75,7 @@ export default function Study(props: { id: string; vs: string | null }) {
   if (!refs || !tele) return <div class="soc-study" aria-busy="true" aria-label="Loading the lap"><div class="soc-skel head" /><div class="soc-skel map" /></div>
   const { post, record, mine, open } = refs, own = mine.length + open.laps.length
   const i = Math.round(at * last), lap2 = session?.laps[1]
-  const speed2 = lap2 && other.data?.tele ? ` vs ${kmh(atFraction(other.data.tele.speed, at))}` : ''
+  const speed2 = lap2 && other.data?.b ? ` vs ${kmh(atFraction(other.data.b.lap.speed, at))}` : ''
   const said = `${metres(at * tele.lengthM)} · ${kmh(tele.speed[i]!)}${speed2} ${U.speed}${session && lap2 ? ` · Δ ${gap(deltaBetween(session, 1, 2, session.t[i]!))}` : ''}`
 
   const onMap = (e: PointerEvent) => {
@@ -116,7 +118,7 @@ export default function Study(props: { id: string; vs: string | null }) {
         </div>
         {picked && !picked.post && !open.sure ? <p class="note soc-unsure">Whether the open recording is from this track hasn't been checked.</p> : null}
       </header>
-      <LapVideo post={post} isMine={refs.isMine} at={at} onAt={move} sync={video} vs={vs} vsName={picked ? 'Your lap' : named ? named.label : 'Record'} mine={!!picked} />
+      <LapVideo post={post} isMine={refs.isMine} at={at} onAt={move} sync={video} vs={beside} vsName={picked ? 'Your lap' : named ? named.label : 'Record'} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map">
         <div class="soc-map-hit" onPointerMove={onMap} onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); onMap(e) } }}>
           {session ? <TrackMap session={session} lapN={1} secondaryLapN={lap2 ? 2 : null} ghost={!!lap2} markerRef={map} sectorsRef={view} /> : null}

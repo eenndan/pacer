@@ -10915,7 +10915,8 @@ print(json.dumps({
           expect([a, b].sort().join() === [...r.cells[c]].sort().join(), `${r.name}, ${k}: "${facts[k]}", the table says ${r.cells[c]}`)
         }
         const lost = await text(p, '.soc-lead')
-        expect(Math.abs(thouOf(r.d)) < 5 ? /same time/.test(lost) : lost.includes(`${(Math.round(Math.abs(thouOf(r.d)) / 10) / 100).toFixed(2)} s`) && /lose/.test(lost) === thouOf(r.d) < 0, `${r.name}: "${lost}", the table says ${r.d}`)
+        const near = Math.abs(thouOf(r.d))
+        expect(near < 70 ? /are level here/.test(lost) && (near < 5 || lost.includes(`${(Math.round(near / 10) / 100).toFixed(2)} s apart`)) : lost.includes(`${(Math.round(Math.abs(thouOf(r.d)) / 10) / 100).toFixed(2)} s`) && /lose/.test(lost) === thouOf(r.d) < 0, `${r.name}: "${lost}", the table says ${r.d}`)
         if (i < rows.length - 1) await p.click('.soc-turn >> text=Next')
       }
       expect(await p.getAttribute('.soc-turn >> text=Next', 'aria-disabled') === 'true', 'a step after the last')
@@ -12039,7 +12040,7 @@ print(json.dumps({
     await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
     const [rec, other] = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => [a[0].hash, a.at(-1).hash])
     await hash(page, other)
-    await page.waitForSelector('.soc-chart canvas')
+    await page.waitForSelector('.soc-lap .soc-corners[aria-busy=false] tbody tr')   // by corner from then on (WEB-205)
     const there = await walk(), who = await text(page, '.soc-by b')
     await step('against the record', async () => {
       await page.click('text=Open in analysis')
@@ -13855,7 +13856,7 @@ print(json.dumps({
       const more = await page.$('.soc-corners tr:not(.go) button')
       if (more) await more.click()
       const p = await page.evaluate(() => ({ d: document.querySelector('.soc-legend b').textContent, vs: document.querySelector('.soc-legend a').textContent, k: [...document.querySelectorAll('.soc-corners tr.go')].map((r) => r.children[1].textContent), note: document.querySelector('.soc-corners > .note').textContent, h: document.querySelector('.soc-hero').textContent }))
-      const k = p.k.map(thouOf), up = k.filter((v) => v < 0).length, down = k.filter((v) => v > 0).length
+      const k = p.k.map(thouOf), up = k.filter((v) => v <= -70).length, down = k.filter((v) => v >= 70).length
       expect(p.h === c.t[0] && p.d === c.d && p.vs === `Oversteer Owl ${c.t[1]}` && p.note.includes("Oversteer Owl's lap's"), `the page of the two laps: ${JSON.stringify(p)}, the card ${JSON.stringify(c)}`)
       for (const [who, n, most] of [['Turbo Turnip', up, -Math.min(...k)], ['Oversteer Owl', down, Math.max(...k)]]) expect(!n || c.said.includes(`${who} is quicker in ${n} of ${k.length} corners, most in C`) && c.said.includes(`(${(most / 1000).toFixed(3)} s)`), `"${c.said}" for ${k}`)
     })
