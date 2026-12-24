@@ -19,12 +19,22 @@ export function sampleAtLapDist(s: Session, lapN: number, d: number): number | n
 }
 
 let open = false   // kept as a phone is turned: the panel moves in the page (WEB-191)
+/** WEB-210: opens the coaching and brings it in sight (the debrief's first button). */
+export function openWhere(): void {
+  open = true
+  const box = document.querySelector<HTMLDetailsElement>('details.where-time')
+  if (box) box.open = true
+  requestAnimationFrame(() => setTimeout(() => {
+    box?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    box?.querySelector('summary')?.focus({ preventScroll: true })
+  }, 60))
+}
 export function WhereTime(props: { session: Session }) {
   const c = props.session.coaching
   if (!c) return null
   const head = c.empty ? c.empty.title : c.headline.replace(/^Whole session · /, '')
   return (
-    <details class="where" open={open} onToggle={(e) => (open = e.currentTarget.open)}>
+    <details class="where where-time" open={open} onToggle={(e) => (open = e.currentTarget.open)}>
       <summary>
         <span class="where-title">Where the time is</span>
         <span class="where-head">{head}</span>
