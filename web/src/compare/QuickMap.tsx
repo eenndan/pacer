@@ -16,8 +16,7 @@ type Mode = MapMode | 'lines'
 const MODES = [{ value: 'quicker', label: 'Quicker' }, { value: 'gain', label: 'Gain' }, { value: 'speed', label: 'Speed' }, { value: 'lines', label: 'Lines' }] as const
 const TAIL = 7
 
-/** `stage`: in the videos' place, where no lap has one. */
-export function QuickMap(props: { st: Studio; stage?: boolean }) {
+export function QuickMap(props: { st: Studio }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), window = useStudio(st, (s) => s.window)
   const race = useStudio(st, (s) => s.race), sync = useStudio(st, (s) => s.sync)
   const picked = useStudio(st, (s) => s.shows), pick = (shows: Mode | null) => st.set({ shows }), corner = part !== null && answer ? answer.corners.find((c) => c.part === part) ?? null : null
@@ -78,23 +77,22 @@ export function QuickMap(props: { st: Studio; stage?: boolean }) {
   const press = useRef<[number, number] | null>(null)
   const won = answer && slots.length > 1 ? winners(answer.parts) : [], count = slots.map((_, i) => won.filter((w) => w === i).length), level = won.filter((w) => w === null).length
   return (
-    <section class={`cs-map ${props.stage ? 'on-stage' : ''}`} aria-label="Who is quicker where">
+    <section class="cs-map" aria-label="Who is quicker where">
       {/* The stage would play at a press: this is the map's own. */}
       <div class="cs-map-box" onPointerDown={(e) => { e.stopPropagation(); press.current = [e.clientX, e.clientY] }} onPointerMove={over} onPointerLeave={() => { tip.current!.hidden = true; st.hoverAt(null) }}
         onPointerUp={(e) => { const p = press.current; press.current = null; if (!p || Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 8) return; const h = hit(e); if (h && h.part !== part) st.select(h.part); else if (part !== null) st.whole() }}>
         <canvas ref={c.still} aria-hidden="true" /><canvas ref={c.moving} aria-hidden="true" />
         <div ref={tip} class="cs-tip" hidden><b /><span class="tnum" /></div>
-        {race && props.stage ? <RaceLadder st={st} /> : null}
         {window[1] - window[0] < 0.999 ? <button type="button" class="cs-map-whole" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => st.whole()}><Icon name="arrows-out" size={18} />Whole lap</button> : null}
       </div>
-      {race && !props.stage ? <RaceLadder st={st} below /> : null}
+      {race ? <RaceLadder st={st} below /> : null}
       <div class="cs-map-foot" onPointerDown={(e) => e.stopPropagation()}>
         <Segmented label="What the map shows" options={MODES} value={mode} onChange={pick} />
         {slots.length > 1 ? <button type="button" class="k-btn small" aria-pressed={race} onClick={() => st.runRace(!race)}><Icon name={race ? 'x' : 'flag-checkered'} size={18} />{race ? 'End race' : 'Race'}</button> : null}
       </div>
-      {slots.length > 1 && answer && mode !== 'lines' && !props.stage ? (
+      {slots.length > 1 && answer && mode !== 'lines' ? (
         <p class="cs-map-line k-meta">{count.map((n, i) => (n ? <span key={i} data-slot={i}><i class="cs-dot" data-slot={i} aria-hidden="true">{i + 1}</i>{n}</span> : null))}<span>{level} level</span><span class="of">of {answer.parts.length} parts</span></p>
-      ) : mode === 'lines' && !props.stage ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit 1–3 m apart by GPS alone.</span></p> : null}
+      ) : mode === 'lines' ? <p class="cs-map-line k-meta"><span>Bar: braking starts. Ring: slowest. Lines can sit 1–3 m apart by GPS alone.</span></p> : null}
     </section>
   )
 }

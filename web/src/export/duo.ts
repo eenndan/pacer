@@ -6,6 +6,7 @@
 import { U } from '../app/format'
 import { type Told, gapTold } from '../compare/gapTold'
 import type { Align } from '../compare/types'
+import { type Drive, followIn, paintDrive } from '../compare/driveDraw'
 import { type Shape, paintShapes } from '../compare/drawing'
 import { atFraction, fractionAt } from '../social/maths'
 import { drawTabular, font } from './overlay'
@@ -50,6 +51,8 @@ export interface Duo {
   /** The videos, the first under the others. */
   panes: DuoPane[]
   maps: DuoMap[]
+  /** Where a lap has no video: both driven on the map, under the still picture, which is clear there (WEB-290). */
+  drives?: (Rect & { drive: Drive; head: number; foot: number; inset: Rect | null })[]
   speeds: Pair<DuoWord>
   /** The gap's plate: its middle, its size. */
   gap: { x: number; y: number; px: number }
@@ -230,6 +233,7 @@ function measured(c: Ctx, d: Duo, says: Pair<string>): void {
 export function paintDuo(c: Ctx, d: Duo, still: CanvasImageSource, end: CanvasImageSource, pics: Pair<Picture | null>, f: number, card: number, hold: DuoHold | null = null): void {
   c.fillStyle = '#0b0b0d'
   c.fillRect(0, 0, d.w, d.h)
+  for (const v of d.drives ?? []) paintDrive(c, v, v.drive, f, { follow: followIn(d.laps[0].t, f, d.from, d.to), u: d.w < d.h ? 2.6 : 2.3, head: v.head, foot: v.foot, inset: v.inset, near: Math.min(1.9, Math.max(1, v.h / ((v.w * 9) / 16))) })
   for (const p of d.panes) {
     const pic = pics[p.lap]
     if (pic?.w) onPane(c, p, pic, pics[0], (w, h) => {

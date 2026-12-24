@@ -7,19 +7,13 @@ import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { type Dot, type MapAt, across, drawDots, scaleBar, toPx, viewOf } from './mapDraw'
 import { type CornerCard, SLOTS, type Span } from './types'
+import { offsetTo } from './mapSums'
 import { BOLD, type Ink, faint } from './useCanvas'
 
 type Size = Pick<CanvasSize, 'w' | 'h'>
 export interface LineLap { lap: LapTelemetry; slot: number; /** Two recordings differ by a shift: offsetTo(). */ offset: readonly [number, number] }
 export interface LineModel { /** laps[0] is the reference. ALIGNED. */ laps: readonly LineLap[]; focus: number; window: Span; corner?: CornerCard | null }
 
-/** One shift for the whole lap, never one a corner: that would hide the difference looked for. */
-export function offsetTo(lap: LapTelemetry, ref: LapTelemetry): [number, number] {
-  const n = 200
-  let dx = 0, dy = 0
-  for (let i = 0; i < n; i++) { dx += atFraction(ref.x, i / n) - atFraction(lap.x, i / n); dy += atFraction(ref.y, i / n) - atFraction(lap.y, i / n) }
-  return [dx / n, dy / n]
-}
 /** Moved onto the reference: what the painters draw. */
 const moved = new WeakMap<LineLap, LapTelemetry>()
 function put(l: LineLap): LapTelemetry {
@@ -99,3 +93,4 @@ export function drawLineDots(ctx: CanvasRenderingContext2D, size: Size, ink: Ink
   const dots: Dot[] = m.laps.map((l, i) => { const lap = put(l), at = typeof ats === 'number' ? ats : ats[i]!; return { x: atFraction(lap.x, at), y: atFraction(lap.y, at), slot: l.slot, face: faces[i] ?? null } })
   drawDots(ctx, size, ink, v, dots, 8)
 }
+export { offsetTo }

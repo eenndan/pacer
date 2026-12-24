@@ -187,6 +187,42 @@ const WALKS = {
     expect(Math.abs(seen[0].back - seen[1].back) < 500, `the films start again ${Math.abs(seen[0].back - seen[1].back).toFixed(0)} ms apart`)
     return `${name}: ${seen.map((r) => r.part.toFixed(1)).join(' and ')} s, over and over`
   },
+  // WEB-290: laps without a film are driven on the track: it fills the stage, runs, is drawn on, and in a race nothing lies over it.
+  'compare-no-film': async ({ page, ctx, go, on, step }) => {
+    await ctx.addInitScript(() => { delete window.VideoEncoder })   // the sample then has no films
+    await page.reload()
+    const share = () => page.evaluate(() => { const c = document.querySelector('.dm canvas').getBoundingClientRect(), s = document.querySelector('.cmp').getBoundingClientRect(); return [c.width / s.width, c.height] })
+    /** What the moving layer shows, as a number. */
+    const sum = () => page.evaluate(() => { const c = document.querySelectorAll('.dm canvas')[1], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 97) n = (n * 31 + d[i]) % 1e9; return n })
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      step(`${w} px`)
+      await page.setViewportSize({ width: w, height: h })
+      await go('#/compare/s10/s44')
+      await page.locator('.dm canvas').first().waitFor()
+      const [wide, high] = await share()
+      expect(wide > 0.98 && high > 250, `the track has ${(100 * wide).toFixed(0)}% of the width and ${high.toFixed(0)} px`)
+      const was = await sum()
+      await page.locator('.cmp-play').click()
+      await page.waitForTimeout(1500)
+      expect(await sum() !== was, 'nothing moves')
+      await on('button', 'Race').first().click()
+      await page.locator('.cs-ladder').waitFor()
+      const over = await page.evaluate(() => { const d = document.querySelector('.dm').getBoundingClientRect(); return [...document.querySelectorAll('.cs-ladder, .cs-race-rate')].some((e) => { const r = e.getBoundingClientRect(); return r.top < d.bottom - 1 && r.bottom > d.top + 1 }) })
+      expect(!over, 'the ranking lies over the map')
+      await on('button', 'End race').first().click()
+    }
+    step('drawn on')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await go('#/compare/s44/s10')
+    await on('button', 'Draw on the picture').click()
+    const b = await page.locator('.cmp-frame').boundingBox()
+    await page.mouse.move(b.x + 0.4 * b.width, b.y + 0.6 * b.height)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 0.6 * b.width, b.y + 0.4 * b.height, { steps: 5 })
+    await page.mouse.up()
+    expect(await page.locator('.cmp-frame canvas').count(), 'the line is not on the map')
+    return 'driven, raced and drawn on'
+  },
   // WEB-271: three laps on video at one place, and a clip that stands still at the apex and says so before it is saved.
   'compare-three-and-freeze': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1/s50')
