@@ -36,7 +36,7 @@ const Done = (props: { children: ComponentChildren; close: () => void }) => (
 )
 
 function Save(props: { close: () => void; signal: AbortSignal; onDone: () => void }) {
-  const [here, set] = useState<Here | null>(null), [films, want] = useState(true), [done, step] = useState<number | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null)
+  const [here, set] = useState<Here | null>(null), [films, want] = useState(true), [weights, weigh] = useState(false), [done, step] = useState<number | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null)
   useEffect(() => { look().then(set, (e) => say(`What is kept here can't be read: ${why(e, 'no space left')}.`)) }, [])
   const save = async (e: Event) => {
     e.preventDefault()
@@ -47,7 +47,7 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
       // First of all, while the click still counts as one; 'documents', never where the footage is.
       const to = await window.showSaveFilePicker?.({ suggestedName: name, startIn: 'documents', types: [{ description: 'Pacer backup', accept: { 'application/x-pacerbackup': ['.pacerbackup'] } }] }) ?? null
       step(0)
-      const { bytes, blob } = await backUp(here, films, to, step, props.signal)
+      const { bytes, blob } = await backUp(here, films, weights, to, step, props.signal)
       if (blob) download(blob, name)
       setSaved(`${to?.name ?? name}, ${size(bytes)}`)
       props.onDone()
@@ -64,6 +64,10 @@ function Save(props: { close: () => void; signal: AbortSignal; onDone: () => voi
       {here?.films.length ? (
         <label class="soc-check"><input type="checkbox" checked={films} disabled={done !== null} onChange={(e) => want(e.currentTarget.checked)} />
           <span>Include the videos of the laps <span class="k-meta">{plural(here.films.length, 'video')}, {size(here.filmBytes)}. Without them the laps say so, and a later backup can bring them</span></span></label>
+      ) : null}
+      {here?.weights ? (
+        <label class="soc-check" data-weights><input type="checkbox" checked={weights} disabled={done !== null} onChange={(e) => weigh(e.currentTarget.checked)} />
+          <span>Include the weights typed for the laps <span class="k-meta">On {plural(here.weights, 'lap')}. Without them a restore in another browser brings the laps back without a weight</span></span></label>
       ) : null}
       {here && !nothing ? <p>Size: <b class="tnum" data-size>about {size(here.bytes + (films ? here.filmBytes : 0))}</b></p> : null}
       {here && !nothing ? <p class="k-meta" data-private>In it: GPS coordinates of where you drove (those of your saved tracks and of the timing lines you set), your recordings' file names, {here.sounds.length ? '' : 'and '}what you wrote in their session records{here.sounds.length ? `, and ${plural(here.sounds.length, 'talk')} with ${here.sounds.length === 1 ? 'its' : 'their'} sound` : ''}.</p> : null}
