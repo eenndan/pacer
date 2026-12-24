@@ -38,7 +38,7 @@ import { LapTraces } from './LapTraces'
 import type { Corner, Learner } from './learn'
 import { stretchOf } from './lesson'
 import { arrived, cameBackDown } from './openLap'
-import { FromFile, Remove, mayShow } from './OwnPost'
+import { FromFile, OfLogger, Remove, mayShow } from './OwnPost'
 import { type Ref, chosen, loadRefs, telemetryOf, useOther } from './refs'
 import { to } from './routes'
 import { SetupLine } from './SetupLine'
@@ -215,8 +215,8 @@ function About(props: { post: LapPost; beside?: LapPost; counts: Parameters<type
   return (
     <div class="lp-about">
       {post.caption ? <p><Words text={post.caption} mentions={post.mentions} /></p> : null}
-      {props.first || post.demo || post.source || post.visibility !== 'public' ? <div class="lp-tags">
-        {props.first ? <span class="k-chip tag">Quickest of any class here</span> : null}{post.demo ? <span class="k-chip tag" title="Made up, driven by nobody">Demo</span> : null}<FromFile post={post} />
+      {props.first || post.demo || post.source || post.trace.logger || post.visibility !== 'public' ? <div class="lp-tags">
+        {props.first ? <span class="k-chip tag">Quickest of any class here</span> : null}{post.demo ? <span class="k-chip tag" title="Made up, driven by nobody">Demo</span> : null}<FromFile post={post} /><OfLogger post={post} />
         {post.visibility === 'public' || post.source ? null : <span class="k-chip tag"><Icon name="lock-simple" size={14} />{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}</div> : null}
       <SetupLine post={post} beside={props.beside} />
       <Counts in={props.counts} />

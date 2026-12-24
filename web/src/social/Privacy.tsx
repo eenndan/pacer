@@ -15,7 +15,7 @@ import { to } from './routes'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
 const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Followers', nobody: 'Nobody' }, WRITE: Record<Messagers, string> = { everyone: 'Everyone', following: 'People I follow', nobody: 'Nobody' }
-const HOLDS = ['Your name and handle', "The track's name, length and outline", 'The lap time and its thirds; of a session, every lap', 'Speed, line and g-forces along the lap', 'Class, conditions and caption', 'Kart type and tyre age, if you typed them; your weight only for whom you chose', 'The day you shared it', "With a video: the lap's picture and sound"]
+const HOLDS = ['Your name and handle', "The track's name, length and outline", 'The lap time and its thirds; of a session, every lap', 'Speed, line and g-forces along the lap', 'Class, conditions and caption', 'That another logger recorded it, where one did', 'Kart type and tyre age, if you typed them; your weight only for whom you chose', 'The day you shared it', "With a video: the lap's picture and sound"]
 const LEFT = ['The place on Earth', "The recording's file name", 'When it was recorded', 'The camera']
 
 const whatOf = (r: Report): string => (r.about ? `The ${r.kind} ${r.about.name}` : r.kind === 'driver' ? r.who!.name : `${r.who!.name}'s ${r.kind}`)
@@ -117,7 +117,7 @@ export default function Privacy(props: { onGone: () => void }) {
             <Groups of={groups} show={(kind, id) => void run(() => api.hideGroup(kind, id, false))} />
             <Reported list={reports} off={(r) => void run(() => api.unreport(r.id))} />
           </div></details>
-        <Line icon="trash" title="Delete everything I shared" line={gone ?? 'Laps, videos, comments, comparisons, stories, collections, messages and duels. Profile, recordings and friends’ laps stay'}><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete for good?' : 'Delete…'}</button></Line>
+        <Line icon="trash" title="Delete everything I shared" line={gone ?? 'Laps, videos, comments, comparisons, stories, collections, messages, duels and your card for the next session. Profile, recordings and friends’ laps stay'}><button type="button" class="k-btn small danger" onClick={() => void all()} onBlur={() => setSure(false)}>{sure ? 'Delete for good?' : 'Delete…'}</button></Line>
       </Group>
     </div>
   )

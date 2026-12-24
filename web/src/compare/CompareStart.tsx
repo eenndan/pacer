@@ -1,4 +1,5 @@
 // The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
+import { useEffect } from 'preact/hooks'
 import { lapLevel } from './level'
 import { lapsOf } from '../community/reader'
 import { lapTime } from '../app/format'
@@ -19,6 +20,7 @@ import { clearest } from '../community/facts'
 import { recents } from './storeLaps'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import { myBestBeside, fromPost } from './storeLaps'
+import { CardLink } from './PickCorner'
 import Choices from '../friends/Choices'
 import Ways from '../friends/Ways'
 import './CompareStart.css'
@@ -65,14 +67,15 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
     </a>
   )
 }
-export function CompareStart() {
+export default function CompareStart() {
+  useEffect(() => { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) }, [])
   const got = useAsync(pairs, []), d = got.data, hero = d ? d.friends[0] ?? d.mine[0] ?? d.close[0] : null
   const row = (title: string, all: Pair[]) => (all.length ? <section class="cv-row"><h2 class="k-head">{title}</h2><div class="cv-strip">{all.map((p) => <PairCard key={`${p.ref.id} ${p.own.id}`} pair={p} />)}</div></section> : null)
   return (
     <div class="k-page cv">
       <header class="cv-top">
         <h1 class="k-title" tabIndex={-1}>Compare{hero && isSample(hero.ref) ? <span class="k-chip tag">Sample</span> : null}</h1>
-        <button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button>
+        <span class="cv-do"><CardLink /><button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button></span>
       </header>
       <Ways />
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}

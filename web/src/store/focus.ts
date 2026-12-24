@@ -1,25 +1,27 @@
 // WEB-210: the corners a driver is working on, kept per track in this browser (studio/focus.json, LibraryController.focus_add, focus_replace,
-// pre_promote_focus). The rules and the words are analysis/focus.ts's. The demo's list is held here and dies with the page.
+// pre_promote_focus). The rules and the words are analysis/focus.ts's. They are kept on the track's card for the next session (WEB-282, card.ts).
 
 import { covered, contextOf, isoDay, itemsOf, MAX_ITEMS, refusal, samples, todayIds, verdict, type Ctx, type Item, type Report } from '../analysis/focus'
 import { tidy } from '../analysis/diary'
 import type { Session } from '../contracts'
 import { store } from '../app/store'
-import { change, get, getAll } from './db'
+import { onKept } from '../community/store'
+import { card, cardId, CARDS, edit as keep, newCorner, type Corner } from './card'
+import { change, getAll } from './db'
 import { homeOf, refsOf, type SessionRecord } from './sessions'
 
-/** In `social`, whose records are told apart by what comes before the colon. */
+/** As an older build kept them, in `social`, and as its backups have them: card.ts takes them over. */
 export interface FocusRec { id: string; track: string; items: Item[] }
-export const focusId = (track: string): string => `focus:${track}`
-export interface Look { ctx: Ctx; items: Item[]; report: Report }
+/** `loose`: the corners of the card that were not measured on a recording of one's own. They take places too. */
+export interface Look { ctx: Ctx; items: Item[]; loose: number; report: Report }
 
-const EVENT = 'pacer-focus'
 export const onFocus = (fn: () => void): (() => void) => {
-  for (const e of [EVENT, 'pacer-diary', 'pacer-marks']) addEventListener(e, fn)
-  return () => { for (const e of [EVENT, 'pacer-diary', 'pacer-marks']) removeEventListener(e, fn) }
+  const off = onKept((all) => { if (all.includes(CARDS)) fn() })
+  for (const e of ['pacer-diary', 'pacer-marks']) addEventListener(e, fn)
+  return () => { off(); for (const e of ['pacer-diary', 'pacer-marks']) removeEventListener(e, fn) }
 }
-let demo: { s: Session; items: Item[] } | null = null
-const demoItems = (s: Session): Item[] => (demo?.s === s ? demo.items : [])
+const idOf = (track: string): string => cardId('me', track, store.get().demo)
+const based = (all: readonly Corner[]): Item[] => all.flatMap((c) => c.base ?? [])
 
 /** Whose list it is, and as which recording; null at a track without a name, or where the recording is not kept. */
 async function who(s: Session): Promise<{ ctx: Ctx; all: SessionRecord[] } | null> {
@@ -31,24 +33,31 @@ async function who(s: Session): Promise<{ ctx: Ctx; all: SessionRecord[] } | nul
 export async function look(s: Session): Promise<Look | null> {
   const w = await who(s)
   if (!w) return null
-  const items = store.get().demo ? demoItems(s) : (await get<FocusRec>('social', focusId(s.track.name!)))?.items ?? []
-  return { ctx: w.ctx, items, report: verdict(items, w.ctx, samples(s, items.map((i) => [i.enter, i.exit])), Object.fromEntries(w.all.map((r) => [r.id, r.diary])), isoDay(Date.now())!, !store.get().demo) }
+  const all = (await card(idOf(s.track.name!)))?.corners ?? [], items = based(all)
+  return { ctx: w.ctx, items, loose: all.length - items.length, report: verdict(items, w.ctx, samples(s, items.map((i) => [i.enter, i.exit])), Object.fromEntries(w.all.map((r) => [r.id, r.diary])), isoDay(Date.now())!, !store.get().demo) }
 }
 
-/** The list as `next` makes it, in one step with the reading of it; what it answers instead of a list is why not. */
-async function edit(s: Session, ctx: Ctx, next: (items: Item[]) => Item[] | string): Promise<string> {
+/** The list as `next` makes it, in one step with the reading of it; what it answers instead of a list is why not. `loose`: the places taken by others. */
+async function edit(ctx: Ctx, next: (items: Item[], loose: number) => Item[] | string, auto = false): Promise<string> {
   let why = ''
-  const to = (was: Item[]): Item[] | null => { const n = next(was); return typeof n === 'string' ? (why = n, null) : todayIds(n, ctx) }
-  if (store.get().demo) { const n = to(demoItems(s)); if (n) demo = { s, items: n } }
-  else {
-    const id = focusId(ctx.listTrack!)
-    await change(['social'], [['social', id]], (was?: FocusRec) => {
-      const n = to(was?.items ?? [])
-      return !n ? [] : n.length ? [{ store: 'social', put: { id, track: ctx.listTrack!, items: n } satisfies FocusRec }] : [{ store: 'social', del: id }]
+  const track = ctx.listTrack!
+  await keep({ id: idOf(track), by: 'me', name: track }, (was) => {
+    const old = based(was), n = next(old, was.length - old.length)
+    if (typeof n === 'string') { why = n; return null }
+    // A corner is known by its stretch; what the card says beside it stays with it.
+    const left = was.filter((c) => !c.base), now = todayIds(n, ctx).map((i): Corner => {
+      const had = was.find((c) => c.base?.enter === i.enter && c.base.exit === i.exit) ?? left.find((c) => c.pair && c.pair.here >= i.enter && c.pair.here <= i.exit)
+      if (had && !had.base) left.splice(left.indexOf(had), 1)
+      return had ? { ...had, base: i, ...(had.pair ? {} : { n: i.cid }) } : newCorner({ n: i.cid, left: i.direction > 0, base: i, ...(auto ? { auto: true as const } : {}) })
     })
-  }
-  dispatchEvent(new Event(EVENT))
+    return [...now, ...left].slice(0, Math.max(MAX_ITEMS, was.length))
+  })
   return why && `${why[0]!.toUpperCase()}${why.slice(1)}.`
+}
+/** What a corner measured on this recording, as the list has it (WEB-282: for one picked in a comparison); null: it can be no baseline. */
+export async function baseOf(s: Session, cid: number): Promise<Item | null> {
+  const w = await who(s)
+  return w && !refusal(w.ctx) ? itemsOf(s, [cid], w.ctx)[0] ?? null : null
 }
 const unmeasured = (n: number): string => `C${n} could not be measured on this session's clean laps`
 
@@ -56,17 +65,17 @@ export async function add(s: Session, cid: number): Promise<string> {
   const w = await who(s)
   if (!w) return ''
   const mine = itemsOf(s, [cid], w.ctx)
-  return edit(s, w.ctx, (was) => refusal(w.ctx, was) || (covered(was, w.ctx.corners).has(cid) || was.length >= MAX_ITEMS ? was : mine.length ? [...was, ...mine] : unmeasured(cid)))
+  return edit(w.ctx, (was, loose) => refusal(w.ctx, was) || (covered(was, w.ctx.corners).has(cid) || was.length + loose >= MAX_ITEMS ? was : mine.length ? [...was, ...mine] : unmeasured(cid)))
 }
 export async function remove(s: Session, item: Item): Promise<string> {
   const w = await who(s)
-  return w ? edit(s, w.ctx, (was) => was.filter((i) => i.enter !== item.enter || i.exit !== item.exit)) : ''
+  return w ? edit(w.ctx, (was) => was.filter((i) => i.enter !== item.enter || i.exit !== item.exit)) : ''
 }
 export async function replace(s: Session, cids: readonly number[]): Promise<string> {
   const w = await who(s)
   if (!w) return ''
   const mine = itemsOf(s, cids, w.ctx)
-  return edit(s, w.ctx, (was) => refusal(w.ctx, was) || (mine.length ? mine : unmeasured(cids[0]!)))
+  return edit(w.ctx, (was) => refusal(w.ctx, was) || (mine.length ? mine : unmeasured(cids[0]!)))
 }
 /** A first opening puts its top corners in the free places: never over one that is there, nor where no later session could be judged by them. */
 export async function prefill(s: Session, cids: readonly number[]): Promise<void> {
@@ -75,11 +84,11 @@ export async function prefill(s: Session, cids: readonly number[]): Promise<void
   for (let k = 0; !w && k < 60 && store.get().session === s && s.track.name; k++) { await new Promise((ok) => setTimeout(ok, 250)); w = await who(s) }
   if (!w || store.get().session !== s) return
   const { ctx } = w, all = itemsOf(s, cids, ctx)
-  await edit(s, ctx, (was) => {
+  await edit(ctx, (was, loose) => {
     if (refusal(ctx, was) || was.some((i) => i.rotation && ctx.rotation && i.rotation !== ctx.rotation)) return was
     const has = covered(was, ctx.corners)
-    return [...was, ...all.filter((i) => !has.has(i.cid))].slice(0, Math.max(MAX_ITEMS, was.length))
-  })
+    return [...was, ...all.filter((i) => !has.has(i.cid))].slice(0, Math.max(MAX_ITEMS - loose, was.length))
+  }, true)
 }
 /** "Mark both dry": dry, and nothing else, into those of `ids` that say nothing yet. */
 export async function markDry(ids: readonly string[]): Promise<void> {
