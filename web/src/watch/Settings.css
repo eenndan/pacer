@@ -1,0 +1,2 @@
+.w-set { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 64px; font-size: 15px; font-weight: 650; } .w-set > .k-seg { width: min(260px, 64vw); }
+.w-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 10px var(--s4); margin: var(--s4) 0 0; padding-top: var(--s4); border-top: 1px solid var(--hair); } .w-keys kbd { display: inline-block; min-width: 28px; margin-right: 6px; padding: 2px 6px; border-radius: 6px; background: var(--sf3); color: var(--fg); font: 600 12px/18px var(--font); text-align: center; }

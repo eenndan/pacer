@@ -21,6 +21,10 @@ export interface TrackArtProps {
   zoom?: number
   /** Room kept free at the bottom for what is written there, as a part of the height. */
   foot?: number
+  /** And at the top. */
+  head?: number
+  /** And at the right, as a part of the width. */
+  side?: number
   /** No ground and no floodlight: the line alone, for a small one over media. */
   bare?: boolean
   class?: string
@@ -28,11 +32,12 @@ export interface TrackArtProps {
   label?: string
 }
 
-interface Place { px: Float32Array; py: Float32Array; w: number }
+export interface Place { px: Float32Array; py: Float32Array; w: number }
 interface Shot { from: HTMLCanvasElement; place: Place }
 const shots = new WeakMap<object, Map<string, Shot>>()
 
-function placeOf(p: TrackArtProps, w: number, h: number): Place {
+/** Where the line's samples lie in a box: for what is drawn over the art. */
+export function placeOf(p: TrackArtProps, w: number, h: number): Place {
   const { x, y } = p.line, n = x.length, a = ((p.turn ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a)
   const px = new Float32Array(n), py = new Float32Array(n)
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
@@ -40,9 +45,9 @@ function placeOf(p: TrackArtProps, w: number, h: number): Place {
     const X = (px[i] = x[i]! * ca - y[i]! * sa), Y = (py[i] = -(x[i]! * sa + y[i]! * ca))
     x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y)
   }
-  const line = p.width ?? Math.max(1.75, Math.min(7, Math.min(w, h) / 58)), H = h * (1 - (p.foot ?? 0)), pad = p.bare ? line + 2 : line * 2 + Math.min(w, H) * 0.09
-  const k = Math.min((w - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0)) * (p.zoom ?? 1)
-  for (let i = 0; i < n; i++) { px[i] = w / 2 + k * (px[i]! - (x0 + x1) / 2); py[i] = H / 2 + k * (py[i]! - (y0 + y1) / 2) }
+  const line = p.width ?? Math.max(1.75, Math.min(7, Math.min(w, h) / 58)), top = h * (p.head ?? 0), H = h * (1 - (p.foot ?? 0)) - top, W = w * (1 - (p.side ?? 0)), pad = p.bare ? line + 2 : line * 2 + Math.min(W, H) * 0.09
+  const k = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0)) * (p.zoom ?? 1)
+  for (let i = 0; i < n; i++) { px[i] = W / 2 + k * (px[i]! - (x0 + x1) / 2); py[i] = top + H / 2 + k * (py[i]! - (y0 + y1) / 2) }
   return { px, py, w: line }
 }
 
@@ -126,7 +131,7 @@ function drawArt(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
 function shotOf(p: TrackArtProps, w: number, h: number, dpr: number): Shot {
   let of = shots.get(p.line)
   if (!of) shots.set(p.line, (of = new Map()))
-  const key = [w, h, dpr, p.width, p.turn, p.zoom, p.foot, p.bare].join()
+  const key = [w, h, dpr, p.width, p.turn, p.zoom, p.foot, p.head, p.side, p.bare].join()
   let s = of.get(key)
   if (!s) {
     if (of.size > 5) of.delete(of.keys().next().value!)
@@ -175,7 +180,7 @@ export function TrackArt(props: TrackArtProps) {
     if (document.hidden) { const b = box.current!; size.current = { w: b.clientWidth, h: b.clientHeight }; paint() }
     return () => ro.disconnect()
   }, [])
-  useLayoutEffect(paint, [props.line, props.width, props.turn, props.zoom, props.foot, props.bare])
+  useLayoutEffect(paint, [props.line, props.width, props.turn, props.zoom, props.foot, props.head, props.side, props.bare])
   useLayoutEffect(() => { if (props.at != null) still() }, [props.at])
   const runs = !!props.run && !reducedMotion()
   useLayoutEffect(() => {
