@@ -378,7 +378,7 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
   const decCfg = (await s.vt.getDecoderConfig())!
   const dec = new VideoDecoder({
     output: (f) => { onFrame(f, f.timestamp / 1e6 + off); poke() },
-    error: (e) => { onError(e); poke() },
+    error: (e) => { console.warn('[export] the decoder:', e); onError(new Error("this browser could not read the recording's video")); poke() },
   })
   let dConf: VideoDecoderConfig = { ...decCfg, hardwareAcceleration: 'prefer-hardware' }
   if (!(await VideoDecoder.isConfigSupported(dConf)).supported) dConf = { ...decCfg }
@@ -548,10 +548,11 @@ async function readThrough(segs: Seg[], room: () => Promise<void>, handle: (f: V
           if (frameQ.length) await pump()
           else await tick()
         }
+        if (decErr) throw decErr // or the closed decoder's own complaint is what is told (WEB-270)
         dec.decode(p.toEncodedVideoChunk())
         await pump()
       }
-      await dec.flush()
+      await dec.flush().catch((e) => { throw decErr ?? e })
       await pump()
       if (decErr) throw decErr
     } finally {

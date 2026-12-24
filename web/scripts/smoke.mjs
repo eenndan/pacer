@@ -64,7 +64,8 @@ const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20
 // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up. __no: refused, by its name; __full:
 // there is no room for a sound.
 const voice = (page) => page.addInitScript(() => {
-  navigator.mediaDevices.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
+  // On the prototype: WebKit makes `navigator.mediaDevices` anew, and what was put on it is gone.
+  if (typeof MediaDevices !== 'undefined') MediaDevices.prototype.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
   const { put } = IDBObjectStore.prototype
   IDBObjectStore.prototype.put = function (v, ...r) { if (window.__full && v?.v?.bytes) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
 })
@@ -75,6 +76,54 @@ const spoken = async (page, on, begin) => {
   await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
   await on('button', 'Stop').click()
   await on('button', 'Listen').waitFor()
+}
+/** Whether this browser plays any sound at all: Firefox does not on a machine without a sound device, as CI's. Asked after a press. */
+const hears = (page) => page.evaluate(async () => {
+  const n = 8000, b = new DataView(new ArrayBuffer(44 + n)), put = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
+  put(0, 'RIFF'); b.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, n, true); b.setUint32(28, n, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); put(36, 'data'); b.setUint32(40, n, true)
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128)
+  const url = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })), a = new Audio(url)
+  void a.play().catch(() => {})
+  for (let i = 0; i < 40 && !a.error && a.currentTime < 0.1; i++) await new Promise((ok) => setTimeout(ok, 100))
+  URL.revokeObjectURL(url)
+  return a.currentTime >= 0.1
+})
+/** The talk runs; its sound with it, or the page says that this browser plays none. */
+const given = async (page) => {
+  await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+  const said = await hears(page) ? null : await page.locator('.tk-no').textContent({ timeout: 6000 }).catch(() => '')
+  if (said === null) { expect(!(await page.locator('.tk-no').count()), `the sound is not there: ${await page.locator('.tk-no').allInnerTexts()}`); return '' }
+  expect(/^(This browser can’t play its sound|Its sound didn’t start)/.test(said), `this browser plays no sound, and the page says "${said}"`)
+  return 'no sound can be played here, and it says so'
+}
+/** A browser that has no recorder (Playwright's WebKit for Linux): it says so, offers no recording, and the same talk goes without a sound. */
+const recorder = (page) => page.evaluate(() => typeof MediaRecorder !== 'undefined')
+const unspoken = async (page, on, send) => {
+  await page.getByText('This browser can’t record sound. Go on without sound, or write.').waitFor()
+  expect(!(await on('button', 'Record').count()) && await on('button', 'Write').count(), 'a recording is offered, or writing is not')
+  await on('button', 'Without sound').click()
+  await on('button', 'Stop').waitFor()
+  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await on('button', 'Stop').click()
+  await on('button', 'Watch').waitFor()
+  await on('button', /^To the (message|review)$/).click()
+  await on('textbox', 'What is said').fill('Later on the brakes')
+  await on('button', send).click()
+  await on('button', /^Play the talk, /).filter({ hasText: 'No sound' }).click()
+  await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+  await page.getByText('Later on the brakes').first().waitFor()
+  expect(!(await page.locator('.tk-no').count()), 'a talk without a sound is said to have lost it')
+  return 'no recorder here: it says so, and the talk went without sound'
+}
+const toMessage = (page) => page.evaluate(() => { location.hash = '#/compare/s156/s1?talk&thread=th-rival' })
+/** Up to the recorder, from the request. */
+const toReview = async ({ page, go, on }) => {
+  await go('#/reviews')
+  await on('link', /What am I doing wrong here/).click()
+  await on('textbox', /^Note at C/).fill('Brake later')
+  await on('button', 'Answer by voice').click()
+  await on('region', 'Talk over it').or(on('button', /^Against/).first()).first().waitFor()
+  if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
 }
 /** How many sounds the community's store has; `n`: whether it is so many. */
 const sounds = (n) => new Promise((ok) => { const q = indexedDB.open('pacer-community'); q.onsuccess = () => { const db = q.result, all = db.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { db.close(); const k = all.result.filter((r) => r.c === '~talk-sounds').length; ok(n === undefined ? k : k === n) } } })
@@ -339,7 +388,8 @@ const WALKS = {
     await go('#/messages/th-rival')
     const field = on('textbox', /^Message to/)
     await field.fill('Look here')
-    await page.evaluate(() => { location.hash = '#/compare/s156/s1?talk&thread=th-rival' })
+    await toMessage(page)
+    if (!(await recorder(page))) return unspoken(page, on, 'Send')
     step('refused')
     await on('button', 'Record').waitFor()
     await page.evaluate(() => { window.__no = 'NotAllowedError' })
@@ -359,8 +409,7 @@ const WALKS = {
     await on('button', 'Send').click()
     const play = on('button', /^Play the talk, /)
     await play.click()
-    await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
-    expect(!(await page.locator('.tk-no').count()), 'the sound is not there')
+    const told = await given(page)
     await on('button', 'Close the talk').click()
     step('deleted')
     await page.locator('.ms-m.mine').last().hover()
@@ -370,15 +419,21 @@ const WALKS = {
     await on('button', 'Undo').click()
     await play.waitFor()
     await until(page, sounds, 'its sound did not come back', 1)
+    return told
+  },
+  'talk-no-recorder': async (at) => {
+    await at.page.addInitScript(() => { delete window.MediaRecorder })
+    await at.go('#/messages/th-rival')
+    await toMessage(at.page)
+    await unspoken(at.page, at.on, 'Send')
+    at.step('a review')
+    await toReview(at)
+    return unspoken(at.page, at.on, /^Send review/)
   },
   'talk-review': async ({ page, go, on, step }) => {
     await voice(page)
-    await go('#/reviews')
-    await on('link', /What am I doing wrong here/).click()
-    await on('textbox', /^Note at C/).fill('Brake later')
-    await on('button', 'Answer by voice').click()
-    await on('button', 'Record').or(on('button', /^Against/).first()).first().waitFor()
-    if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
+    await toReview({ page, go, on })
+    if (!(await recorder(page))) return unspoken(page, on, /^Send review/)
     await spoken(page, on, 'Record')
     await on('button', 'To the review').click()
     step('waits')
@@ -394,7 +449,7 @@ const WALKS = {
     await until(page, sounds, 'its sound is still there', 0)
     await on('button', 'Undo').click()
     await on('button', /^Play the talk, /).click()
-    await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+    return given(page)
   },
   'talk-own-laps': async ({ page, go, on, step }) => {
     await voice(page)
