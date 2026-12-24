@@ -134,7 +134,12 @@ function Side({ session }: { session: Session }) {
 }
 
 function Main(props: AppProps & { session: Session }) {
-  const { tab, max } = usePanels(), box = useRef<HTMLDivElement>(null)
+  const { tab, max } = usePanels(), box = useRef<HTMLDivElement>(null), [narrow, setNarrow] = useState(phone.matches)
+  useEffect(() => {
+    const turn = (): void => setNarrow(phone.matches)
+    phone.addEventListener('change', turn)
+    return () => phone.removeEventListener('change', turn)
+  }, [])
   useLayoutEffect(() => {
     const el = box.current!
     applySizes(el)
@@ -167,22 +172,25 @@ function Main(props: AppProps & { session: Session }) {
     addEventListener('keydown', esc, true)
     return () => removeEventListener('keydown', esc, true)
   }, [])
+  // Tab goes as the eye does (WEB-251): the column at the right after what is left of it, a phone's tabs before what they open.
+  const side = <Side key="side" session={props.session} />
   return (
     <div class="main" ref={box} data-tab={tab} data-max={max ?? undefined}>
-      <div class="pane pane-video"><Slot area="video" child={props.videoSlot} /></div>
-      <Side session={props.session} />
-      <div class="pane pane-map">
+      <div key="video" class="pane pane-video"><Slot area="video" child={props.videoSlot} /></div>
+      {narrow ? side : null}
+      <div key="map" class="pane pane-map">
         <PaneHead area="map" title="Track map">
           <button type="button" class="act small" data-cmd="Lap race" aria-keyshortcuts="R" title="Every clean lap leaves the line together on the map (R)" onClick={() => dispatchEvent(new Event('pacer:race'))}><Icon n="race" /><span>Race laps</span></button>
         </PaneHead>
         <Slot area="map" child={props.mapSlot} />
       </div>
-      <div class="pane pane-chart">
+      <div key="chart" class="pane pane-chart">
         <PaneHead area="chart" title="Speed and gap">
           <button type="button" class="act small" aria-keyshortcuts="N" title="Zoom to the next place this lap lost time (N)" onClick={() => void import('./pass').then((m) => m.nextLoss())}><Icon n="next" /><span>Next loss</span></button>
         </PaneHead>
         <Slot area="chart" child={props.chartSlot} />
       </div>
+      {narrow ? null : side}
       <Splitter k="a" flow="x" label="Width of the video" />
       <Splitter k="map" flow="y" label="Height of the map" />
       <Splitter k="top" flow="y" label="Height of the video" />
