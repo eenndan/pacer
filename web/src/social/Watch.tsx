@@ -17,7 +17,7 @@ import { ICON, Icon } from './LapVideo'
 import { fractionAt } from './maths'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, Handle, LikeButton, Later, More, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
+import { Avatar, Handle, LikeButton, Later, More, SaveButton, Tags, Words, Poster, failed, lineOf, plural, preparing, useMedia } from './ui'
 import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
 
 /** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
@@ -187,18 +187,14 @@ const thread = () => import('./Comments')
 /** `onSaid`: how many there are is another number now, and it stands on the lap. */
 function Said(props: { post: LapPost; me: User | null; onSaid: () => void; place: () => number; onGo: (f: number) => void; onHidden: () => void; close: () => void }) {
   const { post } = props
-  const list = useAsync(() => api.comments(post.id), [post.id])
-  const [pin, setPin] = useState<number | null>(null)
-  const say = useRef<HTMLInputElement>(null), end = useRef<HTMLButtonElement>(null)
+  const end = useRef<HTMLButtonElement>(null)
   useEffect(() => end.current?.focus(), [])
-  const onHidden = () => { props.onHidden(); list.retry() }
   return (
     <aside class="w-side" aria-label="Comments">
       <div class="w-side-head">
-        {post.commentsFor ? null : <button type="button" class="soc-act" onClick={() => { setPin(props.place()); say.current?.focus() }}>Comment on this place</button>}
         <button type="button" ref={end} class="soc-act" aria-label="Close the comments" onClick={props.close}><Icon d={CROSS} /></button>
       </div>
-      <Later load={thread} with={{ post, me: props.me, onHidden, list: { ...list, set: (l) => { list.set(l); props.onSaid() } }, corners: [], pin, setPin, say, onGo: props.onGo }} />
+      <Later load={thread} with={{ post, onHidden: props.onHidden, onCount: props.onSaid, place: props.place, onPlace: props.onGo }} />
     </aside>
   )
 }
