@@ -104,5 +104,7 @@ export const to = {
   puzzle: () => '#/puzzle',
   /** Friends' laps out of files (WEB-229); of one track, its board. */
   friends: (trackId?: string) => (trackId ? at('friends', trackId) : '#/friends'),
+  /** What friends said in their files, turn by turn (WEB-287). */
+  talk: (id: string) => at('talk', id),
   collection: (id: string) => at('collection', id),
 }
