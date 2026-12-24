@@ -965,13 +965,28 @@ const WALKS = {
     await named(coach, 'Carla')
     const c = await saved(coach)
     expect(/Dan and Mia|Mia and Dan/.test(c.said), c.said)
-    for (const [who, name] of [[dan, 'Dan'], [mia, 'Mia']]) {
+    for (const [who, name, other] of [[dan, 'Dan', 'Mia'], [mia, 'Mia', 'Dan']]) {
       step(`${name} opens it`)
       await opened(who, c)
-      await who.on('heading', 'Carla reviewed these laps').waitFor()
-      await who.on('link', "Carla's notes").click()
+      await who.on('heading', 'Carla').waitFor()
+      await who.page.getByText(new RegExp(`To .*${other}`)).first().waitFor()
       await who.page.getByText('Brake later here, both of you').first().waitFor()
     }
+    step('Dan answers, and the talk goes along')
+    await dan.page.getByRole('main').getByRole('button', { name: 'Your turn', exact: true }).click()
+    await dan.on('heading', 'Your turn').waitFor()
+    await dan.on('button', 'Send a few words').click()
+    const sheet = dan.on('dialog', /^Send to /)
+    await sheet.getByRole('textbox').fill('I will try that on Sunday')
+    expect(await sheet.getByRole('switch', { name: /^The talk so far/ }).getAttribute('aria-checked') === 'true', 'the talk does not go along by itself to those who are in it')
+    const d = await saved(dan)
+    await dan.on('heading', /^Waiting for /).waitFor()
+    step('and Carla reads it as a story')
+    await opened(coach, d)
+    await coach.on('heading', 'Dan').waitFor()
+    await coach.page.getByText('I will try that on Sunday').waitFor()
+    await coach.on('button', /^1 of 3: You$/).click()
+    await coach.page.getByText('Brake later here, both of you').first().waitFor()
     return c.said
   },
   /** A person's default text of 24 px (WEB-278): no word is cut, and no page scrolls sideways. */

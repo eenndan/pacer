@@ -5,6 +5,8 @@
 import { asked } from '../compare/level'
 import { collection, wipe } from '../community/store'
 import { LETTERS, dropLetter } from '../friends/letters'
+import { TALKS, dropFromTalks, dropMine } from '../friends/talks'
+import { reader } from '../community/reader'
 import { SOUNDS, dropOwnSounds, sweepTalks } from '../talk/keep'
 import { change, get, getAll } from '../store/db'
 import { sessionOf } from './checks'
@@ -106,7 +108,7 @@ export async function remove(a: LocalApi, postId: string): Promise<void> {
   await a.keep(going, s)
   await besides(going)
   await clear(a, postId)
-  await dropLetter(a.reader, postId).catch(() => {})   // the note that came with it (WEB-229)
+  await dropLetter(a.reader, postId).then(async () => dropFromTalks(await reader(), postId)).catch(() => {})   // the note that came with it (WEB-229), and its place in a talk
 }
 export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: number }> {
   const s = await a.signedIn(), laps = new Set(s.own.map((p) => p.id)), by = (r: { by?: string }) => (r.by ?? ME) === a.reader
@@ -119,7 +121,8 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   for (const id of laps) await clear(a, id)
   // WEB-204: comparisons, stories, messages, duels and the rest go with it. WEB-261: not what friends said with their laps, which stay, nor the
   // reader's own shelf; and one that could not be deleted is said.
-  await wipe(a.reader, [LETTERS, 'analysis-saves', SOUNDS])
+  await wipe(a.reader, [LETTERS, TALKS, 'analysis-saves', SOUNDS])
+  await dropMine(a.reader)
   await dropOwnSounds(a.reader)
   return { laps: laps.size, comments: mine }
 }

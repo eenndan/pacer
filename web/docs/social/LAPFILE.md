@@ -69,11 +69,33 @@ What one friend tells another beside the lap. All of it is optional; a reader of
 | `clip`? (1.2) | the figures of `clip-1`, the video of the first of `others`, as the lap's own `clip` | there exactly when the part is; checked as the lap's own, before anything is kept. Written for the sender's own second lap alone, and kept only for that: another driver's lap never takes a video from somebody else |
 | `analysis`? | `title`, `text`, `a`, `b` (which laps of the file), `notes` with drawings | title 80, text 280; places on the lap; drawings as `analyses` checks them |
 | `analysis.talk`? (1.3) | what was done with the player during a talk, `ms` long: `first`, `events`, `ink`, `words`, `sound`? (`talk/clock.ts`) | at most a minute and 900 events; every field in its range or the file is refused (`readTalk`). `sound` is there exactly when the part is |
+| `exchange`? (1.4) | what was said before: "The exchange" below | `friends/exchange.ts` |
 
 `sharedAt` is the day of sending (UTC midnight), not the minute. A sample driver's lap is never put in a file; a lap another friend sent only where
 the user turns that on.
 
-**Opened**, one file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
+### The exchange (1.4)
+
+There is no server: the conversation is the file. A reply carries what was said so far, and the one it goes to answers with one more file.
+
+| field | | held to |
+|---|---|---|
+| `id` | `x-` and 32 hex digits: the talk. It stays from file to file | the form |
+| `turn` | `t-` and 32 hex digits: what this file itself says, in the letter's own `note` and `analysis`, so that an older reader shows it | the form; not one of `turns` |
+| `people` | who is in it, as `from` | at most 8 |
+| `turns` | what was said before, the oldest first: `id`, `by` (a place in `people`), `at` (the day), `note`, `lap`? (a place in the file), `analysis`? (as the letter's), `voice`? (1 to 3: its sound is the part `talk-1` to `talk-3`), `more`? | at most 12; a sound exactly where its part is |
+
+- **Bounded.** The turns take at most 240 kB of the text, less where the laps take more: the oldest talks and drawings go first, then the oldest turns. The newest three
+  voices go along. At most four laps in all: a turn whose laps have no room is there in words.
+- **A newer app's fields** of a turn are kept as text in `more` (at most 2000 characters), never shown or run, and handed on with it.
+- **Nobody rewrites.** A turn that is here already is never said anew by a file. One in the reader's own name that this browser did not send is shown under that name, not as "You".
+- **Whose words travel.** The turns go along by themselves only when everybody the file is for is in the talk already. Otherwise the sheet lists them and
+  the sender turns them on; the file then begins a talk of its own, under a new `id`.
+- A file with no `exchange` is a first turn; its names are made of the lap's id and what is said with it.
+
+Opened, a file with turns, or with `from`, lands on `#/talk/<id>`: turn by turn, then "Your turn". Kept in `friend-talks` (`friends/talks.ts`).
+
+**Opened**, any other file lands in the Compare studio: the lap against the reader's own best there, shared or not. Files of several friends of one track
 opened together land on that track's board (`#/friends/<track>`). The letter is kept beside the lap and goes with it.
 
 ## Reading one

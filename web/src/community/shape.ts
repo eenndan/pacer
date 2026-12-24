@@ -1,6 +1,7 @@
 // What a backup may bring into the community's store (WEB-235). The file may be anybody's, so a record is made anew out of what its collection
 // names here, each field held to its range, as social/backupCheck.ts does for the laps: one of another shape would stop every page that lists it,
 // at every start. A new collection, or a new field of one, belongs here too; scripts/contract/backup_check.ts looks for the collections. Pure, no DOM.
+import { EXCHANGE_ID, MORE_MAX, TURN_ID } from '../friends/exchange'
 import { drawingOf, markOf, personOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
 import { keyOf, meetOf } from '../clubs/rules'
 import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
@@ -50,6 +51,7 @@ export const SHAPES: Record<string, Of> = {
   sets: of({ ...said, title: text(60, 1), about: text(160), visibility: one(...VISIBILITIES) }), 'set-items': of({ ...said, set: id, post: id, 'note?': text(140) }),
   'place-reactions': of({ ...said, postId: id, atM: M, what: one(...REACTIONS) }), reactions: of({ ...liked, what: one(...REACTIONS) }), 'comment-more': of({ id, by: id, 'toM?': M, 'vs?': id, 'drawing?': drawing, 'answered?': one(true, false) }),
   'friend-letters': of({ ...said, post: id, ref: id, note: text(NOTE_MAX), 'drivenOn?': (v) => (typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : no()), 'answers?': id, 'from?': (v) => personOf(v) ?? no(), 'analysis?': talked(of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes, 'talk?': any })) }),
+  'friend-talks': (v) => { const k = of({ id, by: id, at, talk: (x) => (typeof x === 'string' && EXCHANGE_ID.test(x) ? x : no()), people: list((x) => personOf(x) ?? no(), 200), turns: list(of({ id: (x) => (typeof x === 'string' && TURN_ID.test(x) ? x : no()), by: int(0, 199), at, note: text(NOTE_MAX), 'lap?': id, 'analysis?': talked(of({ title: text(TITLE_MAX, 1), text: text(NOTE_MAX), a: id, b: id, notes, 'talk?': any })), 'mine?': yes, 'more?': (x) => (typeof x === 'string' && x.length <= MORE_MAX ? x : no()) }), 60) })(v) as Obj; return (k.turns as { by: number }[]).every((t) => t.by < (k.people as unknown[]).length) ? k : no() },
   'friend-sent': of({ id, by: id, of: id }),
   stories: (v) => { const s = of({ ...said, 'attach?': attach, 'words?': text(140), 'poll?': of({ ask: text(80, 1), a: attach, b: attach, 'votes?': two(int(0, 1e6)) }) })(v) as Obj; return s.attach || s.poll ? s : no() },
   votes: of({ id, by: id, of: id, side: one(0, 1) }), highlights: of({ ...said, title: text(30, 1), stories: list(id, 1000) }),
