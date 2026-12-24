@@ -1,16 +1,19 @@
 // The picture a lap's page opens with (WEB-215): its video from edge to edge, or its line under floodlights, with the time, the driver and
 // the lap's standing on it. A tap plays and stops, two like. What moves at each frame is written straight into the page.
 
+import { useFilm } from '../video/reels'
+import { usePoster } from '../world/WorldPoster'
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
+import { PlaceLayer } from '../place/PlaceLayer'
 import { LapTime, RankChip } from '../kit/marks'
 import { burst } from '../kit/Media'
 import { reducedMotion } from '../kit/theme'
 import { TrackArt } from '../kit/TrackArt'
 import { ClipSync, type Clip } from './clipSync'
-import type { ClipVideo, LapPost, LapTrace } from './contracts'
+import type { ClipVideo, Comment, LapPost, LapTrace } from './contracts'
 import { shouldPlay } from './kept'
 import { type Cursor, LineClip } from './lapCursor'
 import type { Corner } from './learn'
@@ -35,6 +38,8 @@ interface Props {
   /** "3rd of 12, Senior"; null: it ranks nowhere, or not known yet. */
   place: string | null
   looping: Corner | null; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
+  /** What was said at a place was pressed (WEB-219). */
+  onSaid: (c: Comment) => void
 }
 
 export function LapStage(props: Props) {
@@ -87,6 +92,7 @@ export function LapStage(props: Props) {
     return () => document.removeEventListener('fullscreenchange', on)
   }, [])
 
+  const src = useFilm(film?.url, el), first = usePoster(media && !media.posterUrl ? post : null, '16:9', 'start')
   const toggle = () => sync.current?.toggle()
   const last = useRef({ t: 0, timer: 0 })
   useEffect(() => () => clearTimeout(last.current.timer), [])
@@ -103,8 +109,8 @@ export function LapStage(props: Props) {
   return (
     <div ref={box} class={`ls ${film ? 'film' : 'art'} ${playing ? 'playing' : ''}`} data-theme="dark">
       <div class="ls-pic">
-        {film ? <video ref={el} key={film.url} src={film.url} poster={media!.posterUrl ?? undefined} preload="auto" playsInline aria-label="The lap's video" onError={() => fail(true)} />
-          : making && media.posterUrl ? <img src={media.posterUrl} alt="" /> : <Art trace={trace} cursor={cursor} />}
+        {film ? <video ref={el} key={film.url} src={src} poster={media!.posterUrl ?? first ?? undefined} preload="auto" playsInline disableRemotePlayback aria-label="The lap's video" onError={() => fail(true)} />
+          : making && (media.posterUrl ?? first) ? <img src={(media.posterUrl ?? first)!} alt="" /> : <Art trace={trace} cursor={cursor} />}
       </div>
       <span class="ls-scrim" />
       <button type="button" class="ls-hit" aria-label={playing ? 'Pause' : 'Play'} onClick={tap} />
@@ -120,6 +126,7 @@ export function LapStage(props: Props) {
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass} · {post.conditions}</span>
       </div>
+      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={214} />
       <div class="ls-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
         <div class="ls-scrub">

@@ -192,12 +192,27 @@ export function attach(sync: PassSync): () => void {
   if (!slot || !player || !pic) return () => {}
   const host = document.createElement('div')
   host.className = 'fs-ui'
-  host.innerHTML = '<div class="fs-read" hidden><div></div><div class="fs-big"><b></b><span></span></div><div class="fs-of"></div><button type="button" class="fs-lead">vs ideal</button></div>' +
+  host.innerHTML = '<div class="fs-read" hidden><div class="fs-lap"></div><div class="fs-big"><b></b><small>s</small></div><span class="fs-tail"></span><div class="fs-of"></div><button type="button" class="fs-lead">vs ideal</button></div>' +
     '<canvas class="fs-dial" role="img" aria-label="G-meter" hidden></canvas>' +
     '<button type="button" class="player-btn fs-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" /></svg></button>'
   const [plate, cv, btn] = host.children as unknown as [HTMLElement, HTMLCanvasElement, HTMLButtonElement]
-  const [lapEl, big, ofEl, lead] = plate.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLButtonElement]
-  const [run, tail] = big.children as unknown as [HTMLElement, HTMLElement]
+  const [lapEl, big, tail, ofEl, lead] = plate.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLButtonElement]
+  const [run, unit] = big.children as unknown as [HTMLElement, HTMLElement]
+  plate.dataset.theme = cv.dataset.theme = 'dark' // they lie on the picture, in either theme
+  // WEB-225: what the picture leaves of its box is filled with its own light, not with black: a few pixels of it, blurred.
+  const amb = document.createElement('div'), small = Object.assign(document.createElement('canvas'), { width: 32, height: 18 }), light = small.getContext('2d')
+  amb.className = 'fs-amb'
+  amb.append(small)
+  host.append(amb)
+  let litAt = -Infinity
+  const glowing = (): void => {
+    const [x, y] = picture(), on = !!light && (x > 6 || y > 6) && !slot.querySelector('.cmp-pane') && !(pic instanceof HTMLVideoElement && pic.readyState < 2)
+    player.classList.toggle('lit', on)
+    if (!on || performance.now() - litAt < (sync.playing ? 400 : 60)) return
+    litAt = performance.now()
+    Object.assign(amb.style, { left: `${pic.offsetLeft}px`, top: `${pic.offsetTop}px`, width: `${pic.clientWidth}px`, height: `${pic.clientHeight}px` })
+    try { light.drawImage(pic as CanvasImageSource, 0, 0, 32, 18) } catch { player.classList.remove('lit') }
+  }
   player.append(host)
   const ctx = cv.getContext('2d')!
   let dial = new Dial(), fedFor: Session | null = null, fedAt = -Infinity, shape = ''
@@ -216,17 +231,24 @@ export function attach(sync: PassSync): () => void {
   rests(sync.currentT)
   let shown = sync.currentT // the picture's own time: a seek's words wait for its picture (WEB-141.1)
 
+  /** The picture itself in its box: with bars beside it or over it, it is smaller. */
+  const picture = (): [x: number, y: number, w: number, h: number] => {
+    const W = pic.clientWidth, H = pic.clientHeight, [vw, vh] = pic instanceof HTMLVideoElement ? [pic.videoWidth, pic.videoHeight] : pic instanceof HTMLCanvasElement ? [16, 9] : [0, 0]
+    if (!vw || !vh || !W || !H || getComputedStyle(pic).objectFit !== 'contain') return [0, 0, W, H]
+    const k = Math.min(W / vw, H / vh)
+    return [(W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k]
+  }
   /** The readout at the picture's lower left, the dial at its upper right; where they would touch, the dial steps aside. */
   const place = (): void => {
-    const W = pic.clientWidth, H = pic.clientHeight, [w, h] = dialSize(W), on = !plate.hidden, box = pic.offsetParent as HTMLElement | null
+    const [X, Y, W, H] = picture(), [w, h] = dialSize(W), on = !plate.hidden, box = pic.offsetParent as HTMLElement | null
     const pw = on ? plate.offsetWidth : 0, ph = on ? plate.offsetHeight : 0, top = pic.tagName === 'CANVAS' && W < 480 ? 34 : PAD // under the demo's own line, which says it is one
     if (!box || !W) return
     plate.classList.toggle('fs-out', ph + PAD > H)
     cv.classList.toggle('fs-out', w + 2 * PAD > W || top + h + PAD > H || (pw + w + 3 * PAD > W && top + h + ph + 2 * PAD > H))
-    plate.style.left = `${pic.offsetLeft + PAD}px`
-    plate.style.top = `${pic.offsetTop + H - ph - PAD}px`
-    cv.style.top = `${pic.offsetTop + top}px`
-    cv.style.left = `${pic.offsetLeft + W - w - PAD}px`
+    plate.style.left = `${pic.offsetLeft + X + PAD}px`
+    plate.style.top = `${pic.offsetTop + Y + H - ph - PAD}px`
+    cv.style.top = `${pic.offsetTop + Y + top}px`
+    cv.style.left = `${pic.offsetLeft + X + W - w - PAD}px`
     const dpr = Math.min(3, devicePixelRatio || 1), pxW = Math.round(w * dpr), pxH = Math.round(h * dpr)
     if (cv.width !== pxW || cv.height !== pxH) {
       cv.width = pxW
@@ -238,6 +260,7 @@ export function attach(sync: PassSync): () => void {
   }
   const put = (el: HTMLElement, text: string): void => { if (el.textContent !== text) el.textContent = text }
   const paint = (t = shown): void => {
+    glowing()
     const s = store.get().session
     if (!s) return
     const st = store.get(), ref = pickedRef(st), two = (ref !== null && ref !== st.selectedLapN) || !!st.cross // the lap against itself has no second pane
@@ -250,17 +273,20 @@ export function attach(sync: PassSync): () => void {
     const own = s.laps.find((x) => x.n === (rest ? s.summary.fastestN : sync.lapN)), l = linesAt(s, own && t < own.startMediaT && t > own.startMediaT - 0.1 ? own.startMediaT + 1e-4 : t, U.mph, rest, { best: !vsIdeal, ref: against })
     if (!plate.hidden) {
       put(lapEl, l.lap)
-      lapEl.className = l.dim ? 'fs-dim' : ''
-      put(run, l.delta)
-      run.className = l.tone
-      put(tail, `  ${l.tail}`)
+      lapEl.className = l.dim ? 'fs-lap fs-dim' : 'fs-lap'
+      // WEB-225: the gap is the figure; what it is against is the chip's word, and its arrow stands with the unit
+      const [, of, figure, arrow] = /^Δ(\S+) (\S+)(?: s)?(?: ([▲▼]))?$/.exec(l.delta) ?? ['', 'best', l.delta]
+      put(run, figure!)
+      put(unit, figure === '—' ? '' : arrow ? `s ${arrow}` : 's')
+      big.className = `fs-big ${l.tone}`
+      put(tail, l.tail)
+      put(lead, `vs ${of === 'ref' ? 'reference' : of}`)
       put(ofEl, passLine(s, p))
       const can = hasIdeal(s), tip = leadTip(s, !!against)
-      lead.setAttribute('aria-pressed', String(can && vsIdeal))
       lead.setAttribute('aria-disabled', String(!can))
       if (lead.title !== tip) lead.title = tip
     }
-    const now = `${plate.hidden}${cv.hidden}${[lapEl, run, tail, ofEl].map((e) => e.textContent!.length)}`
+    const now = `${plate.hidden}${cv.hidden}${[lapEl, run, tail, ofEl, lead].map((e) => e.textContent!.length)}`
     if (now !== shape) { shape = now; place() }
     if (cv.hidden || !cv.isConnected) return
     const tick = performance.now()
@@ -307,7 +333,7 @@ export function attach(sync: PassSync): () => void {
   const onDbl = (e: Event): void => { if ((e.target as Element).matches('.player-pic')) toggle() }
 
   lead.onmousedown = btn.onmousedown = (e) => e.preventDefault() // Space goes on playing, not leaving
-  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') vsIdeal = !vsIdeal } // painted by the slot's own click
+  lead.onclick = () => { if (lead.getAttribute('aria-disabled') === 'false') { vsIdeal = !vsIdeal; shape = '' } } // painted by the slot's own click
   btn.onclick = toggle
   const me = (ui = { paint, draw })
   const off = sync.onFrame((_i, t) => {
@@ -316,8 +342,10 @@ export function attach(sync: PassSync): () => void {
     paint(t)
   })
   const unsub = store.subscribe(later)
-  const ro = new ResizeObserver(() => { shape = ''; later() })
+  const reshape = (): void => { shape = ''; litAt = -Infinity; later() }
+  const ro = new ResizeObserver(reshape)
   ro.observe(pic)
+  for (const k of ['resize', 'loadeddata', 'seeked']) pic.addEventListener(k, reshape) // the film's own size is known, or another's; its picture is there
   addEventListener('keydown', onKey, true)
   slot.addEventListener('dblclick', onDbl)
   slot.addEventListener('click', later)
@@ -330,6 +358,7 @@ export function attach(sync: PassSync): () => void {
     off()
     unsub()
     ro.disconnect()
+    for (const k of ['resize', 'loadeddata', 'seeked']) pic.removeEventListener(k, reshape)
     cancelAnimationFrame(soon)
     removeEventListener('keydown', onKey, true)
     slot.removeEventListener('dblclick', onDbl)

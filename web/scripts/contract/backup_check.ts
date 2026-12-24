@@ -33,7 +33,8 @@ for (const [f, s] of files) {
   for (const [, arg] of s.matchAll(/(?:local|session)Storage\.setItem\(([^,]+),/g)) {
     const name = /^['"`](.*)['"`]$/.exec(arg!)?.[1] ?? [s, ...files.map(([, t]) => t)].map((t) => new RegExp(`\\b${arg} = '(pacer[^']+)'`).exec(t)?.[1]).find(Boolean)
     if (name) kept.add(name)
-    else if (!(f.endsWith('backup.ts') && arg === 'k')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
+    // DuelPage's: which duel's end was told of in this tab (sessionStorage).
+    else if (!(f.endsWith('backup.ts') && arg === 'k') && !(f.endsWith('DuelPage.tsx') && arg === 'key')) fail(`${f}: localStorage gets a name this check can't read: ${arg}`)
   }
 }
 for (const n of kept) if (!(n in SETTINGS) && !(n in LEFT_SETTINGS)) fail(`${n}: in localStorage, and neither in SETTINGS (backupCheck.ts) nor in LEFT_SETTINGS (backup.ts)`)

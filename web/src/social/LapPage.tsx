@@ -16,10 +16,12 @@ import { Icon } from '../kit/Icon'
 import { Sheet, SheetRow } from '../kit/Sheet'
 import { ago } from '../kit/time'
 import { toast } from '../kit/toast'
+import { PlaceStrip } from '../place/PlaceStrip'
+import { ReactionBar } from '../place/ReactionBar'
 import { composeHref } from '../analyses/compose'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import type { LapPost } from './contracts'
+import type { Comment, LapPost } from './contracts'
 import { Driven } from './Driven'
 import { Follow } from './Follow'
 import { GoalButton } from './GoalButton'
@@ -74,7 +76,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const wide = useWide(), marks = useMarks(post)
   const cursor = useMemo(cursorOf, [props.id]), clip = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const [loop, setLoop] = useState<Corner | null>(null), [at, setAt] = useState<number | null>(null), [window_, setWindow] = useState<Span>(WHOLE)
-  const [ask, setAsk] = useState<{ from: number } | null>(null), place = useCallback(() => cursor.at, [cursor])
+  const [ask, setAsk] = useState<{ from: number } | null>(null), [pressed, setShow] = useState<{ id: string } | null>(null), place = useCallback(() => cursor.at, [cursor])
   const [sheet, open] = useState<'comments' | 'own' | 'laps' | null>(null)
   useEffect(() => { setLoop(null); setWindow(WHOLE); setAsk(null) }, [props.id])
 
@@ -101,7 +103,10 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     if (!s.playing) s.toggle()
     show()
   }
-  const commentAt = (f: number) => { setAsk({ from: f }); if (!wide) open('comments') }
+  // It stands still where something is read or said.
+  const stand = () => { if (clip.current?.playing) clip.current.toggle() }
+  const openAt = (c: Comment) => { stand(); setShow({ id: c.id }); if (!wide) open('comments') }
+  const commentAt = (f: number) => { stand(); setAsk({ from: f }); if (!wide) open('comments') }
   // Read again in place: who sees the lap changed, or whom the reader sees.
   const again = () => { standing(() => loadRefs(props.id)).then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
   const onHidden = () => { refreshFeed(); again() }
@@ -115,7 +120,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
   const who: Learner = pick.picked && !isMine ? { is: 'b', name: 'your lap', other: 'this lap' } : { is: 'a', name: 'this lap', other: pick.picked ? 'your other lap' : `${vsName}'s lap` }
   const beat = post.goal || (!isMine && !mine.some((r) => r.post!.vehicleClass === post.vehicleClass && r.lapTimeS < post.lapTimeS))
   const address = (id: string | null) => { history.replaceState(history.state, '', props.deep ? to.study(post.id, id) : to.lap(post.id, id)); dispatchEvent(new HashChangeEvent('hashchange')) }
-  const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: () => { api.comments(props.id).then(said.set, () => {}) } }} />
+  const comments = <Later load={thread} with={{ post, onHidden, corners, place, ask, show: pressed, bare: !wide, vs: vs?.post?.id, onPlace: (f: number) => { open(null); scrub(f); show() }, onCount: () => { api.comments(props.id).then(said.set, () => {}) } }} />
   const count = said.data?.length ?? post.commentCount
 
   const driver = (
@@ -129,7 +134,8 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
     <article ref={root} class="lp">
       <h1 class="soc-sr" tabIndex={-1}>{lapTime(post.lapTimeS)} at {post.track.name}, {name}</h1>
       <div class="lp-main">
-        <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} />
+        <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)} />
+        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} /></div>
         <div class="lp-acts">
           <CompareButton post={{ ...post, mine: isMine }} vs={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
           <div>

@@ -13,7 +13,7 @@
 
 import type { Lap, Session } from '../contracts'
 import { type BrakePoint, brakePoints, GAIN_ALPHA, GAIN_ON_TIME, type Gain, gainSigns, gainToRef, gainTip, gainWords, GLYPHS, type Glyph, glyphShape, glyphSize, IDEAL_WHY,
-  idealLine, type IdealState, idealState, lapName, MAP_BRAKE, ownDelta, runsOf, SHAPES } from '../analysis/chartInk'
+  idealLine, type IdealState, idealState, lapName, ownDelta, runsOf, SHAPES } from '../analysis/chartInk'
 import { bestLap, cols } from '../analysis/compare'
 import { lapLine } from '../analysis/mapLine'
 import { pedalPoints } from '../analysis/mapLineModes'
@@ -353,13 +353,14 @@ function marks(this: Track, ctx: CanvasRenderingContext2D): void {
   ctx.save()
   marked(this, this.ghost).forEach((l, k) => {
     const shape = glyphShape(isBest(s, l), k)
-    ctx.fillStyle = k ? this.ink.sf1 : MAP_BRAKE
-    ctx.strokeStyle = k ? MAP_BRAKE : this.ink.bg
-    ctx.lineWidth = k ? 2 : 1
+    // WEB-225: a lap's brake points have the lap's colour, as on the chart; a dark rim keeps them off the line they lie on.
+    ctx.fillStyle = this.ink.slots[k ? 1 : 0]!
+    ctx.strokeStyle = this.ink.bg
+    ctx.lineWidth = 2.5
     for (const b of brakesOf(s, l)) {
       const [x, y] = this.toPx(b.x, b.y), size = glyphSize(b.decel), path = glyph(shape, x, y, size)
-      ctx.fill(path)
       ctx.stroke(path)
+      ctx.fill(path)
       at.push({ x, y, r: size / 2, text: spotText(s, l, b) })
       drawn.push([l.n, shape, x.toFixed(1), y.toFixed(1), size.toFixed(1)].join(','))
     }
@@ -369,12 +370,11 @@ function marks(this: Track, ctx: CanvasRenderingContext2D): void {
     // The key, at the bottom left, unless the track runs there or a pass is framed (its scale bar is there).
     ctx.font = FONT
     const y = this.size.h - 14, text = ctx.measureText(KEY).width, w = text + (this.ghost ? 44 : 30)
-    if (!Object.hasOwn(this, 'fit') && !s.x.some((v, i) => { const [px, py] = this.toPx(v, s.y[i]!); return px < w && py > y - 14 })) {
+    if (this.size.h > 190 && !Object.hasOwn(this, 'fit') && !s.x.some((v, i) => { const [px, py] = this.toPx(v, s.y[i]!); return px < w && py > y - 14 })) {
       marked(this, this.ghost).forEach((l, k) => {
-        ctx.fillStyle = ctx.strokeStyle = MAP_BRAKE
+        ctx.fillStyle = this.ink.slots[k ? 1 : 0]!
         const g = glyph(glyphShape(isBest(s, l), k), 14 + 14 * k, y, 10)
-        if (k) ctx.stroke(g)
-        else ctx.fill(g)
+        ctx.fill(g)
       })
       ctx.fillStyle = this.ink.fg3
       ctx.textAlign = 'left'

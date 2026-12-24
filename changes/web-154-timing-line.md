@@ -1,6 +1,6 @@
 ### Added
-- Web app: drag the start/finish line on the map, with the mouse, a finger or the arrow keys;
-  laps, sectors and every number follow at once. Undo, or put the line back where it was.
+- Web app: drag the start/finish line on the map, with the mouse, a finger or the arrow keys; laps,
+  sectors and every number follow at once. Undo, or put the line back where it was.
 
 ### Changed
 - Web app: until the start/finish line is confirmed no lap is called best: no ★ and no gaps.

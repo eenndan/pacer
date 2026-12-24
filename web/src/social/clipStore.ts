@@ -41,8 +41,8 @@ export async function removeClip(id: string, ext = ''): Promise<void> {
 
 /** The video of a sample lap (WEB-105): its picture, its rate, its length. The files have the number of the world they show (WEB-207): of
  *  one drawn otherwise they are made anew, and inOut.ts clears the old ones away. */
-export const SAMPLE_W = 1280, SAMPLE_H = 720, SAMPLE_FPS = 30
-export const sampleFile = (id: string): string => `w1-${id}`
-export const isSampleFile = (name: string): boolean => /^w1-s\d+$/.test(name)
+export const SAMPLE_W = 960, SAMPLE_H = 540, SAMPLE_FPS = 30
+export const sampleFile = (id: string): string => `w2-${id}`
+export const isSampleFile = (name: string): boolean => /^w2-s\d+$/.test(name)
 /** The finish line falls inside the last frame but one. */
 export const sampleFrames = (lapS: number): number => Math.ceil(lapS * SAMPLE_FPS) + 1

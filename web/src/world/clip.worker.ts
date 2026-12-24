@@ -1,0 +1,150 @@
+// Draws and encodes the sample laps' videos (WEB-207, WEB-226), a second at a time: what is on the screen first, and the second it is asked for
+// first. Each second goes to the page as a piece of MP4 the moment it is there (video/reels.ts plays it); all of them end as one ordinary file.
+// It stays: its stage is warm for the next lap.
+
+import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget, type StreamTargetChunk } from 'mediabunny'
+import { avcCodec } from '../export/comparePlan'
+import { limitedFrames, writesFullRange } from '../export/levels'
+import { drawSample, drawStrip } from '../export/sampleFrame'
+import { SAMPLE_FPS as FPS, SAMPLE_H as H, SAMPLE_W as W, clipFile, sampleFrames } from '../social/clipStore'
+import { Film, type Lap } from './film'
+import { Stage } from './stage'
+
+export type ClipAsk =
+  | { ask: 'warm'; lap: Lap }
+  | { ask: 'make'; id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: boolean }
+  | { ask: 'watched'; id: string; on: boolean }
+  | { ask: 'aim'; id: string; s: number }
+export type ClipTold = { id: string; part?: Uint8Array<ArrayBuffer>; fraction?: number; done?: boolean; kept?: boolean; line?: string }
+
+const BITRATE = 1.1e6, GOP = FPS
+interface Job { id: string; lap: Lap; lengthM: number; file: string; strip: boolean; watched: number; aim: number | null; total: number; chunks: (EncodedPacket | null)[]; next: number; made: number; film: Film | null; config?: VideoDecoderConfig }
+
+const jobs: Job[] = []
+let stage: Stage | null | undefined, busy = false, turn = 0
+const tell = (m: ClipTold, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move)
+const stageNow = (): Stage | null => {
+  if (stage === undefined) try { stage = new Stage(new OffscreenCanvas(W, H)) } catch (e) { console.warn('[sample] drawn plain:', e); stage = null }
+  return stage
+}
+const canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) as OffscreenCanvasRenderingContext2D
+
+let conf: Promise<{ conf: VideoEncoderConfig; frame: (at: { timestamp: number; duration: number }) => VideoFrame }> | null = null
+const encoder = () => (conf ??= (async () => {
+  const base: VideoEncoderConfig = { codec: avcCodec(W, H, FPS), width: W, height: H, bitrate: BITRATE, framerate: FPS, latencyMode: 'quality', bitrateMode: 'variable', avc: { format: 'avc' } }
+  for (const hardwareAcceleration of ['prefer-hardware', 'no-preference'] as const) {
+    const c = { ...base, hardwareAcceleration }
+    if (!(await VideoEncoder.isConfigSupported(c)).supported) continue
+    const limited = (await writesFullRange(c)) ? limitedFrames(canvas) : null
+    return { conf: c, frame: (at: { timestamp: number; duration: number }) => limited?.(at) ?? new VideoFrame(canvas, at) }
+  }
+  throw new Error('this browser cannot encode H.264')
+})())
+
+const gopHas = (j: Job, k: number) => !!j.chunks[Math.floor(k / GOP) * GOP]
+/** Watched before not; of two watched, the one with less to show. */
+const pick = (): Job | undefined => [...jobs].sort((a, b) => Math.sign(b.watched) - Math.sign(a.watched) || (a.watched ? a.made - b.made : b.next - a.next))[0]
+
+function paint(j: Job, k: number): void {
+  const st = stageNow()
+  if (st) {
+    const part = st.plain ? 0.5 : 1
+    j.film!.draw(k / FPS, W * part, H * part, 'onboard', { taps: 7 })
+    ctx.drawImage(st.canvas, 0, 0, W, H)
+  } else drawSample(ctx, { t: [...j.lap.t], x: [...j.lap.x], y: [...j.lap.y], lengthM: j.lengthM }, k)
+  if (j.strip) drawStrip(ctx, k)
+}
+
+/** Draws on from one second of the lap, to the first that is there already, or until another has to come first. */
+async function run(j: Job): Promise<void> {
+  const { conf, frame } = await encoder(), st = stageNow(), mine = ++turn
+  if (st) { if (j.film) j.film.use(); else j.film = new Film(st, j.lap) }
+  let k = j.aim ?? j.next
+  j.aim = null
+  if (gopHas(j, k)) k = j.chunks.findIndex((c, i) => !c && i % GOP === 0 && i >= j.next)
+  if (k < 0) k = j.chunks.findIndex((c, i) => !c && i % GOP === 0)
+  if (k < 0) return
+  let err: unknown = null, chain: Promise<unknown> = Promise.resolve()
+  const target = new StreamTarget(new WritableStream<StreamTargetChunk>({ write: ({ data }) => { const part = new Uint8Array(data); tell({ id: j.id, part }, [part.buffer]) } }))
+  const out = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: 0.25 }), target }), src = new EncodedVideoPacketSource('avc')
+  out.addVideoTrack(src, { frameRate: FPS })
+  await out.start()
+  let first = true
+  const enc = new VideoEncoder({
+    output: (c, meta) => {
+      const p = EncodedPacket.fromEncodedChunk(c), m = first ? meta : undefined
+      first = false
+      j.config ??= meta?.decoderConfig
+      j.chunks[Math.round(p.timestamp * FPS)] = p
+      chain = chain.then(() => src.add(p, m)).catch((e) => { err ??= e })
+    },
+    error: (e) => { err = e },
+  })
+  enc.configure(conf)
+  try {
+    const from = k
+    for (; k < j.total; k++) {
+      if (k % GOP === 0 && k > from) {
+        await new Promise((ok) => setTimeout(ok))   // what the page has said meanwhile
+        j.next = k
+        if (gopHas(j, k) || j.aim !== null || (pick() !== j && k - from >= GOP * 2) || (!j.watched && pick()?.watched)) break
+      }
+      while (enc.encodeQueueSize >= 4 && !err) await new Promise((ok) => enc.addEventListener('dequeue', ok, { once: true }))
+      if (err) throw err
+      paint(j, k)
+      const f = frame({ timestamp: Math.round((k / FPS) * 1e6), duration: Math.round(1e6 / FPS) })
+      // The first pieces are short: there is a picture sooner.
+      enc.encode(f, { keyFrame: k % GOP === 0 || (k < from + GOP && (k - from) % 10 === 0) })
+      f.close()
+      j.made++
+    }
+    await enc.flush()
+    await chain
+    if (err) throw err
+    await out.finalize()
+  } finally { if (enc.state !== 'closed') enc.close() }
+  if (mine === turn) tell({ id: j.id, fraction: j.made / j.total })
+}
+
+/** All of it as one file with its index first, in the place of a shared lap's clip. */
+async function keep(j: Job): Promise<void> {
+  const target = new BufferTarget(), out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target }), src = new EncodedVideoPacketSource('avc')
+  out.addVideoTrack(src, { frameRate: FPS })
+  await out.start()
+  for (let i = 0; i < j.total; i++) await src.add(j.chunks[i]!, i ? undefined : { decoderConfig: j.config! })
+  await out.finalize()
+  const h = await (await clipFile(j.file, 'mp4', true) as FileSystemFileHandle & { createSyncAccessHandle(): Promise<{ truncate(n: number): void; write(b: ArrayBuffer): number; flush(): void; close(): void }> }).createSyncAccessHandle()
+  try { h.truncate(0); h.write(target.buffer!); h.flush() } finally { h.close() }
+}
+
+async function go(): Promise<void> {
+  if (busy) return
+  busy = true
+  for (let j = pick(); j; j = pick()) {
+    try {
+      await run(j)
+      if (j.chunks.some((c) => !c)) continue
+      jobs.splice(jobs.indexOf(j), 1)
+      tell({ id: j.id, done: true })
+      await keep(j).then(() => tell({ id: j!.id, kept: true }), (e) => { console.warn('[sample] not kept:', e); tell({ id: j!.id, kept: false }) })   // another tab has it open, or the disk is full: it plays all the same
+    } catch (e) {
+      const at = jobs.indexOf(j)
+      if (at >= 0) jobs.splice(at, 1)
+      tell({ id: j.id, line: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  busy = false
+}
+
+onmessage = ({ data: m }: MessageEvent<ClipAsk>) => {
+  if (m.ask === 'warm') { void encoder().catch(() => {}); const st = stageNow(); if (st && !busy) new Film(st, m.lap).draw(1, W, H, 'onboard', { taps: 7 }); return }
+  if (m.ask === 'make') {
+    const total = sampleFrames(m.lap.t[m.lap.t.length - 1]!)
+    jobs.push({ ...m, watched: m.watched ? 1 : 0, aim: null, total, chunks: Array<null>(total).fill(null), next: 0, made: 0, film: null })
+    return void go()
+  }
+  const j = jobs.find((x) => x.id === m.id)
+  if (!j) return
+  if (m.ask === 'watched') j.watched = m.on ? 1 : 0
+  else { const k = Math.min(j.total - 1, Math.max(0, Math.floor(m.s) * GOP)); if (!gopHas(j, k)) j.aim = k }
+}

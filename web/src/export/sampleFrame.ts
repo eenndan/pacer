@@ -1,10 +1,10 @@
 // The plain picture of a sample lap (WEB-105), where a browser has no WebGL2 for the real one (world/, WEB-207): the road ahead from the
-// lap's own line, by the export worker's encoder. For the edge cases a frame can carry its number as 16 black or white cells along its
+// lap's own line, by the same encoder. For the edge cases a frame can carry its number as 16 black or white cells along its
 // bottom edge (bit 0 first): what they read to know which frame is on the screen. Nothing in it comes from a recording.
 
 import { atFraction, fractionAt } from '../social/maths'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W } from '../social/clipStore'
-import type { SampleJob } from './protocol'
+interface SampleJob { t: number[]; x: number[]; y: number[]; lengthM: number }
 
 const BITS = 16
 
