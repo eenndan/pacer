@@ -49,8 +49,8 @@ export function rowsOf(items: readonly LapPost[]): Row[] {
   items.forEach((post, i) => {
     rows.push({ kind: 'lap', key: post.id, post })
     if ((i + 1) % EVERY) return
-    // The closest to the record that is not it, at a track not compared yet where there is one.
-    const five = items.slice(i + 1 - EVERY, i + 1).filter((p) => !p.source && p.toRecordS), place = (p: LapPost) => `${p.track.id} ${p.vehicleClass}`
+    // One with a video, the closest to its record, at a track not compared yet where there is one.
+    const five = items.slice(i + 1 - EVERY, i + 1).filter((p) => !p.source && p.toRecordS != null), place = (p: LapPost) => `${p.track.id} ${p.vehicleClass}`
     const pick = five.sort((a, b) => Number(met.has(place(a))) - Number(met.has(place(b))) || Number(b.media?.state === 'ready') - Number(a.media?.state === 'ready') || a.toRecordS! - b.toRecordS!)[0]
     if (!pick) return
     met.add(place(pick))

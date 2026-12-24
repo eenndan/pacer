@@ -5,7 +5,7 @@
 .w-passing > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .w-passing b { font-weight: 700; }
 @keyframes w-pass { 0% { transform: translateX(-24px); opacity: 0; } 8%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 .w-react { display: flex; align-items: center; justify-content: flex-end; }
-.w-pick { display: flex; padding: 0 4px; border-radius: 999px; background: #0b0b0dd9; animation: w-pop var(--d-3) var(--glide); transform-origin: right; }
+.w-pick { display: flex; padding: 0 4px; border-radius: 999px; background: #1d1d21; box-shadow: var(--e2); animation: w-pop var(--d-3) var(--glide); transform-origin: right; }
 .w-pick button { width: 44px; height: 48px; padding: 0; border: 0; background: none; font-size: 26px; line-height: 1; transition: transform var(--d-2) var(--out); } .w-pick button:active { transform: scale(.85); }
 @media (hover: hover) { .w-pick button:hover { transform: scale(1.2); } }
 @keyframes w-pop { from { transform: scale(.6); opacity: 0; } }

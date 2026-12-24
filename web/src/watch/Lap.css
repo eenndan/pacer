@@ -10,6 +10,7 @@
 .w-facts .w-passing { margin-bottom: 10px; text-shadow: none; }
 .w-name { display: flex; align-items: center; gap: var(--s2); font-size: 16px; line-height: 22px; font-weight: 700; } .w-tag { padding: 1px 6px; border-radius: 4px; background: #ffffff2e; font-size: 11px; line-height: 16px; font-weight: 700; text-shadow: none; }
 .w-time { display: flex; align-items: center; gap: 12px; min-height: 44px; } .w-where { font-size: 14px; line-height: 20px; color: #ffffffe0; } .w-where a { font-weight: 650; }
+.w-facts .k-rank { text-shadow: none; } .w-where { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-cap { margin-top: 2px !important; font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; } .w-cap.full { white-space: normal; max-height: 30vh; overflow: auto; }
 .w-facts .w-react { position: absolute; right: -68px; bottom: 0; pointer-events: auto; text-shadow: none; }
 .w-item > .w-acts { position: absolute; z-index: 3; right: 8px; bottom: 82px; }

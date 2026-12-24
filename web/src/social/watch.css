@@ -1,5 +1,5 @@
 /* Watch (WEB-118, WEB-214), with its chunk: one item to a screen, dark in both themes. The items' own parts are in src/watch/. */
-.w { position: fixed; z-index: 5; inset: 0 0 var(--bar-b, 0px) var(--rail, 0px); background: #0b0b0d; color: #fff; outline: none; user-select: none; -webkit-user-select: none; } body:has(> #social .w) { overflow: hidden; }
+.w { position: fixed; z-index: 9; inset: 0 0 var(--bar-b, 0px) var(--rail, 0px); background: #0b0b0d; color: #fff; outline: none; user-select: none; -webkit-user-select: none; } body:has(> #social .w) { overflow: hidden; }
 .w-laps { position: absolute; inset: 0; overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; outline: none; container: watch / size; } .w-laps::-webkit-scrollbar { display: none; } .w-laps > i { display: block; }
 .w-item { position: absolute; left: 0; right: 0; height: 100%; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; contain: strict; }
 .w-top { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: flex; align-items: center; height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 4px 0 var(--s4); pointer-events: none; } .w-top > * { pointer-events: auto; } .w-gap { flex: 1; }
