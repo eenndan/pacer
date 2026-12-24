@@ -6,6 +6,7 @@ import type { ComponentChildren, ComponentType } from 'preact'
 import './social.css'
 import type { CanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
+import { groundOf, initialsOf } from '../kit/Avatar'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
@@ -180,9 +181,7 @@ export const Poster = ({ url, lazy }: { url: string; lazy?: boolean }) => leavin
 
 export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: boolean }) {
   const { user } = props
-  const w = user.name.split(/\s+/).filter(Boolean), first = (s = '?') => String.fromCodePoint(s.codePointAt(0)!)   // not half an emoji
-  const initials = (first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()
-  return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" style={{ background: `hsl(${user.avatarSeed % 360} 42% 34%)` }}>{initials}</span>
+  return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" style={{ background: groundOf(user.avatarSeed) }}>{initialsOf(user.name)}</span>
 }
 
 /** The size of every canvas of these pages comes from one observer (WEB-135): with the frame's own layout, all of them at once.

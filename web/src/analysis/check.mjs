@@ -3451,6 +3451,40 @@ if (oi < 0) {
   console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 
+// ---- WEB-210: the focus corners (focus.ts) against studio/focus.py and Session.focus_samples (dump_focus.py)
+if (oi < 0) {
+  const F = await import(pathToFileURL(join(here, 'focus.ts')).href), fx = JSON.parse(readFileSync(join(here, 'fixtures', 'focus.json'), 'utf8'))
+  let measured = 0, worst = 0, said = 0
+  const near = (at, got, want) => {
+    if ((got === null) !== (want === null) || (want && (got.n !== want[2] || got.of !== want[3]))) return fail(`focus ${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`)
+    if (!want) return
+    const off = Math.max(Math.abs(got.median - want[0]), Math.abs(got.iqr - want[1]))
+    measured++
+    worst = Math.max(worst, off)
+    if (!(off < 1e-6)) fail(`focus ${at}: ${off} s off`)
+  }
+  for (const [name, w] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`focus: no session for ${name}`); continue }
+    const x = { ...F.contextOf(s, 'me', 'T'), track: 'T', verified: true, degraded: false }, items = (s.corners?.list ?? []).flatMap((c) => F.itemsOf(s, [c.n], x))
+    if (x.rotation !== w.rotation || Math.abs(x.lapTotal - w.lapTotal) > 1e-6 || x.corners?.length !== w.corners?.length || items.length !== w.items.length) fail(`focus ${name}: ${items.length} items, rotation ${x.rotation} ≠ ${w.items.length}, ${w.rotation}`)
+    items.forEach((i, k) => {
+      const d = w.items[k]
+      near(`${name} C${i.cid}`, i, d && [d.median, d.iqr, d.n, d.of])
+      if (d && (i.cid !== d.cid || i.direction !== d.direction || Math.abs(i.enter - d.enter) + Math.abs(i.exit - d.exit) > 1e-9)) fail(`focus ${name} C${i.cid}: another stretch than the desktop's C${d.cid}`)
+    })
+    F.samples(s, w.windows).forEach((g, k) => near(`${name} window ${w.windows[k]}`, g, w.samples[k]))
+  }
+  fx.cases.forEach((c, k) => {
+    const now = c.samples.map((v) => v && { median: v[0], iqr: v[1], n: v[2], of: v[3] }), r = F.verdict(c.items, c.ctx, now, c.records, fx.today, c.kept), w = c.want, offer = F.replaceOffer(r, c.top)
+    const got = { outcomes: r.outcomes.map((o) => [o.kind, o.block, o.delta, o.label]), lines: F.reportLines(r), headline: w.headline === null ? null : F.headline(r), unrecorded: r.unrecorded, dry: F.dryPrompt(r),
+      offer, offerLabel: offer && F.replaceLabel(offer, r.day), refusal: r.refusal, ids: F.todayIds(c.items, c.ctx).map((i) => i.cid), covered: [...F.covered(c.items, c.ctx.corners)].sort((a, b) => a - b) }
+    for (const f of Object.keys(w)) { said++; if (JSON.stringify(got[f]) !== JSON.stringify(w[f])) fail(`focus case ${k} ${f}: web ${JSON.stringify(got[f])} ≠ desktop ${JSON.stringify(w[f])}`) }
+  })
+  if (measured < 50) fail(`focus: only ${measured} samples compared`)
+  console.log(`  focus corners (WEB-210): ${measured} samples within ${worst.toExponential(1)} s of the desktop's; ${said} verdicts, lines and offers of ${fx.cases.length} lists equal to its own`)
+}
+
 // ---- WEB-172: the logbook (diary.ts, pbChart.ts, track.ts) against session_record, LibraryDialog and track_db (dump_diary.py)
 const diaryFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'diary.json'), 'utf8')) : null
 if (diaryFx) {
@@ -3744,18 +3778,20 @@ if (diaryFx) {
   // WEB-107: every sample lap against its track's record, corner by corner. The rows and the straights are the lap's
   // Δ to the millisecond; a row is what the page's own Δ moves by across the corner; and a lap's corners are its own,
   // whatever it is compared with. WEB-109: found on the track's outline, so every lap of a track has the same, in place.
-  const CW = await import('../social/cornerWork.ts'), LN = await import('../social/learn.ts'), found = {}
+  const WK = await import('../compare/work.ts'), CW = await import('../social/cornerWork.ts'), LN = await import('../social/learn.ts'), found = {}
   let nRows = 0, nBrakes = 0, apart = 0, near = 0, stray = 0
   for (const [id, f] of full) {
     const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)(), line = w.tracks.find((t) => t.id === p.track.id).outline
     const { corners, compared: c } = CW.compareLaps(a, b, line)
     eq(`${id}: its corners alone`, CW.cornersOf(a, line), corners)
     eq(`${id}: rows + straights`, c.rows.reduce((s, r) => s + r.dMs, 0) + c.straightsMs, Math.round(1000 * p.lapTimeS) - Math.round(1000 * rec.lapTimeS))
-    const first = (found[p.track.id] ??= corners), at = (l) => l.map((k) => [k.n, ...[k.enter, k.apex, k.exit].map((v) => v.toFixed(9))])
-    eq(`${id}: the track's corners`, at(corners), at(first))
+    // WEB-205: matched by place, so each lap has them where it was there, a little further on or back than another
+    const first = (found[p.track.id] ??= corners)
+    eq(`${id}: the track's corners`, corners.map((k) => k.n), first.map((k) => k.n))
+    corners.forEach((k, i) => { for (const at of ['enter', 'apex', 'exit']) if (Math.abs(k[at] - first[i][at]) * p.trace.lengthM > 4) fail(`social ${id}: C${k.n}'s ${at} is at ${k[at]}, on another lap ${first[i][at]}`) })
     // ...and they are where this lap itself turns: its own corners, found on its line alone, have their apexes there
     for (const k of CW.cornersOf(a)) { const off = Math.min(...corners.map((q) => Math.abs(q.apex - k.apex))) * p.trace.lengthM; if (off < 12) near = Math.max(near, off); else stray++ }
-    const delta = Q.deltaTo(p.trace, rec.trace)
+    const delta = Q.deltaTo(a, WK.compareMany({ laps: [a, b], ref: 0, outline: line }).laps[1].lap)
     c.rows.forEach((r, i) => {
       if (!(r.n === i + 1 && r.enter < r.apex && r.apex < r.exit && r.enter >= (i ? c.rows[i - 1].exit : 0) && r.exit <= 1)) fail(`social ${id}: C${r.n} is at ${r.enter} ${r.apex} ${r.exit}`)
       apart = Math.max(apart, Math.abs(r.dMs / 1000 - (Q.atFraction(delta, r.exit) - Q.atFraction(delta, r.enter))))
@@ -3880,14 +3916,13 @@ if (diaryFx) {
   let nParts = 0, gained = 0
   for (const t of w.tracks) for (const cls of new Set(w.posts.filter((p) => p.track.id === t.id).map((p) => p.vehicleClass))) {
     const of = w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls).reverse(), clocks = of.map((p) => ({ ...p, t: full.get(p.id)().t }))
-    const { corners, ms } = CW.partsOf(t.outline, clocks.map((c) => c.t)), best = SG.bestOf(clocks, corners, ms, of[0].author.id), at = (l) => l.map((k) => [k.n, k.enter, k.apex, k.exit].join())
+    const { corners, ms } = CW.partsOf(t.outline, clocks.map((c) => c.t)), best = SG.bestOf(clocks, corners, ms, of[0].author.id), at = (l) => l.map((k) => k.n)
     eq(`${t.name}: the parts' corners`, at(corners), at(found[t.id]))
     ms.forEach((m, i) => { if (m.length !== 2 * corners.length + 1 || !m.every(Number.isInteger) || m.reduce((a, b) => a + b) !== Math.round(1000 * of[i].lapTimeS)) fail(`social ${of[i].id}: its parts ${m}`) })
     if (best.segments.reduce((a, s) => a + s.bestMs, 0) !== best.totalMs || best.segments.some((s, k) => ms.some((m) => m[k] < s.bestMs))) fail(`social ${t.id} ${cls}: the best of everyone is not`)
     if (best.segments.reduce((a, s) => a + s.recordMs, 0) !== Math.round(1000 * best.held.lapTimeS) - best.totalMs || best.held.id !== Q.rankLaps(of)[0].post.id) fail(`social ${t.id} ${cls}: the record's losses`)
     if (best.segments.reduce((a, s) => a + s.hiddenMs, 0) !== Math.round(1000 * best.mine.lap.lapTimeS) - best.mine.totalMs || best.segments.some((s) => s.hiddenMs < 0 || s.mineMs < 0)) fail(`social ${t.id} ${cls}: what hides`)
-    // the same parts as the lap's page has: two laps' difference in a corner is its row there, to the rounding of one edge
-    if (of.length > 1) CW.compareLaps(full.get(of[0].id)(), full.get(of[1].id)(), t.outline).compared.rows.forEach((r, i) => { const d = ms[0][2 * i + 1] - ms[1][2 * i + 1]; if (Math.abs(d - r.dMs) > 2) fail(`social ${of[0].id}: C${r.n} is ${d} ms here, ${r.dMs} on its page`) })
+    // (by the clocks alone, so by distance: a lap's page, which has the lines, matches by corner and may differ by some hundredths)
     nParts += best.segments.length
     gained = Math.max(gained, Math.round(1000 * best.held.lapTimeS) - best.totalMs)
   }

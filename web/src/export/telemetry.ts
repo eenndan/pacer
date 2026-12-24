@@ -11,6 +11,7 @@ import type { LapJob, LapSpan } from './protocol'
 const EPS = 1e-4 // s: timestamp slack for the cut
 const TAIL_S = 2.4 // the comet tail on the mini-map
 const ON_LINE_S = 1e-9
+const LAST_HOLD_S = 2
 /** The dial's filter is the desktop's, made for 30 samples a second: a faster video feeds it every other frame. */
 const FEED_S = 1 / 30 - 0.004
 const SCALES = [0.25, 0.5, 1, 2, 5, 10, 20, 30, 60] // broadcast._SCALE_STEPS
@@ -87,9 +88,12 @@ export function makeTelemetry(job: Omit<LapJob, 'type' | 'mode' | 'chapters' | '
     for (let k = 0; k < m; k++) { tailX[k] = x[j0 + k]; tailY[k] = y[j0 + k] }
     tailX[m] = mx; tailY[m] = my
     const lap = laps ? laps.find((l) => t >= l.startMediaT && t < l.endMediaT) ?? null : job.lap
-    const places = { trackX: x, trackY: y, markerX: mx, markerY: my, tailX, tailY }
+    const places = { trackX: job.line?.x ?? x, trackY: job.line?.y ?? y, at: t, markerX: mx, markerY: my, tailX, tailY }
     const speedMs = n && lap ? lerp(speed, i, u) : NaN // the desktop prints one inside a lap alone
-    if (!lap) return { lapN: null, lapElapsedS: 0, lapTimeS: 0, isBest: false, speedMs, ...places, dial: dial ? feed(t, null, false) : undefined }
+    // the lap before this moment, for two seconds from its flag (broadcast.LAST_HOLD_S)
+    const l = laps && job.extras?.look === 'broadcast' ? laps.find((p) => t >= p.endMediaT && t < p.endMediaT + LAST_HOLD_S) : undefined
+    const last = l && { timeS: l.timeS, gapS: l.delta?.gapS ?? null, best: l.isBest, flagged: !!l.flagged }
+    if (!lap) return { lapN: null, last, lapElapsedS: 0, lapTimeS: 0, isBest: false, speedMs, ...places, dial: dial ? feed(t, null, false) : undefined }
     if (pass) {
       const done = t >= pass.exit - ON_LINE_S
       return {
@@ -99,11 +103,13 @@ export function makeTelemetry(job: Omit<LapJob, 'type' | 'mode' | 'chapters' | '
       }
     }
     const { elapsedS, deltaS } = lapAt(lap, t)
+    const pending = !laps && t < lap.startMediaT - EPS, over = !laps && t >= lap.endMediaT - EPS
     return {
+      pending, over, last,
       lapN: lap.n, lapElapsedS: elapsedS, deltaS, ref: job.ref, lapTimeS: lap.timeS, isBest: lap.isBest, speedMs, ...places,
       flagged: lap.flagged, tag: lap.flagged && !laps,
       bar: job.bar && deltaS !== null && !lap.isBest ? scaleOf(lap) : undefined,
-      dial: dial ? feed(t, lap.n, false) : undefined,
+      dial: dial ? feed(t, pending ? null : lap.n, over) : undefined,
     }
   }
 }

@@ -31,8 +31,9 @@ import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 import { inMph, unitOf } from '../analysis/mph'
 import { paletteNote } from '../analysis/statsTables'
 import './stats.css'
-import { Cues, SmallVideo } from './Cues'
-import { Shortcuts } from './Shortcuts'
+import { Icon } from './icons'
+import { LazyGMeter } from './lazySlots'
+import { CORNER_VIEWS, GROUPS, setPanels, usePanels } from './panels'
 import { HUE, U } from './format'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
 const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
@@ -65,7 +66,7 @@ type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights'
   | 'lapcorners'   // WEB-150
   | 'marks'   // WEB-161
 // WEB-64: the desktop page's SESSION, SPEED · G and DRIVING tile groups, one tab (analysis/statsTiles.ts).
-type TilesTabId = TabId | 'session'
+type TilesTabId = TabId | 'session' | 'gmeter'
 const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 
 interface Tab { id: TilesTabId; label: string }
@@ -162,7 +163,10 @@ function CopySummary(props: { s: Session; raw: Session; demo: boolean }) {
   )
 }
 
-export default function StatsPanel(props: { session: Session }) {
+/** WEB-209: `part`: which of the page's tabs this is: Corners with its three views, Stats with its four groups, or Marks. `shown`: that tab is
+ *  the one in sight. */
+export default function StatsPanel(props: { session: Session; part: 'corners' | 'stats' | 'marks'; shown: boolean }) {
+  const { part } = props, { open } = usePanels()
   // WEB-106: every text below (the copied summary, the hovers and the saved report too) from the session in the
   // chosen unit; the charts take the session itself, which they keep their data by
   const raw = props.session, s = U.mph ? inMph(raw) : raw, unit = unitOf(s)[0]
@@ -190,8 +194,8 @@ export default function StatsPanel(props: { session: Session }) {
   // WEB-53: only with sector lines (the desktop hides both without): the map's Add sector (WEB-54).
   if (st?.sectors?.length) tabs.push({ id: 'sectors', label: 'Sectors' })
   if (st?.splits?.rows.length) tabs.push({ id: 'splits', label: 'Splits' })
-  if (st) tabs.push({ id: 'marks', label: 'Marks' })
-  const [picked, setPicked] = useState<TilesTabId>('corners')
+  if (s.g) tabs.push({ id: 'gmeter', label: 'g-meter' })
+  const [why, setWhy] = useState(false)   // the sentences that say what each figure is
   // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
   const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
   // WEB-76: the hovers (./StatsHovers.ts): one controller on the panel body, reading the current
@@ -219,34 +223,16 @@ export default function StatsPanel(props: { session: Session }) {
   useStore((x) => x.late)   // the message fills the same Session in
   useEffect(() => { const t = setTimeout(setTired, 10_000, raw.key); return () => clearTimeout(t) }, [raw.key])
   const held = !raw.kept && !st?.report && tired !== raw.key
-  useEffect(() => {   // a key asked for a tab meanwhile (Shortcuts.tsx)
-    const box = body?.closest<HTMLElement>('details'), want = box?.dataset.tab
-    if (held || !want) return
-    delete box!.dataset.tab
-    setPicked(want as TilesTabId)
-  }, [held])
-  const cur = tabs.find((t) => t.id === picked) ?? tabs[0]
-  const charts = useCharts(cur?.id === 'pace' || cur?.id === 'session')
-  // WEB-183: on a phone the tabs are one row that scrolls: the picked one is in its middle, as the panel opens and at each pick.
-  const middle = () => {
-    const tab = document.getElementById(`stats-tab-${cur?.id}`), row = tab?.parentElement
-    if (row) row.scrollLeft = tab!.offsetLeft - row.offsetLeft - (row.clientWidth - tab!.offsetWidth) / 2
-  }
-  useEffect(middle, [cur?.id, held])
-  const summary = (
-      <summary>
-        <span class="where-title">Stats</span>
-        <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
-      </summary>
-  )
-  if (held) return (<>
-    <details class="where stats">
-      {summary}
-      <div class="where-body stats-body" ref={setBody}><p class="note stats-wait">Working out the figures over your laps…</p></div>
-    </details>
-    <Shortcuts />
-  </>)
-  if (!cur) return null
+  const has = (id: string): boolean => tabs.some((t) => t.id === id)
+  const groups: (readonly [id: string, name: string, sections: readonly string[]])[] = part === 'marks' ? [['marks', 'Marks', ['marks']]]
+    : part === 'corners' ? CORNER_VIEWS.filter(([id]) => has(id)).map(([id, name]) => [id, name, [id]] as const)
+    : GROUPS.map(([id, name, of]) => [id, name, of.filter(has)] as const).filter((g) => g[2].length)
+  const cur = groups.find((g) => g[0] === (part === 'corners' ? open.corners : open.stats)) ?? groups[0]
+  const on = (id: TilesTabId): boolean => !!cur?.[2].includes(id)
+  const charts = useCharts(props.shown && (on('pace') || on('session')))
+  if (part === 'marks') return <div class="stats stats-body"><MarksTab session={s} /></div>
+  if (held) return <div class="stats stats-body" ref={setBody}><p class="note stats-wait">Working out the figures over your laps…</p></div>
+  if (!cur) return <div class="stats stats-body"><p class="note stats-wait">{s.noLaps ?? 'No figures for this recording.'}</p></div>
   const target = lapN ?? s.summary.fastestN
   const go = (n: number) => {
     if (target == null) return
@@ -281,33 +267,36 @@ export default function StatsPanel(props: { session: Session }) {
     if (store.get().selectedLapN !== n) store.set({ selectedLapN: n })
     if (idx !== null) scrubTo(idx)
   }
+  const pick = (id: string) => setPanels({ open: { ...open, [part]: id } })
   const onKey = (e: KeyboardEvent) => {
-    const k = tabs.findIndex((t) => t.id === cur.id)
-    const to = e.key === 'ArrowRight' ? (k + 1) % tabs.length : e.key === 'ArrowLeft' ? (k - 1 + tabs.length) % tabs.length
-      : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1
-    if (to < 0) return
+    const k = groups.indexOf(cur), n = groups.length
+    const to = { ArrowRight: (k + 1) % n, ArrowLeft: (k - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
+    if (to === undefined) return
     e.preventDefault()
-    setPicked(tabs[to]!.id)
-    ;(document.getElementById(`stats-tab-${tabs[to]!.id}`) as HTMLElement | null)?.focus()
+    pick(groups[to]![0])
+    document.getElementById(`stats-tab-${groups[to]![0]}`)?.focus()
   }
-  return (<>
-    <details class="where stats" onToggle={middle}>
-      {summary}
-      <div class="where-body stats-body" ref={setBody}>
+  /** What a section is found by (panels.ts showTab). */
+  const at = (id: TilesTabId) => <span class="stats-at" id={`stats-sec-${id}`} />
+  return (
+      <div class={`stats stats-body${why ? ' why' : ''}`} ref={setBody}>
+        <div class="stats-top">
+          <div class="seg stats-tabs" role="tablist" aria-label={part === 'corners' ? 'Corners' : 'Stats'} onKeyDown={onKey}>
+            {groups.map(([id, name]) => (
+              <button type="button" role="tab" id={`stats-tab-${id}`} key={id} aria-selected={id === cur[0]}
+                aria-controls={`stats-panel-${part}`} tabIndex={id === cur[0] ? 0 : -1} class="stats-tab"
+                onClick={() => pick(id)}>{name}</button>
+            ))}
+          </div>
+          <button type="button" class="act round small" aria-pressed={why} aria-label="What the figures mean" title="What the figures mean" onClick={() => setWhy(!why)}><Icon n="info" /></button>
+        </div>
         {s.noLaps ? <div class="stats-nolaps" role="note">
           <p class="stats-nolaps-banner">{NO_LAPS_BANNER}</p>
           <p class="note">{s.noLaps}</p>
         </div> : null}
-        {st?.report?.v && st.tiles && st.pace ? <CopySummary s={s} raw={raw} demo={demo} /> : null}
-        <div class="stats-tabs" role="tablist" aria-label="Stats tables" onKeyDown={onKey}>
-          {tabs.map((t) => (
-            <button type="button" role="tab" id={`stats-tab-${t.id}`} key={t.id} aria-selected={t.id === cur.id}
-              aria-controls={`stats-panel-${t.id}`} tabIndex={t.id === cur.id ? 0 : -1} class="stats-tab"
-              onClick={() => setPicked(t.id)}>{t.label}</button>
-          ))}
-        </div>
-        <div role="tabpanel" id={`stats-panel-${cur.id}`} aria-labelledby={`stats-tab-${cur.id}`} class="stats-panel">
-          {cur.id === 'session' ? <>
+        <div role="tabpanel" id={`stats-panel-${part}`} aria-labelledby={`stats-tab-${cur[0]}`} class="stats-panel">
+          {on('gmeter') && props.shown ? <>{at('gmeter')}<h3 class="stats-h">g-meter</h3><LazyGMeter session={raw} /></> : null}
+          {on('session') ? <>{at('session')}
             <p class="note stats-cap" id="stats-cap-session">The recording as a whole, then its speed and g peaks and how much of
               each lap is spent on the brakes and coasting — medians and peaks over your clean laps, top speed over every valid
               lap. A dash says what the figure lacks.</p>
@@ -332,7 +321,7 @@ export default function StatsPanel(props: { session: Session }) {
               </div>
             ) : k === 1 && charts ? <div key={k}><charts.Distributions session={raw} mph={s.mph} /><charts.FrictionCircle session={raw} /></div> : null)}
           </> : null}
-          {cur.id === 'trust' ? <>
+          {on('trust') ? <>{at('trust')}
             <h3 class="stats-h">DATA TRUST</h3>
             <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
               the data came from.</p>
@@ -355,7 +344,7 @@ export default function StatsPanel(props: { session: Session }) {
               </table>
             </div>
           </> : null}
-          {cur.id === 'pace' ? <>
+          {on('pace') ? <>{at('pace')}
             <h3 class="stats-h">{st!.pace!.heading}</h3>
             <p class="note stats-cap" id="stats-cap-pace">Your lap times over the clean laps (valid; no GPS dropout, not off the
               line, not timed across a missing chapter). Race pace is your best run of three laps in a row; best rolling is the
@@ -372,7 +361,7 @@ export default function StatsPanel(props: { session: Session }) {
             </div>
             {charts ? <charts.PaceSpark session={raw} /> : null}
           </> : null}
-          {cur.id === 'corners' ? <>
+          {on('corners') ? <>{at('corners')}
             {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
             <h3 class="stats-h">CORNERS · speeds in {unit}{grip ? ' · grip %' : ''}</h3>
             <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
@@ -439,9 +428,8 @@ export default function StatsPanel(props: { session: Session }) {
               )}
             </> : null}
           </> : null}
-          {cur.id === 'lapcorners' && target != null ? <LapCornersTab session={s} lapN={target} /> : null}
-          {cur.id === 'marks' ? <MarksTab session={s} /> : null}
-          {cur.id === 'braking' ? <>
+          {on('lapcorners') && target != null ? <LapCornersTab session={s} lapN={target} /> : null}
+          {on('braking') ? <>{at('braking')}
             <h3 class="stats-h">BRAKING</h3>
             <p class="note stats-cap" id="stats-cap-braking">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
               the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
@@ -465,7 +453,7 @@ export default function StatsPanel(props: { session: Session }) {
               </table>
             </div>
           </> : null}
-          {cur.id === 'coasting' ? <>
+          {on('coasting') ? <>{at('coasting')}
             <h3 class="stats-h">{st!.coasting!.heading}</h3>
             <p class="note stats-cap" id="stats-cap-coasting">Where your coasting happens: each clean lap's coasting split over
               the corners and the straights between them, seconds per lap, most first. A row shows that place's corner (a
@@ -492,7 +480,7 @@ export default function StatsPanel(props: { session: Session }) {
             ) : null}
             <p class="note stats-cap" id="stats-note-coasting">{st!.coasting!.note}</p>
           </> : null}
-          {cur.id === 'straights' ? <>
+          {on('straights') ? <>{at('straights')}
             <h3 class="stats-h">{st!.straights!.heading}</h3>
             <p class="note stats-cap" id="stats-cap-straights">Each straight's time in seconds over your clean laps, the speed at
               its end (trap), and how the corner before it is exited: your usual exit against your best lap's. A row shows
@@ -518,7 +506,7 @@ export default function StatsPanel(props: { session: Session }) {
             {/* WEB-51: the exit-leverage note under the table (StraightsSection._note_text), when it has one */}
             {st!.straights!.note ? <p class="note stats-cap" id="stats-note-straights" tabIndex={0} data-hover="straightsNote">{st!.straights!.note}</p> : null}
           </> : null}
-          {cur.id === 'perlap' ? <>
+          {on('perlap') ? <>{at('perlap')}
             <h3 class="stats-h">PER LAP · speeds in {unit}</h3>
             <p class="note stats-cap" id="stats-cap-perlap">Every valid lap: top, average and lowest speed, the peak lateral and
               braking g, and the seconds on the brakes and coasting. ★ is your best lap, ⚠ a lap with a GPS dropout or off
@@ -542,7 +530,7 @@ export default function StatsPanel(props: { session: Session }) {
               </table>
             </div>
           </> : null}
-          {cur.id === 'bylap' ? <>
+          {on('bylap') ? <>{at('bylap')}
             <h3 class="stats-h">CORNERS BY LAP</h3>
             <p class="note stats-cap" id="stats-cap-bylap">Each clean lap's time through each corner, in seconds. ▼ marks a pass
               well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A muted cell's
@@ -576,7 +564,7 @@ export default function StatsPanel(props: { session: Session }) {
             {/* WEB-61: the desktop's line under the grid (StatsView._corner_grid_note_text) */}
             {st!.byLap!.note ? <p class="note stats-cap" id="stats-note-bylap">{paletteNote(st!.byLap!.note, HUE.cb)}</p> : null}
           </> : null}
-          {cur.id === 'sectors' ? <>
+          {on('sectors') ? <>{at('sectors')}
             <h3 class="stats-h">SECTORS</h3>
             <p class="note stats-cap" id="stats-cap-sectors">Each sector's best, typical and spread over your clean laps, from
               your sector lines.</p>
@@ -593,7 +581,7 @@ export default function StatsPanel(props: { session: Session }) {
               </table>
             </div>
           </> : null}
-          {cur.id === 'splits' ? <>
+          {on('splits') ? <>{at('splits')}
             <h3 class="stats-h">SPLITS</h3>
             <p class="note stats-cap" id="stats-cap-splits">{st!.splits!.note} A row selects that lap.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Splits table, scrolls sideways" data-hover="splits">
@@ -616,7 +604,7 @@ export default function StatsPanel(props: { session: Session }) {
             </div>
           </> : null}
           {/* WEB-65: STINTS (statsStints.ts): one row per run on track; no row action (the desktop has none) */}
-          {cur.id === 'stints' ? <>
+          {on('stints') ? <>{at('stints')}
             <h3 class="stats-h">{st!.stints!.heading}</h3>
             <p class="note stats-cap" id="stats-cap-stints">Each run on track and how it went: a run ends where the recording holds
               unanalysed time (a pit stop, a spin, laps a GPS dropout flagged). The last two columns, side by side and with no
@@ -637,7 +625,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-note-stints">{st!.stints!.note}</p>
           </> : null}
           {/* WEB-65: MOMENTS (statsMoments.ts): a row selects its lap (and moves to the corner of the corner moment) */}
-          {cur.id === 'moments' ? <>
+          {on('moments') ? <>{at('moments')}
             <h3 class="stats-h" data-hover="momentsHead" tabIndex={0}>MOMENTS</h3>
             <p class="note stats-cap" id="stats-cap-moments">{st!.moments!.note}</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Moments table" data-hover="momentsTable">
@@ -662,7 +650,7 @@ export default function StatsPanel(props: { session: Session }) {
             {st!.moments!.caveat.map((c) => <p class="note stats-cap" key={c}>{c}</p>)}
           </> : null}
           {/* WEB-65: IDEAL LAP (statsIdeal.ts): the two target tiles, the sample, the decomposition; a row shows its corner */}
-          {cur.id === 'ideal' ? <>
+          {on('ideal') ? <>{at('ideal')}
             <h3 class="stats-h">IDEAL LAP</h3>
             <p class="note stats-cap" id="stats-cap-ideal">{st!.idealLap!.sample}</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Ideal lap figures">
@@ -702,9 +690,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-note-ideal">{st!.idealLap!.note}</p>
           </> : null}
         </div>
-        <Cues /><SmallVideo />
+        {on('session') && st?.report?.v && st.tiles && st.pace ? <CopySummary s={s} raw={raw} demo={demo} /> : null}
       </div>
-    </details>
-    <Shortcuts />
-  </>)
+  )
 }

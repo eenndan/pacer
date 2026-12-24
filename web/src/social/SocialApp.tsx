@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
 import { LapPage } from './LapPage'
 import { breath } from './localApi'
+import { Segmented } from '../kit/controls'
+import { pageAt } from '../pages'
 import { parseRoute, type Route } from './routes'
 import { Failed, Later, day } from './ui'
 import { askUnread } from './unread'
@@ -39,9 +41,19 @@ function page(r: Route) {
     case 'me': return <Later key="me" load={me} with={{ tab: r.tab }} />
     case 'library': return <Later key="library" load={library} with={{}} />
     case 'mine': return <Later key="mine" load={mine} with={{ a: r.a, b: r.b }} />
+    case 'more': {
+      const p = pageAt(r.path, r.args)
+      return p ? <Later key={p.same?.(r.args) ?? `${r.path} ${r.args.join('/')}`} load={p.load} with={{ args: r.args, q: r.q }} /> : <Failed line="There is no page at this address." />
+    }
     case 'lost': return <Failed line="There is no page at this address." />
   }
 }
+
+const samePage = (a: Extract<Route, { page: 'more' }>, b: typeof a) => a.path === b.path && (pageAt(a.path, a.args)?.same?.(a.args) ?? a.args.join('/')) === (pageAt(b.path, b.args)?.same?.(b.args) ?? b.args.join('/'))
+
+/** The parts of Explore, each a page (WEB-203). */
+const EXPLORE: Record<string, string> = { explore: 'Drivers', tracks: 'Tracks', records: 'Records', clubs: 'Clubs', challenges: 'Challenges' }
+const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, href: `#/${value}` }))
 
 function SocialApp() {
   const [hash, set] = useState(location.hash)
@@ -52,7 +64,7 @@ function SocialApp() {
       const a = parseRoute(location.hash), b = parseRoute(hash)
       // A new page starts at its top; Home puts itself back where it was (FeedList.tsx), and stays put
       // under a filter, as a lap does under another to compare it with.
-      const same = a.page === b.page && (a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
+      const same = a.page === b.page && (a.page === 'more' ? samePage(a, b as typeof a) : a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
       if (!same) scrollTo(0, 0)
       set(location.hash)
     }
@@ -68,7 +80,8 @@ function SocialApp() {
     return () => clearInterval(t)
   }, [hash])
   const p = page(parseRoute(hash))
-  return p && <main class="soc">{p}</main>
+  const at = parseRoute(hash).page
+  return p && <main class="soc">{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}{p}</main>
 }
 
 let mounted = false

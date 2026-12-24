@@ -199,3 +199,6 @@ export function recordBook(posts: readonly LapPost[]): TrackRecords[] {
     }) }
   })
 }
+
+/** A lap's column, or its clip's times, read at the places of another lap: `warp` is that lap's samples as fractions of this one (WEB-205, compare/align.ts). */
+export const warped = (v: readonly number[], warp: readonly number[]): number[] => warp.map((f) => atFraction(v, f))

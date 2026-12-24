@@ -1,0 +1,148 @@
+// A picture that moves (WEB-203): the poster at once, then its video, muted, while it is the one nearest the middle of the window.
+// One plays at a time in the whole page. A tap opens (or stops and goes on), two like, with a heart at the finger.
+import type { ComponentChildren } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { Icon } from './Icon'
+import { reducedMotion } from './theme'
+import './Media.css'
+
+export interface MediaProps {
+  /** Its still; without one, `art` stands in its place. */
+  poster?: string
+  /** What stands under the video when there is no poster: a <TrackArt>. */
+  art?: ComponentChildren
+  /** The video, or the way to ask for it, called when it is about to play. */
+  src?: string | (() => Promise<string | null>)
+  /** Width over height, as css says it: '4 / 5'. */
+  ratio?: string
+  fit?: 'cover' | 'contain'
+  /** Played by itself while in view. Never with reduced motion or a data saver: a play button then. */
+  auto?: boolean
+  /** One tap: opens. Without it a tap stops the video and lets it go on. */
+  onOpen?: () => void
+  /** Two taps: likes, and never takes it back. */
+  onLike?: () => void
+  /** The dark foot under what is written on it. */
+  scrim?: boolean
+  /** Sound's button, top right. */
+  sound?: boolean
+  /** What it shows, for a screen reader; the open button's name when there is `onOpen`. */
+  label: string
+  /** Over the picture: figures, chips. They take no taps, but the buttons and links among them do. */
+  children?: ComponentChildren
+  onVideo?: (v: HTMLVideoElement | null) => void
+  onTime?: (s: number) => void
+  class?: string
+}
+
+interface Player { box: HTMLElement; part: number; play: () => void; stop: () => void }
+const all = new Map<Element, Player>()
+let on: Player | null = null, asked = 0
+const io = new IntersectionObserver((es) => {
+  for (const e of es) { const p = all.get(e.target); if (p) p.part = e.intersectionRatio }
+  choose()
+}, { threshold: [0, 0.3, 0.6, 0.8, 1] })
+/** The nearest to the middle of those at least six tenths in view. */
+function choose(): void {
+  clearTimeout(asked)
+  asked = window.setTimeout(() => {
+    let best: Player | null = null, near = Infinity
+    if (!document.hidden) for (const p of all.values()) {
+      if (p.part < 0.6 || !p.box.isConnected) continue
+      const r = p.box.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - innerHeight / 2)
+      if (d < near) { near = d; best = p }
+    }
+    if (best === on) return
+    on?.stop()
+    on = best
+    on?.play()
+  }, 120)
+}
+addEventListener('scroll', choose, { passive: true })
+document.addEventListener('visibilitychange', choose)
+
+/** The sound, chosen once for every video of the page. */
+let loud = false
+const heard = new Set<(on: boolean) => void>()
+const setLoud = (v: boolean) => { loud = v; for (const f of heard) f(v) }
+const calm = () => reducedMotion() || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+
+export function Media(props: MediaProps) {
+  const box = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null), now = useRef(props)
+  now.current = props
+  const [url, setUrl] = useState<string | null>(null), [live, setLive] = useState(false), [paused, setPaused] = useState(false), [sound, hear] = useState(loud)
+  const auto = props.auto !== false && !!props.src && !calm()
+  const wanted = useRef(false)
+  const play = () => {
+    wanted.current = true
+    setPaused(false)
+    const { src } = now.current
+    if (video.current?.src) return void video.current.play().catch(() => {})
+    if (typeof src === 'string') setUrl(src)
+    else void src?.().then((u) => { if (u && wanted.current) setUrl(u) }, () => {})
+  }
+  const stop = () => { wanted.current = false; video.current?.pause() }
+  useEffect(() => { heard.add(hear); return () => void heard.delete(hear) }, [])
+  useEffect(() => {
+    if (!auto) return
+    const b = box.current!, p: Player = { box: b, part: 0, play, stop }
+    all.set(b, p)
+    io.observe(b)
+    return () => { io.unobserve(b); all.delete(b); if (on === p) on = null }
+  }, [auto])
+  useLayoutEffect(() => {
+    const v = video.current
+    if (!v) return
+    now.current.onVideo?.(v)
+    if (wanted.current) void v.play().catch(() => {})
+    return () => { now.current.onVideo?.(null); v.removeAttribute('src'); v.load() }
+  }, [url])
+  useEffect(() => { if (video.current) video.current.muted = !sound }, [sound, url])
+
+  const last = useRef({ t: 0, timer: 0 })
+  const tap = () => {
+    if (now.current.onOpen) return now.current.onOpen()
+    if (!now.current.src) return
+    const v = video.current
+    if (v && !v.paused) { v.pause(); setPaused(true) } else play()
+  }
+  const click = (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button:not(.k-media-hit), a')) return
+    const { onLike } = now.current, l = last.current
+    if (!onLike || !e.detail) return tap()   // a key's press has no second one
+    clearTimeout(l.timer)
+    if (e.timeStamp - l.t < 280) {
+      l.t = 0
+      onLike()
+      return burst(box.current!, e.clientX, e.clientY)
+    }
+    l.t = e.timeStamp
+    l.timer = window.setTimeout(tap, 250)
+  }
+  useEffect(() => () => clearTimeout(last.current.timer), [])
+  const button = !!props.src && !live && !auto
+  return (
+    <div ref={box} class={`k-media ${live ? 'live' : ''} ${props.fit === 'contain' ? 'contain' : ''} ${props.class ?? ''}`} data-theme="dark" style={{ aspectRatio: props.ratio }} onClick={click}>
+      {props.poster ? <img src={props.poster} alt="" loading="lazy" decoding="async" draggable={false} /> : props.art}
+      {url ? <video ref={video} src={url} muted loop playsInline preload="auto" onPlaying={() => setLive(true)} onTimeUpdate={(e) => props.onTime?.(e.currentTarget.currentTime)} /> : null}
+      {props.scrim ? <span class="k-media-scrim" /> : null}
+      <button type="button" class="k-media-hit" aria-label={props.label} />
+      {props.children ? <div class="k-media-over">{props.children}</div> : null}
+      {button || paused ? <span class="k-media-play"><Icon name="play" fill size={28} /></span> : null}
+      {props.sound && url ? <button type="button" class="k-icon-btn on-media k-media-sound" aria-label="Sound" aria-pressed={sound} onClick={() => setLoud(!sound)}><Icon name={sound ? 'speaker-high' : 'speaker-slash'} size={18} /></button> : null}
+    </div>
+  )
+}
+
+/** The heart of a like, at (x, y) of the window. */
+export function burst(box: HTMLElement, x: number, y: number): void {
+  if (reducedMotion()) return
+  const r = box.getBoundingClientRect(), host = document.createElement('span')
+  host.className = 'k-burst'
+  host.style.left = `${x - r.left}px`
+  host.style.top = `${y - r.top}px`
+  host.style.setProperty('--tilt', `${Math.round(Math.random() * 24 - 12)}deg`)
+  void import('./Icon').then(({ iconEl }) => { const s = iconEl('heart', 96, true); s.querySelector('.off')?.remove(); host.append(s) })
+  box.append(host)
+  setTimeout(() => host.remove(), 1000)
+}

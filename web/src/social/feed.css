@@ -7,45 +7,43 @@
 .soc-home { overflow-anchor: none; }
 .soc-list { position: relative; }
 .soc-slot { position: absolute; left: 0; right: 0; }
-.soc-card, .soc-skel.card { padding: var(--s3) var(--s4) var(--s2); display: flex; flex-direction: column; gap: var(--s2); container-type: inline-size; }
+.soc-card, .soc-skel.card { padding: 0 0 var(--s2); background: none; border-width: 0 0 1px; border-color: var(--hair); border-radius: 0; display: flex; flex-direction: column; gap: var(--s2); container-type: inline-size; }
 .soc-card:focus { outline: none; } .soc-card:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .soc-skel.card { border: 1px solid transparent; } .soc-skel.card + .soc-skel.card { margin-top: 16px; }
 .soc-card .soc-by, .soc-skel .soc-by, .soc-card .soc-acts, .soc-skel .soc-acts { height: max(var(--tap), 2em); flex: none; } .soc-card .soc-by > .note { flex: none; } .soc-card .soc-by { min-width: 0; } .soc-card .soc-by .soc-who { min-width: 0; }
 .soc-card .soc-acts { position: relative; flex-wrap: nowrap; margin: 0 calc(-1 * var(--s3)); white-space: nowrap; } .soc-card .soc-err { overflow: hidden; text-overflow: ellipsis; }
-.soc-card-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s4); }
-.soc-media { position: relative; height: 240px; border-radius: var(--r2); background: var(--bg); overflow: hidden; } .soc-skel .soc-media { background: var(--raise); }
+.soc-card-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.soc-media { position: relative; aspect-ratio: 4 / 3; border-radius: var(--r2); background: var(--bg); overflow: hidden; } .soc-skel .soc-media { background: var(--raise); }
 .soc-media .soc-thumb { height: 100%; } .soc-media .soc-thumb.film { aspect-ratio: auto; }
 .soc-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s; } .soc-media video.live { opacity: 1; }
 .soc-media .soc-inset { z-index: 1; }
 /* Stops the previews, all of them: beside the link, not in it. */
 .soc-quiet { position: absolute; z-index: 2; left: 0; bottom: 0; width: var(--tap); padding: 0; border: 0; background: none; color: #fff; }
-.soc-quiet svg { display: block; width: 28px; height: 28px; margin: 8px; padding: 6px; border-radius: 50%; background: #15181ecc; fill: currentColor; } .soc-quiet:hover svg { background: var(--raise); }
-.soc-card-facts { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; min-height: 16em; }
+.soc-quiet svg { display: block; width: 28px; height: 28px; margin: 8px; padding: 6px; border-radius: 50%; background: var(--scrim); fill: currentColor; } .soc-quiet:hover svg { background: var(--raise); }
+.soc-card-facts { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; min-height: 13.4em; }
 .soc-card-facts > * { flex: none; }
 .soc .soc-card-time { display: flex; align-items: baseline; gap: 0 var(--s3); margin: 0; height: 2.2em; overflow: hidden; white-space: nowrap; } .soc-gap { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
 .soc-card .soc-track { height: 1.4667em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Two rows of tags; one that has no room is left out whole, the record and who may see it the last. */
-.soc-card .soc-tags { height: 3.2em; overflow: hidden; align-content: flex-start; } .soc-card .soc-tag { height: 1.8334em; } .soc-card .soc-tag.own { order: -1; }
+.soc-card .soc-tags { height: 1.8334em; overflow: hidden; align-content: flex-start; } .soc-card .soc-tag { height: 1.8334em; } .soc-card .soc-tag.own { order: -1; }
 .soc-card .soc-spark { height: 40px; margin: 0; } .soc-card .soc-card-facts > .note { height: 1.4616em; overflow: hidden; white-space: nowrap; }
 .soc-card .soc-caption { font-size: 14px; line-height: 1.4286em; max-height: 2.8572em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .soc-skel .soc-by { width: 45%; } .soc-skel .soc-by, .soc-skel .soc-card-facts i { background: var(--raise); border-radius: var(--r1); } .soc-skel .soc-card-facts i { height: 1.4667em; } .soc-skel .soc-card-facts i:first-child { height: 2.2em; width: 60%; }
 
 /* New laps wait behind this; it lies over the list and moves nothing. */
-.soc-fresh { position: sticky; z-index: 6; top: calc(52px + var(--s3)); height: 0; display: flex; justify-content: center; }
-.soc-fresh button { flex: none; min-height: 40px; margin-top: calc(-1 * var(--s1)); border-radius: 999px; background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 650; box-shadow: 0 4px 16px #0009; }
+.soc-fresh { position: sticky; z-index: 6; top: calc(var(--bar-t) + var(--s3)); height: 0; display: flex; justify-content: center; }
+.soc-fresh button { flex: none; min-height: 40px; margin-top: calc(-1 * var(--s1)); border-radius: 999px; background: var(--flame); color: var(--on-flame); font-weight: 650; box-shadow: 0 4px 16px #0009; }
 .soc-pull { position: fixed; z-index: 11; top: 0; left: 50%; padding: var(--s2) var(--s4); border-radius: 999px; background: var(--raise); border: 1px solid var(--line-2); font-size: var(--t-s); transform: translate(-50%, -48px); pointer-events: none; }
 body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's own pull reloads, which closes an open recording */
-.soc-again { width: var(--tap); padding: 0; } .soc-again svg { display: block; width: 20px; height: 20px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .soc-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2) var(--s4); padding: var(--s5) 0; color: var(--dim); } .soc-end p { margin: 0; }
 .soc-next { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
 .soc-people li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); } .soc-people li > button { flex: none; font-size: 14px; }
 
 @media (max-width: 700px) {
-  .soc-card-main { grid-template-columns: minmax(0, 1fr); gap: var(--s2); } .soc-media { height: auto; aspect-ratio: 16 / 9; }
-  .soc-card-facts { min-height: 13.4em; } .soc-card .soc-tags { height: 1.4667em; }
-  .soc-fresh { top: var(--s3); }
+  .soc-card-main { grid-template-columns: minmax(0, 1fr); gap: var(--s2); } .soc-media { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; }
+  .soc-card-facts { min-height: 13.4em; }
 }
 .soc-card .soc-gap .note { font-weight: 400; }
 /* Into Watch (WEB-118) from this card: over the picture's other corner, beside the link, not in it. */
 .soc-watch { position: absolute; z-index: 2; right: 0; top: 0; display: flex; align-items: center; min-height: var(--tap); padding: 0 var(--s2); }
-.soc-watch span { padding: 2px var(--s3); border-radius: 999px; background: #15181ee6; color: #fff; font-size: var(--t-s); font-weight: 600; } .soc .soc-watch:hover { text-decoration: none; } .soc-watch:hover span { background: var(--raise); }
+.soc-watch span { padding: 2px var(--s3); border-radius: 999px; background: var(--scrim); color: #fff; font-size: var(--t-s); font-weight: 600; } .soc .soc-watch:hover { text-decoration: none; } .soc-watch:hover span { background: var(--raise); }

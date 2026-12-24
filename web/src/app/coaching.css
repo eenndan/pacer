@@ -1,0 +1,42 @@
+/* WEB-210: the coaching rows and the Entry · Apex · Exit bar (also on the debrief). */
+.coach { container-type: inline-size; max-width: none; }
+.coach p { margin: 0; }
+.co-say { font-size: 17px; line-height: 1.35; font-weight: 650; letter-spacing: -.01em; max-width: 46em; }
+.co-more { margin-top: var(--s1) !important; color: var(--fg-2); font-size: 14px; line-height: 1.45; max-width: 60em; }
+.co-rows { list-style: none; margin: var(--s4) 0 0; padding: 0; }
+.co-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s4) 0; border-top: 1px solid var(--hair); }
+.co-go { display: flex; align-items: baseline; gap: var(--s3); min-height: 44px; margin: -6px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.co-go b { font-size: 24px; font-weight: 750; letter-spacing: -.02em; min-width: 1.6em; }
+.co-go:hover b { color: var(--flame-t); }
+.co-lost { font-size: 22px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--loss); white-space: nowrap; }
+.co-done { margin-left: auto; color: var(--fg-3); font-size: 13px; text-align: right; }
+.co-why { color: var(--fg-2); font-size: 14px; line-height: 1.45; }
+.co-why span { display: block; }
+.co-acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.co-acts button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--sf2); color: var(--fg); font: inherit;
+  font-size: 14px; font-weight: 600; cursor: pointer; }
+.co-acts button:hover:not(:disabled) { background: var(--sf3); }
+.co-acts button:active:not(:disabled) { scale: .97; }
+.co-acts button[aria-disabled=true] { display: none; }
+.co-row.quiet { gap: var(--s1); padding: var(--s3) 0; }
+.co-row.quiet :is(.co-go b, .co-lost) { font-size: 17px; }
+.co-row.quiet .co-lost { color: var(--fg-3); }
+.co-row.quiet .phase, .co-row.quiet .co-acts button:not(.co-focus) { display: none; }
+.co-acts .co-focus[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+.co-acts button:disabled { opacity: .45; cursor: default; }
+@container (min-width: 720px) {
+  .co-row:not(.quiet) { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); column-gap: var(--s6); align-items: center; }
+  .co-row > :is(.co-go, .co-why) { grid-column: 1; }
+  .co-row > .phase { grid-column: 2; grid-row: 1; }
+  .co-row > .co-acts { grid-column: 2; grid-row: 2; align-self: start; }
+}
+
+.phase { display: flex; gap: 3px; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.phase > span { flex: 1 1 0; min-width: 62px; }
+.phase i { display: block; height: 10px; margin-bottom: 6px; border-radius: 3px; background: var(--sf3); }
+.phase > :first-child i { border-radius: 6px 3px 3px 6px; } .phase > :nth-child(3) i { border-radius: 3px 6px 6px 3px; }
+.phase b { font-weight: 500; display: block; }
+.phase em { font-style: normal; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.phase .loss i { background: #ff5c5c80; } .phase .loss.most i { background: var(--loss); }
+.phase .loss.most :is(b, em) { color: var(--fg); }
+.phase .gain i { background: var(--gain); }
