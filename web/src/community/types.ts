@@ -77,7 +77,12 @@ export interface Duel {
   askedAt: number; startsAt?: number; endsAt: number; state: DuelState; winner?: 'from' | 'to' | 'level'; decidedAt?: number; sample?: boolean
   /** Which side the reader is; absent: neither. */
   me?: 'from' | 'to'
+  /** WEB-221: how long it runs, and the corners each side is quicker through (the rest are level), once they were counted. */
+  days?: number
+  corners?: { from: number; to: number; level: number }
 }
+/** WEB-221: one line of a duel's talk. */
+export interface DuelWord { id: string; duelId: string; author: User; text: string; at: number; mine?: boolean; sample?: boolean }
 export const DUEL_DAYS = [3, 7, 14, 30] as const
 export interface DuelDraft { key?: string; handle: string; trackId: string; vehicleClass: VehicleClass; conditions?: Conditions; format: DuelFormat; days: (typeof DUEL_DAYS)[number] }
 export const DUELS_MAX = 5
@@ -102,6 +107,9 @@ export interface Recap {
   /** The session's laps, first to last, seconds. */
   times?: number[]
   gain?: { firstS: number; bestS: number; byS: number; corner?: { n: number; ms: number } }; near?: Teacher; next?: { corner: number; ms: number }
+  /** WEB-221: whose it is, and the best lap whole. */
+  by?: User
+  best?: LapPost
 }
 
 // ---- 8 stories -------------------------------------------------------------------------------------------

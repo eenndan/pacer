@@ -56,6 +56,13 @@ async function pairFor(apart: Apart | null, best: LapPost | undefined): Promise<
   return other ? to.compare(other.id, best.id) : to.compare(best.id)
 }
 
+const year = () => String(new Date().getFullYear())
+/** The rest of one's own page: duels and the recaps (WEB-221). */
+const mine = () => void openSheet({ title: 'More' }, (close) => (
+  <>
+    {([['Duels', 'flag-checkered', to.duels()], ['This month', 'chart-line', to.recap(`${year()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`)], ['Season', 'trophy', to.recap(year())]] as const).map(([title, icon, href]) => <SheetRow key={title} icon={<Icon name={icon} />} title={title} onClick={() => { close(); location.hash = href }} />)}
+  </>
+))
 function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: () => void; apart: Apart | null; best?: LapPost }) {
   const { p, set, again } = props, { user } = p, bad = (e: unknown) => toast(failed(e), { bad: true })
   const more = (e: MouseEvent) => {
@@ -63,7 +70,9 @@ function Actions(props: { p: UserProfile; set: (p: UserProfile) => void; again: 
     void openSheet({ title: user.name }, (close) => (
       <>
         <SheetRow icon={<Icon name="push-pin" />} title={p.rival ? 'Unpin as rival' : 'Pin as rival'} line="Activity tells you when they beat you" onClick={() => { close(); api.rival(user.handle, !p.rival).then((q) => { set(q); toast(q.rival ? `${user.name} is your rival` : 'Unpinned') }, bad) }} />
+        <SheetRow icon={<Icon name="flag-checkered" />} title="Challenge to a duel" onClick={() => { close(); setTimeout(() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle })), 200) }} />
         <SheetRow icon={<Icon name="trophy" />} title="Head to head" line="Every track you share" onClick={() => { close(); void api.me().then((me) => (location.hash = to.versus(me?.handle ?? 'you', user.handle))) }} />
+        <SheetRow icon={<Icon name="chart-line" />} title="Season" onClick={() => { close(); location.hash = `${to.recap(year())}?of=${encodeURIComponent(user.handle)}` }} />
         <SheetRow icon={<Icon name="link-simple" />} title="Copy link" onClick={() => { close(); navigator.clipboard.writeText(location.href.replace(/#.*/, to.user(user.handle))).then(() => toast('Link copied'), () => toast("The link couldn't be copied", { bad: true })) }} />
         <SheetRow icon={<Icon name="eye-slash" />} title="Mute, block or report" onClick={() => { close(); setTimeout(() => void import('./Moderate').then((m) => m.openModeration(from, { user }, again)), 200) }} />
       </>
@@ -137,7 +146,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
           {line.length ? <p class="k-meta">{line.map((x, i) => <span key={i}>{i ? ' · ' : ''}{x === homeTrack?.name ? <a href={to.track(homeTrack!.id)}>{x}</a> : x}</span>)}</p> : null}
         </div>
         <dl class="pf-stats">{([['Laps', stats.laps], [followers === 1 ? 'Follower' : 'Followers', followers], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{k}</dt></div>)}</dl>
-        <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button><button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Share a lap</button></div>
+        <div class="pf-do">{own ? <div class="pf-acts"><button type="button" class="k-btn small" onClick={() => openEditProfile(user, () => { props.onMe!(); again() })}>Edit profile</button><button type="button" class="k-btn small" onClick={shareALap}><Icon name="plus" size={18} />Share a lap</button><button type="button" class="k-btn small icon" aria-label="More" onClick={mine}><Icon name="dots-three" size={20} /></button></div>
           : isMe ? <div class="pf-acts"><a class="k-btn small" href="#/me">This is you</a></div> : <Actions p={p.data} set={p.set} again={again} apart={apart.data?.of ?? null} best={best} />}</div>
       </header>
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
