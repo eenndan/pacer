@@ -153,6 +153,20 @@ const LAPS = 3
 const seen = new Map<Element, (on: boolean) => void>()
 const io = new IntersectionObserver((all) => { for (const e of all) seen.get(e.target)?.(e.intersectionRatio >= 0.6) }, { threshold: [0, 0.6] })
 
+/** Art out of sight waits for a free moment (WEB-257): a page of sixty tiles drew all of them before its first frame. In the order they came, some
+ *  milliseconds at a time. */
+const waiting = new Set<() => void>()
+let drawing = false
+const free: (f: () => void) => unknown = 'requestIdleCallback' in globalThis ? (f) => requestIdleCallback(f, { timeout: 120 }) : (f) => setTimeout(f, 16)
+function drawSome(): void {
+  const end = performance.now() + 6
+  try { for (const f of waiting) { waiting.delete(f); f(); if (performance.now() >= end) break } } finally {
+    drawing = waiting.size > 0
+    if (drawing) free(drawSome)
+  }
+}
+const later = (f: () => void): void => { waiting.add(f); if (!drawing) { drawing = true; free(drawSome) } }
+
 export function TrackArt(props: TrackArtProps) {
   const box = useRef<HTMLSpanElement>(null), art = useRef<HTMLCanvasElement>(null), dot = useRef<HTMLSpanElement>(null)
   const now = useRef(props)
@@ -181,13 +195,15 @@ export function TrackArt(props: TrackArtProps) {
     const ro = new ResizeObserver(([e]) => {
       const { width: w, height: h } = e!.contentRect
       if (w === size.current.w && h === size.current.h) return
+      const first = !size.current.w, r = e!.target.getBoundingClientRect()
       size.current = { w, h }
-      paint()
-    })
+      if (first && (r.top >= innerHeight || r.bottom <= 0 || r.left >= innerWidth || r.right <= 0)) later(draw)
+      else paint()
+    }), draw = () => paint()
     ro.observe(box.current!)
     // A page never shown yet is told of no sizes (a background tab): asked for once.
     if (document.hidden) { const b = box.current!; size.current = { w: b.clientWidth, h: b.clientHeight }; paint() }
-    return () => ro.disconnect()
+    return () => { waiting.delete(draw); ro.disconnect() }
   }, [])
   useLayoutEffect(paint, [props.line, props.width, props.turn, props.zoom, props.foot, props.head, props.side, props.bare])
   useLayoutEffect(() => { if (props.at != null) still() }, [props.at])

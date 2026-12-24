@@ -31,7 +31,7 @@ async function rows(r: Reader): Promise<Row[]> {
   const { since } = await worldOf(r), people = new Map(open.map((t) => [t.id, t.people]))
   const wrote = all.filter((m) => m.by === r.id && !m.deleted && people.has(m.thread)).sort((a, b) => a.at - b.at).map((m): Wrote => ({ ...m, people: people.get(m.thread)! }))
   const said = new Map<string, Said[]>()
-  for (const m of [...all.filter((m) => visible(r, { by: m.by }, 'page')), ...(await play(r, messagesScene, wrote, 'page')).map((m): Said => ({ id: m.id, by: m.by, at: m.at, thread: m.it.thread, text: m.it.text, attach: m.it.attach, more: m.it }))]) said.set(m.thread, [...(said.get(m.thread) ?? []), m])
+  for (const m of [...all.filter((m) => visible(r, { by: m.by }, 'page')), ...(await play(r, messagesScene, wrote, 'page')).map((m): Said => ({ id: m.id, by: m.by, at: m.at, thread: m.it.thread, text: m.it.text, attach: m.it.attach, more: m.it }))]) { const t = said.get(m.thread); if (t) t.push(m); else said.set(m.thread, [m]) }
   return open.flatMap((t): Row[] => {
     const m = mark.get(t.id), all = (said.get(t.id) ?? []).sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
     // Between two a block closes it for both; in a group the one blocked is not heard.
