@@ -2,6 +2,7 @@
 
 import type { Film } from './reel'
 import type { Picture } from '../export/vertical'
+import { pictured } from '../video/pictured'
 
 export class Screen {
   private readonly v = Object.assign(document.createElement('video'), { muted: true, preload: 'auto', playsInline: true })
@@ -10,10 +11,15 @@ export class Screen {
   private busy = false
   private idle: (() => void)[] = []
   bad = false
+  private readonly has: () => boolean
+  /** Sought, and no picture yet. */
+  private late = false
   constructor(private readonly film: Film, shown: () => void = () => {}) {
     const rest = () => { if (this.want === null || this.bad) for (const f of this.idle.splice(0)) f() }
+    const there = () => { this.busy = false; shown(); this.pump(); if (!this.busy) rest() }
+    this.has = pictured(this.v, () => { if (this.late) { this.late = false; there() } })
     this.v.addEventListener('loadeddata', () => { this.busy = false; this.pump(); shown() })
-    this.v.addEventListener('seeked', () => { this.busy = false; shown(); this.pump(); if (!this.busy) rest() })
+    this.v.addEventListener('seeked', () => { if (this.has()) there(); else this.late = true })
     this.v.addEventListener('error', () => { if (this.url) { this.bad = true; this.busy = false; shown(); rest() } })
   }
   at(s: number): void {
@@ -39,7 +45,7 @@ export class Screen {
     this.v.currentTime = Math.max(0, s - p.startS) + 0.001
   }
   get picture(): Picture | null {
-    return this.v.readyState >= 2 ? { src: this.v, w: this.v.videoWidth, h: this.v.videoHeight } : null
+    return this.v.readyState >= 2 && this.has() ? { src: this.v, w: this.v.videoWidth, h: this.v.videoHeight } : null
   }
   close(): void {
     this.url = ''
