@@ -32,14 +32,16 @@ export default function ChartTools({ session: s }: { session: Session }) {
       </button>
     )
   }
-  const open = (): void => {
-    const p = pop.current!, r = add.current!.getBoundingClientRect()
-    p.togglePopover()
-    if (!p.matches(':popover-open')) return
+  const place = (): void => {
+    const p = pop.current, r = add.current?.getBoundingClientRect()
+    if (!p?.matches(':popover-open') || !r) return
     const h = p.offsetHeight, under = innerHeight - r.bottom - 12
     p.style.left = `${Math.max(12, Math.min(innerWidth - p.offsetWidth - 12, r.left))}px`
     p.style.top = `${under >= h ? r.bottom + 6 : Math.max(12, r.top - h - 6)}px`
   }
+  const open = (): void => { pop.current!.togglePopover(); place() }
+  // The laps laid over are named under the chart, which moves it: the list stays at its button.
+  useEffect(() => { const id = requestAnimationFrame(() => requestAnimationFrame(place)); return () => cancelAnimationFrame(id) }, [over.length])
   return (
     <>
       {clean.length ? (

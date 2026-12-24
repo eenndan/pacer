@@ -2,8 +2,10 @@
 // by speed on the map's ramp, a sparkline, and the speed chart with its Δ strip.
 
 import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
-import { HUE, U, gap, kmh, metres } from '../app/format'
-import { RAINBOW_N, bucketize, rainbowColors, segValues } from '../analysis/mapLine'
+import { U, gap, kmh, metres } from '../app/format'
+import { BOLD, FONT, fillDelta, figures, glow, inkOf } from '../app/ink'
+import { HEAT, HEAT_N } from '../kit/theme'
+import { RAINBOW_N, bucketize, segValues } from '../analysis/mapLine'
 import type { LapTrace, SessionLaps, Track } from './contracts'
 import { atFraction, deltaTo } from './maths'
 import { rangeOf } from './sessionLaps'
@@ -48,15 +50,15 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
   const lap = 't' in what ? what : null
   const xs = 't' in what ? what.x : what.outline.map((p) => p[0]), ys = 't' in what ? what.y : what.outline.map((p) => p[1])
   const { X, Y } = fit(xs, ys, size, width)
-  const line = new Path2D()
+  const ink = inkOf(ctx.canvas), line = new Path2D()
   xs.forEach((x, i) => (i ? line.lineTo(X(x), Y(ys[i]!)) : line.moveTo(X(x), Y(ys[i]!))))
   if (!lap) line.closePath()
-  ctx.strokeStyle = lap ? 'rgba(138, 144, 153, 0.28)' : THEME.dim
-  ctx.lineWidth = lap ? width + 3 : width
+  ctx.strokeStyle = lap ? ink.sf3 : ink.fg2
+  ctx.lineWidth = lap ? width + 4 : width
   ctx.stroke(line)
   if (lap) {
     const { ids } = bucketize(segValues(lap.t.map(() => 0), lap.speed), RAINBOW_N)
-    const ramp = rainbowColors(), paths = ramp.map(() => new Path2D())
+    const ramp = Array.from({ length: RAINBOW_N }, (_, i) => HEAT[Math.round((i / (RAINBOW_N - 1)) * (HEAT_N - 1))]!), paths = ramp.map(() => new Path2D())
     ids.forEach((b, i) => {
       if (b < 0) return
       if (b !== ids[i - 1]) paths[b]!.moveTo(X(xs[i]!), Y(ys[i]!))
@@ -68,7 +70,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
   // The start line, square to the first step.
   const dx = X(xs[1]!) - X(xs[0]!), dy = Y(ys[1]!) - Y(ys[0]!), l = Math.hypot(dx, dy) || 1, r = width + 3
   ctx.lineCap = 'butt'
-  for (const [c, lw] of [[HALO, 5], ['#ffffff', 3]] as const) {
+  for (const [c, lw] of [[ink.bg, 5], [ink.fg, 3]] as const) {
     ctx.strokeStyle = c
     ctx.lineWidth = lw
     ctx.beginPath()
@@ -77,12 +79,12 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     ctx.stroke()
   }
   if (marks) {
-    ctx.font = THEME.font
+    ctx.font = BOLD
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.lineWidth = 3
-    ctx.strokeStyle = HALO
-    ctx.fillStyle = THEME.dim
+    ctx.strokeStyle = ink.bg
+    ctx.fillStyle = ink.fg2
     // A track's outline closes on its first point, where its last fraction is.
     const mx = lap ? xs : [...xs, xs[0]!], my = lap ? ys : [...ys, ys[0]!]
     for (const c of marks.corners) {
@@ -167,15 +169,15 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
   const x0 = M.l, x1 = w - M.r, bottom = h - M.b
   const strip = ref ? Math.round((bottom - M.t) * 0.28) : 0, y1 = bottom - (strip ? strip + 8 : 0)
   if (x1 - x0 < 20 || y1 - M.t < 20) return
-  const KMH = U.kmh, len = lap.lengthM * U.m
+  const ink = inkOf(ctx.canvas), KMH = U.kmh, len = lap.lengthM * U.m
   const step = 10 * Math.max(1, Math.round(niceStep((lap.maxSpeed - lap.minSpeed) * KMH, 5) / 10))
   const lo = Math.floor((Math.min(lap.minSpeed, ref?.minSpeed ?? Infinity) * KMH) / step) * step
   const hi = Math.max(lo + step, Math.ceil((Math.max(lap.maxSpeed, ref?.maxSpeed ?? 0) * KMH) / step) * step)
   const X = (f: number) => x0 + f * (x1 - x0), Y = (v: number) => y1 - ((v * KMH - lo) / (hi - lo)) * (y1 - M.t)
-  ctx.font = THEME.font
+  ctx.font = FONT
   ctx.lineWidth = 1
-  ctx.strokeStyle = THEME.line
-  ctx.fillStyle = THEME.dim
+  ctx.strokeStyle = ink.hair
+  ctx.fillStyle = ink.fg3
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'right'
   for (let v = lo; v <= hi; v += step) {
@@ -184,7 +186,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
     ctx.moveTo(x0, y)
     ctx.lineTo(x1, y)
     ctx.stroke()
-    ctx.fillText(String(v), x0 - 6, y)
+    figures(ctx, String(v), x0 - 7, y, 'right')
   }
   ctx.textAlign = 'left'
   ctx.fillText(U.speed, 4, 9)
@@ -192,15 +194,19 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
   const ds = niceStep(len, Math.max(3, (x1 - x0) / 110))
   for (let d = 0; d <= len; d += ds) ctx.fillText(d ? String(d) : `0 ${U.dist}`, X(d / len), h - 10)
   if (ref) {
-    ctx.strokeStyle = THEME.secondary
-    ctx.lineWidth = 1.25
-    ctx.setLineDash([5, 4])
+    ctx.strokeStyle = ink.slots[1]!
+    ctx.lineWidth = 1.75
+    ctx.lineCap = 'butt'
+    ctx.setLineDash([6, 3])
     strokePolyline(ctx, curve(ref.speed, X, Y))
     ctx.setLineDash([])
   }
-  ctx.strokeStyle = THEME.accent
-  ctx.lineWidth = 1.75
-  strokePolyline(ctx, curve(lap.speed, X, Y))
+  const own = curve(lap.speed, X, Y)
+  glow(ctx, { y: M.t, h: y1 - M.t }, ink.slots[0]!, own)
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = ink.slots[0]!
+  ctx.lineWidth = 2.5
+  strokePolyline(ctx, own)
   for (const f of pins) pin(ctx, X(f), Y(atFraction(lap.speed, f)))
 
   let D: ((d: number) => number) | null = null
@@ -209,26 +215,19 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
     const top = bottom - strip, a = Math.min(0, ...delta), b = Math.max(0, ...delta), span = Math.max(0.05, b - a)
     D = (d) => top + 3 + ((b - d) / span) * (strip - 6)
     const z = D(0), xy = curve(delta, X, D)
-    const area = new Path2D()
-    area.moveTo(x0, z)
-    for (let i = 0; i < xy.length; i += 2) area.lineTo(xy[i]!, xy[i + 1]!)
-    area.lineTo(x1, z)
+    fillDelta(ctx, { x0, x1 }, { y: top, h: strip }, ink, xy, z)
     // Above the zero line the lap is behind, below it ahead.
-    for (const [c, y, hh] of [[HUE.behind, top, z - top], [HUE.ahead, z, bottom - z]] as const) {
+    for (const [c, y, hh] of [[ink.loss, top, z - top], [ink.gain, z, bottom - z]] as const) {
       ctx.save()
       ctx.beginPath()
       ctx.rect(x0, y, x1 - x0, hh)
       ctx.clip()
-      ctx.globalAlpha = 0.35
-      ctx.fillStyle = c
-      ctx.fill(area)
-      ctx.globalAlpha = 1
       ctx.strokeStyle = c
-      ctx.lineWidth = 1.5
+      ctx.lineWidth = 2
       strokePolyline(ctx, xy)
       ctx.restore()
     }
-    ctx.strokeStyle = THEME.dim
+    ctx.strokeStyle = ink.hair2
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(x0, z)
@@ -240,22 +239,24 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
 
   if (at === null) return
   const x = X(at), v = atFraction(lap.speed, at)
-  ctx.strokeStyle = THEME.marker
-  ctx.lineWidth = 1
+  ctx.strokeStyle = ink.fg
+  ctx.lineWidth = 1.5
   ctx.beginPath()
   ctx.moveTo(x, M.t)
   ctx.lineTo(x, bottom)
   ctx.stroke()
-  ctx.fillStyle = THEME.marker
+  ctx.fillStyle = ink.slots[0]!
+  ctx.strokeStyle = ink.bg
+  ctx.lineWidth = 2
   for (const y of [Y(v), ...(D ? [D(atFraction(delta!, at))] : [])]) {
     ctx.beginPath()
-    ctx.arc(x, y, 3.5, 0, Math.PI * 2)
+    ctx.arc(x, y, 4.5, 0, Math.PI * 2)
     ctx.fill()
+    ctx.stroke()
   }
-  ctx.font = THEME.fontBold
-  ctx.fillStyle = THEME.fg
-  ctx.textAlign = 'right'
-  ctx.fillText(readout(lap, ref, at), x1, 9)
+  ctx.font = BOLD
+  ctx.fillStyle = ink.fg
+  figures(ctx, readout(lap, ref, at), x1, 9, 'right')
 }
 
 /** The cursor in words: the chart's readout and its spoken value. */

@@ -1,8 +1,10 @@
 // What every canvas of the app is painted with (WEB-211): the theme's tokens as colours, the plate under a word, the light under a
-// line, the Δ's two fills, figures of one width. Read from the page's CSS variables, with the design's own as the fallback.
+// line, the Δ's two fills, figures of one width, on kit/theme.ts's colours.
 
 import { SLOTS } from '../compare/types'
-import { HUE } from './format'
+import { colours, FONT as FAMILY } from '../kit/theme'
+
+export { onTheme } from '../kit/theme'
 
 /** The theme's tokens as a canvas needs them: resolved colours. */
 export interface Ink {
@@ -11,26 +13,18 @@ export interface Ink {
   /** By slot: SLOTS' ink. */ slots: string[]
   /** Slow to quick. */ speed: string[]
 }
-const DARK: Record<string, string> = { '--bg': '#0b0b0d', '--sf1': '#141417', '--sf2': '#1d1d21', '--sf3': '#28282e', '--hair': '#ffffff14', '--hair-2': '#ffffff29',
-  '--fg': '#f5f5f7', '--fg-2': '#b4b4bd', '--fg-3': '#8b8b96', '--gain': '#2ee27d', '--loss': '#ff5c5c', '--me': '#ff7a1a', '--rival': '#35c8ff', '--third': '#f5f5f7',
-  '--fourth': '#ff8ad8', '--v0': '#a83214', '--v1': '#ff5a1f', '--v2': '#ffb45e', '--v3': '#fff3d6' }
-const LIGHT: Record<string, string> = { ...DARK, '--bg': '#ffffff', '--sf1': '#f6f6f8', '--sf2': '#ececf0', '--sf3': '#e0e0e6', '--hair': '#0000001a', '--hair-2': '#00000033',
-  '--fg': '#111114', '--fg-2': '#55555f', '--fg-3': '#6a6a75', '--gain': '#0a7a3f', '--loss': '#c9201f', '--me': '#b34600', '--rival': '#0070a8', '--third': '#111114',
-  '--fourth': '#a3247c', '--v0': '#7a2410', '--v1': '#c2410c', '--v2': '#e08a1e', '--v3': '#f2b84b' }
-
-/** Read once for a still layer, not once a frame. */
+/** Slow to quick. On white the tokens' quick end, near white, would not be seen. */
+const HEAT = { dark: ['#a83214', '#ff5a1f', '#ffb45e', '#fff3d6'], light: ['#7a2410', '#c2410c', '#e08a1e', '#f2b84b'] }
+/** Read for a still layer, not once a frame. A part of the page that is dark in both themes (data-theme on it) is painted so. */
 export function inkOf(el: Element): Ink {
-  const css = getComputedStyle(el), dark = !css.colorScheme.startsWith('light'), own = dark ? DARK : LIGHT
-  const v = (name: string): string => css.getPropertyValue(name).trim() || own[name]!
+  const of = el.closest<HTMLElement>('[data-theme]')?.dataset.theme === 'light' ? 'light' : 'dark', c = colours(of)
   return {
-    dark, bg: v('--bg'), sf1: v('--sf1'), sf2: v('--sf2'), sf3: v('--sf3'), hair: v('--hair'), hair2: v('--hair-2'), fg: v('--fg'), fg2: v('--fg-2'), fg3: v('--fg-3'),
-    gain: HUE.cb ? HUE.ahead : v('--gain'), loss: HUE.cb ? HUE.behind : v('--loss'), slots: SLOTS.map((s) => v(s.ink)),
-    // On white the ramp's quick end has to be darker than the token, which is near white.
-    speed: dark ? ['--v0', '--v1', '--v2', '--v3'].map(v) : ['--v0', '--v1', '--v2', '--v3'].map((k) => LIGHT[k]!),
+    dark: of === 'dark', bg: c.bg, sf1: c.sf1, sf2: c.sf2, sf3: c.sf3, hair: c.hair, hair2: c.hair2, fg: c.fg, fg2: c.fg2, fg3: c.fg3,
+    gain: c.gain, loss: c.loss, slots: SLOTS.map((s) => c[s.ink.slice(2) as 'me' | 'rival' | 'third' | 'fourth']), speed: HEAT[of],
   }
 }
 
-export const FONT = '500 11px ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, sans-serif'
+export const FONT = `500 11px ${FAMILY}`
 export const BOLD = FONT.replace('500', '700')
 /** Figures of one width: a canvas has no font-variant-numeric in every browser, so each digit is set in the widest one's room. */
 export function figures(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: 'left' | 'right' = 'left'): number {
@@ -51,14 +45,6 @@ export function faint(ctx: CanvasRenderingContext2D, alpha: number, draw: () => 
   ctx.globalAlpha = was
 }
 export const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** Told when the reader's theme changes. Returns the way to stop. */
-export function onTheme(f: () => void): () => void {
-  const seen = new MutationObserver(f), mq = matchMedia('(prefers-color-scheme: light)')
-  seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-  mq.addEventListener('change', f)
-  return () => { seen.disconnect(); mq.removeEventListener('change', f) }
-}
 
 export function plate(ctx: CanvasRenderingContext2D, ink: Ink, x: number, y: number, w: number, h: number, r = h / 2, alpha = 0.86): void {
   ctx.fillStyle = ink.sf1

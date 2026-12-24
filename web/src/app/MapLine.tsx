@@ -23,7 +23,8 @@ import { lapLine, rainbowColors, speedColour, type LineColour } from '../analysi
 import { modeColour, type LineMode } from '../analysis/mapLineModes'
 import { saveLineMode, storedLineMode } from '../store/sessions'
 import { mapSectors } from './marker'
-import { U } from './format'
+import { HUE, U } from './format'
+import { inkOf } from './ink'
 import { refLapOf, store, useStore } from './store'
 import { registerLine, type Colourer } from './trackMapView'
 
@@ -35,20 +36,29 @@ const MODES: [LineMode, string][] = [
 /** map_view.LEGEND_STRIP_MIN_SHARE: the colour strip keeps at least this share of the row. */
 const LEGEND_STRIP_MIN_SHARE = 0.45
 let RAMP = rainbowColors()
+/** WEB-211: speed and elevation have no better end, so they are painted by heat, lighter as they rise; the green and red are for losing
+ *  and gaining alone. The desktop's three anchors for a reader of its colour-blind cues, as there. */
+function heat(): string[] {
+  const el = document.querySelector('.slot-map > canvas')
+  if (HUE.cb || !el) return RAMP
+  const a = inkOf(el).speed.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
+  return RAMP.map((_, i) => { const t = (i / (RAMP.length - 1)) * (a.length - 1), k = Math.min(Math.floor(t), a.length - 2); return `rgb(${a[k]!.map((v, c) => Math.round(v + (a[k + 1]![c]! - v) * (t - k))).join(',')})` })
+}
+const HEATED: ReadonlySet<LineMode> = new Set(['speed', 'elevation'])
 const speedIn = (): Colourer => (_s, _l, line) => speedColour(line, U.speed, U.mph ? 0.621371 : 1)
 /** A new one when the unit changes (WEB-105): the map keeps what a colourer gave it. */
 let bySpeed = speedIn()
 // The boot's map draws with these from the moment this chunk is evaluated (the idle prefetch).
-registerLine({ lapLine, ramp: RAMP, speed: bySpeed })
+registerLine({ lapLine, ramp: RAMP, heat, speed: bySpeed })
 // map_view.rainbow_combo's tooltip, verbatim (theme.GRIP_COMPARE_NOTE, the sentence the desktop's
 // Corners and Stats grip columns carry, in its place).
 const GRIP_COMPARE_NOTE = 'Compare it lap to lap within the same corner, not corner to corner: a lower ' +
   'reading does not mean that corner has more grip to spare.'
-const TIP = 'Colour the current lap\'s line by a channel: Speed (red = slow, green = fast), ' +
+const TIP = 'Colour the current lap\'s line by a channel: Speed (dark = slow, light = fast), ' +
   'Δ to best (red = losing, green = gaining), Δ rate (where you are losing it RIGHT ' +
   'HERE), Grip (ESTIMATED: red = on the session\'s grip limit, green = well under it. ' +
-  `${GRIP_COMPARE_NOTE}), or Elevation (red = the lowest point of the ` +
-  'lap, green = the highest). Δ to best is CUMULATIVE — it shows how far behind you ' +
+  `${GRIP_COMPARE_NOTE}), or Elevation (dark = the lowest point of the ` +
+  'lap, light = the highest). Δ to best is CUMULATIVE — it shows how far behind you ' +
   'already were, so a corner you are gaining in still paints red while you carry a ' +
   'deficit into it. Δ rate is its slope: seconds lost per second of driving, smoothed ' +
   'over 0.4 s of travel, on a scale centred on zero — the ' +
@@ -90,7 +100,7 @@ export default function MapLine(props: { session: Session }) {
   const late = useStore((x) => x.late)
   const [units, setUnits] = useState(0)     // chosen on Me while a session is open here (WEB-105)
   useEffect(() => {
-    const on = () => { bySpeed = speedIn(); setUnits((n) => n + 1); registerLine({ lapLine, ramp: (RAMP = rainbowColors()), speed: bySpeed }) }   // WEB-161: or the palette
+    const on = () => { bySpeed = speedIn(); setUnits((n) => n + 1); registerLine({ lapLine, ramp: (RAMP = rainbowColors()), heat, speed: bySpeed }) }   // WEB-161: or the palette
     addEventListener('pacer-units', on)
     return () => removeEventListener('pacer-units', on)
   }, [])
@@ -110,6 +120,7 @@ export default function MapLine(props: { session: Session }) {
     const view = mapSectors.current
     if (!view) return
     view.onPaint = setColour
+    view.heat = HEATED.has(mode)
     view.setColourer(colourer(mode, refN))
     setColour(view.colour)
     return () => { if (view.onPaint === setColour) view.onPaint = null }
@@ -126,6 +137,7 @@ export default function MapLine(props: { session: Session }) {
   const pick = (m: LineMode) => {
     s.lineMode = m
     setMode(m)
+    if (mapSectors.current) mapSectors.current.heat = HEATED.has(m)
     mapSectors.current?.setColourer(colourer(m, refN))   // in the change event, not after a render
     if (store.get().demo) return // nobody's session: nothing is kept (WEB-22)
     const files = store.get().files
@@ -174,7 +186,7 @@ export default function MapLine(props: { session: Session }) {
                   return ((e.currentTarget as HTMLElement).parentElement!.children[i] as HTMLElement).focus()
                 }
               }}>
-              <i class="ramp" aria-hidden="true" ref={(el) => { if (el) el.style.background = m === 'off' ? 'var(--me, var(--acc))' : `conic-gradient(from 180deg, ${RAMP.filter((_, i) => i % 5 === 0).join(', ')})` }} />
+              <i class="ramp" aria-hidden="true" ref={(el) => { if (el) el.style.background = m === 'off' ? 'var(--me, var(--acc))' : `conic-gradient(from 180deg, ${(HEATED.has(m) ? heat() : RAMP).filter((_, i) => i % 5 === 0).join(', ')})` }} />
               {NAME[m]}
             </button>
           )
@@ -184,7 +196,7 @@ export default function MapLine(props: { session: Session }) {
         : colour?.kind === 'painted' && mode !== 'off' ? (
           <p class="line-key" ref={keyRef} data-line-legend={`${colour.loText}|${colour.hiText}`} title={keyTip || undefined}>
             <span>{lo}</span>
-            <i aria-hidden="true" style={{ background: `linear-gradient(90deg, ${RAMP.map((c, k) => `${c} ${(k / RAMP.length) * 100}% ${((k + 1) / RAMP.length) * 100}%`).join(', ')})` }} />
+            <i aria-hidden="true" style={{ background: `linear-gradient(90deg, ${(HEATED.has(mode) ? heat() : RAMP).map((c, k) => `${c} ${(k / RAMP.length) * 100}% ${((k + 1) / RAMP.length) * 100}%`).join(', ')})` }} />
             <span>{hi}</span>
           </p>
         ) : null}

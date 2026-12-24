@@ -16,7 +16,6 @@ import { DELTA_GRID_N, lapDelta, type LapDelta } from '../analysis/delta'
 import { pyFixed } from '../analysis/ideal'
 import type { Lap, Session } from '../contracts'
 import { strokePolyline } from './canvas'
-import { inkOf } from './ink'
 import './chartHands.css'
 import { U } from './format'
 import { chartMarker } from './marker'
@@ -153,7 +152,7 @@ export function attach(s: Session): Hands | null {
     })
     g.restore()
   }
-  const swatch = (k: number): string => `<svg viewBox="0 0 24 2" aria-hidden="true"><path d="M0 1h24" stroke="${k ? SERIES[k] : inkOf(canvas!).slots[0]}" stroke-width="2" stroke-dasharray="${DASH[k]!.map((d) => d * 1.5).join(' ')}"/></svg>`
+  const swatch = (k: number): string => `<svg viewBox="0 0 24 2" aria-hidden="true"><path d="M0 1h24" stroke="${SERIES[k]}" stroke-width="2" stroke-dasharray="${DASH[k]!.map((d) => d * 1.5).join(' ')}"/></svg>`
   /** The curves' names, each one's way off the chart, and the ticks in the table. */
   function legend(): void {
     const p = v!.primary, prov = s.track.provisional

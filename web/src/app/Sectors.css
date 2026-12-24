@@ -19,7 +19,8 @@
 .map-ctl button:disabled { opacity: .45; }
 .slot-map .sector-hs { inset: 44px 0; }
 .slot-map .sector-h { opacity: 1; }
-.slot-map.editing { outline: 2px solid var(--flame, var(--acc)); outline-offset: -2px; }
+.slot-map .sector-h::after { background: var(--sf1); border-color: var(--fg-2); } .slot-map .sector-h.start::after { border-color: var(--flame); }
+.slot-map.editing::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--flame); border-radius: inherit; pointer-events: none; }
 /* Where the map is small its sentence would cover the track: the caption at the line says it, and the handles read it out. */
 .slot-map { container: map / inline-size; }
 @container map (max-width: 520px) { .start-why { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
