@@ -326,6 +326,21 @@ const WALKS = {
     for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
     return `${ROUTES.length} routes`
   },
+  /** The pages round and round (WEB-242): what is left of them once the browser has cleared up is no more after five rounds than after two. */
+  'long-use': async ({ page, ctx, go }) => {
+    const c = await ctx.newCDPSession(page), nodes = []
+    await c.send('Performance.enable')
+    for (let round = 1; round <= 5; round++) {
+      for (const r of ['#/', '#/watch', '#/compare/s156/s1', '#/lap/s20', '#/u/apex_otter', '#/library']) { await go(r); await page.waitForTimeout(350) }
+      await go('#/about')
+      await page.waitForTimeout(300)
+      if (round !== 2 && round !== 5) continue
+      for (let i = 0; i < 3; i++) { await c.send('HeapProfiler.collectGarbage'); await page.waitForTimeout(100) }
+      nodes.push((await c.send('Performance.getMetrics')).metrics.find((m) => m.name === 'Nodes').value)
+    }
+    expect(nodes[1] < nodes[0] + 1500, `the page keeps what it left: ${nodes.join(' nodes, then ')}`)
+    return `${nodes.join(' nodes, then ')}`
+  },
   'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await demo({ go, on })
     for (const width of [390, 360]) {

@@ -123,6 +123,7 @@ export class SeamFilm extends EventTarget {
   private frame(i: 0 | 1, now: number, m: VideoFrameCallbackMetadata): void {
     if (i && this.over && !this.films[1].paused) this.cross()
     if (i !== this.at) return
+    if (i && this.held) this.quiet()
     const all = this.asked, told = i ? { ...m, mediaTime: m.mediaTime + this.seam } : m
     this.asked = []
     for (const f of all) f(now, told)
@@ -133,7 +134,7 @@ export class SeamFilm extends EventTarget {
     for (const t of this.timers) clearTimeout(t)
     const left = (this.seam - this.films[0].currentTime) / this.rate
     // The screen is the second's as the first one's last frame is over: it stands on its own first frame, which nothing would tell of.
-    this.timers = [setTimeout(() => this.start(), Math.max(0, left - START_S / this.rate) * 1000), setTimeout(() => { const v = this.films[1]; if (this.over && !v.paused && v.readyState >= 3) this.cross() }, Math.max(0, left) * 1000)]
+    this.timers = [setTimeout(() => this.start(), Math.max(0, left - START_S / this.rate) * 1000), setTimeout(() => { const v = this.films[1]; if (this.over && !v.paused && v.readyState >= 3) { this.cross(); this.hold(() => v.currentTime === 0) } }, Math.max(0, left) * 1000)]
   }
   private start(): void {
     if (this.over || this.at || !this.on) return
@@ -146,8 +147,10 @@ export class SeamFilm extends EventTarget {
   /** The first is at its end. */
   private end(): void {
     this.start()
-    if (this.over) this.timers.push(setTimeout(() => { if (this.over && !this.held) { this.held = true; this.tell('hold') } }, HOLD_MS))
+    if (this.over) this.hold(() => this.over)
   }
+  /** The film stands: if it still does in a moment, that is said. */
+  private hold(stands: () => boolean): void { this.timers.push(setTimeout(() => { if (this.on && !this.held && stands()) { this.held = true; this.tell('hold') } }, HOLD_MS)) }
   private cross(): void {
     this.at = 1
     this.show(1)
