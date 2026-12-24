@@ -42,3 +42,6 @@ dialog.k-sheet.mk-dialog { max-height: none; } .mk-dialog .k-sheet-top { display
   .mk[data-step="2"] .mk-view > .k-art { left: auto; width: 46%; } .mk[data-step="2"] .mk-over { padding-top: var(--s4); }
   .mk:has(.mk-panel) .mk-view { display: none; } .mk:has(.mk-panel) { grid-template: "top" auto "side" minmax(0, 1fr) / 100%; }
 }
+.mk-from { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); } .mk-from > .k-btn { flex: none; min-height: 44px; }
+/* All of what goes along is read, the weight and who sees it above all (WEB-283). */
+.mk-row.whole > b { padding-block: var(--s2); white-space: normal; text-wrap: balance; }

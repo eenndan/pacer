@@ -1,0 +1,3 @@
+/* What a lap was driven with, on its page (WEB-283). */
+.lp-about .lp-setup { margin-bottom: var(--s2); } .lp-about .lp-setup p { display: flex; gap: var(--s2); margin: 0; font-size: 14px; line-height: 20px; } .lp-setup .k-icon { flex: none; color: var(--fg-2); } .lp-setup small { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--s2); color: var(--fg-2); font-size: 13px; }
+.lp-about .lp-setup .lp-far { flex-wrap: wrap; gap: 0 6px; padding-left: 26px; color: var(--fg-2); } .lp-far > b { color: var(--fg); font-weight: 650; }

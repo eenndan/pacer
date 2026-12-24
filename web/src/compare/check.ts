@@ -345,6 +345,17 @@ for (const t of w.tracks) {
   eq('places at the line', [two, rough].map((a) => raceAt(a.laps, 99, 0, a.asks).map((r) => r.place)), [[1, 2], [1, 1]])
 }
 
+{ // WEB-283: what laps were driven with; what differs is said, never a time.
+  const { alike, apart, mostAlike, said } = await import('../social/setup'), a = { kartType: 'Two-stroke', tyres: { n: 40, of: 'laps' }, weightKg: 184 } as const, b = { kartType: 'Four-stroke', tyres: { n: 2, of: 'laps' }, weightKg: 162 } as const
+  eq('a setup said', [said(a), said({ tyres: { n: 0, of: 'sessions' } }), said({ tyres: { n: 1, of: 'sessions' }, weightKg: 162.5 }), said(undefined)], [['Two-stroke', 'tyres 40 laps', '184 kg'], ['new tyres'], ['tyres 1 session', '162.5 kg'], []])
+  eq('what differs', [apart(a, b), apart(b, a), apart(a, a), apart(a, undefined), apart(a, { tyres: { n: 2, of: 'sessions' } }), apart({ weightKg: 160.3 }, { weightKg: 160.1 })], [['Two-stroke v four-stroke', 'tyres 38 laps older', '22 kg heavier'], ['Four-stroke v two-stroke', 'tyres 38 laps newer', '22 kg lighter'], [], [], [], ['0.2 kg heavier']])
+  const of = (setup: object | undefined, more: object = {}) => ({ id: 'x', vehicleClass: 'Senior', conditions: 'Dry', lapTimeS: 50, setup, ...more }) as unknown as LapPost
+  eq('alike', [alike(of(a), of({ ...a, weightKg: 180 })), alike(of(a), of(b)), alike(of(a), of(a, { conditions: 'Wet' })), alike(of(a), of(undefined)), alike(of(a), of({ weightKg: 195 })), alike(of({ kartType: 'Gearbox' }), of({ weightKg: 180 })), alike(of(a), of({ kartType: a.kartType }))], [['same kart type', '4 kg apart', 'tyres as old'], null, null, null, null, null, null])
+  const all = [of(undefined), of({ weightKg: 180 }), of(a, { lapTimeS: 53 }), of(a, { lapTimeS: 51 })]
+  eq('the most alike first, and no lap dropped from the list given', [mostAlike(of(a), all).map((x) => [x.post.lapTimeS, x.why.length]), all.length], [[[51, 3], [53, 3], [50, 1]], 4])
+  const kits = w.posts.filter((p) => p.setup)
+  eq("the sample drivers'", [kits.length > w.posts.length / 2, kits.length < w.posts.length, kits.every((p) => p.setup!.weightKg === undefined || (p.setup!.weightKg >= 100 && p.setup!.weightKg <= 300))], [true, true, true])
+}
 // WEB-284: several passes of a corner against one lap, counted by the limits of a comparison.
 {
   const went = (min: number, ms: number, level = 100) => ({ min, ms, level }), base = went(20, 3000)
