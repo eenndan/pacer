@@ -16,6 +16,8 @@ const CHECKS = {
   hostile: [tsx, 'src/demux/hostile.ts'],
   gmeter: [tsx, 'src/analysis/gmeter_check.ts'],
   friends: [tsx, 'src/friends/check.ts'],
+  clubs: [tsx, 'src/clubs/check.ts'],
+  talk: [tsx, 'src/talk/check.ts'],
   outside: [tsx, 'src/social/hostile.ts'],
   pair: [tsx, 'src/social/pair_check.ts'],
   backup: [tsx, 'scripts/contract/backup_check.ts'],

@@ -3976,5 +3976,37 @@ if (!realFiles.length) {
     + `${Object.entries(max).map(([k, v]) => `${k} ${v.toExponential(2)}`).join(', ')}; ${ghosts} ghosts, ${undrawn} not drawn; ≤ ${ms.toFixed(0)} ms to load one`)
 }
 
+// ---- WEB-254: the marker between two fixes and the tail behind it (trail.ts), by the rules of studio/timeline.py's trace_point_at and trace_tail
+{
+  const T = await import(pathToFileURL(join(here, 'trail.ts')).href)
+  let seed = 254, asked = 0, held = 0, cut = 0, off = 0
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+  for (let run = 0; run < 40; run++) {
+    const t = [], x = [], y = []
+    for (let i = 0, at = 5; i < 120; i++, at += rnd() < 0.06 ? 0.36 + 2 * rnd() : 0.1) { t.push(at); x.push(50 * Math.cos(at / 7)); y.push(30 * Math.sin(at / 5)) }
+    for (let k = 0; k < 60; k++) {
+      const q = t[0] - 1 + rnd() * (t[119] - t[0] + 2), span = 0.05 + rnd() * 2.35, p = T.pointAt(t, x, y, q), path = T.trail(t, x, y, q, span), end = path[path.length - 1]
+      asked++
+      // said the plain way: over every fix, no search
+      let i = t.findLastIndex((v) => v <= q), want
+      if (i < 0) want = [x[0], y[0], t[0]]
+      else if (i === 119) want = [x[119], y[119], t[119]]
+      else if (t[i + 1] - t[i] > 0.35) { held++; if (q - t[i] >= t[i + 1] - q) i++; want = [x[i], y[i], t[i]] }
+      else { const f = (q - t[i]) / (t[i + 1] - t[i]); want = [x[i] * (1 - f) + x[i + 1] * f, y[i] * (1 - f) + y[i + 1] * f, q] }
+      off = Math.max(off, ...want.map((v, j) => Math.abs(v - p[j])))
+      if (end[0] !== p[0] || end[1] !== p[1]) fail(`tail at ${q}: does not end on the marker`)
+      // no piece of it runs over a dropout: every one is between two neighbouring fixes, or their ends
+      const inside = t.filter((v) => v > q - span && v <= q), gap = inside.findLastIndex((v, j) => j > 0 && v - inside[j - 1] > 0.35)
+      if (gap > 0) { cut++; if (path.length > inside.length - gap + 1) fail(`tail at ${q}: ${path.length} points over a dropout`) }
+      const parts = T.steps(path), len = (l) => l.reduce((a, c, j) => a + (j ? Math.hypot(c[0] - l[j - 1][0], c[1] - l[j - 1][1]) : 0), 0), whole = len(path)
+      if (whole > 0 ? parts.length !== 6 || parts.some((l) => Math.abs(len(l) - whole / 6) > 1e-9) || parts.some((l, j) => j && Math.hypot(l[0][0] - parts[j - 1].at(-1)[0], l[0][1] - parts[j - 1].at(-1)[1]) > 1e-9) : parts.length) fail(`tail at ${q}: its steps`)
+    }
+  }
+  const g = T.growing(), told = [10, 10.5, 13, 14, 15.3, 15.5, 14, 14.1].map(g)
+  if (JSON.stringify(told.map((v) => Math.round(v * 10) / 10)) !== '[0,0.5,0,1,2.3,2.4,0,0.1]') fail(`tail after a jump: ${told}`)
+  if (!(off <= 1e-9) || held < 100 || cut < 100) fail(`marker between fixes: max |Δ| ${off}, ${held} held, ${cut} cut`)
+  console.log(`the marker and its tail: ${asked} moments, max|Δ| ${off.toExponential(1)}, ${held} held at a dropout, ${cut} cut there`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

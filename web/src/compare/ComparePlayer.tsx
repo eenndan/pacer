@@ -21,6 +21,8 @@
 //   sameCamera   False: Wipe and Ghost say that the cameras differ.
 //   drawings     Shown at their place, for `holdS` while it plays. onSave: turns the pencil on; gets the drawing and the words typed.
 //   actions      Your own buttons, at the end of the row of views.
+//   look, onLook, show, onDrawing   For a talk over the pictures (web/src/talk): the look (seam, mix, zoom, view) out at each change, and
+//                back in; what is being drawn, shape by shape, null when the pencil is put down; and a drawing to show now, wherever play is.
 //
 // Keys: Space K play · ← → , . one frame · Shift+← → 1 % · [ ] speed · L loop · S same place / same start · V swap · M sound ·
 // F full screen · B held: B alone · W next view, Shift+1-5 a view · X turns the seam · + - zoom, Alt+arrows pan · D draw · Esc.
@@ -73,6 +75,7 @@ export interface ComparePlayerProps {
   sound?: Sound; onSound?: (s: Sound) => void
   focus?: 0 | 1; level?: number; chrome?: 'full' | 'bare'; hotkeys?: boolean; sameCamera?: boolean
   drawings?: readonly Drawing[]; onSave?: (d: Drawing, text: string) => void
+  look?: Partial<Look>; onLook?: (l: Look) => void; show?: Drawing | null; onDrawing?: (d: Drawing | null) => void
   actions?: ComponentChildren
   /** What the two are called on the page round it; a place in a list from 1. */
   numbers?: readonly [number, number]
@@ -279,8 +282,15 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const step = (n: number) => { release(); engine.current?.step(n) }
 
   // ---- the look ----
-  const put = (l: Partial<Look>) => { Object.assign(look, l); if (stage.current) applyLook(stage.current, look) }
+  const put = (l: Partial<Look>) => { Object.assign(look, l); if (stage.current) applyLook(stage.current, look); now.props.onLook?.(look) }
   useLayoutEffect(() => { put({ view, wipeAxis: axis, ...(look.view === view ? {} : { pip: { ...look.pip, big: 0 as const } }) }) }, [view, axis, two])
+  useLayoutEffect(() => {
+    if (!props.look) return
+    const { view: _, ...l } = props.look
+    put(l)
+    if (l.wipeAxis) setAxis(l.wipeAxis)
+    if (l.zoom) setK(l.zoom.k)
+  }, [props.look])
   const zoom = (z: Look['zoom']) => { put({ zoom: fit(z) }); if (look.zoom.k !== k) setK(look.zoom.k) }
   const zoomBy = (by: number) => zoom(zoomAt(look.zoom, look.zoom.k * by, 0.5, 0.5))
   const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(view) && films ? '1' : '' }
@@ -398,25 +408,30 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [Layer, setLayer] = useState<typeof import('./DrawLayer') | null>(null)
   const [drawing, setDrawing] = useState<{ pen: Pen; shapes: { on: 0 | 1; s: Shape }[] } | null>(null)
   const layer = () => (Layer ? Promise.resolve() : import('./DrawLayer').then((m) => setLayer(m)))
-  useEffect(() => { if (drawings.length) void layer().catch(console.error) }, [drawings.length > 0])
+  useEffect(() => { if (drawings.length || props.show) void layer().catch(console.error) }, [drawings.length > 0 || !!props.show])
   const pencil = () => {
     if (!props.onSave || drawing) return
     release()
     if (engine.current?.playing) engine.current.toggle()
     layer().then(() => setDrawing({ pen: { tool: 'pen', ink: 'white' }, shapes: [] }), console.error)
   }
-  const save = (text: string) => {
-    if (!drawing) return
+  const drawn = (): Drawing | null => {
+    if (!drawing) return null
     const layers = ([a, b] as const).flatMap((s, i) => {
       const shapes = drawing.shapes.filter((x) => x.on === i).map((x) => x.s)
       return s?.clip && shapes.length ? [{ postId: s.clip.id, clipS: Math.round(atFraction(s.clip.t, now.seen[i]!) * 1e4) / 1e4, shapes }] : []
     })
-    setDrawing(null)
-    if (layers.length) props.onSave?.({ v: 1, at: now.aim, layers, holdS: HOLD_S }, text)
+    return layers.length ? { v: 1, at: now.aim, layers, holdS: HOLD_S } : null
   }
+  const save = (text: string) => {
+    const d = drawn()
+    setDrawing(null)
+    if (d) props.onSave?.(d, text)
+  }
+  useEffect(() => { props.onDrawing?.(drawn()) }, [drawing?.shapes])
   const glass = (i: 0 | 1, s: PlayerSide) => {
     if (!Layer || !s.clip) return null
-    const mine = drawing?.shapes.filter((x) => x.on === i).map((x) => x.s) ?? [], theirs = shownDrawing?.layers.filter((l) => l.postId === s.clip!.id).flatMap((l) => l.shapes)
+    const mine = drawing?.shapes.filter((x) => x.on === i).map((x) => x.s) ?? [], theirs = (props.show === undefined ? shownDrawing : props.show)?.layers.filter((l) => l.postId === s.clip!.id).flatMap((l) => l.shapes)
     if (!drawing && !theirs?.length) return null
     const pane = a.clip ? a.clip.width / a.clip.height : s.clip.width / s.clip.height, own = s.clip.width / s.clip.height, w = Math.min(1, own / pane), h = Math.min(1, pane / own)
     return <Layer.Glass shapes={drawing ? mine : theirs!} pen={drawing?.pen ?? null} name={s.name} box={{ x: (1 - w) / 2, y: (1 - h) / 2, w, h }} onShape={(x) => setDrawing((d) => d && { ...d, shapes: [...d.shapes, { on: i, s: x }] })} />

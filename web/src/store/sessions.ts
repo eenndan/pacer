@@ -9,7 +9,7 @@ import type { ChapterFile, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
 import { hasMph } from '../analysis/mph'
 import { U } from '../app/format'
-import { change, get, getAll, write, type Write } from './db'
+import { change, get, getAll, type Write } from './db'
 
 export const MAX_RECENT = 20
 /** WEB-127: every recording's record stays, for the library; so many of the newest keep their computed Session too (a few
@@ -140,14 +140,6 @@ export function setCount(n: number): void {
   } catch {
     /* storage off: the list just appears without reserved space */
   }
-}
-
-export async function forget(id: string): Promise<void> {
-  await write([
-    { store: 'sessions', del: id },
-    { store: 'cache', del: id },
-  ])
-  setCount((await listSessions()).length)
 }
 
 /** The oldest computed Sessions but for the newest `keep` and that of `but`: they go, and their records stay. */

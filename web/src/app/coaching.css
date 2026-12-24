@@ -41,3 +41,4 @@
 .phase .loss i { background: #ff5c5c80; } .phase .loss.most i { background: var(--loss); }
 .phase .loss.most :is(b, em) { color: var(--fg); }
 .phase .gain i { background: var(--gain); }
+.co-brief { margin-top: var(--s3); }

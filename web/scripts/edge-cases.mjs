@@ -435,6 +435,9 @@ async function newPage(base = site.url, ctxOpts = {}) {
   page.on('console', (m) => isError(m) && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
   await page.addInitScript(() => {
     window.__csp = []
+    // What the browser answered to each removal of a file, for a case that finds one left.
+    const remove = globalThis.FileSystemFileHandle?.prototype.remove, said = window.__removals = []
+    if (remove) FileSystemFileHandle.prototype.remove = function (...a) { return remove.apply(this, a).then(() => { said.push('removed') }, (e) => { said.push(e.name); throw e }) }
     addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
     window.showSaveFilePicker = async (o) => {
       const dir = await navigator.storage.getDirectory()
@@ -894,7 +897,7 @@ const cases = {
     })
     let left
     for (const end = Date.now() + 5000; (left = await there()) !== null && Date.now() < end;) await page.waitForTimeout(100)   // taken away just after the panel says so
-    expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
+    expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left}); its removals: ${await page.evaluate(() => window.__removals.join(', ') || 'none')}`)
     // WEB-69: the line's promise kept — the held drop opens once the export ends, the line goes.
     const opened = await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n &&
       !document.querySelector('.error'), [LAPS, before], { timeout: 60000 }).then(() => true, () => false)
@@ -961,7 +964,11 @@ const cases = {
     expect((await open(page, gp())) === 'laps', 'no laps')
     await exportStart(page)
     // "Exporting 0%" stands there before a file is picked.
-    await page.waitForFunction(() => window.__savedAs && /[1-9]\d*%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
+    // On CI's processor, three cases at once, a green run waited most of 15 s for the first frames (WEB-251). A failure says how far it was.
+    const far = () => page.evaluate(() => ({ kind: document.querySelector('[data-export]')?.dataset.export, says: ['.xp-open', '.export-foot'].map((q) => document.querySelector(q)?.textContent).join(', '), name: window.__savedAs }))
+    let is = await far()
+    for (const end = Date.now() + 60000; is.kind === 'running' && !(is.name && /[1-9]\d*%/.test(is.says)) && Date.now() < end; is = await far()) await page.waitForTimeout(50)
+    expect(is.kind === 'running' && /[1-9]\d*%/.test(is.says), `no export under way to reload in: ${JSON.stringify(is)}`)
     const name = await page.evaluate(() => window.__savedAs)
     expect(name, 'the export wrote before a file was picked: nothing to look for')
     await page.reload()

@@ -92,6 +92,7 @@ function Sheet(props: SheetOf) {
   // library_dialog._ideal_cell: nothing where it is the best lap itself.
   const sum = figures(rec), ideal = sum?.idealS ?? null, same = ideal !== null && rec.fastestS !== null && Math.abs(ideal - rec.fastestS) < 5e-4, trust = unsure(rec) ? 'provisional' : sum?.trust ?? ''
   const written = summaryLine(rec.diary), note = rec.diary?.notes, [said, more] = props.files ? FILES[props.files] : ['Files …', '']
+  const { session: up, demo, files: of } = store.get(), beside = up && !demo && rec.track && up.track.name === rec.track && rec.fastestN !== null && up.summary.fastestN !== null && homeOf([rec], up.key, refsOf(of)) === undefined
   if (doing === 'name') return (
     <form class="lib-form" onSubmit={save}>
       <input name="title" aria-label={`Name of ${rec.name}`} maxLength={TITLE_MAX} defaultValue={name} autocomplete="off" ref={(i) => { if (i && !i.dataset.on) { i.dataset.on = '1'; i.focus(); i.select() } }} />
@@ -100,7 +101,7 @@ function Sheet(props: SheetOf) {
   )
   if (doing === 'remove') return (
     <div class="lib-form" role="group" aria-label={`Remove ${name}?`}>
-      <p><b>Goes</b><br />Its laps and telemetry in this browser{known(rec) ? ` (${size(rec.lib!.bytes)})` : ''}, its name and sector lines, {rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
+      <p><b>Goes</b><br />Its laps and telemetry in this browser{known(rec) ? ` (${size(rec.lib!.bytes)})` : ''}, its name and sector lines, {rec.marks?.length ? 'your marks, ' : ''}{rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
       <p><b>Stays</b><br />The video files themselves{shared.length ? `, what you shared from it (${shared.length})` : ''}{rec.track ? `, and your best time at ${rec.track}` : ''}.</p>
       <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); remove(rec).then((r) => { close(); props.onGone(r) }, failed) }}>Remove it</button><button type="button" class="k-btn" onClick={() => set(null)}>Keep it</button>
     </div>
@@ -119,6 +120,8 @@ function Sheet(props: SheetOf) {
       {rec.cached && rec.fastestN !== null ? <SheetRow icon={<Icon name="flag-checkered" />} title="Post a lap" onClick={() => { close(); setTimeout(() => void import('./PostSource').then((m) => m.postKept(props.k)), 220) }} /> : null}
       {rec.cached && rec.fastestN !== null ? <SheetRow icon={<Icon name="images" />} title="Recap" href={to.recap(`r.${token}`)} /> : null}
       {rec.cached && rec.fastestN !== null && props.many ? <SheetRow icon={<Icon name="square-split-horizontal" />} title="Compare" href={to.mine(`${token}.${rec.fastestN}`)} /> : null}
+      {/* WEB-254: library_dialog's "Use as reference for the open session" */}
+      {beside ? <SheetRow icon={<Icon name="square-split-horizontal" />} title="Compare with the open recording" onClick={() => { close(); location.hash = '#/analyse'; void import('../app/best').then((m) => m.beside(rec)) }} /> : null}
       {shared.map((s) => <SheetRow key={s.href} icon={<Icon name="share-network" />} title={`Shared: ${s.label}`} href={s.href} />)}
       <SheetRow icon={<Icon name="sun" />} title="Session record" line={[written, note?.replace(/\s+/g, ' ')].filter(Boolean).join(' · ') || 'Weather, tyres, a note'} onClick={record} />
       <SheetRow icon={<Icon name="pencil-simple" />} title="Rename" line={rec.title ? rec.name : undefined} onClick={() => set('name')} />
@@ -254,7 +257,7 @@ export default function Library() {
       </header>
       <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }, { value: 'friends', label: 'Friends' }]} />
       {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
-        <First title="Your track days, kept here" line="Each video you add, with its laps." />
+        <First title="Your track days" line="Every video you add, lap by lap." />
       ) : (
         <>
           {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => k.rec.track === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}

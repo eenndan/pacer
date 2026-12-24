@@ -2,10 +2,11 @@
 // names here, each field held to its range, as social/backupCheck.ts does for the laps: one of another shape would stop every page that lists it,
 // at every start. A new collection, or a new field of one, belongs here too; scripts/contract/backup_check.ts looks for the collections. Pure, no DOM.
 import { drawingOf, markOf, NOTE_MAX, TITLE_MAX, WORDS_MAX } from '../friends/letter'
+import { keyOf, meetOf } from '../clubs/rules'
 import { CONDITIONS, CORNERS_MAX, VEHICLE_CLASSES, VISIBILITIES } from '../social/contracts'
 import { plainText } from '../social/outside'
 import type { Dump, Kept } from './store'
-import { DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
+import { CLUB_NOTE_MAX, DUEL_DAYS, DUEL_FORMATS, GROUP_MAX, MESSAGE_MAX, NOTES_MAX, REACTIONS } from './types'
 
 type Obj = Record<string, unknown>
 type Of = (v: unknown) => unknown
@@ -50,9 +51,12 @@ export const SHAPES: Record<string, Of> = {
   reviews: of({ ...liked, first: corner, summary: text(500), notes: list(of({ ...place, id, kind: one('keep', 'try', 'question'), text: text(WORDS_MAX), 'done?': yes }), 20) }), 'review-marks': of(liked),
   threads: of({ ...said, people: list(id, GROUP_MAX), 'name?': text(80, 1) }), messages: of({ ...said, thread: id, text: text(MESSAGE_MAX), 'attach?': attach, 'replyTo?': id, 'deleted?': yes }),
   'thread-marks': of({ id, by: id, thread: id, 'seen?': at, 'muted?': yes, 'left?': at, 'accepted?': yes }),
-  duels: of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
-    'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) }),
+  // Laps the sample opponent drove for it are in no backup: while it runs they drive again (WEB-261).
+  duels: (v) => { const { drove, ...k } = of({ id, by: id, to: id, trackId: id, vehicleClass: one(...VEHICLE_CLASSES), 'conditions?': one(...CONDITIONS), format: one(...DUEL_FORMATS), days: one(...DUEL_DAYS), askedAt: at, 'answer?': of({ at, yes: one(true, false) }), 'drove?': int(0, 1000),
+    'result?': of({ from: side, to: side, scores: score, starts: score, 'winner?': one('from', 'to', 'level'), 'corners?': of({ from: int(0, CORNERS_MAX), to: int(0, CORNERS_MAX), level: int(0, CORNERS_MAX) }) }) })(v) as Obj; return k.result && drove !== undefined ? { ...k, drove } : k },
   'duel-talk': of({ ...said, duelId: id, text: text(500, 1) }),
+  'club-days': of({ ...said, club: id, day: (v) => (typeof v === 'string' && meetOf(v) ? id(v) : no()), 'title?': text(TITLE_MAX, 1) }), 'club-corners': of({ ...said, club: id, week: int(0, 1e5), track: id, vehicleClass: one(...VEHICLE_CLASSES), corner }),
+  'club-notes': of({ ...said, club: id, track: id, vehicleClass: one(...VEHICLE_CLASSES), corner, text: text(CLUB_NOTE_MAX, 1) }), 'club-guests': of({ ...said, club: id, user: id }), 'club-covers': of({ ...said, track: id }),
   guesses: of({ id, by: id, week: int(0, 1e5), a: id, b: id, quicker: one('a', 'b'), corner: int(0, CORNERS_MAX) }),
 }
 /** A record out of a backup, made anew; null: it does not hold; undefined: a collection this build knows nothing of. */
@@ -61,4 +65,11 @@ export function shaped(r: unknown, by: string): Dump[number] | null | undefined 
   if (typeof c !== 'string') return null
   if (!Object.hasOwn(SHAPES, c)) return /^[a-z][a-z-]{1,30}$/.test(c) ? undefined : null
   try { return obj(v).by === by ? { c, v: SHAPES[c]!(v) as Kept } : null } catch { return null }
+}
+
+/** A record at a track that is here under another id (WEB-261): `trackId`, `track`, and the first word of a club day's key. */
+export function atTracks<T extends object>(v: T, tracks: ReadonlyMap<string, string>): T {
+  const was = v as { trackId?: unknown; track?: unknown; day?: unknown }, to = (id: unknown): string | undefined => (typeof id === 'string' ? tracks.get(id) : undefined)
+  const a = to(was.trackId), b = to(was.track), m = typeof was.day === 'string' ? meetOf(was.day) : null, c = m && to(m.track)
+  return a || b || c ? { ...v, ...(a ? { trackId: a } : {}), ...(b ? { track: b } : {}), ...(c ? { day: keyOf({ ...m!, track: c }) } : {}) } : v
 }

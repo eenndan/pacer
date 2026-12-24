@@ -11,8 +11,10 @@
 .cc-sides { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s3); }
 .cc-side { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .cc-who { display: grid; min-width: 0; }
-.cc-name { display: flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; line-height: 18px; font-weight: 600; }
+.cc-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
 .cc-name > i { flex: none; width: 16px; height: 16px; border-radius: 50%; font: 700 11px/16px inherit; font-size: 11px; line-height: 16px; font-style: normal; font-weight: 700; text-align: center; color: #0b0b0d; background: var(--me); }
+.cc-name > span, .cc-who > .k-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cc.one.tile > .cc-media { aspect-ratio: 16 / 10; } .cc.one.tile > .cc-media::after { content: ""; position: absolute; inset: 45% 0 0; background: var(--g-scrim); } .cc-time { position: absolute; z-index: 1; left: var(--s3); bottom: var(--s2); color: #fff; }
 .cc-side.s1 .cc-name > i { background: var(--rival); }
 [data-theme=light] .cc-name > i { color: #fff; }
 .cc-line { min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

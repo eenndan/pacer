@@ -25,16 +25,16 @@ export function RaceLadder(props: { st: Studio; below?: boolean }) {
     end.current!.hidden = st.at < 0.999
   }, [slots])
   const order = slots.map((x, i) => ({ x, i })).sort((a, b) => a.x.post.lapTimeS - b.x.post.lapTimeS)
-  const where = answer ? decidedIn(answer) : null, first = order[0] ? nameIn(slots, order[0].x) : ''
+  const where = answer ? decidedIn(answer) : null, first = order[0] ? nameIn(slots, order[0].x, slots[st.s.focus]) : ''
   return (
     <div class={`cs-race ${props.below ? 'below' : ''}`} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
       <ol ref={box} class="cs-ladder" style={{ height: `${slots.length * ROW}px` }}>
-        {slots.map((x, i) => <li key={x.key}><i class="cs-dot" data-slot={i}>{i + 1}</i><b>{nameIn(slots, x)}</b><span class="g tnum" /></li>)}
+        {slots.map((x, i) => <li key={x.key}><i class="cs-dot" data-slot={i}>{i + 1}</i><b>{nameIn(slots, x, slots[st.s.focus])}</b><span class="g tnum" /></li>)}
       </ol>
       <div class="cs-race-rate" role="group" aria-label="Race speed">{[1, 2, 4].map((r) => <button key={r} type="button" aria-pressed={rate === r} onClick={() => st.set({ rate: r })}>{r}×</button>)}</div>
       <div ref={end} class="cs-race-end" hidden>
         <p class="k-head">{first} {first === 'You' ? 'win' : 'wins'}</p>
-        {order.map(({ x, i }, k) => <p key={x.key} class="tnum"><i class="cs-dot" data-slot={i}>{i + 1}</i><span>{nameIn(slots, x)}</span><b>{k ? gap(x.post.lapTimeS - order[0]!.x.post.lapTimeS) : lapTime(x.post.lapTimeS)}</b></p>)}
+        {order.map(({ x, i }, k) => <p key={x.key} class="tnum"><i class="cs-dot" data-slot={i}>{i + 1}</i><span>{nameIn(slots, x, slots[st.s.focus])}</span><b>{k ? gap(x.post.lapTimeS - order[0]!.x.post.lapTimeS) : lapTime(x.post.lapTimeS)}</b></p>)}
         {where ? <p class="k-meta">Decided at {answer!.parts[where.part]!.name}: {(where.gainMs / 1000).toFixed(2)} s</p> : null}
         <button type="button" class="k-btn small" onClick={() => { st.seek(0); if (!playing) st.toggle() }}><Icon name="arrow-counter-clockwise" size={18} />Again</button>
       </div>

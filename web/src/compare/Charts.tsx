@@ -13,7 +13,7 @@ const LABEL: Record<Channel, string> = { delta: 'Gap', speed: 'Speed', across: '
 export function Charts(props: { st: Studio; phone?: boolean }) {
   const { st, phone } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), window = useStudio(st, (s) => s.window), part = useStudio(st, (s) => s.part), channels = useStudio(st, (s) => s.channels), playing = useStudio(st, (s) => s.playing)
   const shown = slots.length < 2 ? channels.filter((c) => c !== 'delta') : channels, laps = st.laps
-  const model = useMemo((): ChartModel => ({ laps: laps.map((lap, slot) => ({ lap, slot, name: nameIn(slots, slots[slot]!), spans: answer?.spans[slot] })), focus, window, channels: shown.length ? shown : ['speed'], corners: answer?.corners ?? [], lit: part === null ? null : answer?.parts[part] ?? null }),
+  const model = useMemo((): ChartModel => ({ laps: laps.map((lap, slot) => ({ lap, slot, name: nameIn(slots, slots[slot]!, slots[focus]), spans: answer?.spans[slot] })), focus, window, channels: shown.length ? shown : ['speed'], corners: answer?.corners ?? [], lit: part === null ? null : answer?.parts[part] ?? null }),
     [laps[0], slots, answer, focus, window, channels, part])
   const layout = useRef<ChartLayout | null>(null), box = useRef<HTMLDivElement>(null), now = useRef(model)
   now.current = model

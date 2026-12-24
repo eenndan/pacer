@@ -3,7 +3,10 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
+import { People, people, type Suggested } from '../community/cards/home'
+import '../community/cards/home.css'
 import { lapsOf, reader } from '../community/reader'
+import { Shot } from '../community/Shot'
 import { news } from '../community/news'
 import { onKept } from '../community/store'
 import { commentsAt } from '../community/api/places'
@@ -13,7 +16,6 @@ import { Chip, Empty, Skeleton } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import { ago, when } from '../kit/time'
 import { toast } from '../kit/toast'
-import { TrackArt } from '../kit/TrackArt'
 import { LOOKS, hrefFor, rowsOf, type Row, type Shelf } from './activityRows'
 import './activity.css'
 import { api } from './api'
@@ -31,7 +33,7 @@ const newest = (a: ActivityItem, b: ActivityItem) => b.at - a.at || (a.id < b.id
 export default function Activity() {
   const [items, set] = useState<ActivityItem[] | null>(null), [extra, setExtra] = useState<ActivityItem[]>([]), [next, setNext] = useState<string | null>(null)
   const [error, say] = useState<string | null>(null), [shelf, pick] = useState<Shelf | 'all'>('all'), [laps, setLaps] = useState<ReadonlyMap<string, LapPost>>(new Map()), [mine, setMine] = useState<ReadonlySet<string>>(new Set())
-  const since = useRef<number | null>(null)
+  const since = useRef<number | null>(null), [near, setNear] = useState<Suggested[]>([])
   const read = (at: number) => api.seen(at).then(() => showUnread(0), () => {})   // not kept: the count stays, nothing else
   const more = (cursor: string | null) => standing(() => api.activity(cursor)).then((p) => {
     since.current ??= p.seenAt
@@ -44,6 +46,7 @@ export default function Activity() {
   const rest = () => standing(news).then((all) => { setExtra(all); if (all[0]) return read(all[0].at) }).catch(() => {})
   useEffect(() => {
     void more(null).then(rest)
+    people(8).then(setNear, () => {})
     reader().then((r) => setMine(new Set(r.people.filter((u) => r.follows(r.id, u.id)).map((u) => u.id))), () => {})
     return onKept((names) => { if (names.includes('~scenes')) { void more(null); void rest() } })
   }, [])
@@ -78,6 +81,7 @@ export default function Activity() {
           </section>
         ))}
         {groups.length ? null : <p class="ac-none k-meta">Nothing here yet</p>}
+        {near.length && !next ? <section class="ac-near" aria-labelledby="ac-near"><h2 class="k-head" id="ac-near">Drivers to follow</h2><People people={near} /></section> : null}
         {next ? <button type="button" class="k-btn ac-more" onClick={() => void more(next)}>Show more</button> : null}
       </> : all ? <Empty icon="bell" title="Nothing yet" line="Share a lap, and what others make of it shows here." action={{ label: 'Find drivers', href: '#/explore' }} />
         : error ? null : <div aria-busy="true" aria-label="Loading">{[0, 1, 2, 3, 4].map((i) => <div key={i} class="ac-wait"><Skeleton w={44} h={44} radius={22} /><div><Skeleton w="70%" h={14} /><Skeleton w="35%" h={12} /></div></div>)}</div>}
@@ -104,7 +108,7 @@ function One(props: { row: Row; now: number; fresh: boolean; lap?: LapPost; foll
       </a>
       {row.kind === 'follow' ? <button type="button" class={`k-btn small ${props.followed ? '' : 'ac-strong'}`} aria-pressed={props.followed} aria-label={`Follow ${i.who.name}`} onClick={press}>{props.followed ? 'Following' : 'Follow'}</button>
         : act ? <a class={`k-btn small ${act.strong ? 'ac-strong' : ''}`} href={act.href}>{act.label}</a>
-          : lap ? <a class="ac-lap" href={to.lap(lap.id)} aria-label={`Your ${lapTime(lap.lapTimeS)} at ${lap.track.name}`}>{lap.media?.posterUrl ? <img src={lap.media.posterUrl} alt="" /> : <TrackArt line={lap.trace} />}</a> : null}
+          : lap ? <a class="ac-lap" href={to.lap(lap.id)} aria-label={`Your ${lapTime(lap.lapTimeS)} at ${lap.track.name}`}><Shot post={lap} ratio="3:4" /></a> : null}
       {props.fresh ? <i class="ac-dot" role="img" aria-label="New" /> : null}
     </li>
   )

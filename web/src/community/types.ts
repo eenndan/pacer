@@ -2,6 +2,7 @@
 // Plain JSON, as everything in social/contracts.ts; additive changes only. Times are epoch ms unless the name says seconds.
 import type { Club, Commenters, Conditions, LapPlace, LapPost, LapRef, LapTrace, LeaderboardFilters, Page, Teacher, User, VehicleClass, Visibility } from '../social/contracts'
 import type { Drawing } from '../compare/drawing'
+import type { Talk } from '../talk/clock'
 
 import type { Part, Through } from '../compare/types'
 
@@ -40,9 +41,12 @@ export interface Analysis {
   id: string; author: User; title: string; text: string; a: LapPost; b: LapPost; notes: AnalysisNote[]
   createdAt: number; visibility: Visibility; answers?: string /* analysis id */; answerCount: number
   likeCount: number; likedByMe: boolean; commentCount: number; mine?: boolean; sample?: boolean; editedAt?: number
+  /** Its author talks over it (WEB-252); the sound is talk/keep.ts's, by the analysis's id. */
+  talk?: Talk
 }
-export interface AnalysisDraft { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string }
-export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>>
+export interface AnalysisDraft { key?: string; a: string; b: string; title: string; text?: string; notes: Omit<AnalysisNote, 'id'>[]; visibility: Visibility; answers?: string; talk?: Talk; /** The talk's. */ sound?: Blob }
+/** `talk`: its words, or null: it goes, and its sound. */
+export type AnalysisEdit = Partial<Pick<AnalysisDraft, 'title' | 'text' | 'notes' | 'visibility'>> & { talk?: Talk | null }
 /** One of `lapId`, `handle`, `trackId`, or none for all. */
 export interface AnalysisQuery { lapId?: string; handle?: string; trackId?: string }
 export const NOTES_MAX = 8
@@ -140,6 +144,10 @@ export interface Puzzle {
 export interface Collection { id: string; owner: User; title: string; about: string; visibility: Visibility; items: { post: LapPost; note?: string }[]; mine?: boolean; sample?: boolean }
 export interface CollectionDraft { id?: string; key?: string; title: string; about?: string; visibility: Visibility }
 export const COLLECTION_MAX = 100
+
+// ---- 12 clubs (WEB-256; what a club is: social/contracts.ts) ----------------------------------------------
+
+export const CLUB_NOTE_MAX = 280
 
 /** Who may publish comparisons with my laps, and who may write to me (contracts.ts Privacy.compare, .messages). */
 export type Compares = Commenters

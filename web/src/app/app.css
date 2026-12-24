@@ -29,7 +29,7 @@
 .chip .ic { width: 15px; height: 15px; } .chip > span { overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
 button.chip { position: relative; } button.chip:hover { background: var(--p3); } @media (pointer: coarse) { button.chip::after { content: ""; position: absolute; inset: -10px 0; } }
 .chip.demo-tag { color: var(--hot); }
-.chip.pb-badge { background: var(--rank-pb, var(--faster)); color: var(--on-pb, #04200f); font-weight: 750; }
+.chip.pb-badge, button.chip.pb-badge:hover { background: var(--rank-pb, var(--faster)); color: var(--on-pb, #04200f); font-weight: 750; }
 .head-best { flex: none; } .head-line { display: none; } .head-sub:empty { display: none; }
 .head-time { font-size: 40px; line-height: 38px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .head-time small { font-size: .62em; font-weight: 700; color: var(--mut); letter-spacing: -.02em; }
@@ -266,6 +266,8 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--mini) + 56px); }
   .error { top: auto; bottom: var(--s3); }
 }
+/* Room for the navigation at the window's foot (WEB-251): the body's own is lost where the page is longer than the window. */
+@media (max-width: 767px) { .session { padding-bottom: calc(16px + var(--bar-b, 0px)); } html { scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom)); } }
 /* The export control in the head's row, until its dialog is there (WEB-208). */
 .strip-action:empty { display: none; }
 .strip-action .export { flex-direction: row; align-items: center; gap: 0; width: auto; } .strip-action .export > .primary { width: auto; white-space: nowrap; min-height: 40px; border: 0; border-radius: 99px; padding: 0 16px; background: var(--p2); color: var(--fg); font-size: 14px; font-weight: 650; }

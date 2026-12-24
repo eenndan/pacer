@@ -12,6 +12,7 @@
 
 import type { Session } from '../contracts'
 import { lapTableHover, tableHover, trustHover } from '../analysis/statsHovers'
+import { resting } from './panels'
 
 // WEB-77: the tiles' and charts' prose is a second lazy chunk (StatsHoverTiles.js), fetched the
 // first time one of them is hovered, so the first table hover costs no more than WEB-76's.
@@ -128,7 +129,7 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
   }
   const target = (e: Event) => cellAt(e.target) ?? (e.target as Element | null)?.closest?.('[data-hover]') as HTMLElement | null
   const over = (e: PointerEvent) => {
-    if (e.pointerType === 'touch') return
+    if (e.pointerType === 'touch' || resting(e)) return
     const el = target(e)
     if (el === on) return
     // WEB-89: the pointer over nothing leaves a focus's tooltip up, as out() does. A focus scrolls its
