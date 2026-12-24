@@ -62,7 +62,7 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
     case 'best': return <>
       {head(t.time ? `Best lap of ${t.title}` : `${whose(t)} best lap`, `${b!.post?.track.name ?? t.title}${b!.post ? ` · ${b!.post.vehicleClass}` : ''}`)}
       <div class="rc-art"><TrackArt line={b!.line} run={on} bare /></div>
-      <div class="rc-foot"><LapTime s={b!.timeS} class="rc-hero" /><p class="rc-place">{t.place ? <RankChip rank={t.place.rank === 1 ? 'record' : 'pb'}>P{t.place.rank}</RankChip> : null}{placeLine(t)}{t.place && t.place.rank > 1 && t.place.byS ? <span class="tnum">{t.place.byS.toFixed(3)} to the record</span> : null}</p></div></>
+      <div class="rc-foot"><LapTime s={b!.timeS} class="rc-hero" /><p class="rc-place">{t.place ? <RankChip rank={t.place.rank === 1 ? 'record' : 'off'}>P{t.place.rank}</RankChip> : null}{placeLine(t)}{t.place && t.place.rank > 1 && t.place.byS ? <span class="tnum">{t.place.byS.toFixed(3)} to the record</span> : null}</p></div></>
     case 'laps': { const s = t.session!, first = s.laps.find((l) => !l.off)!; return <>
       {head(`${s.laps.length} laps`, t.gain ? <><b class="tnum">{t.gain.byS.toFixed(3)} s</b> from lap {first.n} to the best</> : `Quickest on lap ${s.bestN}`)}
       <Bars s={s} on={on} />

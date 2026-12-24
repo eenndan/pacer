@@ -1,7 +1,7 @@
 // A shared session (WEB-109): the day in its lap times, as a chart and as a table, and its best lap, which is a lap
 // like any other: it opens on its own page, with its video, its corners and what it can be compared with. Its own chunk.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect } from 'preact/hooks'
 import type { CanvasSize } from '../app/canvas'
 import { THEME, niceStep } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
@@ -82,10 +82,7 @@ const thread = () => import('./Comments')
 export default function SessionPage(props: { id: string }) {
   const load = async () => { const [post, me] = await Promise.all([api.post(props.id), api.me()]); return { post, me } }
   const page = useAsync(load, [props.id])
-  const said = useAsync(() => api.comments(props.id), [props.id])
-  const [pin, setPin] = useState<number | null>(null)
-  const say = useRef<HTMLInputElement>(null)
-  const again = () => { standing(load).then(page.set, () => (location.hash = '#/')); api.comments(props.id).then(said.set, () => {}) }
+  const again = () => { standing(load).then(page.set, () => (location.hash = '#/')) }
   const onHidden = () => { refreshFeed(); again() }
   const { post, me } = page.data ?? {}, session = post?.session
   // A lap shared alone has no session: its own page.
@@ -123,7 +120,7 @@ export default function SessionPage(props: { id: string }) {
         <p class="note">Its corners, its video if it has one, and what to compare it with.</p>
       </section>
       <Laps post={post} session={session} />
-      <Later load={thread} with={{ post, me: me ?? null, onHidden, list: said, corners: [], pin, setPin, say }} />
+      <Later load={thread} with={{ post, onHidden }} />
     </article>
   )
 }
