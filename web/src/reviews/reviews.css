@@ -3,9 +3,9 @@
 .rvs a, .rv a { text-decoration: none; color: inherit; }
 .rvs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 48px; } .rvs-filter { padding: var(--s4) 0 0; }
 .rvs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s6) var(--s5); padding-top: var(--s5); }
-.rt { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; } .rt-art { position: relative; display: block; aspect-ratio: 1 / 1; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .rt-art > .k-art { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform var(--d-4) var(--out); }
-@media (hover: hover) { .rt:hover .k-art { transform: scale(1.03); } }
-.rt-over { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; gap: var(--s2); padding: 72px var(--s4) var(--s4); background: var(--g-scrim); } .rt-over > b { font-size: 22px; line-height: 26px; font-weight: 750; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; } .rt-times { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .rt-times .k-time { font-size: 17px; }
+.rt { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; } .rt-art { position: relative; display: block; aspect-ratio: 5 / 6; border-radius: var(--r-l); overflow: hidden; background: #0b0b0d; color: #f5f5f7; } .rt-art .sh > * { transition: transform var(--d-4) var(--out); }
+@media (hover: hover) { .rt:hover .sh > * { transform: scale(1.04); } }
+.rt-over { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; gap: var(--s2); padding: 96px var(--s4) var(--s4); background: linear-gradient(to top, #0b0b0df2 0, #0b0b0dcc 55%, #0b0b0d00); } .rt-over > b { font-size: 24px; line-height: 27px; font-weight: 750; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; } .rt-times { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .rt-times .k-time { font-size: 17px; }
 .rt-c { padding: 2px 8px; border-radius: 999px; background: #ffffff24; font-size: 12px; font-weight: 700; }
 .rt-state { position: absolute; z-index: 1; top: var(--s3); left: var(--s3); display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: #0b0b0db3; font-size: 12px; font-weight: 700; } .rt-state.has { background: #f5f5f7; color: #0b0b0d; }
 .rt-by { display: flex; align-items: center; gap: var(--s3); min-width: 0; } .rt-by > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rt-by b { font-size: 15px; font-weight: 650; } .rt-by .k-meta, .rt-by b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -41,9 +41,9 @@
 
 .rq { display: flex; flex-direction: column; gap: var(--s4); } .rq-card { display: block; } .rq-ask { display: flex; flex-direction: column; gap: var(--s2); } .rq-loss { color: var(--loss); font-size: 12px; font-variant-numeric: tabular-nums; } [aria-pressed=true] > .rq-loss { color: inherit; } .rq-people { padding-top: var(--s3); } .rq-private { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: 14px; }
 
-@media (max-width: 1100px) { .rv-grid { grid-template-columns: minmax(0, 1fr); } .rv-side { position: static; max-height: none; overflow: visible; } }
+@media (max-width: 1100px) { .rv-top { flex-wrap: wrap; } .rv-times { order: 9; width: 100%; } .rv-grid { grid-template-columns: minmax(0, 1fr); } .rv-side { position: static; max-height: none; overflow: visible; } }
 @media (max-width: 767px) {
-  .rvs-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s6); } .rvs .rt-art { border-radius: 0; margin-inline: calc(-1 * var(--gutter)); aspect-ratio: 5 / 4; }
+  .rvs-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s6); } .rvs .rt-art { border-radius: 0; margin-inline: calc(-1 * var(--gutter)); aspect-ratio: 1 / 1; }
   .rv-top { flex-wrap: wrap; } .rv-face { display: none; } .rv-times { order: 9; width: 100%; } .rs-data { grid-template-columns: minmax(0, 1fr); } .rs-chart, .rs:not(.film) .rs-chart { height: 210px; } .rs .cmp-empty .rs-map { inset: 34px 0 0; } .rv .rs-player { margin-inline: calc(-1 * var(--gutter)); }
 }
-@media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .k-art { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rv-pulse, .rt .sh > * { animation: none; transition: none; } }

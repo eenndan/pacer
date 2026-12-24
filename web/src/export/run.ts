@@ -67,7 +67,7 @@ async function removed(handle: FileSystemFileHandle): Promise<boolean> {
     await dir.removeEntry(path.at(-1)!)
     return true
   } catch (e) {
-    return (e as Error).name !== 'NoModificationAllowedError'   // else gone already, or not ours to remove: leave it
+    return ['NotFoundError', 'NotAllowedError', 'SecurityError'].includes((e as Error).name)   // gone already, or not ours to remove: leave it
   }
 }
 

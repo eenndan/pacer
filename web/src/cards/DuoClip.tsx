@@ -159,7 +159,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
       <div class="card-view" ref={stage}>
         {films.flatMap((v, i) => (v?.pieces ?? []).map((p, k) => <video key={`${i}${k}`} class="duo-film" ref={(el) => { if (el) els[i]![k] = el }} src={p.url} muted playsInline preload="auto" disableRemotePlayback aria-hidden="true" tabIndex={-1} />))}
         <canvas ref={canvas} width={w * SCALE} height={h * SCALE} style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label={`Preview: ${who[0].name} and ${who[1].name}, ${made.duo.last.where}: ${told.first === null ? 'level' : `${who[told.first].name} ahead`}, ${told.text}`} onClick={toggle} />
-        {making ? null : <button type="button" class={`k-icon-btn on-media duo-play ${playing ? 'on' : ''}`} aria-label={playing ? 'Pause' : ended ? 'Play again' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : ended ? 'arrow-counter-clockwise' : 'play'} fill size={24} /></button>}
+        {making ? null : <button type="button" class={`k-icon-btn on-media duo-play ${playing ? 'on' : ended ? 'end' : ''}`} aria-label={playing ? 'Pause' : ended ? 'Play again' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : ended ? 'arrow-counter-clockwise' : 'play'} fill size={24} /></button>}
       </div>
       <div class="card-set">
         <Strip film={film} from={t0} to={t0 + long} trace={slots[0].post.trace} at={inRow(f)} off={making} say={(v) => `${(v * long).toFixed(1)} s`} cut={[inRow(span[0]), inRow(span[1])]}
