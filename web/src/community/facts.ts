@@ -1,11 +1,11 @@
 // Two laps held against each other, in figures (WEB-204): the one place the community's words with a number in them come from. A worker does
-// the sum; each pair is asked once. compare/ has the full comparison: when its worker is there this can ask it instead, the shape stays.
+// the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, kmh } from '../app/format'
-import { LEVEL_S } from '../compare/types'
-import { askCorners } from '../social/askCorners'
+import { askCompare } from '../compare/ask'
+import { LEVEL_S, type Aligned, type Part } from '../compare/types'
 import { api } from '../social/api'
 import type { LapPost, Track } from '../social/contracts'
-import { BRAKE_M, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
+import { BRAKE_M, comparedOf, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
 import { dice } from './scenes'
 
 /** `a` is the learner. */
@@ -17,6 +17,8 @@ export interface Facts {
   level: boolean
   corners: Corner[]
   compared: Compared
+  /** Both laid on a's places, a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
+  laps: Aligned[]; parts: Part[]
   /** Where a loses at least LEVEL_S, the most first. */
   lost: CornerRow[]
   /** And where it gains that much. */
@@ -34,13 +36,11 @@ export function factsOf(a: LapPost, b: LapPost): Promise<Facts> {
   if (asked.size > 60) asked.delete(asked.keys().next().value!)
   return now
 }
-let turn: Promise<unknown> = Promise.resolve()
 async function work(a: LapPost, b: LapPost): Promise<Facts> {
   const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
-  // One worker at a time: a page of comparisons would start one for each.
-  const { corners, compared } = await (turn = turn.catch(() => {}).then(() => askCorners({ a: la, b: lb, outline: track?.outline ?? [] }))) as { corners: Corner[]; compared: Compared }
+  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners }, 1)
   const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, ms = LEVEL_S * 1000, level = !same && Math.abs(dS) < LEVEL_S
-  return { a, b, dS, level, corners, compared, lost: compared.rows.filter((r) => r.dMs >= ms).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -ms).sort((p, q) => p.dMs - q.dMs),
+  return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= ms).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -ms).sort((p, q) => p.dMs - q.dMs),
     line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
 }
 let tracks: Promise<Track[]> | null = null

@@ -6,13 +6,13 @@ import type { DuelFormat } from '../types'
 export interface SampleDuel { from: string; to: string; trackId: string; vehicleClass: VehicleClass; format: DuelFormat; startsAt?: number; endsAt: number }
 export const duelsScene: Scene<SampleDuel> = (w) => {
   const out: Moment<SampleDuel>[] = [], rows = [...boards(w.laps)].sort(([a], [b]) => (a < b ? -1 : 1))
-  // Finished: two drivers whose best laps there lie within a month.
+  // Two drivers whose best laps there lie close together: over by now, or still on. Which ones does not hang on the date.
   for (const [key, row] of rows) {
     const [trackId, vehicleClass] = key.split('|') as [string, VehicleClass], d = dice(`duel ${key}`)
     const two = row.slice(0, 3).flatMap((b, i, all) => all.slice(i + 1).map((a) => [a, b] as const)).find(([a, b]) => Math.abs(a.createdAt - b.createdAt) < 13 * DAY)
     if (!two || out.length === 4) continue
     const [a, b] = two, startsAt = Math.min(a.createdAt, b.createdAt) - d.int(3, 12) * HOUR, endsAt = startsAt + 14 * DAY
-    if (endsAt < w.now) out.push({ id: `du-${a.id}-${b.id}`, by: a.author.id, with: [b.author.id], at: startsAt - 2 * HOUR, it: { from: a.author.id, to: b.author.id, trackId, vehicleClass, format: out.length % 3 === 2 ? 'corners' : 'best', startsAt, endsAt } })
+    out.push({ id: `du-${a.id}-${b.id}`, by: a.author.id, with: [b.author.id], at: startsAt - 2 * HOUR, it: { from: a.author.id, to: b.author.id, trackId, vehicleClass, format: out.length % 3 === 2 ? 'corners' : 'best', startsAt, endsAt } })
   }
   // One that is on, whatever the date; whether either has driven yet is up to the laps.
   if (rows.length) {

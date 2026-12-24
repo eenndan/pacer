@@ -35,7 +35,7 @@ const circuit: Full<Circuit> = { name: 'Our field', centroid: [50, 14], bbox: [4
 const mark = (id: string) => ({ id, at: AT, on: false as const })
 
 const SOCIAL = {
-  profile: { id: 'profile', user: user(ME) }, privacy: { id: 'privacy', privacy: { visibility: 'followers', comments: 'nobody' }, since: AT }, seen: { id: 'seen', at: AT },
+  profile: { id: 'profile', user: user(ME) }, privacy: { id: 'privacy', privacy: { visibility: 'followers', comments: 'nobody', compare: 'followers', messages: 'nobody' }, since: AT }, seen: { id: 'seen', at: AT },
   track: { id: 'track:u-track', track: { id: 'u-track', name: 'Bowl', country: 'Czechia', lengthM: line.lengthM, outline: line.x.map((x, i): [number, number] => [x, line.y[i]!]) }, by: ME },
   comment: { id: 'comment:3f2b8c1e-aaaa', comment, by: ME }, gone: { id: 'gone:~f-1-1', gone: 'f-1', by: ME, at: AT },
   report: { id: 'report:club:c', report: { id: 'club:c', kind: 'club', reason: 'Spam', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, about: { id: 'c', name: 'Club' }, text: 'Rude' } },

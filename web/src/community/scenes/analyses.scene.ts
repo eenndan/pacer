@@ -16,7 +16,7 @@ export const analysesScene: Scene<SampleAnalysis> = (w) => {
   // Answers: a third driver of the same class there, held against the same quicker lap.
   for (const m of [...out]) {
     if (out.filter((x) => x.it.answers).length === 2) break
-    const a = w.laps.find((p) => p.id === m.it.a)!, b = w.laps.find((p) => p.id === m.it.b)!, other = boards(w.laps).get(`${b.track.id}|${b.vehicleClass}`)?.find((p) => p.author.id !== a.author.id && p.lapTimeS > b.lapTimeS)
+    const a = w.laps.find((p) => p.id === m.it.a)!, b = w.laps.find((p) => p.id === m.it.b)!, other = boards(w.laps).get(`${b.track.id}|${b.vehicleClass}`)?.find((p) => p.author.id !== a.author.id && p.lapTimeS > b.lapTimeS && !out.some((x) => x.it.a === p.id && x.it.b === b.id))
     if (other) out.push({ id: `an-${other.id}-${b.id}-re`, by: other.author.id, at: m.at + d.int(3, 9) * HOUR, laps: [other.id, b.id], with: [b.author.id], it: { a: other.id, b: b.id, answers: m.id } })
   }
   // The user's last lap, by whoever is next quicker there.

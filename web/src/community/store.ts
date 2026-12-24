@@ -103,6 +103,11 @@ export const newId = (prefix: string, key?: string): string => `${prefix}-${key 
 export type Dump = { c: string; v: Kept }[]
 /** Collections whose name begins with `~` are this browser's own notes (what was seen, what was worked out): in no backup. */
 export const dump = async (): Promise<Dump> => (await read<Row[]>((s) => s.getAll(), [])).filter((r) => !r.c.startsWith('~')).map(({ c, v }) => ({ c, v }))
+/** A record out of a backup, or null: a stranger may have written the file. Its text is only ever shown as text; what it names is looked up. */
+export function fromFile(r: unknown, by: string): Dump[number] | null {
+  const { c, v } = (r ?? {}) as { c?: unknown; v?: Record<string, unknown> }
+  return typeof c === 'string' && /^[a-z][a-z-]{1,30}$/.test(c) && v && typeof v === 'object' && typeof v.id === 'string' && /^[\w|:.-]{1,200}$/.test(v.id) && v.by === by && JSON.stringify(v).length < 20_000 ? { c, v: v as unknown as Kept } : null
+}
 /** Adds what is not there; what is stays. Answers with how many were added. */
 export async function restore(all: Dump): Promise<number> {
   const there = new Set((await read<Row[]>((s) => s.getAll(), [])).map((r) => `${r.c} ${r.id}`)), fresh = all.filter((r) => !there.has(`${r.c} ${r.v.id}`))

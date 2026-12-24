@@ -116,7 +116,7 @@ function Load(props: { file: File; close: () => void; signal: AbortSignal; onDon
       <p role="status">{counted(after.counts) ? <>Added: {counted(after.counts)}.</> : 'Everything in it was here already.'}{after.unplayed ? ` ${plural(after.unplayed, 'video')} can't be played in this browser and ${after.unplayed === 1 ? 'was' : 'were'} left out.` : ''}</p>
       {after.counts.recordings ? <p class="note">The video files of your recordings are not in a backup: choose them again to open one.</p> : null}</Done>
   }
-  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length
+  const news = p && counted(p.counts), left = held && p ? held.bad + p.out : 0, idle = !!p && !p.writes.length && !p.settings.length && !held?.community.length
   return (
     <form class="soc-sheet" onSubmit={put}>
       <h2>Restore a backup</h2>
