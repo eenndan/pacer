@@ -21,15 +21,16 @@ export type Route =
   | { page: 'club' | 'challenge'; id: string; q?: string }   // id 'new': the form; q: a club's leaderboard, or what the form starts from
   | { page: 'watch'; id: string | null }   // laps one after another (WEB-118), from this one on
   | { page: 'vs'; a: string; b: string }   // two drivers, by handle (WEB-112)
-  | { page: 'user'; handle: string; tab?: 'progress' }
+  | { page: 'user'; handle: string; tab?: UserTab }
   | { page: 'me'; tab?: MeTab }   // the laps saved to study (WEB-107); who sees what (WEB-111); progress, goals and rivals (WEB-119)
   | { page: 'library' }   // my own recordings (WEB-127)
   | { page: 'mine'; a: string | null; b: string | null }   // a lap of one against a lap of another: `recording.lap`
   | { page: 'more'; path: string; args: string[]; q: string }   // WEB-204: a page of src/pages/, looked up there by its path
   | { page: 'lost' }
 
-const TABS = ['progress', 'goals', 'saved', 'privacy'] as const
+const TABS = ['videos', 'progress', 'goals', 'saved', 'privacy'] as const, THEIRS = ['videos', 'progress', 'collections'] as const
 export type MeTab = (typeof TABS)[number]
+export type UserTab = (typeof THEIRS)[number]   // WEB-216
 
 export function parseRoute(hash: string): Route {
   if (hash === '') return { page: 'home', scope: 'everyone' }
@@ -58,7 +59,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'me' && p.length === 1) { const tab = TABS.find((t) => t === q); return tab ? { page: 'me', tab } : { page: 'me' } }
   if (a === 'session' && b && p.length === 2) return { page: 'session', id: b }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b, ...asked }
-  if (a === 'u' && b && p.length === 2) return q === 'progress' ? { page: 'user', handle: b, tab: q } : { page: 'user', handle: b }
+  if (a === 'u' && b && p.length === 2) { const tab = THEIRS.find((t) => t === q); return tab ? { page: 'user', handle: b, tab } : { page: 'user', handle: b } }
   if (a === 'lap' && b && c === 'vs' && d && p.length === 4 && b !== d) return { page: 'more', path: 'compare', args: [d, b], q }   // two laps are the studio's (WEB-212), the reference first
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
   if (a === 'lap' && b && c === 'analysis' && (p.length === 3 || (d === 'vs' && e && p.length === 5))) return { page: 'study', id: b, vs: e ?? null }

@@ -8,6 +8,7 @@ import type { ComponentChildren, ComponentType } from 'preact'
 import './social.css'
 import type { CanvasSize } from '../app/canvas'
 import { U, kmh, lapTime } from '../app/format'
+import { toast } from '../kit/toast'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
@@ -394,7 +395,7 @@ export function SaveButton(props: { post: LapPost; small?: boolean }) {
   const click = () => {
     say(null)
     set(!on)   // shown at the click; put back if it fails
-    api.save(post.id, !on).then((r) => { Object.assign(post, r); patchFeed(post.id, r); set(!!r.savedByMe) }, (e) => { set(on); say(failed(e)) })
+    api.save(post.id, !on).then((r) => { Object.assign(post, r); patchFeed(post.id, r); set(!!r.savedByMe); if (r.savedByMe) toast('Saved', { action: { label: 'Add to collection', run: () => void import('./Collect').then((m) => m.openCollect(post.id)) } }) }, (e) => { set(on); say(failed(e)) })
   }
   return (
     <>

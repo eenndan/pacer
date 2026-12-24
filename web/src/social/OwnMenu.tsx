@@ -2,6 +2,7 @@
 // who sees it (WEB-111); take it as a picture, a clip (WEB-128) or a file (WEB-115); delete it: a row for each (WEB-178). Fetched at the first press.
 
 import { useState } from 'preact/hooks'
+import { Segmented } from '../kit/controls'
 import { api } from './api'
 import { VISIBILITIES, type LapPost, type Visibility } from './contracts'
 import { refreshFeed } from './kept'
@@ -37,7 +38,7 @@ function Audience(props: { post: LapPost; onChange: () => void }) {
   }
   return (
     <>
-      <span class="note" aria-hidden="true">Who can see it</span><select aria-label="Who can see it" value={v} onChange={(e) => void pick(e.currentTarget.value as Visibility)}>{VISIBILITIES.map((x) => <option key={x} value={x}>{WHO[x]}</option>)}</select>
+      <Segmented label="Who can see it" options={VISIBILITIES.map((x) => ({ value: x, label: WHO[x] }))} value={v} onChange={(x) => void pick(x)} />
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </>
   )

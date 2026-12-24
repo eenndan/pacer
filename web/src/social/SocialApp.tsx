@@ -51,7 +51,8 @@ function page(r: Route) {
 const samePage = (a: Extract<Route, { page: 'more' }>, b: typeof a) => a.path === b.path && (pageAt(a.path, a.args)?.same?.(a.args) ?? a.args.join('/')) === (pageAt(b.path, b.args)?.same?.(b.args) ?? b.args.join('/'))
 
 /** The parts of Explore, each a page (WEB-203). */
-const EXPLORE: Record<string, string> = { explore: 'Drivers', tracks: 'Tracks', records: 'Records', clubs: 'Clubs', challenges: 'Challenges' }
+/** Explore's own two are told apart by what follows its `?` (Explore.tsx, WEB-216). */
+const EXPLORE: Record<string, string> = { explore: 'Laps', tracks: 'Tracks', records: 'Records', 'explore?drivers': 'Drivers', clubs: 'Clubs', challenges: 'Challenges' }
 const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, href: `#/${value}` }))
 
 function SocialApp() {
@@ -79,7 +80,7 @@ function SocialApp() {
     return () => clearInterval(t)
   }, [hash])
   const p = page(parseRoute(hash))
-  const at = parseRoute(hash).page
+  const { page: on } = parseRoute(hash), at = on === 'explore' && hash.endsWith('?drivers') ? 'explore?drivers' : on
   return p && <main class="soc">{at in EXPLORE ? <Segmented look="tabs" class="soc-tabs" label="Explore" value={at} options={TABS} /> : null}{p}</main>
 }
 

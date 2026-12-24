@@ -1,0 +1,15 @@
+/* A lap in a mosaic (WEB-216, design.md 4.5): 3:4, three across, two pixels between. */
+.pt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; grid-auto-flow: dense; }
+.pt { position: relative; display: block; min-width: 0; aspect-ratio: 3 / 4; overflow: hidden; background: #0b0b0d; color: #fff; border-radius: 0; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.soc a.pt { color: #fff; } .soc a.pt:hover { text-decoration: none; } .pt > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pt:focus-visible { outline: 3px solid var(--flame-t); outline-offset: -3px; }
+.pt.big { grid-column: span 2; grid-row: span 2; aspect-ratio: auto; } .pt.big > .k-media { height: 100%; }
+.pt-scrim { position: absolute; inset: 55% 0 0; background: var(--g-scrim); opacity: .8; pointer-events: none; }
+.pt-foot { position: absolute; left: 8px; right: 8px; bottom: 7px; display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 18px; font-weight: 750; letter-spacing: -.02em; pointer-events: none; } .pt.big .pt-foot { left: 12px; bottom: 11px; font-size: 24px; line-height: 28px; }
+.pt-marks { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; pointer-events: none; filter: drop-shadow(0 1px 3px #000c); } .pt-marks .rec { color: #c07bff; } .pt-marks .pb { color: #2ee27d; } .pt.big .pt-marks { right: 52px; top: 14px; }
+.pt-hover { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; gap: var(--s4); background: #0b0b0d8c; font-weight: 700; } .pt-hover span { display: inline-flex; align-items: center; gap: 6px; }
+@media (hover: hover) and (pointer: fine) { .pt:hover > .pt-hover { display: flex; } }
+@media (min-width: 768px) { .pt-grid { gap: 4px; } .pt-foot { left: 12px; bottom: 11px; font-size: 17px; } .pt.big .pt-foot { font-size: 34px; line-height: 38px; left: 16px; bottom: 14px; } }
+.pt-peek { display: flex; flex-direction: column; gap: var(--s3); } .pt-peek .k-media { border-radius: var(--r-m); } .pt-peek .pt-foot { left: 14px; bottom: 12px; }
+.pt-who { display: flex; align-items: center; gap: var(--s3); min-height: 44px; color: var(--fg); text-decoration: none; } .pt-who span span { display: block; }
+.pt-acts { display: flex; align-items: center; gap: var(--s1); } .pt-acts > .k-btn { margin-left: auto; }
