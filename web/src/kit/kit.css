@@ -1,0 +1,44 @@
+/* What every page of the new design may use by class (WEB-203). See README.md. */
+.k-icon { display: block; flex: none; }
+.k-page { width: 100%; max-width: 1440px; margin: 0 auto; padding: var(--s5) var(--gutter); }
+.k-title { margin: 0; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; }
+.k-head { margin: 0; font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; }
+.k-body { font-size: 15px; line-height: 21px; } .k-meta { font-size: 13px; line-height: 18px; font-weight: 450; color: var(--fg-2); } .k-tag { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .02em; }
+/* Buttons: one filled one on a screen (primary), the rest tonal, or an icon. */
+.k-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font-size: 15px; font-weight: 650; text-decoration: none; white-space: nowrap; transition: transform var(--d-2) var(--out), background var(--d-2); }
+.k-btn.primary { background: var(--g-heat); color: var(--on-flame); font-weight: 700; } .k-btn.big { min-height: 48px; } .k-btn.small { min-height: 36px; padding: 0 var(--s3); border-radius: 10px; font-size: 14px; } .k-btn.wide { width: 100%; }
+.k-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--tap); min-width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg); transition: transform var(--d-2) var(--out), background var(--d-2); }
+/* On media: a dark round of its own. */
+.k-icon-btn.on-media { background: #0b0b0d8c; color: #fff; }
+:is(.k-btn, .k-icon-btn, .k-chip):active { transform: scale(.97); transition-duration: var(--d-1); }
+@media (hover: hover) { a.k-btn:hover, .k-btn:hover { background: var(--sf3); text-decoration: none; } a.k-btn.primary:hover, .k-btn.primary:hover { background: var(--g-heat); filter: brightness(1.08); } .k-icon-btn:hover { background: var(--sf2); } .k-icon-btn.on-media:hover { background: #0b0b0dcc; } }
+
+.k-chips { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
+.k-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--sf2); color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: transform var(--d-2) var(--out), background var(--d-2); }
+.k-chip[aria-pressed=true], .k-chip[aria-current] { background: var(--fg); color: var(--bg); } .k-chip.tag { min-height: 24px; padding: 0 var(--s2); font-size: 12px; color: var(--fg-2); }
+@media (pointer: coarse) { :is(button, a).k-chip::after { content: ""; position: absolute; inset: -4px 0; } }
+
+/* One moving mark under equal choices. */
+.k-seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: var(--r-m); background: var(--sf2); }
+.k-seg > .k-seg-on { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 9px; background: var(--sf3); transform: translateX(calc(var(--i) * 100%)); transition: transform var(--d-3) var(--glide); }
+[data-theme=light] .k-seg > .k-seg-on { background: #fff; box-shadow: var(--e1); }
+.k-seg > :is(button, a) { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; min-width: 0; padding: 0 var(--s3); border: 0; border-radius: 9px; background: none; color: var(--fg-2); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.k-seg > [aria-checked=true], .k-seg > [aria-current] { color: var(--fg); }
+/* The other look: words with the kerb under the chosen one. */
+.k-tabs { display: flex; gap: var(--s5); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--hair); }
+.k-tabs > :is(button, a) { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--fg-2); font-size: 15px; font-weight: 650; text-decoration: none; }
+.k-tabs > :is(button, a):hover { color: var(--fg); background: none; text-decoration: none; }
+.k-tabs > :is([aria-checked=true], [aria-current]) { color: var(--fg); } .k-tabs > :is([aria-checked=true], [aria-current])::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--flame); transform: skewX(-12deg); }
+
+/* Not for the first 150 ms: what is there at once never flashes. */
+.k-skel { display: block; border-radius: var(--r-s); background: linear-gradient(100deg, #0000 30%, #ff7a451f 50%, #0000 70%) 150% 0 / 250% 100% no-repeat, var(--sf1); animation: k-in .18s .15s both, k-sheen 1.6s .15s linear infinite; }
+@keyframes k-in { from { opacity: 0; } } @keyframes k-sheen { to { background-position: -100% 0, 0 0; } }
+
+.k-empty { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s8) var(--s4); text-align: center; } .k-empty > .k-art { width: 160px; height: 160px; border-radius: 50%; } .k-empty > p { margin: 0; max-width: 34ch; }
+
+.k-toasts { position: fixed; z-index: 40; left: calc(var(--rail) + var(--s4)); right: var(--s4); bottom: calc(var(--bar-b) + var(--s4)); display: flex; flex-direction: column; align-items: center; gap: var(--s2); pointer-events: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; width: auto; height: auto; inset-block-start: auto; }
+.k-toast { display: flex; align-items: center; gap: var(--s4); min-height: 48px; max-width: 100%; padding: 0 var(--s2) 0 var(--s4); border-radius: var(--r-m); background: var(--fg); color: var(--bg); box-shadow: var(--e2); font-size: 14px; font-weight: 600; pointer-events: auto; animation: k-up var(--d-3) var(--glide); }
+.k-toast > span { padding: var(--s2) var(--s2) var(--s2) 0; overflow-wrap: anywhere; } .k-toast.bad { background: var(--err); color: var(--bg); } .k-toast button { min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-s); background: none; color: inherit; font-size: 14px; font-weight: 800; }
+@keyframes k-up { from { transform: translateY(16px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .k-skel { animation: k-in .18s .15s both; } .k-toast { animation: k-in .12s; } }
+@media (forced-colors: active) { .k-seg-on { background: Highlight !important; } }

@@ -1,38 +1,69 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#15181e">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0b0d">
 <meta name="description" content="Lap times, track map and synced video from your GoPro, in the browser. Your video never leaves this device.">
 <title>Pacer — lap times from your GoPro video</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315181e'/%3E%3Cpath d='M7 23a10 10 0 1 1 18 0' fill='none' stroke='%23ffb21e' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 19l5-7' stroke='%23dde1e8' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0b0d'/%3E%3Cpath d='M7 23a10 10 0 1 1 18 0' fill='none' stroke='%23ff5a1f' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 19l5-7' stroke='%23f5f5f7' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('pacer.theme');document.documentElement.dataset.theme=t=='light'||t=='system'&&matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){}</script>
 <style>
-  /* The one visual system (WEB-27), the lazy views' too. Palette: the desktop's (studio/theme.py). */
+  /* The one visual system: "Night session" (WEB-203, docs/next/design.md §2). A part of the page may be dark in both themes
+     (video, track art): data-theme="dark" on it. The surfaces are --sf*; --s* are spaces. */
+  :root, [data-theme=dark] { color-scheme:dark;
+    --bg:#0b0b0d; --sf1:#141417; --sf2:#1d1d21; --sf3:#28282e; --hair:#ffffff14; --hair-2:#ffffff29;
+    --fg:#f5f5f7; --fg-2:#b4b4bd; --fg-3:#8b8b96;
+    --flame:#ff5a1f; --flame-t:#ff7a45; --amber:#ffb21e; --on-flame:#1a0800;
+    --rank-record:#c07bff; --rank-pb:#2ee27d; --rank-off:#ffd60a; --on-record:#1a0a2e; --on-pb:#04200f; --on-off:#201a00;
+    --gain:#2ee27d; --loss:#ff5c5c; --me:#ff7a1a; --rival:#35c8ff; --third:#f5f5f7; --fourth:#ff8ad8;
+    --like:#ff2e63; --link:#6cb8ff; --err:#ff8f85; --err-bg:#331614; --sel:#2e1a12; --field:#747c8a;
+    --glass:#0b0b0dcc; --scrim:#0b0b0dcc; --e1:0 1px 2px #0006; --e2:0 8px 24px #0008; --e3:0 24px 64px #000b;
+    --acc:var(--flame-t); --on-acc:#1a0800; }
+  [data-theme=light] { color-scheme:light;
+    --bg:#fff; --sf1:#f6f6f8; --sf2:#ececf0; --sf3:#e0e0e6; --hair:#0000001a; --hair-2:#0003;
+    --fg:#111114; --fg-2:#55555f; --fg-3:#6a6a75; --flame-t:#c23a06;
+    --rank-record:#7a2be0; --rank-pb:#0a7a3f; --rank-off:#8a6500; --gain:#0a7a3f; --loss:#c9201f;
+    --me:#b34600; --rival:#0070a8; --third:#111114; --fourth:#a3247c;
+    --like:#c01040; --link:#0a5fc2; --err:#b3261e; --err-bg:#fde8e6; --sel:#ffe9df; --field:#85858f;
+    --glass:#ffffffd9; --e2:0 8px 24px #0000001f; --e3:0 24px 64px #0003; --on-acc:#fff; }
+  /* The colour-blind cues (app/format.ts setCues) */
+  [data-cues=cb], [data-cues=cb] [data-theme] { --gain:#4c9bff; --loss:#f0902b; --rank-pb:#4c9bff; }
+  [data-cues=cb][data-theme=light], [data-cues=cb] [data-theme=light] { --gain:#0a5fc2; --loss:#a35200; --rank-pb:#0a5fc2; }
+  /* The names of before, for the pages not yet made anew */
+  :root, [data-theme] { --panel:var(--sf1); --raise:var(--sf2); --line:var(--hair); --line-2:var(--hair-2); --dim:var(--fg-2); --marker:var(--flame); --faster:var(--gain); --slower:var(--loss); }
   :root {
-    --bg:#15181e; --panel:#1e222a; --raise:#272c36; --line:#2d323c; --line-2:#3a414d;
-    --fg:#dde1e8; --dim:#9aa1ad; --acc:#ffb21e; --on-acc:#15181e; --marker:#ff5a36;
-    --faster:#26e07a; --slower:#ff4d4d; --sel:#3a3326; --err:#ffb4a8; --err-bg:#3a201e;
+    --g-heat:linear-gradient(100deg,#ffb21e,#ff5a1f 62%,#f0341a); --g-ring:conic-gradient(from 210deg,#ffb21e,#ff5a1f,#f0341a,#ff5a1f,#ffb21e);
+    --g-scrim:linear-gradient(to top,#000c 0,#0009 35%,#0000 100%);
+    --v0:#a83214; --v1:#ff5a1f; --v2:#ffb45e; --v3:#fff3d6;
     --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s8:48px;
-    --r1:6px; --r2:10px; --r3:14px;
+    --r-s:8px; --r-m:12px; --r-l:18px; --r-xl:28px; --r-full:999px; --r1:var(--r-s); --r2:var(--r-m); --r3:var(--r-l);
+    --blur:saturate(1.6) blur(20px);
+    --d-1:90ms; --d-2:180ms; --d-3:280ms; --d-4:420ms;
+    --out:cubic-bezier(.2,.8,.2,1); --in:cubic-bezier(.4,0,1,1); --spring:cubic-bezier(.3,1.5,.5,1); --glide:cubic-bezier(.2,.9,.2,1);
     --t-xs:12px; --t-s:13px; --t-m:15px; --t-l:18px; --t-xl:28px;
-    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font: ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
     --tap:44px;
+    --rail:0px; --bar-b:0px; --bar-t:0px; --gutter:24px;
   }
+  @media (max-width: 767px) { :root { --bar-b:calc(52px + env(safe-area-inset-bottom)); --gutter:16px; } }
+  @supports (transition-timing-function:linear(0,1)) { :root {
+    --spring:linear(0,.097,.315,.565,.79,.959,1.066,1.116,1.126,1.108,1.079,1.048,1.021,1.001,.99,.985,.984,.987,.991,.995,.998,1,1.002,1.002,1);
+    --glide:linear(0,.065,.206,.369,.525,.658,.765,.846,.905,.946,.973,.989,.999,1.004,1.006,1.006,1.006,1.005,1.004,1.003,1); } }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);
     -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
   #app { min-height: 100%; display: flex; }
   button { font: inherit; font-size: var(--t-m); min-height: var(--tap); padding: 0 var(--s4);
-    border-radius: var(--r2); cursor: pointer; border: 1px solid var(--line-2); background: var(--raise);
+    border-radius: var(--r2); cursor: pointer; border: 1px solid transparent; background: var(--raise);
     color: var(--fg); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-  button:hover { border-color: #4a5260; }
-  button.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 650; }
-  button.primary:hover { background: #ffc24d; }
+  button:hover { background: var(--sf3); }
+  button.primary { background: var(--g-heat); border-color: transparent; color: var(--on-flame); font-weight: 700; }
+  button.primary:hover { filter: brightness(1.08); }
   button:disabled { opacity: .5; cursor: default; }
-  button.primary:disabled { opacity: 1; background: var(--raise); border-color: var(--line-2); color: var(--dim); }
+  button.primary:disabled { opacity: 1; background: var(--raise); color: var(--dim); }
   :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   .link { background: none; border: 0; color: var(--dim); text-decoration: underline;
     text-underline-offset: 3px; padding: 0 var(--s2); }
@@ -48,8 +79,7 @@
   .brand svg { width: 28px; height: 28px; }
   .lede { margin: calc(-1 * var(--s3)) 0 0; color: var(--dim); }
   .target { width: min(640px, 100%); display: flex; flex-direction: column; align-items: center;
-    gap: var(--s4); padding: var(--s6) var(--s5); border: 2px dashed var(--line-2); border-radius: var(--r3);
-    background: var(--panel); }
+    gap: var(--s4); padding: var(--s6) var(--s5); border-radius: var(--r-xl); background: var(--sf1); }
   .target svg { width: 40px; height: 40px; color: var(--acc); }
   h1 { margin: 0; font-size: clamp(20px, 3.4vw, 26px); font-weight: 650; line-height: 1.25; max-width: 20em; }
   .row { display: flex; gap: var(--s3); flex-wrap: wrap; justify-content: center; }
@@ -59,7 +89,7 @@
   /* Dragging anything over the window: the whole window lights up. */
   body.over::after { content: "Drop to open"; position: fixed; inset: var(--s2); z-index: 9;
     display: flex; align-items: center; justify-content: center; font-size: var(--t-xl); font-weight: 650;
-    color: var(--acc); border: 3px dashed var(--acc); border-radius: var(--r3); background: #15181ee6;
+    color: var(--acc); border: 3px dashed var(--acc); border-radius: var(--r3); background: var(--scrim);
     pointer-events: none; }
   @media (max-width: 480px) { .row { width: 100%; } .row button { flex: 1 1 0; } .target { padding: var(--s5) var(--s4); } }
 
