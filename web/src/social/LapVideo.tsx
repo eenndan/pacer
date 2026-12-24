@@ -53,7 +53,7 @@ function Player(props: { post: LapPost; video: ClipVideo; at: number | null; onA
   return (
     <div class="soc-video">
       <div class="soc-screen" style={{ aspectRatio: `${video.width} / ${video.height}` }}>
-        <video ref={el} src={src} poster={post.media!.posterUrl ?? first ?? undefined} preload="auto" playsInline disableRemotePlayback onClick={toggle} aria-label="The lap's video"
+        <video disableRemotePlayback ref={el} src={src} poster={post.media!.posterUrl ?? first ?? undefined} preload="auto" playsInline onClick={toggle} aria-label="The lap's video"
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => say(true)} />
       </div>
       <div class="soc-controls">
