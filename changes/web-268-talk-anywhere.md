@@ -10,3 +10,4 @@
 ### Fixed
 - Web: Compare lost its right column after a visit to Messages.
 - Web: a talk says what to do when the storage is full, the sound is missing or can't be played.
+- Web: the list of messages no longer jumps on a phone when the row of drivers above it loads.
