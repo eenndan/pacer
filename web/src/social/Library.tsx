@@ -1,6 +1,7 @@
 // The library (WEB-127; as posters by day since WEB-218): every recording opened in this browser, found again, named, opened, posted, compared
 // or taken out. The Recent list on the drop screen is its newest few. Its words are the desktop's (studio/library_dialog.py) where both have one.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import './library.css'
 import { gap, lapTime } from '../app/format'
@@ -19,7 +20,7 @@ import { More } from './grow'
 import { dropHandles } from './installed'
 import { layouts } from './layouts'
 import { Poster, artOf } from './LibraryCard'
-import { type Files, type Kept, type Removed, TITLE_MAX, drivenAt, figures, filesOf, kept, known, look, pbOf, putBack, remove, rename } from './libraryWork'
+import { type Files, type Kept, type Removed, TITLE_MAX, clear, drivenAt, figures, filesOf, kept, known, look, pbOf, putAllBack, putBack, remove, rename } from './libraryWork'
 import { to } from './routes'
 import { Failed, Heading, Later, day, plural, useAsync } from './ui'
 
@@ -155,16 +156,39 @@ const MUCH = { recordings: 10, shared: 3 }
 const lastBackup = (): number => { try { return Number(localStorage.getItem('pacer.backup')) || 0 } catch { return 0 } }
 const bare = (all: Kept[]): boolean => !lastBackup() && (all.length >= MUCH.recordings || all.reduce((n, k) => n + k.shared.length, 0) >= MUCH.shared)
 const from = (): HTMLElement => document.querySelector<HTMLElement>('.lib-more') ?? document.body
+/** WEB-263: "Clear library" (library_dialog._on_clear_library): what goes, what stays, and only then the button. */
+function Clear({ all, bytes, back, onGone }: { all: Kept[]; bytes: number; back: () => void; onGone: (gone: Removed[]) => void }) {
+  const [busy, setBusy] = useState(false), n = (f: (k: Kept) => number) => all.reduce((m, k) => m + f(k), 0)
+  const marks = n((k) => k.rec.marks?.length ?? 0), notes = n((k) => +!!k.rec.diary), shared = n((k) => k.shared.length), them = all.length === 1 ? 'it' : 'them'
+  return (
+    <div class="lib-form lib-clear" role="group" aria-label="Clear library?">
+      <p><b>Goes</b><br />{plural(all.length, 'recording')} with laps and telemetry{bytes ? ` (${size(bytes)})` : ''}, names, timing lines{marks ? `, ${plural(marks, 'mark')}` : ''}{notes ? `, ${plural(notes, 'session record')}` : ''} and the links to the files.</p>
+      <p><b>Stays</b><br />The video files themselves, your posts and clips{shared ? ` (${shared} from ${them})` : ''}, saved tracks, best times and corners in focus.</p>
+      <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); clear().then(onGone, (e) => { console.error(e); setBusy(false); toast("Nothing was cleared: this browser's store refused it. Try again", { bad: true }) }) }}>Clear {plural(all.length, 'recording')}</button>
+      <button type="button" class="k-btn" onClick={back}>Keep {them}</button>
+    </div>
+  )
+}
+function KeepSheet({ close, all, bytes, onDone, rows }: { close: () => void; all: Kept[]; bytes: number; onDone: () => void; rows: ComponentChildren }) {
+  const [clearing, set] = useState(false)
+  const gone = (was: Removed[]) => {
+    close()
+    onDone()
+    toast(`Cleared ${plural(was.length, 'recording')}. The video files are untouched`, { ms: 15000, action: { label: 'Undo', run: () => void putAllBack(was).catch((e) => { console.error(e); toast("They couldn't be put back: open their files again", { bad: true }) }).then(onDone) } })
+  }
+  return clearing ? <Clear all={all} bytes={bytes} back={() => set(false)} onGone={gone} />
+    : <>{rows}{all.length ? <SheetRow icon={<Icon name="trash" />} title="Clear library" line="Every recording out of this browser" onClick={() => set(true)} /> : null}</>
+}
 function openKeep(all: Kept[], bytes: number, used: number, onDone: () => void): void {
   const last = lastBackup(), press = (what: 'openBackup' | 'openRestore', close: () => void) => () => void import('./BackupSheets').then((m) => { if (what === 'openRestore') m.openRestore(from(), onDone); close(); if (what === 'openBackup') setTimeout(() => m.openBackup(from(), onDone), 220) }).catch((e) => { console.error(e); toast("That didn't load. Try again", { bad: true }) })
-  void openSheet({ title: 'Your data' }, (close) => (
+  void openSheet({ title: 'Your data' }, (close) => <KeepSheet close={close} all={all} bytes={bytes} onDone={onDone} rows={
     <>
       <p class="k-meta lib-count">{plural(all.length, 'recording')}{bytes ? ` · ${size(bytes)} of laps and telemetry` : ''}{used ? ` · ${size(used)} in all, with the app and shared videos` : ''}</p>
       <SheetRow icon={<Icon name="download-simple" />} title="Back up" line={last ? `Last backup ${day(last)}` : bare(all) ? 'No backup yet. A browser may clear what it keeps' : 'One file, on your disk'} onClick={press('openBackup', close)} />
       <SheetRow icon={<Icon name="upload-simple" />} title="Restore" line="From a .pacerbackup file" onClick={press('openRestore', close)} />
       <SheetRow icon={<Icon name="info" />} title="About Pacer and your data" href="#/about" />
     </>
-  ))
+  } />)
 }
 
 /** One of a few, in a sheet. */

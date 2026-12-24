@@ -16,7 +16,7 @@
 .race-card table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; color: var(--fg); }
 .race-card th { color: var(--fg-2, var(--dim)); font-weight: 500; text-align: left; padding: 0; height: 24px; }
 .race-card td { padding: 0; height: 26px; white-space: nowrap; } .race-card td:first-child, .race-card th:first-child { padding-left: 8px; } .race-card td:last-child, .race-card th:last-child { padding-right: 8px; } .race-card td:first-child { border-radius: 8px 0 0 8px; } .race-card td:last-child { border-radius: 0 8px 8px 0; }
-.race-card :is(td, th):first-child { width: 2.6em; } .race-card :is(td, th):nth-child(n + 3) { text-align: right; }
+.race-card :is(td, th):first-child { width: 3.4em; padding-right: 10px; } .race-card :is(td, th):nth-child(n + 3) { text-align: right; }
 .race-card tr.on td { background: var(--sf2, var(--sel)); } .race-card .sel { font-weight: 600; }
 .race-card td i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; }
 .race-card .race-sel { min-height: 1.4em; color: var(--fg); } .race-card .race-sel.slower { color: var(--slower); } .race-card .race-sel.faster { color: var(--faster); }
