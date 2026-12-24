@@ -12,7 +12,7 @@
 .stats-wait { margin: 0; padding: 24px 8px; }
 .stats-nolaps { max-width: 60em; } .stats-nolaps-banner { margin: 0 0 4px; font-weight: 650; color: var(--loss); }
 .stats-charts + .stats-charts { margin-top: 16px; } .stats-charts canvas { max-width: 100%; } .stats-charts .stats-h { margin-bottom: 8px; } .stats-charts .stats-cap { margin: 8px 0 0; font-size: 12px; line-height: 17px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.app-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* figures */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px 12px; margin: 0; } .tiles + * { margin-top: 16px; }
@@ -56,12 +56,12 @@
 .quickest tbody tr:hover, .quickest tr.current { background: var(--p2); }
 .quickest :is(th, td) { padding: 0; text-align: left; } .quickest th { grid-area: name; } .q-time { grid-area: time; font-size: 18px; font-weight: 750; letter-spacing: -.02em; } .q-time.q-star { color: var(--rank-record); }
 .q-lap { grid-area: lap; } .q-level { grid-area: level; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .q-lap, .q-level { font-size: 12px; color: var(--mut); } .q-strip { grid-area: strip; align-self: stretch; } .q-more { grid-area: more; }
-.strip { height: 100%; padding: 0 8px 0 5px; } .strip > div { position: relative; height: 100%; }
-.strip > div::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--hair-2); }
-.strip b { position: absolute; left: -5px; top: 3px; bottom: 3px; max-width: calc(100% + 10px); box-sizing: content-box; padding-right: 5px; border-radius: 6px; background: var(--hair-2); } .strip s { position: absolute; top: 1px; bottom: 1px; border-left: 1.5px dashed var(--fg-3); }
-.strip i { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 1.5px solid var(--fg-3); border-radius: 50%; background: var(--p2); } .strip i.level { border-color: var(--p2); background: var(--fg); border-width: 1px; } .strip i.alone { background: var(--rank-record); }
-.strip i.far { width: 0; height: 0; margin: -5px 0 0 -4px; border: 5px solid #0000; border-left: 8px solid var(--loss); border-right: 0; border-radius: 0; background: none; }
-.strip i.on:not(.far) { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border: 2px solid var(--p2); background: var(--me); box-shadow: 0 0 0 1.5px var(--me); } .strip i.on.far { border-left-color: var(--me); }
+.pstrip { height: 100%; padding: 0 8px 0 5px; } .pstrip > div { position: relative; height: 100%; }
+.pstrip > div::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--hair-2); }
+.pstrip b { position: absolute; left: -5px; top: 3px; bottom: 3px; max-width: calc(100% + 10px); box-sizing: content-box; padding-right: 5px; border-radius: 6px; background: var(--hair-2); } .pstrip s { position: absolute; top: 1px; bottom: 1px; border-left: 1.5px dashed var(--fg-3); }
+.pstrip i { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 1.5px solid var(--fg-3); border-radius: 50%; background: var(--p2); } .pstrip i.level { border-color: var(--p2); background: var(--fg); border-width: 1px; } .pstrip i.alone { background: var(--rank-record); }
+.pstrip i.far { width: 0; height: 0; margin: -5px 0 0 -4px; border: 5px solid #0000; border-left: 8px solid var(--loss); border-right: 0; border-radius: 0; background: none; }
+.pstrip i.on:not(.far) { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border: 2px solid var(--p2); background: var(--me); box-shadow: 0 0 0 1.5px var(--me); } .pstrip i.on.far { border-left-color: var(--me); }
 @container stats (min-width: 560px) { .quickest tbody tr { grid-template: "name time lap level strip more" 32px / 104px 76px 56px 170px minmax(0, 1fr) 40px; } }
 
 .stats-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--mut); }

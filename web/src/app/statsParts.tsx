@@ -50,7 +50,7 @@ export function Grid(props: { name: string; class: string; hover?: string; by?: 
   return (
     <div class="stats-scroll" tabIndex={0} role="region" aria-label={`${props.name}, scrolls sideways`} data-hover={props.hover}>
       <table class={`stats-table ${props.class}`} aria-describedby={props.by}>
-        <thead><tr>{props.heads.map((c, k) => <th scope="col" key={c} title={props.tips?.[k]}>{c}</th>)}{more ? <th class="end"><span class="sr">More</span></th> : null}</tr></thead>
+        <thead><tr>{props.heads.map((c, k) => <th scope="col" key={c} title={props.tips?.[k]}>{c}</th>)}{more ? <th class="end"><span class="app-sr">More</span></th> : null}</tr></thead>
         <tbody>
           {props.rows.map((r) => (
             <tr key={r.key} class={r.class} onClick={r.onClick} data-still={r.onClick ? undefined : ''} onContextMenu={more && ((e) => { e.preventDefault(); more(r, e) })}>

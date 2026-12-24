@@ -52,6 +52,8 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
   useLayoutEffect(() => onGone(() => go((n) => n + 1)), [])
   useEffect(() => { askWho().then((w) => setWho((last = w)), () => {}) }, [went, turn])
   useEffect(() => { const on = () => setBig(wide.matches); wide.addEventListener('change', on); return () => wide.removeEventListener('change', on) }, [])
+  // The first visitor's card in index.html comes to life once the page is there (WEB-228).
+  useEffect(() => { const t = setTimeout(() => void import('./taste').then((m) => m.taste()).catch(console.error), 300); return () => clearTimeout(t) }, [])
   const filter = () => void import('./FilterSheet').then((m) => m.openFilters(scope, f, () => list.current.refresh?.()))
   const tab = pairs ? 'pairs' : scope
   return (

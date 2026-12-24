@@ -21,7 +21,7 @@ export function Wipe(props: { axis: 'x' | 'y'; at: () => number; onAt: (v: numbe
     put(to)
   }
   return (
-    <div ref={el} class="cmp-seam" role="slider" tabIndex={0} aria-label={`Seam: ${props.names[0]} before it, ${props.names[1]} after`} aria-orientation={axis === 'x' ? 'horizontal' : 'vertical'}
+    <div ref={el} class="cmp-wiper" role="slider" tabIndex={0} aria-label={`Seam: ${props.names[0]} before it, ${props.names[1]} after`} aria-orientation={axis === 'x' ? 'horizontal' : 'vertical'}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(props.at() * 100)} onKeyDown={key} onDblClick={() => put(0.5)}
       onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId) }}
       onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) from(e) }}>

@@ -1,13 +1,13 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
-import { nameOf, CompareStage } from '../compare/CompareStage'
+import { CompareStage, awaits, nameOf } from '../compare/CompareStage'
 import { CompareStart } from '../compare/CompareStart'
 import { CornerCards } from '../compare/CornerCards'
 import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
-import { besides, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
+import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
 import { noteCompared } from '../messages/compared'
 import { Share, Tray, attachOf, post } from '../compare/Tray'
 import type { Channel, Lock } from '../compare/types'
@@ -27,8 +27,9 @@ export default function ComparePage({ args, q }: PageProps) {
 
 /** The laps the address names, and the state it holds. */
 function Loaded({ args, q }: PageProps) {
-  const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading')
+  const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading'), [no, refuse] = useState<string | null>(null)
   useEffect(() => {
+    refuse(null)
     // An address this page wrote itself is where it is already.
     if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
       const part = new URLSearchParams(q).get('p')
@@ -43,6 +44,9 @@ function Loaded({ args, q }: PageProps) {
       if (!live) return
       if (!here.length) return say('none')
       if (here.length < args.length) toast(here.length > 1 ? 'One of these laps is not shared with you.' : 'The other lap is not shared with you.')
+      // Two laps that are no comparison are not shown as one, and nobody else's lap is put in the place of either.
+      const why = here.slice(1).map((x) => fits(here[0]!, x))
+      if (why.length && why.every(Boolean)) return refuse(why[0]!)
       const slots = args.length === 1 || here.length === 1 ? await besides(here[0]!) : here, outline = await outlineFor(slots)
       if (!live) return
       const at = Number(p.get('at')), focus = Number(p.get('f')), m = slots[0]!.post.trace.lengthM
@@ -57,6 +61,7 @@ function Loaded({ args, q }: PageProps) {
     })()
     return () => { live = false }
   }, [args.join(' '), q])
+  if (no) return <Empty icon="path" title="These laps can't be compared" line={no} action={{ label: 'Compare other laps', href: to.compare() }} />
   if (state === 'none') return <Empty icon="lock-simple" title="This lap isn't shared with you" line="Or it is gone." action={{ label: 'Compare other laps', href: to.compare() }} />
   return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
 }
@@ -75,7 +80,7 @@ type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st, q }: { st: Studio; q: string }) {
   const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), [tab, turn] = useState<Tab>('losses'), two = slots.length > 1
-  const ids = slots.map((x) => x.key).join(' '), film = slots.some((x) => x.post.media && x.post.media.state !== 'failed')
+  const ids = slots.map((x) => x.key).join(' '), film = slots.some((x, i) => st.s.pair.includes(i) && awaits(x.post))
   // The laps in full, behind the first picture made of their traces.
   useEffect(() => {
     let live = true

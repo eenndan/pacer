@@ -25,7 +25,7 @@ export interface ChartRow { ch: Channel; y: number; h: number }
 export interface ChartLayout { x0: number; x1: number; top: number; bottom: number; rows: ChartRow[]; window: Span }
 
 export const PLOT = { l: 40, r: 12, t: 48, b: 22, gap: 14 }
-const WANT: Record<Channel, number> = { delta: 90, speed: 170, across: 70, along: 70, pedals: 0 }, STRIP = 12, STRIP_GAP = 4
+const WANT: Record<Channel, number> = { delta: 80, speed: 158, across: 70, along: 70, pedals: 0 }, STRIP = 12, STRIP_GAP = 4
 const pedalsH = (laps: number): number => laps * STRIP + (laps - 1) * STRIP_GAP
 /** The height at which the rows have their own sizes; a phone's are lower. */
 export function chartHeight(channels: readonly Channel[], laps: number, phone = false): number {
