@@ -65,6 +65,13 @@ export function restoreComment({ me, gone, buried, posts }: SignedIn, id: string
   return [{ del: `gone:${id}` }]
 }
 
+/** The reader's weight off every lap they shared (WEB-292); no lap is marked as edited for it, or the mark would tell that there was one. */
+export const weighed = (s: Pick<State, 'own' | 'recs'>): LapPost[] => { const kept = new Set(s.recs.flatMap((r) => ('post' in r ? r.post.id : []))); return s.own.filter((p) => p.setup?.weightKg !== undefined && kept.has(p.id)) }
+export const unweigh = (s: SignedIn): Op[] => weighed(s).map((p) => ({ edit: [`post:${p.id}`, (r: { id: string; post: KeptPost }) => {
+  const { setup, ...post } = r.post, left = unweighed(setup)
+  return { ...r, post: { ...post, ...(left ? { setup: left } : {}) } }
+}] }))
+
 export function editPost(s: SignedIn, id: string, { caption, vehicleClass, conditions, setup, ...more }: PostEdit): Op[] {
   if (Object.keys(more).length || (vehicleClass && !VEHICLE_CLASSES.includes(vehicleClass)) || (conditions && !CONDITIONS.includes(conditions))) {
     throw new SocialError('invalid', 'Only the caption, the class, the conditions and the setup of a lap can be changed.')

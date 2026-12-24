@@ -12,6 +12,7 @@ import { openSheet } from '../kit/Sheet'
 import { Group, Line, Pick } from './settingsParts'
 import { told } from './mine'
 import { to } from './routes'
+import { openUnweigh } from './weight'
 import { Avatar, Failed, WHO, day, failed, plural, useAsync } from './ui'
 
 const TALK: Record<Commenters, string> = { everyone: 'Everyone', followers: 'Followers', nobody: 'Nobody' }, WRITE: Record<Messagers, string> = { everyone: 'Everyone', following: 'People I follow', nobody: 'Nobody' }
@@ -69,13 +70,13 @@ function Reported(props: { list: Report[]; off: (r: Report) => void }) {
 
 /** `onGone`: what one shared was deleted, so the counts above are others. */
 export default function Privacy(props: { onGone: () => void }) {
-  const load = () => Promise.all([api.privacy(), api.hidden(), api.reports(), api.hiddenGroups()])
+  const load = () => Promise.all([api.privacy(), api.hidden(), api.reports(), api.hiddenGroups(), api.weighed()])
   const page = useAsync(load, [])
   const [error, say] = useState<string | null>(null)
   const [sure, setSure] = useState(false), [gone, setGone] = useState<string | null>(null)
   if (page.error) return <Failed line={page.error} retry={page.retry} />
   if (!page.data) return <Group id="st-priv" title="Privacy">{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} class="st-line" aria-busy="true"><Skeleton w={22} h={22} radius={6} /><span><Skeleton w={`${40 + 7 * (i % 4)}%`} h={14} /></span></div>)}</Group>
-  const [rules, { muted, blocked }, reports, groups] = page.data
+  const [rules, { muted, blocked }, reports, groups, weights] = page.data
   // Each is done, then all of it read again in place.
   const run = async (f: () => Promise<unknown>) => {
     say(null)
@@ -105,6 +106,7 @@ export default function Privacy(props: { onGone: () => void }) {
         <Pick icon="chat-circle" title="Who can comment" now={TALK[talk]} onClick={one('Who can comment', COMMENTERS, TALK, {}, talk, (v) => set({ comments: v }))} />
         <Pick icon="square-split-horizontal" title="Who can publish a comparison with my laps" now={TALK[compare]} onClick={one('Who can publish a comparison with my laps', COMMENTERS, TALK, {}, compare, (v) => set({ compare: v }))} />
         <Pick icon="paper-plane-tilt" title="Who can message me" now={WRITE[write]} onClick={one('Who can message me', MESSAGERS, WRITE, { following: 'Anyone else can send a request' }, write, (v) => set({ messages: v }))} />
+        <Line icon="gauge" title="My weight" line={weights ? `On ${plural(weights, 'lap')} I shared` : 'On no lap I shared'}>{weights ? <button type="button" class="k-btn small" aria-label="Remove my weight" onClick={() => openUnweigh(weights, () => void run(async () => {}))}>Remove…</button> : null}</Line>
         <details class="st-fold"><summary><Icon name="info" size={22} /><span>What a shared lap holds</span><Icon name="caret-right" size={18} class="st-go" /></summary>
           <div class="st-in"><div class="st-holds">
             <section aria-labelledby="st-in"><h3 id="st-in">In it</h3><ul>{HOLDS.map((x) => <li key={x}><Icon name="check" size={18} />{x}</li>)}</ul></section>

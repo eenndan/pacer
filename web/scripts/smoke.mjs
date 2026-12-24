@@ -368,9 +368,8 @@ const WALKS = {
     await page.getByRole('dialog').getByRole('button', { name: 'Back' }).click()
     await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg (only me)').waitFor()
     await page.getByRole('dialog').getByRole('button', { name: 'Post', exact: true }).click()
-    await page.getByRole('article').filter({ hasText: words }).waitFor()   // on Home first: the sheet goes there by itself
     step('its page')
-    await on('button', 'See it').click()
+    await on('button', 'See it').click({ delay: 90 })   // as soon as it is there, with a finger's length of a press (WEB-292)
     await page.getByText('Two-stroke · tyres 3 sessions · 162.5 kg').waitFor()
     await page.getByText('only you see the weight').waitFor()
     // In a file to a friend with one more lap of the recording: the weight in neither, then in both.
@@ -403,6 +402,30 @@ const WALKS = {
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByText('only you see the weight').waitFor({ state: 'detached' })
     await page.getByText('Two-stroke · tyres 3 sessions', { exact: true }).waitFor()
+    // Typed once more, and off every lap at once, from Settings (WEB-292): it is nowhere in this browser then.
+    step('off every lap')
+    await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Edit/ }).click()
+    await page.getByRole('dialog').getByRole('textbox', { name: /^Weight/ }).fill('171,5')
+    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByText('Two-stroke · tyres 3 sessions · 171.5 kg').waitFor()
+    const kept = () => page.evaluate(async () => {
+      const out = []
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise((ok) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result) })
+        for (const s of db.objectStoreNames) if (await new Promise((ok) => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(JSON.stringify(r.result).includes('171.5')) })) out.push(`${name} ${s}`)
+        db.close()
+      }
+      return [...out, ...Object.keys(localStorage).filter((k) => localStorage[k].includes('171.5'))]
+    })
+    expect((await kept()).length === 1, `the weight is kept in ${await kept()}`)
+    await go('#/me?privacy')
+    await page.getByText('On 1 lap I shared').waitFor()
+    await on('button', 'Remove my weight').click()
+    await page.getByRole('dialog').getByText(/already saved or sent still hold it/).waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove my weight' }).click()
+    await page.getByText('On no lap I shared').waitFor()
+    expect(!(await kept()).length, `the weight is still kept in ${await kept()}`)
     step('in the studio')
     await go('#/compare/s156/s1')
     const both = on('group', 'What they were driven with')
