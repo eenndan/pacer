@@ -13,7 +13,7 @@
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
 import { spawn } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
@@ -332,6 +332,53 @@ const WALKS = {
       await page.keyboard.press('Escape')
     }
   } },
+  // The demo's film as a video that has no telemetry (WEB-286). Its index plays one lap's frames over and over, so which of them is on the screen says where on
+  // the lap it is: lined up by the line alone, the two are to show the same place.
+  'compare-plain-video': async ({ page, go, on, step }) => {
+    const path = join(web, 'src/demo/demo.mp4'), b = readFileSync(path), at = []
+    let o = b.indexOf('stts') + 8, t = 0, n = 500
+    for (let i = 0, runs = b.readUInt32BE(o); i < runs; i++) for (let c = b.readUInt32BE(o + 4 + 8 * i); c > 0; c--) { at.push(t / 30000); t += b.readUInt32BE(o + 8 + 8 * i) }
+    o = b.indexOf('stsz') + 16
+    const size = (i) => b.readUInt32BE(o + 4 * i), same = (n) => { for (let i = 3000; i < 3300; i++) if (size(i) !== size(i + n)) return false; return true }
+    while (!same(n)) n++
+    const frame = (s) => at.findLastIndex((x) => x <= s + 1e-6), sheet = on('dialog', 'Line up a video'), press = (name) => sheet.getByRole('button', { name, exact: true }).click()
+    const times = () => sheet.locator('video').evaluateAll((all) => all.map((v) => v.currentTime)), still = () => until(page, () => { const v = [...document.querySelectorAll('dialog video')]; return v.length === 2 && v.every((x) => x.readyState >= 2 && !x.seeking) }, 'the two pictures do not come')
+    const aim = async (s) => { await still(); await sheet.getByRole('slider').evaluate((r, s) => { r.value = String(s); r.dispatchEvent(new Event('input', { bubbles: true })) }, s); await page.waitForTimeout(150); await still() }
+    const add = async (file) => { await on('button', 'Add a lap').click(); const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('button', /^A video without telemetry/).click()]); await asked.setFiles(file); await sheet.waitFor() }
+    await demo({ go, on })
+    await page.evaluate(() => { location.hash = '#/compare/open-4/open-7' })
+    step('a file that is no video')
+    await add({ name: 'notes.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video at all') })
+    await sheet.getByRole('alert').filter({ hasText: 'can’t play this file' }).waitFor()
+    await press('Close')
+    step('mark the line')
+    await sheet.waitFor({ state: 'detached' })
+    await add(path)
+    for (const name of ['Start is here', 'Finish is here']) {
+      await sheet.getByRole('button', { name }).waitFor()
+      await still()
+      await aim(at[frame((await times())[0]) - 3 * n] + 0.002)   // lap 4, beside my lap 7
+      await press(name)
+    }
+    step('play both')
+    await press('Play both')
+    await sheet.getByText('Lined up by you').waitFor()
+    let most = 0
+    for (let i = 1; i < 20; i++) { await aim(i / 20); const [x, y] = await times(); most = Math.max(most, Math.abs(frame(y) - frame(x) + 3 * n)) }
+    expect(most <= 8, `the two are ${most} of ${n} frames of the lap apart`)
+    await press('Play')
+    await plays(page, 2)
+    await press('Pause')
+    const said = await sheet.getByRole('table').innerText()
+    expect(/Start to Finish\s+45\.\d\d s ± 0\.1\d/.test(said) && !/km\/h|mph|[+−]\d/.test(said), `the time between the marks says: ${said}`)
+    step('the file is asked for again')
+    await press('Close')
+    await sheet.waitFor({ state: 'detached' })
+    await on('button', 'Add a lap').click()
+    await on('button', /demo\.mp4 has your marks: choose it again/).waitFor()
+    expect(/^#\/compare\/open-4\/open-7(\?|$)/.test(await page.evaluate(() => location.hash)), 'the video has become a lap')
+    return `the same place to ${most} of ${n} frames of a lap`
+  },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
@@ -833,6 +880,55 @@ const WALKS = {
       await p.getByRole('button', { name: /^Following/ }).waitFor()
     } finally { await other.close() }
     return `${file.length} bytes`
+  },
+  // A friend's lap stays in sight (WEB-288): it waits on Home after a reload, one's own video goes to it, and their next lap meets their last.
+  'friend-returns': async ({ page, ctx, go, on, step, url }) => {
+    const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('grid', { name: 'Laps' }).waitFor({ timeout: 40_000 }) }
+    const take = (p, bytes, name) => p.evaluate(({ bytes, name }) => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(bytes)], name)); dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }, { bytes, name })
+    step("Dan's two files")
+    const other = await ctx.browser().newContext(), files = []
+    try {
+      const p = await other.newPage()
+      p.setDefaultTimeout(20_000)
+      await p.addInitScript(() => { window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(window.__saved = o.suggestedName, { create: true }) })
+      await p.goto(new URL('#/analyse', url).href)
+      await recording(p)
+      for (const [a, b] of [[1, 2], [2, 3]]) {
+        await p.evaluate((h) => { location.hash = h }, `#/compare/open-${a}/open-${b}`)
+        await p.getByRole('button', { name: 'Send to a friend' }).click()
+        const box = p.getByRole('dialog'), name = p.getByRole('textbox', { name: 'Your name' })
+        await box.getByRole('button', { name: 'Next' }).click()
+        await p.getByRole('textbox', { name: /^(Your name|A note)$/ }).first().waitFor()
+        if (await name.count()) { await name.fill('Dan'); await p.getByRole('button', { name: 'Continue' }).click() }
+        await box.getByRole('button', { name: /^Save file/ }).click()
+        await box.getByRole('button', { name: 'Done' }).click()
+        files.push(await p.evaluate(async () => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__saved)).getFile()).arrayBuffer())]))
+      }
+    } finally { await other.close() }
+    step('it waits on Home')
+    await page.addInitScript(() => { delete window.showOpenFilePicker })
+    await go('#/')
+    await page.waitForFunction(() => document.querySelector('main')?.textContent.trim())
+    await take(page, files[0], 'one.pacerlap')
+    await on('heading', 'Dan sent you this lap').waitFor()
+    await go('#/')
+    await page.reload()
+    await on('region', 'From a friend').getByText('Dan is waiting for your lap').waitFor()
+    step('my video goes to it')
+    const [asked] = await Promise.all([page.waitForEvent('filechooser'), on('region', 'From a friend').getByRole('button', { name: 'Add my video' }).click()])
+    await asked.setFiles(RECORDING)
+    await page.waitForURL(/#\/compare\/f-[^/]+\/open-/, { timeout: 40_000 })
+    await on('button', 'Answer with my lap').waitFor()
+    await on('link', 'My analysis').waitFor()
+    step('the second lap')
+    await take(page, files[1], 'two.pacerlap')
+    await on('heading', /^Dan is back: −0\.\d\d s$/).waitFor()
+    await page.waitForURL(/#\/compare\/f-[^/]+\/f-/)
+    await page.waitForTimeout(1000)
+    expect(/#\/compare\/f-[^/]+\/f-/.test(page.url()), `not against Dan's own lap: ${page.url()}`)
+    await go('#/compare')
+    for (const n of [/^My best before/, /^Send my lap/, /^Open a file/]) await on('button', n).first().waitFor()
+    return (await page.locator('.ways').innerText()).replace(/\n+/g, ', ')
   },
   'every-route-phone': { as: PHONE, walk: async ({ page, go }) => {
     const wide = []
