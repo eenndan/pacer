@@ -97,10 +97,10 @@ export const duoFps = (rates: readonly number[], smooth: boolean): number => {
 }
 /** What the encoder is asked for, bits a second. */
 export const duoBits = (w: number, h: number, fps: number): number => Math.min(12e6, Math.round(w * h * fps * 0.13))
-/** What it will come to, bytes: where nothing moves Chrome's encoder gives about a third of what it is asked for (measured on an M3, WEB-271). */
+/** What it will come to, bytes: the card at the end takes about a third of what is asked for, a picture that is held nearly all of it (measured in Chrome on an M3, WEB-271). */
 export function duoBytes(d: Duo, fps: number): number {
-  const { at, live, held } = duoFrames(d, DUO_FPS), still = held.filter(Boolean).length + at.length - live
-  return ((at.length - 0.7 * still) / DUO_FPS) * duoBits(d.w, d.h, fps) / 8
+  const { at, live } = duoFrames(d, DUO_FPS)
+  return ((at.length - 0.7 * (at.length - live)) / DUO_FPS) * duoBits(d.w, d.h, fps) / 8
 }
 /** How much of the card shows at frame `k`, 0..1. */
 export const cardAt = (k: number, live: number, fps: number): number => Math.min(1, Math.max(0, (k - live + 1) / (FADE_S * fps)))

@@ -190,6 +190,8 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
       set({ is: 'saved', line: `Saved: ${got instanceof Blob ? name : got.name}, ${mb((await file()).size)}`, name, file })
     }).catch((e) => set((e as Error).name === 'AbortError' ? { is: 'ready' } : { is: 'failed', line: why(e) })).finally(() => { job.current = null; setExporting(false) })
   }
+  // What is chosen now is not what was saved: its size is said again.
+  useEffect(() => set((s) => (s.is === 'saved' || s.is === 'failed' ? { is: 'ready' } : s)), [made, at60])
   const was = useRef(false)
   useEffect(() => { if (was.current !== making) { was.current = making; main.current?.focus() } }, [making])
 
@@ -206,7 +208,7 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
     <div class="card-both clip duo" data-making={making ? '' : undefined}>
       <div class="card-view" ref={stage}>
         {films.flatMap((v, i) => (v?.pieces ?? []).map((p, k) => <video key={`${i}${k}`} class="duo-film" ref={(el) => { if (el) els[i]![k] = el }} src={p.url} muted playsInline preload="auto" disableRemotePlayback aria-hidden="true" tabIndex={-1} />))}
-        <canvas ref={canvas} width={w * SCALE} height={h * SCALE} style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label={`Preview: ${who[0].name} and ${who[1].name}, ${made.duo.last.where}: ${told.first === null ? 'level' : `${who[told.first].name} ahead`}, ${told.text}`} onClick={toggle} />
+        <canvas ref={canvas} width={w * SCALE} height={h * SCALE} style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label={`Preview: ${who[0].name} and ${who[1].name}, ${made.duo.last.where}: ${told.first === null ? 'level' : `${who[told.first].name} ${duo.last.told ? 'quicker' : 'ahead'}`}, ${told.text}`} onClick={toggle} />
         {making ? null : <button type="button" class={`k-icon-btn on-media duo-play ${playing ? 'on' : ended ? 'end' : ''}`} aria-label={playing ? 'Pause' : ended ? 'Play again' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : ended ? 'arrow-counter-clockwise' : 'play'} fill size={24} /></button>}
       </div>
       <div class="card-set">
