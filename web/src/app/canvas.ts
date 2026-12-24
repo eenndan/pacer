@@ -136,3 +136,12 @@ export const THEME = {
   font: '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   fontBold: '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 } as const
+
+const shown = new WeakMap<Element, string>()
+/** WEB-225: another lap drawn comes in, not in one jump: only when `what` it shows has changed, and not where motion is not wanted. */
+export function arrive(el: HTMLElement | null, what: string): void {
+  const was = el && shown.get(el)
+  if (!el || was === what) return
+  shown.set(el, what)
+  if (was !== undefined && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate?.({ opacity: [0.25, 1] }, { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' })
+}

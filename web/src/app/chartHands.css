@@ -1,17 +1,25 @@
 /* WEB-169: the strip under the speed chart (app/chartHands.ts), in the room app.css keeps for it, and the ticks in the lap table. */
-.hands { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); padding: 0 var(--s2) 4px var(--s3); font-size: var(--t-xs); color: var(--dim); }
+.hands { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 2px 12px 10px 16px; font-size: 13px; color: var(--fg-2, var(--dim)); }
 .hands[hidden], .hands [hidden] { display: none; }
 .hands p { margin: 0; font-variant-numeric: tabular-nums; }
-.hands-say { flex: 1 1 24em; min-width: 0; white-space: pre-wrap; }
-.hands-ctl { display: flex; gap: 2px; margin-left: auto; }
-.hands :is(button, select) { min-width: 28px; min-height: 0; height: 24px; padding: 0 var(--s2); border-radius: var(--r1); border: 1px solid var(--line); background: none; color: var(--fg); font: inherit; }
-.session .hands select { border-color: #747c8a; padding-right: 24px; background: linear-gradient(45deg, #0000 50%, var(--dim) 0) right 13px center / 4px 4px no-repeat, linear-gradient(-45deg, #0000 50%, var(--dim) 0) right 9px center / 4px 4px no-repeat; }
-.hands button:hover { border-color: var(--dim); }
-.hands [aria-pressed=true] { color: #15181e; background: var(--acc); border-color: var(--acc); }
-.hands [aria-disabled=true] { color: var(--dim); border-color: #0000; }
+.hands-say { flex: 1 1 14em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+/* WEB-225: one row of the kit's chips: a menu, a choice of two, a switch, the zoom. */
+.hands-ctl { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.hands button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 28px; min-height: 0; height: 28px; padding: 0 11px; border: 0; border-radius: 99px;
+  background: var(--sf2, var(--raise)); color: var(--fg-2, var(--dim)); font: 600 12.5px/1 var(--font); white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
+.hands button:hover { background: var(--sf3, var(--line-2)); color: var(--fg); } .hands button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.hands-stat svg { width: 11px; height: 11px; margin-right: -2px; fill: currentColor; }
+.hands-seg { display: inline-flex; border-radius: 99px; background: var(--sf2, var(--raise)); } .hands-seg button { background: none; }
+.hands-seg [aria-checked=true] { background: var(--sf3, var(--line-2)); color: var(--fg); }
+.hands-zoom button:not(:nth-child(2)) { font-size: 16px; padding: 0; width: 32px; } .hands-zoom button:nth-child(2) { padding: 0 4px; border-radius: 6px; }
+.hands-zoom button:hover { background: none; }
+.hands [aria-pressed=true] { color: var(--bg); background: var(--fg); }
+.hands [aria-disabled=true] { opacity: .5; cursor: default; }
+.stat-pick { width: min(330px, calc(100vw - 24px)); } .stat-pick button { grid-template-columns: 1fr 20px; height: 40px; } .stat-pick button > span::first-letter { text-transform: uppercase; }
+.stat-pick button > span { display: block; } .stat-pick [aria-checked=true]::after { content: "✓"; color: var(--flame-t, var(--acc)); font-weight: 700; }
 .hands-key, .hands-datum, .hands-note { flex: 1 0 100%; }
 .hands-key { display: flex; flex-wrap: wrap; gap: 2px var(--s2); }
-.hands-key > * { display: inline-flex; align-items: center; gap: 5px; height: 24px; white-space: nowrap; color: var(--fg); font-variant-numeric: tabular-nums; }
+.hands-key > * { display: inline-flex; align-items: center; gap: 5px; height: 26px; white-space: nowrap; color: var(--fg); font-variant-numeric: tabular-nums; }
 .hands-key > span:first-child path { stroke: var(--me); }
 .hands-key svg { width: 24px; height: 2px; flex: none; }
 .hands-datum span { margin-right: 1.5em; white-space: pre-wrap; }
@@ -32,9 +40,9 @@
 .laps .lay:has(:disabled) { opacity: .4; cursor: default; }
 .laps tr.sel .lay { visibility: hidden; }
 @media (pointer: coarse) {
-  .hands :is(button, select) { height: 44px; min-width: 44px; } .hands select { font-size: 16px; } .hands-key > * { height: 44px; }
+  .hands button { height: 36px; } .hands button::after { content: ""; position: absolute; inset: -4px 0; } .hands-zoom button:not(:nth-child(2)) { width: 40px; } .stat-pick button { height: 48px; } .hands-key > * { height: 44px; }
   .hands-bar { height: 44px; margin-top: -22px; }
   .laps .lay { margin-left: var(--s3); } .laps .lay::after { content: ""; position: absolute; inset: -15px -12px -15px -2px; }
 }
-@media (max-width: 1100px) { .hands-say { flex-basis: 100%; } } /* the room app.css keeps, at any width */
-@media (max-width: 700px) { .hands.part select + select, .hands:not(.part) :is([aria-keyshortcuts="-"], [aria-keyshortcuts="0"]) { display: none; } }
+@container pane (max-width: 620px) { .hands-say { flex-basis: 100%; } } /* the room app.css keeps, at any width */
+@media (max-width: 700px) { .hands-say { flex-basis: 100%; } .hands-ctl { width: 100%; margin: 0; } .hands-zoom { margin-left: auto; } .hands.part .hands-seg:not(.hands-zoom), .hands:not(.part) :is([aria-keyshortcuts="-"], [aria-keyshortcuts="0"]) { display: none; } }

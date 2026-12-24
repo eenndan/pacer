@@ -101,7 +101,7 @@ export function LapTable(props: { session: Session }) {
                     // The selected lap against itself is refused (the desktop's enter_pair).
                     <button type="button" class="vs" aria-pressed={l.n === ref} disabled={l.n === selected && l.n !== ref}
                       title={l.n === ref ? 'Compare with the fastest lap again' : `Compare the selected lap with lap ${l.n} (Shift+click)`}
-                      aria-label={`vs lap ${l.n}`}
+                      aria-label={`vs lap ${l.n}`} onMouseDown={(e) => e.preventDefault() /* Space goes on playing (WEB-225) */}
                       onClick={(e) => { e.stopPropagation(); setRef(l.n) }}
                       onPointerEnter={() => refHint(l.n)} onFocus={() => refHint(l.n)} onPointerLeave={() => refHint(null)} onBlur={() => refHint(null)}>
                       vs

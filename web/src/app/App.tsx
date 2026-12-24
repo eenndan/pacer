@@ -145,6 +145,16 @@ function Main(props: AppProps & { session: Session }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // WEB-225: a phone's video, its place gone up to the last strip of it, is small in that strip (app.css, data-mini).
+  useEffect(() => {
+    const look = (): void => {
+      const el = box.current!, v = el.querySelector('.pane-video')!, r = v.getBoundingClientRect()
+      el.toggleAttribute('data-mini', phone.matches && !v.querySelector('.fs') && r.bottom <= 97)
+    }
+    addEventListener('scroll', look, { passive: true })
+    addEventListener('resize', look)
+    return () => { removeEventListener('scroll', look); removeEventListener('resize', look) }
+  }, [])
   useEffect(() => void dispatchEvent(new Event('resize')), [max]) // the small video in the corner goes, or may come (inSight.ts)
   useEffect(() => {
     // before the keys of what lies under it: a pass, a zoomed chart

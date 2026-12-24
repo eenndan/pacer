@@ -67,8 +67,7 @@ export default function ComparePicker({ session }: { session: Session }) {
       if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      close()
-      document.querySelector<HTMLElement>('.act.go')?.focus()
+      close()   // the focus goes back to where it was (Head.tsx)
     }
     const away = (e: Event): void => { if (phone.matches && !(e.target as Element).closest('.picker, .act.go')) close() }
     addEventListener('keydown', key, true)
