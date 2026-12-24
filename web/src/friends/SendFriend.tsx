@@ -24,6 +24,8 @@ import { lineOf, preparing, useMedia } from '../social/ui'
 import { keepLap } from './keepLap'
 import { NOTE_MAX, renamed, type Letter } from './letter'
 import { letterOf, noteSent } from './letters'
+import { clockOf, type Talk } from '../talk/clock'
+import { soundOf } from '../talk/keep'
 import './sendFriend.css'
 
 export interface ToSend {
@@ -58,6 +60,9 @@ function Send(props: ToSend & { me: User; close: () => void }) {
   const x = props.analysis, notes = !!x && mayGo(vs), other = mayGo(vs) && vs!.id !== reply?.id, back = !!vs?.mine || (!!reply && vs?.author.id === reply.author.id)
   const [note, write] = useState(''), [video, setVideo] = useState(true), [both, setBoth] = useState(!!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false)
   const { media: its, fraction: part2 } = useMedia(vs ?? post), film2 = !!vs?.mine && its?.state === 'ready', [video2, setVideo2] = useState(true)
+  // A voice is somebody's own: it goes along only while its switch is on.
+  const [spoken, setSpoken] = useState(true), [voice, setVoice] = useState<Blob | null>(null), talks = !!x?.talk && (!x.talk.sound || !!voice)
+  useEffect(() => { if (x?.talk?.sound) void soundOf(x.id).then(setVoice, console.error) }, [])
   const [day, setDay] = useState<string | null>(null), [file, setFile] = useState<File | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null), [busy, hold] = useState(false)
   const ref = useRef(''), turn = useRef(0), name = useMemo(() => fileName(post, `${lapTime(post.lapTimeS)} ${me.name}`), [])
   useEffect(() => { void dayOf(post.id).then(setDay, () => {}) }, [])
@@ -72,14 +77,17 @@ function Send(props: ToSend & { me: User; close: () => void }) {
         const ids = [post.id, ...(beside.length ? [vs!.id] : [])], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
         const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), others: beside, ...(more?.clip && more.lap.clip ? { clip: more.lap.clip } : {}),
           ...(said && x ? { analysis: { title: x.title, text: x.text, a: Number(at(x.a.id)), b: Number(at(x.b.id)), notes: x.notes.map(({ id: _, drawing, ...n }) => { const d = drawing && renamed(drawing, at); return { ...n, ...(d ? { drawing: d } : {}) } }) } } : {}) }
+        const talk: Talk | undefined = said && talks && spoken ? x!.talk : undefined, ink = talk?.ink && renamed(talk.ink, at)
+        if (talk && letter.analysis) letter.analysis.talk = { ...talk, ...(ink ? { ink } : {}) }
+        const sound = talk?.sound && voice ? { sound: voice } : {}
         const other_ = letter.clip ? { other: { clip: more!.clip, poster: more!.poster } } : {}
-        const blob = await writeLapFile(video && clip && got.clip ? { lap: { ...lap, clip }, letter, ...got, ...other_ } : { lap, letter, ...other_ })
+        const blob = await writeLapFile(video && clip && got.clip ? { lap: { ...lap, clip }, letter, ...got, ...other_, ...sound } : { lap, letter, ...other_, ...sound })
         ref.current = await idOf(lap)
         if (now === turn.current) { setFile(new File([blob], name, { type: TYPE })); say(null) }
       } catch (e) { if (now === turn.current) say(lineOf(e)) }
     })(), note ? 350 : 0)
     return () => clearTimeout(t)
-  }, [note, video, video2, both, said, dated, day, film, film2])
+  }, [note, video, video2, both, said, spoken, voice, dated, day, film, film2])
   const can = useMemo(() => { try { return !!file && !!navigator.canShare?.({ files: [file] }) } catch { return false } }, [file])
   const out = async (how: () => Promise<string | null>) => {
     if (!file || busy) return
@@ -102,7 +110,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
     </div>
   )
   const withOther = (both && other) || said, whose = vs?.mine ? 'my other lap' : `${vs?.author.name}'s lap`
-  const inside = ['your name, handle and face', 'the track, class and conditions', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', said ? 'your notes and drawings' : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
+  const inside = ['your name, handle and face', 'the track, class and conditions', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', said ? 'your notes and drawings' : '', said && talks && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
   return (
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
@@ -112,6 +120,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
       <div class="save-rows">
         {media && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? mb(media.video?.bytes ?? 0) : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}
         {notes ? <Switch icon="pencil-simple" title="Notes and drawings" line={x!.title} on={said} set={setSaid} /> : null}
+        {notes && talks && said ? <Switch icon={voice ? 'microphone' : 'play'} title={voice ? 'Your voice' : 'Your talk'} line={`${clockOf(x!.talk!.ms)}${voice ? `, ${mb(voice.size)}` : ''}`} on={spoken} set={setSpoken} /> : null}
         {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : vs!.mine ? lapTime(vs!.lapTimeS) : back ? 'They sent it to you' : `Only ${vs!.author.name}, or who has it, can open it`} on={withOther} off={said} set={setBoth} /> : null}
         {withOther && vs?.mine && its && its.state !== 'still' ? <Switch icon="film-slate" title="Video of my other lap" line={film2 ? mb(its.video?.bytes ?? 0) : its.state === 'preparing' ? preparing(part2) : 'There is none on this lap'} on={film2 && video2} off={!film2} set={setVideo2} /> : null}
         {day ? <Switch icon="clock" title="The day I drove it" on={dated} set={setDated} /> : null}

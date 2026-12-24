@@ -253,16 +253,17 @@ const WALKS = {
     await on('heading', title).first().waitFor()
   },
   'talk-over': async ({ page, go, on, step }) => {
-    // A made-up voice: no walk asks for a microphone.
-    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream } })
+    // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up.
+    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream } })
     await go('#/compare/s156/s1')
     await on('button', 'Talk over it').first().click()
     await on('button', 'Record').click()
     step('recording')
     await on('button', 'Stop').waitFor()
     await on('button', 'C3').first().click()
-    await page.waitForTimeout(2500)
+    await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-7]$/).waitFor()
     await on('button', 'Stop').click()
+    await on('button', 'Listen').waitFor()
     await on('button', 'Keep').click()
     step('the composer')
     await on('textbox', 'What is said').fill('Later on the brakes')
