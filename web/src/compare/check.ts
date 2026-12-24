@@ -3,13 +3,16 @@
 
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction, deltaTo } from '../social/maths'
+import type { Pt } from './drawing'
+import { PLAIN, fitTwo, laid, turnedRound } from './pictureAlign'
 import { type Duo, cardAt, duoFrames, duoSeconds, filmAt, paintDuo } from '../export/duo'
 import { gap } from '../app/format'
 import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { decidedIn, raceAt, raceLength } from './race'
-import { gapOf, lossAt, lossesOf, mostIn, partSays, stretchSays, summary } from './say'
+import { fracAt, xOf } from './axis'
+import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, type Through, levelOf } from './types'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
@@ -155,10 +158,10 @@ eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2]
 eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.11 s in C1.', 'You are quicker in C3 (0.10 s).'])
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
-eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['It is spread over the lap.'])
+eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['Spread over the lap.'])
 eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
 eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap.'])
-eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest a little in many places.'])
+eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest spread over the lap.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
 const ranks = lossesOf(typed([none, [0, 300, 200, 180, 90, 110, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
 eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 2, ''], ['way 2', 5, '']])
@@ -202,6 +205,19 @@ for (const t of w.tracks) {
   if (process.argv.includes('--say')) console.log(summary(r, { names: ['Owl', 'You', 'Newt', 'Moth'], focus: 1 }).join(' '), '|', partSays(r, 3, { names: ['Owl', 'You'], focus: 1 }))
 }
 
+// Two pictures lined up (WEB-255): two points put on both give back how the second lies, either way round, and too little says nothing.
+{
+  const near = (p: Pt, q: Pt, by: number) => Math.hypot(p[0] - q[0], p[1] - q[1]) < by
+  let fitted = 0
+  for (const ar of [16 / 9, 4 / 3]) for (const l of [PLAIN, { dx: 0.08, dy: -0.05, scale: 1.2, rot: 3 }, { dx: -0.2, dy: 0.11, scale: 0.7, rot: -12 }]) {
+    const b: [Pt, Pt] = [[0.31, 0.72], [0.66, 0.4]], a = b.map((p) => laid(l, p, ar)) as [Pt, Pt], got = fitTwo(a, b, ar), back = turnedRound(l, ar)
+    if (!got || Math.abs(got.dx - l.dx) + Math.abs(got.dy - l.dy) + Math.abs(got.scale - l.scale) > 5e-5 || Math.abs(got.rot - l.rot) > 2e-3) fail(`lined up as ${JSON.stringify(got)}, not ${JSON.stringify(l)}`)
+    for (const p of [[0.1, 0.9], [0.5, 0.5], [0.8, 0.2]] as Pt[]) if (!near(laid(back, laid(l, p, ar), ar), p, 1e-4)) fail('swapped, the two pictures lie apart')
+    fitted++
+  }
+  if (fitTwo([[0.5, 0.5], [0.51, 0.5]], [[0.2, 0.2], [0.8, 0.8]], 16 / 9) || fitTwo([[0.2, 0.2], [0.8, 0.8]], [[0.8, 0.8], [0.2, 0.2]], 16 / 9) || fitted !== 6) fail('two points that say nothing line the pictures up')
+}
+
 // A clip of two laps (WEB-238): what its frames say is what the comparison says. The gap is read off the painted frame.
 {
   /** Every glyph a frame writes, in order: the figures are drawn a digit at a time. */
@@ -239,6 +255,22 @@ for (const t of w.tracks) {
     }
   }
   if (clips < 12) fail(`${clips} clips looked at`)
+}
+
+// The corner panel's figures and the charts' two axes (WEB-253).
+{
+  const a = typed([none, none, none], [[{ brakeM: 20 }], [{ brakeM: 31 }], [{ brakeM: null }]])
+  eq('brake points apart', brakeSpread(a, a.corners[0]!), { early: 1, late: 0, apart: 11, limit: 3, told: true })
+  { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: 22.5 }]]); eq('...one place', brakeSpread(b, b.corners[0]!)?.told, false) }
+  { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: null }]]); eq('...one of them unknown', brakeSpread(b, b.corners[0]!), null) }
+  eq('speeds at the brake point', [speedsAt(a, a.corners[0]!, 0), speedsAt(a, a.corners[0]!, 2)], [{ onset: 20, apex: 20 }, { onset: null, apex: 20 }])
+  const p = w.posts.filter((x) => x.track.id === w.tracks[0]!.id).slice(0, 2).map((x) => lapOf(x.id)), r = compareMany({ laps: p, ref: 0, outline: w.tracks[0]!.outline })
+  for (const along of ['m', 's'] as const) for (const window of [[0, 1], [0.31, 0.44]] as const) {
+    const l = { x0: 40, x1: 988, top: 0, bottom: 0, rows: [], window, ...(along === 's' ? { clock: r.laps[0]!.lap.t } : {}) }
+    let was = -Infinity
+    for (let k = 0; k <= 50; k++) { const f = window[0] + (k / 50) * (window[1] - window[0]), x = xOf(l, f); if (!(x > was) || Math.abs(fracAt(l, x) - f) > 1e-9) fail(`the axis by ${along}: ${f} is ${x} px, and that ${fracAt(l, x)}`); was = x }
+    if (Math.abs(xOf(l, window[0]) - l.x0) > 1e-9 || Math.abs(xOf(l, window[1]) - l.x1) > 1e-9) fail(`the axis by ${along} does not fill the plot`)
+  }
 }
 
 if (failed) process.exit(1)

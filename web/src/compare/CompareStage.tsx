@@ -1,6 +1,6 @@
 // The videos (WEB-212): the studio's store in the player's words. The player is WEB-206's; a lap without a video has the map in its place.
 import { stretchLevel } from './say'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { carry } from '../analyses/compose'
 import type { LapPost } from '../social/contracts'
 import { FPS } from '../social/clipSync'
@@ -8,16 +8,28 @@ import { warped } from '../social/maths'
 import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
 import { saw, useHands } from '../talk/live'
-import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
+import ComparePlayer, { type Mark, type PlayerSide, type Stop } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
 import { attachOf, post } from './Tray'
 import { type Slot, type Studio, useStudio } from './store'
-import { type CompareClip, type Span, type View, partLevel } from './types'
+import { sampleLap } from '../cards/duoFilm'
+import { U, kmh } from '../app/format'
+import { type CompareClip, type CornerCard, type Span, partLevel } from './types'
 
 export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
 /** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
 export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
   : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : nameOf(x.post))
+
+const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+/** What two laps are called on a picture that leaves here (WEB-266), where "You" and "Your other lap" tell nobody which is which: by the driver, and
+ *  of one driver by the lap's number, else by the day, else by the hour. */
+export function namesOf(slots: readonly [Slot, Slot]): [string, string] {
+  const [a, b] = slots, of = (f: (x: Slot) => string): [string, string] | null => { const p = f(a), q = f(b); return p !== q ? [p, q] : null }
+  if (!(a.post.mine && b.post.mine) && a.post.author.id !== b.post.author.id) return [a, b].map((x) => (x.local ? nameIn(slots, x, b) : x.post.author.name)) as [string, string]
+  const num = (x: Slot) => (x.local ? x.post.caption : day(x.post.createdAt)), when = (x: Slot) => day(x.post.createdAt)
+  return of(num) ?? of((x) => `${num(x)}${x.local ? `, ${when(x)}` : ''}`) ?? of((x) => `${when(x)}, ${hour(x.post.createdAt)}`) ?? [`${when(a)}, 1`, `${when(b)}, 2`]
+}
 
 function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
   const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!, s.slots[s.focus]) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
@@ -31,13 +43,13 @@ function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null
 export const awaits = (p: LapPost): boolean => !!p.media && p.media.state !== 'failed'
 const EMPTY = { id: '' }
 
-const phone = matchMedia('(max-width: 767px)')
+const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
 export function CompareStage(props: { st: Studio }) {
   const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), chosen = useStudio(st, (s) => s.part)
   const [stretch, lock, rate, loop] = [useStudio(st, (s) => s.stretch), useStudio(st, (s) => s.sync), useStudio(st, (s) => s.rate), useStudio(st, (s) => s.loop)]
-  const [view, setView] = useState<View | undefined>(phone.matches ? 'pip' : undefined)
+  const view = useStudio(st, (s) => s.view) ?? (phone.matches ? 'pip' : undefined)
   const a = useSide(st, pair[0]), b = useSide(st, pair[1]), alone = pair[0] === pair[1], talk = useHands()
-  const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to } }) ?? [], [answer])
+  const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to, stops: stopsOf(c, pair, answer.laps[0]!.lap.lengthM) } }) ?? [], [answer, pair])
   // After the player's own effect, which goes to the start of a new stretch: back to where the cursor was, if a hand only zoomed.
   const was = useRef<Span>(stretch)
   useEffect(() => {
@@ -53,6 +65,8 @@ export function CompareStage(props: { st: Studio }) {
     if (c) st.select(c.part)
     else st.whole()
   }
+  const track = useStudio(st, (s) => (s.slots.find((x) => !x.local) ?? s.slots[0])?.post.track.name ?? ''), slots = useStudio(st, (s) => s.slots)
+  const picture = useMemo(() => ({ track, sample: pair.map((i) => !!slots[i] && sampleLap(slots[i]!)) as [boolean, boolean] }), [track, pair, slots])
   if (!a) return null
   const part = answer && chosen !== null ? answer.parts[chosen] ?? null : null
   // Where there is no video the map stands, once.
@@ -62,10 +76,19 @@ export function CompareStage(props: { st: Studio }) {
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
       <ComparePlayer numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
-        view={view} onView={setView} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
-        part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
+        view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
+        part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
+}
+/** Where a corner is worth a still of both, and what its card says of each lap there. Both are shown at one place: where the first of the two brakes. */
+function stopsOf(c: CornerCard, [a, b]: readonly [number, number], lengthM: number): Stop[] {
+  const [x, y] = [c.laps[a], c.laps[b]], brakes = [x, y].flatMap((l) => (l && l.brakeM !== null ? [l.brakeM] : [])), both = (say: (l: NonNullable<typeof x>) => string): [string, string] => [x ? say(x) : '', y ? say(y) : '']
+  return [
+    ...(brakes.length ? [{ name: 'Brake', at: Math.max(0, c.apex - Math.max(...brakes) / lengthM), says: both((l) => (l.brakeM === null ? 'Does not brake here' : `Brakes ~${Math.round(l.brakeM * U.m)} ${U.dist} before apex`)) }] : []),
+    { name: 'Apex', at: c.apex, says: both((l) => `Slowest: ${kmh(l.min)} ${U.speed}`) },
+    { name: 'Exit', at: c.exit, says: both((l) => `Exit at ${kmh(l.exit)} ${U.speed}`) },
+  ]
 }
 /** Two laps of one recording differ by what they differ by; between people 0.07 s says nothing. */
 const bothMine = (st: Studio): boolean => { const k = st.s.pair.map((i) => st.s.slots[i]?.key ?? ''); return k.every((x) => x.startsWith('open-')) }

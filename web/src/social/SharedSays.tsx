@@ -4,6 +4,7 @@
 
 import type { ComponentChildren } from 'preact'
 import { lapTime } from '../app/format'
+import { SPREAD } from '../compare/spread'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import type { LapPost, LapRef, LapPlace, LearnFrom } from './contracts'
@@ -45,7 +46,7 @@ export default function SaysPanel(props: { post: LapPost; close: () => void }) {
           {row('My best before', s?.best ? <>{against(post, s.best)} <a class="soc-link" href={to.lap(s.best.id)} onClick={close}>{lapTime(s.best.lapTimeS)}</a></> : `None: my first ${cls} lap here`)}
           {row('Class record', !s?.record ? 'None yet' : s.record.id === post.id ? 'This lap' : <>{against(post, s.record)} <a class="soc-link" href={to.lap(s.record.id)} onClick={close}>{lapTime(s.record.lapTimeS)}</a>, {s.record.author.name}</>)}
           {row('Most time lost', !first ? `No quicker public ${cls} lap here to learn from` : (
-            <><span>{told ? (told.most ? <>C{told.most.n}: {(Math.round(told.most.ms / 10) / 100).toFixed(2)} s</> : 'No one corner stands out') : corner.error ? 'The corners could not be compared' : 'Comparing the corners…'} beside {first.post.author.name}'s {lapTime(first.post.lapTimeS)}, the nearest quicker lap.</span> {learn(first, told?.most?.n)}</>
+            <><span>{told ? (told.most ? <>C{told.most.n}: {(Math.round(told.most.ms / 10) / 100).toFixed(2)} s</> : SPREAD) : corner.error ? 'The corners could not be compared' : 'Comparing the corners…'} beside {first.post.author.name}'s {lapTime(first.post.lapTimeS)}, the nearest quicker lap.</span> {learn(first, told?.most?.n)}</>
           ))}
           {s?.goals.length ? row(s.goals.length > 1 ? 'Goals reached' : 'Goal reached', s.goals.map((g) => `under ${lapTime(g.targetS)}`).join(', ')) : null}
         </dl>

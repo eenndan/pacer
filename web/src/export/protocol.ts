@@ -8,6 +8,10 @@ import type { Duo, Pair } from './duo'
 import type { FrameChoice } from './frameShape'
 import type { Extras } from './looks'
 
+/** Where it goes. A picked file or folder is the page's to hold, and comes to the worker as a port (pageFile.ts); a handle is a file of the
+ *  browser's own storage; null: a download. */
+export type Out = FileSystemFileHandle | MessagePort | null
+
 export type ExportMode = 'overlay' | 'quick' | 'compare' | 'scope'
 
 /** One chapter file the lap touches, with where it sits on the chained media clock. */
@@ -49,7 +53,7 @@ export interface LapJob {
   x: Float32Array
   y: Float32Array
   speed: Float32Array
-  out: FileSystemFileHandle | null
+  out: Out
   /** WEB-100: the clip of a shared lap, for the lap page's player: no overlay (the page draws the
    *  telemetry), at most 1280x720 at ~30 fps, a key frame a second; the first frame also comes back
    *  as a small JPEG, and `done` says where on the media clock the clip starts. */
@@ -61,7 +65,7 @@ export interface LapJob {
   /** WEB-208: the lap's own line, where the samples reach out of it (a lead-in). */
   line?: { x: Float32Array; y: Float32Array }
   /** WEB-208: the overlay alone, over nothing, a PNG a frame into this folder; no film is made. */
-  png?: FileSystemDirectoryHandle
+  png?: FileSystemDirectoryHandle | MessagePort
 }
 
 /** WEB-97: lap `a` over lap `b` (1-based), locked to the same place on track. The worker plans it
@@ -79,7 +83,7 @@ export interface CompareJob {
   config?: CompareConfig
   /** WEB-170: both laps at one pass, each from its own lead-in, instead of the whole laps. */
   pass?: PassPair
-  out: FileSystemFileHandle | null
+  out: Out
 }
 
 /** WEB-128: an upright clip of a lap or a part of it, to be posted by the one who made it (vertical.ts). */
@@ -97,7 +101,7 @@ export interface VerticalJob {
   to: number
   finish: boolean
   sound: boolean
-  out: FileSystemFileHandle | null
+  out: Out
 }
 
 /** WEB-238: two laps locked to the same place (duo.ts). */
@@ -110,7 +114,7 @@ export interface DuoJob {
   /** What does not move, and the card at the end: the clip's size, drawn by the page. */
   still: ImageBitmap
   end: ImageBitmap
-  out: FileSystemFileHandle | null
+  out: Out
 }
 
 /** `mph`: the speeds burnt in are miles an hour (WEB-105); `cb`: ahead and behind in the colour-blind pair (WEB-161); a worker cannot read the choice itself. */

@@ -804,7 +804,10 @@ const cases = {
     try {
       await page.goto(own.url)
       await own.kept(page)
-      const three = await context.newPage()   // of the same build
+      const three = await context.newPage(), film = []   // of the same build; what it does about the demo's film
+      const ofFilm = (what) => (r) => /demo-.*\.mp4$/.test(r.url()) && film.push(`${what(r)} at ${((Date.now() - from) / 1000).toFixed(1)} s`)
+      let from = Date.now()
+      three.on('request', ofFilm(() => 'asked for')).on('response', ofFilm((r) => `answered ${r.status()}`)).on('requestfailed', ofFilm((r) => r.failure()?.errorText))
       await three.goto(own.url)
       for (const n of [1, 2, 3]) await own.deploy(page, n)
       const two = await context.newPage()
@@ -829,10 +832,11 @@ const cases = {
       // WEB-181. The demo, first opened now: its laps were kept with the rest; its film was not, and is gone from the server: the drawn view.
       expect(own.film.length === 1 && own.files.some(([u]) => /demo-.*\.bin$/.test(u)), `the demo's files: ${own.film}`)
       await hash(three, '#/analyse')
+      from = Date.now()
       await three.click('#demo')
       await three.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
       expect((await three.$$(LAPS)).length === 8, `the demo after the deploys: ${await three.$('.error') ? await text(three, '.error') : 'not eight laps'}`)
-      await three.waitForFunction(() => /^No video/.test(document.querySelector('.slot-video .player-note')?.textContent ?? ''), null, { timeout: 15000 }).catch(async () => expect(false, `the demo without its film says "${await text(three, '.slot-video .player-note')}"`))
+      await three.waitForFunction(() => /^No video/.test(document.querySelector('.slot-video .player-note')?.textContent ?? ''), null, { timeout: 15000 }).catch(async () => expect(false, `the demo without its film says "${await text(three, '.slot-video .player-note')}" ${((Date.now() - from) / 1000).toFixed(1)} s after the click; the film: ${film.join(', ') || 'never asked for'}`))
       expect(!await three.$('.slot-video video, .error'), 'a player without a film, or an error')
       await three.close()
       await page.setInputFiles('#file', gp())
@@ -872,21 +876,18 @@ const cases = {
 
   // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left, and
   //    the held drop opens (WEB-69).
-  async 'export-cancel-and-drop'(page) {
+  //    WEB-264: a file being written is locked, and a worker inside a long codec or canvas call is not over when it is ended: the empty file
+  //    stayed behind. So here it is held up in the picture it draws, for longer than anything below waits. Before that, a cancel at once
+  //    after the pick, and a little later, as the file is opened. No service worker: its copy of the script would not be held up.
+  async 'export-cancel-and-drop'() {
+    const page = await newPage(site.url, { serviceWorkers: 'block' })
+    try {
     // WEB-39: the dropped recording is made BEFORE the export starts. short() is lazy and its
     // first call runs synth_gopro synchronously, which blocked this script for as long as a CI
     // runner's whole export took: the export was saved, the drop rightly accepted, no line shown.
     short()
     expect((await open(page, gp())) === 'laps', 'no laps')
     const before = await lapCount(page)
-    await exportStart(page)
-    await drop(page, short())
-    await page.waitForSelector('.error', { timeout: 5000 })
-    const line = await text(page, '.error span')
-    expect(line === 'Export in progress — the new recording opens when it finishes or you cancel.', `line: ${line}`)
-    expect((await lapCount(page)) === before && (await page.$('[data-export=running]')), 'the drop replaced the session')
-    await page.click('.xp-stop')
-    await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 10000 })
     const there = () => page.evaluate(async () => {
       try {
         const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()
@@ -895,14 +896,55 @@ const cases = {
         return null
       }
     })
-    let left
-    for (const end = Date.now() + 5000; (left = await there()) !== null && Date.now() < end;) await page.waitForTimeout(100)   // taken away just after the panel says so
-    expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left}); its removals: ${await page.evaluate(() => window.__removals.join(', ') || 'none')}`)
+    const removals = () => page.evaluate(() => window.__removals.join(', ') || 'none')
+    for (const ms of [0, 20, 80, 300]) {
+      await exportDialog(page, 'lap')
+      await page.evaluate(async (ms) => {
+        const pick = window.showSaveFilePicker, soon = () => new Promise((ok) => setTimeout(ok, 1))
+        let to = null
+        window.showSaveFilePicker = async (o) => (to = await pick(o))
+        document.querySelector('[data-export-go]').click()
+        while (!to) await soon()
+        window.showSaveFilePicker = pick
+        await new Promise((ok) => setTimeout(ok, ms))
+        while (!document.querySelector('.xp-stop')) await soon()
+        document.querySelector('.xp-stop').click()
+      }, ms)
+      await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 10000 })
+      expect(await there() === null, `cancelled ${ms} ms after the pick: a file of ${await there()} is left; its removals: ${await removals()}`)
+    }
+    await page.evaluate(() => { new BroadcastChannel('edge-held').onmessage = () => { window.__held = true } })
+    await page.context().route(/export\.worker-.*\.js/, async (r) => {
+      const res = await r.fetch().catch(() => null)   // the page has gone, or ended the worker that asked
+      if (res) await r.fulfill({ response: res, body: `{ const C = OffscreenCanvasRenderingContext2D.prototype, draw = C.drawImage; let n = 0
+        C.drawImage = function (...a) { if (n++ === 2) { new BroadcastChannel('edge-held').postMessage(0); for (const end = Date.now() + 30000; Date.now() < end;); } return draw.apply(this, a) } }
+        ${await res.text()}` }).catch(() => {})
+    })
+    await exportStart(page)
+    await page.waitForFunction(() => window.__held, null, { timeout: 60000 })
+    await drop(page, short())
+    await page.waitForSelector('.error', { timeout: 5000 })
+    const line = await text(page, '.error span')
+    expect(line === 'Export in progress — the new recording opens when it finishes or you cancel.', `line: ${line}`)
+    expect((await lapCount(page)) === before && (await page.$('[data-export=running]')), 'the drop replaced the session')
+    const took = await page.evaluate(async () => {
+      const from = performance.now()
+      document.querySelector('.xp-stop').click()
+      while (document.querySelector('[data-export=running]')) await new Promise((ok) => setTimeout(ok, 5))
+      return performance.now() - from
+    })
+    expect(took < 2500, `cancelled, it took ${(took / 1000).toFixed(1)} s to say so: the worker was waited for (3 s) before it was ended`)
+    const left = await there()   // gone before the panel says it is over
+    expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left}); its removals: ${await removals()}`)
     // WEB-69: the line's promise kept — the held drop opens once the export ends, the line goes.
     const opened = await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n &&
       !document.querySelector('.error'), [LAPS, before], { timeout: 60000 }).then(() => true, () => false)
     expect(opened, `after Cancel the dropped recording did not open (${await lapCount(page)} laps, was ${before}; line: ${await text(page, '.error span')})`)
-    return `"${line}"; after Cancel no file is left, and the dropped recording opens (${before} → ${await lapCount(page)} laps)`
+    expect(!page.errors.length, page.errors.join(' | '))
+    return `"${line}"; after Cancel no file is left, 0 to 300 ms after the pick and with the worker held up (over in ${took.toFixed(0)} ms), and the dropped recording opens (${before} → ${await lapCount(page)} laps)`
+    } finally {
+      await page.context().close()
+    }
   },
 
   // 4a. WEB-39: the export counts as in progress from the click that starts it — a drop at 0, 10,
@@ -1251,9 +1293,14 @@ const cases = {
       await page.waitForSelector(LAPS, { timeout: 30000 })
       await hung
       await page.waitForSelector('#pacer-wait', { state: 'detached', timeout: 10000 })
-      await page.waitForTimeout(1000)
+      // It is kept once the store is there, its Session copied: the page is left only then (a second was not enough on CI's processor).
+      const kept = async () => (await allKept(page)).sessions.map((r) => r.name)
+      for (const end = Date.now() + 30000; (await kept()).length < 2;) {
+        expect(Date.now() < end, `30 s after the store was free it holds ${await kept()}; the page says ${await text(page, '#pacer-wait, #pacer-old, .error')}`)
+        await page.waitForTimeout(100)
+      }
       await page.goto(`${page.base}#/library`)
-      await page.waitForFunction(() => document.querySelectorAll('main li[data-id]').length === 2, null, { timeout: 10000 })
+      await page.waitForFunction(() => document.querySelectorAll('main li[data-id]').length === 2, null, { timeout: 10000 }).catch(async () => expect(false, `the library lists ${await page.$$eval('main li[data-id]', (l) => l.length)} of the ${(await kept()).length} recordings kept`))
       expect(JSON.stringify(await allKept(page)).includes('like:s9'), 'a like went')
     })
     expect(!out.length, `requests elsewhere: ${out}`)

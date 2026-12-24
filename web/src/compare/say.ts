@@ -5,7 +5,7 @@
 
 import { U, kmh } from '../app/format'
 import { atFraction } from '../social/maths'
-import { thirdOf } from './spread'
+import { SPREAD, thirdOf } from './spread'
 import { type CompareAnswer, type CornerCard, LEVEL_MS as LEVEL_SPEED, LEVEL_S, type Span, partLevel, sumLevel } from './types'
 
 export const LEVEL = Math.round(1000 * LEVEL_S)   // ms, of a whole lap; a part's: partLevel
@@ -32,14 +32,32 @@ export const gapOf = (a: Pick<CompareAnswer, 'parts'>, focus: number, ref = 0): 
 
 /** How the focus lap differs from the reference in a corner, m and m/s; 0 where the difference is too small to be told. `brakeM` above 0: it brakes earlier; the speeds above 0: it is quicker. */
 export interface Differs { brakeM: number; entry: number; min: number; exit: number }
+/** Two brake points nearer than this, in metres, are about the same place; the speed is the reference's where the earlier of them begins. */
+export function brakeLimit(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, brakeM: number, ref = 0): number {
+  const { lap } = a.laps[ref]!
+  return Math.max(BRAKE_M, BRAKE_S * atFraction(lap.speed, c.apex - brakeM / a.laps[0]!.lap.lengthM))
+}
 export function differsAt(a: CompareAnswer, c: CornerCard, focus: number, ref = 0): Differs {
   const f = c.laps[focus]!, r = c.laps[ref]!, told = (d: number) => (Math.abs(d) >= LEVEL_SPEED ? d : 0)
   let brakeM = 0
   if (f.brakeM !== null && r.brakeM !== null) {
-    const { lap } = a.laps[ref]!, onset = atFraction(lap.speed, c.apex - Math.max(f.brakeM, r.brakeM) / lap.lengthM), d = f.brakeM - r.brakeM
-    if (Math.abs(d) >= Math.max(BRAKE_M, BRAKE_S * onset)) brakeM = d
+    const d = f.brakeM - r.brakeM
+    if (Math.abs(d) >= brakeLimit(a, c, Math.max(f.brakeM, r.brakeM), ref)) brakeM = d
   }
   return { brakeM, entry: told(f.entry - r.entry), min: told(f.min - r.min), exit: told(f.exit - r.exit) }
+}
+
+/** One lap's speed where it begins to brake for a corner, and at the corner's apex, m/s; null: no braking was found. */
+export function speedsAt(a: Pick<CompareAnswer, 'laps'>, c: CornerCard, i: number): { onset: number | null; apex: number } {
+  const v = a.laps[i]!.lap.speed, m = c.laps[i]!.brakeM
+  return { onset: m === null ? null : atFraction(v, c.apex - m / a.laps[0]!.lap.lengthM), apex: atFraction(v, c.apex) }
+}
+/** How far apart the laps' brake points are, whole metres or feet as shown: null under two of them. `told`: GPS can tell. */
+export function brakeSpread(a: CompareAnswer, c: CornerCard): { early: number; late: number; apart: number; limit: number; told: boolean } | null {
+  const all = c.laps.flatMap((l, i) => (l.brakeM === null ? [] : [{ i, m: l.brakeM }])).sort((p, q) => q.m - p.m), [first] = all, last = all[all.length - 1]
+  if (!first || !last || all.length < 2) return null
+  const limit = brakeLimit(a, c, first.m, last.i)
+  return { early: first.i, late: last.i, apart: shownM(first.m - last.m), limit: Math.ceil(limit * U.m), told: first.m - last.m >= limit }
 }
 
 export interface Loss { part: number; name: string; corner?: number; lossMs: number; /** Its place; those that GPS cannot tell from the first of a place share it. 0: not ranked. */ rank: number; tied: boolean
@@ -114,8 +132,8 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): strin
   else if (Math.abs(gap) >= LEVEL && a.corners.length && (behind || !gain.some((r) => r.corner))) {
     // Level in every corner, and not over the lap: it adds up.
     const way = (behind ? lose : gain)[0], third = thirdOf(a, focus, ref)
-    out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest a little in many places' : ''}.`
-      : third ? `Most of it is in the ${third} third of the lap.` : 'It is spread over the lap.')
+    out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest spread over the lap' : ''}.`
+      : third ? `Most of it is in the ${third} third of the lap.` : `${SPREAD}.`)
   }
 
   const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).slice(0, 2)

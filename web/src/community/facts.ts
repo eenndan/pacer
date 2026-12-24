@@ -2,6 +2,7 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, kmh } from '../app/format'
 import { askCompare } from '../compare/ask'
+import { SPREAD } from '../compare/spread'
 import { LEVEL_S, type Aligned, type Part } from '../compare/types'
 import { api } from '../social/api'
 import type { LapPost, Track } from '../social/contracts'
@@ -81,7 +82,7 @@ export const voiceOf = (userId: string): Voice => (({ 's-10': 'coach', 's-2': 'r
 export function say(voice: Voice, f: Facts, n = 0): string {
   const top = f.lost[0], c = top ? `C${top.n}` : '', y = top ? why(top) : '', t = top ? s2(top.dMs) : s2(f.dS * 1000), slow = f.a.author.name.split(' ')[0]!, quick = f.b.author.name.split(' ')[0]!
   if (f.level) return { coach: 'These two are level. Look at the line, not at the clock.', rival: 'Too close to call. Again?', newcomer: 'They look the same to me. Which one would you copy?', joker: 'Call it a draw and get the kettle on.' }[voice]
-  if (!top) return { coach: 'No single corner stands out here. It is a little everywhere.', rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
+  if (!top) return { coach: `${SPREAD}: no one corner to start with.`, rival: `${t} and not one corner to blame. Nice.`, newcomer: 'Where would you start with this one?', joker: `${t}, evenly spread, like good butter.` }[voice]
   const all: Record<Voice, string[]> = {
     coach: [`Start with ${c}: ${t} is there.${y ? ` ${slow} ${y}.` : ''}`, `I would leave the rest alone and only work on ${c}.`],
     rival: [`${t} in ${c} alone. I'll take that.`, `${quick} owns ${c}. For now.`],

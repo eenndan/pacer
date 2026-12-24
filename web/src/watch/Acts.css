@@ -5,7 +5,7 @@
 .w-act.like[aria-pressed=true] { color: #fff; } .w-act.like[aria-pressed=true] .k-icon { color: var(--like); animation: w-beat var(--d-4) var(--spring); } .w-act[aria-pressed=true]:not(.like) .k-icon { color: var(--amber); }
 @keyframes w-beat { from { transform: scale(.6); } }
 .w-driver { position: relative; width: 56px; height: 62px; margin-bottom: 4px; } .w-driver > a { display: flex; justify-content: center; border-radius: 50%; } .w-driver .k-av { box-shadow: 0 0 0 2px #fff; border-radius: 50%; }
-.w-driver > button { position: absolute; left: 6px; bottom: -8px; width: 44px; height: 32px; min-height: 0; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; }
+.w-driver > button { position: absolute; left: 6px; bottom: -14px; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; }
 .w-driver > button i { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--flame); color: var(--on-flame); transition: background var(--d-2), transform var(--d-2) var(--out); } .w-driver > button.done i { background: #fff; transform: scale(1.15); }
 @media (hover: hover) { .w-act:hover, a.w-act:hover { background: #ffffff1a; text-decoration: none; } .w-driver > button:hover { background: none; } .w-driver > button:hover i { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .w-act .k-icon { animation: none !important; } }
