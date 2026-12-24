@@ -1,6 +1,6 @@
 // The videos (WEB-212): the studio's store in the player's words. The player is WEB-206's; a lap without a video has the map in its place.
 import { stretchLevel } from './say'
-import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { carry } from '../analyses/compose'
 import type { LapPost } from '../social/contracts'
 import { FPS } from '../social/clipSync'
@@ -14,14 +14,14 @@ import { attachOf, post } from './Tray'
 import { type Slot, type Studio, useStudio } from './store'
 import { sampleLap } from '../cards/duoFilm'
 import { U, kmh } from '../app/format'
-import { type CompareClip, type CornerCard, type Span, partLevel } from './types'
+import { type CompareClip, type CornerCard, type Span, LEVEL_S, partLevel } from './types'
 
 export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
 /** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
 export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
   : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : nameOf(x.post))
 
-function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
+export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
   const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!, s.slots[s.focus]) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
   const post = slot?.post ?? first?.post, { media } = useMedia(post ?? (EMPTY as LapPost)), v = slot ? media?.video : null
   const drawn = usePoster(slot?.post, '16:9'), poster = media?.posterUrl ?? drawn, coming = !!slot && awaits(slot.post) && media?.state !== 'failed'
@@ -57,6 +57,9 @@ export function CompareStage(props: { st: Studio }) {
   }
   const track = useStudio(st, (s) => (s.slots.find((x) => !x.local) ?? s.slots[0])?.post.track.name ?? ''), slots = useStudio(st, (s) => s.slots)
   const picture = useMemo(() => ({ track, sample: pair.map((i) => !!slots[i] && sampleLap(slots[i]!)) as [boolean, boolean] }), [track, pair, slots])
+  // All the laps on the stage, where there are more than the two.
+  const others = slots.map((_, i) => i).filter((i) => !pair.includes(i) && slots[i]!.tele), [all, showAll] = useState(false), [grid, load] = useState<typeof import('./Grid') | null>(null), many = !talk && !alone && others.length > 0 && !!b?.film
+  const turn = () => { showAll(!all); st.set({ sync: 'place', race: false }); if (!grid) import('./Grid').then((m) => load(m), console.error) }
   if (!a) return null
   const part = answer && chosen !== null ? answer.parts[chosen] ?? null : null
   // Where there is no video the map stands, once.
@@ -64,7 +67,8 @@ export function CompareStage(props: { st: Studio }) {
   const sideA = a.film || a.empty ? a : { ...a, empty: map }, sideB = !b || alone ? null : b.film || b.empty || !a.film ? b : { ...b, empty: map }
   return (
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
-      <ComparePlayer numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
+      <ComparePlayer numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at}
+        more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={bothMine(st) ? 0 : LEVEL_S} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
         part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />

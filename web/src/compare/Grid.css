@@ -1,0 +1,27 @@
+/* Three or four laps on the stage (WEB-271). A computer: two by two. A phone: one large, the others small in a row under it; a press makes one large. */
+.cmp-stage[data-grid] { --sar: var(--ar) !important; }
+.cs .cs-stage .cmp:has([data-grid]):not([data-full]) { --c-h: max(320px, min(62vh, calc(100vh - 330px))); }
+.cmp-stage[data-grid] .cmp-pic { width: calc(50% - 1px); height: calc(50% - 1px); left: 0; top: 0; }
+.cmp-stage[data-grid] .b { left: calc(50% + 1px) !important; }
+.cmp-pic.more { --edge: #f5f5f7; } .cmp-pic.more[data-slot="0"] { --edge: var(--me); } .cmp-pic.more[data-slot="1"] { --edge: var(--rival); } .cmp-pic.more[data-slot="3"] { --edge: #ff8ad8; }
+.cmp-stage[data-grid] .more[data-i="2"] { top: calc(50% + 1px); } .cmp-stage[data-grid] .more[data-i="3"] { left: calc(50% + 1px); top: calc(50% + 1px); }
+.cmp-stage[data-grid="3"] .more[data-i="2"] { left: calc(25% + .5px); }
+.cmp-stage[data-grid] .more[data-i="3"] .cmp-chip { left: auto; right: 14px; align-items: flex-end; text-align: right; }
+.cmp-stage[data-grid] .cmp-delta { padding: 4px 12px 5px; } .cmp-stage[data-grid] .cmp-delta b { font-size: 22px; line-height: 24px; }
+.cmp-stage[data-grid] .cmp-chip .now { font-size: 18px; line-height: 21px; }
+.more .cmp-chip .r { font-size: 13px; line-height: 17px; font-weight: 700; } .more .r[data-is=ahead] { color: #2ee27d; } .more .r[data-is=behind] { color: #ff7070; }
+.cmp-none { display: grid; place-items: center; height: 100%; margin: 0; font-weight: 600; color: #b4b4bd; }
+.cmp-large { display: none; }
+.cmp[data-phone] .cmp-stage[data-grid] { aspect-ratio: calc(var(--ar) * .75); width: 100%; }
+.cmp[data-phone] .cmp-stage[data-grid] .cmp-pic { top: calc(75% + 2px); left: calc(var(--at-i) * 33.334%); width: calc(33.334% - 2px); height: calc(25% - 2px); }
+.cmp[data-phone] .cmp-stage[data-grid="4"][data-large] .cmp-pic { transition: none; }
+.cmp[data-phone] .cmp-stage .cmp-pic .cmp-large { display: block; position: absolute; z-index: 3; inset: 0; padding: 0; border: 0; background: none; }
+.cmp[data-phone] .cmp-stage[data-grid] .a { --at-i: 0; } .cmp[data-phone] .cmp-stage[data-grid] .b { --at-i: 1; left: calc(var(--at-i) * 33.334%) !important; } .cmp[data-phone] .cmp-stage[data-grid] .more[data-i="2"] { --at-i: 2; } .cmp[data-phone] .cmp-stage[data-grid] .more[data-i="3"] { --at-i: 3; }
+/* The one that is large leaves its place in the row: those after it move up. */
+.cmp[data-phone] [data-large="0"] .b { --at-i: 0 !important; } .cmp[data-phone] :is([data-large="0"], [data-large="1"]) .more[data-i="2"] { --at-i: 1 !important; } .cmp[data-phone] [data-grid]:not([data-large="3"]) .more[data-i="3"] { --at-i: 2 !important; }
+.cmp[data-phone] [data-grid][data-large="0"] .a, .cmp[data-phone] [data-grid][data-large="1"] .b, .cmp[data-phone] [data-grid][data-large="2"] .more[data-i="2"], .cmp[data-phone] [data-grid][data-large="3"] .more[data-i="3"] { left: 0 !important; top: 0 !important; width: 100% !important; height: 75% !important; }
+.cmp[data-phone] [data-large="0"] .a .cmp-large, .cmp[data-phone] [data-large="1"] .b .cmp-large, .cmp[data-phone] [data-large="2"] [data-i="2"] .cmp-large, .cmp[data-phone] [data-large="3"] [data-i="3"] .cmp-large { display: none !important; }
+.cmp[data-phone] [data-grid] .cmp-pic .cmp-chip { left: 12px !important; right: auto !important; align-items: flex-start !important; text-align: left !important; }
+.cmp[data-phone] [data-grid]:not([data-large="0"]) .a .cmp-chip > :not(b), .cmp[data-phone] [data-grid]:not([data-large="1"]) .b .cmp-chip > :not(b), .cmp[data-phone] [data-grid]:not([data-large="2"]) [data-i="2"] .cmp-chip > :not(b, .r), .cmp[data-phone] [data-grid]:not([data-large="3"]) [data-i="3"] .cmp-chip > :not(b, .r) { display: none; }
+.cmp[data-phone] [data-grid] .cmp-delta { left: auto; right: 10px; top: 10px !important; bottom: auto; translate: none; } .cmp[data-phone] [data-grid] .cmp-big { top: 37%; }
+.cmp[data-phone] [data-large="0"] .cmp-pic:not(.a) .cmp-chip, .cmp[data-phone] [data-large="1"] .cmp-pic:not(.b) .cmp-chip, .cmp[data-phone] [data-large="2"] .cmp-pic:not([data-i="2"]) .cmp-chip, .cmp[data-phone] [data-large="3"] .cmp-pic:not([data-i="3"]) .cmp-chip { top: 4px !important; left: 4px !important; margin: 0; padding: 2px 6px 3px 4px; max-width: calc(100% - 8px); } .cmp[data-phone] [data-grid] .cmp-chip b { gap: 5px; }
