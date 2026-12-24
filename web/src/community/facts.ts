@@ -78,7 +78,6 @@ export function why(r: CornerRow, slow: 'a' | 'b' = 'a'): string {
 export const cornerLine = (r: CornerRow): string => { const y = why(r, r.dMs > 0 ? 'a' : 'b'); return `C${r.n}: ${s2(r.dMs)}${y && `, ${y.replace(/^is /, '')}`}` }
 /** The corner that says most, in a few words for a card; null when no corner stands out. */
 export const keyCorner = (f: Facts): string | null => (f.lost[0] ? cornerLine(f.lost[0]) : null)
-export const titleOf = (f: Facts): string => (f.level ? `${f.b.track.name}: level` : f.lost.length ? `${s2(f.lost.slice(0, 2).reduce((t, r) => t + r.dMs, 0))} in ${f.lost.slice(0, 2).map((r) => `C${r.n}`).join(' and ')}` : `${s2(f.dS * 1000)} at ${f.b.track.name}`)
 
 // ---- voices ----------------------------------------------------------------------------------------------
 

@@ -17,20 +17,6 @@ function fit(xs: readonly number[], ys: readonly number[], { w, h }: Pick<Canvas
   return { X: (x: number) => w / 2 + k * (x - (x0 + x1) / 2), Y: (y: number) => h / 2 - k * (y - (y0 + y1) / 2) }
 }
 
-/** The fraction of the lap whose point on the map is nearest to (px, py), or null when none is within
- *  `reach` pixels: what a pointer on the map names. */
-export function mapFraction(size: Pick<CanvasSize, 'w' | 'h'>, lap: LapTrace, width: number, px: number, py: number, reach = Infinity): number | null {
-  const { X, Y } = fit(lap.x, lap.y, size, width), n = lap.x.length - 1
-  let best = reach * reach, at: number | null = null
-  for (let i = 0; i < n; i++) {
-    const ax = X(lap.x[i]!), ay = Y(lap.y[i]!), dx = X(lap.x[i + 1]!) - ax, dy = Y(lap.y[i + 1]!) - ay
-    const u = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
-    const d = (ax + u * dx - px) ** 2 + (ay + u * dy - py) ** 2
-    if (d < best) { best = d; at = (i + u) / n }
-  }
-  return at
-}
-
 const HALO = 'rgba(8, 10, 12, 0.8)'
 
 export function begin(canvas: HTMLCanvasElement, size: CanvasSize): CanvasRenderingContext2D {
@@ -129,13 +115,6 @@ const curve = (v: readonly number[], X: (f: number) => number, Y: (v: number) =>
   const xy = new Float32Array(2 * v.length)
   v.forEach((s, i) => { xy[2 * i] = X(i / (v.length - 1)); xy[2 * i + 1] = Y(s) })
   return xy
-}
-
-export function drawSpark(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, t: LapTrace): void {
-  const span = Math.max(1, t.maxSpeed - t.minSpeed)
-  ctx.strokeStyle = THEME.accent
-  ctx.lineWidth = 1.5
-  strokePolyline(ctx, curve(t.speed, (f) => 1 + f * (w - 2), (v) => h - 3 - ((v - t.minSpeed) / span) * (h - 6)))
 }
 
 /** The times of a session's laps in the order they were driven, slower higher up (WEB-109). A lap that does not count

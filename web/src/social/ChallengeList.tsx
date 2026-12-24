@@ -37,10 +37,6 @@ export const when = (c: Challenge, now: number): string => { const s = stateAt(c
 /** Those with a lap in them before those without, each in the order they came in (WEB-145): there is something to see. */
 export const seen = (list: Challenge[]): Challenge[] => [...list].sort((a, b) => Number(!a.drivers) - Number(!b.drivers))
 
-export function StateTag(props: { state: ChallengeState }) {
-  return <span class={props.state === 'running' ? 'soc-tag own' : 'soc-tag'}>{STATE[props.state]}</span>
-}
-
 /** "⋯" on a club or a challenge that somebody else made (WEB-173): hide it, or report it. */
 export function GroupMore(props: { of: Thing; onHidden: () => void }) {
   const [error, say] = useState(false), what = `Hide or report: ${props.of.name}`

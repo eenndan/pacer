@@ -207,5 +207,3 @@ export async function readFiles(files: ChapterFile[], onProgress?: (done: number
   const recs = groupRecordings(files);
   return recs.length ? readRecording(recs[0], onProgress) : null;
 }
-
-export const DOP_UNKNOWN = -1;

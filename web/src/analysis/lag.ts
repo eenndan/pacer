@@ -442,10 +442,3 @@ export function lagOf({ yr, path }: RotationInputs, toMedia: (t: number) => numb
   if (qt.length < MIN_LAP_SAMPLES) return null
   return measureLag(yr.t, yr.yaw, Float64Array.from(qt), Float64Array.from(qw))
 }
-
-/** The whole measurement: IMU + the valid laps' traces + the fitted (lag-free) telemetry->media
- *  map -> the GPS lag in s, or null where the desktop leaves the map uncorrected. */
-export function measureGpsLag(imu: Imu, laps: LapTrace[], toMedia: (t: number) => number): LagMeasure | null {
-  const rin = rotationInputs(imu, laps)
-  return rin && lagOf(rin, toMedia)
-}
