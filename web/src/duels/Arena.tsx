@@ -21,7 +21,7 @@ export function Arena(props: { duel: Duel; small?: boolean }) {
                 : d.format === 'improved' ? <><span class="du-big time tnum">{scoreText(d, s)}</span><span class="du-sub"><LapTime s={s.lap?.lapTimeS} />{s.startBestS !== null ? <> from <LapTime s={s.startBestS} /></> : null}</span></>
                   : <LapTime s={s.lap?.lapTimeS} class="du-big time" />}
               {!s.lap && !small ? <span class="du-sub">No lap yet</span> : null}
-              {d.me === w && !small ? <span class="du-you">You</span> : null}
+              {d.me === w && !small && s.user.name !== 'You' ? <span class="du-you">You</span> : null}
             </div>
           </div>
         )

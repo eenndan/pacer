@@ -62,7 +62,7 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
     case 'best': return <>
       {head(t.time ? `Best lap of ${t.title}` : `${whose(t)} best lap`, `${b!.post?.track.name ?? t.title}${b!.post ? ` · ${b!.post.vehicleClass}` : ''}`)}
       <div class="rc-art"><TrackArt line={b!.line} run={on} bare /></div>
-      <div class="rc-foot"><LapTime s={b!.timeS} class="rc-hero" /><p class="rc-place">{t.place ? <RankChip rank={t.place.rank === 1 ? 'record' : 'pb'}>P{t.place.rank}</RankChip> : null}{placeLine(t)}{t.place?.byS ? <span class="tnum"> · {t.place.byS.toFixed(3)} to the record</span> : null}</p></div></>
+      <div class="rc-foot"><LapTime s={b!.timeS} class="rc-hero" /><p class="rc-place">{t.place ? <RankChip rank={t.place.rank === 1 ? 'record' : 'pb'}>P{t.place.rank}</RankChip> : null}{placeLine(t)}{t.place && t.place.rank > 1 && t.place.byS ? <span class="tnum">{t.place.byS.toFixed(3)} to the record</span> : null}</p></div></>
     case 'laps': { const s = t.session!, first = s.laps.find((l) => !l.off)!; return <>
       {head(`${s.laps.length} laps`, t.gain ? <><b class="tnum">{t.gain.byS.toFixed(3)} s</b> from lap {first.n} to the best</> : `Quickest on lap ${s.bestN}`)}
       <Bars s={s} on={on} />
@@ -100,9 +100,13 @@ export default function RecapPage({ args: [id = ''], q }: PageProps) {
       if (e.key === 'ArrowRight') go(at + 1)
       else if (e.key === 'ArrowLeft') go(at - 1)
       else if (e.key === 'Escape') leave()
+      else return
+      // The browser's own scroll by keys would stop ours.
+      e.preventDefault()
+      e.stopPropagation()
     }
-    addEventListener('keydown', key)
-    return () => removeEventListener('keydown', key)
+    addEventListener('keydown', key, true)
+    return () => removeEventListener('keydown', key, true)
   })
   const x = <button type="button" class="k-icon-btn" aria-label="Close" onClick={leave}><Icon name="x" /></button>
   if (page.error || (t && !cards.length)) return <div class="rc" data-theme="dark"><div class="rc-top">{x}</div><Empty title={page.error ?? (t!.mine ? `Nothing driven in ${t!.title} yet` : `No laps in ${t!.title}`)} icon="flag-checkered" action={page.error && time && !of ? { label: 'Make a profile', href: '#/me' } : t?.mine ? { label: 'Add a lap', onClick: shareALap } : { label: 'Back', onClick: leave }} /></div>

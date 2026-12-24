@@ -38,7 +38,7 @@
 .du-strip-row b { font-size: 13px; line-height: 24px; font-weight: 700; } .du-strip-row small { font-size: 12px; line-height: 16px; font-weight: 650; color: var(--fg-2); }
 
 .du-race { position: relative; border-radius: var(--r-l); overflow: hidden; background: radial-gradient(70% 70% at 50% 45%, #2a1408, #0b0b0d); color: #f5f5f7; }
-.du-race-map { position: relative; height: 380px; } .du-race-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.du-race-map { position: relative; height: 380px; } .du-race-map canvas { position: absolute; inset: 52px 0 0; width: 100%; height: calc(100% - 52px); }
 .du-gap { position: absolute; top: var(--s3); left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 0 14px; border-radius: 999px; background: #0b0b0dcc; color: var(--side, #f5f5f7); font-size: 17px; line-height: 36px; font-weight: 800; white-space: nowrap; }
 .du-race-bar { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) var(--s2); } .soc .du-race-bar input, .du-race-bar input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; accent-color: #ff5a1f; }
 .du-rate { min-width: 44px; min-height: 44px; border: 0; background: none; color: inherit; font-weight: 750; }
