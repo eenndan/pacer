@@ -1,5 +1,5 @@
-"""The web demo's picture (WEB-176): what a camera over the kart's nose would have filmed on the demo's own lap
-(make_demo.py), drawn. Rendered from the simulator's truth (studio/dev/synth_gopro.py), with nothing filmed in it: no
+"""The web demo's picture (WEB-176, WEB-226): what a camera at the driver's eyes would have filmed on the demo's own lap
+(make_demo.py), drawn by the renderer of the sample drivers' videos (src/world) in Chrome. Rendered from the simulator's truth (studio/dev/synth_gopro.py), with nothing filmed in it: no
 person, kart or place (DECISIONS RUL-9), and it says so on every frame.
 
 IN STEP. demo.bin's fixes are filed late against the picture's clock, as a camera files them, and the demo is analysed
@@ -9,10 +9,7 @@ of that second: LAG_S before it. `--check` (and every render) holds the drawn pl
 SMALL. Every lap of the simulated kart is on the same line, so one lap's frames, taken at fixed places of the lap, are
 every lap's: the file holds one lap, and its index plays those frames nine times over, each time at the moments that lap
 passed the places (an MP4's index may name the same bytes twice). The kart standing at both ends is one second, repeated.
-Flat colours, no grain, no sound, no frame that waits for a later one, a key frame every two seconds or so.
-
-THE ROAD is drawn round the line that was driven (the simulator drives a centreline): it is offset so that the line runs
-wide, in to the apex and out again.
+No grain, no sound, no frame that waits for a later one, a key frame every three seconds or so.
 
     PACER_APP_SUPPORT_JAIL=1 QT_QPA_PLATFORM=offscreen <pixi python> web/scripts/make_demo_video.py [OUT.mp4] [--check | --still S]
 
@@ -38,42 +35,29 @@ sys.path[:0] = [ROOT, os.path.join(WEB, "scripts")]
 import make_demo as wd  # noqa: E402
 from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import (  # noqa: E402
-    QBrush,
     QColor,
     QFont,
     QFontDatabase,
     QGuiApplication,
     QImage,
-    QLinearGradient,
     QPainter,
     QPainterPath,
-    QPen,
-    QPolygonF,
 )
 
 from studio.dev import make_demo as md  # noqa: E402
 from studio.dev import synth_gopro as sg  # noqa: E402
 
-W, H = 960, 540              # what it is drawn in
-PW, PH = 1280, 720            # the picture's own pixels
+W, H = 960, 540              # what the label and the helmet's edge are laid out in
+PW, PH = 960, 540             # the picture's own pixels
 FPS = 30000 / 1001
-HORIZON = 0.40 * H
-F = 0.66 * W                  # the lens: about 74 degrees across, a GoPro's Linear
-EYE = 1.05                    # m over the road
-HALF = 4.2                    # half the road, m
-NEAR, FAR = 1.0, 230.0
+HALF = 4.0                    # half the road, m (src/world/scene.ts)
+LOOK, KART = "quillmere", 5   # the sample circuit whose light and trees it has, and whose colours the kart
 # The generator files a fix 0.46 s late (sg.GPS_LAG_S); the reader spreads a payload's fixes evenly over it, which takes
 # half a fix off again: measured on demo.bin, along the track, the drawn place and the fix agree at 0.411 s.
 LAG_S = 0.411
-CRF, KEYINT = "30", 60
+CRF, KEYINT = "38", 90
 STILL = 30                    # frames of the kart standing
 SCALE = 30000                 # ticks a second
-
-SKY = ("#5f9bd1", "#cfe3f0")
-C = {k: QColor(v) for k, v in {
-    "hill1": "#8fb0bf", "hill2": "#6f9a86", "grass1": "#5d9a4c", "grass2": "#558f45", "road": "#585c64",
-    "groove": "#50545b", "edge": "#eef0f2", "red": "#d5382f", "white": "#f4f4f2", "ink": "#15181d", "trunk": "#6b5138",
-    "leaf1": "#3f7a3a", "leaf2": "#4b8a42", "tyre": "#23262b", "board": "#ffb020", "gantry": "#2a3140"}.items()}
 
 
 def smooth(a, metres):
@@ -83,253 +67,24 @@ def smooth(a, metres):
     return np.convolve(np.concatenate([a[-n:], a, a[:n]]), w / w.sum(), mode="same")[n:-n]
 
 
-class World:
-    """What stands still: the road, its kerbs, the trees, each in metres in the circuit's own frame."""
-
-    def __init__(self, truth):
-        c = self.c = truth.circuit
-        k = c.kappa[:-1]
-        x, y, h = c.x[:-1], c.y[:-1], c.heading[:-1]
-        nx, ny = -np.sin(h), np.cos(h)                      # to the left
-        turn = smooth(k, 14.0) - 0.95 * smooth(k, 90.0)     # + where the line is at a left-hander's apex
-        off = -np.clip(turn / 0.045, -1, 1) * (HALF - 1.3)  # the road's middle from the line, + to the left
-        off = smooth(off, 16.0)
-        step = int(round(1.0 / sg.DS))
-        pick = np.arange(0, len(x) - step // 2, step)
-        self.s = c.s[:-1][pick]
-        at = lambda d: np.stack([x + nx * (off + d), y + ny * (off + d)], 1)[pick]   # noqa: E731
-        self.road = at(HALF), at(-HALF)
-        self.line = [(at(HALF - 0.12), at(HALF - 0.3)), (at(-HALF + 0.3), at(-HALF + 0.12))]
-        self.groove = np.stack([x + nx * 1.0, y + ny * 1.0], 1)[pick], np.stack([x - nx, y - ny], 1)[pick]
-        self.verge = [(at(HALF + 9), at(HALF)), (at(-HALF), at(-HALF - 9))]
-        kk = smooth(k, 10.0)[pick]
-        self.kerb = [(at(HALF + 0.9), at(HALF), kk > 0.022), (at(-HALF), at(-HALF - 0.9), kk < -0.022)]
-        self.mid = at(0)
-        self.head = h[pick]
-        # The start line: square across the road, where the built-in track has it.
-        s0 = md.main_straight_mid(truth)
-        self.i0 = int(np.argmin(abs(self.s - s0)))
-        rng = np.random.default_rng(176)
-        near = lambda p, r: np.min(np.hypot(*(self.mid - p).T)) < r   # noqa: E731
-        lo, hi = self.mid.min(0) - 60, self.mid.max(0) + 60
-        self.trees = [(p, rng.uniform(4.5, 8.5), i % 2) for i, p in enumerate(rng.uniform(lo, hi, (420, 2))) if not near(p, 19)]
-        # Tyres on the outside of every corner, and a board 60 m before it.
-        self.tyres, self.boards = [], []
-        for cn in c.corners:
-            side = -1 if cn.turn_deg > 0 else 1
-            i = int(np.argmin(abs(self.s - cn.apex_s)))
-            for d in range(-14, 15, 2):
-                j = (i + d) % len(self.s)
-                p = self.mid[j] + side * (HALF + 8) * np.array([-math.sin(self.head[j]), math.cos(self.head[j])])
-                if not near(p, HALF + 5):
-                    self.tyres.append((p, (d // 2) % 2))
-            j = int(np.argmin(abs(self.s - (cn.apex_s - 62) % c.length)))
-            self.boards.append((self.mid[j] + side * (HALF + 2.2) * np.array([-math.sin(self.head[j]), math.cos(self.head[j])]), cn))
-
-
-class Camera:
-    """Over the kart's nose at each of the distances `s` (m, as the simulator counts them)."""
-
-    def __init__(self, circuit, s):
-        c = circuit
-        self.x, self.y, h, _ = c.at(s)
-        lap = np.mod(s, c.length)
-        # Looks a little into the corner, as a driver does; `heading` is unwrapped within the lap only.
-        end = c.heading[-1] - c.heading[0]
-        ahead = lap + 5.0
-        ha = np.interp(np.mod(ahead, c.length), c.s, c.heading) + np.where(ahead >= c.length, end, 0)
-        self.h = 0.45 * h + 0.55 * ha
-        self.steer = np.interp(lap, c.s[:-1], smooth(c.kappa[:-1], 9.0))
-
-    def to_cam(self, i, pts):
-        """(forward, left) metres of ground points as frame `i`'s camera sees them."""
-        ch, sh = math.cos(self.h[i]), math.sin(self.h[i])
-        # the camera is over the nose, 0.6 m behind the place the GPS gives
-        d = pts - (self.x[i] - 0.6 * ch, self.y[i] - 0.6 * sh)
-        return d[:, 0] * ch + d[:, 1] * sh, -d[:, 0] * sh + d[:, 1] * ch
-
-
-def px(z, lat, up=0.0):
-    return W / 2 - lat / z * F, HORIZON + (EYE - up) / z * F
-
-
-def runs(mask):
-    m = np.flatnonzero(np.diff(np.concatenate([[0], mask.astype(np.int8), [0]])))
-    return zip(m[::2], m[1::2], strict=True)
-
-
-def poly(ax, ay, bx, by):
-    return QPolygonF([QPointF(float(u), float(v)) for u, v in zip(np.concatenate([ax, bx[::-1]]), np.concatenate([ay, by[::-1]]), strict=True)])
-
-
-def strip(p, cam, i, pair, colour, on=None, alternate=None):
-    """A band of ground along the road, in one piece wherever it is before the camera; with `alternate`, (metres, colour)."""
-    (za, la), (zb, lb) = cam.to_cam(i, pair[0]), cam.to_cam(i, pair[1])
-    ok = (np.maximum(za, zb) > NEAR) & (np.minimum(za, zb) > -5) & (za < FAR) & (abs(la) < np.maximum(za, 0) * 1.6 + 25)
-    za, zb = np.maximum(za, 0.4), np.maximum(zb, 0.4)        # an end beside the kart is far below the picture either way
-    if on is not None:
-        ok &= on
-    if not ok.any():
-        return
-    ax, ay = px(za, la)
-    bx, by = px(zb, lb)
-    n = len(za)
-    for a, b in runs(ok):
-        if b == n and ok[0]:                                # the lap closes: its last metre joins its first
-            p.setBrush(colour)
-            p.drawPolygon(poly(np.r_[ax[n - 1], ax[0]], np.r_[ay[n - 1], ay[0]], np.r_[bx[n - 1], bx[0]], np.r_[by[n - 1], by[0]]))
-        if b - a < 2:
-            continue
-        p.setBrush(colour)
-        p.drawPolygon(poly(ax[a:b], ay[a:b], bx[a:b], by[a:b]))
-        if alternate:
-            step, other = alternate
-            p.setBrush(other)
-            for j in range(a - a % (2 * step), b, 2 * step):
-                u, v = max(j, a), min(j + step + 1, b)
-                if v - u > 1 and za[u:v].min() < 90:        # further away they are a flicker
-                    p.drawPolygon(poly(ax[u:v], ay[u:v], bx[u:v], by[u:v]))
-
-
-def hills(p, h, amp, base, seed, colour, scale):
-    """A skyline that turns with the camera: a sum of waves round the compass."""
-    ang = np.linspace(-0.75, 0.75, 97)
-    lat = W / 2 - np.tan(ang) * F
-    a = h + ang
-    y = sum(np.sin(a * q + seed * q) / q for q in (3, 5, 8, 13)) * amp * scale
-    pts = [QPointF(float(u), float(HORIZON - base - v)) for u, v in zip(lat, np.maximum(y, -base + 2), strict=True)]
-    p.setBrush(colour)
-    p.drawPolygon(QPolygonF([QPointF(float(lat[0]), HORIZON + 2), *pts, QPointF(float(lat[-1]), HORIZON + 2)]))
-
-
-def box(p, z, lat, w, up0, up1, colour):
-    x, y1 = px(z, lat, up1)
-    y0 = px(z, lat, up0)[1]
-    p.setBrush(colour)
-    p.drawRect(QRectF(x - w / z * F / 2, y1, w / z * F, y0 - y1))
-
-
-def draw(p, world, cam, i, still):
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(Qt.NoPen)
-    g = QLinearGradient(0, 0, 0, HORIZON)
-    g.setColorAt(0, QColor(SKY[0]))
-    g.setColorAt(1, QColor(SKY[1]))
-    p.fillRect(QRectF(0, 0, W, HORIZON + 1), QBrush(g))
-    hills(p, cam.h[i], 26, 26, 1.7, C["hill1"], 1)
-    hills(p, cam.h[i], 16, 11, 4.1, C["hill2"], 1)
-    p.fillRect(QRectF(0, HORIZON, W, H), C["grass1"])
-    for pair in world.verge:
-        strip(p, cam, i, pair, C["grass1"], alternate=(8, C["grass2"]))
-    strip(p, cam, i, world.road, C["road"])
-    strip(p, cam, i, world.groove, C["groove"])
-    for pair in world.line:
-        strip(p, cam, i, pair, C["edge"])
-    for a, b, on in world.kerb:
-        strip(p, cam, i, (a, b), C["white"], on=on, alternate=(2, C["red"]))
-    # The start line: two rows of squares.
-    a, b = world.road[0][world.i0], world.road[1][world.i0]
-    fwd = np.array([math.cos(world.head[world.i0]), math.sin(world.head[world.i0])])
-    for row in range(2):
-        for q in range(14):
-            q0, q1 = a + (b - a) * q / 14, a + (b - a) * (q + 1) / 14
-            quad = np.array([q0 + fwd * 0.6 * row, q1 + fwd * 0.6 * row, q1 + fwd * 0.6 * (row + 1), q0 + fwd * 0.6 * (row + 1)])
-            z, lat = cam.to_cam(i, quad)
-            if z.min() > NEAR and z.max() < 90:
-                p.setBrush(C["white"] if (q + row) % 2 else C["ink"])
-                p.drawPolygon(QPolygonF([QPointF(*map(float, px(zz, ll))) for zz, ll in zip(z, lat, strict=True)]))
-    # What stands up, the farthest first.
-    up = []
-
-    def seen(pts, far):
-        z, lat = cam.to_cam(i, np.array(pts))
-        return [(float(z[j]), float(lat[j]), j) for j in np.flatnonzero((z > NEAR) & (z < far) & (abs(lat) < z * 0.95 + 5))]
-    up += [(z, lat, "tree", j) for z, lat, j in seen([t[0] for t in world.trees], FAR)]
-    up += [(z, lat, "tyre", j) for z, lat, j in seen([t[0] for t in world.tyres], 120)]
-    up += [(z, lat, "board", j) for z, lat, j in seen([t[0] for t in world.boards], 120)]
-    n = np.array([-fwd[1], fwd[0]])
-    posts = [world.mid[world.i0] + n * (HALF + 1.4), world.mid[world.i0] - n * (HALF + 1.4)]
-    z, lat = cam.to_cam(i, np.array(posts))
-    if z.min() > NEAR and z.max() < FAR:
-        up.append((float(z.mean()), 0.0, "gantry", (z, lat)))
-    for z, lat, kind, j in sorted(up, key=lambda u: -u[0]):
-        if kind == "tree":
-            _, tall, shade = world.trees[j]
-            box(p, z, lat, 0.45, 0, tall * 0.4, C["trunk"])
-            x, y = px(z, lat, tall * 0.62)
-            r = tall * 0.36 / z * F
-            p.setBrush(C["leaf1"] if shade else C["leaf2"])
-            p.drawEllipse(QPointF(x, y), r * 0.85, r)
-        elif kind == "tyre":
-            box(p, z, lat, 1.9, 0, 0.9, C["red"] if world.tyres[j][1] else C["white"])
-            box(p, z, lat, 1.9, 0, 0.35, C["tyre"])
-        elif kind == "board":
-            box(p, z, lat, 0.12, 0, 1.0, C["ink"])
-            box(p, z, lat, 1.3, 0.8, 1.7, C["board"])
-            x, y = px(z, lat, 1.25)
-            r = 0.28 / z * F
-            s = 1 if world.boards[j][1].turn_deg > 0 else -1
-            p.setBrush(C["ink"])
-            p.drawPolygon(QPolygonF([QPointF(x - s * r * 1.5, y), QPointF(x + s * r, y - r), QPointF(x + s * r, y + r)]))
-        else:
-            zz, ll = j
-            for q in range(2):
-                box(p, float(zz[q]), float(ll[q]), 0.35, 0, 4.6, C["gantry"])
-            (x0, y0), (x1, y1) = px(zz[0], ll[0], 4.6), px(zz[1], ll[1], 4.6)
-            (x2, y2), (x3, y3) = px(zz[1], ll[1], 3.5), px(zz[0], ll[0], 3.5)
-            p.setBrush(C["gantry"])
-            p.drawPolygon(QPolygonF([QPointF(*map(float, q)) for q in ((x0, y0), (x1, y1), (x2, y2), (x3, y3))]))
-            c0 = [(x0 * .97 + x1 * .03, y0 * .8 + y3 * .2), (x0 * .03 + x1 * .97, y1 * .8 + y2 * .2),
-                  (x0 * .03 + x1 * .97, y1 * .55 + y2 * .45), (x0 * .97 + x1 * .03, y0 * .55 + y3 * .45)]
-            p.setBrush(C["board"])
-            p.drawPolygon(QPolygonF([QPointF(*map(float, q)) for q in c0]))
-    kart(p, cam.steer[i])
-    p.drawImage(QRectF(0, 0, W, H), still)
-
-
-def kart(p, kappa):
-    """The kart's own nose, wheels and steering wheel: the same on every frame but for the lock."""
-    lock = max(-1.0, min(1.0, float(kappa) / 0.06))
-    for side in (-1, 1):                                    # the front wheels
-        p.save()
-        p.translate(W / 2 + side * 318, H - 92)
-        p.rotate(-lock * 9)
-        p.setBrush(C["tyre"])
-        p.drawRoundedRect(QRectF(-42, -44, 84, 150), 20, 20)
-        p.setBrush(QColor("#30343a"))
-        p.drawRoundedRect(QRectF(-24, -44, 48, 150), 12, 12)
-        p.restore()
-    nose = QPainterPath()
-    nose.moveTo(W / 2 - 250, H)
-    nose.cubicTo(W / 2 - 235, H - 70, W / 2 - 170, H - 104, W / 2 - 96, H - 112)
-    nose.lineTo(W / 2 + 96, H - 112)
-    nose.cubicTo(W / 2 + 170, H - 104, W / 2 + 235, H - 70, W / 2 + 250, H)
-    nose.closeSubpath()
-    p.setBrush(QColor("#1f6fd6"))
-    p.drawPath(nose)
-    panel = QPainterPath()
-    panel.moveTo(W / 2 - 74, H)
-    panel.lineTo(W / 2 - 58, H - 112)
-    panel.lineTo(W / 2 + 58, H - 112)
-    panel.lineTo(W / 2 + 74, H)
-    panel.closeSubpath()
-    p.setBrush(C["white"])
-    p.drawPath(panel)
-    p.save()                                                # the steering wheel
-    p.translate(W / 2, H + 4)
-    p.rotate(-lock * 68)
-    p.setBrush(Qt.NoBrush)
-    p.setPen(QPen(C["ink"], 21, Qt.SolidLine, Qt.RoundCap))
-    p.drawEllipse(QPointF(0, 0), 118, 104)
-    p.setPen(QPen(QColor("#8d949e"), 13, Qt.SolidLine, Qt.RoundCap))
-    p.drawLine(QPointF(-104, 0), QPointF(104, 0))
-    p.setPen(Qt.NoPen)
-    p.setBrush(C["board"])
-    p.drawRoundedRect(QRectF(-9, -114, 18, 20), 4, 4)
-    p.setBrush(QColor("#c9252b"))                           # the gloves
-    for side in (-1, 1):
-        p.drawRoundedRect(QRectF(side * 112 - 24, -34, 48, 62), 20, 20)
-    p.restore()
+def lap_of(truth, at):
+    """What the app's renderer is given (src/world/film.ts Lap): the kart's place at equal steps of the lap from where it starts,
+    on a clock that shows frame `i` at second i / FPS; and the road's middle, from the start line, with how far left of it the
+    line that was driven runs. The simulator drives a centreline, so the road is laid round it: wide, in to the apex, out again."""
+    c = truth.circuit
+    d = np.linspace(0, c.length, 1201)
+    x, y, _, _ = c.at(truth.s_start + d)
+    # The place of frame i is at[i]: the clock runs between them, and on to the lap's end by the last frame's pace.
+    t = np.interp(d, np.append(at, c.length), np.arange(len(at) + 1) / FPS)
+    k, h = c.kappa[:-1], c.heading[:-1]
+    turn = smooth(k, 14.0) - 0.95 * smooth(k, 90.0)         # + where the line is at a left-hander's apex
+    off = smooth(-np.clip(turn / 0.045, -1, 1) * (HALF - 1.3), 16.0)   # the road's middle from the line, + to the left
+    i0 = int(round(md.main_straight_mid(truth) % c.length / sg.DS))
+    pick = (i0 + np.arange(0, len(k), int(round(1.0 / sg.DS)))) % len(k)
+    mx, my = (c.x[:-1] - np.sin(h) * off)[pick], (c.y[:-1] + np.cos(h) * off)[pick]
+    r = lambda a, n=4: [round(float(v), n) for v in a]   # noqa: E731
+    return {"t": r(t, 5), "x": r(x), "y": r(y), "trackId": LOOK, "trackName": "Demo", "conditions": "Dry", "seed": KART,
+            "middle": {"x": r(mx), "y": r(my), "off": r(-off[pick])}}
 
 
 def label():
@@ -341,6 +96,18 @@ def label():
     p = QPainter(img)
     p.scale(PW / W, PH / H)
     p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    for grow, alpha in [*((q, 26) for q in range(26)), (26, 255)]:    # the helmet's opening, soft at its edge
+        edge = QPainterPath()
+        edge.addRect(QRectF(0, 0, W, H))
+        eye = QPainterPath()
+        eye.moveTo(-40 - grow, H + 60)
+        eye.cubicTo(-30 - grow, 190 - grow, 40 - grow, 30 - grow, 250, 22 - grow)
+        eye.cubicTo(400, 13 - grow, W - 400, 13 - grow, W - 250, 22 - grow)
+        eye.cubicTo(W - 40 + grow, 30 - grow, W + 30 + grow, 190 - grow, W + 40 + grow, H + 60)
+        eye.closeSubpath()
+        p.setBrush(QColor(9, 10, 13, alpha))
+        p.drawPath(edge.subtracted(eye))
     font = QFont(fam)
     font.setPixelSize(17)
     p.setFont(font)
@@ -393,7 +160,7 @@ def encode(frame, n, out):
     ffmpeg = shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")) or shutil.which("ffmpeg")
     cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{PW}x{PH}",
            "-framerate", "30000/1001", "-i", "-", "-an", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-pix_fmt", "yuv420p",
-           "-c:v", "libx264", "-preset", "veryslow", "-tune", "animation", "-crf", CRF, "-profile:v", "high",
+           "-c:v", "libx264", "-preset", "veryslow", "-crf", CRF, "-profile:v", "high",
            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
            "-force_key_frames", f"expr:eq(n,{STILL})", "-x264-params", f"keyint={KEYINT}:min-keyint=2:scenecut=0:bframes=0:threads=4",
            "-fflags", "+bitexact", "-flags:v", "+bitexact", "-n", out]
@@ -493,22 +260,28 @@ def main():
     check(truth, at, when, total)
     if a.check:
         return
-    world = World(truth)
-    cam = Camera(truth.circuit, truth.s_start + (np.array([a.still]) if a.still is not None else at))
-    img, tag = QImage(PW, PH, QImage.Format_RGB32), label()
-
-    def frame(i):
-        p = QPainter(img)
-        p.scale(PW / W, PH / H)
-        draw(p, world, cam, i, tag)
-        p.end()
-        return img
-    if a.still is not None:
-        frame(0).save(out)
-        return
+    tag, lap = label(), lap_of(truth, at)
     with tempfile.TemporaryDirectory(prefix="web_demo_video_") as tmp:
+        one = a.still is not None
+        times = [float(np.interp(a.still, at, np.arange(len(at)) / FPS))] if one else [i / FPS for i in range(len(at))]
+        if not one:
+            times = [0.0, *times]                           # the kart standing, sharp
+        job = os.path.join(tmp, "job.json")
+        with open(job, "w") as f:
+            json.dump({"lap": lap, "w": PW, "h": PH, "times": times, "still": not one}, f)
+        subprocess.run(["node", os.path.join(WEB, "scripts", "demo_frames.mjs"), job, tmp], check=True)
+
+        def frame(i):
+            img = QImage(os.path.join(tmp, f"{i:05d}.png")).convertToFormat(QImage.Format_RGB32)
+            p = QPainter(img)
+            p.drawImage(0, 0, tag)
+            p.end()
+            return img
+        if one:
+            frame(0).save(out)
+            return
         clip = os.path.join(tmp, "lap.mp4")
-        encode(lambda i: frame(max(0, i - STILL)), STILL + len(at), clip)
+        encode(lambda i: frame(max(0, i - STILL + 1)), STILL + len(at), clip)
         stsd, frames, keys = samples(clip)
     assert STILL in keys and len(frames) == STILL + len(at)
     # Standing, then the laps, then standing where it started: the still second over and over, one frame every 29.97th.
