@@ -4,7 +4,7 @@
 
 import { asked } from '../compare/level'
 import { collection, wipe } from '../community/store'
-import { LETTERS, dropLetter } from '../friends/letters'
+import { FRIENDS, dropLetter } from '../friends/letters'
 import { TALKS, dropFromTalks, dropMine } from '../friends/talks'
 import { reader } from '../community/reader'
 import { SOUNDS, dropOwnSounds, sweepTalks } from '../talk/keep'
@@ -121,7 +121,7 @@ export async function removeAll(a: LocalApi): Promise<{ laps: number; comments: 
   for (const id of laps) await clear(a, id)
   // WEB-204: comparisons, stories, messages, duels and the rest go with it. WEB-261: not what friends said with their laps, which stay, nor the
   // reader's own shelf; and one that could not be deleted is said.
-  await wipe(a.reader, [LETTERS, TALKS, 'analysis-saves', SOUNDS])
+  await wipe(a.reader, [...FRIENDS, TALKS, 'analysis-saves', SOUNDS])
   await dropMine(a.reader)
   await dropOwnSounds(a.reader)
   return { laps: laps.size, comments: mine }

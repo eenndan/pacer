@@ -61,6 +61,8 @@ export async function analyses(q: AnalysisQuery & { keep?: (a: LapPost, b: LapPo
   const some = all.filter((x) => { const a = r.lap(x.a)!, b = r.lap(x.b)!; return (!q.handle || x.by === by) && (!q.lapId || x.a === q.lapId || x.b === q.lapId) && (!q.trackId || a.track.id === q.trackId) && (!q.keep || q.keep(a, b, r.person(x.by) ?? x.writer!)) })
   return dressed(paged(some, cursor, 8), (x) => dress(r, all, x))
 }
+/** The laps this person wrote a comparison about (WEB-288). */
+export const wroteOf = async (by: string): Promise<Set<string>> => new Set((await kept.list()).flatMap((k) => (k.by === by ? [k.a, k.b] : [])))
 const finite = (...v: (number | undefined)[]) => v.every((x) => x === undefined || Math.abs(x) < 1e5)
 const marked = (m: NoteMark | undefined): { mark?: NoteMark } => (m && (m.shape === 'arrow' || m.shape === 'ring') && finite(m.x, m.y, m.x2, m.y2) ? { mark: m } : {})
 const noted = (all: AnalysisDraft['notes']): AnalysisNote[] => {

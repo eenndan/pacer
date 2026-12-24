@@ -18,7 +18,7 @@ import { dayAgo, faceOf } from './faces'
 import { and } from './names'
 import { TALKS, othersIn, talks } from './talks'
 import { myLatest } from './choose'
-import { LETTERS, bestOfEach, friendLaps } from './letters'
+import { FRIENDS, bestOfEach, friendLaps } from './letters'
 import './board.css'
 import './friendTalk.css'
 
@@ -36,7 +36,7 @@ function Talks() {
   return all?.length ? <section><h2 class="k-head">Talks</h2><ul class="ft-list">{all.slice(0, 12).map((k) => <li key={k.id}><a href={to.talk(k.id)}><span class="ft-faces">{k.faces.map((u) => <Avatar key={u.id} user={u} size={36} />)}</span><span><b>{k.names}</b><small>{k.says}</small></span><small>{k.yours ? 'Your turn' : k.when}</small></a></li>)}</ul></section> : null
 }
 export default function Shelf(props: { page?: boolean }) {
-  const got = useLive(() => friendLaps(), [], [LETTERS]), all = got.data
+  const got = useLive(() => friendLaps(), [], FRIENDS), all = got.data
   useEffect(() => { if (props.page) document.title = "Friends' laps — Pacer" }, [])
   const by = new Map<string, LapPost[]>()
   for (const p of all ?? []) by.set(p.track.id, [...(by.get(p.track.id) ?? []), p])

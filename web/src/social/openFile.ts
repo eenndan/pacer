@@ -46,7 +46,8 @@ export async function openLapFiles(files: readonly File[]): Promise<void> {
   }
   // Several friends of one track are a board (WEB-229); one is a comparison.
   const track = got[0]?.trackId, many = new Set(got.map((g) => g.by)).size > 1
-  if (at) await go(!many ? at.hash : got.every((g) => g.trackId === track) ? to.friends(track) : to.friends())
+  const back = (hash: string) => import('../friends/back').then((m) => m.landing(hash)).catch((e) => { console.error(e); return hash })   // a driver who was here before: against their own last lap (WEB-288)
+  if (at) await go(!many ? await back(at.hash) : got.every((g) => g.trackId === track) ? to.friends(track) : to.friends())
   if (line) say(line, true)
   else if (at?.less) say(at.less)
   else if (at?.added) hush()

@@ -34,6 +34,7 @@ import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, plural, useAsync } from './ui'
 
 const myClubs = () => import('../clubs/MyClubs')
+const friends = () => import('../friends/Mine')
 const teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
 const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
@@ -174,6 +175,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackPic track={l.track} lap={l} line={l.trace} ratio="1:1" /></span><span>{l.track.name}</span></button>)}
           </div>
         ) : null}</div>
+        {own && !tab ? <Later quiet load={friends} with={{}} /> : null}
         <nav class="pf-tabs" aria-label={own ? 'My page' : `${user.name}'s page`}>
           {(own ? MINE : THEIRS).map(([t, name, icon]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={tab === t ? 'page' : undefined} aria-label={name} title={name}><Icon name={icon} size={24} fill={tab === t} /><span>{name}</span></a>)}
         </nav>
@@ -203,6 +205,7 @@ export function Me(props: { tab?: MeTab }) {
     <div class="pf-new">
       <Heading title="Your profile" class="k-title" /><a class="k-icon-btn" href="#/me?privacy" aria-label="Settings"><Icon name="gear-six" size={22} /></a>
       <p class="k-meta">Kept in this browser. No password, no account.</p>
+      <Later quiet load={friends} with={{}} />
       <ProfileForm user={null} onDone={() => { me.retry(); toast('Welcome') }} />
     </div>
   )
