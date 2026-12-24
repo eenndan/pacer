@@ -39,7 +39,12 @@ export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes
 export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }
 export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: its clock and its speed do not agree (steady.ts), so more is level. */ unsteady: boolean[] }
 
-export type Channel = 'delta' | 'speed' | 'across' | 'along' | 'pedals'
+/** `diff`: the speed difference to the reference. */
+export type Channel = 'delta' | 'speed' | 'diff' | 'across' | 'along' | 'pedals'
+/** The charts' x axis: the reference's metres, or its seconds. Either way what stands on one upright is one place on the track. */
+export type Axis = 'm' | 's'
+/** What the map shows. */
+export type MapShows = 'quicker' | 'gain' | 'speed' | 'lines'
 export interface CompareState {
   laps: LapPost[]            // slot order; slot 0 is the reference
   focus: number              // whose losses are listed
@@ -60,7 +65,7 @@ export interface Align { dx: number; dy: number; scale: number; rot: number }
 export interface Look {
   view: View; wipe: number; wipeAxis: 'x' | 'y'; mix: number
   pip: { corner: 'tl' | 'tr' | 'bl' | 'br'; big: 0 | 1 }
-  zoom: { k: number; x: number; y: number }; align: Align
+  zoom: { k: number; x: number; y: number }; /** B's own, when the two are not zoomed as one (WEB-255). */ zoomB?: { k: number; x: number; y: number } | null; align: Align
 }
 export interface CompareEngine extends Clip {
   readonly kind: 'frames' | 'elements'
@@ -68,6 +73,8 @@ export interface CompareEngine extends Clip {
   rate: number; lock: Lock; sound: 'off' | 'a' | 'b'
   step(n: number): void
   look(l: Look): void
+  /** The picture on the screen now, of clip 0 or 1; null: there is none (WEB-255). */
+  still?(which: 0 | 1): Promise<ImageBitmap | null>
   settled(): Promise<void>
   close(): void
 }
