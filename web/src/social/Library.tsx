@@ -1,7 +1,6 @@
 // The library (WEB-127; as posters by day since WEB-218): every recording opened in this browser, found again, named, opened, posted, compared
 // or taken out. The Recent list on the drop screen is its newest few. Its words are the desktop's (studio/library_dialog.py) where both have one.
 
-import { markedFilms } from '../compare/plainKept'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import './library.css'
@@ -157,6 +156,8 @@ const MUCH = { recordings: 10, shared: 3 }
 const lastBackup = (): number => { try { return Number(localStorage.getItem('pacer.backup')) || 0 } catch { return 0 } }
 const bare = (all: Kept[]): boolean => !lastBackup() && (all.length >= MUCH.recordings || all.reduce((n, k) => n + k.shared.length, 0) >= MUCH.shared)
 const from = (): HTMLElement => document.querySelector<HTMLElement>('.lib-more') ?? document.body
+/** Videos without telemetry that have marks of mine (compare/plainKept.ts, which would come along with it as a file of its own). */
+const markedFilms = (): number => { try { return new Set((JSON.parse(localStorage.getItem('pacer.compare.films') ?? '[]') as { name: string; size: number }[]).map((k) => `${k.name} ${k.size}`)).size } catch { return 0 } }
 /** WEB-263: "Clear library" (library_dialog._on_clear_library): what goes, what stays, and only then the button. */
 function Clear({ all, bytes, back, onGone }: { all: Kept[]; bytes: number; back: () => void; onGone: (gone: Removed[]) => void }) {
   const [busy, setBusy] = useState(false), n = (f: (k: Kept) => number) => all.reduce((m, k) => m + f(k), 0)

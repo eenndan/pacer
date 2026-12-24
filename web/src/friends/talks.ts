@@ -9,6 +9,7 @@ import { dropSounds, mute, putSound, soundOf } from '../talk/keep'
 import { faceOf } from './faces'
 import { EXCHANGE_MAX, PEOPLE_MAX, bounded, merged, samePerson, voiced, type Exchange, type Turn } from './exchange'
 import { renamed, type Letter, type LetterAnalysis, type Person } from './letter'
+import { beside, type KeptLetter } from './letters'
 import { mayGo } from './names'
 
 export interface KeptSaid { title: string; text: string; a: string; b: string; notes: AnalysisNote[]; talk?: Talk }
@@ -154,3 +155,27 @@ export async function dropMine(by: string): Promise<void> {
     await kept.change(k.id, (was) => { const turns = was?.turns.filter((t) => !t.mine) ?? []; return was && turns.length ? { ...was, turns } : undefined })
   }
 }
+const more = collection<{ id: string; by: string; sentMs?: number }>('friend-more')
+/** My lap times beside theirs (letters.ts `More`) go when all that is mine does (WEB-298). */
+export async function forgetSent(by: string): Promise<void> {
+  for (const m of await more.list()) if (m.by === by && m.sentMs !== undefined) await more.change(m.id, (was) => { if (!was) return was; const { sentMs: _, ...rest } = was; return rest })
+}
+
+// ---- what came with a lap, kept beside it (letters.ts reads it; here, so that Home does not carry how it is written) ---------------------------
+const letters = collection<KeptLetter>('friend-letters'), sent = collection<{ id: string; by: string; of: string }>('friend-sent')
+/** `laps`: the posts here of the file's laps, in its order; one that could not be taken in is null. `sound`: of the talk in it. */
+export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost | null)[], sound?: Blob): Promise<KeptLetter> {
+  const r = await reader(), post = laps[0]!, said = l.analysis && saidHere(l.analysis, laps)
+  const of = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of, answers = of && r.lap(of) ? of : undefined   // not one deleted since
+  const k: KeptLetter = { id: `${r.id}|${post.id}`, by: r.id, post: post.id, ref, at: Date.now(), note: l.note, ...(l.drivenOn ? { drivenOn: l.drivenOn } : {}), ...(answers ? { answers } : {}), ...(l.from ? { from: l.from } : {}),
+    ...(said ? { analysis: said } : {}) }, at = `file-${post.id}`
+  // The sound first: a letter never says it has one that is not there. `checkLetter` holds the drawings to the two laps, so both are here.
+  if (sound && k.analysis?.talk?.sound) await putSound(at, r.id, sound)
+  else if (k.analysis) await dropSounds(at)
+  // The same lap sent again (WEB-261): what is not said this time stays as it was said before.
+  return (await letters.change(k.id, (was) => ({ ...was, ...k, note: k.note || was?.note || '' })))!
+}
+export const noteSent = async (ref: string, postId: string): Promise<void> => { const { id } = await reader(); await sent.put({ id: `${id}|${ref}`, by: id, of: postId }) }
+export const dropLetter = (by: string, postId: string): Promise<void> => letters.remove(`${by}|${postId}`).then(() => more.remove(`${by}|${postId}`)).then(() => dropSounds(`file-${postId}`))
+/** The helmet of the file these laps came in; what the first file said of a lap stands. */
+export const noteSeed = async (posts: readonly LapPost[], seed: number): Promise<void> => { const is = seed < 0 ? 1e10 - seed : seed; for (const p of posts) if (p.source) await beside(p.id, (m) => ({ seed: is, ...m })) }   // none of ours is under 0; one that is stays its own

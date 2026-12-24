@@ -16,7 +16,6 @@ const sound = (v: unknown): v is Kept => {
 function read(): Kept[] {
   try { const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? v.filter(sound) : [] } catch { return [] }
 }
-export const markedFilms = (): number => new Set(read().filter((k) => k.marks.length).map((k) => `${k.name} ${k.size}`)).size
 /** The videos marked for this lap, the last one first. */
 export const keptFor = (lap: string): Kept[] => read().filter((k) => k.lap === lap && k.marks.length > 0)
 export function keep(k: Kept): void {
