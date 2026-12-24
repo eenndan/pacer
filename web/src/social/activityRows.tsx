@@ -1,0 +1,83 @@
+// One thing that happened, as Activity says it (WEB-219): its badge, its words, where it leads and what can be done at once. A new kind is a row
+// here, and its items come from community/news/<name>.news.ts; a kind without a row is left out.
+import type { ComponentChildren } from 'preact'
+import { lapTime } from '../app/format'
+import { compareHref } from '../compare/href'
+import { hrefOf } from '../community/attach'
+import type { Reaction } from '../community/types'
+import type { IconName } from '../kit/Icon'
+import { GLYPH } from '../place/words'
+import type { ActivityItem } from './contracts'
+import { to } from './routes'
+import { nth } from './ui'
+
+type Kind = ActivityItem['kind']
+export type Tone = 'like' | 'say' | 'race' | 'win' | 'who' | 'plain'
+export type Shelf = 'laps' | 'talk' | 'race' | 'who'
+/** Several of one kind about one lap are one row; the newest is `items[0]`. */
+export interface Row { key: string; kind: Kind; items: ActivityItem[]; at: number }
+export interface Look {
+  icon: IconName; tone: Tone; shelf: Shelf
+  /** After the names. */
+  text: (r: Row) => ComponentChildren
+  /** `null`: the person's own page. */
+  href?: (i: ActivityItem) => string | null
+  /** At the right: a button that leads on; else the lap's picture. */
+  act?: (i: ActivityItem) => { label: string; href: string; strong?: boolean } | null
+  /** Rows of one kind and the same answer are one. */
+  merge?: (i: ActivityItem) => string
+  /** It is about the reader: "You reached…". */
+  own?: boolean
+}
+
+const opened = (i: ActivityItem): string => i.href ?? (i.open ? hrefOf(i.open) : i.lap ? to.lap(i.lap.id) : to.user(i.who.handle))
+const T = (s: number) => <span class="tnum">{lapTime(s)}</span>
+const lap = (i: ActivityItem) => <>{T(i.lap!.lapTimeS)} at {i.lap!.trackName}</>
+const by = (i: ActivityItem): string => (i.lap && i.by ? `${Math.abs(i.lap.lapTimeS - i.by.lapTimeS).toFixed(3)} s` : '')
+const said = (i: ActivityItem) => (i.text ? <q>{i.text}</q> : null)
+/** The reader's own lap beside the one that beat it. */
+const beat = (i: ActivityItem) => (i.lap && i.by ? { label: 'Beat it', href: compareHref(i.by.id, i.lap.id), strong: true } : null)
+/** The comparison, open at the corner most was lost in. */
+const corner = (i: ActivityItem) => `${pair(i)}?p=c${i.corner!.n}`
+const pair = (i: ActivityItem) => (i.lap && i.by ? compareHref(i.by.id, i.lap.id) : opened(i))
+const RESULT: Record<string, string> = { won: 'You won the duel', lost: 'won your duel', level: 'and you finished level', lapsed: 'and you let the duel lapse' }
+
+export const LOOKS: Partial<Record<Kind, Look>> = {
+  like: { icon: 'heart', tone: 'like', shelf: 'laps', merge: (i) => i.lap!.id, text: ({ items: [i] }) => <>liked your {lap(i!)}</> },
+  reaction: { icon: 'smiley', tone: 'plain', shelf: 'laps', merge: (i) => i.lap!.id, text: ({ items }) => <>reacted <span class="ac-glyphs">{[...new Set(items.map((i) => GLYPH[i.text as Reaction]))].join('')}</span> along your {lap(items[0]!)}</> },
+  comment: { icon: 'chat-circle', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>commented on your {i!.lap ? T(i!.lap.lapTimeS) : 'lap'}: {said(i!)}</> },
+  reply: { icon: 'chat-circle', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>replied to you: {said(i!)}</> },
+  mention: { icon: 'at', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>mentioned you: {said(i!)}</> },
+  message: { icon: 'paper-plane-tilt', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>wrote to you: {said(i!)}</>, act: (i) => ({ label: 'Reply', href: opened(i) }) },
+  follow: { icon: 'user-circle', tone: 'who', shelf: 'who', href: () => null, text: () => <>follows you now</> },
+  beaten: { icon: 'flag-checkered', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>took your {i!.lap!.vehicleClass} record at {i!.lap!.trackName} by <b class="tnum">{by(i!)}</b></> },
+  'corner-lost': { icon: 'steering-wheel', tone: 'race', shelf: 'race', href: corner, act: (i) => ({ label: 'Beat it', href: corner(i), strong: true }), text: ({ items: [i] }) => <>took {i!.text} from you at {i!.lap!.trackName}: <b class="tnum">{(i!.corner!.ms / 1000).toFixed(2)} s</b> quicker in C{i!.corner!.n}</> },
+  passed: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>passed you in {i!.challenge!.title} by <b class="tnum">{by(i!)}</b></> },
+  rival: { icon: 'lightning', tone: 'race', shelf: 'race', href: pair, act: beat, text: ({ items: [i] }) => <>, your rival, is <b class="tnum">{by(i!)}</b> ahead of you at {i!.lap!.trackName}</> },
+  goal: { icon: 'star', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>reached your goal at {i!.lap!.trackName}: {T(i!.lap!.lapTimeS)} beats {T(i!.targetS!)}</> },
+  ending: { icon: 'clock', tone: 'race', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>are {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}, on its last day</> },
+  ended: { icon: 'trophy', tone: 'win', shelf: 'race', own: true, href: (i) => to.challenge(i.challenge!.id), text: ({ items: [i] }) => <>finished {nth(i!.rank!)} of {i!.of} in {i!.challenge!.title}</> },
+  duel: { icon: 'lightning', tone: 'race', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'accepted' ? <>accepted your duel</> : <>challenged you to a duel</>), act: (i) => ({ label: i.text === 'accepted' ? 'Open' : 'Answer', href: opened(i) }) },
+  'duel-turn': { icon: 'lightning', tone: 'race', shelf: 'race', text: ({ items: [i] }) => <>drove {i!.by ? T(i!.by.lapTimeS) : 'a lap'} in your duel</>, act: (i) => ({ label: 'Your turn', href: opened(i) }) },
+  'duel-ended': { icon: 'trophy', tone: 'win', shelf: 'race', text: ({ items: [i] }) => (i!.text === 'won' ? <>lost the duel to you</> : <>{RESULT[i!.text ?? ''] ?? 'and you finished your duel'}</>), act: (i) => ({ label: 'Result', href: opened(i) }) },
+  'review-asked': { icon: 'eye', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>asks for your review: {said(i!)}</>, act: (i) => ({ label: 'Review', href: opened(i) }) },
+  reviewed: { icon: 'check', tone: 'win', shelf: 'talk', text: ({ items: [i] }) => <>reviewed your lap: {said(i!)}</>, act: (i) => ({ label: 'Read', href: opened(i) }) },
+  analysis: { icon: 'square-split-horizontal', tone: 'say', shelf: 'talk', text: ({ items: [i] }) => <>posted a comparison with your lap: {said(i!)}</>, act: (i) => ({ label: 'Open', href: opened(i) }) },
+  badge: { icon: 'medal', tone: 'win', shelf: 'race', own: true, text: ({ items: [i] }) => <>earned a badge: {i!.text}</> },
+}
+export const hrefFor = (r: Row): string => { const i = r.items[0]!, h = LOOKS[r.kind]!.href; return (h ? h(i) : opened(i)) ?? to.user(i.who.handle) }
+
+/** Newest first; what belongs together in one stretch of time is one row. */
+export function rowsOf(items: readonly ActivityItem[]): Row[] {
+  const out: Row[] = [], open = new Map<string, Row>()
+  for (const i of items) {
+    const look = LOOKS[i.kind]
+    if (!look) continue
+    const key = look.merge && `${i.kind} ${look.merge(i)}`, had = key ? open.get(key) : undefined
+    if (had) { had.items.push(i); continue }
+    const row: Row = { key: i.id, kind: i.kind, items: [i], at: i.at }
+    out.push(row)
+    if (key) open.set(key, row)
+  }
+  return out
+}
