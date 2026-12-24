@@ -35,7 +35,7 @@ const circuit: Full<Circuit> = { name: 'Our field', centroid: [50, 14], bbox: [4
 const mark = (id: string) => ({ id, at: AT, on: false as const })
 
 const SOCIAL = {
-  profile: { id: 'profile', user: user(ME) }, privacy: { id: 'privacy', privacy: { visibility: 'followers', comments: 'nobody' }, since: AT }, seen: { id: 'seen', at: AT },
+  profile: { id: 'profile', user: user(ME) }, privacy: { id: 'privacy', privacy: { visibility: 'followers', comments: 'nobody', compare: 'followers', messages: 'nobody' }, since: AT }, seen: { id: 'seen', at: AT },
   track: { id: 'track:u-track', track: { id: 'u-track', name: 'Bowl', country: 'Czechia', lengthM: line.lengthM, outline: line.x.map((x, i): [number, number] => [x, line.y[i]!]) }, by: ME },
   comment: { id: 'comment:3f2b8c1e-aaaa', comment, by: ME }, gone: { id: 'gone:~f-1-1', gone: 'f-1', by: ME, at: AT },
   report: { id: 'report:club:c', report: { id: 'club:c', kind: 'club', reason: 'Spam', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, about: { id: 'c', name: 'Club' }, text: 'Rude' } },
@@ -44,7 +44,7 @@ const SOCIAL = {
   like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'), hide: mark('hide:club:c'),
 } satisfies Record<string, object>
 const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], provisional: false, chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
-  sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], earth: { by: [50, 14, 1], start: [[50, 14], [50.0001, 14]], sure: 1, sectors: [[[50, 14.001], [50.0001, 14.001]]] }, sum: { idealS: S - 1, trust: 'estimated', way: 1 }, lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] }, idealS: S - 1, trust: 'estimated', way: -1 },
+  sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], earth: { by: [50, 14, 1], start: [[50, 14], [50.0001, 14]], sure: 1, sectors: [[[50, 14.001], [50.0001, 14.001]]] }, sum: { idealS: S - 1, trust: 'estimated', way: 1 }, lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] }, heat: { x: [0, 1], y: [0, 1], v: [9, 9] }, idealS: S - 1, trust: 'estimated', way: -1 },
   diary: { conditions: 'mixed', kart_no: '12', air_temp_c: 24.5, track_temp_c: 38, humidity_pct: 41, tyre_set: 'MG Yellow #3', tyre_laps: 42, pressure_unit: 'bar', cold_front: 0.7, cold_rear: 0.75, hot_front: 1, hot_rear: 1.05, chassis: 'OTK 401R', sprocket_front: 11, sprocket_rear: 82, axle: 'H', seat: '5 mm back', notes: 'Late into C3', updated: AT } }
 const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2, files: ['GX010001.MP4'] }] }
 export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recording: drive, best: pb, ...SOCIAL }
@@ -61,7 +61,7 @@ export const LEFT: Record<string, Record<string, string>> = {
 /** The kinds that are in no backup, by the start of the id. */
 export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last change, of this browser alone', key: 'which request was answered already', by: SAMPLE, '~restoring': 'what a restore has put down so far', '~clock': 'a copy of a column of its telemetry, made again when it is asked for (WEB-195)', '~tele': 'with its lap', '~trace': 'with its lap' }
 /** The names in localStorage that are in no backup. */
-export const LEFT_SETTINGS: Record<string, string> = { 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.backup': 'when the last backup was made: the file says when it was' }
+export const LEFT_SETTINGS: Record<string, string> = { 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.export-studio': "the Export dialog's last choices: made again in a press", 'pacer.backup': 'when the last backup was made: the file says when it was' }
 /** Here only to be held against the types: every field of `Rec`. */
 export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, clock: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1, circuit: 1 }
 

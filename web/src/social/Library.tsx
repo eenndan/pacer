@@ -106,6 +106,7 @@ function Row(props: RowProps) {
           : rec.fastestS !== null ? <span class="note lib-ideal" title="An older version of the app did not keep the ideal lap of this recording. Open it once and it is kept.">ideal: open it once</span> : null}{props.behind ? <span class="note">{props.behind}</span> : null}</p>
       <div class="soc-acts">
         {rec.cached && rec.fastestN !== null && props.many ? <a class="soc-act" href={to.mine(`${token}.${rec.fastestN}`)} aria-label={`Compare laps of ${name}`}>Compare</a> : null}
+        {rec.cached && rec.fastestN !== null ? <a class="soc-act" href={to.recap(`r.${token}`)} aria-label={`Recap of ${name}`}>Recap</a> : null}
         <button type="button" class="soc-act" data-do="record" title={written || note ? undefined : 'No session record — nothing written down about the conditions, the tyres or the kart.'} aria-label={`Session record of ${name}`} onClick={(e) => record(e.currentTarget)}>Session record…</button>
         <button type="button" class="soc-act" data-do="name" aria-label={`Rename ${name}`} onClick={() => { say(''); set('name') }}>Rename</button>
         <button type="button" class="soc-act" data-do="remove" aria-expanded={doing === 'remove'} aria-label={`Remove ${name}`} onClick={() => { say(''); set(doing === 'remove' ? null : 'remove') }}>Remove</button>

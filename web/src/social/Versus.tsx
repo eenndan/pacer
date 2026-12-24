@@ -7,7 +7,7 @@ import { gap, lapTime } from '../app/format'
 import { api } from './api'
 import { askCorners } from './askCorners'
 import type { SharedTrack, User, Versus as Both } from './contracts'
-import type { Compared } from './learn'
+import { type Compared, LEVEL_MS } from './learn'
 import { ToPicture, mayShow } from './OwnPost'
 import { to } from './routes'
 import { Avatar, Failed, Heading, plural, useAsync } from './ui'
@@ -15,7 +15,7 @@ import { Avatar, Failed, Heading, plural, useAsync } from './ui'
 const NOBODY = 'level'
 /** In how many corners each is quicker, and the biggest gain of each. */
 function inWords(c: Compared, a: string, b: string): string {
-  const n = c.rows.length, won = (sign: 1 | -1) => c.rows.filter((r) => sign * r.dMs < 0).sort((p, q) => sign * (p.dMs - q.dMs))
+  const n = c.rows.length, won = (sign: 1 | -1) => c.rows.filter((r) => sign * r.dMs <= -LEVEL_MS).sort((p, q) => sign * (p.dMs - q.dMs))
   if (!n) return 'No corner stands out on this track.'
   const said = ([[a, won(1)], [b, won(-1)]] as const).filter(([, r]) => r.length).map(([who, r]) => `${who} is quicker in ${r.length} of ${plural(n, 'corner')}, most in C${r[0]!.n} (${(Math.abs(r[0]!.dMs) / 1000).toFixed(3)} s)`)
   return said.length ? `${said.join('; ')}.` : 'The two are level in every corner.'

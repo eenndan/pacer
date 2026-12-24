@@ -4,7 +4,8 @@
 import type { CanvasSize } from '../app/canvas'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
-import { badge, deltaOf, plate } from './chartDraw'
+import { plate } from '../app/ink'
+import { badge, deltaOf } from './chartDraw'
 import { LEVEL_S, type Part, SLOTS, type Span } from './types'
 import { BOLD, FONT, type Ink, faint, figures, still } from './useCanvas'
 

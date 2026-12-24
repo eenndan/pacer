@@ -1,5 +1,5 @@
 // All duels (WEB-221): what waits for my answer, what runs, what is over, and how I stand against each rival.
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { answerDuel, duels, recordOf } from '../community/api/duels'
 import type { Duel } from '../community/types'
 import { useLive } from '../community/use'
@@ -10,8 +10,10 @@ import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import { toast } from '../kit/toast'
+import type { VehicleClass } from '../social/contracts'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
+import type { PageProps } from './index'
 import '../duels/duels.css'
 
 function Card({ d }: { d: Duel }) {
@@ -29,7 +31,12 @@ function Card({ d }: { d: Duel }) {
 const TABS = [['running', 'Running'], ['asked', 'Asked'], ['finished', 'Finished']] as const
 type Tab = (typeof TABS)[number][0]
 
-export default function DuelsPage() {
+export default function DuelsPage({ q }: PageProps) {
+  // `?with=<handle>&track=&class=`: the form at once.
+  useEffect(() => {
+    const of = new URLSearchParams(q), [handle, trackId, cls] = ['with', 'track', 'class'].map((k) => of.get(k) ?? undefined)
+    if (handle || trackId) void openDuelForm({ ...(handle ? { handle } : {}), ...(trackId ? { trackId } : {}), ...(cls ? { vehicleClass: cls as VehicleClass } : {}) })
+  }, [q])
   const all = useLive(() => duels(), [], ['duels']), [picked, pick] = useState<Tab | null>(null), list = all.data
   const of = (t: Tab): Duel[] => (list ?? []).filter((d) => d.state === t || (t === 'finished' && d.state === 'lapsed'))
   const waits = of('asked').filter((d) => d.me === 'to').length, tab = picked ?? (waits ? 'asked' : 'running'), rows = of(tab), mine = rows.filter((d) => d.me), others = rows.filter((d) => !d.me), record = recordOf(list ?? [])

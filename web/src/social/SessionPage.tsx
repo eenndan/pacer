@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { CanvasSize } from '../app/canvas'
 import { THEME, niceStep } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
+import { Icon } from '../kit/Icon'
 import { api } from './api'
 import { FromFile, Own, Remove } from './OwnPost'
 import type { LapPost, SessionLaps } from './contracts'
@@ -101,6 +102,7 @@ export default function SessionPage(props: { id: string }) {
         <Tags post={post} /> <FromFile post={post} />
         {post.caption ? <p class="soc-caption"><Words text={post.caption} mentions={post.mentions} /></p> : null}
         <div class="soc-acts">
+          <a class="k-btn small" href={to.recap(post.id)}><Icon name="images" size={18} />Recap</a>
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           {me?.id === post.author.id ? null : <SaveButton post={post} />}
           {me?.id !== post.author.id && post.source ? <Remove post={post} /> : null}

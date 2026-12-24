@@ -1,5 +1,5 @@
 /* WEB-181: the lap race (Race.tsx): its dots over the map, its card under it. What else lies on the map waits. */
-.slot-map.racing { display: flex; flex-direction: column; }
+.slot-map.racing { display: flex; flex-direction: column; padding-block: 0; }
 .slot-map.racing > canvas:first-of-type { flex: 1 1 0; min-height: 0; height: 0 !important; }
 .slot-map.racing > :not(canvas, .race-card) { visibility: hidden; }
 .race-dots { position: absolute; left: 0; top: 0; pointer-events: none; }

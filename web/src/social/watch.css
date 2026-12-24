@@ -1,6 +1,6 @@
 /* Watch (WEB-118), with its chunk: one lap to a screen. Lying down the picture is the whole of it with the rest over it;
    upright the picture is on top, whole, and the figures, the map and the facts have the room under it. */
-.w { position: fixed; z-index: 12; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #0c0e12; outline: none; } body:has(> #social .w) { overflow: hidden; }
+.w { position: fixed; z-index: 9; inset: 0 0 var(--bar-b) var(--rail); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #0c0e12; outline: none; } body:has(> #social .w) { overflow: hidden; }
 .w-laps { position: relative; overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; outline: none; } .w-laps > i { display: block; }
 .w-lap { position: absolute; left: 0; right: 0; height: 100%; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
 .w-pic { position: absolute; inset: 0; cursor: pointer; } .w-pic.map { inset: 52px 312px 232px var(--s4); }
