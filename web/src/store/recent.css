@@ -1,7 +1,7 @@
 /* The Recent list's rows (WEB-20), out of index.html since WEB-102: loaded with the chunk that draws them.
    The heights are the ones index.html reserves: 24 + 6 + 48n. */
-.recent-h { margin: 0 0 6px; height: 24px; line-height: 24px; font-size: var(--t-xs); font-weight: 650;
-  color: var(--dim); text-transform: uppercase; letter-spacing: .06em; padding: 0 var(--s2); }
+.recent-h { margin: 0 0 6px; height: 24px; line-height: 24px; font-size: 15px; font-weight: 650;
+  color: var(--fg); padding: 0 var(--s2); }
 .recent-list { list-style: none; margin: 0; padding: 0; max-height: 288px; overflow-y: auto; }
 .recent-row { display: flex; height: 48px; border-top: 1px solid var(--line); }
 .recent-open { flex: 1; min-width: 0; display: grid; align-items: center; gap: var(--s3); text-align: left;
@@ -20,5 +20,5 @@
 @media (max-width: 560px) { .r-date, .r-track { display: none; } .recent-open { grid-template-columns: 1.6fr .7fr .9fr; } }
 .home .recent-list { max-height: 144px; }   /* the band over Home's laps: three rows, then it scrolls; one on a phone (WEB-178) */
 @media (max-width: 480px) { .home .recent-list { max-height: 48px; } }
-.recent-all { float: right; color: var(--dim); font-weight: 400; text-transform: none; letter-spacing: 0; text-decoration: underline; text-underline-offset: 3px; }
+.recent-all { float: right; color: var(--dim); font-size: 14px; font-weight: 600; text-decoration: none; }
 .recent-all:hover { color: var(--fg); }

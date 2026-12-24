@@ -115,7 +115,7 @@ export function summary(a: CompareAnswer, { names, focus, ref = 0 }: Who): strin
     // Level in every corner, and not over the lap: it adds up.
     const way = (behind ? lose : gain)[0], third = thirdOf(a, focus, ref)
     out.push(-ways >= together && !behind ? straights(-ways, -gap) : way ? `${s2(way.lossMs)} of it is on the way from ${way.name.replace('Line', 'the line').replace(/line$/, 'the line').replace('the the', 'the')}${Math.abs(way.lossMs) < 0.7 * Math.abs(gap) ? ', the rest a little in many places' : ''}.`
-      : third ? `Most of it is in the ${third} third of the lap, a little in many places.` : 'It is spread over the lap, a little in many places.')
+      : third ? `Most of it is in the ${third} third of the lap.` : 'It is spread over the lap.')
   }
 
   const what = shared(a, named.map((r) => a.corners.find((c) => c.part === r.part)!), ref, focus, them), best = gain.filter((r) => r.corner).slice(0, 2)
