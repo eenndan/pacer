@@ -1,27 +1,25 @@
-// A duel on Home (WEB-213; community.md §4.5): two people, one track, who leads and until when.
-import { Avatar } from '../../kit/Avatar'
-import { Icon } from '../../kit/Icon'
-import { DeltaPill, LapTime } from '../../kit/marks'
-import { ago } from '../../kit/time'
-import { to } from '../../social/routes'
+// A finished duel in Home (WEB-221).
 import type { CardProps } from '../timeline'
+import { Icon } from '../../kit/Icon'
+import { openSend } from '../actions'
+import { to } from '../../social/routes'
+import { Arena } from '../../duels/Arena'
+import { openDuelForm } from '../../duels/DuelForm'
+import { ago, headline } from '../../duels/words'
 import type { Extra } from './kinds'
+import '../../duels/duels.css'
 
-const left = (ms: number): string => (ms > 1728e5 ? `${Math.ceil(ms / 864e5)} days left` : ms > 36e5 ? `${Math.ceil(ms / 36e5)} h left` : 'Ends soon')
-export default function DuelCard(props: CardProps<'duel'> & Extra) {
-  const d = props.item.duel, now = Date.now(), over = d.state === 'finished', lead = d.from.lap && d.to.lap && d.format === 'best' ? d.from.lap.lapTimeS - d.to.lap.lapTimeS : null
-  const side = (s: typeof d.from, which: 'from' | 'to') => (
-    <span class={`fd-duel-side ${which === 'from' ? 'me' : 'rival'} ${over && d.winner === which ? 'won' : ''}`}>
-      <Avatar user={s.user} size={64} />{over && d.winner === which ? <Icon name="crown" fill size={22} class="fd-crown" /> : null}
-      <b>{d.me === which ? 'You' : s.user.name}</b>{s.lap ? <LapTime s={s.lap.lapTimeS} size="m" /> : <span class="k-meta">No lap yet</span>}
-    </span>
-  )
+export default function DuelCard({ item: { duel: d, at }, i, n, leave }: CardProps<'duel'> & Extra) {
+  const href = to.duel(d.id)
   return (
-    <article class="fd-card fd-post fd-duel" tabIndex={-1} aria-posinset={props.i + 1} aria-setsize={props.n} aria-label={`Duel: ${d.from.user.name} against ${d.to.user.name}`}>
-      <a href={to.duel(d.id)} onClick={props.leave} data-theme="dark">
-        <span class="fd-duel-what"><Icon name="lightning" fill size={18} />{over ? `Duel, ended ${ago(d.decidedAt ?? d.endsAt)}` : 'Duel'} · {d.track.name} · {d.vehicleClass}</span>
-        <span class="fd-duel-two">{side(d.from, 'from')}<span class="fd-duel-mid">{lead === null ? <b>vs</b> : <DeltaPill s={lead} level={0.0005} />}<span class="k-meta">{over ? null : left(d.endsAt - now)}</span></span>{side(d.to, 'to')}</span>
-      </a>
+    <article class="fd-card fd-post du-feed" tabIndex={-1} aria-posinset={i + 1} aria-setsize={n} aria-label={`Duel: ${headline(d)}`}>
+      <header><span class="du-feed-mark"><Icon name="lightning" size={18} fill /></span><span><b>Duel</b> <span class="k-meta">{d.track.name} · {ago(at)}</span></span>{d.sample ? <span class="k-chip tag">Sample</span> : null}</header>
+      <a class="du-feed-art" href={href} onClick={leave} aria-label={`Open the duel: ${headline(d)}`}><Arena duel={d} small /><strong class="du-feed-line">{headline(d)}</strong></a>
+      <div class="du-feed-acts">
+        <button type="button" class="k-icon-btn" aria-label="Send this duel" onClick={(e) => void openSend({ kind: 'duel', id: d.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
+        <button type="button" class="k-btn small" onClick={() => void openDuelForm({ trackId: d.track.id, vehicleClass: d.vehicleClass })}>Start your own</button>
+        {d.from.lap && d.to.lap ? <a class="k-btn small" href={to.compare(d.from.lap.id, d.to.lap.id)}><Icon name="square-split-horizontal" size={18} />Compare</a> : null}
+      </div>
     </article>
   )
 }

@@ -163,14 +163,14 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </dl>
           ) : null}
         </div>
-        {isMe ? null : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><Follow profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
+        {isMe ? null : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><Follow profile={p.data} set={p.set} /><RivalButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /><button type="button" onClick={() => void import('../duels/DuelForm').then((m) => m.openDuelForm({ handle: user.handle }))}>Duel</button><a class="soc-btn" href={`${to.recap(String(new Date().getFullYear()))}?of=${encodeURIComponent(user.handle)}`}>Season</a></>}<More about={{ user }} onHidden={again} /></span>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
         {editing ? <ProfileForm user={user} onDone={changed} onCancel={() => edit(false)} /> : null}
         {isMe && !editing ? (
           <div class="soc-acts soc-local">
-            <button type="button" onClick={() => edit(true)}>Edit profile</button><a class="soc-btn" href="#/library">Library</a>
+            <button type="button" onClick={() => edit(true)}>Edit profile</button><a class="soc-btn" href="#/library">Library</a><a class="soc-btn" href={to.duels()}>Duels</a><a class="soc-btn" href={to.recap(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`)}>This month</a><a class="soc-btn" href={to.recap(String(new Date().getFullYear()))}>Season</a>
           </div>
         ) : null}
       </header>

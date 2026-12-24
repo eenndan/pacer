@@ -6,6 +6,7 @@
 import { COLOURS, TYPES } from '../../src/analysis/ownMarks'
 import type { SessionRecord } from '../../src/store/sessions'
 import type { PbRecord } from '../../src/store/pbs'
+import type { FocusRec } from '../../src/store/focus'
 import type { Circuit } from '../../src/store/tracks'
 import type { LapTelemetry, LapTrace, SessionLap, User } from '../../src/social/contracts'
 import { best, kindOf, lap, record, recording } from '../../src/social/backupCheck'
@@ -32,6 +33,7 @@ const goal: Full<KeptGoal> = { id: 'time-u-track-Junior-45000', trackId: 'u-trac
 const club: Full<KeptClub> = { name: 'Club', about: 'On Sundays', homeTrackId: 'u-track', createdAt: AT, by: ME }, spans: Full<Span>[] = [[AT, AT]]
 const challenge: Full<KeptChallenge> = { title: 'June', trackId: 'u-track', vehicleClass: 'Junior', conditions: 'Dry', clubId: 'c', startsAt: AT, endsAt: AT + 9e6, by: ME, closed: true }
 const circuit: Full<Circuit> = { name: 'Our field', centroid: [50, 14], bbox: [49.9, 13.9, 50.1, 14.1], start: [[50, 14], [50.0001, 14]], sectors: [[[50, 14.001], [50.0001, 14.001]]], savedAt: AT }
+const focus: Full<FocusRec> = { id: 'focus:Our field', track: 'Our field', items: [{ cid: 3, direction: -1, enter: 0.2, exit: 0.3, median: 4.2, iqr: 0.1, n: 9, of: 10, fp: 'GX010001:9:5', date: '2026-06-01', startMs: AT, lapTotal: 900, rotation: 1, verified: true, degraded: true }] }
 const mark = (id: string) => ({ id, at: AT, on: false as const })
 
 const SOCIAL = {
@@ -40,7 +42,7 @@ const SOCIAL = {
   comment: { id: 'comment:3f2b8c1e-aaaa', comment, by: ME }, gone: { id: 'gone:~f-1-1', gone: 'f-1', by: ME, at: AT },
   report: { id: 'report:club:c', report: { id: 'club:c', kind: 'club', reason: 'Spam', at: AT, who: user('s-1'), lap: { id: 's1', trackName: 'Bowl', lapTimeS: S }, about: { id: 'c', name: 'Club' }, text: 'Rude' } },
   goal: { id: `goal:${goal.id}`, goal }, club: { id: 'club:c', club }, member: { id: 'member:c', spans }, challenge: { id: 'challenge:h', challenge },
-  saved: { id: 'saved:s1', savedAt: AT, on: false }, tried: { id: 'tried:2:f-1', at: AT, of: 9 }, from: { id: 'from:f-1', from: 'abc', lapN: 3 }, at: { id: 'at:abc', at: 'u-track' }, circuit: { id: 'circuit:Our field', circuit },
+  saved: { id: 'saved:s1', savedAt: AT, on: false }, tried: { id: 'tried:2:f-1', at: AT, of: 9 }, from: { id: 'from:f-1', from: 'abc', lapN: 3 }, at: { id: 'at:abc', at: 'u-track' }, circuit: { id: 'circuit:Our field', circuit }, focus,
   like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'), hide: mark('hide:club:c'),
 } satisfies Record<string, object>
 const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], provisional: false, chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
@@ -61,7 +63,7 @@ export const LEFT: Record<string, Record<string, string>> = {
 /** The kinds that are in no backup, by the start of the id. */
 export const LEFT_KINDS: Record<string, string> = { rev: 'the mark of the last change, of this browser alone', key: 'which request was answered already', by: SAMPLE, '~restoring': 'what a restore has put down so far', '~clock': 'a copy of a column of its telemetry, made again when it is asked for (WEB-195)', '~tele': 'with its lap', '~trace': 'with its lap' }
 /** The names in localStorage that are in no backup. */
-export const LEFT_SETTINGS: Record<string, string> = { 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.export-studio': "the Export dialog's last choices: made again in a press", 'pacer.backup': 'when the last backup was made: the file says when it was', 'pacer.analysis-draft': 'a comparison not posted yet: of this tab' }
+export const LEFT_SETTINGS: Record<string, string> = { 'pacer.sampleWorld': "when this browser first showed the sample's newest laps: nothing of the user's, and a clock of its own", 'pacer.recent': 'how many recordings there are: counted anew', 'pacer.export-studio': "the Export dialog's last choices: made again in a press", 'pacer.backup': 'when the last backup was made: the file says when it was', 'pacer.analysis-draft': 'a comparison not posted yet: of this tab' }
 /** Here only to be held against the types: every field of `Rec`. */
 export const ALL: Record<Field, 1> = { id: 1, user: 1, post: 1, track: 1, by: 1, comment: 1, gone: 1, at: 1, telemetry: 1, trace: 1, clock: 1, key: 1, of: 1, report: 1, privacy: 1, since: 1, savedAt: 1, goal: 1, club: 1, spans: 1, challenge: 1, on: 1, rev: 1, log: 1, circuit: 1 }
 

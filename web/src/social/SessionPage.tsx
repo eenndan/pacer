@@ -81,6 +81,7 @@ export default function SessionPage(props: { id: string }) {
 
       <div class="ses-acts">
         <CompareButton post={{ ...post, mine: isMine }} look="primary" label="Compare the best lap" />
+        <a class="k-btn" href={to.recap(post.id)}><Icon name="images" size={20} />Recap</a>
         <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
         <button type="button" class="k-icon-btn" aria-label="Send" onClick={(e) => void openSend({ kind: 'lap', postId: post.id }, e.currentTarget)}><Icon name="paper-plane-tilt" /></button>
         {isMine ? null : <SaveButton post={post} small />}

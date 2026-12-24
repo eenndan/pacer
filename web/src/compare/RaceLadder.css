@@ -1,0 +1,11 @@
+.cs-race { position: absolute; inset: 0; pointer-events: none; color: var(--fg); } .cs-race button { pointer-events: auto; }
+.cs-ladder { position: absolute; left: 10px; top: 10px; width: 176px; margin: 0; padding: 0; list-style: none; }
+.cs-ladder > li { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 8px; border-radius: 12px; background: color-mix(in srgb, var(--sf2) 88%, transparent); font-size: 13px; transition: transform var(--d-3) var(--glide); }
+.cs-ladder > li.first { background: var(--sf3); } .cs-ladder b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; } .cs-ladder .g { color: var(--fg-2); font-weight: 600; }
+.cs-race-rate { position: absolute; right: 10px; bottom: 10px; display: flex; padding: 3px; border-radius: 12px; background: var(--sf2); } .cs-race-rate button { min-width: 44px; min-height: 38px; border: 0; border-radius: 9px; background: none; color: var(--fg-2); font-weight: 700; } .cs-race-rate button[aria-pressed=true] { background: var(--sf3); color: var(--fg); }
+.on-stage .cs-race-rate { bottom: 70px; }
+.cs-race-end { position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; min-width: 220px; padding: var(--s4); border-radius: var(--r-l); background: var(--sf2); box-shadow: var(--e2); } .cs-race-end[hidden] { display: none; }
+.cs-race-end > p { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; } .cs-race-end > p > span { flex: 1; } .cs-race-end > .k-btn { width: 100%; margin-top: 4px; }
+.cs-race.below { position: relative; inset: auto; display: flex; flex-direction: column; gap: var(--s2); pointer-events: auto; } .below > .cs-ladder { position: relative; left: auto; top: auto; width: auto; } .below > .cs-race-rate { position: static; } .below > .cs-race-rate button { flex: 1; } .below > .cs-race-end { position: static; translate: none; min-width: 0; box-shadow: none; }
+.below > .cs-ladder:has(~ .cs-race-end:not([hidden])) { display: none; }
+@media (prefers-reduced-motion: reduce) { .cs-ladder > li { transition: none; } }
