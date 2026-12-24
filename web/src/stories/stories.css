@@ -68,3 +68,6 @@
 @media (max-width: 767px) { .st-end { margin-inline: calc(-1 * var(--s4)); padding-inline: var(--s4); } }
 @media (prefers-reduced-motion: reduce) { .st-page, .st-scene, .st-feel, .st-part { animation: none !important; } }
 .st-input { width: 100%; height: 48px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: var(--sf2); color: var(--fg); font: inherit; font-size: 16px; } .st-input::placeholder { color: var(--fg-2); }
+/* The page has the focus, for the arrows; a line round all of it says nothing (WEB-259). */
+.st-stage:focus { outline: none; }
+.st-shade { background: linear-gradient(#0b0b0d99, #0b0b0d00 16%), linear-gradient(to top, #0b0b0d 0, #0b0b0dd9 20%, #0b0b0d8c 38%, #0b0b0d00 58%); }

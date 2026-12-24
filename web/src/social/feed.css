@@ -111,3 +111,16 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 ::view-transition-group(lap-media) { animation-duration: var(--d-3); animation-timing-function: var(--glide); } ::view-transition-old(lap-media), ::view-transition-new(lap-media) { height: 100%; object-fit: cover; overflow: clip; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 @media (prefers-reduced-motion: reduce) { .fd-like > span, .fd-like.pop > svg, .fd-save.on > svg, .fd-fresh > button { animation: none; } .fd-slides { scroll-behavior: auto; } }
+
+/* ---- WEB-259 ---- */
+.fd-speed .area { fill: #fff; fill-opacity: .16; stroke: none; } .fd-foot > .fd-speed { margin: 0 0 var(--s1); }
+/* A like throws sparks once, a save falls into place, a follow turns over. */
+.fd-like { position: relative; } .fd-like.pop.on::after { content: ""; position: absolute; left: 7px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 50%; pointer-events: none; animation: fd-spark .5s var(--out) both; }
+@keyframes fd-spark { from { box-shadow: 0 -8px 0 -10px var(--like), 7px -4px 0 -10px var(--amber), 7px 4px 0 -10px var(--like), 0 8px 0 -10px var(--amber), -7px 4px 0 -10px var(--like), -7px -4px 0 -10px var(--amber); opacity: 1; } 60% { opacity: 1; } to { box-shadow: 0 -21px 0 -10px var(--like), 18px -10px 0 -10px var(--amber), 18px 10px 0 -10px var(--like), 0 21px 0 -10px var(--amber), -18px 10px 0 -10px var(--like), -18px -10px 0 -10px var(--amber); opacity: 0; } }
+.fd-follow.on { animation: fd-turn var(--d-3) var(--spring); } @keyframes fd-turn { from { transform: scale(.88); } }
+.fd-beat { height: 300px; border-radius: var(--r-l); } .fd-beat > img { width: 100%; height: 100%; object-fit: cover; transition: transform .7s var(--out); } .fd-beat-line { position: absolute; z-index: 1; right: var(--s4); bottom: var(--s4); width: 74px; height: 74px; } .fd-beat-line > .k-art { background: none; }
+.fd-rec-art { position: relative; width: 44px; height: 44px; border-radius: 10px; } .fd-media { border-radius: var(--r-l); } @media (hover: hover) { .fd-beat:hover > img { transform: scale(1.04); } }
+/* A large screen has a larger picture, not wider margins. */
+@media (min-width: 1700px) { .fd { grid-template-columns: 680px 380px; column-gap: 64px; } .fd-media .k-media { height: min(850px, 100dvh - 200px); } .fd-beat { height: 360px; } }
+@media (max-width: 767px) { .fd-media { border-radius: 0; } }
+@media (prefers-reduced-motion: reduce) { .fd-like.pop.on::after, .fd-follow.on { animation: none; } .fd-beat > img { transition: none; } }

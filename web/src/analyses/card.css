@@ -17,3 +17,5 @@
 @media (max-width: 767px) { .an-card .an-media { border-radius: 0; margin-inline: calc(-1 * var(--gutter)); } }
 @media (prefers-reduced-motion: reduce) { .an-live { animation: none; } }
 .an-live :is(.cmp, .cmp-view, .cmp-stage, .cmp-stage > *) { border-radius: 0; } .fd-media > .an-media { margin-inline: 0; }
+/* WEB-259: on the films the names stand on the picture itself; the gap is a pill, not a box. */
+.an-live .cmp-stage > .cmp-delta { border-radius: 999px; padding: 6px 18px 8px; } .an-live .cmp-chip { padding: 0; margin: 0; background: none; text-shadow: 0 1px 8px #000c; } .an-live .cmp-pic::after { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 116px; background: radial-gradient(330px 100% at 0 0, #000000d9 0, #0000009e 50%, #0000 100%); pointer-events: none; }
