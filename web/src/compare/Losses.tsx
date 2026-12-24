@@ -7,7 +7,7 @@ import { DeltaPill } from '../kit/marks'
 import { atFraction } from '../social/maths'
 import { isSample } from '../world/poster'
 import { deltaOf } from './chartDraw'
-import { nameOf } from './CompareStage'
+import { nameIn } from './CompareStage'
 import { type Loss, type Losses as Lists, lossesOf, summary } from './say'
 import { type Studio, useStudio } from './store'
 import { type CompareAnswer, LEVEL_MS, LEVEL_S } from './types'
@@ -18,7 +18,7 @@ function why(a: CompareAnswer, r: Loss, own: number, ref: string, back: Lists): 
   if (r.reason) return r.reason[0]!.toUpperCase() + r.reason.slice(1)
   // Where the focus lap wins, it is the reference that does something less well.
   const other = back.lose.find((x) => x.part === r.part)?.reason
-  if (other) return `${ref} ${/^\d/.test(other) ? 'is ' : ''}${other}`
+  if (other) return ref === 'You' ? `You ${/^\d/.test(other) ? 'are ' : ''}${other.replace(/^brakes/, 'brake')}` : `${ref} ${/^\d/.test(other) ? 'is ' : ''}${other}`
   const c = r.corner ? null : a.corners.find((x) => x.part === r.part - 1), d = c ? c.laps[0]!.exit - c.laps[own]!.exit : 0
   return c && Math.abs(d) >= LEVEL_MS && d > 0 === r.lossMs > 0 ? `${kmh(Math.abs(d))} ${U.speed} ${d > 0 ? 'slower' : 'quicker'} out of C${c.n}` : ''
 }
@@ -33,12 +33,12 @@ function Spark(props: { d: readonly number[]; from: number; to: number }) {
 export function Headline(props: { st: Studio }) {
   const { st } = props, answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), slots = useStudio(st, (s) => s.slots)
   if (!focus || !slots[focus]) return null
-  const own = slots[focus]!.post, ref = slots[0]!.post, d = own.lapTimeS - ref.lapTimeS, level = Math.abs(d) < LEVEL_S
+  const mine = slots[focus]!, own = mine.post, ref = slots[0]!.post, name = nameIn(slots, mine), other = nameIn(slots, slots[0]!, mine), d = own.lapTimeS - ref.lapTimeS, level = Math.abs(d) < LEVEL_S
   const apart = [own.vehicleClass !== ref.vehicleClass && !slots.some((x) => x.local) ? `${own.vehicleClass} v ${ref.vehicleClass}` : null, own.conditions !== ref.conditions ? `${own.conditions} v ${ref.conditions}` : null].filter(Boolean)
-  const line = answer ? summary(answer, { names: slots.map((x, i) => (x.post.mine ? (i === focus || own !== ref && !own.mine ? 'You' : 'your other lap') : x.post.author.name)), focus }).slice(1).join(' ') : null
+  const line = answer ? summary(answer, { names: slots.map((x) => nameIn(slots, x, mine).replace(/^Your other/, 'your other')), focus }).slice(1).join(' ') : null
   return (
     <header class="cs-head">
-      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{nameOf(own)} {d < 0 ? 'ahead of' : 'behind'} {ref.mine ? 'your other lap' : ref.author.name}</>}</span></div>
+      <div class="cs-gap" data-is={level ? 'level' : d < 0 ? 'gain' : 'loss'}><b class="tnum">{d < 0 ? '−' : '+'}{Math.abs(d).toFixed(3)}</b><span>{level ? 'Level' : <>{name} {d < 0 ? 'ahead of' : 'behind'} {other.replace(/^You/, 'you')}</>}</span></div>
       <p class="cs-say">{line ?? <span class="k-skel" style={{ height: '42px' }} />}</p>
       {apart.length || isSample(ref) ? <p class="cs-apart">{apart.map((x) => <span key={x}>{x}</span>)}{isSample(ref) ? <span class="k-chip tag">Sample</span> : null}</p> : null}
       {answer?.laps[focus] && !answer.laps[focus]!.real ? <p class="k-meta">Matched by distance, not by corner</p> : null}
@@ -52,12 +52,12 @@ export function Losses(props: { st: Studio }) {
   const lists = useMemo(() => (answer && focus ? lossesOf(answer, focus) : null), [answer, focus]), back = useMemo(() => (answer && focus ? lossesOf(answer, 0, focus) : null), [answer, focus])
   if (!focus) return null
   if (!answer || !lists || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
-  const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameOf(slots[0]!.post)
+  const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameIn(slots, slots[0]!, slots[focus]!)
   const row = (r: Loss, n?: number) => {
     const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back)
     return (
       <li key={r.part}>
-        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}. ${text}. ${on && playing ? 'Pause' : 'Play it'}`}>
+        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}. ${text ? `${text}. ` : ''}${on && playing ? 'Pause' : 'Play it'}`}>
           <span class="n tnum">{n ?? ''}</span>
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small></span>
           <Spark d={d} from={p.from} to={p.to} />
@@ -67,7 +67,7 @@ export function Losses(props: { st: Studio }) {
       </li>
     )
   }
-  const who = nameOf(slots[focus]!.post), you = who === 'You', walk = lost.slice(0, 3), only = !lost.length && !won.length, open = all || only
+  const who = nameIn(slots, slots[focus]!), you = who === 'You', walk = lost.slice(0, 3), only = !lost.length && !won.length, open = all || only
   return (
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
