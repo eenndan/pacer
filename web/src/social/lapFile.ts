@@ -10,13 +10,14 @@
 
 import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, HANDLE_RE, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ClipFigures, type LapFiles, type LapPost, type LapTelemetry, type LapTrace, type SharedLap, type User } from './contracts'
+import type { Letter } from '../friends/letter'
 import { refreshFeed } from './kept'
 import { sectorsOf } from './maths'
 import { jpegSize, plainText } from './outside'
 import { to } from './routes'
 import { lineOf } from './ui'
 
-const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 0
+const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 1   // 1: `letter` (WEB-229)
 const HEAD = 16, HASH = 32, BLOCK = 1 << 20
 /** A quarter of an hour of video at the clips' own rate; and far more than any lap's text. */
 export const FILE_MAX = 512e6
@@ -35,9 +36,10 @@ async function sealOf(b: Blob): Promise<Uint8Array<ArrayBuffer>> {
   return sha(all)
 }
 
-export async function writeLapFile({ lap, clip, poster }: { lap: SharedLap } & LapFiles): Promise<Blob> {
+export async function writeLapFile({ lap, letter, clip, poster }: { lap: SharedLap; letter?: Letter } & LapFiles): Promise<Blob> {
   const parts = Object.entries({ poster, clip }).flatMap(([name, b]) => (b ? [{ name: name as keyof typeof TYPE, b }] : []))
-  const text = new TextEncoder().encode(JSON.stringify({ format: 'pacerlap', lap, parts: parts.map(({ name, b }) => ({ name, type: TYPE[name], bytes: b.size })) }))
+  const text = new TextEncoder().encode(JSON.stringify({ format: 'pacerlap', lap, ...(letter ? { letter } : {}), parts: parts.map(({ name, b }) => ({ name, type: TYPE[name], bytes: b.size })) }))
+  if (text.length > MANIFEST_MAX) refuse('there is too much in it. Send fewer laps', "This can't go in a file")
   const head = new DataView(new ArrayBuffer(HEAD))
   for (let i = 0; i < 8; i++) head.setUint8(i, MAGIC.charCodeAt(i))
   head.setUint16(8, MAJOR, true)
@@ -48,7 +50,8 @@ export async function writeLapFile({ lap, clip, poster }: { lap: SharedLap } & L
   return new Blob([body, await sealOf(body)], { type: 'application/x-pacerlap' })
 }
 
-export async function readLapFile(f: Blob): Promise<{ lap: SharedLap } & LapFiles> {
+/** `lap` and `letter` are as they came: checkLap and checkLetter say whether they are. */
+export async function readLapFile(f: Blob): Promise<{ lap: SharedLap; letter?: unknown } & LapFiles> {
   const not = () => refuse('it is not a lap file'), short = () => refuse('the file is cut short. Ask for it again'), damaged = () => refuse('the file is damaged. Ask for it again')
   const head = new DataView(await f.slice(0, HEAD).arrayBuffer())
   if (head.byteLength < HEAD || [...MAGIC].some((c, i) => head.getUint8(i) !== c.charCodeAt(0))) not()
@@ -57,7 +60,7 @@ export async function readLapFile(f: Blob): Promise<{ lap: SharedLap } & LapFile
   const size = head.getUint32(12, true), end = f.size - HASH
   if (size > MANIFEST_MAX) damaged()
   if (HEAD + size > end) short()
-  let m: { lap?: unknown; parts?: unknown } | null = null
+  let m: { lap?: unknown; letter?: unknown; parts?: unknown } | null = null
   try {
     m = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await f.slice(HEAD, HEAD + size).arrayBuffer()))
   } catch { /* below */ }
@@ -78,7 +81,7 @@ export async function readLapFile(f: Blob): Promise<{ lap: SharedLap } & LapFile
   if (at !== end) damaged()
   const seal = new Uint8Array(await f.slice(end).arrayBuffer()), want = await sealOf(f.slice(0, end))
   if (want.some((v, i) => v !== seal[i])) damaged()
-  return { lap: m.lap as SharedLap, ...files }   // for importPost to check
+  return { lap: m.lap as SharedLap, ...(m.letter === undefined ? {} : { letter: m.letter }), ...files }   // for importPost to check
 }
 
 // ---- what is in it -------------------------------------------------------------------------------
@@ -234,12 +237,22 @@ export { trackLike } from './sameTrack'
 
 // ---- opening one, saving one -----------------------------------------------------------------------
 
-/** Reads a file and keeps its lap; where to go then, or the line that says why not. */
-export async function openLapFile(f: File): Promise<{ hash: string; added: boolean } | { line: string }> {
+export type Opened = { hash: string; added: boolean; trackId: string; by: string }
+/** Reads a file and keeps its lap, with what came beside it; where to go then, or the line that says why not. The way leads into the studio
+ *  (WEB-229): their lap, and mine beside it. Everything in the file is checked before anything of it is kept. */
+export async function openLapFile(f: File): Promise<Opened | { line: string }> {
   try {
-    const { lap, ...files } = await readLapFile(f), { post, added } = await api.importPost(lap, files)
+    const { lap: given, letter: said, ...files } = await readLapFile(f), lap = checkLap(given)
+    const { checkLetter } = await import('../friends/letter'), letter = said === undefined ? undefined : checkLetter(said, lap, checkLap)
+    const { post, added } = await api.importPost(lap, files), beside: (LapPost | null)[] = []
+    // One of a driver the reader blocked is left out, and the notes about it with it.
+    for (const o of letter?.others ?? []) beside.push(await api.importPost(o).then((r) => r.post, () => null))
     if (added) refreshFeed()
-    return { hash: post.session ? to.session(post.id) : to.lap(post.id), added }
+    const at = { added, trackId: post.track.id, by: post.author.id }
+    if (post.mine) return { ...at, hash: to.lap(post.id) }
+    const { keepLetter } = await import('../friends/letters'), k = await keepLetter(await idOf(lap), letter ?? { note: '', others: [] }, [post, ...beside])
+    const mine = k.answers ?? [k.analysis?.a, k.analysis?.b].find((id) => beside.some((p) => p?.mine && p.id === id))
+    return { ...at, hash: mine ? to.compare(post.id, mine) : to.compare(post.id) }
   } catch (e) {
     // Read off a disk that has gone, say.
     return { line: e instanceof DOMException ? "This lap can't be opened: the file can't be read." : lineOf(e) }

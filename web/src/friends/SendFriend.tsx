@@ -1,0 +1,170 @@
+// "Send to a friend" (WEB-229, after WEB-115's lap file): one file with my lap, whatever stands beside it, a note, and an analysis if there is one.
+// What is in it and what is not is on the sheet before anything is made; its size is the real one, of the file as it stands. The app sends
+// nothing: the system's own share sheet, or a file to be sent any way one likes.
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { lapTime } from '../app/format'
+import { asNamed } from '../community/asMe'
+import { analyses, analysis } from '../community/api/analyses'
+import type { Analysis, Attach } from '../community/types'
+import type { Slot } from '../compare/store'
+import { slotOf } from '../compare/storeLaps'
+import { keep } from '../export/saveTo'
+import { Avatar } from '../kit/Avatar'
+import { Icon, type IconName } from '../kit/Icon'
+import { Chip } from '../kit/controls'
+import { DeltaPill, LapTime } from '../kit/marks'
+import { openSheet } from '../kit/Sheet'
+import { TrackArt } from '../kit/TrackArt'
+import { LEVEL_S } from '../compare/types'
+import { api } from '../social/api'
+import { CONDITIONS, VEHICLE_CLASSES, type Conditions, type LapPost, type SharedLap, type User, type VehicleClass } from '../social/contracts'
+import { checkLap, fileName, idOf, writeLapFile } from '../social/lapFile'
+import { sourcesOf } from '../social/mine'
+import { lineOf, preparing, useMedia } from '../social/ui'
+import { keepLap } from './keepLap'
+import { NOTE_MAX, renamed, type Letter } from './letter'
+import { letterOf, noteSent } from './letters'
+import './sendFriend.css'
+
+export interface ToSend {
+  /** Mine: its video can go too. */
+  post: LapPost
+  vs?: LapPost | null
+  analysis?: Analysis | null
+  /** The friend's lap this one answers. */
+  reply?: LapPost | null
+}
+const DAY_MS = 864e5, TYPE = 'application/x-pacerlap'
+const mb = (n: number): string => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`)
+/** A lap that may be handed on: my own, or one that came in a file. A sample driver's stays here. */
+const mayGo = (p?: LapPost | null): boolean => !!p && (!!p.mine || p.source === 'file')
+const plain = async (p: LapPost, sharedAt: number): Promise<SharedLap> => {
+  const [whole, telemetry, { track }] = await Promise.all([api.post(p.id), api.telemetry(p.id), api.track(p.track.id)])
+  return checkLap({ ...whole, media: undefined, session: undefined, track, telemetry, sharedAt })
+}
+/** The day the recording's own clock says, where it has one. */
+async function dayOf(id: string): Promise<string | null> {
+  const token = (await sourcesOf([id])).get(id), { kept, pbOf } = await import('../social/libraryWork'), k = token && (await kept()).find((x) => x.token === token)
+  return k ? pbOf(k.rec).date : null
+}
+
+function Switch(props: { icon: IconName; title: string; line?: string; on: boolean; off?: boolean; set: (v: boolean) => void }) {
+  return <button type="button" class="save-row" role="switch" aria-checked={props.on} disabled={props.off} onClick={() => props.set(!props.on)}><Icon name={props.icon} size={22} /><span><b>{props.title}</b>{props.line ? <span class="k-meta">{props.line}</span> : null}</span><i /></button>
+}
+
+function Send(props: ToSend & { me: User; close: () => void }) {
+  const { post, vs, reply, me, close } = props, { media, fraction } = useMedia(post), film = media?.state === 'ready'
+  const x = props.analysis, notes = !!x && mayGo(vs), other = mayGo(vs) && vs!.id !== reply?.id
+  const [note, write] = useState(''), [video, setVideo] = useState(true), [both, setBoth] = useState(!!vs?.mine || notes), [said, setSaid] = useState(notes), [dated, setDated] = useState(false)
+  const [day, setDay] = useState<string | null>(null), [file, setFile] = useState<File | null>(null), [error, say] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null), [busy, hold] = useState(false)
+  const ref = useRef(''), turn = useRef(0), name = useMemo(() => fileName(post, `${lapTime(post.lapTimeS)} ${me.name}`), [])
+  useEffect(() => { void dayOf(post.id).then(setDay, () => {}) }, [])
+  // The file as it stands, so that its size is true and a share opens at the press.
+  useEffect(() => {
+    const now = ++turn.current
+    setFile(null)
+    const t = setTimeout(() => void (async () => {
+      try {
+        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got } = await api.exportPost(post.id), lap: SharedLap = { ...bare, sharedAt }
+        const beside = (both && other) || said ? [await plain(vs!, sharedAt)] : [], answers = reply ? (await letterOf(reply.id))?.ref : undefined
+        const ids = [post.id, ...(beside.length ? [vs!.id] : [])], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
+        const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), others: beside,
+          ...(said && x ? { analysis: { title: x.title, text: x.text, a: Number(at(x.a.id)), b: Number(at(x.b.id)), notes: x.notes.map(({ id: _, drawing, ...n }) => { const d = drawing && renamed(drawing, at); return { ...n, ...(d ? { drawing: d } : {}) } }) } } : {}) }
+        const blob = await writeLapFile(video && clip && got.clip ? { lap: { ...lap, clip }, letter, ...got } : { lap, letter })
+        ref.current = await idOf(lap)
+        if (now === turn.current) { setFile(new File([blob], name, { type: TYPE })); say(null) }
+      } catch (e) { if (now === turn.current) say(lineOf(e)) }
+    })(), note ? 350 : 0)
+    return () => clearTimeout(t)
+  }, [note, video, both, said, dated, day, film])
+  const can = useMemo(() => { try { return !!file && !!navigator.canShare?.({ files: [file] }) } catch { return false } }, [file])
+  const out = async (how: () => Promise<string | null>) => {
+    if (!file || busy) return
+    hold(true)
+    say(null)
+    try { const f = file, done = await how(); await noteSent(ref.current, post.id); setSaved(done ? `${done}, ${mb(f.size)}` : 'Handed over') } catch (e) {
+      if ((e as Error).name !== 'AbortError') say(e instanceof DOMException ? `The file couldn't be saved: ${e.message}` : lineOf(e))
+    }
+    hold(false)
+  }
+  // First of all, while the click still counts as one; 'documents', never where the footage is.
+  const save = () => out(async () => { const f = file!, to = await window.showSaveFilePicker?.({ suggestedName: name, startIn: 'documents', types: [{ description: 'Pacer lap', accept: { [TYPE]: ['.pacerlap'] } }] }); await keep(f, name, to ?? null); return to?.name ?? name })
+  const share = () => out(async () => { await navigator.share({ files: [file!], title: name }); return null })
+  if (saved) return (
+    <div class="save">
+      <span class="save-ok"><Icon name="check" size={32} /></span>
+      <p class="save-name"><b>{saved}</b></p>
+      <p role="status">{saved === 'Handed over' ? 'Your friend opens it in Pacer.' : 'Send it any way you like. Your friend drops it on Pacer, or opens it from Create.'}</p>
+      <button type="button" class="k-btn primary big wide" ref={(b) => b?.focus()} onClick={close}>Done</button>
+    </div>
+  )
+  const withOther = (both && other) || said, whose = vs?.mine ? 'my other lap' : `${vs?.author.name}'s lap`
+  const inside = [`your name and face`, 'lap time, line and speeds', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? 'your other lap' : whose) : '', said ? 'your notes and drawings' : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
+  return (
+    <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
+      <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
+        <div><span class="save-who"><Avatar user={me} size={28} /><b>{me.name}</b></span><LapTime s={post.lapTimeS} size="l" /><p class="k-meta">{post.track.name}</p>
+          {vs ? <p class="save-vs"><DeltaPill s={post.lapTimeS - vs.lapTimeS} level={vs.mine ? undefined : LEVEL_S} size="s" /><span class="k-meta">{vs.mine ? 'to your other lap' : `to ${vs.author.name}`}</span></p> : null}</div></div>
+      <label class="save-note"><span class="soc-sr">A note</span><textarea rows={2} maxLength={NOTE_MAX} placeholder={reply ? `Say something to ${reply.author.name}` : 'Say something'} value={note} onInput={(e) => write(e.currentTarget.value)} /></label>
+      <div class="save-rows">
+        {media && media.state !== 'still' ? <Switch icon="film-slate" title="Video" line={film ? mb(media.video?.bytes ?? 0) : media.state === 'preparing' ? preparing(fraction) : 'There is none on this lap'} on={film && video} off={!film} set={setVideo} /> : null}
+        {notes ? <Switch icon="pencil-simple" title="Notes and drawings" line={x!.title} on={said} set={setSaid} /> : null}
+        {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : vs!.mine ? lapTime(vs!.lapTimeS) : 'They sent it to you'} on={withOther} off={said} set={setBoth} /> : null}
+        {day ? <Switch icon="clock" title="The day I drove it" on={dated} set={setDated} /> : null}
+      </div>
+      <div class="save-says"><p><Icon name="file-arrow-up" size={18} /><span><b>In it</b> {inside.join(', ')}.</span></p>
+        <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> GPS positions, the recording and its name{day && !dated ? ', the day you drove it' : ''}.</span></p></div>
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+      <div class="save-go">
+        {can ? <button type="submit" class="k-btn primary big" disabled={busy}><Icon name="share-network" size={20} />Share</button> : null}
+        <button type="button" class={`k-btn big ${can ? '' : 'primary'}`} disabled={!file || busy} onClick={() => void save()}><Icon name="download-simple" size={20} />Save file<span class="save-size tnum">{file ? mb(file.size) : '…'}</span></button>
+      </div>
+    </form>
+  )
+}
+
+/** A lap nobody shared yet: what a lap says of its kart and the day is asked first, then it is mine and only mine. */
+function About(props: { slot: Slot; done: (is: { vehicleClass: VehicleClass; conditions: Conditions }) => Promise<void> }) {
+  const [cls, setCls] = useState<VehicleClass>(props.slot.post.vehicleClass), [sky, setSky] = useState<Conditions>('Dry'), [busy, hold] = useState(false), [error, say] = useState<string | null>(null)
+  useEffect(() => { const id = props.slot.post.track.id; if (id) void api.myLaps(id).then((l) => { if (l[0]) setCls(l[0].vehicleClass) }, () => {}) }, [])
+  return (
+    <form class="save" onSubmit={(e) => { e.preventDefault(); hold(true); props.done({ vehicleClass: cls, conditions: sky }).catch((x: Error) => { say(x instanceof DOMException ? 'That did not work. Try again.' : x.message); hold(false) }) }}>
+      <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={props.slot.post.trace} foot={0} /></span><div><LapTime s={props.slot.post.lapTimeS} size="l" /><p class="k-meta">{props.slot.post.track.name}</p></div></div>
+      <div><h3 class="save-h">Class</h3><div class="k-chips">{VEHICLE_CLASSES.map((c) => <Chip key={c} on={c === cls} onClick={() => setCls(c)}>{c}</Chip>)}</div></div>
+      <div><h3 class="save-h">Track was</h3><div class="k-chips">{CONDITIONS.map((c) => <Chip key={c} on={c === sky} onClick={() => setSky(c)}>{c}</Chip>)}</div></div>
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+      <p class="k-meta save-in"><Icon name="lock-simple" size={18} />Kept with your laps. Only you see it here.</p>
+      <button type="submit" class="k-btn primary big wide" disabled={busy}>{busy ? 'One moment…' : 'Next'}</button>
+    </form>
+  )
+}
+
+/** The analysis I wrote of these two, the last one. */
+const writtenOf = async (a: string, b: string): Promise<Analysis | null> => (await analyses({ lapId: a }).catch(() => ({ items: [] as Analysis[] }))).items.find((x) => x.mine && [x.a.id, x.b.id].includes(b)) ?? null
+
+export async function openSendFriend(from: HTMLElement | null, what: ToSend): Promise<void> {
+  await asNamed(from, async () => {
+    const me = (await api.me())!, vs = what.vs ?? null, x = what.analysis === undefined && vs ? await writtenOf(what.post.id, vs.id) : what.analysis
+    await openSheet({ title: what.reply ? `Answer ${what.reply.author.name}` : 'Send to a friend' }, (close) => <Send {...what} analysis={x} me={me} close={close} />)
+    if (from?.isConnected) from.focus({ preventScroll: true })
+  })
+}
+/** Out of the studio: the lap in focus if it is mine, else another of mine, and the one it is compared with. */
+export async function sendSlots(from: HTMLElement | null, slots: readonly Slot[], focus: number, reply?: LapPost | null): Promise<void> {
+  const own = slots[focus]?.post.mine ? slots[focus]! : slots.find((x) => x.post.mine)
+  if (!own) return
+  const other = slots.find((x) => x !== own && x === slots[0]) ?? slots.find((x) => x !== own)
+  const go = async (post: LapPost, beside: LapPost | null) => openSendFriend(from, { post, vs: beside, reply })
+  if (!own.local) return go(await api.post(own.key), other && !other.local ? other.post : null)
+  let post: LapPost | null = null
+  await openSheet({ title: 'About this lap' }, (close) => <About slot={own} done={async (is) => { post = await keepLap(own, is); close() }} />)
+  if (post) setTimeout(() => void go(post!, other && !other.local ? other.post : null), 220)
+}
+/** From the send sheet, on a lap, a comparison or an analysis. */
+export async function sendWhat(from: HTMLElement | null, w: Attach): Promise<void> {
+  const x = w.kind === 'analysis' ? await analysis(w.id) : undefined, ids = x ? [x.a.id, x.b.id] : w.kind === 'lap' ? [w.postId] : w.kind === 'compare' ? [w.a, w.b] : []
+  const laps = await Promise.all(ids.map((id) => api.post(id))), post = laps.find((p) => p.mine)
+  if (post) await openSendFriend(from, { post, vs: laps.find((p) => p !== post) ?? null, ...(x ? { analysis: x.mine ? x : null } : {}) })
+}
+/** One by its name in an address: a post, a lap of the open recording or of the library. */
+export async function sendKey(from: HTMLElement | null, key: string): Promise<void> { const x = await slotOf(key); if (x) await sendSlots(from, [x], 0) }

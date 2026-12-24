@@ -1,0 +1,50 @@
+// The laps friends sent as files (WEB-229), and what came with them. A lap out of a file is a post of the reader's own copy (social/inOut.ts);
+// here is only what a post has no room for. Collections: `friend-letters` (what came), `friend-sent` (which of my laps went, under which id,
+// so that an answer finds the lap it answers). Nobody else sees any of it.
+import { lapsOf, reader, type Reader } from '../community/reader'
+import { collection } from '../community/store'
+import type { AnalysisNote } from '../community/types'
+import type { LapPost, User } from '../social/contracts'
+import type { Letter } from './letter'
+import { renamed } from './letter'
+
+export interface KeptLetter {
+  id: string; by: string; post: string
+  /** The lap's own id in files: what an answer names. */
+  ref: string
+  at: number; note: string; drivenOn?: string
+  /** A post of mine. */
+  answers?: string
+  analysis?: { title: string; text: string; a: string; b: string; notes: AnalysisNote[] }
+}
+interface Sent { id: string; by: string; of: string }
+export const LETTERS = 'friend-letters'
+const kept = collection<KeptLetter>(LETTERS), sent = collection<Sent>('friend-sent')
+
+/** `laps`: the posts here of the file's laps, in its order; one that could not be taken in is null. */
+export async function keepLetter(ref: string, l: Letter, laps: readonly (LapPost | null)[]): Promise<KeptLetter> {
+  const r = await reader(), post = laps[0]!, name = (i: string) => laps[Number(i)]?.id, x = l.analysis, a = x && laps[x.a], b = x && laps[x.b]
+  const answers = l.answers && (await sent.get(`${r.id}|${l.answers}`))?.of
+  const k: KeptLetter = { id: `${r.id}|${post.id}`, by: r.id, post: post.id, ref, at: Date.now(), note: l.note, ...(l.drivenOn ? { drivenOn: l.drivenOn } : {}), ...(answers ? { answers } : {}),
+    ...(x && a && b && a.id !== b.id && a.track.id === b.track.id ? { analysis: { title: x.title, text: x.text, a: a.id, b: b.id, notes: x.notes.map((n, i): AnalysisNote => { const drawing = n.drawing && renamed(n.drawing, name); const { drawing: _, ...rest } = n; return { ...rest, id: `n${i + 1}`, ...(drawing ? { drawing } : {}) } }) } } : {}) }
+  await kept.put(k)
+  return k
+}
+export const letterOf = async (postId: string): Promise<KeptLetter | null> => (await kept.get(`${(await reader()).id}|${postId}`)) ?? null
+export const letters = async (r: Reader): Promise<KeptLetter[]> => (await kept.list()).filter((k) => k.by === r.id && !!r.lap(k.post))
+export const dropLetter = (by: string, postId: string): Promise<void> => kept.remove(`${by}|${postId}`)
+export const noteSent = async (ref: string, postId: string): Promise<void> => { const { id } = await reader(); await sent.put({ id: `${id}|${ref}`, by: id, of: postId }) }
+
+/** Laps out of files, quickest first; of one track, or everywhere. */
+export async function friendLaps(trackId?: string, r?: Reader): Promise<LapPost[]> {
+  const from = r ?? (await reader()), all = from.posts.filter((p) => p.source && p.author.id !== from.id && (!trackId || p.track.id === trackId)).sort((a, b) => a.lapTimeS - b.lapTimeS)
+  const whole = await lapsOf(all.map((p) => p.id), from)
+  return all.flatMap((p) => whole.get(p.id) ?? [])
+}
+/** Each driver's quickest. */
+export function bestOfEach(laps: readonly LapPost[]): LapPost[] {
+  const best = new Map<string, LapPost>()
+  for (const p of laps) { const b = best.get(p.author.id); if (!b || p.lapTimeS < b.lapTimeS) best.set(p.author.id, p) }
+  return [...best.values()].sort((a, b) => a.lapTimeS - b.lapTimeS)
+}
+export const isFriend = (r: Reader, u: User): boolean => u.id !== r.id && !r.sample(u.id)

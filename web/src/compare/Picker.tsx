@@ -13,6 +13,7 @@ import { api } from '../social/api'
 import type { LapPost, TrackPage, VehicleClass } from '../social/contracts'
 import { matches } from '../social/maths'
 import { useAsync } from '../social/ui'
+import { bestOfEach, friendLaps } from '../friends/letters'
 import { nameOf } from './CompareStage'
 import { type Slot, type Studio, useStudio } from './store'
 import { fits, fromPost, idIn, librarySlots, openSlots, slotOf } from './storeLaps'
@@ -21,13 +22,13 @@ import './Picker.css'
 
 interface Group { name: string; laps: Slot[] }
 async function groupsAt(trackId: string, focus: LapPost | null): Promise<{ groups: Group[]; classes: VehicleClass[]; board: LapPost[] }> {
-  const [mine, board, page, follow] = await Promise.all([api.myLaps(trackId).catch(() => []), api.leaderboard(trackId), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
+  const [friends, mine, board, page, follow] = await Promise.all([friendLaps(trackId).catch(() => []), api.myLaps(trackId).catch(() => []), api.leaderboard(trackId), api.track(trackId), api.feed(null, { scope: 'following', trackId }).catch(() => ({ items: [] as LapPost[] }))])
   const cls = focus?.vehicleClass, same = cls ? await api.leaderboard(trackId, { vehicleClass: cls }) : board, record = same[0]?.post, next = focus ? same.filter((e) => e.post.lapTimeS < focus.lapTimeS).at(-1)?.post : undefined
   const best = new Map<string, LapPost>()
   for (const p of follow.items) { const b = best.get(p.author.id); if (!b || p.lapTimeS < b.lapTimeS) best.set(p.author.id, p) }
   const top = [record, next].flatMap((p) => p ?? []).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
   return { classes: page.classes, board: board.map((e) => e.post), groups: [
-    { name: 'Mine', laps: mine.map(fromPost) }, { name: next && next.id !== record?.id ? 'Record and next quicker' : 'Record', laps: top.map(fromPost) }, { name: 'Following', laps: [...best.values()].sort((a, b) => a.lapTimeS - b.lapTimeS).map(fromPost) }] }
+    { name: 'Mine', laps: mine.map(fromPost) }, { name: 'Friends', laps: friends.map(fromPost) }, { name: next && next.id !== record?.id ? 'Record and next quicker' : 'Record', laps: top.map(fromPost) }, { name: 'Following', laps: [...best.values()].filter((p) => !p.source).sort((a, b) => a.lapTimeS - b.lapTimeS).map(fromPost) }] }
 }
 
 export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; onPick: () => void }) {
@@ -35,7 +36,7 @@ export function LapRow(props: { slot: Slot; beside: number | null; on: boolean; 
   return (
     <button type="button" class="cp-row" aria-pressed={on} onClick={props.onPick}>
       <Avatar user={post.author} size={40} />
-      <span class="who"><b>{name}</b><small>{local ? post.caption : `${post.vehicleClass}, ${post.conditions.toLowerCase()}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
+      <span class="who"><b>{name}</b><small>{local ? post.caption : `${post.vehicleClass}, ${post.conditions.toLowerCase()}${post.source ? ', from a file' : ''}`}{post.media ? <Icon name="video-camera" size={14} label="Has a video" /> : null}</small></span>
       <span class="fig"><LapTime s={post.lapTimeS} />{beside === null ? null : <small class="tnum">{gap(post.lapTimeS - beside)}</small>}</span>
       <span class="add"><Icon name={on ? 'check' : 'plus'} size={20} /></span>
     </button>
@@ -63,7 +64,7 @@ export function LapsOf(props: { trackId: string; focus: LapPost | null; ref_: Sl
     else { props.onPick(x); ask('') }
   }
   const shown = (g: Group) => g.laps.filter((x) => !q || matches(x.post.author.name, q) || matches(nameOf(x.post), q) || matches(x.post.author.handle, q))
-  const groups = got.data ? [...got.data.groups.slice(0, 2), ...(local.data ?? []), got.data.groups[2]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
+  const groups = got.data ? [...got.data.groups.slice(0, 3), ...(local.data ?? []), got.data.groups[3]!, { name: 'Leaderboard', laps: classBoard.data ?? board }] : []
   const any = groups.some((g) => shown(g).length)
   return (
     <div class="cp">
@@ -99,7 +100,7 @@ function InStudio(props: { st: Studio; at: number | undefined; close: () => void
 }
 /** Beside a lap of a recording that is on no track here. */
 function Locals(props: { first: Slot; taken: (key: string) => boolean; onPick: (x: Slot) => void }) {
-  const got = useAsync(async () => [...(await openSlots()).slots, ...(await librarySlots())].filter((x) => fits(props.first, x) === null), [], 'still')
+  const got = useAsync(async () => [...(await openSlots()).slots, ...(await librarySlots()), ...bestOfEach(await friendLaps()).map(fromPost)].filter((x) => fits(props.first, x) === null), [], 'still')
   return <div class="cp">{got.data?.length ? got.data.map((x) => <LapRow key={x.key} slot={x} beside={props.first.post.lapTimeS} on={props.taken(x.key)} onPick={() => props.onPick(x)} />) : got.data ? <p class="k-meta">No other lap of this layout here.</p> : <Skeleton h={56} />}</div>
 }
 /** `at`: the place in the tray whose lap is replaced; else one is added. */
