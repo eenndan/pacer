@@ -176,7 +176,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      # The runner of the cases will not start without ffmpeg, and five of them open a recording (WEB-137, WEB-197).
+      # The runner of the cases will not start without ffmpeg, and six of them open a recording (WEB-137, WEB-197).
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
