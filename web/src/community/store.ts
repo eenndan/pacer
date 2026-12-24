@@ -109,7 +109,8 @@ export async function restore(all: Dump): Promise<number> {
   if (fresh.length) { await write((s) => { for (const { c, v } of fresh) s.put({ c, id: v.id, v } satisfies Row) }); wrote(...new Set(fresh.map((r) => r.c))) }
   return fresh.length
 }
-export async function wipe(): Promise<void> {
-  const names = [...new Set((await read<Row[]>((s) => s.getAll(), [])).map((r) => r.c))]
-  if (names.length) { await write((s) => void s.clear()); wrote(...names) }
+/** What one person did, all of it: `by` in a record. The browser's own notes go too. */
+export async function wipe(by: string): Promise<void> {
+  const mine = (await read<Row[]>((s) => s.getAll(), [])).filter((r) => (r.v as { by?: string }).by === by)
+  if (mine.length) { await write((s) => { for (const r of mine) s.delete([r.c, r.id]) }); wrote(...new Set(mine.map((r) => r.c))) }
 }
