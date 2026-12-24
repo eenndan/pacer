@@ -85,7 +85,7 @@ and nothing may be deployed: "nothing leaves the machine" stands (WEB-1, WEB-98.
 | `importPost` | `SharedLap`, files → lap, `added` | | **Everything is checked, and one thing wrong keeps nothing: `invalid`. The same lap twice is one, and brings the clip it lacked; one's own is one's own. `source` is 'file'. Its driver is never me nor anybody who was here. The date is kept, but never a later one than now. A clip is all there or refused. `remove` is the reader's, signed in or not By somebody the reader blocked: `forbidden`** |
 | `myLaps` | track → laps | quickest first | **Empty signed out** |
 | `remove` | id → | | **Gone from every list, record and shelf, with its comments, telemetry, clip and poster. Another's: `forbidden`. Twice: `not-found`** |
-| `editPost` | id, `PostEdit` → lap | | **Caption, class and conditions, each left out to stay; any other field, or a value not on offer: `invalid`, and nothing is changed. Every rank, record, honour and filter follows at once, as if the lap had been shared so; its date stays. `editedAt`, unless nothing changed. Another's: `forbidden`** |
+| `editPost` | id, `PostEdit` → lap | | **Caption, class, conditions and `setup` (WEB-283: each part left out to stay, null to go), each left out to stay; any other field, or a value not on offer: `invalid`, and nothing is changed. Every rank, record, honour and filter follows at once, as if the lap had been shared so; its date stays. `editedAt`, unless nothing changed. Another's: `forbidden`** |
 | `setVisibility` | id, visibility → lap | | **At once, in every list, rank and record. The day it was shared stays, and a lap opened later ranks from that day. Another's: `forbidden`** |
 | `removeAll` | → laps, comments | | **All my laps as `remove` does each, all I wrote, the tracks I added where nobody else has a lap. Profile, likes, follows and shelf stay. All or nothing** |
 | `mute` | handle, on → profile | | **Sets a state. Their laps leave my feed and nothing else changes; nobody is told. Oneself: `invalid`** |
@@ -130,7 +130,7 @@ and nothing may be deployed: "nothing leaves the machine" stands (WEB-1, WEB-98.
 ## What a post contains
 
 Shared, per lap: author; track (id, name, country, length); lap time and its three thirds; when it was
-*shared*; class; conditions; caption; visibility; the trace (201 samples of time, speed and local x / y, about
+*shared*; class; conditions; the setup, if typed (WEB-283: `weightKg` only to a reader `weightFor` lets see it, and `weightFor` to the driver alone); caption; visibility; the trace (201 samples of time, speed and local x / y, about
 5 KB of JSON); counts. Beside it, asked for on its own: the telemetry (801 samples of the same, and
 two g channels where the recording has them; 26.7 KB of JSON, 7.9 KB gzipped, medians of the sample laps).
 A shared session (WEB-109) is its best lap's post and, beside it, each lap's number, time, thirds and whether it counts.

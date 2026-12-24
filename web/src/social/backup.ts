@@ -21,6 +21,7 @@ import type { Circuit, CircuitRec } from '../store/tracks'
 import { RIVALS_MAX, type ClipFigures, type LapTelemetry, type LapTrace, type Track, type User } from './contracts'
 import { refreshFeed } from './kept'
 import { checkClip, checkPoster, free, trackLike } from './lapFile'
+import { sameSetup, unweighed } from './setup'
 import { ME, TRACK_NAME_MAX, invented, type KeptGoal, type KeptPost, type LocalApi, type Rec } from './localApi'
 import { told } from './mine'
 
@@ -64,7 +65,7 @@ const KIND: Record<string, keyof typeof COUNTED> = { comment: 'comments', goal: 
 const add = (c: Counts, k: keyof typeof COUNTED | undefined, n = 1): void => { if (k && n) c[k] = (c[k] ?? 0) + n }
 
 /** What there is to save here. The sample's laps, tracks and drivers are in no record, and what one of its drivers did (`?social-as=`) stays here. */
-export interface Here { posts: KeptPost[]; recs: Rec[]; recordings: SessionRecord[]; best: PbRecord[]; settings: [string, string][]; community: Dump; films: { name: string; file: File }[]; pictures: { name: string; file: File }[]; sounds: { id: string; bytes: Blob }[]; /** Talks whose sound can't go. */ mute: number; counts: Counts; bytes: number; filmBytes: number }
+export interface Here { posts: KeptPost[]; recs: Rec[]; recordings: SessionRecord[]; best: PbRecord[]; settings: [string, string][]; community: Dump; films: { name: string; file: File }[]; pictures: { name: string; file: File }[]; sounds: { id: string; bytes: Blob }[]; /** Talks whose sound can't go. */ mute: number; counts: Counts; bytes: number; filmBytes: number; /** The laps with a weight. */ weights: number }
 const settings = (): [string, string][] => { try { return Object.keys(SETTINGS).flatMap((k) => { const s = setting([k, localStorage.getItem(k)]); return s ? [s] : [] }) } catch { return [] } }
 export async function look(): Promise<Here> {
   const [all, recordings, bests] = await Promise.all([getAll<Rec>('social', IDBKeyRange.upperBound('~')), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs')])
@@ -75,7 +76,7 @@ export async function look(): Promise<Here> {
     const [kind, what = ''] = kindOf(r.id) ?? []
     return kind && !('by' in r && r.by !== ME) && !(kind === 'comment' && gone.has(what)) && !(kind === 'gone' && !invented(what))
   })
-  const h: Here = { posts, recs, recordings, best: bests, settings: settings(), community, films: [], pictures: [], sounds: (await soundsOf(ME)).filter((s) => s.bytes.size <= SOUND_MAX), mute: 0, counts: {}, bytes: 0, filmBytes: 0 }, file = (n: string, ext: 'mp4' | 'jpg') => clipFile(n, ext).then((f) => f.getFile()).catch(() => null)
+  const h: Here = { posts, recs, recordings, best: bests, settings: settings(), community, films: [], pictures: [], sounds: (await soundsOf(ME)).filter((s) => s.bytes.size <= SOUND_MAX), mute: 0, counts: {}, bytes: 0, filmBytes: 0, weights: posts.filter((p) => p.setup?.weightKg !== undefined).length }, file = (n: string, ext: 'mp4' | 'jpg') => clipFile(n, ext).then((f) => f.getFile()).catch(() => null)
   if (canWriteFiles()) for (const { id, media } of posts) {
     const film = media?.state === 'ready' ? await file(id, 'mp4') : null, picture = media?.poster ? await file(id, 'jpg') : null
     if (film?.size) { h.films.push({ name: `${id}.mp4`, file: film }); h.filmBytes += film.size }
@@ -105,14 +106,14 @@ async function whole(posts: readonly KeptPost[]): Promise<{ post: KeptPost; tele
   return all.flat()
 }
 
-async function* pieces(h: Here, films: boolean): AsyncGenerator<Blob> {
+async function* pieces(h: Here, films: boolean, weights: boolean): AsyncGenerator<Blob> {
   yield head()
   yield part('RECS', JSON.stringify([['made', Date.now()], ...h.settings.map((s) => ['setting', s])]))
   const rows: unknown[] = [...h.recs.map((r) => ['social', r]), ...h.recordings.map(({ dir: _, ...r }) => ['recording', { ...r, chapters: r.chapters.map(({ handle: __, ...c }) => c) }]), ...h.best.map((b) => ['best', b]), ...h.community.map((r) => ['community', r])]
   for (let i = 0; i < rows.length; i += 500) yield part('RECS', JSON.stringify(rows.slice(i, i + 500)))
   const there = new Set((films ? h.films : []).map((f) => f.name.slice(0, -4)))
-  for (let i = 0; i < h.posts.length; i += FEW) yield part('LAPS', JSON.stringify((await whole(h.posts.slice(i, i + FEW))).map(({ post: { media, ...post }, ...more }) =>
-    ({ ...more, post: { ...post, ...(media ? { media: there.has(post.id) || media.state === 'still' ? media : { ...media, state: 'failed', line: media.state === 'ready' ? LEFT_OUT : media.line } } : {}) } }))))
+  for (let i = 0; i < h.posts.length; i += FEW) yield part('LAPS', JSON.stringify((await whole(h.posts.slice(i, i + FEW))).map(({ post: { media, setup: all, ...post }, ...more }) => { const setup = weights ? all : unweighed(all); return (
+    { ...more, post: { ...post, ...(setup ? { setup } : {}), ...(media ? { media: there.has(post.id) || media.state === 'still' ? media : { ...media, state: 'failed', line: media.state === 'ready' ? LEFT_OUT : media.line } } : {}) } }) })))
   for (const f of [...h.pictures, ...(films ? h.films : [])]) yield part('FILE', f.file, f.name)
   for (const s of h.sounds) yield part('TALK', s.bytes, s.id)
   yield part('END ')
@@ -120,12 +121,12 @@ async function* pieces(h: Here, films: boolean): AsyncGenerator<Blob> {
 export const nameNow = (): string => { const d = new Date(), two = (n: number) => String(n).padStart(2, '0'); return `Pacer backup ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.pacerbackup` }
 
 /** Writes it into the file that was picked, whole or not at all: the browser puts it there once it is closed. Without one, answers it for a download. */
-export const backUp = (h: Here, films: boolean, to: FileSystemFileHandle | null, step: Step, signal: AbortSignal): Promise<{ bytes: number; blob: Blob | null }> => alone(async () => {
+export const backUp = (h: Here, films: boolean, weights: boolean, to: FileSystemFileHandle | null, step: Step, signal: AbortSignal): Promise<{ bytes: number; blob: Blob | null }> => alone(async () => {
   const about = h.bytes + (films ? h.filmBytes : 0)
   let out: FileSystemWritableFileStream | null = null
   try {
     out = await to?.createWritable() ?? null
-    const r = await write(pieces(h, films), out, (n) => step(Math.min(1, n / about)), signal)
+    const r = await write(pieces(h, films, weights), out, (n) => step(Math.min(1, n / about)), signal)
     await out?.close()
     if (to && (await to.getFile()).size !== r.bytes) throw new Refused('the file is not as long as what was written')
     made(Date.now())
@@ -254,11 +255,13 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
     // Its line and telemetry come back with it, and it is on the pages again (WEB-175).
     if (here.torn.has(id)) { put(r); p.laps.push(id); add(p.counts, post.source ? 'files' : 'laps') }
     const said = ({ caption, vehicleClass, conditions, visibility }: KeptPost) => JSON.stringify([shown(caption), vehicleClass, conditions, visibility])
-    const words = said(was) !== said(post) && other('a lap')
+    // A backup made without the weights says nothing of one that is here (WEB-283).
+    const its = post.setup, kept_ = its?.weightKg === undefined && was.setup?.weightKg !== undefined ? { ...its, weightKg: was.setup.weightKg, ...(was.setup.weightFor ? { weightFor: was.setup.weightFor } : {}) } : its
+    const words = (said(was) !== said(post) || !sameSetup(was.setup, kept_)) && other('a lap')
     const video = film && was.media?.state === 'failed'
     if (!words && !video) continue
-    const { caption, vehicleClass, conditions, visibility, mentions, editedAt, open, first, tags } = post, { mentions: _, ...kept } = was
-    put({ ...r, post: { ...(words ? { ...kept, caption, vehicleClass, conditions, visibility, ...(mentions ? { mentions } : {}), ...(editedAt ? { editedAt } : {}), ...(open ? { open } : {}), ...(first ? { first } : {}), ...(tags ? { tags } : {}) } : was), ...(video ? { media: { ...media, poster: poster || !!was.media?.poster } } : {}) } })
+    const { caption, vehicleClass, conditions, visibility, mentions, editedAt, open, first, tags } = post, { mentions: _, setup: __, ...kept } = was
+    put({ ...r, post: { ...(words ? { ...kept, caption, vehicleClass, conditions, visibility, ...(kept_ ? { setup: kept_ } : {}), ...(mentions ? { mentions } : {}), ...(editedAt ? { editedAt } : {}), ...(open ? { open } : {}), ...(first ? { first } : {}), ...(tags ? { tags } : {}) } : was), ...(video ? { media: { ...media, poster: poster || !!was.media?.poster } } : {}) } })
     if (video) { p.films.push(id); add(p.counts, 'videos') }
   }
   /** Of one of these laps that is nowhere, or of the lap a sample driver answered one with. */

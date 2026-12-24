@@ -3,7 +3,7 @@
 One shared lap, or one shared session, in one file: a person saves it from the lap's page and sends it however they
 like, and a friend drops it on their own Pacer. No server takes part. The code: `lapFile.ts` (its own lazy
 chunk) reads and writes, `friends/SendFriend.tsx` is the sheet that makes one, `openFile.ts` (in the navigation's chunk) takes the drop.
-Version 1.3 (a talk and its sound, WEB-252), 2026-12-24.
+Version 1.4 (what the lap was driven with, WEB-283; 1.3: a talk and its sound, WEB-252), 2026-12-24.
 
 ## The bytes
 
@@ -47,6 +47,7 @@ milliseconds.
 | `telemetry`? | the same columns in full, and `g`? (`across`, `along`, `source`) | at most 4001 samples; at the trace's samples it is the trace |
 | `sectorsS` | the thirds | for other readers: worked out again from `trace` here |
 | `session`? | `bestN`, `laps` of `n`, `timeS`, `sectorsS`?, `off`? | at most 500 laps; lap `bestN` has the lap's own time |
+| `setup`? (1.4) | `kartType`?, `tyres`? (`n`, `of`), `weightKg`? | `kartType`: Four-stroke, Two-stroke, Gearbox or Electric; `n`: whole, 0 to 9999, `of`: sessions or laps; the weight of kart and driver: 40 to 3000. Another word for a kart or a unit is a newer version's, and that part is passed over; any other wrong thing refuses the file |
 | `clip`? | `bytes`, `width`, `height`, `durationS`, `fps`?, `t` | there exactly when the part is; `t` has one time per sample of `trace` |
 
 **Not in it**, as in any shared lap (WEB-98.8, WEB-100.4): latitude or longitude, the recording's file name, when it was recorded,
@@ -54,6 +55,7 @@ the camera, the post's id, its likes and comments. The edge case `lapfile-privac
 that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": the outline can be recognised, the track's name says what
 the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
 clock, which says when the clip was made, is set to 0 in the file (WEB-235). The corners are not in it either: they come from the outline on every reader.
+The weight is in it only when its switch on the sheet was turned on, which it never is by itself; whom its driver shows it to is never in it, and a friend's weight is not handed on (WEB-283).
 
 ## The letter (1.1 to 1.3)
 

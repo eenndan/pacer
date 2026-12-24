@@ -56,7 +56,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
   const { post, vs, reply, me, close } = props, { media, fraction } = useMedia(post), film = media?.state === 'ready'
   // A friend's lap goes back to that friend; to anybody else only where the user says so (WEB-235).
   const x = props.analysis, notes = !!x && mayGo(vs), other = mayGo(vs) && vs!.id !== reply?.id, back = !!vs?.mine || (!!reply && vs?.author.id === reply.author.id)
-  const [note, write] = useState(''), [video, setVideo] = useState(true), [both, setBoth] = useState(!!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false)
+  const [note, write] = useState(''), [video, setVideo] = useState(true), [both, setBoth] = useState(!!vs?.mine || (notes && back)), [said, setSaid] = useState(notes && back), [dated, setDated] = useState(false), [weight, setWeight] = useState(false), beside_ = (both && other) || said
   const { media: its, fraction: part2 } = useMedia(vs ?? post), film2 = !!vs?.mine && its?.state === 'ready', [video2, setVideo2] = useState(true)
   // A voice is somebody's own: it goes along only while its switch is on.
   const [spoken, setSpoken] = useState(true), [voice, setVoice] = useState<Blob | null>(null), talks = !!x?.talk && (!x.talk.sound || !!voice)
@@ -66,6 +66,8 @@ function Send(props: ToSend & { me: User; close: () => void }) {
   useEffect(() => { void dayOf(post.id).then(setDay, () => {}) }, [])
   // More of my laps (WEB-284): with several a friend sees what I always do.
   const [laps, setLaps] = useState<MyLap[]>([]), [picked, pick] = useState<readonly MyLap[]>([]), room = OTHERS_MAX - ((both && other) || said ? 1 : 0), more = picked.slice(0, room)
+  // A weight is personal (WEB-283): in the file only while its switch is on, and nobody else's ever.
+  const kgs = [...[post, ...(beside_ && vs?.mine ? [vs] : [])].map((p) => p.setup?.weightKg), ...more.map((l) => l.setup?.weightKg)].filter((x) => x !== undefined)
   useEffect(() => { void moreLaps(post, vs?.mine ? [vs] : []).then(setLaps, console.warn) }, [])
   // The file as it stands, so that its size is true and a share opens at the press. Before the page is painted: no press is of the file before.
   useLayoutEffect(() => {
@@ -73,10 +75,10 @@ function Send(props: ToSend & { me: User; close: () => void }) {
     setFile(null)
     const t = setTimeout(() => void (async () => {
       try {
-        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got } = await api.exportPost(post.id), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
-        const beside = (both && other) || said ? [await plain(vs!, sharedAt)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply ? (await letterOf(reply.id))?.ref : undefined
+        const sharedAt = Math.floor(Date.now() / DAY_MS) * DAY_MS, { lap: { clip, ...bare }, ...got } = await api.exportPost(post.id, weight), lap: SharedLap = { ...bare, sharedAt, visibility: 'private' }   // who may see it here is nobody else's to know
+        const beside = (both && other) || said ? [await plain(vs!, sharedAt, weight)] : [], itsFilm = beside.length && film2 && video2 ? await api.exportPost(vs!.id) : null, answers = reply ? (await letterOf(reply.id))?.ref : undefined
         const ids = [post.id, ...(beside.length ? [vs!.id] : [])], at = (id: string) => { const i = ids.indexOf(id); return i < 0 ? undefined : String(i) }
-        const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), others: [...beside, ...(await Promise.all(more.map((l) => l.make(sharedAt))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
+        const letter: Letter = { note: note.trim(), ...(dated && day ? { drivenOn: day } : {}), ...(answers ? { answers } : {}), others: [...beside, ...(await Promise.all(more.map((l) => l.make(sharedAt, weight))))], ...(itsFilm?.clip && itsFilm.lap.clip ? { clip: itsFilm.lap.clip } : {}),
           ...(said && x ? { analysis: { title: x.title, text: x.text, a: Number(at(x.a.id)), b: Number(at(x.b.id)), notes: x.notes.map(({ id: _, drawing, ...n }) => { const d = drawing && renamed(drawing, at); return { ...n, ...(d ? { drawing: d } : {}) } }) } } : {}) }
         const talk: Talk | undefined = said && talks && spoken ? x!.talk : undefined, ink = talk?.ink && renamed(talk.ink, at)
         if (talk && letter.analysis) letter.analysis.talk = { ...talk, ...(ink ? { ink } : {}) }
@@ -88,7 +90,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
       } catch (e) { if (now === turn.current) say(lineOf(e)) }
     })(), note ? 350 : 0)
     return () => clearTimeout(t)
-  }, [note, video, video2, both, said, spoken, voice, dated, day, film, film2, more.map((l) => l.ms).join()])
+  }, [note, video, video2, weight, both, said, spoken, voice, dated, day, film, film2, more.map((l) => l.ms).join()])
   const can = useMemo(() => { try { return !!file && !!navigator.canShare?.({ files: [file] }) } catch { return false } }, [file])
   const out = async (how: () => Promise<string | null>) => {
     if (!file || busy) return
@@ -110,8 +112,8 @@ function Send(props: ToSend & { me: User; close: () => void }) {
       <button type="button" class="k-btn primary big wide" ref={(b) => b?.focus()} onClick={close}>Done</button>
     </div>
   )
-  const withOther = (both && other) || said, whose = vs?.mine ? 'my other lap' : `${vs?.author.name}'s lap`
-  const inside = ['your name, handle and face', 'the track, class and conditions', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', more.length ? `${more.length} more of your laps, without video` : '', said ? 'your notes and drawings' : '', said && talks && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
+  const withOther = beside_, whose = vs?.mine ? 'my other lap' : `${vs?.author.name}'s lap`
+  const inside = ['your name, handle and face', 'the track, class and conditions', [post, ...(beside_ && vs ? [vs] : []), ...more].some((p) => p.setup?.kartType || p.setup?.tyres) ? 'the kart type and tyre age you typed' : '', kgs.length && weight ? 'your weight with the kart' : '', 'lap time, line, speeds and g-forces', post.session ? 'the times of all laps that day' : '', post.caption ? 'the caption' : '', film && video ? 'the video with its sound' : '', withOther ? (vs?.mine ? `your other lap${film2 && video2 ? ', and its video with its sound' : ''}` : whose) : '', more.length ? `${more.length} more of your laps, without video` : '', said ? 'your notes and drawings' : '', said && talks && spoken ? (voice ? 'your talk, with your voice' : 'your talk') : '', note.trim() ? 'your note' : '', dated && day ? 'the day you drove it' : '', 'the day you send it'].filter(Boolean)
   return (
     <form class="save" onSubmit={(e) => { e.preventDefault(); void (can ? share() : save()) }}>
       <div class="save-lap"><span class="save-art" data-theme="dark"><TrackArt line={post.trace} foot={0} /></span>
@@ -124,6 +126,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
         {notes && talks && said ? <Switch icon={voice ? 'microphone' : 'play'} title={voice ? 'Your voice' : 'Your talk'} line={`${clockOf(x!.talk!.ms)}${voice ? `, ${mb(voice.size)}` : ''}`} on={spoken} set={setSpoken} /> : null}
         {other ? <Switch icon="square-split-horizontal" title={vs!.mine ? 'My other lap' : `${vs!.author.name}'s lap`} line={said ? 'The notes are about it' : vs!.mine ? lapTime(vs!.lapTimeS) : back ? 'They sent it to you' : `Only ${vs!.author.name}, or who has it, can open it`} on={withOther} off={said} set={setBoth} /> : null}
         {withOther && vs?.mine && its && its.state !== 'still' ? <Switch icon="film-slate" title="Video of my other lap" line={film2 ? mb(its.video?.bytes ?? 0) : its.state === 'preparing' ? preparing(part2) : 'There is none on this lap'} on={film2 && video2} off={!film2} set={setVideo2} /> : null}
+        {kgs.length ? <Switch icon="lock-simple" title="My weight" line={`${[...new Set(kgs)].join(' and ')} kg with the kart`} on={weight} set={setWeight} /> : null}
         {day ? <Switch icon="clock" title="The day I drove it" on={dated} set={setDated} /> : null}
       </div>
       {laps.length ? <div><h3 class="save-h">More of my laps <span class="k-meta">{more.length} of {room}</span></h3><div class="k-chips">{laps.map((l) => {
@@ -131,7 +134,7 @@ function Send(props: ToSend & { me: User; close: () => void }) {
         return <Chip key={l.ms} on={on} onClick={() => (on || more.length < room ? pick(on ? more.filter((x) => x !== l) : [...more, l]) : toast(`${OTHERS_MAX + 1} laps is the most in one file`))}>{lapTime(l.timeS)}</Chip>
       })}</div></div> : null}
       <div class="save-says"><p><Icon name="file-arrow-up" size={18} /><span><b>In it</b> {inside.join(', ')}.</span></p>
-        <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> GPS positions, the recording and its name{day && !dated ? ', the day you drove it' : ''}.</span></p></div>
+        <p><Icon name="lock-simple" size={18} /><span><b>Stays here</b> GPS positions, the recording and its name{kgs.length && !weight ? ', your weight' : ''}{day && !dated ? ', the day you drove it' : ''}.</span></p></div>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="save-go">
         {can ? <button type="submit" class="k-btn primary big" disabled={busy}><Icon name="share-network" size={20} />Share</button> : null}

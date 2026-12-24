@@ -6,6 +6,8 @@ import { has, invented, type KeptComment, type KeptPost, type Named, type Op, ty
 import { matches } from './maths'
 import { handlesIn } from './mention'
 import { plainText } from './outside'
+import { changed, sameSetup, unweighed } from './setup'
+export { changed }
 
 /** What was typed, as it is kept (WEB-162). */
 export const typed = (s: string, most: number): string => plainText(s.trim().slice(0, most))
@@ -63,14 +65,17 @@ export function restoreComment({ me, gone, buried, posts }: SignedIn, id: string
   return [{ del: `gone:${id}` }]
 }
 
-export function editPost(s: SignedIn, id: string, { caption, vehicleClass, conditions, ...more }: PostEdit): Op[] {
+export function editPost(s: SignedIn, id: string, { caption, vehicleClass, conditions, setup, ...more }: PostEdit): Op[] {
   if (Object.keys(more).length || (vehicleClass && !VEHICLE_CLASSES.includes(vehicleClass)) || (conditions && !CONDITIONS.includes(conditions))) {
-    throw new SocialError('invalid', 'Only the caption, the class and the conditions of a lap can be changed.')
+    throw new SocialError('invalid', 'Only the caption, the class, the conditions and the setup of a lap can be changed.')
   }
+  if (setup !== undefined) changed(undefined, setup)   // refused before anything is written
   return [{ edit: [`post:${id}`, (r: { id: string; post: KeptPost }) => {
-    const { mentions, ...was } = r.post, now = { caption: caption === undefined ? was.caption : typed(caption, CAPTION_MAX), vehicleClass: vehicleClass ?? was.vehicleClass, conditions: conditions ?? was.conditions }
-    if (now.caption === was.caption && now.vehicleClass === was.vehicleClass && now.conditions === was.conditions) return r
+    const { mentions, setup: had, ...was } = r.post, has_ = setup ? changed(had, setup) : had, now = { caption: caption === undefined ? was.caption : typed(caption, CAPTION_MAX), vehicleClass: vehicleClass ?? was.vehicleClass, conditions: conditions ?? was.conditions }
+    if (now.caption === was.caption && now.vehicleClass === was.vehicleClass && now.conditions === was.conditions && sameSetup(has_, had)) return r
+    // Who may not see the weight is not told that it changed.
+    const told = now.caption !== was.caption || now.vehicleClass !== was.vehicleClass || now.conditions !== was.conditions || !sameSetup(unweighed(has_), unweighed(had))
     const tagged = now.vehicleClass !== was.vehicleClass || now.conditions !== was.conditions
-    return { ...r, post: { ...was, ...now, first: was.first ?? was.vehicleClass, ...(tagged ? { tags: [...was.tags ?? [], [Date.now(), was.vehicleClass, was.conditions]] } : {}), editedAt: Date.now(), ...names(s, now.caption, mentions) } }
+    return { ...r, post: { ...was, ...now, ...(has_ ? { setup: has_ } : {}), first: was.first ?? was.vehicleClass, ...(tagged ? { tags: [...was.tags ?? [], [Date.now(), was.vehicleClass, was.conditions]] } : {}), ...(told ? { editedAt: Date.now() } : {}), ...names(s, now.caption, mentions) } }
   }] }]
 }
