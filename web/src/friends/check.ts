@@ -49,6 +49,18 @@ const file = await writeLapFile({ lap, letter: l as Letter }), back = await read
 same('there and back', checkLetter(back.letter, checkLap(back.lap), check), l)
 same('the same lap has the same name', await idOf(checkLap(back.lap)), await idOf(lap))
 same('a file without a letter', (await readLapFile(await writeLapFile({ lap }))).letter, undefined)
+{ // The other lap's own video (WEB-238): its figures in the letter, its bytes a part of their own.
+  const film = new Blob(['the other film']), clip = { bytes: film.size, width: 1280, height: 720, durationS: 51, t: other.trace.t }, with1 = checkLetter({ ...good, clip }, lap, check)
+  same("the other lap's video comes through", with1.clip, clip)
+  same('and not in the lap itself', with1.others[0]!.clip, undefined)
+  const got = await readLapFile(await writeLapFile({ lap, letter: with1, other: { clip: film, poster: new Blob(['p']) } }))
+  same('its bytes', [await got.other.clip!.text(), await got.other.poster!.text(), got.clip], ['the other film', 'p', undefined])
+  same('none, where there is none', back.other, {})
+  for (const [what, f, why] of [
+    ['a video of no lap', of({ others: [], clip }), /no lap/], ['with too few times', of({ clip: { ...clip, t: [0, 1] } }), /out of range/], ['with a time that goes back', of({ clip: { ...clip, t: clip.t.map((v, i) => (i === 7 ? 0 : v)) } }), /out of order/], ['of 1 TB', of({ clip: { ...clip, bytes: 1e12 } }), /out of range/], ['100 000 px wide', of({ clip: { ...clip, width: 1e5 } }), /out of range/], ['that is none', of({ clip: 'x' }), /missing/],
+    ['figures without their video', () => writeLapFile({ lap, letter: with1 }), /missing/], ['a video without its figures', () => writeLapFile({ lap, letter: l, other: { clip: film } }), /missing/],
+  ] as [string, () => unknown, RegExp][]) await refused(`the other lap's video: ${what}`, f, why)
+}
 const bytes = new Uint8Array(await file.arrayBuffer()), hurt = bytes.slice()
 hurt[900]! ^= 1
 await refused('one bit turned', () => readLapFile(new Blob([hurt])), /damaged/)
@@ -63,7 +75,7 @@ await refused('a letter too long to be written', () => writeLapFile({ lap, lette
   const deep = `${'['.repeat(3e5)}${']'.repeat(3e5)}`
   for (const [what, text, why, size, major] of [
     ['4 GB of text', '{}', /damaged/, 0xffffffff], ['a text longer than the file', '{}', /cut short/, 1e6], ['a newer version', '{}', /newer/, 2, 2], ['a text that is none', '{"lap":', /damaged/], ['a list', '[]', /damaged/], ['17 parts', JSON.stringify({ parts: Array(17).fill({ name: 'x', bytes: 0 }) }), /damaged/],
-    ['a part of 9e15 bytes', '{"parts":[{"name":"clip","bytes":9e15}]}', /cut short/], ['a part of less than nothing', '{"parts":[{"name":"clip","bytes":-1}]}', /damaged/], ['two clips', '{"parts":[{"name":"clip","bytes":0},{"name":"clip","bytes":0}]}', /damaged/], ['a part that is a path', '{"parts":[{"name":"../x","bytes":0}]}', /damaged/],
+    ['a part of 9e15 bytes', '{"parts":[{"name":"clip","bytes":9e15}]}', /cut short/], ['a part of less than nothing', '{"parts":[{"name":"clip","bytes":-1}]}', /damaged/], ['two clips', '{"parts":[{"name":"clip","bytes":0},{"name":"clip","bytes":0}]}', /damaged/], ['two other clips', '{"parts":[{"name":"clip-1","bytes":0},{"name":"clip-1","bytes":0}]}', /damaged/], ['a part that is a path', '{"parts":[{"name":"../x","bytes":0}]}', /damaged/],
   ] as [string, string, RegExp, number?, number?][]) await refused(what, async () => readLapFile(await made(text, size, major)), why)
   const from = performance.now()
   await refused('lists in lists, 300 000 deep', async () => { const f = await readLapFile(await made(`{"parts":[],"lap":${deep}}`)); checkLap(f.lap) }, /missing|damaged/)
