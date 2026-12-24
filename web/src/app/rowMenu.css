@@ -1,0 +1,17 @@
+/* WEB-223: what a row can do (rowMenu.tsx): a box at the pointer, on a phone a sheet. */
+.rowm { color: var(--fg); }
+.rowm.float { position: fixed; z-index: 30; width: 296px; max-height: calc(100dvh - 16px); overflow: auto; padding: 8px; border-radius: 18px; background: var(--sf2); box-shadow: var(--e3); animation: rowm-in var(--d-2) var(--out); }
+@keyframes rowm-in { from { opacity: 0; transform: scale(.97) translateY(-4px); } }
+.rowm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 12px 6px; font-size: 13px; font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; } .rowm-head b { font-size: 15px; font-weight: 700; color: var(--fg); }
+.rowm > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 12px; background: none; font-size: 15px; text-align: left; }
+.rowm > button:is(:hover, :focus-visible):not(:disabled) { background: var(--sf3); } .rowm button:focus-visible { outline-offset: -2px; }
+.rowm > button:disabled { opacity: 1; color: var(--fg-3); } .rowm small { display: block; font-size: 12px; line-height: 16px; color: var(--fg-3); }
+.rowm > button > span { flex: 1; min-width: 0; } .rowm svg { flex: none; }
+.rowm-corners { margin: 6px 0; padding: 8px 12px 10px; border-block: 1px solid var(--hair); font-size: 13px; color: var(--fg-2); }
+.rowm-corners > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.rowm-corners button { min-width: 32px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 99px; background: var(--sf3); font-size: 13px; font-weight: 700; } .rowm-corners button:hover { background: var(--fg); color: var(--bg); } .rowm-corners button[aria-disabled=true] { background: none; color: var(--fg-3); font-weight: 500; }
+.rowm .switch > span { flex: 1; } .rowm .switch i { flex: none; position: relative; width: 42px; height: 26px; border-radius: 99px; background: var(--sf3); transition: background var(--d-2); } .rowm .switch:hover i { background: var(--hair-2); }
+.rowm .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: var(--e1); transition: transform var(--d-3) var(--spring); }
+.rowm .switch[aria-checked=true] i { background: var(--flame); } .rowm .switch[aria-checked=true] i::after { transform: translateX(16px); }
+.rowm-sheet .rowm > button { min-height: 52px; font-size: 17px; } .rowm-sheet .rowm-corners button { min-width: 48px; min-height: 44px; } .rowm-sheet .rowm { margin: 0 -8px; }
+@media (prefers-reduced-motion: reduce) { .rowm.float { animation: none; } .rowm .switch i, .rowm .switch i::after { transition: none; } }

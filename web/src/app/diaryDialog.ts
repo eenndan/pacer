@@ -15,19 +15,21 @@ const LABEL: Record<string, string> = { air_temp_c: 'Air temperature', track_tem
 const text = (k: Field, label: string, hint: string) => `<label>${label}<input name="${k}" maxlength="${TEXT_MAX}" autocomplete="off" placeholder="${hint}"></label>`
 const number = (k: Field, hint: string) => `<input name="${k}" inputmode="${k in INTS ? 'numeric' : 'text'}" autocomplete="off" aria-label="${LABEL[k]}" placeholder="${hint}">`
 const pair = (label: string, a: Field, b: Field, ha: string, hb: string) => `<fieldset><legend>${label}</legend><span>${number(a, ha)}${number(b, hb)}</span></fieldset>`
-const options = (all: readonly string[], say: (x: string) => string) => all.map((x) => `<option value="${x}">${say(x)}</option>`).join('')
+/** One of a few, each a press: radios, drawn as chips. */
+const chips = (name: string, all: readonly string[], say: (x: string) => string) => all.map((x) => `<label class="chip-pick"><input type="radio" name="${name}" value="${x}"><span>${say(x)}</span></label>`).join('')
 const BODY = `<p class="note" data-context></p><p class="note" data-carried hidden></p>
-<label>Conditions<select name="conditions"><option value="">—</option>${options(TAGS, (t) => TAG_LABELS[t]!)}</select></label>${text('kart_no', 'Kart no.', 'e.g. 12')}
+<fieldset class="full"><legend>Conditions</legend><span class="chip-picks">${chips('conditions', ['', ...TAGS], (t) => TAG_LABELS[t] ?? 'Not noted')}</span></fieldset>${text('kart_no', 'Kart no.', 'e.g. 12')}
 ${pair('Air / track °C', 'air_temp_c', 'track_temp_c', 'air', 'track')}<label>Humidity %${number('humidity_pct', '%')}</label>
 <details><summary>Own kart…</summary><div class="form-more"><h3>Tyres</h3>${text('tyre_set', 'Set', 'e.g. MG Yellow #3')}<label>Laps on them${number('tyre_laps', 'laps before this session')}</label>
-${pair('Cold F / R', 'cold_front', 'cold_rear', 'front', 'rear')}${pair('Hot F / R', 'hot_front', 'hot_rear', 'front', 'rear')}<label>Pressures in<select name="pressure_unit">${options(UNITS, (u) => u)}</select></label><p class="note" data-after></p>
+${pair('Cold F / R', 'cold_front', 'cold_rear', 'front', 'rear')}${pair('Hot F / R', 'hot_front', 'hot_rear', 'front', 'rear')}<fieldset><legend>Pressures in</legend><span class="chip-picks">${chips('pressure_unit', UNITS, (u) => u)}</span></fieldset><p class="note" data-after></p>
 <h3>Kart</h3>${text('chassis', 'Chassis', 'e.g. OTK Tony Kart 401R')}${pair('Sprockets F / R', 'sprocket_front', 'sprocket_rear', 'engine', 'axle')}${text('axle', 'Axle', 'e.g. Medium / H / U')}${text('seat', 'Seat', 'e.g. standard, 5 mm back')}</div></details>
 <label class="full">Notes<textarea name="notes" maxlength="${NOTES_MAX}" placeholder="Anything the fields above don't hold — how the kart felt, what you changed mid-session, who else was out."></textarea></label><p class="note">${PRIVATE}</p>`
 
 /** What is typed, or why it can't stand. */
 function read(d: HTMLElement): Record<string, unknown> | string {
   const at = (k: string) => d.querySelector<HTMLInputElement>(`[name=${k}]`)!, v: Record<string, unknown> = {}
-  for (const k of ['conditions', 'pressure_unit', ...TEXTS]) v[k] = at(k).value
+  for (const k of TEXTS) v[k] = at(k).value
+  for (const k of ['conditions', 'pressure_unit']) v[k] = d.querySelector<HTMLInputElement>(`[name=${k}]:checked`)?.value ?? ''
   for (const [k, [lo, hi]] of Object.entries({ ...NUMS, ...INTS })) {
     const t = at(k).value.trim().replace(',', '.'), n = Number(t)
     if (!t) continue
@@ -72,7 +74,8 @@ export async function editDiary(from: HTMLElement | null, id: string): Promise<b
     const carried = rec.diary ? '' : carriedLine(start)
     at('[data-carried]').textContent = carried
     at('[data-carried]').hidden = !carried
-    for (const [k, v] of Object.entries(start)) { const i = d.querySelector<HTMLInputElement>(`[name=${k}]`); if (i) i.value = typeof v === 'number' ? num(v) : v }
+    for (const k of ['conditions', 'pressure_unit'] as const) { const all = [...d.querySelectorAll<HTMLInputElement>(`[name=${k}]`)]; (all.find((i) => i.value === (start[k] ?? '')) ?? all[0]!).checked = true }
+    for (const [k, v] of Object.entries(start)) if (k !== 'conditions' && k !== 'pressure_unit') { const i = d.querySelector<HTMLInputElement>(`[name=${k}]`); if (i) i.value = typeof v === 'number' ? num(v) : v }
     const fold = at<HTMLDetailsElement>('details'), laps = at<HTMLInputElement>('[name=tyre_laps]')
     try { fold.open = localStorage.getItem(FOLD) === '1' } catch { /* storage off */ }
     if (OWN_KART.some((k) => start[k] !== undefined)) fold.open = true
@@ -93,7 +96,7 @@ export async function editDiary(from: HTMLElement | null, id: string): Promise<b
       }
       at('.form-acts').append(del)
     }
-    at('[name=conditions]').focus()
+    at('[name=conditions]:checked').focus()
   }, async (d) => {
     const v = read(d)
     if (typeof v === 'string') return v

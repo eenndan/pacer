@@ -1,0 +1,4 @@
+/* About Pacer and your data (WEB-218). */
+.about { max-width: 680px; margin: 0 auto; } .about > .k-row { width: calc(100% + 2 * var(--s3)); margin: 0 calc(-1 * var(--s3)); } .about p { margin: var(--s2) 0; font-size: 15px; line-height: 22px; } .about h2 { margin: var(--s7, 40px) 0 var(--s2); }
+.about .about-big { display: flex; align-items: baseline; gap: var(--s3); } .about-big b { font-size: 40px; line-height: 44px; font-weight: 750; letter-spacing: -.03em; }
+.about ul { list-style: none; margin: var(--s4) 0; padding: 0; display: grid; gap: var(--s4); } .about li { display: flex; gap: var(--s4); font-size: 14px; line-height: 20px; color: var(--fg-2); } .about li b { display: block; color: var(--fg); font-size: 15px; } .about li .k-icon { margin-top: 2px; color: var(--fg); }
