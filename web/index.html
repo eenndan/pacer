@@ -45,6 +45,8 @@
     --t-xs:12px; --t-s:13px; --t-m:15px; --t-l:18px; --t-xl:28px;
     /* No font by the name of its file: "SF Pro Text", where somebody installed it, held the first words back by some 50 ms, 200 on a slow machine (WEB-267). */
     --font: ui-sans-serif, "Segoe UI Variable", "Segoe UI", system-ui, Roboto, sans-serif;
+    /* What a box of one line grows by when the browser's default text is larger than 16 px (scripts/text-plugin.mjs): min-height: calc(32px + var(--up)). */
+    --up:max(0px, 1rem - 16px);
     --tap:44px;
     --rail:244px; --bar-t:0px; --bar-b:0px; --gutter:24px;
   }
