@@ -45,7 +45,7 @@ export const rowsOf = (s: Session): Row[] => {
 export const topOf = (s: Session): number[] => s.coaching?.page?.top ?? s.coaching?.rows.map((r) => r.n) ?? []
 
 function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; row: Row; look: Look | null | undefined }) {
-  const on = !!look && covered(look.items, look.ctx.corners).has(n), full = !!look && look.items.length >= MAX_ITEMS
+  const on = !!look && covered(look.items, look.ctx.corners).has(n), full = !!look && look.items.length + look.loose >= MAX_ITEMS
   const c = s.corners?.list.find((x) => x.n === n), pass = ranked ? coachPass(s, n) : null, of = phasesOf(s, n), best = s.corners?.refLapN ?? s.summary.fastestN
   return (
     <li class={ranked ? 'co-row' : 'co-row quiet'}>
