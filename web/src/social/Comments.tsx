@@ -23,7 +23,7 @@ import type { Corner } from './learn'
 import { MentionInput } from './MentionInput'
 import { Rewrite, typing, useDraft } from './Rewrite'
 import { to } from './routes'
-import { Edited, Failed, Words, failed, plural } from './ui'
+import { Edited, Failed, Later, Words, failed, plural } from './ui'
 
 export interface CommentsProps {
   post: LapPost
@@ -41,6 +41,10 @@ export interface CommentsProps {
   show?: { id: string } | null
   /** Drawn, and to be sent with the next comment. */
   drawing?: Drawing | null
+  /** Takes the page to draw on the picture at that place (WEB-238); null: the drawing is taken away. Without it nothing can be drawn. */
+  onDraw?: (f: number | null) => void
+  /** A comment's drawing was pressed: the picture goes there with it on. Without it the lap's page opens there. */
+  onDrawn?: (d: Drawing) => void
   onSent?: () => void
   onCount?: (n: number) => void
   /** They muted or blocked someone who wrote here. */
@@ -55,10 +59,11 @@ const ORDERS: [Order, string][] = [['top', 'Top'], ['new', 'Newest'], ['lap', 'A
 const QUICK = ['🔥', '👏', '😮', '😂', '🏁', '💜']
 const FIRST = 2   // of the answers, before "View more"
 const PENDING = '…'
+const picture = () => import('../place/DrawnPicture')
 
 export default function Comments(props: CommentsProps) {
   const { post } = props, L = post.trace.lengthM
-  const thread = useThread(post.id), corners = useCorners(post, props.corners?.length ? props.corners : undefined)
+  const thread = useThread(post.id), drawn = props.drawing ?? null, corners = useCorners(post, props.corners?.length ? props.corners : undefined)
   const [me, setMe] = useState<User | null>(null)
   useEffect(() => { api.me().then(setMe, () => {}) }, [])
   const [text, setText, sent] = useDraft(post.id)
@@ -89,7 +94,7 @@ export default function Comments(props: CommentsProps) {
     field.current?.focus({ preventScroll: true })
   }, [props.ask])
   const inCorner = here && here.to === undefined ? cornerAt(corners, here.f, L) : undefined
-  const at: { from: number; to?: number } | null = answered || !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
+  const at: { from: number; to?: number } | null = answered ? null : drawn ? { from: drawn.at } : !here || about === 'lap' ? null : about === 'corner' && inCorner ? { from: inCorner.enter, to: inCorner.exit } : { from: here.f, to: here.to }
 
   // ---- the list ----
   const all = useMemo(() => {
@@ -129,12 +134,12 @@ export default function Comments(props: CommentsProps) {
   // ---- what is done ----
   const send = async (e: Event) => {
     e.preventDefault()
-    const words = text.trim()
+    const words = text.trim() || (drawn && !answered ? 'Look at this.' : '')
     if (waiting?.id === PENDING || !words) return
     say(null)
     const top = answered?.replyTo ?? answered?.id, place: CommentPlace = at ? { atM: at.from * L, ...(at.to === undefined ? {} : { toM: at.to * L }) } : {}
     if (at && props.vs && withVs) place.vs = props.vs
-    if (props.drawing && !top) place.drawing = props.drawing
+    if (drawn && !top) place.drawing = drawn
     if (me) wait({ id: PENDING, postId: post.id, author: me, text: words, createdAt: Date.now(), ...place, ...(top ? { replyTo: top } : {}) })
     if (top) unfold((was) => new Set(was).add(top))
     const was = { answered, text }
@@ -143,7 +148,7 @@ export default function Comments(props: CommentsProps) {
     field.current?.focus({ preventScroll: true })   // the button pressed goes away with the words
     if (me) reach(PENDING)
     try {
-      const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top]), top)
+      const c = await commentAt(post.id, words, place, key.of([post.id, words, place.atM, place.toM, top, place.drawing]), top)
       key.forget()
       wait(c)
       thread.set([...(thread.data ?? []).filter((x) => x.id !== c.id), c])
@@ -218,9 +223,14 @@ export default function Comments(props: CommentsProps) {
           <p class="cm-by"><a href={to.user(c.author.handle)}><b>{c.author.name}</b></a>{c.author.id === post.author.id ? <span class="cm-driver">Driver</span> : null}
             <time dateTime={new Date(c.createdAt).toISOString()} title={when(c.createdAt)}>{pending ? 'Posting' : ago(c.createdAt)}</time><Edited at={c.editedAt} />
             {c.answered && isQuestion(c) ? <span class="cm-ok"><Icon name="check" size={12} />Answered</span> : null}</p>
-          {c.atM === undefined ? null : <Chip post={post} c={c} corners={corners} onPlace={props.onPlace} shared={c.vs === props.vs ? beside : null} />}
+          {c.atM === undefined ? null : <Chip post={post} c={c} corners={corners} onPlace={c.drawing && props.onDrawn ? () => props.onDrawn!(c.drawing!) : props.onPlace} shared={c.vs === props.vs ? beside : null} />}
           {rewriting === c.id ? <Rewrite c={c} done={(now) => { rewrite(null); if (now) { put(c.id, { text: now.text, mentions: now.mentions, editedAt: now.editedAt }); saidOne() } }} />
             : <p class="cm-text"><Words {...c} /></p>}
+          {c.drawing && c.atM !== undefined ? (() => {
+            const pic = <Later quiet load={picture} with={{ post, drawing: c.drawing }} />, where = momentOf(post, corners, c.atM).text
+            return props.onDrawn ? <button type="button" class="cm-drawn" aria-label={`Show ${own ? 'your' : `${c.author.name}'s`} drawing on the video, ${where}`} onClick={() => props.onDrawn!(c.drawing!)}>{pic}</button>
+              : <a class="cm-drawn" aria-label={`Open ${own ? 'your' : `${c.author.name}'s`} drawing on the lap, ${where}`} href={`${to.lap(post.id)}?at=${c.atM.toFixed(1)}`}>{pic}</a>
+          })() : null}
           {pills.length || feeling === c.id ? (
             <div class="cm-felt" role="group" aria-label="Reactions">
               {(feeling === c.id ? REACTIONS : pills).map((r) => [r, c.reacted?.counts[r] ?? 0] as const).map(([r, n]) => <button key={r} type="button" aria-pressed={c.reacted?.mine === r} aria-label={`${REACTION_WORD[r]}${n ? `, ${n}` : ''}`} title={REACTION_WORD[r]} onClick={() => react(c, r)}><span aria-hidden="true">{GLYPH[r]}</span>{n || ''}</button>)}
@@ -259,19 +269,20 @@ export default function Comments(props: CommentsProps) {
         <form class="cm-form" onSubmit={send}>
           {error ? <p class="cm-err" role="alert">{error}</p> : null}
           {answered ? <p class="cm-to"><span>Replying to <b>{answered.author.name}</b></span><button type="button" aria-label="Not a reply" onClick={() => answer(null)}><Icon name="x" size={16} /></button></p>
-            : here ? (
+            : here || drawn ? (
               <div class="cm-where">
-                <div class="cm-pick" role="radiogroup" aria-label="What it is about">
+                {drawn || !here ? null : <div class="cm-pick" role="radiogroup" aria-label="What it is about">
                   {choice('here', here.to === undefined ? 'This moment' : 'This stretch', 'push-pin')}{inCorner ? choice('corner', `All of C${inCorner.n}`) : null}{choice('lap', 'Whole lap')}
-                </div>
-                {chip ? <p class="cm-at"><i aria-hidden="true" />{chip.text}{beside && withVs ? <button type="button" aria-label={`Without the comparison with ${beside.name}`} onClick={() => setWithVs(false)}>{deltaWords(beside.delta(chip.from, chip.to))} to {beside.name}<Icon name="x" size={12} /></button> : null}{props.drawing ? <span><Icon name="pencil-simple" size={14} />Drawing</span> : null}</p> : null}
+                </div>}
+                {chip ? <p class="cm-at"><i aria-hidden="true" />{chip.text}{beside && withVs ? <button type="button" aria-label={`Without the comparison with ${beside.name}`} onClick={() => setWithVs(false)}>{deltaWords(beside.delta(chip.from, chip.to))} to {beside.name}<Icon name="x" size={12} /></button> : null}{props.onDraw && !drawn ? <button type="button" class="cm-pen" onClick={() => props.onDraw!(at!.from)}><Icon name="pencil-simple" size={14} />Draw</button> : null}</p> : null}
+                {drawn ? <div class="cm-mine"><span class="cm-drawn"><Later quiet load={picture} with={{ post, drawing: drawn }} /></span>{props.onDraw ? <button type="button" class="k-icon-btn" aria-label="Remove the drawing" onClick={() => props.onDraw!(null)}><Icon name="x" size={18} /></button> : null}</div> : null}
               </div>
             ) : null}
           <div class="cm-quick" role="group" aria-label="Add to your comment">{QUICK.map((s) => <button key={s} type="button" aria-label={`Add ${s}`} onClick={() => insert(s)}>{s}</button>)}</div>
           <div class="cm-line" onFocusIn={() => hold(true)} onFocusOut={() => { if (!text) hold(false) }}>
             {me ? <Avatar user={me} size={28} /> : null}
             <MentionInput field={field} up label={answered ? `Reply to ${answered.author.name}` : 'Add a comment'} placeholder={answered ? `Reply to ${answered.author.name}` : at ? 'Say it about this place' : 'Add a comment'} max={COMMENT_MAX} value={text} onValue={setText} />
-            {text.trim() ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>Send</button> : null}
+            {text.trim() || (drawn && !answered) ? <button type="submit" class="cm-send" disabled={!!waiting && waiting.id === PENDING}>Send</button> : null}
           </div>
         </form>
       )}
