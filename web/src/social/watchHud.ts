@@ -101,7 +101,6 @@ function chip(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, si
 }
 
 const TURN0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5
-export const HUD_H = 104
 /** Over the picture: the lap's clock and the gap at the left, the track with the kart (and the other's, at the same clock) and the speed at the right. */
 export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, rival: Rival): () => void {
   const o = against(rival), c = colours('dark'), top = Math.max(1, Math.ceil((lap.maxSpeed * U.kmh) / 10) * 10) / U.kmh
