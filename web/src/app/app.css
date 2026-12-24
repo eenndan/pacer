@@ -239,7 +239,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 /* ---- phone: the video stays on top, one row of tabs under it, one tab at a time ----------- */
 @media (max-width: 700px) {
   .session { --g: 0px; gap: 0; padding: 0 0 24px; --vid: calc(100vw * 9 / 16 + 52px + 48px); --mini: 96px; }
-  .head { flex-wrap: nowrap; gap: 6px; padding: 8px 10px 8px 16px; min-height: 60px; } .head-where, .head-of, .head-facts { display: none; } .head-line { display: block; font-size: 12.5px; line-height: 16px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :where(#app) .head { flex-wrap: nowrap; gap: 6px; padding: 8px 10px 8px 16px; min-height: 60px; } .head-where, .head-of, .head-facts { display: none; } .head-line { display: block; font-size: 12.5px; line-height: 16px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .head-best { flex: 1 1 0; min-width: 0; } .head-time { font-size: 28px; line-height: 30px; }
   .head-acts { margin: 0; gap: 4px; } .head-acts .act { width: 44px; padding: 0; justify-content: center; } .head-acts .act > span, .head-acts > .act.round.find { display: none; }
   .notice { padding: 8px 16px; }
@@ -253,7 +253,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .pane-map { position: relative; } .pane-map > .pane-head { position: absolute; z-index: 3; right: 116px; bottom: 0; height: 44px; padding: 0; } .pane-map > .pane-head :is(h2, .act > span) { display: none; } .pane-map > .pane-head .act { width: 44px; padding: 0; justify-content: center; } .pane-map:has(> .slot-map.editing) > .pane-head { display: none; } /* it lay on "Add sector" (WEB-263) */
   .slot-chart { flex: none; height: calc(300px + var(--hands)); }
   .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--bar-t) + var(--mini) + 56px); }
-  .error { top: auto; bottom: var(--s3); }
+  .error { top: auto; bottom: calc(var(--bar-b, 0px) + var(--s3)); }
 }
 /* Room for the navigation at the window's foot (WEB-251): the body's own is lost where the page is longer than the window. */
 @media (max-width: 767px) { .session { padding-bottom: calc(16px + var(--bar-b, 0px)); } html { scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom)); } }

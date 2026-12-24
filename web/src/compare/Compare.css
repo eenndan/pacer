@@ -18,7 +18,7 @@
 .cs-tab { min-height: 46vh; }
 .cs-keys { margin: 0; } .cs-keys > div { display: flex; gap: var(--s4); min-height: 36px; align-items: center; } .cs-keys dt { width: 72px; font-weight: 700; } .cs-keys dd { margin: 0; color: var(--fg-2); }
 .soc:has(> .cs, > .cv) { max-width: none; padding-inline: 0; } .soc :is(.cs, .cv, .cp) h2.k-head { font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--fg); }
-.cs:has([data-slot="2"]) { --card: 290px; } .cs:has([data-slot="3"]) { --card: 340px; } .cs-card { min-width: var(--card, 236px); }
+.cs:has([data-slot="2"]) { --card: 290px; } .cs:has([data-slot="3"]) { --card: 340px; }
 /* One row over the pictures on a wide screen, the corners between the views and the zoom, so that the gap and the speed are on the first screen. */
 @media (min-width: 1180px) {
   .cs:not(.cs-mid) { row-gap: var(--s3); } .soc:has(> .cs) { padding-top: var(--s1); }
