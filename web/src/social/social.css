@@ -151,7 +151,8 @@ body.home .soc { padding-top: var(--s4); }
 /* The key has a line of its own under the map: over it, it lay on the corners' names (WEB-124). */
 .soc-lap-map:has(> .soc-key) { padding-bottom: 32px; }
 .soc-key { position: absolute; left: var(--s3); bottom: var(--s2); display: flex; align-items: center; gap: 6px; }
-.soc-key i { width: 72px; height: 6px; border-radius: 1px; background: linear-gradient(90deg, var(--lo, #E8746B), var(--mid, #EFE45A), var(--hi, #5DD6A0)); }
+.soc-key i { width: 72px; height: 6px; border-radius: 1px; background: linear-gradient(90deg, var(--v0), var(--v1), var(--v2), var(--v3)); }
+[data-theme=light] .soc-key i { background: linear-gradient(90deg, #7a2410, #c2410c, #e08a1e, #f2b84b); }
 .soc-lap-chart { height: 340px; display: flex; flex-direction: column; padding: var(--s2) var(--s2) var(--s1); }
 .soc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); margin: 0; padding: var(--s1) var(--s2); font-size: var(--t-s); }
 .soc-legend .sw { display: inline-block; width: 14px; margin-right: 6px; vertical-align: 4px; border-top: 2px solid var(--acc); }

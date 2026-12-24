@@ -12,6 +12,7 @@
 .hands-key, .hands-datum, .hands-note { flex: 1 0 100%; }
 .hands-key { display: flex; flex-wrap: wrap; gap: 2px var(--s2); }
 .hands-key > * { display: inline-flex; align-items: center; gap: 5px; height: 24px; white-space: nowrap; color: var(--fg); font-variant-numeric: tabular-nums; }
+.hands-key > span:first-child path { stroke: var(--me); }
 .hands-key svg { width: 24px; height: 2px; flex: none; }
 .hands-datum span { margin-right: 1.5em; white-space: pre-wrap; }
 .hands-note { color: var(--acc); }

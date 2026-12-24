@@ -371,6 +371,20 @@ export function restore(s: Session, { start, sectors }: StoredLines): void {
   })
 }
 
+// ---- WEB-211: "Edit track": the handles and what is done with the lines, in one mode of the map ----
+let editing = false, snap = false
+export function setEditing(on: boolean): void {
+  editing = on
+  document.querySelector('.slot-map')?.classList.toggle('editing', on)
+  bump()
+}
+/** Session.nearest_index: the place driven nearest to (x, y) (map_view._snap_to_trace: a released end jumps there while "Snap to track" is on). */
+function snapped(s: Session, x: number, y: number): [number, number] {
+  let best = Infinity, at = 0
+  for (let i = 0; i < s.x.length; i++) { const d = (s.x[i]! - x) ** 2 + (s.y[i]! - y) ** 2; if (d < best) { best = d; at = i } }
+  return [s.x[at]!, s.y[at]!]
+}
+
 /** Line i with end e (0: x1, y1; 1: x2, y2) at (x, y). */
 const withEnd = (l: Line4, e: number, x: number, y: number): Line4 => e ? [l[0], l[1], x, y] : [x, y, l[2], l[3]]
 
@@ -416,6 +430,7 @@ function drag(ev: PointerEvent, s: Session, i: number, e: number): void {
     removeEventListener('blur', cancel)
     el.classList.remove('on')
     const kept = keep && line !== from
+    if (kept && snap) line = withEnd(line, e, ...snapped(s, line[2 * e]!, line[2 * e + 1]!))
     if (kept) { lastKey = null; push(s); commit(s, i, line) }
     else { el.style.left = left; el.style.top = top }
     view.setDrag(null)
@@ -493,7 +508,7 @@ function Handles(props: { session: Session }) {
   return (
     <div class="sector-hs" data-cutting={cutting?.s === s ? '' : undefined}>
       {prov ? <Cue p={bar} /> : null}
-      {(s.sectorLines ?? []).flatMap((l, i) => [0, 1].map((e) => {
+      {(editing ? s.sectorLines ?? [] : []).flatMap((l, i) => [0, 1].map((e) => {
         const [px, py] = view.toPx(l[2 * e]!, l[2 * e + 1]!)
         return (
           <button type="button" key={`${i}:${e}`} class="sector-h" style={{ left: `${px}px`, top: `${py}px` }}
@@ -502,7 +517,7 @@ function Handles(props: { session: Session }) {
             onPointerDown={(ev) => drag(ev, s, i, e)} onKeyDown={(ev) => nudge(ev, s, i, e)} />
         )
       }))}
-      {[0, 1].map((e) => (
+      {(editing || prov || !hasLap(s) ? [0, 1] : []).map((e) => (
         <button type="button" key={`s:${e}`} class={prov || !hasLap(s) ? 'sector-h start want' : 'sector-h start'} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
           aria-label={`Start/finish line, end ${e + 1}`} aria-describedby={prov ? 'start-why' : undefined} data-line="-1" data-end={e}
           title="Drag to move this end of the start/finish line, where a lap begins; arrow keys move it 1 m (Shift: 5 m)"
@@ -528,6 +543,7 @@ export default function SectorControls(props: { session: Session }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [s])
+  useEffect(() => () => { editing = false; document.querySelector('.slot-map')?.classList.remove('editing') }, [s])
   useEffect(() => { void fromEarth(s).catch((e) => console.warn('[sectors] the recording\'s lines were not put on:', e)) }, [s])
   // lap_table._apply_highlights: every cell the line decides says so on a hover, unless it has something nearer to say
   const provRow = s.track.provisional
@@ -541,32 +557,36 @@ export default function SectorControls(props: { session: Session }) {
     <Handles session={s} />
     {prov ? <p id="start-why" class="start-why" title={PROVISIONAL_TIP}>{PROVISIONAL}</p> : null}
     <p class="map-say" role="status">{said}</p>
-    <div class="map-ctl">
-    {undoable || away || savable(s) ? (
+    <div class={editing ? 'map-ctl chip-row' : 'map-ctl'}>
+    {!editing ? (
+      <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
+    ) : <button type="button" class="tool-chip main-act" onClick={() => setEditing(false)}>Done</button>}
+    {editing ? <button type="button" class="tool-chip" aria-pressed={snap} title="Snap to track: when on, a released timing-line handle jumps to the nearest place driven" onClick={() => { snap = !snap; bump() }}>Snap to track</button> : null}
+    {editing && (undoable || away || savable(s)) ? (
       <div class="line-edit" role="group" aria-label="Timing lines">
-        {undoable ? <button type="button" onClick={() => undoSector(s)} title="Undo the last start/finish or sector line edit (⌘Z)">Undo</button> : null}
+        {undoable ? <button type="button" class="tool-chip" onClick={() => undoSector(s)} title="Undo the last start/finish or sector line edit (⌘Z)">Undo</button> : null}
         {away ? (
-          <button type="button" onClick={() => revert(s)} aria-label={`Revert start/finish line to ${s.track.name ? "the track's line" : 'auto-fitted'}`}
+          <button type="button" class="tool-chip" onClick={() => revert(s)} aria-label={`Revert start/finish line to ${s.track.name ? "the track's line" : 'auto-fitted'}`}
             title={'Put the start/finish line back where it was placed when this recording was opened' + (s.track.name ? '' : ', and go back to treating the lap times as provisional') + '. Sector lines are not affected.'}>
             Revert
           </button>
         ) : null}
         {savable(s) ? (
-          <button type="button" disabled={busy(s) || cutting?.s === s} title="Give this start/finish line, and the sector lines, a name: later recordings here are timed by them without asking"
+          <button type="button" class="tool-chip" disabled={busy(s) || cutting?.s === s} title="Give this start/finish line, and the sector lines, a name: later recordings here are timed by them without asking"
             onClick={(e) => { const b = e.currentTarget; void import('./saveTrack').then((m) => m.saveAsTrack(s, b)).catch((x) => { console.error(x); say("That didn't load — try again.") }) }}>
             Save as track…
           </button>
         ) : null}
       </div>
     ) : null}
-    {s.summary.fastestN != null || n ? (
+    {editing && (s.summary.fastestN != null || n) ? (
     <div class="sector-ctl" role="group" aria-label="Sector lines">
-      <button type="button" ref={add} onClick={() => addSector(s)}
+      <button type="button" class="tool-chip" ref={add} onClick={() => addSector(s)}
         title={isMoved(s) ? 'Add one more sector line; the lines you moved stay where they are'
           : `Split the lap into ${n + 2} even sectors`}>
         Add sector
       </button>
-      <button type="button" disabled={!n}
+      <button type="button" class="tool-chip" disabled={!n}
         onClick={() => { resetSectors(s); add.current?.focus() /* this button is now disabled */ }}
         title={n ? `Clear the ${n} sector line${n === 1 ? '' : 's'}` : 'No sector lines to clear'}>
         Reset sectors

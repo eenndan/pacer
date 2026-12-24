@@ -283,9 +283,8 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .side-head { position: sticky; z-index: 7; top: min(var(--vid), 62dvh); height: 48px; padding: 0; background: var(--bg); } .side-tabs { padding: 0 6px; } .side-tabs > button { flex: 1 0 auto; padding: 0 10px; }
   .side-body { flex: none; display: block; min-height: 55dvh; } .main[data-tab=track] .side-body { display: none; } .main:not([data-tab=track]) > :is(.pane-map, .pane-chart) { display: none; }
   .side-panel { overflow: visible; }
-  .slot-map { flex: none; height: calc(min(80vw, 340px) + 60px); padding-block: 54px 6px; } .sector-hs { inset: 54px 0 6px; }
-  .line-ctl { display: flex; align-items: center; gap: 0 var(--s2); right: 6px; } .line-ctl select { flex: 0 1 auto; width: 56%; } .line-key { flex: 1; min-width: 0; margin: 0; font-size: 12px; } .line-key i { flex: 1; width: 0; min-width: 20px; }
-  .slot-chart { flex: none; height: calc(240px + var(--hands)); }
+  .slot-map { flex: none; height: calc(min(80vw, 340px) + 88px); }
+  .slot-chart { flex: none; height: calc(300px + var(--hands)); }
   .laps { overflow: visible; } .laps th { position: static; } .laps.has-s { overflow-x: auto; }
   .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--vid) + 56px); }
   .error { top: auto; bottom: var(--s3); }
