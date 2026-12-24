@@ -1,6 +1,5 @@
 // Where is the time? (WEB-217; community.md §4.9): two laps without names, held to the same place on the track, so that only their speeds and lines
 // tell which is quicker. After the guess they race by the clock, with the difference, the cause in figures and who drove them.
-import { CORNER_LEVEL } from '../compare/types'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import '../boards/board.css'
 import '../boards/puzzle.css'
@@ -131,7 +130,7 @@ function Told(props: { p: Puzzle }) {
       <section aria-label="The answer">
         <h2>Lap {q + 1} is {(a.totalMs! / 1000).toFixed(3)} s quicker</h2>
         <ul class="pz-gains">
-          {a.gains!.map((g) => <li key={g.n} class={g.n === a.corner ? 'top' : undefined}><span>C{g.n}</span><span class="track" aria-hidden="true"><i style={{ left: g.ms < 0 ? `${50 - (50 * -g.ms) / most}%` : '50%', width: `${(50 * Math.abs(g.ms)) / most}%` }} /></span><span>{Math.abs(g.ms) < CORNER_LEVEL ? 'Level' : gap(-g.ms / 1000)}</span><span class="k-meta">{p.guesses!.byCorner[g.n] ? `${p.guesses!.byCorner[g.n]} said` : ''}</span></li>)}
+          {a.gains!.map((g) => <li key={g.n} class={g.n === a.corner ? 'top' : undefined}><span>C{g.n}</span><span class="track" aria-hidden="true"><i style={{ left: g.ms < 0 ? `${50 - (50 * -g.ms) / most}%` : '50%', width: `${(50 * Math.abs(g.ms)) / most}%` }} /></span><span>{Math.abs(g.ms) < g.level ? 'Level' : gap(-g.ms / 1000)}</span><span class="k-meta">{p.guesses!.byCorner[g.n] ? `${p.guesses!.byCorner[g.n]} said` : ''}</span></li>)}
         </ul>
       </section>
       <section aria-label={`Corner ${a.corner} in figures`}>

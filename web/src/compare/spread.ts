@@ -1,0 +1,11 @@
+// Where a gap lies that no one corner holds (WEB-241): two laps can be apart by more than GPS can miss, and level in every part. Pure.
+import { type CompareAnswer, sumLevel } from './types'
+
+const NTH = ['first', 'middle', 'last'] as const
+/** The third of the lap where most of the gap between two laps came, by whole parts; null: in none, or by no more than GPS can tell. */
+export function thirdOf(a: Pick<CompareAnswer, 'parts' | 'unsteady'>, focus: number, ref: number): (typeof NTH)[number] | null {
+  const by = [0, 0, 0]
+  for (const p of a.parts) by[Math.min(2, Math.floor(1.5 * (p.from + p.to)))]! += p.ms[focus]! - p.ms[ref]!
+  const gap = by[0]! + by[1]! + by[2]!, all = Math.abs(gap), won = by.map((v) => v * Math.sign(gap)), most = Math.max(...won)
+  return most >= sumLevel(a, 'third', focus, ref) && most > all / 2 && most <= all ? NTH[won.indexOf(most)]! : null
+}

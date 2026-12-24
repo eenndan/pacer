@@ -5,7 +5,7 @@ import { openSend } from '../community/actions'
 import { likeAnalysis } from '../community/api/analyses'
 import type { Analysis } from '../community/types'
 import ComparePlayer from '../compare/ComparePlayer'
-import { lossesOf, partSays } from '../compare/say'
+import { lossesOf, partSays, summary } from '../compare/say'
 import type { CompareEngine, Span } from '../compare/types'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
@@ -48,7 +48,7 @@ export function useFinding(x: Analysis): string {
   const [finding, find] = useState('')
   useEffect(() => {
     let off = false
-    compared(x.a, x.b).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? l.lose[0] ?? l.gain[0]; if (!off && top) find(partSays(cmp, top.part, { names: [x.b.author.name, x.a.author.name], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass })) }, console.error)
+    compared(x.a, x.b).then(({ cmp }) => { const l = lossesOf(cmp, LAP, REF), top = l.lose.find((r) => r.corner) ?? l.lose[0] ?? l.gain[0]; const who = { names: [x.b.author.name, x.a.author.name], focus: LAP, ref: REF, alike: x.a.conditions === x.b.conditions && x.a.vehicleClass === x.b.vehicleClass }; if (!off) find(top ? partSays(cmp, top.part, who) : summary(cmp, who)[1] ?? '') }, console.error)
     return () => { off = true }
   }, [x.a.id, x.b.id])
   return finding

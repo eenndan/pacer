@@ -6,14 +6,18 @@ import type { Clip } from '../social/clipSync'
 export const MAX_LAPS = 4
 /** Lap against another person's lap: under this the two are level, grey, and never called a loss (docs/ACCURACY.md). */
 export const LEVEL_S = 0.07
-/** One corner against the same corner of another lap: its two edges are put in place by GPS, and a corner turns, so the error does not cancel as it
- *  does along a straight. Measured on laps whose truth is known (partTruth.ts; web/docs/next/compare.md §9). A way between two keeps LEVEL_S. */
-export const CORNER_LEVEL_S = 0.1
-/** Many parts taken together: all the straights, or all the corners that are left. */
-export const SUM_LEVEL_S = 0.12
-export const CORNER_LEVEL = Math.round(1000 * CORNER_LEVEL_S), SUM_LEVEL = Math.round(1000 * SUM_LEVEL_S)   // ms
-/** Under this many ms two laps are level in a part. The one place that says so. */
-export const partLevel = (p: { corner?: number | undefined }): number => (p.corner === undefined ? Math.round(1000 * LEVEL_S) : CORNER_LEVEL)
+/** What GPS can tell of a part of the lap, ms: twice the σ of a difference between two laps, measured on laps whose truth is known (partTruth.ts;
+ *  web/docs/next/compare.md §9). A corner's two edges are put in place by GPS, and it turns between them, so the error does not cancel as along a
+ *  straight; it is a distance, so in a slow corner it is more time. The second figure is for a lap whose clock is not steady (steady.ts). */
+const LEVELS = { corner: [100, 150], slow: [150, 200], way: [70, 120], /** All the straights together. */ ways: [140, 300], /** A third of the lap. */ third: [130, 180] } as const
+/** 58 km/h at the slowest point: under it a corner is a slow one, m/s. */
+export const SLOW_MS = 16
+/** What one lap asks for in a part; `min`: its slowest speed in the corner, none on the way between two. */
+export const levelOf = (min: number | undefined, unsteady: boolean): number => LEVELS[min === undefined ? 'way' : min < SLOW_MS ? 'slow' : 'corner'][unsteady ? 1 : 0]
+/** Under this many ms two laps, by their slots, are level in a part: the worse of the two decides. The one place that says so. */
+export const partLevel = (p: Pick<Part, 'level'>, i = 0, j = 1): number => Math.max(p.level[i] ?? 0, p.level[j] ?? 0)
+/** The same for many parts taken together. */
+export const sumLevel = (a: Pick<CompareAnswer, 'unsteady'>, of: 'ways' | 'third', i = 0, j = 1): number => LEVELS[of][a.unsteady[i] || a.unsteady[j] ? 1 : 0]
 /** 1.8 km/h, in m/s: under this two speeds are level. */
 export const LEVEL_MS = 0.5
 
@@ -26,14 +30,14 @@ export interface Aligned {
   real: boolean
 }
 /** A corner, or the way between two. from, to: fractions 0..1 of the reference. */
-export interface Part { name: string; corner?: number; from: number; to: number; /** Each lap's, slot order. */ ms: number[] }
+export interface Part { name: string; corner?: number; from: number; to: number; /** Each lap's, slot order. */ ms: number[]; /** What each lap asks for (levelOf): read by partLevel. */ level: number[] }
 /** One lap through one corner. Speeds m/s; brakeM: metres before the apex, null when not known. */
 export interface Through { entry: number; min: number; exit: number; brakeM: number | null }
 export interface CornerCard { n: number; left: boolean; turnDeg: number; enter: number; apex: number; exit: number; part: number; laps: Through[] }
 export type Span = readonly [from: number, to: number]
 export interface Spans { brake: Span[]; coast: Span[]; /** No GPS here. */ holes: Span[] }
 export interface CompareAsk { laps: LapTelemetry[]; ref: number; outline: Track['outline'] }
-export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[] }
+export interface CompareAnswer { laps: Aligned[]; parts: Part[]; corners: CornerCard[]; spans: Spans[]; /** Each lap's: its clock and its speed do not agree (steady.ts), so more is level. */ unsteady: boolean[] }
 
 export type Channel = 'delta' | 'speed' | 'across' | 'along' | 'pedals'
 export interface CompareState {

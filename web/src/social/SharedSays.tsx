@@ -11,7 +11,6 @@ import { lossOf } from './learn'
 import { LEARNER, stepsOf } from './lesson'
 import { to } from './routes'
 import './standing.css'
-import { CORNER_LEVEL } from '../compare/types'
 import { Failed, plural, useAsync } from './ui'
 
 const against = (p: LapPost, r: LapRef): string => {
@@ -25,7 +24,7 @@ async function mostIn(post: LapPost, from: LearnFrom): Promise<Most | null> {
   const w = await askCorners({ lap, mine, outline: track.track.outline })
   if (w.mineTurned) return null
   const r = stepsOf(w, lap.lengthM, false).find((s) => !s.blind[0] && !s.blind[1])
-  return r && lossOf(LEARNER, r.dMs) >= CORNER_LEVEL ? { n: r.n, ms: lossOf(LEARNER, r.dMs) } : null
+  return r && lossOf(LEARNER, r.dMs) >= r.levelMs ? { n: r.n, ms: lossOf(LEARNER, r.dMs) } : null
 }
 
 export default function SaysPanel(props: { post: LapPost; close: () => void }) {

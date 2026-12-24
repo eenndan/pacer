@@ -9,7 +9,6 @@ import { U, gap, kmh } from '../app/format'
 import { Segmented } from '../kit/controls'
 import { Icon } from '../kit/Icon'
 import './corners.css'
-import { CORNER_LEVEL, SUM_LEVEL } from '../compare/types'
 import { api } from './api'
 import type { CornersProps } from './CornersLater'
 import { askCorners } from './askCorners'
@@ -18,7 +17,7 @@ import { type Ref, telemetryOf } from './refs'
 import { Failed, useAsync } from './ui'
 
 const TOP = 5
-const tone = (ms: number, level = CORNER_LEVEL) => (Math.abs(ms) < level ? undefined : ms > 0 ? 'slower' : 'faster')
+const tone = (ms: number, level: number) => (Math.abs(ms) < level ? undefined : ms > 0 ? 'slower' : 'faster')
 
 export default function Corners(props: CornersProps) {
   const { post, vs, mine, isMine, at } = props
@@ -40,7 +39,7 @@ export default function Corners(props: CornersProps) {
   const two = (a: string, b: string) => <td><span>{a}</span><span class="b">{b}</span></td>
   const brake = (p: Pass) => (p.brakeM === null ? '—' : String(Math.round(p.brakeM * U.m)))
   const spoken = (r: CornerRow) => `C${r.n}, ${gap(r.dMs / 1000)} s: go there${props.film ? ' and play it' : ''}`
-  const sum = (name: ComponentChildren, ms: number, level = SUM_LEVEL) => <tr><th scope="row">{name}</th><td class={tone(ms, level)}>{gap(ms / 1000)}</td><td colSpan={props.onComment ? 5 : 4} /></tr>
+  const sum = (name: ComponentChildren, ms: number, level: number) => <tr><th scope="row">{name}</th><td class={tone(ms, level)}>{gap(ms / 1000)}</td><td colSpan={props.onComment ? 5 : 4} /></tr>
   return (
     <section class="crn" aria-labelledby="soc-cor" aria-busy={!d && !load.error}>
       <div class="crn-head">
@@ -58,13 +57,13 @@ export default function Corners(props: CornersProps) {
                 {shown.map((r) => (
                   <tr key={r.n} class={at !== null && r.enter <= at && at <= r.exit ? 'go now' : 'go'} onClick={() => props.onGo(r)}>
                     <th scope="row"><button type="button" class="link" aria-label={spoken(r)}>C{r.n}</button></th>
-                    <td class={tone(r.dMs)}>{gap(r.dMs / 1000)}</td>
+                    <td class={tone(r.dMs, r.levelMs)}>{gap(r.dMs / 1000)}</td>
                     {two(kmh(r.a.entry), kmh(r.b.entry))}{two(kmh(r.a.min), kmh(r.b.min))}{two(kmh(r.a.exit), kmh(r.b.exit))}{two(brake(r.a), brake(r.b))}
                     {props.onComment ? <td class="say"><button type="button" aria-label={`Comment on C${r.n}`} onClick={(e) => { e.stopPropagation(); props.onComment!(r as Corner) }}><Icon name="chat-circle" size={20} /></button></td> : null}
                   </tr>
                 ))}
-                {rest.length ? sum(<button type="button" class="link" onClick={() => setAll(true)}>{rest.length} more</button>, rest.reduce((s, r) => s + r.dMs, 0)) : null}
-                {sum('Straights', c.straightsMs)}
+                {rest.length ? sum(<button type="button" class="link" onClick={() => setAll(true)}>{rest.length} more</button>, rest.reduce((s, r) => s + r.dMs, 0), c.straightsLevelMs) : null}
+                {sum('Straights', c.straightsMs, c.straightsLevelMs)}
                 {sum('Lap', c.lapMs, LEVEL_MS)}
               </tbody>
             </table>

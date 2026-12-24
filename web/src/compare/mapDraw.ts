@@ -41,8 +41,9 @@ export const winners = (parts: readonly Part[]): (number | null)[] => parts.map(
   const { ms } = p
   let best = 0
   ms.forEach((v, i) => { if (v < ms[best]!) best = i })
-  const next = Math.min(...ms.filter((_, i) => i !== best))
-  return ms.length > 1 && Number.isFinite(ms[best]!) && next - ms[best]! >= partLevel(p) ? best : null
+  let next = -1
+  ms.forEach((v, i) => { if (i !== best && (next < 0 || v < ms[next]!)) next = i })
+  return next >= 0 && Number.isFinite(ms[best]!) && ms[next]! - ms[best]! >= partLevel(p, best, next) ? best : null
 })
 
 export type MapMode = 'quicker' | 'speed' | 'gain'
@@ -130,7 +131,7 @@ export function across(size: Size, v: MapAt, l: Line, f: number, d = 0.004): [nu
   return [x, y, -(by - ay) / len, (bx - ax) / len]
 }
 /** Seconds the focus lap loses (+) or wins (−) in a part; null while it is the reference or the part is level. */
-export const lossIn = (p: Part, focus: number): number | null => { const d = focus ? p.ms[focus]! - p.ms[0]! : 0; return Number.isFinite(d) && Math.abs(d) >= partLevel(p) ? d / 1000 : null }
+export const lossIn = (p: Part, focus: number): number | null => { const d = focus ? p.ms[focus]! - p.ms[0]! : 0; return Number.isFinite(d) && Math.abs(d) >= partLevel(p, 0, focus) ? d / 1000 : null }
 /** Each corner's name on the outside of the turn, with the focus lap's loss where it is not level; the largest first, none over another. */
 function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel, v: MapAt, ref: Line): void {
   const taken: [number, number, number, number][] = [], small = size.w < 520

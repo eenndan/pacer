@@ -53,9 +53,9 @@ The pieces are spread over five pages (lap, analysis, learn, head to head, my re
 
 | Figure | Rule | Basis |
 |---|---|---|
-| Corner time, lap against lap | Under **0.10 s: "level"**, grey, never green/red, never in a sentence as a loss | Measured, §9 |
+| Corner time, lap against lap | Under **0.10 s (0.15 s in a slow corner, or when a lap's timing is unsteady): "level"**, grey, never green/red, never in a sentence as a loss | Measured, §9 |
 | A way between two corners | Under 0.07 s, the same | §9 |
-| All the straights together | Under 0.12 s nothing is said of them | §9 |
+| All the straights together, a third of the lap | Under 0.14 s, 0.13 s nothing is said of them | §9 |
 | Lap time gap | Under 0.07 s: print it, call it level | same |
 | Min speed difference | Colour from 1.8 km/h (1.2 mph) | same, fix noise 0.62 km/h |
 | Entry/exit speed difference | Same 1.8 km/h | assumption: not measured for these edges |
@@ -63,7 +63,7 @@ The pieces are spread over five pages (lap, analysis, learn, head to head, my re
 | Lines on the map | Draw them, **never print a lateral distance** | refused §37: 1 m reads as 0.58 m |
 | Longitudinal g | Smoothed GPS speed derivative, not a pedal | `analysis/gmeter.ts` |
 
-One footer line: "Level by GPS: under 0.10 s in a corner, 0.07 s elsewhere. Lines from two cameras can sit 1-3 m apart." Different class or conditions: amber chip "Senior v Rental" / "Dry v Damp" beside the title, and the sentence never says "you lose", only "is quicker".
+One footer line: "Level by GPS: under 0.10 to 0.15 s in a corner, 0.07 s elsewhere (as the pair has it). Lines from two cameras can sit 1-3 m apart." Different class or conditions: amber chip "Senior v Rental" / "Dry v Damp" beside the title, and the sentence never says "you lose", only "is quicker".
 
 **Do not build** (refused, `studio/docs/refused-2026-09.md`): intervals on losses (§3), lift-to-brake hesitation (§9), rpm (§11), graded brake or throttle band (§12), "brake N m later" as advice (§16), early/late apex (§36), wide/tight in metres (§37), ideal-lap film (§31), predicted lap (§24), overdriving (§6). On *exported clips* also no scrolling delta band (§25) or sector chips (§26); on the *share card*, no per-corner cells (§27).
 
@@ -141,7 +141,7 @@ No lap has video: the stage becomes the map with the ghost race; same transport.
 
 ### P0-5 Where you lose time (the list)
 - Row: rank, part name, loss, 60 px sparkline of delta through the part, one reason, play. Sorted by `loss = part_focus - part_ref`, largest first; level ones folded under "7 more, level"; gains in a second group "Where you are quicker".
-- Losses within 0.10 s of the first of a rank share its rank (`1 = 1`): the top two are often not separable (§3 of the refusals).
+- Losses that GPS cannot tell from the first of a rank share its rank (`1 = 1`): the top two are often not separable (§3 of the refusals).
 - Reason = the first true of: brakes earlier (>= brake rule), min speed lower (>= 1.8), exit lower (>= 1.8), else blank. It is stated as a difference, not a cause.
 - **Tap: selects the part, sets `window = stretchOf(row)`, both videos jump to its start, play at 0.5x and loop; map zooms; card opens.** Tap again pauses. The next row while playing continues with no pause. This interaction is the product: under 150 ms to the first moving frame when clips are buffered (target, not measured).
 - "Walk all": plays each of the top 3 twice, then the next, with the sentence as a caption.
@@ -260,10 +260,26 @@ Error of a difference, |shown - true|, ms: **median / p90 / 2 sigma**.
 - With almost no GPS noise a corner still has 2 sigma of about 59 ms: laps on different lines, and the smoothing.
 - The desktop's 0.06 s for a corner is of laps that all drive one line.
 
-**The limits** (`compare/types.ts`, `partLevel`, the one place): the house rule, 2 sigma of the difference at the cleanest noise. A corner 0.10 s, a way between 0.07 s, all the straights together 0.12 s. A lap stays 0.07 s. At 0.10 s, 2.0% of the corners shown go the wrong way, and of corners truly within 0.03 s of each other 3.7% are shown (0.07 s: 3.6% and 11.9% on a smaller run).
+**The limits** (`compare/types.ts`, `partLevel` and `sumLevel`, the one place): the house rule, 2 sigma of the difference. Two things a shared lap shows by itself make it wider, and the worse of the two laps decides.
 
-**One limit for all corners, all pairs.** One recording would allow 0.08 s, but a shared lap does not say which recording it is from. A hairpin would ask for 0.14 s: at 0.10 s about 5-7% of what is shown there goes the wrong way. A limit that changes from corner to corner could not be told in one line.
+| Seconds | Steady clock | Unsteady clock |
+|---|---|---|
+| A corner | 0.10 | 0.15 |
+| A slow corner: under 58 km/h (16 m/s) at its slowest point | 0.15 | 0.20 |
+| The way between two | 0.07 | 0.12 |
+| All the straights together | 0.14 | 0.30 |
+| A third of the lap | 0.13 | 0.18 |
 
-**Not covered.** A shared lap does not say how good its GPS was or whether it had GPS9: from an older camera (Hero 5-10) or a poor sky a corner is only good to about 0.15 s. The gap that runs with the video is good to about 0.10 s in the middle of a lap (2 sigma), and is still called level under 0.07 s.
+A lap stays 0.07 s, and so does the gap that runs with the video.
 
-Nothing is dropped: a level part keeps its figure in the list, in grey, and the parts are still the lap to the millisecond. `npm run check -- truth` measures it again on 5 sets (4 s) and fails when a limit and its 2 sigma part ways; `npx tsx src/compare/part_check.ts --all` (2 min) prints the table.
+**A slow corner.** Turn, length and slowest speed were tried on five circuits (25 corners, 14 sets each). Length says nothing (a 38 m corner asked for 197 ms, a 48 m one for 59). The slowest speed does: an error of the GPS is a distance, so it is more time the slower the kart. Under 16 m/s every one of 12 corners asked for 121 to 197 ms, 2 sigma (0.15 s together); over it the other 13 for 38 to 145 (0.09 s together).
+
+**An unsteady clock** (`compare/steady.ts`). No lap, posted, in the library or in a file, says which GPS timed it, and the file format is not changed for it. The trace shows it: GPS5 dates its fixes by a packet a second, up to 0.1 s late, so over a second or two the lap's clock comes and goes against the speed the receiver measured. The sigma of that, over 1.5 s either side, is 6-10 ms with GPS9 and a good sky, 13-27 with GPS5, 9-16 with GPS9 and the middle recording's noise; 12 is the cut. All of 600 GPS5 laps are over it, 1 of 600 good GPS9 ones, and about 6 in 10 of the noisier. All 210 sample laps are at 0.3-0.4. The desktop's own mark of degraded timing (fixes rejected, dropouts) is not in a shared lap and is not used; where the GPS was away the part is "No GPS here", as before.
+
+**Measured**, two recordings, 2 sigma in ms, the three circuits of `truth.ts`: GPS9 at noise 1.9: corner 87, slow corner 143, way 53, all the ways 123, a third 116. GPS5: 138, 185, 120, 310, 163. Of the corners shown, 1.5% go the wrong way (GPS5: 3.5%); of those truly within 0.03 s, 3.0% are shown (2.8%).
+
+**When no part is over its limit but the laps are apart** (0.07 s or more), that is said: the straights, one way, or the third of the lap that has most of it, each only over its own limit; else "It is spread over the lap, a little in many places."
+
+**Not covered.** Synthetic receivers, not real files, set these figures; no GPS5 camera has been timed against official timing (docs/ACCURACY.md). A lap time between two GPS5 laps is itself only good to about 0.13 s and is still called level under 0.07 s. The running gap is good to about 0.10 s in the middle of a lap.
+
+Nothing is dropped: a level part keeps its figure in the list, in grey, and the parts are still the lap to the millisecond. `npm run check -- truth` measures it again (about 5 s) and fails when a limit and its 2 sigma part ways, or when the two receivers are not told apart; `npx tsx src/compare/part_check.ts --all` (about 80 s) prints more receivers.

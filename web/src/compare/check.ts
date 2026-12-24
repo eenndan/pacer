@@ -10,7 +10,7 @@ import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { decidedIn, raceAt, raceLength } from './race'
 import { gapOf, lossAt, lossesOf, mostIn, partSays, stretchSays, summary } from './say'
-import type { CompareAnswer, Through } from './types'
+import { type CompareAnswer, type Through, levelOf } from './types'
 import { compareMany } from './work'
 
 let failed = 0
@@ -126,8 +126,8 @@ const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAns
     for (let i = 0; i < n; i++) for (let j = 1; j <= 10; j++) t.push(5 * i + sum(laps[k]!.slice(0, i)) / 1000 + (all[k]![i]! * j) / 1e4)
     return { lengthM: 100 * n, t, speed: t.map(() => 20), x: t.map((_, i) => 10 * i), y: t.map(() => 0), minSpeed: 20, maxSpeed: 20 }
   }
-  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!) }))
-  return { laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
+  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, false)) }))
+  return { unsteady: laps.map(() => false), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
     corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
 }
 const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
@@ -139,7 +139,10 @@ eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2]
 eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.11 s in C1.', 'You are quicker in C3 (0.10 s).'])
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
-eq('everywhere', summary(typed([none, [20, 40, 20, 40, 0, 40, 0]]), you).slice(1), ['It is a little everywhere: no corner holds 0.10 s of it.'])
+eq('everywhere', summary(typed([none, [10, 60, 10, 40, 0, 40, 0]]), you).slice(1), ['It is spread over the lap, a little in many places.'])
+eq('...in a third', summary(typed([none, [0, 0, 10, 20, 0, 90, 60]]), you).slice(1), ['Most of it is in the last third of the lap, a little in many places.'])
+eq('...of a quicker lap', summary(typed([none, [0, 0, -10, -20, 0, -90, -60]]), you).slice(1), ['Most of it is in the last third of the lap, a little in many places.'])
+eq('...one way', summary(typed([none, [0, 60, 0, 50, 0, 40, 80]]), you).slice(1), ['0.08 s of it is on the way from way 3, the rest a little in many places.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
 const ranks = lossesOf(typed([none, [0, 300, 200, 180, 90, 110, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
 eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 2, ''], ['way 2', 5, '']])
@@ -169,6 +172,8 @@ eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [
   if (Math.abs(raceLength(r.laps) - 35.34) > 1e-9) fail(`the race lasts ${raceLength(r.laps)}`)
   eq('where it was decided', decidedIn(r), { part: 1, winner: 1, second: 0, gainMs: 300 })
   { const l = lossesOf(typed([none, [69, 99, 70, 100, 0, -99, -70]]), 1), names = (r: { name: string }[]) => r.map((x) => x.name); eq('one limit for a way, one for a corner', { lose: names(l.lose), level: names(l.level), gain: names(l.gain), blind: names(l.blind) }, { lose: ['C2', 'way 1'], level: ['way 0', 'C1', 'way 2', 'C3'], gain: ['way 3'], blind: [] }) }
+  // The worse of the two laps decides; a third lap on the table changes nothing between them.
+  { const l = typed([none, [0, 120, 0, 120, 0, 0, 0], none]); l.parts[1]!.level = [100, 150, 100]; l.parts[3]!.level = [100, 100, 200]; eq('a slow corner, an old camera', [lossesOf(l, 1).lose.map((x) => x.name), lossesOf(l, 0, 1).gain.map((x) => x.name), levelOf(12, false), levelOf(12, true), levelOf(undefined, true)], [['C2'], ['C2'], 150, 200, 120]) }
   eq('nowhere', decidedIn(typed([none, [0, 50, 0, 0, 0, 0, 0]])), null)
 }
 // ...and every pair of the sample says something, with no figure missing.

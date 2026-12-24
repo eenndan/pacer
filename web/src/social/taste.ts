@@ -1,6 +1,6 @@
 // What this place is, in one look (WEB-228): in the first visitor's card two of the sample's laps are driven, seen from above, with the difference
 // where they are. The laps and the figure are the ones the studio opens on. Two rounds, then it stands still until it is pointed at.
-import { factsOf, type Facts } from '../community/facts'
+import { clearest, factsOf, type Facts } from '../community/facts'
 import { lapsOf, reader } from '../community/reader'
 import { inkOf } from '../app/ink'
 import { drawDots, toPx } from '../compare/mapDraw'
@@ -12,18 +12,19 @@ import './taste.css'
 
 const RATE = 2, ROUNDS = 2, GAP_S = 1.4, ACROSS_M = 130   // times as fast as driven; a gap one can see
 
-/** A record and a lap of the same class and weather some way behind it. */
+/** A record and a lap of the same class and weather some way behind it, with a corner that says where. */
 export async function two(): Promise<[LapPost, LapPost] | null> {
   const r = await reader(), boards = new Map<string, LapPost[]>()
   for (const p of r.posts) if (ranked(p) && !p.mine) { const k = `${p.track.id}|${p.vehicleClass}|${p.conditions}`; boards.set(k, [...(boards.get(k) ?? []), p]) }
-  let best: [LapPost, LapPost] | null = null, off = Infinity
+  const some: { of: [LapPost, LapPost]; off: number }[] = []
   for (const all of boards.values()) {
     const [a, ...rest] = rankLaps(all).map((e) => e.post)
-    for (const b of rest) { const d = Math.abs(b.lapTimeS - a!.lapTimeS - GAP_S); if (d < off) { off = d; best = [a!, b] } }
+    for (const b of rest) some.push({ of: [b, a!], off: Math.abs(b.lapTimeS - a!.lapTimeS - GAP_S) })
   }
+  const near = some.sort((p, q) => p.off - q.off).slice(0, 6), known = await lapsOf(near.flatMap((x) => x.of.map((p) => p.id)), r)
+  const best = (await clearest(near.flatMap(({ of: [b, a] }) => { const p = known.get(b.id), q = known.get(a.id); return p && q ? [[p, q] as const] : [] })))?.slice().reverse()
   if (!best) return null
-  const laps = await lapsOf(best.map((p) => p.id), r), [a, b] = best.map((p) => laps.get(p.id))
-  return a && b ? [a, b] : null
+  return best as [LapPost, LapPost]
 }
 
 type Lap = Facts['laps'][0]['lap']

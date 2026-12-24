@@ -10,11 +10,13 @@ import type { TrackSeed } from '../analysis/track'
 const DS = 0.5, G = 9.80665, D2R = Math.PI / 180
 /** A straight in metres, or a corner: degrees (+ left) and radius. */
 export type Leg = readonly [number] | readonly [number, number]
-export const TRACKS: Record<'club' | 'fast', readonly Leg[]> = {
+export const TRACKS: Record<'club' | 'fast' | 'tight', readonly Leg[]> = {
   // synth_gopro.LAYOUT: 971 m, corners of 12 to 26 m radius.
   club: [[230], [-100, 15], [60], [-60, 24], [150], [50, 22], [60], [-90, 18], [120], [-130, 12], [80], [70, 26], [70], [-100, 24]],
   // Longer, with two sweepers, a kink and two hairpins.
   fast: [[300], [-70, 55], [90], [-110, 30], [170], [35, 60], [120], [-160, 11], [60], [85, 20], [70], [-140, 38]],
+  // Three hairpins, at 40 to 55 km/h.
+  tight: [[250], [-175, 14], [120], [85, 30], [80], [-160, 9], [90], [60, 20], [60], [-170, 18]],
 }
 
 export function dice(seed: number) {

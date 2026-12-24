@@ -22,11 +22,11 @@ export function useGapWords(a: LapPost, b: LapPost): string {
   const gap = a.lapTimeS - b.lapTimeS, [quick, slow] = gap < 0 ? [a, b] : [b, a], [corner, set] = useState<string | null>(null)
   useEffect(() => {
     let on = true
-    const t = setTimeout(() => void factsOf(slow, quick).then((f) => { if (on) set(keyCorner(f)) }, () => {}), 300)
+    const t = setTimeout(() => void factsOf(slow, quick).then((f) => { if (on) set(keyCorner(f) ?? '') }, () => {}), 300)
     return () => { on = false; clearTimeout(t) }
   }, [a.id, b.id])
   if (Math.abs(gap) < LEVEL_S) return 'Level: under 0.07 s apart.'
-  return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
+  return `${quick.author.name} is ${Math.abs(gap).toFixed(3)} s quicker.${corner === '' ? ' A little in many places.' : corner ? ` ${corner.replace(', ', `: ${slow.author.name} `)}.` : ''}`
 }
 
 /** `a` in the first colour. The tap opens `href`, or the comparison. */

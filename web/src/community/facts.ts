@@ -2,7 +2,7 @@
 // the sum (compare/ask.ts, as for the full comparison); each pair is asked once.
 import { U, kmh } from '../app/format'
 import { askCompare } from '../compare/ask'
-import { CORNER_LEVEL, LEVEL_S, type Aligned, type Part } from '../compare/types'
+import { LEVEL_S, type Aligned, type Part } from '../compare/types'
 import { api } from '../social/api'
 import type { LapPost, Track } from '../social/contracts'
 import { BRAKE_M, comparedOf, takeaway, type Compared, type Corner, type CornerRow } from '../social/learn'
@@ -19,7 +19,7 @@ export interface Facts {
   compared: Compared
   /** Both laid on a's places, a first; and the lap in parts, `ms` in that order: what CompareCard.tsx draws. */
   laps: Aligned[]; parts: Part[]
-  /** Where a loses at least CORNER_LEVEL, the most first. */
+  /** Where a loses at least the corner's level, the most first. */
   lost: CornerRow[]
   /** And where it gains that much. */
   won: CornerRow[]
@@ -38,10 +38,16 @@ export function factsOf(a: LapPost, b: LapPost): Promise<Facts> {
 }
 async function work(a: LapPost, b: LapPost): Promise<Facts> {
   const [la, lb, track] = await Promise.all([api.telemetry(a.id), api.telemetry(b.id), trackOf(a.track.id)])
-  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners }, 1)
-  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, ms = CORNER_LEVEL, level = !same && Math.abs(dS) < LEVEL_S
-  return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= ms).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -ms).sort((p, q) => p.dMs - q.dMs),
+  const { laps, parts, ...more } = await askCompare({ laps: [la, lb], ref: 0, outline: track?.outline ?? [] }), { corners, compared } = comparedOf({ parts, corners: more.corners, unsteady: more.unsteady }, 1)
+  const dS = Math.round((a.lapTimeS - b.lapTimeS) * 1000) / 1000, same = a.author.id === b.author.id, level = !same && Math.abs(dS) < LEVEL_S
+  return { a, b, dS, level, corners, compared, laps, parts, lost: compared.rows.filter((r) => r.dMs >= r.levelMs).sort((p, q) => q.dMs - p.dMs), won: compared.rows.filter((r) => r.dMs <= -r.levelMs).sort((p, q) => p.dMs - q.dMs),
     line: level ? `Level: ${Math.abs(dS).toFixed(2)} s apart.` : takeaway(compared, { is: 'a', name: same ? 'this lap' : a.author.name, other: same ? 'the other' : b.author.name }) }
+}
+/** Of these pairs, the slower lap first, the first in which a corner says where the time went; none does: the first. What a page opens on by itself
+ *  is to have an answer. */
+export async function clearest(all: readonly (readonly [LapPost, LapPost])[], most = 6): Promise<readonly [LapPost, LapPost] | null> {
+  for (const p of all.slice(0, most)) if ((await factsOf(...p)).lost.length) return p
+  return all[0] ?? null
 }
 let tracks: Promise<Track[]> | null = null
 const trackOf = async (id: string): Promise<Track | undefined> => {

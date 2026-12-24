@@ -1,5 +1,6 @@
 // Where the studio's laps come from (WEB-212): shared laps, the open recording, my library; whom to put beside a lap; and what this browser
 // remembers of the comparisons made.
+import { isSample } from '../world/poster'
 import { store as app } from '../app/store'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { api } from '../social/api'
@@ -121,6 +122,10 @@ export async function besides(x: Slot): Promise<[Slot, Slot] | [Slot]> {
     const own = mine.filter((p) => p.id !== post.id), best = own.find((p) => p.vehicleClass === post.vehicleClass) ?? own[0]
     if (best) return [x, fromPost(best)]
   }
+  // A sample lap beside another: the quickest whose comparison has an answer, not always the record.
+  const quicker = isSample(post) ? board.filter((e) => e.post.lapTimeS < post.lapTimeS && isSample(e.post)).map((e) => [post, e.post] as const) : []
+  const shown = quicker.length > 1 ? await import('../community/facts').then((m) => m.clearest(quicker)).catch(() => null) : null
+  if (shown) return [fromPost(shown[1]), x]
   const list = board.filter((e) => e.post.author.id !== post.author.id), any = all.filter((e) => e.post.author.id !== post.author.id), next = list.find((e) => e.post.lapTimeS <= post.lapTimeS) ?? list[0] ?? any[0]
   if (!next) {
     const other = (await friends())[0] ?? (post.mine ? await myBestBeside(x) : null)
