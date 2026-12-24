@@ -75,8 +75,9 @@ for (const t of w.tracks) {
 if (unmatched) fail(`${unmatched} of ${pairs} pairs are not matched by corner`)
 if (strip > 0.004) fail(`a part is ${strip} s from what the delta gains through it`)
 
-// Four metres more road in one corner: outside it no time is lost or won, and the delta says so: 0.029 s, but for one corner
-// of one lap, 0.041 s since a lap is matched 10 m to the side too (align.ts REACH_M: on a real recording that took up to 0.8 s off what was wrong).
+// Four metres more road in one corner: outside it no time is lost or won, and the delta says so to 0.045 s. It was 0.032 while a lap
+// was laid on the line by the metres between its corners (before WEB-269): right for this lap, which has no GPS error and one wide corner, and wrong by
+// far more for real ones. By its shape alone a corner driven wide and a GPS that is off look a little alike, and that little is what is left here.
 let worst = 0, naive = 0, corners = 0
 for (const t of w.tracks) for (const p of w.posts.filter((p) => p.track.id === t.id).slice(0, 6)) {
   const a = lapOf(p.id), n = a.t.length - 1
@@ -144,8 +145,8 @@ const typed = (laps: number[][], through: Partial<Through>[][] = []): CompareAns
     for (let i = 0; i < n; i++) for (let j = 1; j <= 10; j++) t.push(5 * i + sum(laps[k]!.slice(0, i)) / 1000 + (all[k]![i]! * j) / 1e4)
     return { lengthM: 100 * n, t, speed: t.map(() => 20), x: t.map((_, i) => 10 * i), y: t.map(() => 0), minSpeed: 20, maxSpeed: 20 }
   }
-  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, false)) }))
-  return { unsteady: laps.map(() => false), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
+  const parts = laps[0]!.map((_, k) => ({ name: k % 2 ? `C${(k + 1) / 2}` : `way ${k / 2}`, ...(k % 2 ? { corner: (k + 1) / 2 } : {}), from: k / n, to: (k + 1) / n, ms: all.map((m) => m[k]!), level: all.map(() => levelOf(k % 2 ? 20 : undefined, 0)) }))
+  return { unsteady: laps.map(() => 0), laps: laps.map((_, k) => ({ lap: lap(k), warp: [], real: true })), parts, spans: laps.map(() => ({ brake: [], coast: [], holes: [] })),
     corners: parts.flatMap((p, k) => (p.corner ? [{ n: p.corner, left: true, turnDeg: 90, enter: p.from, apex: (p.from + p.to) / 2, exit: p.to, part: k, laps: laps.map((_, i) => ({ entry: 20, min: 12, exit: 18, brakeM: 20, ...through[i]?.[p.corner! - 1] })) }] : [])) }
 }
 const none = [0, 0, 0, 0, 0, 0, 0], you = { names: ['Owl', 'You'], focus: 1 }
@@ -191,7 +192,7 @@ eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [
   eq('where it was decided', decidedIn(r), { part: 1, winner: 1, second: 0, gainMs: 300 })
   { const l = lossesOf(typed([none, [69, 99, 70, 100, 0, -99, -70]]), 1), names = (r: { name: string }[]) => r.map((x) => x.name); eq('one limit for a way, one for a corner', { lose: names(l.lose), level: names(l.level), gain: names(l.gain), blind: names(l.blind) }, { lose: ['C2', 'way 1'], level: ['way 0', 'C1', 'way 2', 'C3'], gain: ['way 3'], blind: [] }) }
   // The worse of the two laps decides; a third lap on the table changes nothing between them.
-  { const l = typed([none, [0, 120, 0, 120, 0, 0, 0], none]); l.parts[1]!.level = [100, 150, 100]; l.parts[3]!.level = [100, 100, 200]; eq('a slow corner, an old camera', [lossesOf(l, 1).lose.map((x) => x.name), lossesOf(l, 0, 1).gain.map((x) => x.name), levelOf(12, false), levelOf(12, true), levelOf(undefined, true)], [['C2'], ['C2'], 150, 200, 120]) }
+  { const l = typed([none, [0, 120, 0, 120, 0, 0, 0], none]); l.parts[1]!.level = [100, 150, 100]; l.parts[3]!.level = [100, 100, 200]; eq('a slow corner, an old camera', [lossesOf(l, 1).lose.map((x) => x.name), lossesOf(l, 0, 1).gain.map((x) => x.name), levelOf(12, 0), levelOf(12, 1), levelOf(undefined, 1)], [['C2'], ['C2'], 150, 200, 120]) }
   eq('nowhere', decidedIn(typed([none, [0, 50, 0, 0, 0, 0, 0]])), null)
 }
 // ...and every pair of the sample says something, with no figure missing.
