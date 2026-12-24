@@ -21,3 +21,5 @@ export function gainLine(t: Tale): { head: string; line: string } {
   if (g.third) return { head: `The ${THIRD[g.third.n - 1]} third gave the most`, line: `${g.third.byS.toFixed(3)} s of the ${g.byS.toFixed(3)} s came there` }
   return { head: `${g.byS.toFixed(3)} s found`, line: `Since lap ${g.firstN}` }
 }
+/** With nobody ahead: only what the laps here say. A track nobody else shared is not one that was won. */
+export const alone = (t: Tale): { head: string; line: string } => (t.place?.rank === 1 && t.place.drivers > 1 ? { head: 'Nobody quicker here', line: t.mine ? 'Yours to defend' : '' } : { head: 'Nobody to chase here yet', line: '' })

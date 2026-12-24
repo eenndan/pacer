@@ -124,7 +124,7 @@ export default function DuelPage({ args: [id = ''] }: PageProps) {
               <RaceMap face={got.face} users={[d[left].user, d[right].user]} names={names} part={part} window={cut ? [Math.max(0, cut.from - 0.01), Math.min(1, cut.to + 0.015)] : null} auto />
               {cut ? <p class="du-cut"><b>C{cut.corner}</b> {cut.by === null ? 'Level here' : <><span class={`s${cut.by}`}>{names[cut.by]}</span> {names[cut.by] === 'You' ? 'take' : 'takes'} <span class="tnum">{(Math.abs(cut.ms) / 1000).toFixed(2)} s</span></>}<button type="button" class="k-btn small" onClick={() => pick(null)}>Whole lap</button></p> : null}
             </>
-          ) : a && b ? <><Skeleton h={150} radius={18} /><Skeleton h={320} radius={18} /></> : d.state === 'running' || d.state === 'asked' ? <Empty title={d.me && !d[d.me].lap ? 'Your lap goes here' : 'Waiting for two laps'} icon="flag-checkered" {...(d.me && d.state === 'running' && !d[d.me].lap ? { action: { label: 'Add a lap', onClick: shareALap } } : {})} /> : null}
+          ) : a && b ? <><Skeleton h={150} radius={18} /><Skeleton h={320} radius={18} /></> : d.state === 'running' || d.state === 'asked' ? <Empty title={d.me && !d[d.me].lap ? 'Your lap goes here' : 'Waiting for two laps'} icon="flag-checkered" /> : null}
         </div>
         <aside>
           {vs ? <p class="du-against"><Avatar user={vs.user} size={36} /><span>You and {vs.user.name}</span><b class="tnum">{vs.won} : {vs.lost}</b></p> : null}

@@ -22,7 +22,7 @@ import { shareALap } from '../social/shareFirst'
 import { lineOf } from '../social/ui'
 import { numbers, paintRecap } from '../recap/picture'
 import { type Tale, taleOfSession, taleOfTime, timeOf } from '../recap/work'
-import { type CardKind, cardsOf, gainLine, placeLine, whose } from '../recap/words'
+import { alone, type CardKind, cardsOf, gainLine, placeLine, whose } from '../recap/words'
 import type { PageProps } from './index'
 import '../duels/duels.css'
 import '../recap/recap.css'
@@ -81,7 +81,7 @@ function Card(props: { t: Tale; kind: CardKind; on: boolean; near: boolean }) {
       {head('Track by track')}
       <ul class="rc-grounds">{t.time!.grounds.slice(0, 4).map((g) => <li key={`${g.id}${g.vehicleClass}`}><a href={to.track(g.id)}><TrackArt line={g.line} bare /><span><b>{g.name}</b><LapTime s={g.bestS} />{g.gainS ? <DeltaPill s={-g.gainS} size="s" bare /> : <small>{g.laps === 1 ? '1 lap' : `${g.laps} laps`}</small>}</span></a></li>)}</ul></>
     case 'next': { const c = t.next; return <>
-      {head(c ? `Next: C${c.corner}` : n ? 'Next: the small ones' : 'Nobody quicker here', c ? <>{n!.user.name} is <b class="tnum">{(-c.ms / 1000).toFixed(2)} s</b> quicker there</> : n ? 'No corner costs more than 0.07 s' : t.mine ? 'Yours to defend' : undefined)}
+      {head(c ? `Next: C${c.corner}` : n ? 'Next: the small ones' : alone(t).head, c ? <>{n!.user.name} is <b class="tnum">{(-c.ms / 1000).toFixed(2)} s</b> quicker there</> : n ? 'No corner costs more than 0.07 s' : alone(t).line)}
       <div class="rc-art">{c && n?.face && props.near ? <RaceMap face={n.face} users={[t.who, n.user]} names={[t.mine ? 'You' : t.who.name, n.user.name]} window={[Math.max(0, c.from - 0.01), Math.min(1, c.to + 0.015)]} part={c.part} auto bare /> : b ? <TrackArt line={b.line} run={on} bare /> : null}</div>
       <Next t={t} /></> }
   }

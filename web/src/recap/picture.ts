@@ -3,7 +3,7 @@ import { lapTime } from '../app/format'
 import { BG, chip, type Ctx, FG, FG2, floodlight, helmet, mark, ME, RIVAL, say, time, track, W } from '../duels/ink'
 import { cutsOf } from '../duels/faceOff'
 import { HEAT, HEAT_N } from '../kit/theme'
-import { type CardKind, gainLine, placeLine, whose } from './words'
+import { alone, type CardKind, gainLine, placeLine, whose } from './words'
 import type { Tale } from './work'
 
 export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
@@ -58,8 +58,8 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
     const cells = numbers(t), y0 = top + 330 + h * 0.3, rh = (foot - y0) / Math.ceil(cells.length / 2)
     cells.forEach(([v, name], i) => { const x = M + (i % 2) * (most / 2), y = y0 + Math.floor(i / 2) * rh + rh * 0.62; say(c, String(v), x, y, { px: 130, weight: 800, track: -0.04 }); say(c, name, x + 4, y + 50, { px: 36, weight: 550, ink: FG2, track: 0 }) })
   } else {
-    title(t.next ? `Next: C${t.next.corner}` : t.near ? 'Next: the small ones' : 'Nobody quicker here')
-    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? 'No corner costs more than 0.07 s' : 'Yours to defend')
+    title(t.next ? `Next: C${t.next.corner}` : t.near ? 'Next: the small ones' : alone(t).head)
+    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? 'No corner costs more than 0.07 s' : alone(t).line)
     if (b) { const line = t.near?.face?.laps[0] ?? b.line, at = track(c, line, { x: M + 20, y: top + 320, w: most - 40, h: foot - top - 400 }, t.next ? (f) => (f >= t.next!.from && f <= t.next!.to ? '#ffb21e' : '#55555f') : undefined); if (t.next) { const [x, y] = at((t.next.from + t.next.to) / 2); chip(c, `C${t.next.corner}`, x, y - 34, '#ffb21e', BG, 46, 'center') } }
   }
   if (t.sample || t.near?.post) say(c, 'Sample drivers', W / 2, h - (tall ? 236 : 24), { px: 24, weight: 600, align: 'center', ink: '#8b8b96', track: 0 })
