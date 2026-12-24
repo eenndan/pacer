@@ -338,7 +338,7 @@ const STAGED = '~restoring'
 async function undo({ laps, files }: Staged): Promise<void> {
   const posts = new Map(await Promise.all([...new Set([...laps, ...files.map((f) => f.slice(0, -4))])].map(async (id) => [id, (await get<{ post: KeptPost }>('social', `post:${id}`))?.post] as const)))
   for (const f of files) { const [id, ext] = [f.slice(0, -4), f.slice(-3)], m = posts.get(id)?.media; if (ext === 'mp4' ? m?.state !== 'ready' : !m?.poster) await removeClip(id, ext) }
-  await put([...laps.filter((id) => !posts.get(id)).flatMap((id): Write[] => [{ store: 'social', del: `~tele:${id}` }, { store: 'social', del: `~trace:${id}` }]), { store: 'social', del: STAGED }])
+  await put([...laps.filter((id) => !posts.get(id)).flatMap((id): Write[] => [{ store: 'social', del: `~tele:${id}` }, { store: 'social', del: `~trace:${id}` }, { store: 'social', del: `~clock:${id}` }]), { store: 'social', del: STAGED }])
 }
 /** After a page that was closed half-way through a restore; nothing while one is under way. */
 export const tidy = (): Promise<void> => alone(async () => { const s = await get<Staged>('social', STAGED); if (s) await undo(s) }).catch(() => {})
@@ -357,7 +357,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     for (const p of h.parts) {
       const ops: Write[] = []
       signal.throwIfAborted()
-      if (wanted.size) for (const v of await listOf(p)) { const l = lap(v); if (!l || !wanted.delete(l.post.id)) continue; ops.push({ store: 'social', put: { id: `~trace:${l.post.id}`, trace: l.post.trace } }, ...(l.telemetry ? [{ store: 'social' as const, put: { id: `~tele:${l.post.id}`, telemetry: l.telemetry } }] : [])) }
+      if (wanted.size) for (const v of await listOf(p)) { const l = lap(v); if (!l || !wanted.delete(l.post.id)) continue; ops.push({ store: 'social', put: { id: `~trace:${l.post.id}`, trace: l.post.trace } }, { store: 'social', del: `~clock:${l.post.id}` }, ...(l.telemetry ? [{ store: 'social' as const, put: { id: `~tele:${l.post.id}`, telemetry: l.telemetry } }] : [])) }
       await put(ops)
     }
     let done = 0

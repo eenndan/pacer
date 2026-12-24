@@ -3866,6 +3866,17 @@ if (diaryFx) {
   eq('where it hides', [SG.hiding(b3), SG.hiding(SG.bestOf(three.slice(0, 2), [{ n: 1 }], parts, 'b')), SG.hiding(SG.bestOf(three, [{ n: 1 }], parts, null)), SG.hiding(SG.bestOf([three[0], three[1], clk('4', 'b', 11, 4)], [{ n: 1 }], [parts[0], parts[1], [3000, 4500, 3500]], 'b'))],
     ['Your best parts add up to a lap 0.200 s quicker than your best one: all of that is in Line – C1.', 'You have one lap in this class here. With a second one, this shows where your own best lap is hiding.', '', 'Your best lap already has your best time through every part of the track.'])
   eq('nothing to put together', [SG.bestOf([], [{ n: 1 }], [], null), SG.bestOf(three, [], [], null)], [null, null])
+  // WEB-195: a lap's clock kept apart gives back every digit, or is not taken for one.
+  const LC = await import('../social/clocks.ts')
+  for (let k = 0; k < 200; k++) {
+    const n = 2 + ((k * 37) % 1000), t = [0]
+    for (let i = 1, ms = 0; i < n; i++) t.push((ms += (i * 7919 + k * 104729) % (k % 9 ? 140 : 65536)) / 1000)
+    const lap = t[n - 1], c = LC.pack(t, lap)
+    if (!c || JSON.stringify(LC.unpack(c, lap)) !== JSON.stringify(t)) fail(`a clock of ${n} samples does not come back as it was`)
+    if (LC.unpack(c, lap + 0.001) || LC.unpack(c.slice(0, -1), lap + 1) || LC.unpack([...c], lap)) fail('a clock of another lap is taken')
+  }
+  eq('no clock made of it', [[0, 0.0005, 1], [0, 2, 1], [0, 70, 71], [0], [0, NaN, 1]].map((t) => LC.pack(t, t.at(-1))), [null, null, null, null, null])
+  eq('nor one of another time', [LC.pack([0, 1, 2], 2.5), LC.unpack(undefined, 1) ?? null], [null, null])
   let nParts = 0, gained = 0
   for (const t of w.tracks) for (const cls of new Set(w.posts.filter((p) => p.track.id === t.id).map((p) => p.vehicleClass))) {
     const of = w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls).reverse(), clocks = of.map((p) => ({ ...p, t: full.get(p.id)().t }))

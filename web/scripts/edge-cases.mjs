@@ -13587,6 +13587,59 @@ print(json.dumps({
     return `${n} tables as counted from ${laps.length} laps, in the address and over a reload; ${said.join(', ')}, as on the Records page; 9 corners named on the outline; inside 360, 768 and 1280 px; 0 foreign requests`
   },
 
+  // WEB-195. The best of everyone reads each lap's telemetry once: from then on its clock's own record. Without that record, or with one
+  // that is not of the lap, the telemetry is read again and the page says the same; a lap deleted takes its clock along.
+  async 'class-clocks'(page) {
+    const out = foreign(page), H = '#/track/quillmere?class=Senior', OWN = lapId(0)
+    await page.context().addInitScript(() => {
+      window.__asked = { tele: 0, clock: 0 }
+      const was = IDBObjectStore.prototype.get
+      IDBObjectStore.prototype.get = function (k) { const m = /^~(tele|clock):/.exec(k); if (m) window.__asked[m[1]]++; return was.call(this, k) }
+    })
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card canvas')
+    await page.evaluate(seedSocial, { mine: 48, others: 800, comments: 0, reactions: 0, recordings: 8, telemetry: true })
+    const visit = async () => {
+      await page.goto('about:blank')
+      await page.goto(page.base + H)
+      await page.waitForSelector('.soc-bestof[aria-busy=false] table')
+      await page.click('.soc-bestof-head >> text=Track order')
+      return page.evaluate(() => ({ ...window.__asked, says: document.querySelector('.soc-bestof').innerText }))
+    }
+    const clocks = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.bound('~clock:', '~clock;')); g.onsuccess = () => { o.result.close(); ok(g.result.map((r) => [r.id.slice(7), r.clock.byteLength])) } } }))
+    const kept = async (n) => { let now; for (let i = 0; i < 100; i++) { now = await clocks(); if (now.length === n) return now; await page.waitForTimeout(100) } return expect(false, `${now.length} clocks kept, not ${n}`) }
+    const first = await visit(), n = first.tele
+    expect(n > 40 && first.clock === n, `the first time: ${first.tele} telemetries, ${first.clock} clocks asked for`)
+    const made = await kept(n)
+    expect(made.every(([, b]) => b === 1602) && made.some(([id]) => id === OWN), `the clocks: ${JSON.stringify(made.slice(0, 3))}`)
+    const again = await visit()
+    expect(!again.tele && again.clock === n && again.says === first.says, `the second time ${again.tele} telemetries are read; it says ${again.says === first.says ? 'the same' : `${again.says} — before: ${first.says}`}`)
+    await step('one missing, one of another lap, one cut short, one that is no clock', async () => {
+      await page.evaluate((ids) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'); t.oncomplete = () => { o.result.close(); ok() }
+        s.delete(`~clock:${ids[0]}`)
+        s.put({ id: `~clock:${ids[1]}`, clock: new Uint16Array(801).fill(40) })
+        const g = s.get(`~clock:${ids[2]}`)
+        g.onsuccess = () => s.put({ ...g.result, clock: g.result.clock.slice(0, 700) })
+        s.put({ id: `~clock:${ids[3]}`, clock: 'x' }) } }), made.map(([id]) => id).slice(0, 4))
+      const d = await visit()
+      expect(d.tele === 4 && d.says === first.says, `${d.tele} telemetries read; it says ${d.says}`)
+      for (let i = 0; i < 100 && (await clocks()).some(([, b]) => b !== 1602); i++) await page.waitForTimeout(100)
+      await kept(n)
+      const e = await visit()
+      expect(!e.tele && e.says === first.says, `they are not made again: ${e.tele}`)
+    })
+    await step('a lap deleted', async () => {
+      await hash(page, `#/lap/${OWN}`)
+      await more(page)
+      await page.click('.soc-lap .soc-acts >> text=Delete')
+      await page.click('.soc-lap .soc-acts >> text=Delete for good?')
+      expect(!(await kept(n - 1)).some(([id]) => id === OWN), 'its clock stays')
+      const d = await visit()
+      expect(!d.tele && d.clock === n - 1, `after it: ${JSON.stringify([d.tele, d.clock])}`)
+    })
+    expect(!out.length, `requests beyond the page's origin: ${out}`)
+    return `${n} laps: their telemetry read once, then ${n} clocks of 1.6 KB; the same words without one, with a wrong one and after a delete`
+  },
   // WEB-112. The best of everyone: its parts sum to its total to the ms, beside the record; each is whose it says, by the
   // comparison page's own corner table; the reader's own parts, what they lose to it and what their best lap hides, too.
   async 'social-best-of-all'(page) {
