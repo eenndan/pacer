@@ -100,7 +100,7 @@ function Sheet(props: SheetOf) {
   )
   if (doing === 'remove') return (
     <div class="lib-form" role="group" aria-label={`Remove ${name}?`}>
-      <p><b>Goes</b><br />Its laps and telemetry in this browser{known(rec) ? ` (${size(rec.lib!.bytes)})` : ''}, its name and sector lines, {rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
+      <p><b>Goes</b><br />Its laps and telemetry in this browser{known(rec) ? ` (${size(rec.lib!.bytes)})` : ''}, its name and sector lines, {rec.marks?.length ? 'your marks, ' : ''}{rec.diary ? 'its session record, ' : ''}and the link to its files.</p>
       <p><b>Stays</b><br />The video files themselves{shared.length ? `, what you shared from it (${shared.length})` : ''}{rec.track ? `, and your best time at ${rec.track}` : ''}.</p>
       <button type="button" class="k-btn primary big" disabled={busy} onClick={() => { setBusy(true); remove(rec).then((r) => { close(); props.onGone(r) }, failed) }}>Remove it</button><button type="button" class="k-btn" onClick={() => set(null)}>Keep it</button>
     </div>
@@ -254,7 +254,7 @@ export default function Library() {
       </header>
       <Segmented look="tabs" label="What to show" value={v.tab} onChange={(tab) => pick({ tab })} options={[{ value: 'recordings', label: 'Recordings' }, { value: 'tracks', label: 'Tracks' }, { value: 'friends', label: 'Friends' }]} />
       {v.tab === 'friends' ? <Later key="friends" load={friends} with={{ page: false }} /> : v.tab === 'tracks' ? <Later load={logbook} with={{ what: 'tracks' as const, recs: all.map((k) => k.rec), track: '', onDone: again }} /> : !all.length ? (
-        <First title="Your track days, kept here" line="Each video you add, with its laps." />
+        <First title="Your track days" line="Every video you add, lap by lap." />
       ) : (
         <>
           {shown ? <div class="lib-chart"><Later key={shown} load={logbook} with={{ what: 'chart' as const, recs: all.filter((k) => k.rec.track === shown).map((k) => k.rec), track: shown, onDone: again }} /></div> : null}

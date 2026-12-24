@@ -1,16 +1,31 @@
 // The sheets of the navigation (WEB-203): what can be added or posted, and what is chosen once.
 import { useState } from 'preact/hooks'
 import { store } from '../app/store'
+import { useCouple } from '../community/couple'
+import { Duo, Shot } from '../community/Shot'
 import { Icon } from '../kit/Icon'
 import { openSheet, SheetRow } from '../kit/Sheet'
 import { Segmented } from '../kit/controls'
 import { setTheme, themeChoice } from '../kit/theme'
 import { toast } from '../kit/toast'
 import { chooseLapFile } from './openFile'
+import './create.css'
+import { Dusk } from './First'
 import { demoHere, shareALap } from './shareFirst'
 
 const lost = (e: unknown) => { console.error(e); toast("That didn't load. Try again.", { bad: true }) }
 
+/** What can be made, as pictures of it: a video, a lap, two laps. */
+function Make(props: { lap: string; onVideo: () => void; onLap: () => void }) {
+  const two = useCouple()
+  return (
+    <div class="mk" data-theme="dark">
+      <button type="button" class="mk-tile wide" onClick={props.onVideo}><Dusk /><span><b>Add video</b>From your GoPro</span><i><Icon name="plus" size={28} /></i></button>
+      <button type="button" class="mk-tile" onClick={props.onLap}><Shot post={two?.[0]} ratio="4:5" /><span><b>Post a lap</b>{props.lap}</span></button>
+      <a class="mk-tile" href="#/compare"><Duo a={two?.[0]} b={two?.[1]} ratio="4:5" /><span><b>Compare</b>Two laps, side by side</span></a>
+    </div>
+  )
+}
 export function openCreate(): void {
   const s = store.get().session, laps = s && !s.videoOnly ? s.laps.filter((l) => l.valid).length : 0
   // The share sheet gives the focus back to a button that is there.
@@ -21,12 +36,10 @@ export function openCreate(): void {
     const row = (run: () => void) => () => { run(); close() }
     return (
       <>
-        <SheetRow icon={<Icon name="video-camera" />} title="Add video" line="A GoPro recording, timed lap by lap" onClick={row(() => dispatchEvent(new Event('pacer:add')))} />
-        <SheetRow icon={<Icon name="flag-checkered" />} title="Post a lap" line={laps ? `From ${s!.track.name ?? s!.name}` : 'Choose its recording first'} onClick={row(() => (laps ? post(false) : shareALap()))} />
+        <Make lap={laps ? `From ${s!.track.name ?? s!.name}` : 'From a recording'} onVideo={row(() => dispatchEvent(new Event('pacer:add')))} onLap={row(() => (laps ? post(false) : shareALap()))} />
         {laps > 1 ? <SheetRow icon={<Icon name="rows" />} title="Post the whole session" line={`${laps} laps`} onClick={row(() => post(true))} /> : null}
-        <SheetRow icon={<Icon name="square-split-horizontal" />} title="Post a comparison" line="Two laps side by side" href="#/compare" />
-        <SheetRow icon={<Icon name="file-arrow-up" />} title="Open lap file" line="A .pacerlap somebody sent you" onClick={row(chooseLapFile)} />
-        {demoHere() ? <SheetRow icon={<Icon name="gauge" />} title="Try the demo" line="A made-up session, fully analysed" onClick={row(() => document.querySelector<HTMLElement>('#demo')?.click())} /> : null}
+        <SheetRow icon={<Icon name="file-arrow-up" />} title="Open a lap file" line="From a friend" onClick={row(chooseLapFile)} />
+        {demoHere() ? <SheetRow icon={<Icon name="gauge" />} title="Try the demo" line="A made-up session" onClick={row(() => document.querySelector<HTMLElement>('#demo')?.click())} /> : null}
       </>
     )
   })

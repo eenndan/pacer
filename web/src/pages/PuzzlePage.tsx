@@ -109,7 +109,7 @@ function Ask(props: { p: Puzzle; g: Partial<PuzzleGuess>; set: (g: Partial<Puzzl
     <div class="pz-side">
       <section role="group" aria-label="Which lap is quicker?">
         <h2>Which lap is quicker?</h2>
-        <div class="pz-laps">{(['a', 'b'] as const).map((k, i) => <button key={k} type="button" class={i ? 'pz-lap two' : 'pz-lap'} style={ink(i as 0 | 1)} aria-pressed={g.quicker === k} onClick={() => set({ ...g, quicker: k })}><i aria-hidden="true" />Lap {i + 1}</button>)}</div>
+        <div class="pz-laps">{(['a', 'b'] as const).map((k, i) => <button key={k} type="button" class={i ? 'pz-lap two' : 'pz-lap'} style={ink(i as 0 | 1)} aria-pressed={g.quicker === k} onClick={() => set({ ...g, quicker: k })}><b aria-hidden="true">{i + 1}</b><i aria-hidden="true" /><span>Lap {i + 1}</span></button>)}</div>
       </section>
       <section role="group" aria-label="Where does it gain most?">
         <h2>Where does it gain most?</h2>
