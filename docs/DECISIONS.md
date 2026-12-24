@@ -737,6 +737,7 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-196.2 | The small video closed while it only waits to play on (adds to WEB-191.3) | it stays stopped, two videos in a loop as well | default applied 2026-12-24 | Closed as the next chapter opened, or between two rounds of a loop, it played on unseen. |
 | WEB-196.3 | The figures under the chart up to 1100 px wide (extends WEB-183's phone line) | the window, the speed and the Δ, without the lap's number and the statistic's name, which the table and the choice under it show | default applied 2026-12-24 | On two lines in a wide font they took 18 px off the map as a pass began. |
 | WEB-197.1 | The player's controls where no picture of the video has come | the full-screen button, a pass's controls and the marks come 3 s after the player at the latest | default applied 2026-12-24 | They waited for the first picture, and a browser that shows none left the page without them. |
+| WEB-199.1 | The corner walk (⌥← ⌥→) from a lap just picked, resting on the picture that begins up to 0.1 s before its line | it is the picked lap's walk; the desktop's goes by the playhead's lap alone | default applied 2026-12-24 | Chrome and Safari took the lap before: ⌥→ said there was no later corner, ⌥← changed the lap. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

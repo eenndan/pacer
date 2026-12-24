@@ -284,11 +284,15 @@ export function playLapPass(s: Session, lapN: number, cid: number): void {
   if (no) return tell(no, true)
   play(s, cid, lapN, clipOf(s, lapN, cid)!, lapStatus(lapN, cid, s.laps.find((l) => l.n === lapN)!.corners![i]!.timeS))
 }
+/** Media second `t` lies in the frame before lap `l`'s line, or just about: `l`'s first picture. */
+const startsAt = (l: Session['laps'][number] | undefined, t: number): boolean => !!l && t < l.startMediaT && t > l.startMediaT - 0.1
 /** ⌥← ⌥→: one pass a press, from the pass being studied, else from the playhead. */
 function stepCorner(step: 1 | -1): void {
   const s = store.get().session
   if (!ui || !s) return
-  const to = walk(s, step, pass, ui.sync.aimT)
+  // WEB-199: a lap just picked rests on the picture that covers its line, begun a moment before it: that is the picked lap, not the one before
+  const t = ui.sync.aimT, l = s.laps.find((l) => l.n === store.get().selectedLapN)
+  const to = walk(s, step, pass, startsAt(l, t) ? l!.startMediaT : t)
   if ('say' in to) tell(to.say, !zoom)
   else if (to.row) playQuickest(s, to.row, 0)
   else playLapPass(s, to.lapN, to.key)
@@ -447,7 +451,7 @@ export function attach(sync: PassSync, onLap: (n: number) => void): () => void {
     if (!s || !n || n === followed || (drag && zoom)) return
     const sel = s.laps.find((l) => l.n === st.selectedLapN)
     // a lap's first picture may be the one a frame before its line: still that lap
-    if (sel && t < sel.startMediaT && t > sel.startMediaT - 0.1) return
+    if (startsAt(sel, t)) return
     if (n !== st.selectedLapN && (pass || pickedRef(st) !== null || st.cross)) return
     followed = n
     if (n === st.selectedLapN) return
