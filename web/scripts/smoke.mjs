@@ -57,7 +57,7 @@ const demo = async ({ go, on }) => {
 /** The film in `video` moves by itself. */
 const plays = (page, n = 1) => until(page, (n) => [...document.querySelectorAll('video')].filter((v) => { const was = v.__was; v.__was = v.currentTime; return !v.paused && was !== undefined && v.currentTime !== was }).length >= n, `${n} video(s) do not play`, n)
 
-const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/challenges',
+const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20', '#/compare', '#/compare/s156/s1', '#/explore', '#/tracks', '#/track/quillmere', '#/track/quillmere?tab=corners', '#/records', '#/clubs', '#/club/c-six-speed', '#/challenges',
   '#/search?q=otter', '#/activity', '#/messages', '#/messages/th-rival', '#/reviews', '#/review/rq-s8', '#/duels', '#/friends', '#/analysis', '#/analysis/an-s171-s4', '#/puzzle', '#/lap/s1', '#/lap/s1/analysis', '#/learn/s1', '#/session/s1', '#/u/apex_otter',
   '#/u/apex_otter?progress', '#/vs/apex_otter/mika_marrow', '#/me', '#/me?progress', '#/me?goals', '#/me?saved', '#/me?privacy', '#/library', '#/stories/sideways_sable', '#/analyse', '#/about', '#/no/such/page']
 
@@ -172,6 +172,39 @@ const WALKS = {
     await go('#/duels')
     await on('radio', /^Running/).click()
     await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko' }).first().waitFor()
+  },
+  'duel-other-terms': async ({ page, go, on }) => {
+    await go('#/duels')
+    await on('radio', /^Asked/).click()
+    await page.getByRole('listitem').filter({ hasText: 'Gravel Gecko challenges you' }).getByRole('link').first().click()
+    await on('button', 'Suggest other terms').click()
+    const sheet = on('dialog', 'New duel')
+    await sheet.getByRole('button', { name: /^Challenge / }).click()
+    await sheet.waitFor({ state: 'detached' })
+    await go('#/duels')
+    await on('radio', /^Asked/).click()
+    await page.getByText('Waiting for Gravel Gecko').first().waitFor()
+    if (await page.getByText('Gravel Gecko challenges you').count()) throw new Error('the first terms still wait for an answer')
+  },
+  club: async ({ page, go, on }) => {
+    await go('#/club/c-six-speed')
+    await on('button', 'Join the club').click()
+    await on('button', 'Pin a note').click()
+    const said = 'Wait for the kart to turn'
+    await page.getByRole('textbox', { name: /^Note at C/ }).fill(said)
+    await on('button', /^Pin at C/).click()
+    await page.getByText(said).waitFor()
+    await page.reload()
+    await page.getByText(said).waitFor()
+    await on('button', 'New day').click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Winter test')
+    await on('button', 'Make the day').click()
+    await on('heading', 'Winter test').waitFor()
+    await go('#/club/c-six-speed')
+    await page.getByRole('link', { name: /^Telemetry day: (?!Winter)/ }).first().click()
+    await on('button', /^C2: everybody/).click()
+    await on('link', 'Watch C2 in Compare').click()
+    await page.waitForURL(/#\/compare\/.+p=c2/)
   },
   review: async ({ page, go, on }) => {
     await go('#/reviews')
@@ -458,6 +491,37 @@ const WALKS = {
     expect(nodes[1] < nodes[0] + 1500, `the page keeps what it left: ${nodes.join(' nodes, then ')}`)
     return `${nodes.join(' nodes, then ')}`
   },
+  /** A phone by its fingers (WEB-258): a sheet dragged closed by what is in it, Back to the same place, laps swiped, and the bar's Watch back to the first. */
+  'phone-hands': { as: PHONE, walk: async ({ page, ctx, go, on }) => {
+    const c = await ctx.newCDPSession(page), finger = async (y, to) => {
+      const say = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y, id: 1 }] })
+      await say('touchStart', y)
+      for (let i = 1; i <= 12; i++) { await say('touchMove', y + ((to - y) * i) / 12); await page.waitForTimeout(14) }
+      await say('touchEnd')
+    }
+    await go('#/')
+    await page.locator('#topbar').getByRole('button', { name: 'Create' }).tap()
+    await on('dialog', 'Create').waitFor()
+    await page.waitForTimeout(400)
+    await finger((await on('dialog', 'Create').boundingBox()).y + 120, 800)
+    await on('dialog', 'Create').waitFor({ state: 'detached' })
+    await go('#/explore')
+    await page.locator('main a.pt').nth(9).waitFor()
+    await page.evaluate(() => scrollTo(0, 700))
+    await page.waitForTimeout(300)
+    const was = await page.evaluate(() => scrollY)
+    await page.evaluate(() => { location.hash = '#/lap/s1' })
+    await page.waitForFunction(() => document.querySelector('main h1')?.textContent && scrollY === 0)
+    await page.goBack()
+    await until(page, (y) => Math.abs(scrollY - y) < 3, 'Back does not return to the place on Explore', was, 5000)
+    await go('#/watch')
+    const at = (n) => page.locator(`.w-item:not([inert])[aria-posinset="${n}"]`).waitFor({ timeout: 5000 }).catch(() => { throw new Error(`Watch is not at lap ${n}`) })
+    await at(1)
+    await finger(700, 180)   // past the half: that is the next one, thrown or not
+    await at(2)
+    await page.locator('#nav').getByRole('link', { name: 'Watch' }).tap()
+    await at(1)
+  } },
   'demo-phone': { as: PHONE, walk: async ({ page, go, on }) => {
     await demo({ go, on })
     for (const width of [390, 360]) {

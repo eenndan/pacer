@@ -163,7 +163,7 @@ function Newest(props: { id: string; go: () => void }) {
   if (d.error || (laps && laps.length < 2)) return null
   return (
     <aside class="tp-aside"><div class="bd-top"><h2>Newest laps</h2><button type="button" class="k-btn small" onClick={props.go}>All</button></div>
-      <Grid class="tp-new" label="Newest laps">{laps ? laps.map((p) => <Tile key={p.id} post={p} by />) : [0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="k-skel pt" />)}</Grid></aside>
+      <Grid class="tp-new" label="Newest laps">{laps ? laps.map((p) => <Tile key={p.id} post={p} by here />) : [0, 1, 2, 3, 4, 5].map((i) => <span key={i} class="k-skel pt" />)}</Grid></aside>
   )
 }
 

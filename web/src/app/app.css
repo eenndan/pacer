@@ -266,14 +266,14 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .notice { padding: 8px 16px; }
   .main { display: flex; flex-direction: column; gap: 0; } .pane { flex: none; border-radius: 0; background: none; overflow: visible; } .pane-side { display: contents; } .split, .act.max { display: none; }
   /* The video's place goes up with the page until a strip of it is left; in that strip it is then small, whole, with its figures. */
-  .pane-video { position: sticky; z-index: 8; top: calc(var(--mini) - min(var(--vid), 62dvh)); height: min(var(--vid), 62dvh); background: none; pointer-events: none; } .pane-video > .slot { pointer-events: auto; }
-  .side-head { position: sticky; z-index: 7; top: var(--mini); height: 48px; padding: 0; background: var(--bg); } .side-tabs { padding: 0 6px; } .side-tabs > button { flex: 1 0 auto; padding: 0 10px; }
+  .pane-video { position: sticky; z-index: 8; top: calc(var(--bar-t) + var(--mini) - min(var(--vid), 62dvh)); height: min(var(--vid), 62dvh); background: none; pointer-events: none; } .pane-video > .slot { pointer-events: auto; }
+  .side-head { position: sticky; z-index: 7; top: calc(var(--bar-t) + var(--mini)); height: 48px; padding: 0; background: var(--bg); } .side-tabs { padding: 0 6px; } .side-tabs > button { flex: 1 0 auto; padding: 0 10px; }
   .side-body { flex: none; display: block; min-height: 55dvh; } .main[data-tab=track] .side-body { display: none; } .main:not([data-tab=track]) > :is(.pane-map, .pane-chart) { display: none; }
   .side-panel { overflow: visible; }
   .slot-map { flex: none; height: calc(min(66vw, 320px) + 88px); }
   .pane-map { position: relative; } .pane-map > .pane-head { position: absolute; z-index: 3; right: 116px; bottom: 0; height: 44px; padding: 0; } .pane-map > .pane-head :is(h2, .act > span) { display: none; } .pane-map > .pane-head .act { width: 44px; padding: 0; justify-content: center; }
   .slot-chart { flex: none; height: calc(300px + var(--hands)); }
-  .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--mini) + 56px); }
+  .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--bar-t) + var(--mini) + 56px); }
   .error { top: auto; bottom: var(--s3); }
 }
 /* Room for the navigation at the window's foot (WEB-251): the body's own is lost where the page is longer than the window. */

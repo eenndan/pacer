@@ -32,3 +32,4 @@
 .lp-more .pl-bar > .pl-say { width: 44px; padding: 0; gap: 0; font-size: 0; }
 .lp-act.like[aria-pressed=true] > svg { animation: fd-pop var(--d-4) var(--spring); }
 @media (max-width: 767px) { .lp-more { flex-direction: column; align-items: stretch; gap: var(--s2); } .lp-more > .pl-bar { order: 2; justify-content: space-between; flex-wrap: nowrap; margin: 0 -6px; } .lp-more .pl-bar.row > button { flex: 0 1 44px !important; min-width: 0; } .lp-more > .lp-chips { margin: 0 calc(-1 * var(--gutter)); } }
+.lp .lp-sec:first-of-type { margin-top: var(--s6); }

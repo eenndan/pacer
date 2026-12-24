@@ -32,12 +32,14 @@ import { shareALap } from './shareFirst'
 import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, plural, useAsync } from './ui'
 
+const myClubs = () => import('../clubs/MyClubs')
 const teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
 const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
 const THEIRS: readonly (readonly [UserTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['collections', 'Collections', 'bookmark-simple']]
 const STEP = 60
 
+const WIDE = matchMedia('(min-width: 768px)')
 /** All of a driver's laps, newest first: the tracks, the videos and the cover are found among them. */
 async function lapsOf(handle: string): Promise<LapPost[]> {
   const all: LapPost[] = []
@@ -127,7 +129,7 @@ function Laps(props: { laps: LapPost[]; track: string | null; clear: () => void;
 }
 /** While there is nothing of one's own: what is new here, so that the page is not a hole. */
 function Lively() {
-  const d = useAsync(() => api.feed(null), [], 'feed'), laps = d.data?.items.filter((p) => !p.mine).slice(0, 8)
+  const d = useAsync(() => api.feed(null), [], 'feed'), laps = d.data?.items.filter((p) => !p.mine).slice(0, 10)
   return d.error || laps?.length === 0 ? null : <section class="pf-lively" aria-labelledby="pf-lively"><h2 class="k-head" id="pf-lively">New from other drivers<a class="k-btn small" href="#/explore">Explore</a></h2>{laps ? <Grid>{laps.map((p) => <Tile key={p.id} post={p} by />)}</Grid> : <Waiting n={8} />}</section>
 }
 function Sets(props: { handle: string; name: string }) {
@@ -142,7 +144,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   const apart = useAsync(async () => { const me = own ? null : await api.me(); const r = await reader(); return { sample: r.sample(r.byHandle(handle)?.id ?? r.id), of: me && me.handle !== handle ? nearest((await api.versus(me.handle, handle)).tracks) : null } }, [handle])
   const rings = useLive(async () => (await stories()).find((s) => s.author.handle === handle) ?? null, [handle], STORIES)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
-  if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton h={200} /><Waiting /></div>
+  if (!p.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data, all = laps.data ?? [], best = finest(all)
   const again = () => { refreshFeed(); standing(() => api.user(handle)).then(p.set, p.retry); laps.retry() }
   const base = own ? '#/me' : to.user(user.handle), tracks = [...new Map(all.map((l) => [l.track.id, l])).keys()].map((id) => { const here = all.filter((l) => l.track.id === id); return here.reduce((b, l) => (l.lapTimeS < b.lapTimeS ? l : b)) })
@@ -151,7 +153,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
   return (
     <div class="pf">
       <header class="pf-head">
-        <div class="pf-cover" data-theme="dark">{best ? <Pic post={best} ratio="16:9" run /> : null}{best ? <span class="pf-line"><TrackArt line={best.trace} bare run /></span> : own && laps.data ? <><Dusk /><span class="k-chip tag fs-tag">Sample</span></> : null}</div>
+        <div class="pf-cover" data-theme="dark">{best ? <Pic post={best} ratio={WIDE.matches ? '3:1' : '16:9'} run /> : null}{best ? <span class="pf-line"><TrackArt line={best.trace} bare run /></span> : own && laps.data ? <><Dusk /><span class="k-chip tag fs-tag">Sample</span></> : null}</div>
         {own ? <div class="pf-tools" data-theme="dark"><a class="k-icon-btn on-media" href="#/library" aria-label="Library"><Icon name="folder-open" size={20} /></a><a class="k-icon-btn on-media" href="#/me?privacy" aria-label="Settings"><Icon name="gear-six" size={20} /></a></div> : null}
         {rings.data ? <a class="pf-face" href={to.stories(user.handle)} aria-label={`${user.name}'s hot laps`}><Avatar user={user} size={150} ring={rings.data.unseen ? 'new' : 'seen'} /></a> : <div class="pf-face"><Avatar user={user} size={150} /></div>}
         <div class="pf-id">
@@ -167,7 +169,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
       {blocked ? <Empty icon="eye-slash" title={`You blocked ${user.name}`} line="Neither of you sees the other's laps or comments." /> : <>
         {apart.data?.of ? <Between apart={apart.data.of} /> : null}
         <Later key={`kept ${user.handle}`} quiet load={kept} with={{ handle: user.handle }} />
-        <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />
+        <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />{own ? <Later quiet load={myClubs} with={{}} /> : null}
         {tracks.length > 1 ? (
           <div class="pf-high" role="group" aria-label="Tracks">
             {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackPic track={l.track} lap={l} line={l.trace} ratio="1:1" /></span><span>{l.track.name}</span></button>)}
@@ -193,7 +195,7 @@ export function Me(props: { tab?: MeTab }) {
   const me = useAsync(async () => ({ is: await api.me() }), [], 'still')
   if (me.error) return <Failed line={me.error} retry={me.retry} />
   // Nobody signed in is an answer; until there is one, a form would be taken away again with what was typed in it (WEB-137).
-  if (!me.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton h={200} /><Waiting /></div>
+  if (!me.data) return <div class="pf" aria-busy="true" aria-label="Loading the profile"><Skeleton class="pf-cover" /><Waiting /></div>
   const { is } = me.data
   if (props.tab === 'privacy') return <Later key="settings" load={settings} with={{ me: is, onOut: me.retry }} />
   if (is) return <Profile key={is.handle} handle={is.handle} onMe={me.retry} tab={props.tab} />
