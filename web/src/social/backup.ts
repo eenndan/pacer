@@ -1,8 +1,8 @@
 // Everything the user made here, in one file, and back (WEB-157): what goes in, what a restore would do, and doing it whole or not
 // at all. The file's layout is backupFile.ts's and what may come out of one backupCheck.ts's; BACKUP.md says both. Nothing is sent.
 
-import { shaped } from '../community/shape'
-import { dump, restore as putBack, type Dump } from '../community/store'
+import { atTracks, shaped } from '../community/shape'
+import { dump, restore as putBack, takeBack, type Dump } from '../community/store'
 import { setCues, setUnits } from '../app/format'
 import type { OwnMark } from '../analysis/ownMarks'
 import { store as app } from '../app/store'
@@ -188,6 +188,10 @@ export interface Plan {
   differ: string[]
   /** What could not be put anywhere. */
   out: number
+  /** The file's tracks that are here under another id. */
+  tracks: Map<string, string>
+  /** Of the community's records, those that are not here yet (`preview`). */
+  community: Dump
 }
 /** Of two bests at one track: every recording of both, and the quicker one. Null: nothing new in `b`. */
 function both(a: PbRecord, b: PbRecord): PbRecord | null {
@@ -200,14 +204,14 @@ function both(a: PbRecord, b: PbRecord): PbRecord | null {
 /** Decided from what is here at one moment, and so good for that moment: the page shows one, and the restore makes its own in the very transaction
  *  that keeps it. What is missing is added. What is here stays as it is, but for what the user says (`take`) the file has better. */
 export function plan(here: Store, h: Held, take: boolean, films: (id: string) => boolean): Plan {
-  const p: Plan = { writes: [], settings: [], counts: {}, laps: [], films: [], differ: [], out: 0 }, differ = new Map<string, number>()
+  const p: Plan = { writes: [], settings: [], counts: {}, laps: [], films: [], differ: [], out: 0, tracks: new Map(), community: [] }, differ = new Map<string, number>()
   const now = new Map(here.recs.map((r) => ['circuit' in r ? `circuit:${shown((r as CircuitRec).circuit.name)}` : r.id, r])), mine = <K extends string>(k: K): Of<K>[] => here.recs.filter((r): r is Of<K> => k in r)
   const put = (r: Rec | object) => p.writes.push({ store: 'social', put: r })
   /** Whether to write the file's over what is here. */
   const other = (what: string): boolean => { differ.set(what, (differ.get(what) ?? 0) + 1); return take }
 
   // The tracks: one that is here under another id is that one, by its shape as for a lap file. A name is one track's.
-  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...here.recs.filter(isTrack).map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = new Map<string, string>(), known = new Set(all.map((t) => t.id))
+  const all = [...here.tracks.filter((t) => !now.has(`track:${t.id}`)), ...here.recs.filter(isTrack).map((r) => r.track)], own = all.filter((t) => now.has(`track:${t.id}`)), to = p.tracks, known = new Set(all.map((t) => t.id))
   for (const r of h.recs.values()) if (isTrack(r)) {
     const t = r.track, was = own.find((k) => k.id === t.id), taken = (n: string) => all.some((k) => k.id !== t.id && k.name.toLowerCase() === n.toLowerCase())
     const like = was ? undefined : trackLike(t, own)
@@ -266,7 +270,10 @@ export function plan(here: Store, h: Held, take: boolean, films: (id: string) =>
       if (!me || ((!mineNow || say(next) !== say(mineNow)) && other('your profile'))) put({ id: r.id, user: next })
     } else if ('privacy' in r) {
       const mineNow = (was as Of<'privacy'> | undefined)?.privacy
-      if (!mineNow || ((mineNow.visibility !== r.privacy.visibility || mineNow.comments !== r.privacy.comments) && other('who sees a new lap and may comment'))) put(r)
+      // All four rules (WEB-261). One the file says nothing of, an older build's, stays as it is here.
+      const next = { ...mineNow, ...r.privacy }, told = other_('visibility', 'comments') ? 'who sees a new lap and may comment' : other_('compare', 'messages') ? 'who may compare with your laps and write to you' : ''
+      function other_(...k: (keyof typeof next)[]): boolean { return !!mineNow && k.some((x) => next[x] !== mineNow[x]) }
+      if (!mineNow || (told && other(told))) put({ ...r, privacy: next })
     } else if (kind === 'seen') { if ((r as { at: number }).at > ((was as { at: number } | undefined)?.at ?? 0)) put(r) }
     else if ('comment' in r) {
       if (!was) { if (lost(r.comment.postId)) p.out++; else if (!now.has(`gone:${what}`)) plus(); continue }
@@ -346,8 +353,12 @@ async function tornOf(h: Held): Promise<Set<string>> {
   return torn
 }
 export async function preview(h: Held, take: boolean, torn?: Set<string>): Promise<Plan> {
-  const [t, a, b, c] = await Promise.all([there(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~'))])
-  return plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles)
+  const [t, a, b, c, d] = await Promise.all([there(), getAll<SessionRecord>('sessions'), getAll<PbRecord>('pbs'), getAll<Rec>('social', IDBKeyRange.upperBound('~')), dump()])
+  const p = plan(store(t, a, b, c, torn ?? await tornOf(h)), h, take, canWriteFiles), has = new Set(d.map((r) => `${r.c} ${r.v.id}`))
+  // A duel is at a track, as a club's days, corners and notes are, and that may be here under another id (WEB-261).
+  p.community = h.community.filter((r) => !has.has(`${r.c} ${r.v.id}`)).map((r) => ({ c: r.c, v: atTracks(r.v, p.tracks) }))
+  add(p.counts, 'community', p.community.length)
+  return p
 }
 
 /** What a restore has put down before the records that make it seen: were the page closed then, the next one clears it away. */
@@ -370,6 +381,7 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
   const bytes = files.reduce((n, f) => n + h.files.get(f)!.size, 0) + 1, { quota, usage } = await navigator.storage?.estimate?.().catch(() => null) ?? {}
   if (quota !== undefined && quota - (usage ?? 0) < bytes) throw new DOMException('no room', 'QuotaExceededError')
   const staged: Staged = { id: STAGED, laps: first.laps, files }
+  let more: Dump = []
   try {
     await put([{ store: 'social', put: staged }])
     for (const p of h.parts) {
@@ -391,6 +403,8 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
       step((done += b.size) / bytes)
     }
     signal.throwIfAborted()
+    // Of another database, so before the one transaction that decides (WEB-261): no room for these, and nothing else has changed yet.
+    more = await putBack(first.community)
     let kept = first
     // Through the one way that open pages and other tabs hear of (localApi.ts).
     await (api as LocalApi).commitAll([...STORES], READS, (a: SessionRecord[], b: PbRecord[], c: Rec[]) => {
@@ -406,13 +420,13 @@ export const restore = (h: Held, take: boolean, step: Step, signal: AbortSignal)
     }
     dispatchEvent(new Event('pacer-marks'))   // an open recording's marks are read again (app/myMarks.ts)
     made(h.made)
-    const more = await putBack(h.community)
-    add(kept.counts, 'community', more)
+    add(kept.counts, 'community', more.length)
     setCount(await getAll<SessionRecord>('sessions').then((all) => all.length))
     refreshFeed()
     told()
     return { ...kept, unplayed: unplayed.size }
   } catch (e) {
+    await takeBack(more).catch(() => {})
     await undo(staged).catch((why) => console.warn('[backup] left for the next start:', why))
     throw e
   }

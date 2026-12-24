@@ -14,3 +14,8 @@
 .pt-peek { display: flex; flex-direction: column; gap: var(--s3); } .pt-peek .k-media { border-radius: var(--r-m); } .pt-peek .pt-foot { left: 14px; bottom: 12px; }
 .pt-who { display: flex; align-items: center; gap: var(--s3); min-height: 44px; color: var(--fg); text-decoration: none; } .pt-who span span { display: block; }
 .pt-acts { display: flex; align-items: center; gap: var(--s1); } .pt-acts > .k-btn { margin-left: auto; }
+/* Whose it is stands beside where it was (WEB-259); a small tile has room for the time alone. */
+.pt-what { display: grid; min-width: 0; } .pt-what > small { display: none; } .pt > img { transition: transform .7s var(--out); }
+@media (hover: hover) and (pointer: fine) { .pt:hover > img { transform: scale(1.05); } .pt-hover { background: #0b0b0d66; animation: pt-dim var(--d-2) linear; } @keyframes pt-dim { from { opacity: 0; } } }
+@media (min-width: 768px) { .pt-what > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 17px; font-weight: 550; letter-spacing: 0; color: #e2e2e7; } .pt.big .pt-what > small { font-size: 15px; line-height: 20px; } .pt-scrim { inset: 45% 0 0; } .pt-foot:has(small) { align-items: end; } .pt-foot:has(small) > .k-av { margin-bottom: 6px; } }
+@media (prefers-reduced-motion: reduce) { .pt > img { transition: none; } .pt:hover > img { transform: none; } }

@@ -230,6 +230,30 @@ const WALKS = {
     await page.reload()
     await on('heading', title).first().waitFor()
   },
+  'talk-over': async ({ page, go, on, step }) => {
+    // A made-up voice: no walk asks for a microphone.
+    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream } })
+    await go('#/compare/s156/s1')
+    await on('button', 'Talk over it').first().click()
+    await on('button', 'Record').click()
+    step('recording')
+    await on('button', 'Stop').waitFor()
+    await on('button', 'C3').first().click()
+    await page.waitForTimeout(2500)
+    await on('button', 'Stop').click()
+    await on('button', 'Keep').click()
+    step('the composer')
+    await on('textbox', 'What is said').fill('Later on the brakes')
+    await page.getByRole('main').getByRole('button', { name: 'Post', exact: true }).click()
+    step('played again')
+    await page.getByText('Later on the brakes').waitFor()
+    await page.reload()
+    const bar = on('slider', /^Place in the talk/)
+    await bar.waitFor()
+    await on('button', 'Play the talk').last().click()
+    await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]').value) > 1500, 'the talk does not run')
+    expect(!(await page.getByText('isn’t in this browser').count()), 'the sound is not there')
+  },
   'analysis-play': async ({ page, go, on }) => {
     await go('#/analysis/an-s171-s4')
     await on('button', '2 C3').click()

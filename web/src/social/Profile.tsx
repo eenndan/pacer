@@ -6,6 +6,7 @@ import { stories, STORIES } from '../community/api/stories'
 import { reader } from '../community/reader'
 import { collections, COLLECTIONS } from '../community/api/collections'
 import { startThread } from '../community/api/messages'
+import { TrackPic } from '../boards/TrackPic'
 import { BadgeRow } from '../badges/BadgeRow'
 import { lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
@@ -118,12 +119,17 @@ function Laps(props: { laps: LapPost[]; track: string | null; clear: () => void;
     <>
       {track ? <div class="k-chips pf-by"><Chip on onClick={props.clear} label="Show every track">{props.laps.find((p) => p.track.id === track)?.track.name}<Icon name="x" size={16} /></Chip><span class="k-meta">{plural(laps.length, film ? 'video' : 'lap')}</span></div> : null}
       {laps.length ? <Grid label={film ? 'Videos' : 'Laps'}>{laps.slice(0, n).map((p) => <Tile key={p.id} post={p} />)}</Grid>
-        : own && !film && !props.laps.length && !hasRecordings() ? <First bare title="Your laps go here" line="Add a video, then share the lap you like." />
+        : own && !film && !props.laps.length && !hasRecordings() ? <><First bare title="Your laps go here" line="Add a video, then share the lap you like." /><Lively /></>
         : own ? <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No lap with video yet' : 'Share your first lap'} action={{ label: 'Share a lap', onClick: shareALap }} />
           : <Empty icon={film ? 'video-camera' : 'flag-checkered'} title={film ? 'No videos yet' : `${props.name} has shared nothing yet`} />}
       {n < laps.length ? <More more={() => grow(n + STEP)} /> : null}
     </>
   )
+}
+/** While there is nothing of one's own: what is new here, so that the page is not a hole. */
+function Lively() {
+  const d = useAsync(() => api.feed(null), [], 'feed'), laps = d.data?.items.filter((p) => !p.mine).slice(0, 8)
+  return d.error || laps?.length === 0 ? null : <section class="pf-lively" aria-labelledby="pf-lively"><h2 class="k-head" id="pf-lively">New from other drivers<a class="k-btn small" href="#/explore">Explore</a></h2>{laps ? <Grid>{laps.map((p) => <Tile key={p.id} post={p} by />)}</Grid> : <Waiting n={8} />}</section>
 }
 function Sets(props: { handle: string; name: string }) {
   const { data } = useLive(() => collections(props.handle), [props.handle], COLLECTIONS)
@@ -165,7 +171,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
         <div class="pf-row"><BadgeRow handle={user.handle} name={user.name} />{own ? <Later quiet load={myClubs} with={{}} /> : null}
         {tracks.length > 1 ? (
           <div class="pf-high" role="group" aria-label="Tracks">
-            {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackArt line={l.trace} /></span><span>{l.track.name}</span></button>)}
+            {tracks.map((l) => <button key={l.track.id} type="button" aria-pressed={track === l.track.id} aria-label={`${l.track.name}: best ${lapTime(l.lapTimeS)}`} onClick={() => show(l.track.id)}><span class="pf-circle"><TrackPic track={l.track} lap={l} line={l.trace} ratio="1:1" /></span><span>{l.track.name}</span></button>)}
           </div>
         ) : null}</div>
         <nav class="pf-tabs" aria-label={own ? 'My page' : `${user.name}'s page`}>

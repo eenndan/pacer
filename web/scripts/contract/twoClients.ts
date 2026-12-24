@@ -201,7 +201,7 @@ export const twoClients: Record<string, Run> = {
     fine(await between(target, () => sessions.saveLineMode({ ...s, lineMode: 'delta' }, file(s)), () => library.rename(id, 'A third'), 'sessions'))
     same([(await rec())?.title, (await rec())?.lineMode, (await rec())?.sectorLines?.length], ['A third', 'delta', 1], 'lines, a mode and two names')
     // Taken out in the library as its lines are saved: it stays out.
-    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [] }, file(s)), () => sessions.forget(id), 'sessions'))
+    fine(await between(target, () => sessions.saveLines({ ...s, sectorLines: [] }, file(s)), async () => library.remove((await sessions.listSessions())[0]!), 'sessions'))
     same(Object.keys(await target.records()).filter((k) => k.endsWith(id)), [], 'a recording taken out')
     // Undo brings back what was there when it went.
     await open()
