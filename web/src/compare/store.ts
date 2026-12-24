@@ -1,6 +1,8 @@
 // The studio's state (WEB-212): one store, so that charts, map, videos and lists are one thing. Two kinds of change:
 //   set(…)     what a component draws again for (laps, focus, window, part, speed …);
 //   cursor(f)  the place on the lap, which moves every frame: subscribers paint, nothing is rendered.
+import { toast } from '../kit/toast'
+import { fits } from './storeLaps'
 import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
@@ -100,7 +102,10 @@ export class Studio {
   /** Seconds from the reference to a lap, whole laps. */
   gapOf = (i: number): number => (this.s.slots[i] ? this.s.slots[i]!.post.lapTimeS - this.s.slots[0]!.post.lapTimeS : 0)
 
-  setSlots(slots: Slot[], focus?: number): void {
+  /** The one way in for laps: whatever cannot be set beside the first is left out, and why is said. Two tracks have no gap between them. */
+  setSlots(all: Slot[], focus?: number): void {
+    const why = all.map((x, i) => (i ? fits(all[0]!, x) : null)), slots = all.filter((_, i) => !why[i]), no = why.find(Boolean)
+    if (no) toast(no, { bad: true })
     const was = this.s.slots[this.s.focus]?.key, kept = slots.findIndex((x) => x.key === was), mine = slots.findIndex((x, i) => i > 0 && x.post.mine)
     const f = slots.length < 2 ? 0 : focus ?? (kept > 0 ? kept : mine > 0 ? mine : 1)
     // The two on video: the reference and the focus lap.
