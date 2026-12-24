@@ -18,7 +18,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { ago, onDate } from '../kit/when'
 import { api } from './api'
 import type { LapPost, LapTrace, SessionLaps, User } from './contracts'
-import { follow, patchFeed, playOnOpen } from './kept'
+import { follow, patchFeed, playOnOpen, refreshFeed } from './kept'
 import { openWith } from './openLap'
 import { to } from './routes'
 import { countLaps } from './sessionLaps'
@@ -204,7 +204,7 @@ export function LapCard(props: { post: LapPost; i: number; n: number; who: Who |
     openWith(box.current!.querySelector<HTMLElement>('.k-media'), href)
   }
   const more = (from: HTMLElement) => void (post.mine ? import('./FeedMore').then((m) => m.openMine(post)) : import('./FeedMore').then((m) => m.openMore(post, from)))
-  const comments = () => void import('./FeedComments').then((m) => m.openComments(post))
+  const comments = () => void import('./Comments').then((m) => m.openComments(post, { onHidden: (blocked) => { if (blocked) refreshFeed() } }))
   const best = who?.best(post) ?? null, off = best ? Math.round((post.lapTimeS - best.lapTimeS) * 1000) / 1000 : null
   const still = usePoster(media?.posterUrl ? null : post, '4:5')
   const said = `${lapTime(post.lapTimeS)} at ${post.track.name}`, film = media?.posterUrl ?? still ?? undefined, ready = media?.state === 'ready' && media.video

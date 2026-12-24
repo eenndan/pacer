@@ -95,7 +95,6 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 .soc-end { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s8) var(--s4); color: var(--fg-2); } .soc-end p { margin: 0; }
 .fd-more { opacity: .0; } .fd-more:focus-within, .fd-more:has([role=alert]) { opacity: 1; }
 .fd-skel .fd-name { gap: 6px; }
-.soc.fd-thread { padding: 0; max-width: none; } .fd-thread > .soc-panel { padding: 0; border: 0; background: none; } .fd-thread #soc-com { position: absolute; clip-path: inset(50%); }
 
 /* ---- beside it ---- */
 .fd-aside { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: var(--s5); max-height: 100dvh; margin-top: calc(-1 * var(--s4)); padding: var(--s4) 0 var(--s5); overflow-y: auto; scrollbar-width: none; }
