@@ -10,7 +10,7 @@ import type { PbRecord, PbRow } from '../store/pbs'
 import { type SessionRecord, sessionId } from '../store/sessions'
 import { sessionOf } from './checks'
 import {
-  ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
+  ABOUT_MAX, CAPTION_MAX, CLUB_NAME_MAX, COMMENTERS, MESSAGERS, COMMENT_MAX, CONDITIONS, CORNERS_MAX, HANDLE_RE, KART_MAX, MENTIONS_MAX, REPORT_REASONS, TITLE_MAX, VEHICLE_CLASSES, VISIBILITIES,
   type ClipFigures, type LapTelemetry, type Report, type SharedLap, type User,
 } from './contracts'
 import { checkLap } from './lapFile'
@@ -92,7 +92,7 @@ const called = (v: unknown): { id: string; name: string } => { const g = obj(v);
 /** The kinds of record by the start of their id; `what`: the rest of it. */
 const KINDS: Record<string, (r: Obj, id: string, what: string) => object> = {
   profile: (r, id) => ({ id, user: r.user === null ? null : user(r.user, /^me$/) }),
-  privacy: (r, id) => { const p = obj(r.privacy); return { id, privacy: { visibility: one(p.visibility, VISIBILITIES), comments: one(p.comments, COMMENTERS) }, since: when(r.since) } },
+  privacy: (r, id) => { const p = obj(r.privacy); return { id, privacy: { visibility: one(p.visibility, VISIBILITIES), comments: one(p.comments, COMMENTERS), ...(p.compare === undefined ? {} : { compare: one(p.compare, COMMENTERS) }), ...(p.messages === undefined ? {} : { messages: one(p.messages, MESSAGERS) }) }, since: when(r.since) } },
   seen: (r, id) => ({ id, at: when(r.at) }),
   track: (r, id, what) => {
     const t = obj(r.track), { lengthM, outline } = checkLap({ ...NOBODY, track: { ...NOBODY.track, lengthM: t.lengthM, outline: t.outline } }).track
@@ -149,7 +149,7 @@ export const FIELDS: Record<string, string> = {
   recording: 'air_temp_c at axle by bytes cached chapter chapters chassis cold_front cold_rear colour conditions created date diary dir earth fastestN fastestS handle hot_front hot_rear humidity_pct id idealS kart_no key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note notes outline pressure_unit provisional savedAt seat sectorFrame sectorLines sectors shape size sprocket_front sprocket_rear start startLine sum sure t t_end title track track_temp_c trust type tyre_laps tyre_set updated wall way',
   best: 'date files key laps rows sessionId startMs timeS track way',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
-  privacy: 'comments id privacy since visibility',
+  privacy: 'comments compare id messages privacy since visibility',
   seen: 'at id',
   track: 'by country id lengthM name outline track',
   comment: 'at atM by comment createdAt editedAt handle id mentions postId replyTo sample text',

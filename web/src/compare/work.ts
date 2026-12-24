@@ -1,0 +1,155 @@
+// Two to four laps through every corner and every way between (WEB-205): one answer for every page that sets laps side by side.
+// Pure, no DOM; compare/check.ts holds it. It runs in a worker (compare.worker.ts, social/corners.worker.ts), and is
+// imported by nothing on the page.
+//
+// Each lap is matched to the track by corner (align.ts), and measured on its own samples there: the times, the speeds, the
+// brake points. What a corner is, its speeds and where a lap brakes for it are the analysis app's own.
+
+import { BRAKE_MATCH_LEAD_M, brakeOnsetRows } from '../analysis/brakePoints'
+import { type LapChannels, cornerWindows, lapChannels, projectOnLap, sessionTheta } from '../analysis/channels'
+import { type Alignment, type CornerAnalysis, type LapArrays, type Trace, analyzeCorners, lapCornerStats } from '../analysis/corners'
+import type { LapTrace, Track } from '../social/contracts'
+import { fractionAt } from '../social/maths'
+import { lineOf, matchTo, resampled, traceOf, turned, warpBetween } from './align'
+import type { CompareAnswer, CompareAsk, CornerCard, Part, Span, Spans, Through } from './types'
+
+const NOWHERE: Trace = { x: new Float64Array(0), y: new Float64Array(0), d: new Float64Array(0) }
+const LINE = 0
+
+const STEPS = 800   // of an outline as it is searched: ~1.3 m on a 1 km track, as a lap's telemetry
+/** The outline through its points as a smooth line (Catmull-Rom). A lap's two ends do not quite meet, and the step
+ *  that joins them is a corner that is not there: the last step goes straight on instead. */
+export function lineOfOutline(o: Track['outline']): Trace {
+  const n = o.length, on = (a: number, b: number): [number, number] => [2 * o[a]![0] - o[b]![0], 2 * o[a]![1] - o[b]![1]]
+  const p = [on(0, 1), ...o, on(n - 1, n - 2)], end: [number, number] = [2 * p[n + 1]![0] - p[n]![0], 2 * p[n + 1]![1] - p[n]![1]]
+  p.push(end)
+  const x = new Float64Array(STEPS + 1), y = new Float64Array(STEPS + 1), d = new Float64Array(STEPS + 1)
+  for (let k = 0; k <= STEPS; k++) {
+    const s = (k / STEPS) * n, i = Math.min(n - 1, Math.floor(s)), u = s - i
+    const at = (c: 0 | 1) => {
+      const [q, r, v, w] = [p[i]![c], p[i + 1]![c], p[i + 2]![c], p[i + 3]![c]]
+      return r + 0.5 * u * (v - q + u * (2 * q - 5 * r + 4 * v - w + u * (3 * (r - v) + w - q)))
+    }
+    x[k] = at(0)
+    y[k] = at(1)
+    d[k] = k ? d[k - 1]! + Math.hypot(x[k]! - x[k - 1]!, y[k]! - y[k - 1]!) : 0
+  }
+  return { x, y, d }
+}
+
+/** The corners of a line; null: it has none. */
+export function cornersOn(line: Trace, clocks: readonly LapArrays[] = []): CornerAnalysis | null {
+  const ca = analyzeCorners(LINE, [LINE], clocks.map((_, i) => i + 1), (id) => (id === LINE ? line : NOWHERE), (id) => clocks[id - 1]!)
+  return ca?.list.length ? ca : null
+}
+
+const GAP_S = 0.35        // analysis/laps.ts GAP_TIME_S: what the app calls a dropout inside a lap
+const LINE_M = 0.1, CLOCK_S = 0.0015, SPEED_MS = 0.011   // what the trace's rounding does to a straight line
+const RUN = 5           // of the samples: fewer lie on a line by chance, in a hairpin
+const SPEED_STEP = 0.08, TURN = 0.35                      // 8 %, 20°; half of it where the gap is LONG_S or more
+const LONG_S = 0.8
+/** Where the GPS was away: between two fixes a shared lap runs straight, by even steps of its clock, whatever its speed
+ *  does. For longer than GAP_S, while the speed changes or the line turns by its two ends, no kart drives like that. (Steady
+ *  on a straight one could, and there nothing is lost by the gap.) As parts of the lap. */
+export function holesOf(l: LapTrace): Span[] {
+  const { t, x, y, speed } = l, last = t.length - 1, out: Span[] = []
+  const even = (v: number[], i: number, j: number, by: number) => {
+    for (let k = i + 1; k < j; k++) if (Math.abs(v[k]! - v[i]! - ((v[j]! - v[i]!) * (k - i)) / (j - i)) > by) return false
+    return true
+  }
+  const head = (i: number, j: number) => Math.atan2(y[j]! - y[i]!, x[j]! - x[i]!)
+  const bend = (p: number, q: number) => Math.abs(Math.atan2(Math.sin(p - q), Math.cos(p - q)))
+  for (let i = 0; i < last;) {
+    let j = i + 1
+    while (j < last && even(t, i, j + 1, CLOCK_S) && even(x, i, j + 1, LINE_M) && even(y, i, j + 1, LINE_M) && even(speed, i, j + 1, SPEED_MS)) j++
+    if (j - i >= RUN && t[j]! - t[i]! > GAP_S) {
+      const h = head(i, j), before = i >= 3 ? bend(h, head(i - 3, i)) : 0, after = j + 3 <= last ? bend(head(j, j + 3), h) : 0, k = t[j]! - t[i]! > LONG_S ? 0.5 : 1
+      if (Math.abs(speed[j]! - speed[i]!) > k * SPEED_STEP * Math.min(speed[i]!, speed[j]!) || before + after > k * TURN) out.push([i / last, j / last])
+      i = j
+    } else i++
+  }
+  return out
+}
+
+/** The parts' names, in the track's order. */
+const nameOf = (corners: readonly number[], k: number): string => {
+  const i = k >> 1, c = (j: number) => `C${corners[j]}`
+  return k % 2 ? c(i) : `${i ? c(i - 1) : 'Line'} to ${i < corners.length ? c(i) : 'line'}`
+}
+
+/** The corners, the line they are on in metres, and where each lap is on it: null, at the same fraction. */
+interface Frame { total: number; list: CornerAnalysis['list']; on: Alignment[]; real: boolean[] }
+
+function frameOf({ laps, ref, outline }: CompareAsk): Frame | null {
+  const first = laps[ref]!, traces = laps.map(traceOf), own = traces[ref]!, m = own.d[own.d.length - 1]!
+  // The track's outline, unless it goes round the other way than the reference: its corners would be named backwards.
+  const line = outline.length > 7 && !turned(lineOf(first), outline) ? lineOfOutline(outline) : null, ca = line && cornersOn(line)
+  if (line && ca) {
+    const edges = ca.list.flatMap((c) => [c.enter, c.exit]), on = traces.map((t) => matchTo(line, t, edges))
+    if (on.every((w) => w)) return { total: ca.totalRef, list: ca.list, on, real: on.map(() => true) }
+    // Not all of them lie on it: its corners, where the reference has them, and the others on the reference's own line.
+    const list = ca.list.map((c) => { const [enter, apex, exit] = projectOnLap([c.enter, c.apex, c.exit], ca.totalRef, m, on[ref]!); return { ...c, enter: enter!, apex: apex!, exit: exit! } })
+    return onRef(list)
+  }
+  const mine = cornersOn(own)
+  return mine && onRef(mine.list)
+
+  function onRef(list: CornerAnalysis['list']): Frame {
+    const edges = list.flatMap((c) => [c.enter, c.exit]), same: Alignment = [Float64Array.of(0, m), Float64Array.of(0, m)]
+    const on = traces.map((t, i) => (i === ref ? same : matchTo(own, t, edges)))
+    return { total: m, list, on, real: on.map((w) => !!w) }
+  }
+}
+
+export function compareMany(q: CompareAsk): CompareAnswer {
+  const { laps, ref } = q, f = frameOf(q), first = laps[ref]!, n = first.t.length, none = (): Spans => ({ brake: [], coast: [], holes: [] })
+  const of = laps.map((l): LapArrays => ({ d: traceOf(l).d, v: Float64Array.from(l.speed), elapsed: Float64Array.from(l.t) }))
+  const aligned = laps.map((l, i) => resampled(l, warpBetween(n, i === ref ? null : f?.on[ref] ?? null, first.lengthM, f?.on[i] ?? null, l.lengthM), i === ref || !!f?.real[i], first.lengthM))
+  /** From a place on a lap to that on the reference. */
+  const back = (i: number, [a, b]: readonly [number, number]): Span => [fractionAt(aligned[i]!.warp, a), fractionAt(aligned[i]!.warp, b)]
+  const spans = laps.map((l, i): Spans => ({ ...none(), holes: holesOf(l).map((h) => back(i, h)) }))
+  if (!f) return { laps: aligned, parts: [{ name: 'Lap', from: 0, to: 1, ms: laps.map((l) => Math.round(l.t[l.t.length - 1]! * 1000)) }], corners: [], spans }
+
+  const ids = laps.map((_, i) => i)
+  const ca: CornerAnalysis = { totalRef: f.total, list: f.list, apexXY: [], stats: new Map(), warps: new Map(), segs: new Map(), aligns: new Map(f.on.map((w, i) => [i, w])) }
+  for (const i of ids) {
+    const r = lapCornerStats(f.list, f.total, of[i]!, f.on[i]!)
+    r.seg.edgeOk.fill(true)   // an edge between two that were matched has its place too
+    ca.stats.set(i, r.stats)
+    ca.segs.set(i, r.seg)
+  }
+  // One threshold for all the laps, the most willing of them, or the same foot would count on one lap only.
+  const theta = Math.min(...of.map((l) => sessionTheta(l.elapsed, l.v.map((v) => v * 3.6)) ?? Infinity))
+  const channels = new Map(ids.flatMap((i): [number, LapChannels][] => {
+    const { d, v, elapsed } = of[i]!, c = lapChannels(d, v, elapsed, theta, cornerWindows(ca, i, d[d.length - 1]!))
+    return c ? [[i, c]] : []
+  }))
+  const brakes = new Map(brakeOnsetRows({ dropout: new Set(), offLine: new Map(), best: ref, corners: ca, clean: ids, arrays: (i) => of[i]!,
+    cols: () => { throw new Error('no columns') } }, { thetaB: theta, laps: channels }))
+  const places = laps.map((l, i) => { const p = projectOnLap(f.list.flatMap((c) => [c.enter, c.apex, c.exit]), f.total, l.lengthM, f.on[i]!); return f.list.map((_, k) => ({ enter: p[3 * k]!, apex: p[3 * k + 1]!, exit: p[3 * k + 2]! })) })
+  const through = (i: number, k: number): Through => {
+    const s = ca.stats.get(i)![k]!, at = places[i]!, c = at[k]!, onset = brakes.get(i)?.get(f.list[k]!.cid)
+    let from = onset === undefined ? undefined : (onset * laps[i]!.lengthM) / f.total
+    // The app's onset is the last one in the corner. In a double corner that can be past the apex, and what is asked
+    // here is the braking for it: the last before it.
+    if (from !== undefined && from >= c.apex) {
+      const after = Math.max(c.enter - BRAKE_MATCH_LEAD_M, at[k - 1]?.apex ?? -Infinity)
+      from = channels.get(i)!.events.map((e) => e.onsetDist).filter((x) => x > after && x < c.apex).pop()
+    }
+    // The slowest sample, or an edge read between two of them, whichever is slower.
+    return { entry: s.entrySpeed, min: Math.min(s.minSpeed, s.entrySpeed, s.exitSpeed), exit: s.exitSpeed, brakeM: from !== undefined && c.apex > from ? c.apex - from : null }
+  }
+  // Each lap's own clock at every edge, in whole milliseconds: a part is the step between two, so the parts are the lap.
+  const ms = ids.map((i) => { let t = 0, was = 0; return Array.from(ca.segs.get(i)!.times, (s) => { const at = Math.round((t += s) * 1000), step = at - was; was = at; return step }) })
+  const cids = f.list.map((c) => c.cid), edges = [0, ...places[ref]!.flatMap((p) => [p.enter / first.lengthM, p.exit / first.lengthM]), 1]
+  const parts = ms[ref]!.map((_, k): Part => ({ name: nameOf(cids, k), ...(k % 2 ? { corner: cids[k >> 1]! } : {}), from: edges[k]!, to: edges[k + 1]!, ms: ms.map((m) => m[k]!) }))
+  const corners = f.list.map((c, k): CornerCard => ({ n: c.cid, left: c.direction > 0, turnDeg: c.turnDeg, enter: edges[2 * k + 1]!, apex: places[ref]![k]!.apex / first.lengthM, exit: edges[2 * k + 2]!, part: 2 * k + 1, laps: ids.map((i) => through(i, k)) }))
+  ids.forEach((i) => {
+    const c = channels.get(i), last = laps[i]!.t.length - 1
+    if (!c) return
+    const run = (a: number, b: number) => back(i, [Math.max(0, a - 0.5) / last, Math.min(last, b + 0.5) / last])
+    for (let a = 0; a <= last; a++) if (c.on[a]) { const from = a; while (c.on[a + 1]) a++; spans[i]!.brake.push(run(from, a)) }
+    spans[i]!.coast = c.coasts.map((s) => run(s.i0, s.i1))
+  })
+  return { laps: aligned, parts, corners, spans }
+}

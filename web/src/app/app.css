@@ -39,6 +39,8 @@
   text-underline-offset: 3px; white-space: nowrap; }
 .demo-own:hover, .open-other:hover { color: var(--fg); }
 .demo-own { color: var(--acc); }
+.debrief-btn { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--sf2, #1d1d21); color: var(--fg); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.debrief-btn:hover { background: var(--sf3, #28282e); }
 
 /* ---- the summary strip: the fastest lap is the largest thing on the page ------------- */
 .strip { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)) minmax(220px, 260px);
