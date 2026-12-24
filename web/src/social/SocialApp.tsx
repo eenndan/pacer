@@ -62,13 +62,15 @@ const TABS = Object.entries(EXPLORE).map(([value, label]) => ({ value, label, hr
 let landing: MutationObserver | undefined
 function land(): void {
   landing?.disconnect()
-  const find = () => document.querySelector<HTMLElement>('main.soc h1'), at = location.hash, from = document.activeElement, old = find(), seek = (): void => {
+  const find = () => document.querySelector<HTMLElement>('main.soc h1'), at = location.hash, from = document.activeElement, old = find()
+  let ours: Element | null = null
+  const seek = (): void => {
     const now = document.activeElement
-    if (location.hash !== at || (now && now !== document.body && now !== from)) return void landing?.disconnect()
+    if (location.hash !== at || (now && now !== document.body && now !== from && now !== ours)) return void landing?.disconnect()
     const h = find()
-    if (!h || h === old) return
-    landing?.disconnect()
+    if (!h || h === old || h === now) return      // still watched: a page may draw its head again with its data
     if (!h.hasAttribute('tabindex')) h.tabIndex = -1
+    ours = h
     h.focus({ preventScroll: true })
   }
   const mo = (landing = new MutationObserver(() => requestAnimationFrame(seek)))
@@ -87,7 +89,7 @@ function SocialApp() {
       // under a filter, as a lap does under another to compare it with.
       const same = a.page === b.page && (a.page === 'more' ? samePage(a, b as typeof a) : a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : 'handle' in a ? a.handle === (b as typeof a).handle : a.page === 'search' || a.page === 'me' || a.page === 'mine')
       const show = () => set(location.hash)
-      if (same) show()
+      if (same) { if (b.page === 'more' && innerWidth < 768) land(); show() }   // a conversation opened from the list, which goes
       else {
         land()
         turnPage(b.page === 'lap' ? b.id : null, a.page === 'home', show)
