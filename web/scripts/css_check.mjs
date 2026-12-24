@@ -10,8 +10,9 @@ import { dirname, join } from 'node:path'
 const web = process.argv[2] ?? new URL('..', import.meta.url).pathname
 const FOR_ALL = (file) => file === 'index.html' || file.startsWith('src/kit/')
 const STUDIO = 'src/app/app.css'
-/** One component in several sheets, which always come together: Watch places the lap and its buttons, Lap.css lays them out in it. */
-const ONE = [['src/social/watch.css', 'src/watch/Lap.css', 'src/watch/Acts.css']]
+/** One component in several sheets, which always come together: Watch places the lap and its buttons, Lap.css lays them out in it; the comparison's
+ *  player and its grid of three and four. */
+const ONE = [['src/compare/ComparePlayer.css', 'src/compare/Grid.css'], ['src/social/watch.css', 'src/watch/Lap.css', 'src/watch/Acts.css']]
 
 /** The selectors and the keyframe names of a sheet, each with its line. */
 function read(css) {
