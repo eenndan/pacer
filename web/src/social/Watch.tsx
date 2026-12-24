@@ -156,8 +156,9 @@ export default function Watch(props: { id: string | null }) {
   const towards = useRef(-1)
   useLayoutEffect(() => {
     const el = laps.current!, h = height(), from = el.scrollTop, by = i * h - from
-    if (dragged.current || (glide.current && towards.current === i)) return   // on its way; only the list has grown
+    const same = towards.current === i
     towards.current = i
+    if (dragged.current || same) return   // only the list has grown: put back here, it pulled the lap from under a finger on its way (WEB-258)
     stop()
     if (settled || still.matches || Math.abs(by) < 1) { el.scrollTop = i * h; if (!settled) rested(); return }
     el.style.scrollSnapType = 'none'
@@ -209,6 +210,8 @@ export default function Watch(props: { id: string | null }) {
     const sized = new ResizeObserver(() => { if (!glide.current) el.scrollTop = latest.current.i * height() })
     sized.observe(el)
     const seen = () => hide(document.hidden), calm = () => { if (still.matches) setPlay(false) }
+    const top = () => latest.current.go(0)   // the bar's Watch, pressed again (nav.ts)
+    addEventListener('pacer:top', top)
     document.addEventListener('visibilitychange', seen)
     still.addEventListener('change', calm)
     return () => {
@@ -216,6 +219,7 @@ export default function Watch(props: { id: string | null }) {
       stop()
       clearTimeout(rest.current)
       sized.disconnect()
+      removeEventListener('pacer:top', top)
       document.removeEventListener('visibilitychange', seen)
       still.removeEventListener('change', calm)
     }

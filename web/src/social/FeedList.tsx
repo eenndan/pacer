@@ -335,7 +335,7 @@ export function FeedList(props: { kept: Kept; where: Where; load: (cursor: strin
       if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).matches?.('input, select, textarea')) props.handle.refresh?.()
     }
     let from: [number, number] | null = null, by = 0
-    const down = (e: TouchEvent) => { const t = e.touches[0]!; from = scrollY <= 0 && e.touches.length === 1 ? [t.clientX, t.clientY] : null; by = 0 }
+    const down = (e: TouchEvent) => { const t = e.touches[0]!; from = scrollY <= 0 && e.touches.length === 1 && !document.querySelector('dialog[open]') ? [t.clientX, t.clientY] : null; by = 0 }
     const move = (e: TouchEvent) => {
       if (!from || !pull.current) return
       const t = e.touches[0]!, dy = t.clientY - from[1]

@@ -56,7 +56,7 @@ function useHold(f: () => void) {
   }
 }
 
-export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: boolean; big?: boolean; class?: string; children?: ComponentChildren }) {
+export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: boolean; /** On a track's own page: whose it is stands where the track's name would. */ here?: boolean; big?: boolean; class?: string; children?: ComponentChildren }) {
   const { post, big, by } = props, hold = useHold(() => peek(post)), made = usePoster(big ? post : null, '3:4'), poster = post.media?.posterUrl ?? made
   const marks = (
     <>
@@ -65,7 +65,7 @@ export function Tile(props: { post: LapPost; /** Whose it is, said too. */ by?: 
         {post.media?.state === 'ready' && !big ? <Icon name="play" fill size={16} /> : null}
         {record(post) ? <Icon name="crown" fill size={16} class="rec" /> : best(post) ? <Icon name="star" fill size={16} class="pb" /> : null}
       </span>
-      <span class="pt-foot">{by ? <Avatar user={post.author} size={big ? 28 : 20} /> : null}<span class="pt-what"><LapTime s={post.lapTimeS} />{by ? <small>{post.track.name}</small> : null}</span></span>
+      <span class="pt-foot">{by ? <Avatar user={post.author} size={big ? 28 : 20} /> : null}<span class="pt-what"><LapTime s={post.lapTimeS} /><small>{props.here ? whose(post) : post.track.name}</small></span></span>
     </>
   )
   if (big) return (
@@ -105,4 +105,4 @@ export function peek(post: LapPost): void {
 
 export const Grid = (props: { children: ComponentChildren; class?: string; label?: string }) => <div class={`pt-grid ${props.class ?? ''}`} role="group" aria-label={props.label}>{props.children}</div>
 /** The rooms of tiles on their way. */
-export const Waiting = (props: { n?: number }) => <div class="pt-grid" aria-busy="true" aria-label="Loading laps">{Array.from({ length: props.n ?? 9 }, (_, i) => <span key={i} class="k-skel pt" />)}</div>
+export const Waiting = (props: { n?: number; /** In Explore's shape: one of six is large. */ mosaic?: boolean }) => <div class={`pt-grid ${props.mosaic ? 'mosaic' : ''}`} aria-busy="true" aria-label="Loading laps">{Array.from({ length: props.n ?? 9 }, (_, i) => <span key={i} class={`k-skel pt ${props.mosaic && i % 6 === 0 ? `big ${i % 12 ? 'right' : ''}` : ''}`} />)}</div>
