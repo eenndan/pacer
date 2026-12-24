@@ -8,7 +8,7 @@ import type { ChapterFile } from '../contracts'
 import { lapTime } from '../app/format'
 import { mark } from '../perf'
 import type { BootOptions } from './keep'
-import { MAX_RECENT, forget, hasHandles, listSessions, nameOf, type SessionRecord, unsure } from './sessions'
+import { MAX_RECENT, hasHandles, listSessions, nameOf, setCount, type SessionRecord, unsure } from './sessions'
 
 type Open = (files: ChapterFile[], opts: BootOptions) => void
 
@@ -131,7 +131,11 @@ export async function mountRecent(box: HTMLElement, say: (line: string) => void,
       x.addEventListener('click', async () => {
         list = list.filter((r) => r.id !== rec.id)
         draw()
-        await forget(rec.id).catch(() => {})
+        // With it go the marks and the session record, typed by hand: it can be taken back, as in the library (WEB-261).
+        const [{ remove, putBack }, { toast }] = await Promise.all([import('../social/libraryWork'), import('../kit/toast')])
+        const again = async () => { list = await listSessions(); setCount(list.length); if (box.isConnected) draw() }
+        await remove(rec).then((r) => toast(`Removed ${name}. Its video files are untouched`, { ms: 10000, action: { label: 'Undo', run: () => void putBack(r).catch(() => toast(`${name} couldn't be put back: open its files again`, { bad: true })).then(again) } }), () => toast(`${name} couldn't be removed`, { bad: true }))
+        await again()
       })
       li.append(b, x)
       ul.append(li)

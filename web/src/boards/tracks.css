@@ -1,0 +1,11 @@
+/* The tracks from the air (WEB-259): the picture is the card. */
+.tks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.tk { position: relative; min-width: 0; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--r-l); background: #0b0b0d; color: #f5f5f7; isolation: isolate; } .tk > .k-art { position: absolute; inset: 0; }
+.tk::before { content: ""; position: absolute; z-index: 1; inset: 40% 0 0; background: linear-gradient(to top, #000000e6 0, #000000a6 45%, #0000); pointer-events: none; }
+.tk-foot { position: absolute; z-index: 2; left: var(--s4); right: var(--s4); bottom: var(--s3); display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
+.tk-name { min-width: 0; } .tk-name b { display: block; font-size: 22px; line-height: 26px; font-weight: 750; letter-spacing: -.02em; } .tk-name span { font-size: 13px; line-height: 18px; color: #dcdce2; }
+.tk-rec { display: inline-flex; align-items: center; gap: 6px; color: #c993ff; }
+.tk-best { position: absolute; z-index: 2; top: var(--s3); left: var(--s3); display: inline-flex; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #0b0b0dcc; font-size: 13px; font-weight: 650; }
+.tk > .bd-go { position: static; } .tk > .bd-go::after { z-index: 3; }
+@media (hover: hover) { .tk:hover .tk-pic > img.on { transform: scale(1.05); } }
+@media (max-width: 767px) { .tks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-inline: calc(-1 * var(--gutter)); } .tk { aspect-ratio: 4 / 5; border-radius: 0; } .tk-foot { left: var(--s3); right: var(--s3); flex-direction: column; align-items: flex-start; gap: 2px; } .tk-name b { font-size: 17px; line-height: 21px; } .tk-rec .k-time { font-size: 18px; } }

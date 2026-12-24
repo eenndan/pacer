@@ -155,7 +155,7 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
       <div class="lp-main">
         <LapStage key={post.id} post={post} isMine={isMine} cursor={cursor} sync={clip} corners={corners} place={ranks} looping={loop} onLoop={loopOn} onLike={() => marks.like(true)} onPlaying={() => {}} onSaid={(c) => openAt(c)}
           still={linked !== null} drawings={drawings} drawn={drawn} drawing={pen} onDrew={drew} onFilm={setFilm} />
-        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} /></div>
+        <div class="lp-places"><PlaceStrip post={post} corners={corners} onPick={(f, c) => { openAt(c); scrub(f) }} /></div>
         <div class="lp-acts">
           <CompareButton post={{ ...post, mine: isMine }} label={isMine || mine[0] ? undefined : 'Compare'} vs={isMine ? null : mine[0]?.id} look="primary" class="lp-go" />
           <div>
@@ -166,16 +166,17 @@ export default function LapPage(props: { id: string; vs: string | null; deep?: b
             {isMine ? <button type="button" class="lp-act" aria-label="More" aria-haspopup="dialog" onClick={() => open('own')}><Icon name="dots-three" /></button> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
           </div>
         </div>
+        <div class="lp-more"><ReactionBar post={post} place={place} corners={corners} onComment={commentAt} />
         <div class="k-chips lp-chips">
           <Chip icon="steering-wheel" href={to.learn(post.id, pick.picked?.id)}>{isMine ? 'Notes by corner' : 'Learn this lap'}</Chip>
           {beat ? <GoalButton key={post.id + post.vehicleClass} post={post} /> : null}
           {post.session ? <Chip icon="images" href={to.session(post.id)}>{plural(post.session.laps.length, 'lap')} that day</Chip> : null}
           {!isMine && post.source ? <Remove post={post} /> : null}
-        </div>
+        </div></div>
         {wide ? null : <div class="lp-phone">{driver}<About post={post} counts={d.counts} first={d.first} />
           <button type="button" class="lp-said" onClick={() => open('comments')}>{count ? `View ${plural(count, 'comment')}` : 'Add a comment'}</button><Sectors post={post} /></div>}
 
-        <Section id="telemetry" title="Telemetry" end={<button type="button" class="k-btn small" onClick={() => commentAt(cursor.at)}><Icon name="chat-circle" size={18} />Comment here</button>}>
+        <Section id="telemetry" title="Telemetry">
           <div class="k-chips lp-beside" role="group" aria-label="Laid over it">
             <Chip on={!vs} onClick={() => address(null)}>This lap</Chip>
             {record && record.id !== post.id ? <Chip on={vs?.id === record.id} onClick={() => address(record.id)}>Record {lapTime(record.lapTimeS)}</Chip> : null}
