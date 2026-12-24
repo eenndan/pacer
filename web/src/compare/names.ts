@@ -4,16 +4,21 @@ import type { Slot } from './store'
 
 export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
 /** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
-export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
+export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? numbered(slots, x)
   : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : x.post.mine ? 'You' : ofOne(slots, x))
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), hour = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+/** The first way of saying when that tells these laps apart: the day, else the hour. */
+const told = (all: readonly Slot[]) => [day, (ms: number) => `${day(ms)}, ${hour(ms)}`].find((f) => new Set(all.map((o) => f(o.post.createdAt))).size === all.length)
 /** Another driver's lap: their name, and with more of their laps on the table the day too, else the hour, else its place there (WEB-277). */
 function ofOne(slots: readonly Slot[], x: Slot): string {
   const theirs = slots.filter((o) => !o.local && !o.post.mine && o.post.author.id === x.post.author.id)
-  if (x.local || theirs.length < 2) return nameOf(x.post)
-  const told = [day, (ms: number) => `${day(ms)}, ${hour(ms)}`].find((f) => new Set(theirs.map((o) => f(o.post.createdAt))).size === theirs.length)
-  return `${nameOf(x.post)} (${told ? told(x.post.createdAt) : `lap ${slots.indexOf(x) + 1}`})`
+  return x.local || theirs.length < 2 ? nameOf(x.post) : `${nameOf(x.post)} (${told(theirs)?.(x.post.createdAt) ?? `lap ${slots.indexOf(x) + 1}`})`
+}
+/** One's own by its number; the same number out of two recordings by when it was, too (WEB-295). */
+function numbered(slots: readonly Slot[], x: Slot): string {
+  const same = slots.filter((o) => o.local && o.post.caption === x.post.caption)
+  return same.length < 2 ? x.post.caption : `${x.post.caption} (${told(same)?.(x.post.createdAt) ?? slots.indexOf(x) + 1})`
 }
 /** What two laps are called on a picture that leaves here (WEB-266), where "You" and "Your other lap" tell nobody which is which: by the driver, and
  *  of one driver by the lap's number, else by the day, else by the hour. */
