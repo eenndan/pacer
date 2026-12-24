@@ -9,7 +9,7 @@
 .laps td:is([data-bar=level], [data-bar=flagged])::before { background: var(--dim); }
 .laps td[data-clipped]::before { width: calc(var(--track) - 7px); }
 .laps td[data-clipped]::after { content: ""; position: absolute; right: var(--s3); bottom: 4px; width: 6px; height: 8px; background: linear-gradient(105deg, #0000 25%, var(--dim) 25% 45%, #0000 45% 65%, var(--dim) 65% 85%, #0000 85%); }
-.lap-foot { position: sticky; bottom: 0; left: 0; z-index: 1; background: var(--panel); }
+.lap-foot { position: sticky; bottom: 0; left: 0; z-index: 1; background: var(--panel); } .slow-room { display: contents; }
 .lap-ref { margin: 0; padding: var(--s1) var(--s3); border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-xs); }
 .lap-out { border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-xs); }
 .lap-out button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 28px; padding: var(--s1) var(--s3); border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
@@ -20,13 +20,14 @@
 .lap-out ul { max-height: 9em; margin: 0; padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s2)); overflow: auto; list-style: none; font-variant-numeric: tabular-nums; }
 .lap-out ul:focus-visible { outline-offset: -2px; }
 @media (hover: none) { .lap-out button { min-height: 44px; } }
-@media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } .slow-find { position: static !important; } }
+@media (max-width: 700px) { .lap-foot { display: contents; } .laps th { position: relative; } .slow-find { position: static !important; } .slow-room.kept { display: block; min-height: 29px; } }
 /* WEB-96: the slow-lap finder under the rows, stuck to the box's bottom (LapNotes.tsx). */
 .slow-find { position: sticky; bottom: 0; left: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
   padding-left: var(--s3); border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); font-size: var(--t-xs); }
 .slow-find[hidden] { display: none; }
 .slow-find button { min-width: 0; min-height: 28px; padding: 0 var(--s3); border: 0; background: none; font-size: inherit; }
 @media (hover: none) { .slow-find button { min-height: 44px; } }
+@media (hover: none) and (max-width: 700px) { .slow-room.kept { min-height: 45px; } }
 .lap-out.diary button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lap-out.diary b { display: inline; color: var(--fg); }
 /* WEB-169: the narrow table beside the map: a tick stays on its lap's line, or it lies over "vs" and the rows grow when it comes. */
 .laps td:first-child { white-space: nowrap; }

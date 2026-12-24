@@ -20,6 +20,7 @@
 .stats-table tr.marked td:nth-child(5) { color: var(--slower); }
 .stats-go { min-height: var(--tap); min-width: 5em; padding: 0 var(--s3); text-align: left; background: none; font-weight: 650; }
 .stats-dir { color: var(--dim); }
+.stats-wait { min-height: 100vh; margin: 0; }  /* WEB-200: what lies under the panel is out of sight already when it fills */
 .stats-tabs { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }  /* WEB-38 */
 .stats-tab { min-height: var(--tap); padding: 0 var(--s3); background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--dim); }
 .stats-tab[aria-selected="true"] { color: var(--fg); border-color: var(--fg); font-weight: 650; }
