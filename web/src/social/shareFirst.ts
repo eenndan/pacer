@@ -5,7 +5,7 @@ import { store } from '../app/store'
 
 const press = (sel: string): void => document.querySelector<HTMLElement>(sel)?.click()
 /** The share button, once the navigation shows it (nav.ts): it is hidden under a page and without a lap to share. */
-const SHARE = '#nav button:not([hidden])'
+const SHARE = '#nav-do button:not([hidden])'
 function sheet(tries = 60): void {
   if (document.querySelector(SHARE)) return press(SHARE)
   if (tries) requestAnimationFrame(() => sheet(tries - 1))
