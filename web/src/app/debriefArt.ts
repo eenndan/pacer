@@ -65,9 +65,25 @@ export function lapArt(canvas: HTMLCanvasElement, s: Session, lap: Lap, pad: () 
     l.drawImage(b, 0, 0, w, h)
     l.imageSmoothingQuality = 'high'
     l.globalCompositeOperation = 'lighter'
-    for (const [scale, wide, alpha] of [[1 / 22, 34, 0.55], [1 / 9, 13, 0.6]] as const) {
-      const [small, z] = layer(scale)
+    for (const [scale, wide, alpha] of [[1 / 32, 36, 0.6], [1 / 8, 14, 0.55]] as const) {
+      if (typeof l.filter === 'string') { // Safari has none
+        const [sharp, y] = layer(0.5)
+        run(y, wide * 0.8)
+        l.globalAlpha = alpha
+        l.filter = `blur(${wide * 0.7 * dpr}px)`
+        l.drawImage(sharp, 0, 0, w, h)
+        l.filter = 'none'
+        continue
+      }
+      let [small, z] = layer(scale)
       run(z, wide)
+      // twice as large each time: in one go the steps of the small one would show
+      for (let k = scale * 2; k <= 1; k *= 2) {
+        const [next, y] = layer(k)
+        y.imageSmoothingQuality = 'high'
+        y.drawImage(small, 0, 0, w, h)
+        small = next
+      }
       l.globalAlpha = alpha
       l.drawImage(small, 0, 0, w, h)
     }

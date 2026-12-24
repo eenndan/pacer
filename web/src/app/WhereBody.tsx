@@ -47,7 +47,7 @@ function Corner({ s, row: [n, lost, done, why, ranked] }: { s: Session; row: Row
         <span class="co-done">{done === 'level' ? 'level with your best' : `matched on ${done}`}</span>
       </button>
       {of ? <PhaseBar of={of} /> : null}
-      {why ? <p class="co-why">{why.split('\n').map((t) => <span key={t}>{t}</span>)}</p> : null}
+      {why ? <p class="co-why">{why.split('\n').map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
       <div class="co-acts">
         <button type="button" disabled={best == null || !c} aria-label={`Play C${n} of your best lap, over and over`} title="Your best lap through here, over and over"
           onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); if (innerWidth <= 700) document.querySelector('.slot-video')?.scrollIntoView({ block: 'start' }) }) }}>

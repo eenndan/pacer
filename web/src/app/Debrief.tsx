@@ -48,7 +48,8 @@ function Strip({ session: s, pick }: { session: Session; pick: (n: number) => vo
           <li key={l.n}>
             <button type="button" class={top ? 'top' : l.clean ? undefined : 'off'} title={`Lap ${l.n} · ${lapTime(l.timeS)} · ${top ? 'best' : gapTo(l.timeS, best)}${l.clean ? '' : ' · not counted'}`}
               aria-label={`Lap ${l.n}, ${lapTime(l.timeS)}${top ? ', your best' : l.clean ? '' : ', not counted'}`} onClick={() => pick(l.n)}>
-              <i style={{ height: `${Math.round(16 + 84 * f)}%` }} />
+              {laps.length <= 14 ? <em>{top ? lapTime(l.timeS) : gapTo(l.timeS, best)}</em> : null}
+              <i style={{ height: `${Math.round(12 + 60 * f)}%` }} />
               <span>{l.n}</span>
             </button>
           </li>
@@ -87,7 +88,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         ;(el as HTMLElement).style.setProperty('--oy', `${((y - cy) / d).toFixed(3)}`)
       }
     }
-    const a = lapArt(canvas.current!, s, best, () => { const p = Math.min(64, art.current!.clientWidth * 0.13); return [p, p, p, p] }, place)
+    const a = lapArt(canvas.current!, s, best, () => { const p = Math.max(62, art.current!.clientWidth * 0.1); return [p, p, p, p] }, place)
     return () => a.stop()
   }, [s, best, ringed.join()])
 
@@ -122,7 +123,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         {first ? (
           <section class="db-find" aria-label="Where to start">
             <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best'}.</p>
-            {why ? <p class="db-why">{why}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
+            {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
             {bar ? <PhaseBar of={bar} /> : null}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
