@@ -21,6 +21,9 @@ let got: Promise<File | null> | null = null
 export const film = (): Promise<File | null> => (got ??= fetched().catch((e) => (console.warn('[demo] no video:', e), null))
   .then((f) => { if (!f) got = null; return f }))
 
+/** What the store has of a recording with this film. */
+export const filmed = (f: File) => ({ files: [{ file: f, name: NAME }], video: [VIDEO] })
+
 /** Not while the drawn view fills the screen, plays a pass or a note is being written on it: the change would take that away. */
 const free = (sync: VirtualClockSync): boolean => sync.stopAtT === null && !store.get().at &&
   !document.querySelector('.slot-video.fs, .slot-video :is(input, textarea, select):focus')
@@ -46,7 +49,7 @@ export function change(sync: VirtualClockSync, f: File, carry: (go: (to: SyncApi
       if (playing) to.play()
     })
     setTimeout(() => sync.destroy(), 2000)   // the demo left in between: nobody came for it
-    store.set({ files: [{ file: f, name: NAME }], video: [VIDEO] })
+    store.set(filmed(f))
   }
   const timer = setInterval(now, 200)
   now()
