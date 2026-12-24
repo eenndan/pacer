@@ -10,6 +10,8 @@
 // never carries a latitude, a longitude, a file name or anything else that says where or on what
 // it was filmed.
 
+import type { Attach, Reacted } from '../community/types'
+
 /** The class tags offered; a plain word each, never a make or a series. */
 export const VEHICLE_CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 'Other'] as const
 export type VehicleClass = (typeof VEHICLE_CLASSES)[number]
@@ -65,7 +67,13 @@ export interface Privacy {
   visibility: Visibility
   /** Holds from now on, on every lap of one's own; what was said before stays. */
   comments: Commenters
+  /** Who may publish comparisons with one's laps (WEB-204); absent: everyone. */
+  compare?: Commenters
+  /** Who may write to one (WEB-204); absent: 'following'. Anybody else's first message is a request. */
+  messages?: Messagers
 }
+export const MESSAGERS = ['everyone', 'following', 'nobody'] as const
+export type Messagers = (typeof MESSAGERS)[number]
 export interface Hidden { muted: User[]; blocked: User[] }
 /** Clubs and challenges the reader hid (WEB-173). */
 export interface HiddenGroups { clubs: Pick<Club, 'id' | 'name'>[]; challenges: Pick<Challenge, 'id' | 'title'>[] }
@@ -306,6 +314,11 @@ export interface Comment {
   /** Absent: none, and not by me (WEB-117). */
   likeCount?: number
   likedByMe?: boolean
+  /** WEB-204: the end of the stretch it is about, with `atM`; the lap compared beside it; a question its lap's driver ticked off; the reactions. */
+  toM?: number
+  vs?: string
+  answered?: true
+  reacted?: Reacted
 }
 /** For how long whoever deleted a comment can take that back, seconds (WEB-117). */
 export const UNDO_S = 60
@@ -579,6 +592,9 @@ export interface ActivityItem {
    *  Since WEB-126, of a challenge with a lap of the user's in it: 'ending', ENDING_MS before its end, if they were in it by then; 'ended'; both
    *  with `who` the user and `rank` of `of` as it stands now; and 'passed', the lap (`by`) with which `who` got ahead of the user's best there (`lap`). */
   kind: 'like' | 'comment' | 'follow' | 'beaten' | 'goal' | 'rival' | 'reply' | 'mention' | 'ending' | 'ended' | 'passed'
+    // WEB-204. A page skips a kind it does not know. `open`: where it leads.
+    | 'analysis' | 'duel' | 'duel-turn' | 'duel-ended' | 'review-asked' | 'reviewed' | 'message' | 'corner-lost' | 'reaction' | 'badge'
+  open?: Attach
   at: number
   who: User
   lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }
