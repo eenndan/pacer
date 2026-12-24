@@ -23,10 +23,10 @@ function To(props: { what: Attach; done: (threads: string[], names: string) => v
   }
   return (
     <div class="nm">
-      {seen ? <div class="st-what" inert><CompareCard of={seen} class="ms-att-card" /></div> : null}
+      {seen ? <div class="snd-what" inert><CompareCard of={seen} class="ms-att-card" /></div> : null}
       <People picked={picked} onPick={pick} max={6} />
-      <form class="nm-foot st" onSubmit={(e) => { e.preventDefault(); void go() }}>
-        <input type="text" class="st-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
+      <form class="nm-foot snd" onSubmit={(e) => { e.preventDefault(); void go() }}>
+        <input type="text" class="snd-say" placeholder="Write a message" aria-label="Write a message" maxLength={MESSAGE_MAX} value={text} onInput={(e) => write(e.currentTarget.value)} />
         <button type="submit" class="k-btn primary" disabled={!picked.length || busy}>Send</button>
       </form>
     </div>

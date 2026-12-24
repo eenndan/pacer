@@ -215,7 +215,7 @@ export function App(props: AppProps) {
     <main class="session">
       {/* WEB-42: the one live region of the view — the error line and the session's notice are
           announced from here, politely; it is always in the DOM so a change is heard. */}
-      <div class="live" aria-live="polite">
+      <div class="app-live" aria-live="polite">
       {error ? (
         <div class={session ? 'error' : 'error alone'}>
           <span title={error}>{error}</span>

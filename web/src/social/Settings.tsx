@@ -58,9 +58,9 @@ function Kept() {
   useEffect(look, [])
   const press = (what: 'openBackup' | 'openRestore') => (e: MouseEvent) => { const b = e.currentTarget as HTMLElement; void import('./BackupSheets').then((m) => m[what](b, look)).catch(() => toast("That didn't load. Try again.", { bad: true })) }
   return (
-    <section class="st-group" aria-labelledby="st-kept"><h2 id="st-kept">Backup and storage</h2>
-      <div class="st-row"><span>Backup<small>{last ? `Last ${ago(last)}` : 'None yet'}</small></span><span class="st-two"><button type="button" class="k-btn small" onClick={press('openBackup')}><Icon name="download-simple" size={18} />Back up</button><button type="button" class="k-btn small" onClick={press('openRestore')}>Restore</button></span></div>
-      {has ? <div class="st-row"><span>Used in this browser<small>{size(has.used)}{has.of ? ` of ${size(has.of)} it may use` : ''}</small></span><a class="k-btn small" href="#/library">Library</a></div> : null}
+    <section class="set-group" aria-labelledby="st-kept"><h2 id="st-kept">Backup and storage</h2>
+      <div class="set-row"><span>Backup<small>{last ? `Last ${ago(last)}` : 'None yet'}</small></span><span class="set-two"><button type="button" class="k-btn small" onClick={press('openBackup')}><Icon name="download-simple" size={18} />Back up</button><button type="button" class="k-btn small" onClick={press('openRestore')}>Restore</button></span></div>
+      {has ? <div class="set-row"><span>Used in this browser<small>{size(has.used)}{has.of ? ` of ${size(has.of)} it may use` : ''}</small></span><a class="k-btn small" href="#/library">Library</a></div> : null}
     </section>
   )
 }
@@ -68,19 +68,19 @@ function Kept() {
 export default function Settings(props: { me: User | null; onOut: () => void }) {
   const { me, onOut } = props
   return (
-    <div class="st">
-      <header class="st-head"><a class="k-icon-btn" href="#/me" aria-label="Back to my page"><Icon name="arrow-left" size={22} /></a><Heading title="Settings" class="k-title" /></header>
-      <section class="st-group" aria-labelledby="st-look"><h2 id="st-look">Appearance</h2>
-        <div class="st-row"><span>Theme</span><Theme /></div>
-        <div class="st-row"><span>Units</span><Units /></div>
-        <div class="st-tick"><Cues /></div><div class="st-tick"><SmallVideo /></div>
+    <div class="set">
+      <header class="set-head"><a class="k-icon-btn" href="#/me" aria-label="Back to my page"><Icon name="arrow-left" size={22} /></a><Heading title="Settings" class="k-title" /></header>
+      <section class="set-group" aria-labelledby="st-look"><h2 id="st-look">Appearance</h2>
+        <div class="set-row"><span>Theme</span><Theme /></div>
+        <div class="set-row"><span>Units</span><Units /></div>
+        <div class="set-tick"><Cues /></div><div class="set-tick"><SmallVideo /></div>
       </section>
       {me ? <Later key="privacy" load={privacy} with={{ onGone: refreshFeed }} /> : null}
       <Kept />
-      <section class="st-group" aria-labelledby="st-app"><h2 id="st-app">About</h2>
+      <section class="set-group" aria-labelledby="st-app"><h2 id="st-app">About</h2>
         <InstallEntry />
-        <p class="st-about"><Icon name="lock-simple" size={20} /><span><b>Everything stays in this browser.</b> Pacer has no server yet: your videos, laps, messages and profile are never uploaded, and nobody else sees them. The other drivers are samples, invented so that there is somebody to compare with. Their laps are simulated.</span></p>
-        {me ? <div class="st-row"><span>@{me.handle}<small>Your profile and laps stay here</small></span><button type="button" class="k-btn small" onClick={() => void api.signOut().then(() => { refreshFeed(); onOut(); location.hash = '#/me' }, () => {})}><Icon name="sign-out" size={18} />Sign out</button></div> : null}
+        <p class="set-about"><Icon name="lock-simple" size={20} /><span><b>Everything stays in this browser.</b> Pacer has no server yet: your videos, laps, messages and profile are never uploaded, and nobody else sees them. The other drivers are samples, invented so that there is somebody to compare with. Their laps are simulated.</span></p>
+        {me ? <div class="set-row"><span>@{me.handle}<small>Your profile and laps stay here</small></span><button type="button" class="k-btn small" onClick={() => void api.signOut().then(() => { refreshFeed(); onOut(); location.hash = '#/me' }, () => {})}><Icon name="sign-out" size={18} />Sign out</button></div> : null}
       </section>
     </div>
   )

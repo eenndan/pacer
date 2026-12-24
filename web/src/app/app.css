@@ -18,7 +18,7 @@
 .notice .again, .error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
 
 /* ---- the head: where this was, the time, what to do with it ------------------------------ */
-.live { display: contents; }
+.app-live { display: contents; }
 .head { flex: none; display: flex; align-items: center; gap: 8px 28px; min-height: 56px; }
 .head-where { min-width: 0; flex: 0 1 auto; }
 .track-name { margin: 0; max-width: none; font-size: 20px; line-height: 26px; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
