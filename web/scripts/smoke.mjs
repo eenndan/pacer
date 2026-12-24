@@ -315,7 +315,8 @@ const WALKS = {
     const [x, y] = await map.evaluate((c) => c.__map.names.get(5))
     await map.click({ position: { x, y } })
     await page.getByText(/^Playing lap 4 through C5/).waitFor()
-    await plays(page)
+    // The player's clock, not a <video>: on a busy computer the corner is over on the drawn view before the demo's film is there (WEB-263)
+    await until(page, () => { const t = document.querySelector('.slot-video .player-clock')?.textContent, was = window.__clock; window.__clock = t; return was && t !== was }, 'the clock stands still')
   },
   'demo-compare': async ({ page, go, on }) => {
     await demo({ go, on })

@@ -14,3 +14,4 @@
 - Web: Space after pressing the PB chip plays the two films instead of pressing the chip again.
 - Web: a compared recording's name no longer covers its picture in a small window.
 - Web: while the track is edited, no button lies over another and "Save as track…" has room.
+- Web demo: a corner pressed as the film arrives stays framed and named on the map and chart.
