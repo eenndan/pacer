@@ -58,7 +58,7 @@ export function OwnRecordings() {
   useAsync(async () => { for (const k of (all ?? []).slice(0, 4)) if (!artOf(k.rec)) await look(k.rec); return all?.length ?? 0 }, [all], 'still')
   if (!all?.length) return null
   return (
-    <section class="own" aria-labelledby="own-h">
+    <section class="own-recs" aria-labelledby="own-h">
       <h2 class="k-head" id="own-h">Your recordings<Mine /><a class="k-btn small" href="#/library">Library</a></h2>
       <p class="k-meta">{plural(all.length, 'recording')} · {plural(lapsIn(all), 'lap')}</p>
       <ul>{all.slice(0, 4).map((k) => <li key={k.rec.id}><a class="lib-poster" href="#/library" aria-label={`${nameOf(k.rec)}, best lap ${k.rec.fastestS?.toFixed(3) ?? 'none'}, in the library`}><Poster rec={k.rec} /></a></li>)}</ul>
@@ -68,7 +68,7 @@ export function OwnRecordings() {
 /** How many laps are in them, for the figures at the head of my page. */
 export function OwnLaps() {
   const { data: all } = useKept(), n = lapsIn(all ?? [])
-  return n ? <div><dd>{n}</dd><dt title="In your recordings, in this browser alone"><Icon name="lock-simple" size={12} />Driven</dt></div> : null
+  return n ? <div class="own-driven"><dd>{n}</dd><dt title="In your recordings, in this browser alone"><Icon name="lock-simple" size={12} />Driven</dt></div> : null
 }
 
 /** Under Progress: each track that my recordings know by its name, the best of each session there. */
@@ -80,7 +80,7 @@ export default function OwnProgress(props: { /** Nothing is shared: what to say 
   const open = all.filter((k) => timed(k) && !by.has(k.rec.track ?? ''))
   if (!by.size && !open.length) return <>{props.alone ? props.none() : null}</>
   return (
-    <section class="own own-prog" aria-labelledby="own-p">
+    <section class="own-recs" aria-labelledby="own-p">
       <h2 class="k-head" id="own-p">From your recordings<Mine /></h2>
       {[...by].map(([track, recs]) => <OnTrack key={track} track={track} recs={recs} all={all} />)}
       {open.length ? <p class="own-open"><span>{open.length === 1 ? 'One session is' : `${open.length} sessions are`} on a track with no name yet. Name it and it counts here.</span><a class="k-btn small" href="#/library">Library</a></p> : null}

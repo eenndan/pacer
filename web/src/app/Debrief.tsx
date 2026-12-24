@@ -199,13 +199,14 @@ export function openDebrief(from: HTMLElement | null = null): void {
 }
 
 /** A recording this browser did not have opens on it (LibraryController.landing): not a part of one, nor one whose clock is not good enough for a
- *  best to stand, nor one with no corner to name. WEB-289: one whose line is a guess does too, unlike the desktop's: that is a driver's first. The page
+ *  best to stand, nor one with no corner to name. WEB-289: one whose line is a guess does always, unlike the desktop's: that is a driver's first. The page
  *  says so, and what it tells of the laps holds between laps cut at one line, wherever it lies. The driver may say that they open on the analysis. */
 export function land(s: Session): void {
   if (store.get().session !== s || s.summary.fastestN === null) return
   if (!s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length) return
-  if (s.track.provisional && !s.coaching?.rows.length) return   // no best to announce, no corner to name
-  if (document.body.classList.contains('social') || !s.coaching?.rows.length) return void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
+  const social = document.body.classList.contains('social')
+  if (s.track.provisional) return void (!social && landsHere() && openDebrief())   // no best to announce over a guess, nor a corner to keep in focus
+  if (social || !s.coaching?.rows.length) return void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
   if (landsHere()) openDebrief()
-  if (!s.track.provisional) void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
+  void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }
