@@ -291,7 +291,7 @@ export default function VideoPanel() {
   const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
   // WEB-197: back where the film failed, this player comes from its chunk after the controls looked for one: they look again.
-  if (drawn) return <DemoSlot there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
+  if (drawn) return <DemoSlot there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i, t) => { setMarker(i, t); idle() }} />
   return (
     <>
       <Player
@@ -300,8 +300,8 @@ export default function VideoPanel() {
         lapN={lapN}
         codec={codec}
         apiRef={api as { current: VideoSync | null }}
-        onFrame={(i) => {
-          setMarker(i)
+        onFrame={(i, t) => {
+          setMarker(i, t)
           idle()
         }}
         alternates={alternates}

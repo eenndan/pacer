@@ -3,6 +3,7 @@
 // buttons turn the screen, and the last one says what was tried. Map, chart and every figure are under "Details". The driver writes the
 // notes here: comments pinned to the corner (WEB-107). The figures are the lap page's own (cornerWork.ts). A chunk of its own.
 
+import { EDGE, scrubs } from '../kit/scrub'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRef } from 'preact/hooks'
 import { U, kmh, lapTime, metres } from '../app/format'
 import ComparePlayer, { type PlayerSide } from '../compare/ComparePlayer'
@@ -113,6 +114,7 @@ function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; part: Stretch;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     go((e.clientX - r.left - M.l) / Math.max(1, r.width - M.l - M.r))
   }
+  const hand = scrubs(scrub)
   const key = (e: KeyboardEvent) => {
     if (e.key === ' ' && props.film) props.clip()?.toggle()
     else {
@@ -125,8 +127,7 @@ function Speeds(props: { a: LapTelemetry; b: LapTelemetry | null; part: Stretch;
   return (
     <div class="lrn-chart" role="slider" tabIndex={0} aria-label="Position in the corner" aria-valuemin={0} aria-valuemax={Math.round(lap.lengthM)}
       aria-valuenow={Math.round(f * lap.lengthM)} aria-valuetext={readout(lap, ref, f)} onKeyDown={key}
-      onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); scrub(e) } }}
-      onPointerMove={(e) => { if (follows(e, props.clip()?.playing)) scrub(e) }}>
+      {...hand} onPointerMove={(e) => { if (e.pointerType === 'mouse' && follows(e, props.clip()?.playing)) scrub(e); else hand.onPointerMove(e) }}>
       <Canvas class="lrn-c" deps={[lap, ref, f, pins]} label="Speed through the corner" draw={(c, s) => {
         drawBrakes(c, s, (row.enter - from) / len, (row.exit - from) / len, brakes)
         drawChart(c, s, lap, ref, f, pins)
@@ -266,7 +267,7 @@ export default function Learn(props: { id: string; vs: string | null; q: string 
     addEventListener('keyup', key)
     return () => removeEventListener('keyup', key)
   }, [])
-  const down = (e: PointerEvent) => { swipe.current = e.pointerType !== 'mouse' && e.isPrimary && !(e.target as Element).closest('.lrn-chart, input, .k-seg') ? [e.clientX, e.clientY] : null }
+  const down = (e: PointerEvent) => { swipe.current = e.pointerType !== 'mouse' && e.isPrimary && e.clientX > EDGE && e.clientX < innerWidth - EDGE && !(e.target as Element).closest('.lrn-chart, input, .k-seg') ? [e.clientX, e.clientY] : null }
   const up = (e: PointerEvent) => {
     if (!swipe.current || !e.isPrimary) return
     const x = e.clientX - swipe.current[0], y = Math.abs(e.clientY - swipe.current[1])

@@ -18,7 +18,7 @@ export function Arena(props: { duel: Duel; small?: boolean }) {
           <div key={w} class={`du-half s${i} ${ahead ? 'ahead' : lead?.who ? 'behind' : ''}`}>
             <div class="du-shot"><Shot post={s.lap ? laps.get(s.lap.id) : null} who={s.user} ratio="1:1" /></div>
             <div class="du-half-in">
-              <span class="du-who"><span class="du-face">{s.lap ? <Avatar user={s.user} size={small ? 28 : 44} /> : null}{ahead && done ? <Icon name="crown" size={small ? 20 : 28} fill label="Won" /> : null}</span>{small ? name : <a href={to.user(s.user.handle)}>{name}</a>}</span>
+              <span class="du-who">{s.lap || (ahead && done) ? <span class="du-face">{s.lap ? <Avatar user={s.user} size={small ? 28 : 44} /> : null}{ahead && done ? <Icon name="crown" size={small ? 20 : 28} fill label="Won" /> : null}</span> : null}{small ? name : <a href={to.user(s.user.handle)}>{name}</a>}</span>
               {d.format === 'corners' && s.score !== null ? <><span class="du-big tnum">{scoreText(d, s)}</span><span class="du-sub"><LapTime s={s.lap?.lapTimeS} /></span></>
                 : d.format === 'improved' && s.score !== null ? <><span class="du-big time tnum">{scoreText(d, s)}</span><span class="du-sub"><LapTime s={s.lap?.lapTimeS} />{s.startBestS !== null ? <> from <LapTime s={s.startBestS} /></> : null}</span></>
                   : s.lap ? <LapTime s={s.lap.lapTimeS} class="du-big time" /> : <span class="du-sub">No lap yet</span>}
