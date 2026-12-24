@@ -202,10 +202,12 @@ export class PairSync implements Clip {
   private watch(v: HTMLVideoElement, fps: number, seen: (s: Seen) => void): void {
     const gone = this.off.signal
     if ('requestVideoFrameCallback' in v) {
-      const next = (_: number, m: VideoFrameCallbackMetadata) => {
+      const next = (now: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
         const t = frameAt(v, m.mediaTime, 1 / fps)
-        if (t !== null) seen({ t, at: m.expectedDisplayTime, frame: t, n: 1 })
+        // Of a streamed video Safari tells it by another clock, days off: B was sent to its end and stayed there (WEB-234).
+        const due = m.expectedDisplayTime, at = Math.abs(due - now) < 250 ? due : now
+        if (t !== null) seen({ t, at, frame: t, n: 1 })
         v.requestVideoFrameCallback(next)
       }
       v.requestVideoFrameCallback(next)
