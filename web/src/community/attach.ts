@@ -28,7 +28,8 @@ export async function resolve(ref: Attach, r?: Reader): Promise<Attached> {
       case 'review': { const q = await reviewRequest(ref.id); return { ref, laps: q.vs ? [q.lap, q.vs] : [q.lap], title: q.ask } }
       case 'collection': { const c = await collectionOf(ref.id); return { ref, laps: c.items.map((i) => i.post), title: c.title } }
       case 'challenge': { const c = await api.challenge(ref.id); return { ref, laps: c.standings.slice(0, 2).map((e) => e.post), title: c.title } }
-      case 'story': return { ref, laps: [], title: 'Story' }
+      // Asked for when it is needed: a story holds an attachment itself.
+      case 'story': { const s = await (await import('./api/stories')).story(ref.id); return { ref, laps: s.body.kind === 'attach' && !s.body.attach.gone ? s.body.attach.laps : [], title: `A story by ${s.author.name}` } }
     }
   } catch { return { ref, gone: true } }
 }
