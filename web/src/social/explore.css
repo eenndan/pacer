@@ -9,3 +9,9 @@
 @media (min-width: 768px) { .mosaic { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mosaic .right { grid-column: 3 / span 2; } }
 @media (max-width: 767px) { .ex > .pt-grid, .ex-chips, .ex-shelf > .col-shelf { margin-inline: calc(-1 * var(--gutter)); } .ex-chips, .ex-shelf > .col-shelf { padding-inline: var(--gutter); } .dcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ex-two { grid-template-columns: minmax(0, 1fr); } }
 :root[data-theme=light] .dc .k-btn.tonal { color: color-mix(in srgb, var(--flame-t) 85%, #000); }
+/* A driver over a lap of theirs (WEB-259). */
+.dcs { grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); } .dc { position: relative; overflow: hidden; isolation: isolate; } .dc-pic { position: absolute; z-index: -1; inset: 0 0 auto; height: 104px; background: #0b0b0d; mask-image: linear-gradient(#000 55%, #0000); -webkit-mask-image: linear-gradient(#000 55%, #0000); } .dc-pic > * { width: 100%; height: 100%; object-fit: cover; transition: transform .7s var(--out); }
+.dc:has(.dc-pic) { padding-top: 56px; } .dc .k-av { box-shadow: 0 0 0 4px var(--sf1); border-radius: 50%; } @media (hover: hover) { .dc:hover .dc-pic > * { transform: scale(1.06); } }
+.ex { max-width: 1440px; } .soc:has(> .ex) { max-width: 1488px; }
+@media (min-width: 1500px) { .mosaic { grid-template-columns: repeat(6, minmax(0, 1fr)); } .mosaic .right { grid-column: 5 / span 2; } }
+.mosaic { border-radius: var(--r-l); overflow: hidden; } @media (max-width: 767px) { .mosaic { border-radius: 0; } .dcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

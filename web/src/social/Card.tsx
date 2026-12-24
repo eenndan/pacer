@@ -95,7 +95,7 @@ function speedLine(t: LapTrace): string {
   return d
 }
 /** Speed over the lap, slow low and fast high. */
-export const SpeedLine = (props: { trace: LapTrace }) => <svg class="fd-speed" viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path d={speedLine(props.trace)} /></svg>
+export const SpeedLine = (props: { trace: LapTrace }) => <svg class="fd-speed" viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path class="area" d={`${speedLine(props.trace)}V28H0Z`} /><path d={speedLine(props.trace)} /></svg>
 
 function Over(props: { post: LapPost; film: boolean; note?: string }) {
   const { post } = props, h = post.honour, record = post.toRecordS === 0 || (h?.kind === 'record' && h.stands)
