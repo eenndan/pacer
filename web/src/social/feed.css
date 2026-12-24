@@ -19,7 +19,7 @@
 .soc-media .soc-inset { z-index: 1; }
 /* Stops the previews, all of them: beside the link, not in it. */
 .soc-quiet { position: absolute; z-index: 2; left: 0; bottom: 0; width: var(--tap); padding: 0; border: 0; background: none; color: #fff; }
-.soc-quiet svg { display: block; width: 28px; height: 28px; margin: 8px; padding: 6px; border-radius: 50%; background: #15181ecc; fill: currentColor; } .soc-quiet:hover svg { background: var(--raise); }
+.soc-quiet svg { display: block; width: 28px; height: 28px; margin: 8px; padding: 6px; border-radius: 50%; background: var(--scrim); fill: currentColor; } .soc-quiet:hover svg { background: var(--raise); }
 .soc-card-facts { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; min-height: 16em; }
 .soc-card-facts > * { flex: none; }
 .soc .soc-card-time { display: flex; align-items: baseline; gap: 0 var(--s3); margin: 0; height: 2.2em; overflow: hidden; white-space: nowrap; } .soc-gap { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
@@ -48,4 +48,4 @@ body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's ow
 .soc-card .soc-gap .note { font-weight: 400; }
 /* Into Watch (WEB-118) from this card: over the picture's other corner, beside the link, not in it. */
 .soc-watch { position: absolute; z-index: 2; right: 0; top: 0; display: flex; align-items: center; min-height: var(--tap); padding: 0 var(--s2); }
-.soc-watch span { padding: 2px var(--s3); border-radius: 999px; background: #15181ee6; color: #fff; font-size: var(--t-s); font-weight: 600; } .soc .soc-watch:hover { text-decoration: none; } .soc-watch:hover span { background: var(--raise); }
+.soc-watch span { padding: 2px var(--s3); border-radius: 999px; background: var(--scrim); color: #fff; font-size: var(--t-s); font-weight: 600; } .soc .soc-watch:hover { text-decoration: none; } .soc-watch:hover span { background: var(--raise); }

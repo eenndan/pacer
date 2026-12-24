@@ -31,8 +31,8 @@ import { sampleAtLapDist } from './WhereTime'
 const RATES = [0.25, 0.5, 1, 2], SLOW = 0.25
 const SLACK_S = 0.25, PARK_S = 2 // CentralView._PASS_ZOOM_SLACK_S, _PASS_PARK_MAX_S
 const SCALE_BAR_MAX_PX = 96, HINT_MS = 6000
-const NOT_WHOLE = 'Loop needs a corner: a whole-lap compare has no pass to loop. Compare at a corner (Where the time is ▸ Compare) and L loops it in both videos'
-const NO_PASS = "Loop needs a pass playing: play one from Stats ▸ Corners' Quickest passes"
+const NOT_WHOLE = 'Loop needs a corner: a whole-lap compare has no pass to loop. Compare at a corner (Coaching ▸ Compare) and L loops it in both videos'
+const NO_PASS = "Loop needs a pass playing: play one from Corners"
 
 /** What is driven: VideoSync, or the demo's VirtualClockSync (no sound). */
 export type PassSync = Pick<VideoSync, 'playing' | 'aimT' | 'currentT' | 'stopAtT' | 'onDrive' | 'rate' | 'seek' | 'play' | 'toggle' | 'onFrame' | 'lapN'> & Partial<Pick<VideoSync, 'playWanted'>> & { toggleMute?(): boolean }
@@ -284,6 +284,11 @@ export function playLapPass(s: Session, lapN: number, cid: number): void {
   if (no) return tell(no, true)
   play(s, cid, lapN, clipOf(s, lapN, cid)!, lapStatus(lapN, cid, s.laps.find((l) => l.n === lapN)!.corners![i]!.timeS))
 }
+/** WEB-210: the coaching rows' Play: the same, over and over until something else is picked. */
+export function loopLapPass(s: Session, lapN: number, cid: number): void {
+  playLapPass(s, lapN, cid)
+  if (pass?.lapN === lapN && pass.key === cid) setLoop(true)
+}
 /** Media second `t` lies in the frame before lap `l`'s line, or just about: `l`'s first picture. */
 const startsAt = (l: Session['laps'][number] | undefined, t: number): boolean => !!l && t < l.startMediaT && t > l.startMediaT - 0.1
 /** ⌥← ⌥→: one pass a press, from the pass being studied, else from the playhead. */
@@ -308,7 +313,7 @@ function ownsSideways(el: HTMLElement | null): boolean {
 }
 
 /** N: the next biggest Δ loss of the lap on the chart; after the last, the whole lap. */
-function nextLoss(): void {
+export function nextLoss(): void {
   const c = chart(), s = store.get().session, n = store.get().selectedLapN, d = c?.delta
   const lap = s?.laps.find((l) => l.n === n)
   if (!c || !s || !lap) return

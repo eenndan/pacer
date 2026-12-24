@@ -18,26 +18,37 @@ let exportP: Promise<ExportMod> | null = null
 export const loadVideo = (): Promise<VideoMod> => (videoP ??= import('./VideoPanel'))
 export const loadExport = (): Promise<ExportMod> => (exportP ??= import('./ExportPanel'))
 
-// WEB-36: the g-meter and the Stats tables, secondary panels, each its own chunk off the critical
-// path; nothing is shown until the chunk is in (both start collapsed, one line tall).
+// WEB-209: the figures behind the tabs (Corners, Stats, Marks), fetched as the first of them is opened and on idle after that.
 type PanelMod = { default: ComponentType<{ session: Session }> }
-let gmeterP: Promise<PanelMod> | null = null
-let statsP: Promise<PanelMod> | null = null
-export const loadGMeter = (): Promise<PanelMod> => (gmeterP ??= import('./GMeter'))
-export const loadStats = (): Promise<PanelMod> => (statsP ??= import('./Stats'))
-export function LazyGMeter(props: { session: Session }) {
-  const mod = useLoaded(loadGMeter)
-  if (!mod || !props.session.g) return null
-  const P = mod.default
-  return <P session={props.session} />
-}
-export function LazyStats(props: { session: Session }) {
+type StatsMod = typeof import('./Stats')
+let statsP: Promise<StatsMod> | null = null
+export const loadStats = (): Promise<StatsMod> => (statsP ??= import('./Stats'))
+export function LazyStats(props: { session: Session; part: 'corners' | 'stats' | 'marks'; shown: boolean }) {
   const mod = useLoaded(loadStats)
   if (!mod) return null
   const P = mod.default
-  return <P session={props.session} />
+  return <P {...props} />
 }
-
+/** The g-meter's circles: under Stats ▸ Driving, and on a shared lap's page (social/Study.tsx). */
+let gmeterP: Promise<PanelMod> | null = null
+export const loadGMeter = (): Promise<PanelMod> => (gmeterP ??= import('./GMeter'))
+export function LazyGMeter(props: { session: Session }) {
+  const mod = useLoaded(loadGMeter)
+  return mod && props.session.g ? <mod.default session={props.session} /> : null
+}
+// The keys, the shortcut card, the commands and the lap race.
+let keysP: Promise<typeof import('./Shortcuts')> | null = null
+const loadKeys = (): Promise<typeof import('./Shortcuts')> => (keysP ??= import('./Shortcuts'))
+export function LazyShortcuts() {
+  const mod = useLoaded(loadKeys)
+  return mod ? <mod.Shortcuts /> : null
+}
+let condP: Promise<PanelMod> | null = null
+const loadCond = (): Promise<PanelMod> => (condP ??= import('./Conditions'))
+export function LazyConditions(props: { session: Session }) {
+  const mod = useLoaded(loadCond)
+  return mod ? <mod.default session={props.session} /> : null
+}
 // WEB-150: what "Where the time is" holds when open.
 let whereP: Promise<PanelMod> | null = null
 const loadWhere = (): Promise<PanelMod> => (whereP ??= import('./WhereBody'))
@@ -84,7 +95,7 @@ export function useLoaded<M>(load: () => Promise<M>): M | null {
   const [mod, setMod] = useState<M | null>(null)
   useEffect(() => {
     let live = true
-    load().then((m) => live && setMod(() => m), (e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
+    load().then((m) => { if (live) setMod(() => m) }, (e) => { console.error(e); store.set({ error: "A part of this page didn't load — reload it." }) })
     return () => void (live = false)
   }, [])
   return mod
