@@ -13,7 +13,7 @@ import { PairSync } from '../social/pairSync'
 import { to } from '../social/routes'
 import { Poster, useMedia } from '../social/ui'
 import { Replay, Ticker, comet, duo, turnFor } from '../social/watchHud'
-import { Compare, Driver, Send } from './Acts'
+import { Compare, Send } from './Acts'
 import { type Two, loadTwo } from './around'
 import type { ItemProps } from './Lap'
 import { Panel } from './Panel'
@@ -24,7 +24,11 @@ import './Two.css'
 /** What parts them, in the figures the comparison prints. */
 export function saysOf({ a, b, compared }: Two): string {
   const d = compared.lapMs, who = (d < 0 ? a : b).author.name, sign = d < 0 ? -1 : 1
-  if (Math.abs(d) < 1000 * LEVEL_S) return 'Level over the lap'
+  if (Math.abs(d) < 1000 * LEVEL_S) {
+    const by = [...compared.rows].sort((p, q) => p.dMs - q.dMs), won = by[0], lost = by[by.length - 1]
+    if (!won || !lost || won.dMs > -1000 * LEVEL_S || lost.dMs < 1000 * LEVEL_S) return 'Level over the lap'
+    return `Level over the lap: ${a.author.name} gains ${(-won.dMs / 1000).toFixed(2)} s in C${won.n} and loses ${(lost.dMs / 1000).toFixed(2)} s in C${lost.n}`
+  }
   const most = [...compared.rows].sort((p, q) => sign * (q.dMs - p.dMs))[0]
   const ahead = `${who} is ${(Math.abs(d) / 1000).toFixed(3)} s quicker`
   return most && sign * most.dMs >= 1000 * LEVEL_S ? `${ahead}, ${(Math.abs(most.dMs) / 1000).toFixed(2)} s of it in C${most.n}` : ahead
@@ -115,7 +119,6 @@ function Both(props: ItemProps & { two: Two }) {
         <Scrub tick={tick} lap={lap} rival={against} corners={two.corners} pins={[]} onSeek={seek} />
       </div>
       <div class="w-acts">
-        <Driver user={a.author} mine={a.mine} /><Driver user={b.author} mine={b.mine} />
         <Compare id={b.id} vs={a.id} label="Compare these laps" />
         <Send what={{ kind: 'compare', a: a.id, b: b.id }} />
       </div>

@@ -124,7 +124,7 @@ export function hud(canvas: HTMLCanvasElement, tick: Ticker, lap: LapTrace, riva
     g.fillText(U.speed, gx, gy + 25)
     g.textAlign = 'left'
     g.font = face(600, 12)
-    if (o) g.fillText(`to ${o.short}`, 17, 80)
+    if (o) g.fillText(`vs ${o.short}`, 17, 80)
     return (ctx, f) => {
       const v = atFraction(lap.speed, f), part = Math.min(1, v / top)
       ctx.lineCap = 'round'

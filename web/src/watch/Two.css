@@ -4,9 +4,9 @@
 .w-side-name { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; color: #fff; text-decoration: none; font-size: 14px; line-height: 18px; text-shadow: 0 1px 4px #000c; } .w-side-name span { min-width: 0; } .w-side-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-side-name .k-av { border-radius: 50%; box-shadow: 0 0 0 3px var(--me); } .w-side-name.b .k-av { box-shadow: 0 0 0 3px var(--rival); } .w-side-name.b { flex-direction: row-reverse; text-align: right; }
 .w-duo { position: absolute; z-index: 2; left: 0; width: 100%; height: 56px; top: 118px; pointer-events: none; }
-.films .w-duo { top: calc(50% - 28px); }
+.films .w-duo { top: calc(50% - 28px); background: linear-gradient(#0000, #000000b3 30%, #000000b3 70%, #0000); }
 .two .w-says { font-size: 20px; line-height: 26px; font-weight: 750; letter-spacing: -.015em; text-wrap: balance; } .w-go { margin-top: 12px; text-shadow: none; }
-@media not ((min-width: 768px) and (min-height: 521px) and (min-aspect-ratio: 1/1)) { .films .w-side-name.b { position: absolute; right: 0; top: calc(50cqh - 24px); } .two .w-acts .w-driver { margin-bottom: 0; } }
+@media not ((min-width: 768px) and (min-height: 521px) and (min-aspect-ratio: 1/1)) { .films .w-side-name.b { position: absolute; left: 0; top: calc(50cqh - 24px); flex-direction: row; text-align: left; } }
 @media (min-width: 768px) and (min-height: 521px) and (min-aspect-ratio: 1/1) {
-  .w-films { grid-template: 1fr / 1fr 1fr; } .w-names { top: 16px; left: 24px; right: 24px; } .w-duo, .films .w-duo { top: 12px; }
+  .w-films { grid-template: 1fr / 1fr 1fr; } .w-names { top: 16px; left: 24px; right: 24px; } .w-duo, .films .w-duo { top: 12px; background: none; }
 }
