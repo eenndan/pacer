@@ -88,6 +88,7 @@ export default function WhereBody({ session: s }: { session: Session }) {
       {c.sentence ? <p class="co-say">{c.sentence}</p> : null}
       {c.cause || c.start ? <p class="co-more">{[c.cause, c.start].filter(Boolean).join(' ')}</p> : null}
       <Focus session={s} of={look} top={topOf(s)} />
+      {s.summary.fastestN !== null ? <div class="co-acts co-brief"><button type="button" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon name="flag-checkered" size={16} />Debrief</button></div> : null}
       {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.map((r) => <Corner key={r[0]} s={s} row={r} look={look} />)}</ul> : null}
     </div>
   )

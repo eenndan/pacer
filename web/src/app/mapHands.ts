@@ -8,6 +8,7 @@
 import { dragger } from '../analysis/dragMarker'
 import type { Session } from '../contracts'
 import './mapHands.css'
+import { attachCorners, comet } from './corners'
 import { markerIdx, scrubTo } from './marker'
 import { pickedRef, store } from './store'
 import type { SpeedChartView } from './speedChartView'
@@ -81,7 +82,7 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
   let kart: { id: number; t: number; to: [number, number] | null } | null = null, step = 0
   let lands: { of: unknown; ask: ReturnType<typeof dragger> } | null = null
   const onMarker = (e: PointerEvent): boolean => {
-    const i = slot.classList.contains('racing') ? null : markerIdx(), p = i === null ? null : v.toPx(s.x[i]!, s.y[i]!), [x, y] = place(e)
+    const i = slot.classList.contains('racing') ? null : markerIdx(), p = i === null ? null : v.dot, [x, y] = place(e)
     return !!p && Math.hypot(p[0] - x, p[1] - y) <= GRIP_PX
   }
   const drive = (): void => {
@@ -186,11 +187,16 @@ export function attach(s: Session, dash: readonly (readonly number[])[]): (() =>
     ['touchstart', touch, { passive: false }], ['touchmove', touch, { passive: false }], ['touchend', touch], ['touchcancel', touch],
     ['gesturestart', pinch], ['gesturechange', pinch], ['keydown', key], ['dblclick', whole]]
   for (const [n, f, o] of on) canvas.addEventListener(n, f as EventListener, o)
+  v.comet = comet(s, v)
+  v.setMarker(markerIdx())
+  const corners = attachCorners(s, v, canvas, (e) => slot.classList.contains('racing') || slot.classList.contains('editing') || onMarker(e))
   canvas.tabIndex = 0
   canvas.setAttribute('aria-keyshortcuts', '+ - 0')
   const stop = store.subscribe((n) => { if (n.session && n.session.x !== s.x && at) set(null) })
   return () => {
     stop()
+    corners()
+    delete v.comet
     cancelAnimationFrame(frame)
     cancelAnimationFrame(step)
     canvas.classList.remove('on-marker')

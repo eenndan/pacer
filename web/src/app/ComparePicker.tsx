@@ -18,6 +18,8 @@ import { pickedRef, setRef, store, useStore } from './store'
 type From = 'here' | 'mine' | 'shared'
 const TABS: readonly (readonly [From, string])[] = [['here', 'This session'], ['mine', 'My recordings'], ['shared', 'Shared laps']]
 let last: From = 'here'
+/** WEB-254: the tab it opens on next. */
+export const startAt = (f: From): void => { last = f }
 const close = (): void => setPanels({ picker: false })
 
 function Here({ session: s }: { session: Session }) {
@@ -33,6 +35,22 @@ function Here({ session: s }: { session: Session }) {
       </button></li>
     ))}
   </ul>
+}
+
+/** WEB-254: the best before this one, first of my recordings. */
+function Before({ session: s }: { session: Session }) {
+  const pb = useStore((x) => x.pb), [is, set] = useState<import('./best').Before | null>(null)
+  useEffect(() => {
+    let live = true
+    if (pb) void import('./best').then((m) => m.before(s)).then((b) => { if (live) set(b) }).catch((e) => console.warn('[best]', e))
+    return () => void (live = false)
+  }, [s, pb])
+  const { stood, rec } = is ?? {}
+  if (!stood || !rec) return null
+  return <ul class="picker-list"><li><button type="button" class="row" onClick={() => { void import('./best').then((m) => m.beside(rec)); if (phone.matches) close() }}>
+    <span>Previous best{stood.prev!.startMs ? <><br /><small>{new Date(stood.prev!.startMs).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></> : null}</span>
+    <span>{lapTime(stood.prev!.timeS)}</span><span>{s.summary.fastestS === null ? '' : gapTo(stood.prev!.timeS, s.summary.fastestS)}</span>
+  </button></li></ul>
 }
 
 function Shared({ session: s }: { session: Session }) {
@@ -95,7 +113,7 @@ export default function ComparePicker({ session }: { session: Session }) {
         {TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={from === id} onClick={() => { last = id; pick(id) }}>{name}</button>)}
       </div>
       {from === 'here' ? <Here session={session} /> : from === 'mine' ? demo
-        ? <p class="picker-none">The demo stands alone. With a recording of your own open, any other of yours can be put beside it here.</p> : <div class="ref"><RefPanel /></div> : <Shared session={session} />}
+        ? <p class="picker-none">The demo stands alone. With a recording of your own open, any other of yours can be put beside it here.</p> : <div class="ref"><Before session={session} /><RefPanel /></div> : <Shared session={session} />}
       {on ? <div class="picker-foot"><button type="button" class="act" onClick={() => store.set({ refLapN: null, cross: false })}>Stop comparing</button></div> : null}
     </section>
   )

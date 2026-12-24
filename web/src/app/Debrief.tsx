@@ -176,8 +176,9 @@ export function openDebrief(from: HTMLElement | null = null): void {
 /** A recording this browser did not have opens on it (LibraryController.landing): not a part of one, nor one whose line is a guess or whose
  *  clock is not good enough for a best to stand, nor one with no corner to name. */
 export function land(s: Session): void {
-  if (store.get().session !== s || document.body.classList.contains('social') || s.summary.fastestN === null || s.track.provisional || !s.coaching?.rows.length) return
+  if (store.get().session !== s || s.summary.fastestN === null || s.track.provisional) return
   if (!s.timing || degraded(s.timing) || s.raw.absentChapters?.length || s.raw.unreadChapters?.length) return
+  if (document.body.classList.contains('social') || !s.coaching?.rows.length) return void import('./best').then((m) => m.moment(s)).catch((e) => console.warn('[best]', e))
   openDebrief()
   void prefill(s, topOf(s)).catch((e) => console.warn('[focus]', e))
 }

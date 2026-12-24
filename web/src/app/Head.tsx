@@ -20,11 +20,12 @@ export function Time({ s }: { s: number | null }) {
 function Pb() {
   const pb = useStore((s) => s.pb)
   if (!pb) return null
-  if (pb.kind === 'pb') return <span class="chip pb-badge" title="Best clean lap ever on this track">★ PB</span>
+  const beside = () => { const s = store.get().session; if (s) void import('./best').then((m) => m.compareBest(s)).catch((x) => { console.error(x); store.set({ error: "A part of this page didn't load — reload it." }) }) }
+  if (pb.kind === 'pb') return <button type="button" class="chip pb-badge" title="Best clean lap ever on this track. Press to put your best before it beside it" onClick={beside}>★ PB</button>
   return (
-    <span class="chip pb" title="Your best clean lap ever on this track, and this session's gap to it">
+    <button type="button" class="chip pb" title="Your best clean lap ever on this track, and this session's gap to it. Press to put the two beside each other" onClick={beside}>
       PB {lapTime(pb.bestS)} <span class={pb.gapS < 0 ? 'faster' : pb.gapS > 0 ? 'slower' : undefined}>{gap(pb.gapS)}{pb.gapS > 0 ? ' ▼' : pb.gapS < 0 ? ' ▲' : ''}</span>
-    </span>
+    </button>
   )
 }
 
@@ -71,7 +72,7 @@ export function Head(props: { session: Session; exportSlot: VNode; heading: { cu
         <Fact label="Spread" value={u.spreadS === null ? '—' : seconds(u.spreadS)} title={`Spread of the clean laps${u.sigmaS !== null ? ` · σ ${seconds(u.sigmaS)}` : ''}`} />
       </div>
       <div class="head-acts">
-        {timed ? <button type="button" class="act go" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
+        {timed ? <button type="button" class="act go" aria-label="Compare" aria-haspopup="dialog" aria-expanded={picker} data-cmd="Compare laps…" onMouseDown={(e) => e.preventDefault() /* Space goes on playing */} title="Put another lap beside this one (C: on and off)" onClick={() => setPanels({ picker: !picker })}><Icon n="compare" /><span>{pair ?? 'Compare'}</span></button> : null}
         {timed ? <button type="button" class="act" aria-label="Share" aria-haspopup="menu" onClick={open('share')}><Icon n="share" /><span>Share</span></button> : null}
         {/* No timed lap, nothing to export (WEB-41) */}
         <div class="strip-action">{timed ? props.exportSlot : null}</div>
