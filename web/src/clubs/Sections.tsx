@@ -83,7 +83,7 @@ function Corner({ h, weeks }: { h: Here; weeks: { now: Week | null; last: Week |
   const choose = () => void openSheet({ title: "This week's corner" }, (close) => <CornerForm h={h} now={w} close={close} />)
   return (
     <section aria-labelledby="cl-week">
-      <div class="bd-top"><h2 id="cl-week">Corner of the week</h2><span class="bd-acts">{w ? <span class="k-meta">{span(w.endsAt - Date.now())} left</span> : null}{h.club.mine && groundsOf(h).length ? <button type="button" class="k-btn small" onClick={choose}>Choose the corner</button> : null}</span></div>
+      <div class="bd-top"><h2 id="cl-week">Corner of the week</h2><span class="bd-acts">{w ? <span class="k-meta">{span(w.endsAt - Date.now())} left</span> : null}{h.club.mine && w ? <button type="button" class="k-btn small" onClick={choose}>Choose the corner</button> : null}</span></div>
       {w ? (
         <div class="cb-week">
           <div class="cb-turn" data-theme="dark"><Turn line={w.line.trace} from={w.from} to={w.to} label={`Corner ${w.corner} of ${w.trackName}`} /><span class="n">C{w.corner}</span><span class="w"><b>{w.trackName}</b><span>{w.vehicleClass}</span></span></div>
