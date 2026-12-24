@@ -53,11 +53,11 @@ export function Losses(props: { st: Studio }) {
   if (!focus) return null
   if (!answer || !lists || !back) return <div class="cs-loss" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} class="k-skel" style={{ height: '56px', marginBottom: '8px' }} />)}</div>
   const { lose: lost, gain: won } = lists, level = [...lists.level, ...lists.blind], d = deltaOf(laps[focus]!, laps[0]!), ref = nameOf(slots[0]!.post)
-  const row = (r: Loss, n?: number) => {
+  const row = (r: Loss, n?: string) => {
     const on = part === r.part, p = answer.parts[r.part]!, s = r.lossMs / 1000, blind = lists.blind.includes(r), text = why(answer, r, focus, ref, back)
     return (
       <li key={r.part}>
-        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}. ${text}. ${on && playing ? 'Pause' : 'Play it'}`}>
+        <button type="button" class="cs-row" aria-pressed={on} onClick={() => (on ? st.toggle() : st.select(r.part))} aria-label={`${r.name}: ${Math.abs(s).toFixed(2)} s ${s > 0 ? 'lost' : 'won'}. ${text && `${text}. `}${on && playing ? 'Pause' : 'Play it'}`}>
           <span class="n tnum">{n ?? ''}</span>
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small></span>
           <Spark d={d} from={p.from} to={p.to} />
@@ -72,7 +72,7 @@ export function Losses(props: { st: Studio }) {
     <div class="cs-loss">
       <div class="cs-loss-top"><h2 class="k-head">Where {you ? 'you lose' : `${who} loses`} time</h2>
         {walk.length > 1 ? <button type="button" class="k-btn small" onClick={() => { const at = walk.findIndex((r) => r.part === part); st.select(walk[(at + 1) % walk.length]!.part) }}><Icon name="skip-forward" size={18} />Next</button> : null}</div>
-      {lost.length ? <ol>{lost.map((r) => row(r, r.rank))}</ol> : <p class="k-meta cs-none">{only ? 'Level in every part.' : 'Nowhere by more than GPS can tell.'}</p>}
+      {lost.length ? <ol>{lost.map((r) => row(r, `${r.rank}${r.tied ? '=' : ''}`))}</ol> : <p class="k-meta cs-none">{only ? 'Level in every part.' : 'Nowhere by more than GPS can tell.'}</p>}
       {won.length ? <><h2 class="k-head">Where {you ? 'you are' : `${who} is`} quicker</h2><ol>{won.map((r) => row(r))}</ol></> : null}
       {level.length ? <>{only ? null : <button type="button" class="cs-more" aria-expanded={all} onClick={() => show(!all)}>{level.length} more, level<Icon name={all ? 'caret-up' : 'caret-down'} size={16} /></button>}{open ? <ol>{level.map((r) => row(r))}</ol> : null}</> : null}
       <p class="cs-foot">GPS timing: gaps under 0.07 s are level.</p>

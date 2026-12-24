@@ -60,7 +60,7 @@ export function Tray(props: { st: Studio }) {
           </button>
         )
       })}
-      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
+      {slots.length < MAX_LAPS ? <button type="button" class="cs-add" aria-label="Add a lap" onClick={() => openPicker(st)}><Icon name="plus" size={20} /><span>{slots.length > 1 ? 'Add' : 'Add a lap'}</span></button> : null}
     </div>
   )
 }

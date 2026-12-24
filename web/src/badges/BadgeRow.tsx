@@ -41,8 +41,8 @@ export function BadgeRow(props: { handle: string; name: string }) {
   if (!d) return <span class="bg-row" aria-hidden="true"><span class="k-skel" style={{ width: '220px', height: '44px', borderRadius: '22px' }} /></span>
   if (!d.months && !d.shown.length && !d.mine) return null
   return (
-    <button type="button" class="bg-row" aria-haspopup="dialog" aria-label={`Badges: ${[`${d.months} months driven`, ...d.shown.map((b) => b.title)].join(', ')}`} onClick={() => void openSheet({ title: 'Badges', class: 'bg-sheet' }, (close) => <All handle={props.handle} close={close} />)}>
-      <span class="bg-n"><b>{d.months}</b><span>{d.months === 1 ? 'month' : 'months'}</span></span>
+    <button type="button" class="bg-row" aria-haspopup="dialog" aria-label={`Badges: ${[`${d.months} ${d.months === 1 ? 'month' : 'months'} driven`, ...d.shown.map((b) => b.title)].join(', ')}`} onClick={() => void openSheet({ title: 'Badges', class: 'bg-sheet' }, (close) => <All handle={props.handle} close={close} />)}>
+      <span class="bg-n">{d.months ? <><b>{d.months}</b><span>{d.months === 1 ? 'month' : 'months'}</span></> : 'Badges'}</span>
       {d.shown.map((b) => <span key={b.kind} title={b.title}><Medal b={b} /></span>)}
       <Icon name="caret-right" size={16} />
     </button>

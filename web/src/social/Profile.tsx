@@ -30,7 +30,7 @@ import { shareALap } from './shareFirst'
 import { Grid, Pic, Tile, Waiting } from './Tile'
 import { Failed, Heading, Later, failed, plural, useAsync } from './ui'
 
-const analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
+const teachers = () => import('./Teachers'), analyses = () => import('../analyses/List'), kept = () => import('../stories/Highlights'), progress = () => import('./Progress'), goals = () => import('./Goals'), saved = () => import('./Saved'), settings = () => import('./Settings')
 const GRID = [undefined, 'Laps', 'squares-four'] as const, VIDEOS = ['videos', 'Videos', 'video-camera'] as const, PROGRESS = ['progress', 'Progress', 'chart-line'] as const
 const MINE: readonly (readonly [MeTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['goals', 'Goals', 'flag-checkered'], ['saved', 'Saved', 'bookmark-simple']]
 const THEIRS: readonly (readonly [UserTab | undefined, string, IconName])[] = [GRID, VIDEOS, PROGRESS, ['collections', 'Collections', 'bookmark-simple']]
@@ -168,6 +168,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             : tab === 'collections' ? <Sets handle={user.handle} name={user.name} />
             : laps.error ? <Failed line={laps.error} retry={laps.retry} /> : !laps.data ? <Waiting /> : <Laps key={`${tab} ${track}`} laps={all} track={track} clear={() => setTrack(null)} own={own} film={tab === 'videos'} name={user.name} />}
         </section>
+        {own && !tab && all.length ? <Later quiet key="teachers" load={teachers} with={{}} /> : null}
         {tab ? null : <Later quiet key={`analyses ${user.handle}`} load={analyses} with={{ handle: user.handle, title: 'Comparisons' }} />}</>}
     </div>
   )
