@@ -1,0 +1,68 @@
+/* WEB-210: a recording's first page. Always dark: it is a picture (design.md, "media stays dark"). */
+.debrief { --pad: clamp(16px, 4vw, 56px); position: fixed; inset: 0; box-sizing: border-box; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; outline: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overflow: hidden auto; overscroll-behavior: contain; color: var(--fg, #f5f5f7); font-size: 15px;
+  background: radial-gradient(90% 80% at 68% 34%, #2a1408 0, #14100e 45%, #0b0b0d 78%); display: none; }
+.debrief[open] { display: grid; grid-template: "top top" auto "lead art" minmax(0, 1fr) "laps laps" auto / minmax(0, 5fr) minmax(0, 7fr); animation: db-in .28s cubic-bezier(.2, .8, .2, 1); }
+.debrief::backdrop { background: #0b0b0d; }
+.debrief p, .debrief h2 { margin: 0; }
+.debrief button { font: inherit; color: inherit; cursor: pointer; }
+.debrief :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.db-top { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 16px var(--pad) 0; }
+.db-top h2 { font-size: 20px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-tag { padding: 2px 8px; border-radius: 999px; background: #ffffff1f; font-size: 11px; font-weight: 700; }
+.db-x { margin-left: auto; width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 999px; background: #ffffff14; }
+.db-x:hover { background: #ffffff29; }
+.db-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+
+.db-art { grid-area: art; position: relative; min-height: 0; }
+.db-art canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.db-rings button { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
+.db-rings i { position: absolute; inset: 6px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1px #0008, 0 0 18px #ff5a1f; animation: db-ring .5s cubic-bezier(.3, 1.5, .5, 1) 1.1s backwards; }
+.db-rings button:hover i { background: #ff5a1f59; }
+.db-rings span { position: absolute; left: 50%; top: 50%; translate: calc(-50% + var(--ox, 0) * 38px) calc(-50% + var(--oy, 0) * 34px); padding: 3px 8px; border-radius: 999px; background: #0b0b0dd9; font-size: 14px; font-weight: 750;
+  animation: db-in .3s 1.2s backwards; }
+.db-key { position: absolute; right: var(--pad); bottom: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #b4b4bd; font-variant-numeric: tabular-nums; }
+.db-key i { width: 72px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #a83214, #ff5a1f 33%, #ffb45e 66%, #fff3d6); }
+
+.db-lead { grid-area: lead; align-self: center; min-width: 0; padding: 16px 0 16px var(--pad); position: relative; z-index: 1; }
+.db-label { font-size: 15px; font-weight: 600; color: #b4b4bd; }
+.db-chip { display: inline-block; padding: 5px 16px 5px 14px; font-size: 14px; font-weight: 750; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%); border-radius: 6px 0 0 6px;
+  background: var(--rank-pb, #2ee27d); color: var(--on-pb, #04200f); }
+.db-chip.new { animation: db-pop .55s cubic-bezier(.3, 1.5, .5, 1) .5s backwards; }
+.db-time { font-size: clamp(64px, 9.2vw, 148px); line-height: .95; font-weight: 800; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin: 6px 0 8px -.03em !important; white-space: nowrap; }
+.db-time small { font-size: .56em; letter-spacing: -.03em; color: #b4b4bd; }
+.db-stood { font-size: 17px; font-weight: 600; }
+.db-weak { color: #ffb21e; font-size: 14px; }
+.db-find { margin-top: clamp(16px, 3.4vh, 36px); max-width: 520px; display: grid; gap: 10px; }
+.db-say { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -.015em; }
+.db-say b { font-weight: 800; } .db-say .loss { color: var(--loss, #ff5c5c); white-space: nowrap; }
+.db-why { color: #b4b4bd; line-height: 1.45; }
+.db-find .phase { margin-top: 4px; }
+.db-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: clamp(18px, 3.4vh, 36px); max-width: 560px; }
+.db-acts button { min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: #ffffff1a; font-weight: 650; }
+.db-acts button:hover { background: #ffffff2b; } .db-acts button:active { scale: .97; }
+.debrief .db-acts .go { background: var(--g-heat, linear-gradient(100deg, #ffb21e, #ff5a1f 62%, #f0341a)); color: var(--on-flame, #1a0800); font-weight: 750; }
+.db-acts .go:hover { filter: brightness(1.08); }
+
+.db-laps { grid-area: laps; list-style: none; margin: 0; padding: 8px var(--pad) 16px; display: flex; gap: clamp(2px, calc(24px / var(--n)), 8px); align-items: stretch; height: 118px; box-sizing: border-box; }
+.db-laps li { flex: 1 1 0; min-width: 14px; max-width: 96px; }
+.db-laps button { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; width: 100%; height: 100%; padding: 0; border: 0; background: none; }
+.db-laps i { display: block; min-height: 6px; border-radius: 5px; background: #ffffff33; transform-origin: bottom; animation: db-rise .5s cubic-bezier(.2, .9, .2, 1) .3s backwards; }
+.db-laps button:hover i { background: #ffffff66; }
+.db-laps .top i { background: linear-gradient(#ffb21e, #ff5a1f); box-shadow: 0 0 22px #ff5a1f80; }
+.db-laps .off i { background: repeating-linear-gradient(-45deg, #ffffff2b 0 4px, #ffffff0f 4px 8px); }
+.db-laps span { font-size: 12px; line-height: 20px; height: 20px; text-align: center; color: #8b8b96; font-variant-numeric: tabular-nums; overflow: hidden; }
+.db-laps .top span { color: #fff; font-weight: 750; }
+
+@keyframes db-in { from { opacity: 0; } }
+@keyframes db-ring { from { opacity: 0; scale: 2.2; } }
+@keyframes db-pop { from { opacity: 0; scale: .6; } }
+@keyframes db-rise { from { scale: 1 0; } }
+@media (max-width: 767px) {
+  .debrief[open] { grid-template: "top" auto "art" clamp(230px, 40dvh, 420px) "lead" auto "laps" auto / minmax(0, 1fr); background: radial-gradient(120% 46% at 50% 24%, #2a1408 0, #14100e 50%, #0b0b0d 90%); }
+  .db-lead { padding: 8px var(--pad); }
+  .db-time { font-size: clamp(56px, 21vw, 96px); }
+  .db-acts > * { flex: 1 1 40%; } .db-acts .go { flex-basis: 100%; }
+  .db-find { max-width: none; margin-top: 20px; } .db-laps { overflow-x: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .debrief, .debrief * { animation: none !important; } }
