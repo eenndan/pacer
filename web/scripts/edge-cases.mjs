@@ -1164,7 +1164,8 @@ const cases = {
         expect(line === `${file}: ${want}${got.video ? ' The video still plays.' : ''}`, `says ${JSON.stringify(got)}`)
       }
       expect(!got.notices.length, `a notice: ${got.notices}`)
-      if (name === 'unplayable') await page.waitForFunction(() => /^This browser can't play this video \(.*Laps, map and chart still work/.test(document.querySelector('.player-fail')?.textContent), null, { timeout: 15000 }).catch(async () => expect(false, `no line on a film that does not play; ${await page.evaluate(() => `it says ${JSON.stringify(document.querySelector('.player-fail, .player-status')?.textContent ?? null)}, the player went through ${JSON.stringify(window.__pacerProxy?.events.map((e) => `${Math.round(e.at)} ${e.what}`))} by ${Math.round(performance.now())} ms`)}`))
+      // By the clock, not by frames drawn (WEB-291): run 51658721745 had the right line on screen and 15 s without a look at it.
+      if (name === 'unplayable') await page.waitForFunction(() => /^This browser can't play this video \(.*Laps, map and chart still work/.test(document.querySelector('.player-fail')?.textContent), null, { timeout: 15000, polling: 100 }).catch(async () => expect(false, `no line on a film that does not play; ${await page.evaluate(() => `it says ${JSON.stringify(document.querySelector('.player-fail, .player-status')?.textContent ?? null)}, the player went through ${JSON.stringify(window.__pacerProxy?.events.map((e) => `${Math.round(e.at)} ${e.what}`))} by ${Math.round(performance.now())} ms`)}`))
       else if (['big', 'tall240', 'timelapse'].includes(name)) await videoPlays(page)
       if (name === 'junk') for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `its line at ${w}`) }
     })
