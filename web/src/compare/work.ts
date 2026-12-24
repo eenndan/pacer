@@ -1,5 +1,5 @@
 // Two to four laps through every corner and every way between (WEB-205): one answer for every page that sets laps side by side.
-// Pure, no DOM; compare/check.ts holds it. It runs in a worker (compare.worker.ts, social/corners.worker.ts), and is
+// Pure, no DOM; compare/check.ts holds it. It runs in a worker (compare.worker.ts), and is
 // imported by nothing on the page.
 //
 // Each lap is matched to the track by corner (align.ts), and measured on its own samples there: the times, the speeds, the

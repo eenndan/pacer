@@ -136,7 +136,8 @@ async function go(): Promise<void> {
   busy = false
 }
 
-onmessage = ({ data: m }: MessageEvent<ClipAsk>) => {
+/** Called by poster.worker.ts: the world is the stills' too, and stands there once. */
+export function asked(m: ClipAsk): void {
   if (m.ask === 'warm') { void encoder().catch(() => {}); const st = stageNow(); if (st && !busy) new Film(st, m.lap).draw(1, W, H, 'onboard', { taps: 7 }); return }
   if (m.ask === 'make') {
     const total = sampleFrames(m.lap.t[m.lap.t.length - 1]!)

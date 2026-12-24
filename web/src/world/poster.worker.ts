@@ -1,5 +1,6 @@
 // Draws the stills of the sample world away from the page: one stage, one picture after another.
 
+import type { ClipAsk } from './clip.worker'
 import { Film, type Lap } from './film'
 import type { PosterJob, PosterDone } from './poster'
 import { Stage } from './stage'
@@ -25,4 +26,9 @@ async function next(): Promise<void> {
   }
   busy = false
 }
-onmessage = (e: MessageEvent<PosterJob>) => { queue.push(e.data); void next() }
+/** The videos are drawn by a worker of this same file (WEB-267): the world is in it once, and what writes them comes when the first is asked for. */
+let clips: Promise<typeof import('./clip.worker')> | null = null
+onmessage = ({ data }: MessageEvent<PosterJob | ClipAsk>) => {
+  if (!('ask' in data)) { queue.push(data); return void next() }
+  void (clips ??= import('./clip.worker')).then((m) => m.asked(data), (e) => setTimeout(() => { throw e }))   // out of the promise, or the page is told of no error
+}
