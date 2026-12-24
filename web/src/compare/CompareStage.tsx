@@ -47,7 +47,7 @@ export function CompareStage(props: { st: Studio }) {
   const map = <QuickMap st={st} stage />
   const sideA = a.film || a.empty ? a : { ...a, empty: map }, sideB = !b || alone ? null : b.film || b.empty || !a.film ? b : { ...b, empty: map }
   return (
-    <div class="cs-stage" data-a={pair[0]} data-b={pair[1]}>
+    <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
       <ComparePlayer a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={setView} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} hotkeys sameCamera={bothMine(st)} />

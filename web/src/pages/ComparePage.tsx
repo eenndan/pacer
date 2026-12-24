@@ -1,5 +1,5 @@
 // The Compare studio (WEB-212; docs/next/compare.md §3-§7): `#/compare` the way in, `#/compare/<reference>/<lap>…` one to four laps on the table.
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
 import { nameOf, CompareStage } from '../compare/CompareStage'
 import { CompareStart } from '../compare/CompareStart'
@@ -8,7 +8,8 @@ import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
-import { Share, Tray } from '../compare/Tray'
+import { openComposer } from '../compare/Composer'
+import { Share, Tray, attachOf } from '../compare/Tray'
 import type { Channel, Lock } from '../compare/types'
 import { WHOLE, held } from '../compare/chartDraw'
 import { Segmented, Skeleton } from '../kit/controls'
@@ -30,7 +31,7 @@ function Loaded({ args, q }: PageProps) {
   const st = useMemo(() => new Studio(), []), [state, say] = useState<'loading' | 'ready' | 'none'>('loading')
   useEffect(() => {
     // An address this page wrote itself is where it is already.
-    if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) return
+    if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) { if (/(^|&)post\b/.test(q) && attachOf(st) && st.s.answer) openComposer(st); return }
     let live = true
     const p = new URLSearchParams(q)
     void (async () => {
@@ -51,9 +52,9 @@ function Loaded({ args, q }: PageProps) {
       say('ready')
     })()
     return () => { live = false }
-  }, [args.join(' ')])
+  }, [args.join(' '), q])
   if (state === 'none') return <Failed line={"This lap isn't shared with you, or it is gone."} />
-  return state === 'loading' ? <Waiting /> : <Table st={st} />
+  return state === 'loading' ? <Waiting /> : <Table st={st} q={q} />
 }
 const Waiting = () => (
   <div class="cs" aria-busy="true" aria-label="Loading the laps"><div class="cs-tray"><Skeleton w={250} h={56} radius={12} /><Skeleton w={250} h={56} radius={12} /></div>
@@ -68,7 +69,7 @@ function useMedia(m: MediaQueryList): boolean {
 }
 type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
-function Table({ st }: { st: Studio }) {
+function Table({ st, q }: { st: Studio; q: string }) {
   const slots = useStudio(st, (s) => s.slots), isPhone = useMedia(phone), isSmall = useMedia(small), [tab, turn] = useState<Tab>('losses'), two = slots.length > 1
   const ids = slots.map((x) => x.key).join(' '), film = slots.some((x) => x.post.media && x.post.media.state !== 'failed')
   // The laps in full, behind the first picture made of their traces.
@@ -81,6 +82,9 @@ function Table({ st }: { st: Studio }) {
     document.title = `${slots.map((x) => nameOf(x.post)).join(' v ')} — Pacer`
     return () => { live = false }
   }, [ids])
+  // Another page's "Post analysis" leads here with `?post`.
+  const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
+  useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; openComposer(st) } }, [answer])
   useAddress(st)
   useKeys(st)
   const map = <QuickMap st={st} />, stage = <CompareStage st={st} />, losses = <Losses st={st} />, alone = slots.length < 2
