@@ -14,6 +14,7 @@ import { CAPTION, clockLine, COLOURED_LAPS, durationOf, type Field, fieldOf, int
 import { FollowCam } from '../analysis/follow'
 import { niceLength } from '../analysis/pass'
 import { context2d } from './canvas'
+import { TEXT } from '../kit/textSize'
 import { FONT } from './ink'
 import { HUE, lapTime } from './format'
 import { tell } from './pass'
@@ -106,13 +107,13 @@ function start(s: Session, f: Field, map: HTMLCanvasElement, view: TrackMapView)
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       c.fillStyle = ink.fg2
-      for (const q of s.corners?.list ?? []) { const [x, y] = px(q.x, q.y); c.fillText(`C${q.n}`, x + 16 * Math.sign(x - w / 2 || 1), y) }
+      for (const q of s.corners?.list ?? []) { const [x, y] = px(q.x, q.y); c.fillText(`C${q.n}`, x + 16 * TEXT * Math.sign(x - w / 2 || 1), y) }
       const m = niceLength(96 / view.k), long = m * view.k, x = w - 12, y = h - 12
       c.fillStyle = ink.sf1
-      c.fillRect(x - Math.max(long, 40) - 8, y - 24, Math.max(long, 40) + 16, 32)
+      c.fillRect(x - Math.max(long, 40 * TEXT) - 8, y - 12 - 12 * TEXT, Math.max(long, 40 * TEXT) + 16, 20 + 12 * TEXT)
       c.fillStyle = ink.fg
       c.textAlign = 'right'
-      c.fillText(`${m} m`, x, y - 12)
+      c.fillText(`${m} m`, x, y - 5 - 7 * TEXT)
       c.strokeStyle = ink.fg
       c.lineWidth = 1.5
       c.beginPath()
