@@ -5,6 +5,7 @@
 .an-sample { padding: 1px 6px; border-radius: 5px; background: var(--sf2); color: var(--fg-2); font-size: 11px; font-weight: 700; font-style: normal; }
 .an-title { margin: 0; font-size: clamp(28px, 4vw, 40px); line-height: 1.08; font-weight: 800; letter-spacing: -.03em; overflow-wrap: anywhere; }
 .an-from { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--fg-2); font-size: 14px; font-weight: 600; text-decoration: none; } .an-from:hover { color: var(--fg); text-decoration: none; }
+.an-how { display: grid; gap: var(--s3); min-width: 0; } .an-how > .k-seg { justify-self: start; }
 .an-after { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .an-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .an-acts .an-gap { flex: 1; }
 .an-act { background: none; padding: 0 var(--s3); font-variant-numeric: tabular-nums; } .an-act.liked { color: var(--like); }

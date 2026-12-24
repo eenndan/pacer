@@ -4,5 +4,5 @@ import { Heading } from './ui'
 
 export { RecordsTab }
 export default function Records() {
-  return <div class="bd"><Heading title="Records" /><RecordsTab /></div>
+  return <div class="bd"><Heading title="Records" class="soc-sr" /><RecordsTab /></div>
 }

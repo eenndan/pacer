@@ -7,6 +7,7 @@ import { Icon } from '../kit/Icon'
 import { LapTime } from '../kit/marks'
 import { SheetRow, openSheet } from '../kit/Sheet'
 import { toast } from '../kit/toast'
+import { openTalk } from '../talk/live'
 import { composeHref } from '../analyses/compose'
 import { to } from '../social/routes'
 import { lineOf } from '../social/ui'
@@ -94,6 +95,7 @@ export function Share(props: { st: Studio }) {
     <div class="cs-share">
       <button type="button" class={`k-btn ${file ? '' : 'primary'}`} onClick={() => post(st)}><Icon name="chart-line" size={20} />Post analysis</button>
       <button type="button" class="k-btn" onClick={(e) => { const w = attachOf(st); if (w) void openSend(w, e.currentTarget) }}><Icon name="paper-plane-tilt" size={20} />Send</button>
+      <button type="button" class="k-icon-btn" aria-label="Talk over it" title="Talk over it" onClick={() => openTalk(st)}><Icon name="microphone" size={22} /></button>
       {clip}
       {file ? null : <button type="button" class="k-icon-btn" aria-label="Duel" title="Duel" onClick={go('duel')}><Icon name="lightning" size={22} /></button>}
       {own?.post.mine ? <button type="button" class="k-icon-btn" aria-label="Ask for a review" title="Ask for a review" onClick={go('review')}><Icon name="chat-circle-dots" size={22} /></button> : null}

@@ -7,6 +7,7 @@ import { FPS } from '../social/clipSync'
 import { warped } from '../social/maths'
 import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
+import { saw, useHands } from '../talk/live'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
 import { attachOf, post } from './Tray'
@@ -35,7 +36,7 @@ export function CompareStage(props: { st: Studio }) {
   const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus)
   const [stretch, lock, rate, loop] = [useStudio(st, (s) => s.stretch), useStudio(st, (s) => s.sync), useStudio(st, (s) => s.rate), useStudio(st, (s) => s.loop)]
   const [view, setView] = useState<View | undefined>(st.s.view ?? (phone.matches ? 'pip' : undefined))
-  const a = useSide(st, pair[0]), b = useSide(st, pair[1]), alone = pair[0] === pair[1]
+  const a = useSide(st, pair[0]), b = useSide(st, pair[1]), alone = pair[0] === pair[1], talk = useHands()
   const marks = useMemo((): Mark[] => answer?.corners.map((c) => { const [from, to] = st.stretchOf(c.part); return { name: `C${c.n}`, at: c.apex, from, to } }) ?? [], [answer])
   // After the player's own effect, which goes to the start of a new stretch: back to where the cursor was, if a hand only zoomed.
   const was = useRef<Span>(stretch)
@@ -60,7 +61,7 @@ export function CompareStage(props: { st: Studio }) {
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
       <ComparePlayer numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
-        view={view} onView={(v) => { setView(v); st.set({ view: v }) }} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} levelHere={answer ? stretchLevel(answer, stretch, pair[0], pair[1]) : undefined} hotkeys sameCamera={bothMine(st)} onSave={answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
+        view={view} onView={(v) => { setView(v); st.set({ view: v }) }} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : undefined} levelHere={answer ? stretchLevel(answer, stretch, pair[0], pair[1]) : undefined} hotkeys sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
 }

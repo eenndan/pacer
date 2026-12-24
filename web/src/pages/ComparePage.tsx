@@ -9,6 +9,7 @@ import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
 import { Studio, useStudio } from '../compare/store'
 import { besides, fits, outlineFor, remember, slotOf, telemetryFor } from '../compare/storeLaps'
+import { openTalk } from '../talk/live'
 import { noteCompared } from '../messages/compared'
 import { Share, Tray, attachOf, post } from '../compare/Tray'
 import { hrefOf, restore } from '../compare/address'
@@ -36,7 +37,7 @@ function Loaded({ args, q }: PageProps) {
     // An address this page wrote itself is where it is already.
     if (state === 'ready' && args.join(' ') === st.s.slots.map((x) => x.key).join(' ')) {
       const p = new URLSearchParams(q), part = p.get('p'), f = Number(p.get('f'))
-      if (q && !/(^|&)post\b/.test(q) && location.hash !== hrefOf(st)) {
+      if (/(^|&)(ch|p|at|w|f)=/.test(q) && location.hash !== hrefOf(st)) {
         if (f) st.look(f)
         if (part && part !== st.partName()) st.want(part)
         else if (!part && st.s.part !== null) st.whole()
@@ -100,6 +101,8 @@ function Table({ st, q }: { st: Studio; q: string }) {
   // Another page's "Post analysis" leads here with `?post`.
   const answer = useStudio(st, (s) => s.answer), asked = useRef(/(^|&)post\b/.test(q))
   useEffect(() => { if (asked.current && answer && attachOf(st)) { asked.current = false; post(st, true) } }, [answer])
+  const talk = useRef(/(^|&)talk\b/.test(q))
+  useEffect(() => { if (talk.current && answer && attachOf(st)) { talk.current = false; openTalk(st) } }, [answer])
   const focus = useStudio(st, (s) => s.focus)
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
