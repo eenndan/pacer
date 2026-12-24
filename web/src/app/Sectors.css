@@ -9,12 +9,18 @@
 .start-why { padding: 2px 6px; background: rgba(8, 10, 12, .8); border-radius: 4px; color: var(--acc); font-size: var(--t-xs); }
 .map-say { z-index: 2; }
 .map-say:empty { padding: 0; }
-/* Undo and Revert in the row of Add sector, or over it where a wide font or a phone leaves no room beside it. */
-.map-ctl { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 2; display: flex; flex-wrap: wrap-reverse; gap: 6px; pointer-events: none; }
+/* WEB-211: the map's tools under it; while the track is edited, one row that moves sideways. */
+.map-ctl { position: absolute; inset: auto 0 0; z-index: 2; height: 44px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 var(--s2); pointer-events: none; }
+.map-ctl.chip-row { justify-content: flex-start; background: var(--sf1, var(--panel)); }
 .map-ctl > * { pointer-events: auto; }
-.map-ctl .sector-ctl { position: static; margin-left: auto; }
-.line-edit { display: flex; gap: 6px; }
-.line-edit button { padding: 0 var(--s2); font-size: var(--t-s); background: var(--raise); }
+.map-ctl .sector-ctl { position: static; order: 1; } .map-ctl .line-edit { order: 2; }
+.map-ctl :is(.sector-ctl, .line-edit) { display: flex; gap: 6px; }
+.map-ctl :is(.sector-ctl, .line-edit) button { padding: 0 12px; font-size: 13px; background: var(--sf2, var(--raise)); }
+.map-ctl button:disabled { opacity: .45; }
+.slot-map .sector-hs { inset: 44px 0; }
+.slot-map .sector-h { opacity: 1; }
+.slot-map .sector-h::after { background: var(--sf1); border-color: var(--fg-2); } .slot-map .sector-h.start::after { border-color: var(--flame); }
+.slot-map.editing::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--flame); border-radius: inherit; pointer-events: none; }
 /* Where the map is small its sentence would cover the track: the caption at the line says it, and the handles read it out. */
 .slot-map { container: map / inline-size; }
 @container map (max-width: 520px) { .start-why { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

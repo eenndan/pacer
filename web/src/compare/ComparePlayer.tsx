@@ -487,7 +487,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     </div>
   ) : view === 'wipe' && films ? (
     <div class="cmp-tune"><button type="button" class="cmp-t" onClick={() => setAxis(axis === 'x' ? 'y' : 'x')}><Ico is="turn" />Turn</button><button type="button" class="cmp-t" onClick={() => { put({ wipe: 0.5 }); stage.current?.querySelector('.cmp-seam')?.setAttribute('aria-valuenow', '50') }}>Centre</button></div>
-  ) : view !== 'wipe' && view !== 'ghost' ? <div class="cmp-tune"><button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button></div> : null
+  ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune"><button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button></div> : null
   const zooms = (
     <div class="cmp-zoom" role="group" aria-label="Zoom">
       {button('minus', 'Zoom out', () => zoomBy(1 / 1.5), { disabled: k <= 1 })}
@@ -558,6 +558,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
             </div>
             {films ? <div class="cmp-line"><span>Videos</span>{seg('Lock', LOCKS, lock, setLock)}</div> : null}
             <div class="cmp-line"><span>Zoom</span>{zooms}</div>
+            {view !== 'wipe' && view !== 'ghost' ? <div class="cmp-line"><span>Swap the pictures</span>{button('swap', 'Swap the pictures', swap)}</div> : null}
             {props.onSave && film ? <button type="button" class="cmp-t wide" onClick={() => { sheet.current?.close(); pencil() }}><Ico is="draw" />Draw on the picture</button> : null}
           </div>
         </dialog>
