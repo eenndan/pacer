@@ -1,4 +1,5 @@
 // One conversation (WEB-220): newest at the foot, older ones as the page is scrolled up. What is sent is there at once.
+import { gently } from '../kit/theme'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { SheetRow, openSheet } from '../kit/Sheet'
@@ -82,7 +83,7 @@ export default function Chat(props: { id: string }) {
     try { await send(id, { key, ...d }) } catch (e) { setMine((a) => a.filter((x) => x !== m)); toast(lineOf(e), { bad: true, action: { label: 'Try again', run: () => void post(d) } }) }
   }
   const react = (m: Message, what: Reaction | null) => { setOpen(null); void reactToMessage(m.id, what).catch((e) => toast(lineOf(e), { bad: true })) }
-  const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: 'smooth' }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
+  const goTo = (mid: string) => { const e = document.getElementById(`m-${mid}`); foot.current = false; e?.scrollIntoView({ block: 'center', behavior: gently() }); e?.classList.add('lit'); setTimeout(() => e?.classList.remove('lit'), 1200) }
   const here = (m: Message) => { if (m.attach && !m.attach.gone) say.current?.put(m.attach.ref, m) }
 
   if (live.error) return <section class="ms-chat"><header class="ms-top"><Back /></header><div class="ms-idle"><p class="k-head">{live.error}</p></div></section>

@@ -19,3 +19,5 @@
 @media (hover: hover) and (pointer: fine) { .pt:hover > img { transform: scale(1.05); } .pt-hover { background: #0b0b0d66; animation: pt-dim var(--d-2) linear; } @keyframes pt-dim { from { opacity: 0; } } }
 @media (min-width: 768px) { .pt-what > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 17px; font-weight: 550; letter-spacing: 0; color: #e2e2e7; } .pt.big .pt-what > small { font-size: 15px; line-height: 20px; } .pt-scrim { inset: 45% 0 0; } .pt-foot:has(small) { align-items: end; } .pt-foot:has(small) > .k-av { margin-bottom: 6px; } }
 @media (prefers-reduced-motion: reduce) { .pt > img { transition: none; } .pt:hover > img { transform: none; } }
+/* What is still coming is grey on either page, not a black hole in a white one. */
+.pt.k-skel, .fd-skel .k-media.k-skel { background: linear-gradient(100deg, #0000 30%, #ff7a451f 50%, #0000 70%) 150% 0 / 250% 100% no-repeat, var(--sf1); } .fd-skel .fd-media { background: none; }

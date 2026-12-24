@@ -7,3 +7,5 @@
 .fs.bare .fs-line { margin-top: var(--s1); color: var(--fg-2); } .fs.bare { min-height: 0; margin: 0; background: none; } .fs.bare .fs-in { padding: var(--s8) var(--s4); text-align: center; } .fs.bare .fs-do { justify-content: center; }
 @media (max-width: 767px) { .fs-do > .k-btn { flex: 1; padding-inline: var(--s2); white-space: nowrap; } .fs:not(.bare) { min-height: calc(100dvh - var(--bar-b) - 126px); margin-bottom: calc(-1 * var(--s8)); margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .fs-in { padding: var(--s5) var(--gutter); } }
 .pf-cover > .fs-dusk { opacity: 0; object-position: 50% 32%; } .pf-cover > .fs-dusk.on { opacity: .85; } .pf-cover > .fs-tag { right: auto; left: var(--s3); }
+.fs.gone > .fs-dusk { filter: grayscale(.85) brightness(.8); } .soc .fs h1.fs-title { margin: 0; max-width: 14em; text-wrap: balance; outline: none; font-size: clamp(36px, 5vw, 60px); line-height: .98; font-weight: 800; letter-spacing: -.045em; }
+@media (max-width: 767px) { .soc:has(> .fs.gone) { padding-top: 0; } .fs.gone:not(.bare) { margin-top: 0; min-height: calc(100dvh - var(--bar-b)); } }

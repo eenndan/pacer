@@ -1,5 +1,5 @@
 /* Boards (WEB-217): the podium and the rows of whoever is where. `.bd` is the page of any of them. */
-.soc:has(> .bd) { max-width: 1240px; }
+.soc:has(> .bd) { max-width: 1488px; }
 .bd { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
 .soc .bd :is(h1, h2, h3) { margin: 0; color: var(--fg); text-transform: none; letter-spacing: -.01em; font-size: 17px; line-height: 22px; font-weight: 650; }
 .soc .bd h1 { font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; } .soc .bd p { margin: 0; }

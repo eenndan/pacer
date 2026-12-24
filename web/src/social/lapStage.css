@@ -9,7 +9,7 @@
 .ls-hud { position: absolute; z-index: 2; right: var(--s4); top: var(--s3); display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; gap: 0 5px; text-align: right; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 1px 8px #000b; }
 .ls-hud b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.035em; } .ls-hud i { font-style: normal; font-size: 13px; font-weight: 650; } .ls-hud span { grid-column: 1 / -1; font-size: 15px; font-weight: 650; }
 .ls-foot { position: absolute; z-index: 2; left: var(--s4); right: var(--s4); bottom: 60px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); pointer-events: none; }
-.ls-foot > * { max-width: 100%; } .ls-foot a { pointer-events: auto; color: #fff; }
+.ls-foot > * { max-width: 100%; } .ls-foot a { pointer-events: auto; color: #fff; } .ls-where { margin-block: -13px; padding-block: 13px; } .ls-where > a { padding-block: 13px; }
 .ls-who { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); font-size: 15px; } .ls-foot .k-time.xl { font-size: clamp(56px, 8.4cqw, 96px); }
 .ls-where { font-size: 14px; font-weight: 600; color: #ffffffe0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ls-bar { position: absolute; z-index: 3; left: var(--s2); right: var(--s2); bottom: 6px; display: flex; align-items: center; gap: var(--s1); } .ls-bar .k-icon-btn { color: #fff; } .ls-bar .k-icon-btn:hover { background: #ffffff1f; }
