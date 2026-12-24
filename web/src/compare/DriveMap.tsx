@@ -27,7 +27,9 @@ export function DriveMap(props: {
   const { laps, parts, corners, join, follow = true, hold, head = 0, foot = 0.04 } = props, s = useRef({ f: 0, w: 0, lin: 0, goal: 0, raf: 0, last: 0, at: null as readonly number[] | null, held: false, drive: null as Drive | null, for: null as unknown, seen: null as Seen | null }).current
   const make = useMemo(() => ({}), [laps, parts, corners, props.focus, props.shows, props.slots?.join()])
   const box = useRef<HTMLDivElement>(null)
-  const look = (h: number, w: number) => ({ follow: s.w, u: (w < 520 ? 0.85 : 1) * TEXT, head: Math.max(head, 84 / h), foot: foot, lit: props.lit, at: s.at, held: s.held, near: props.near, inset: w < 260 || h < 200 ? null : { x: w - (w < 520 ? 88 : 132) - 10, y: h - (w < 520 ? 60 : 86) - 14, w: w < 520 ? 88 : 132, h: w < 520 ? 60 : 86 } })
+  /** Full screen, the player's controls lie over the foot of the picture. */
+  const under = () => (box.current?.closest('.cmp[data-full]') ? 130 : 0)
+  const look = (h: number, w: number) => ({ follow: s.w, u: (w < 520 ? 0.85 : 1) * TEXT, head: Math.max(head, 84 / h), foot: Math.max(foot, under() / h), lit: props.lit, at: s.at, held: s.held, near: props.near, inset: w < 260 || h < 200 ? null : { x: w - (w < 520 ? 88 : 132) - 10, y: h - (w < 520 ? 60 : 86) - 14 - under(), w: w < 520 ? 88 : 132, h: w < 520 ? 60 : 86 } })
   const c = useCanvas(() => {}, (ctx, { w, h }, ink) => {
     if (s.for !== make) { s.for = make; s.drive = driveOf({ laps, slots: props.slots, ink, parts, corners, focus: props.focus, shows: props.shows }) }
     s.seen = paintDrive(ctx, { x: 0, y: 0, w, h }, s.drive!, s.f, look(h, w))
