@@ -1,0 +1,26 @@
+/* One lap (WEB-215). */
+.soc:has(> .lp) { max-width: 1440px; padding: var(--s5) var(--gutter) var(--s8); }
+/* While the bar at the top is there. */
+body:has(#nav.top) .soc:has(> :is(.lp, .ses, .lrn, .vs2)) { padding-top: calc(52px + var(--s5)); } body:has(#nav.top) .lp-side { top: calc(52px + var(--s5)); max-height: calc(100dvh - 52px - 2 * var(--s5)); }
+.lp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s6); align-items: start; }
+.lp-main { min-width: 0; container-type: inline-size; } .lp-wait { aspect-ratio: 16 / 9; border-radius: var(--r-l); }
+.lp-side { position: sticky; top: var(--s5); max-height: calc(100dvh - 2 * var(--s5)); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.lp a { text-decoration: none; } .soc .lp h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.015em; text-transform: none; color: var(--fg); }
+.lp-sec { margin-top: var(--s8); min-width: 0; scroll-margin-top: var(--s4); } .lp-sec > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; margin-bottom: var(--s3); }
+.lp-acts { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); } .lp-acts > div { display: flex; align-items: center; margin-left: auto; } .lp-go { flex: 0 1 300px; }
+.lp-act { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; padding: 0 10px; border: 0; background: none; color: var(--fg); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 999px; } .lp-act:active svg { transform: scale(.82); } .lp-act svg { transition: transform var(--d-4) var(--spring); } .lp-act.like[aria-pressed=true] svg { color: var(--like); }
+.lp-chips { margin-top: var(--s3); } .lp-chips > .soc-act { position: relative; flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--sf2); color: var(--fg) !important; font-weight: 600; white-space: nowrap; } .lp-chips > .soc-act[aria-pressed=true] { background: var(--fg); color: var(--bg) !important; } .lp-chips .soc-act svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.lp-driver { display: flex; align-items: center; gap: var(--s2) var(--s3); min-width: 0; } .lp-driver > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); min-height: 48px; } .lp-driver > a > span:last-child { min-width: 0; } .lp-driver b, .lp-driver .note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lp-driver b { font-weight: 700; line-height: 20px; }
+.lp-driver .soc-follows { min-height: 36px; padding: 0 var(--s4); border-radius: 10px; background: var(--fg); color: var(--bg); font-weight: 700; } .lp-driver .soc-follows[aria-pressed=true] { background: var(--sf2); color: var(--fg); }
+.lp-about:empty { display: none; } .lp-about p { margin: 0 0 var(--s2); font-size: 15px; line-height: 21px; } .lp-about .soc-counts { font-size: 13px; color: var(--fg-2); margin: 0; } .lp-tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s2); }
+.lp-beside { margin-bottom: var(--s4); }
+/* The comments, without their old box. */
+:is(.lp-side, .lp-sheet) .soc-panel { padding: 0; border: 0; border-radius: 0; background: none; } .lp-side .soc-panel { border-top: 1px solid var(--hair); padding-top: var(--s4); } .lp-side .soc-panel > h2 { margin-bottom: var(--s4) !important; font-size: 17px !important; } .lp-sheet .soc-panel > h2 { display: none; }
+.lp-own .soc-acts { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: var(--s2) 0; } .lp-own .soc-act { min-height: 52px; font-size: 15px; color: var(--fg); }
+.lp-said { margin: 0; padding: 0; min-height: 44px; border: 0; background: none !important; color: var(--fg-2); font-size: 14px; }
+@media (max-width: 1099px) { .lp { grid-template-columns: minmax(0, 1fr); } .lp-phone { margin-top: var(--s4); } }
+@media (max-width: 767px) {
+  .soc:has(> .lp) { padding-top: 0; } .lp-main > .ls, .lp-wait { width: auto; margin-inline: calc(-1 * var(--gutter)); border-radius: 0; } .lp-wait { aspect-ratio: 4 / 5; width: calc(100% + 2 * var(--gutter)) !important; }
+  .lp-acts { flex-wrap: wrap; gap: var(--s1); } .lp-go { flex: 1 0 100%; } .lp-acts > div { flex: 1; margin: 0 -10px; } .lp-acts > div > :nth-child(3) { margin-right: auto; } .lp-chips { margin: var(--s2) calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter); }
+  .lp-beside, .lt-chips { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } .lt-chart .lt-chips { margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); }
+}
