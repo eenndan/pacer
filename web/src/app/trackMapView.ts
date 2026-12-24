@@ -247,9 +247,17 @@ export class TrackMapView {
     const k = this.k
     const ox = this.ox
     const oy = this.oy
+    /** Samples i to `last` in one stroke. */
+    const trace = (x: ArrayLike<number>, y: ArrayLike<number>, i: number, last: number): void => {
+      ctx.beginPath()
+      for (; i <= last; i++) ctx.lineTo(ox + k * x[i]!, oy - k * y[i]!)
+      ctx.stroke()
+    }
 
     // The whole session, faint: the track outline. Skip points closer than half a pixel.
-    ctx.strokeStyle = 'rgba(138, 144, 153, 0.28)'
+    // WEB-197: drawn solid, then thinned: WebKit strokes a long path in pieces, and where a see-through one's
+    // meet or cross they add up: a road twice as bright, the laps laid under it washed out.
+    ctx.strokeStyle = '#8a9099'
     ctx.lineWidth = 5
     ctx.beginPath()
     let lx = ox + k * s.x[0]!
@@ -264,16 +272,17 @@ export class TrackMapView {
       ly = py
     }
     ctx.stroke()
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.fillStyle = '#00000047'
+    ctx.fillRect(0, 0, w, h)
+    ctx.globalCompositeOperation = 'source-over'
 
     if (this.secondary) {
       const l = this.secondary
       ctx.strokeStyle = THEME.secondary
       ctx.lineWidth = 1.5
       ctx.setLineDash(this.ghost ? [5, 4] : [])
-      ctx.beginPath()
-      ctx.moveTo(ox + k * s.x[l.startIdx]!, oy - k * s.y[l.startIdx]!)
-      for (let i = l.startIdx + 1; i <= l.endIdx; i++) ctx.lineTo(ox + k * s.x[i]!, oy - k * s.y[i]!)
-      ctx.stroke()
+      trace(s.x, s.y, l.startIdx, l.endIdx)
       ctx.setLineDash([])
     }
 
@@ -297,15 +306,8 @@ export class TrackMapView {
       } else {
         // The plain line (map_view.CURRENT_COLOR, the accent): "off", a hint, or nothing to colour.
         ctx.strokeStyle = THEME.accent
-        ctx.beginPath()
-        if (p.line) {
-          ctx.moveTo(ox + k * p.line.x[0]!, oy - k * p.line.y[0]!)
-          for (let i = 1; i < p.line.x.length; i++) ctx.lineTo(ox + k * p.line.x[i]!, oy - k * p.line.y[i]!)
-        } else {
-          ctx.moveTo(ox + k * s.x[l.startIdx]!, oy - k * s.y[l.startIdx]!)
-          for (let i = l.startIdx + 1; i <= l.endIdx; i++) ctx.lineTo(ox + k * s.x[i]!, oy - k * s.y[i]!)
-        }
-        ctx.stroke()
+        if (p.line) trace(p.line.x, p.line.y, 0, p.line.x.length - 1)
+        else trace(s.x, s.y, l.startIdx, l.endIdx)
       }
       this.canvas.dataset.lineBuckets = p.colour?.kind === 'painted' ? String(new Set(p.colour.ids).size - (p.colour.ids.includes(-1) ? 1 : 0)) : '0'
     } else {

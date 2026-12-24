@@ -340,7 +340,8 @@ export class VideoSync {
     v.pause()
     v.removeAttribute('src')
     v.load()
-    for (const u of this.urls.values()) URL.revokeObjectURL(u)
+    // WEB-197: a moment later: WebKit still asks for the file of a player left as it opened, and logs an error for an address already gone.
+    setTimeout((all: string[]) => all.forEach((u) => URL.revokeObjectURL(u)), 1000, [...this.urls.values()])
     this.urls.clear()
     this.listeners = []
     this.lapListeners = []
@@ -587,7 +588,10 @@ export class VideoSync {
     const covers = v.currentTime - mediaTime > -1e-3 && v.currentTime - mediaTime < this.frameDt + 1e-3
     const fresh = shownAt >= this.seekIssuedAt || (lands && covers)
     if (aim && presented && !fresh && v.paused) this.heldFrame = { mediaTime, shownAt }
-    if (this.firstFrameT0 && aim && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25) {
+    // WEB-197: playing on, WebKit stamps the seek's own frame before the seek too, and the next can come 0.3 s of film later: outside a
+    // fixed window, so the seek never had its frame and a looped pass played on past its end. Landed, the window is what play can have covered.
+    const ran = v.paused || v.seeking || this.seekBusy ? 0 : (v.playbackRate * (now - this.seekIssuedAt)) / 1000
+    if (this.firstFrameT0 && aim && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25 + ran) {
       this.firstFrameAim = null
       this.lastSeekMs = now - this.firstFrameT0
       this.firstFrameT0 = 0

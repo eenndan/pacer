@@ -2305,6 +2305,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       await page.waitForSelector('.map-scale', { state: 'detached' })
       const st = await look()
       expect(st.win && st.win[1] - st.win[0] > p[1] - p[0], `the pass's window ${p}, by hand ${st.win}`)
+      // WEB-197: the pass lies in the next chapter, and WebKit may be opening its file just now: the play asked for waits on it, and must come
+      if (browserName === 'webkit') await page.waitForFunction(() => window.__pacerProxy.sync().playing && !window.__pacerProxy.sync().loading, null, { timeout: 5000 }).catch(() => {})
       expect(await page.evaluate(() => window.__pacerProxy.sync().playing) && await page.getAttribute('.pass-ctl button[aria-label="Loop this pass"]', 'aria-pressed') === 'true', 'the pass or its loop stopped')
       await page.waitForTimeout(400)
       expect(JSON.stringify((await look()).win) === JSON.stringify(st.win), 'the pass took the window back')
@@ -2586,6 +2588,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         await page.locator('.hands button:has-text("Datum")').tap()
         await page.touchscreen.tap(X(0.7), y)
         await drawn()
+        // WEB-197: WebKit is slower to seek: the picture of the tap before this one may still put the cursor back on A for a moment
+        if (browserName === 'webkit') await page.waitForFunction(() => /^A→B/.test(document.querySelector('.hands-datum span').textContent), null, { timeout: 2000 }).catch(() => {})
         expect(/^A→B/.test(await page.textContent('.hands-datum span')), await page.textContent('.hands-datum'))
         const ids = (await page.$$eval(LAPS, (t) => t.filter((x) => !x.classList.contains('sel')).map((x) => x.id))).slice(0, 2)
         for (const id of ids) await page.locator(`#${id} .lay`).tap()
@@ -5809,16 +5813,17 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       expect(st.loop === true && st.rate === 2 && st.shown === '2' && st.win && st.said, `looping: ${JSON.stringify([st.loop, st.rate, st.win, st.said])}`)
       // Slow: a quarter of real time by the clock, and the 2× back
       await page.click('.pass-ctl button:nth-child(3)')
-      const pace = await page.evaluate(async () => {
+      // WEB-197: C1 lies over the seam of two files, and WebKit takes 0.3 s to open the next: there, the pace is measured within one of them
+      const pace = await page.evaluate(async (seams) => {
         const S = window.__pacerProxy.sync()
         await new Promise((r) => setTimeout(r, 400))
-        let a = null, b = null
-        const off = S.onFrame((_i, t) => { const at = performance.now(); if (a && t < b[1]) a = null; if (!a) a = [at, t]; b = [at, t] })
+        let a = null, b = null, file = S.chapter
+        const off = S.onFrame((_i, t) => { const at = performance.now(); if (a && (t < b[1] || (!seams && S.chapter !== file))) a = null; file = S.chapter; if (!a) a = [at, t]; b = [at, t] })
         const t0 = performance.now()
         while (performance.now() - t0 < 6000 && !(a && b[0] - a[0] > 2500)) await new Promise((r) => setTimeout(r, 50))
         off()
         return (1000 * (b[1] - a[1])) / (b[0] - a[0])
-      })
+      }, browserName !== 'webkit')
       st = await look()
       expect(Math.abs(pace - 0.25) < 0.02 && st.slow && st.loop && st.shown === '0.25', `Slow runs at ${pace.toFixed(3)}×: ${JSON.stringify([st.slow, st.loop, st.shown])}`)
       // both stay on for the next pass, the row's next level lap
@@ -8110,12 +8115,15 @@ print(json.dumps({'mine': plan('mine', 'theirs', 3, 30, 60), 'theirs': plan('the
       await compared(copies, plans.theirs.b)
       got.push(await exported(stem(theirs), plans.theirs, 480, 360, { x: 0, col: 30, black: [400, 30] }, 60 * R))
       await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry(window.__savedAs))
+      const before = page.errors.length
       rmSync(gone, { recursive: true })
       await page.click('.export .more-body button:has-text("omparison")')
       await page.waitForSelector('[data-export=error]', { timeout: 60000 })
       const line = await text(page, '[data-export=error] [role=alert]')
       expect(line === "Export failed: the reference recording's files can't be read — load it again", line)
       expect(!(await left()).length, `a failed one left ${await left()}`)
+      // WEB-197: WebKit itself logs each read of a file that is gone, which is what this step does to it; Chrome says nothing, and is held to that
+      if (browserName === 'webkit') page.errors.push(...page.errors.splice(before).filter((e) => !/WebKitBlobResource error 1/.test(e)))
       got.push(`its file gone: "${line}"`)
     })
     expect(!out.length, `asked ${out.slice(0, 3)}`)
