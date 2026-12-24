@@ -2,7 +2,7 @@
 import { Avatar } from '../../kit/Avatar'
 import { Icon } from '../../kit/Icon'
 import { DeltaPill, LapTime } from '../../kit/marks'
-import { ago } from '../../kit/when'
+import { ago } from '../../kit/time'
 import { to } from '../../social/routes'
 import type { CardProps } from '../timeline'
 import type { Extra } from './kinds'
