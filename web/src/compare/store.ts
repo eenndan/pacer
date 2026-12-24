@@ -41,6 +41,7 @@ export interface State {
   channels: Channel[]; axis: Axis
   /** What the map was asked to show; null: what the page thinks best there. */
   shows: MapShows | null
+  /** Where no lap has a film: the whole track stays in sight, no camera goes along. */ far: boolean
   pair: [number, number]
   race: boolean
   /** How the two pictures lie, once it was chosen here or named by the address (WEB-255). */
@@ -59,7 +60,7 @@ const channelsKept = (): Channel[] => {
 }
 
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, pair: [0, 1], race: false }
+  s: State = { slots: [], outline: [], answer: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), axis: axisKept(), shows: null, far: false, pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is while the lap plays: a second, thin line. */
   hover: number | null = null

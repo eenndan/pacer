@@ -14,6 +14,8 @@ import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { restOf, runsOf, widestThird } from './spread'
+import { driveOf } from './drive'
+import { type DriveLook, followIn, frameIn, seenAt, toBox, whereIs } from './driveDraw'
 import { byMin, passIn, sameCorners, spreadOf, tally } from './habit'
 import { decidedIn, raceAt, raceLength } from './race'
 import { fracAt, xOf } from './axis'
@@ -292,6 +294,26 @@ for (const t of w.tracks) {
   }
   if (clips < 12) fail(`${clips} clips looked at`)
   for (const [rates, smooth, want] of [[[59.94, 59.94], true, 59.94], [[59.94, 59.94], false, 29.97], [[59.94, 29.97], true, 29.97], [[50, 60], true, 60], [[119.88, 119.88], true, 59.94], [[], true, 30], [[25], true, 25]] as const) if (Math.abs(duoFps(rates, smooth) - want) > 1e-9) fail(`films of ${rates} make a clip of ${duoFps(rates, smooth)} a second`)
+}
+
+// The drawn drive (WEB-290): it shows what the clocks say, the camera goes nearer in a corner and loses nobody, and what is drawn on it lies on the same metres everywhere.
+for (const t of w.tracks) {
+  const laps = w.posts.filter((p) => p.track.id === t.id).slice(0, 2).map((p) => lapOf(p.id)), r = compareMany({ laps, ref: 0, outline: t.outline }), ink = { slots: ['#ff7a1a', '#35c8ff'], gain: '#0f0', loss: '#f00', fg3: '#888', speed: ['#000', '#fff'] }
+  const d = driveOf({ laps: r.laps.map((l) => l.lap), ink, parts: r.parts, corners: r.corners }), look = (more: Partial<DriveLook> = {}): DriveLook => ({ follow: 1, u: 1, head: 0.2, foot: 0.14, ...more }), boxes = [{ x: 0, y: 0, w: 948, h: 450 }, { x: 0, y: 0, w: 390, h: 312 }, { x: 40, y: 200, w: 1080, h: 1450 }]
+  const [ta, tb] = [r.laps[0]!.lap.t, r.laps[1]!.lap.t]
+  for (let k = 0; k <= 200; k++) {
+    const f = k / 200, at = whereIs(d, 1, f), s = Math.min(atFraction(ta, f), tb[tb.length - 1]!)
+    if (Math.abs(atFraction(tb, at) - s) > 1e-6) fail(`${t.id}: at ${f} the second kart is elsewhere than its clock says`)
+    const places = boxes.map((b) => { const v = seenAt(b, d, f, look({ held: true })), i = frameIn(b), [x, y] = toBox(b, v, atFraction(d.laps[0]!.x, f), atFraction(d.laps[0]!.y, f)); return [(x - i.x) / i.w, (y - i.y) / i.h] as const })
+    if (places.some(([x, y]) => Math.hypot(x - places[0]![0], y - places[0]![1]) > 1e-9)) fail(`${t.id}: a drawing at ${f} lies elsewhere on another screen`)
+    for (const b of boxes) for (const follow of [0, 0.5, 1]) for (const [i, l] of d.laps.entries()) {
+      const g = i ? at : f, [x, y] = toBox(b, seenAt(b, d, f, look({ follow })), atFraction(l.x, g), atFraction(l.y, g))
+      if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) fail(`${t.id}: kart ${i + 1} is out of the picture at ${f}, ${b.w} px wide, ${follow}`)
+    }
+  }
+  const m = d.cam.m, own = r.laps[0]!.lap.speed, slow = own.indexOf(Math.min(...own)), fast = own.indexOf(Math.max(...own))
+  if (!(m[slow]! < 0.75 * m[fast]!)) fail(`${t.id}: the camera shows ${m[slow]} m in the slowest place and ${m[fast]} in the quickest`)
+  if (d.bands.length !== r.parts.length || followIn(ta, 0, 0, 1) !== 0 || followIn(ta, 0.5, 0, 1) !== 1 || followIn(ta, 0.3, 0.3, 0.4) !== 1) fail(`${t.id}: a drive is not what it should be`)
 }
 
 // The corner panel's figures and the charts' two axes (WEB-253).

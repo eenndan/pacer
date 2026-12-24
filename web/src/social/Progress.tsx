@@ -12,6 +12,7 @@ import { askCorners } from './askCorners'
 import type { ProgressLap, TrackProgress } from './contracts'
 import { to } from './routes'
 import { More } from './grow'
+import OwnProgress from './OwnRecordings'
 import { shareALap } from './shareFirst'
 import { type Climb, bestThen, climbOf, partsBetween } from './strive'
 import { Canvas, Failed, day, plural, useAsync } from './ui'
@@ -138,7 +139,7 @@ function OnTrack(props: { t: TrackProgress }) {
       </dl>
       <div class="soc-progress-in">
         {n > 1 ? <Chart laps={laps} c={c} name={track.name} /> : null}
-        {c.gainedMs ? <Between t={t} c={c} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap here so far. With a second one, this shows what changed.'}</p>}
+        {c.gainedMs ? <Between t={t} c={c} /> : <p class="note">{n > 1 ? 'The first lap here is still the best.' : 'One lap shared here so far. With a second one, this shows what changed.'}</p>}
       </div>
       <details>
         <summary>{n === 1 ? 'The lap' : `All ${n} laps`}</summary>
@@ -156,12 +157,14 @@ export default function Progress(props: { handle: string; name: string | null })
   const p = useAsync(() => api.progress(props.handle), [props.handle]), [all, showAll] = useState(false)
   if (p.error) return <Failed line={p.error} retry={p.retry} />
   if (!p.data) return <div class="soc-skel map" aria-busy="true" aria-label="Loading the progress" />
-  if (!p.data.length) return <div class="soc-empty"><p>{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
+  const mine = props.name === null, none = () => <div class="soc-empty"><p>{props.name ? `${props.name} has shared nothing you can see.` : 'Nothing to show yet. Share a lap, and another after it, and this shows what changed.'}</p>
     {props.name ? null : <p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p>}</div>
+  if (!p.data.length) return mine ? <OwnProgress alone none={none} /> : none()
   const tracks = p.data.filter((t) => t.laps.length)   // each had one, until its last was taken from the reader (WEB-142)
   const shown = all ? tracks : tracks.slice(0, FIRST), more = tracks.length - shown.length
   return (
     <div class="soc-strive">
+      {mine ? <OwnProgress alone={false} none={() => null} /> : null}
       {shown.map((t) => <OnTrack key={`${t.track.id} ${t.vehicleClass}`} t={t} />)}
       {more ? <button type="button" class="k-btn" onClick={() => showAll(true)}>Show {more} more</button> : null}
     </div>

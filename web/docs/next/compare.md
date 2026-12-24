@@ -370,3 +370,7 @@ Nothing is dropped: a level part keeps its figure in the list, in grey, and the 
 | 3, 1000 | 0.6 / 0.5 % | 18 / 9 % | 96 / 68 % | 46 → 46 / 46 → 45 % |
 
 By the poorest clock nothing is told together: what would be shown is mostly chance. For comparison, with single parts at 2σ about a third of equal pairs have some part over its limit; a run is held to more, as it is picked. These drivers are near each other; no real recording was tried. `npm run check -- truth` holds the first two columns under 2 %.
+
+### 9.4 Laps without a film (WEB-290)
+
+They are driven on the track (`compare/drive.ts` makes it, `driveDraw.ts` paints it, on the page and in a clip). At the line the whole lap is shown; in motion a camera goes along: 36 m from top to foot where the lap is slowest, 95 where it is quickest, smoothed. The second kart is where its own clock says, so the metres between the two are the gap. What the camera shows is a function of the reference's place alone while something is drawn, and it is drawn within a 16:9, so a drawing lies on the same metres on every screen (`compare/check.ts` holds both).

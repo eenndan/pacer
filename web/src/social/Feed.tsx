@@ -12,6 +12,7 @@ import './feed.css'
 import { WHEN, onlyCompared, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
 import { FeedList, type FeedHandle } from './FeedList'
 import { followed, homeList } from './kept'
+import { hasRecordings } from './First'
 import { onGone } from './gone'
 import { to } from './routes'
 import { shareALap } from './shareFirst'
@@ -19,7 +20,7 @@ import { Heading, Later, useAsync } from './ui'
 import { who as askWho, type Who } from './who'
 
 const wide = matchMedia('(min-width: 1264px)')
-const aside = () => import('./Aside'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), hot = () => import('../stories/StoryRow')
+const aside = () => import('./Aside'), waits = () => import('../friends/Waiting'), compared = () => import('./Comparisons'), nobody = () => import('./NobodyYet'), own = () => import('./OwnRecordings').then((m) => ({ default: m.LastSession })), hot = () => import('../stories/StoryRow')
 
 /** With a recording open: the way back to it. */
 function Open() {
@@ -62,7 +63,7 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
       <div class="fd-main">
         <Heading title="" class="soc-sr">Home</Heading>
         <div class="fd-hot"><Later quiet load={hot} with={{}} /></div>
-        <Open />
+        {hasRecordings() ? <div class="fd-own"><Later quiet load={own} with={{ none: <Open /> }} /></div> : <Open />}
         <Later quiet load={waits} with={{}} />
         <div class="fd-bar" onClick={(e) => { if ((e.target as Element).closest('.k-tabs [aria-current]')) { scrollTo({ top: 0, behavior: gently() }); list.current.refresh?.() } }}>
           <Segmented look="tabs" label="What to show" value={tab} options={[

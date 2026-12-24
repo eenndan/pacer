@@ -1,7 +1,8 @@
 // The card for the next session (WEB-282): the one to three corners a driver works on at a track, one list whether they were picked in a comparison (whose
 // lap, and the driver's own words, go with them) or in the analysis app (store/focus.ts, whose list this is). In the community's store, so the backup and
 // "Delete everything I shared" have them. Laps by their keys, no copies. The demo's card is held here and dies with the page.
-import { MAX_ITEMS, type Item } from '../analysis/focus'
+import type { Item } from '../analysis/focus'
+import { MAX_ITEMS } from '../analysis/focusMax'
 import { collection, touch } from '../community/store'
 import { change, getAll } from './db'
 

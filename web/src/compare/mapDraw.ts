@@ -6,8 +6,9 @@ import type { CanvasSize } from '../app/canvas'
 import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { plate } from '../app/ink'
-import { badge, deltaOf } from './chartDraw'
-import { type Part, SLOTS, type Span, partLevel } from './types'
+import { badge } from './chartDraw'
+import { type Part, SLOTS, type Span } from './types'
+import { gainRate, lossIn, mix, winners } from './mapSums'
 import { BOLD, FONT, type Ink, faint, figures, still } from './useCanvas'
 
 type Size = Pick<CanvasSize, 'w' | 'h'>
@@ -37,15 +38,6 @@ export function glide(from: MapAt, to: MapAt, each: (v: MapAt) => void, ms = 380
   return () => cancelAnimationFrame(id)
 }
 
-/** Who has each part: an index into `ms`, or null where the quickest two are level. */
-export const winners = (parts: readonly Part[]): (number | null)[] => parts.map((p) => {
-  const { ms } = p
-  let best = 0
-  ms.forEach((v, i) => { if (v < ms[best]!) best = i })
-  let next = -1
-  ms.forEach((v, i) => { if (i !== best && (next < 0 || v < ms[next]!)) next = i })
-  return next >= 0 && Number.isFinite(ms[best]!) && ms[next]! - ms[best]! >= partLevel(p, best, next) ? best : null
-})
 
 export type MapMode = 'quicker' | 'speed' | 'gain'
 export interface MapModel {
@@ -60,16 +52,6 @@ const pathOf = (size: Size, v: MapAt, l: Line, a: number, b: number): Path2D => 
   for (let i = i0; i <= i1; i++) p.lineTo(...toPx(size, v, l.x[i]!, l.y[i]!))
   p.lineTo(...toPx(size, v, atFraction(l.x, b), atFraction(l.y, b)))
   return p
-}
-/** A colour on `ramp` at u, 0..1: one of 24 steps. */
-const mix = (ramp: readonly string[], u: number): string => {
-  const p = Math.min(ramp.length - 1.0001, Math.max(0, (Math.round(u * 23) / 23) * (ramp.length - 1))), i = Math.floor(p)
-  return `color-mix(in srgb, ${ramp[i]!}, ${ramp[i + 1] ?? ramp[i]!} ${Math.round((p - i) * 100)}%)`
-}
-/** dΔ/ds, s a metre, over 30 m: where time is being lost or won. */
-export function gainRate(lap: LapTelemetry, ref: LapTelemetry): number[] {
-  const d = deltaOf(lap, ref), n = d.length - 1, half = Math.max(1, Math.round((15 / ref.lengthM) * n))
-  return d.map((_, i) => { const a = Math.max(0, i - half), b = Math.min(n, i + half); return (d[b]! - d[a]!) / (((b - a) / n) * ref.lengthM) })
 }
 const WIDTH = 7
 
@@ -131,8 +113,6 @@ export function across(size: Size, v: MapAt, l: Line, f: number, d = 0.004): [nu
   const p = (g: number): [number, number] => toPx(size, v, atFraction(l.x, g), atFraction(l.y, g)), [x, y] = p(f), [ax, ay] = p(Math.max(0, f - d)), [bx, by] = p(Math.min(1, f + d)), len = Math.hypot(bx - ax, by - ay) || 1
   return [x, y, -(by - ay) / len, (bx - ax) / len]
 }
-/** Seconds the focus lap loses (+) or wins (−) in a part; null while it is the reference or the part is level. */
-export const lossIn = (p: Part, focus: number): number | null => { const d = focus ? p.ms[focus]! - p.ms[0]! : 0; return Number.isFinite(d) && Math.abs(d) >= partLevel(p, 0, focus) ? d / 1000 : null }
 /** Each corner's name on the outside of the turn, with the focus lap's loss where it is not level; the largest first, none over another. */
 function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel, v: MapAt, ref: Line): void {
   const taken: [number, number, number, number][] = [], small = size.w < 520
@@ -200,3 +180,4 @@ export function scaleBar(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, v:
   ctx.textBaseline = 'middle'
   ctx.fillText(`${m} m`, x + w + 7, y - 2)
 }
+export { lossIn, winners }

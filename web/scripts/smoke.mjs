@@ -188,6 +188,42 @@ const WALKS = {
     expect(Math.abs(seen[0].back - seen[1].back) < 500, `the films start again ${Math.abs(seen[0].back - seen[1].back).toFixed(0)} ms apart`)
     return `${name}: ${seen.map((r) => r.part.toFixed(1)).join(' and ')} s, over and over`
   },
+  // WEB-290: laps without a film are driven on the track: it fills the stage, runs, is drawn on, and in a race nothing lies over it.
+  'compare-no-film': async ({ page, ctx, go, on, step }) => {
+    await ctx.addInitScript(() => { delete window.VideoEncoder })   // the sample then has no films
+    await page.reload()
+    const share = () => page.evaluate(() => { const c = document.querySelector('.dm canvas').getBoundingClientRect(), s = document.querySelector('.cmp').getBoundingClientRect(); return [c.width / s.width, c.height] })
+    /** What the moving layer shows, as a number. */
+    const sum = () => page.evaluate(() => { const c = document.querySelectorAll('.dm canvas')[1], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 97) n = (n * 31 + d[i]) % 1e9; return n })
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      step(`${w} px`)
+      await page.setViewportSize({ width: w, height: h })
+      await go('#/compare/s10/s44')
+      await page.locator('.dm canvas').first().waitFor()
+      const [wide, high] = await share()
+      expect(wide > 0.98 && high > 250, `the track has ${(100 * wide).toFixed(0)}% of the width and ${high.toFixed(0)} px`)
+      const was = await sum()
+      await page.locator('.cmp-play').click()
+      await page.waitForTimeout(1500)
+      expect(await sum() !== was, 'nothing moves')
+      await on('button', 'Race').first().click()
+      await page.locator('.cs-ladder').waitFor()
+      const over = await page.evaluate(() => { const d = document.querySelector('.dm').getBoundingClientRect(); return [...document.querySelectorAll('.cs-ladder, .cs-race-rate')].some((e) => { const r = e.getBoundingClientRect(); return r.top < d.bottom - 1 && r.bottom > d.top + 1 }) })
+      expect(!over, 'the ranking lies over the map')
+      await on('button', 'End race').first().click()
+    }
+    step('drawn on')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await go('#/compare/s44/s10')
+    await on('button', 'Draw on the picture').click()
+    const b = await page.locator('.cmp-frame').boundingBox()
+    await page.mouse.move(b.x + 0.4 * b.width, b.y + 0.6 * b.height)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 0.6 * b.width, b.y + 0.4 * b.height, { steps: 5 })
+    await page.mouse.up()
+    expect(await page.locator('.cmp-frame canvas').count(), 'the line is not on the map')
+    return 'driven, raced and drawn on'
+  },
   // WEB-271: three laps on video at one place, and a clip that stands still at the apex and says so before it is saved.
   'compare-three-and-freeze': async ({ page, go, on, step }) => {
     await go('#/compare/s156/s1/s50')
@@ -861,11 +897,55 @@ const WALKS = {
     expect(got.bytes > 1e5 && got.w >= 640 && got.s > 1 && got.at > 0.2 && !got.error, `the export does not play: ${JSON.stringify(got)}`)
     return `${got.name}, ${got.w} × ${got.h}, ${got.s.toFixed(1)} s`
   },
+  // A first recording, at a track that Pacer does not know: what it says of the driver, then its line, its name, and where my page and Home have it (WEB-289).
+  'first-recording': async ({ page, go, on, step }) => {
+    await go('#/analyse')
+    await page.locator('input[type=file]').first().setInputFiles(RECORDING)
+    step('the debrief')
+    const db = page.locator('dialog.debrief')
+    await db.waitFor({ timeout: 40_000 })
+    await db.getByRole('button', { name: /^(Compare with|Send my lap)/ }).waitFor()
+    expect(await db.locator('.go').count() === 1, 'one main action')
+    await db.getByRole('switch', { name: 'New recordings open here' }).waitFor()
+    step('another address closes it')
+    await page.evaluate(() => { location.hash = '#/library' })
+    await db.waitFor({ state: 'detached' })
+    await page.evaluate(() => { location.hash = '#/analyse' })
+    await on('button', 'Debrief').first().click()
+    step('is this the line')
+    await db.getByRole('button', { name: 'Check it' }).click()
+    const asks = on('group', 'Is this the start line?')
+    await asks.waitFor()
+    step('the gaps are there while it is a guess')
+    const gaps = await page.locator('section.laps tbody tr').evaluateAll((r) => r.map((x) => x.querySelector('.gap')?.textContent ?? ''))
+    expect(gaps.filter((g) => /\d/.test(g)).length === gaps.length - 1 && gaps.length > 1, gaps.join('|'))
+    step('yes, and its name')
+    await asks.getByRole('button', { name: 'Yes' }).click()
+    await on('textbox', 'Track name').fill('Harbour Loop')
+    await on('button', 'Save').click()
+    await page.locator('.track-name', { hasText: 'Harbour Loop' }).waitFor()
+    expect(!(await page.getByText('Provisional timing').isVisible()), 'the warning is still there')
+    step('on Home')
+    await page.evaluate(() => { location.hash = '#/' })
+    const last = page.locator('.own-last')
+    await last.getByText(/Harbour Loop/).waitFor()
+    await last.getByText('Only you').waitFor()
+    step('on my page')
+    await page.evaluate(() => { location.hash = '#/me' })
+    await on('heading', /^Your recordings/).waitFor()
+    await page.evaluate(() => { location.hash = '#/me?progress' })
+    await on('heading', 'Harbour Loop').waitFor()
+    step('one press to compare')
+    await page.evaluate(() => { location.hash = '#/' })
+    await last.getByRole('button', { name: 'Compare' }).click()
+    await page.waitForURL(/#\/compare\/[^/]+\/[^/]+/)
+  },
   'library-reopen': async ({ page, go, on, step }) => {
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
     step('its laps')
-    await on('grid', 'Laps').waitFor({ timeout: 40_000 })
+    await on('button', 'Open analysis').click({ timeout: 40_000 })   // a new recording opens on its debrief (WEB-289)
+    await on('grid', 'Laps').waitFor()
     step('in the library')
     await go('#/library')
     await page.addInitScript(() => { delete window.showOpenFilePicker })   // as in Safari and Firefox, which keep no link to a file
@@ -882,7 +962,8 @@ const WALKS = {
     await on('button', /^Following/).waitFor()
     await go('#/analyse')
     await page.locator('input[type=file]').first().setInputFiles(RECORDING)
-    await on('grid', 'Laps').waitFor({ timeout: 40_000 })
+    await on('button', 'Open analysis').click({ timeout: 40_000 })   // a new recording opens on its debrief (WEB-289)
+    await on('grid', 'Laps').waitFor()
     await go('#/library')
     await on('button', /^Open /).first().waitFor()
     await page.waitForTimeout(500)
@@ -938,7 +1019,7 @@ const WALKS = {
   },
   // A friend's lap stays in sight (WEB-288): it waits on Home after a reload, one's own video goes to it, and their next lap meets their last.
   'friend-returns': async ({ page, ctx, go, on, step, url }) => {
-    const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('grid', { name: 'Laps' }).waitFor({ timeout: 40_000 }) }
+    const recording = async (p) => { await p.locator('input[type=file]').first().setInputFiles(RECORDING); await p.getByRole('button', { name: 'Open analysis' }).click({ timeout: 40_000 }); await p.getByRole('grid', { name: 'Laps' }).waitFor() }
     const take = (p, bytes, name) => p.evaluate(({ bytes, name }) => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(bytes)], name)); dispatchEvent(new DragEvent('drop', { dataTransfer: t, bubbles: true, cancelable: true })) }, { bytes, name })
     step("Dan's two files")
     const other = await ctx.browser().newContext(), files = []

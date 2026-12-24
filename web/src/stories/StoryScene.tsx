@@ -1,7 +1,6 @@
 // What one story shows (WEB-213), over the whole of its 9:16: a lap, two laps against each other, or a question.
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { useGapWords } from '../community/cards/PairCard'
-import { RaceArt } from '../community/cards/RaceArt'
 import type { Attached, Story } from '../community/types'
 import { isLevel, lapLevel } from '../compare/level'
 import { Avatar } from '../kit/Avatar'
@@ -11,6 +10,7 @@ import { TrackArt } from '../kit/TrackArt'
 import { SpeedLine, turnOf } from '../social/Card'
 import type { LapPost } from '../social/contracts'
 import { useMedia } from '../social/ui'
+import { StoryDrive } from './StoryDrive'
 import { useFilm } from '../video/reels'
 import { usePoster } from '../world/WorldPoster'
 
@@ -52,7 +52,7 @@ function Pair({ a, b, title, words, paused }: { a: LapPost; b: LapPost; title?: 
   const side = (p: LapPost, cls: string) => <span class={`fd-side ${cls}`}><span class="fd-side-who"><Avatar user={p.author} size={24} /><span>{p.mine ? 'You' : p.author.name}</span></span><LapTime s={p.lapTimeS} size="m" /></span>
   return (
     <>
-      <RaceArt a={a.trace} b={b.trace} turn={turn} foot={0.36} label="Both laps, started together" paused={paused} />
+      <StoryDrive a={a} b={b} turn={turn} paused={paused} />
       <span class="st-shade" />
       <div class="st-foot">
         {words ?? title ? <p class="st-words">{words ?? title}</p> : null}

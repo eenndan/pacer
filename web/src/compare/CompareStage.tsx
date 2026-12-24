@@ -10,7 +10,7 @@ import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
 import { saw, useHands } from '../talk/live'
 import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
-import { QuickMap } from './QuickMap'
+import { Later } from '../social/ui'
 import { attachOf, post } from './Tray'
 import { type Studio, useStudio } from './store'
 import { sampleLap } from '../cards/duoFilm'
@@ -33,6 +33,7 @@ export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean })
 export const awaits = (p: LapPost): boolean => !!p.media && p.media.state !== 'failed'
 const EMPTY = { id: '' }
 
+const drive = () => import('./DriveStage')
 const phone = matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)')
 export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
   const { st } = props, pair = useStudio(st, (s) => s.pair), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), chosen = useStudio(st, (s) => s.part)
@@ -61,13 +62,14 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
   // All the laps on the stage, where there are more than the two.
   const others = slots.map((_, i) => i).filter((i) => !pair.includes(i) && slots[i]!.tele), [all, showAll] = useState(false), [grid, load] = useState<typeof import('./Grid') | null>(null), many = !talk && !alone && others.length > 0 && !!b?.film
   const turn = () => { showAll(!all); st.set({ sync: 'place', race: false }); if (!grid) import('./Grid').then((m) => load(m), console.error) }
+  const hold = useRef((_: boolean) => {}), held = useRef((on: boolean) => hold.current(on)).current
   if (!a) return null
   const part = answer && chosen !== null ? answer.parts[chosen] ?? null : null
-  // Where there is no video the map stands, once.
-  const map = <QuickMap st={st} stage />
-  const sideA = a.film || a.empty ? a : { ...a, empty: map }, sideB = !b || alone ? null : b.film || b.empty || !a.film ? b : { ...b, empty: map }
+  // Where there is no video both are driven on the map, once.
+  const map = <Later load={drive} with={{ st, hold }} />, asMap = (s: typeof a, i: number) => ({ ...s, empty: map, map: { id: slots[i]!.key, held } }), mapped = !a.film && !a.empty, bare = !(a.film || b?.film)
+  const sideA = mapped ? asMap(a, pair[0]) : a, sideB = !b || alone ? null : b.film || b.empty || mapped ? b : asMap(b, pair[1])
   return (
-    <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
+    <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={bare ? 0 : 1}>
       <ComparePlayer compact={props.compact} numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at}
         more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={(i) => (bothMine(st) ? 0 : lapLevel(slots[0]?.post, slots[i]?.post))} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
