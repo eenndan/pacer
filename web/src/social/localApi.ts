@@ -40,6 +40,7 @@ export type Rec =
   | { id: string; gone: string; by: string; at: number }      // `gone:<comment>` (WEB-117): deleted, on which lap, by whom, when
   | { id: string; telemetry: LapTelemetry }
   | { id: string; trace: LapTrace }                         // `~trace:<lap>` (WEB-148)
+  | { id: string; clock: Uint16Array }                      // `~clock:<lap>` (WEB-195): clocks.ts
   | { id: string; key: string; of: string }                  // what a repeated request made the first time
   | { id: string; report: Report }
   | { id: string; privacy: Privacy; since: number }
@@ -68,7 +69,7 @@ export interface KeptClub { name: string; about: string; homeTrackId: string | n
 export type Span = [from: number, to?: number]
 /** `by`: the id of whoever made it. `closed`: they ended it early (WEB-173), so nobody was told that it was about to. */
 export interface KeptChallenge extends Omit<ChallengeDraft, 'key'> { startsAt: number; by: string; closed?: true }
-/** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB) and its trace (~7 KB) are read by its own id, never with the
+/** What a look reads. `~` sorts after every other kind: a lap's telemetry (~30 KB), its trace (~7 KB) and its clock are read by its own id, never with the
  *  rest; and `at:` and `from:` (mine.ts) are of the recordings alone. A lap's id is a random one: half of them sort before `u-8`. */
 const READ = [['', 'at:'], ['at;', 'circuit:'], ['circuit;', 'comment:'], ['comment:', 'from:'], ['from;', 'post:u-8'], ['post:u-8', '~']] as const, AT_ONCE = 400
 /** mine.ts's token of the demo's session (key 'demo', 168408 bytes): FNV-1a of `demo|168408`. */
@@ -76,8 +77,6 @@ const OLD_DEMO = 'b316472d'
 const read = (id: string): boolean => READ.some(([from, below]) => id >= from && id < below)
 /** The traces kept in memory, those asked for last (WEB-148): 7 KB each. */
 const TRACES = 300
-/** So many telemetries are read in one task. */
-const FEW = 16
 
 /** Whom a text names, and since when: found once, when it was written, so that a handle that changes hands takes nobody along. */
 export interface Named { handle: string; id: string; at: number }
@@ -735,14 +734,7 @@ export class LocalApi implements SocialApi {
 
   async lapClocks(trackId: string, vehicleClass: VehicleClass): Promise<LapClock[]> {
     const s = await this.state(), laps = s.posts.filter((p) => p.track.id === trackId && p.vehicleClass === vehicleClass && ranked(p)).reverse()
-    const t = new Map<string, number[]>(), kept = laps.filter((p) => !this.full.has(p.id))
-    for (let i = 0; i < kept.length; i += FEW) {
-      const some = kept.slice(i, i + FEW), found = await gets<{ telemetry: LapTelemetry }>('social', some.map((p) => `~tele:${p.id}`)).catch(() => [])
-      // A lap shared before WEB-102 has its trace alone.
-      const bare = await this.dress(some.filter((_, k) => !found[k]))
-      some.forEach((p, k) => { if (found[k]) t.set(p.id, found[k].telemetry.t) })
-      for (const p of bare) t.set(p.id, p.trace.t)
-    }
+    const t = await (await import('./clocks')).clocksOf(laps.filter((p) => !this.full.has(p.id)), (some) => this.dress(some))
     return laps.map(({ id, author, lapTimeS, createdAt }) => ({ id, author, lapTimeS, createdAt, t: t.get(id) ?? this.full.get(id)!().t }))
   }
 

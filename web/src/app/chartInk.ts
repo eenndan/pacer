@@ -10,7 +10,7 @@
 // marks are kept until the Session's laps, corners, threshold or ideal change.
 
 import type { Lap, Session } from '../contracts'
-import { type BrakePoint, brakePoints, GAIN_ALPHA, type Gain, gainSigns, gainToRef, gainTip, gainWords, GLYPHS, type Glyph, glyphShape, glyphSize, IDEAL_WHY,
+import { type BrakePoint, brakePoints, GAIN_ALPHA, GAIN_ON_TIME, type Gain, gainSigns, gainToRef, gainTip, gainWords, GLYPHS, type Glyph, glyphShape, glyphSize, IDEAL_WHY,
   idealLine, type IdealState, idealState, lapName, MAP_BRAKE, MAP_PLATE, ownDelta, RIM, runsOf, SHAPES } from '../analysis/chartInk'
 import { bestLap, cols } from '../analysis/compare'
 import type { LapDelta } from '../analysis/delta'
@@ -29,7 +29,8 @@ const IDEAL_TIP = "Ideal lap: overlay the SYNTHETIC ideal lap's Δ — your quic
 interface Chart {
   canvas: HTMLCanvasElement; layer: HTMLCanvasElement | null; size: CanvasSize; session: Session | null; primary: Lap | null; secondary: Lap | null
   compare: boolean; delta: LapDelta | null; floor: number; strip: number; vMin: number; marker: number | null; more: Lap[]; inks?: readonly string[] // WEB-169: the laps laid over it (chartHands.ts)
-  xPx(d: number): number; yPx(v: number): number; dPx(v: number): number
+  unit?: unknown // WEB-193: there while the axis is the time into the lap
+  xPx(d: number, l?: Lap): number; yPx(v: number): number; dPx(v: number): number
   rebuild(): void; setMarker(i: number | null): void; describe(): string
 }
 interface Track { canvas: HTMLCanvasElement; size: CanvasSize; session: Session | null; primary: Lap | null; secondary: Lap | null; ghost: boolean
@@ -132,7 +133,9 @@ function after(v: Chart): void {
   // The shading, under the curves already there.
   const q = other(v), g = pairGain(s, p, q)
   const ways: number[] = []
-  if (g && q) {
+  // On the time axis the two laps are at different places at one x, so nothing is shaded and the key says so (GAIN_TIME_MODE_NOTE).
+  const mute = !!v.unit && !!g?.sign.some((k) => k)
+  if (g && q && !v.unit) {
     const za = zero(s, p), zb = q.n > 0 ? zero(s, q) : 0 // the other recording's curve starts at its line
     ctx.globalCompositeOperation = 'destination-over'
     ctx.globalAlpha = GAIN_ALPHA
@@ -142,8 +145,8 @@ function after(v: Chart): void {
       ways.push(way)
       for (const [i, j] of runs) {
         // Along one curve and back along the other: each point is where its own lap's curve has it.
-        for (let k = i; k <= j; k++) path[k === i ? 'moveTo' : 'lineTo'](v.xPx(g.a.d[k]! - za), v.yPx(g.a.v[k]! * U.kmh))
-        for (let k = j; k >= i; k--) path.lineTo(v.xPx(g.b.d[k]! - zb), v.yPx(g.b.v[k]! * U.kmh))
+        for (let k = i; k <= j; k++) path[k === i ? 'moveTo' : 'lineTo'](v.xPx(g.a.d[k]! - za, p), v.yPx(g.a.v[k]! * U.kmh))
+        for (let k = j; k >= i; k--) path.lineTo(v.xPx(g.b.d[k]! - zb, q), v.yPx(g.b.v[k]! * U.kmh))
         path.closePath()
       }
       ctx.fillStyle = way > 0 ? HUE.ahead : HUE.behind
@@ -168,7 +171,7 @@ function after(v: Chart): void {
     ctx.strokeStyle = RIM
     ctx.lineWidth = 1
     for (const b of brakesOf(s, l)) {
-      const x = v.xPx(b.dist - z), y = v.yPx(b.speed * U.kmh), size = glyphSize(b.decel)
+      const x = v.xPx(b.dist - z, l), y = v.yPx(b.speed * U.kmh), size = glyphSize(b.decel)
       if (x < x0 || x > x1) continue
       const path = glyph(shape, x, y, size)
       ctx.fill(path)
@@ -192,23 +195,25 @@ function after(v: Chart): void {
     ctx.lineWidth = 1.5
     ctx.setLineDash([5, 3])
     ctx.beginPath()
-    low.forEach((d, i) => ctx.lineTo(v.xPx((i / (low.length - 1)) * p.distanceM), v.dPx(d)))
+    const own = v.unit ? bestLap(s)! : p // on the time axis the ideal lies along the fastest lap's clock (Session.ideal_delta_to_best)
+    low.forEach((d, i) => ctx.lineTo(v.xPx((i / (low.length - 1)) * own.distanceM, own), v.dPx(d)))
     ctx.stroke()
     ctx.restore()
     cv.dataset.ideal = low[low.length - 1]!.toFixed(3)
   }
-  legend(v, s, p, ways, shown, ctx)
+  legend(v, s, p, ways, shown, ctx, mute)
   spots.set(cv, seen)
 }
 
 /** What the marks mean: on the row over the plot where it has room, else in the corner of the plot with the least ink. */
-function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx: CanvasRenderingContext2D): void {
+function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx: CanvasRenderingContext2D, mute: boolean): void {
   ctx.font = THEME.font
   const w = (t: string): number => ctx.measureText(t).width
   const lead = 12 * Math.max(0, shapes.length - 1) // the key shows the glyph of every lap that has one here
   const row = (long: boolean): [string, string | null][] => [
     ...(shapes.length ? [[long ? 'Brake point' : 'Brake', null] as [string, null]] : []),
-    ...ways.map((k): [string, string] => [long ? gainWords(lapName(s, p.n), k) : k > 0 ? 'Quicker' : 'Slower', k > 0 ? HUE.ahead : HUE.behind])]
+    ...ways.map((k): [string, string] => [long ? gainWords(lapName(s, p.n), k) : k > 0 ? 'Quicker' : 'Slower', k > 0 ? HUE.ahead : HUE.behind]),
+    ...(mute ? [[GAIN_ON_TIME, 'transparent'] as [string, string]] : [])]
   const wide = (r: [string, string | null][]): number => r.reduce((a, [t, c]) => a + w(t) + 24 + (c ? 0 : lead), -10)
   let items = row(true)
   if (!items.length) return
@@ -222,7 +227,7 @@ function legend(v: Chart, s: Session, p: Lap, ways: number[], shapes: Who[], ctx
     const boxes = [[right - W, M.t + 14], [M.l, M.t + 14], [right - W, foot - H], [M.l, foot - H]] as const
     const ink = [p, v.secondary, ...v.more].flatMap((l) => {
       const c = l && l.n > 0 ? colsOf(s, l) : null, z = c && zero(s, l!)
-      return c ? Array.from(c.dist, (d, i) => [v.xPx(d - z!), v.yPx(c.speed[i]! * U.kmh)] as const) : []
+      return c ? Array.from(c.dist, (d, i) => [v.xPx(d - z!, l!), v.yPx(c.speed[i]! * U.kmh)] as const) : []
     })
     const covers = boxes.map(([bx, by]) => ink.filter(([ix, iy]) => ix > bx - 4 && ix < bx + W + 4 && iy > by - 4 && iy < by + H + 4).length)
     ;[x, y] = boxes[covers.indexOf(Math.min(...covers))]!
@@ -284,7 +289,7 @@ function more(v: Chart): string {
   if (low) out.push(`the ideal lap dashed, ${end(low)}`)
   for (const { l } of whose(v, s)) { const n = brakesOf(s, l).length; if (n) out.push(`${n} brake point${n === 1 ? '' : 's'} of ${lapName(s, l.n)} marked`) }
   const q = other(v)
-  if (q && pairGain(s, p, q)?.sign.some((k) => k)) out.push(`shaded where ${lapName(s, p.n)} is quicker or slower than ${q.n > 0 ? lapName(s, q.n) : q.label}`)
+  if (q && pairGain(s, p, q)?.sign.some((k) => k)) out.push(v.unit ? GAIN_ON_TIME : `shaded where ${lapName(s, p.n)} is quicker or slower than ${q.n > 0 ? lapName(s, q.n) : q.label}`)
   return out.map((t) => `; ${t}`).join('')
 }
 const relabel = (v: Chart): void => v.canvas.setAttribute('aria-label', v.describe())

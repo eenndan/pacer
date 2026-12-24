@@ -31,7 +31,7 @@ import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 import { inMph, unitOf } from '../analysis/mph'
 import { paletteNote } from '../analysis/statsTables'
 import './stats.css'
-import { Cues } from './Cues'
+import { Cues, SmallVideo } from './Cues'
 import { Shortcuts } from './Shortcuts'
 import { HUE, U } from './format'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
@@ -679,7 +679,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-note-ideal">{st!.idealLap!.note}</p>
           </> : null}
         </div>
-        <Cues />
+        <Cues /><SmallVideo />
       </div>
     </details>
     <Shortcuts />

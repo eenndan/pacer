@@ -29,6 +29,7 @@ import {
 import { setCues, setUnits } from '../app/format'
 import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
+import { ASKED } from './estimate'
 import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan, passPlan } from './comparePlan'
 import { makeTelemetry } from './telemetry'
 import { openTemp } from './tempFile'
@@ -46,7 +47,6 @@ const Q_MUX = 32 // encoded packets waiting for the muxer / writer
 const EPS = 1e-4 // s: timestamp slack for the cut
 const MAX_LONG = 1920
 const MAX_SHORT = 1080
-const BITRATE = 15e6
 const KEY_EVERY_S = 2
 // WEB-100, a shared lap's clip: 4 Mb/s at 1280x720 and 30 fps (30 MB a minute), less for less picture;
 // a key frame a second, so a scrub decodes at most a second of frames (the proxy's rule).
@@ -489,7 +489,7 @@ async function overlay(job: LapJob, segs: Seg[]) {
   const scale = Math.min(1, (job.clip ? CLIP_LONG : MAX_LONG) / Math.max(srcW, srcH), (job.clip ? CLIP_SHORT : MAX_SHORT) / Math.min(srcW, srcH))
   const W = Math.round((srcW * scale) / 2) * 2, H = Math.round((srcH * scale) / 2) * 2
   const telemetry = job.clip ? null : makeTelemetry(job, fps)
-  const bitrate = job.clip ? Math.round(W * H * fps * CLIP_BITS_PER_PIXEL) : BITRATE
+  const bitrate = job.clip ? Math.round(W * H * fps * CLIP_BITS_PER_PIXEL) : ASKED
   let inLap = 0, start = NaN
   let poster: Promise<void> | null = null
   const sink = await openSink({ W, H, fps, bitrate, keyS: job.clip && CLIP_KEY_S, durS: T1 - T0, total: Math.max(1, Math.round((T1 - T0) * fps)), segs, to: T1, out: job.out })
@@ -641,6 +641,7 @@ class Pane {
       } finally {
         if (dec.state !== 'closed') dec.close()
       }
+      leave(s)
     }
   }
 
@@ -671,24 +672,27 @@ class Pane {
 }
 
 async function compare(job: CompareJob) {
-  const lap = (n: number) => job.session.laps.find((l) => l.n === n)!
-  const A = lap(job.a), B = lap(job.b)
+  const { other } = job
+  const A = job.session.laps.find((l) => l.n === job.a)!, B = (other?.session ?? job.session).laps.find((l) => l.n === job.b)!
+  const named = (b: boolean) => (b ? `${other ? 'reference ' : ''}lap ${job.b}` : `lap ${job.a}`)
   // each source reaches past its finish line for the finish frame, into the next chapter if need be
   const [ca, cb] = job.pass?.clips ?? [[A.startMediaT, A.endMediaT + REACH_S], [B.startMediaT, B.endMediaT + REACH_S]]
   const segsA = await openSegs(job.chapters, ca[0], ca[1])
-  const segsB = await openSegs(job.chapters, cb[0], cb[1])
+  const segsB = await openSegs(other?.chapters ?? job.chapters, cb[0], cb[1]).catch((e) => {
+    throw other ? new Error("the reference recording's files can't be read — load it again") : e
+  })
   try {
     await checkJoinable(segsA, false)
     const vt = segsA[0].vt
     const fps = compareFps((await vt.computePacketStats(200)).averagePacketRate)
-    const plan = job.pass ? passPlan(job.session, job.a, job.b, job.pass, fps) : comparePlan(job.session, job.a, job.b, fps)
+    const plan = job.pass ? passPlan(job.session, job.a, job.b, job.pass, fps) : comparePlan(job.session, job.a, job.b, fps, other)
     const n = plan.frames.length, lastA = plan.t0 + (plan.framesA - 1) / fps // from there on a pass's shorter clip holds its last frame
     const geo = compareGeometry(await vt.getDisplayWidth(), await vt.getDisplayHeight(), job.config)
     const { outW: W, outH: H, paneW, paneH, side } = geo
     const sink = await openSink({ W, H, fps, bitrate: compareBitrate(W, H, fps, job.config?.quality), durS: n / fps, total: n, segs: segsA, to: plan.t0 + plan.framesA / fps, out: job.out })
     const { ctx } = sink
     const paint = comparePainter(ctx, geo, plan)
-    // the whole picture inside the pane, on black (pane B may be another shape: another chapter)
+    // the whole picture inside the pane, on black (pane B may be another shape: another chapter, or another camera's)
     const draw = (f: VideoFrame, x: number, y: number) => {
       const k = Math.min(paneW / f.displayWidth, paneH / f.displayHeight)
       const w = Math.abs(f.displayWidth * k - paneW) < 2 ? paneW : f.displayWidth * k
@@ -702,7 +706,7 @@ async function compare(job: CompareJob) {
         const tA = plan.t0 + i / fps
         const showA = Math.min(tA, lastA)
         const fa = await a.at(showA), fb = await b.at(plan.tB0 + plan.kB[i] / fps)
-        if (!fa || !fb) throw new Error(`lap ${fa ? job.b : job.a} has no picture`)
+        if (!fa || !fb) throw new Error(`${named(!!fa)} has no picture`)
         // lap A's video ran out before its finish: say so, never a clip that freezes (lap B's holds)
         if (showA - fa.t > 0.25) throw new Error(`lap ${job.a}'s video ends before the lap does`)
         await sink.room()

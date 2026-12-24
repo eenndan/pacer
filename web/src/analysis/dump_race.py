@@ -84,6 +84,20 @@ def follow(mv):
     return out
 
 
+def drags(session):
+    """Timeline.drag_time (WEB-193): [the place's instant, metres off it east and north, the marker's instant, where it lands]. Every
+    lap's two ends from both sides, and places and instants anywhere in the drive."""
+    tt = np.asarray(session.tt, float)
+    rng = np.random.default_rng(193)
+    asks = [(e + a, 0.0, 0.0, e + b) for lap in session.valid_lap_ids() for e in session.lap_window(lap) for a, b in ((-0.4, 0.5), (0.5, -0.4), (0.6, 0.2), (3.0, -2.0), (0.4, -14.0))]
+    asks += [(float(rng.uniform(tt[0], tt[-1])), *(float(v) for v in rng.normal(0, 6, 2)), float(rng.uniform(tt[0], tt[-1]))) for _ in range(150)]
+    out = []
+    for at, dx, dy, t in asks:
+        got = session.drag_time(float(np.interp(at, tt, session.tx)) + dx, float(np.interp(at, tt, session.ty)) + dy, t)
+        out.append([round(at, 6), round(dx, 6), round(dy, 6), round(t, 6), got])
+    return out
+
+
 def case(session):
     tracks = session.race_tracks()
     if tracks is None:
@@ -94,7 +108,7 @@ def case(session):
     listed = set(session.valid_lap_ids()) | set(session.excluded_lap_ids())
     return {"ids": [i + 1 for i in tracks.ids], "ranked": tracks.ranked, "best": tracks.best.lap_id + 1,
             "out": race_controller.excluded_line(tracks.excluded, listed),
-            "asIs": states(session, tracks), "ranked_": states(session, ranked), "estimated": states(session, est)}
+            "drag": drags(session), "asIs": states(session, tracks), "ranked_": states(session, ranked), "estimated": states(session, est)}
 
 
 def main(out_path):

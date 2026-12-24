@@ -15,7 +15,7 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { cols } from '../analysis/compare'
-import { type CrossRef, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refCurves, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
+import { type CrossRef, crossPlace, crossRef, deltaToRef, deltaToRefShown, gapNeutral, lapRotation, paneBCaption, refChip, refCorners, refCurves, refChoiceLabel, refDeltaShown, refElapsedAtPlace,
   refGhost, refLine, rowRefusal, seamCaption, sharesChapters, UNVERIFIED_TIP } from '../analysis/crossRef'
 import type { LapDelta } from '../analysis/delta'
 import { interpAt } from '../analysis/lag'
@@ -63,9 +63,12 @@ const say = (text: string): void => { said = text; tick() }
 /** WEB-171: the reference for who else measures against it: Stats ▸ Lap corners, the full screen's readout, the lap table's foot. */
 function publish(): void {
   const x = got?.x
-  let corners: ReturnType<typeof refCorners> = null
-  store.set({ reference: x ? { label: x.label, get corners() { return (corners ??= refCorners(x)) }, gap: (n, t) => deltaToRefShown(x, n, t), curves: (n) => refCurves(x, n) } : null })
+  if (x && corners?.x !== x) corners = { x, list: null }
+  const c = corners!, b = bN
+  store.set({ reference: x ? { label: x.label, get corners() { return (c.list ??= refCorners(x)) }, gap: (n, t) => deltaToRefShown(x, n, t), curves: (n) => refCurves(x, n),
+    pair: on && got!.files ? { n: b, session: x.ref, files: got!.files, place: (a) => crossPlace(x, a, b) } : null } : null })
 }
+let corners: { x: CrossRef; list: ReturnType<typeof refCorners> } | null = null // kept: publish() also tells which of its laps is shown
 const keeping = (): string => (got ? `Keeping the loaded reference (${got.x.label}).` : 'Keeping the local best lap.')
 
 // ---- the chart and the map ------------------------------------------------------------------------------------------
@@ -75,13 +78,14 @@ interface Layered { canvas: HTMLCanvasElement; layer: HTMLCanvasElement | null; 
 type SetLaps = (a: number | null, b?: number | null, flag?: boolean) => void
 const chart = (): SpeedChartView | undefined => document.querySelector<HTMLCanvasElement & { __view?: SpeedChartView }>('.slot-chart canvas')?.__view
 
-/** The open session with the reference lap's speed appended to its columns: the chart draws a pair of its own laps. */
+/** The open session with the reference lap appended to its columns (its clock too, for the time axis): the chart draws a pair of its own laps. */
 let drawn: { x: CrossRef; s: Session; lap: Lap } | null = null
 function withRef(x: CrossRef): { s: Session; lap: Lap } {
   if (drawn?.x === x) return drawn
   const c = cols(x.ref, x.adopted)!, p = x.primary, n = p.dist.length
   const join = (a: Float64Array, b: Float64Array): Float64Array => { const out = new Float64Array(a.length + b.length); out.set(a); out.set(b, a.length); return out }
-  const view = Object.create(p, { dist: { value: join(p.dist, c.dist) }, speed: { value: join(p.speed, c.speed) } }) as Session
+  const view = Object.create(p, { dist: { value: join(p.dist, c.dist) }, speed: { value: join(p.speed, c.speed) },
+    t: { value: join(p.t, c.elapsed.map((e) => e + x.adopted.startT)) } }) as Session
   drawn = { x, s: view, lap: { ...x.adopted, n: -1, label: `ref lap ${x.adopted.n}`, startIdx: n, endIdx: n + c.dist.length - 1 } }
   return drawn
 }
@@ -196,6 +200,7 @@ function pane(g: Got): CrossPane {
       if (!on || got !== g || !x.lapChoices.includes(k)) return
       bN = k
       tB = null
+      publish()
       setPane?.(pane(g))
     },
     shown(t) { tB = t; mapSectors.current?.setMarker(markerIdx()) },
@@ -208,6 +213,7 @@ function leave(): void {
   tB = null
   setPane?.(null)
   if (store.get().cross) store.set({ cross: false })
+  publish()
   redraw()
   tick()
 }
@@ -246,6 +252,7 @@ async function enter(): Promise<void> {
   bN = g.x.adopted.n // it opens on the lap every Δ is against
   tB = null
   store.set({ selectedLapN: a.n, refLapN: null, cross: true })
+  publish() // after: `on` without `cross` in the store is a comparison that was left
   setPane?.(pane(g))
   redraw()
   document.querySelector('.slot-video')?.scrollIntoView({ block: 'nearest' })
@@ -399,7 +406,7 @@ function Panel() {
               <button type="button" aria-pressed={on} title={`${COMPARE_TIP} (C)`} onClick={() => (on ? leave() : void enter())}>Compare vs reference recording</button>
               <button type="button" title={CLEAR_TIP} onClick={clear}>Clear reference</button>
             </div>
-            <p class="where-cause">The chart's Δ, the map's line, Stats ▸ Lap corners and the full screen's Δref are against its best lap. The lap table, the other Stats and Where the time is stay against your own.</p>
+            <p class="where-cause">The chart's Δ, the map's line, Stats ▸ Lap corners, the full screen's Δref and an exported lap's are against its best lap. The lap table, the other Stats and Where the time is stay against your own.</p>
           </>
         ) : <p class="where-cause">{LOAD_TIP}</p>}
         <div class="ref-acts"><button type="button" title={LOAD_TIP} onClick={() => choose('load')}>Load reference recording…</button></div>

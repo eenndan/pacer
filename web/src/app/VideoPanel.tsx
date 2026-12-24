@@ -14,6 +14,7 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mark } from '../perf'
+import { sampleIdxAt } from '../video/mediaClock'
 import { Player } from '../video/Player'
 import { codecName, type ProbeResult, probeVideo } from '../video/probe'
 import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
@@ -57,6 +58,8 @@ function CompareSlot(props: ComparePaneProps) {
 /** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
 export type SyncApi = Pick<VideoSync, 'pause' | 'playLap' | 'showLap' | 'toggle' | 'lapN'> & import('./pass').PassSync
 
+/** WEB-190: a machine that plays a video in software may have no idle moment: what waits for one comes then all the same. */
+const LATEST = { timeout: 2000 } as IdleRequestOptions & number   // setTimeout, where there is no other, takes it for 0
 /** The demo's drawn player, there until its film is (demo/film.ts): its own chunk, fetched only when the demo is open. */
 function DemoSlot(props: DemoPlayerProps & { there: () => void }) {
   const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
@@ -101,6 +104,12 @@ export default function VideoPanel() {
   // WEB-185: a lap pressed before the player was there; it plays once it is, if it is the one selected still.
   const wanted = useRef<[number?, [number, number]?]>([])
   const start = useRef<(n: number, clip?: [number, number]) => void>(() => {})
+  // WEB-190: a pass asked for has its controls at once: the page may not have been idle yet, nor the video drawn (`idle` below).
+  const withPasses = (): void => {
+    if (!api.current) return
+    void import('./pass').then((m) => setPasses(() => m))
+    void import('./fullscreen').then((m) => setFull(() => m))
+  }
   const there = (): void => { const [n, clip] = wanted.current; wanted.current = []; if (n && n === store.get().selectedLapN) start.current(n, clip) }
   const idled = useRef(false)
 
@@ -114,6 +123,7 @@ export default function VideoPanel() {
       mark('play')
       played.current = lap.n
       sync.playLap(lap, clip)
+      if (clip) withPasses()
     }
     // Called synchronously inside the row's pointerdown, before the store's re-render reaches
     // the Player: playLap sets sync.lapN, so the Player's lap effect does not re-show it paused.
@@ -151,6 +161,14 @@ export default function VideoPanel() {
   // A selection that did not come from a click (↑/↓, Shift+F, scan end) is shown, not played.
   useEffect(() => {
     if (played.current !== lapN) played.current = null
+    // WEB-196: a lap newly on the page has the marker at its start (Views.tsx, whose effect is of this same flush). Followed into it with the
+    // video paused, no picture comes after that: the marker goes where the video is.
+    queueMicrotask(() => {
+      const sync = api.current, st = store.get(), l = selectedLap(st)
+      if (!sync || !l || sync.lapN !== l.n) return
+      const i = sampleIdxAt(st.session!.mediaT, sync.aimT)
+      if (i >= l.startIdx && i <= l.endIdx) setMarker(i)
+    })
   }, [lapN])
 
   const cantPlay = `This browser can't play this video (${codecName(codec)}). Laps, map and chart still work — Chrome or Safari can play it.`
@@ -247,6 +265,8 @@ export default function VideoPanel() {
   const [passes, setPasses] = useState<PassMod | null>(null)
   // After the player's own effects (children run first): the sync it has just made is in `api`.
   useEffect(() => (passes && api.current ? passes.attach(api.current, (n) => { if (api.current?.playing) played.current = n }) : undefined), [passes, session, files, demo, over])
+  const paired = useStore((s) => !!s.at || pickedRef(s) !== null)
+  useEffect(() => { if (paired) withPasses() }, [paired])
   const [full, setFull] = useState<FullMod | null>(null)
   useEffect(() => (full && api.current ? full.attach(api.current) : undefined), [full, session, files, demo, over])
   const [refs, setRefs] = useState<RefMod | null>(null)
@@ -265,15 +285,22 @@ export default function VideoPanel() {
       void import('./fullscreen').then((m) => setFull(() => m))
       if (!demo) void import('./reference').then((m) => setRefs(() => m))
       void import('./myMarks').then((m) => setMine(() => m))
-    })
+    }, LATEST)
   }
+  // WEB-197: and with no frame at all (a film that is long in coming, a browser that shows none of it): the full screen button and the
+  // rest of the player's controls are there for a reader all the same, once there is a player.
+  useEffect(() => {
+    const t = setInterval(() => { if (api.current) { clearInterval(t); idle() } }, 3000)
+    return () => clearInterval(t)
+  }, [])
 
   debug().alternates = alternates
   if (!session) return null
   // WEB-83: in a compare the seek bar spans lap A (the desktop's _set_slider_window)
   const lapA = (cross || refN !== null) && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
   const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
-  if (drawn) return <DemoSlot there={there} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
+  // WEB-197: back where the film failed, this player comes from its chunk after the controls looked for one: they look again.
+  if (drawn) return <DemoSlot there={() => { there(); setOver((n) => n + 1) }} session={session} lapN={lapN} noFilm={noFilm.current} carry={(go) => (carry.current = go)} apiRef={api as DemoPlayerProps['apiRef']} onFrame={(i) => { setMarker(i); idle() }} />
   return (
     <>
       <Player

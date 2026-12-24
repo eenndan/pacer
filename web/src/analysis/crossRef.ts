@@ -17,6 +17,7 @@
 
 import type { Lap, Session } from '../contracts'
 import { bestLap, type Cols, cols, isReal, type Warp, warpToBest } from './compare'
+import { type CrossPlace, placeAt } from './crossPlace'
 import { type Alignment, type CornerStat, lapAlignment, lapCornerStats, type Trace } from './corners'
 import { DELTA_S_GRID } from './delta'
 import { printedMs, pyFixed } from './ideal'
@@ -505,12 +506,13 @@ export function refDeltaShown(x: CrossRef, a: number, b: number, tB: number): nu
 /** CompareController.fanout_seek_b: seconds into the other recording's lap `b` at the place lap `a` is
  *  `tIn` seconds in — where pane B settles. (The half frame a paused seek adds is the player's.) */
 export function refElapsedAtPlace(x: CrossRef, a: number, b: number, tIn: number): number | null {
+  const p = crossPlace(x, a, b)
+  return p && placeAt(p, usable(x.primary, a)!.c, usable(x.ref, b)!.c, tIn)[1]
+}
+/** WEB-192: what that place is read from, for the export's worker; null where either lap has no odometer to read. */
+export function crossPlace(x: CrossRef, a: number, b: number): CrossPlace | null {
   const A = usable(x.primary, a), B = usable(x.ref, b)
-  if (!A || !B) return null
-  const d = at(tIn, A.c.elapsed, A.c.dist), w = baseWarp(x, A.lap)
-  const f = isReal(w) ? at(d, w!.lap, w!.best) / last(w!.best) : d / last(A.c.dist)
-  const own = warpToBest(x.ref, B.lap, x.adopted)
-  return at(isReal(own) ? at(f * last(own!.best), own!.best, own!.lap) : f * last(B.c.dist), B.c.dist, B.c.elapsed)
+  return A && B ? { w: baseWarp(x, A.lap), own: warpToBest(x.ref, B.lap, x.adopted) } : null
 }
 
 /** CornerModel.reference_corner_stats: the adopted lap through THIS recording's corners, each at its place on that lap; what a lap's

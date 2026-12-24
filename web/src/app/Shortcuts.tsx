@@ -112,18 +112,18 @@ function shrink(): void {
   if (v.style.getPropertyValue('--cut') !== cut) v.style.setProperty('--cut', cut)
 }
 const toPair = (until: number): void => {
-  if ($('.cmp-pane')) $('.slot-video')!.scrollIntoView({ block: 'start' })
+  // with the pass's controls the video no longer stays in sight (app.css): gone to before them, it was left far above (WEB-190)
+  if ($('.slot-video:has(> .cmp-pane) .pass[data-pair]')) $('.slot-video')!.scrollIntoView({ block: 'start' })
   else if (performance.now() < until) requestAnimationFrame(() => toPair(until))
 }
 /** WEB-183: on a phone a row of the panels under the laps moves a video far above it: from then on the video stays in sight there
  *  too (app.css), until a panel or a tab is opened to be read. The row pressed is not left under it. */
 function follow(e: MouseEvent): void {
   const t = e.target as Element, page = t.closest?.<HTMLElement>('.session'), row = t.closest?.<HTMLElement>('.where-rows li, tr:has(.stats-go)')
+  // Two pictures at a pass scroll with the page: they are gone to, as soon as the second is there.
+  if (page && t.closest('.where-cmp:not([aria-disabled=true])') && matchMedia('(max-width: 700px)').matches) toPair(performance.now() + 3000)
   if (!page || !t.closest('.secondary')) return
-  if (t.closest('.where-cmp:not([aria-disabled=true])')) {
-    // Two pictures at a pass scroll with the page: they are gone to, as soon as the second is there.
-    if (matchMedia('(max-width: 700px)').matches) toPair(performance.now() + 3000)
-  } else if (row) {
+  if (row) {
     page.dataset.follow = ''
     requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest' }))
   } else if (t.closest('summary, .stats-tab')) delete page.dataset.follow

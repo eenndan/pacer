@@ -41,7 +41,7 @@ async function take(a: LocalApi, { lap, clip, poster, session, holder, id, F }: 
     }
     const by = F.driverOf(author, s.friends, s.people.filter((u) => !s.friends.includes(u)))
     if (s.me && has(s.acts.block, s.me.id, by.id)) throw new SocialError('forbidden', `You blocked ${by.name}: unblock them first.`)
-    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } }, { put: { id: `~trace:${id}`, trace } })
+    ops.push({ put: { id: `post:${id}`, post: { ...rest, id, trackId: track.id, createdAt: Math.min(sharedAt, Date.now()), sectorsS: sectorsOf(trace), source: 'file', by, ...holder, ...(session ? { session } : {}), ...(media ? { media } : {}) } } }, { put: { id: `~trace:${id}`, trace } }, { del: `~clock:${id}` })   // one an older build left behind when it deleted the lap
     if (telemetry) ops.push({ put: { id: `~tele:${id}`, telemetry } })
   }
   try {
@@ -63,7 +63,7 @@ const goingWith = (s: State, own: Set<string>): { del: string }[] => {
   const laps = new Set([...own].flatMap((id) => [id, `s-${id}`]))   // and the lap a sample driver answered it with (reactions.ts), which goes with it (WEB-132)
   const about = s.recs.filter((r) => !('report' in r) && !('goal' in r) && ('comment' in r ? laps.has(r.comment.postId) : 'gone' in r ? laps.has(r.gone) : laps.has(r.id.slice(r.id.lastIndexOf(':') + 1))))
   const said = [...s.recs.flatMap((r) => ('comment' in r && laps.has(r.comment.postId) ? r.comment.id : [])), ...[...laps].map((id) => `~${id}`)]
-  return [...about.map((r) => ({ del: r.id })), ...without(s.recs, said), ...[...laps].flatMap((id) => [{ del: `from:${id}` }, { del: `~tele:${id}` }, { del: `~trace:${id}` }])]
+  return [...about.map((r) => ({ del: r.id })), ...without(s.recs, said), ...[...laps].flatMap((id) => [{ del: `from:${id}` }, { del: `~tele:${id}` }, { del: `~trace:${id}` }, { del: `~clock:${id}` }])]
 }
 /** The records that go with these comments: the answers to them, and what was done about either. */
 const without = (recs: Rec[], comments: string[]): { del: string }[] => {

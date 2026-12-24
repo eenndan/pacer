@@ -2681,6 +2681,7 @@ if (tableFx) {
   const cmds = JSON.parse(readFileSync(join(here, 'fixtures', 'commands.json'), 'utf8')), { matches } = await import('../app/paletteRank.ts'), { runs } = await import('../app/shortcutRows.ts')
   const named = cmds.entries.map(([title, group]) => ({ title, group }))
   for (const [q, want] of cmds.asked) eq(`⌘K "${q}"`, matches(named, q).map((e) => named.indexOf(e)), want)
+  eq('⌘K with no slow lap to walk to', (await import('../app/paletteRank.ts')).FINDER_NONE, cmds.noSlow)
   const theirs = new Map(cmds.runs)
   for (const [, rows] of ROWS) for (const [keys, what, as] of rows) if (as !== '' && runs(keys) !== (theirs.get(as ?? what) || cmds.menu.includes(as ?? what))) fail(`⌘K ${runs(keys) ? 'runs' : 'does not run'} "${what}", the desktop's does otherwise`)
   console.log(`⌘K: ${cmds.asked.length} searches of ${named.length} commands in the desktop's order, and the same rows run`)
@@ -2718,6 +2719,23 @@ if (oi < 0) {
       }
     }
   }
+  // WEB-193: the marker dragged on the map (Timeline.drag_time)
+  const { dragger } = await import(pathToFileURL(join(here, 'dragMarker.ts')).href)
+  let drags = 0, late = 0, away = 0
+  for (const [name, want] of Object.entries(fx.sessions)) {
+    if (!want) continue
+    const s = statsSeen.get(name), ask = dragger(s), on = (xs, t) => { let k = 1; while (k < s.t.length - 1 && s.t[k] < t) k++; const f = Math.min(1, Math.max(0, (t - s.t[k - 1]) / (s.t[k] - s.t[k - 1]))); return xs[k - 1] + f * (xs[k] - xs[k - 1]) }
+    const lapOf = (t) => s.laps.find((l) => l.valid && t >= l.startT && t <= l.endT)?.n
+    for (const [at, dx, dy, from, lands] of want.drag) {
+      const got = ask(on(s.x, at) + dx, on(s.y, at) + dy, from)
+      drags++
+      if (lapOf(got) !== lapOf(from)) away++
+      late = Math.max(late, Math.abs(got - lands))
+      if (!(Math.abs(got - lands) < 5e-3)) fail(`marker drag ${name} to ${at} (${dx}, ${dy}) from ${from}: ${got} ≠ ${lands}`)
+    }
+  }
+  if (!away) fail('marker drag: none passed a line')
+  console.log(`marker drag: ${drags} drags land within ${(1000 * late).toFixed(2)} ms of the desktop's, ${away} of them in another lap`)
   const { FollowCam } = await import(pathToFileURL(join(here, 'follow.ts')).href)
   let steps = 0, off = 0
   for (const c of fx.follow) {
@@ -2738,10 +2756,10 @@ if (oi < 0) {
 // (fixtures/chart_hands.json, dump_chart_hands.py: the real PlotsView over the same sessions), word for word.
 const handsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'chart_hands.json'), 'utf8')) : null
 if (handsFx) {
-  const H = await import(pathToFileURL(join(here, 'chartHands.ts')).href), { deltaBetween } = await import('./compare.ts'), { pyFixed } = await import('./ideal.ts')
+  const H = await import(pathToFileURL(join(here, 'chartHands.ts')).href), { deltaBetween } = await import('./compare.ts'), { pyFixed } = await import('./ideal.ts'), { GAIN_ON_TIME } = await import('./chartInk.ts')
   const eq = (what, g, w) => { if (JSON.stringify(g) !== JSON.stringify(w)) fail(`chart hands, ${what}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`) }
-  const say = { unit: 'km/h', base: 'Δ to best' }, m = (x) => `${pyFixed(x, 0)} m`
-  let lines = 0, spans = 0, refused = 0, worst = 0
+  const say = { unit: 'km/h', base: 'Δ to best' }
+  let slip = 0, corner = 0, corners = 0, lines = 0, spans = 0, refused = 0, worst = 0
   for (const [name, want] of Object.entries(handsFx.sessions)) {
     const s = htmlSeen.get(name)?.[0]
     if (!s) { fail(`chart hands: no session for ${name}`); continue }
@@ -2750,25 +2768,42 @@ if (handsFx) {
     const of = new Map(), get = (n) => { if (!of.has(n)) of.set(n, H.curves(s, laps.find((l) => l.n === n), 3.6)); return of.get(n) }
     // the speed the desktop prints at an instant: the nearest fix's
     const speedAt = (l, t) => { let k = l.startIdx; for (let i = l.startIdx; i <= l.endIdx; i++) if (Math.abs(s.t[i] - l.startT - t) < Math.abs(s.t[k] - l.startT - t)) k = i; return s.speed[k] * 3.6 }
-    for (const [n, win, t, stat, text] of want.window) {
-      const k = get(n), l = laps.find((x) => x.n === n), [lo, hi] = win ?? [0, k.x[399]], now = stat === 'current'
+    for (const time of [false, true]) {
+    const from = time ? want.time : want, on = time ? H.onClock : (k) => k, m = time ? H.fmtClock : (x) => `${pyFixed(x, 0)} m`
+    for (const [n, win, t, stat, text] of from.window) {
+      const k = on(get(n)), l = laps.find((x) => x.n === n), [lo, hi] = win ?? [0, k.x[399]], now = stat === 'current'
       const v = now ? speedAt(l, t) : H.windowStat(k.x, k.speed, lo, hi, stat), d = now ? (n === best ? 0 : deltaBetween(s, n, best, t)) : H.windowStat(k.x, k.delta, lo, hi, stat)
       eq(`${name} lap ${n} ${stat} over ${win}`, H.windowLine(n, win && [m(lo), m(hi)], stat, v, d, say), text)
       lines++
     }
-    for (const [n, ta, tb, xa, xb, born, text] of want.datum) {
-      const k = get(n), l = laps.find((x) => x.n === n), a = H.place(k, H.ownAt(k, ta)), b = H.place(k, H.ownAt(k, tb))
+    for (const [n, ta, tb, xa, xb, born, text] of from.datum) {
+      const g = get(n), k = on(g), l = laps.find((x) => x.n === n), x = (t) => (time ? t : H.place(g, H.ownAt(g, t))), a = x(ta), b = x(tb), road = (x) => (time ? H.clockAt({ x: g.elapsed, elapsed: g.x }, x) : x), far = Math.abs(road(b) - road(a)) /* the desktop's: along the best lap */
       worst = Math.max(worst, Math.abs(a - xa), Math.abs(b - xb))
-      const iv = H.interval(k.x, k.speed, a, b, Math.abs(H.clockAt(k, b) - H.clockAt(k, a)), Math.abs(b - a), speedAt(l, ta), speedAt(l, tb))
+      const iv = H.interval(k.x, k.speed, a, b, Math.abs(H.clockAt(k, b) - H.clockAt(k, a)), far, speedAt(l, ta), speedAt(l, tb))
       const [one, two, three] = H.datumLines(iv, H.deltaOn(k, k.delta, a, b), `${pyFixed(iv.dd, 1)} m`, say)
       eq(`${name} lap ${n} from ${ta} to ${tb}`, `${one}\n${two}   ·   ${three}`, text)
       eq(`${name} lap ${n}: dropped`, H.datumBorn(m(a)), born)
       spans++
       if (iv.slope === null) refused++
     }
+    }
+    // the axis under the web's own drawing: a lap's metres to its seconds and back, a datum that stays at its place, the corners of the fastest lap
+    // (drawn from its first fix, as on the distance axis, so up to a fix's way off the desktop's, which starts at the line)
+    for (const [n, t, x] of want.time.flip) {
+      const l = laps.find((q) => q.n === n), c = H.clockOf(s, l, s.lapEdges?.[4 * s.laps.indexOf(l)] ?? 0), there = H.secsAt(c, H.metresAt(c, t))
+      slip = Math.max(slip, Math.abs(t - x), Math.abs(there - t))
+    }
+    const top = laps.find((l) => l.n === best), tc = top && H.clockOf(s, top, s.lapEdges?.[4 * s.laps.indexOf(top)] ?? 0)
+    for (const [label, x] of want.time.corners) {
+      const c = s.corners.list.find((q) => `C${q.n}` === label)
+      corner = Math.max(corner, Math.abs(H.secsAt(tc, (c.apexDist * tc.d.at(-1)) / s.corners.refDistM) - x))
+      corners++
+    }
     eq(`${name}: no datum`, H.NO_DATUM, want.no)
   }
   if (!(worst < 1e-6)) fail(`chart hands: a cursor is ${worst} m from the desktop's`)
+  if (!(slip < 0.02) || !(corner < 0.2) || !corners) fail(`the time axis: a datum ${slip} s off its place, a corner ${corner} s off the desktop's (${corners})`)
+  eq('the axes', [H.AXES, H.AXIS_TIP, GAIN_ON_TIME], handsFx.axes)
   if (!refused || refused === spans) fail(`chart hands: ${refused} of ${spans} slopes refused: one road is not tried`)
   for (const [times, ids, kept, notice] of handsFx.caps) {
     const laps = ids.map((n) => ({ n, timeS: times[n - 1] }))
@@ -2797,7 +2832,7 @@ if (handsFx) {
     if (inside) { near++; if (Math.abs((about - z[0]) / span - (about - a[0]) / (a[1] - a[0])) > 1e-9) fail(`zooming by ${f} about ${about}: ${a} → ${z}`) }
   }
   if (!wide || near < 500) fail(`windows: ${wide} whole, ${near} inside`)
-  console.log(`chart hands: ${lines} window lines and ${spans} datum intervals word for word (${refused} slopes refused), cursors within ${worst.toExponential(1)} m; ${handsFx.caps.length} selections capped; 4000 windows`)
+  console.log(`chart hands: ${lines} window lines and ${spans} datum intervals word for word (${refused} slopes refused), cursors within ${worst.toExponential(1)} m; ${handsFx.caps.length} selections capped; 4000 windows; the time axis: ${corners} corners within ${corner.toFixed(3)} s, a datum within ${slip.toFixed(3)} s`)
 }
 
 // WEB-154: the start/finish line moved (fixtures/timing_line.json, dump_timing_line.py: the real CentralView's edits, undos and
@@ -3212,7 +3247,7 @@ if (!realFiles.length) {
 if (oi < 0) {
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'export_scopes.json'), 'utf8'))
   const load = (...p) => import(pathToFileURL(join(web, 'src', ...p)).href)
-  const X = await load('export', 'scopes.ts'), P = await load('export', 'comparePlan.ts'), O = await load('export', 'compareOptions.ts')
+  const X = await load('export', 'scopes.ts'), { roomLine } = await load('export', 'estimate.ts'), P = await load('export', 'comparePlan.ts'), O = await load('export', 'compareOptions.ts')
   const { makeTelemetry } = await load('export', 'telemetry.ts'), { fmtLapTime, fmtDelta } = await load('export', 'overlay.ts')
   const { overlayName } = await load('export', 'saveTo.ts'), { channelsCsv } = await load('analysis', 'channelsCsv.ts')
   const FPS = 30000 / 1001, plain = { bar: true, g: false }
@@ -3292,7 +3327,7 @@ if (oi < 0) {
   same('export scopes', X.SCOPES.map((x) => x[1]).join('|'), fx.words.join('|'))
   for (const [kept, want] of [['3 1 0', '3,1,0'], ['9 1 1', '0,1,1'], [null, '0,0,0'], ['x', '0,0,0']]) same(`export kept "${kept}"`, X.parseKept(kept).join(), want)
   for (const [bytes, room, want] of [[6.9e9, 1.2e9, ' This browser has room for about 1.2 GB more, so it may not fit: free some, or export fewer laps.'], [6.9e9, 1e10, ''], [6.9e9, Infinity, ''],
-    [6.9e9, null, ' Pick a disk with that much free: the browser cannot see how full it is.'], [1e8, null, '']]) same(`room ${room} for ${bytes}`, X.roomLine(bytes, room), want)
+    [6.9e9, null, ' Pick a disk with that much free: the browser cannot see how full it is.'], [1e8, null, '']]) same(`room ${room} for ${bytes}`, roomLine(bytes, room), want)
   if (pairs < 4 || files < 4 || passes < 20) fail(`export scopes: only ${pairs} pairs, ${files} files, ${passes} passes`)
   console.log(`export scopes (WEB-170): ${passes} passes, ${frames} frames' strings and every lap's Δ bar scale equal (the Δ within ${(dD * 1000).toFixed(1)} ms: ${turned} hundredths round the other way), windows within ${win.toExponential(1)} s, ${pairs} pairs at a pass; ${files} lap channels files: header, rows and text equal, ${cells} numbers within ${Object.entries(worst).map(([k, v]) => `${k} ${v.toExponential(0)}`).join(', ')}`)
 }
@@ -3831,6 +3866,17 @@ if (diaryFx) {
   eq('where it hides', [SG.hiding(b3), SG.hiding(SG.bestOf(three.slice(0, 2), [{ n: 1 }], parts, 'b')), SG.hiding(SG.bestOf(three, [{ n: 1 }], parts, null)), SG.hiding(SG.bestOf([three[0], three[1], clk('4', 'b', 11, 4)], [{ n: 1 }], [parts[0], parts[1], [3000, 4500, 3500]], 'b'))],
     ['Your best parts add up to a lap 0.200 s quicker than your best one: all of that is in Line – C1.', 'You have one lap in this class here. With a second one, this shows where your own best lap is hiding.', '', 'Your best lap already has your best time through every part of the track.'])
   eq('nothing to put together', [SG.bestOf([], [{ n: 1 }], [], null), SG.bestOf(three, [], [], null)], [null, null])
+  // WEB-195: a lap's clock kept apart gives back every digit, or is not taken for one.
+  const LC = await import('../social/clocks.ts')
+  for (let k = 0; k < 200; k++) {
+    const n = 2 + ((k * 37) % 1000), t = [0]
+    for (let i = 1, ms = 0; i < n; i++) t.push((ms += (i * 7919 + k * 104729) % (k % 9 ? 140 : 65536)) / 1000)
+    const lap = t[n - 1], c = LC.pack(t, lap)
+    if (!c || JSON.stringify(LC.unpack(c, lap)) !== JSON.stringify(t)) fail(`a clock of ${n} samples does not come back as it was`)
+    if (LC.unpack(c, lap + 0.001) || LC.unpack(c.slice(0, -1), lap + 1) || LC.unpack([...c], lap)) fail('a clock of another lap is taken')
+  }
+  eq('no clock made of it', [[0, 0.0005, 1], [0, 2, 1], [0, 70, 71], [0], [0, NaN, 1]].map((t) => LC.pack(t, t.at(-1))), [null, null, null, null, null])
+  eq('nor one of another time', [LC.pack([0, 1, 2], 2.5), LC.unpack(undefined, 1) ?? null], [null, null])
   let nParts = 0, gained = 0
   for (const t of w.tracks) for (const cls of new Set(w.posts.filter((p) => p.track.id === t.id).map((p) => p.vehicleClass))) {
     const of = w.posts.filter((p) => p.track.id === t.id && p.vehicleClass === cls).reverse(), clocks = of.map((p) => ({ ...p, t: full.get(p.id)().t }))
@@ -4200,6 +4246,61 @@ if (!realFiles.length) {
       if (!want) undrawn++
       else if (g) { ghosts++; near('ghost', g[0], want[0]); near('ghost', g[1], want[1]) }
     }
+  }
+  // WEB-192: the exports with a lap of another recording (fixtures/cross_export.json, dump_cross_export.py: the desktop's real build_compare_spec
+  // with session_b, and its strip with the reference loaded): every burned string and pane B's every frame EQUAL.
+  {
+    const E = JSON.parse(readFileSync(join(here, 'fixtures', 'cross_export.json'), 'utf8')), load = (n) => import(pathToFileURL(join(web, 'src', 'export', n)).href)
+    const P = await load('comparePlan.ts'), O = await load('compareOptions.ts'), S = await load('scopes.ts'), { makeTelemetry } = await load('telemetry.ts'), { deltaName, fmtDelta, fmtLapTime } = await load('overlay.ts')
+    // each on its own film: with the lag the desktop measured
+    const film = new Map(Object.entries(E.lags).map(([name, gpsLagS]) => {
+      const { base, ops } = fx.recordings[name], key = `cross film ${name}`
+      const { session } = analyzeDetailed(edit(rawOf(fixture.cases.find((c) => c.name === base).raw), ops), core, { key, name, bytes: 0 }, { gpsLagS })
+      statsSeen.delete(key); analysisSeen.delete(key)
+      return [name, session]
+    }))
+    const FPS = 30000 / 1001, seen = { pairs: 0, frames: 0, tones: new Set(), warned: 0, strips: 0, turned: 0, dT: 0, dF: 0, dD: 0 }
+    for (const c of E.cases) {
+      const s = film.get(c.primary), x = X.crossRef(s, film.get(c.ref)).cross, file = [{ name: 'GX010001.MP4', file: { size: 1 } }]
+      for (const w of c.pairs) {
+        const at = `cross export ${c.primary} lap ${w.a} vs ${c.ref} lap ${w.b}`
+        const { job, name } = O.pairExport({ session: s, files: file, a: w.a, b: w.b, other: { n: w.b, session: x.ref, files: file, place: (a) => X.crossPlace(x, a, w.b) } }, O.configOf([0, 1, 0]))
+        const { other } = structuredClone({ other: { session: job.other.session, place: job.other.place } }), p = P.comparePlan(job.session, w.a, w.b, w.fps, other)
+        seen.pairs++
+        same(`${at} name`, name, `GX010001_lap${w.a}_vs_lap${w.b}_compare.mp4`)
+        same(`${at} frames`, p.frames.length, w.n)
+        same(`${at} prefix`, p.prefix, w.prefix)
+        for (const [i, tA, kB, frac, ...said] of w.rows) {
+          const f = p.frames[i]
+          if (!f) { fail(`${at} frame ${i} missing`); break }
+          seen.dT = Math.max(seen.dT, Math.abs(p.t0 + i / w.fps - tA)); seen.dF = Math.max(seen.dF, Math.abs(f.fraction - frac))
+          same(`${at} frame ${i} pane B's frame`, p.kB[i], kB)
+          same(`${at} frame ${i} strings`, [f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), said.join('|'))
+          seen.frames++; seen.tones.add(f.tone); if (/REF LAP.*not counted/.test(f.captionB)) seen.warned++
+        }
+      }
+      const ref = { gap: (n, t) => X.deltaToRefShown(x, n, t) }
+      for (const [n, rows, scale] of c.strips) {
+        const at = `cross export ${c.primary} <- ${c.ref} lap ${n}`, tel = makeTelemetry(S.telemetryOf(s, s.laps.find((l) => l.n === n), { bar: true, g: false, ref }), FPS)
+        for (const [t, want, d] of rows) {
+          const f = tel(t), v = f.deltaS == null ? null : Math.round(f.deltaS * 100) / 100
+          const got = [`LAP ${f.lapN}${f.tag ? ' · ⚠ not counted' : ''}   ${fmtLapTime(f.lapElapsedS)}`, f.isBest ? '★ BEST' : `${deltaName(f)} ${fmtDelta(f.deltaS)}`, f.isBest ? '' : f.flagged || Math.abs(v) < 0.07 ? 'level' : v < 0 ? 'ahead' : 'behind']
+          if (d !== null) { const off = Math.abs(f.deltaS - d); seen.dD = Math.max(seen.dD, off); if (off < 0.003 && got[1] !== want[1]) { seen.turned++; got[1] = want[1]; got[2] = want[2] } }
+          same(`${at} at ${t}`, JSON.stringify(got), JSON.stringify(want))
+          seen.strips++
+          if (!f.isBest) same(`${at}: the Δ bar's scale`, f.bar, scale)
+        }
+      }
+    }
+    if (!(seen.dT <= 1e-6 && seen.dF <= 1e-6 && seen.dD < 0.003)) fail(`cross export: pane A's time off by ${seen.dT} s, the place by ${seen.dF}, a Δ by ${seen.dD} s`)
+    if (!(seen.tones.size === 3 && seen.warned && seen.pairs >= 30)) fail(`cross export: a branch is not reached: ${[...seen.tones]}, ${seen.warned} not counted, ${seen.pairs} pairs`)
+    // What a comparison is said to be before it is made: its frame, and the bits asked for at the rate the encoder gives (WEB-186)
+    const s = film.get('known'), v = [{ width: 3840, height: 2160, fps: 59.94 }, { width: 3840, height: 2160, fps: 59.94 }], big = [{ name: 'a.MP4', file: { size: 1e10 } }], n = s.summary.fastestN
+    const [line, bytes] = O.expectPair({ session: s, files: big, a: n, b: 1 }, O.configOf([1, 3, 1]), v), lap = s.laps.find((l) => l.n === n)
+    const g = P.compareGeometry(3840, 2160, O.configOf([1, 3, 1])), want = (lap.endMediaT - lap.startMediaT + 1 / 59.94) * P.compareBitrate(g.outW, g.outH, 59.94, 'standard') / 8 * 15.7 / 15
+    same('a comparison, said before', line.slice(0, line.indexOf('.')), `${g.outW} × ${g.outH}: two panes of ${g.paneW} × ${g.paneH}, side by side, held to one 4K frame`)
+    if (Math.abs(bytes / want - 1) > 1e-9) fail(`a comparison's size: ${bytes}, not ${want}`)
+    console.log(`cross-recording exports: ${seen.pairs} pairs, ${seen.frames} frames' strings and pane B's frames equal (${seen.warned} with a reference lap not counted), ${seen.strips} strips against the reference equal (${seen.turned} hundredths rounded the other way); max|Δ| time ${seen.dT.toExponential(1)}, place ${seen.dF.toExponential(1)}, Δ ${seen.dD.toExponential(1)} s`)
   }
   fx.rows.forEach(([row, open, want], i) => same(`cross row ${i}`, X.rowRefusal(row, open), want))
   for (const [rms, scale, want] of fx.drawable) same(`cross: a fit ${rms} m off at ${scale} times the size drawn`, X.drawable({ rms, scale }), want)

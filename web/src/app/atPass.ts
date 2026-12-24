@@ -52,6 +52,8 @@ export interface AtPass {
   loop(on: boolean): void
   /** Space, ▶ and a click on either picture; false while no pane B is up. */
   toggle(): boolean
+  /** Both stop, also where they only wait to play. */
+  stop(): void
   /** Pane A was sought by the driver. */
   moved(): void
   drive(h: PairHost): { stop(): void; still(): void }
@@ -70,7 +72,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
   const first = [ea, eb].map((e, i) => (rolling ? clip[i]![0] : mediaAt(s, e[0])))
   const tel = (t: number): number => interpAt(t, s.mediaT, s.t, { j: 0 })
   let go: ((to: number[], playing: boolean) => void) | null = null
-  let toggle: (() => void) | null = null, busy = (): boolean => false, jumped = false
+  let toggle: (() => void) | null = null, stop = (): void => {}, busy = (): boolean => false, jumped = false
   const at: AtPass = {
     a: laps[0], b: laps[1], key, times, levelS, laps: s.laps, rev: store.get().sectorsRev, caption, tip: anchorTip(anchor), name, stretch: label(key), driven: false, looping: false,
     loop(on) {
@@ -78,6 +80,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
       if (on && !busy()) toggle?.()
     },
     toggle: () => (toggle?.(), toggle !== null),
+    stop: () => stop(),
     moved: () => void (jumped = true),
     drive({ A, B, frame, place, show, clock }) {
       const S = [A, B], t = [NaN, NaN], run = [false, false], parked = [false, false]
@@ -121,7 +124,8 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
         B.pause()
         settle()
       }
-      busy = () => wait !== null || run[0]! || run[1]!
+      busy = () => (wait ? wait.play : run[0]! || run[1]!) // Loop pressed while the two entries are still coming starts them
+      stop = () => { if (wait) wait.play = false; else if (busy()) halt() }
       toggle = () => {
         if (wait) wait.play = !wait.play
         else if (busy()) halt()
@@ -196,6 +200,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
           at.driven = false
           go = toggle = null
           busy = () => false
+          stop = () => {}
         },
         still() { // the machine cannot decode two: B shows stills, and waits at A's end
           still = true
