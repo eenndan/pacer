@@ -7,12 +7,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRef } from 'p
 import { U, kmh, lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
+import { PlaceLayer } from '../place/PlaceLayer'
 import { LapTime, RankChip } from '../kit/marks'
 import { burst } from '../kit/Media'
 import { reducedMotion } from '../kit/theme'
 import { TrackArt } from '../kit/TrackArt'
 import { ClipSync, type Clip } from './clipSync'
-import type { ClipVideo, LapPost, LapTrace } from './contracts'
+import type { ClipVideo, Comment, LapPost, LapTrace } from './contracts'
 import { shouldPlay } from './kept'
 import { type Cursor, LineClip } from './lapCursor'
 import type { Corner } from './learn'
@@ -37,6 +38,8 @@ interface Props {
   /** "3rd of 12, Senior"; null: it ranks nowhere, or not known yet. */
   place: string | null
   looping: Corner | null; onLoop: (c: Corner | null) => void; onLike: () => void; onPlaying: (on: boolean) => void
+  /** What was said at a place was pressed (WEB-219). */
+  onSaid: (c: Comment) => void
 }
 
 export function LapStage(props: Props) {
@@ -123,6 +126,7 @@ export function LapStage(props: Props) {
         <LapTime s={post.lapTimeS} size="xl" />
         <span class="ls-where"><a href={to.track(post.track.id)}>{post.track.name}</a> · {post.vehicleClass} · {post.conditions}</span>
       </div>
+      <PlaceLayer post={post} place={() => cursor.at} playing={playing} corners={corners} onOpen={props.onSaid} foot={214} />
       <div class="ls-bar">
         <button type="button" class="k-icon-btn" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} fill size={22} /></button>
         <div class="ls-scrub">

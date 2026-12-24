@@ -14,7 +14,7 @@ export interface PosterDone { key: string; blob?: Blob; line?: string }
 type Posted = Pick<LapPost, 'id' | 'track' | 'trace' | 'conditions'> & { author: Pick<LapPost['author'], 'avatarSeed'> }
 
 /** Raised when the pictures change: the ones kept are drawn anew. */
-const VERSION = 3, STORE = 'pacer-world', KEEP = 600
+const VERSION = 4, STORE = 'pacer-world', KEEP = 600
 const urls = new Map<string, string>(), asked = new Map<string, Promise<string | null>>(), waiting = new Map<string, (b: Blob | null) => void>()
 let worker: Worker | null = null, broken = false
 

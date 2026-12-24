@@ -35,13 +35,13 @@ const LOOKS: Record<string, Partial<Look>> = {
   // A park on a bright day.
   quillmere: {},
   // Sand, mesas, a hard sun.
-  'dustbowl-nine': { zen: ink('#3a78c4'), hor: ink('#f0dcb8'), fog: ink('#e6caa0'), fogD: 0.0024, el: 0.55, az: 1.1, sun: [4.0, 3.2, 2.3], ambS: [0.55, 0.6, 0.72], ambG: [0.42, 0.28, 0.17], cloud: 0.25,
-    hill: 2, hillA: ink('#c08a66'), hillB: ink('#a45a38'), hillH: 0.11, g0: ink('#c69862'), g1: ink('#d9b27c'), g2: ink('#a8683e'), ground: 1, road: ink('#6b635c'), tree: 'cactus', trees: 0.5, leaf: ink('#55753c'),
-    kerb: ink('#1f6fb8'), wall: [ink('#f2e6cf'), ink('#1f6fb8')], lo: [1.0, 0.97, 1.0], hi: [1.06, 1.0, 0.9] },
+  'dustbowl-nine': { zen: ink('#1f62c4'), hor: ink('#a9d0ea'), fog: ink('#e3b98c'), fogD: 0.0015, el: 0.5, az: 1.1, sun: [4.0, 3.2, 2.3], ambS: [0.5, 0.62, 0.86], ambG: [0.42, 0.28, 0.17], cloud: 0.4,
+    hill: 2, hillA: ink('#cf7f52'), hillB: ink('#b04e2b'), hillH: 0.17, g0: ink('#cf8f55'), g1: ink('#e2ac70'), g2: ink('#b0602f'), ground: 1, road: ink('#57565b'), tree: 'cactus', trees: 0.8, leaf: ink('#55753c'),
+    kerb: ink('#1f6fb8'), wall: [ink('#f2e6cf'), ink('#1f6fb8')], lo: [1.0, 0.97, 1.0], hi: [1.06, 1.0, 0.9], cloudL: [1.25, 1.12, 1.0], cloudD: [0.6, 0.55, 0.62], sat: 1.2 },
   // The coast as the sun goes down.
-  'marrow-bay': { zen: ink('#35508f'), hor: ink('#ffb067'), fog: ink('#e79a6c'), fogD: 0.0026, el: 0.2, az: 0.5, sun: [4.6, 2.5, 1.15], sunSize: 0.0012, glow: 1.3, ambS: [0.42, 0.42, 0.62], ambG: [0.28, 0.18, 0.13],
-    cloud: 0.56, cloudL: [1.5, 0.75, 0.42], cloudD: [0.38, 0.3, 0.42], hill: 4, hillA: ink('#5f6f95'), hillB: ink('#5a4a5e'), hillH: 0.09, g0: ink('#5c6a34'), g1: ink('#8d8348'), g2: ink('#c0a56c'),
-    tree: 'palm', trees: 0.7, leaf: ink('#476f33'), kerb: ink('#0b8fa6'), wall: [ink('#f4f1ea'), ink('#0b8fa6')], expo: 0.82, bloom: 0.14, water: true, lo: [0.98, 0.95, 1.08], hi: [1.06, 0.99, 0.9] },
+  'marrow-bay': { zen: ink('#1f6a9c'), hor: ink('#ffbe7a'), fog: ink('#eda67c'), fogD: 0.0017, el: 0.2, az: 0.5, sun: [4.6, 2.5, 1.15], sunSize: 0.0012, glow: 1.3, ambS: [0.5, 0.56, 0.8], ambG: [0.28, 0.18, 0.13],
+    cloud: 0.46, cloudL: [1.7, 0.78, 0.5], cloudD: [0.34, 0.36, 0.55], hill: 4, hillA: ink('#5f6f95'), hillB: ink('#5a4a5e'), hillH: 0.09, g0: ink('#4f7a34'), g1: ink('#86944a'), g2: ink('#c0a56c'),
+    tree: 'palm', trees: 1.1, leaf: ink('#476f33'), kerb: ink('#0b8fa6'), wall: [ink('#f4f1ea'), ink('#0b8fa6')], expo: 0.94, bloom: 0.14, water: true, lo: [0.98, 0.95, 1.08], hi: [1.06, 0.99, 0.9], road: ink('#56565f') },
   // A wood in October.
   'tinder-hollow': { zen: ink('#6f95bd'), hor: ink('#f3dfc0'), fog: ink('#dcc6a6'), fogD: 0.0042, el: 0.36, az: 2.8, sun: [4.1, 2.9, 1.75], glow: 1, ambS: [0.46, 0.5, 0.58], ambG: [0.26, 0.19, 0.12], cloud: 0.42,
     hillA: ink('#a58d78'), hillB: ink('#8a5a34'), hillH: 0.1, g0: ink('#6d6a2c'), g1: ink('#8f7a34'), g2: ink('#9c5f2a'), tree: 'autumn', trees: 2.2, leaf: ink('#c4622a'), kerb: ink('#e0a21b'), wall: [ink('#e9e2d2'), ink('#2f5a3f')],
@@ -60,8 +60,8 @@ const LOOKS: Record<string, Partial<Look>> = {
   'corrie-pass': { zen: ink('#1d59b8'), hor: ink('#b9d8f0'), fog: ink('#b4cfe4'), fogD: 0.0013, el: 0.6, az: 5.2, hill: 1, hillA: ink('#6f86a0'), hillB: ink('#3c5468'), hillH: 0.27, windows: 1, tree: 'pine', trees: 1.8, leaf: ink('#2f5a38'), g0: ink('#58803a'), g1: ink('#76953f'), g2: ink('#8b9552'),
     cloud: 0.38, kerb: ink('#1d5fc4'), wall: [ink('#eef1f4'), ink('#1d5fc4')] },
   // An airfield at first light.
-  'hangar-six': { zen: ink('#5a86bd'), hor: ink('#ffd3b0'), fog: ink('#e8c9b4'), fogD: 0.0052, el: 0.17, az: 1.7, sun: [3.9, 2.6, 1.7], sunSize: 0.001, glow: 1.5, ambS: [0.46, 0.5, 0.66], ambG: [0.24, 0.2, 0.17], cloud: 0.44, cloudL: [1.3, 0.95, 0.8], cloudD: [0.55, 0.52, 0.62],
-    hillA: ink('#a9a3b2'), hillB: ink('#7f7f7a'), hillH: 0.035, g0: ink('#74803f'), g1: ink('#94914e'), g2: ink('#a59a62'), road: ink('#77757a'), tree: 'round', trees: 0.35, kerb: ink('#d32f26'), wall: [ink('#f3efe7'), ink('#20242c')], expo: 0.84, bloom: 0.14 },
+  'hangar-six': { zen: ink('#2f62b5'), hor: ink('#ffb98a'), fog: ink('#f0b9a6'), fogD: 0.003, el: 0.17, az: 1.7, sun: [3.9, 2.6, 1.7], sunSize: 0.001, glow: 1.5, ambS: [0.46, 0.5, 0.66], ambG: [0.24, 0.2, 0.17], cloud: 0.5, cloudL: [1.6, 0.85, 0.62], cloudD: [0.42, 0.4, 0.62],
+    hillA: ink('#8d86b4'), hillB: ink('#6a6485'), hillH: 0.06, g0: ink('#5f8038'), g1: ink('#8d9a45'), g2: ink('#a59a62'), road: ink('#5f5f6b'), tree: 'round', trees: 0.6, kerb: ink('#d32f26'), wall: [ink('#f3efe7'), ink('#20242c')], expo: 0.84, bloom: 0.14, sat: 1.2 },
   // Black rock, a red evening, the lamps just on.
   'cinder-point': { zen: ink('#1b1a45'), hor: ink('#f0553a'), fog: ink('#7a3547'), fogD: 0.0034, el: 0.075, az: 3.6, sun: [2.3, 0.85, 0.42], sunSize: 0.0016, glow: 1.3, ambS: [0.2, 0.17, 0.34], ambG: [0.12, 0.07, 0.08], cloud: 0.6, cloudL: [1.05, 0.32, 0.22], cloudD: [0.13, 0.08, 0.17], stars: 0.35,
     hill: 1, hillA: ink('#4a2a4a'), hillB: ink('#251a30'), hillH: 0.17, g0: ink('#2f2a2c'), g1: ink('#453a38'), g2: ink('#5b3a30'), ground: 1, road: ink('#4d4a50'), tree: 'palm', trees: 0.3, leaf: ink('#3e5a34'), kerb: ink('#ffb21e'), wall: [ink('#24242a'), ink('#ffb21e')], tyreCap: ink('#ffb21e'),
