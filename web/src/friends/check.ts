@@ -3,6 +3,8 @@
 // that is wrong is refused before anything is kept. The container's own checks (size, seal, parts) with it. Exit 0: all held.   npm run check -- friends
 import { registerHooks } from 'node:module'
 import type { SharedLap } from '../social/contracts'
+import { and, byFile } from './names'
+import { shareWords } from './shareWords'
 import { NOTE_MAX, checkLetter, renamed, type Letter } from './letter'
 
 // The pages, their style sheets and the store are nothing here: only what reads and writes a file is.
@@ -41,6 +43,17 @@ for (const [what, f, why] of [
   ['a drawing on a lap that is not there', note({ drawing: { ...drawing, layers: [{ ...drawing.layers[0], postId: '3' }] } }), /drawing/], ["a drawing on somebody's post", note({ drawing: { ...drawing, layers: [{ ...drawing.layers[0], postId: 'u-1' }] } }), /drawing/], ['a drawing of 100 000 points', note({ drawing: { ...drawing, layers: [{ ...drawing.layers[0], shapes: [{ k: 'pen', c: 'a', w: 0.01, p: Array(1e5).fill([0, 0]) }] }] } }), /drawing/], ['a drawing that is a text', note({ drawing: 'x' }), /drawing/],
 ] as [string, () => unknown, RegExp][]) await refused(what, f, why)
 
+{ // Who sends it, where that is no driver of it (WEB-287).
+  const from = { handle: 'carla', name: 'Carla', avatarSeed: 7 }
+  same('who sent it', checkLetter({ ...good, from: { ...from, mail: 'x', id: 'me' } }, lap, check).from, from)
+  same('nobody speaks as the reader', checkLetter({ ...good, from: { ...from, name: 'You' } }, lap, check).from!.name, 'A friend')
+  for (const [what, x] of [['no name', { ...from, name: '\u200b' }], ['a tag', { ...from, name: '<b>x</b>' }], ['a handle that is a path', { ...from, handle: '../x' }], ['a colour of no number', { ...from, avatarSeed: 'red' }], ['a text', 'Carla'], ['a name of 10 MB', { ...from, name: 'x'.repeat(1e7) }]] as const) await refused(`a sender with ${what}`, of({ from: x }), /who sent it/)
+  const here = (hostname: string) => ({ hostname, origin: `https://${hostname}`, pathname: '/web/' }), dan = { by: 'Dan', lapTimeS: 44.865, is: 'lap' as const }
+  same('what a shared file says', shareWords(dan, here('pacer.example')), 'Dan, 0:44.865. Can you beat it? Open it in Pacer: https://pacer.example/web/')
+  for (const h of ['localhost', '127.0.0.1', '[::1]', '192.168.1.7', '10.0.0.2', 'mac.local', 'x.localhost']) same(`no address of ${h}`, shareWords(dan, here(h)), 'Dan, 0:44.865. Can you beat it? Save the file, then in Pacer choose Create, Open a lap file.')
+  same('nor a lap of others as mine', shareWords({ ...dan, by: 'Carla', is: 'laps', notes: true }, here('pacer.example')).startsWith('Carla looked at your laps'), true)
+  same('whom a file is for', [and([]), and(['Dan']), and(['Dan', 'Mia']), and(['Dan', 'Mia', 'Carl']), byFile({ id: 'f:dan:Dan' }), byFile({ id: 'me' })], ['', 'Dan', 'Dan and Mia', 'Dan, Mia and Carl', true, false])
+}
 const d = l.analysis!.notes[0]!.drawing!
 same('a drawing goes to the lap it is on', renamed(d, (i) => (i === '1' ? 'u-7' : undefined))?.layers[0]?.postId, 'u-7')
 same('and nowhere when that lap is not here', renamed(d, () => undefined), undefined)

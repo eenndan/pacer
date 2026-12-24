@@ -3,7 +3,7 @@
 // name, as lapFile.ts checkLap does; what is not named here is not kept. The format: docs/social/LAPFILE.md, "The letter".
 import { readDrawing, type Drawing, type Shape } from '../compare/drawing'
 import { NOTES_MAX, type NoteMark } from '../community/types'
-import { SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
+import { HANDLE_RE, SocialError, type ClipFigures, type SharedLap } from '../social/contracts'
 import { plainText } from '../social/outside'
 import { trackLike } from '../social/sameTrack'
 import { readTalk, type Talk } from '../talk/clock'
@@ -12,8 +12,12 @@ export const NOTE_MAX = 500, OTHERS_MAX = 3, TITLE_MAX = 80, WORDS_MAX = 280
 export interface LetterNote { atM: number; toM?: number; text: string; mark?: NoteMark; /** Its layers name laps by their place in the file: '0' the lap, '1' the first of `others`. */ drawing?: Drawing }
 /** `a`, `b`: laps by their place in the file; the notes' places are on `b`. */
 export interface LetterAnalysis { title: string; text: string; a: number; b: number; notes: LetterNote[]; /** WEB-252; its drawings name laps as a note's do, and its sound is a part of the file. */ talk?: Talk }
+/** Somebody a file names, who need have no lap in it. */
+export interface Person { handle: string; name: string; avatarSeed: number }
 export interface Letter {
   note: string
+  /** Who sends it, where that is not the driver of the lap (WEB-287): a coach, with the laps of two others. */
+  from?: Person
   /** `2026-12-24`: only when its driver ticked it. */
   drivenOn?: string
   /** The id (lapFile.ts idOf) of the lap this one answers. */
@@ -26,6 +30,12 @@ export interface Letter {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi
+/** Held as a lap's own driver is; whoever calls themselves "You" is "A friend", as there. */
+export function personOf(v: unknown): Person | null {
+  if (!isObject(v) || typeof v.handle !== 'string' || !HANDLE_RE.test(v.handle) || typeof v.name !== 'string' || v.name.length > 640 || !num(v.avatarSeed, -(2 ** 32), 2 ** 32)) return null
+  const name = plainText(v.name).replace(/\p{Zs}+/gu, ' ')
+  return !name || name.length > 40 || TAG.test(name) ? null : { handle: v.handle, name: /^you$/i.test(name) ? 'A friend' : name, avatarSeed: v.avatarSeed }
+}
 const TAG = /<[a-z!/?][^>]*>/i, FAR_M = 1e5
 
 /** `v` as a letter about `lap`, or the first thing that is wrong, in a line. `check`: lapFile.ts checkLap. */
@@ -64,7 +74,7 @@ export function checkLetter(v: unknown, lap: SharedLap, check: (v: unknown) => S
     }), ...(a.talk === undefined ? {} : { talk: readTalk(a.talk, (id) => id === String(i) || id === String(k)) ?? bad('its talk is not one') }) }
     if (analysis.talk && TAG.test(analysis.talk.words)) bad('its talk has HTML in it')
   }
-  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(clip ? { clip } : {}), ...(analysis ? { analysis } : {}) }
+  return { note: text(v.note, 'its note is', NOTE_MAX), ...(day === undefined ? {} : { drivenOn: day as string }), ...(v.answers === undefined ? {} : { answers: v.answers as string }), others, ...(v.from === undefined ? {} : { from: personOf(v.from) ?? bad('who sent it is nobody') }), ...(clip ? { clip } : {}), ...(analysis ? { analysis } : {}) }
 }
 
 export function markOf(m: unknown): NoteMark | null {

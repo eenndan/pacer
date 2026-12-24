@@ -15,6 +15,7 @@ import { Later } from '../social/ui'
 import { soundOf } from '../talk/keep'
 import { NotHere } from '../social/NotHere'
 import { Failed, WHO, day, failed, lineOf, plural } from '../social/ui'
+import { and, friendsIn } from '../friends/names'
 import { composeHref, editHref } from './compose'
 import { AnalysisRow } from './List'
 import { ago, inOrder } from './model'
@@ -72,7 +73,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
     <article class="an-page an-read">
       <header class="an-head">
         <div class="an-by-row">
-          <a class="an-author" href={to.user(x.author.handle)}><Avatar user={x.author} size={44} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b>
+          <a class="an-author" href={x.guest ? undefined : to.user(x.author.handle)}><Avatar user={x.author} size={44} /><span><b>{x.author.name}{x.sample ? <i class="an-sample">Sample</i> : null}</b>
             <span class="k-meta"><span title={day(x.createdAt)}>{ago(x.createdAt)}</span>{x.editedAt ? ' · edited' : ''} · {x.b.track.name}{x.mine ? ` · ${WHO[x.visibility]}` : ''}</span></span></a>
           {x.mine ? <button type="button" class="k-icon-btn" aria-label="Edit or delete" aria-haspopup="dialog" onClick={more}><Icon name="dots-three" /></button> : null}
         </div>
@@ -95,7 +96,7 @@ function Post(props: { x: Analysis; set: (x: Analysis) => void }) {
       {x.text ? <p class="an-text">{x.text}</p> : null}
       {pair ? <CornerTable cmp={pair.cmp} names={names} notes={notes} onGo={go} /> : null}
       {answers.data?.length ? <section class="an-list" aria-label="Answers"><h2 class="k-head">{plural(answers.data.length, 'answer')}</h2>{answers.data.map((y) => <AnalysisRow key={y.id} of={y} />)}</section> : null}
-      {pair ? <Talk id={x.id} cmp={pair.cmp} place={() => hands.current?.place ?? 0} onGo={go} /> : null}
+      {pair ? <Talk id={x.id} cmp={pair.cmp} alone={and(friendsIn([x.a, x.b]).map((u) => u.name))} place={() => hands.current?.place ?? 0} onGo={go} /> : null}
     </article>
   )
 }
