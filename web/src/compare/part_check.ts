@@ -4,8 +4,9 @@
 import { readFileSync } from 'node:fs'
 import { loadCore } from '../core/index'
 import { LAP_LEVELS } from './level'
-import { type Seen, type Sum, measure, quantile, rms } from './partTruth'
+import { type Seen, type Sum, type Whole, measure, quantile, rms } from './partTruth'
 import { type Receiver, TRACKS } from './truth'
+import { runsOf } from './spread'
 import { SLOW_MS, levelOf, sumLevel } from './types'
 
 const SETS = process.argv.includes('--all') ? 10 : 2
@@ -15,7 +16,7 @@ const fail = (s: string) => { failed++; console.error(`truth: ${s}`) }
 async function main(): Promise<void> {
   const core = await loadCore(readFileSync(new URL('../../public/core.wasm', import.meta.url)))
   const clean: Receiver = { gps: 'GPS9', noise: 1.9, driftS: 90, lagS: 0.46 }
-  const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = []
+  const seen: Seen[] = [], ways: Sum[] = [], thirds: Sum[] = [], laps: Sum[] = [], wholes: Whole[] = []
   const look = (on: Receiver, many = 4) => {
     const lapErr: number[] = [], rough: number[] = [], byLine: number[] = []
     let unmatched = 0
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
       ways.push(...m.ways)
       thirds.push(...m.thirds)
       laps.push(...m.laps)
+      wholes.push(...m.wholes)
     }
     console.log(`truth: ${on.gps}, noise ${on.noise}: a lap time ${rms(lapErr).toFixed(0)} ms (σ); clocks 0 to 3: ${[0, 1, 2, 3].map((r) => rough.filter((x) => x === r).length).join(' ')}; a corner's loss on another lap's line: ${quantile(byLine, 0.5)} / ${quantile(byLine, 0.9)} ms apart`)
     return { lap: rms(lapErr), rough, byLine, unmatched }
@@ -42,6 +44,14 @@ async function main(): Promise<void> {
   // Whose lap the track's line was taken from is nobody's loss (107 ms before WEB-269; what is left is where a corner begins on either line).
   if (quantile(good.byLine, 0.9) > 70) fail(`on another lap's line one corner in ten is ${quantile(good.byLine, 0.9)} ms another`)
   // 2σ of the difference, as the lap's 0.07 s is, and with a steady clock not much under the limit: that would hide what can be told.
+  // Neighbouring parts told together (WEB-290). Two equal laps show the error alone: over a whole lap they are seldom said to differ anywhere.
+  const runs = (w: Whole, ms: readonly number[]) => runsOf({ parts: ms.map((v, k) => ({ name: '', from: k, to: k + 1, ...(w.corner[k] ? { corner: k } : {}), ms: [0, v], level: [w.level[k]!, w.level[k]!] })), unsteady: [w.rough, w.rough], spans: [0, 1].map(() => ({ brake: [], coast: [], holes: [] })) }, 1)
+  for (const r of [0, 1, 2]) {
+    const of = wholes.filter((w) => w.rough === r), equal = of.filter((w) => runs(w, w.shown.map((v, k) => Math.round(v - w.truth[k]!))).length).length / of.length
+    const told = of.flatMap((w) => runs(w, w.shown).map((x) => [x.ms, w.truth.slice(x.from, x.to + 1).reduce((p, q) => p + q, 0)] as const)), wrong = told.filter(([is, was]) => is * was <= 0).length / Math.max(1, told.length)
+    if (equal > 0.02 || wrong > 0.02) fail(`clock ${r}: ${(100 * equal).toFixed(1)}% of equal laps have a run of parts, ${(100 * wrong).toFixed(1)}% of the runs go the wrong way`)
+    console.log(`truth: clock ${r}, parts together: said of ${(100 * equal).toFixed(1)}% of ${of.length} pairs of equal laps; of ${told.length} said of these drivers ${(100 * wrong).toFixed(1)}% the wrong way, ${(100 * told.filter(([is, was]) => was * Math.sign(is) < Math.abs(is) / 2).length / Math.max(1, told.length)).toFixed(0)}% truly under half as large`)
+  }
   for (const r of [0, 1, 2, 3]) {
     const of = seen.filter((x) => !x.same && x.rough === r), err = (v: Seen[]) => v.map((x) => x.shown - x.truth), mine = (v: Sum[]) => v.filter((x) => x[1] === r).map((x) => x[0]), says: string[] = []
     const near = (what: string, v: number[], level: number) => { const is = 2 * rms(v); says.push(`${what} ${is.toFixed(0)} (${level})`); if (is > 1.12 * level || (!r && is < 0.7 * level)) fail(`clock ${r}, ${what}: 2σ is ${is.toFixed(0)} ms, the limit ${level}`) }

@@ -1,5 +1,5 @@
 // Where a gap lies that no one corner holds (WEB-241): two laps can be apart by more than GPS can miss, and level in every part. Pure.
-import { type CompareAnswer, type Span, sumLevel } from './types'
+import { type CompareAnswer, type Span, partLevel, sumLevel } from './types'
 
 /** What is said, everywhere, of a gap that no one corner holds (WEB-266): a clip, a chat, a duel, a card. A full stop is the sentence's own. */
 export const SPREAD = 'Spread over the lap'
@@ -24,3 +24,44 @@ export function widestThird(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans
   const most = of.reduce((x, y) => (y && (!x || Math.abs(y.ms) > Math.abs(x.ms)) ? y : x), null)
   return most && Math.abs(most.ms) >= most.level && ![focus, ref].some((i) => a.spans[i]!.holes.some(([p, q]) => p < most.span[1] && q > most.span[0])) ? most : null
 }
+
+/** What neighbouring parts must come to together to be told, ms, by the worse lap's clock; none by the poorest (WEB-290). Their edges cancel, so a
+ *  run is off by its two ends however long it is; but the best of many runs is taken. In 19 of 20 pairs of equal laps the largest run of one sign is
+ *  under 0.18, 0.27 and 0.45 s (docs/next/compare.md §9.3). */
+export const RUN_MS = [200, 300, 500] as const
+const RUN_MOST = 7, RUN_HOLDS = 0.8, RUN_ALONE = 0.6
+/** Neighbouring parts, `from` to `to` of a.parts, both in it. `ms`: + where the focus lap loses. */
+export interface Run { from: number; to: number; name: string; span: Span; ms: number }
+/** Where the time went through several parts together though none of them holds most of it: the shortest run in each stretch of one sign. */
+export function runsOf(a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0): Run[] {
+  const limit = RUN_MS[Math.max(a.unsteady[focus] ?? 0, a.unsteady[ref] ?? 0)], out: Run[] = []
+  if (!limit || focus === ref) return out
+  const blind = a.parts.map((p) => [focus, ref].some((i) => a.spans[i]!.holes.some(([x, y]) => x < p.to && y > p.from))), d = a.parts.map((p, k) => (blind[k] ? 0 : p.ms[focus]! - p.ms[ref]!)), sum = (i: number, j: number) => d.slice(i, j + 1).reduce((x, y) => x + y, 0)
+  for (let i = 0, end = 0; i < d.length; i = end + 1) {
+    const sign = Math.sign(d[i]!)
+    end = i
+    if (!sign) continue
+    while (end + 1 < d.length && d[end + 1]! * sign > 0) end++
+    const need = Math.max(limit, RUN_HOLDS * Math.abs(sum(i, end)))
+    let best: [number, number] | null = null
+    for (let x = i; x < end; x++) for (let y = x + 1; y <= Math.min(end, x + RUN_MOST - 1); y++) {
+      const all = Math.abs(sum(x, y)), ps = a.parts.slice(x, y + 1), corners = ps.filter((p) => p.corner).length
+      // From a corner to a corner, or one corner with the way to it or from it: what a driver has a name for.
+      if (all < need || !(corners === 1 || (corners && ps[0]!.corner && ps[ps.length - 1]!.corner))) continue
+      if (ps.reduce((s, p, k) => s + (Math.abs(d[x + k]!) >= partLevel(p, focus, ref) ? Math.abs(d[x + k]!) : 0), 0) >= RUN_ALONE * all) continue
+      if (!best || y - x < best[1] - best[0] || (y - x === best[1] - best[0] && all > Math.abs(sum(...best)))) best = [x, y]
+    }
+    if (best) out.push({ from: best[0], to: best[1], name: nameOf(a.parts.slice(best[0], best[1] + 1)), span: [a.parts[best[0]]!.from, a.parts[best[1]]!.to], ms: sum(...best) })
+  }
+  return out
+}
+function nameOf(ps: CompareAnswer['parts']): string {
+  const cs = ps.filter((p) => p.corner), at = ps.indexOf(cs[0]!)
+  return cs.length > 1 ? `${cs[0]!.name} to ${cs[cs.length - 1]!.name}` : `${cs[0]!.name} with the way ${at && at < ps.length - 1 ? 'in and out' : at ? 'to it' : 'out'}`
+}
+/** In a sentence. */
+export const runName = (r: Pick<Run, 'name'>): string => (r.name.includes(' with ') ? r.name : `${r.name} together`)
+export const inRun = (r: Pick<Run, 'from' | 'to'>, part: number): boolean => part >= r.from && part <= r.to
+/** What the parts that are level by themselves come to, those told in a run left out, ms: the time that is spread over the lap. */
+export const restOf = (a: Pick<CompareAnswer, 'parts' | 'unsteady' | 'spans'>, focus: number, ref = 0, runs = runsOf(a, focus, ref)): number =>
+  a.parts.reduce((s, p, k) => { const d = p.ms[focus]! - p.ms[ref]!; return s + (Math.abs(d) >= partLevel(p, focus, ref) || runs.some((r) => inRun(r, k)) ? 0 : d) }, 0)
