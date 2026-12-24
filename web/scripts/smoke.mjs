@@ -203,6 +203,23 @@ const WALKS = {
     expect(await other.getByRole('button', { name: 'Speed difference', exact: true }).getAttribute('aria-pressed') === 'true', 'the rows are others')
     expect(await other.evaluate(() => localStorage.getItem('pacer.compare.channels')) === '["speed"]', "the reader's own rows are written over")
   },
+  // A tablet, upright and on its side (WEB-272): one line of controls, a loss under the pictures plays in them, nothing hangs over the edge.
+  'compare-tablet': { as: { viewport: { width: 768, height: 1024 }, hasTouch: true }, walk: async ({ page, go, on, step }) => {
+    for (const [width, height] of [[768, 1024], [1024, 768]]) {
+      step(`${width} wide`)
+      await page.setViewportSize({ width, height })
+      await go('#/compare/s156/s1/s50?ch=delta.speed')
+      const lost = on('button', /^C\d+: .* lost.*Play it$/).first()
+      await lost.scrollIntoViewIfNeeded()
+      await lost.tap()
+      await on('group', /^Stop in C\d/).getByRole('button', { name: 'Apex' }).waitFor()
+      const seen = await page.evaluate(() => { const at = (n) => document.querySelector(`.cmp [aria-label="${n}"]`).getBoundingClientRect(); return { over: document.documentElement.scrollWidth - innerWidth, tops: ['One frame back', 'Loop', 'Full screen', 'More controls'].map((n) => Math.round(at(n).top + at(n).height / 2)), right: at('More controls').right, film: document.querySelector('.cmp-view').getBoundingClientRect().bottom } })
+      expect(seen.over <= 0 && seen.right <= width && new Set(seen.tops).size === 1 && seen.film > 120, `the bar is not one line in sight: ${JSON.stringify(seen)}`)
+      await on('button', 'More controls').tap()
+      await on('dialog', 'More controls').getByRole('button', { name: 'Zoom in' }).tap()
+      await page.keyboard.press('Escape')
+    }
+  } },
   'share-demo-to-feed': async ({ page, go, on, step }) => {
     await demo({ go, on })
     await page.getByRole('main').getByRole('button', { name: 'Share', exact: true }).click()
@@ -434,7 +451,7 @@ const WALKS = {
   },
   'analysis-play': async ({ page, go, on }) => {
     await go('#/analysis/an-s171-s4')
-    await on('button', '2 C3').click()
+    await on('button', /^2 C\d/).click()   // its second corner, whichever the figures name
     await on('link', 'Open in Compare').click()
     await on('heading', /loses time$/).waitFor()
   },
