@@ -25,7 +25,8 @@ import {
 import { type Gone, type Where, tellGone } from './gone'
 import { itemsOf, trickle, type Followed, type Liked, type NamedIn } from './reactions'
 import { driven, feedOf, honoursOf, matches, pageOf, rankLaps, ranked, recordBook, sectorsOf } from './maths'
-import { POSTS, SEED, type World, worldInSteps } from './synthetic'
+import { holdEpoch, sampleEpoch } from './sampleEpoch'
+import { NEWEST, POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
 export const ME = 'me'
@@ -81,7 +82,7 @@ const TRACES = 300
 /** Whom a text names, and since when: found once, when it was written, so that a handle that changes hands takes nobody along. */
 export interface Named { handle: string; id: string; at: number }
 /** WEB-204's own fields of a comment are kept beside it, in community/store.ts. */
-export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'likedByMe' | 'toM' | 'vs' | 'answered' | 'reacted'> & { mentions?: Named[] }
+export type KeptComment = Omit<Comment, 'author' | 'mentions' | 'likeCount' | 'likedByMe' | 'toM' | 'vs' | 'answered' | 'reacted' | 'drawing'> & { mentions?: Named[] }
 /** What an invented driver said is not in the store: that it was deleted has to stay there. */
 export const invented = (commentId: string): boolean => /^(sc\d|~)/.test(commentId)
 /** `first`: the class it was shared in, once that was changed; what the sample drivers did about it then stays done. */
@@ -250,7 +251,7 @@ export class LocalApi implements SocialApi {
     const rev = get<Rev>('social', 'rev').then((r) => ({ rev: r?.rev }), () => null)
     // Read while the sample's laps are being made.
     if (!this.world) this.turn = this.turn.then(() => this.stored()).catch(() => {})
-    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count))).then((w) => {
+    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST)))).then((w) => {
       this.world = w
       if (canFilm()) for (const t of w.tracks) for (const e of rankLaps(w.posts.filter((p) => p.track.id === t.id)).slice(0, FILMED)) this.filmed.set(e.post.id, '')
     })
@@ -271,6 +272,7 @@ export class LocalApi implements SocialApi {
     // What was made without the store does not stand once the store answers again.
     if (!recs) return made
     this.made = made
+    holdEpoch(made.own.length > 0)
     if (s) this.missed(s, made)
     return made
   }
@@ -382,7 +384,7 @@ export class LocalApi implements SocialApi {
     // The sample drivers react to what this browser's profile shared, while they could see it.
     const opened = new Map(kept.flatMap((p): [string, Open][] => { const o = p.open ?? (p.visibility === 'public' ? [p.createdAt] as Open : null); return o && !p.by && !p.source ? [[p.id, o]] : [] }))
     const first = new Map(kept.map((p) => [p.id, p.first]))
-    const done = yield* trickle(shared.filter((p) => opened.has(p.id)).map((p) => ({ ...p, createdAt: opened.get(p.id)![0], vehicleClass: first.get(p.id) ?? p.vehicleClass })), w.posts, users, now, new Map([...opened].flatMap(([id, [, to]]) => (to === undefined ? [] : [[id, to]]))))
+    const done = yield* trickle(shared.filter((p) => opened.has(p.id)).map((p) => ({ ...p, createdAt: opened.get(p.id)![0], vehicleClass: first.get(p.id) ?? p.vehicleClass })), w.posts, users, now, new Map([...opened].flatMap(([id, [, to]]) => (to === undefined ? [] : [[id, to]]))), said.filter((c) => c.by === ME))
     yield
     for (const f of done.follows) if (!off.has(`by:${f.user.id}:follow:${ME}`) && !cut(f.user.id, ME)) did('follow', f.user.id, ME, f.at)
     for (const l of done.likes) if (!off.has(`by:${l.user.id}:like:${l.postId}`)) did('like', l.user.id, l.postId, l.at)
