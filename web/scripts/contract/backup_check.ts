@@ -28,6 +28,48 @@ for (const k of Object.keys(FIELDS)) if (!(k in SAMPLES)) fail(`${k}: no record 
   if (got?.id !== 'circuit:Our field' || got.circuit.name !== 'Our field') fail(`a saved track with an unseen character in its name: ${JSON.stringify(got)}`)
 }
 
+// WEB-235: a stranger may have written the file. What the community's features keep comes back whole, and anything else than that does not.
+{
+  const { SHAPES, shaped } = await import('../../src/community/shape'), at = 5, by = 'me', drawing = { v: 1, at: 0.4, holdS: 2, layers: [{ postId: 'u-1', clipS: 3, shapes: [{ k: 'pen', p: [[0.1, 0.1], [0.5, 0.5]], c: 'a', w: 0.009 }, { k: 'text', at: [0.2, 0.2], s: 'late', c: 'white' }] }] }
+  const note = { atM: 5, toM: 9, id: 'n1', text: 'Later', mark: { shape: 'ring', x: 1, y: 2 }, drawing }, lap = { kind: 'lap', postId: 's1', at: { atM: 3 } }, side = { id: 'u-1', at, s: 50 }
+  const KEPT: Record<string, object> = {
+    analyses: { id: 'an-1', by, a: 'u-1', b: 's1', title: 'C4', text: 'x', notes: [note], at, visibility: 'public', answers: 'an-2', editedAt: at }, 'analysis-likes': { id: 'me|~a.1', by, of: '~a.1', at }, 'analysis-saves': { id: 'me|an-1', by, of: 'an-1', at }, 'analysis-talk': { id: 'at-1', by, of: 'an-1', text: 'Yes', at, atM: 4 },
+    sets: { id: 'co-1', by, title: 'Wet', about: '', visibility: 'private', at }, 'set-items': { id: 'co-1|s1', by, set: 'co-1', post: 's1', note: 'x', at }, 'place-reactions': { id: 'me|s1|3', by, postId: 's1', atM: 80, what: 'fire', at }, reactions: { id: 'me|comment:~q.s1.2', by, of: 'comment:~q.s1.2', what: 'how', at }, 'comment-more': { id: 'c-1', by, toM: 9, vs: 's2', drawing, answered: false },
+    'friend-letters': { id: 'me|f-1', by, post: 'f-1', ref: 'f-2', at, note: 'Hi', drivenOn: '2026-12-20', answers: 'u-1', analysis: { title: 'C4', text: '', a: 'f-1', b: 'u-1', notes: [note] } }, 'friend-sent': { id: 'me|f-1', by, of: 'u-1' },
+    stories: { id: 'st-1', by, at, poll: { ask: 'Who?', a: lap, b: { kind: 'compare', a: 's1', b: 's2' }, votes: [1, 2] } }, votes: { id: 'me|st-1', by, of: 'st-1', side: 1 }, highlights: { id: 'hl-1', by, title: 'Best', stories: ['st-1'], at },
+    'review-asks': { id: 'rq-1', by, postId: 'u-1', vs: 's1', ask: 'Where?', corners: [3], people: ['s-1'], clubId: 'c', anyone: true, at, closed: true }, reviews: { id: 'rv-1', by, of: 'rq-1', at, first: 3, summary: 'x', notes: [{ atM: 1, toM: 2, id: 'rv-1-0', kind: 'try', text: 'x', done: true }] }, 'review-marks': { id: 'me|rv-1', by, of: 'rv-1', at },
+    threads: { id: 'th-1', by, people: ['s-1'], name: 'Us', at }, messages: { id: 'ms-1', by, thread: 'th-1', at, text: 'Hi', attach: { kind: 'duel', id: 'du-1' }, replyTo: 'ms-0', deleted: true }, 'thread-marks': { id: 'me|th-1', by, thread: 'th-1', seen: at, muted: true, left: at, accepted: true },
+    duels: { id: 'du-1', by, to: 's-1', trackId: 't', vehicleClass: 'Junior', conditions: 'Dry', format: 'improved', days: 7, askedAt: at, answer: { at, yes: true }, result: { from: side, to: null, scores: [0.2, null], starts: [50, null], winner: 'from', corners: { from: 1, to: 2, level: 3 } }, drove: 1 }, 'duel-talk': { id: 'dw-1', by, duelId: 'du-1', text: 'x', at },
+    guesses: { id: 'me w3', by, week: 3, a: 's1', b: 's2', quicker: 'a', corner: 4 },
+  }
+  const sorted = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x)), is = (c: string, v: unknown) => shaped({ c, v }, by)?.v
+  for (const c of Object.keys(SHAPES)) if (!KEPT[c]) fail(`${c}: no record of it here`)
+  let wrong = 0
+  for (const [c, v] of Object.entries(KEPT)) {
+    if (sorted(is(c, v)) !== sorted(v)) fail(`${c}: a restore makes ${sorted(is(c, v))} of ${sorted(v)}`)
+    if (sorted(is(c, { ...v, html: '<b>', url: 'https://x' })) !== sorted(v)) fail(`${c}: what nobody named is kept`)
+    if (shaped({ c, v: { ...v, by: 's-1' } }, by)) fail(`${c}: somebody else's is taken for one's own`)
+    // Any field another thing than it is: refused, or the field alone is gone.
+    for (const k of Object.keys(v)) for (const x of [{}, [], [[]], 1e300, -1, null, 'x'.repeat(1e5), { toString: 1 }]) { const got = is(c, { ...v, [k]: x }); wrong++; if (got && sorted((got as unknown as Record<string, unknown>)[k]) === sorted(x) && !(Array.isArray(x) && !x.length)) fail(`${c}: ${k} may be ${sorted(x).slice(0, 40)}`) }
+  }
+  if ((is('messages', { ...KEPT.messages, at: 9e12, text: 'An\u202ena' }) as unknown as { at: number; text: string }).at > Date.now()) fail('a message of tomorrow stands above all')
+  if ((is('messages', { ...KEPT.messages, text: 'An\u202ena' }) as unknown as { text: string }).text !== 'Anna') fail('a sign that turns the text about is kept')
+  if (shaped({ c: 'later-kind', v: {} }, by) !== undefined || shaped({ c: '__proto__', v: {} }, by) !== null) fail('a collection nobody knows')
+  const used = new Set(readdirSync(new URL('../../src', import.meta.url).pathname, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => { const s = readFileSync(join(new URL('../../src', import.meta.url).pathname, f), 'utf8'); return [...s.matchAll(/\bcollection<.*?>\(('[a-z-]+'|[A-Z]+)\)/g)].map(([, n]) => (n!.startsWith("'") ? n!.slice(1, -1) : new RegExp(`${n} = '([a-z-]+)'`).exec(s)![1]!)) }))
+  // Which badges are hidden says nobody's `by`, so no backup has it.
+  for (const c of used) if (c !== 'badge-off' && !SHAPES[c]) fail(`${c}: the community keeps it and a restore does not know its shape (community/shape.ts)`)
+  if (used.size < 20) fail(`only ${used.size} collections found in the source`)
+}
+// Nor does it bring somebody who speaks for whoever is here: a friend, or a sample driver.
+{
+  Object.assign(globalThis, { IDBKeyRange: { upperBound: () => null } })
+  const { plan } = await import('../../src/social/backup'), was = { id: 'f:anna:Anna', handle: 'anna_2', name: 'Anna', avatarSeed: 1, homeTrackId: null, bio: '' }, track = (SAMPLES.track as { track: object }).track, base = (SAMPLES.lap as { post: object }).post
+  const post = (id: string, by: object) => ({ post: { ...base, id, by, media: undefined, holder: undefined } }), here = { recordings: [], best: [], settings: new Map(), tracks: [track], handles: ['anna', 'bo'], torn: new Set(), recs: [{ id: 'post:f-0', ...post('f-0', was) }] }
+  const held = { made: 0, community: [], recs: new Map([['profile', { id: 'profile', user: { ...was, id: 'me', handle: 'bo' } }]]), recordings: new Map(), best: new Map(), settings: new Map(), files: new Map(), parts: [], counts: {}, bad: 0, strange: 0, bytes: 0, laps: new Map([['f-1', post('f-1', { ...was, handle: 'x', name: 'Mallory' })], ['f-2', post('f-2', { ...was, id: 'f:bo:Bo', handle: 'bo', name: 'Bo' })]]) }
+  const puts = (plan(here as never, held as never, false, () => false).writes as { put?: { post?: { by: { handle: string; name: string } }; user?: { handle: string } } }[]).flatMap((x) => (x.put?.post ? `${x.put.post.by.handle} ${x.put.post.by.name}` : x.put?.user ? x.put.user.handle : []))
+  if (puts.sort().join() !== 'anna_2 Anna,bo_2 Bo,bo_3') fail(`who comes back out of a backup: ${puts}`)
+}
+
 const src = new URL('../../src', import.meta.url).pathname, kept = new Set<string>(), files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(join(src, f), 'utf8')] as const)
 for (const [f, s] of files) {
   for (const [, arg] of s.matchAll(/(?:local|session)Storage\.setItem\(([^,]+),/g)) {
