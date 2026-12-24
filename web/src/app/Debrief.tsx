@@ -133,7 +133,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
           <section class="db-find" aria-label="Where to start">
             <p class="db-say"><b>C{first[0]}</b> costs you <b class="loss">{first[1].replace('+', '')}</b> a lap against your {toSecond(first[3]) ? 'second-quickest pass' : 'best'}.</p>
             {why ? <p class="db-why">{why[0]!.toUpperCase() + why.slice(1)}{/[.!?]$/.test(why) ? '' : '.'}</p> : null}
-            {bar ? <PhaseBar of={bar} /> : null}
+            {bar ? <PhaseBar of={bar} said /> : null}
           </section>
         ) : s.coaching?.empty ? <p class="db-why">{s.coaching.empty.title}</p> : null}
         <Focus session={s} of={look} top={topOf(s)} />
@@ -154,7 +154,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
 /** Opens it over the page; `from` gets the focus back. */
 export function openDebrief(from: HTMLElement | null = null): void {
   const s = store.get().session
-  if (!s || s.summary.fastestN === null || document.querySelector('dialog[open]')) return
+  if (!s || s.summary.fastestN === null || document.querySelector('dialog[open]:not(.going)')) return   // a sheet on its way out (kit/Sheet) doesn't hold it up
   const box = document.createElement('dialog')
   box.className = 'debrief'
   box.dataset.theme = 'dark'
