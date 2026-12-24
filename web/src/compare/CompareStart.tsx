@@ -21,6 +21,7 @@ import { bestOfEach, friendLaps } from '../friends/letters'
 import { myBestBeside, fromPost } from './storeLaps'
 import { CardLink } from './PickCorner'
 import Choices from '../friends/Choices'
+import Ways from '../friends/Ways'
 import './CompareStart.css'
 
 interface Pair { ref: LapPost; own: LapPost }
@@ -74,9 +75,10 @@ export function CompareStart() {
         <h1 class="k-title" tabIndex={-1}>Compare{hero && isSample(hero.ref) ? <span class="k-chip tag">Sample</span> : null}</h1>
         <span class="cv-do"><CardLink /><button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button></span>
       </header>
+      <Ways />
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}
       {!d ? <><Skeleton ratio="16 / 7" radius={18} /><div class="cv-strip">{[0, 1, 2, 3].map((i) => <span key={i} class="cv-card"><Skeleton ratio="4 / 3" radius={18} /></span>)}</div></> : <>
-        {d.mine[0] || d.friends[0] ? null : <Choices few={4} lone head={(x) => <h2 class="k-head">Your {lapTime(x.post.lapTimeS)}{x.local ? '' : ` at ${x.post.track.name}`}</h2>} />}
+        {d.mine[0] || d.friends[0] ? null : <Choices few={4} lone bare head={(x) => <h2 class="k-head">Your {lapTime(x.post.lapTimeS)}{x.local ? '' : ` at ${x.post.track.name}`}</h2>} />}
         {hero ? <section class="cv-hero"><h2 class="k-head">{hero === d.friends[0] ? `You and ${hero.ref.author.name}` : d.mine[0] ? (hero.ref.lapTimeS <= hero.own.lapTimeS ? 'You against the record' : 'You and who is next') : 'The record and who is after it'}</h2><PairCard pair={hero} big /></section> : null}
         {row('Friends', d.friends.slice(1))}
         {hero === d.friends[0] ? row('You against the record', d.mine.slice(0, 1)) : null}
