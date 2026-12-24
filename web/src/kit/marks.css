@@ -1,0 +1,16 @@
+.k-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.k-time small { font-size: .62em; font-weight: inherit; opacity: .74; letter-spacing: -.01em; }
+.k-time.xl { font-size: clamp(56px, 16vw, 96px); line-height: .92; font-weight: 800; letter-spacing: -.045em; }
+.k-time.l { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.035em; }
+.k-time.m { font-size: 22px; line-height: 24px; font-weight: 750; letter-spacing: -.02em; }
+.k-rank { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 4px; font-size: 12px; font-weight: 800; letter-spacing: .02em; white-space: nowrap; transform: skewX(-12deg); }
+.k-rank > span { display: inline-flex; align-items: center; gap: 4px; transform: skewX(12deg); }
+.k-rank.record { background: var(--rank-record); color: var(--on-record); } .k-rank.pb { background: var(--rank-pb); color: var(--on-pb); } .k-rank.off { background: var(--rank-off); color: var(--on-off); }
+[data-theme=light] .k-rank:not([data-theme=dark] *) { background: color-mix(in srgb, var(--k) 12%, #fff); color: var(--k); }
+.k-rank.record { --k: var(--rank-record); } .k-rank.pb { --k: var(--rank-pb); } .k-rank.off { --k: var(--rank-off); }
+.k-delta { display: inline-flex; align-items: center; gap: .3em; height: 28px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, var(--sf1)); font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.k-delta i { font-style: normal; font-size: .68em; }
+.k-delta.s { height: 22px; padding: 0 8px; font-size: 12px; } .k-delta.l { height: 40px; padding: 0 16px; font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+.k-delta.bare { height: auto; padding: 0; background: none; }
+.k-delta.gain { color: var(--gain); } .k-delta.loss { color: var(--loss); } .k-delta.even { color: var(--fg-2); }
+@media (forced-colors: active) { .k-rank, .k-delta { forced-color-adjust: none; } }
