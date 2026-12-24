@@ -30,6 +30,8 @@ declare global {
 
 const root = document.getElementById('app') as HTMLElement
 const msg = document.getElementById('msg') as HTMLElement
+msg.onclick = () => (msg.textContent = '')
+addEventListener('hashchange', () => (msg.textContent = ''))
 const input = document.getElementById('file') as HTMLInputElement
 /** WEB-102: an opened recording is at #/analyse, so Back leads to Home and the laps still loading there stop. */
 const toAnalysis = (): void => void (location.hash = '#/analyse')
@@ -187,6 +189,22 @@ function reopenWith(collect: Promise<Collected>): Promise<void> {
     await m.reboot(files, opts)
   })
 }
+/** What was picked or dropped. WEB-41: on an open session it opens the new recording, as "Open another" then a drop would — but never
+ *  under a running export (it would lose the export): one line, and it opens when the export ends; a later one replaces it (WEB-69). */
+function take(collect: Promise<Collected>): void {
+  if (!busy) {
+    mark('drop')
+    return void start(collect)
+  }
+  if (exporting()) {
+    held = collect
+    afterExport(() => { if (held === collect) { held = null; void reopenWith(collect) } })
+    void theApp().then((m) => m.say('Export in progress — the new recording opens when it finishes or you cancel.'))
+    return
+  }
+  held = null
+  void reopenWith(collect)
+}
 addEventListener('drop', (e) => {
   e.preventDefault()
   depth = 0
@@ -199,29 +217,12 @@ addEventListener('drop', (e) => {
     msg.textContent = 'Opening the lap…'
     return
   }
-  if (busy) {
-    // WEB-41: a drop on an open session opens the new recording, as "Open another" then a drop
-    // would — but never under a running export (it would lose the export): one line, and the
-    // drop (collected now: its handles are only readable in the event) opens when the export ends;
-    // a later drop replaces it (WEB-69).
-    const collect = collectDrop(e.dataTransfer)
-    if (exporting()) {
-      held = collect
-      afterExport(() => { if (held === collect) { held = null; void reopenWith(collect) } })
-      void theApp().then((m) => m.say('Export in progress — the new recording opens when it finishes or you cancel.'))
-      return
-    }
-    held = null
-    void reopenWith(collect)
-    return
-  }
-  mark('drop')
-  void start(collectDrop(e.dataTransfer))
+  take(collectDrop(e.dataTransfer))
 })
 
 // The file picker gives handles (kept for a one-click reopen, WEB-20) where it exists; the
 // <input> elsewhere (Safari, Firefox), whose Files carry no handle.
-document.getElementById('choose')!.addEventListener('click', async () => {
+async function pick(): Promise<void> {
   if (!window.showOpenFilePicker) return input.click()
   let picked: FileSystemFileHandle[]
   try {
@@ -234,16 +235,17 @@ document.getElementById('choose')!.addEventListener('click', async () => {
     if ((e as DOMException)?.name !== 'AbortError') input.click()
     return
   }
-  mark('drop')
   const out: ChapterFile[] = []
-  void start(Promise.all(picked.map((h) => fromHandle(h, out))).then(() => ({ files: out })))
-})
+  take(Promise.all(picked.map((h) => fromHandle(h, out))).then(() => ({ files: out })))
+}
+document.getElementById('choose')!.addEventListener('click', () => void pick())
+// "Add video" of the Create sheet (social/nav.ts), from any page and over an open recording too.
+addEventListener('pacer:add', () => void pick())
 input.addEventListener('change', () => {
   if (!input.files?.length) return
-  mark('drop')
   const files = fromFileList(input.files)
   input.value = ''
-  void start(Promise.resolve({ files }))
+  take(Promise.resolve({ files }))
 })
 
 const dirButton = document.getElementById('choose-dir') as HTMLButtonElement
@@ -295,6 +297,18 @@ demoButton.removeAttribute('title')
 demoButton.addEventListener('click', () => void startDemo())
 if (asked.has('demo')) void startDemo()
 
+// ---- the navigation and the pages (WEB-203): at once, asked for by nothing that waits for a frame ----------------
+// They hung on an animation frame and then on idle time: a background tab has neither, and Home stayed empty in it.
+
+void import('./social/nav').catch(() => {})   // boot.ts asks once more on idle, and says so if that fails too
+/** After the first paint, or without one where none is coming. */
+function painted(fn: () => void): void {
+  let done = false
+  const go = () => { if (!done) { done = true; fn() } }
+  requestAnimationFrame(go)
+  setTimeout(go, 300)
+}
+
 // ---- the Recent list (WEB-20): a lazy chunk, right after first paint ----------------------
 
 const recentBox = document.getElementById('recent') as HTMLElement
@@ -305,7 +319,7 @@ try {
   /* storage unreadable: look anyway */
 }
 if (kept > 0) {
-  requestAnimationFrame(() =>
+  painted(() =>
     setTimeout(() => {
       void import('./store/recent')
         .then((m) =>
@@ -354,7 +368,7 @@ function prefetchDemo(): void {
 
 const idle = (fn: () => void) =>
   'requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200)
-requestAnimationFrame(() =>
+painted(() =>
   idle(() => {
     // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
     // worker and core.wasm; it is loaded already when a drop beat the idle callback.
@@ -375,5 +389,5 @@ markInteractive()
 // Production only (the dev server's modules aren't the precached files), and only where a
 // service worker may run: https, or a loopback host.
 if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
-  requestAnimationFrame(() => idle(() => void navigator.serviceWorker.register('./sw.js').catch(() => {})))
+  painted(() => idle(() => void navigator.serviceWorker.register('./sw.js').catch(() => {})))
 }
