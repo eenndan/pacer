@@ -11,15 +11,13 @@ import { saw, useHands } from '../talk/live'
 import ComparePlayer, { type Mark, type PlayerSide, type Stop } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
 import { attachOf, post } from './Tray'
-import { type Slot, type Studio, useStudio } from './store'
+import { type Studio, useStudio } from './store'
 import { sampleLap } from '../cards/duoFilm'
 import { U, kmh } from '../app/format'
+import { nameIn, nameOf } from './names'
 import { type CompareClip, type CornerCard, type Span, partLevel } from './types'
 
-export const nameOf = (p: LapPost): string => (p.mine ? 'You' : p.author.name)
-/** Its name among the laps on the table: two of one's own are told apart, a lap of a recording by its number (WEB-233). */
-export const nameIn = (slots: readonly Slot[], x: Slot, focus?: Slot): string => (x.local && slots.some((o) => o !== x && o.post.mine) ? x.post.caption
-  : x.post.mine && focus && x !== focus && focus.post.mine ? 'Your other lap' : nameOf(x.post))
+export { nameIn, nameOf }
 
 function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
   const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!, s.slots[s.focus]) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null

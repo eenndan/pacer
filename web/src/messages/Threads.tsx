@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { Empty, Segmented, Skeleton } from '../kit/controls'
 import type { Message, Thread } from '../community/types'
+import { More } from '../social/grow'
 import { to } from '../social/routes'
 import { Heading } from '../social/ui'
 import { Faces, first, nameOf } from './faces'
@@ -28,7 +29,7 @@ function Row(props: { t: Thread; on: boolean }) {
     </a>
   )
 }
-export function Threads(props: { all: Thread[] | null; error: string | null; retry: () => void; open: string | null; signedIn: boolean | null; onNew: (from: HTMLElement) => void; onJoin: () => void }) {
+export function Threads(props: { all: Thread[] | null; error: string | null; retry: () => void; /** There are older ones. */ more?: () => void; open: string | null; signedIn: boolean | null; onNew: (from: HTMLElement) => void; onJoin: () => void }) {
   const { all, open } = props, asks = (all ?? []).filter((t) => t.request), rest = (all ?? []).filter((t) => !t.request)
   const [box, go] = useState<'all' | 'asks'>(() => 'all'), shown = box === 'asks' && asks.length ? asks : rest
   return (
@@ -40,6 +41,7 @@ export function Threads(props: { all: Thread[] | null; error: string | null; ret
         {props.error ? <Empty title={props.error} icon="warning-circle" action={{ label: 'Try again', onClick: props.retry }} /> : null}
         {!all && !props.error ? [0, 1, 2, 3, 4].map((i) => <div key={i} class="ms-row"><Skeleton w={56} h={56} radius="50%" /><span class="ms-what"><Skeleton w="42%" h={14} /><Skeleton w="70%" h={12} /></span></div>) : null}
         {shown.map((t) => <Row key={t.id} t={t} on={t.id === open} />)}
+        {props.more ? <><More more={props.more} /><div class="ms-row" aria-hidden="true"><Skeleton w={56} h={56} radius="50%" /><span class="ms-what"><Skeleton w="42%" h={14} /><Skeleton w="70%" h={12} /></span></div></> : null}
         {all && !all.length ? props.signedIn === false
           ? <Empty title="Talk about a lap, on the lap" icon="paper-plane-tilt" action={{ label: 'Make a profile', onClick: props.onJoin }} />
           : <Empty title="No conversations yet" icon="paper-plane-tilt" action={{ label: 'Write to a driver', onClick: (e) => props.onNew(e.currentTarget as HTMLElement) }} /> : null}

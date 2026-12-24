@@ -5,8 +5,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { HUE, U } from '../app/format'
 import { askCompare } from '../compare/ask'
-import { nameIn } from '../compare/CompareStage'
 import { ElementEngine } from '../compare/elementEngine'
+import { namesOf } from '../compare/names'
 import { isPlain, keptAlign } from '../compare/pictureAlign'
 import { mostIn, stretchName, stretchSays } from '../compare/say'
 import type { Slot } from '../compare/store'
@@ -64,7 +64,8 @@ function Maker(props: { of: DuoOf; films: Films; faces: Pair<HTMLImageElement>; 
     const [a, b] = [slots[0].post, slots[1].post]
     if (slots.some((x) => x.local)) return ''
     const two = (p: string, q: string) => (p === q ? p : `${p} v ${q}`)
-    return `${two(a.vehicleClass, b.vehicleClass)} · ${two(a.conditions, b.conditions)}`
+    // Of one driver the laps are called by number or day: whose they are is said here.
+    return `${a.author.id === b.author.id ? `${a.author.name} · ` : ''}${two(a.vehicleClass, b.vehicleClass)} · ${two(a.conditions, b.conditions)}`
   }, [])
   const where = useMemo(() => {
     if (span[1] >= 1) return 'at the line'
@@ -201,7 +202,7 @@ function DuoClip(props: { of: () => Promise<DuoOf> }) {
   useEffect(() => {
     let gone = false, films: Films | null = null
     void (async () => {
-      const of = await props.of(), who = of.slots.map((x) => ({ name: x.local || (of.slots[0].post.mine && of.slots[1].post.mine) ? nameIn(of.slots, x, of.slots[1]) : x.post.author.name, seed: x.post.author.avatarSeed, lapTimeS: x.post.lapTimeS, sample: sampleLap(x) })) as Pair<DuoWho>
+      const of = await props.of(), names = namesOf(of.slots), who = of.slots.map((x, i) => ({ name: names[i]!, seed: x.post.author.avatarSeed, lapTimeS: x.post.lapTimeS, sample: sampleLap(x) })) as Pair<DuoWho>
       // A video that can't be had is a lap on the map.
       const all = await Promise.all([facesOf(who), ...of.slots.map((x) => filmOf(x, () => gone).catch((e) => { console.warn('[duo] no video:', e); return null }))] as const)
       films = [all[1]!, all[2]!]

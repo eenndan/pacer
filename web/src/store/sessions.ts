@@ -125,6 +125,9 @@ export async function listSessions(): Promise<SessionRecord[]> {
   }
 }
 
+/** Whether this browser lets anything be kept at all: an empty list alone does not say. */
+export const canKeep = (): Promise<boolean> => getAll('sessions').then(() => true, () => false)
+
 /** Its laps are not yet those of the line that was kept for it. */
 export const uncut = (s: Session, r?: SessionRecord): boolean => !!s.track.due || (!!r?.startLine && !s.track.fitted && `${r.sectorFrame}` === `${frameOf(s)}`)
 

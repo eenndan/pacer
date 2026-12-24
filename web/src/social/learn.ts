@@ -2,7 +2,7 @@
 // them. Pure, no DOM; check.mjs holds it.
 
 import { U, kmh } from '../app/format'
-import { thirdOf } from '../compare/spread'
+import { SPREAD, thirdOf } from '../compare/spread'
 import { type CompareAnswer, LEVEL_S, partLevel, sumLevel } from '../compare/types'
 
 /** A corner of the track (WEB-109: every lap there has the same ones); the places are fractions of a lap's distance. */
@@ -69,7 +69,7 @@ export function takeaway({ rows, straightsMs, straightsLevelMs, lapMs, third }: 
     const level = lap < 0 && -10 * lap < LEVEL_MS, ahead = level ? `The two laps are level, ${s2(-lap)} apart` : lap < 0 ? `${cap(who.name)} is ${s2(-lap)} quicker` : 'The two laps are equally quick'
     return p > 0 ? `${ahead}, but ${lap < 0 && !level ? 'still' : who.name} loses ${s2(p)} ${where}${why}.` : `${ahead}${level ? '' : lap < 0 ? ', and loses nothing in any corner' : ', corner by corner'}.`
   }
-  if (p <= 0) return `${cap(who.name)} loses ${s2(lap)}, a little in many places${third ? `, most of it in the ${third} third of the lap` : ''}.`
+  if (p <= 0) return `${cap(who.name)} loses ${s2(lap)}, ${third ? `most of it in the ${third} third of the lap` : SPREAD.toLowerCase()}.`
   return p <= lap ? `${s2(p)} of the ${s2(lap)} ${who.name} loses is ${where}${why}.`
     : `${cap(who.name)} loses ${s2(p)} ${where}, and wins ${s2(p - lap)} back elsewhere${why}.`
 }
