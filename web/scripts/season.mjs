@@ -95,7 +95,7 @@ async function seed() {
     await fill('pacer-community', 'records', community, 400)
   }
   // The films of the pair are made and the posters drawn once: what is measured is a browser that was used before.
-  for (const r of ['#/', '#/library', '#/compare/s156/s1']) { await page.goto('about:blank'); await page.goto(url + r); await wait(r.includes('compare') ? 25_000 : 8000) }
+  for (const r of ['#/', '#/library', '#/compare/s156/s1']) { await page.goto('about:blank'); await page.goto(url + r); await wait(r === '#/library' ? 8000 : 25_000) }
   await ctx.close()
 }
 
@@ -182,7 +182,7 @@ const STEPS = {
     return { like: { ms: seen.ms, blocked: long.reduce((n, d) => n + d - 50, 0), longest: Math.max(0, ...long) } }
   },
   /** What the page does by itself once it is open and nobody touches it: ten seconds of it. */
-  rest: async (page) => { await fresh(page, '#/', () => window.__drawn('article canvas, article img, article video')); const c = await page.context().newCDPSession(page), at = async () => (await c.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value * 1000; await c.send('Performance.enable'); await wait(2500); const a = await at(), from = await page.evaluate(() => performance.now()); await wait(10_000); const long = await page.evaluate((a) => window.__long.filter(([s]) => s > a).map(([, d]) => d), from); return { 'home, left alone for 10 s: at work': { ms: await at() - a, blocked: long.reduce((n, d) => n + d - 50, 0), longest: Math.max(0, ...long) } } },
+  rest: async (page) => { await fresh(page, '#/', () => window.__drawn('article canvas, article img, article video')); await wait(12_500); const long = await page.evaluate(() => window.__long.map(([, d]) => d)); return { 'home, left alone': { blocked: long.reduce((n, d) => n + d - 50, 0), longest: Math.max(0, ...long) } } },
   round: async (page) => {
     await fresh(page, '#/', () => window.__drawn('article canvas, article img, article video')); await wait(1500)
     const to = ['#/explore', '#/me', '#/messages', '#/track/quillmere', '#/'], ms = [], blocked = []
@@ -218,8 +218,10 @@ try {
         page.setDefaultTimeout(100_000)
         page.on('pageerror', (e) => console.log(`  page error: ${e.message}`))
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu })
+        await cdp.send('Performance.enable', { timeDomain: 'threadTicks' })   // the page's own thread, not what else this Mac does: compare builds by it
         if (traces && !i) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start') }
-        const got = await step(page, ctx)
+        const got = await step(page, ctx), { metrics } = await cdp.send('Performance.getMetrics')
+        got[`${name}, all of it`] = { 'thread ms': metrics.find((m) => m.name === 'TaskDuration').value * 1000 }
         if (pictures && !i) await page.screenshot({ path: join(pictures, `${name}-${cpu}x.png`) })
         for (const [k, v] of Object.entries(got)) for (const [m, n] of Object.entries(v)) ((out[`${cpu}x`] ??= {})[k] ??= {})[m] = [...(out[`${cpu}x`][k][m] ?? []), n]
         if (traces && !i) writeFileSync(join(traces, `${name}-${cpu}x.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile))
