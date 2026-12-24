@@ -133,7 +133,7 @@ export function checkLap(v: unknown, lead?: string): SharedLap {
     if (t[0] !== 0 || t[n - 1] !== lapTimeS || !rising(t)) bad(`${what} is not of its lap time`)
     const lengthM = num(c.lengthM, 1, FAR_M) ? c.lengthM : bad(`${what} is out of range`), x = list(c.x, n, -FAR_M, FAR_M, is), y = list(c.y, n, -FAR_M, FAR_M, is)
     if (!goes(x, y, lengthM)) bad(`${what} is longer than its lap`)
-    return { lengthM, t, speed, x, y, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
+    return { lengthM, t, speed, x, y, minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed), ...(c.logger === true ? { logger: true as const } : {}) }
   }
   const trace = columns(o.trace, TRACE_MAX, 'its line'), n = trace.t.length
   let telemetry: LapTelemetry | undefined

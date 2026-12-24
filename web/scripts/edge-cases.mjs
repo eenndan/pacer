@@ -14,6 +14,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
@@ -1152,7 +1153,7 @@ const cases = {
     expect(!desk || Object.keys(KEPT).every((k) => desk[k] === KEPT[k]), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
     await page.goto(page.base + '?perf')
     await drop(page, o.photo)
-    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder.', null, { timeout: 5000 })
+    await page.waitForFunction(() => document.getElementById('msg').textContent === 'No .MP4 file in what you chose (GOPR0001.JPG) — drop the GoPro video or its folder, or a .vbo or .csv of another logger.', null, { timeout: 5000 })
     let slow = [0, '']
     for (const [name, want] of Object.entries(KEPT)) await step(name, async () => {
       const got = await dropped(page, () => drop(page, o[name])), file = basename(o[name][0])
@@ -1171,6 +1172,50 @@ const cases = {
     })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${Object.keys(KEPT).length} kinds of file as on the desktop${desk ? '' : ' (kept answers)'}; the slowest, ${slow[1]}, in ${slow[0]} ms; 0 foreign requests`
+  },
+
+  // 13h. WEB-285: another logger's files, whole, cut, foreign and hostile: laps, or one plain line, and the page goes on.
+  async 'logger-files'(page) {
+    const dir = mkdtempSync(join(tmpdir(), 'pacer-edge-logger-')), out = foreign(page), at = (n) => join(dir, n)
+    try {
+      const make = (n, ...kind) => { execFileSync(join(web, 'node_modules/.bin/tsx'), [join(web, 'src/demux/logger_synth.ts'), at(n), ...kind], { stdio: 'pipe' }); return at(n) }
+      const put = (n, body) => { writeFileSync(at(n), body); return at(n) }
+      const vbo = make('whole.vbo'), text = readFileSync(vbo, 'latin1'), head = text.slice(0, text.indexOf('[data]'))
+      const good = { vbo, 'RaceChrono CSV': make('chrono.csv', 'racechrono'), 'AiM CSV': make('aim.csv', 'aim') }
+      const cut = put('cut.vbo', text.slice(0, Math.floor(text.length * 0.6) - 9))
+      const bad = {
+        'empty.vbo': ['', 'it is empty (0 bytes)'],
+        'noise.vbo': [Buffer.from(Array.from({ length: 40000 }, (_, i) => (i * 7919 + (i >> 3)) & 255)), ''],
+        'shopping.csv': ['item,price\nmilk,1.20\nbread,2.10\n', 'it has no table with latitude, longitude, speed and time'],
+        'noplace.csv': ['time,speed\n' + Array.from({ length: 500 }, (_, i) => `${i / 10},${40 + (i % 9)}`).join('\n'), ''],
+        'headonly.vbo': [head, ''],
+        'oneline.csv': ['a'.repeat(3e6), 'it has a line too long for a log'],
+        '<img src=x onerror=alert(1)>.csv': ['x,y\n1,2\n', ''],
+      }
+      await page.goto(page.base + '?perf')
+      await step('AiM\'s own file', async () => {
+        await drop(page, [put('friday.xrk', 'x')])
+        await page.waitForFunction(() => /^AiM's own files can't be read here \(friday\.xrk\): export the session as CSV/.test(document.getElementById('msg').textContent), null, { timeout: 5000 })
+      })
+      for (const [name, file] of Object.entries(good)) await step(name, async () => {
+        const got = await dropped(page, () => drop(page, [file]))
+        expect(got.laps === 8 && !got.error, `not its eight laps: ${JSON.stringify(got)}`)
+        await page.getByText(/^No video: another logger's/).waitFor({ timeout: 5000 })
+        expect(!(await page.locator('.session video').count()), 'a video element for a file with none')
+      })
+      await step('cut short', async () => {
+        const got = await dropped(page, () => drop(page, [cut]))
+        expect(got.laps >= 3 && got.laps < 8 && !got.error, `the laps before the cut: ${JSON.stringify(got)}`)
+      })
+      let slow = 0
+      for (const [name, [body, why]] of Object.entries(bad)) await step(name, async () => {
+        const got = await dropped(page, () => drop(page, [put(name, body)]))
+        expect(got.error?.startsWith(`${name} can't be opened: ${why}`) && got.error.endsWith('.') && !got.laps, `says ${JSON.stringify(got)}`)
+        slow = Math.max(slow, got.ms)
+      })
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `3 formats, 8 laps each; ${Object.keys(bad).length} refused in a line, the slowest in ${slow} ms; 0 foreign requests`
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   },
 
   // 13g. WEB-151: several things at once: one recording opens, never two on one clock, and one line says which, what was set

@@ -4,7 +4,6 @@ import { partLevel } from '../compare/types'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
 import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
-import { CompareStart } from '../compare/CompareStart'
 import { CornerCards } from '../compare/CornerCards'
 import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
@@ -25,9 +24,11 @@ import { Later } from '../social/ui'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
+/** The way in, apart: laps that an address names need none of it. */
+const begin = () => import('../compare/CompareStart')
+
 export default function ComparePage({ args, q }: PageProps) {
-  useEffect(() => { if (!args.length) { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) } }, [args.length])
-  return args.length ? <Loaded args={args} q={q} /> : <CompareStart />
+  return args.length ? <Loaded args={args} q={q} /> : <Later load={begin} with={{}} />
 }
 
 /** The laps the address names, and the state it holds. */

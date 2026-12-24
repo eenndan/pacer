@@ -248,7 +248,7 @@ export function attach(s: Session): Hands | null {
     }
     // On a phone it is one line (WEB-183): the laps' table and the choice under it say the lap and the figure, and a second line that
     // came with the cursor moved the table under the finger. On a tablet a second line, in a wide font, took 18 px off the map (WEB-196).
-    if (c === null && stat === 'current' && !w && datum === null) return put(say, 'Drag along the chart to move the video')
+    if (c === null && stat === 'current' && !w && datum === null) return put(say, v?.session?.timing?.logger ? 'Drag along the chart to move the kart' : 'Drag along the chart to move the video')
     const line = windowLine(l.n, w && [fmt(w[0]), fmt(w[1])], stat, speed, delta, words)
     put(say, line.replace(/^lap \d+ · window (whole lap)?(.*) · \S+ {3}/, (_, all, part) => (all ? '' : `${part}   `)))
 

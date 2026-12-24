@@ -104,6 +104,9 @@ export interface Receiver {
   driftS: number
   /** Fixes are filed this late against the picture: the same for a whole recording, so in no time of a lap. */
   lagS: number
+  /** WEB-285: another logger's, that many fixes a second; and what its file makes of them (demux/logger_check.ts). */
+  hz?: number
+  through?: (raw: RawTelemetry & RawExtras) => RawTelemetry & RawExtras
 }
 const LAT0 = 47, LON0 = -32, M_LAT = 111_170, M_LON = 76_050
 const degrees = (x: number, y: number): [number, number] => [LAT0 + y / M_LAT, LON0 + x / M_LON]
@@ -114,8 +117,8 @@ export const seedOf = (c: Circuit): TrackSeed => {
   return { name: 'Truth', centroid: degrees(mid(c.x), mid(c.y)), start: [at(-12), at(12)] }
 }
 
-export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS }: Receiver): RawTelemetry & RawExtras {
-  const r = dice(seed ^ 0x5bd1e995), hz = gps === 'GPS9' ? 10 : 18.2, n = Math.floor((d.t[d.t.length - 1]! - 0.1) * hz), c = d.circuit, m = c.bend.length
+export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS, hz = gps === 'GPS9' ? 10 : 18.2, through = (raw) => raw }: Receiver): RawTelemetry & RawExtras {
+  const r = dice(seed ^ 0x5bd1e995), n = Math.floor((d.t[d.t.length - 1]! - 0.1) * hz), c = d.circuit, m = c.bend.length
   const rho = Math.exp(-1 / hz / driftS), slow = (sd: number) => { let v = r.n(sd); return () => (v = rho * v + r.n(sd * Math.sqrt(1 - rho * rho))) }
   const dx = slow(0.35), dy = slow(0.35), dd = slow(0.12), col = () => new Float64Array(n)
   const t = col(), lat = col(), lon = col(), alt = col().fill(31), speed = col(), speed3d = col(), gpsMs = col(), dop = new Float32Array(n), fix = new Uint8Array(n)
@@ -136,5 +139,5 @@ export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS }: 
     for (let k = 0, p = 0; k < n; p++) { const cut = (p + 1) * pack - r.u() * 0.1; let e = k; while (e < n && 0.037 + e / hz < cut) e++; if (e === k) e++; const whole = e < n ? e - k : Math.max(e - k, 18); for (let i = k; i < e; i++) t[i] = pack * (p + (i - k) / whole); k = e }
   }
   const end = t[n - 1]! + 1
-  return { t, mediaT: t.map((v) => v + lagS), lat, lon, alt, speed, speed3d, gpsMs, dop, fix, chapterFirstIdx: Uint32Array.of(0), chapterMediaStartS: Float64Array.of(0), chapterDurationS: Float64Array.of(end), camera: '', gps }
+  return through({ t, mediaT: t.map((v) => v + lagS), lat, lon, alt, speed, speed3d, gpsMs, dop, fix, chapterFirstIdx: Uint32Array.of(0), chapterMediaStartS: Float64Array.of(0), chapterDurationS: Float64Array.of(end), camera: '', gps })
 }
