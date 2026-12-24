@@ -11,7 +11,8 @@ import { gapTold } from './gapTold'
 import { SEED, worldInSteps } from '../social/synthetic'
 import { type Stretch, dominance, gainRamp, tallySays } from './dominance'
 import { decidedIn, raceAt, raceLength } from './race'
-import { gapOf, lossAt, lossesOf, mostIn, partSays, stretchSays, summary } from './say'
+import { fracAt, xOf } from './axis'
+import { brakeSpread, gapOf, lossAt, lossesOf, mostIn, partSays, speedsAt, stretchSays, summary } from './say'
 import { type CompareAnswer, type Through, levelOf } from './types'
 import { matchTo, traceOf } from './align'
 import { compareMany, lineOfOutline } from './work'
@@ -253,6 +254,22 @@ for (const t of w.tracks) {
     }
   }
   if (clips < 12) fail(`${clips} clips looked at`)
+}
+
+// The corner panel's figures and the charts' two axes (WEB-253).
+{
+  const a = typed([none, none, none], [[{ brakeM: 20 }], [{ brakeM: 31 }], [{ brakeM: null }]])
+  eq('brake points apart', brakeSpread(a, a.corners[0]!), { early: 1, late: 0, apart: 11, limit: 3, told: true })
+  { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: 22.5 }]]); eq('...one place', brakeSpread(b, b.corners[0]!)?.told, false) }
+  { const b = typed([none, none], [[{ brakeM: 20 }], [{ brakeM: null }]]); eq('...one of them unknown', brakeSpread(b, b.corners[0]!), null) }
+  eq('speeds at the brake point', [speedsAt(a, a.corners[0]!, 0), speedsAt(a, a.corners[0]!, 2)], [{ onset: 20, apex: 20 }, { onset: null, apex: 20 }])
+  const p = w.posts.filter((x) => x.track.id === w.tracks[0]!.id).slice(0, 2).map((x) => lapOf(x.id)), r = compareMany({ laps: p, ref: 0, outline: w.tracks[0]!.outline })
+  for (const along of ['m', 's'] as const) for (const window of [[0, 1], [0.31, 0.44]] as const) {
+    const l = { x0: 40, x1: 988, top: 0, bottom: 0, rows: [], window, ...(along === 's' ? { clock: r.laps[0]!.lap.t } : {}) }
+    let was = -Infinity
+    for (let k = 0; k <= 50; k++) { const f = window[0] + (k / 50) * (window[1] - window[0]), x = xOf(l, f); if (!(x > was) || Math.abs(fracAt(l, x) - f) > 1e-9) fail(`the axis by ${along}: ${f} is ${x} px, and that ${fracAt(l, x)}`); was = x }
+    if (Math.abs(xOf(l, window[0]) - l.x0) > 1e-9 || Math.abs(xOf(l, window[1]) - l.x1) > 1e-9) fail(`the axis by ${along} does not fill the plot`)
+  }
 }
 
 if (failed) process.exit(1)

@@ -1,6 +1,6 @@
 // Who is quicker where (WEB-212): the track in the laps' colours, gliding to whatever window the charts and the videos are on; close up it
 // shows the lines themselves. It paints with the cursor and renders for nothing that moves.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { Icon } from '../kit/Icon'
 import { Segmented } from '../kit/controls'
 import { atFraction } from '../social/maths'
@@ -20,10 +20,9 @@ const TAIL = 7
 export function QuickMap(props: { st: Studio; stage?: boolean }) {
   const { st } = props, slots = useStudio(st, (s) => s.slots), answer = useStudio(st, (s) => s.answer), focus = useStudio(st, (s) => s.focus), part = useStudio(st, (s) => s.part), window = useStudio(st, (s) => s.window)
   const race = useStudio(st, (s) => s.race), sync = useStudio(st, (s) => s.sync)
-  const [picked, pick] = useState<Mode | null>(null), corner = part !== null && answer ? answer.corners.find((c) => c.part === part) ?? null : null
+  const picked = useStudio(st, (s) => s.shows), pick = (shows: Mode | null) => st.set({ shows }), corner = part !== null && answer ? answer.corners.find((c) => c.part === part) ?? null : null
   // At a corner the lines say more than the colour of its one part.
   const mode: Mode = picked ?? (corner ? 'lines' : 'quicker'), laps = st.laps, tip = useRef<HTMLDivElement>(null)
-  useEffect(() => pick(null), [part])
   const offsets = useMemo(() => laps.map((l, i) => (i ? offsetTo(l, laps[0]!) : ([0, 0] as [number, number]))), [answer, slots])
   const map = useMemo((): MapModel => ({ laps: laps.map((lap, slot) => ({ lap, slot })), focus, parts: answer?.parts ?? [], mode: mode === 'lines' ? 'quicker' : mode, selected: part, window }), [laps[0], answer, focus, mode, part, window, slots])
   const lines = useMemo((): LineModel => ({ laps: laps.map((lap, slot) => ({ lap, slot, offset: offsets[slot]! })), focus, window, corner }), [offsets, focus, window, corner])
