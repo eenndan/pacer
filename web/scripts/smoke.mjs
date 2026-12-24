@@ -99,8 +99,8 @@ const WALKS = {
     await page.getByRole('article').first().getByRole('link', { name: 'Compare', exact: true }).click()   // the first click
     step('the two films')
     await until(page, () => { const v = [...document.querySelectorAll('video')]; return v.length === 2 && v.every((x) => x.readyState >= 3) }, 'no two films to compare', null, 100_000)   // drawn and encoded here first: minutes of a processor without a graphics chip
-    step('a loss')
-    const lost = on('button', /s lost.*Play it$/).first(), name = await lost.getAttribute('aria-label')
+    step('a corner')   // lost, won or level
+    const lost = on('button', /^C\d+: .*Play it$/).first(), name = await lost.getAttribute('aria-label')
     await lost.click()
     // Both play a part of the lap and start it again: seen by their clocks going back.
     const seen = await page.evaluate(async () => {

@@ -59,7 +59,7 @@ export function paintRecap(c: Ctx, h: number, t: Tale, card: CardKind): void {
     cells.forEach(([v, name], i) => { const x = M + (i % 2) * (most / 2), y = y0 + Math.floor(i / 2) * rh + rh * 0.62; say(c, String(v), x, y, { px: 130, weight: 800, track: -0.04 }); say(c, name, x + 4, y + 50, { px: 36, weight: 550, ink: FG2, track: 0 }) })
   } else {
     title(t.next ? `Next: C${t.next.corner}` : t.near ? 'Next: the small ones' : alone(t).head)
-    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? 'No corner costs more than 0.07 s' : alone(t).line)
+    under(t.next && t.near ? `${t.near.user.name} is ${(-t.next.ms / 1000).toFixed(2)} s quicker there` : t.near ? 'No corner costs more than 0.10 s' : alone(t).line)
     if (b) { const line = t.near?.face?.laps[0] ?? b.line, at = track(c, line, { x: M + 20, y: top + 320, w: most - 40, h: foot - top - 400 }, t.next ? (f) => (f >= t.next!.from && f <= t.next!.to ? '#ffb21e' : '#55555f') : undefined); if (t.next) { const [x, y] = at((t.next.from + t.next.to) / 2); chip(c, `C${t.next.corner}`, x, y - 34, '#ffb21e', BG, 46, 'center') } }
   }
   if (t.sample || t.near?.post) say(c, 'Sample drivers', W / 2, h - (tall ? 236 : 24), { px: 24, weight: 600, align: 'center', ink: '#8b8b96', track: 0 })

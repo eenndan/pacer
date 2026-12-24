@@ -6,7 +6,7 @@ import type { LapTelemetry } from '../social/contracts'
 import { atFraction } from '../social/maths'
 import { plate } from '../app/ink'
 import { badge, deltaOf } from './chartDraw'
-import { LEVEL_S, type Part, SLOTS, type Span } from './types'
+import { type Part, SLOTS, type Span, partLevel } from './types'
 import { BOLD, FONT, type Ink, faint, figures, still } from './useCanvas'
 
 type Size = Pick<CanvasSize, 'w' | 'h'>
@@ -36,14 +36,13 @@ export function glide(from: MapAt, to: MapAt, each: (v: MapAt) => void, ms = 380
   return () => cancelAnimationFrame(id)
 }
 
-/** Part.ms are whole milliseconds (cornerWork.ts partsOf). */
-const LEVEL_MILLI = LEVEL_S * 1000 - 1e-6
 /** Who has each part: an index into `ms`, or null where the quickest two are level. */
-export const winners = (parts: readonly Part[]): (number | null)[] => parts.map(({ ms }) => {
+export const winners = (parts: readonly Part[]): (number | null)[] => parts.map((p) => {
+  const { ms } = p
   let best = 0
   ms.forEach((v, i) => { if (v < ms[best]!) best = i })
   const next = Math.min(...ms.filter((_, i) => i !== best))
-  return ms.length > 1 && Number.isFinite(ms[best]!) && next - ms[best]! >= LEVEL_MILLI ? best : null
+  return ms.length > 1 && Number.isFinite(ms[best]!) && next - ms[best]! >= partLevel(p) ? best : null
 })
 
 export type MapMode = 'quicker' | 'speed' | 'gain'
@@ -131,7 +130,7 @@ export function across(size: Size, v: MapAt, l: Line, f: number, d = 0.004): [nu
   return [x, y, -(by - ay) / len, (bx - ax) / len]
 }
 /** Seconds the focus lap loses (+) or wins (−) in a part; null while it is the reference or the part is level. */
-export const lossIn = (p: Part, focus: number): number | null => { const d = focus ? p.ms[focus]! - p.ms[0]! : 0; return Number.isFinite(d) && Math.abs(d) >= LEVEL_MILLI ? d / 1000 : null }
+export const lossIn = (p: Part, focus: number): number | null => { const d = focus ? p.ms[focus]! - p.ms[0]! : 0; return Number.isFinite(d) && Math.abs(d) >= partLevel(p) ? d / 1000 : null }
 /** Each corner's name on the outside of the turn, with the focus lap's loss where it is not level; the largest first, none over another. */
 function labels(ctx: CanvasRenderingContext2D, size: Size, ink: Ink, m: MapModel, v: MapAt, ref: Line): void {
   const taken: [number, number, number, number][] = [], small = size.w < 520

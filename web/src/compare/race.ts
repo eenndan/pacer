@@ -3,7 +3,7 @@
 // recording; its tie is kept.
 
 import { atFraction, fractionAt } from '../social/maths'
-import { type Aligned, type CompareAnswer, LEVEL_S } from './types'
+import { type Aligned, type CompareAnswer, LEVEL_S, partLevel } from './types'
 
 /** Two karts nearer than this on the road are together (analysis/race.ts RACE_TIE_S). */
 export const TOGETHER_S = 0.1
@@ -39,13 +39,12 @@ export function raceAt(laps: readonly Aligned[], at: number, from = 0): Runner[]
   })
 }
 
-/** Where it was decided: the part in which the winner took the most out of the next one home; null: they finish level, or no part holds 0.07 s of it. */
+/** Where it was decided: the part in which the winner took the most out of the next one home; null: they finish level, or they are level in every part. */
 export function decidedIn(a: Pick<CompareAnswer, 'laps' | 'parts'>): { part: number; winner: number; second: number; gainMs: number } | null {
   const total = a.laps.map((_, i) => a.parts.reduce((s, p) => s + p.ms[i]!, 0)), order = total.map((_, i) => i).sort((p, q) => total[p]! - total[q]! || p - q)
   const [winner, second] = order, level = Math.round(1000 * LEVEL_S)
   if (winner === undefined || second === undefined || total[second]! - total[winner]! < level) return null
-  let part = 0
   const gain = (k: number) => a.parts[k]!.ms[second]! - a.parts[k]!.ms[winner]!
-  a.parts.forEach((_, k) => { if (gain(k) > gain(part)) part = k })
-  return gain(part) < level ? null : { part, winner, second, gainMs: gain(part) }
+  const part = a.parts.map((_, k) => k).filter((k) => gain(k) >= partLevel(a.parts[k]!)).sort((p, q) => gain(q) - gain(p) || p - q)[0]
+  return part === undefined ? null : { part, winner, second, gainMs: gain(part) }
 }

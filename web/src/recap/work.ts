@@ -54,7 +54,7 @@ async function gainIn(s: Session, best: Lap, outline: Track['outline']): Promise
   if (!first || first.n === best.n || ms(first.timeS) <= ms(best.timeS)) return undefined
   const a = telemetryOfLap(s, best), b = telemetryOfLap(s, first), out = { firstN: first.n, firstS: first.timeS, byS: (ms(first.timeS) - ms(best.timeS)) / 1000 }
   if (!a || !b) return out
-  const face = await faceOf(a, b, outline).catch(() => undefined), cut = face && cutsOf(face.answer).filter((c) => c.ms >= 10).sort((x, y) => y.ms - x.ms)[0]
+  const face = await faceOf(a, b, outline).catch(() => undefined), cut = face && cutsOf(face.answer).filter((c) => c.by === 0).sort((x, y) => y.ms - x.ms)[0]
   return { ...out, ...(face ? { face } : {}), ...(cut ? { cut } : {}) }
 }
 /** Of lap times alone: which third of the lap the time came from. */

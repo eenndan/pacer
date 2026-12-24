@@ -1,7 +1,7 @@
 // 9 "Where is the time?" (community.md §4.9): two laps of the sample drivers, without their names, and where one gains most on the other.
 // The week's number picks them, so it is one puzzle for everybody. Collection: `guesses`, one a reader and week.
 import { askCompare } from '../../compare/ask'
-import { LEVEL_S, type CompareAnswer } from '../../compare/types'
+import { CORNER_LEVEL, LEVEL_S, type CompareAnswer } from '../../compare/types'
 import { api } from '../../social/api'
 import { SocialError, type LapPost, type LapRef, type LapTelemetry } from '../../social/contracts'
 import { ranked } from '../../social/maths'
@@ -19,7 +19,7 @@ interface Guessed extends PuzzleGuess { id: string; by: string; week: number; /*
 const guesses = collection<Guessed>('guesses')
 
 /** The corner to find stands out by so much, ms, from the second. */
-const CLEAR_MS = 50
+const CLEAR_MS = CORNER_LEVEL
 interface Pair { week: number; a: LapPost; b: LapPost; la: LapTelemetry; lb: LapTelemetry; w: CompareAnswer; quicker: 'a' | 'b'; totalMs: number; corner: number; ms: number; gains: { n: number; ms: number }[] }
 
 async function look(week: number, a: LapPost, b: LapPost, r: Reader): Promise<Pair | null> {
@@ -27,7 +27,7 @@ async function look(week: number, a: LapPost, b: LapPost, r: Reader): Promise<Pa
   // Of the quicker lap, against the other.
   const lead = Math.round((lb.t.at(-1)! - la.t.at(-1)!) * 1000), aWins = lead > 0, totalMs = Math.abs(lead)
   const gains = w.corners.map((c) => { const [ma, mb] = w.parts[c.part]!.ms as [number, number]; return { n: c.n, ms: aWins ? mb - ma : ma - mb } }), [top, next] = [...gains].sort((p, q) => q.ms - p.ms)
-  if (!top || !next || totalMs < LEVEL_S * 1000 || top.ms < LEVEL_S * 1000 || top.ms - next.ms < CLEAR_MS) return null
+  if (!top || !next || totalMs < LEVEL_S * 1000 || top.ms < CORNER_LEVEL || top.ms - next.ms < CLEAR_MS) return null
   return { week, a, b, la, lb, w, quicker: aWins ? 'a' : 'b', totalMs, corner: top.n, ms: top.ms, gains }
 }
 

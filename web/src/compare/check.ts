@@ -136,26 +136,26 @@ eq('equal', summary(typed([none, none]), you), ['The two laps are equally quick.
 const lost = typed([none, [0, 180, 0, 0, 10, 150, 4]], [[], [{ min: 9, brakeM: 29 }, {}, { min: 8.7, brakeM: 31 }]])
 eq('two corners', summary(lost, you), ['You are 0.344 s slower than Owl.', '0.33 s of it is in C1 and C3.', 'There Owl brakes ~9–11 m later and is 11–12 km/h quicker at the slowest point.'])
 eq('...of somebody else', summary(lost, { names: ['You', 'Newt'], focus: 1 })[2], 'There you brake ~9–11 m later and are 11–12 km/h quicker at the slowest point.')
-eq('quicker, and still', summary(typed([none, [0, 90, -300, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.09 s in C1.', 'You are quicker in C3 (0.10 s).'])
+eq('quicker, and still', summary(typed([none, [0, 110, -320, 0, 0, -100, 0]]), you), ['You are 0.310 s quicker than Owl.', 'You still lose 0.11 s in C1.', 'You are quicker in C3 (0.10 s).'])
 eq('won back', summary(typed([none, [0, 420, -80, 0, 0, 0, 0]]), you).slice(1), ['You lose 0.42 s in C1, and win 0.08 s back elsewhere.'])
 eq('on the straights', summary(typed([none, [100, 80, 120, 0, 0, 0, 0]]), you).slice(1), ['Most of it is on the straights, the braking included.'])
-eq('everywhere', summary(typed([none, [20, 40, 20, 40, 0, 40, 0]]), you).slice(1), ['It is a little everywhere: no corner holds 0.07 s of it.'])
+eq('everywhere', summary(typed([none, [20, 40, 20, 40, 0, 40, 0]]), you).slice(1), ['It is a little everywhere: no corner holds 0.10 s of it.'])
 eq('the list', lossesOf(lost, 1).lose.map((l) => [l.name, l.rank, l.tied, l.reason]), [['C1', 1, true, 'brakes ~9 m earlier'], ['C3', 1, true, 'brakes ~11 m earlier']])
-const ranks = lossesOf(typed([none, [0, 300, 200, 180, 0, 90, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
-eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 4, '']])
-eq('the other groups', [ranks.level.map((l) => l.name), ranks.gain.map((l) => [l.name, l.rank])], [['way 0', 'way 2'], [['way 3', 1]]])
+const ranks = lossesOf(typed([none, [0, 300, 200, 180, 90, 110, -200]], [[], [{ brakeM: 22, exit: 16 }, { min: 11.6 }, { brakeM: null }]]), 1)
+eq('ranks', ranks.lose.map((l) => [l.name, l.rank, l.reason]), [['C1', 1, '7 km/h slower on exit'], ['way 1', 2, ''], ['C2', 2, ''], ['C3', 2, ''], ['way 2', 5, '']])
+eq('the other groups', [ranks.level.map((l) => l.name), ranks.gain.map((l) => [l.name, l.rank])], [['way 0'], [['way 3', 1]]])
 eq('a corner', [partSays(lost, 1, you), partSays(lost, 3, you), partSays(lost, 1, { ...you, alike: false }), partSays(lost, 1, { ...you, focus: 0, ref: 1 })], [
   'C1: 0.18 s lost. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C2: level, 0.00 s apart.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.', 'C1: Owl is 0.18 s quicker. Owl brakes ~9 m later and is 11 km/h quicker at the slowest point.'])
 const gone = structuredClone(lost)
 gone.spans[1]!.holes.push([0.2, 0.25])
 eq('no GPS', [lossesOf(gone, 1).lose.map((l) => l.name), lossesOf(gone, 1).blind.map((l) => l.name), partSays(gone, 1, you)], [['C3'], ['C1'], 'C1: no GPS here on one of the laps, so its time is not known.'])
 
-const map = dominance(typed([[0, 100, 0, 0, 0, 0, 0], [0, 0, 69, 0, 0, 0, 0], [0, 200, 200, 200, 200, -70, 200]]))
+const map = dominance(typed([[0, 100, 0, 0, 0, 0, 0], [0, 0, 69, 0, 0, 0, 0], [0, 200, 200, 200, 200, -100, 200]]))
 eq('who is quickest', map.map((s: Stretch) => s.winner), [null, 1, null, null, null, 2, null])
 eq('...in words', tallySays(map, ['Owl', 'You', 'Newt'], 1), 'You are quicker in 1 of 7 parts, level in 5.')
-const tight = typed([none, [40, 40, 0, 0, 0, 0, 0]])
+const tight = typed([none, [40, 60, 0, 0, 0, 0, 0]])
 tight.parts[0]!.to = tight.parts[1]!.from = 0.02
-eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [s.name, s.parts, s.winner, s.marginMs]), [['C1', [0, 1], 0, 80], ['way 1', [2], null, 0]])
+eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [s.name, s.parts, s.winner, s.marginMs]), [['C1', [0, 1], 0, 100], ['way 1', [2], null, 0]])
 {
   const r = typed([none, [0, 500, 0, 0, 0, 0, 0]]), ramp = gainRamp(r.laps[0]!, r.laps[1]!)
   if (Math.abs(ramp[15]! - 0.005) > 1e-9 || ramp[40] !== 0) fail(`the ramp ${ramp.slice(8, 24)}`)
@@ -168,6 +168,7 @@ eq('a short way goes with its corner', dominance(tight).slice(0, 2).map((s) => [
   eq('from after that corner', at(5, 0.5), [[0, 1, 0], [1, 1, 0], [2, 1, 0]])
   if (Math.abs(raceLength(r.laps) - 35.34) > 1e-9) fail(`the race lasts ${raceLength(r.laps)}`)
   eq('where it was decided', decidedIn(r), { part: 1, winner: 1, second: 0, gainMs: 300 })
+  { const l = lossesOf(typed([none, [69, 99, 70, 100, 0, -99, -70]]), 1), names = (r: { name: string }[]) => r.map((x) => x.name); eq('one limit for a way, one for a corner', { lose: names(l.lose), level: names(l.level), gain: names(l.gain), blind: names(l.blind) }, { lose: ['C2', 'way 1'], level: ['way 0', 'C1', 'way 2', 'C3'], gain: ['way 3'], blind: [] }) }
   eq('nowhere', decidedIn(typed([none, [0, 50, 0, 0, 0, 0, 0]])), null)
 }
 // ...and every pair of the sample says something, with no figure missing.

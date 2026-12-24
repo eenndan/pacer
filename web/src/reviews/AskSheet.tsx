@@ -1,4 +1,5 @@
 // "Ask for a review" (WEB-220): one of my own laps, one question, up to three corners, and whom.
+import { CORNER_LEVEL } from '../compare/types'
 import { useEffect, useState } from 'preact/hooks'
 import { openSheet } from '../kit/Sheet'
 import { Chip, Empty, Segmented, Skeleton } from '../kit/controls'
@@ -55,7 +56,7 @@ function Ask(props: { lap?: string; vs?: string; done: (id: string) => void; clo
       {card ? <span inert class="rq-card"><CompareCard of={card} look="row" /></span> : <Skeleton h={104} radius={12} />}
       <label class="rq-ask"><span class="k-head">Your question</span><textarea rows={2} maxLength={200} placeholder="One question gets the best answer" value={ask} onInput={(e) => write(e.currentTarget.value)} /></label>
       {ask ? null : <div class="rw-hints">{QUESTIONS.map((q) => <Chip key={q} onClick={() => write(q)}>{q}</Chip>)}</div>}
-      {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to three</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length > 2} onClick={() => setCorners(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= 70 ? <small class="rq-loss">+{(s.dMs / 1000).toFixed(2)}</small> : null}</button> })}</div></section> : null}
+      {spots.length ? <section><h3 class="k-head">Corners <span class="k-meta">up to three</span></h3><div class="rw-hints">{spots.map((s) => { const on = corners.includes(s.n); return <button key={s.n} type="button" class="k-chip" aria-pressed={on} disabled={!on && corners.length > 2} onClick={() => setCorners(on ? corners.filter((n) => n !== s.n) : [...corners, s.n].sort((a, b) => a - b))}>C{s.n}{s.dMs !== null && s.dMs >= CORNER_LEVEL ? <small class="rq-loss">+{(s.dMs / 1000).toFixed(2)}</small> : null}</button> })}</div></section> : null}
       <section><h3 class="k-head">Whom to ask</h3>
         <Segmented label="Whom to ask" value={whom} onChange={setWhom} options={[{ value: 'anyone', label: 'Anyone' }, { value: 'drivers', label: 'Drivers' }, ...(clubs.length ? [{ value: 'club' as const, label: 'My club' }] : [])]} />
         {whom === 'drivers' ? <People class="rq-people" picked={people} onPick={pick} max={3} /> : null}

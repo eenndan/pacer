@@ -1,0 +1,127 @@
+// Laps whose truth is known (WEB-241), to measure what one corner's figure is worth. A circuit, drivers who take it by their own
+// line at their own speeds, and a receiver with the defects of a GoPro's: the desktop's synthetic recording (studio/dev/synth_gopro.py,
+// its circuit, its noise), in memory and at both rates. What comes out is a recording as the page reads one, so that
+// the laps go the page's whole way: gate, smoothing, core, crossing, telemetry. Not on any page: compare/part_check.ts reads it.
+
+import type { RawTelemetry } from '../contracts'
+import type { RawExtras } from '../analysis/index'
+import type { TrackSeed } from '../analysis/track'
+
+const DS = 0.5, G = 9.80665, D2R = Math.PI / 180
+/** A straight in metres, or a corner: degrees (+ left) and radius. */
+export type Leg = readonly [number] | readonly [number, number]
+export const TRACKS: Record<'club' | 'fast', readonly Leg[]> = {
+  // synth_gopro.LAYOUT: 971 m, corners of 12 to 26 m radius.
+  club: [[230], [-100, 15], [60], [-60, 24], [150], [50, 22], [60], [-90, 18], [120], [-130, 12], [80], [70, 26], [70], [-100, 24]],
+  // Longer, with two sweepers, a kink and two hairpins.
+  fast: [[300], [-70, 55], [90], [-110, 30], [170], [35, 60], [120], [-160, 11], [60], [85, 20], [70], [-140, 38]],
+}
+
+export function dice(seed: number) {
+  let a = seed >>> 0
+  const u = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+  return { u, n: (sd = 1) => sd * Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()) }
+}
+type Dice = ReturnType<typeof dice>
+
+export interface Circuit { length: number; x: Float64Array; y: Float64Array; head: Float64Array; bend: Float64Array; /** The nearest corner to each step. */ near: Uint8Array; corners: number }
+export function circuitOf(legs: readonly Leg[]): Circuit {
+  const plan = legs.map((l) => [...l]), smooth = Math.round(10 / DS) | 1
+  const bends = () => {
+    const k: number[] = [], id: number[] = []
+    let c = 0
+    for (const l of plan) {
+      const turn = l.length > 1 ? l[0]! * D2R : 0, n = Math.round((l.length > 1 ? Math.abs(turn) * l[1]! : l[0]!) / DS)
+      for (let i = 0; i < n; i++) { k.push(turn / (n * DS)); id.push(l.length > 1 ? c : 255) }
+      if (l.length > 1) c++
+    }
+    const n = k.length, half = smooth >> 1
+    return { id, bend: Float64Array.from(k, (_, i) => { let s = 0; for (let j = -half; j <= half; j++) s += k[(i + j + n) % n]!; return s / smooth }) }
+  }
+  const run = (bend: Float64Array) => {
+    const n = bend.length, x = new Float64Array(n + 1), y = new Float64Array(n + 1), head = new Float64Array(n + 1)
+    for (let i = 0; i < n; i++) { const m = head[i]! + (bend[i]! * DS) / 2; head[i + 1] = head[i]! + bend[i]! * DS; x[i + 1] = x[i]! + Math.cos(m) * DS; y[i + 1] = y[i]! + Math.sin(m) * DS }
+    return { x, y, head, n }
+  }
+  // Two straights are made as long as the loop needs to close: the first, and the first that is not along it.
+  const other = 2, h = plan[1]![0]! * D2R
+  for (let k = 0; k < 4; k++) { const { x, y, n } = run(bends().bend), b = -y[n]! / Math.sin(h); plan[other]![0]! += b; plan[0]![0]! += -x[n]! - b * Math.cos(h) }
+  const { bend, id } = bends(), { x, y, head, n } = run(bend)
+  for (let i = 0; i <= n; i++) { const f = i / n; x[i]! -= x[n]! * f; y[i]! -= y[n]! * f }
+  const near = new Uint8Array(n)
+  for (let i = 0; i < n; i++) for (let j = 0; ; j++) { const a = id[(i + j) % n]!, b = id[(i - j + n) % n]!; if (a !== 255 || b !== 255) { near[i] = a !== 255 ? a : b; break } }
+  return { length: n * DS, x, y, head, bend, near, corners: Math.max(...near) + 1 }
+}
+
+/** One recording's true motion: where the kart was along the circuit (metres since the line of the circuit's own start) and when. */
+export interface Driven { circuit: Circuit; t: Float64Array; v: Float64Array; off: Float64Array; laps: number }
+export interface Driver { pace: number; brake: number; lineM: number }
+const smoothLoop = (r: Dice, terms: number) => { const w = Array.from({ length: terms }, () => [r.n(), r.u() * 2 * Math.PI] as const), s = Math.sqrt(terms / 2); return (f: number) => w.reduce((a, [k, p], i) => a + k * Math.sin(2 * Math.PI * (i + 1) * f + p), 0) / s }
+export function driveOf(c: Circuit, seed: number, { pace, brake, lineM }: Driver, laps: number): Driven {
+  const r = dice(seed), n = c.bend.length, all = n * (laps + 2), own = smoothLoop(r, 7), feel = Array.from({ length: c.corners }, () => r.n(0.02))
+  const v = new Float64Array(all + 1), off = new Float64Array(all + 1), stop = new Float64Array(all + 1), step = new Float64Array(all)
+  for (let k = 0; k < laps + 2; k++) {
+    // A lap differs from the last by its grip and braking in each corner, and by a quarter of a metre of line.
+    const wob = smoothLoop(r, 5), grip = feel.map((f) => 1 + f + r.n(0.025)), firm = feel.map(() => Math.min(1.1, Math.max(0.85, 1 + r.n(0.06)))), form = 1 + r.n(0.004)
+    for (let i = 0; i < n; i++) {
+      const j = k * n + i, q = c.near[i]!, fade = Math.min(1, i / 40, (n - i) / 40)   // the laps' lines meet, so that a kart does not jump
+      off[j] = Math.max(-3, Math.min(3, lineM * own(i / n) + fade * 0.25 * wob(i / n)))
+      v[j] = Math.min(27.8 * pace, Math.sqrt((1.6 * G * grip[q]! * form * pace ** 2) / Math.max(1e-9, Math.abs(c.bend[i]!) / (1 - c.bend[i]! * off[j]!))))
+      stop[j] = 1.15 * G * firm[q]! * brake
+    }
+  }
+  off[all] = off[all - 1]!; v[all] = v[all - 1]!
+  for (let i = 0; i < all; i++) { step[i] = Math.hypot((1 - c.bend[i % n]! * off[i]!) * DS, off[i + 1]! - off[i]!); v[i + 1] = Math.min(v[i + 1]!, Math.sqrt(v[i]! ** 2 + 2 * 4.4 * pace * Math.max(0, 1 - (v[i]! / (28.5 * pace)) ** 2) * step[i]!)) }
+  for (let i = all - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[i + 1]! ** 2 + 2 * stop[i]! * step[i]!))
+  const t = new Float64Array(all + 1)
+  for (let i = 0; i < all; i++) t[i + 1] = t[i]! + (2 * step[i]!) / (v[i]! + v[i + 1]!)
+  return { circuit: c, t, v, off, laps }
+}
+const find = (a: Float64Array, x: number): number => { let lo = 0, hi = a.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m]! <= x) lo = m; else hi = m } return lo }
+/** When the kart was `s` metres along, all laps counted on. */
+export const timeAt = (d: Driven, s: number): number => { const p = Math.min(d.t.length - 1.001, Math.max(0, s / DS)), i = Math.floor(p); return d.t[i]! + (d.t[i + 1]! - d.t[i]!) * (p - i) }
+/** The inverse: metres along, all laps counted on. */
+export const placeAt = (d: Driven, t: number): number => { const i = find(d.t, t); return DS * (i + (t - d.t[i]!) / (d.t[i + 1]! - d.t[i]!)) }
+
+export interface Receiver {
+  gps: 'GPS9' | 'GPS5'
+  /** The desktop's scale: 1.9 is its cleanest real recording, 4.0 the middle one (docs/ACCURACY.md, "What the 0.07 s step covers"). */
+  noise: number
+  /** How long the drift remembers itself. */
+  driftS: number
+  /** Fixes are filed this late against the picture: the same for a whole recording, so in no time of a lap. */
+  lagS: number
+}
+const LAT0 = 47, LON0 = -32, M_LAT = 111_170, M_LON = 76_050
+const degrees = (x: number, y: number): [number, number] => [LAT0 + y / M_LAT, LON0 + x / M_LON]
+/** The circuit as a track that is saved: its line across the first straight, the same for every recording. */
+export const seedOf = (c: Circuit): TrackSeed => {
+  const i = Math.round(170 / DS), mid = (a: Float64Array) => (Math.min(...a) + Math.max(...a)) / 2
+  const at = (side: number) => degrees(c.x[i]! - Math.sin(c.head[i]!) * side, c.y[i]! + Math.cos(c.head[i]!) * side)
+  return { name: 'Truth', centroid: degrees(mid(c.x), mid(c.y)), start: [at(-12), at(12)] }
+}
+
+export function recorded(d: Driven, seed: number, { gps, noise, driftS, lagS }: Receiver): RawTelemetry & RawExtras {
+  const r = dice(seed ^ 0x5bd1e995), hz = gps === 'GPS9' ? 10 : 18.2, n = Math.floor((d.t[d.t.length - 1]! - 0.1) * hz), c = d.circuit, m = c.bend.length
+  const rho = Math.exp(-1 / hz / driftS), slow = (sd: number) => { let v = r.n(sd); return () => (v = rho * v + r.n(sd * Math.sqrt(1 - rho * rho))) }
+  const dx = slow(0.35), dy = slow(0.35), dd = slow(0.12), col = () => new Float64Array(n)
+  const t = col(), lat = col(), lon = col(), alt = col().fill(31), speed = col(), speed3d = col(), gpsMs = col(), dop = new Float32Array(n), fix = new Uint8Array(n)
+  for (let k = 0; k < n; k++) {
+    const at = 0.037 + k / hz, s = placeAt(d, at) / DS, i = Math.floor(s), f = s - i, j = i % m, off = d.off[i]! + (d.off[i + 1]! - d.off[i]!) * f
+    const px = c.x[j]! + (c.x[j + 1]! - c.x[j]!) * f, py = c.y[j]! + (c.y[j + 1]! - c.y[j]!) * f, h = c.head[j]! + (c.head[j + 1]! - c.head[j]!) * f
+    const q = Math.min(2.5, Math.max(0.8, 1.1 + dd())), by = (noise * q) / 1.1, v = d.v[i]! + (d.v[i + 1]! - d.v[i]!) * f
+    const [la, lo] = degrees(px - Math.sin(h) * off + (dx() + r.n(0.3)) * by, py + Math.cos(h) * off + (dy() + r.n(0.3)) * by)
+    t[k] = at; lat[k] = Math.round(la * 1e7) / 1e7; lon[k] = Math.round(lo * 1e7) / 1e7
+    speed[k] = Math.max(0, v + r.n(0.06 * noise)); speed3d[k] = Math.max(0, v + r.n(0.08 * noise)); dop[k] = q; fix[k] = 3
+    gpsMs[k] = Math.round(1.8e12 + 1000 * (at - 0.037))
+  }
+  if (gps === 'GPS5') {
+    // No clock of its own: a packet a second, cut up to a tenth of a second late, its fixes spread evenly over it. That puts a fix
+    // 28 ms from its place (docs/ACCURACY.md, "True-clock timing", measured on real files).
+    gpsMs.fill(0); dop.fill(-1); fix.fill(255)
+    const pack = 1.001
+    for (let k = 0, p = 0; k < n; p++) { const cut = (p + 1) * pack - r.u() * 0.1; let e = k; while (e < n && 0.037 + e / hz < cut) e++; if (e === k) e++; const whole = e < n ? e - k : Math.max(e - k, 18); for (let i = k; i < e; i++) t[i] = pack * (p + (i - k) / whole); k = e }
+  }
+  const end = t[n - 1]! + 1
+  return { t, mediaT: t.map((v) => v + lagS), lat, lon, alt, speed, speed3d, gpsMs, dop, fix, chapterFirstIdx: Uint32Array.of(0), chapterMediaStartS: Float64Array.of(0), chapterDurationS: Float64Array.of(end), camera: '', gps }
+}

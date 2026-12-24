@@ -2,6 +2,7 @@
 // each part is, beside the record; and for the reader, their own best parts against it and where their own best lap is
 // hiding. The times come from community/api/corners.ts, the sums from segments.ts.
 
+import { SUM_LEVEL, partLevel } from '../compare/types'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
@@ -32,14 +33,14 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
   const worth = (s: Segment) => (hides ? s.hiddenMs! : mine ? s.mineMs! : s.recordMs)
   const rows = best ? (order ? best.segments : [...best.segments].sort((a, b) => worth(b) - worth(a))) : []
   const shown = order || all || rows.length <= TOP + 1 ? rows : rows.slice(0, TOP), rest = rows.slice(shown.length)
-  const lost = (ms: number, c = '') => <td class={`${ms ? 'slower' : 'note'}${c}`}>{gap(ms / 1000)}</td>
+  const lost = (ms: number, level: number, c = '') => <td class={`${ms >= level ? 'slower' : 'note'}${c}`}>{gap(ms / 1000)}</td>
   const figures = (over: readonly Segment[], best: string, whose: ComponentChildren) => {
-    const hid = sum(over, (s) => s.hiddenMs)
+    const hid = sum(over, (s) => s.hiddenMs), level = over.length > 1 ? SUM_LEVEL : partLevel(over[0]!)
     return (
       <>
-        <td>{best}</td><td class="whose">{whose}</td>{lost(sum(over, (s) => s.recordMs), hides ? ' wide' : '')}
-        {mine ? lost(sum(over, (s) => s.mineMs)) : null}
-        {hides ? <td class={hid ? 'accent' : 'note'}>{(hid / 1000).toFixed(3)}</td> : null}
+        <td>{best}</td><td class="whose">{whose}</td>{lost(sum(over, (s) => s.recordMs), level, hides ? ' wide' : '')}
+        {mine ? lost(sum(over, (s) => s.mineMs), level) : null}
+        {hides ? <td class={hid >= level ? 'accent' : 'note'}>{(hid / 1000).toFixed(3)}</td> : null}
       </>
     )
   }

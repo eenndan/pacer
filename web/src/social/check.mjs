@@ -159,7 +159,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
     const told = new Proxy(many, { get: (t, k) => { at.n++; return Reflect.get(t, k) } }), climb = ST.climbOf(many), seen = [...ST.bestThen(told, climb)]
     eq('5000 laps, each a step', [seen.length, seen.every(([a, b]) => a === b), at.n <= 3 * many.length], [5000, true, true])
     const cmp = { rows: [100, -300, 69, -70, 5].map((dMs, i) => ({ n: i + 1, dMs })), straightsMs: -500, lapMs: -696 }
-    eq('the parts of two laps', ST.partsBetween(cmp), [{ name: 'Straights', ms: -500 }, { name: 'C2', ms: -300 }, { name: 'C1', ms: 100 }, { name: 'C4', ms: -70 }, { name: 'The rest', ms: 74 }])
+    eq('the parts of two laps', ST.partsBetween(cmp), [{ name: 'Straights', ms: -500 }, { name: 'C2', ms: -300 }, { name: 'C1', ms: 100 }, { name: 'The rest', ms: 4 }])
     eq('level laps name no part', ST.partsBetween({ rows: [{ n: 1, dMs: 40 }], straightsMs: -20, lapMs: 20 }), [{ name: 'All of the lap', ms: 20 }])
     eq('the corners a best loses in', ST.cornersLost(cmp), [{ n: 1, ms: 100 }])
   }
@@ -343,7 +343,7 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
   eq('...of one lap', words(lr, null), ['Brakes: from 30 m before the apex', 'Entry: 72 km/h', 'Slowest: 54 km/h', 'Exit: 65 km/h', 'Time: 2.500 s'])
   const brk = (a, b) => LE.factsOf({ ...lr, a: { ...lr.a, brakeM: a }, b: { ...lr.b, brakeM: b } }, 2.5, 'you')[0].text
   eq('its braking', [brk(30, 32), brk(30, 22), brk(null, 20), brk(20, null), brk(null, null)], ['from 30 m before the apex; you from 32 m, about the same place', 'from 30 m before the apex; you from 22 m, 8 m later', 'none found; you: from 20 m before it', 'from 20 m before the apex; you: none found', 'none found; you: none found'])
-  eq('its first line', [-120, 80, -45, 45, 4, -4].map((dMs) => LE.leadOf({ ...lr, dMs }, 2.5, 'you')), ['You lose 0.12 s here.', 'You are 0.08 s quicker here.', ...Array(2).fill('The two laps are level here, 0.05 s apart.'), ...Array(2).fill('The two laps are level here.')])
+  eq('its first line', [-120, 80, -45, 45, 4, -4].map((dMs) => LE.leadOf({ ...lr, dMs }, 2.5, 'you')), ['You lose 0.12 s here.', 'The two laps are level here, 0.08 s apart.', ...Array(2).fill('The two laps are level here, 0.05 s apart.'), ...Array(2).fill('The two laps are level here.')])
   eq('...of one lap', LE.leadOf(lr, 2.5, null), '2.50 s from entry to exit.')
   eq('...of one\'s own two', LE.leadOf(lr, 2.5, 'your other lap'), 'Your other lap loses 0.12 s here.')
   FM.setUnits(true)
