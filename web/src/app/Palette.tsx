@@ -10,7 +10,7 @@ import { playQuickest } from './pass'
 import { pickCues } from './Cues'
 import { HUE, U } from './format'
 import { pickUnits, SHARE } from './Menus'
-import { CORNER_VIEWS, GROUPS, resetSizes, setPanels, showTab, toggleMax } from './panels'
+import { CORNER_VIEWS, GROUPS, phone, resetSizes, setPanels, showTab, toggleMax } from './panels'
 import { pickedRef, store } from './store'
 import { FINDER_NONE, matches, type Named } from './paletteRank'
 import { forKeys, MAC, ROWS, runs, WALK } from './shortcutRows'
@@ -64,8 +64,8 @@ function own(): Entry[] {
     ...(timed ? [e('Compare', 'Compare laps…', () => setPanels({ picker: true }))] : []),
     ...(st.cross || pickedRef(st) !== null ? [e('Compare', 'Stop comparing', () => store.set({ refLapN: null, cross: false }))] : []),
     ...(timed ? SHARE.filter((x) => many || !x[3]).map(([, name, run]) => e('Share', name(), () => run(from))) : []),
-    ...(['video', 'map', 'chart', 'side'] as const).map((a) => e('Layout', `${{ video: 'Video', map: 'Track map', chart: 'Chart', side: 'Tabs' }[a]}: fill the page, or back`, () => toggleMax(a))),
-    e('Layout', 'First panel sizes', resetSizes),
+    ...(phone.matches ? [] : ['video', 'map', 'chart', 'side'] as const).map((a) => e('Layout', `${{ video: 'Video', map: 'Track map', chart: 'Chart', side: 'Tabs' }[a]}: fill the page, or back`, () => toggleMax(a))),
+    ...(phone.matches ? [] : [e('Layout', 'First panel sizes', resetSizes)]),
     ...CORNER_VIEWS.map(([id, name]) => e('Corners', `Corners: ${name.toLowerCase()}`, () => showTab('corners', id))),
     ...GROUPS.flatMap((g) => g[2]).filter((id) => id === 'gmeter' ? s.g : (id !== 'sectors' && id !== 'splits') || s.stats?.sectors?.length).map((id) => e('Stats', `Stats: ${SECTION[id]}`, () => showTab('stats', id))),
     ...(s.stats?.idealSegs ? REPORTS.map(([id, name]) => e('Export', name, () => { showTab('stats', 'session'); then(`button[data-report=${id}]`) })) : []),
