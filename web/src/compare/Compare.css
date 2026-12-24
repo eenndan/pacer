@@ -1,0 +1,15 @@
+/* The studio (WEB-212): three layouts of the same parts. */
+.cs { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: var(--s4) var(--s5); width: 100%; max-width: 1720px; margin: 0 auto; padding: var(--s4) var(--gutter) var(--s6); }
+.cs-bar { grid-column: 1 / -1; min-width: 0; } .cs[aria-busy] > .cs-tray { grid-column: 1 / -1; }
+.cs-main { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; } .cs-side { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
+.cs-stage { min-width: 0; } .cs-wait { display: grid; place-items: center; margin: 0; color: #b4b4bd; font-size: 14px; }
+/* The player in the laps' own colours, whichever two are on it. */
+.cs-stage[data-a="0"] .cmp { --c-me: var(--me); } .cs-stage[data-b="1"] .cmp { --c-rival: var(--rival); } .cs-stage[data-b="2"] .cmp { --c-rival: #f5f5f7; } .cs-stage[data-b="3"] .cmp { --c-rival: #ff8ad8; }
+.cs-stage .cmp { --c-h: max(240px, min(46vh, calc(100vh - 470px))); } .cs-stage .cmp-top { padding-bottom: 8px; } .cs-stage .cmp[data-full] { --c-h: 100dvh; }
+.cs-mid { display: flex; flex-direction: column; } .cs-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--s5); }
+.cs-phone { display: flex; flex-direction: column; gap: var(--s3); padding-top: var(--s2); }
+/* The pictures stay while the rest goes by under them. */
+.cs-pin { position: sticky; z-index: 5; top: var(--bar-t, 0px); margin-inline: calc(-1 * var(--gutter)); background: var(--bg); } .cs-pin .cmp-parts { display: none; } .cs-pin .cmp-scrub { height: 56px; } .cs-pin .cmp-tune, .cs-pin .cmp-top { display: none !important; }
+.cs-pin .cmp-stage[data-n="1"] { --ar: 1.45; }
+.cs-tab { min-height: 60vh; }
+.cs-keys { margin: 0; } .cs-keys > div { display: flex; gap: var(--s4); min-height: 36px; align-items: center; } .cs-keys dt { width: 72px; font-weight: 700; } .cs-keys dd { margin: 0; color: var(--fg-2); }

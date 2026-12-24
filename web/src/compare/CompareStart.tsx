@@ -1,0 +1,71 @@
+// The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
+import { lapsOf } from '../community/reader'
+import { Avatar } from '../kit/Avatar'
+import { Icon } from '../kit/Icon'
+import { Skeleton } from '../kit/controls'
+import { DeltaPill, LapTime } from '../kit/marks'
+import { TrackArt } from '../kit/TrackArt'
+import { api } from '../social/api'
+import type { LapPost } from '../social/contracts'
+import { to } from '../social/routes'
+import { useAsync } from '../social/ui'
+import { nameOf } from './CompareStage'
+import { openTwo } from './Picker'
+import { recents } from './storeLaps'
+import { LEVEL_S } from './types'
+import './CompareStart.css'
+
+interface Pair { ref: LapPost; own: LapPost }
+const flat = <T,>(a: readonly (T | null | undefined)[]): T[] => a.filter((x): x is T => x != null)
+
+async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; close: Pair[] }> {
+  const me = await api.me(), [pages, book, learn] = await Promise.all([me ? api.trackPages() : Promise.resolve([]), api.recordBook(), me ? api.learnFrom().catch(() => null) : null])
+  const mine = flat(await Promise.all(pages.map(async (t): Promise<Pair | null> => {
+    const [own] = await api.myLaps(t.track.id, { limit: 1 }).catch(() => [])
+    if (!own) return null
+    const board = await api.leaderboard(t.track.id, { vehicleClass: own.vehicleClass }), ref = board.find((e) => e.post.author.id !== own.author.id)?.post
+    return ref ? { ref, own } : null
+  }))).sort((a, b) => b.own.createdAt - a.own.createdAt)
+  const best = learn ? await api.post(learn.mine.id).catch(() => null) : null
+  const ahead = learn && best ? learn.laps.filter((l) => l.post.id !== mine[0]?.ref.id || learn.laps.length === 1).map((l): Pair => ({ ref: l.post, own: best })) : []
+  const kept = recents().filter((r) => !r.ids.some((i) => /^(open-|rec:)/.test(i))).slice(0, 6), found = await lapsOf(kept.flatMap((r) => r.ids.slice(0, 2)))
+  const last = flat(kept.map((r): Pair | null => { const [ref, own] = r.ids.map((i) => found.get(i)); return ref && own ? { ref, own } : null }))
+  const tight = book.flatMap((t) => t.classes.flatMap((c) => (c.marginS !== null && c.marginS > 0 ? [{ id: t.track.id, c }] : []))).sort((a, b) => a.c.marginS! - b.c.marginS!).slice(0, 7)
+  const close = flat(await Promise.all(tight.map(async ({ id, c }): Promise<Pair | null> => { const [a, b] = await api.leaderboard(id, { vehicleClass: c.vehicleClass }); return a && b ? { ref: a.post, own: b.post } : null })))
+  return { mine, ahead, last, close }
+}
+
+function Half(props: { post: LapPost; slot: 0 | 1 }) {
+  const { post, slot } = props, poster = post.media?.posterUrl
+  return <span class="cv-half" data-slot={slot}>{poster ? <img src={poster} alt="" loading="lazy" decoding="async" /> : <TrackArt line={post.trace} zoom={1.25} turn={slot ? 0 : 0} />}</span>
+}
+function PairCard(props: { pair: Pair; big?: boolean }) {
+  const { pair: { ref, own }, big } = props, name = `${nameOf(own)} and ${nameOf(ref)} at ${ref.track.name}`
+  const side = (p: LapPost, slot: 0 | 1) => <span class="cv-side" data-slot={slot}><Avatar user={p.author} size={big ? 40 : 28} /><span><b>{nameOf(p)}</b><LapTime s={p.lapTimeS} /></span></span>
+  return (
+    <a class={`cv-card ${big ? 'big' : ''}`} href={to.compare(ref.id, own.id)} aria-label={`Compare ${name}`}>
+      <span class="cv-pic" data-theme="dark"><Half post={ref} slot={0} /><Half post={own} slot={1} /><span class="cv-scrim" />{side(ref, 0)}{side(own, 1)}<DeltaPill s={own.lapTimeS - ref.lapTimeS} level={LEVEL_S} size={big ? 'l' : 'm'} class="cv-gap" /></span>
+      <span class="cv-foot"><b>{ref.track.name}</b><small>{ref.vehicleClass === own.vehicleClass ? ref.vehicleClass : `${own.vehicleClass} v ${ref.vehicleClass}`}</small></span>
+    </a>
+  )
+}
+export function CompareStart() {
+  const got = useAsync(pairs, []), d = got.data, hero = d ? d.mine[0] ?? d.close[0] : null
+  const row = (title: string, all: Pair[]) => (all.length ? <section class="cv-row"><h2 class="k-head">{title}</h2><div class="cv-strip">{all.map((p) => <PairCard key={`${p.ref.id} ${p.own.id}`} pair={p} />)}</div></section> : null)
+  return (
+    <div class="k-page cv">
+      <header class="cv-top">
+        <h1 class="k-title" tabIndex={-1}>Compare</h1>
+        <button type="button" class="k-btn primary" onClick={() => openTwo((a, b) => { location.hash = to.compare(...(a.post.lapTimeS <= b.post.lapTimeS ? [a.key, b.key] : [b.key, a.key])) })}><Icon name="plus" size={20} />Pick two laps</button>
+      </header>
+      {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}
+      {!d ? <><Skeleton ratio="16 / 7" radius={18} /><div class="cv-strip">{[0, 1, 2, 3].map((i) => <span key={i} class="cv-card"><Skeleton ratio="4 / 3" radius={18} /></span>)}</div></> : <>
+        {hero ? <section class="cv-hero"><h2 class="k-head">{d.mine[0] ? (hero.ref.lapTimeS <= hero.own.lapTimeS ? 'You against the record' : 'You and who is next') : 'The closest record'}</h2><PairCard pair={hero} big /></section> : null}
+        {row('Just ahead of you', d.ahead)}
+        {row('Your last comparisons', d.last)}
+        {row('Your other tracks', d.mine.slice(1))}
+        {row('Close fights', d.close.filter((p) => p !== hero))}
+      </>}
+    </div>
+  )
+}

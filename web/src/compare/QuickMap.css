@@ -1,0 +1,12 @@
+.cs-map { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.cs-map-box { position: relative; width: 100%; aspect-ratio: 1 / .82; border-radius: var(--r-l); overflow: hidden; background: var(--sf1); touch-action: manipulation; }
+.cs-map-box.hot { cursor: pointer; }
+.cs-map-box > canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .cs-map-box > canvas + canvas { pointer-events: none; }
+.cs-tip { position: absolute; left: 0; top: 0; z-index: 3; padding: 6px 10px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none; } .cs-tip[hidden] { display: none; } .cs-tip b { margin-right: 8px; }
+.cs-map-whole { position: absolute; z-index: 2; right: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 99px; background: var(--sf3); color: var(--fg); font-size: 13px; font-weight: 650; }
+.cs-map-foot { display: flex; align-items: center; gap: var(--s2); } .cs-map-foot > .k-seg { flex: 1; min-width: 0; } .cs-map-foot > .k-seg button { padding: 0 6px; font-size: 13px; }
+.cs-map-foot > .k-btn { min-height: 44px; }
+.cs-map-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; } .cs-map-line > span { display: inline-flex; align-items: center; gap: 6px; } .cs-map-line .of { color: var(--fg-3); margin-left: -8px; }
+/* In the videos' place. */
+.cs-map.on-stage { position: absolute; inset: 0; gap: 0; } .cs-map.on-stage .cs-map-box { flex: 1; aspect-ratio: auto; border-radius: 0; background: #0b0b0d; }
+.cs-map.on-stage .cs-map-foot { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: 14px; justify-content: space-between; } .cs-map.on-stage .cs-map-foot > .k-seg { flex: 0 1 340px; }

@@ -4,11 +4,10 @@
 import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { reducedMotion } from '../kit/theme'
 import type { LapPost, LapTelemetry, Track } from '../social/contracts'
-import type { Clip } from '../social/clipSync'
 import { atFraction } from '../social/maths'
 import { askCompare } from './ask'
 import { WHOLE, held } from './chartDraw'
-import { type Channel, type CompareAnswer, type Lock, MAX_LAPS, type Part, type Span } from './types'
+import { type Channel, type CompareAnswer, type CompareEngine, type Lock, MAX_LAPS, type Part, type Span } from './types'
 
 /** A lap in the tray. */
 export interface Slot {
@@ -20,9 +19,6 @@ export interface Slot {
   local?: boolean
   failed?: string
 }
-/** What plays: two videos, one, or the lap's own clock. */
-export interface Engine extends Clip { rate: number; step(n: number): void; sound?: 'off' | 'a' | 'b' }
-
 export interface State {
   slots: Slot[]
   outline: Track['outline']
@@ -30,12 +26,13 @@ export interface State {
   answer: CompareAnswer | null
   /** Whose losses are listed: an index into slots, never 0 once there are two. */
   focus: number
-  window: Span; part: number | null
+  /** What charts and map show, and what the videos keep to: a hand on the chart moves the first at once, the second when it rests. */
+  window: Span; stretch: Span
+  part: number | null
   sync: Lock
   playing: boolean; rate: number; loop: boolean
   channels: Channel[]
   pair: [number, number]
-  sound: 'off' | 'a' | 'b'
   race: boolean
 }
 type Hear = () => void
@@ -48,11 +45,15 @@ const channelsKept = (): Channel[] => {
 export const ALL: readonly Channel[] = ['delta', 'speed', 'across', 'along', 'pedals']
 
 export class Studio {
-  s: State = { slots: [], outline: [], answer: null, focus: 0, window: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: false, channels: channelsKept(), pair: [0, 1], sound: 'off', race: false }
+  s: State = { slots: [], outline: [], answer: null, focus: 0, window: WHOLE, stretch: WHOLE, part: null, sync: 'place', playing: false, rate: 1, loop: true, channels: channelsKept(), pair: [0, 1], race: false }
   at = 0
   /** Where the pointer is while the lap plays: a second, thin line. */
   hover: number | null = null
-  engine: Engine | null = null
+  /** The player's (ComparePlayer.tsx `sync`). */
+  readonly sync: { current: CompareEngine | null } = { current: null }
+  get engine(): CompareEngine | null { return this.sync.current }
+  /** Play once the player has gone to the new stretch. */
+  start = false
   private readonly heard = new Set<Hear>()
   private readonly moved = new Set<Hear>()
   private turn = 0
@@ -100,11 +101,12 @@ export class Studio {
   setSlots(slots: Slot[], focus?: number): void {
     const was = this.s.slots[this.s.focus]?.key, kept = slots.findIndex((x) => x.key === was), mine = slots.findIndex((x, i) => i > 0 && x.post.mine)
     const f = slots.length < 2 ? 0 : focus ?? (kept > 0 ? kept : mine > 0 ? mine : 1)
-    // The two on video: the reference and the focus lap, unless they were chosen and are both still there.
-    this.set({ slots, answer: null, focus: f, part: null, window: WHOLE, loop: false, pair: [0, f || Math.min(1, slots.length - 1)] })
-    if (this.engine) this.engine.stretch = null
+    // The two on video: the reference and the focus lap.
+    this.set({ slots, answer: null, focus: f, part: null, window: WHOLE, stretch: WHOLE, race: false, sync: 'place', pair: [0, f || Math.min(1, slots.length - 1)] })
     void this.ask()
   }
+  /** Whose losses are listed, and whose video plays beside the reference's. */
+  look(i: number): void { if (i) this.set({ focus: i, pair: [0, i] }) }
   update(key: string, p: Partial<Slot>): void {
     if (!this.s.slots.some((x) => x.key === key)) return
     this.set({ slots: this.s.slots.map((x) => (x.key === key ? { ...x, ...p } : x)) })
@@ -131,13 +133,11 @@ export class Studio {
       if (turn !== this.turn) return
       this.set({ answer, part: this.wanted === null ? null : this.partNamed(this.wanted) })
       this.wanted = null
-      if (this.s.part !== null && !this.windowWanted) this.set({ window: this.stretchOf(this.s.part) })
-      this.windowWanted = false
+      if (this.s.part !== null) { const w = this.stretchOf(this.s.part), { at } = this; this.set({ window: w, stretch: w }); if (at < w[0] || at > w[1]) this.moveTo(w[0]) }
     } catch (e) { console.warn('[compare]', e) }
   }
   /** The part the address names, until there are parts: `c4`, or its place in the list. */
   wanted: string | null = null
-  windowWanted = false
   private partNamed(name: string): number | null {
     const { parts } = this.s.answer ?? { parts: [] as Part[] }, i = name.startsWith('c') ? parts.findIndex((p) => p.corner === Number(name.slice(1))) : Number(name)
     return parts[i] ? i : null
@@ -157,37 +157,28 @@ export class Studio {
     const brake = c ? Math.min(...c.laps.map((l) => (l.brakeM === null ? c.enter : c.apex - l.brakeM / m))) : p.from
     return held([Math.max(0, Math.min(p.from, brake) - pad), Math.min(1, p.to + pad)], 0.01)
   }
-  /** What a tap on a loss does: the videos loop there, slowly, and every chart and map goes to the same window. */
+  /** What a tap on a loss does: both videos loop there, slowly, and every chart and map goes to the same window. */
   select(i: number, play = !reducedMotion()): void {
-    const window = this.stretchOf(i), slow = this.s.part === null ? 0.5 : this.s.rate
-    this.set({ part: i, window, loop: true, rate: slow })
-    const e = this.engine
-    if (e) { e.rate = slow; e.stretch = window }
-    this.moveTo(window[0])
-    if (e && play && !e.playing) e.toggle()
+    const w = this.stretchOf(i), slow = this.s.part === null || this.s.race ? 0.5 : this.s.rate
+    this.start = play
+    this.set({ part: i, window: w, stretch: w, loop: true, rate: slow, race: false, sync: 'place' })
   }
   /** The whole lap again. */
-  whole(): void {
-    this.set({ part: null, window: WHOLE, loop: false, rate: 1 })
-    if (this.engine) { const { at } = this; this.engine.stretch = null; this.engine.rate = 1; if (!this.engine.playing) this.engine.seek(at) }
-  }
+  whole(): void { this.set({ part: null, window: WHOLE, stretch: WHOLE, rate: 1 }) }
+  private resting: ReturnType<typeof setTimeout> | undefined
+  /** A hand on a chart or the map. */
   zoom(window: Span): void {
-    this.set({ window, ...(window[1] - window[0] >= 0.999 ? { part: null, loop: false } : {}) })
-    if (this.engine) this.keepStretch(this.s.loop ? window : null)
+    const all = window[1] - window[0] >= 0.999
+    this.set({ window, ...(all ? { part: null } : {}) })
+    clearTimeout(this.resting)
+    this.resting = setTimeout(() => this.set({ stretch: this.s.window }), all ? 0 : 260)
   }
-  setLoop(loop: boolean): void {
-    this.set({ loop })
-    this.keepStretch(loop ? this.s.window : null)
+  /** All laps leave the line together, at real speed. */
+  runRace(on: boolean): void {
+    this.start = on
+    this.set(on ? { race: true, sync: 'moment', loop: false, part: null, window: WHOLE, stretch: WHOLE, rate: 1 } : { race: false, sync: 'place', loop: true, rate: 1 })
+    if (on) this.seek(0)
   }
-  /** Changes the loop without a jump, where the cursor is inside it. */
-  private keepStretch(s: Span | null): void {
-    const e = this.engine
-    if (!e) return
-    const at = this.at
-    e.stretch = s
-    if (!s || (at >= s[0] && at <= s[1])) e.seek(at)
-  }
-  setRate(rate: number): void { this.set({ rate }); if (this.engine) this.engine.rate = rate }
 
   /** Whole milliseconds the focus lap loses (+) in a part. */
   lossMs(i: number, of = this.s.focus): number { const p = this.s.answer?.parts[i]; return p ? p.ms[of]! - p.ms[0]! : 0 }

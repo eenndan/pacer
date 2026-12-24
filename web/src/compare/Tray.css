@@ -1,0 +1,12 @@
+[data-slot] { --ink: var(--me); } [data-slot="1"] { --ink: var(--rival); } [data-slot="2"] { --ink: var(--third); } [data-slot="3"] { --ink: var(--fourth); }
+.cs-dot { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 11px; line-height: 1; font-weight: 800; font-style: normal; }
+.cs-tray { display: flex; gap: var(--s2); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cs-lap { position: relative; display: flex; align-items: center; gap: 10px; flex: 0 1 280px; min-width: 212px; min-height: 56px; padding: 0 var(--s3) 0 10px; border: 0; border-radius: var(--r-m); background: var(--sf1); color: var(--fg); text-align: left; overflow: hidden; transition: background var(--d-2); }
+.cs-lap::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ink); }
+.cs-lap[data-focus] { background: var(--sf2); } @media (hover: hover) { .cs-lap:hover { background: var(--sf3); } }
+.cs-face { position: relative; flex: none; } .cs-face > .cs-dot { position: absolute; right: -4px; bottom: -3px; box-shadow: 0 0 0 2px var(--sf1); }
+.cs-lap .who { flex: 1; min-width: 0; } .cs-lap .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; } .cs-lap small { display: block; font-size: 12px; line-height: 16px; color: var(--fg-2); }
+.cs-lap .fig { flex: none; text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; } .cs-lap .fig small { font-weight: 700; } .cs-lap .fig .k-time small { display: inline; } .cs-lap [data-is=gain] { color: var(--gain); } .cs-lap [data-is=loss] { color: var(--loss); }
+.cs-add { display: inline-flex; align-items: center; gap: var(--s2); flex: none; min-height: 56px; padding: 0 var(--s4); border: 0; border-radius: var(--r-m); background: none; box-shadow: inset 0 0 0 1.5px var(--hair-2); color: var(--fg); font-size: 14px; font-weight: 650; } @media (hover: hover) { .cs-add:hover { background: var(--sf1); } }
+.cs-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .cs-share > .k-btn { flex: 1 0 auto; } .cs-share-no { margin: 0; }
+@media (max-width: 767px) { .cs-tray { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } .cs-lap { min-width: 196px; min-height: 52px; } .cs-add { min-height: 52px; } }
