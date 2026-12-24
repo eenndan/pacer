@@ -26,7 +26,7 @@ function named(name: string | null, tracks: readonly Track[]): string {
   const has = (n: string) => tracks.some((t) => t.name.toLowerCase() === n.toLowerCase()), base = (name ?? 'My track').slice(0, 54)
   for (let i = 1; ; i++) { const n = i > 1 ? `${base} ${i}` : base; if (!has(n)) return n }
 }
-export async function keepLap(slot: Slot, is: { vehicleClass: VehicleClass; conditions: Conditions }): Promise<LapPost> {
+export async function keepLap(slot: Slot, is: { vehicleClass: VehicleClass; conditions: Conditions }, video = true): Promise<LapPost> {
   if (!slot.local) return api.post(slot.key)
   const from = await sourceOf(slot.key)
   if (!from) throw new Error('This lap is not in this browser any more.')
@@ -35,7 +35,7 @@ export async function keepLap(slot: Slot, is: { vehicleClass: VehicleClass; cond
   const trace = traceOfLap(s, lap)
   if (!trace) throw new Error('This lap has no line that can be compared.')
   const tracks = await api.tracks(), track = tracks.find((t) => t.id === slot.post.track.id) ?? trackOfLine(trace, tracks), open = store.get()
-  const film = open.session === s && open.files.length > 0 && canClip()
+  const film = video && open.session === s && open.files.length > 0 && canClip()
   const post = await api.share({ track: track ? { id: track.id } : { name: named(s.track.name, tracks) }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(s, lap) ?? undefined, ...is, caption: '', visibility: 'private', video: film, ...(open.session === s && open.demo ? { demo: true as const } : {}) })
   await remember(s, lap.n, post.id, post.track.id)
   if (film) void import('../social/clips').then((m) => m.makeClip(post.id, s, open.files, lap))

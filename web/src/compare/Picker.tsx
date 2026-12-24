@@ -108,13 +108,16 @@ export const openPicker = (st: Studio, at?: number): void => void openSheet({ ti
 
 /** From nothing: first where, then whose. */
 function Start(props: { close: () => void; onPair: (a: Slot, b: Slot) => void }) {
-  const tracks = useAsync(async () => { const all = await api.trackPages(), mine = await Promise.all(all.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => []))); return all.map((t, i) => ({ t, mine: mine[i]!.length > 0 })).filter((x) => x.t.laps > 1).sort((a, b) => Number(b.mine) - Number(a.mine) || b.t.laps - a.t.laps) }, [], 'still')
-  const [at, go] = useState<TrackPage | null>(null), [one, take] = useState<Slot | null>(null)
-  if (!at) return <div class="cp-tracks">{tracks.data ? tracks.data.map(({ t, mine }) => (
-    <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
+  const tracks = useAsync(async () => { const all = await api.trackPages(), mine = await Promise.all(all.map((t) => api.myLaps(t.track.id, { limit: 1 }).catch(() => []))), friends = new Set((await friendLaps().catch(() => [])).map((p) => p.track.id)); return all.map((t, i) => ({ t, mine: mine[i]!.length > 0, friend: friends.has(t.track.id) })).filter((x) => x.t.laps > 1 || x.mine || x.friend).sort((a, b) => Number(b.friend) - Number(a.friend) || Number(b.mine) - Number(a.mine) || b.t.laps - a.t.laps) }, [], 'still')
+  const recs = useAsync(async () => [...(await openSlots()).slots.slice(0, 12), ...(await librarySlots())], [], 'still').data ?? []
+  const [at, go] = useState<TrackPage | 'mine' | null>(null), [one, take] = useState<Slot | null>(null)
+  const pick = (x: Slot): void => { if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }
+  if (!at) return <div class="cp-tracks">{tracks.data && recs.length > 1 ? <button type="button" onClick={() => go('mine')}><span class="art"><TrackArt line={recs[0]!.post.trace} /></span><b>My recordings</b><small>{recs.length} laps</small></button> : null}{tracks.data ? tracks.data.map(({ t, mine, friend }) => (
+    <button key={t.track.id} type="button" onClick={() => go(t)}><span class="art"><TrackArt line={{ x: t.track.outline.map((p) => p[0]), y: t.track.outline.map((p) => p[1]) }} /></span><b>{t.track.name}</b><small>{friend ? "Friends' laps" : mine ? 'You drive here' : `${t.drivers} drivers`}</small></button>)) : [0, 1, 2, 3].map((i) => <Skeleton key={i} ratio="1" radius={18} />)}</div>
   return <>
-    <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : 'Pick the first lap'}</span></div>
-    <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={(x) => { if (!one) take(x); else if (one.key === x.key) take(null); else { const why = fits(one, x); if (why) toast(why, { bad: true }); else { props.close(); props.onPair(one, x) } } }} />
+    <div class="cp-pair"><button type="button" class="k-btn small" onClick={() => { go(null); take(null) }}><Icon name="caret-left" size={18} />{at === 'mine' ? 'My recordings' : at.track.name}</button><span class="k-meta">{one ? `${nameOf(one.post)}, and?` : 'Pick the first lap'}</span></div>
+    {at === 'mine' ? <div class="cp">{recs.map((x) => <LapRow key={x.key} slot={x} beside={one?.post.lapTimeS ?? null} on={one?.key === x.key} onPick={() => pick(x)} />)}</div>
+      : <LapsOf trackId={at.track.id} focus={one?.post ?? null} ref_={one} taken={(k) => one?.key === k} onPick={pick} />}
   </>
 }
 export const openTwo = (onPair: (a: Slot, b: Slot) => void): void => void openSheet({ title: 'Pick two laps', tall: 0.88 }, (close) => <Start close={close} onPair={onPair} />)

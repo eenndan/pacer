@@ -156,9 +156,9 @@ export async function sendSlots(from: HTMLElement | null, slots: readonly Slot[]
   const other = slots.find((x) => x !== own && x === slots[0]) ?? slots.find((x) => x !== own)
   const go = async (post: LapPost, beside: LapPost | null) => openSendFriend(from, { post, vs: beside, reply })
   if (!own.local) return go(await api.post(own.key), other && !other.local ? other.post : null)
-  let post: LapPost | null = null
-  await openSheet({ title: 'About this lap' }, (close) => <About slot={own} done={async (is) => { post = await keepLap(own, is); close() }} />)
-  if (post) setTimeout(() => void go(post!, other && !other.local ? other.post : null), 220)
+  let post: LapPost | null = null, beside = other && !other.local ? other.post : null
+  await openSheet({ title: 'About this lap' }, (close) => <About slot={own} done={async (is) => { post = await keepLap(own, is); if (other?.local) beside = await keepLap(other, is, false); close() }} />)
+  if (post) setTimeout(() => void go(post!, beside), 220)
 }
 /** From the send sheet, on a lap, a comparison or an analysis. */
 export async function sendWhat(from: HTMLElement | null, w: Attach): Promise<void> {

@@ -135,6 +135,7 @@ function Page({ session: s, close }: { session: Session; close: (then?: () => vo
         <div class="db-acts">
           <button type="button" class="go" onClick={() => close(openWhere)}>See where the time is</button>
           {prev ? <button type="button" onClick={compare}>Compare with your previous best</button> : null}
+          <button type="button" onClick={() => close(() => void import('../friends/Choices').then((m) => m.openChoices(`open-${best.n}`)).catch((e) => { console.error(e); store.set({ error: "That didn't load. Try again." }) }))}>Compare this lap</button>
           <button type="button" onClick={() => close(() => (location.hash = '#/recap/open'))}>Recap</button>
           <button type="button" onClick={share}>Share</button>
           <button type="button" onClick={() => close()}>Open analysis</button>

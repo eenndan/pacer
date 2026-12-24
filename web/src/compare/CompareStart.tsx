@@ -1,5 +1,6 @@
 // The way in with nothing chosen (WEB-212): my best against the record, who is just ahead of me, what I compared last, the closest fights here.
 import { lapsOf } from '../community/reader'
+import { lapTime } from '../app/format'
 import { Avatar } from '../kit/Avatar'
 import { Icon } from '../kit/Icon'
 import { Skeleton } from '../kit/controls'
@@ -15,12 +16,15 @@ import { nameOf } from './CompareStage'
 import { openTwo } from './Picker'
 import { recents } from './storeLaps'
 import { LEVEL_S } from './types'
+import { bestOfEach, friendLaps } from '../friends/letters'
+import { myBestBeside, fromPost } from './storeLaps'
+import Choices from '../friends/Choices'
 import './CompareStart.css'
 
 interface Pair { ref: LapPost; own: LapPost }
 const flat = <T,>(a: readonly (T | null | undefined)[]): T[] => a.filter((x): x is T => x != null)
 
-async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; close: Pair[] }> {
+async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; close: Pair[]; friends: Pair[] }> {
   const me = await api.me(), [pages, book, learn] = await Promise.all([me ? api.trackPages() : Promise.resolve([]), api.recordBook(), me ? api.learnFrom().catch(() => null) : null])
   const mine = flat(await Promise.all(pages.map(async (t): Promise<Pair | null> => {
     const [own] = await api.myLaps(t.track.id, { limit: 1 }).catch(() => [])
@@ -34,8 +38,10 @@ async function pairs(): Promise<{ mine: Pair[]; ahead: Pair[]; last: Pair[]; clo
   const last = flat(kept.map((r): Pair | null => { const [ref, own] = r.ids.map((i) => found.get(i)); return ref && own ? { ref, own } : null })).filter((p, i, all) => all.findIndex((x) => x.ref.id === p.ref.id && x.own.id === p.own.id) === i)
   const tight = book.flatMap((t) => t.classes.flatMap((c) => (c.marginS !== null && c.marginS >= 0.15 ? [{ id: t.track.id, c }] : []))).sort((a, b) => a.c.marginS! - b.c.marginS!).slice(0, 7)
   const close = flat(await Promise.all(tight.map(async ({ id, c }): Promise<Pair | null> => { const [a, b] = await api.leaderboard(id, { vehicleClass: c.vehicleClass }); return a && b ? { ref: a.post, own: b.post } : null })))
+  // What friends sent (WEB-229), each against my best there, shared or not.
+  const friends = flat(await Promise.all(bestOfEach(await friendLaps()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map(async (ref): Promise<Pair | null> => { const own = await myBestBeside(fromPost(ref)); return own ? { ref, own: own.post } : null })))
   const both = (p: Pair) => [p.ref.id, p.own.id].sort().join(' '), shown = new Set([...mine, ...ahead].map(both))
-  return { mine, ahead, last, close: close.filter((p) => !shown.has(both(p))) }
+  return { friends, mine, ahead, last, close: close.filter((p) => !shown.has(both(p))) }
 }
 
 function Half(props: { post: LapPost; slot: 0 | 1 }) {
@@ -53,7 +59,7 @@ function PairCard(props: { pair: Pair; big?: boolean }) {
   )
 }
 export function CompareStart() {
-  const got = useAsync(pairs, []), d = got.data, hero = d ? d.mine[0] ?? d.close.find((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4) ?? d.close[0] : null
+  const got = useAsync(pairs, []), d = got.data, hero = d ? d.friends[0] ?? d.mine[0] ?? d.close.find((p) => p.own.lapTimeS - p.ref.lapTimeS >= 0.4) ?? d.close[0] : null
   const row = (title: string, all: Pair[]) => (all.length ? <section class="cv-row"><h2 class="k-head">{title}</h2><div class="cv-strip">{all.map((p) => <PairCard key={`${p.ref.id} ${p.own.id}`} pair={p} />)}</div></section> : null)
   return (
     <div class="k-page cv">
@@ -63,7 +69,10 @@ export function CompareStart() {
       </header>
       {got.error ? <p class="k-meta">{got.error} <button type="button" class="k-btn small" onClick={got.retry}>Try again</button></p> : null}
       {!d ? <><Skeleton ratio="16 / 7" radius={18} /><div class="cv-strip">{[0, 1, 2, 3].map((i) => <span key={i} class="cv-card"><Skeleton ratio="4 / 3" radius={18} /></span>)}</div></> : <>
-        {hero ? <section class="cv-hero"><h2 class="k-head">{d.mine[0] ? (hero.ref.lapTimeS <= hero.own.lapTimeS ? 'You against the record' : 'You and who is next') : 'The record and who is after it'}</h2><PairCard pair={hero} big /></section> : null}
+        {d.mine[0] || d.friends[0] ? null : <Choices few={4} lone head={(x) => <h2 class="k-head">Your {lapTime(x.post.lapTimeS)}{x.local ? '' : ` at ${x.post.track.name}`}</h2>} />}
+        {hero ? <section class="cv-hero"><h2 class="k-head">{hero === d.friends[0] ? `You and ${hero.ref.author.name}` : d.mine[0] ? (hero.ref.lapTimeS <= hero.own.lapTimeS ? 'You against the record' : 'You and who is next') : 'The record and who is after it'}</h2><PairCard pair={hero} big /></section> : null}
+        {row('Friends', d.friends.slice(1))}
+        {hero === d.friends[0] ? row('You against the record', d.mine.slice(0, 1)) : null}
         {row('Just ahead of you', d.ahead)}
         {row('Your last comparisons', d.last)}
         {row('Your other tracks', d.mine.slice(1))}
