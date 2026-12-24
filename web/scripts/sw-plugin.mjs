@@ -13,8 +13,8 @@ const SKIP = /^(sw\.js|_headers|assets\/demo-.*\.mp4)$/
 const NAMED = 'core.wasm'
 const versioned = (dir) => `${NAMED}?v=${sha(readFileSync(join(dir, NAMED))).slice(0, 8)}`
 // Precached after the rest, and allowed to fail at install: the export and proxy workers
-// (mediabunny), both heavy and both optional to the journey, and the installed app's icons (WEB-127).
-const LATE = /^assets\/(export|proxy)\.worker-|^icons\//
+// and mediabunny, heavy and both optional to the journey, and the installed app's icons (WEB-127).
+const LATE = /^assets\/(media|export|proxy|mediabunny)\.worker-|^icons\//
 
 const sha = (b) => createHash('sha256').update(b).digest('hex')
 

@@ -2,19 +2,19 @@
    the panels, tables and swatches the session view's (app.css), so it is one app. */
 .soc, .soc-dialog { text-underline-offset: 3px; }
 .soc { max-width: 1120px; margin: 0 auto; padding: var(--s5) var(--gutter) var(--s8); min-width: 0; } .soc-tabs { margin: calc(-1 * var(--s3)) 0 var(--s5); }
-.soc h1, .soc h2 { max-width: none; } .soc h1:focus, .soc-top:focus, .soc [role=heading]:focus { outline: none; }
+.soc h1, .soc h2 { max-width: none; } .soc h1:focus, .soc [role=heading]:focus { outline: none; }
 .soc h2 { margin: 0 0 var(--s3); font-size: 17px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; }
 .soc a { color: inherit; text-decoration: none; } .soc a:hover { text-decoration: underline; }
 /* A person's link underlines the name, not the picture. */
-.soc a.soc-who:hover, .soc a.soc-rec-who:hover { text-decoration: none; } .soc a.soc-who:hover b, .soc-board a.soc-who:hover > span:last-child { text-decoration: underline; }
+.soc a.soc-who:hover { text-decoration: none; } .soc a.soc-who:hover b { text-decoration: underline; }
 .soc a.note, .soc a.soc-act { color: var(--dim); }
-.soc p, .soc-tile, .soc-comments li, .soc-track-page li a, .soc-new a, .soc-record li, .soc h1, .soc h2, .soc h3, .soc-track, .soc-legend, .soc-tag, .soc-stats dd, .soc-board th { overflow-wrap: anywhere; }
+.soc p, .soc-tile, .soc h1, .soc h2, .soc h3, .soc-legend, .soc-tag, .soc-stats dd { overflow-wrap: anywhere; }
 /* A Hebrew or Arabic name keeps its own direction to itself: the figures after it went to its other side (WEB-152). */
 .soc a, .soc b, .soc .note, .soc .tnum { unicode-bidi: isolate; }
 /* A long name (40 letters, a track 60) ends in dots or on the next line, never past the page (WEB-121). */
-.soc-by, .soc-by .soc-who, .soc-lap-what > *, .soc-legend > *, .soc-acts > * { min-width: 0; max-width: 100%; } .soc select { max-width: 100%; text-overflow: ellipsis; }
+.soc-by, .soc-by .soc-who, .soc-legend > *, .soc-acts > * { min-width: 0; max-width: 100%; } .soc select { max-width: 100%; text-overflow: ellipsis; }
 .soc .faster { color: var(--faster); } .soc .slower { color: var(--slower); } .soc .accent { color: var(--acc); }
-.soc-panel, .soc-card, .soc-tile { background: var(--panel); border: 1px solid transparent; border-radius: var(--r3); min-width: 0; }
+.soc-panel, .soc-tile { background: var(--panel); border: 1px solid transparent; border-radius: var(--r3); min-width: 0; }
 .soc-panel { padding: var(--s4); }
 .soc-map { display: block; width: 100%; height: 100%; } img.soc-map { object-fit: cover; border-radius: var(--r2); } .soc-av > img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .soc-err { color: var(--err); font-size: var(--t-s); margin: 0; }
@@ -34,9 +34,7 @@
 .soc-tags { display: inline-flex; flex-wrap: wrap; gap: var(--s1); }
 .soc-tag { padding: 2px var(--s2); border-radius: 999px; font-size: var(--t-xs); font-weight: 600; background: var(--raise); color: var(--dim); white-space: nowrap; }
 .soc-tag.own { background: var(--sel); color: var(--acc); }
-.soc-track { font-weight: 650; }
-.soc-time { font-size: var(--t-xl); font-weight: 650; line-height: 1.15; }
-.soc-caption { margin: 0; } .soc a.soc-named { color: var(--acc); }
+.soc a.soc-named { color: var(--acc); }
 .soc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .soc-act { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--r2);
   background: none; color: var(--dim); font-size: 14px; }
@@ -51,17 +49,6 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc a.soc-btn.primary, .soc-btn.primary { background: var(--g-heat) border-box; color: var(--on-flame); font-weight: 700; } .soc a.soc-btn.primary:hover, .soc-btn.primary:hover { filter: brightness(1.08); }
 
 /* ---- Home -------------------------------------------------------------------------------- */
-.soc-home { display: grid; grid-template-columns: minmax(0, 560px) 320px; grid-template-areas: "head rail" "feed rail"; justify-content: center; gap: var(--s3) var(--s8); align-items: start; }
-.soc-head { grid-area: head; } .soc-head .soc-filter { margin: var(--s3) 0 0; } .soc-head .note { margin-top: var(--s1); } .soc-what span { display: inline-block; }
-.soc-first { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); } .soc .soc-first > * { margin: 0; } .soc-first .note { margin-left: auto; }
-.soc-feed { grid-area: feed; min-width: 0; } .soc-rail { grid-area: rail; position: sticky; top: var(--s5); min-width: 0; }
-.soc-rail ul { list-style: none; margin: 0; padding: var(--s1) 0; background: var(--panel); border-radius: var(--r3); }
-.soc-rail li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s2); padding: var(--s2) var(--s4); }
-
-.soc-rec-track { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.soc .soc-rec-time { color: var(--acc); font-weight: 650; } .soc-rec-time, .soc-rec-track { line-height: 24px; }
-.soc-rec-who { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); min-height: 32px; }
-.soc-rec-who .soc-av { width: 22px; height: 22px; font-size: 9px; }
 .soc-thumb { display: block; position: relative; height: 210px; border-radius: var(--r2); background: var(--bg); }
 .soc-thumb.film { overflow: hidden; background: #000; }
 .soc-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -70,7 +57,6 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-thumb:hover .soc-play { background: var(--acc); fill: var(--on-acc); }
 .soc-badge { position: absolute; left: var(--s2); top: var(--s2); padding: 2px var(--s2); border-radius: 999px; background: var(--scrim); color: var(--fg);
   font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
-.soc-spark { width: 100%; height: 48px; margin-top: var(--s2); }
 .soc-more { display: flex; justify-content: center; align-items: center; gap: var(--s3); padding: var(--s5) 0; }
 .soc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); }
 .soc-tile { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s2); align-items: baseline; padding: var(--s3); }
@@ -82,42 +68,22 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 
 /* The first screen (WEB-102): the drop screen is above, so the laps start closer to it. */
 body.home .soc { padding-top: var(--s4); }
-.soc-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s4); }
 
 /* Finding a lap (WEB-105): one row, that scrolls in its own box where it has no room. */
-.soc .soc-file, .soc-here, .soc-local .link { min-height: 0; padding: var(--s1) 0; font-size: inherit; }
-.soc-bar1 { display: flex; align-items: center; border-bottom: 1px solid var(--hair); } .soc-bar1 > .k-tabs { flex: 1; border: 0; }
-.soc-bar1 > button[aria-expanded="true"] { background: var(--sf2); opacity: 1; }
-.soc-filters { margin-top: var(--s3) !important; display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; } .soc-filters > * { flex: none; }
-.soc .soc-filters select { width: 142px; font-size: 14px; color: var(--dim); } .soc-filters button { font-size: 14px; color: var(--dim); }
-.soc .soc-filters select[aria-label="Order"] { width: 186px; }
-.soc .soc-filters select.on, .soc-units button[aria-pressed="true"], .soc-filters button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
-.soc-search { display: flex; flex-direction: column; gap: var(--s4); } .soc-search .soc-head input { width: min(420px, 100%); margin-top: var(--s3); }
-.soc-search .soc-people { margin: 0; } .soc-search .soc-people a { display: flex; min-height: 52px; } .soc-mini { flex: none; width: 88px; height: 52px; }
+.soc-units button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
 
 /* Activity (WEB-105) */
 .soc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.soc-activity { display: flex; flex-direction: column; gap: var(--s4); align-items: flex-start; } .soc-activity > * { width: 100%; } .soc-activity > button { width: auto; }
-.soc-activity ol { list-style: none; margin: 0; padding: 0; } .soc-activity li { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-top: 1px solid var(--line); box-shadow: inset 3px 0 transparent; }
-.soc-activity li:first-child { border-top: 0; } .soc-activity li.new { box-shadow: inset 3px 0 var(--acc); }
-.soc-activity li p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; } .soc-activity li a { color: var(--fg); } .soc-activity li > .note { flex: none; text-align: right; }
 .soc-units { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); width: 100%; margin: 0; }
 
 /* Loading: the shape of what is coming, so nothing moves when it does. */
 .soc-skel { border-radius: var(--r3); background: var(--panel); animation: soc-pulse 1.4s ease-in-out infinite alternate; }
 .soc-skel.tile { height: 236px; } .soc-skel.head { height: 120px; margin-bottom: var(--s4); } .soc-skel.map { height: 320px; }
-.soc-rail .soc-skel.rec { box-sizing: content-box; height: 56px; border-radius: 0; }
 @keyframes soc-pulse { from { opacity: 1; } to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .soc-skel { animation: none; } }
 
 /* ---- a lap -------------------------------------------------------------------------------- */
-.soc-lap { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s4); align-items: start; }
-.soc-lap-head, .soc-lap > .soc-skel.head { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s2); }
-.soc h1.soc-hero { font-size: clamp(44px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -.01em; }
-.soc-lap-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-:is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: -10px; gap: 0; } :is(.soc-lap-head, .soc-session-head) .soc-act { padding: 0 10px; } :is(.soc-lap-head, .soc-session-head) .soc-acts select { margin: 0 10px; } .soc-lap-head .soc-acts > .soc-btn { margin: 0 var(--s2) 0 10px; }
-.soc-does-all { display: flex; flex-wrap: wrap; align-items: start; gap: 0 var(--s4); flex-basis: 100%; } .soc-does-all > .soc-also { flex: 1 1 min(420px, 100%); align-content: start; }
-.soc-follows { color: var(--fg); } .soc-lap-head .soc-by { justify-content: flex-start; gap: 0 var(--s1); } .soc-lap-head .soc-by > .note { margin-left: auto; white-space: nowrap; }
+.soc-follows { color: var(--fg); }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
   background: var(--raise); border: 1px solid var(--field); border-radius: var(--r2); min-width: 0; }
 /* WebKit draws a menu of its own at 22 px, whatever its height is said to be: so every browser gets this one (WEB-123). */
@@ -125,15 +91,9 @@ body.home .soc { padding-top: var(--s4); }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
 .soc-acts select { font-size: 14px; }
 /* With a video: the picture beside the map, the chart under both, being what seeks it. */
-.soc-lap.has-video { grid-template: "head head" "video map" "chart chart" / minmax(0, 1fr) minmax(0, 1fr); }
-.soc-lap.has-video > .soc-lap-head { grid-area: head; }
 @media (min-width: 701px) {
-  /* The picture and the trace that seeks it on one screen of a laptop: the head gives up its height. */
-  .has-video > .soc-lap-head { flex-flow: row wrap; align-items: center; gap: 0 var(--s4); }
-  .has-video > .soc-lap-head .soc-by, .has-video > .soc-lap-head .soc-caption { flex-basis: 100%; }
-  .soc .has-video h1.soc-hero { font-size: 40px; } 
-} .soc-lap.has-video > .soc-video { grid-area: video; } .soc-lap.has-video > .soc-lap-map { grid-area: map; } .has-video > .soc-lap-map { height: 100%; min-height: 240px; }
-.soc-lap.has-video > .soc-lap-chart { grid-area: chart; } .has-video > .soc-lap-chart { height: 240px; }
+  /* The picture and the trace that seeks it on one screen of a laptop: the head gives up its height. */ 
+}
 .soc-video { min-width: 0; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
 .soc-screen { position: relative; background: #000; max-height: 62vh; width: 100%; }
 .soc-screen video, .soc-screen img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -146,13 +106,8 @@ body.home .soc { padding-top: var(--s4); }
 .soc-controls button:hover { background: var(--raise); } .soc-controls .sound { margin-left: auto; color: var(--dim); } .soc-controls .sound[aria-pressed="true"] { color: var(--fg); }
 .soc-controls svg { width: 24px; height: 24px; fill: currentColor; } .soc-controls .sound svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* Out of the flow: WebKit takes a canvas's own size for its height here, and drawing it then moved the page (WEB-133). */
-.soc-map-hit { position: relative; height: 100%; touch-action: pan-y; cursor: crosshair; } .soc-map-hit > .soc-map { position: absolute; inset: 0; } .soc-map-hit > canvas { contain: size; } .soc-unsure { padding: 0 var(--s2) var(--s1); }
 .soc-lap-map { height: 340px; position: relative; padding: var(--s2); }
 /* The key has a line of its own under the map: over it, it lay on the corners' names (WEB-124). */
-.soc-lap-map:has(> .soc-key) { padding-bottom: 32px; }
-.soc-key { position: absolute; left: var(--s3); bottom: var(--s2); display: flex; align-items: center; gap: 6px; }
-.soc-key i { width: 72px; height: 6px; border-radius: 1px; background: linear-gradient(90deg, var(--v0), var(--v1), var(--v2), var(--v3)); }
-[data-theme=light] .soc-key i { background: linear-gradient(90deg, #7a2410, #c2410c, #e08a1e, #f2b84b); }
 .soc-lap-chart { height: 340px; display: flex; flex-direction: column; padding: var(--s2) var(--s2) var(--s1); }
 .soc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); margin: 0; padding: var(--s1) var(--s2); font-size: var(--t-s); }
 .soc-legend .sw { display: inline-block; width: 14px; margin-right: 6px; vertical-align: 4px; border-top: 2px solid var(--acc); }
@@ -165,22 +120,14 @@ body.home .soc { padding-top: var(--s4); }
 .soc-table thead th { height: 32px; color: var(--dim); font-size: var(--t-xs); font-weight: 600; }
 /* The thirds' headings wrap where a wide system font leaves them no room: on one line they held the table
    wider than a 360 px page, and than its panel at any width under 900. The leaderboard scrolls in its own box. */
-.soc-lap-sectors { overflow-x: auto; } .soc-lap-sectors thead th { white-space: normal !important; }
 .soc-table tr > :first-child { text-align: left; } .soc tr.mine { background: var(--sel); } .soc tr.mine .slower { color: var(--behind-lit, #ff7070); } .soc-table tbody tr:last-child > * { border-bottom: 0; }
-.soc-lap-sectors tbody tr:last-child > *, .soc-corners tbody tr:last-child > *, .soc-between tbody tr:last-child > * { font-weight: 650; border-top: 1px solid var(--line-2); }
-.soc-board tr > :nth-child(2) { text-align: left; width: 99%; max-width: 0; } .soc-board .soc-who { max-width: 100%; }
-.soc-board tbody a.tnum { font-weight: 650; }
-.soc-comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s4); font-size: 14px; }
-.soc-comments li { display: flex; gap: var(--s3); } .soc-comments li > div { flex: 1; } .soc-comments .soc-more-act { align-self: flex-start; margin: -10px 0; }
-.soc-more-act { justify-content: center; min-width: var(--tap); padding: 0; font-size: 20px; line-height: 1; } .soc-closed { margin: var(--s4) 0 0; }
- .soc-comments p { margin: 2px 0 0; } .soc-comments div { min-width: 0; }
+.soc-corners tbody tr:last-child > *, .soc-between tbody tr:last-child > * { font-weight: 650; border-top: 1px solid var(--line-2); }
+.soc-more-act { justify-content: center; min-width: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
 .soc-say { display: flex; gap: var(--s2); margin-top: var(--s4); } .soc-say input { flex: 1; }
 
 /* Where the time goes (WEB-107): five corners, the rest, the straights and the lap, so its room is known before it is
    there. Two figures to a cell, this lap's over the other's. */
 .soc-corners { grid-column: 1 / -1; min-height: 576px; } .soc-corners h2 { margin: 0; }
-.soc-corners-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); } .soc-corners-head .soc-filter { margin: 0; }
-.soc-takeaway { margin: var(--s2) 0; min-height: 2.9em; font-weight: 600; }
 .soc-corners tr.go { cursor: pointer; } .soc-corners tr.go:hover, .soc-corners tr.now { background: var(--raise); }
 .soc-corners td span { display: block; line-height: 1.3; } .soc-corners td .b { color: var(--dim); font-size: var(--t-s); }
 .soc-corners .link { min-height: var(--tap); padding: 0; color: var(--fg); font-size: inherit; font-weight: 650; } .soc-corners tr:not(.go) .link { font-weight: 400; text-decoration: underline; }
@@ -189,42 +136,24 @@ body.home .soc { padding-top: var(--s4); }
 .soc-corners > .note { margin-top: var(--s2); } .soc-corners .soc-scroll { position: relative; } .soc-video, .soc-lap-chart { scroll-margin: 60px 0; }
 .soc-save[aria-pressed="true"], .soc-goal[aria-pressed="true"] { color: var(--acc); } .soc-like[aria-pressed="true"] svg, .soc-save[aria-pressed="true"] svg { fill: currentColor; }
 /* A comment about one place on the lap. */
-.soc-pin { min-height: 28px; padding: 0 var(--s2); border: 0; border-radius: 999px; background: var(--sel); color: var(--acc); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
-.soc-comments .at { cursor: pointer; } .soc-say { flex-wrap: wrap; } .soc-say .soc-pin { flex-basis: 100%; width: fit-content; flex-grow: 0; min-height: var(--tap); }
+.soc-say { flex-wrap: wrap; }
 
 /* Two laps' videos (WEB-105): the full width, the map under them beside the trace; on a phone one over the other. */
-.soc-lap:has(> .soc-pair) { grid-template: "head head" "video video" "chart map" / minmax(0, 3fr) minmax(0, 2fr); }
-.soc-study.has-video > .soc-pair { grid-column: 1 / -1; } .soc-study:has(> .soc-pair) > .soc-lap-map { grid-column: 1 / -1; height: 340px; }
-.soc-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
+.soc-study:has(> .soc-pair) > .soc-lap-map { grid-column: 1 / -1; height: 340px; }
 .soc-pane { margin: 0; min-width: 0; } .soc-pane .soc-screen { max-height: 46vh; }
 .soc-pane figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); padding: var(--s1) var(--s3); font-size: 14px; } .soc-pane .now { margin-left: auto; }
 .soc .soc-scrub { display: block; width: calc(100% - 2 * var(--s3)); min-height: 32px; margin: 0 var(--s3); padding: 0; border: 0; background: none; accent-color: var(--acc); }
 .soc-pair > .note { padding: 0 var(--s3) var(--s2); }
 .soc-pair .soc-controls { flex-wrap: wrap; } .soc-controls select { font-size: 14px; padding-left: var(--s2); max-width: 150px; }
 .soc-controls .soc-pair-on, .soc-controls .soc-pair-off { width: auto; white-space: nowrap; padding: 0 var(--s3); color: var(--acc); } .soc-pair-on { margin-left: auto; } .soc-pair-on + .sound { margin-left: 0 !important; }
-.soc-pair-d { margin-left: auto; padding: 0 var(--s2); }
 
 /* ---- a lap in the analysis views (WEB-102) ------------------------------------------------------ */
 .soc-study { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); }
 .soc:has(> .soc-study) { max-width: 1400px; } .soc-study > * { grid-column: 1 / -1; margin: 0; }
-.soc-study.has-video > .soc-video, .soc-study.has-video > .soc-lap-map { grid-column: auto; height: auto; min-height: 260px; }
-.soc-study-head { display: flex; flex-direction: column; gap: var(--s1); } .soc-study-head .soc-act { margin-left: calc(-1 * var(--s3)); }
-.soc-whose { margin: 0; } .soc-against { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: 14px; color: var(--dim); }
-.soc-study-g { padding: 0 var(--s3); } .soc-study-g .where { border: 0; }
 
 /* ---- the records --------------------------------------------------------------------------------- */
-.soc-records { display: flex; flex-direction: column; gap: var(--s4); } .soc-records .soc-panel { padding-bottom: var(--s1); }
-.soc-record { border-top: 1px solid var(--line); }
-.soc-record summary { display: grid; grid-template-columns: 76px 84px minmax(0, 1.4fr) 100px minmax(0, 1.8fr) 100px; align-items: center; gap: 0 var(--s3); min-height: 52px; cursor: pointer; list-style: none; }
-.soc-record summary::-webkit-details-marker { display: none; } .soc-record summary:hover { background: var(--raise); } .soc-record .soc-tag { justify-self: start; }
-.soc-held { text-align: right; text-decoration: underline; }
-.soc-record ol { list-style: none; margin: 0; padding: 0 0 var(--s3) 88px; font-size: 14px; }
-.soc-record li { display: grid; grid-template-columns: 84px minmax(0, 1fr) 72px minmax(0, 1.4fr); gap: var(--s3); align-items: center; min-height: 32px; }
 
 /* ---- a track, a profile --------------------------------------------------------------------- */
-.soc-track-page, .soc-profile { display: flex; flex-direction: column; gap: var(--s5); }
-.soc-track-head { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s5); align-items: center; }
-.soc-track-head .soc-map { height: 220px; }
 .soc-stats { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); margin: var(--s4) 0 0; }
 .soc-stats dt { color: var(--dim); font-size: var(--t-s); font-weight: 450; }
 .soc-stats dd { margin: 0; font-size: 20px; font-weight: 650; }
@@ -233,18 +162,10 @@ body.home .soc { padding-top: var(--s4); }
   border-radius: 999px; color: var(--fg); font-size: 14px; font-weight: 600; }
 .soc .soc-filter a:hover { text-decoration: none; }
 .soc-filter button[aria-pressed="true"], .soc .soc-filter a[aria-current] { background: var(--fg); color: var(--bg); }
-.soc-tracks .soc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); }
-.soc-tracks input { flex: 0 1 280px; } .soc-tracks .soc-tile { display: flex; flex-direction: column; align-items: stretch; }
-.soc-tile-rec { margin-top: var(--s1); }
-.soc-profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
-.soc-profile-id { flex: 1 1 200px; min-width: 0; } .soc-profile-id p { margin: 2px 0 0; }
-.soc-profile-head .soc-stats { flex-basis: 100%; margin: 0; } .soc-local { flex-basis: 100%; }
-.soc-form { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--s3); max-width: 420px; }
-.soc-form label, .soc-sheet label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--t-s); color: var(--dim); min-width: 0; }
+.soc-sheet label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--t-s); color: var(--dim); min-width: 0; }
 .soc-sheet .soc-check { flex-direction: row; align-items: center; gap: var(--s3); min-height: var(--tap); color: var(--fg); font-size: 14px; }
 .soc-sheet .soc-check input { flex: none; width: 20px; min-height: 20px; margin: 0; accent-color: var(--acc); } .soc-check .note { display: block; }
-.soc-form input, .soc-sheet select, .soc-sheet input { color: var(--fg); }
-.soc-signin { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s4); }
+.soc-sheet select, .soc-sheet input { color: var(--fg); }
 
 /* ---- the share sheet -------------------------------------------------------------------------- */
 .soc-dialog { width: min(520px, calc(100vw - 2 * var(--s3))); max-height: calc(100dvh - 2 * var(--s3)); overflow: auto; padding: 0; color: var(--fg);
@@ -252,85 +173,55 @@ body.home .soc { padding-top: var(--s4); }
 .soc-dialog::backdrop { background: #000a; }
 .soc-sheet { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
 .soc-sheet h2 { margin: 0; font-size: var(--t-l); font-weight: 650; } .soc-sheet > p { margin: 0; }
-.soc-sheet-lap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); align-items: center; }
-.soc-sheet-lap .soc-map { height: 140px; background: var(--bg); border-radius: var(--r2); }
-.soc-sheet-lap > div { display: flex; flex-direction: column; gap: var(--s2); }
 .soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; } .soc-sheet .soc-filter { margin: 0; }
 /* One row, a known track or a new one with its name: nothing under it moves when the tracks are in. */
-.soc-where { grid-column: 1 / -1; display: flex; gap: var(--s3); } .soc-where label { flex: 1 1 0; }
-.soc-where > .note { flex: 1 1 0; align-self: end; padding-bottom: var(--s3); }
-.soc-whole { display: flex; flex-direction: column; min-height: 64px; }
 /* Share is in sight whatever the window's height (WEB-131): one press is enough only if it can be seen. */
-.soc-share > .soc-acts, .card-sheet > .soc-acts { position: sticky; z-index: 1; bottom: 0; margin: calc(-1 * var(--s2)) 0; padding: var(--s3) 0 var(--s4); background: var(--panel); }
-.soc-share > .soc-acts { margin-bottom: calc(-1 * var(--s5)); } .soc-dialog { scroll-padding-bottom: 84px; }
-.soc-room { min-height: 206px; } @media (max-width: 480px) { .soc-room { min-height: 256px; } }
+.soc-dialog { scroll-padding-bottom: 84px; }
 /* The caption offered (WEB-131): room for two lines of it, so that nothing moves when it is there. */
-.soc-offer { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); } .soc-offer .note { flex: 1; min-width: 0; min-height: 2.8em; overflow-wrap: anywhere; }
 
 /* Two fifths of a page this wide is less than the table of thirds needs: halves. */
-@media (max-width: 900px) { .soc-corners { min-height: 600px; } .soc-lap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 900px) { .soc-corners { min-height: 600px; } }
 @media (max-width: 1079px) {
-  .soc-home { grid-template-columns: minmax(0, 600px); grid-template-areas: "head" "feed"; } .soc-home > .soc-rail { display: none; }
   /* Above the feed the records are one row that scrolls on its own. */
-  .soc-rail { position: static; }
-  .soc-rail ul { display: flex; overflow-x: auto; }
-  .soc-rail li { flex: 0 0 248px; } .soc-rail li + li { border-top: 0; border-left: 1px solid var(--line); }
 }
 @media (max-width: 700px) {
   .soc { padding: var(--s4) var(--gutter) var(--s5); }
-  .soc-lap, .soc-track-head { grid-template-columns: minmax(0, 1fr); }
-  .soc-study.has-video > .soc-video, .soc-study.has-video > .soc-lap-map { grid-column: 1 / -1; } .soc-study .soc-lap-map { height: 280px; }
-  .soc-record summary { grid-template-columns: 76px minmax(0, 1fr) auto; padding: var(--s2) 0; } .soc-record summary > :nth-child(2), .soc-record summary > :nth-child(4) { text-align: right; }
-  .soc-record summary > .soc-who { grid-column: 1 / 3; } .soc-record summary > :nth-child(5) { grid-column: 1 / 3; } .soc-record summary > :nth-child(2) { grid-column: 2 / 4; }
-  .soc-record ol { padding-left: 0; } .soc-record li { grid-template-columns: 72px minmax(0, 1fr) 60px; } .soc-record li > :last-child { grid-column: 2 / 4; }
-  .soc h1.soc-hero { font-size: 52px; }
+  .soc-study .soc-lap-map { height: 280px; }
   .soc-lap-map, .soc-lap-chart { height: 300px; }
-  .soc-lap.has-video { grid-template: "head" "video" "chart" "map" / minmax(0, 1fr); } .has-video > .soc-lap-map { height: 280px; }
   .soc-table .wide { display: none; } .soc-table th, .soc-table td { padding: 0 4px; } .soc .soc-table thead th { text-transform: none; letter-spacing: 0; }
   .soc-people .soc-who > span:last-child { white-space: normal; } .soc-people .soc-who .note { display: block; }
   .soc-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(50% - 6px, 8.5em)), 1fr)); }   /* two; one where the text is enlarged (WEB-143) */
   .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
   .soc-thumb.film { height: auto; aspect-ratio: 16 / 9; }
-  .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
-  .soc-lap:has(> .soc-pair) { grid-template: "head" "video" "chart" "map" / minmax(0, 1fr); } .soc-panes { grid-template-columns: minmax(0, 1fr); }
+  .soc-thumb { height: 170px; }
   .soc-pane .soc-screen { max-height: 32vh; }
-  .soc-corners { min-height: 720px; padding: var(--s3); } .soc-takeaway { min-height: 7.25em; } .soc-corners .soc-table th, .soc-corners .soc-table td:not(.say) { padding: 0 3px; }
+  .soc-corners { min-height: 720px; padding: var(--s3); } .soc-corners .soc-table th, .soc-corners .soc-table td:not(.say) { padding: 0 3px; }
   .soc-corners .say, .soc-corners .say button { width: 32px; } .soc-corners .say button { padding: 12px 6px; }
 }
 /* A phone's Home (WEB-178): the first lap on the first screen. The records are on Explore; the search is its glass until it is pressed, then lies over its row. */
 @media (max-width: 480px) {
-  .soc-lap-head .soc-acts > .soc-btn { margin-left: var(--s2); font-size: 14px; } .soc-lap-head .soc-also > :is(.soc-save, .soc-goal) { gap: 0; font-size: 0; }
   body.home .soc { padding-top: var(--s2); }
 }
-@media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-sheet-lap { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
-  .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); }
-  :is(.soc-lap-head, .soc-session-head) .soc-acts { margin-left: calc(-1 * var(--s2)); } :is(.soc-lap-head, .soc-session-head) .soc-act, .soc-profile-head .soc-acts > :not(.soc-own) { padding: 0 var(--s2); font-size: var(--t-s); } .soc-profile-head .soc-more-act { position: absolute; top: 0; right: 0; } }
+@media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); }
+  .soc-filter { gap: var(--s1); } .soc-filter button, .soc .soc-filter a { padding: 0 9px; font-size: var(--t-s); } }
 
 /* Home's cards where the browser enlarges the text alone (WEB-143): it goes under the picture, and past half as much again on a
    phone each row is as high as its words. By em of the card, which grow with the text; at its own size no window is as narrow. */
-@media (min-width: 701px) { @container (max-width: 30em) { .soc .soc-card-main { grid-template-columns: minmax(0, 1fr); } } }
-@container (max-width: 15em) {
-  .soc .soc-card :is(.soc-by, .soc-card-time, .soc-track, .soc-tags, .soc-card-facts > .note) { height: auto; white-space: normal; flex-wrap: wrap; }
-  .soc .soc-card .soc-caption { display: block; max-height: none; }
-}
 
 /* Windows' high contrast (WEB-124): it takes the backgrounds and the borders' colours away. What is chosen, and what is a
    picture of a figure, keep theirs. */
 @media (forced-colors: active) {
-  .soc canvas, .soc-map, .soc-key i, .soc-bar i, .soc .by i, .soc-av, .soc-play, .soc-badge { forced-color-adjust: none; } .soc canvas, .soc-map { background: var(--panel); }
+  .soc canvas, .soc-map, .soc-bar i, .soc .by i, .soc-av, .soc-play, .soc-badge { forced-color-adjust: none; } .soc canvas, .soc-map { background: var(--panel); }
   [aria-pressed="true"], [aria-current], .soc tr.mine { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; } .soc tr.mine * { color: HighlightText; }
 }
 /* Under a finger (WEB-123). iOS zooms the page into a field whose text is under 16 px, and leaves it so. What is pressed is
    44 px high: by its row where there is room, else by a reach over what does nothing. A name or a link in a sentence stays a line. */
 @media (pointer: coarse) {
-  .soc .soc-filters select, .soc-acts select, .soc-controls select { font-size: 16px; }
-  .soc-table td > a, .soc-record li > a, .soc .soc-file { display: inline-flex; align-items: center; min-height: var(--tap); }
-  :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a) { position: relative; }
-  :is(.soc-here, .soc-pin, .soc-link, .soc-local .link, .soc-lap-what .soc-track, .soc-empty p a)::after { content: ""; position: absolute; inset: -13px 0; }
-  .soc .soc-card .soc-track { position: relative; height: calc(1.4667em + 22px); margin: -8px 0 -14px; padding: 8px 0 14px; }
+  .soc-acts select, .soc-controls select { font-size: 16px; }
+  .soc-table td > a { display: inline-flex; align-items: center; min-height: var(--tap); }
+  :is(.soc-link, .soc-empty p a) { position: relative; }
+  :is(.soc-link, .soc-empty p a)::after { content: ""; position: absolute; inset: -13px 0; }
   .soc .soc-scrub { min-height: var(--tap); }
-  .soc-rail li { padding-block: 0; } .soc-rail li > .soc-rec-track, .soc-rail li > .soc-rec-time { line-height: var(--tap); } .soc-rail .soc-rec-who { min-height: var(--tap); }
-  .soc-rail .soc-skel.rec { height: 88px; }
 }
 /* A whole page that is not there says so in its middle (WEB-259), not in red in its corner. */
 .soc-failed.page { flex-direction: column; justify-content: center; gap: var(--s5); min-height: min(60vh, 480px); margin: 0; color: var(--fg); font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -.01em; text-align: center; } .soc-failed.page > span { text-wrap: balance; outline: none; } .soc .soc-failed.page > a { color: var(--on-flame); text-decoration: none; font-size: 15px; }

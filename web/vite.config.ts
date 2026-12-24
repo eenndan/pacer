@@ -31,9 +31,12 @@ export default defineConfig({
     // Keep the entry chunk free of the modulepreload polyfill: the critical path is small
     // and every lazy chunk is fetched on idle by main.ts anyway.
     modulePreload: { polyfill: false },
+    // What keeps two videos together, apart from the player: a clip of two laps is made with the one and without the other (WEB-267).
+    rollupOptions: { output: { manualChunks: (id) => (/\/compare\/(elementEngine|pictureAlign)\.ts$/.test(id) ? 'elementEngine' : undefined), onlyExplicitManualChunks: true } },
   },
   // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
-  worker: { format: 'es' },
+  // mediabunny by its name: the service worker may do without it (sw-plugin.mjs).
+  worker: { format: 'es', rollupOptions: { output: { manualChunks: (id) => (id.includes('/mediabunny/') ? 'mediabunny.worker' : undefined) } } },
   server: { headers: isolation },
   preview: { headers: isolation },
 })
