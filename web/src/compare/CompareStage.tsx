@@ -1,7 +1,7 @@
 // The videos (WEB-212): the studio's store in the player's words. The player is WEB-206's; a lap without a video has the map in its place.
 import { lapLevel } from './level'
 import { stretchLevel } from './say'
-import { useEffect, useMemo, useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { carry } from '../analyses/compose'
 import type { LapPost } from '../social/contracts'
 import { FPS } from '../social/clipSync'
@@ -9,18 +9,18 @@ import { warped } from '../social/maths'
 import { useMedia } from '../social/ui'
 import { usePoster } from '../world/WorldPoster'
 import { saw, useHands } from '../talk/live'
-import ComparePlayer, { type Mark, type PlayerSide, type Stop } from './ComparePlayer'
+import ComparePlayer, { type Mark, type PlayerSide } from './ComparePlayer'
 import { QuickMap } from './QuickMap'
 import { attachOf, post } from './Tray'
 import { type Studio, useStudio } from './store'
 import { sampleLap } from '../cards/duoFilm'
-import { U, kmh } from '../app/format'
 import { nameIn, nameOf } from './names'
-import { type CompareClip, type CornerCard, type Span, partLevel } from './types'
+import { stopsOf } from './stops'
+import { type CompareClip, type Span, partLevel } from './types'
 
 export { nameIn, nameOf }
 
-function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
+export function useSide(st: Studio, i: number): (PlayerSide & { film: boolean }) | null {
   const slot = useStudio(st, (s) => s.slots[i]) ?? null, name = useStudio(st, (s) => (s.slots[i] ? nameIn(s.slots, s.slots[i]!, s.slots[s.focus]) : '')), answer = useStudio(st, (s) => s.answer), first = useStudio(st, (s) => s.slots[0]) ?? null
   const post = slot?.post ?? first?.post, { media } = useMedia(post ?? (EMPTY as LapPost)), v = slot ? media?.video : null
   const drawn = usePoster(slot?.post, '16:9'), poster = media?.posterUrl ?? drawn, coming = !!slot && awaits(slot.post) && media?.state !== 'failed'
@@ -56,6 +56,9 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
   }
   const track = useStudio(st, (s) => (s.slots.find((x) => !x.local) ?? s.slots[0])?.post.track.name ?? ''), slots = useStudio(st, (s) => s.slots)
   const picture = useMemo(() => ({ track, sample: pair.map((i) => !!slots[i] && sampleLap(slots[i]!)) as [boolean, boolean] }), [track, pair, slots])
+  // All the laps on the stage, where there are more than the two.
+  const others = slots.map((_, i) => i).filter((i) => !pair.includes(i) && slots[i]!.tele), [all, showAll] = useState(false), [grid, load] = useState<typeof import('./Grid') | null>(null), many = !talk && !alone && others.length > 0 && !!b?.film
+  const turn = () => { showAll(!all); st.set({ sync: 'place', race: false }); if (!grid) import('./Grid').then((m) => load(m), console.error) }
   if (!a) return null
   const part = answer && chosen !== null ? answer.parts[chosen] ?? null : null
   // Where there is no video the map stands, once.
@@ -63,21 +66,13 @@ export function CompareStage(props: { st: Studio; compact?: 'tall' | 'wide' }) {
   const sideA = a.film || a.empty ? a : { ...a, empty: map }, sideB = !b || alone ? null : b.film || b.empty || !a.film ? b : { ...b, empty: map }
   return (
     <div class="cs-stage" data-a={pair[0]} data-b={pair[1]} data-film={a.film || b?.film ? 1 : 0}>
-      <ComparePlayer compact={props.compact} numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
+      <ComparePlayer compact={props.compact} numbers={[pair[0] + 1, pair[1] + 1]} a={sideA} b={sideB} sync={st.sync} at={st.at}
+        more={many ? { laps: others.length + 2, turn, panes: all && grid ? <grid.Panes st={st} slots={others} level={(i) => (bothMine(st) ? 0 : lapLevel(slots[0]?.post, slots[i]?.post))} /> : null } : undefined} onPlace={(f) => st.moveTo(f)} onPlaying={(playing) => { st.set({ playing }); if (!playing) st.hoverAt(null) }}
         window={stretch} onWindow={onWindow} marks={marks} lock={lock} onLock={(sync) => st.set({ sync, race: false })} rate={rate} onRate={(r) => st.set({ rate: r })} loop={loop} onLoop={(on) => st.set({ loop: on })}
         view={view} onView={(v) => st.set({ view: v })} focus={focus ? 1 : 0} level={bothMine(st) ? 0 : lapLevel(slots[pair[0]]?.post, slots[pair[1]]?.post)} levelHere={!answer ? undefined : part ? partLevel(part, pair[0], pair[1]) : stretchLevel(answer, stretch, pair[0], pair[1])}
         part={part && { name: part.name, d: (part.ms[pair[1]]! - part.ms[pair[0]]!) / 1000 }} hotkeys picture={picture} sameCamera={bothMine(st)} onLook={saw} onDrawing={talk?.drawing} show={talk?.show ?? undefined} onSave={talk ? talk.drew : answer && attachOf(st)?.kind === 'compare' ? (drawing, text) => { carry({ drawing, text }); post(st) } : undefined} />
     </div>
   )
-}
-/** Where a corner is worth a still of both, and what its card says of each lap there. Both are shown at one place: where the first of the two brakes. */
-function stopsOf(c: CornerCard, [a, b]: readonly [number, number], lengthM: number): Stop[] {
-  const [x, y] = [c.laps[a], c.laps[b]], brakes = [x, y].flatMap((l) => (l && l.brakeM !== null ? [l.brakeM] : [])), both = (say: (l: NonNullable<typeof x>) => string): [string, string] => [x ? say(x) : '', y ? say(y) : '']
-  return [
-    ...(brakes.length ? [{ name: 'Brake', at: Math.max(0, c.apex - Math.max(...brakes) / lengthM), says: both((l) => (l.brakeM === null ? 'Does not brake here' : `Brakes ~${Math.round(l.brakeM * U.m)} ${U.dist} before apex`)) }] : []),
-    { name: 'Apex', at: c.apex, says: both((l) => `Slowest: ${kmh(l.min)} ${U.speed}`) },
-    { name: 'Exit', at: c.exit, says: both((l) => `Exit at ${kmh(l.exit)} ${U.speed}`) },
-  ]
 }
 /** Two laps of one recording differ by what they differ by; between people 0.07 s says nothing. */
 const bothMine = (st: Studio): boolean => { const k = st.s.pair.map((i) => st.s.slots[i]?.key ?? ''); return k.every((x) => x.startsWith('open-')) }

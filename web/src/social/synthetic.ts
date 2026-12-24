@@ -370,8 +370,9 @@ export function makeWorld(seed = SEED, count = POSTS, newest = NEWEST): World {
 
 /** The same world, a lap at a time: ~15 ms of work that a page can spread over its frames (WEB-102).
  *  `full` is given each lap's telemetry, computed when it is asked for. `count` laps instead of the sample's own
- *  (WEB-114, `?social-scale=`): more go on into the past behind the same first ones; 0 is a place nobody has shared in. */
-export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>, count = POSTS, newest = NEWEST): Generator<void, World> {
+ *  (WEB-114, `?social-scale=`): more go on into the past behind the same first ones; 0 is a place nobody has shared in.
+ *  `first` is told the newest lap at once. */
+export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>, count = POSTS, newest = NEWEST, first?: (p: LapPost) => void): Generator<void, World> {
   const r = rng(seed)
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!
   const shapes = SHAPES.map((s) => { const o = outlineOf(s, GRID); return { s, ...o, way: wayOf(o) } })
@@ -412,6 +413,7 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     }
     posts.push(post)
     full?.set(post.id, () => telemetryOf(lap, lapTimeS))
+    if (!k) first?.(post)
     yield
     when -= Math.floor((0.4 + r() * 8) * 3600e3)
   }

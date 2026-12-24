@@ -98,7 +98,7 @@ export default function Goals(props: { me: User }) {
   useEffect(() => { api.tracks().then(setTracks, () => {}) }, [])     // without them the goals there are still read
   const again = async () => goals.set(await standing(() => api.goals()))
   return (
-    <div class="soc-strive">
+    <div class="gls">
       <section aria-labelledby="soc-goals">
         <h2 id="soc-goals">Goals</h2>
         {tracks.length ? <NewGoal me={props.me} tracks={tracks} onSet={() => void again()} /> : <div class="soc-goal-new" aria-busy="true" />}

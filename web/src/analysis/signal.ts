@@ -106,14 +106,6 @@ export function clean(f: Fixes, core: Core): Fixes {
 // The desktop's own arithmetic, (ts[j+1] - ts[j]) / 1000 on the millisecond stamps.
 const sane = (dMs: number) => GPS9_MIN_DT_S <= dMs / 1000 && dMs / 1000 <= GPS9_MAX_DT_S
 
-/** load._used_gps9_trueclock: at least one pair of stamped fixes a sane GPS9 step apart. */
-export function usedGps9TrueClock(ms: Float64Array): boolean {
-  for (let i = 0; i + 1 < ms.length; i++) {
-    if (Number.isFinite(ms[i]) && Number.isFinite(ms[i + 1]) && sane(ms[i + 1] - ms[i])) return true
-  }
-  return false
-}
-
 /** load._gps9_times: GPS-stamp spacing, re-anchored per contiguous run to its first fix's media
  *  time; a fix outside every run keeps its media time; then a running max (monotone). */
 /** load._used_gps9_trueclock: did any GPS9 run form (else the media-clock fallback, an older GPS5

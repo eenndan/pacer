@@ -40,7 +40,7 @@ function hire(): Hand {
     if (data.part) m.reel.add(data.part)
     if (data.fraction !== undefined) { claimed(m.id, data.fraction) }
     if (data.line !== undefined) { m.reel.end(false); m.no(new Error(data.line)) }
-    if (data.done) m.reel.end(true)
+    if (data.done) m.reel.end(true, data.done)
     if (data.kept !== undefined) void prune().catch(() => []).then(m.ok)
     if (data.line !== undefined || data.kept !== undefined) { h.at.delete(m); next() }
   }

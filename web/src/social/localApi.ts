@@ -228,6 +228,8 @@ export class LocalApi implements SocialApi {
     // A page brought back, from behind another or from the history, may have been told nothing meanwhile: it looks (WEB-156). Not on a server.
     for (const back of ['visibilitychange', 'pageshow']) globalThis.addEventListener?.(back, () => { if (this.made && !document.hidden) void this.state().catch(() => {}) })
   }
+  /** Told the newest sample lap as soon as there is one, long before the first answer (WEB-267). */
+  first?: (p: LapPost) => void
   /** The id of the reader, also while signed out. */
   get reader(): string {
     return (this.as && this.world?.users.find((u) => u.handle === this.as)?.id) || ME
@@ -252,7 +254,7 @@ export class LocalApi implements SocialApi {
     const rev = get<Rev>('social', 'rev').then((r) => ({ rev: r?.rev }), () => null)
     // Read while the sample's laps are being made.
     if (!this.world) this.turn = this.turn.then(() => this.stored()).catch(() => {})
-    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST)))).then((w) => {
+    if (!this.world) await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count, sampleEpoch(NEWEST), this.first))).then((w) => {
       this.world = w
       if (canFilm()) for (const p of w.posts) this.filmed.set(p.id, '')
     })

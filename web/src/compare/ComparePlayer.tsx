@@ -89,6 +89,9 @@ export interface ComparePlayerProps {
   picture?: { track: string; sample: readonly [boolean, boolean] }
   /** What the two are called on the page round it; a place in a list from 1. */
   numbers?: readonly [number, number]
+  /** More laps on the stage, up to four in all (Grid.tsx, WEB-271): each a `.cmp-pic`, two by two; on a phone one is large, the others
+   *  in a row under it. `panes` null: they are not on it, and can be put there. */
+  more?: { laps: number; panes: ComponentChildren; turn: () => void }
   /** Room for one line of controls and no more (WEB-272): what is used less is behind "More". 'tall': the stops of a corner stand over the pictures. */
   compact?: 'tall' | 'wide'
 }
@@ -157,7 +160,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   const [sound, setSound] = useOwn<Sound>(props.sound, 'off', props.onSound)
   const [span, setSpan] = useOwn<Span>(props.window, WHOLE, props.onWindow)
   const [playing, setPlaying] = useState(false), [held, setHeld] = useState(false)
-  const [idle, setIdle] = useState(false)
+  const [idle, setIdle] = useState(false), [large, setLarge] = useState(0)
   const [full, setFull] = useState<false | 'native' | 'fixed'>(false)
   const [axis, setAxis] = useState<'x' | 'y'>('x'), [k, setK] = useState(1), [own, setOwn] = useState(false), [even, setEven] = useState(false), [, drawn] = useState(0)
   const sheet = useRef<HTMLDialogElement>(null)
@@ -171,9 +174,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   // Which panes there are: a video, what stands for it, or nothing.
   const pane = (s: PlayerSide | null): 'film' | 'slot' | null => (!s ? null : s.clip ? 'film' : s.empty || props.fallback ? 'slot' : null)
   const has = [pane(a) ?? (b?.clip ? null : 'slot'), pane(b)] as const
-  const two = !!has[0] && !!has[1], films = has[0] === 'film' && has[1] === 'film'
+  const two = !!has[0] && !!has[1], grid = two && props.more?.panes ? props.more.laps : 0, films = has[0] === 'film' && has[1] === 'film'
   const wanted: View = picked ?? (phone ? (lying ? 'pip' : 'stack') : 'side')
-  const view: View = !two || films || !OVER.includes(wanted) || wanted === 'pip' ? wanted : phone ? 'stack' : 'side'
+  const view: View = grid ? 'side' : !two || films || !OVER.includes(wanted) || wanted === 'pip' ? wanted : phone ? 'stack' : 'side'
   const names = [a.name, b?.name ?? ''] as const
   // While the pictures are lined up they lie over each other, whatever the view.
   const [lining, setLining] = useState<{ was: Align; how: 'ghost' | 'diff'; points: Points | null } | null>(null)
@@ -370,7 +373,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   // A talk keeps the look a listener's player can show again: not the line-up at work, nor two zooms.
   useLayoutEffect(() => { if (!talking) return; endLining(false); if (own) unlink() }, [talking])
   const blink = (on: boolean) => { const s = stage.current; if (s) s.dataset.blink = on && OVER.includes(shownView) && films ? '1' : '' }
-  const swap = () => { if (two && view !== 'wipe' && view !== 'ghost') put({ pip: { ...look.pip, big: look.pip.big ? 0 : 1 } }) }
+  const swap = () => { if (two && !grid && view !== 'wipe' && view !== 'ghost') put({ pip: { ...look.pip, big: look.pip.big ? 0 : 1 } }) }
 
   // ---- the finger and the mouse, on the pictures ----
   const hand = useRef<{ on: Map<number, [number, number]>; kind: null | 'align' | 'pan' | 'scrub' | 'seam' | 'pip' | 'hold' | 'pinch' | 'gone'; x: number; y: number; from: number; zoom: Look['zoom']; align: Align; small: boolean; hold: ReturnType<typeof setTimeout> | undefined; gap: number }>({ on: new Map(), kind: null, x: 0, y: 0, from: 0, zoom: LOOK.zoom, align: PLAIN, small: false, hold: undefined, gap: 1 }).current
@@ -603,13 +606,13 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         const n = e.key === 'ArrowLeft' ? -1 : 1
         return e.shiftKey ? () => go(clamp(now.aim + n / 100, span[0], span[1])) : () => step(n)
       }
-      if (digit && e.shiftKey) { const v = VIEWS[Number(digit) - 1]; return v && films && !lining ? () => setView(v[0]) : undefined }
+      if (digit && e.shiftKey) { const v = VIEWS[Number(digit) - 1]; return v && films && !lining && !grid ? () => setView(v[0]) : undefined }
       if (digit && marks.length) return digit === '0' ? () => pickMark(undefined) : marks[Number(digit) - 1] ? () => pickMark(marks[Number(digit) - 1]) : undefined
       return ({
         k: toggle, ',': () => step(-1), '.': () => step(1), '<': marks.length ? () => nextMark(-1) : undefined, '>': marks.length ? () => nextMark(1) : undefined, g: stops.length ? nextStop : undefined,
-        a: films ? startLining : undefined, c: props.picture && film ? () => void take() : undefined, e: uneven && lock === 'place' ? () => setEven(!even) : undefined, u: films && two && !LAID.includes(view) ? unlink : undefined, '[': () => nextRate(-1), ']': () => nextRate(1), l: () => setLoop(!loop), s: films ? turnLock : undefined, v: swap,
+        a: films && !grid ? startLining : undefined, c: props.picture && film ? () => void take() : undefined, e: uneven && lock === 'place' ? () => setEven(!even) : undefined, u: films && two && !grid && !LAID.includes(view) ? unlink : undefined, '[': () => nextRate(-1), ']': () => nextRate(1), l: () => setLoop(!loop), s: films && !grid ? turnLock : undefined, v: swap,
         m: nextSound, f: () => (full ? leave() : void enter()), b: () => blink(true), x: () => setAxis(axis === 'x' ? 'y' : 'x'), d: pencil, '+': () => zoomBy(1.5), '=': () => zoomBy(1.5), '-': () => zoomBy(1 / 1.5),
-        w: films ? () => setView(VIEWS[(VIEWS.findIndex(([v]) => v === view) + 1) % VIEWS.length]![0]) : undefined,
+        w: films && !grid ? () => setView(VIEWS[(VIEWS.findIndex(([v]) => v === view) + 1) % VIEWS.length]![0]) : undefined,
       } as Record<string, (() => void) | undefined>)[e.key.toLowerCase()]
     })()
     if (!act) return
@@ -651,6 +654,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
         {s.clip ? <Film key={s.clip.url} clip={s.clip} name={s.name} el={el} onBad={() => setDead((d) => (d.includes(s.clip!.url) ? d : [...d, s.clip!.url]))}>{glass(i, s)}{lining?.points && Panel ? <Panel.Dots at={i ? lining.points.b : lining.points.a} /> : null}</Film> : <div class={s.empty ? 'cmp-empty' : 'cmp-slot'}>{s.empty ?? props.fallback}</div>}
         {s.clip ? <span class="cmp-late" role="status" aria-label={`${s.name}: loading`} /> : null}
         {chip(i, s, ref)}
+        {grid && phone ? <button type="button" class="cmp-large" aria-label={`${s.name}: large`} aria-pressed={large === i} onClick={() => setLarge(i)} /> : null}
       </figure>
     )
   }
@@ -663,9 +667,9 @@ export default function ComparePlayer(props: ComparePlayerProps) {
     </div>
   )
   const LOCKS = [['place', 'Same place', 'place'], ['moment', 'Race', 'race']] as const
-  const views = films ? seg('View', VIEWS.map(([v, n]) => [v, n, v] as const), view as (typeof VIEWS)[number][0], setView) : two ? seg('View', VIEWS.filter(([v]) => v === 'side' || v === 'stack' || v === 'pip').map(([v, n]) => [v, n, v] as const), view as 'side', setView) : null
+  const views = grid ? null : films ? seg('View', VIEWS.map(([v, n]) => [v, n, v] as const), view as (typeof VIEWS)[number][0], setView) : two ? seg('View', VIEWS.filter(([v]) => v === 'side' || v === 'stack' || v === 'pip').map(([v, n]) => [v, n, v] as const), view as 'side', setView) : null
   const lineUp = <button type="button" class="cmp-t" title="Key A" disabled={talking} onClick={startLining}><Ico is="lineup" />Line up</button>
-  const tune = !two || lining ? null : view === 'ghost' && films ? (
+  const tune = !two || lining || grid ? null : view === 'ghost' && films ? (
     <div class="cmp-tune">
       <label><span>{names[0]}</span><input type="range" min="0" max="1" step="0.01" defaultValue={String(look.mix)} aria-label={`Mix: ${names[0]} to ${names[1]}`} onKeyDown={(e) => { if (e.key.startsWith('Arrow')) e.stopPropagation() }} onInput={(e) => put({ mix: Number(e.currentTarget.value) })} /><span>{names[1]}</span></label>
       <button type="button" class="cmp-t" title="Key B" aria-label={`Hold for ${names[1]}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); blink(true) }} onPointerUp={() => blink(false)} onPointerCancel={() => blink(false)}
@@ -677,7 +681,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   ) : view !== 'wipe' && view !== 'ghost' && !phone ? <div class="cmp-tune">{compact ? button('swap', 'Swap', swap) : <button type="button" class="cmp-t" title="Key V" onClick={swap}><Ico is="swap" />Swap</button>}</div> : null
   const zooms = (
     <div class="cmp-zoom" role="group" aria-label={apart ? `Zoom of ${names[hot.current]}'s picture` : 'Zoom'}>
-      {two && films && !LAID.includes(view) ? button('chain', 'Zoom both as one', unlink, { pressed: !own, disabled: talking }) : null}
+      {two && films && !grid && !LAID.includes(view) ? button('chain', 'Zoom both as one', unlink, { pressed: !own, disabled: talking }) : null}
       {button('minus', 'Zoom out', () => zoomBy(1 / 1.5), { disabled: k <= 1 })}
       <button type="button" class="cmp-t" aria-label={`Zoom ${k.toFixed(1)} times; back to 1`} disabled={k <= 1} onClick={() => zoom(LOOK.zoom)}>{k.toFixed(1)}×</button>
       {button('plus', 'Zoom in', () => zoomBy(1.5), { disabled: k >= 4 })}
@@ -700,12 +704,13 @@ export default function ComparePlayer(props: ComparePlayerProps) {
   return (
     <div ref={root} class="cmp" tabIndex={-1} role="group" aria-label={b ? `${names[0]} and ${names[1]}, compared` : `${names[0]}'s lap`} data-full={full || undefined} data-phone={phone || undefined} data-compact={compact} data-bare={bare || undefined}
       data-idle={(idle && playing && !drawing && !lining) || undefined} data-lining={lining ? (lining.points ? 'points' : 'hand') : undefined} data-on={on || undefined} onPointerMove={full ? wake : undefined} onFocusIn={() => wake()}>
-      {bare ? null : <div class="cmp-top">{phone || lining ? null : views}{phone ? null : tune}<span class="cmp-gap" />{compact === 'tall' && !drawing && !lining ? halts : null}{phone || compact ? null : zooms}{props.actions}</div>}
+      {bare ? null : <div class="cmp-top">{phone || lining ? null : views}{!phone && two && props.more && !lining ? <button type="button" class="cmp-t" aria-pressed={!!grid} onClick={props.more.turn}>{grid ? 'Two laps' : `All ${props.more.laps}`}</button> : null}{phone ? null : tune}<span class="cmp-gap" />{compact === 'tall' && !drawing && !lining ? halts : null}{phone || compact ? null : zooms}{props.actions}</div>}
       <div class="cmp-view">
-        <div ref={stage} class="cmp-stage" data-n={two ? 2 : 1} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <div ref={stage} class="cmp-stage" data-n={two ? 2 : 1} data-grid={grid || undefined} data-large={grid ? large : undefined} onClickCapture={grid ? (e) => { const n = (e.target as Element).closest<HTMLElement>('[data-large-of]')?.dataset.largeOf; if (n) setLarge(Number(n)) } : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {picture(0, a, va, chipA)}
           {picture(1, b, vb, chipB)}
           {two && films && view === 'wipe' && !lining ? <Wipe axis={axis} at={() => look.wipe} onAt={(wipe) => put({ wipe })} names={names} /> : null}
+          {grid ? props.more!.panes : null}
           {b ? <div ref={pill} class="cmp-delta"><i aria-hidden="true" /><b /><small /></div> : null}
           {lining || held || !films ? null : lock === 'moment' ? <span class="cmp-note">Race: same clock</span>
             : props.sameCamera === false && LAID.includes(view) && isPlain(look.align) ? (bare ? <span class="cmp-note">Different cameras</span> : <button type="button" class="cmp-note" disabled={talking} onClick={startLining}>Different cameras: line up</button>) : null}
@@ -731,7 +736,7 @@ export default function ComparePlayer(props: ComparePlayerProps) {
               {phone || compact ? <button type="button" class="cmp-b cmp-rate" aria-label={`Playback speed ${rate}`} onClick={() => setRate(RATES[(RATES.indexOf(rate as 1) + 1) % RATES.length]!)}>{RATE[rate] ?? `${rate}×`}</button>
                 : seg('Playback speed', RATES.map((r) => [r, RATE[r]!] as const), rate as 1, setRate)}
               {button('loop', 'Loop', () => setLoop(!loop), { pressed: loop })}
-              {!phone && films ? seg('Lock', LOCKS, lock, setLock) : null}
+              {!phone && films && !grid ? seg('Lock', LOCKS, lock, setLock) : null}
               {!phone && !compact && uneven && lock === 'place' ? button('even', `Even pace: ${names[0]} slows down where ${names[1]} would run at more than twice the speed`, () => setEven(!even), { pressed: even }) : null}
               {phone ? null : <>{corner}{compact === 'tall' ? null : halts}</>}
               <span class="cmp-gap" />
@@ -757,17 +762,18 @@ export default function ComparePlayer(props: ComparePlayerProps) {
           <div>
             <i class="cmp-grab" aria-hidden="true" />
             <h2>{compact ? 'More' : 'View'}</h2>
-            {compact ? null : <div class="cmp-tiles">
+            {props.more && !compact ? <div class="cmp-line"><span>All {props.more.laps} laps on video</span>{button('stack', `All ${props.more.laps} laps on video`, () => { sheet.current?.close(); props.more!.turn() }, { pressed: !!grid })}</div> : null}
+            {compact || grid ? null : <div class="cmp-tiles">
               {VIEWS.filter(([v]) => films || !['wipe', 'ghost'].includes(v)).map(([v, name]) => (
                 <button key={v} type="button" aria-pressed={v === view} onClick={() => { setView(v); sheet.current?.close() }}><span class="cmp-tile" data-view={v} aria-hidden="true"><i /><i /></span>{name}</button>
               ))}
             </div>}
-            {films && !compact ? <div class="cmp-line"><span>Videos</span>{seg('Lock', LOCKS, lock, setLock)}</div> : null}
+            {films && !compact && !grid ? <div class="cmp-line"><span>Videos</span>{seg('Lock', LOCKS, lock, setLock)}</div> : null}
             {uneven && lock === 'place' ? <div class="cmp-line"><span>Even pace<small>{names[0]} slows down where {names[1]} would run at over 2×</small></span>{button('even', 'Even pace', () => setEven(!even), { pressed: even })}</div> : null}
-            {films ? <div class="cmp-line"><span>Line up the pictures</span>{button('lineup', 'Line up the pictures', () => { sheet.current?.close(); startLining() }, { disabled: talking })}</div> : null}
+            {films && !grid ? <div class="cmp-line"><span>Line up the pictures</span>{button('lineup', 'Line up the pictures', () => { sheet.current?.close(); startLining() }, { disabled: talking })}</div> : null}
             <div class="cmp-line"><span>Zoom</span>{zooms}</div>
             {pads ? <div class="cmp-line"><span>Move</span>{pads}</div> : null}
-            {!compact && view !== 'wipe' && view !== 'ghost' ? <div class="cmp-line"><span>Swap the pictures</span>{button('swap', 'Swap the pictures', swap)}</div> : null}
+            {!compact && view !== 'wipe' && view !== 'ghost' && !grid ? <div class="cmp-line"><span>Swap the pictures</span>{button('swap', 'Swap the pictures', swap)}</div> : null}
             {compact && shot ? <div class="cmp-line"><span>Save a picture</span>{button('camera', 'Save a picture', () => { sheet.current?.close(); void take() })}</div> : null}
             {props.onSave && film ? <button type="button" class="cmp-t wide" onClick={() => { sheet.current?.close(); pencil() }}><Ico is="draw" />Draw on the picture</button> : null}
           </div>

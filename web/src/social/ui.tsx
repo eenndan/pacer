@@ -12,12 +12,11 @@ import { U, kmh, lapTime } from '../app/format'
 import { toast } from '../kit/toast'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
-import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type Track, type User, type Visibility } from './contracts'
+import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapStanding, type LapTrace, type Mention, type User, type Visibility } from './contracts'
 import { type Marks, begin, drawMap } from './draw'
 import { piecesOf } from './mention'
 import { onGone, spared, standing, type Where } from './gone'
-import { patchFeed, playOnOpen, without } from './kept'
-import type { Refs } from './refs'
+import { patchFeed, without } from './kept'
 import { to } from './routes'
 
 // The chunk every social page and the sheet share is named by this module.
@@ -284,9 +283,6 @@ export const LapMap = (props: { trace: LapTrace; class: string; at?: number | nu
   <Canvas class={props.class} as={`${props.class}${props.width}`} deps={[props.trace, props.at, props.marks]} of={props.marks || props.at != null ? undefined : props.trace} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at, props.marks)}
     label={`The lap's line, coloured by speed from ${kmh(props.trace.minSpeed)} to ${kmh(props.trace.maxSpeed)} ${U.speed}`} />
 )
-export const TrackOutline = (props: { track: Track; class: string; marks?: Marks }) => (
-  <Canvas class={props.class} deps={[props.track, props.marks]} draw={(c, s) => drawMap(c, s, props.track, undefined, null, props.marks)} label={`Outline of ${props.track.name}`} />
-)
 
 /** What the lap was when it was shared (contracts.ts Honour): a record, one since beaten, a personal best. */
 function Honours(props: { post: LapPost }) {
@@ -322,37 +318,12 @@ export function Words(props: { text: string; mentions?: Mention[] }) {
 }
 export const Edited = (props: { at?: number }) => (props.at ? <span class="note" title={`Edited ${day(props.at)}`}> · edited</span> : null)
 
-/** A track's country before its figures: one in Arabic would else have the first of them put on its other side (WEB-152). */
-export const Country = (props: { of: string }) => (props.of ? <><bdi>{props.of}</bdi> · </> : null)
-
 /** The name one has until one gives another. */
 const YOU = 'You'
 /** Whose lap it is, in a list: one's own among the others' (WEB-173). */
 export const whose = (p: { author: User; mine?: boolean }): string => (p.mine ? YOU : p.author.name)
 /** Beside the name. A lap of one's own says so, once the name does not. */
 export const Handle = ({ of: { mine, author } }: { of: LapPost }) => <span class="note">{mine && author.name !== YOU ? 'You · ' : ''}@{author.handle}</span>
-/** `children`: what is done about its driver. */
-export function Byline(props: { post: LapPost; children?: ComponentChildren }) {
-  const { author, createdAt, editedAt } = props.post
-  return (
-    <div class="soc-by">
-      <a class="soc-who" href={to.user(author.handle)}>
-        <Avatar user={author} />
-        <span><b>{author.name}</b> <Handle of={props.post} /></span>
-      </a>
-      {props.children}
-      <span class="note"><time dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time><Edited at={editedAt} /></span>
-    </div>
-  )
-}
-
-/** The user's own laps as a <select>'s options: the shared ones, then the open recording's. */
-export function MyLaps(props: { refs: Refs }) {
-  const { mine, open } = props.refs
-  return <>{([['Shared', mine], [open.sure ? 'Open recording' : 'Open recording, track not checked', open.laps]] as const).map(([name, laps]) => laps.length ? (
-    <optgroup key={name} label={name}>{laps.map((p) => <option key={p.id} value={p.id}>{lapTime(p.lapTimeS)} · {p.label}</option>)}</optgroup>
-  ) : null)}</>
-}
 
 const HEART = 'M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z'
 export function LikeButton(props: { post: LapPost; onChange?: () => void }) {
@@ -433,30 +404,6 @@ export function useMedia(post: LapPost): { media: LapMedia | undefined; fraction
 export const preparing = (f: number | null): string => (f === null ? 'Preparing video…' : `Preparing video ${Math.round(f * 100)}%`)
 
 export const PLAY = 'M8 5.5v13l11-6.5z'
-/** A shared lap's picture: the video's first frame with the lap's line in its corner, or the line alone. No
- *  <video> here, so no video byte is read until the lap is opened. (Home's cards have their own: Card.tsx.) */
-export function Thumb(props: { post: LapPost; session?: boolean }) {
-  const { post, session } = props
-  const { media, fraction } = useMedia(post)
-  const what = `the ${session ? 'session' : 'lap'}: ${lapTime(post.lapTimeS)} at ${post.track.name}`, href = session ? to.session(post.id) : to.lap(post.id)
-  if (!media?.posterUrl) {
-    return (
-      <a class="soc-thumb" href={href} aria-label={`Open ${what}`}>
-        <LapMap trace={post.trace} class="soc-map" />
-        {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
-      </a>
-    )
-  }
-  const ready = media.state === 'ready' && !session
-  return (
-    <a class="soc-thumb film" href={href} aria-label={`${ready ? 'Play' : 'Open'} ${what}`} onClick={() => { if (ready) playOnOpen(post.id) }}>
-      <Poster url={media.posterUrl} lazy />
-      <LapMap trace={post.trace} class="soc-inset" width={2} />
-      {ready ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={PLAY} /></svg>
-        : media.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
-    </a>
-  )
-}
 
 /** A lap in a grid: a profile's, a track's (where a session opens as one), the shelf's (`both`: always the lap). */
 export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {

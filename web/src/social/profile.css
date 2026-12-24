@@ -42,7 +42,7 @@
 }
 @media (max-width: 767px) { .pf-cover { height: 210px; } .pf-stats { top: 206px; } .pf .pf-line { top: 24px; width: 130px; height: 94px; } .pf-body > .pt-grid, .pf-lively > .pt-grid { border-radius: 0; } .pf-lively > .pt-grid { margin: 0 calc(-1 * var(--gutter)); } .pf-circle { width: 64px; height: 64px; } .pf-high > * { width: 76px; } .pf-row { align-items: stretch; } .pf-row > .bg-row { margin-top: 0; } }
 /* An empty shelf is short: what others drove starts on the same screen. */
-.pf-body:has(.pf-lively) { row-gap: var(--s4); } .pf:has(.pf-lively) .fs.bare .fs-in { padding-block: var(--s5) var(--s3); }
+.pf-body:has(.pf-lively) { row-gap: var(--s4); } .pf:has(.pf-lively) .fst.bare .fst-in { padding-block: var(--s5) var(--s3); }
 @media (min-width: 768px) and (max-width: 1099px) { .pf-row { flex-direction: column; align-items: stretch; gap: var(--s3); } }
 @media (min-width: 1700px) { .soc:has(.pf) { max-width: 1488px; } .pf { max-width: 1440px; } .pf .pt-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } .pf-cover { height: 340px; } }
 /* Whole rows only. */

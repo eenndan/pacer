@@ -192,7 +192,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
     aim.current = to
     void Promise.all([look(), mineAt(to)]).then(([is, m]) => { if (aim.current === to) { setMine(m); setStart(startAt(m, is.start, noted)) } }).catch(() => {})   // Post asks again, and says it
   }
-  useEffect(() => { if (files.length) void loadClips().then((m) => m.whyNoFiles().then(setNoFiles)).catch(() => {}) }, [files])
+  useEffect(() => { void loadClips().then((m) => m.whyNoFiles().then(setNoFiles)).catch(() => {}) }, [files])
   useEffect(() => { look().catch((e) => say(lineOf(e))) }, [])
 
   // ---- the words
@@ -224,13 +224,13 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       const all = { ...startAt(mine && mine.track === there ? mine : there === is.track ? is.mine : await mineAt(there), is.start, noted), ...own }
       const { video, ...rest } = all, clip = film && video, day = whole ? lapsOfSession(session, lap) : null
       const p0 = screen?.picture, art = view.current?.querySelector<HTMLCanvasElement>('.k-art canvas')
-      const poster = cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip && art ? await jpeg(still(art, art.width, art.height)) : null
+      const poster = noFiles ? null : cover === 'video' && p0?.w ? await jpeg(still(p0.src, p0.w, p0.h, 1280)) : cover === 'picture' && photo ? await jpeg(photo) : clip && art ? await jpeg(still(art, art.width, art.height)) : null
       if (!demo) { last = all; chosen = true }
       const draft: ShareDraft = { track: there === NEW ? { name: called } : { id: there }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, video: clip || !!poster, ...(demo ? { demo } : {}), ...(day ? { session: day } : {}) }
       const p = await api.share({ ...draft, key: key.of([n, whole, there, called, caption, all, cover, frame]) })
       await remember(session, lap.n, p.id, p.track.id)
       if (clip) loadClips().then(async (m) => { if (poster) await api.setMedia(p.id, { state: 'preparing', poster }).catch(() => {}); return m.makeClip(p.id, session, files, lap, !!poster) }).catch((e) => { console.error(e); release(p.id) })
-      else if (poster) await api.setMedia(p.id, { state: 'still', poster })
+      else if (poster) await api.setMedia(p.id, { state: 'still', poster }).catch((e) => { console.error(e); return api.setMedia(p.id, { state: 'failed', line: "This browser didn't keep the picture." }) })   // the lap itself is posted by now
       refreshFeed()
       const safe = await Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]), ghost = ghostOf(view.current)
       close()
@@ -280,7 +280,7 @@ function Composer(props: PostOf & { lapN: number; bestN: number; whole: boolean;
       {cover === 'video' && reel && trace ? <Strip film={reel} from={lap.startMediaT} to={lap.endMediaT} trace={trace} at={frame} onAt={setFrame} say={(x) => `${(x * lap.timeS).toFixed(1)} s`} /> : null}
       {cover === 'picture' ? <button type="button" class="k-btn" onClick={() => pick.current?.click()}><Icon name="images" size={20} />Another picture</button> : null}
       {film ? <button type="button" class="mk-row" role="switch" aria-checked={v.video} onClick={() => setOwn({ ...own, video: !v.video })}><Icon name="film-slate" size={20} /><span>Post the video with it</span><i class="mk-switch" /></button>
-        : files.length && noFiles ? <p class="k-meta">{noFiles}.</p> : null}
+        : noFiles ? <p class="k-meta">{noFiles[0]!.toUpperCase() + noFiles.slice(1)}. The lap goes up as its track art.</p> : null}
     </>
   ) : (
     <>

@@ -18,8 +18,6 @@ export const FORMATS: Record<DuelFormat, { title: string; line: string; icon: 't
   improved: { title: 'Most improved', line: 'Who takes more off their own best', icon: 'chart-line' },
   corners: { title: 'Corners won', line: 'Best lap against best lap, corner by corner', icon: 'flag-checkered' },
 }
-
-export const sideOf = (d: Duel, w: 'from' | 'to'): DuelSide => d[w]
 export const nameIn = (d: Duel, w: 'from' | 'to'): string => (d.me === w ? 'You' : d[w].user.name)
 /** Left is the reader where they are in it. */
 export const leftOf = (d: Duel): 'from' | 'to' => d.me ?? 'from'

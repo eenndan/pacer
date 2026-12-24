@@ -14,8 +14,6 @@ import { trackOfLine } from '../social/prefill'
 import { bestOfEach, friendLaps } from '../friends/letters'
 import type { SessionRecord } from '../store/sessions'
 import type { Slot } from './store'
-
-export const isLocal = (key: string): boolean => /^(open-|rec:)/.test(key)
 const NOBODY: User = { id: 'me', handle: '', name: 'You', avatarSeed: 20, homeTrackId: null, bio: '' }
 
 const urls = new WeakMap<File, string>()
@@ -200,7 +198,6 @@ export function remember(ids: string[]): void {
   const same = (r: Recent): boolean => r.ids.length === ids.length && r.ids.every((i) => ids.includes(i))
   try { localStorage.setItem(KEY, JSON.stringify([{ ids, at: Date.now() }, ...recents().filter((r) => !same(r))].slice(0, KEPT))) } catch { /* no storage: nothing is remembered */ }
 }
-export const forget = (): void => { try { localStorage.removeItem(KEY) } catch { /* nothing kept */ } }
 /** A pasted link or an address out of it: the lap's id. */
 export function idIn(text: string): string | null {
   const m = /#\/(?:lap|session|watch|learn|compare)\/([^/?\s]+)/.exec(text)

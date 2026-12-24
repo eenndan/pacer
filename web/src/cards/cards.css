@@ -1,8 +1,9 @@
 /* The sheets that make a picture or a clip (WEB-128, WEB-218): what is made, large, and beside it (on a phone under it) what can be chosen. */
 .card-both { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: var(--s5); align-items: start; }
 /* One height for every shape: nothing beside or under it moves when another is chosen. */
-.card-view { position: relative; height: min(600px, calc(86dvh - 90px)); display: flex; align-items: center; justify-content: center; min-width: 0; padding: var(--s4); border-radius: var(--r-m); background: var(--bg); }
-.card-view canvas { display: block; max-width: 100%; max-height: 100%; min-width: 0; border-radius: var(--r-m); box-shadow: var(--e2); }
+.card-view { --view-h: min(600px, 86dvh - 90px); position: relative; height: var(--view-h); display: flex; align-items: center; justify-content: center; min-width: 0; padding: var(--s4); border-radius: var(--r-m); background: var(--bg); }
+/* Its room in lengths, not in per cent: WebKit let a canvas of a given shape grow past those (WEB-270). */
+.card-view canvas { display: block; max-width: 100%; max-height: calc(var(--view-h) - 2 * var(--view-pad, var(--s4))); min-width: 0; border-radius: var(--r-m); box-shadow: var(--e2); }
 .card-view canvas.grab { cursor: grab; touch-action: none; } .card-view canvas.grab:active { cursor: grabbing; }
 .card-zoom { position: absolute; right: var(--s3); bottom: var(--s3); display: grid; gap: var(--s2); }
 .card-set { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; padding-top: 6px; } .card-set p { margin: 0; }
@@ -19,4 +20,4 @@
 .card-run { position: relative; display: flex; align-items: center; min-height: 48px; flex: 1; border-radius: var(--r-m); overflow: hidden; background: var(--sf2); } .card-run i { position: absolute; inset: 0 auto 0 0; background: var(--g-heat); opacity: .45; } .card-run span { position: relative; padding: 0 var(--s4); font-weight: 700; font-variant-numeric: tabular-nums; }
 .card-dialog:has([data-making]) .k-sheet-x { display: none; }
 @media (min-width: 768px) { .card-dialog.k-sheet { max-height: 92dvh; } }
-@media (max-width: 767px) { .card-both { grid-template-columns: minmax(0, 1fr); gap: var(--s4); } .card-view { height: 42dvh; padding: var(--s2); } .card-both.clip .card-view { height: 44dvh; } }
+@media (max-width: 767px) { .card-both { grid-template-columns: minmax(0, 1fr); gap: var(--s4); } .card-view { --view-h: 42dvh; --view-pad: var(--s2); padding: var(--s2); } .card-both.clip .card-view { --view-h: 44dvh; } }

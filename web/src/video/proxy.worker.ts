@@ -358,7 +358,7 @@ async function encode(
     const decCfg = (await vt.getDecoderConfig())!
     const dec = new VideoDecoder({
       output: (f) => { frameQ.push(f); poke() },
-      error: (e) => { decErr = e; poke() },
+      error: (e) => { console.warn('[proxy] the decoder:', e); decErr = new Error("this browser could not read the recording's video"); poke() },
     })
     let dConf: VideoDecoderConfig = { ...decCfg, hardwareAcceleration: 'prefer-hardware' }
     if (!(await VideoDecoder.isConfigSupported(dConf)).supported) dConf = { ...decCfg }
@@ -376,10 +376,11 @@ async function encode(
             if (frameQ.length) await pump()
             else await tick()
           }
+          if (decErr) throw decErr
           dec.decode(p.toEncodedVideoChunk())
           await pump()
         }
-        await dec.flush()
+        await dec.flush().catch((e) => { throw decErr ?? e })
         await pump()
       }
       if (decErr) throw decErr

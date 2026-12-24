@@ -43,7 +43,8 @@
     --d-1:90ms; --d-2:180ms; --d-3:280ms; --d-4:420ms;
     --out:cubic-bezier(.2,.8,.2,1); --in:cubic-bezier(.4,0,1,1); --spring:cubic-bezier(.3,1.5,.5,1); --glide:cubic-bezier(.2,.9,.2,1);
     --t-xs:12px; --t-s:13px; --t-m:15px; --t-l:18px; --t-xl:28px;
-    --font: ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
+    /* No font by the name of its file: "SF Pro Text", where somebody installed it, held the first words back by some 50 ms, 200 on a slow machine (WEB-267). */
+    --font: ui-sans-serif, "Segoe UI Variable", "Segoe UI", system-ui, Roboto, sans-serif;
     --tap:44px;
     --rail:244px; --bar-t:0px; --bar-b:0px; --gutter:24px;
   }

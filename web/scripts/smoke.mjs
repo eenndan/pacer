@@ -12,6 +12,7 @@
 // A walk that fails says at which step and leaves a picture in $SMOKE_PICTURES, if there is one.
 
 import { spawn } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
@@ -64,7 +65,10 @@ const ROUTES = ['#/', '#/following', '#/?show=compared', '#/watch', '#/watch/s20
 // A made-up voice: no walk asks for a microphone. It is held on to, or it falls silent when the browser clears up. __no: refused, by its name; __full:
 // there is no room for a sound.
 const voice = (page) => page.addInitScript(() => {
-  navigator.mediaDevices.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
+  // On the prototype: WebKit makes `navigator.mediaDevices` anew, and what was put on it is gone.
+  if (typeof MediaDevices !== 'undefined') MediaDevices.prototype.getUserMedia = async () => { if (window.__no) throw new DOMException('', window.__no); const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); window.__voice = [c, o, d]; return d.stream }
+  const { warn } = console
+  console.warn = (...a) => { if (a[0] === '[talk] its sound:') window.__why = a[1]; warn(...a) }
   const { put } = IDBObjectStore.prototype
   IDBObjectStore.prototype.put = function (v, ...r) { if (window.__full && v?.v?.bytes) throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, ...r) }
 })
@@ -75,6 +79,56 @@ const spoken = async (page, on, begin) => {
   await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
   await on('button', 'Stop').click()
   await on('button', 'Listen').waitFor()
+}
+/** Whether this browser plays any sound at all: Firefox does not on a machine without a sound device, as CI's. It begins by the system's clock and fails
+ *  only then: the sound is to come to its end. Asked after a press; null: it does, else its reason. */
+const hears = (page) => page.evaluate(async () => {
+  const n = 16000, b = new DataView(new ArrayBuffer(44 + n)), put = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
+  put(0, 'RIFF'); b.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); put(36, 'data'); b.setUint32(40, n, true)
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128)
+  const url = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })), a = new Audio(url)
+  let no = ''
+  void a.play().catch((e) => { no = `${e.name} ${e.message}` })
+  for (let i = 0; i < 80 && !a.error && !no && !a.ended; i++) await new Promise((ok) => setTimeout(ok, 100))
+  URL.revokeObjectURL(url)
+  return a.ended && !a.error ? null : a.error?.message || no || `stood at ${a.currentTime} s`
+})
+/** The talk runs; its sound with it, or the page says that this browser plays none. */
+const given = async (page) => {
+  await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+  const deaf = await hears(page), said = deaf === null ? null : await page.locator('.tk-no').textContent({ timeout: 6000 }).catch(() => '')
+  if (said === null) { expect(!(await page.locator('.tk-no').count()), `a sound plays here, and the talk's does not: ${await page.locator('.tk-no').allInnerTexts()} ${await page.evaluate(() => window.__why)}`); return '' }
+  expect(/^(This browser can’t play its sound|Its sound didn’t start)/.test(said), `this browser plays no sound, and the page says "${said}": ${deaf}`)
+  return `no sound can be played here (${deaf}), and it says so`
+}
+/** A browser that has no recorder (Playwright's WebKit for Linux): it says so, offers no recording, and the same talk goes without a sound. */
+const recorder = (page) => page.evaluate(() => typeof MediaRecorder !== 'undefined')
+const unspoken = async (page, on, send) => {
+  await page.getByText('This browser can’t record sound. Go on without sound, or write.').waitFor()
+  expect(!(await on('button', 'Record').count()) && await on('button', 'Write').count(), 'a recording is offered, or writing is not')
+  await on('button', 'Without sound').click()
+  await on('button', 'Stop').waitFor()
+  await page.getByRole('region', { name: 'Talk over it' }).getByText(/^0:5[0-8]$/).waitFor()
+  await on('button', 'Stop').click()
+  await on('button', 'Watch').waitFor()
+  await on('button', /^To the (message|review)$/).click()
+  await on('textbox', 'What is said').fill('Later on the brakes')
+  await on('button', send).click()
+  await on('button', /^Play the talk, /).filter({ hasText: 'No sound' }).click()
+  await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+  await page.getByText('Later on the brakes').first().waitFor()
+  expect(!(await page.locator('.tk-no').count()), 'a talk without a sound is said to have lost it')
+  return 'no recorder here: it says so, and the talk went without sound'
+}
+const toMessage = (page) => page.evaluate(() => { location.hash = '#/compare/s156/s1?talk&thread=th-rival' })
+/** Up to the recorder, from the request. */
+const toReview = async ({ page, go, on }) => {
+  await go('#/reviews')
+  await on('link', /What am I doing wrong here/).click()
+  await on('textbox', /^Note at C/).fill('Brake later')
+  await on('button', 'Answer by voice').click()
+  await on('region', 'Talk over it').or(on('button', /^Against/).first()).first().waitFor()
+  if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
 }
 /** How many sounds the community's store has; `n`: whether it is so many. */
 const sounds = (n) => new Promise((ok) => { const q = indexedDB.open('pacer-community'); q.onsuccess = () => { const db = q.result, all = db.transaction('records').objectStore('records').getAll(); all.onsuccess = () => { db.close(); const k = all.result.filter((r) => r.c === '~talk-sounds').length; ok(n === undefined ? k : k === n) } } })
@@ -131,6 +185,29 @@ const WALKS = {
     expect(seen.length === 2 && seen.every((r) => r.loops && r.part > 0.3 && r.part < r.of / 2), `${name}: the films do not loop there: ${JSON.stringify(seen)}`)
     expect(Math.abs(seen[0].back - seen[1].back) < 500, `the films start again ${Math.abs(seen[0].back - seen[1].back).toFixed(0)} ms apart`)
     return `${name}: ${seen.map((r) => r.part.toFixed(1)).join(' and ')} s, over and over`
+  },
+  // WEB-271: three laps on video at one place, and a clip that stands still at the apex and says so before it is saved.
+  'compare-three-and-freeze': async ({ page, go, on, step }) => {
+    await go('#/compare/s156/s1/s50')
+    await on('button', /^All 3/).click()
+    step('three films')
+    await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => x.readyState >= 3) }, 'no three films', null, 150_000)
+    await on('button', 'Play').first().click()
+    await until(page, () => { const v = [...document.querySelectorAll('.cmp-stage video')]; return v.length === 3 && v.every((x) => !x.paused && x.currentTime > 1.5) }, 'not all three play', null, 60_000)
+    const at = await page.evaluate(() => [...document.querySelectorAll('.cmp-stage video')].map((x) => x.currentTime))
+    expect(Math.max(...at) - Math.min(...at) < 0.6, `the three are at ${at.map((t) => t.toFixed(2))} s`)
+    step('a clip')
+    await page.locator('.cmp-play').click()
+    await on('button', 'Save a clip').click()
+    const save = page.locator('.card-go')
+    await save.waitFor({ timeout: 100_000 })
+    await page.locator('.card-set').getByRole('button', { name: 'Corner 1', exact: true }).click()
+    const long = async () => Number(/([\d.]+) s/.exec(await save.innerText())[1]), was = await long()
+    await page.locator('.card-set').getByRole('button', { name: 'Freeze', exact: true }).click()
+    await page.getByRole('group', { name: 'Freeze at' }).waitFor()
+    expect(Math.abs(await long() - was - 2) < 0.11, `held for 2 s, ${was} s are ${await long()} s`)
+    expect(/^About \d+ MB/.test(await page.locator('.card-said').innerText()), 'the size is not told')
+    return `${at.map((t) => t.toFixed(2)).join(', ')} s; a clip of ${was} s is ${await long()} s with a stop`
   },
   // What a view is made of is in its address: opened by somebody else, it is the same view.
   'compare-link-same-view': async ({ page, ctx, go, on, step }) => {
@@ -316,7 +393,8 @@ const WALKS = {
     await go('#/messages/th-rival')
     const field = on('textbox', /^Message to/)
     await field.fill('Look here')
-    await page.evaluate(() => { location.hash = '#/compare/s156/s1?talk&thread=th-rival' })
+    await toMessage(page)
+    if (!(await recorder(page))) return unspoken(page, on, 'Send')
     step('refused')
     await on('button', 'Record').waitFor()
     await page.evaluate(() => { window.__no = 'NotAllowedError' })
@@ -336,8 +414,7 @@ const WALKS = {
     await on('button', 'Send').click()
     const play = on('button', /^Play the talk, /)
     await play.click()
-    await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
-    expect(!(await page.locator('.tk-no').count()), 'the sound is not there')
+    const told = await given(page)
     await on('button', 'Close the talk').click()
     step('deleted')
     await page.locator('.ms-m.mine').last().hover()
@@ -347,15 +424,21 @@ const WALKS = {
     await on('button', 'Undo').click()
     await play.waitFor()
     await until(page, sounds, 'its sound did not come back', 1)
+    return told
+  },
+  'talk-no-recorder': async (at) => {
+    await at.page.addInitScript(() => { delete window.MediaRecorder })
+    await at.go('#/messages/th-rival')
+    await toMessage(at.page)
+    await unspoken(at.page, at.on, 'Send')
+    at.step('a review')
+    await toReview(at)
+    return unspoken(at.page, at.on, /^Send review/)
   },
   'talk-review': async ({ page, go, on, step }) => {
     await voice(page)
-    await go('#/reviews')
-    await on('link', /What am I doing wrong here/).click()
-    await on('textbox', /^Note at C/).fill('Brake later')
-    await on('button', 'Answer by voice').click()
-    await on('button', 'Record').or(on('button', /^Against/).first()).first().waitFor()
-    if (await on('button', /^Against/).count()) await on('button', /^Against/).first().click()
+    await toReview({ page, go, on })
+    if (!(await recorder(page))) return unspoken(page, on, /^Send review/)
     await spoken(page, on, 'Record')
     await on('button', 'To the review').click()
     step('waits')
@@ -371,7 +454,7 @@ const WALKS = {
     await until(page, sounds, 'its sound is still there', 0)
     await on('button', 'Undo').click()
     await on('button', /^Play the talk, /).click()
-    await until(page, () => Number(document.querySelector('input[aria-label^="Place in the talk"]')?.value) > 500, 'the talk does not run')
+    return given(page)
   },
   'talk-own-laps': async ({ page, go, on, step }) => {
     await voice(page)
@@ -578,6 +661,46 @@ const WALKS = {
   'every-route-computer': async ({ page, go }) => {
     for (const r of ROUTES) { await go(r); await page.waitForFunction(() => document.querySelector('main, h1')?.textContent.trim(), null, { timeout: 10_000 }).catch(() => { throw new Error(`${r}: an empty page`) }); await page.waitForTimeout(250) }
     return `${ROUTES.length} routes`
+  },
+  /** A stylesheet stays once a page has brought it: with those of all the other pages after its own, each page is laid out as it is on its first visit (WEB-276). */
+  'styles-of-other-pages': async ({ page, go }) => {
+    const sheets = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.css')), wrong = []
+    let n = 0
+    for (const r of ['#/', '#/watch', '#/compare/s156/s1', '#/tracks', '#/records', '#/club/c-six-speed', '#/messages/th-rival', '#/analysis', '#/lap/s1', '#/me?goals', '#/analyse']) {
+      await page.goto('about:blank')
+      await go(r)
+      await until(page, () => document.querySelector('main, h1')?.textContent.trim(), `${r}: an empty page`)
+      // Not as links: the page asks for no sheet of its own that it finds linked already.
+      await page.evaluate(async (sheets) => {
+        const made = (text) => { const c = new CSSStyleSheet(); c.replaceSync(text); return c }
+        window.__sheets = await Promise.all(sheets.map(async (f) => { const c = made(await (await fetch(`assets/${f}`)).text()); c.disabled = true; return [f, c] }))
+        document.adoptedStyleSheets = [...window.__sheets.map(([, c]) => c), made('*, ::before, ::after { transition: none !important; animation: none !important }')]
+      }, sheets)
+      for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size)
+        await page.waitForTimeout(100)
+        // In one breath: without them, with them, and without them again. What differs by itself is no fault of theirs.
+        const look = () => page.evaluate(() => {
+          const all = [...document.body.querySelectorAll('*')].filter((e) => e.getClientRects().length), own = new Set([...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.href.split('/').pop())), only = (on) => { for (const [f, c] of window.__sheets) c.disabled = !on || own.has(f) }
+          const LOOK = ['display', 'position', 'font-size', 'font-weight', 'line-height', 'color', 'background-color', 'padding', 'margin', 'gap', 'border', 'border-radius', 'overflow', 'opacity', 'grid-template-columns']
+          const look = () => all.map((e) => { const s = getComputedStyle(e), q = e.getBoundingClientRect(); return [...LOOK.map((k) => s.getPropertyValue(k)), [q.x, q.y, q.width, q.height].map(Math.round).join()] })
+          const was = look()
+          only(true)
+          const now = look()
+          only(false)
+          const again = look(), first = was.flatMap((w, i) => w.flatMap((v, k) => (v === again[i][k] && v !== now[i][k] ? [[i, k, v, now[i][k]]] : []))).sort((a, b) => (a[1] === LOOK.length) - (b[1] === LOOK.length))[0]
+          return { n: all.length, first: first && `${all[first[0]].tagName.toLowerCase()}.${all[first[0]].getAttribute('class')} ${LOOK[first[1]] ?? 'its place'}: ${first[2]}, then ${first[3]}` }
+        })
+        // A sheet of its own may still be on its way: what lasts is another page's.
+        let seen = await look()
+        for (let i = 0; i < 12 && seen.first; i++) { await page.waitForTimeout(400); seen = await look() }
+        n += seen.n
+        if (seen.first) wrong.push(`${r} at ${size.width}: ${seen.first}`)
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+    expect(!wrong.length, `another page's stylesheet changes ${wrong.join('\n        ')}`)
+    return `${n} elements`
   },
   /** The main pages can be read and worked without a mouse (WEB-249): each word stands out from the very pixels behind it (4.5 to 1, 3 to 1 a large one, over
    *  half of its box), what answers a press can be reached with Tab, has a name, and Tab goes on from it. Both themes; one screen of each page. */

@@ -28,4 +28,4 @@
 .map-scale::before { content: attr(data-m); position: absolute; left: 0; bottom: 8px; font-size: var(--t-xs); white-space: nowrap;
   text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .corner-ring { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%;
-  border: 2px solid var(--fg); box-shadow: 0 0 0 1px #15181e, inset 0 0 0 1px #15181e; pointer-events: none; }
+  border: 2px solid var(--fg); box-shadow: 0 0 0 1px #15181e, inset 0 0 0 1px #15181e; pointer-events: none; } .corner-ring[hidden] { display: none; }

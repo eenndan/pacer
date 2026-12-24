@@ -161,6 +161,8 @@ button.cmp-note::before { content: ''; position: absolute; inset: -10px 0; } but
 .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta { top: auto; bottom: 9px; } .cmp[data-phone]:not([data-full]) .cmp-stage[data-view=side] .cmp-delta small { max-width: 90px; }
 
 /* The small picture leaves no room beside the first name but at the right. */
+/* What stands in for the large picture keeps clear of the small one. */
+.cmp[data-phone] .cmp-stage[data-n="2"][data-view=pip][data-corner$=r][data-big="0"] .a .cmp-bad, .cmp[data-phone] .cmp-stage[data-n="2"][data-view=pip][data-corner$=r][data-big="1"] .b .cmp-bad { padding: 64px 40% 8px 10px; }
 .cmp[data-phone]:not([data-full]) .cmp-stage[data-n="2"][data-view=pip] .cmp-delta { left: auto; right: 11px; top: 9px; translate: 0 0; }
 .cmp[data-phone] .cmp-under .cmp-tune { flex: 1 0 260px; } .cmp[data-phone] .cmp-under { gap: 4px; padding-inline: 8px; } .cmp[data-phone] .cmp-nav .cmp-t { min-width: 44px; padding: 0 4px; } .cmp[data-phone] .cmp-stops { margin-inline: auto; } .cmp[data-phone] .cmp-stops button { padding: 0 9px; font-size: 13px; }
 /* On its side all is one row, but for the ghost's and the wipe's own. */
