@@ -2066,6 +2066,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.setViewportSize({ width: 1280, height: 800 })
     expect((await open(page, stops())) === 'laps', 'no laps')
     await page.waitForSelector('section.laps th[aria-sort]', { timeout: 15000 })
+    await page.waitForSelector('section.laps .lay', { state: 'attached', timeout: 15000 })   // the ticks, which come last, widen the first column: that is not the sort's
     const table = () => page.$$eval(LAPS, (r) => r.map((x) => ({ n: parseInt(x.id.slice(3)), t: x.cells[1].textContent, d: x.cells[2].textContent, bar: x.cells[2].dataset.bar ?? null, cut: 'clipped' in x.cells[2].dataset, tip: x.cells[2].title, sel: x.classList.contains('sel') })))
     const order = async () => (await table()).map((r) => r.n).join()
     const heads = () => page.$$eval('section.laps th', (h) => h.map((x) => [x.textContent, x.getAttribute('aria-sort'), x.tabIndex, x.title.length > 0]))
