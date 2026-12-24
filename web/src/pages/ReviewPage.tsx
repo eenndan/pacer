@@ -57,7 +57,7 @@ function One(props: { q: ReviewRequest; me: string }) {
             {may && q.reviews.length ? <Segmented label="What is beside the laps" value={mode} onChange={go} options={[{ value: 'read', label: q.reviews.length > 1 ? `${q.reviews.length} reviews` : '1 review' }, { value: 'write', label: 'Write yours' }]} /> : null}
             {writing ? <Workspace q={q} laps={laps} lit={lit} stage={stage} onLit={light} onDraft={setDraft} onSent={() => { go('read'); show(null) }} /> : <>
               {q.after ? <After q={q} /> : null}
-              {q.reviews.map((v) => <Answer key={v.id} q={q} v={v} laps={laps} lit={lit} stage={stage} />)}
+              {q.reviews.map((v) => <Answer key={v.id} own={v.by.id === me} q={q} v={v} laps={laps} lit={lit} stage={stage} />)}
               {q.reviews.length ? null : <div class="rv-wait"><span class="rv-pulse" aria-hidden="true"><Icon name="eye" size={28} /></span><p class="k-head">{q.state === 'closed' ? 'Closed without an answer' : 'Waiting for a review'}</p><p class="k-meta">{q.state === 'closed' ? null : 'It shows here and in Activity.'}</p></div>}
             </>}
           </> : error ? null : <Skeleton h={420} radius={18} />}

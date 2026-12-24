@@ -67,7 +67,7 @@ export function Losses(props: { st: Studio }) {
           <span class="what"><b>{r.name.replace(' to ', ' – ')}</b><small>{blind ? 'No GPS here' : text}</small>{others.length ? <span class="cs-others">{others.map((i) => { const by = p.ms[i]! - p.ms[0]!, far = Math.abs(by) >= partLevel(p, 0, i), hole = [0, i].some((k) => answer.spans[k]!.holes.some(([a, b]) => a < p.to && b > p.from)); return <span key={i} class="tnum" data-is={hole || !far ? 'level' : by > 0 ? 'loss' : 'gain'}><i class="cs-dot" data-slot={i}>{i + 1}</i>{hole ? '–' : signed(by)}</span> })}</span> : null}</span>
           <Spark d={d} from={p.from} to={p.to} />
           {/* A level part keeps its figure, in grey: the parts are the lap. */}
-          <span class="ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
+          <span class="ls-ms"><DeltaPill s={blind ? null : s} level={under} bare size="m" />{even ? <small class="tnum">{gap(s)}</small> : null}</span>
           <span class="go"><Icon name={on && playing ? 'pause' : 'play'} fill size={18} /></span>
         </button>
       </li>

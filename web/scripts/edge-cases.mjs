@@ -836,7 +836,8 @@ const cases = {
       await three.click('#demo')
       await three.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
       expect((await three.$$(LAPS)).length === 8, `the demo after the deploys: ${await three.$('.error') ? await text(three, '.error') : 'not eight laps'}`)
-      await three.waitForFunction(() => /^No video/.test(document.querySelector('.slot-video .player-note')?.textContent ?? ''), null, { timeout: 15000 }).catch(async () => expect(false, `the demo without its film says "${await text(three, '.slot-video .player-note')}" ${((Date.now() - from) / 1000).toFixed(1)} s after the click; the film: ${film.join(', ') || 'never asked for'}`))
+      // By the clock and with time: a machine this busy draws no frame for seconds, and the line stood there when the 15 s were over (WEB-270).
+      await three.waitForFunction(() => /^No video/.test(document.querySelector('.slot-video .player-note')?.textContent ?? ''), null, { timeout: 45000, polling: 200 }).catch(async () => expect(false, `the demo without its film says "${await text(three, '.slot-video .player-note')}" ${((Date.now() - from) / 1000).toFixed(1)} s after the click; the film: ${film.join(', ') || 'never asked for'}`))
       expect(!await three.$('.slot-video video, .error'), 'a player without a film, or an error')
       await three.close()
       await page.setInputFiles('#file', gp())

@@ -140,7 +140,7 @@ export const backUp = (h: Here, films: boolean, to: FileSystemFileHandle | null,
 
 // ---- what a file holds ------------------------------------------------------------------------------------
 
-export interface Held { made: number; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
+export interface Held { made: number; community: Dump; laps: Map<string, { post: KeptPost; clip?: Lap['clip'] }>; recs: Map<string, Rec>; recordings: Map<string, SessionRecord>; best: Map<string, PbRecord>; settings: Map<string, string>; files: Map<string, Blob>; /** Of talks, by the id of the comparison, the message or the review. */ sounds: Map<string, Blob>; parts: Part[]; counts: Counts; /** Those that did not hold. */ bad: number; /** Those that are, or have in them, what this build knows nothing of: a newer one's. */ strange: number; bytes: number }
 /** Kinds that no backup has, and this build knows. */
 const KNOWN = ['rev', 'key', 'by', 'post']
 /** Reads a file whole, but for the videos, whose bytes stay where they are. Throws `Unreadable`. */
@@ -155,7 +155,7 @@ export async function open(f: Blob, step: Step, signal: AbortSignal): Promise<He
   for (const p of parts) {
     signal.throwIfAborted()
     if (!['RECS', 'LAPS', 'FILE', 'TALK', 'END '].includes(p.kind)) h.strange++
-    if (p.kind === 'TALK') { if (/^(an|file)-[\w-]{1,80}$/.test(p.name) && p.size <= SOUND_MAX && h.sounds.size < NEW_MAX) first(h.sounds, p.name, p.body()); else h.bad++ }
+    if (p.kind === 'TALK') { if (/^(an|file|ms|rv)-[\w-]{1,80}$/.test(p.name) && p.size <= SOUND_MAX && h.sounds.size < NEW_MAX) first(h.sounds, p.name, p.body()); else h.bad++ }
     if (p.kind === 'FILE') { if (/\.(mp4|jpg)$/.test(p.name) && LAP.test(p.name.slice(0, -4))) first(h.files, p.name, p.body()); else h.bad++ }
     if (p.kind === 'LAPS') for (const v of await all(p)) { const l = lap(v), by = l?.post.by; if (l && (typeof by !== 'object' || room(friends, by.id))) { const { trace: _, ...post } = l.post; first(h.laps, post.id, { post, ...(l.clip ? { clip: l.clip } : {}) }); if (strange('lap', v)) h.strange++ } else lost('lap', v) }
     if (p.kind === 'RECS') for (const v of await all(p)) {

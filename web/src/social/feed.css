@@ -80,10 +80,6 @@
 .fd-foot.pair { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
 .fd-side { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding-left: 10px; border-left: 3px solid var(--me); } .fd-side.rival { align-items: flex-end; padding: 0 10px 0 0; border-left: 0; border-right: 3px solid var(--rival); }
 .fd-side-who { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; font-size: 14px; font-weight: 600; } .fd-side-who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-foot.pair { gap: var(--s2); } .fd-pair-delta { background: #0b0b0dbf; }
-.fd-duel > a { display: flex; flex-direction: column; align-items: center; gap: var(--s5); padding: var(--s5) var(--s4) var(--s6); border-radius: var(--r-m); color: #fff; background: radial-gradient(90% 120% at 0 50%, #ff7a1a38, #0000 60%), radial-gradient(90% 120% at 100% 50%, #35c8ff33, #0000 60%), #0b0b0d; }
-.fd-duel-what { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; } .fd-duel-two { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s3); width: 100%; }
-.fd-duel-side { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s2); min-width: 0; text-align: center; } .fd-duel-mid { display: flex; flex-direction: column; align-items: center; gap: var(--s2); font-size: 22px; } .fd-crown { position: absolute; top: -16px; color: var(--amber); }
-@media (max-width: 767px) { .fd-duel > a { border-radius: 0; } }
 
 /* ---- new laps, pull to refresh, the end ---- */
 .fd-fresh { position: sticky; z-index: 6; top: calc(var(--bar-t) + var(--s3)); height: 0; display: flex; justify-content: center; }

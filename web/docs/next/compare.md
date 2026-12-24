@@ -53,7 +53,7 @@ The pieces are spread over five pages (lap, analysis, learn, head to head, my re
 
 | Figure | Rule | Basis |
 |---|---|---|
-| Corner time, lap against lap | Under **0.10 s (0.15 s in a slow corner, or when a lap's timing is unsteady): "level"**, grey, never green/red, never in a sentence as a loss | Measured, §9 |
+| Corner time, lap against lap | Under **0.10 s (0.15 s in a slow corner, or when a lap's timing is unsteady; more yet where its GPS is poor, §9.1): "level"**, grey, never green/red, never in a sentence as a loss | Measured, §9 |
 | A way between two corners | Under 0.07 s, the same | §9 |
 | All the straights together, a third of the lap | Under 0.14 s, 0.13 s nothing is said of them | §9 |
 | Lap time gap | Under 0.07 s: print it, call it level | same |
@@ -282,4 +282,44 @@ A lap stays 0.07 s, and so does the gap that runs with the video.
 
 **Not covered.** Synthetic receivers, not real files, set these figures; no GPS5 camera has been timed against official timing (docs/ACCURACY.md). A lap time between two GPS5 laps is itself only good to about 0.13 s and is still called level under 0.07 s. The running gap is good to about 0.10 s in the middle of a lap.
 
-Nothing is dropped: a level part keeps its figure in the list, in grey, and the parts are still the lap to the millisecond. `npm run check -- truth` measures it again (about 5 s) and fails when a limit and its 2 sigma part ways, or when the two receivers are not told apart; `npx tsx src/compare/part_check.ts --all` (about 80 s) prints more receivers.
+### 9.1 The line two laps are matched to (WEB-269)
+
+**The question.** On a real recording (WEB-262), one corner's figure for one pair of laps changed with the lap whose line the track's outline was taken from: 0.17 / 0.57 s (median / p90) here, over six such lines. Which of it is a matter of definition, and which is error?
+
+**The cause is the shift.** Two laps are laid on the line by moving each a little east and north, and that move was off by the driver's line: wide places counted for less, then the lap was moved again until the metres between the corners fitted. With the true shift put in on synthetic laps, 2 sigma of a corner falls from 105 to 56 ms and of a slow one from 164 to 78, with nothing else changed. How a gate is defined counts for little: a gate square to the line or the nearest point, a corner in ten differs by about 1 ms, in a slow corner with poor GPS by some 5 to 9%.
+
+**What ships** (`compare/align.ts`): the shift is a plain least-squares fit of how far the lap is to the side, all places alike. Round a closed lap what drivers do cancels in it, and the line's own faults move two laps alike. Near one place the lap may move a little otherwise (100 m either way, held to the whole lap), as the GPS drifts. A corner's edge is where each lap crosses a gate square to the track's line. The track's line stays the reference: a lap has one time in a corner whatever it is compared with, two laps swapped give the same figures, and the parts are the lap to the millisecond.
+
+Median / p90 / 2 sigma, ms, before and after:
+
+| | Before | After |
+|---|---|---|
+| Corner, GPS9, lines 1-6 m apart | 31 / 87 / 105 | 22 / 65 / 79 |
+| Slow corner | 53 / 137 / 164 | 40 / 98 / 119 |
+| Way between | 14 / 44 / 55 | 14 / 47 / 57 |
+| Corner, GPS9, noise 4 | 45 / 128 / 156 | 36 / 97 / 119 |
+| Slow corner, noise 4 | 75 / 192 / 239 | 50 / 140 / 178 |
+| Corner, GPS5 | 50 / 121 / 149 | 45 / 111 / 134 |
+| The same corner on another lap's line, synthetic | 36 / 107 / 129 | 14 / 55 / 72 |
+| The same corner on another lap's line, one real recording | 155 / 437 / 611 | 34 / 106 / 128 |
+| The gap along the lap on another lap's line, the same recording | 73 / 246 / 361 | 14 / 57 / 89 |
+| Matching one pair of sample laps | 22 ms | 3 ms |
+
+An agreement is not a truth, so the recording was also asked by its speeds, which the match does not use: moved to lie on one another, two laps' speeds are 5.29 m (rms) from where the match puts them, before 5.48. Most of that is the drivers.
+
+**Tried, and not taken**: the mean of the two laps, or of all, as the line (2 sigma 94 and 95 against 95 ms: nothing gained, and a lap would have other figures beside other laps); corner limits 10 or 20 m out on the straights (93 and 91: a corner would be something else than on the analysis page); wide places counting for less (on the recording, up to twice as far apart by line).
+
+**The limits.** Laps as far apart as these, and a clock noise the first table did not have: the recording is at 16 / 35 / 73 ms (p10 / median / p90), past everything measured in WEB-241. Two steps are added, so more is level there; the first two stay, and hold on the wider lines too.
+
+| Clock noise, ms | Corner | Slow corner | Way | All ways | A third |
+|---|---|---|---|---|---|
+| under 12 | 0.10 (0.088) | 0.15 (0.134) | 0.07 (0.060) | 0.14 (0.118) | 0.13 (0.113) |
+| 12 to 20 | 0.15 (0.125) | 0.20 (0.189) | 0.12 (0.111) | 0.30 (0.276) | 0.18 (0.184) |
+| 20 to 30 | 0.20 (0.165) | 0.30 (0.265) | 0.21 (0.166) | 0.44 (0.386) | 0.35 (0.265) |
+| 30 and more | 0.30 (0.316) | 0.50 (0.479) | 0.40 (0.346) | 1.00 (0.805) | 0.70 (0.577) |
+
+Seconds; in brackets the measured 2 sigma (`npm run check -- truth`). On the recording a quarter of all corners between clean laps are then over their limit, by the old limits 59%.
+
+**Not proved.** One recording, one track, one camera, one driver's session: no other GPS, track or pair of recordings was tried, and it has no official times, so the error of a corner on real laps is not known, only how far it depends on the line. The two new steps rest on synthetic noise turned up until the clock looks as bad; whether real GPS is bad in the same way is not known. From 20 ms on, synthetic drivers about 0.05 s apart in a corner are nearer than the GPS can tell, and of the few corners still shown 8% (20 to 30) and a quarter (30 and more) go the wrong way; on the recording the laps were several times further apart. A lap's own 0.07 s was not looked at. Where a lap does not lie on the track's outline, two laps are matched to the reference's own line, and swapping them still changes a corner by 0.04 / 0.17 s on the recording.
+
+Nothing is dropped: a level part keeps its figure in the list, in grey, and the parts are still the lap to the millisecond. `npm run check -- truth` measures it again (about 10 s) and fails when a limit and its 2 sigma part ways, when the two receivers are not told apart, or when a corner depends on whose lap the line was; `npx tsx src/compare/part_check.ts --all` (about 100 s) takes more laps.
