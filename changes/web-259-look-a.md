@@ -9,4 +9,4 @@
 ### Fixed
 
 - Web: a story opened by its link no longer stands in an orange frame.
-- Web: waiting pages are grey in the light theme, not black; a page that is gone says so in its middle.
+- Web: waiting pages are grey in the light theme, not black; a missing page says so in its middle.
