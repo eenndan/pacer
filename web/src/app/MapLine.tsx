@@ -71,7 +71,7 @@ const TIP = 'Colour the current lap\'s line by a channel: Speed (dark = slow, li
   'and its noise is not measured. ' +
   'Off leaves the plain racing line. The faint best-lap reference is unchanged.'
 
-const NAME: Record<LineMode, string> = { off: 'Plain', speed: 'Speed', delta: 'Δ to best', delta_rate: 'Δ rate', grip: 'Grip', brake_throttle: 'Pedal', elevation: 'Elevation' }
+const NAME: Record<LineMode, string> = { off: 'Plain', speed: 'Speed', delta: 'Gap to best', delta_rate: 'Losing here', grip: 'Grip', brake_throttle: 'Pedals', elevation: 'Elevation' }
 const modeOf = (s: Session): LineMode =>
   (MODES.some(([m]) => m === s.lineMode) ? s.lineMode : 'speed') as LineMode
 /** Why a mode is not offered yet ('' = it is). */
@@ -172,7 +172,7 @@ export default function MapLine(props: { session: Session }) {
           const why = unready(m, s)
           return (
             <button key={m} type="button" class="tool-chip" role="radio" data-mode={m} aria-checked={m === mode} aria-disabled={!!why || undefined}
-              tabIndex={m === mode ? 0 : -1} title={why ? label.replace(/^Line: /, '') + why : undefined}
+              tabIndex={m === mode ? 0 : -1} title={label.replace(/^Line: /, '') + why}
               onClick={() => { if (!why) pick(m) }}
               onKeyDown={(e) => {
                 const way = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0

@@ -29,6 +29,7 @@
 .chip .ic { width: 15px; height: 15px; } .chip > span { overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
 button.chip { position: relative; } button.chip:hover { background: var(--p3); } @media (pointer: coarse) { button.chip::after { content: ""; position: absolute; inset: -10px 0; } }
 .chip.pb-badge, button.chip.pb-badge:hover { background: var(--rank-pb, var(--faster)); color: var(--on-pb, #04200f); font-weight: 750; }
+.chip.debrief-btn { height: 28px; min-height: 28px; padding: 0 12px 0 8px; font-size: 13px; font-weight: 650; background: color-mix(in srgb, var(--flame, var(--acc)) 20%, transparent); color: var(--flame-t, var(--acc)); } button.chip.debrief-btn:hover { background: color-mix(in srgb, var(--flame, var(--acc)) 32%, transparent); }
 .head-best { flex: none; } .head-line { display: none; } .head-sub:empty { display: none; }
 .head-time { font-size: 40px; line-height: 38px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .head-time small { font-size: .62em; font-weight: 700; color: var(--mut); letter-spacing: -.02em; }
@@ -243,7 +244,10 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
 @media (max-width: 700px) {
   .session { --g: 0px; gap: 0; padding: 0 0 24px; --vid: calc(100vw * 9 / 16 + 52px + 48px); --mini: 96px; }
   :where(#app) .head { flex-wrap: nowrap; gap: 6px; padding: 8px 10px 8px 16px; min-height: 60px; } .head-where, .head-of, .head-facts { display: none; } .head-line { display: block; font-size: 12.5px; line-height: 16px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .head-best { flex: 1 1 0; min-width: 0; } .head-time { font-size: 28px; line-height: 30px; }
+  .head-best { position: relative; flex: 1 1 0; min-width: 0; } .head-best:has(.debrief-btn) .head-line { visibility: hidden; }
+  /* WEB-289: the way back to the debrief is the time itself. */
+  .head-of:has(.debrief-btn) { display: contents; } .head-of:has(.debrief-btn) > :not(.debrief-btn) { display: none; }
+  .head-of > button.chip.debrief-btn { position: absolute; inset: -6px 0; justify-content: flex-start; align-items: flex-start; height: auto; padding: 6px 0 0; border-radius: 8px; background: none; color: var(--flame-t, var(--acc)); font-size: 13px; line-height: 16px; } .head-time { font-size: 28px; line-height: 30px; }
   .head-acts { margin: 0; gap: 4px; } .head-acts .act { width: 44px; padding: 0; justify-content: center; } .head-acts .act > span, .head-acts > .act.round.find { display: none; }
   .notice { padding: 8px 16px; }
   .main { display: flex; flex-direction: column; gap: 0; } .pane { flex: none; border-radius: 0; background: none; overflow: visible; } .pane-side { display: contents; } .split, .act.max { display: none; }
@@ -253,7 +257,7 @@ button.chip { position: relative; } button.chip:hover { background: var(--p3); }
   .side-body { flex: none; display: block; min-height: 55dvh; } .main[data-tab=track] .side-body { display: none; } .main:not([data-tab=track]) > :is(.pane-map, .pane-chart) { display: none; }
   .side-panel { overflow: visible; }
   .slot-map { flex: none; height: calc(min(66vw, 320px) + 88px); }
-  .pane-map { position: relative; } .pane-map > .pane-head { position: absolute; z-index: 3; right: 116px; bottom: 0; height: 44px; padding: 0; } .pane-map > .pane-head :is(h2, .act > span) { display: none; } .pane-map > .pane-head .act { width: 44px; padding: 0; justify-content: center; } .pane-map:has(> .slot-map.editing) > .pane-head { display: none; } /* it lay on "Add sector" (WEB-263) */
+  .pane-map { position: relative; } .pane-map > .pane-head { position: absolute; z-index: 3; right: 116px; bottom: 0; height: 44px; padding: 0; } .pane-map > .pane-head :is(h2, .act > span) { display: none; } .pane-map > .pane-head .act { width: 44px; padding: 0; justify-content: center; } .pane-map:has(.map-ask) > .pane-head { right: 6px; } .pane-map:has(> .slot-map.editing) > .pane-head { display: none; } /* it lay on "Add sector" (WEB-263) */
   .slot-chart { flex: none; height: calc(300px + var(--hands)); }
   .main :is(button, input, select, tr, [tabindex]) { scroll-margin-top: calc(var(--bar-t) + var(--mini) + 56px); }
   .error { top: auto; bottom: calc(var(--bar-b, 0px) + var(--s3)); }

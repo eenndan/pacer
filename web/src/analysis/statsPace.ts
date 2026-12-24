@@ -305,7 +305,8 @@ export interface TrustInput {
   excluded: Map<number, string>
   trackName: string | null
   provisional: boolean
-  g: { source: 'accl' | 'gps'; refusal?: string } | null
+  /** `own`: its sideways g is another logger's own sensor's (WEB-285). */
+  g: { source: 'accl' | 'gps'; own?: true; refusal?: string } | null
   /** The g-meter's IMU↔GPS cross-check (gmeter.CrossCheck), or null: no IMU, a refused one, or no
    *  GPS trajectory to check it against. */
   cross?: CrossCheck | null
@@ -442,7 +443,7 @@ export function trustRows(p: TrustInput): TrustRow[] {
     else rows.push({ term: 'GPS quality over time', value: lead + rest, caveat: st.holed > 0 })
   }
   if (p.g) {
-    const value = `${p.g.source === 'accl' ? 'IMU' : 'GPS'} lateral · GPS-derived longitudinal`
+    const value = `${p.g.source === 'accl' ? 'IMU' : p.g.own ? "The logger's own sensor:" : 'GPS'} lateral · GPS-derived longitudinal`
     const notShown = coverageRefusal(p.coverage)
     if (p.g.refusal) say('g-meter', true, 'the accelerometer was not used', 'caution', `: ${p.g.refusal}`, `${value} — `)
     else if (notShown) rows.push({ term: 'g-meter', value: `${value} — the accelerometer is not shown: ${notShown}`, caveat: false })

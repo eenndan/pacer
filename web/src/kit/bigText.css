@@ -86,7 +86,7 @@
 @media (max-width: 320px) {
   :root[data-big] body:not(.home) #hero { bottom: auto; height: 420px; } :root[data-big] body:not(.home) #drop { padding-top: 400px; } :root[data-big] .target .row { flex-direction: column; align-items: stretch; }
   :root[data-big] :is(.mosaic, .pt-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); } :root[data-big] .pt.big { grid-column: 1 / -1; grid-row: auto; aspect-ratio: 1; }
-  :root[data-big] .pf-stats { position: static; justify-content: space-between; margin-top: var(--s3); grid-template-columns: repeat(3, auto); }
+  :root[data-big] .pf-stats { position: static; justify-content: space-between; margin-top: var(--s3); grid-auto-flow: row; grid-template-columns: repeat(3, auto); }
   :root[data-big] .race-rows { font-size: 9px; } :root[data-big] .race-rows :is(td, th) { font-size: inherit; padding-inline: 2px; } :root[data-big] [data-mini] .slot-video:not(.fs) .fs-big { font-size: 16px; line-height: 18px; } :root[data-big] .pass-say { font-size: 9px; line-height: 12px; }
   :root[data-big] .cmp[data-phone] .cmp-stage[data-n="2"][data-view=stack] .cmp-delta { left: auto; right: 8px; translate: none; transform: none; top: auto; bottom: calc(50% + 6px); }
 }

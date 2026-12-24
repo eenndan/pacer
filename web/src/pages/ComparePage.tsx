@@ -4,7 +4,6 @@ import { partLevel } from '../compare/types'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Charts } from '../compare/Charts'
 import { CompareStage, awaits, nameIn } from '../compare/CompareStage'
-import { CompareStart } from '../compare/CompareStart'
 import { CornerCards } from '../compare/CornerCards'
 import { Headline, Losses } from '../compare/Losses'
 import { QuickMap } from '../compare/QuickMap'
@@ -25,9 +24,11 @@ import { Later } from '../social/ui'
 import type { PageProps } from './index'
 import '../compare/Compare.css'
 
+/** The way in, apart: laps that an address names need none of it. */
+const begin = () => import('../compare/CompareStart')
+
 export default function ComparePage({ args, q }: PageProps) {
-  useEffect(() => { if (!args.length) { document.title = 'Compare — Pacer'; document.querySelector<HTMLElement>('.cv h1')?.focus({ preventScroll: true }) } }, [args.length])
-  return args.length ? <Loaded args={args} q={q} /> : <CompareStart />
+  return args.length ? <Loaded args={args} q={q} /> : <Later load={begin} with={{}} />
 }
 
 /** The laps the address names, and the state it holds. */
@@ -85,6 +86,7 @@ function useMedia(m: MediaQueryList): boolean {
   useEffect(() => { const f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [m])
   return on
 }
+const tools = () => import('../compare/DriveStage').then((m) => ({ default: m.DriveTools }))
 type Tab = 'losses' | 'map' | 'charts' | 'corners'
 
 function Table({ st, q }: { st: Studio; q: string }) {
@@ -109,7 +111,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
   useEffect(() => { const w = attachOf(st); if (w?.kind === 'compare') void noteCompared(w.a, w.b).catch(() => {}) }, [ids, focus])
   useAddress(st)
   useKeys(st)
-  const map = <QuickMap st={st} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} />, losses = <Losses st={st} />, alone = slots.length < 2
+  const map = <QuickMap st={st} />, stage = <CompareStage st={st} compact={isSmall && !isPhone ? (isTall ? 'tall' : 'wide') : undefined} />, losses = <Losses st={st} />, under = film ? null : <Later quiet load={tools} with={{ st }} />, alone = slots.length < 2
   const from = slots.some((x) => x.post.source) ? <Later quiet load={friend} with={{ st }} /> : null
   if (isPhone) {
     const tabs = [...(two ? [{ value: 'losses', label: 'Losses' }] : []), ...(film ? [{ value: 'map', label: 'Map' }] : []), { value: 'charts', label: 'Charts' }, { value: 'corners', label: 'Corners' }] as { value: Tab; label: string }[], on = tabs.some((t) => t.value === tab) ? tab : tabs[0]!.value
@@ -118,6 +120,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
         {from}
         <Tray st={st} />
         <div class="cs-pin">{stage}</div>
+        {under}
         {two ? <Headline st={st} /> : null}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={turn} />
         <div class="cs-tab">{on === 'losses' ? losses : on === 'map' ? map : on === 'charts' ? <Charts st={st} phone /> : <CornerCards st={st} />}</div>
@@ -133,7 +136,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
       <div class="cs cs-mid cs-tall">
         {from}
         <div class="cs-bar"><Tray st={st} /></div>
-        <div class="cs-hold">{stage}</div>
+        <div class="cs-hold">{stage}</div>{under}
         {two ? <div class="cs-tell"><Headline st={st} /><Share st={st} /></div> : null}
         <Segmented label="Show" look="tabs" options={tabs} value={on} onChange={turn} />
         <div class="cs-tab">{on === 'losses' ? <div class={film ? 'cs-pair' : ''}>{losses}{film ? <div class="cs-side">{map}</div> : null}</div> : on === 'map' ? map : on === 'charts' ? <Charts st={st} tight /> : <CornerCards st={st} />}</div>
@@ -144,7 +147,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     <div class="cs cs-mid cs-wide">
       {from}
       <div class="cs-bar"><Tray st={st} /></div>
-      <div class="cs-hold">{stage}</div>
+      <div class="cs-hold">{stage}</div>{under}
       <div class="cs-two"><div class="cs-main"><Charts st={st} tight /><CornerCards st={st} /></div>
         <aside class="cs-side">{two ? <Headline st={st} /> : null}{two ? <Share st={st} /> : null}{alone ? null : losses}{film ? map : null}</aside></div>
     </div>
@@ -153,7 +156,7 @@ function Table({ st, q }: { st: Studio; q: string }) {
     <div class="cs">
       {from}
       <div class="cs-bar"><Tray st={st} /></div>
-      <div class="cs-main">{stage}<Charts st={st} /><CornerCards st={st} /></div>
+      <div class="cs-main">{stage}{under}<Charts st={st} /><CornerCards st={st} /></div>
       <aside class="cs-side">{two ? <Headline st={st} /> : null}{film ? map : null}{alone ? null : losses}{two ? <Share st={st} /> : null}</aside>
     </div>
   )

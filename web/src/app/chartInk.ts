@@ -316,7 +316,7 @@ function more(v: Chart): string {
   const s = real(v), p = v.primary
   if (!s || !p) return ''
   const out: string[] = [], end = (d: Float64Array): string => `${gap(d[d.length - 1]!)} s at the line`, low = line(v, s)
-  if (!v.secondary && !v.more.length && v.delta) out.push(`Δ to the ideal lap ${end(v.delta.deltaS)}`)
+  if (!v.secondary && !v.more.length && v.delta) out.push(`Gap to the ideal lap ${end(v.delta.deltaS)}`)
   if (low) out.push(`the ideal lap dashed, ${end(low)}`)
   for (const { l } of whose(v, s)) { const n = on.brakes ? brakesOf(s, l).length : 0; if (n) out.push(`${n} brake point${n === 1 ? '' : 's'} of ${lapName(s, l.n)} marked`) }
   const q = other(v)

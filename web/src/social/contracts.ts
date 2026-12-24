@@ -147,6 +147,8 @@ export interface LapTrace {
   y: number[]
   minSpeed: number
   maxSpeed: number
+  /** WEB-285: recorded by another logger, not a GoPro: its clock is taken for the least steady there is (compare/steady.ts). */
+  logger?: true
 }
 
 /** A lap's telemetry as the analysis views need it (WEB-102): the trace's own columns, four samples for

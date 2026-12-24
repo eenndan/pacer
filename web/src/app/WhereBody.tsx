@@ -13,6 +13,7 @@ import { Focus, told, useFocus } from './Focus'
 import { U } from './format'
 import { scrubTo } from './marker'
 import { PhaseBar, phasesOf } from './PhaseBar'
+import { plainWhy } from './plain'
 import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 
@@ -54,7 +55,7 @@ function Corner({ s, row: [n, lost, done, why, ranked], look }: { s: Session; ro
         <span class="co-done">{done === 'level' ? 'level with your best' : `matched on ${done}`}</span>
       </button>
       {of ? <PhaseBar of={of} /> : null}
-      {why ? <p class="co-why">{why.split('\n').map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
+      {why ? <p class="co-why">{why.split('\n').map(plainWhy).map((t) => <span key={t}>{t[0]?.toUpperCase()}{t.slice(1)}</span>)}</p> : null}
       <div class="co-acts">
         <button type="button" disabled={best == null || !c} aria-label={`Play C${n} of your best lap, over and over`} title="Your best lap through here, over and over"
           onClick={(e) => { if (e.detail) e.currentTarget.blur(); void import('./pass').then((m) => { m.loopLapPass(s, best!, n); if (matchMedia('(max-width: 700px)').matches) document.querySelector('.slot-video')?.scrollIntoView({ block: 'start' }) }) }}>
@@ -85,8 +86,8 @@ export default function WhereBody({ session: s }: { session: Session }) {
   return (
     <div class="where-body coach">
       {c.empty ? <p>{c.empty.body}</p> : null}
-      {c.sentence ? <p class="co-say">{c.sentence}</p> : null}
-      {c.cause || c.start ? <p class="co-more">{[c.cause, c.start].filter(Boolean).join(' ')}</p> : null}
+      {c.sentence ? <p class="co-say">{plainWhy(c.sentence)}</p> : null}
+      {c.cause || c.start ? <p class="co-more">{[c.cause && plainWhy(c.cause), c.start].filter(Boolean).join(' ')}</p> : null}
       <Focus session={s} of={look} top={topOf(s)} />
       {s.summary.fastestN !== null ? <div class="co-acts co-brief"><button type="button" onClick={(e) => { const b = e.currentTarget; void import('./Debrief').then((m) => m.openDebrief(b)) }}><Icon name="flag-checkered" size={16} />Debrief</button></div> : null}
       {rows.length ? <ul class="co-rows" aria-label="Corners by the time lost against your best lap">{rows.map((r) => <Corner key={r[0]} s={s} row={r} look={look} />)}</ul> : null}

@@ -459,7 +459,6 @@ function nudge(ev: KeyboardEvent, s: Session, i: number, e: number): void {
   commit(s, i, withEnd(l, e, l[2 * e]! + d[0] * m, l[2 * e + 1]! + d[1] * m))
 }
 
-const PROVISIONAL = 'Lap timing is unverified — drag the start/finish line on the map to where a lap begins.'
 const PROVISIONAL_TIP = "The start/finish line was auto-fitted because this track isn't in the database, so every lap time, split and 'best' is " +
   "measured from an arbitrary point. Drag the line on the map to where a lap begins to fix the timing; it's then remembered for this recording."
 const CELL_TIP = 'Provisional timing — see the map to set the start/finish line.'
@@ -477,7 +476,7 @@ function Cue({ p }: { p: number[] }) {
   return (
     <>
       <svg class="start-dash" aria-hidden="true"><line x1={p[0]} y1={p[1]} x2={p[2]} y2={p[3]} /></svg>
-      <span class="start-cue" ref={ref}>{'drag to set start/finish\nlap timing provisional'}</span>
+      <span class="start-cue" ref={ref}>{editing ? 'Drag the ends to where a lap begins' : 'Start line?'}</span>
     </>
   )
 }
@@ -516,7 +515,7 @@ function Handles(props: { session: Session }) {
             onPointerDown={(ev) => drag(ev, s, i, e)} onKeyDown={(ev) => nudge(ev, s, i, e)} />
         )
       }))}
-      {(editing || prov || !hasLap(s) ? [0, 1] : []).map((e) => (
+      {(editing || !hasLap(s) ? [0, 1] : []).map((e) => (
         <button type="button" key={`s:${e}`} class={prov || !hasLap(s) ? 'sector-h start want' : 'sector-h start'} style={{ left: `${at[2 * e]}px`, top: `${at[2 * e + 1]}px` }}
           aria-label={`Start/finish line, end ${e + 1}`} aria-describedby={prov ? 'start-why' : undefined} data-line="-1" data-end={e}
           title="Drag to move this end of the start/finish line, where a lap begins; arrow keys move it 1 m (Shift: 5 m)"
@@ -550,16 +549,35 @@ export default function SectorControls(props: { session: Session }) {
     for (const td of document.querySelectorAll<HTMLElement>('.laps tbody td:not(:first-child)'))
       if (provRow ? !td.title : td.title === CELL_TIP) td.title = provRow ? CELL_TIP : ''
   })
+  // WEB-289: a line that Pacer guessed is asked about, here where it lies: it is right, or it is moved; then the track has a name to be given.
+  const name = (from: HTMLElement): void => {
+    if (!savable(s) || s.track.name) return
+    void import('./saveTrack').then((m) => m.saveAsTrack(s, from, true)).catch((x) => { console.error(x); say("That didn't load — try again.") })
+  }
+  const right = (from: HTMLElement): void => {
+    setEditing(false)
+    const box = from.closest('.slot-map'), then = (): void => name(box?.querySelector<HTMLElement>('.map-ctl button') ?? from)
+    if (!s.track.provisional || s.track.confirmed) return then()
+    if (busy(s)) return
+    lastKey = null
+    push(s)
+    retime(s, s.track.line, true, false, (ok) => { if (ok) { say('The start line is set.'); requestAnimationFrame(() => then()) } })
+  }
+  const asks = prov && hasLap(s) && !editing
   const undoable = history(s).length > 0, home = s.track.fitted, away = !!home && !near(s.track.line, home)
   return (
     <>
     <Handles session={s} />
-    {prov ? <p id="start-why" class="start-why" title={PROVISIONAL_TIP}>{PROVISIONAL}</p> : null}
+    {prov ? <p id="start-why" class="soc-sr start-why">{PROVISIONAL_TIP}</p> : null}
     <p class="map-say" role="status">{said}</p>
-    <div class={editing ? 'map-ctl chip-row' : 'map-ctl'}>
-    {!editing ? (
+    <div class={editing ? 'map-ctl chip-row' : asks ? 'map-ctl map-ask' : 'map-ctl'} {...(asks ? { role: 'group', 'aria-label': 'Is this the start line?' } : {})}>
+    {asks ? <>
+      <b title={PROVISIONAL_TIP}>Is this the start line?</b>
+      <button type="button" class="tool-chip main-act" disabled={cutting?.s === s} onPointerEnter={() => warm(s)} onClick={(e) => right(e.currentTarget)}>Yes</button>
+      <button type="button" class="tool-chip" onClick={() => { warm(s); setEditing(true) }}>Move it</button>
+    </> : !editing ? (
       <button type="button" class="tool-chip" title="Move the start/finish line and the sector lines, add one, keep them as a track" onClick={() => setEditing(true)}>Edit track</button>
-    ) : <button type="button" class="tool-chip main-act" onClick={() => setEditing(false)}>Done</button>}
+    ) : <button type="button" class="tool-chip main-act" onClick={(e) => { if (hasLap(s) && !s.track.name && !store.get().demo) right(e.currentTarget); else setEditing(false) }}>Done</button>}
     {editing ? <button type="button" class="tool-chip" aria-pressed={snap} title="Snap to track: when on, a released timing-line handle jumps to the nearest place driven" onClick={() => { snap = !snap; bump() }}>Snap to track</button> : null}
     {editing && (undoable || away || savable(s)) ? (
       <div class="line-edit" role="group" aria-label="Timing lines">
