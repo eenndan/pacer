@@ -224,6 +224,11 @@ No merged package has the ids WEB-19, 26 (the deploy),
 | on a phone the video was out of sight when a lap was pressed | WEB-183 (#1152), WEB-188 (#1158) |
 | faults where these meet: old laps on the chart after a moved line, notes lost between two tabs or chapters, two tracks' bests mixed | the reviews WEB-175 (#1140), 177 (#1149), 184 (#1153), 187 (#1159) |
 | the new features had not been run in Playwright's WebKit and Firefox | WEB-182 (#1157) |
+| no time axis, no grip shape on the g-meter's panel, the marker not to be dragged on the map, the slow-lap finder's keys | WEB-193 (#1167) |
+| the comparison video of laps from two recordings, its size and time beforehand; a lap's export against a loaded reference | WEB-192 (#1164). The reference lap itself is not drawn, as on the desktop |
+| a row pressed far down the analysis page played out of sight on a computer | WEB-191 (#1163), WEB-194 (#1166) |
+| four cases that failed on GitHub only | WEB-190 (#1165): most were faults of the app; WEB-196 (#1168) |
+| "Best of everyone" with 800 laps in the class was 221 ms from Home, 406 ms by its address | WEB-195 (#1169): 157 and 368 ms |
 
 ## Ported, deferred, dropped
 
@@ -309,12 +314,7 @@ unless it says so):
 | Quickest passes' not-counted and legend hovers (not cells) | WEB-61.4; #1037, #1038 "Known, not fixed" |
 | the timing quality's `detail()` as the lap-table and footer hovers, the map banner's `summary()`. Since WEB-96 a noted slow lap's hover does carry `detail()` on a degraded clock | WEB-68.3, WEB-96.1 |
 | Quickest passes' "Every lap" strip, ⌘K rows, right-click menu; "playing" and "looping" in its Level cell | WEB-61.4, WEB-61.3; #1082's inventory |
-| a time axis on the chart; dragging the marker on the map | WEB-113's inventory; WEB-113.6; WEB-186 |
-| against another recording's lap: the export with the reference drawn | WEB-155.17, WEB-171 |
 | in the lap table: the Dist and Entry columns, View ▸ Show excluded laps (their list opens under the table instead) | WEB-161.8 |
-| the grip envelope on the g-meter's panel | found by WEB-150 |
-| of the slow-lap finder: the ↓ key walking on from the landed row, a ⌘K command of its own | WEB-96.2 |
-| of the comparison video: laps from two recordings, the size-and-time line | WEB-97.3, WEB-113.11 |
 | of the report's map and chart: the speed range widened for a legend inside the plot, the two panes' x axes up to ~11 m out of line, the desktop's label placement | WEB-93.2 |
 | the seek bar's wheel (on a page it would trap the page's scroll) | WEB-85.5 |
 | "Snap to track" for sector handles; redo | WEB-55.4, WEB-54.8 |
@@ -350,7 +350,6 @@ unless it says so):
 - **Synthetic checks prove only the shapes they have.** The real recording found what every gate had passed: four faults of
   hovers and the seek bar (#1040, #1043), a pass played that the desktop refuses to time (#1090), and a last corner that
   looped from the start of the lap (#1100). A synthetic recording has to have the shape before a case can hold it.
-- **A pass pressed far down in Stats plays out of sight** on a computer: the video is above, and only phones keep it at the top (WEB-183). Batch 27 is the same.
 - **Little room is left** in `scan.worker.js`, `lapRuler.js` and `SocialApp.js` ("Bundle sizes"). The scan worker has grown from
   11.9 KB (#959); it cost ~4 ms of a ~630 ms first lap in #1015 and 18 ms in #1040.
 - **The reference pick without a hover has no margin**: up to 296 ms against 300 on 4K footage (#1017).
