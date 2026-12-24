@@ -1,21 +1,26 @@
 # Pacer on the web — the status report
 
-As of 2026-12-24, `web/main` at c68b6c07. What the browser app (`web/`, owner ruling WEB-1 in
+As of 2026-12-24, `web/main` at a61fceb5. What the browser app (`web/`, owner ruling WEB-1 in
 [DECISIONS.md](DECISIONS.md)) does, what of it is proven, and what is not. Each figure names its pull
 request, file or run. Figures from the owner's recording are counts, differences and timings only.
 
 **Which parts are of today.** This first section and "The checks today" describe the app after the redesign of
-2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 269). Everything from "Budgets" on was measured
+2026-12-24 ([WEB-NEXT.md](WEB-NEXT.md), WEB-203 to 299). Everything from "Budgets" on was measured
 before it, on the builds it names, and has not been measured again.
 
 ## In one screen
 
-**What it does.** Home is a feed of laps with pictures, stories and comparisons. You add a GoPro recording and see its laps,
-the fastest one, the video with map and charts, a debrief of where the time goes, and exports with an overlay. **Compare**
+**What it does.** Home is a feed of laps with pictures, stories and comparisons, and your own last session. You add a GoPro recording and it opens on
+what costs you time (#1328), then its laps, the video with map and charts, and exports with an overlay. Laps of other loggers open from
+VBO and CSV files, without video (#1326). **Compare**
 puts up to four laps side by side, yours or other drivers': videos locked by place on the track, one cursor over video, map and charts,
 and a list of where the time goes that loops each corner. A comparison can be posted, sent, reviewed, turned into a duel or saved as a
-short clip (#1253), or talked over: the voice and what was done while talking, replayed (#1277, #1292). Clubs have telemetry
-days (#1283). Friends exchange laps as files (`#/friends`). Of the 27 desktop functions once missing and 26 hidden, all are
+short clip with pauses at corners (#1253, #1304), or talked over: the voice and what was done while talking, replayed (#1277, #1292).
+Two to four films play together (#1304); each can stand where its own driver starts braking (#1315); laps without film are driven on a
+large map (#1323); a film without telemetry is lined up by hand and gives times only (#1320). A corner shows whether the other driver
+always does that (#1317), and up to three corners go on a card for the next session (#1325). Clubs have telemetry
+days (#1283). Friends exchange laps as files (`#/friends`): an answer carries the talk so far (#1331), and the app says a file was made, never that
+it was sent (#1322). Of the 27 desktop functions once missing and 26 hidden, all are
 there, an overlay alone only as pictures (#1281). The other drivers are invented
 sample content. **There is no backend and no account, nothing is uploaded, and nothing is deployed.**
 
@@ -29,7 +34,7 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
 
 **Proven on this build**
 
-- The calculations: `npm run check`, 15 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
+- The calculations: `npm run check`, 19 parts, passes. On one real recording, SD_12_12, 58 of 58 laps agree with the desktop
   app, the largest difference in a lap time 4.5e-13 s (WEB-233).
 - Compare refused 328 of that recording's 1,176 valid pairs of laps; it takes them since #1254.
 - The redesigned app walked with SD_12_12 from opening to deleting (#1289): first laps in about 1.9 s, two clips of a pair saved, whole,
@@ -38,30 +43,37 @@ cd web && npm ci && npm run build && npm run preview     # then open the address
   moved by 0.44 s at p90 on that recording; it moves by 0.11 s since #1298.
 - A cancelled export lets go of its file in 10 ms, also with a stuck worker (7.0 s before #1293).
 - With a season of synthetic data, at 4x CPU slowdown: Me opens in 398 ms (1,019 before), the lap picker in 370 (505) (#1290).
-- 32 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- 52 walks through the pages in Chrome (`npm run smoke`), with no request beyond the page's own address.
+- Neighbouring parts told together: under 1 % of 53,509 synthetic pairs of equal laps get one (WEB-290.1). Its size is less sure: truly under
+  half of what is told in 4 to 6 % of cases with a good clock, 16 to 25 % with a poor one.
+- Sizes: first load 229.9 of 230 KB, the largest later step 95.8 of 96 (#1334): there is no room left in either.
 - Long use: 15 mixed rounds with a recording open end at 2,535 page nodes, as they were at round 4 (#1271).
 
 **Not proven**
 
 - **Real Safari, real Firefox, a real phone.** Those engines were Playwright's builds, the phones profiles in them.
 - **Two different real recordings against each other**: this Mac has one. Nor a real recording of an older GoPro (GPS5).
-- **The true error of a corner's figure on real laps**: that recording has no official times. With a very poor GPS the whole lap's
-  0.07 s may also be too fine (WEB-269).
+- **The true error of a corner's figure on real laps**: that recording has no official times. What a whole lap calls level now follows its
+  clock's noise, 0.07 to 0.50 s, on synthetic truth only (WEB-275.1).
+- **A real file of another logger**: only synthetic ones, and the CSV layouts of RaceChrono and AiM were not confirmed by any public page.
+  With very noisy GPS (14) or one fix a second, corner figures go beyond even the widest limits.
+- **A real helmet camera's or phone's film**, and a second real recording at one track for the session card.
 - **A real voice**: Talk over was fed a tone, never a microphone. And the system's share sheet.
 - **A lap over two of the camera's files** plays in Compare in Chrome, and in a clip (#1273), on synthetic video only.
-- **The budgets** below, on this build. Contrast and the visible focus are checked again (#1275); enlarging only the browser's text does
-  nothing, since the app's sizes are in px, and no real screen reader was tried.
+- **The budgets** below, on this build. Contrast and the visible focus are checked again (#1275), and the app follows the browser's text
+  size (#1310, #1316). No real screen reader was tried.
 - **A production host.** The deploy (WEB-26) is deferred by the owner, so the brief's done criteria are **not met**.
 
-**Where the code is.** `main` has batches 1 to 32 (#1218, #1280); what came after is on `web/main`.
+**Where the code is.** `main` has batches 1 to 33 (#1218, #1280, #1313); what came after is on `web/main`.
 
 ## The checks today
 
 | command | what | how long |
 |---|---|---|
-| `npm run check` | the calculations, the changelog's rules, 15 parts | 10 to 40 s |
-| `npm run smoke` | 32 walks through the pages, by role and visible name | about 1 min |
-| `npm run edge` | 26 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
+| `npm run check` | the calculations, the changelog's rules, 19 parts | 10 to 40 s |
+| `npm run smoke` | 52 walks through the pages, by role and visible name | 2 to 4 min |
+| `npm run size` | what the first load, a later step and a worker weigh, gzipped, against `budgets.json` | seconds |
+| `npm run edge` | 29 cases of odd files, storage, updates and exports, of 242 before (#1246 says why each went) | minutes |
 
 GitHub runs them on every push to `web/main`, but for three exports that need a Mac: `npm run edge -- --only
 export-no-room,sw-old-deploy-export,compare-export`, with `PACER_PYTHON` and `PACER_FFMPEG` set to the desktop app's env.
